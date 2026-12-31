@@ -26,11 +26,6 @@ const DUREES: [u64; 7] = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 *
 pub const REFUSES: usize = 100;
 /// Plus que d'envois en attente dans une discussion.
 const REFAITS: usize = 1_000;
-/// Demandes refusées gardées, les plus récentes.
-const REFUSEES: usize = 20;
-/// Jours où une demande refusée peut encore être acceptée, depuis son dépôt : un de moins que
-/// l'abandon chez l'autre (`conversations::ABANDON_DEMANDE`), compté depuis sa création.
-const REFUSEE_JOURS: u32 = 28;
 
 pub type Secret = Zeroizing<Vec<u8>>;
 
@@ -83,6 +78,12 @@ pub struct Conv {
     /// Dans l'ordre de dépôt.
     pub envois: Vec<Envoi>,
     pub accepte: bool,
+    /// Créée par nous, pour une demande.
+    pub demandee: bool,
+    /// En double avec une autre du même compte, qui reste : nous n'écrivons plus ici, `fin` déposé ;
+    /// lui non plus, son `fin` lu.
+    pub quittee: bool,
+    pub quittee_par_lui: bool,
     /// Demande envoyée par le QR de l'autre (« vérifié » à l'acceptation).
     pub qr: bool,
     /// Messages depuis notre dernier Commit ; `maj` : son heure (ms, heure du serveur).
@@ -206,14 +207,17 @@ impl Conv {
             "cree": self.cree,
             "retour_depuis": self.retour_depuis,
         });
-        if self.jetable {
-            j["jetable"] = true.into();
-        }
-        if self.point_du {
-            j["point_du"] = true.into();
-        }
-        if self.pas_deposee {
-            j["pas_deposee"] = true.into();
+        for (nom, oui) in [
+            ("jetable", self.jetable),
+            ("point_du", self.point_du),
+            ("pas_deposee", self.pas_deposee),
+            ("demandee", self.demandee),
+            ("quittee", self.quittee),
+            ("quittee_par_lui", self.quittee_par_lui),
+        ] {
+            if oui {
+                j[nom] = true.into();
+            }
         }
         if let Some(base) = &self.base {
             j["base"] = hex(base).into();
@@ -236,6 +240,7 @@ impl Conv {
     pub fn de_json(j: &Value) -> Option<Self> {
         let j = j.as_object()?;
         let maj = entier(j.get("maj")?)?;
+        let vrai = |nom| j.get(nom).map_or(Some(false), Value::as_bool);
         let mls = Zeroizing::new(octets(j.get("mls")?)?);
         // Enregistrement minimal (retour sans état ici) : ni état MLS, ni jeton de lecture.
         let lecture = match j.get("lecture")? {
@@ -274,14 +279,17 @@ impl Conv {
             refaits: ou_vide(j, "refaits", |v| Some((id(v.get(0)?)?, id(v.get(1)?)?)))?,
             refuses: ou_vide(j, "refuses", de_refus)?,
             vus: liste(j.get("vus")?, id)?,
-            perdue: j.get("perdue").map_or(Some(false), Value::as_bool)?,
+            perdue: vrai("perdue")?,
             cree: j.get("cree").map_or(Some(maj), entier)?,
             retour_depuis: match j.get("retour_depuis") {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(entier(v)?),
             },
-            point_du: j.get("point_du").map_or(Some(false), Value::as_bool)?,
-            pas_deposee: (j.get("pas_deposee")).map_or(Some(false), Value::as_bool)?,
+            point_du: vrai("point_du")?,
+            pas_deposee: vrai("pas_deposee")?,
+            demandee: vrai("demandee")?,
+            quittee: vrai("quittee")?,
+            quittee_par_lui: vrai("quittee_par_lui")?,
             base: j.get("base").map_or(Some(None), |v| id(v).map(Some))?,
         })
     }
@@ -291,7 +299,7 @@ impl Conv {
 /// `decisions` : demandes tranchées depuis la dernière publication des KeyPackages ; `publies` :
 /// KeyPackages du dernier lot publié ; `blocages` : boîtes des identités bloquées, à fermer au
 /// serveur (rejouées jusqu'à sa réponse ; clé absente : aucune, et elle n'est écrite que s'il y
-/// en a) ; `refusees` : de quoi accepter une demande refusée si nous demandons son auteur (de même).
+/// en a).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Appareil {
     /// Identité d'appareil exportée, avec les clés privées de ses KeyPackages.
@@ -301,21 +309,6 @@ pub struct Appareil {
     pub decisions: u64,
     pub publies: Vec<Vec<u8>>,
     pub blocages: Vec<Blocage>,
-    pub refusees: Vec<Refusee>,
-}
-
-/// Demande refusée : la conversation de son Welcome, dont la clé n'est plus gardée ailleurs.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Refusee {
-    pub ik: [u8; 32],
-    /// Jour du dépôt (jours depuis 1970, UTC).
-    pub jour: u32,
-    pub pseudo: Option<String>,
-    pub jetable: bool,
-    /// Demande faite par notre QR.
-    pub qr: bool,
-    /// État MLS exporté.
-    pub mls: Secret,
 }
 
 /// Boîte à fermer, avec notre jeton de lecture (la conversation, elle, est déjà effacée).
@@ -327,21 +320,7 @@ pub struct Blocage {
     pub ecriture: Option<Jeton>,
 }
 
-impl Refusee {
-    pub fn echue(&self, jour: u32) -> bool {
-        jour >= self.jour.saturating_add(REFUSEE_JOURS)
-    }
-}
-
 impl Appareil {
-    /// Demande de `ik` tranchée : ce qui en était gardé est remplacé par `refusee`.
-    pub fn trancher(&mut self, ik: &[u8; 32], refusee: Option<Refusee>) {
-        self.refusees.retain(|r| r.ik != *ik);
-        self.refusees.extend(refusee);
-        let trop = self.refusees.len().saturating_sub(REFUSEES);
-        self.refusees.drain(..trop);
-    }
-
     pub fn en_json(&self) -> Value {
         let b64 = |l: &[Vec<u8>]| l.iter().map(|x| b64u(x)).collect::<Vec<_>>();
         let mut v = json!({
@@ -360,21 +339,6 @@ impl Appareil {
                         v["ecriture"] = b64u(e).into();
                     }
                     v
-                })
-                .collect();
-        }
-        if !self.refusees.is_empty() {
-            let l = self.refusees.iter();
-            v["refusees"] = l
-                .map(|r| {
-                    json!({
-                        "ik": b64u(&r.ik),
-                        "jour": r.jour,
-                        "pseudo": r.pseudo,
-                        "jetable": r.jetable,
-                        "qr": r.qr,
-                        "mls": b64u(&r.mls),
-                    })
                 })
                 .collect();
         }
@@ -400,16 +364,6 @@ impl Appareil {
                         Some(e) => Some(tab(e)?),
                         None => None,
                     },
-                })
-            })?,
-            refusees: ou_vide(j, "refusees", |v| {
-                Some(Refusee {
-                    ik: tab(v.get("ik")?)?,
-                    jour: entier(v.get("jour")?)?.try_into().ok()?,
-                    pseudo: v.get("pseudo")?.as_str().map(str::to_owned),
-                    jetable: v.get("jetable")?.as_bool()?,
-                    qr: v.get("qr")?.as_bool()?,
-                    mls: Zeroizing::new(octets(v.get("mls")?)?),
                 })
             })?,
         })

@@ -293,11 +293,6 @@ pub enum Evenement {
         demande: u64,
         issue: Depot,
     },
-    /// Demande croisée : celle de `ik` a gagné, les nôtres vers lui sont retirées sans être
-    /// montrées abandonnées.
-    Remplacee {
-        ik: Ik,
-    },
     /// Bloquer `ik` : boîte gardée dans `blocages` ([`Action::Blocages`]), coffre écrit
     /// ([`Coffre::Bloquer`]), conversation effacée ici, boîte fermée au serveur, rejoué à chaque
     /// ouverture jusqu'à sa réponse. Répondu dès que c'est gardé et effacé. `nom` : nom affiché
@@ -486,7 +481,7 @@ enum Sorte {
     /// Conversation neuve à garder, puis ces pas.
     Garder(Box<Conv>, VecDeque<Pas>),
     /// Demande jamais acceptée échue (`inconnue` : sa boîte, à tout âge) ; `signale` : montrée
-    /// abandonnée.
+    /// abandonnée, si une autre conversation ne l'a pas remplacée.
     Abandonner {
         inconnue: bool,
         signale: bool,
@@ -495,6 +490,8 @@ enum Sorte {
     Regarder,
     /// Conversation finie : effacée.
     Finir(Par),
+    /// Conversation en double ([`Conversations::en_double`]) : quittée, puis effacée.
+    Dedoubler,
     Appel(Secret),
     Volatile(Vec<u8>),
     Profil,
@@ -838,6 +835,9 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         curseur: 0,
         envois: Vec::new(),
         accepte: true,
+        demandee: false,
+        quittee: false,
+        quittee_par_lui: false,
         qr: false,
         actif: false,
         maj: 0,
@@ -1090,12 +1090,26 @@ impl Conversations {
         !self.coffre.contains_key(ik) && !en_cours
     }
 
+    /// Une conversation acceptée et pas perdue avec ce compte, gardée ici.
+    pub(crate) fn vivante(&self, ik: &Ik) -> bool {
+        let mut ici = self.garde.convs.values();
+        ici.any(|g| g.ik_autre == *ik && g.accepte && !g.perdue)
+    }
+
+    /// Demandes croisées acceptées des deux côtés à la fois : deux conversations avec le même
+    /// compte. Celle de la plus petite boîte reste, la même chez chacun. Rien : `boite` n'est
+    /// pas en trop.
+    fn en_double(&self, boite: &IdBoite, g: &Conv) -> Option<&Conv> {
+        let vivante = |x: &Conv| x.accepte && !x.perdue;
+        let autre = |x: &&Conv| x.ik_autre == g.ik_autre && vivante(x);
+        let mut avant = self.garde.convs.range(..*boite).map(|x| x.1);
+        avant.find(autre).filter(|_| vivante(g))
+    }
+
     /// Une conversation utilisable avec ce compte : acceptée et pas perdue, ici ou au coffre ?
     /// Un contact dont la conversation est terminée, perdue ou redemandée n'en a pas.
     pub fn en_conversation(&self, ik: &Ik) -> bool {
-        let vivante = |g: &Conv| g.accepte && !g.perdue;
-        let mut ici = self.garde.convs.values();
-        if ici.any(|g| g.ik_autre == *ik && vivante(g)) {
+        if self.vivante(ik) {
             return true;
         }
         let s_conv = self.coffre.get(ik).filter(|_| self.contacts.contains(ik));
@@ -1357,18 +1371,6 @@ impl Conversations {
                     demande,
                     resultat: Err(e),
                 }));
-                None
-            }
-            Evenement::Remplacee { ik } => {
-                let a_nous = |g: &Conv| !g.accepte && g.ik_autre == ik;
-                let l = self.garde.convs.iter().filter(|(_, g)| a_nous(g));
-                for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
-                    let sorte = Sorte::Abandonner {
-                        inconnue: true,
-                        signale: false,
-                    };
-                    self.ajouter(cx, boite, sorte, Fin::Rien, &mut out);
-                }
                 None
             }
             Evenement::Ecrire {
@@ -1873,6 +1875,7 @@ impl Conversations {
             // Blocage en cours : aucun appel d'un compte bloqué ne sonne.
             Sorte::Volatile(_) if self.bloquees.contains(&boite) => return Ok(Lance::Rien),
             Sorte::Abandonner { signale, .. } => {
+                let signale = signale && self.courante(&boite, &g);
                 let s = self
                     .coffre
                     .get(&g.ik_autre)
@@ -1985,6 +1988,7 @@ impl Conversations {
                 Ok(ranger(x, pas.into_iter().collect()))
             }
             Sorte::AJour => self.a_jour(cx, boite, g),
+            Sorte::Dedoubler => self.dedoubler(cx, boite, g),
             _ => Ok(Lance::Rien),
         }
     }
@@ -2066,7 +2070,7 @@ impl Conversations {
         let mut x = g.clone();
         let mut envois = Vec::new();
         if let Some(signee) = x.entree.take() {
-            envois.push(self.envoi_entree(cx, boite, signee)?);
+            envois.push(self.envoi_conv(cx, boite, MessageConv::Entree { signee })?);
         }
         envois.push(self.envoi_profil(cx, boite)?);
         let depots = envois.iter().map(|e| Pas::Deposer(e.id));
@@ -2093,12 +2097,18 @@ impl Conversations {
         self.envoi_presentation(cx, boite, clair)
     }
 
-    fn envoi_entree(&mut self, cx: &Cx, boite: IdBoite, signee: Vec<u8>) -> Result<Envoi, Erreur> {
+    /// Message de présentation ou de service, jamais montré.
+    fn envoi_conv(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        message: MessageConv,
+    ) -> Result<Envoi, Erreur> {
         let e = EnveloppeConv {
             id: nouvel_id().map_err(Erreur::Moteur)?,
             heure_ms: cx.maintenant,
             regle: Regle::Desactive,
-            message: MessageConv::Entree { signee },
+            message,
         };
         let clair = encoder_conv(&e).map_err(Erreur::Moteur)?;
         self.envoi_presentation(cx, boite, clair)
@@ -2262,8 +2272,12 @@ impl Conversations {
                     x.pseudo = nom;
                 }
                 if profil && !g.accepte {
-                    // Acceptation : contact et `S_conv` au coffre avant l'état.
                     x.accepte = true;
+                }
+                if self.en_double(&boite, &g).is_some() && est(&donnees, &MessageConv::Fin) {
+                    x.quittee_par_lui = true;
+                } else if profil && !g.accepte && self.en_double(&boite, &x).is_none() {
+                    // Acceptation : contact et `S_conv` au coffre avant l'état.
                     avant = Some(Avant::Coffre(Coffre::Contact {
                         ik: g.ik_autre,
                         pseudo: g.pseudo.clone(),
@@ -2451,6 +2465,35 @@ impl Conversations {
             }
         }
         Ok(true)
+    }
+
+    /// Conversation en double, toujours lue. Celui qui a créé l'autre sait en premier que les deux
+    /// sont acceptées : il y dépose `fin`, son dernier message ici ; l'autre répond de même. Chacun
+    /// l'efface quand tout est lu et déposé, ou au bout de 29 jours.
+    fn dedoubler(&mut self, cx: &Cx, boite: IdBoite, g: Conv) -> Result<Lance, Erreur> {
+        let Some(reste) = self.en_double(&boite, &g) else {
+            return Ok(Lance::Rien);
+        };
+        let lue = g.quittee && g.quittee_par_lui && g.envois.is_empty();
+        if lue || cx.maintenant.saturating_sub(g.cree) >= ABANDON_DEMANDE {
+            return Ok(Lance::Effacer(Box::new(g), None, false));
+        }
+        if g.quittee || !(reste.demandee || g.quittee_par_lui) {
+            return Ok(Lance::Rien);
+        }
+        // Une acceptation arrivée pendant l'autre a pu laisser celui-ci au coffre.
+        let (ik, mls) = (g.ik_autre, reste.mls.clone());
+        let reste = Conversation::importer(&mls).map_err(Erreur::Moteur)?;
+        let s_conv = Zeroizing::new(*reste.s_conv());
+        let envoi = self.envoi_conv(cx, boite, MessageConv::Fin)?;
+        let id = envoi.id;
+        let mut x = g.clone();
+        x.envois.push(envoi);
+        x.quittee = true;
+        let x = self.garder(boite, &g, x)?;
+        let coffre = Avant::Coffre(Coffre::Conversation { ik, s_conv });
+        let pas = [Pas::Deposer(id)].into();
+        Ok(Lance::Ranger(Box::new(x), Some(coffre), pas))
     }
 
     fn remettre(&mut self, boite: IdBoite) -> u64 {
@@ -3078,7 +3121,7 @@ impl Conversations {
         let (mut refaits, devenus) = self.rechiffrer(cx, boite, &attente, true)?;
         if g.profil {
             if let Some(signee) = g.entree.clone() {
-                refaits.push(self.envoi_entree(cx, boite, signee)?);
+                refaits.push(self.envoi_conv(cx, boite, MessageConv::Entree { signee })?);
             }
             refaits.push(self.envoi_profil(cx, boite)?);
         }
@@ -3187,6 +3230,7 @@ impl Conversations {
                 lecture: c.lecture()?,
                 mls: c.exporter()?,
                 accepte: false,
+                demandee: true,
                 qr,
                 maj: cx.maintenant,
                 pseudo,
@@ -3776,8 +3820,8 @@ impl Conversations {
         }
     }
 
-    /// Demandes échues abandonnées ; Commit de soi des conversations acceptées et actives, une
-    /// heure après le précédent.
+    /// Demandes échues abandonnées ; conversations en double quittées ; Commit de soi des
+    /// conversations acceptées et actives, une heure après le précédent.
     fn entretenir(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let l = self.garde.convs.iter().filter(|(_, g)| echue(cx, g));
         for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
@@ -3802,6 +3846,14 @@ impl Conversations {
             .filter(|(_, g)| due(g))
             .map(|(b, _)| *b)
             .collect();
+        let doubles = self.garde.convs.iter();
+        let doubles = doubles.filter(|(b, g)| self.en_double(b, g).is_some());
+        for boite in doubles.map(|(b, _)| *b).collect::<Vec<_>>() {
+            // Une opération en route : à la minute suivante.
+            if !self.files.contains_key(&boite) && !self.cours.contains_key(&boite) {
+                self.ajouter(cx, boite, Sorte::Dedoubler, Fin::Rien, out);
+            }
+        }
         for boite in l {
             let deja = |f: &VecDeque<Op>| f.iter().any(|o| matches!(o.sorte, Sorte::MettreAJour));
             if !self.files.get(&boite).is_some_and(deja) {

@@ -224,12 +224,19 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   n'est ni remis ni pris pour une acceptation. Une demande remplacée par une nouvelle au même compte reste
   écoutée : acceptée, son `S_conv` reprend la place au coffre.
 - **Abandon** (part 3) : demande jamais acceptée de 29 jours (`ABANDON_DEMANDE`, à l'entretien ; pas abonnée à
-  l'ouverture), ou dont la boîte est inconnue du serveur, ou croisée (`Evenement::Remplacee`, sans être montrée
-  abandonnée) : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
+  l'ouverture), ou dont la boîte est inconnue du serveur ; montrée abandonnée, sauf si une autre conversation l'a
+  remplacée : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
   `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `PasEnvoyee`, `Abandonnee` depuis l'ouverture) et
   `avec(ik)` (demandée, ou en conversation). `en_conversation(ik)` : une conversation acceptée et pas perdue, ici
   ou au coffre ; un contact dont la conversation est terminée ou perdue n'en a plus, il peut être redemandé et
   redemander (son contact reste au coffre).
+- **Deux demandes acceptées à la fois** (D42-252) : chacun a rejoint la conversation de l'autre. Celle de la plus petite
+  boîte reste, la même des deux côtés ; tout s'y écrit dès qu'un téléphone voit les deux. L'autre est encore lue : celui qui
+  sait que les deux sont acceptées y dépose `fin` (dernier message, jamais montré), l'autre répond de même, et chacun
+  l'efface une fois tout lu et déposé, à l'entretien (une minute), ou au bout de 29 jours si l'autre ne répond pas.
+  *Limites* : les messages de ces quelques secondes, partagés entre deux boîtes, peuvent s'afficher dans un autre ordre
+  chez l'autre, et une modification y arriver avant son message (perdue). Téléphone vidé avant d'avoir vu
+  la seconde acceptation : chacun peut rester sur une conversation différente ; bloquer, débloquer et redemander répare.
 - **Messages d'appel** (part 4) : `Evenement::SignalerAppel { ik, message }` (un `Message::Appel*` du salon) pour
   un contact : chiffré comme un message, état rangé **avant** l'envoi (une clé de message ne sert qu'une fois),
   puis trame volatile (`Volatil` du transport), jamais gardée ; `Erreur::PasMaintenant` s'il ne peut pas partir
@@ -607,10 +614,11 @@ l'authentificateur d'un jeton présenté.
 ## Quatrième tranche, part 4a : envoi d'une demande
 
 `Evenement::Demander { demande, a, message }` (`a` : le `Resultat` d'une recherche ou d'un QR scanné), fin par
-`Action::Demandee` (`Action::Tranchee` si ce compte nous a demandé : « Demander qui nous a demandé », plus bas). Repris de `envoyerDemande` de `web/src/contacts/contacts.ts` :
+`Action::Demandee`. Repris de `envoyerDemande` de `web/src/contacts/contacts.ts` :
 
 - refus avant tout envoi : `Ferme`, `IdentiteAbsente` (pas d'inscription dans cette ouverture), `MemeCompte`,
-  `DejaDemande` (conversation ou demande existante, ou envoi en cours vers ce compte), `EnCours` (une demande ou
+  `DejaDemande` (conversation ou demande existante, ou envoi en cours vers ce compte), `DejaRecue { n }` (sa demande,
+  relevée, attend chez nous : l'app ouvre la demande `n`, à accepter d'un geste ; jamais acceptée à sa place), `EnCours` (une demande ou
   une inscription à la fois), clé de demandes refusée (`verifier_cle_demandes`, jugée **avant** de prendre un
   KeyPackage : sur le site elle ne l'est qu'au scellement, un KeyPackage et un jeton sont alors perdus) ;
 - coffre privé relu d'abord (cinquième tranche, part 3 ; comme `entreeDuJour` du site) ;
@@ -652,21 +660,16 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   décision, `DemandeRecue { n, ik, sorte, pseudo, message, qr }`). Une à la fois (`EnCours`). Lots de 32, 8
   lectures au plus (`reponse_invalide` au-delà, ou si un lot plein recule), dépôts jetés acquittés par lot.
   Chaque dépôt : déjà en attente, sauté ; illisible, jeté ; jugé par `regles::decider` (bloqué, déjà vu ou déjà
-  en conversation : jeté) ; demande croisée (la nôtre vers lui est en attente) : celle de la plus petite `ik` gagne, la perdante
-  est jetée ; Welcome refusé : laissé au serveur le jour du dépôt et le lendemain (un autre appareil du compte
+  en conversation : jeté) ; Welcome refusé : laissé au serveur le jour du dépôt et le lendemain (un autre appareil du compte
   peut l'ouvrir), jeté ensuite ; une demande plus récente du même compte remplace celle d'avant, sauf pendant
   sa décision. `pseudo` : celui de l'entrée jointe, vérifiée au jour du dépôt, sinon absent (« non vérifié »).
-  À la fin, les demandes croisées gagnantes sont acceptées sans geste, puis `Remplacee` part aux
-  conversations ; si l'une échoue, la relève rend l'erreur et la demande sera acceptée à la relève suivante.
-- **Demander qui nous a demandé** (31 décembre 2026) : sa demande, en attente ou refusée depuis moins de 28 jours, est acceptée à la
-  place ; fin par `Action::Tranchee`, et le `message` n'est pas envoyé (à l'app de proposer de l'envoyer dans la discussion). L'autre voit
-  une acceptation ordinaire : ni le refus, ni une seconde demande. Au refus, l'enregistrement de l'appareil garde (`refusees`) la
-  conversation du Welcome, l'`ik`, le pseudo et le jour, jamais le mot de la demande : 20 au plus, 13 Ko chacune, effacées à toute autre
-  décision sur ce compte, ou à la première relève après 28 jours. Un compte bloqué reste à débloquer d'abord.
-  *App modifiée* : celle qui demande n'apprend rien ; celle qui refuse pouvait déjà tout garder. *Serveur modifié* : il ne voit aucune demande partir, et
-  peut deviner à l'heure, comme avant, une demande relevée puis acceptée plus tard.
-  *Limites* : refusée sur un autre téléphone, ou il y a plus de 28 jours alors que l'autre attend encore (un à deux jours) : comme
-  avant, chacun peut rester « en attente » jusqu'à l'abandon (29 jours). QR de l'autre scanné : « vérifié » chez nous seulement, et son QR ne change pas.
+- **Aucune demande ne s'accepte toute seule** (D42-252, 31 décembre 2026) : celle de quelqu'un que nous avons demandé, ou
+  qui nous a refusés, se montre comme une autre. Acceptée, la nôtre restée sans réponse n'est plus montrée ; elle est écoutée
+  jusqu'à ses 29 jours, au cas où l'autre l'accepte au même moment. En face, la sienne quitte la liste à la relève suivante ;
+  touchée avant : `Accepter` rend `Ok` sans rien refaire, `Refuser` rend `DemandeInconnue`.
+  *App modifiée* : elle ne peut accepter que pour elle-même ; personne n'est contact sans notre geste ou notre demande.
+  *Limite assumée* : nous ne disons jamais un refus, mais qui a demandé, n'a pas eu de réponse, puis reçoit une demande de
+  la même personne peut le deviner.
 - **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
   de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une
@@ -682,13 +685,12 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
 
 Le jour du serveur retenu est le dernier lu, comme sur le site. Écarts avec le site : les
 décisions passent une par une pour tout le compte (le site n'en bloque qu'une par demande) ; un accusé de
-relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
-croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
+relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante). Écarts et limites écrits dans la conception du 14 décembre, §6.
 
 Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 111 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
 serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
 « refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
-`demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
+`demandes_croisees` (un seul accepte, ou les deux à la fois), « demande du même
 compte pendant une décision… », « âge de l'entrée jugé au jour du dépôt… », « Welcome refusé… »,
 `welcome_refuse_acquitte_apres_la_veille`, `releve_tous_les_lots`, `releve_bornee`, « coffre plein… »,
 `rechargement_garde_identite` (Welcome d'avant le rechargement, demande montrée de nouveau), « empreinte gardée
@@ -785,8 +787,8 @@ déchiffrer ou à chiffrer.
   conversations), avant chaque relève (qui échoue, sans lire la boîte de demandes, si le coffre ne se lit
   pas) et avant chaque demande envoyée ; l'app peut aussi le demander (`Evenement::RelireCoffre { demande }`,
   fin par `Action::CoffreRelu`).
-- **Événements internes** : `CoffreEcrit`, `CoffreChange`, `Jeton`, `BlocagesRanges`, `Creer`, `Rejoindre`,
-  `DemandeDeposee` et `Remplacee` des conversations sont donnés par `Contacts` ; envoyés par l'app
+- **Événements internes** : `CoffreEcrit`, `CoffreChange`, `Jeton`, `BlocagesRanges`, `Creer`, `Rejoindre`
+  et `DemandeDeposee` des conversations sont donnés par `Contacts` ; envoyés par l'app
   (`Evenement::Conversations`), ils sont refusés : rien ne se passe. Une conversation ne se fait que par
   `Demander` ou par une demande acceptée.
 - **Écritures** : celles de l'inscription, des décisions et des conversations sont des modifications

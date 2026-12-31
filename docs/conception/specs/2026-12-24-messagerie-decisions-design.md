@@ -1411,6 +1411,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Limites** : 24 h de lecture possible pour un voleur qui a aussi le code du téléphone ; plus de lecture hors ligne au-delà de 24 h (avion, montagne, étranger sans forfait) ; une app
     modifiée sur un téléphone déjà déverrouillé peut ignorer la règle. Compte fermé, ni message ni appel n'arrive avant la passkey. Le mode sans réseau prévu plus tard (entre téléphones
     proches) s'arrêterait aussi au bout de 24 h : à revoir à ce moment-là.
+- **D42-252, aucune demande de contact ne s'accepte toute seule** (décision du propriétaire, 31 décembre 2026) : ni après un refus, ni quand deux demandes se croisent, et sans
+  notion de durée. Bob a refusé Alice puis lui demande : elle voit une demande ordinaire, à accepter ou refuser ; acceptée, la sienne restée sans réponse disparaît. Demandes
+  croisées : chacun voit celle de l'autre, un seul geste suffit ; les deux acceptent à la fois : une seule conversation reste, la même des deux côtés, sans message perdu.
+  Bob tape le nom d'Alice dont la demande l'attend : l'app ouvre cette demande.
+  - **Limite** : un refus n'est jamais dit ; Alice peut le deviner si Bob lui demande ensuite.
 - **D42-254, carte, suite** (retours du propriétaire, 31 décembre 2026) : moi, c'est ma photo cerclée de bleu, dans une petite goutte dont la pointe tourne avec la boussole du téléphone (lue sur place, jamais envoyée) (la flèche seule de D42-248 est remplacée ;
   choisi le 31 décembre). Un seul bouton de fermeture, en haut à droite, dans toutes les vues plein écran ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
   - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins. Il s'ouvre sur 24 h. L'aller et le retour font deux traits, des chevrons et une onde donnent le sens ; la lecture repart du début, jusqu'à 8×.

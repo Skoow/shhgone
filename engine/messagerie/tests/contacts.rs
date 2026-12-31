@@ -409,6 +409,26 @@ impl App {
         self.relevees.remove(&demande).expect("relève sans réponse")
     }
 
+    fn ecrire(
+        &mut self,
+        srv: &mut Serveur,
+        ik: Ik,
+        texte: &str,
+    ) -> Result<(), conversations::Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let e = conversations::Evenement::Ecrire {
+            demande,
+            ik,
+            donnees: Zeroizing::new(texte.as_bytes().to_vec()),
+            minuteur: 5,
+            retire: None,
+        };
+        let actions = self.envoyer(Evenement::Conversations(e));
+        self.derouler(srv, actions);
+        self.conv_reponses.remove(&demande).expect("sans réponse")
+    }
+
     fn lancer_decision(&mut self, choix: char, n: u64) -> (u64, Vec<Action>) {
         self.demande += 1;
         let demande = self.demande;
@@ -2727,21 +2747,7 @@ fn echanger(srv: &mut Serveur, apps: &mut [&mut App]) {
 /// Un message de `de` reçu une fois par `a`.
 fn dire(srv: &mut Serveur, de: &mut App, a: &mut App, texte: &str) {
     echanger(srv, &mut [de, a]);
-    de.demande += 1;
-    let demande = de.demande;
-    let e = conversations::Evenement::Ecrire {
-        demande,
-        ik: a.ik(),
-        donnees: Zeroizing::new(texte.as_bytes().to_vec()),
-        minuteur: 5,
-        retire: None,
-    };
-    let actions = de.envoyer(Evenement::Conversations(e));
-    de.derouler(srv, actions);
-    assert!(
-        matches!(de.conv_reponses.remove(&demande), Some(Ok(()))),
-        "{texte}"
-    );
+    assert_eq!(de.ecrire(srv, a.ik(), texte), Ok(()), "{texte}");
     echanger(srv, &mut [de, a]);
     assert_eq!(a.recus.iter().filter(|x| *x == texte).count(), 1, "{texte}");
 }
@@ -2908,47 +2914,129 @@ fn deux_demandes_du_meme_compte_seconde_refusee_sur_l_appareil_d_un_autre_appare
     parler(&mut srv, &mut a2, &mut b);
 }
 
-/// La demande de la plus petite `ik` gagne, acceptée seule en face ; une seule conversation, dans
-/// les deux sens.
-fn croisees(petite_d_abord: bool) {
-    let mut srv = Serveur::nouveau();
-    let x = App::compte(&mut srv, "alice");
-    let y = App::compte(&mut srv, "bob");
-    let (mut p, mut g) = if x.ik() < y.ik() { (x, y) } else { (y, x) };
-    let f = p.fiche(&mut srv, g.pseudo);
-    assert_eq!(p.demander(&mut srv, &f, "de la petite"), Ok(()));
-    let f = g.fiche(&mut srv, p.pseudo);
-    assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
-    let s = |a: &App| a.conversations().iter().map(|c| c.1).collect::<Vec<_>>();
-    let gagnante = s(&p);
-    if petite_d_abord {
-        // La petite jette la demande de la grande : elle n'accepte rien elle-même.
-        assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
-        assert!(p.contacts().is_empty() && s(&p) == gagnante);
-        assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    } else {
-        assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-        assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
+/// `alice` et `bob`, la plus petite `ik` d'abord si `petite`.
+fn deux(srv: &mut Serveur, petite: bool) -> (App, App) {
+    let x = App::compte(srv, "alice");
+    let y = App::compte(srv, "bob");
+    match (x.ik() < y.ik()) == petite {
+        true => (x, y),
+        false => (y, x),
     }
-    assert_eq!((depots(&srv, &p), depots(&srv, &g)), (0, 0));
-    dire(&mut srv, &mut p, &mut g, "un");
-    dire(&mut srv, &mut g, &mut p, "deux");
-    assert_eq!(
-        g.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
-        [p.ik()]
-    );
-    assert_eq!(
-        p.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
-        [g.ik()]
-    );
-    // Une seule conversation, la même des deux côtés : celle de la petite.
-    assert_eq!(
-        (gagnante.len(), s(&p), s(&g)),
-        (1, gagnante.clone(), gagnante)
-    );
-    assert_eq!(g.m.conversations().unwrap().sortante(&p.ik()), None);
-    // La demande perdante n'est plus gardée sur l'appareil.
-    assert_eq!((p.disque.len(), g.disque.len()), (1, 1));
+}
+
+/// Chacun a demandé l'autre sans avoir vu sa demande.
+fn se_demander(srv: &mut Serveur, a: &mut App, b: &mut App) {
+    let f = b.fiche(srv, a.pseudo);
+    let g = a.fiche(srv, b.pseudo);
+    assert_eq!(a.demander(srv, &g, "Salut"), Ok(()));
+    assert_eq!(b.demander(srv, &f, "Salut"), Ok(()));
+}
+
+/// Conversations au coffre.
+fn boites_au_coffre(a: &App) -> Vec<[u8; 32]> {
+    a.conversations().iter().map(|c| c.1).collect()
+}
+
+/// Une seule conversation, la même des deux côtés, et plus aucune demande en attente.
+fn une_seule(a: &App, b: &App) {
+    assert_eq!(boites_au_coffre(a), boites_au_coffre(b));
+    for (x, y) in [(a, b), (b, a)] {
+        assert_eq!((x.contacts().len(), x.conversations().len()), (1, 1));
+        assert_eq!(x.m.conversations().unwrap().sortante(&y.ik()), None);
+    }
+}
+
+/// Refusée, puis demandée dans l'autre sens (D42-252) : une demande ordinaire, jamais acceptée
+/// seule, quelle que soit la plus petite `ik` ; acceptée, la première ne reste pas en attente.
+#[test]
+fn refusee_puis_demandee_dans_l_autre_sens_a_accepter_d_un_geste() {
+    for petite in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b) = deux(&mut srv, petite);
+        let l = demander_a(&mut srv, &mut a, b.pseudo, &mut b);
+        assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+        let l = demander_a(&mut srv, &mut b, a.pseudo, &mut a);
+        assert_eq!((l.len(), l[0].message.as_str()), (1, "Salut"));
+        assert!(a.contacts().is_empty() && b.contacts().is_empty());
+        assert_eq!(a.accepter(&mut srv, &l[0]), Ok(()));
+        parler(&mut srv, &mut a, &mut b);
+        une_seule(&a, &b);
+    }
+}
+
+/// Demandes parties en même temps : chacun voit celle de l'autre ; un seul geste suffit, et la
+/// demande restée en face s'en va.
+#[test]
+fn demandes_croisees_un_seul_accepte() {
+    for petite in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b) = deux(&mut srv, petite);
+        se_demander(&mut srv, &mut a, &mut b);
+        let de_b = a.relever(&mut srv).unwrap();
+        let de_a = b.relever(&mut srv).unwrap();
+        assert_eq!((de_a.len(), de_b.len()), (1, 1));
+        assert!(a.contacts().is_empty() && b.contacts().is_empty());
+        assert_eq!(a.accepter(&mut srv, &de_b[0]), Ok(()));
+        parler(&mut srv, &mut a, &mut b);
+        // Touchée à l'écran avant la relève suivante : rien ne se défait.
+        assert_eq!(b.refuser(&mut srv, &de_a[0]), Err(Erreur::DemandeInconnue));
+        assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
+        assert_eq!((depots(&srv, &a), depots(&srv, &b)), (0, 0));
+        une_seule(&a, &b);
+        // La demande sans réponse n'est jamais montrée abandonnée.
+        srv.maintenant += 30 * JOUR_MS;
+        let mut a = a.recharger_inscrit(&mut srv);
+        passer(&mut srv, &mut a, 2 * 60_000);
+        une_seule(&a, &b);
+        assert_eq!(a.disque.len(), 1);
+    }
+}
+
+/// Les deux acceptent en même temps, et s'écrivent avant de l'apprendre : une conversation reste,
+/// la même, et chaque message est lu une fois.
+#[test]
+fn demandes_croisees_acceptees_en_meme_temps() {
+    for petite in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b) = deux(&mut srv, petite);
+        se_demander(&mut srv, &mut a, &mut b);
+        let de_b = a.relever(&mut srv).unwrap();
+        let de_a = b.relever(&mut srv).unwrap();
+        assert_eq!(a.accepter(&mut srv, &de_b[0]), Ok(()));
+        assert_eq!(b.accepter(&mut srv, &de_a[0]), Ok(()));
+        assert_eq!(a.ecrire(&mut srv, b.ik(), "de a"), Ok(()));
+        assert_eq!(b.ecrire(&mut srv, a.ik(), "de b"), Ok(()));
+        for _ in 0..5 {
+            echanger(&mut srv, &mut [&mut a, &mut b]);
+            passer(&mut srv, &mut a, 60_000);
+            passer(&mut srv, &mut b, 60_000);
+        }
+        assert_eq!(a.recus, ["de b"]);
+        assert_eq!(b.recus, ["de a"]);
+        une_seule(&a, &b);
+        assert_eq!((a.disque.len(), b.disque.len()), (1, 1));
+        parler(&mut srv, &mut a, &mut b);
+        let mut a = a.recharger_inscrit(&mut srv);
+        dire(&mut srv, &mut a, &mut b, "revenu");
+        dire(&mut srv, &mut b, &mut a, "bien");
+    }
+}
+
+/// Sa demande attend chez nous : le moteur la montre au lieu d'en envoyer une seconde.
+#[test]
+fn demander_celui_qui_nous_a_demande_mene_a_sa_demande() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    let f = b.fiche(&mut srv, "alice");
+    let n = srv.journal.len();
+    let r = b.demander(&mut srv, &f, "Salut");
+    assert_eq!(r, Err(Erreur::DejaRecue { n: l[0].n }));
+    assert_eq!(srv.journal.len(), n);
+    assert!(b.contacts().is_empty());
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
 }
 
 /// L'acceptation vue chez celui qui a demandé compte pour les règles : une demande venue plus tard
@@ -3021,62 +3109,6 @@ fn demande_recue_affichee_sans_son_contenu() {
     let texte = format!("{:?}", l[0]);
     assert!(texte.contains("Nouvelle") && !texte.contains("Salut") && !texte.contains("alice"));
     assert!(!texte.contains(&format!("{:?}", a.ik())));
-}
-
-#[test]
-fn demandes_croisees_releve_d_abord_chez_la_petite_ik() {
-    croisees(true);
-}
-
-#[test]
-fn demandes_croisees_releve_d_abord_chez_la_grande_ik() {
-    croisees(false);
-}
-
-#[test]
-fn demande_croisee_dont_l_acceptation_echoue_coffre_acceptee_seule_au_releve_suivant_jamais_montree()
- {
-    let mut srv = Serveur::nouveau();
-    let x = App::compte(&mut srv, "alice");
-    let y = App::compte(&mut srv, "bob");
-    let (mut p, mut g) = if x.ik() < y.ik() { (x, y) } else { (y, x) };
-    let f = p.fiche(&mut srv, g.pseudo);
-    assert_eq!(p.demander(&mut srv, &f, "de la petite"), Ok(()));
-    let f = g.fiche(&mut srv, p.pseudo);
-    assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
-    g.coffre_rate = 1;
-    assert_eq!(g.relever(&mut srv), Err(COFFRE));
-    assert!(g.contacts().is_empty() && depots(&srv, &g) == 1);
-    assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!(
-        g.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
-        [p.ik()]
-    );
-    assert_eq!(g.m.conversations().unwrap().sortante(&p.ik()), None);
-}
-
-/// Accusé perdu à l'acceptation d'une demande croisée : la nôtre est quand même retirée.
-#[test]
-fn demande_croisee_accuse_perdu_la_notre_retiree_depot_jete_a_la_releve_suivante() {
-    let mut srv = Serveur::nouveau();
-    let x = App::compte(&mut srv, "alice");
-    let y = App::compte(&mut srv, "bob");
-    let (mut p, mut g) = if x.ik() < y.ik() { (x, y) } else { (y, x) };
-    let f = p.fiche(&mut srv, g.pseudo);
-    assert_eq!(p.demander(&mut srv, &f, "de la petite"), Ok(()));
-    let f = g.fiche(&mut srv, p.pseudo);
-    assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
-    srv.coupee = Some(ACCUSE);
-    assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    srv.coupee = None;
-    assert_eq!(
-        (g.contacts().len(), g.disque.len(), depots(&srv, &g)),
-        (1, 1, 1)
-    );
-    assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!((g.contacts().len(), depots(&srv, &g)), (1, 0));
-    assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
-    parler(&mut srv, &mut p, &mut g);
 }
 
 /// Pourquoi l'identité gardée n'est réécrite qu'à la dernière décision : une demande encore en
@@ -3366,115 +3398,6 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_n_
     assert_ne!(b.afficher(&mut srv).unwrap(), qr);
     assert!(c.chercher_qr(&mut srv, &qr).unwrap().is_none());
     parler(&mut srv, &mut a, &mut b);
-}
-
-/// Demandes gardées après un refus, dans l'enregistrement de l'appareil.
-fn refusees(a: &App) -> usize {
-    a.etat()["refusees"].as_array().map_or(0, Vec::len)
-}
-
-/// `b` demande `pseudo`, qui l'avait demandé : sa demande est acceptée à la place.
-fn reprendre(srv: &mut Serveur, b: &mut App, pseudo: &str) -> Result<(), Erreur> {
-    let f = b.fiche(srv, pseudo);
-    let (demande, actions) = b.lancer_demande(&f, "Salut");
-    b.derouler(srv, actions);
-    assert_eq!(b.demandees.remove(&demande), None);
-    b.tranchees.remove(&demande).expect("demande sans réponse")
-}
-
-/// Refuser puis demander accepte la demande refusée, quelle que soit la plus petite `ik` : l'autre
-/// voit une acceptation, rien n'arrive dans sa boîte de demandes, qui dirait le refus.
-#[test]
-fn refusee_puis_demandee_dans_l_autre_sens_la_sienne_est_acceptee() {
-    for petite_refuse in [true, false] {
-        let mut srv = Serveur::nouveau();
-        let x = App::compte(&mut srv, "alice");
-        let y = App::compte(&mut srv, "bob");
-        let (mut a, mut b) = match (y.ik() < x.ik()) == petite_refuse {
-            true => (x, y),
-            false => (y, x),
-        };
-        let l = demander_a(&mut srv, &mut a, b.pseudo, &mut b);
-        assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
-        assert_eq!(refusees(&b), 1);
-        let mut b = b.recharger_inscrit(&mut srv);
-        srv.maintenant += 27 * JOUR_MS;
-        // Coffre en panne : elle reste en attente, à refaire.
-        b.coffre_rate = 1;
-        assert_eq!(reprendre(&mut srv, &mut b, a.pseudo), Err(COFFRE));
-        assert_eq!(refusees(&b), 1);
-        let accuses = srv.compter(ACCUSE);
-        assert_eq!(reprendre(&mut srv, &mut b, a.pseudo), Ok(()));
-        assert_eq!((srv.compter(ACCUSE), depots(&srv, &a)), (accuses, 0));
-        assert_eq!((refusees(&b), b.contacts().len()), (0, 1));
-        assert!(b.coffre().premiere.refuses.is_empty());
-        parler(&mut srv, &mut a, &mut b);
-        assert_eq!((a.contacts().len(), a.conversations().len()), (1, 1));
-    }
-}
-
-/// Refusée, puis redemandée sans que nous l'ayons relevé : la première, acceptée, suffit aux deux.
-#[test]
-fn refusee_reprise_pendant_que_la_suivante_attend_au_serveur() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    let mut b = App::compte(&mut srv, "bob");
-    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
-    let mut a = a.recharger_inscrit(&mut srv);
-    let f = a.fiche(&mut srv, "bob");
-    assert_eq!(a.demander(&mut srv, &f, "encore"), Ok(()));
-    assert_eq!(reprendre(&mut srv, &mut b, "alice"), Ok(()));
-    parler(&mut srv, &mut a, &mut b);
-    assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
-    parler(&mut srv, &mut a, &mut b);
-}
-
-/// La sienne attend encore notre réponse : la demander l'accepte, sans croisement.
-#[test]
-fn demander_celui_qui_nous_a_demande_accepte_sa_demande() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    let mut b = App::compte(&mut srv, "bob");
-    demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(reprendre(&mut srv, &mut b, "alice"), Ok(()));
-    assert_eq!((depots(&srv, &a), depots(&srv, &b)), (0, 0));
-    parler(&mut srv, &mut a, &mut b);
-}
-
-/// Demande refusée trop vieille : effacée à la relève, une demande ordinaire part. Bloquée ensuite :
-/// effacée aussi.
-#[test]
-fn refusee_gardee_moins_longtemps_que_la_demande_et_effacee_par_un_blocage() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    let mut b = App::compte(&mut srv, "bob");
-    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
-    let mut a = a.recharger_inscrit(&mut srv);
-    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
-    assert_eq!(refusees(&b), 1);
-    let mut a = a.recharger_inscrit(&mut srv);
-    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
-    assert_eq!(refusees(&b), 0);
-
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    let mut b = App::compte(&mut srv, "bob");
-    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
-    srv.maintenant += 28 * JOUR_MS;
-    assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
-    // Alice abandonne la sienne au 29e jour.
-    srv.maintenant += JOUR_MS;
-    let mut a = a.recharger_inscrit(&mut srv);
-    passer(&mut srv, &mut a, 2 * 3_600_000);
-    assert_eq!(refusees(&b), 0);
-    let f = b.fiche(&mut srv, "alice");
-    assert_eq!(b.demander(&mut srv, &f, "Salut"), Ok(()));
-    assert_eq!(a.relever(&mut srv).map(|l| l.len()), Ok(1));
 }
 
 /// Un QR ne sert qu'une fois : deux scans du même, un seul est « vérifié » ; refusé, il a changé
@@ -4274,7 +4197,7 @@ fn derouler_avec_faux(srv: &mut Serveur, a: &mut App, actions: Vec<Action>) {
 
 /// `CoffreEcrit`, `CoffreChange`, `Jeton`, `BlocagesRanges` et `DemandeDeposee` venus de l'app
 /// sont refusés, à chaque pas d'une demande puis d'un blocage : rien ne part, rien n'est cru
-/// écrit ni déposé ; `Remplacee` ne retire pas la demande en cours.
+/// écrit ni déposé.
 #[test]
 fn evenements_internes_envoyes_par_l_app_refuses() {
     let mut srv = Serveur::nouveau();
@@ -4284,8 +4207,6 @@ fn evenements_internes_envoyes_par_l_app_refuses() {
     let (d, actions) = a.lancer_demande(&f, "x");
     derouler_avec_faux(&mut srv, &mut a, actions);
     assert_eq!(a.demandees.remove(&d), Some(Ok(())));
-    let e = conversations::Evenement::Remplacee { ik: b.ik() };
-    assert!(a.envoyer(Evenement::Conversations(e)).is_empty());
     let m = a.m.conversations().unwrap();
     assert_eq!(
         m.sortante(&b.ik()),
@@ -4707,12 +4628,8 @@ fn conversation_terminee_les_deux_contacts_peuvent_se_redemander() {
             assert_eq!(b.demander(&mut srv, &f, "Salut"), Ok(()));
         }
         let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-        if croisee {
-            a.relever(&mut srv).unwrap();
-        } else {
-            assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
-            assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
-        }
+        assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
+        assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
         echanger(&mut srv, &mut [&mut a, &mut b]);
         parler(&mut srv, &mut a, &mut b);
         assert_eq!((a.contacts().len(), b.contacts().len()), (1, 1));
@@ -5471,9 +5388,14 @@ fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {
     let n = srv.journal.len();
     assert!(a.chercher(&mut srv, "b\u{43e}b").unwrap().is_none());
     assert_eq!(srv.journal.len(), n);
-    // Il nous a demandé entre-temps : sa demande est acceptée.
+    // Sa demande attend ici, à accepter d'un geste.
     a.malgre_ik = true;
-    assert_eq!(reprendre(&mut srv, &mut a, " B\u{f3}b "), Ok(()));
+    assert_eq!(
+        a.demander(&mut srv, &f, "c'est moi"),
+        Err(Erreur::DejaRecue { n: l[0].n })
+    );
+    assert_eq!(a.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut faux);
 }
 
 /// Fin rendue par le serveur : un jour au plus autour de la durée choisie.
@@ -5869,11 +5791,8 @@ fn demande_croisee_avec_une_demande_jamais_deposee_aboutit() {
         let f = b.fiche(&mut srv, a.pseudo);
         assert_eq!(b.demander(&mut srv, &f, "Bonjour"), Ok(()));
         let l = a.relever(&mut srv).unwrap();
-        // Chez la plus petite `ik`, à accepter à la main : sa demande est peut-être arrivée.
-        assert_eq!(l.len(), usize::from(petite_demande));
-        for d in &l {
-            assert_eq!(a.accepter(&mut srv, d), Ok(()));
-        }
+        assert_eq!(l.len(), 1);
+        assert_eq!(a.accepter(&mut srv, &l[0]), Ok(()));
         parler(&mut srv, &mut a, &mut b);
         assert_eq!(a.m.conversations().unwrap().sortante(&b.ik()), None);
     }

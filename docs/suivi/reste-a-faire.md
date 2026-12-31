@@ -35,7 +35,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **Demandes croisées après un refus** : fait dans le moteur le 31 décembre (README, « Demander qui nous a demandé »). App : sur `Tranchee`, ouvrir la discussion et y proposer le mot tapé.
+- **Demandes croisées** (D42-252) : fait dans le moteur. App : sur `Erreur::DejaRecue { n }`, ouvrir la demande reçue `n`.
 - **Photo du profil, à trancher** : le moteur ne l'envoie pas. Elle ne tient pas dans une demande (16 384 octets pile, imposés par le serveur ; il en reste environ 8 000 une
   fois le Welcome mis ; la photo fait 64 Kio au plus, 32 pour une identité ajoutée). Et la conception se contredit : §6 la met dans la demande, §9 bis dit « visible par mes contacts seulement (défaut) ».
   Proposé : rien dans la demande ; après l'acceptation, chacun envoie la sienne dans la conversation chiffrée, et la renvoie quand il en change. Sinon : miniature de 6 Ko

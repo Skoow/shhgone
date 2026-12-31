@@ -254,6 +254,9 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         curseur: 0,
         envois: vec![],
         accepte: true,
+        demandee: false,
+        quittee: false,
+        quittee_par_lui: false,
         qr: false,
         actif: false,
         maj,
@@ -2693,23 +2696,6 @@ fn demande_dont_la_boite_est_inconnue_a_l_abonnement() {
     m.vider();
     assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
     assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::Abandonnee));
-}
-
-/// Demande croisée : la nôtre est retirée sans être montrée abandonnée ; une conversation
-/// acceptée n'est pas touchée.
-#[test]
-fn demande_remplacee_par_celle_de_l_autre() {
-    let (mut m, _boite, _cb) = Monde::demande(false, "bob");
-    m.file.push_back((A, Evenement::Remplacee { ik: ik(2) }));
-    m.vider();
-    assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
-    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
-
-    let (mut m, boite) = Monde::nouveau();
-    m.file.push_back((A, Evenement::Remplacee { ik: ik(2) }));
-    m.vider();
-    assert_eq!(m.disque(A, &boite)["accepte"], true);
-    assert_eq!(m.apps[A].coffre.len(), 1);
 }
 
 /// Demande en cours de création à l'arrêt : répondue « arrêtée », plus rien ne part.

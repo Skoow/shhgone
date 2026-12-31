@@ -35,7 +35,7 @@ use crate::coffres::{
     Jeu, Lu, Prive,
 };
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
-use crate::garde::{Appareil, Blocage, Refusee, Secret};
+use crate::garde::{Appareil, Blocage, Secret};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
@@ -94,6 +94,10 @@ pub enum Erreur {
     MemeCompte,
     /// Une conversation existe déjà avec ce compte, ou une demande vers lui est en cours.
     DejaDemande,
+    /// Il nous a déjà demandé : ouvrir sa demande `n`, à accepter ou refuser d'un geste (D42-252).
+    DejaRecue {
+        n: u64,
+    },
     /// Un contact porte ce pseudo avec une autre `IK` (`verifie` : code comparé) : compte refait,
     /// pseudo repris par une autre personne, ou serveur menteur. À dire avant de recommencer avec
     /// `malgre_ik`.
@@ -473,8 +477,7 @@ pub enum Evenement {
     /// coffre relu, entrée réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
     /// pris (un jeton de demande, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un
     /// jeton), demande scellée déposée (un jeton), conversation gardée « pas encore acceptée ».
-    /// Une à la fois. Fin : [`Action::Demandee`] ; ou [`Action::Tranchee`] si sa demande nous attendait
-    /// ou a été refusée il y a peu : elle est acceptée à la place, et `message` n'est pas envoyé.
+    /// Une à la fois. Fin : [`Action::Demandee`] ; [`Erreur::DejaRecue`] s'il nous a déjà demandé.
     Demander {
         demande: u64,
         a: Resultat,
@@ -531,7 +534,7 @@ pub enum Evenement {
     JetonsRanges { ecriture: u64, ok: bool },
     /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes). Leurs réponses
     /// `CoffreEcrit`, `Jeton`, `BlocagesRanges`, leur `CoffreChange` et ce qui fait une
-    /// conversation (`Creer`, `Rejoindre`, `DemandeDeposee`, `Remplacee`) sont donnés ici : venus
+    /// conversation (`Creer`, `Rejoindre`, `DemandeDeposee`) sont donnés ici : venus
     /// de l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
     Conversations(conversations::Evenement),
     /// Nouvelle identité (`jours` : 0 pour une fixe, sinon 1, 7 ou 30), au coffre puis au serveur,
@@ -773,17 +776,12 @@ enum Mutation {
     KpsPublies,
     Blocages(Vec<Blocage>),
     /// Décision prise : empreinte gardée, une décision de plus ; identité réécrite s'il ne reste
-    /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier ; `refusee` : de
-    /// quoi l'accepter plus tard.
+    /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier.
     Decision {
-        ik: Ik,
-        refusee: Option<Refusee>,
-        empreinte: Option<[u8; 32]>,
+        empreinte: [u8; 32],
         identite: Option<Secret>,
         neufs: Option<Vec<Vec<u8>>>,
     },
-    /// Rien que les demandes refusées trop vieilles, effacées à toute écriture.
-    Menage,
 }
 
 enum Suite {
@@ -793,7 +791,6 @@ enum Suite {
     Decision,
     /// KeyPackages renouvelés publiés.
     KpsDecision,
-    Rien,
 }
 
 enum Etape {
@@ -1802,13 +1799,13 @@ impl Identite {
             Evenement::Relever { demande } => self.relever(commun, demande, out),
             Evenement::AfficherQr { demande } => self.afficher_qr(commun, demande, out),
             Evenement::Accepter { demande, n } => {
-                self.trancher(commun, Some(demande), n, demandes::Choix::Accepter, out)
+                self.trancher(commun, demande, n, demandes::Choix::Accepter, out)
             }
             Evenement::Refuser { demande, n } => {
-                self.trancher(commun, Some(demande), n, demandes::Choix::Refuser, out)
+                self.trancher(commun, demande, n, demandes::Choix::Refuser, out)
             }
             Evenement::Bloquer { demande, n } => {
-                self.trancher(commun, Some(demande), n, demandes::Choix::Bloquer, out)
+                self.trancher(commun, demande, n, demandes::Choix::Bloquer, out)
             }
             Evenement::Reponse { requete, reponse } => {
                 self.reponse(commun, cx, requete, reponse, out)
@@ -1828,7 +1825,6 @@ impl Identite {
                         | C::Creer { .. }
                         | C::Rejoindre { .. }
                         | C::DemandeDeposee { .. }
-                        | C::Remplacee { .. }
                 );
                 let relire = self.soi.is_none()
                     && matches!(e, C::PremierPlan)
@@ -1970,7 +1966,7 @@ impl Identite {
                         });
                     } else {
                         let r = resultat.map(|_| ()).map_err(Erreur::Conversations);
-                        self.rejointe(commun, cx, demande, r, out);
+                        self.rejointe(commun, demande, r, out);
                     }
                 }
                 conversations::Action::Blocages { ecriture, blocages } => {
@@ -2028,7 +2024,7 @@ impl Identite {
         }
         let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);
         let Some(i) = self.inscription.as_mut().filter(attendue) else {
-            return self.coffre_decision(commun, cx, n, r.clone(), out);
+            return self.coffre_decision(commun, n, r.clone(), out);
         };
         i.etape = Etape::Appareil;
         let puis = i.puis;
@@ -2062,16 +2058,12 @@ impl Identite {
             }
             Mutation::KpsPublies => a.kps = Vec::new(),
             Mutation::Blocages(l) => a.blocages = l,
-            Mutation::Menage => {}
             Mutation::Decision {
-                ik,
-                refusee,
                 empreinte,
                 identite,
                 neufs,
             } => {
-                a.trancher(&ik, refusee);
-                a.vues.extend(empreinte.map(|e| e.to_vec()));
+                a.vues.push(empreinte.to_vec());
                 a.decisions += 1;
                 if identite.is_some() {
                     a.identite = identite;
@@ -2083,7 +2075,6 @@ impl Identite {
                 }
             }
         }
-        a.refusees.retain(|r| !r.echue(commun.jour));
         let mut v = a.en_json();
         let octets = Zeroizing::new(v.to_string().into_bytes());
         effacer_json(&mut v);
@@ -2115,7 +2106,6 @@ impl Identite {
             Suite::Inscription => self.rater(Erreur::Rangement, out),
             Suite::Decision => self.decision_rangee(commun, cx, ok, out),
             Suite::KpsDecision => self.apres_publication(commun, cx, out),
-            Suite::Rien => {}
         }
         self.ranger_suivante(commun, out);
     }
@@ -2946,6 +2936,9 @@ impl Identite {
         if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
             return Err(Erreur::DejaDemande);
         }
+        if let Some(r) = self.demandes.de(&f.ik) {
+            return Err(r);
+        }
         if commun.prive().is_some_and(|c| c.interdits.contains(&f.ik)) {
             return Err(Erreur::BloquePar);
         }
@@ -3004,18 +2997,12 @@ impl Identite {
         if m.avec(&e.a.fiche.ik) {
             return Err(Erreur::DejaDemande);
         }
+        if let Some(r) = self.demandes.de(&e.a.fiche.ik) {
+            return Err(r);
+        }
         if c.interdits.contains(&e.a.fiche.ik) {
             return Err(Erreur::BloquePar);
         }
-        if let Some(n) = self.sa_demande(commun)? {
-            self.inscription = None;
-            let demande = self.envoi.take().map(|e| e.demande);
-            self.trancher(commun, demande, n, demandes::Choix::Accepter, out);
-            return Ok(());
-        }
-        let (Some(e), Some(c)) = (&self.envoi, commun.prive()) else {
-            return Ok(());
-        };
         let jour = e.a.fiche.jour;
         let du_jour =
             |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);

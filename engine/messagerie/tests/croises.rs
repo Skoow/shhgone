@@ -3742,6 +3742,97 @@ fn bloquer_debloquer_redemander_avec_une_panne_a_chaque_pas() {
     assert!(rates.is_empty(), "{rates:#?}");
 }
 
+/// Chacun a demandé l'autre, les deux acceptent à la fois et s'écrivent sans attendre, une panne à
+/// chaque pas chez l'un des deux : une conversation, la même, et chaque message une fois.
+#[test]
+fn demandes_croisees_acceptees_ensemble_avec_une_panne_a_chaque_pas() {
+    let mut rates = Vec::new();
+    for genre in 0..5 {
+        for quand in 1..12u32 {
+            for qui in [A, B] {
+                if !essaye(genre * 24 + quand as usize * 2 + qui) {
+                    continue;
+                }
+                let mut m = Monde::nouveau(2, 9);
+                for (i, j) in [(A, B), (B, A)] {
+                    m.chercher(i, j);
+                }
+                m.calmer();
+                for i in [A, B] {
+                    m.demander(i, false);
+                }
+                m.calmer();
+                for i in [A, B] {
+                    m.relever(i);
+                }
+                m.calmer();
+                let n = [A, B].map(|i| m.tels[i].relevees[0].n);
+                for i in [A, B] {
+                    m.contact(i, "accepter", |demande| C::Accepter { demande, n: n[i] });
+                }
+                match genre {
+                    0 => m.tels[qui].http = quand,
+                    1 => m.tels[qui].ecriture = quand,
+                    2 => m.tels[qui].coffre = quand,
+                    3 => {
+                        for _ in 0..quand * 2 {
+                            m.pas();
+                        }
+                        m.tuer(qui);
+                    }
+                    _ => {
+                        for _ in 0..quand * 2 {
+                            m.pas();
+                        }
+                        m.couper(qui);
+                    }
+                }
+                let mut ecrits = [0; 2];
+                for tour in 0..12 {
+                    for _ in 0..tour {
+                        m.pas();
+                    }
+                    for (i, j) in [(A, B), (B, A)] {
+                        if m.lies(i, j) {
+                            m.t += 1;
+                            m.srv.maintenant += 1;
+                            m.texte(i, j, &format!("{i} {}", ecrits[i]), 5);
+                            ecrits[i] += 1;
+                        }
+                    }
+                }
+                m.retour_au_calme();
+                m.avancer(5 * MINUTE);
+                // Deux boîtes : l'ordre de ces quelques secondes peut différer (limite, README).
+                let mut e = m.verifier();
+                e.retain(|x| !x.contains("ordre différent"));
+                for (i, j) in [(A, B), (B, A)] {
+                    let l = m.fil(i, j).into_iter().filter(|l| !l.moi);
+                    let mut l: Vec<_> = l.map(contenu).collect();
+                    let mut attendus: Vec<_> = (0..ecrits[j]).map(|x| format!("{j} {x}")).collect();
+                    l.sort();
+                    attendus.sort();
+                    if !m.lies(i, j) || l != attendus {
+                        e.push(format!("{i} a lu {l:?} sur {}", ecrits[j]));
+                    }
+                    // Un seul a pu accepter : la demande de l'autre reste écoutée 29 jours.
+                    let l = m.tels[i].disque.values();
+                    let l = l.map(|x| serde_json::from_slice::<Value>(&x.1).unwrap());
+                    let n = l.filter(|x| x["accepte"] == true).count();
+                    if n != 1 {
+                        e.push(format!("{i} garde {n} conversations"));
+                    }
+                }
+                e.extend(m.parler_encore());
+                if !e.is_empty() {
+                    rates.push(format!("genre {genre} quand {quand} qui {qui} : {e:?}"));
+                }
+            }
+        }
+    }
+    assert!(rates.is_empty(), "{rates:#?}");
+}
+
 /// Hors ligne : j'écris, je réagis à mon message, je le modifie ; l'autre voit tout.
 #[test]
 fn reaction_gardee_quand_le_message_est_modifie_hors_ligne() {

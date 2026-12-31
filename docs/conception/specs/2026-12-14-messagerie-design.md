@@ -221,21 +221,18 @@ sans erreur (20 décembre, revue Privixa).
     date ne rajeunit pas une demande ;
   - accusé de relève perdu après une décision gardée (coffre et appareil écrits) : la décision est rendue
     réussie, sans erreur (le site rend l'erreur) ; le dépôt resté au serveur est jeté à la relève suivante
-    (empreinte déjà vue). Pour une demande croisée, notre propre demande est donc retirée quand même.
+    (empreinte déjà vue) ;
+  - aucune demande ne s'accepte toute seule, même croisée ou après un refus (D42-252) ;
   - à chaque décision (accepter, refuser, bloquer), la clé du KeyPackage de la demande tranchée quitte
     l'identité gardée sur l'appareil, même si d'autres demandes attendent (le site la garde jusqu'à la
     dernière décision) : le Welcome de la demande est rejoué sur une copie de l'identité gardée, ce qui
     consomme cette clé et aucune autre ; les clés des demandes encore en attente y restent, pour les
-    rouvrir après un arrêt de l'app. Le KeyPackage de dernier recours garde sa clé, comme partout ;
-  - demander quelqu'un dont la demande attend, ou a été refusée depuis moins de 28 jours, accepte la sienne (31 décembre 2026) : sinon chacun
-    pouvait rester « en attente », et une app modifiée devinait le refus. L'appareil garde pour cela la conversation d'une demande refusée,
-    sans son mot (20 au plus ; README du moteur, « Demander qui nous a demandé »).
+    rouvrir après un arrêt de l'app. Le KeyPackage de dernier recours garde sa clé, comme partout.
 
   Limites qui restent, comme sur le site :
   - conversation qui ne s'enregistre pas après une acceptation gardée : l'erreur est rendue, le contact est au
     coffre sans conversation sur cet appareil ; elle revient par le point de reprise à l'ouverture suivante si
-    l'autre en a posé un, sinon par une nouvelle demande. Pour une demande croisée, notre propre demande reste
-    alors en attente jusqu'à son abandon ;
+    l'autre en a posé un, sinon par une nouvelle demande ;
   - les demandes laissées au serveur (Welcome refusé) et les empreintes vues pendant une relève ne vivent
     qu'en mémoire : après un arrêt, elles sont jugées de nouveau.
 - **Moteur des apps : coffre privé** (25 décembre 2026, `engine/messagerie/src/contacts.rs` et
