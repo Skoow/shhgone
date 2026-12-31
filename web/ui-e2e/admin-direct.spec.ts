@@ -21,6 +21,9 @@ async function ouvrir(page: Page): Promise<void> {
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
 }
 
+// L'état relu en boucle peut être en route quand l'essai finit.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("deux onglets : un gel se voit dans l'autre en moins d'une seconde, sans changer une confirmation en cours", async ({ context }) => {
   const [a, b] = [await context.newPage(), await context.newPage()];
   await ouvrir(a);

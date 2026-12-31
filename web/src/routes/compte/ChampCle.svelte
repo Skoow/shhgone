@@ -42,7 +42,7 @@
   }
 </script>
 
-<div class="champ" role="group" aria-label={t("account.key.field")}>
+<div class="champ">
   <label for={uid}>{t("account.key.field")}</label>
   <GrilleCle erreur={!!error}>
     {#snippet une(i)}
@@ -50,7 +50,7 @@
         bind:this={cases[i]}
         id={i ? undefined : uid}
         aria-label={i ? t("account.key.group", { k: i + 1 }) : undefined}
-        aria-invalid={error ? "true" : undefined}
+        aria-invalid={error && !i ? "true" : undefined}
         aria-describedby={i ? undefined : decrit}
         value={groupes[i] ?? ""}
         autocomplete="off"
