@@ -378,8 +378,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // --version x.y.z : numéro publié attendu (Release) ; la valeur suit l'option.
   const iv = args.indexOf("--version");
   const version = iv >= 0 ? (args[iv + 1] ?? "") : undefined;
-  // --comptes : ancienne option, sans effet (le compte est toujours dans le site), encore donnée par des scripts de déploiement.
-  const rest = args.filter((a, i) => a !== "--comptes" && a !== "--essai" && (iv < 0 || (i !== iv && i !== iv + 1)));
+  const rest = args.filter((a, i) => a !== "--essai" && (iv < 0 || (i !== iv && i !== iv + 1)));
   const dir = rest[0] ?? join(fileURLToPath(new URL("..", import.meta.url)), "dist");
   // Pages d'information exigées et référencement contrôlé (checkSeo) ; --essai : petits sites des tests, qui n'en ont pas.
   const problems = args.includes("--essai") ? checkDist(dir) : checkDist(dir, [...INFO_PAGES, ...EN_PAGES], true);

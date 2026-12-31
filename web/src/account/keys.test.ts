@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrir, ouvrirEnveloppesPrf, ouvrirRecup, sceller } from "./keys";
-import { sceller as scellerCoffre } from "./vaults";
+import { sceller as scellerCoffre } from "./vaults.test-helper";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));

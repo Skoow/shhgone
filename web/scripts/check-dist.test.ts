@@ -149,10 +149,6 @@ describe("check-dist.mjs", () => {
     expect(checkDist(site({ "index.html": PROD_INDEX, "assets/salon-AbCd1234.wasm": "\0asm" }))).toContain("assets/salon-AbCd1234.wasm : seul le moteur (assets/engine-*.wasm) entre dans le site");
   });
 
-  it("--comptes (ancienne option des scripts de déploiement) : sans effet", () => {
-    expect(run(["--comptes", site({ "index.html": PROD_INDEX })])).toEqual({ code: 0, err: "" });
-  });
-
   it("échoue sur un import() dynamique dans un script (spec §28.3) ; import.meta reste permis", () => {
     const d = site({
       "index.html": PROD_INDEX,

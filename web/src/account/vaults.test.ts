@@ -2,21 +2,8 @@
 // paliers, contenu JSON strict des deux coffres, refus d'un gen plus petit.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  coffreLu,
-  ouvrir,
-  PALIERS,
-  priveDeJson,
-  priveEnJson,
-  priveVide,
-  profilDeJson,
-  profilEnJson,
-  REGLAGES_DEFAUT,
-  sceller,
-  type CoffrePrive,
-  type Profil,
-  type Sorte,
-} from "./vaults";
+import { coffreLu, ouvrir, PALIERS, priveDeJson, priveVide, profilDeJson, type CoffrePrive, type Profil, type Sorte } from "./vaults";
+import { priveEnJson, profilEnJson, REGLAGES_DEFAUT, sceller } from "./vaults.test-helper";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));

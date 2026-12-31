@@ -23,17 +23,11 @@ describe("storage/idb : base IndexedDB", () => {
     expect(k2).toBe(k1);
     expect(k1.extractable).toBe(false);
   });
-  it("put, all, del, clear, drapeaux, drop", async () => {
+  it("put, get, drop", async () => {
     const b = idbBackend(fakeIndexedDB(), "shh-test");
     await b.put("a", rec());
-    await b.put("b", rec());
-    expect((await b.all()).map(([k]) => k).sort()).toEqual(["a", "b"]);
-    await b.del("a");
-    expect((await b.all()).map(([k]) => k)).toEqual(["b"]);
-    await b.setFlag("on", true);
-    expect(await b.flag("on")).toBe(true);
-    await b.clear();
-    expect(await b.all()).toEqual([]);
+    expect(await b.get("a")).toEqual(rec());
+    expect(await b.get("b")).toBeUndefined();
     await b.drop();
     expect(await b.exists()).toBe(false);
   });
@@ -46,14 +40,14 @@ describe("storage/idb : base IndexedDB", () => {
   it("putSi_refuse_version_changee : écrit (ou efface) seulement à la version lue (0 si absent), puis la suivante", async () => {
     const b = idbBackend(fakeIndexedDB(), "shh-test");
     expect(await b.putSi("a", rec(), 1)).toBe(false);
-    expect(await b.all()).toEqual([]);
+    expect(await b.get("a")).toBeUndefined();
     expect(await b.putSi("a", rec(), 0)).toBe(true);
     expect(await b.putSi("a", rec(), 0)).toBe(false);
     expect(await b.putSi("a", { ...rec(), ct: new Uint8Array([9]) }, 1)).toBe(true);
-    expect(await b.all()).toEqual([["a", { iv: new Uint8Array(12), ct: new Uint8Array([9]), v: 2 }]]);
+    expect(await b.get("a")).toEqual({ iv: new Uint8Array(12), ct: new Uint8Array([9]), v: 2 });
     expect(await b.putSi("a", null, 1)).toBe(false);
     expect(await b.putSi("a", null, 2)).toBe(true);
-    expect(await b.all()).toEqual([]);
+    expect(await b.get("a")).toBeUndefined();
   });
   it("connexion coupée par le navigateur : la prochaine opération rouvre la base", async () => {
     const idb = fakeIndexedDB();

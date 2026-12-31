@@ -11,7 +11,7 @@
 // - Coffre privé : clés, contacts et réglages de la messagerie (CoffrePrive).
 // - Le site lit seulement (D42-225) : l'app écrit. Un gen plus petit que le plus grand vu est refusé
 //   (coffre_recule : retour en arrière du serveur ou rejeu d'un vieux coffre).
-import { b64u, concat, unb64u, utf8 } from "../engine/pure";
+import { concat, unb64u, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "profil" | "prive";
@@ -31,23 +31,6 @@ function genOctets(gen: number): Bytes {
   return b;
 }
 const ad = (sorte: Sorte, h: Uint8Array, gen: Bytes) => concat(utf8(MAGIE[sorte]), h, gen);
-
-/** Coffre scellé ; `nonce` seulement pour les vecteurs. JSON trop grand : coffre_trop_grand. */
-export async function sceller(sorte: Sorte, cle: CryptoKey, h: Uint8Array, gen: number, json: Uint8Array, nonce?: Uint8Array): Promise<Bytes> {
-  const palier = PALIERS.find((p) => 4 + json.length <= p);
-  if (palier === undefined) throw new Error("coffre_trop_grand");
-  const clair = new Uint8Array(palier);
-  new DataView(clair.buffer).setUint32(0, json.length);
-  clair.set(json, 4);
-  const g = genOctets(gen);
-  const iv = (nonce ?? crypto.getRandomValues(new Uint8Array(12))) as Bytes;
-  try {
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad(sorte, h, g) }, cle, clair));
-    return concat(utf8(MAGIE[sorte]), g, iv, ct);
-  } finally {
-    clair.fill(0);
-  }
-}
 
 /** JSON du coffre, s'il porte exactement `gen` (celui que donne le serveur) ; sinon coffre_illisible. */
 export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: Uint8Array, gen: number): Promise<Bytes> {
@@ -100,7 +83,6 @@ export function lireVerrou(v: unknown): ReglageVerrou | null {
 }
 export type ThemeCompte = "light" | "dark";
 const THEMES: readonly string[] = ["light", "dark"];
-export const REGLAGES_DEFAUT: Reglages = { proposerProfil: true };
 
 export type Profil = {
   pseudo: string;
@@ -231,46 +213,41 @@ function contacts(v: unknown): Contact[] | null {
   return v as Contact[];
 }
 
-/** Conversations lues (JSON `s_conv`) ou à écrire (`sConv`) : `ik` unique, hex de 32 octets ; sinon `null`. */
-function conversations(v: unknown, cle: "s_conv" | "sConv"): ConversationCoffre[] | null {
+/** Conversations lues : `ik` unique, hex de 32 octets ; sinon `null`. */
+function conversations(v: unknown): ConversationCoffre[] | null {
   if (!Array.isArray(v)) return null;
   const vus = new Set<string>();
   const out: ConversationCoffre[] = [];
   for (const c of v) {
     if (!isObj(c) || Object.keys(c).length !== 2 || typeof c.ik !== "string" || !HEX32.test(c.ik) || vus.has(c.ik)) return null;
-    const s = c[cle];
-    if (typeof s !== "string" || !HEX32.test(s)) return null;
+    if (typeof c.s_conv !== "string" || !HEX32.test(c.s_conv)) return null;
     vus.add(c.ik);
-    out.push({ ik: c.ik, sConv: s });
+    out.push({ ik: c.ik, sConv: c.s_conv });
   }
   return out;
 }
 
-/**
- * Champs de la messagerie, dans l'ordre d'écriture : nom dans le JSON, lecteur (null : refus), liste
- * (vide : non écrite), et forme JSON si elle diffère.
- */
+/** Champs de la messagerie : nom dans le JSON, lecteur (null : refus). */
 const MESSAGERIE = [
-  ["identite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
-  ["contacts", contacts, true],
-  ["refuses", iks, true],
-  ["bloques", iks, true],
-  ["boite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
-  ["qr", (v: unknown) => (typeof v === "string" && HEX16.test(v) ? v : null), false],
-  ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null), false],
-  ["niveau", (v: unknown) => (typeof v === "string" && NIVEAUX.includes(v) ? (v as Niveau) : null), false],
-  ["conversations", (v: unknown) => conversations(v, "s_conv"), true, (v: unknown) => conversations(v, "sConv")?.map((c) => ({ ik: c.ik, s_conv: c.sConv })) ?? null],
-  ["appareil", (v: unknown) => (typeof v === "string" && /^(?:[0-9a-f]{2}){1,4096}$/.test(v) ? v : null), false],
+  ["identite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null)],
+  ["contacts", contacts],
+  ["refuses", iks],
+  ["bloques", iks],
+  ["boite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null)],
+  ["qr", (v: unknown) => (typeof v === "string" && HEX16.test(v) ? v : null)],
+  ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null)],
+  ["niveau", (v: unknown) => (typeof v === "string" && NIVEAUX.includes(v) ? (v as Niveau) : null)],
+  ["conversations", conversations],
+  ["appareil", (v: unknown) => (typeof v === "string" && /^(?:[0-9a-f]{2}){1,4096}$/.test(v) ? v : null)],
   // 2 + 40 par clé, 255 clés au plus (engine/salon/src/demande.rs, Trousseau).
-  ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null), false],
-] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
+  ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null)],
+] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown])[];
 
 const CONNUS: readonly string[] = ["v", "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "scannes", "bloques_infos"];
 
 export const priveVide = (): CoffrePrive => ({});
 
 const LANGUES = ["fr", "en"];
-const enc = (v: unknown) => utf8(JSON.stringify(v));
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function lireJson(b: Uint8Array): Record<string, unknown> {
@@ -289,29 +266,6 @@ function lireJson(b: Uint8Array): Record<string, unknown> {
 function inconnusDe(o: Record<string, unknown>, connus: readonly string[]): { inconnus?: Record<string, unknown> } {
   const l = Object.entries(o).filter(([k]) => !connus.includes(k));
   return l.length > 0 ? { inconnus: Object.fromEntries(l) } : {};
-}
-
-/** JSON du coffre de profil : v, pseudo, photo, langue, reglages (proposer_profil, theme et verrou s'ils sont choisis), pass, puis les champs inconnus. */
-export function profilEnJson(p: Profil): Bytes {
-  if (typeof p.pseudo !== "string" || p.pseudo === "" || !LANGUES.includes(p.langue)) throw new Error("profil_invalide");
-  if (p.photo !== null && p.photo.length > PHOTO_MAX) throw new Error("photo_trop_grande");
-  const reglages: Record<string, unknown> = { proposer_profil: true };
-  if (p.reglages.theme !== undefined && THEMES.includes(p.reglages.theme)) reglages.theme = p.reglages.theme;
-  if (p.reglages.verrou !== undefined) {
-    const v = lireVerrou(p.reglages.verrou);
-    if (v === null) throw new Error("profil_invalide");
-    reglages.verrou = { actif: v.actif, delai: v.delai };
-  }
-  return enc({
-    v: 1,
-    pseudo: p.pseudo,
-    photo: p.photo === null ? null : b64u(p.photo as Bytes),
-    langue: p.langue,
-    reglages,
-    pass: typeof p.pass === "string" ? p.pass : null,
-    ...(p.cleVerifiee === undefined ? {} : { cle_verifiee: p.cleVerifiee }),
-    ...p.inconnus,
-  });
 }
 
 /** Coffre de profil lu ; champs facultatifs absents : valeurs par défaut ; champs inconnus de la racine gardés, ceux de `reglages` ignorés. */
@@ -359,39 +313,6 @@ function liste(v: unknown): EntreePrivee[] {
     ids.add(e.id);
   }
   return v as EntreePrivee[];
-}
-
-export function priveEnJson(p: CoffrePrive): Bytes {
-  const o: Record<string, unknown> = { v: 1 };
-  if (p.pass !== undefined && p.pass.length > 0) o.pass = liste(p.pass);
-  if (p.cleVerifiee !== undefined) {
-    if (!MOIS_CLE.test(p.cleVerifiee)) throw new Error("coffre_invalide");
-    o.cle_verifiee = p.cleVerifiee;
-  }
-  for (const [k, lire, estListe, enJson] of MESSAGERIE) {
-    const v = p[k];
-    // Liste vide : non écrite, comme `pass` (le coffre garde sa forme d'avant).
-    if (v === undefined || (estListe && (v as unknown[]).length === 0)) continue;
-    const lu = (enJson ?? lire)(v);
-    if (lu === null) throw new Error("coffre_invalide");
-    o[k] = lu;
-  }
-  if (p.bloquePar !== undefined && p.bloquePar.length > 0) {
-    const l = iks(p.bloquePar);
-    if (l === null) throw new Error("coffre_invalide");
-    o.bloque_par = l;
-  }
-  if (p.scannes !== undefined && p.scannes.length > 0) {
-    const l = iks(p.scannes);
-    if (l === null) throw new Error("coffre_invalide");
-    o.scannes = l;
-  }
-  if (p.bloquesInfos !== undefined && p.bloquesInfos.length > 0) {
-    const l = bloquesInfos(p.bloquesInfos);
-    if (l === null) throw new Error("coffre_invalide");
-    o.bloques_infos = l;
-  }
-  return enc({ ...o, ...p.inconnus });
 }
 
 export function priveDeJson(b: Uint8Array): CoffrePrive {

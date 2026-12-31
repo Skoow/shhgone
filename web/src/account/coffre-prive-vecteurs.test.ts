@@ -3,7 +3,8 @@
 // pour octet comme le moteur, et refuse les mêmes.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { priveDeJson, priveEnJson, profilDeJson, profilEnJson } from "./vaults";
+import { priveDeJson, profilDeJson } from "./vaults";
+import { priveEnJson, profilEnJson } from "./vaults.test-helper";
 
 type Cas = { label: string; json: string; relu: string; erreur?: string };
 const V: { prive: Cas[]; profil: Cas[]; refus: Cas[] } = JSON.parse(readFileSync(new URL("../../../engine/vectors/coffre-prive-v1.json", import.meta.url), "utf8"));

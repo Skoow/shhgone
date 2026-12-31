@@ -12,7 +12,6 @@ export type Backend = {
   exists(): Promise<boolean>;
   /** Clé déjà gardée, sinon `fresh` est gardée (atomique) ; rend celle qui fait foi. */
   key(fresh: CryptoKey): Promise<CryptoKey>;
-  all(): Promise<[string, Rec][]>;
   get(id: string): Promise<Rec | undefined>;
   put(id: string, rec: Rec): Promise<void>;
   /**
@@ -22,9 +21,6 @@ export type Backend = {
   putSi(id: string, rec: Rec | null, versionLue: number): Promise<boolean>;
   /** Efface `id` ; vrai s'il y était encore (deux onglets : un seul le reçoit). */
   del(id: string): Promise<boolean>;
-  clear(): Promise<void>;
-  flag(name: string): Promise<unknown>;
-  setFlag(name: string, v: unknown): Promise<void>;
   /** Supprime toute la base (clé comprise) ; une écriture suivante la recrée. */
   drop(): Promise<void>;
 };
@@ -120,12 +116,6 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
       await end;
       return k;
     },
-    async all() {
-      const tx = (await db()).transaction(ENTRIES, "readonly");
-      const s = tx.objectStore(ENTRIES);
-      const [keys, vals] = await Promise.all([req(s.getAllKeys()), req(s.getAll())]);
-      return keys.map((k, i) => [String(k), vals[i] as Rec]);
-    },
     async get(id) {
       const tx = (await db()).transaction(ENTRIES, "readonly");
       return (await req(tx.objectStore(ENTRIES).get(id))) as Rec | undefined;
@@ -155,12 +145,6 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
       });
       return present;
     },
-    clear: () => write(ENTRIES, (s) => s.clear()),
-    async flag(name) {
-      const tx = (await db()).transaction(META, "readonly");
-      return req(tx.objectStore(META).get("flag:" + name));
-    },
-    setFlag: (name, v) => write(META, (s) => (v === undefined ? s.delete("flag:" + name) : s.put(v, "flag:" + name))),
     async drop() {
       const was = opened;
       opened = undefined;

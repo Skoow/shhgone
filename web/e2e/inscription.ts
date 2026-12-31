@@ -5,7 +5,8 @@ import { deepStrictEqual, match, notStrictEqual, strictEqual } from "node:assert
 import { randomBytes } from "node:crypto";
 import type { Net } from "../src/account/api";
 import { lienPasskey, scellerEtiquette } from "../src/account/device";
-import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "../src/account/vaults";
+import { priveVide } from "../src/account/vaults";
+import { priveEnJson, profilEnJson, REGLAGES_DEFAUT, sceller } from "../src/account/vaults.test-helper";
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Wasm } from "../src/engine/load";
 import { b64u, concat, unb64u, utf8 } from "../src/engine/pure";

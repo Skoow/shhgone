@@ -10,7 +10,8 @@ import { entreePrf } from "../engine/index";
 import { lienPasskey, nomAppareil, scellerEtiquette } from "./device";
 import { clesDuCompte, enveloppePrf, enveloppeRecup } from "./keys";
 import * as recup from "./recup";
-import { ouvrir, priveEnJson, priveVide, profilDeJson, profilEnJson, REGLAGES_DEFAUT, sceller, type Profil } from "./vaults";
+import { ouvrir, priveVide, profilDeJson, type Profil } from "./vaults";
+import { priveEnJson, profilEnJson, REGLAGES_DEFAUT, sceller } from "./vaults.test-helper";
 import { creer, optionsCreation, prfApresCreation, type Navigateur } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
