@@ -139,6 +139,13 @@ Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espace
 | `coffre_profil`, `coffre_prive` | « SHH-ACCT1 » ou « SHH-PROF1 » (9) ‖ `gen` (8, gros-boutiste) ‖ nonce (12) ‖ AES-256-GCM(`cle`, nonce, clair, AD = magie ‖ `h` ‖ `gen`) ; clair = longueur du JSON (4, gros-boutiste) ‖ JSON ‖ zéros, **de la taille exacte du palier** (4, 16, 64 ou 256 Kio : le plus petit qui contient 4 + JSON) ; coffre = palier + 45 octets ; clé de `cles` (`cles` : étiquette du cas) ; `blob` en entier pour les cas de 4 Kio, sinon `blob_len` et `blob_sha256`. |
 | `pseudo` | Entrée → `affiche_hex`, `p_canon_hex`, `reserve`, ou `pseudo_longueur` / `pseudo_caracteres` (cas de `engine/core/tests/support/pseudo.rs`). Règle de `shhdrop_core::texte`, la même que le salon (`salon-v4.json`, section `pseudo`, qui ramène les deux erreurs à `pseudo_invalide`). `p_canon` passe par le squelette UTS #39 : « m » devient « rn », d'où `adrnin` pour « admin ». **Monter la version d'`unicode-security` ou d'`unicode-normalization` change des `p_canon` déjà gardés en empreinte par le serveur** : à relire contre ces cas avant toute mise à jour. |
 
+# Clé du contenu (`contenu-v1.json`)
+
+Clé sous laquelle un appareil range son contenu, scellée par la clé du compte (D42-251). **Auteur indépendant du moteur** (Python : `hashlib`, `hmac`, `cryptography`) ; le fichier ne change pas, un autre format demande un autre fichier. Entrées : SHA-256(UTF-8(`shhgone/vecteurs/contenu-v1/` + étiquette)). Rejoué par `engine/core/tests/cles.rs`.
+
+- `cas` : `kek` = HKDF-SHA-256(`k_compte`, sel vide, « shhgone/v1/compte/contenu ») ; `scellee` = `nonce` (12) ‖ AES-256-GCM(`kek`, `nonce`, `k_contenu`, AD = « SHH-CCNT1 » ‖ `h`), 60 octets.
+- `refus` : autre compte, autre clé, octets changés, autre version ; rien ne s'ouvre.
+
 # Identité du compte (`identite-v1.json`)
 
 Clé d'identité du compte, certificat d'appareil et code de sécurité (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5). **Un seul auteur** : le moteur Rust (`engine/salon/tests/identite.rs`, `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées (signature revérifiée sur l'énoncé écrit à part, code recalculé avec SHA-512 directement). Un certificat et deux codes ont été calculés par un programme indépendant (Python : `cryptography`, `hashlib`) et sont écrits dans le test, avec le cas 1 de la RFC 8032 §7.1. Mêmes conventions que `v2.json` (hex minuscule, clés triées, 2 espaces, LF final, `{ "error": … }`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/identite-v1/` + étiquette)). La construction exacte est rappelée dans `about`.

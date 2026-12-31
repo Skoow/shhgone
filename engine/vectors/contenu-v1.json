@@ -1,0 +1,65 @@
+{
+  "about": "Clé du contenu d'un appareil, scellée par la clé du compte (D42-251) : kek = HKDF-SHA-256(k_compte, sel vide, « shhgone/v1/compte/contenu ») ; scellee = nonce (12) ‖ AES-256-GCM(kek, nonce, k_contenu, AD = « SHH-CCNT1 » ‖ h). Produit par un programme indépendant du moteur (Python : hashlib, hmac, cryptography). « refus » : ne s'ouvre pas.",
+  "cas": [
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "k_contenu": "f38cee308e5f8f03e6498d5c74499946f6c072fe05069dffdb7b83853f8ea089",
+      "kek": "681b540d3aabff1c8f8633e3f0b1b09b29f30bfcb9e6dfee5b23dbd822f11de8",
+      "nonce": "0eb6ad8a175059d662647742",
+      "scellee": "0eb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f0"
+    },
+    {
+      "h": "4dec9540663e19f1118ffe760c5f199f",
+      "k_compte": "6557fb379bd91278cacf398fa383c99df2a96fb3623d778ed25587e1f0e53bbd",
+      "k_contenu": "8ec20084c222ed2e4926ccdc0434256875deb9b3bd3d0a4712e3d1c99517cd57",
+      "kek": "94fb0c3656911f469f89d23b6dcb44de6a68c2852d7208234149fab184df7ce3",
+      "nonce": "e9c2de0ed77a139454d16b11",
+      "scellee": "e9c2de0ed77a139454d16b116a97135c2c4d24650273aac47cd32092cb9e0e51999df676af4ddf1bdd1f6f4345fc6b5995613b5e68a7e3b91ed1c23f"
+    }
+  ],
+  "refus": [
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "6557fb379bd91278cacf398fa383c99df2a96fb3623d778ed25587e1f0e53bbd",
+      "nom": "autre clé du compte",
+      "scellee": "0eb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f0"
+    },
+    {
+      "h": "4dec9540663e19f1118ffe760c5f199f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "autre compte",
+      "scellee": "0eb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f0"
+    },
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "nonce changé",
+      "scellee": "0fb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f0"
+    },
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "clé changée",
+      "scellee": "0eb6ad8a175059d662647742826443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f0"
+    },
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "étiquette changée",
+      "scellee": "0eb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123c43b535bdf2ab35158270b1123b1608f1"
+    },
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "autre version des données authentifiées",
+      "scellee": "0eb6ad8a175059d662647742836443e12912c5e6b33bdbd5cb5661340d878a0068d3573d7892f23cfce2123cf06219e7b56e6e6e32b73cc1e0a32545"
+    },
+    {
+      "h": "bba2cd6fc7a7003c4018c1f96116b17f",
+      "k_compte": "66451c83344309ece8f98764309c536219c2b534c8bc3dd3074fe693223ed5bb",
+      "nom": "autre version de la clé",
+      "scellee": "0eb6ad8a175059d6626477425db4184e24d90f21231d8ba60f16863a24875284afa6ae87c645b4d1bfd919d65dbc88a70a2a7ebd7d1d67f5908f0291"
+    }
+  ]
+}

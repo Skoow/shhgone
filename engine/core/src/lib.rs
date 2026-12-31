@@ -3,6 +3,8 @@
 //! l'aléa et l'AES-GCM sont fournis par la plateforme.
 #![forbid(unsafe_code)]
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cles;
 pub mod compte;
 pub mod elements;
 pub mod encoding;

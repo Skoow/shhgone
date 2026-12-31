@@ -1405,6 +1405,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   joindre le serveur ferme le compte. Plus rien n'est lisible ni ouvrable ; les messages restent, chiffrés. Au retour du réseau, le serveur est interrogé d'abord : effacement demandé, tout
   part ; sinon la passkey rouvre tout.
   - La clé locale ne doit plus être lisible sans la passkey (enveloppée par sa sortie PRF) : un simple écran de verrou ne suffit pas.
+    Fait dans le moteur (31 décembre 2026) : clé du contenu scellée par la clé du compte, que la passkey ou la clé de récupération rouvre. Passkey sans PRF : clé de récupération
+    à chaque fois.
   - 24 h comptées téléphone allumé, veille comprise, jamais par la date : la reculer ne prolonge rien. Heure inconnue : fermé.
   - **Limites** : 24 h de lecture possible pour un voleur qui a aussi le code du téléphone ; plus de lecture hors ligne au-delà de 24 h (avion, montagne, étranger sans forfait) ; une app
     modifiée sur un téléphone déjà déverrouillé peut ignorer la règle. Compte fermé, ni message ni appel n'arrive avant la passkey. Le mode sans réseau prévu plus tard (entre téléphones
