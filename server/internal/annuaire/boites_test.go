@@ -555,3 +555,40 @@ func BenchmarkJetonsNouveauJour(bm *testing.B) {
 		})
 	}
 }
+
+// Écriture ratée : le jeton n'est pas dépensé et resservira.
+func TestJetonRenduSiEcritureRatee(t *testing.T) {
+	b := nouveauBanc(t)
+	_, e, k := b.inscrit(t, "lea", Trouvable, 2)
+	bx := Boite(e.SBoite)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 2)
+	for i, x := range []struct {
+		table string
+		f     func(jeton []byte) error
+	}{
+		{"demandes", func(j []byte) error { return b.a.Deposer(bx, demande(), j) }},
+		{"kp_pris", func(j []byte) error {
+			f, err := b.parQR(bx, j)
+			if err == nil && !bytes.Equal(f.KP, k[0]) {
+				t.Error("KeyPackage perdu")
+			}
+			return err
+		}},
+	} {
+		if _, err := b.db.Exec(`CREATE TRIGGER panne BEFORE INSERT ON ` + x.table + ` BEGIN SELECT RAISE(ABORT, 'panne'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := x.f(j[i]); err == nil || errors.Is(err, ErrJeton) {
+			t.Fatal(x.table, err)
+		}
+		if _, err := b.db.Exec(`DROP TRIGGER panne`); err != nil {
+			t.Fatal(err)
+		}
+		if err := x.f(j[i]); err != nil {
+			t.Error(x.table, ": jeton perdu :", err)
+		}
+		if err := x.f(j[i]); !errors.Is(err, ErrJeton) {
+			t.Error(x.table, ": rejoué :", err)
+		}
+	}
+}

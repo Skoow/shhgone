@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"strings"
@@ -48,15 +49,20 @@ func (s *Service) Deposer(boite [16]byte, d, jeton []byte) error {
 	if len(d) != compte.TailleDemande {
 		return ErrRequete
 	}
-	if err := s.jetons.depenser(Demande, jeton); err != nil {
+	if err := s.jetons.verifier(Demande, jeton); err != nil {
 		return err
 	}
 	var r [8]byte
 	rand.Read(r[:])
-	_, err := s.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) SELECT ?1, ?2, ?3, ?4
-		WHERE EXISTS (SELECT 1 FROM annuaire WHERE boite=?1 AND (fin_jour IS NULL OR fin_jour > ?4)) AND (SELECT count(*) FROM demandes WHERE boite=?1) < ?5`,
-		boite[:], int64(binary.BigEndian.Uint64(r[:])>>11), d, s.now().Unix()/jourS*jourS, compte.DemandesParBoite)
-	return err
+	return s.tx(func(tx *sql.Tx) error {
+		if err := s.jetons.marquer(tx, jeton); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO demandes(boite, n, blob, jour) SELECT ?1, ?2, ?3, ?4
+			WHERE EXISTS (SELECT 1 FROM annuaire WHERE boite=?1 AND (fin_jour IS NULL OR fin_jour > ?4)) AND (SELECT count(*) FROM demandes WHERE boite=?1) < ?5`,
+			boite[:], int64(binary.BigEndian.Uint64(r[:])>>11), d, s.now().Unix()/jourS*jourS, compte.DemandesParBoite)
+		return err
+	})
 }
 
 // prouver : sb est le secret de boite (comparaison à temps constant).

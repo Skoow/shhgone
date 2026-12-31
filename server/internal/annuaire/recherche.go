@@ -80,53 +80,54 @@ func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
 // KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans kp_pris :
 // poserKeyPackagesTx), sinon celui de dernier recours ; nil sans entrée, invitation sans valeur,
 // identité échue, sans KeyPackage ou si la clé de demandes est trop vieille (sqlFiche) ; jeton de
-// demande, dépensé dans tous les cas.
+// demande, dépensé dans tous les cas, avec le reste ou pas du tout (écriture ratée).
 func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fiche, error) {
-	if err := s.jetons.depenser(Demande, jeton); err != nil {
+	if err := s.jetons.verifier(Demande, jeton); err != nil {
 		return nil, err
 	}
 	var cr any
+	var invite bool
 	if i.QR != nil {
-		if !s.qrs.vaut(boite, *i.QR, s.now()) {
-			return nil, nil
-		}
+		invite = s.qrs.vaut(boite, *i.QR, s.now())
 	} else {
 		x, err := s.cles.EmpreinteRecherche(i.Pseudo)
-		if err != nil {
-			return nil, nil
-		}
-		cr = x[:]
+		cr, invite = x[:], err == nil
 	}
-	var f Fiche
+	var f *Fiche
 	err := s.tx(func(tx *sql.Tx) error {
+		if err := s.jetons.marquer(tx, jeton); err != nil || !invite {
+			return err
+		}
+		var x Fiche
 		var id, ik, cert, b []byte
 		var n, dernier int
 		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0), k.n, k.kp, k.dernier_recours
 			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=?1 AND a.jour_cle >= ?2
 			AND (a.fin_jour IS NULL OR a.fin_jour > ?3) AND (?4 IS NULL OR a.cle_recherche = ?4) ORDER BY k.dernier_recours, k.n LIMIT 1`,
 			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS, cr).
-			Scan(&id, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &f.Jetable, &n, &f.KP, &dernier)
+			Scan(&id, &ik, &x.CleDemandes, &x.JourCle, &cert, &b, &x.Jetable, &n, &x.KP, &dernier)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		f.IK, f.CertCle, f.Boite = [32]byte(ik), [64]byte(cert), [16]byte(b)
+		x.IK, x.CertCle, x.Boite = [32]byte(ik), [64]byte(cert), [16]byte(b)
+		f = &x
 		if dernier == 1 {
 			return nil
 		}
 		if _, err = tx.Exec(`DELETE FROM kp WHERE id=? AND n=?`, id, n); err != nil {
 			return err
 		}
-		e := sha256.Sum256(f.KP)
+		e := sha256.Sum256(x.KP)
 		_, err = tx.Exec(`INSERT OR IGNORE INTO kp_pris(id, e) VALUES(?,?)`, id, e[:])
 		return err
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
-	return &f, nil
+	return f, nil
 }
 
 const (
