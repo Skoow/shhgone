@@ -1,0 +1,140 @@
+package annuaire
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func (b *banc) poserLien(t testing.TB, e Ecriture, n byte) {
+	t.Helper()
+	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{n}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Un lien ouvre une boîte introuvable une seule fois, 24 h au moins et 25 h au plus ; le même refus ensuite, jeton
+// dépensé. Le serveur n'en garde que l'empreinte.
+func TestLien(t *testing.T) {
+	b := nouveauBanc(t)
+	_, bob, _ := b.inscrit(t, "bob", Introuvable, 9)
+	_, lea, _ := b.inscrit(t, "lea", Introuvable, 9)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 20)
+	ouvre := func(quoi string, e Ecriture, n byte, attendu bool) {
+		t.Helper()
+		f, err := b.a.CleParBoite(Boite(e.SBoite), Invitation{Lien: &[32]byte{n}}, j[0])
+		if err != nil || (f != nil) != attendu {
+			t.Fatal(quoi, f, err)
+		}
+		j = j[1:]
+	}
+	ouvre("jamais posé", bob, 1, false)
+	b.poserLien(t, bob, 1)
+	b.poserLien(t, bob, 2)
+	if b.compter(t, `SELECT count(*) FROM annuaire_liens WHERE e=?`, make([]byte, 32)) != 0 ||
+		b.compter(t, `SELECT count(*) FROM annuaire_liens WHERE hex(e) LIKE '01000000%'`) != 0 {
+		t.Fatal("jeton gardé tel quel")
+	}
+	ouvre("boîte d'un autre", lea, 1, false)
+	ouvre("première personne", bob, 1, true)
+	ouvre("deuxième personne", bob, 1, false)
+	b.clk.Add(24*time.Hour - time.Second)
+	b.jetonsNeufs(t, &j)
+	ouvre("juste avant 24 h", bob, 2, true)
+	b.poserLien(t, bob, 3)
+	b.clk.Add(25 * time.Hour)
+	b.jetonsNeufs(t, &j)
+	ouvre("après 25 h", bob, 3, false)
+
+	if err := b.a.PoserLien(Boite(bob.SBoite), lea.SBoite, [32]byte{4}); !errors.Is(err, ErrPreuve) {
+		t.Fatal("secret d'une autre boîte :", err)
+	}
+	b.poserLien(t, Ecriture{SBoite: [32]byte{9}}, 4)
+	if err := b.a.Purger(); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM annuaire_liens`); n != 0 {
+		t.Fatal(n, "liens échus ou d'une boîte inconnue gardés")
+	}
+}
+
+// Jetons du jour, après un saut d'horloge.
+func (b *banc) jetonsNeufs(t *testing.T, j *[][]byte) {
+	t.Helper()
+	*j = b.jetonsDe(t, b.compte(t, nom("jour", int(b.clk.Now().Unix()/jourS%100))), Demande, 5)
+}
+
+// Au plus LiensParBoite à la fois : le plus ancien s'efface. Le même posé deux fois (réponse perdue) ne compte qu'une fois.
+func TestLiensBornes(t *testing.T) {
+	b := nouveauBanc(t)
+	_, bob, _ := b.inscrit(t, "bob", Introuvable, 9)
+	for n := range byte(LiensParBoite + 1) {
+		b.poserLien(t, bob, n)
+		b.poserLien(t, bob, n)
+		b.clk.Add(time.Hour)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM annuaire_liens`); n != LiensParBoite {
+		t.Fatal(n, "liens")
+	}
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 2)
+	for n, attendu := range []bool{false, true} {
+		if f, err := b.a.CleParBoite(Boite(bob.SBoite), Invitation{Lien: &[32]byte{byte(n)}}, j[n]); err != nil || (f != nil) != attendu {
+			t.Fatal(n, f, err)
+		}
+	}
+}
+
+// Écriture ratée à l'ouverture : le lien et le jeton valent encore.
+func TestLienRenduSiEcritureRatee(t *testing.T) {
+	b := nouveauBanc(t)
+	_, bob, _ := b.inscrit(t, "bob", Introuvable, 2)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)
+	b.poserLien(t, bob, 1)
+	ouvre := func() (*Fiche, error) {
+		return b.a.CleParBoite(Boite(bob.SBoite), Invitation{Lien: &[32]byte{1}}, j[0])
+	}
+	if _, err := b.db.Exec(`CREATE TRIGGER panne BEFORE INSERT ON kp_pris BEGIN SELECT RAISE(ABORT, 'panne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := ouvre(); err == nil || errors.Is(err, ErrJeton) {
+		t.Fatal(f, err)
+	}
+	if _, err := b.db.Exec(`DROP TRIGGER panne`); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := ouvre(); err != nil || f == nil {
+		t.Fatal(f, err)
+	}
+}
+
+// Identité supprimée : ses liens partent tout de suite. La purge suit l'index.
+func TestLiensEffaces(t *testing.T) {
+	b := nouveauBanc(t)
+	h, e, _ := b.inscrit(t, "bob", Introuvable, 2)
+	b.poserLien(t, e, 1)
+	if err := b.a.EffacerEntree(b.courante(h)); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM annuaire_liens`); n != 0 {
+		t.Fatal(n, "liens gardés")
+	}
+	if p := plan(t, b.db, sqlLiensEchus, 0); !strings.Contains(p, "annuaire_liens_fin (fin<?)") {
+		t.Fatal(p)
+	}
+}
+
+// BenchmarkPoserLien : POST /api/requests/{boite}/link sans la pile HTTP, boîte déjà à LiensParBoite.
+func BenchmarkPoserLien(bm *testing.B) {
+	b := nouveauBanc(bm)
+	_, e, _ := b.inscrit(bm, "lea", Introuvable, 1)
+	for n := range byte(LiensParBoite) {
+		b.poserLien(bm, e, n)
+	}
+	bm.ResetTimer()
+	for i := range bm.N {
+		if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1, byte(i), byte(i >> 8), byte(i >> 16)}); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}

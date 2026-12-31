@@ -353,6 +353,29 @@ func TestCleParBoite(t *testing.T) {
 	expect(t, post(boite+"/key", map[string]any{"jeton": jd[3], "pseudo": "bob"}), 200, `{"trouve":false}`)
 }
 
+// Lien d'invitation : posé avec s_boite, il ouvre une fois ; jamais avec une autre invitation.
+func TestCleParLien(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	boite, sb := e.publierBoite(t, e.inscrire(t, remoteA, "bob").session, "bob", "introuvable")
+	jd := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "demande", 3)
+	post := func(chemin string, corps map[string]any) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + chemin, body: mustJSON(corps)})
+	}
+	lien := enc.EncodeToString(rnd(32))
+	poser := map[string]any{"s_boite": sb, "lien": lien}
+	expect(t, post(boite+"/link", poser), 200, `{}`)
+	expect(t, post(boite+"/link", map[string]any{"s_boite": sb, "lien": "AA"}), 400, badRequest)
+	expect(t, post(enc.EncodeToString(rnd(16))+"/link", poser), 403, `{"error":"preuve"}`)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "lien": "AA"}), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "lien": lien, "pseudo": "bob"}), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "qr": lien}), 200, `{"trouve":false}`)
+	w := post(boite+"/key", map[string]any{"jeton": jd[1], "lien": lien})
+	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 7 || d["kp"] == nil {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[2], "lien": lien}), 200, `{"trouve":false}`)
+}
+
 // Les routes sans session ne lisent jamais X-Shh-Session : même réponse avec ou sans, et
 // sessionAnnuaire n'est appelée que par les routes écrites par le compte.
 func TestRechercheSansSession(t *testing.T) {
@@ -437,7 +460,7 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	boite := "/api/requests/" + enc.EncodeToString(rnd(16))
-	for _, p := range []string{boite + "/key", boite + "/qr", boite, boite + "/read", boite + "/ack"} {
+	for _, p := range []string{boite + "/key", boite + "/qr", boite + "/link", boite, boite + "/read", boite + "/ack"} {
 		if w := e.do(req{method: "POST", path: p, remote: r.remote, body: []byte(`{}`)}); w.Code != 429 {
 			t.Fatal(p, w.Code, w.Body.String())
 		}

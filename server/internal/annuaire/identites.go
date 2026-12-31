@@ -165,7 +165,8 @@ func (s *Service) SupprimerIdentite(sBoite [32]byte) error {
 			return err
 		}
 		for _, q := range []string{`DELETE FROM kp WHERE id=?`, `DELETE FROM kp_pris WHERE id=?`,
-			`DELETE FROM demandes WHERE boite=(SELECT boite FROM annuaire WHERE id=?)`} {
+			`DELETE FROM demandes WHERE boite=(SELECT boite FROM annuaire WHERE id=?)`,
+			`DELETE FROM annuaire_liens WHERE boite=(SELECT boite FROM annuaire WHERE id=?)`} {
 			if _, err := tx.Exec(q, l.id[:]); err != nil {
 				return err
 			}

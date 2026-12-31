@@ -76,7 +76,7 @@ func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
 }
 
 // CleParBoite : fiche du compte de la boîte de demandes boite, sur invitation (son QR affiché à
-// l'instant, quel que soit son niveau, ou le nom d'une identité trouvable), et son premier
+// l'instant ou un lien pas encore ouvert, quel que soit son niveau, ou le nom d'une identité trouvable), et son premier
 // KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans kp_pris :
 // poserKeyPackagesTx), sinon celui de dernier recours ; nil sans entrée, invitation sans valeur,
 // identité échue, sans KeyPackage ou si la clé de demandes est trop vieille (sqlFiche) ; jeton de
@@ -87,9 +87,12 @@ func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fich
 	}
 	var cr any
 	var invite bool
-	if i.QR != nil {
+	switch {
+	case i.QR != nil:
 		invite = s.qrs.vaut(boite, *i.QR, s.now())
-	} else {
+	case i.Lien != nil:
+		invite = true // jugé dans la transaction
+	default:
 		x, err := s.cles.EmpreinteRecherche(i.Pseudo)
 		cr, invite = x[:], err == nil
 	}
@@ -111,6 +114,11 @@ func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fich
 		}
 		if err != nil {
 			return err
+		}
+		if i.Lien != nil {
+			if ok, err := s.ouvrirLienTx(tx, boite, *i.Lien); err != nil || !ok {
+				return err
+			}
 		}
 		x.IK, x.CertCle, x.Boite = [32]byte(ik), [64]byte(cert), [16]byte(b)
 		f = &x

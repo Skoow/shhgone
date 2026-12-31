@@ -118,11 +118,15 @@ const purgeLot = 1000
 
 const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
 
-// Purger (janitor.Cles, à chaque passage) : clés et jetons dépensés d'avant la veille, qui ne servent plus.
+// Purger (janitor.Cles, à chaque passage) : liens d'invitation échus, clés et jetons dépensés d'avant la veille, qui ne
+// servent plus.
 func (s *Service) Purger() error {
 	j := s.jetons
 	veille := paris.Etiquette(j.now()) - jourS
 	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < ?`, veille); err != nil {
+		return err
+	}
+	if _, err := j.db.Exec(sqlLiensEchus, j.now().Unix()); err != nil {
 		return err
 	}
 	for n := int64(purgeLot); n == purgeLot; {

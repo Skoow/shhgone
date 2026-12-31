@@ -72,8 +72,8 @@ func TestSuppressionEfface(t *testing.T) {
 			err = b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE id=?`, h[:]).Scan(&k)
 		case table == "enveloppes":
 			err = b.db.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, cred).Scan(&k)
-		case table == "demandes":
-			err = b.db.QueryRow(`SELECT count(*) FROM demandes WHERE boite=?`, boite[:16]).Scan(&k)
+		case table == "demandes" || table == "annuaire_liens":
+			err = b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE boite=?`, boite[:16]).Scan(&k)
 		}
 		if err != nil {
 			t.Fatal(table, err)
@@ -250,7 +250,7 @@ func TestIdentiteEchue(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	if got := lignes(t, b.db, `SELECT (SELECT group_concat(hex(id)) FROM annuaire) || ' ' || (SELECT count(*) FROM kp) || ' ' ||
-		(SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes)`)[0]; got != strings.ToUpper(hex.EncodeToString(autre[:]))+" 1 1 1" {
+		(SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes) || ' ' || (SELECT count(*) FROM annuaire_liens)`)[0]; got != strings.ToUpper(hex.EncodeToString(autre[:]))+" 1 1 1 1" {
 		t.Fatal("après la fin :", got)
 	}
 	b.exigerNote(t, id)

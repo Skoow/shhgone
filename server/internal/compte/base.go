@@ -179,6 +179,8 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // et par sorte (1 recherche, 2 demande, 3 identité ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
+// annuaire_liens (D42-264) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, et son échéance à l'heure
+// ronde ; effacé dès qu'il a servi. Ni qui l'a reçu, ni qui l'a ouvert.
 // demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
 // telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
 // hasard (n, 53 bits aléatoires, moins de 2^53 : entier exact en JSON ; unique par le hasard, la
@@ -233,6 +235,12 @@ CREATE TABLE annuaire_depenses(
   h BLOB PRIMARY KEY CHECK(` + blobN("h", 32) + `),
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `)) WITHOUT ROWID;
 CREATE INDEX annuaire_depenses_jour ON annuaire_depenses(jour);
+CREATE TABLE annuaire_liens(
+  boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
+  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 3600 = 0),
+  PRIMARY KEY(boite, e)) WITHOUT ROWID;
+CREATE INDEX annuaire_liens_fin ON annuaire_liens(fin);
 CREATE TABLE demandes(
   boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
