@@ -56,6 +56,9 @@ pub fn changer_de_telephone(srv: &Serveur, ancien: &mut Compte) {
         panic!("bon code refusé")
     };
     neuf.entrer(&o);
+    // Plus aucun laissez-passer des boîtes pour l'ancien, le nouveau en a.
+    let passes = |c: &Compte| c.passes(srv, 0, &[]).statut;
+    assert_eq!([passes(ancien), passes(&neuf)], [401, 200]);
     // L'ordre est redit jusqu'au `signout`, puis plus jamais.
     for _ in 0..2 {
         assert_eq!(ancien.etat_vu(srv, &mut v), Some(Ordre::Effacer));

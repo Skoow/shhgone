@@ -27,6 +27,7 @@ const POSER_POINT: u8 = 0x06;
 const LIRE_POINT: u8 = 0x07;
 const RELAIS: u8 = 0x08;
 const FERMER: u8 = 0x09;
+const PASSE: u8 = 0x0E;
 const TRAME: u8 = 0x81;
 const ACCUSE: u8 = 0x82;
 const REFUS: u8 = 0x83;
@@ -36,6 +37,10 @@ const TROU: u8 = 0x86;
 const RESULTAT: u8 = 0x87;
 const FERMEE: u8 = 0x88;
 const BASE: u8 = 0x89;
+const PASSES: u8 = 0x8A;
+
+/// Laissez-passer absent, faux ou fini.
+pub const FERMETURE_PASSE: u16 = 4008;
 
 /// Codes de refus de `0x83`, table commune du serveur.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,6 +147,11 @@ pub fn fermer(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(FERMER, &[id, boite, lecture])
 }
 
+/// `0x0E` : laissez-passer, premier message d'une connexion, puis avant la fin du précédent.
+pub fn passe(jeton: &[u8]) -> Vec<u8> {
+    message(PASSE, &[jeton])
+}
+
 /// Message du serveur. `rang` 0 : trame volatile.
 #[derive(PartialEq, Eq)]
 pub enum Recu<'a> {
@@ -168,6 +178,12 @@ pub enum Recu<'a> {
     Fermee(IdBoite),
     /// `0x89` : identifiant de la base des boîtes, premier message de chaque connexion.
     Base([u8; 16]),
+    /// `0x8A` : empreintes des clés des laissez-passer, les mêmes pour tous : période passée (zéros :
+    /// aucune), en cours, suivante. Après `0x89`, et à chaque laissez-passer accepté.
+    Passes {
+        periode: u64,
+        kids: [[u8; 32]; 3],
+    },
     Resultat {
         id: Id,
         donnees: &'a [u8],
@@ -209,6 +225,14 @@ pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
         (TROU, 17) => Recu::Trou(seize(m)),
         (FERMEE, 17) => Recu::Fermee(seize(m)),
         (BASE, 17) => Recu::Base(seize(m)),
+        (PASSES, 101) => Recu::Passes {
+            periode: u64::from(u32::from_be_bytes([m[1], m[2], m[3], m[4]])),
+            kids: [5, 37, 69].map(|o| {
+                let mut k = [0; 32];
+                k.copy_from_slice(&m[o..o + 32]);
+                k
+            }),
+        },
         (RESULTAT, 17..) => Recu::Resultat {
             id: seize(m),
             donnees: &m[17..],

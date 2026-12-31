@@ -344,6 +344,10 @@ impl Tel {
                     let s = self.suppression.as_mut().unwrap();
                     l.extend(s.traiter(cx, E::NoteRangee { ecriture, ok }));
                 }
+                Q::Requete { requete, quoi } => {
+                    let e = self.contacts(srv, contacts::Action::Requete { requete, quoi });
+                    self.file.extend(e.map(|e| (None, de(None, e))));
+                }
                 Q::Reveiller { a } => self.reveil = Some(a.wrapping_sub(self.origine)),
             }
         }
@@ -673,6 +677,7 @@ impl Tel {
                 srv.lacher(self.numero);
                 if self.reseau {
                     self.connexion = Some(connexion);
+                    srv.connecter(self.numero);
                     V::Ouverte { connexion }
                 } else {
                     let code = 1006;
@@ -1707,6 +1712,7 @@ impl Monde {
         let e = match e {
             Evenement::Heure => E::Heure,
             Evenement::ReseauRevenu => E::ReseauRevenu,
+            Evenement::Contacts(C::Reponse { requete, reponse }) => E::Reponse { requete, reponse },
             Evenement::Contacts(C::Conversations(evenement)) => E::Conversations {
                 soi: None,
                 evenement,
@@ -1745,7 +1751,7 @@ impl Monde {
         x.file.clear();
         x.attendues.clear();
         let (s, l) = match &x.derniers {
-            Some(note) => Suppression::reprendre(&cx, note),
+            Some(note) => Suppression::reprendre(&cx, HOTE.to_owned(), note),
             None => {
                 let gardee = |soi, etat: &Option<Vec<u8>>, disque, note: &Option<Vec<u8>>| {
                     suppression::Gardee {
@@ -1758,7 +1764,7 @@ impl Monde {
                 let mut l = vec![gardee(None, &x.etat, &x.disque, &None)];
                 let ajouts = x.ajouts.iter();
                 l.extend(ajouts.map(|(id, a)| gardee(Some(*id), &a.etat, &a.disque, &a.note)));
-                Suppression::nouvelle(&cx, &format!("compte-{i}"), l)
+                Suppression::nouvelle(&cx, HOTE.to_owned(), &format!("compte-{i}"), l)
             }
         };
         x.suppression = Some(s);
@@ -4364,7 +4370,7 @@ fn compte_supprime_annonce_et_note() {
     }
     let m = Monde::nouveau(1, 1);
     for note in [&b""[..], b"{}", br#"{"fin":1,"identites":[{"soi":"x"}]}"#] {
-        let (_, l) = Suppression::reprendre(&m.cx(A), note);
+        let (_, l) = Suppression::reprendre(&m.cx(A), HOTE.to_owned(), note);
         assert!(matches!(
             &l[..],
             [suppression::Action::Note { octets: None, .. }]
@@ -4775,6 +4781,8 @@ impl Pirate {
         let id = IdentiteCompte::importer(&secret(&etat["identite"])).unwrap();
         let rang = m.srv.boites[conv.cles().boite()].rang;
         m.srv.lacher(B);
+        // Son laissez-passer vaut encore.
+        m.srv.annonces.insert(B);
         (m.tels[B].reseau, m.tels[B].reveil) = (false, None);
         let retires = BTreeSet::new();
         Self {

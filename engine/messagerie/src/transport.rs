@@ -243,6 +243,9 @@ pub enum Signal {
     BoiteFermee(IdBoite),
     /// Connexion fermée en 4003 ou 4007.
     Fermeture(u16),
+    /// La clé qui a signé un laissez-passer n'est pas celle que cette connexion annonce : rien n'a été
+    /// présenté, un autre est demandé. Dit par [`crate::passes`], jamais par le transport.
+    CleDifferente,
     /// Arrêt après un [`Issue::Conflit`] (`autre_onglet` sur le site).
     Conflit,
 }
@@ -869,6 +872,8 @@ impl Transport {
         let (boite, message) = match r {
             Recu::TrameInvalide => return self.couper(cx, out),
             Recu::Base(id) => return out.push(Action::Base(id)),
+            // Gardé par les laissez-passer, avant le transport.
+            Recu::Passes { .. } => return,
             Recu::Resultat { id, donnees } => return self.repondre(id, Ok(donnees), out),
             Recu::Accuse { id, .. } if self.partie(&id).is_some() => {
                 return self.repondre(id, Ok(&[]), out);

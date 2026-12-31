@@ -290,7 +290,12 @@ impl Tel {
             depart: g.note.clone().map(Zeroizing::new),
         });
         let cx = Self::cx(srv, t);
-        let (m, l) = Suppression::nouvelle(&cx, &b64u(&self.compte.h), l.collect());
+        let (m, l) = Suppression::nouvelle(
+            &cx,
+            "localhost".to_owned(),
+            &b64u(&self.compte.h),
+            l.collect(),
+        );
         self.suppression = Some(m);
         self.finir_compte(srv, &cx, l);
     }
@@ -304,6 +309,10 @@ impl Tel {
                     Some(evenement) => E::Conversations { soi, evenement },
                     None => continue,
                 },
+                Q::Requete { requete, quoi } => {
+                    let reponse = self.requete(srv, &quoi);
+                    E::Reponse { requete, reponse }
+                }
                 Q::Note { ecriture, octets } => {
                     for g in self.gardes.values_mut() {
                         (g.etat, g.note) = (None, None);

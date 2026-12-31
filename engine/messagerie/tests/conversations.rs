@@ -2045,6 +2045,19 @@ fn telephone_absent_cinq_jours_repose_son_point_a_l_ouverture() {
     assert!(m.disque(A, &boite).get("point_du").is_none());
 }
 
+/// Nouveau téléphone, sans état ici : un message écrit avant la fin du retour attend, il n'échoue pas.
+#[test]
+fn ecrire_pendant_le_retour_d_un_nouveau_telephone_est_a_redemander() {
+    let (mut m, _) = Monde::nouveau();
+    m.tuer(B);
+    m.retenir(LIRE_POINT, Retenue::Attente);
+    m.rouvrir(B);
+    assert!(m.moteur(B).en_conversation(&ik(1)));
+    assert_eq!(m.ecrire(B, "tôt", 5), Err(Erreur::RetourEnCours));
+    m.lacher(LIRE_POINT);
+    m.dire(B, A, "de retour");
+}
+
 #[test]
 fn retour_sans_point_finit_perdue_apres_7_jours_et_ecrire_sur_conversation_perdue() {
     let (mut m, boite, id) = Monde::sans_point();

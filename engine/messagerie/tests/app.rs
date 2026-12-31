@@ -505,6 +505,7 @@ impl Tel {
                 self.journal.push("connecté".into());
                 self.connexion = Some(connexion);
                 self.connexions += 1;
+                srv.connecter(self.numero);
                 E::Ouverte { connexion }
             }
             V::Fermer { .. } => {
@@ -1506,8 +1507,10 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
     }
     assert_eq!(m.ouvrir(A), Err(Erreur::Ferme));
     assert!(m.tels[A].journal.is_empty() && m.tels[A].reveil == reveil);
-    // L'autre nous retire faute de présence, puis raccroche.
-    m.avancer(appels::PRESENCE_PERDUE_MS + appels::SEUL_MS + 10_000);
+    // L'autre voit le lien direct tomber, puis raccroche.
+    let (qui, paire, etat) = (qui(m.tels[A].ik()), m.tels[B].pc().n, EtatLien::Coupe);
+    m.appels(B, appels::Evenement::Lien { qui, paire, etat });
+    m.avancer(appels::ABSENT_MS + 10_000);
     assert_eq!(m.etat(B, A), Etat::Aucun);
     assert!(m.tels[B].eteint());
 }

@@ -23,6 +23,8 @@ pub const KPS: &str = "POST directory/keypackages";
 pub const CLE: &str = "GET directory/key";
 pub const CLES_JETONS: &str = "GET directory/token-keys";
 pub const JETONS: &str = "POST directory/tokens";
+pub const PASSES: &str = "POST directory/passes";
+pub const PERIODE_MS: u64 = 1_800_000;
 pub const FENETRE: &str = "POST directory/window";
 pub const RECHERCHE: &str = "POST directory/search";
 pub const SUGGESTION: &str = "POST directory/suggest";
@@ -137,10 +139,15 @@ pub struct Serveur {
     /// Boîtes des conversations, abonnés (app, boîte) et trames à remettre aux apps.
     pub boites: BTreeMap<[u8; 16], BoiteConv>,
     pub abonnes: Vec<(usize, [u8; 16])>,
-    /// Identifiant de la base des boîtes, et apps à qui il a été dit sur leur connexion.
+    /// Identifiant de la base des boîtes, et apps dont la connexion a présenté son laissez-passer.
     pub base: [u8; 16],
     pub annonces: BTreeSet<usize>,
     pub courrier: Vec<(usize, Vec<u8>)>,
+    /// Laissez-passer présentés : app, jeton ; périodes des lots signés.
+    pub presentes: Vec<(usize, Vec<u8>)>,
+    pub lots: Vec<u64>,
+    /// Serveur menteur : annonce une autre clé que celle des sessions.
+    pub cle_marquee: bool,
     /// Prochains dépôts refusés : (statut, code).
     pub depots_refuses: Vec<(u16, &'static str)>,
     /// Trames volatiles relayées.
@@ -211,6 +218,9 @@ impl Serveur {
             base: [0; 16],
             annonces: BTreeSet::new(),
             courrier: Vec::new(),
+            presentes: Vec::new(),
+            lots: Vec::new(),
+            cle_marquee: false,
             depots_refuses: Vec::new(),
             volatiles: 0,
         }
@@ -227,14 +237,19 @@ impl Serveur {
             Some(_) => DEPOT.to_owned(),
             None => nom.clone(),
         };
-        self.journal.push(court.clone());
         let nom = court;
+        // Laissez-passer : à part, ils partent quand une connexion en a besoin ([`Self::lots`]).
+        if nom != PASSES {
+            self.journal.push(nom.clone());
+        }
         let corps = match &r.corps {
             Corps::Json(o) => o.to_vec(),
             Corps::Brut(o) => o.clone(),
             Corps::Aucun => Vec::new(),
         };
-        self.corps.push(corps.clone());
+        if nom != PASSES {
+            self.corps.push(corps.clone());
+        }
         if self.coupee == Some(nom.as_str()) {
             return None;
         }
@@ -377,6 +392,24 @@ impl Serveur {
                     "demande": signer("demande", &mut self.emis[1]),
                     "identite": signer("identite", &mut 0),
                 })
+            }
+            (Methode::Post, "directory/passes") => {
+                assert!(r.session);
+                let l = j["requetes"].as_array().unwrap();
+                assert!([0, 6].contains(&l.len()));
+                let p = self.maintenant / PERIODE_MS;
+                let signer = |d: &Value| {
+                    let d = unb64u(d.as_str().unwrap()).unwrap();
+                    b64u(&self.sk.blind_sign(BlindMessage(d[3..].to_vec())).unwrap().0)
+                };
+                let bonne = j["periode"] == p;
+                let l: Vec<String> = l.iter().filter(|_| bonne).map(signer).collect();
+                if !l.is_empty() {
+                    self.lots.push(p);
+                }
+                let reste = ((p + 2) * PERIODE_MS - self.maintenant) / 1000;
+                let cle = b64u(&self.spki);
+                json!({ "periode": p, "reste_s": reste, "cles": [cle, cle], "signatures": l })
             }
             (Methode::Post, "directory/window") => {
                 assert!(!r.session);
@@ -600,12 +633,32 @@ impl Serveur {
         self.journal.iter().filter(|x| *x == KPS).count()
     }
 
+    /// L'app `i` ouvre une connexion : le serveur parle le premier.
+    pub fn connecter(&mut self, i: usize) {
+        self.annonces.remove(&i);
+        self.courrier.retain(|c| c.0 != i);
+        let base = [&[0x89][..], &self.base].concat();
+        self.courrier.push((i, base));
+        self.annoncer_cles(i);
+    }
+
+    fn annoncer_cles(&mut self, i: usize) {
+        let mut kid = jetons::cle_id(&self.spki);
+        kid[0] ^= u8::from(self.cle_marquee);
+        let p = (self.maintenant / PERIODE_MS) as u32;
+        let m = [&[0x8A][..], &p.to_be_bytes(), &kid, &kid, &kid].concat();
+        self.courrier.push((i, m));
+    }
+
     /// Le faux serveur des boîtes de conversation : un message de l'app `i`.
     pub fn boite_recu(&mut self, i: usize, m: &[u8]) {
-        if self.annonces.insert(i) {
-            let base = [&[0x89][..], &self.base].concat();
-            self.courrier.push((i, base));
+        if m[0] == 0x0E {
+            jetons::verifier(&self.spki, HOTE, &m[1..]).expect("laissez-passer faux");
+            self.presentes.push((i, m[1..].to_vec()));
+            self.annonces.insert(i);
+            return self.annoncer_cles(i);
         }
+        assert!(self.annonces.contains(&i), "message sans laissez-passer");
         let id = m[1..17].to_vec();
         let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
         let res = |d: &[u8]| [&[0x87][..], &id, d].concat();

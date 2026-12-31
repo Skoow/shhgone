@@ -59,7 +59,7 @@ pub const SEUL_MS: u64 = 60_000;
 pub const ENTREE_MS: u64 = 60_000;
 /// Présence redite à cet intervalle.
 pub const PRESENCE_MS: u64 = 15_000;
-/// Sans présence depuis ce temps, l'autre est montré « connexion perdue », puis retiré.
+/// Sans présence ni lien direct depuis ce temps, l'autre est montré « connexion perdue », puis retiré.
 const PRESENCE_DOUTE_MS: u64 = 20_000;
 pub const PRESENCE_PERDUE_MS: u64 = 40_000;
 /// Lien direct coupé et présence muette depuis ce temps : l'autre a disparu, raccroché. Un
@@ -774,6 +774,11 @@ impl Appel {
         l.into_iter().flatten().min()
     }
 
+    /// Le lien direct tient : l'autre est là, même si la connexion des boîtes se tait.
+    fn lie(&self) -> bool {
+        (self.paire.as_ref()).is_some_and(|p| p.lien == Lien::Lie)
+    }
+
     /// Heure à laquelle l'autre, s'il reste muet et sans lien direct, est tenu pour disparu.
     fn absent_a(&self) -> Option<u64> {
         let vu = self.autre.as_ref().filter(|_| self.dans)?.vu;
@@ -1328,8 +1333,7 @@ impl Appel {
         }
         let la = |a: &Present| s.t - a.vu <= PRESENCE_DOUTE_MS;
         let avec = self.dans && (self.appele.is_some() || self.autre.as_ref().is_some_and(la));
-        let lie = self.paire.as_ref().is_some_and(|p| p.lien == Lien::Lie);
-        if avec && (appel > connu || self.bascule || lie) {
+        if avec && (appel > connu || self.bascule || self.lie()) {
             return false;
         }
         self.bascule = avec;
@@ -1498,7 +1502,8 @@ impl Appel {
     /// Toutes les 5 s tant qu'un appel est connu : présence redite (avec la sonnerie si ça sonne
     /// chez l'autre), autre muet retiré.
     fn tour(&mut self, s: &mut Sortie) {
-        let silence = self.autre.as_ref().map(|a| s.t - a.vu);
+        let silence = self.autre.as_ref().filter(|_| !self.lie());
+        let silence = silence.map(|a| s.t - self.delie.map_or(a.vu, |d| d.max(a.vu)));
         if silence.is_some_and(|d| d > PRESENCE_PERDUE_MS) {
             self.autre = None;
             self.fermer_paire(s);
@@ -1523,7 +1528,7 @@ impl Appel {
 
     fn vue(&self, t: u64) -> Vue {
         let lien = |a: &Present| match &self.paire {
-            _ if t - a.vu > PRESENCE_DOUTE_MS => Lien::Coupe,
+            _ if t - a.vu > PRESENCE_DOUTE_MS && !self.lie() => Lien::Coupe,
             Some(p) => p.lien,
             None => Lien::Connexion,
         };

@@ -937,9 +937,10 @@ fn micro_coupe_et_camera_l_autre_le_voit_aussitot() {
     assert_eq!((m.envoyes.len(), m.vue(A, B).micro), (avant, true));
 }
 
+/// La connexion des boîtes peut manquer (laissez-passer en retard, serveur redémarré) : tant que le lien direct
+/// tient, l'appel continue (D42-247).
 #[test]
-fn presence_redite_toutes_les_15_s_l_autre_qui_disparait_connexion_perdue_a_20_s_retire_a_40_s_seul_une_minute()
- {
+fn presence_redite_toutes_les_15_s_muette_l_appel_tient_par_le_lien_direct() {
     let mut m = Monde::nouveau(2);
     m.a_deux();
     m.lier();
@@ -950,50 +951,31 @@ fn presence_redite_toutes_les_15_s_l_autre_qui_disparait_connexion_perdue_a_20_s
         assert_eq!(m.vue(i, 1 - i).autre.unwrap().lien, Lien::Lie);
     }
     m.bouts[B].muet = true;
-    m.avancer(20_000);
-    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
-    let changes = m.bouts[A].changes;
-    m.avancer(10_000);
+    m.avancer(30 * 60_000);
     let a = m.vue(A, B);
-    assert_eq!((a.autre.unwrap().lien, a.fin_seul), (Lien::Coupe, None));
-    assert!(m.bouts[A].changes > changes, "l'écran est prévenu");
-    m.avancer(PRESENCE_PERDUE_MS - 20_000);
-    let a = m.vue(A, B);
-    assert_eq!((a.etat, a.autre), (Etat::Dans, None));
-    assert!(m.pc(A).fermee && !m.eteint(A));
-    let fin = a.fin_seul.expect("décompte");
-    m.avancer(fin - m.t - 1);
-    assert_eq!(m.etat(A, B), Etat::Dans);
+    assert_eq!((a.etat, a.autre.unwrap().lien), (Etat::Dans, Lien::Lie));
+    assert!(a.fin_seul.is_none() && !m.pc(A).fermee && !m.eteint(A));
+    // Le lien tombe aussi : l'autre a disparu.
+    m.lien(A, B, EtatLien::Coupe);
+    m.avancer(ABSENT_MS - 1);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Coupe);
     m.avancer(1);
     let a = m.vue(A, B);
-    assert_eq!(
-        (a.etat, a.erreur, a.fin_seul),
-        (Etat::Aucun, Some(Fin::Seul), None)
-    );
+    assert_eq!((a.etat, a.erreur), (Etat::Aucun, Some(Fin::Seul)));
     assert!(m.eteint(A));
-    let retrait = 61_000 + PRESENCE_PERDUE_MS;
-    assert!(
-        (retrait + 1..=retrait + 5000).contains(&(fin - SEUL_MS)),
-        "une minute après son retrait"
-    );
 }
 
 #[test]
-fn seul_dans_l_appel_le_decompte_s_arrete_si_l_autre_revient() {
+fn presence_revenue_l_appel_continue_sans_refaire_la_connexion() {
     let mut m = Monde::nouveau(2);
     m.a_deux();
-    // Le lien direct tient : seul le serveur se tait.
     m.lier();
     m.bouts[B].muet = true;
     m.avancer(PRESENCE_PERDUE_MS + 20_000);
-    assert!(m.vue(A, B).fin_seul.is_some());
     m.bouts[B].muet = false;
     m.avancer(PRESENCE_MS);
-    let a = m.vue(A, B);
-    assert!(a.autre.is_some() && a.fin_seul.is_none());
-    assert_eq!(m.bouts[A].pcs.len(), 2, "connexion refaite");
-    m.avancer(SEUL_MS * 2);
-    assert_eq!(m.etat(A, B), Etat::Dans);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
+    assert_eq!(m.bouts[A].pcs.len(), 1);
 }
 
 #[test]

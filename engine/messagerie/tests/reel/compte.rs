@@ -11,6 +11,7 @@ use shhdrop_core::compte::{
     pseudo_canon,
 };
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::jetons;
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{self, Corps, Methode, Requete};
 use shhdrop_messagerie::coffres::{
@@ -477,6 +478,30 @@ impl Compte {
         let session = [("X-Shh-Session", self.session.clone())];
         let r = srv.requete("GET", "/api/account", &session, None);
         r.expect("serveur injoignable")
+    }
+
+    /// Laissez-passer des boîtes : les clés seules, ou un lot signé.
+    pub fn passes(&self, srv: &Serveur, periode: u64, requetes: &[Vec<u8>]) -> Reponse {
+        let session = [("X-Shh-Session", self.session.clone())];
+        let l: Vec<String> = requetes.iter().map(|x| b64u(x)).collect();
+        let corps = json!({ "periode": periode, "requetes": l }).to_string();
+        let corps = Some(("application/json", corps.as_bytes()));
+        let r = srv.requete("POST", "/api/directory/passes", &session, corps);
+        r.expect("serveur injoignable")
+    }
+
+    /// Pour une connexion que le moteur n'ouvre pas.
+    pub fn laissez_passer(&self, srv: &Serveur) -> Vec<u8> {
+        let v = self.passes(srv, 0, &[]).json();
+        let cle = unb64u(v["cles"][0].as_str().unwrap()).unwrap();
+        let l: Vec<_> = (0..6)
+            .map(|_| jetons::preparer(&cle, "localhost").unwrap())
+            .collect();
+        let requetes: Vec<_> = l.iter().map(|d| d.requete.clone()).collect();
+        let v = self.passes(srv, v["periode"].as_u64().unwrap(), &requetes);
+        let signature = v.json()["signatures"][0].as_str().map(unb64u);
+        let signature = signature.unwrap().unwrap();
+        jetons::finaliser(&cle, "localhost", &l[0].etat, &signature).unwrap()
     }
 
     /// La passkey signe, sa sortie PRF rouvre la clé du compte.

@@ -1,8 +1,8 @@
 //! Compte supprimé (D42-236) : ce que la personne a écrit s'efface chez ses contacts, puis tout ici.
 //!
 //! La machine de tête est fermée ([`crate::app::Evenement::Fermer`]) sans rien effacer du disque ;
-//! celle-ci prend sa place avec ce que l'appareil garde de chaque identité. Ni session, ni coffre :
-//! le compte n'existe plus.
+//! celle-ci prend sa place avec ce que l'appareil garde de chaque identité. Le compte n'existe plus :
+//! pas de coffre, et le jeton de session ne sert plus qu'aux laissez-passer des boîtes, 6 lots en tout.
 //!
 //! 1. Conversations relues tant que le serveur répond, [`RELEVE_MS`] au plus : un message scellé
 //!    sous des clés que l'autre n'a plus serait illisible pour lui.
@@ -14,9 +14,12 @@
 //!
 //! App arrêtée avant la note : le serveur redit que le compte est supprimé, tout recommence.
 use crate::adieux::Adieux;
+use crate::annuaire::Requete;
 use crate::app::Soi;
+use crate::contacts::Recue;
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, JOUR, Secret, entier};
+use crate::passes::{Passes, Sortie};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{IdentiteCompte, MessageConv, effacer_json};
@@ -49,6 +52,11 @@ pub enum Evenement {
         soi: Soi,
         evenement: conversations::Evenement,
     },
+    /// Réponse à [`Action::Requete`] ; `None` : pas de réponse.
+    Reponse {
+        requete: u64,
+        reponse: Option<Recue>,
+    },
     /// Réponse à [`Action::Note`].
     NoteRangee {
         ecriture: u64,
@@ -64,6 +72,8 @@ pub enum Action {
         soi: Soi,
         action: conversations::Action,
     },
+    /// Envoyer la requête, avec le jeton de session d'avant.
+    Requete { requete: u64, quoi: Requete },
     /// `octets` : les garder, chiffrés, à la place de tout ce que l'appareil garde (jeton de session
     /// à part), d'un bloc. Absents : effacer la note, puis se déconnecter du serveur ; c'est fini.
     Note {
@@ -98,6 +108,8 @@ pub struct Suppression {
     reprise: Option<u64>,
     reveils: BTreeSet<u64>,
     reveil: Option<u64>,
+    passes: Passes,
+    requete: u64,
 }
 
 fn lire(note: &[u8]) -> Option<(u64, Vec<Identite>)> {
@@ -129,10 +141,10 @@ fn scelles(note: &[u8]) -> Option<Adieux> {
 }
 
 impl Suppression {
-    /// `cx.maintenant` : l'heure de la réponse qui annonce la suppression.
-    pub fn nouvelle(cx: &Cx, compte: &str, l: Vec<Gardee>) -> (Self, Vec<Action>) {
+    /// `cx.maintenant` : l'heure de la réponse qui annonce la suppression ; `hote` : celui du site.
+    pub fn nouvelle(cx: &Cx, hote: String, compte: &str, l: Vec<Gardee>) -> (Self, Vec<Action>) {
         let limite = cx.t + RELEVE_MS;
-        let mut m = Self::avec(Etape::Relire { limite }, cx.maintenant + DUREE_MS);
+        let mut m = Self::avec(hote, Etape::Relire { limite }, cx.maintenant + DUREE_MS);
         m.reveils.insert(limite);
         let mut out = Vec::new();
         for g in l {
@@ -170,16 +182,16 @@ impl Suppression {
     }
 
     /// App relancée avec une note gardée ; illisible : elle est effacée.
-    pub fn reprendre(cx: &Cx, note: &[u8]) -> (Self, Vec<Action>) {
+    pub fn reprendre(cx: &Cx, hote: String, note: &[u8]) -> (Self, Vec<Action>) {
         let (fin, identites) = lire(note).unwrap_or_default();
-        let mut m = Self::avec(Etape::Adieux, fin);
+        let mut m = Self::avec(hote, Etape::Adieux, fin);
         m.identites = identites;
         let mut out = Vec::new();
         m.suivre(cx, &mut out);
         (m, out)
     }
 
-    fn avec(etape: Etape, fin: u64) -> Self {
+    fn avec(hote: String, etape: Etape, fin: u64) -> Self {
         Self {
             etape,
             identites: Vec::new(),
@@ -189,6 +201,8 @@ impl Suppression {
             reprise: None,
             reveils: BTreeSet::new(),
             reveil: None,
+            passes: Passes::nouveau(hote, None),
+            requete: 0,
         }
     }
 
@@ -196,10 +210,20 @@ impl Suppression {
         let mut out = Vec::new();
         match e {
             Evenement::Conversations { soi, evenement } => {
+                let mut l = Vec::new();
+                let entres = self.passes.entrer(cx, soi, evenement, &mut l);
+                self.dire_passes(l, &mut out);
                 if let Some(i) = self.identites.iter().position(|x| x.soi == soi) {
-                    self.a_l_identite(cx, i, evenement, &mut out);
+                    for e in entres {
+                        self.a_l_identite(cx, i, e, &mut out);
+                    }
                 }
             }
+            Evenement::Reponse { requete, reponse } if self.passes.attend(requete) => {
+                let r = reponse.as_ref().map(|r| r.http(cx));
+                self.passes.reponse(cx, r.as_ref());
+            }
+            Evenement::Reponse { .. } => {}
             Evenement::NoteRangee { ecriture, ok }
                 if self.en_cours && ecriture == self.ecriture =>
             {
@@ -223,14 +247,15 @@ impl Suppression {
                         let e = conversations::Evenement::Heure;
                         self.a_l_identite(cx, i, e, &mut out);
                     } else if matches!(self.etape, Etape::Adieux) {
-                        self.aux_adieux(i, &mut out, |x, out| x.heure(cx, out));
+                        self.aux_adieux(cx, i, &mut out, |x, out| x.heure(cx, out));
                     }
                 }
             }
             Evenement::ReseauRevenu => {
+                self.passes.reessayer();
                 for i in 0..self.identites.len() {
                     if matches!(self.etape, Etape::Adieux) {
-                        self.aux_adieux(i, &mut out, |x, out| x.reseau_revenu(cx, out));
+                        self.aux_adieux(cx, i, &mut out, |x, out| x.reseau_revenu(cx, out));
                     }
                 }
             }
@@ -251,12 +276,13 @@ impl Suppression {
                 let actions = c.traiter(cx, e);
                 self.des_conversations(cx, i, actions, out);
             }
-            None => self.aux_adieux(i, out, |x, out| x.recevoir(cx, e, out)),
+            None => self.aux_adieux(cx, i, out, |x, out| x.recevoir(cx, e, out)),
         }
     }
 
     fn aux_adieux(
         &mut self,
+        cx: &Cx,
         i: usize,
         out: &mut Vec<Action>,
         f: impl FnOnce(&mut Adieux, &mut Vec<conversations::Action>),
@@ -264,7 +290,7 @@ impl Suppression {
         let mut l = Vec::new();
         f(&mut self.identites[i].adieux, &mut l);
         for a in l {
-            self.dire(i, a, out);
+            self.dire(cx, i, a, out);
         }
     }
 
@@ -288,7 +314,7 @@ impl Suppression {
                     resultat: Ok(()),
                 },
                 a => {
-                    self.dire(i, a, out);
+                    self.dire(cx, i, a, out);
                     continue;
                 }
             };
@@ -298,7 +324,7 @@ impl Suppression {
         }
     }
 
-    fn dire(&mut self, i: usize, action: conversations::Action, out: &mut Vec<Action>) {
+    fn dire(&mut self, cx: &Cx, i: usize, action: conversations::Action, out: &mut Vec<Action>) {
         use conversations::Action as C;
         match action {
             C::Reveiller { a } => {
@@ -308,16 +334,34 @@ impl Suppression {
             | C::Fermer { .. }
             | C::Envoyer { .. }
             | C::Ranger { .. }
-            | C::Effacer { .. } => out.push(Action::Conversations {
-                soi: self.identites[i].soi,
-                action,
-            }),
+            | C::Effacer { .. } => {
+                let soi = self.identites[i].soi;
+                let action = self.passes.sortir(cx, soi, action);
+                out.extend(action.map(|action| Action::Conversations { soi, action }));
+            }
             _ => {}
+        }
+    }
+
+    fn dire_passes(&mut self, l: Vec<Sortie>, out: &mut Vec<Action>) {
+        for s in l {
+            match s {
+                // Une clé différente n'a plus d'écran où se dire.
+                Sortie::Boites(_, conversations::Action::Signaler(_)) => {}
+                Sortie::Boites(soi, action) => out.push(Action::Conversations { soi, action }),
+                Sortie::Requete(requete, quoi) => out.push(Action::Requete { requete, quoi }),
+                Sortie::Reveiller(a) => {
+                    self.reveils.insert(a);
+                }
+            }
         }
     }
 
     fn suivre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         self.avancer(cx, out);
+        let mut l = Vec::new();
+        self.passes.avancer(cx, &mut self.requete, &mut l);
+        self.dire_passes(l, out);
         let reveil = self.reveils.first().copied();
         if reveil != self.reveil {
             self.reveil = reveil;
@@ -346,13 +390,13 @@ impl Suppression {
         }
         if matches!(self.etape, Etape::Adieux) {
             for i in 0..self.identites.len() {
-                self.aux_adieux(i, out, |x, out| x.avancer(cx, out));
+                self.aux_adieux(cx, i, out, |x, out| x.avancer(cx, out));
             }
             if cx.maintenant < self.fin && !self.identites.iter().all(|x| x.adieux.finis()) {
                 return;
             }
             for i in 0..self.identites.len() {
-                self.aux_adieux(i, out, |x, out| x.fermer(cx, out));
+                self.aux_adieux(cx, i, out, |x, out| x.fermer(cx, out));
             }
             self.etape = Etape::Fin;
             self.reveils.clear();

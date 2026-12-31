@@ -94,6 +94,12 @@ impl Monde {
         eprintln!("{:>6} ms  {x}", self.debut.elapsed().as_millis());
     }
 
+    fn voie(&self, v: Voix) -> fichier::Voie<'_> {
+        let (srv, compte) = (&self.srv, &self.tels[v.tel].compte);
+        let passe = compte.laissez_passer(srv);
+        fichier::Voie { srv, passe }
+    }
+
     fn heure(&self, v: Voix) -> u64 {
         self.tels[v.tel].m.heure(self.t()).unwrap()
     }
@@ -591,7 +597,7 @@ fn moteur_et_serveur() {
     let cles = cles_boite(&m.jeu(a).conversations[0].s_conv);
     let de_a = lecture(&m.srv, cles.boite(), None);
     let de_b = lecture(&m.srv, cles.boite(), Some(de_a));
-    let (recu, envoi) = fichier::envoyer(&m.srv, &scelle, cles.ecriture(), &de_a);
+    let (recu, envoi) = fichier::envoyer(&m.voie(a), &scelle, cles.ecriture(), &de_a);
     base_du_fichier(&m.srv, &recu, cles.boite(), scelle.morceaux);
     let presents = m.srv.fouiller(&[scelle.extrait()]);
     assert!(
@@ -617,7 +623,7 @@ fn moteur_et_serveur() {
     };
     let (p, graine) = (p.clone(), *p.r.as_bytes());
     let lu = fichier::lire(
-        &m.srv,
+        &m.voie(b),
         &p.piece,
         &graine,
         p.palier,
@@ -899,6 +905,7 @@ fn fouiller(m: &Monde, a: Voix, velo: Voix, temoin: Voix, fichier: &[Aiguille]) 
     formats(&m.srv);
     sans_session(&m.srv);
     boites_sans_compte(m, velo);
+    laissez_passer(m, a, velo);
 }
 
 /// Un segment ne porte que son jeton : ni compte, ni session, ni boîte.
@@ -1032,7 +1039,8 @@ fn formats(srv: &Serveur) {
 
 /// La session ne va qu'au compte et à ce que l'annuaire fait écrire ; jamais de cookie.
 fn sans_session(srv: &Serveur) {
-    let permises = ["entry", "keypackages", "tokens"].map(|x| format!("/api/directory/{x}"));
+    let permises =
+        ["entry", "keypackages", "tokens", "passes"].map(|x| format!("/api/directory/{x}"));
     for e in srv.http.borrow().iter() {
         let permise = e.chemin.starts_with("/api/account/") || permises.contains(&e.chemin);
         assert!(permise || !e.session, "session sur {}", e.chemin);
@@ -1051,6 +1059,63 @@ fn boites_sans_compte(m: &Monde, velo: Voix) {
     let interdit = |x: &&String| x.starts_with("messagerie.db") || x.starts_with("WebSocket");
     assert_eq!(vus.iter().filter(interdit).collect::<Vec<_>>(), [""; 0]);
     assert!(vus.iter().any(|x| x.starts_with("comptes.db")), "témoin");
+}
+
+/// Chaque connexion des boîtes commence par un laissez-passer, jamais le même pour deux identités. Rien de
+/// ce qu'il porte n'est dans la demande signée pour le compte, sur le disque ni dans les sorties : le serveur ne
+/// peut pas dire à qui il l'a signé.
+fn laissez_passer(m: &Monde, a: Voix, velo: Voix) {
+    let l = [m.connus(a), m.connus(velo)];
+    let l = [Fouille::de(&l[0]), Fouille::de(&l[1])];
+    let trames = m.srv.trames.borrow();
+    let connexions: BTreeSet<u64> = trames.iter().map(|t| t.connexion).collect();
+    let (mut siens, mut tous) = ([BTreeSet::new(), BTreeSet::new()], BTreeSet::new());
+    for c in connexions {
+        let t: Vec<&[u8]> = (trames.iter().filter(|t| t.connexion == c))
+            .map(|t| &t.octets[..])
+            .collect();
+        let Some(premier) = t.iter().find(|o| o[0] < 0x80) else {
+            continue;
+        };
+        assert_eq!(
+            (premier[0], premier.len()),
+            (0x0E, 355),
+            "sans laissez-passer"
+        );
+        let jeton = premier[1..].to_vec();
+        for (l, siens) in l.iter().zip(&mut siens) {
+            if t.iter().any(|o| !l.dans(o).is_empty()) {
+                siens.insert(jeton.clone());
+            }
+        }
+        tous.insert(jeton);
+    }
+    assert!(siens.iter().all(|x| !x.is_empty()), "témoin");
+    assert!(
+        siens[0].is_disjoint(&siens[1]),
+        "un seul pour deux identités"
+    );
+    let demandes = m.srv.http.borrow();
+    let signes = |e: &&serveur::Echange| {
+        let r = e.reponse().map(|r| r.json());
+        e.session && r.is_some_and(|v| v["signatures"].as_array().is_some_and(|l| l.len() == 6))
+    };
+    let passes = demandes
+        .iter()
+        .filter(|e| e.chemin == "/api/directory/passes");
+    assert!(passes.filter(signes).count() >= m.tels.len(), "témoin");
+    let l: Vec<Aiguille> = tous
+        .iter()
+        .flat_map(|j| [("aléa", &j[2..34]), ("signature", &j[98..130])])
+        .map(|(nom, o)| Aiguille::octets(nom, o))
+        .collect();
+    let vus = m.srv.fouiller(&l);
+    assert_eq!(
+        vus,
+        ["aléa", "signature"]
+            .map(|x| format!("WebSocket : {x}"))
+            .into()
+    );
 }
 
 /// Les pseudos, publics, ne sont que dans l'annuaire : ni dans les boîtes, ni dans les trames, ni dans

@@ -342,6 +342,7 @@ fn json_signal(s: &Signal) -> Value {
         Signal::BoiteReprise(b) => json!({ "sorte": "boite_reprise", "boite": h(b) }),
         Signal::BoiteFermee(b) => json!({ "sorte": "boite_fermee", "boite": h(b) }),
         Signal::Fermeture(code) => json!({ "sorte": "fermeture", "code": code }),
+        Signal::CleDifferente => panic!("dit par les laissez-passer"),
         Signal::Conflit => json!({ "sorte": "conflit" }),
     }
 }

@@ -589,7 +589,7 @@ pub struct Recue {
 }
 
 impl Recue {
-    fn http(&self, cx: &Cx) -> ReponseHttp<'_> {
+    pub(crate) fn http(&self, cx: &Cx) -> ReponseHttp<'_> {
         ReponseHttp {
             statut: self.statut,
             date_ms: Some(cx.maintenant),
@@ -958,19 +958,22 @@ impl Contacts {
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
-        let mut out = Vec::new();
+        let (mut out, mut actions) = (Vec::new(), Vec::new());
         self.commun.jour = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
-        self.donner(cx, None, e, &mut out);
+        for e in self.commun.entrer(cx, e, &mut out) {
+            self.donner(cx, None, e, &mut actions);
+        }
         while let Some(f) = self.commun.finis.pop_front() {
             match f {
-                Fini::Coffre(n, r) => self.coffre_fait(cx, n, r, &mut out),
-                Fini::Jeton(n, r) => self.chacune(&mut out, |moi, commun, out| {
+                Fini::Coffre(n, r) => self.coffre_fait(cx, n, r, &mut actions),
+                Fini::Jeton(n, r) => self.chacune(&mut actions, |moi, commun, out| {
                     moi.jeton_rendu(commun, cx, n, r.clone(), out)
                 }),
             }
         }
-        self.echoir(cx, &mut out);
-        self.reprendre(cx, &mut out);
+        self.echoir(cx, &mut actions);
+        self.reprendre(cx, &mut actions);
+        self.commun.sortir(cx, actions, &mut out);
         out
     }
 

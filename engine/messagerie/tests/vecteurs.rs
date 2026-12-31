@@ -137,7 +137,9 @@ fn octets_du_client() {
         protocole::fermer(&x.t("id"), &x.t("boite"), &x.t("lecture")),
         x.m
     );
-    assert_eq!(v["client"].as_array().unwrap().len(), 11);
+    let x = c("laissez-passer");
+    assert_eq!(protocole::passe(&x.o("jeton")), x.m);
+    assert_eq!(v["client"].as_array().unwrap().len(), 12);
 }
 
 /// Chaque message du serveur lu par le codec : mêmes champs que le fichier.
@@ -173,6 +175,12 @@ fn octets_du_serveur() {
             0x86 => Recu::Trou(x.t("boite")) == lu,
             0x88 => Recu::Fermee(x.t("boite")) == lu,
             0x89 => Recu::Base(x.t("base")) == lu,
+            0x8A => {
+                Recu::Passes {
+                    periode: x.n("periode") as u64,
+                    kids: [x.t("kid_0"), x.t("kid_1"), x.t("kid_2")],
+                } == lu
+            }
             0x87 => {
                 Recu::Resultat {
                     id: x.t("id"),

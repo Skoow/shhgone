@@ -7,7 +7,7 @@
 //! - JSON strict, octets en base64url sans bourrage, rien de secret dans la route (la boîte de
 //!   demandes est publique).
 //! - Session (`Requete::session`, en-tête donné par l'app) : seulement `PUT /entry`,
-//!   `POST /keypackages` et `POST /tokens`. Tout le reste part **sans** session.
+//!   `POST /keypackages`, `POST /tokens` et `POST /passes`. Tout le reste part **sans** session.
 //! - Identités ajoutées (`identities`) : toujours sans session, preuve `s_boite` dans le corps.
 //! - Jeton (`Requete::jeton`) : `Authorization: PrivateToken token=<base64url>`.
 //! - Jour du serveur : en-tête `Date` de la réponse, que l'app donne en millisecondes depuis 1970
@@ -248,6 +248,13 @@ pub fn emettre_jetons([recherche, demande, identite]: &[Vec<Vec<u8>>; 3]) -> Req
     requete(Methode::Post, "directory/tokens".into(), true, Some(corps))
 }
 
+/// Laissez-passer des boîtes (session) : [`crate::passes::LOT`] demandes faites sous la clé de `periode`, ou
+/// aucune, pour les clés seules ; [`lire_passes`].
+pub(crate) fn emettre_passes(periode: u64, requetes: &[Vec<u8>]) -> Requete {
+    let corps = json!({ "periode": periode, "requetes": liste(requetes) });
+    requete(Methode::Post, "directory/passes".into(), true, Some(corps))
+}
+
 /// Fenêtre de recherche (jeton de recherche) : 2 min de suggestions et de recherches ;
 /// [`lire_fenetre`].
 pub fn ouvrir_fenetre(jeton: &[u8]) -> Requete {
@@ -486,6 +493,29 @@ pub fn lire_jetons(r: &Reponse, n: [usize; 3]) -> Resultat<[Signatures; 3]> {
         lire("demande", n[1])?,
         lire("identite", n[2])?,
     ])
+}
+
+/// `periode` : celle en cours au serveur ; `cles` : la sienne et la suivante (SPKI) ; `reste_ms` : ce que
+/// vaut un jeton signé maintenant ; `signatures` vide : rien n'est signé.
+pub(crate) struct Passes {
+    pub periode: u64,
+    pub reste_ms: u64,
+    pub cles: [Vec<u8>; 2],
+    pub signatures: Signatures,
+}
+
+pub(crate) fn lire_passes(r: &Reponse) -> Resultat<Passes> {
+    let o = objet(r)?;
+    let octets = |cle| {
+        let l = o.get(cle).and_then(Value::as_array).ok_or(INVALIDE)?;
+        l.iter().map(|v| dec(Some(v))).collect::<Resultat<Vec<_>>>()
+    };
+    Ok(Passes {
+        periode: jour(o.get("periode"))?.into(),
+        reste_ms: u64::from(jour(o.get("reste_s"))?) * 1000,
+        cles: octets("cles")?.try_into().map_err(|_| INVALIDE)?,
+        signatures: octets("signatures")?,
+    })
 }
 
 pub fn lire_fenetre(r: &Reponse) -> Resultat<[u8; 16]> {

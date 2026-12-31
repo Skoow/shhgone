@@ -39,7 +39,7 @@ ils sont déterministes, et les mêmes suites servent de vecteurs communs (`engi
 | `Connecter`, `Fermer`, `Envoyer` | ouvrir le WebSocket binaire de `/api/boxes/ws` (ni paramètre ni sous-protocole, `Origin` absente), le fermer (code 1000), envoyer ces octets |
 | `Reveiller { a }` | envoyer `Heure` à `a` ; remplace le réveil d'avant (un seul minuteur côté app) |
 | `Etape` | à faire pour une boîte, puis répondre `Fait` : `Retirer` (ranger : envoi sorti de la boîte d'envoi), `Recevoir` (trame à déchiffrer, état et curseur à écrire), `Volatile`, `AJour`, et les signaux qui doivent être pris en compte avant la suite (`Trou`, `Refus`, `TropDeBoites`, `EnvoiRefuse`) |
-| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `BoiteReprise` (suspension levée : à réabonner), `BoiteFermee` (conversation finie : tout effacer), `Fermeture(4003 ou 4007)`, `Conflit` |
+| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `BoiteReprise` (suspension levée : à réabonner), `BoiteFermee` (conversation finie : tout effacer), `Fermeture(4003 ou 4007)`, `CleDifferente` (« Laissez-passer des boîtes »), `Conflit` |
 | `Reponse`, `EnvoiRejete`, `VolatilPerdu` | issue d'une requête, d'un `Envoyer`, d'un `Volatil` |
 
 Règles que la forme impose :
@@ -64,7 +64,7 @@ pour cette raison).
 
 | Fichier | Contenu | Porté de |
 |---|---|---|
-| `src/protocole.rs` | octets des demandes `0x01` à `0x09`, lecture de `0x81` à `0x89`, codes de refus (1 à 9) | `transport.ts` (codec) |
+| `src/protocole.rs` | octets des demandes `0x01` à `0x09` et `0x0E`, lecture de `0x81` à `0x8A`, codes de refus (1 à 9) | `transport.ts` (codec) |
 | `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
 | `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` ; le reste de l'état gardé : voir plus bas | `etat.ts` |
 | `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
@@ -423,7 +423,7 @@ Qui peut tricher, qui l'en empêche :
 - **App modifiée** : elle peut ignorer le verrou et l'ordre d'effacer, garder ce qu'elle a déjà, déclarer un faux modèle ou une fausse
   minute (rien ne s'autorise dessus), taire le rappel. Le serveur l'empêche d'entrer sans code, de donner un code ou de répondre sans
   geste récent, de répondre à une autre demande, de garder sa session une fois remplacée. Les boîtes, anonymes, ne connaissent pas
-  la session : elle y lit et y écrit encore jusqu'aux laissez-passer d'une heure (D42-228, pas faits).
+  la session : elle y lit et y écrit encore jusqu'à la fin de son laissez-passer, une heure au plus (D42-228).
 - **Serveur menteur** : il peut faire effacer le téléphone (`effacer`), faire effacer chez les contacts (`supprime`), taire une demande,
   en inventer une, laisser entrer un téléphone sans code. Il n'y gagne aucun contenu : ni clé du compte, ni sortie PRF, ni clé de
   récupération ne lui arrivent, et un téléphone entré sans la passkey ni la clé n'ouvre pas les coffres.
@@ -435,6 +435,21 @@ L'inscription n'est pas dans le moteur.
 Tests : `tests/compte.rs`, `tests/coffres.rs` (vecteurs `telephone-v1.json`), `tests/app.rs` ; contre le vrai serveur,
 `tests/reel/sessions.rs`.
 
+**Laissez-passer des boîtes** (D42-228, D42-247, `src/passes.rs` ; conception `docs/conception/specs/2026-12-31-laissez-passer-design.md`) :
+chaque connexion commence par un jeton anonyme d'une heure au plus, un par identité. L'app n'a rien à décider :
+
+- `Connecter` n'est rendu qu'une fois le jeton là ; sans lui, une `Requete` avec session part (`directory/passes`, 6 jetons, toujours).
+- `Ouverte` puis chaque `Recu` sont donnés comme avant. Le moteur garde pour lui les deux premiers messages (`0x89`, `0x8A`), compare la clé
+  annoncée à celle de la session, présente le jeton (`0x0E`), puis seulement s'abonne. Clé différente : rien n'est présenté, la connexion
+  est fermée, `Signaler(CleDifferente)`, un autre jeton est demandé.
+- Renouvelé sur la connexion ouverte, à un moment tiré au hasard ; les réveils passent par `Reveiller`.
+- Gardés avec la réserve de jetons (`Action::Jetons`, champ `passes`) : une app réveillée par une notification ouvre sa connexion sans rien
+  demander. Signature en panne : redemandée de 5 s à 5 min d'intervalle ; les envois restent dans la boîte d'envoi.
+- Une connexion à part n'a pas de laissez-passer : les demandes de fichiers (`0x0A` à `0x0C`, pas encore dans ce moteur) devront passer par
+  la connexion de l'identité.
+- Une app modifiée peut donner ses jetons ou garder sa connexion jusqu'à la fin de l'heure ; le serveur ne lui en signe plus dès que sa
+  session est fermée.
+
 **Compte supprimé** (D42-236, 30 décembre 2026, `src/suppression.rs`) : ce que la personne a écrit s'efface chez ses contacts, lu ou
 non, puis tout ici. Contrat de l'app :
 
@@ -444,7 +459,9 @@ non, puis tout ici. Contrat de l'app :
    bannissement n'effacent rien chez les autres.
 2. `app::Evenement::Fermer`, sans effacer le disque ; puis `Suppression::nouvelle` avec l'enregistrement de l'appareil, les conversations et
    la note de départ de **chaque** identité gardée. `Cx::maintenant` : heure de la réponse du serveur.
-3. `Conversations { soi, action }` : `Connecter`, `Fermer`, `Envoyer`, `Ranger`, `Effacer`, une connexion par identité, comme
+3. `Requete { requete, quoi }` : l'envoyer avec le jeton de session, puis `Reponse { requete, reponse }` (laissez-passer : le serveur en
+   signe encore 6 lots à ce téléphone ; `nouvelle` et `reprendre` reçoivent l'hôte du site, comme `Ouverture::hote`).
+   `Conversations { soi, action }` : `Connecter`, `Fermer`, `Envoyer`, `Ranger`, `Effacer`, une connexion par identité, comme
    d'habitude. `Note { octets }` : la garder, chiffrée, à la place de **tout** ce que l'appareil garde, d'un bloc (le jeton de
    session reste) ; puis `NoteRangee`.
 4. `Note { octets: None }` : c'est fini. Effacer la note, `signout` avec ce jeton, oublier le jeton.
@@ -519,7 +536,7 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve par sorte (2 de
   recherche, 6 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire, émetteur
   épinglé à l'hôte du site (`Ouverture::hote`). **Gardée sur l'appareil** : `Action::Jetons { ecriture, octets }`
-  (JSON `{ jour, recherche, demande }`, à chiffrer par l'app comme l'enregistrement de l'appareil, à effacer à
+  (JSON `{ jour, recherche, demande, identite?, passes }`, à chiffrer par l'app comme l'enregistrement de l'appareil, à effacer à
   « Se déconnecter »), réponse `Evenement::JetonsRanges`, relue par `Ouverture::jetons` (absente ou illisible :
   vide). **Remplie d'avance** : à la fin de l'inscription, de ce qui manque seulement (rien si elle est pleine),
   puis 1 min (plus jusqu'à 4 min 22 s tirées de `Cx::alea`) après une dépense, les deux sortes dans la même
@@ -872,8 +889,9 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   connexion établie. Personne ne sonne.
 - **Rappeler** (D42-219) : sans limite, tout de suite après un appel raccroché, refusé ou sans réponse. Contre un contact
   qui sonne sans arrêt : « Bloquer ».
-- **Présence** : redite toutes les 15 s, et répondue si la nôtre date de 10 s ; lien direct tenu, l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
-  40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
+- **Présence** : redite toutes les 15 s, et répondue si la nôtre date de 10 s ; tant que l'app dit le lien direct tenu, l'autre muet reste (D42-247) : elle doit donc
+  passer chaque `disconnected`, `failed` et `closed` de WebRTC (`Evenement::Lien`) ; sinon montré `Lien::Coupe`
+  à 20 s, retiré à 40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
   après 20 s : refaite ; offres en rafale : une connexion établie n'est pas refaite, une en cours au plus toutes
   les 10 s. Offre et réponse en morceaux de 3 000 octets (8 au plus, dans l'ordre), candidats arrivés trop tôt
@@ -998,7 +1016,7 @@ Limites, dites honnêtement :
 - Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
 - Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
   expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
-  retire au bout de 40 s de présence muette (16 s si le lien direct est coupé).
+  retire 16 s après la coupure du lien direct.
 - En arrière-plan pendant un appel, la machine ne garde pas la connexion au serveur ouverte : c'est au système
   (CallKit, service d'appel) et à l'app de décider, pas tranché dans la conception.
 

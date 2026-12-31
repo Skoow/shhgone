@@ -14,7 +14,7 @@ use shhdrop_messagerie::contacts::{
 };
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::preuve::{self, Reconnue};
-use shhdrop_messagerie::{Decision, Ik, Issue, Secret};
+use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
     CleIdentite, Demande, IdentiteCompte, Trousseau, boite_demandes, lire_certificat,
     lire_invitation_qr, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
@@ -83,6 +83,8 @@ struct App {
     notes_ratees: u32,
     /// Téléphone sans réseau : requêtes sans réponse, connexions refusées.
     hors_reseau: bool,
+    /// Clés de laissez-passer différentes signalées.
+    cles_differentes: usize,
     /// L'app s'arrête après avoir fait ce nombre d'actions.
     arret: Option<u32>,
     reveils: Vec<u64>,
@@ -175,6 +177,7 @@ impl App {
             malgre_ik: false,
             notes_ratees: 0,
             hors_reseau: false,
+            cles_differentes: 0,
             arret: None,
             reveils: Vec::new(),
             ajouts: BTreeMap::new(),
@@ -630,6 +633,7 @@ impl App {
                     }
                     A::Connecter { connexion } => {
                         self.connexion = Some(connexion);
+                        srv.connecter(self.numero);
                         E::Ouverte { connexion }
                     }
                     A::Envoyer { octets, .. } if octets[0] == 0x09 => {
@@ -639,6 +643,10 @@ impl App {
                     }
                     A::Envoyer { octets, .. } => {
                         srv.boite_recu(self.numero, &octets);
+                        return None;
+                    }
+                    A::Signaler(Signal::CleDifferente) => {
+                        self.cles_differentes += 1;
                         return None;
                     }
                     A::Terminee { ik } => {
@@ -711,6 +719,7 @@ impl App {
             }
             Action::Conversations(A::Connecter { connexion }) => {
                 x.connexion = Some(connexion);
+                srv.connecter(x.numero);
                 Some(Evenement::Conversations(E::Ouverte { connexion }))
             }
             Action::Conversations(A::Envoyer { octets, .. }) => {
@@ -5758,4 +5767,138 @@ fn demande_croisee_avec_une_demande_jamais_deposee_aboutit() {
         parler(&mut srv, &mut a, &mut b);
         assert_eq!(a.m.conversations().unwrap().sortante(&b.ik()), None);
     }
+}
+
+// ------------------------------------------------------------ laissez-passer des boîtes (D42-228)
+
+/// Le temps passe au serveur et au téléphone, une échéance toutes les 30 s.
+fn passer(srv: &mut Serveur, a: &mut App, ms: u64) {
+    for _ in 0..ms / 30_000 {
+        srv.maintenant += 30_000;
+        a.heure(srv, 30_000);
+        let e = conversations::Evenement::Heure;
+        let actions = a.envoyer(Evenement::Conversations(e));
+        a.derouler(srv, actions);
+    }
+}
+
+/// Laissez-passer présentés par une connexion.
+fn presentes(srv: &Serveur, numero: usize) -> Vec<Vec<u8>> {
+    let l = srv.presentes.iter().filter(|x| x.0 == numero);
+    l.map(|x| x.1.clone()).collect()
+}
+
+fn couper(srv: &mut Serveur, a: &mut App, code: u16) {
+    let connexion = a.connexion.take().unwrap();
+    let e = conversations::Evenement::Fermee { connexion, code };
+    let actions = a.envoyer(Evenement::Conversations(e));
+    a.derouler(srv, actions);
+}
+
+/// Le faux serveur refuse tout message d'une connexion avant son laissez-passer.
+#[test]
+fn laissez_passer_un_par_identite_un_lot_pour_toutes() {
+    let mut srv = Serveur::nouveau();
+    let (a, b, id) = deux_discussions(&mut srv);
+    let l = [a.numero, a.ajouts[&id].numero, b.numero].map(|n| presentes(&srv, n));
+    assert!(l.iter().all(|l| l.len() == 1), "{:?}", l.map(|l| l.len()));
+    assert!(l[0] != l[1] && l[0] != l[2]);
+    assert_eq!(srv.lots.len(), 2);
+    // La demande du compte ne porte ni le jeton, ni l'identité.
+    assert!(
+        a.ajouts[&id]
+            .sorti
+            .iter()
+            .all(|o| !contient(o, b"requetes"))
+    );
+}
+
+#[test]
+fn laissez_passer_renouvele_sans_couper_a_un_moment_tire() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, _b, id) = deux_discussions(&mut srv);
+    let (connexion, n) = (a.connexion, [a.numero, a.ajouts[&id].numero]);
+    passer(&mut srv, &mut a, 29 * 60_000);
+    assert_eq!((srv.lots.len(), presentes(&srv, n[0]).len()), (2, 1));
+    passer(&mut srv, &mut a, 30 * 60_000);
+    assert_eq!(srv.lots.len(), 3);
+    for n in n {
+        let l = presentes(&srv, n);
+        assert!(l.len() == 2 && l[0] != l[1]);
+    }
+    assert_eq!(a.connexion, connexion);
+    // Jamais deux lots par demi-heure.
+    passer(&mut srv, &mut a, 5 * 3_600_000);
+    assert!((12..=13).contains(&srv.lots.len()), "{}", srv.lots.len());
+    assert_eq!((a.connexion, a.cles_differentes), (connexion, 0));
+}
+
+#[test]
+fn laissez_passer_represente_a_la_reconnexion_et_a_la_reouverture() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, _b, id) = deux_discussions(&mut srv);
+    couper(&mut srv, &mut a, 1006);
+    passer(&mut srv, &mut a, 60_000);
+    let l = presentes(&srv, a.numero);
+    assert!(l.len() == 2 && l[0] == l[1]);
+    let avant = [
+        l[0].clone(),
+        presentes(&srv, a.ajouts[&id].numero)[0].clone(),
+    ];
+    // App fermée, réveillée par une notification : rien à demander.
+    srv.coupee = Some(PASSES);
+    let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    let apres = [a.numero, a.ajouts[&id].numero].map(|n| presentes(&srv, n)[0].clone());
+    assert_eq!((avant == apres, srv.lots.len()), (true, 2));
+    // Une heure après, il en faut d'autres.
+    srv.coupee = None;
+    srv.maintenant += 3_600_000;
+    a.t += 3_600_000;
+    let a = a.recharger_inscrit(&mut srv);
+    assert!(!apres.contains(&presentes(&srv, a.numero)[0]));
+}
+
+/// Un serveur qui annonce à la connexion une autre clé que celle de la session ne reçoit rien.
+#[test]
+fn laissez_passer_d_une_autre_cle_jamais_presente() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, _) = deux_discussions(&mut srv);
+    srv.cle_marquee = true;
+    let avant = srv.presentes.len();
+    couper(&mut srv, &mut a, 1006);
+    passer(&mut srv, &mut a, 5 * 60_000);
+    assert_eq!(srv.presentes.len(), avant);
+    assert!(a.cles_differentes > 0);
+    srv.cle_marquee = false;
+    passer(&mut srv, &mut a, 10 * 60_000);
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// Signatures en panne plus d'une heure : la connexion finit, rien n'est perdu, tout repart.
+#[test]
+fn laissez_passer_en_panne_rien_n_est_perdu() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, _) = deux_discussions(&mut srv);
+    srv.panne = Some(PASSES);
+    passer(&mut srv, &mut a, 60 * 60_000);
+    couper(&mut srv, &mut a, 4008);
+    passer(&mut srv, &mut a, 30 * 60_000);
+    assert_eq!((a.connexion, presentes(&srv, a.numero).len()), (None, 1));
+    srv.panne = None;
+    passer(&mut srv, &mut a, 6 * 60_000);
+    assert_eq!(presentes(&srv, a.numero).len(), 2);
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// « Se déconnecter » : plus rien n'est demandé ni gardé.
+#[test]
+fn laissez_passer_oublies_a_la_deconnexion() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, _b, _) = deux_discussions(&mut srv);
+    let actions = a.envoyer(Evenement::Fermer);
+    a.derouler(&mut srv, actions);
+    let (lots, gardes) = (srv.lots.len(), a.gardes);
+    passer(&mut srv, &mut a, 3_600_000);
+    assert_eq!((srv.lots.len(), a.gardes), (lots, gardes));
 }

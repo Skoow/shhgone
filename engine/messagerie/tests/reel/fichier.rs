@@ -114,9 +114,17 @@ impl Scelle {
     }
 }
 
+/// Le serveur, et de quoi y ouvrir une connexion à part.
+pub struct Voie<'a> {
+    pub srv: &'a Serveur,
+    pub passe: Vec<u8>,
+}
+
 /// Demande `sorte` sur une connexion à part ; `Err` : code du refus.
-fn demander(srv: &Serveur, sorte: u8, id: [u8; 16], champs: &[&[u8]]) -> Result<Vec<u8>, u8> {
+fn demander(v: &Voie, sorte: u8, id: [u8; 16], champs: &[&[u8]]) -> Result<Vec<u8>, u8> {
+    let srv = v.srv;
     let mut ws = srv.connecter().unwrap();
+    ws.envoyer(srv, &[&[0x0E][..], &v.passe].concat());
     ws.envoyer(srv, &[&[sorte][..], &id, &champs.concat()].concat());
     let mut autres = Vec::new();
     let r = loop {
@@ -142,14 +150,14 @@ fn jeton(r: &[u8]) -> (bool, String) {
 
 /// Son identifiant, et le jeton d'envoi.
 pub fn envoyer(
-    srv: &Serveur,
+    v: &Voie,
     s: &Scelle,
     ecriture: &[u8; 32],
     lecture: &[u8; 32],
 ) -> ([u8; 16], String) {
-    let id = alea();
+    let (srv, id) = (v.srv, alea());
     let champs = [&ecriture[..], lecture, &s.morceaux.to_be_bytes()];
-    let (pret, jeton) = jeton(&demander(srv, 0x0A, id, &champs).unwrap());
+    let (pret, jeton) = jeton(&demander(v, 0x0A, id, &champs).unwrap());
     assert!(!pret);
     for (n, x) in s.segments().iter().enumerate() {
         let r = srv.requete(
@@ -187,7 +195,7 @@ impl Segments for Source<'_> {
 /// Refusé à qui n'a pas la bonne lecture, la bonne boîte ou le bon jeton ; lu ; puis « fini » : le
 /// serveur l'efface après son dernier lecteur. Nom, type et contenu.
 pub fn lire(
-    srv: &Serveur,
+    v: &Voie,
     fichier: &[u8; 16],
     graine: &[u8; 32],
     morceaux: u32,
@@ -195,12 +203,13 @@ pub fn lire(
     lecture: &[u8; 32],
     envoi: &str,
 ) -> (String, String, Vec<u8>) {
+    let srv = v.srv;
     let champs = [&boite[..], lecture, fichier];
     for (b, l) in [(boite, &alea()), (&alea(), lecture)] {
-        let r = demander(srv, 0x0B, alea(), &[b, l, fichier]);
+        let r = demander(v, 0x0B, alea(), &[b, l, fichier]);
         assert_eq!(r, Err(10));
     }
-    let (pret, jeton) = jeton(&demander(srv, 0x0B, alea(), &champs).unwrap());
+    let (pret, jeton) = jeton(&demander(v, 0x0B, alea(), &champs).unwrap());
     assert!(pret);
     for j in [envoi, &format!("Bearer {}", b64u(&alea::<64>()))] {
         assert_ne!(premier(srv, j), 200);
@@ -222,9 +231,9 @@ pub fn lire(
             contenu,
         )
     });
-    assert_eq!(demander(srv, 0x0C, alea(), &champs), Ok(Vec::new()));
+    assert_eq!(demander(v, 0x0C, alea(), &champs), Ok(Vec::new()));
     // Un seul lecteur attendu : effacé pour tous.
-    assert_eq!(demander(srv, 0x0B, alea(), &champs), Err(10));
+    assert_eq!(demander(v, 0x0B, alea(), &champs), Err(10));
     assert_eq!(premier(srv, &ancien), 404);
     lu
 }

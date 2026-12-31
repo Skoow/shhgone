@@ -1563,7 +1563,7 @@ impl Conversations {
                     self.terminer(cx, b, Par::Autre, out);
                 }
             }
-            Signal::Fermeture(_) => {}
+            Signal::Fermeture(_) | Signal::CleDifferente => {}
         }
         out.push(Action::Signaler(s));
     }
@@ -3097,6 +3097,8 @@ impl Conversations {
         let resultat = match self.boite_de(&ik) {
             _ if !MINUTEURS_ENVOI.contains(&minuteur) => Err(Erreur::MinuteurRefuse),
             _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            // Au coffre seulement : elle revient par son point.
+            None if self.en_conversation(&ik) => Err(Erreur::RetourEnCours),
             None => Err(Erreur::ConversationInconnue),
             Some(b) if self.retours.get(&b).is_some_and(|r| r.endormi) => {
                 Err(Erreur::RetourEnCours)

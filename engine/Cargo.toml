@@ -56,3 +56,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.aes-gcm]
 opt-level = 3
+
+# RSA aveugle (jetons, laissez-passer des boîtes : 6 signatures à chaque app ouverte par les tests).
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+[profile.dev.package.blind-rsa-signatures]
+opt-level = 3
