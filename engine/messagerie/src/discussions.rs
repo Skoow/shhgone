@@ -1410,6 +1410,7 @@ impl Discussion {
                 };
                 self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
             }
+            MessageConv::Groupe { .. } => {}
             MessageConv::Question { x } => {
                 let corps = Corps::QuestionRecue {
                     x: Zeroizing::new(x),

@@ -553,7 +553,7 @@ impl Tel {
                 self.terminees.push(ik);
                 return None;
             }
-            V::Signaler(_) | V::Statut(_) => return None,
+            V::Signaler(_) | V::Statut(_) | V::Groupe { .. } => return None,
             V::Fichier { .. } => panic!("fichier tenu par la machine"),
         })
     }

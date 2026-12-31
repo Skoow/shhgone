@@ -172,6 +172,9 @@ pub fn json_evenement(e: &Evenement) -> Value {
             let trames: Vec<String> = trames.iter().map(|t| h(t)).collect();
             json!({ "type": "deposer", "id": h(id), "ecriture": h(ecriture), "trames": trames })
         }
+        Evenement::LireMorceau { id, ecriture, n } => {
+            json!({ "type": "lire_morceau", "id": h(id), "ecriture": h(ecriture), "n": n })
+        }
         Evenement::LirePoint { id, ecriture } => {
             json!({ "type": "lire_point", "id": h(id), "ecriture": h(ecriture) })
         }
@@ -736,6 +739,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         point_du: false,
         pas_deposee: false,
         base: None,
+        groupe: None,
     }
 }
 

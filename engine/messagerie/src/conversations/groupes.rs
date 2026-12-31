@@ -1,0 +1,382 @@
+//! Groupes à administrateurs (README, « Groupes » ; règles d'un Commit : `groupe_conv.rs` d'`engine/salon`).
+use super::*;
+use shhdrop_salon::{FicheGroupe, Graine, creer_groupe};
+
+/// Notre clé d'un groupe est renouvelée une fois par jour, pas chaque heure : 200 membres le font.
+pub(super) fn periode(g: &Conv) -> u64 {
+    if g.groupe.is_some() { JOUR } else { HEURE }
+}
+
+/// Enregistrement `g` d'un groupe, sans rien de plus.
+pub(super) fn vierge(g: Conv) -> Conv {
+    Conv {
+        profil: false,
+        groupe: Some(Groupe::default()),
+        ..g
+    }
+}
+
+/// Message de départ, scellé pour le groupe.
+pub(super) fn depart(cx: &Cx) -> Result<Secret, Error> {
+    encoder(&Enveloppe {
+        id: nouvel_id()?,
+        heure_ms: cx.maintenant,
+        regle: Regle::Desactive,
+        message: Message::Depart,
+    })
+}
+
+/// Ce qu'un groupe doit encore, une fois à jour ; rien pour une discussion à deux.
+pub(super) fn pas_dus(x: &Conv) -> VecDeque<Pas> {
+    let Some(y) = &x.groupe else {
+        return VecDeque::new();
+    };
+    let dus = [
+        (y.lecteurs_dus, Pas::Lecteurs),
+        (x.point_du, Pas::Point),
+        (y.gestes.len() > y.en_vol, Pas::Gerer),
+        (y.depart != Depart::Non, Pas::Partir),
+    ];
+    dus.into_iter().filter(|p| p.0).map(|p| p.1).collect()
+}
+
+impl Conversations {
+    pub(super) fn est_groupe(&self, boite: &IdBoite) -> bool {
+        let g = self.garde.convs.get(boite);
+        g.is_some_and(|g| g.accepte && g.groupe.is_some())
+    }
+
+    /// Groupes où nous sommes, ou où nous entrons.
+    pub fn groupes(&self) -> impl Iterator<Item = &Ik> {
+        let l = self.garde.convs.values();
+        l.filter(|g| g.accepte && g.groupe.is_some())
+            .map(|g| &g.ik_autre)
+    }
+
+    /// Nom, minuteur et membres du groupe `ik` ; `None` : pas un groupe, ou pas encore entrés.
+    pub fn fiche(&self, ik: &Ik) -> Option<FicheGroupe> {
+        self.fiche_de(&self.boite_de(ik)?)
+    }
+
+    fn fiche_de(&self, boite: &IdBoite) -> Option<FicheGroupe> {
+        if let Some(c) = self.convs.get(boite) {
+            return c.fiche();
+        }
+        let g = self.garde.convs.get(boite)?;
+        g.groupe.as_ref()?;
+        Conversation::importer(&g.mls).ok()?.fiche()
+    }
+
+    fn nous(&self) -> &Ik {
+        self.identite.certificat().ik()
+    }
+
+    // ------------------------------------------------------------ demandes de l'app
+
+    pub(super) fn creer_un_groupe(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        nom: &str,
+        out: &mut Vec<Action>,
+    ) {
+        let neuf = || -> Result<(Conversation, Conv), Error> {
+            let c = creer_groupe(&self.identite, &self.pseudo, nom)?;
+            let cles = c.cles();
+            let g = Conv {
+                lecture: c.lecture()?,
+                mls: c.exporter()?,
+                accepte: false,
+                maj: cx.maintenant,
+                point_du: true,
+                pas_deposee: true,
+                ..vierge(minimale(cx, *c.ik_autre(), *cles.boite(), *cles.ecriture()))
+            };
+            Ok((c, g))
+        };
+        let resultat = match neuf() {
+            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            Err(e) => Err(Erreur::Moteur(e)),
+            Ok((c, g)) => return self.lancer_creation(demande, c, g, out),
+        };
+        out.push(Action::Reponse { demande, resultat });
+    }
+
+    pub(super) fn entrer(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        s_conv: Zeroizing<[u8; 32]>,
+        out: &mut Vec<Action>,
+    ) {
+        let (ik, cles) = (id_groupe(&s_conv), cles_boite(&s_conv));
+        let boite = *cles.boite();
+        let resultat = match self.garde.convs.get(&boite) {
+            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            _ if self.bloquees.contains(&boite) => Err(Erreur::ConversationInconnue),
+            Some(_) => Ok(None),
+            None => {
+                self.finies.remove(&boite);
+                let g = vierge(minimale(cx, ik, boite, *cles.ecriture()));
+                let entrer = Sorte::Entrer(Box::new(g), s_conv);
+                self.ajouter(cx, boite, entrer, Fin::Reponse(demande), out);
+                return self.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, out);
+            }
+        };
+        out.push(Action::Reponse { demande, resultat });
+    }
+
+    pub(super) fn demander_gestes(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        ik: Ik,
+        gestes: Vec<GesteGroupe>,
+        out: &mut Vec<Action>,
+    ) {
+        // L'invitation passe par notre discussion à deux.
+        let joignable = |g: &GesteGroupe| match g {
+            GesteGroupe::Inviter(ik) => self.vivante(ik) && self.contacts.contains(ik),
+            _ => true,
+        };
+        let resultat = match self.boite_de(&ik).filter(|b| self.est_groupe(b)) {
+            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            Some(boite) if gestes.iter().all(joignable) => {
+                let sorte = Sorte::Gerer(gestes);
+                return self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);
+            }
+            _ => Err(Erreur::ConversationInconnue),
+        };
+        out.push(Action::Reponse { demande, resultat });
+    }
+
+    pub(super) fn quitter(&mut self, cx: &Cx, demande: u64, ik: Ik, out: &mut Vec<Action>) {
+        let resultat = match self.boite_de(&ik).filter(|b| self.est_groupe(b)) {
+            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            None => Err(Erreur::ConversationInconnue),
+            Some(boite) if self.garde.convs[&boite].perdue => {
+                self.terminer(cx, boite, Par::Purge, out);
+                Ok(None)
+            }
+            Some(boite) => match self.fiche_de(&boite) {
+                Some(f) if f.membres.iter().filter(|m| m.pseudo.is_some()).count() == 1 => {
+                    return self.fermer_tout(demande, ik, None, out);
+                }
+                _ => return self.ajouter(cx, boite, Sorte::Partir, Fin::Reponse(demande), out),
+            },
+        };
+        out.push(Action::Reponse { demande, resultat });
+    }
+
+    // ------------------------------------------------------------ gestes et départ
+
+    pub(super) fn gerer_et_inviter(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        g: Conv,
+        gestes: Vec<GesteGroupe>,
+    ) -> Result<Lance, Erreur> {
+        if (g.groupe.as_ref()).is_none_or(|y| y.depart != Depart::Non) {
+            return Err(Erreur::ConversationInconnue);
+        }
+        let presents = self.fiche_de(&boite).map_or(Vec::new(), |f| f.membres);
+        let present = |ik: &Ik| (presents.iter()).any(|m| m.ik == *ik && m.pseudo.is_some());
+        let invites: Vec<Pas> = (gestes.iter())
+            .filter_map(|x| match x {
+                GesteGroupe::Inviter(ik) if !present(ik) => Some(Pas::Inviter(*ik)),
+                _ => None,
+            })
+            .collect();
+        let (x, mut pas) = match self.gerer(cx, boite, &g, &gestes)? {
+            Some(fait) => fait,
+            None => (g, VecDeque::new()),
+        };
+        pas.extend(invites);
+        Ok(Lance::Ranger(Box::new(x), None, pas))
+    }
+
+    /// Commit de tous les gestes gardés et de `neufs` ; `None` : rien à changer. Refusés par les
+    /// règles : ceux de `neufs` sont rendus à l'appelant, ceux d'avant (rôle perdu depuis) oubliés.
+    pub(super) fn gerer(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        g: &Conv,
+        neufs: &[GesteGroupe],
+    ) -> Result<Option<(Conv, VecDeque<Pas>)>, Erreur> {
+        let mut x = g.clone();
+        let Some(y) = x.groupe.as_mut() else {
+            return Ok(None);
+        };
+        y.gestes.extend_from_slice(neufs);
+        let c = self.convs.get_mut(&boite);
+        let c = c.ok_or(Erreur::ConversationInconnue)?;
+        match c.gerer(&self.identite, &y.gestes) {
+            Err(Error::CommitEnCours) if neufs.is_empty() => return Ok(None),
+            Err(Error::CommitEnCours) => {}
+            Err(Error::CommitRefuse) if neufs.is_empty() => y.gestes.clear(),
+            Err(e) => return Err(Erreur::Moteur(e)),
+            Ok(None) if y.gestes.is_empty() => return Ok(None),
+            Ok(None) => y.gestes.clear(),
+            Ok(Some(commit)) => {
+                y.en_vol = y.gestes.len();
+                return self.commettre(cx, boite, g, x, &commit).map(Some);
+            }
+        }
+        Ok(Some((x, VecDeque::new())))
+    }
+
+    /// Notre Commit fusionné, ou celui d'un autre (le nôtre `abandonne`).
+    pub(super) fn commit_groupe(
+        &self,
+        x: &mut Conv,
+        de_nous: bool,
+        abandonne: bool,
+        externe: bool,
+    ) -> VecDeque<Pas> {
+        x.point_du = de_nous;
+        if let Some(y) = &mut x.groupe {
+            if de_nous {
+                x.retenus = None;
+                let mut faits = y.gestes.drain(..y.en_vol.min(y.gestes.len()));
+                y.lecteurs_dus |= faits.any(|g| matches!(g, GesteGroupe::Retirer(_))) || externe;
+            }
+            y.en_vol = 0;
+        }
+        if abandonne {
+            x.actif = true;
+            x.envois.retain(|e| e.minuteur != 0);
+        }
+        [Pas::Fiche].into()
+    }
+
+    /// Le membre `ik` dit qu'il part : un administrateur le retire.
+    pub(super) fn membre_parti(&self, boite: IdBoite, x: &mut Conv, ik: Ik) -> Option<Pas> {
+        let f = self.fiche_de(&boite)?;
+        let mut membres = f.membres.iter();
+        let nous = membres.any(|m| m.ik == *self.nous() && m.administrateur);
+        let y = x.groupe.as_mut().filter(|_| nous)?;
+        y.gestes.push(GesteGroupe::Retirer(ik));
+        self.transport.pret(&boite).then_some(Pas::Gerer)
+    }
+
+    pub(super) fn partir(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        g: &Conv,
+        out: &mut Vec<Action>,
+    ) -> Result<Option<(Conv, VecDeque<Pas>)>, Erreur> {
+        let depart = g.groupe.as_ref().map_or(Depart::Non, |y| y.depart);
+        match depart {
+            Depart::Non => Ok(None),
+            Depart::Dit(id) => {
+                let id = g.actuel(&id);
+                if !g.envois.iter().any(|e| e.id == id) {
+                    self.terminer(cx, boite, Par::Purge, out);
+                }
+                Ok(None)
+            }
+            Depart::Voulu => {
+                let nous = *self.nous();
+                let membres = self.fiche_de(&boite).map_or(Vec::new(), |f| f.membres);
+                let mut autres = membres
+                    .iter()
+                    .filter(|m| m.ik != nous && m.pseudo.is_some());
+                let chef = |m: &&shhdrop_salon::Membre| m.administrateur;
+                let nous_chef = membres.iter().any(|m| m.ik == nous && m.administrateur);
+                if nous_chef && !autres.clone().any(|m| chef(&m)) {
+                    let Some(ancien) = autres.next() else {
+                        self.terminer(cx, boite, Par::Purge, out);
+                        return Ok(None);
+                    };
+                    let nommer = GesteGroupe::Nommer {
+                        ik: ancien.ik,
+                        administrateur: true,
+                    };
+                    let attendu = |y: &Groupe| y.gestes.contains(&nommer);
+                    if g.groupe.as_ref().is_some_and(attendu) {
+                        return Ok(None);
+                    }
+                    return self.gerer(cx, boite, g, &[nommer]);
+                }
+                let clair = self::depart(cx).map_err(Erreur::Moteur)?;
+                let envoi = self.chiffrer(cx, boite, clair, SEPT_JOURS)?;
+                let mut x = g.clone();
+                let id = envoi.id;
+                x.envois.push(envoi);
+                if let Some(y) = &mut x.groupe {
+                    y.depart = Depart::Dit(id);
+                }
+                let x = self.garder(boite, g, x)?;
+                Ok(Some((x, [Pas::Deposer(id)].into())))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ invitation, lecteurs
+
+    pub(super) fn inviter(&mut self, cx: &Cx, boite: IdBoite, ik: Ik, out: &mut Vec<Action>) {
+        let c = self.convs.get(&boite);
+        let invitation = c.and_then(|c| {
+            let message = MessageConv::Groupe {
+                s_conv: Graine::new(*c.s_conv()),
+                nom: c.fiche()?.nom,
+            };
+            encoder_conv(&EnveloppeConv {
+                id: nouvel_id().ok()?,
+                heure_ms: cx.maintenant,
+                regle: Regle::Desactive,
+                message,
+            })
+            .ok()
+        });
+        if let (Some(donnees), Some(a)) = (invitation, self.boite_de(&ik)) {
+            let sorte = Sorte::Ecrire {
+                donnees,
+                minuteur: SEPT_JOURS,
+                retire: None,
+            };
+            self.ajouter(cx, a, sorte, Fin::Rien, out);
+        }
+    }
+
+    /// Tous les membres présents, et eux seuls, lisent la boîte.
+    pub(super) fn poser_lecteurs(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
+        self.charger(&boite);
+        let (Some(c), Some(g), Ok(id)) = (
+            self.convs.get(&boite),
+            self.garde.convs.get(&boite),
+            nouvel_id(),
+        ) else {
+            return;
+        };
+        let e = transport::Evenement::Creer {
+            id,
+            ecriture: g.ecriture,
+            lecteurs: c.lecteurs(),
+            jeton: Vec::new(),
+        };
+        self.lecteurs.insert(id, boite);
+        self.transport(cx, e, out);
+    }
+
+    /// Coupure : refait par l'entretien.
+    pub(super) fn lecteurs_poses(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        resultat: Reponse,
+        out: &mut Vec<Action>,
+    ) {
+        if resultat.is_err_and(passagere) {
+            return;
+        }
+        let g = self.garde.convs.get_mut(&boite);
+        if let Some(y) = g.and_then(|g| g.groupe.as_mut()) {
+            y.lecteurs_dus = false;
+            self.ajouter(cx, boite, Sorte::Regarder, Fin::Rien, out);
+        }
+    }
+}

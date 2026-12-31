@@ -112,6 +112,11 @@ pub enum Evenement {
         ecriture: Jeton,
         point: Vec<u8>,
     },
+    LireMorceau {
+        id: Id,
+        ecriture: Jeton,
+        n: u8,
+    },
     LirePoint {
         id: Id,
         ecriture: Jeton,
@@ -553,6 +558,10 @@ impl Transport {
             } => {
                 let m = protocole::poser_point(&id, &ecriture, &point);
                 self.demander(cx, id, Sorte::PoserPoint, boite_de(&ecriture), m, &mut out);
+            }
+            Evenement::LireMorceau { id, ecriture, n } => {
+                let m = protocole::lire_morceau(&id, &ecriture, n);
+                self.demander(cx, id, Sorte::LirePoint, boite_de(&ecriture), m, &mut out);
             }
             Evenement::LirePoint { id, ecriture } => {
                 let m = protocole::lire_point(&id, &ecriture);

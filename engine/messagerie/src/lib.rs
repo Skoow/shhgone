@@ -37,7 +37,8 @@ pub fn hasard() -> shhdrop_core::aes::Alea {
 }
 
 pub use garde::{
-    Appareil, Blocage, Conv, Envoi, EtatEnvoi, Garde, REFUSES, Refuse, Secret, echeance,
+    Appareil, Blocage, Conv, Depart, Envoi, EtatEnvoi, Garde, Groupe, REFUSES, Refuse, Secret,
+    echeance,
 };
 pub use regles::{Decision, Ik, Regles, decider};
 pub use relais::Relais;

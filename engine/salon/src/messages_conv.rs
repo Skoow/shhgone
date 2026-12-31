@@ -34,6 +34,8 @@
 //! - `capture` : rien de plus (l'autre a fait une capture d'écran, D42-169), ou
 //!   `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
 //! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
+//! - `groupe` : `"s":<b64u 43>,"x":<nom>` : invitation dans un groupe, avec son `S_conv` (conception §8 bis) : dans une
+//!   discussion à deux seulement. Entrer demande encore que le compte soit dans la liste du groupe.
 //! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
@@ -42,11 +44,11 @@
 use crate::demande::{VIGNETTE_MAX, vignette_valide};
 use crate::error::{Error, Result};
 use crate::message::{
-    Graine, IDS_MAX, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_id, cle_texte, effacer,
-    entier, entier_borne, graine, id, ids, invalide, liste_ids, mime_valide, palier_valide,
-    prendre, propre, regle_depuis, sans_reste, texte, u32_de,
+    Graine, IDS_MAX, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_graine, cle_id, cle_texte,
+    effacer, entier, entier_borne, graine, id, ids, invalide, liste_ids, mime_valide,
+    palier_valide, prendre, propre, regle_depuis, sans_reste, texte, u32_de,
 };
-use crate::texte::nettoyer_texte;
+use crate::texte::{nettoyer_nom_salon, nettoyer_texte};
 use crate::trame::{MAX_CHARGE, Regle};
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
@@ -254,6 +256,11 @@ pub enum MessageConv {
     Entree {
         signee: Vec<u8>,
     },
+    /// Invitation dans le groupe de secret `s_conv`.
+    Groupe {
+        s_conv: Graine,
+        nom: String,
+    },
     /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
     Vignette {
         image: Option<Vec<u8>>,
@@ -314,6 +321,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         MessageConv::Question { x } | MessageConv::QuestionReponse { x, .. } => {
             propre(x, nettoyer_texte)
         }
+        MessageConv::Groupe { nom, .. } => propre(nom, nettoyer_nom_salon),
         MessageConv::QuestionVerdict { .. }
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
@@ -491,6 +499,11 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "entree")?;
             write!(w, ",\"s\":\"{}\"", b64u(signee))?;
         }
+        MessageConv::Groupe { s_conv, nom } => {
+            k(w, "groupe")?;
+            cle_graine(w, "s", s_conv)?;
+            cle_texte(w, "x", nom)?;
+        }
         MessageConv::Vignette { image } => {
             k(w, "vignette")?;
             match image {
@@ -644,6 +657,10 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "entree" => MessageConv::Entree {
             signee: signature(prendre(o, "s")?)?,
+        },
+        "groupe" => MessageConv::Groupe {
+            s_conv: graine(o, "s")?,
+            nom: texte(o, "x")?,
         },
         "vignette" => MessageConv::Vignette {
             image: match prendre(o, "s")? {

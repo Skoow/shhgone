@@ -19,8 +19,6 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 - Dernier commit avec l'ancien service entier : `30b32ff`.
 - Cœur du moteur vidé de l'ancien service le 31 décembre 2026 : lecteur en flux, plusieurs éléments, notes, titres, droits, offres payantes et leurs vecteurs. Il reste un fichier par paquet
   (`engine/core/src/fichier.rs`), mêmes octets, prouvés par `engine/vectors/fichier-v1.json`. Dernier commit avec l'ancien code : `efd2687`.
-- Code de groupe du moteur gardé (`engine/salon/src/groupe.rs`, `politique.rs` et leurs essais) : l'app n'a que la discussion à deux, c'est
-  le seul code de groupe, il servira aux groupes de l'app (§4, point 4).
 - Essais de l'ancien service supprimés le 30 décembre 2026 (D42-222) : `web/e2e/client`, `salon-wasm`, `jetons-wasm`, `appels-deux`. Le vrai moteur
   contre le vrai serveur et le vrai relais les remplace (`engine/messagerie/tests/vrai_serveur.rs`, `make test-moteur-serveur`).
 
@@ -161,7 +159,11 @@ développement seulement : regarder avant d'effacer.
    Tailles prêtes depuis le 29 décembre 2026 : un groupe s'arrêtait à 64 Ko (46 membres, ou environ 24 une fois que chacun avait
    écrit). Accueil et Commit découpés en 255 morceaux au plus, déposés par 16 ; point de reprise en 16 morceaux de 64 Ko au plus
    (« SHP2 », table `morceaux_point`). Prouvé par `engine/salon/tests/groupe_200.rs` (arbre plein, 557 Ko, retraits et retours) et
-   `TestPointEnMorceaux`. À faire avec les groupes : dépôts successifs dans la boîte d'envoi, lecture des morceaux du point.
+   `TestPointEnMorceaux`.
+   Moteur fait le 31 décembre 2026 (créer, inviter, accepter, écrire, gérer, quitter, retour ; `engine/messagerie/README.md`, huitième
+   tranche). **Condition pour ouvrir, gravité élevée** : `S_conv` étant fixe, un membre retiré peut encore déposer, remplacer les lecteurs et
+   poser un faux point ; correction proposée au serveur (droits par lecteur), à trancher. Reste aussi : contenu dans
+   `discussions.rs`, sondages, photo et lien du groupe, puis les anciennes parties de `groupe.rs` et `politique.rs` qui ne servent plus.
    Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
    lu par tous fait sortir ≈ 1,3 Mo à 50 membres et ≈ 21 Mo à 200, tous téléphones réunis (calcul : membres² × 0,53 Ko, paquets de
    512 octets ; 10 et 166 Mo avant). « Vu » gardé partout (décision du propriétaire, 29 décembre 2026).

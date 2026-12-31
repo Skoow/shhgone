@@ -43,8 +43,8 @@ use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv,
-    Trousseau, code_securite, creer_conversation, effacer_json, graine_identite_neuve, jeton_lien,
-    jeton_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
+    Trousseau, code_securite, creer_conversation, effacer_json, graine_identite_neuve, id_groupe,
+    jeton_lien, jeton_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
     lire_invitation_lien, lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande,
     verifier_cle_demandes,
 };
@@ -424,12 +424,12 @@ impl Ecriture {
     }
 }
 
-/// Conversations du coffre ; `contact` : l'autre est dans les contacts (acceptée).
+/// Conversations du coffre ; `contact` : l'autre est dans les contacts (acceptée), ou c'est un groupe.
 fn conversations_de(j: &Jeu) -> Vec<AuCoffre> {
     let un = |c: &coffres::Conversation| AuCoffre {
         ik: c.ik,
         s_conv: c.s_conv.clone(),
-        contact: j.contacts.iter().any(|x| *x.ik() == c.ik),
+        contact: id_groupe(&c.s_conv) == c.ik || j.contacts.iter().any(|x| *x.ik() == c.ik),
     };
     j.conversations.iter().map(un).collect()
 }

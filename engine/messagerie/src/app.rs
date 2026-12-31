@@ -1082,6 +1082,7 @@ impl App {
                 ik,
                 donnees,
                 minuteur,
+                ..
             }) => {
                 let e = discussions::Evenement::Recu {
                     remise,

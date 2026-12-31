@@ -395,14 +395,13 @@ impl Conversation {
     /// Commit qui fait `gestes` d'un coup, en attente de son écho comme
     /// [`Conversation::mettre_a_jour`] ; `None` : ils sont déjà faits. `CommitRefuse` : nous ne
     /// sommes pas administrateur, plus de 200 comptes, nom ou minuteur refusé, ou le groupe
-    /// n'aurait plus d'administrateur présent.
+    /// n'aurait plus d'administrateur présent ; `CommitEnCours` : à refaire après l'écho attendu.
     pub fn gerer(
         &mut self,
         id: &IdentiteCompte,
         gestes: &[GesteGroupe],
     ) -> Result<Option<Vec<u8>>> {
         self.notre_feuille(id)?;
-        self.sans_commit()?;
         let avant = self.contexte()?;
         let mut apres = avant.clone();
         gestes.iter().for_each(|g| apres.faire(g));
@@ -422,6 +421,7 @@ impl Conversation {
         {
             return Err(Error::CommitRefuse);
         }
+        self.sans_commit()?;
         let partent = partent.into_iter().map(|f| f.0);
         self.commettre(id, |b| {
             b.propose_removals(partent)

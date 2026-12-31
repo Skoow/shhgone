@@ -1192,6 +1192,62 @@ Limites :
 - boîte changée pendant un envoi : le nouvel envoi peut être refusé tant que l'ancien fichier n'a pas expiré ;
 - « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h ou 7 jours au plus.
 
+## Huitième tranche : groupes à administrateurs
+
+`src/conversations/groupes.rs`, dans la même machine que les discussions à deux : même boîte, même état gardé (champ
+`groupe`, absent à deux), même boîte d'envoi, même retour par le point. `ik` est alors l'identifiant du groupe, tiré de
+`S_conv` (`id_groupe`), que personne ne peut choisir. Les règles du groupe (qui est admis, qui administre, nom, minuteur)
+sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner un Commit (`engine/salon/src/groupe_conv.rs`).
+
+- **Créer** (`CreerGroupe`) : comme une demande, sans dépôt à l'annuaire ; boîte contre un jeton `demande`.
+- **Inviter** (`Gerer`, geste `Inviter`) : le compte est ajouté à la liste des admis, puis reçoit `S_conv` et le nom dans
+  notre discussion à deux (message `groupe`), qui doit exister. Tant qu'il n'a pas accepté, il n'a aucune clé du groupe et
+  n'est pas lecteur de la boîte. Il ne lira jamais ce qui précède son entrée. Redemandé pour un invité : l'invitation repart.
+- **Accepter** (`EntrerGroupe`, `S_conv` du message) : point lu, Commit d'entrée ; `Rentre` quand c'est fait, `Terminee` si
+  l'invitation a été retirée (trois lectures du point qui ne nous admettent pas). Refuser : ne rien faire.
+- **Écrire, recevoir** : `Ecrire { ik }` ; `Message` porte l'`auteur`, prouvé par MLS. Changement de membres, de rôle, de nom ou de
+  minuteur : `Action::Groupe { ik }`, à relire par `fiche(ik)`.
+- **Gérer** : `Retirer`, `Nommer`, `Renommer`, `Minuteur`, plusieurs gestes en un seul Commit. Deux Commits au même moment : le
+  premier au serveur passe, l'autre est refait. Les gestes sont gardés jusqu'à être faits ; interdits (rôle perdu entre-temps),
+  ils sont oubliés.
+- **Quitter** (`QuitterGroupe`) : MLS ne permet pas de se retirer soi-même. Le membre dépose `depart`, puis tout s'efface chez
+  lui ; l'app du premier administrateur en ligne le retire et change les clés. Dernier administrateur : le plus ancien membre
+  présent est nommé d'abord. Seul présent : la boîte est fermée. Compte ou identité supprimés : `depart` aussi.
+- **Point** : morceaux « SHP2 » posés à la suite par l'auteur du Commit seulement (ceux de deux auteurs ne se recollent pas) ;
+  relus depuis le premier si le point change en route.
+- **Lecteurs** : reposés par qui entre ou retire. Un membre écarté des lecteurs par erreur ou par malveillance revient par le point.
+- **Renouvellement de clé** : une fois par jour et par membre (une fois par heure à deux).
+
+Ce que peut faire une app modifiée, et qui l'en empêche :
+
+| Geste | Arrêté par |
+|---|---|
+| Entrer sans être invité, ou après avoir été retiré | Chaque membre : Commit d'un compte non admis refusé |
+| Inviter, retirer, renommer, nommer sans être administrateur | Chaque membre : Commit refusé, sans effet |
+| Écrire au nom d'un autre | Signature MLS |
+| Faire entrer quelqu'un sans son accord | Personne n'a les clés d'un autre ; l'app n'entre que sur `EntrerGroupe` |
+| Lire après son retrait | Clés changées par le retrait ; le serveur ne lui remet plus rien |
+| Débuts de messages, époques inventées | Sans effet : passés, le groupe continue |
+| Partir en gardant ce qu'il a reçu | Rien : comme dans toute messagerie |
+
+**Limites, à traiter avant l'ouverture des groupes :**
+
+- **Élevée. `S_conv` ne change jamais.** Un membre retiré, ou un invité qui a refusé, garde le droit d'écrire dans la boîte : il ne
+  lit rien, mais peut y déposer du bruit, remplacer les lecteurs, poser un faux point d'une époque haute (le retour des
+  autres échoue) et, tant qu'il est lecteur, fermer la boîte. Le serveur ne le voit pas. Correction proposée, côté serveur, sans
+  rien lui apprendre de plus : pour une boîte de groupe, dépôt et point réservés à un lecteur inscrit, lecteurs et
+  fermeture à un lecteur « administrateur », 60 dépôts par minute et par lecteur plutôt que par boîte.
+- **Élevée. Point ancien ou inventé.** Qui revient par le point croit l'état signé par un membre de cet état : un ancien membre
+  peut servir un groupe où il est encore, et celui qui revient y écrirait. La même correction le ferme.
+- **Moyenne.** Un départ attend un administrateur en ligne pour changer les clés ; d'ici là, l'app partie a tout effacé, une app
+  modifiée lit encore. Si le compte du dernier administrateur est supprimé, le groupe n'en a plus.
+- **Moyenne.** L'auteur d'un Commit coupé avant d'avoir posé le point : qui revient ou entre attend le Commit suivant.
+- **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
+  seul appareil par compte ; pas d'appel, de photo de groupe, de lien d'invitation ni de canal.
+
+Essais : `tests/conversations/groupes.rs`, 20 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
+passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans

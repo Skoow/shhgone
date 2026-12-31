@@ -15,11 +15,14 @@ use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
     CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
     IdentiteCompte, Message, MessageConv, Minuteur, Regle, TAILLE_TRAME, boite_de, cles_boite,
-    creer_conversation, decoder, encoder, encoder_conv, key_package_compte, rejoindre_conversation,
-    taille4,
+    creer_conversation, decoder, encoder, encoder_conv, id_groupe, key_package_compte,
+    rejoindre_conversation, taille4,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
+
+#[path = "conversations/groupes.rs"]
+mod groupes;
 
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
@@ -49,6 +52,9 @@ struct Boite {
     /// Jeton de lecture → dernier rang acquitté.
     lecteurs: BTreeMap<[u8; 32], u64>,
     point: Option<(u64, Vec<u8>)>,
+    /// Morceaux 1 et suivants de `point`, et ceux d'un point pas encore entier.
+    suite: BTreeMap<u8, Vec<u8>>,
+    en_cours: (u64, BTreeMap<u8, Vec<u8>>),
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Id, u64>,
     fermee: bool,
@@ -69,8 +75,8 @@ struct Serveur {
     /// Identifiant de la base des boîtes.
     base: [u8; 16],
     boites: BTreeMap<IdBoite, Boite>,
-    /// (appareil, boîte, dernier rang remis).
-    abonnes: Vec<(usize, IdBoite, u64)>,
+    /// (appareil, boîte, dernier rang remis, jeton de lecture).
+    abonnes: Vec<(usize, IdBoite, u64, [u8; 32])>,
     /// Code du refus des prochains dépôts.
     refus: Option<u8>,
     /// Trames rangées et accusées, mais pas encore poussées aux abonnés.
@@ -143,6 +149,8 @@ impl Serveur {
                 for j in l {
                     x.lecteurs.entry(j).or_insert(rang);
                 }
+                let restent = x.lecteurs.clone();
+                (self.abonnes).retain(|a| a.1 != boite || restent.contains_key(&a.3));
                 self.effacer_lus(&boite);
                 res(&boite)
             }
@@ -152,9 +160,26 @@ impl Serveur {
                 if x.point.as_ref().is_some_and(|(e, _)| epoque <= *e) {
                     return refus(6);
                 }
+                if &p[..4] == b"SHP2" {
+                    if x.en_cours.0 != epoque {
+                        x.en_cours = (epoque, BTreeMap::new());
+                    }
+                    x.en_cours.1.insert(p[12], p.to_vec());
+                    if x.en_cours.1.len() < usize::from(p[13]) {
+                        return res(&[]);
+                    }
+                    x.suite = std::mem::take(&mut x.en_cours.1);
+                    x.point = Some((epoque, x.suite.remove(&0).unwrap()));
+                    return res(&[]);
+                }
+                x.suite.clear();
                 x.point = Some((epoque, p.to_vec()));
                 res(&[])
             }
+            _ if m.len() == 50 => match x.suite.get(&m[49]) {
+                Some(p) => res(p),
+                None => refus(7),
+            },
             _ => match &x.point {
                 Some((_, p)) => res(p),
                 None => refus(7),
@@ -222,6 +247,8 @@ struct Part4 {
     /// Dont sonneries trop vieilles.
     tardifs: usize,
     relais: BTreeMap<u64, Result<Relais, Erreur>>,
+    /// Conversation et auteur de chaque message reçu.
+    auteurs: Vec<(Ik, Option<Ik>)>,
 }
 
 struct Monde {
@@ -277,6 +304,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         point_du: false,
         pas_deposee: false,
         base: None,
+        groupe: None,
     }
 }
 
@@ -468,6 +496,12 @@ impl Monde {
 
     /// Second appareil du compte de `i`, ouvert sans état ; rend son numéro.
     fn second(&mut self, i: usize) -> usize {
+        let n = self.ajouter_app(i);
+        self.ouvrir(n);
+        n
+    }
+
+    fn ajouter_app(&mut self, i: usize) -> usize {
         let a = &self.apps[i];
         let neuf = App {
             m: None,
@@ -497,7 +531,6 @@ impl Monde {
             p4: Part4::default(),
         };
         self.apps.push(neuf);
-        self.ouvrir(self.apps.len() - 1);
         self.apps.len() - 1
     }
 
@@ -593,11 +626,13 @@ impl Monde {
                 }
                 Action::Message {
                     remise,
+                    ik,
+                    auteur,
                     donnees,
                     minuteur,
-                    ..
                 } => {
                     let app = &mut self.apps[i];
+                    app.p4.auteurs.push((ik, auteur));
                     app.recus.push((donnees.to_vec(), minuteur));
                     let ok = app.remises_refusees == 0;
                     app.remises_refusees = app.remises_refusees.saturating_sub(1);
@@ -631,7 +666,7 @@ impl Monde {
                         _ if !ok => {}
                         Coffre::Conversation { ik, s_conv } => {
                             app.coffre.retain(|x| x.0 != ik);
-                            app.coffre.push((ik, *s_conv, false));
+                            app.coffre.push((ik, *s_conv, id_groupe(&s_conv) == ik));
                         }
                         Coffre::Retirer { ik, s_conv } => {
                             app.coffre.retain(|x| x.0 != ik || x.1 != *s_conv);
@@ -704,7 +739,7 @@ impl Monde {
                     self.apps[i].p4.relais.insert(demande, resultat);
                 }
                 Action::Statut(s) => self.apps[i].statuts.push(s),
-                Action::Signaler(_) => {}
+                Action::Signaler(_) | Action::Groupe { .. } => {}
                 Action::Terminee { ik } => self.apps[i].p4.terminees.push(ik),
                 Action::Fichier { .. } => panic!("aucun fichier demandé"),
             }
@@ -724,7 +759,7 @@ impl Monde {
         let x = &self.serveur.boites[&boite];
         let (trou, trame) = (x.trou, x.trames[&rang].clone());
         for n in 0..self.serveur.abonnes.len() {
-            let (i, b, curseur) = self.serveur.abonnes[n];
+            let (i, b, curseur, _) = self.serveur.abonnes[n];
             if b != boite || Some(i) == sauf {
                 continue;
             }
@@ -787,7 +822,7 @@ impl Monde {
                     for (r, t) in trames {
                         self.envoyer_a(i, [&[0x81][..], &boite, &r.to_be_bytes(), &t].concat());
                     }
-                    self.serveur.abonnes.push((i, boite, rang));
+                    self.serveur.abonnes.push((i, boite, rang, lecture));
                     self.envoyer_a(i, [&[0x85][..], &boite, &rang.to_be_bytes()].concat());
                 }
             }
@@ -828,6 +863,7 @@ impl Monde {
                     return self.envoyer_a(i, refus(code));
                 }
                 let k = u64::from(m[49]);
+                assert!((1..=16).contains(&k), "{k} trames dans un dépôt");
                 assert_eq!(couper(&m[50..]).len(), usize::from(m[49]));
                 let accuse = |premier: u64| [&[0x82][..], &id, &premier.to_be_bytes()].concat();
                 if let Some(der) = x.depots.get(&id).filter(|d| x.trames.contains_key(d)) {
@@ -875,7 +911,7 @@ impl Monde {
                 self.serveur.volatiles += 1;
                 self.serveur.volatile = m[33..].to_vec();
                 let l = self.serveur.abonnes.clone();
-                for (j, _, _) in l.into_iter().filter(|x| x.0 != i && x.1 == boite) {
+                for (j, ..) in l.into_iter().filter(|x| x.0 != i && x.1 == boite) {
                     self.envoyer_a(j, [&[0x81][..], &boite, &[0; 8], &m[33..]].concat());
                 }
             }
@@ -903,7 +939,7 @@ impl Monde {
                         let l = self.serveur.abonnes.clone();
                         self.serveur.abonnes.retain(|a| a.1 != boite);
                         self.envoyer_a(i, res(&[]));
-                        for (j, _, _) in l.into_iter().filter(|a| a.1 == boite) {
+                        for (j, ..) in l.into_iter().filter(|a| a.1 == boite) {
                             self.envoyer_a(j, [&[0x88][..], &boite].concat());
                         }
                         return;

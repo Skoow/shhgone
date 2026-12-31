@@ -13,6 +13,7 @@ use crate::protocole::{ENTIER_MAX, Id, IdBoite, Jeton};
 use crate::transport::Raison;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_salon::{GesteGroupe, Minuteur};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
@@ -66,8 +67,82 @@ pub struct Refuse {
     pub raison: Raison,
 }
 
+/// Départ d'un groupe.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Depart {
+    #[default]
+    Non,
+    Voulu,
+    /// Notre dernier message : déposé, tout s'efface.
+    Dit(Id),
+}
+
+/// Ce qu'un groupe garde de plus qu'une discussion à deux.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct Groupe {
+    /// Gestes d'administrateur pas encore faits : les `en_vol` premiers sont dans notre Commit en
+    /// attente ; perdu, il est refait.
+    pub gestes: Vec<GesteGroupe>,
+    pub en_vol: usize,
+    pub depart: Depart,
+    /// Liste des lecteurs à remplacer au serveur : notre Commit l'a changée.
+    pub lecteurs_dus: bool,
+}
+
+impl Groupe {
+    fn en_json(&self) -> Value {
+        let geste = |g: &GesteGroupe| match g {
+            GesteGroupe::Inviter(ik) => json!(["inviter", b64u(ik)]),
+            GesteGroupe::Retirer(ik) => json!(["retirer", b64u(ik)]),
+            GesteGroupe::Nommer { ik, administrateur } => {
+                json!(["nommer", b64u(ik), administrateur])
+            }
+            GesteGroupe::Renommer(nom) => json!(["renommer", nom]),
+            GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
+        };
+        json!({
+            "gestes": self.gestes.iter().map(geste).collect::<Vec<_>>(),
+            "en_vol": self.en_vol,
+            "depart": match self.depart {
+                Depart::Non => json!(false),
+                Depart::Voulu => json!(true),
+                Depart::Dit(id) => json!(hex(&id)),
+            },
+            "lecteurs_dus": self.lecteurs_dus,
+        })
+    }
+
+    fn de_json(j: &Value) -> Option<Self> {
+        let geste = |v: &Value| {
+            let x = v.get(1)?;
+            Some(match v.get(0)?.as_str()? {
+                "inviter" => GesteGroupe::Inviter(tab(x)?),
+                "retirer" => GesteGroupe::Retirer(tab(x)?),
+                "nommer" => GesteGroupe::Nommer {
+                    ik: tab(x)?,
+                    administrateur: v.get(2)?.as_bool()?,
+                },
+                "renommer" => GesteGroupe::Renommer(x.as_str()?.to_owned()),
+                "minuteur" => GesteGroupe::Minuteur(Minuteur::depuis(entier(x)?.try_into().ok()?)?),
+                _ => return None,
+            })
+        };
+        Some(Self {
+            gestes: liste(j.get("gestes")?, geste)?,
+            en_vol: entier(j.get("en_vol")?)?.try_into().ok()?,
+            depart: match j.get("depart")? {
+                Value::Bool(false) => Depart::Non,
+                Value::Bool(true) => Depart::Voulu,
+                v => Depart::Dit(id(v)?),
+            },
+            lecteurs_dus: j.get("lecteurs_dus")?.as_bool()?,
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Conv {
+    /// L'autre compte, ou l'identifiant du groupe.
     pub ik_autre: [u8; 32],
     pub boite: IdBoite,
     pub ecriture: Jeton,
@@ -127,6 +202,8 @@ pub struct Conv {
     pub base: Option<[u8; 16]>,
     /// Empreinte de la vignette que l'autre a de nous ; `None` : aucune.
     pub vignette: Option<[u8; 32]>,
+    /// `None` : discussion à deux.
+    pub groupe: Option<Groupe>,
 }
 
 impl Conv {
@@ -237,6 +314,9 @@ impl Conv {
         if let Some(e) = &self.vignette {
             j["vignette"] = b64u(e).into();
         }
+        if let Some(g) = &self.groupe {
+            j["groupe"] = g.en_json();
+        }
         j
     }
 
@@ -297,6 +377,9 @@ impl Conv {
             quittee_par_lui: vrai("quittee_par_lui")?,
             base: j.get("base").map_or(Some(None), |v| id(v).map(Some))?,
             vignette: j.get("vignette").map_or(Some(None), |v| tab(v).map(Some))?,
+            groupe: j
+                .get("groupe")
+                .map_or(Some(None), |v| Groupe::de_json(v).map(Some))?,
         })
     }
 }

@@ -144,6 +144,11 @@ pub fn lire_point(id: &Id, ecriture: &Jeton) -> Vec<u8> {
     message(LIRE_POINT, &[id, ecriture])
 }
 
+/// Morceau `n` (1 et suivants) d'un point de grand groupe ([`morceaux_point`]).
+pub fn lire_morceau(id: &Id, ecriture: &Jeton, n: u8) -> Vec<u8> {
+    message(LIRE_POINT, &[id, ecriture, &[n]])
+}
+
 pub fn relais(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(RELAIS, &[id, boite, lecture])
 }
@@ -318,7 +323,15 @@ pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
     })
 }
 
-/// Époque en clair d'un point `SHP1` rendu par `0x07` ; `None` : taille fausse ou époque au-delà
+/// Morceaux du point dont `p` est le premier.
+pub fn morceaux_point(p: &[u8]) -> usize {
+    match p {
+        [b'S', b'H', b'P', b'2', ..] => p.get(13).map_or(1, |n| usize::from(*n)),
+        _ => 1,
+    }
+}
+
+/// Époque en clair d'un point, ou d'un de ses morceaux, rendu par `0x07` ; `None` : taille fausse ou époque au-delà
 /// de [`ENTIER_MAX`].
 pub fn epoque_point(point: &[u8]) -> Option<u64> {
     if point.len() != TAILLE_POINT {
