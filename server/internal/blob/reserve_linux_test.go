@@ -99,9 +99,8 @@ func TestReserveNoSparse(t *testing.T) {
 	}
 }
 
-// Une réservation en cours (fallocate lent) pendant toute une relecture du dossier : sa
-// place, pas encore visible sur le disque, reste comptée après la relecture.
-func TestResyncCountsReservationInFlight(t *testing.T) {
+// Une réservation en cours (fallocate lent) : sa place, pas encore visible sur le disque, est déjà comptée.
+func TestReservationEnCoursComptee(t *testing.T) {
 	s := newStore(t)
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -126,23 +125,11 @@ func TestResyncCountsReservationInFlight(t *testing.T) {
 	if n, err := s.UsedBytes(); err != nil || n != 1<<20 {
 		t.Fatal("réservation en cours non comptée d'avance :", n, err)
 	}
-	if err := s.Resync(); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := s.UsedBytes(); err != nil || n < 1<<20 {
-		t.Fatal("réservation en cours oubliée par la relecture :", n, err)
-	}
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	fallocate = orig
-	if n, err := s.UsedBytes(); err != nil || n < 1<<20 {
-		t.Fatal(n, err)
-	}
-	if err := s.Resync(); err != nil {
-		t.Fatal(err)
-	}
 	if n, err := s.UsedBytes(); err != nil || n != 1<<20 {
 		t.Fatal(n, err)
 	}

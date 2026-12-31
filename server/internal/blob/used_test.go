@@ -30,8 +30,7 @@ func used(t *testing.T, s *Store) int64 {
 }
 
 // UsedBytes ne relit plus le dossier à chaque appel. Un compteur en
-// mémoire, initialisé par une lecture du dossier, suit Reserve et Delete ; Resync le
-// recale sur le disque.
+// mémoire, initialisé par une lecture du dossier, suit Reserve et Delete.
 func TestUsedBytesIsACounter(t *testing.T) {
 	s := newStore(t)
 	if err := s.Reserve(id1, 100); err != nil { // avant la première lecture : vu par elle
@@ -62,130 +61,52 @@ func TestUsedBytesIsACounter(t *testing.T) {
 	if n := used(t, s); n != 100 {
 		t.Fatal("après Delete", n)
 	}
-	// Pas de relecture du dossier : un fichier posé hors du Store n'est vu qu'après Resync.
+	// Pas de relecture du dossier : un fichier posé hors du Store n'est vu qu'au redémarrage.
 	if err := os.WriteFile(filepath.Join(s.Dir, id3), make([]byte, 7), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if n := used(t, s); n != 100 {
 		t.Fatal("le dossier a été relu", n)
 	}
-	if err := s.Resync(); err != nil {
-		t.Fatal(err)
-	}
-	if n := used(t, s); n != 107 {
-		t.Fatal("après Resync", n)
-	}
-	// Fichier supprimé par un autre processus : compté (prudence) jusqu'à Resync.
-	if err := os.Remove(filepath.Join(s.Dir, id1)); err != nil {
-		t.Fatal(err)
-	}
-	if n := used(t, s); n != 107 {
-		t.Fatal("suppression externe vue sans Resync", n)
-	}
-	if err := s.Resync(); err != nil {
-		t.Fatal(err)
-	}
-	if n := used(t, s); n != 7 {
-		t.Fatal("après la suppression externe et Resync", n)
+	if n := used(t, &Store{Dir: s.Dir}); n != 107 {
+		t.Fatal("après un redémarrage", n)
 	}
 }
 
-// Une opération qui croise une relecture du dossier ne fait jamais passer le compteur sous
-// la vérité : une place créée pendant la relecture est comptée (au pire deux
-// fois, jusqu'à la relecture suivante), une place rendue pendant la relecture ne l'est pas.
-func TestResyncNeverUndercounts(t *testing.T) {
-	t.Run("réservation pendant la relecture", func(t *testing.T) {
-		s := newStore(t)
-		s.Reserve(id1, 100)
-		s.afterScan = func() {
-			if err := s.Reserve(id2, 50); err != nil {
-				t.Error(err)
-			}
-		}
-		if err := s.Resync(); err != nil {
+// Fichiers déjà là au démarrage, première opération avant toute lecture du compteur : rien d'oublié ni de compté
+// deux fois.
+func TestUsedBytesAuDemarrage(t *testing.T) {
+	avant := newStore(t)
+	for id, n := range map[string]int64{id1: 100, id2: 50} {
+		if err := avant.Reserve(id, n); err != nil {
 			t.Fatal(err)
 		}
-		s.afterScan = nil
-		if n := used(t, s); n < 150 {
-			t.Fatal("place créée pendant la relecture oubliée :", n)
-		}
-		if err := s.Resync(); err != nil {
+	}
+	for quoi, c := range map[string]struct {
+		f func(*Store) error
+		n int64
+	}{
+		"réservation": {func(s *Store) error { return s.Reserve(id3, 30) }, 180},
+		"suppression": {func(s *Store) error { return s.Delete(id3) }, 150},
+	} {
+		s := &Store{Dir: avant.Dir}
+		if err := c.f(s); err != nil {
 			t.Fatal(err)
 		}
-		if n := used(t, s); n != 150 {
-			t.Fatal(n)
+		if n := used(t, s); n != c.n {
+			t.Error(quoi, n)
 		}
-	})
-	t.Run("suppression pendant la relecture", func(t *testing.T) {
-		s := newStore(t)
-		s.Reserve(id1, 100)
-		s.Reserve(id2, 50)
-		s.Reserve(id3, 30)
-		used(t, s)
-		// Le dossier est relu (180), puis id1 est supprimé avant que le compteur soit recalé :
-		// sans précaution, il passerait à 80 puis serait recalé à 180, ou l'inverse (trop bas).
-		s.afterScan = func() {
-			if err := s.Delete(id1); err != nil {
-				t.Error(err)
-			}
-		}
-		if err := s.Resync(); err != nil {
-			t.Fatal(err)
-		}
-		s.afterScan = nil
-		if n := used(t, s); n < 80 {
-			t.Fatal("compteur sous la vérité :", n)
-		}
-		if err := s.Resync(); err != nil {
-			t.Fatal(err)
-		}
-		if n := used(t, s); n != 80 {
-			t.Fatal(n)
-		}
-	})
-	t.Run("relecture entière entre une suppression et son décompte", func(t *testing.T) {
-		s := newStore(t)
-		s.Reserve(id1, 100)
-		used(t, s)
-		// Les pas de Delete, un à un : le fichier est retiré, le dossier relu (0), puis
-		// seulement la suppression est décomptée : elle ne doit pas l'être deux fois.
-		scans := s.begin(0)
-		if err := os.Remove(filepath.Join(s.Dir, id1)); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Resync(); err != nil {
-			t.Fatal(err)
-		}
-		s.end(scans, 0, -100)
-		if n := used(t, s); n != 0 {
-			t.Fatal("suppression décomptée deux fois :", n)
-		}
-	})
+		s.Delete(id3)
+	}
 }
 
-// Opérations et relectures en parallèle (à lancer avec -race) : au repos, le compteur n'est
-// jamais sous la somme réelle ; après une relecture, il lui est égal.
+// Opérations en parallèle dès la première lecture du dossier (à lancer avec -race) : au repos, le compteur est
+// la somme réelle.
 func TestUsedBytesConcurrent(t *testing.T) {
 	s := newStore(t)
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	stop := make(chan struct{})
-	var scans sync.WaitGroup
-	scans.Add(1)
-	go func() {
-		defer scans.Done()
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				if err := s.Resync(); err != nil {
-					t.Error(err)
-				}
-			}
-		}
-	}()
 	var wg sync.WaitGroup
 	for g := 0; g < 8; g++ {
 		wg.Add(1)
@@ -208,19 +129,11 @@ func TestUsedBytesConcurrent(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	close(stop)
-	scans.Wait()
 	truth := scanned(t, s)
 	if truth == 0 {
 		t.Fatal("aucun fichier gardé")
 	}
-	if n := used(t, s); n < truth {
-		t.Fatalf("compteur %d sous la somme réelle %d", n, truth)
-	}
-	if err := s.Resync(); err != nil {
-		t.Fatal(err)
-	}
 	if n := used(t, s); n != truth {
-		t.Fatalf("après relecture : compteur %d, somme réelle %d", n, truth)
+		t.Fatalf("compteur %d, somme réelle %d", n, truth)
 	}
 }

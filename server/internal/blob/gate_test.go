@@ -58,7 +58,10 @@ func TestGateChaqueAppelAttend(t *testing.T) {
 		{"Open", func(s *Store, _ *Section) error { return fermer(s.Open(id1, 0, 1)) }},
 		{"lecture", func(_ *Store, l *Section) error { _, err := l.ReadAt(make([]byte, 1), 0); return err }},
 		{"Delete", func(s *Store, _ *Section) error { return s.Delete(id1) }},
-		{"Resync", func(s *Store, _ *Section) error { return s.Resync() }},
+		{"première lecture du compteur", func(s *Store, _ *Section) error {
+			_, err := (&Store{Dir: s.Dir, Gate: s.Gate}).UsedBytes()
+			return err
+		}},
 		{"ScrubTimes", func(s *Store, _ *Section) error { return s.ScrubTimes() }},
 	} {
 		t.Run(c.nom, func(t *testing.T) {

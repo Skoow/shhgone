@@ -25,25 +25,12 @@ type Store struct {
 	// idMu : Reserve et Delete d'un même fichier ne se croisent pas (verrous rayés
 	// par identifiant) : chacun connaît la taille avant et après, le compteur reste exact.
 	idMu [64]sync.Mutex
-	// usage : octets réservés, comptés en mémoire (UsedBytes) plutôt que relus sur le disque
-	// à chaque création. Jamais sous la somme réelle des fichiers de ce processus :
-	//   - une place créée est comptée avant l'appel au système (inflight), et
-	//     corrigée ensuite si l'appel a échoué ;
-	//   - une place rendue (Delete, correction) n'est décomptée qu'après coup,
-	//     et jamais si une relecture du dossier (Resync) a croisé l'opération ;
-	//   - une relecture ajoute à la somme lue la croissance des opérations qui l'ont croisée
-	//     (grown), au risque de la compter deux fois jusqu'à la relecture suivante.
-	usage struct {
-		mu       sync.Mutex
-		synced   bool   // used vient d'une relecture du dossier
-		scanning bool   // relecture en cours
-		scans    uint64 // relectures commencées
-		used     int64
-		inflight int64 // croissance des opérations en cours
-		grown    int64 // croissance des opérations qui ont croisé la relecture en cours
-	}
-	scanMu    sync.Mutex // une relecture à la fois
-	afterScan func()     // tests : appelé entre la lecture du dossier et le recalage
+	// used : octets réservés, relus sur le disque une seule fois, avant la première réservation ou suppression
+	// (compter), puis tenus en mémoire : une place est comptée avant d'être créée et décomptée une fois rendue.
+	// Ce processus est le seul à écrire dans Dir.
+	mu   sync.Mutex
+	lu   bool
+	used int64
 }
 
 // lock : verrou du fichier id.
@@ -53,59 +40,19 @@ func (s *Store) lock(id string) *sync.Mutex {
 	return &s.idMu[h.Sum32()%uint32(len(s.idMu))]
 }
 
-// begin annonce une opération qui peut créer grow octets (≥ 0), comptés d'avance ; rend le
-// repère à passer à end.
-func (s *Store) begin(grow int64) (scans uint64) {
-	u := &s.usage
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.inflight += grow
-	if u.scanning {
-		u.grown += grow
+// compter ajoute n octets au compteur, lu d'abord sur le disque s'il ne l'a pas été, et le rend.
+func (s *Store) compter(n int64) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lu {
+		var total int64
+		if err := s.Gate.do(func() (err error) { total, err = s.scan(); return err }); err != nil {
+			return 0, err
+		}
+		s.used, s.lu = total, true
 	}
-	if u.synced {
-		u.used += grow
-	}
-	return u.scans
-}
-
-// end clôt l'opération annoncée par begin(grow) : la taille a changé de actual (≤ grow).
-// La différence est rendue au compteur, sauf si une relecture a croisé l'opération (la somme
-// relue en tient peut-être déjà compte : on garde le compte le plus haut).
-func (s *Store) end(scans uint64, grow, actual int64) {
-	u := &s.usage
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.inflight -= grow
-	if u.synced && !u.scanning && u.scans == scans {
-		u.used += actual - grow
-	}
-}
-
-// Resync relit le dossier et recale le compteur d'UsedBytes sur le disque.
-func (s *Store) Resync() error {
-	s.scanMu.Lock()
-	defer s.scanMu.Unlock()
-	u := &s.usage
-	u.mu.Lock()
-	u.scanning = true
-	u.scans++
-	u.grown = u.inflight
-	u.mu.Unlock()
-	var total int64
-	err := s.Gate.do(func() (err error) { total, err = s.scan(); return err })
-	if s.afterScan != nil {
-		s.afterScan()
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.scanning = false
-	if err != nil {
-		return err // compteur gardé tel quel
-	}
-	u.used = total + u.grown
-	u.synced = true
-	return nil
+	s.used += n
+	return s.used, nil
 }
 
 var errID = errors.New("blob : identifiant invalide")
@@ -158,14 +105,15 @@ func (s *Store) Reserve(id string, size int64) error {
 	mu := s.lock(id)
 	mu.Lock()
 	defer mu.Unlock()
-	scans := s.begin(size)
+	if _, err := s.compter(size); err != nil {
+		return err
+	}
 	return s.Gate.do(func() error {
 		defer s.wipeDirTimes() // fichier créé, ou créé puis retiré
 		if err := s.reserve(p, size); err != nil {
-			s.end(scans, size, 0) // rien de créé, ou fichier retiré
+			s.compter(-size) // rien de créé, ou fichier retiré
 			return err
 		}
-		s.end(scans, size, size)
 		return wipeTimes(p)
 	})
 }
@@ -325,9 +273,14 @@ func (s *Store) Delete(id string) error {
 	mu := s.lock(id)
 	mu.Lock()
 	defer mu.Unlock()
-	scans := s.begin(0)
+	// Dossier illisible : le fichier est effacé quand même, sans être décompté.
+	_, errLu := s.compter(0)
 	var freed int64
-	defer func() { s.end(scans, 0, -freed) }()
+	defer func() {
+		if errLu == nil {
+			s.compter(-freed)
+		}
+	}()
 	return s.Gate.do(func() error {
 		fi, serr := os.Stat(p)
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -387,23 +340,8 @@ func (s *Store) ScrubTimes() error {
 	return first
 }
 
-// UsedBytes : somme des tailles logiques des fichiers, tenue en mémoire (usage) ; le dossier
-// n'est lu qu'au premier appel (démarrage) et par Resync.
-func (s *Store) UsedBytes() (int64, error) {
-	u := &s.usage
-	u.mu.Lock()
-	if u.synced {
-		defer u.mu.Unlock()
-		return u.used, nil
-	}
-	u.mu.Unlock()
-	if err := s.Resync(); err != nil {
-		return 0, err
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.used, nil
-}
+// UsedBytes : somme des tailles logiques des fichiers, tenue en mémoire.
+func (s *Store) UsedBytes() (int64, error) { return s.compter(0) }
 
 // scan additionne les tailles logiques des fichiers du dossier.
 func (s *Store) scan() (int64, error) {
