@@ -21,7 +21,7 @@ import (
 // taper un code affiché par une session ouverte et récente du compte. Un navigateur n'a pas de clé.
 
 const (
-	dureeCode  = 10 * time.Minute
+	dureeCode  = 2 * time.Minute
 	essaisCode = 5
 )
 

@@ -582,7 +582,7 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   (réveil à part de celui des conversations). Une frappe plus récente remplace celle qui attendait
   (`Suggestions` avec `None`).
 - `AfficherQr` : jeton d'un secret neuf posé chez le serveur, le secret au coffre, puis `Action::Qr` : invitation
-  « shg1: » (secrète), valable dix minutes. Un QR remplacé ou trop vieux : `Trouve` avec `None`.
+  « shg1: » (secrète), valable deux minutes, à redemander chaque minute. Un QR remplacé ou trop vieux : `Trouve` avec `None`.
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve par sorte (2 de
   recherche, 6 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire, émetteur
   épinglé à l'hôte du site (`Ouverture::hote`). **Gardée sur l'appareil** : `Action::Jetons { ecriture, octets }`

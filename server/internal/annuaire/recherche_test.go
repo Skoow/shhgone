@@ -292,12 +292,12 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 
 // parQR : clé par boîte, QR à l'instant affiché.
 func (b *banc) parQR(boite [16]byte, jeton []byte) (*Fiche, error) {
-	b.a.qrs.actifs[boite] = qrActif{jeton: [32]byte{7}, fin: b.clk.Now().Add(ValiditeQR)}
+	b.a.qrs.actifs[boite] = []qrActif{{[32]byte{7}, b.clk.Now().Add(ValiditeQR)}}
 	return b.a.CleParBoite(boite, Invitation{QR: &[32]byte{7}}, jeton)
 }
 
-// Un QR ne vaut que ValiditeQR après son affichage, et seulement le dernier affiché ; sans lui, il
-// faut le nom de l'identité trouvable. Toujours la même réponse, jeton dépensé.
+// Un QR ne vaut que ValiditeQR après son affichage ; celui d'avant aussi, si l'appareil dit qu'il n'a pas servi, jamais
+// plus de deux ; sans QR, il faut le nom de l'identité trouvable. Toujours la même réponse, jeton dépensé.
 func TestCleParBoiteInvitation(t *testing.T) {
 	b := nouveauBanc(t)
 	_, cache, _ := b.inscrit(t, "bob", Introuvable, 9)
@@ -313,9 +313,9 @@ func TestCleParBoiteInvitation(t *testing.T) {
 	}
 	qr := func(n byte) Invitation { return Invitation{QR: &[32]byte{n}} }
 	nom := func(p string) Invitation { return Invitation{Pseudo: []byte(p)} }
-	poser := func(e Ecriture, n byte) {
+	poser := func(e Ecriture, n byte, garde bool) {
 		t.Helper()
-		if err := b.a.PoserQR(Boite(e.SBoite), e.SBoite, [32]byte{n}); err != nil {
+		if err := b.a.PoserQR(Boite(e.SBoite), e.SBoite, [32]byte{n}, garde); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -324,22 +324,31 @@ func TestCleParBoiteInvitation(t *testing.T) {
 	donne("par son nom", visible, nom("lea"), true)
 	donne("sous un autre nom", visible, nom("bob"), false)
 	donne("nom mal formé", visible, nom("é"), false)
-	poser(cache, 1)
+	poser(cache, 1, true)
 	donne("affiché", cache, qr(1), true)
 	donne("d'une autre boîte", visible, qr(1), false)
-	poser(cache, 2)
+	poser(cache, 2, false)
 	donne("remplacé", cache, qr(1), false)
 	donne("le neuf", cache, qr(2), true)
+	b.clk.Add(time.Minute)
+	poser(cache, 3, true)
+	donne("celui d'avant, pas servi", cache, qr(2), true)
+	poser(cache, 6, true)
+	donne("deux avant", cache, qr(2), false)
+	donne("celui d'avant", cache, qr(3), true)
+	poser(cache, 7, false)
+	donne("celui d'avant a servi", cache, qr(6), false)
+	poser(cache, 2, false)
 	b.clk.Add(ValiditeQR - time.Second)
 	donne("juste avant la fin", cache, qr(2), true)
 	b.clk.Add(time.Second)
 	donne("vieille photo", cache, qr(2), false)
-	if err := b.a.PoserQR(Boite(cache.SBoite), visible.SBoite, [32]byte{3}); !errors.Is(err, ErrPreuve) {
+	if err := b.a.PoserQR(Boite(cache.SBoite), visible.SBoite, [32]byte{3}, true); !errors.Is(err, ErrPreuve) {
 		t.Fatal("secret d'une autre boîte :", err)
 	}
 	// Boîte sans identité : rien en mémoire ; les QR finis en sortent.
-	poser(Ecriture{SBoite: [32]byte{9}}, 4)
-	poser(visible, 5)
+	poser(Ecriture{SBoite: [32]byte{9}}, 4, true)
+	poser(visible, 5, true)
 	if n := len(b.a.qrs.actifs); n != 1 {
 		t.Fatal(n, "QR en mémoire")
 	}

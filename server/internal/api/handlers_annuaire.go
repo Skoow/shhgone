@@ -459,8 +459,8 @@ func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	repondreFiche(w, f, err)
 }
 
-// poserQR (sans session) : { s_boite, qr } → {} ; le QR que la personne affiche, à la place du
-// précédent (annuaire.PoserQR) ; s_boite d'une autre boîte : 403 preuve.
+// poserQR (sans session) : { s_boite, qr, garde } → {} ; le QR que la personne affiche ; garde : le
+// précédent n'a pas servi et vaut encore (annuaire.PoserQR) ; s_boite d'une autre boîte : 403 preuve.
 func (a annuaireAPI) poserQR(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
@@ -468,6 +468,7 @@ func (a annuaireAPI) poserQR(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		SBoite string `json:"s_boite"`
 		QR     string `json:"qr"`
+		Garde  bool   `json:"garde"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failAnnuaire(w, err)
@@ -479,7 +480,7 @@ func (a annuaireAPI) poserQR(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	if err := a.a.PoserQR(boite, sb, [32]byte(q)); err != nil {
+	if err := a.a.PoserQR(boite, sb, [32]byte(q), b.Garde); err != nil {
 		failAnnuaire(w, err)
 		return
 	}

@@ -2,14 +2,15 @@ package annuaire
 
 import (
 	"crypto/subtle"
+	"slices"
 	"sync"
 	"time"
 )
 
 // QR affichés (D42-214) : l'appareil qui montre son QR en dépose le jeton, dérivé du secret que le
-// QR porte. Un seul par boîte, le dernier affiché, pour ValiditeQR, en mémoire seulement : la photo
-// d'un ancien QR n'ouvre rien, même à une app modifiée.
-const ValiditeQR = 10 * time.Minute
+// QR porte. Il change chaque minute à l'écran (D42-264) : le dernier, et celui d'avant s'il n'a pas servi, pour
+// ValiditeQR, en mémoire seulement : la photo d'un ancien QR n'ouvre rien, même à une app modifiée.
+const ValiditeQR = 2 * time.Minute
 
 // Invitation : ce qui donne le droit d'écrire à une boîte, le jeton de son QR ou, sans QR, le nom.
 type Invitation struct {
@@ -24,13 +25,13 @@ type qrActif struct {
 
 type qrs struct {
 	mu     sync.Mutex
-	actifs map[[16]byte]qrActif
-	menage time.Time // dernier retrait des QR finis
+	actifs map[[16]byte][]qrActif // deux au plus, le dernier affiché à la fin
+	menage time.Time              // dernier retrait des QR finis
 }
 
-// PoserQR : jeton du QR que l'appareil de la boîte affiche, à la place du précédent. Boîte
+// PoserQR : jeton du QR que l'appareil de la boîte affiche, à la place des précédents, sauf le dernier si garde. Boîte
 // inconnue : rien n'est gardé, même réponse. Refus : sb faux (ErrPreuve).
-func (s *Service) PoserQR(boite [16]byte, sb, jeton [32]byte) error {
+func (s *Service) PoserQR(boite [16]byte, sb, jeton [32]byte, garde bool) error {
 	if err := prouver(boite, sb); err != nil {
 		return err
 	}
@@ -43,20 +44,25 @@ func (s *Service) PoserQR(boite [16]byte, sb, jeton [32]byte) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if now.Sub(q.menage) >= ValiditeQR {
-		for b, x := range q.actifs {
-			if !now.Before(x.fin) {
+		for b, l := range q.actifs {
+			if !now.Before(l[len(l)-1].fin) {
 				delete(q.actifs, b)
 			}
 		}
 		q.menage = now
 	}
-	q.actifs[boite] = qrActif{jeton, now.Add(ValiditeQR)}
+	l := []qrActif{{jeton, now.Add(ValiditeQR)}}
+	if a := q.actifs[boite]; garde && len(a) > 0 {
+		l = []qrActif{a[len(a)-1], l[0]}
+	}
+	q.actifs[boite] = l
 	return nil
 }
 
 func (q *qrs) vaut(boite [16]byte, jeton [32]byte, now time.Time) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	x, ok := q.actifs[boite]
-	return ok && now.Before(x.fin) && subtle.ConstantTimeCompare(x.jeton[:], jeton[:]) == 1
+	return slices.ContainsFunc(q.actifs[boite], func(x qrActif) bool {
+		return now.Before(x.fin) && subtle.ConstantTimeCompare(x.jeton[:], jeton[:]) == 1
+	})
 }

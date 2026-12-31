@@ -472,8 +472,8 @@ pub enum Evenement {
         demande: u64,
         texte: Zeroizing<String>,
     },
-    /// QR neuf à afficher (D42-214) : le précédent ne vaut plus rien. À redemander à chaque ouverture
-    /// de l'écran, après une demande reçue pendant qu'il est ouvert, et avant dix minutes. Un à la
+    /// QR neuf à afficher (D42-214, D42-264) : le précédent vaut encore s'il n'a pas servi, deux minutes en
+    /// tout. À redemander à chaque ouverture de l'écran, après une demande reçue, et chaque minute. Un à la
     /// fois. Fin : [`Action::Qr`].
     AfficherQr { demande: u64 },
     /// Demande de contact au compte d'une fiche (`message` : une ligne, 200 graphèmes, sans lien) :

@@ -3403,7 +3403,7 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_n_
 }
 
 /// Un QR ne sert qu'une fois : deux scans du même, un seul est « vérifié » ; refusé, il a changé
-/// quand même. La photo d'un ancien, ou de celui affiché il y a dix minutes, n'ouvre rien.
+/// quand même. La photo d'un ancien, ou de celui affiché il y a deux minutes, n'ouvre rien.
 #[test]
 fn qr_change_a_chaque_usage_meme_refuse() {
     let mut srv = Serveur::nouveau();
@@ -3433,9 +3433,9 @@ fn qr_change_a_chaque_usage_meme_refuse() {
     let neuf = b.afficher(&mut srv).unwrap();
     assert!(d.chercher_qr(&mut srv, &qr).unwrap().is_none(), "ancien");
     let t = srv.maintenant;
-    srv.maintenant = t + 600_000;
+    srv.maintenant = t + 120_000;
     assert!(d.chercher_qr(&mut srv, &neuf).unwrap().is_none(), "vieux");
-    srv.maintenant = t + 599_999;
+    srv.maintenant = t + 119_999;
     let f = d.chercher_qr(&mut srv, &neuf).unwrap().unwrap();
     assert_eq!(d.demander(&mut srv, &f, ""), Ok(()));
     let l = b.relever(&mut srv).unwrap();
@@ -3446,6 +3446,41 @@ fn qr_change_a_chaque_usage_meme_refuse() {
     assert!(
         verifies.contains(&("diane".into(), true)) && verifies.contains(&("chloe".into(), false))
     );
+}
+
+/// Le QR change chaque minute à l'écran : celui d'avant, scanné à temps, vaut autant que le neuf ;
+/// chacun ne sert qu'une fois.
+#[test]
+fn qr_d_avant_scanne_a_temps() {
+    let mut srv = Serveur::nouveau();
+    let noms = ["alice", "chloe", "diane", "emma"];
+    let [mut a, mut c, mut d, mut e] = noms.map(|n| App::compte(&mut srv, n));
+    let mut b = App::compte(&mut srv, "bob");
+    let scan = |x: &mut App, srv: &mut Serveur, qr: &str| {
+        let f = x.chercher_qr(srv, qr).unwrap()?;
+        Some(x.demander(srv, &f, "")).filter(|r| r.is_ok())
+    };
+    let un = b.afficher(&mut srv).unwrap();
+    srv.maintenant += 60_000;
+    let deux = b.afficher(&mut srv).unwrap();
+    // Le même scanné deux fois, le neuf une fois ; tous ouvrent, un seul par QR est « vérifié ».
+    assert!(scan(&mut a, &mut srv, &un).is_some());
+    assert!(scan(&mut c, &mut srv, &un).is_some());
+    assert!(scan(&mut d, &mut srv, &deux).is_some());
+    let l = b.relever(&mut srv).unwrap();
+    let vus: BTreeMap<_, _> = l
+        .iter()
+        .map(|x| (x.pseudo.clone().unwrap(), x.qr))
+        .collect();
+    assert_eq!(
+        (vus["alice"], vus["chloe"], vus["diane"]),
+        (true, false, true)
+    );
+    // Ils ont servi : le suivant ne les garde pas.
+    b.afficher(&mut srv).unwrap();
+    for qr in [&un, &deux] {
+        assert!(scan(&mut e, &mut srv, qr).is_none());
+    }
 }
 
 /// QR pas posé chez le serveur (réseau, panne), ou deux demandés à la fois : rien à afficher.

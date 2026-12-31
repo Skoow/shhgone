@@ -108,7 +108,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
 		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File, passes: privacypass.NouvelleFile()},
-		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte]qrActif{}}}, nil
+		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte][]qrActif{}}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).

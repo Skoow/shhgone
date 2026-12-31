@@ -71,7 +71,7 @@
   }
 
   /** Vie d'un code, en secondes, comptée depuis sa réception : l'heure de l'appareil peut être fausse. La pastille se vide avec elle. */
-  const DUREE_CODE = 600;
+  const DUREE_CODE = 120;
   const connecter = () =>
     agir(() =>
       grave("code", async () => {

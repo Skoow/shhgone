@@ -128,7 +128,7 @@ pub struct Serveur {
     /// Serveur menteur : la clé par boîte rend la fiche de ce compte.
     pub substitut: Option<&'static str>,
     /// Jeton du QR affiché, par boîte, et sa fin.
-    pub qrs: BTreeMap<[u8; 16], (Vec<u8>, u64)>,
+    pub qrs: BTreeMap<[u8; 16], Vec<(Vec<u8>, u64)>>,
     /// Demandes déposées, par boîte : demande scellée, jour du dépôt.
     pub depots: BTreeMap<[u8; 16], Vec<Depot>>,
     /// Numéro du prochain dépôt.
@@ -469,7 +469,7 @@ impl Serveur {
                     }
                     Some(_) => {
                         let q = self.qrs.get(&f.boite);
-                        q.is_some_and(|q| q.0 == oct("qr") && maintenant < q.1)
+                        q.is_some_and(|q| q.iter().any(|q| q.0 == oct("qr") && maintenant < q.1))
                     }
                 };
                 let pseudo = match self.substitut {
@@ -499,7 +499,10 @@ impl Serveur {
                 let boite = unb64u(&route[9..route.len() - 3]).unwrap();
                 let boite: [u8; 16] = boite.try_into().unwrap();
                 assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
-                self.qrs.insert(boite, (oct("qr"), maintenant + 600_000));
+                let l = self.qrs.entry(boite).or_default();
+                let garde = j["garde"].as_bool().expect("garde");
+                l.drain(..l.len() - usize::from(garde && !l.is_empty()));
+                l.push((oct("qr"), maintenant + 120_000));
                 json!({})
             }
             (Methode::Post, route)

@@ -298,10 +298,10 @@ pub fn cle_par_boite(boite: &[u8; 16], par: &Invitation, jeton: &[u8]) -> Requet
     requete(Methode::Post, route, false, Some(corps))
 }
 
-/// QR affiché : son jeton remplace celui du précédent, pour dix minutes, preuve `s_boite` ;
+/// QR affiché : son jeton vaut deux minutes, preuve `s_boite` ; `garde` : le précédent n'a pas servi et vaut encore ;
 /// [`lire_rien`].
-pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32]) -> Requete {
-    let corps = json!({ "s_boite": b64u(s_boite), "qr": b64u(jeton) });
+pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32], garde: bool) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "qr": b64u(jeton), "garde": garde });
     let route = format!("requests/{}/qr", b64u(boite));
     requete(Methode::Post, route, false, Some(corps))
 }

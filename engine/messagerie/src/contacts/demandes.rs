@@ -113,6 +113,9 @@ struct Releve {
     etape: Lecture,
 }
 
+/// QR affichés gardés pour la preuve : un par minute.
+const AFFICHES: usize = 10;
+
 /// QR neuf : son jeton posé chez le serveur, puis son secret écrit au coffre.
 struct Affichage {
     demande: u64,
@@ -132,6 +135,9 @@ pub(super) struct Etat {
     releve: Option<Releve>,
     decision: Option<EnDecision>,
     affichage: Option<Affichage>,
+    /// QR affichés depuis l'ouverture et pas encore utilisés : une demande écrite en quelques minutes prouve
+    /// encore le sien.
+    affiches: VecDeque<Zeroizing<[u8; 16]>>,
     file: VecDeque<(u64, u64, Choix)>,
 }
 
@@ -190,7 +196,10 @@ impl Identite {
                 return out.push(Action::Qr { demande, resultat });
             }
         };
-        let quoi = annuaire::poser_qr(&boite, &s, &jeton_qr(&neuf));
+        // Le dernier affiché n'a pas servi : qui vient de le scanner garde sa minute.
+        let garde = commun.jeu(self.soi).and_then(|j| j.qr.as_ref());
+        let garde = garde.is_some_and(|q| self.demandes.affiches.back() == Some(q));
+        let quoi = annuaire::poser_qr(&boite, &s, &jeton_qr(&neuf), garde);
         self.demandes.affichage = Some(Affichage {
             demande,
             neuf,
@@ -242,6 +251,13 @@ impl Identite {
             let cle = CleIdentite::depuis_graine(g);
             Ok(Zeroizing::new(invitation_qr(&cle, &boite, &x.neuf)))
         });
+        if texte.is_ok() {
+            let l = &mut self.demandes.affiches;
+            l.push_back(x.neuf.clone());
+            if l.len() > AFFICHES {
+                l.pop_front();
+            }
+        }
         self.finir_qr(texte, out);
         true
     }
@@ -546,26 +562,34 @@ impl Identite {
         Ok(())
     }
 
-    /// La première demande qui prouve avoir scanné le QR en cours l'use : remplacé au coffre avant
-    /// que rien ne soit montré ; vrai : écriture en route. Sinon chaque demande dit si elle en
+    /// La première demande qui prouve avoir scanné un QR encore bon l'use : celui en cours est remplacé au
+    /// coffre avant que rien ne soit montré, un précédent est oublié ; vrai : écriture en route. Sinon chaque demande dit si elle en
     /// vient.
     fn remplacer_qr(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<bool, Erreur> {
         let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
-        let attente = &mut self.demandes.attente;
+        let Etat {
+            attente, affiches, ..
+        } = &mut self.demandes;
         for x in attente.values_mut() {
             x.recue.qr = j.scannes.contains(&x.recue.ik);
         }
         let Some(avant) = j.qr.clone() else {
             return Ok(false);
         };
-        let use_le_qr = |x: &&EnAttente| {
-            let p = x.preuve.as_ref();
-            !x.recue.qr && p.is_some_and(|p| verifier_preuve_qr(&avant, &x.recue.ik, p))
+        let use_un_qr = |x: &EnAttente| {
+            let p = x.preuve.as_ref().filter(|_| !x.recue.qr)?;
+            let mut bons = affiches.iter().chain([&avant]);
+            let q = bons.find(|q| verifier_preuve_qr(q, &x.recue.ik, p))?;
+            Some((x.recue.ik, q.clone()))
         };
-        let Some(ik) = attente.values().find(use_le_qr).map(|x| x.recue.ik) else {
+        let Some((ik, usage)) = attente.values().find_map(use_un_qr) else {
             return Ok(false);
         };
-        let neuf = Zeroizing::new(nouvel_id().map_err(Erreur::Moteur)?);
+        affiches.retain(|q| *q != usage);
+        let neuf = match usage == avant {
+            true => Zeroizing::new(nouvel_id().map_err(Erreur::Moteur)?),
+            false => avant.clone(),
+        };
         let n = commun.ecrire(self.soi, Ecriture::Scan { ik, avant, neuf }, out);
         if let Some(x) = &mut self.demandes.releve {
             x.etape = Lecture::Scan(n);

@@ -330,7 +330,7 @@ func TestCleParBoite(t *testing.T) {
 		return e.do(req{method: "POST", path: "/api/requests/" + chemin, body: mustJSON(corps)})
 	}
 	qr, vieux := enc.EncodeToString(rnd(32)), enc.EncodeToString(rnd(32))
-	poser := func(q string) map[string]any { return map[string]any{"s_boite": sb, "qr": q} }
+	poser := func(q string) map[string]any { return map[string]any{"s_boite": sb, "qr": q, "garde": false} }
 	expect(t, post(boite+"/qr", poser(vieux)), 200, `{}`)
 	expect(t, post(boite+"/qr", poser(qr)), 200, `{}`)
 	expect(t, post(boite+"/qr", poser("AA")), 400, badRequest)
