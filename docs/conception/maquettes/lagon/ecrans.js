@@ -37,7 +37,7 @@ const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye",
 const tenu = (k) => (SW.strict[2] && (k in STRICT.opt || STRICT.sw[k] === false) ? "disabled class=\"tenu\"" : "");
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button ${tenu(k)} data-o="${k}"`);
 const rSw = (k) => `<button ${tenu(k)} role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
-const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { ecrit: false, enligne: false, vu: false, apercu: false, accord: true, ip: true } };
+const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
 const APORTEE = new Set(["lina"]), loin = (q) => maille && !APORTEE.has(q);
