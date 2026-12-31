@@ -33,8 +33,10 @@ const notifDe = (x, q) => x.muet[q] ? "Aucune" : SW.strict[2] || NOTIFS[q] == nu
 const exNotif1 = (q, t, h) => `<div class="exn" aria-label="Exemple de notification">${nomMontre() ? av(q) : `<span class="av logon"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.5" cy="78" r="6"/></svg></span>`}<span><b>${nomMontre() ? NOMS[q] : "Shhgone"}</b><small>${OPT.notif[3] ? "Nouveau message" : t}</small></span><time>${h}</time></div>`, exNotif = () => `<div class="exns">${exNotif1("lina", "Tu arrives à quelle heure ?", "18:01") + exNotif1("max", "Message protégé", "16:20") + exNotif1("awa", "Photo à vue unique", "15:12")}</div>`;
 const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.nom === "conversation" && enLigne && PRESENCE[x.qui]?.[0] === 1 && !x.muet[x.qui] && !(tard && h)) son(OPT.son[2][i], recu); };
 const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Accepter avant d'entrer", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", true], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
-const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
-const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
+// En mode strict, tout ce qu'il tient est grisé et ne se change plus : on voit sur quoi il agit.
+const tenu = (k) => (SW.strict[2] && (k in STRICT.opt || k in STRICT.sw) ? "disabled class=\"tenu\"" : "");
+const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button ${tenu(k)} data-o="${k}"`);
+const rSw = (k) => `<button ${tenu(k)} role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
@@ -112,7 +114,7 @@ const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
 const BLOQUES = [["karim7", "12 décembre"], ["Zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]); let blocage = "";
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
-const idnb = (d, n = d.nb) => (n ? `<b class="nb" style="--ci:${d.c}">${Math.min(n, 99)}</b>` : "");
+const idnb = (d, n = d.nb) => (n ? `<b class="nb" style="--ci:${d.c}">${nbMax(n)}</b>` : "");
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav" style="--ci:${d.c}"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur), idreste(d)) : ""}${tour ? idnb(d, nb) : nb && ailleurs() ? `<span class="nbs">${IDS.map((o, j) => (j !== idc && !o.hl ? idnb(o) : "")).join("")}</span>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => d.fin ? "Jetable" : d.e;
@@ -367,13 +369,12 @@ const ACT = {
   reprefuse(x, b) { const q = x.qui, d = "Tu as refusé sa réponse. Ton message n'est pas parti."; x.efface(b.closest(".b")); OSES.delete(q); if (VERIF.delete(q)) { PERDU.add(q); return plusVerifie(x, d); } poseSys(x, grave(q, "shield-warning", `${NOMS[q]} n'est pas confirmé`, d)); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${k === "vie" && x.canal ? "Durée du canal" : t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
-  optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const i = +b.dataset.i; setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
+  optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); OPT[b.dataset.o][3] = +b.dataset.i; x.coche(b); const i = +b.dataset.i; setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
   themeauto(x) { themeFixe = themeFixe ? "" : nuitOn() ? "nuit" : "clair"; modeNuit(); relit(x); },
   themenuit(x) { themeFixe = nuitOn() ? "clair" : "nuit"; modeNuit(); relit(x); },
   sw(x, b) {
     const k = b.dataset.o, v = !SW[k][2]; SW[k][2] = v; b.setAttribute("aria-checked", v);
     if (k === "strict") { if (v) avantStrict = { opt: Object.fromEntries(Object.keys(STRICT.opt).map((o) => [o, OPT[o][3]])), sw: Object.fromEntries(Object.keys(STRICT.sw).map((o) => [o, SW[o][2]])) }; const r = v ? STRICT : avantStrict; if (r) { for (const o in r.opt) OPT[o][3] = r.opt[o]; for (const o in r.sw) SW[o][2] = r.sw[o]; } setTimeout(() => relit(x), 260); }
-    else if (k in STRICT.sw && SW.strict[2]) { SW.strict[2] = false; $("[data-o=strict]", x.el)?.setAttribute("aria-checked", false); }
     enLigne = SW.enligne[2];
   },
   // contacts
@@ -562,6 +563,7 @@ const ACT = {
   // Bloquée : rien n'a été pris. Réussie, ou dans le doute : en rouge.
   essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["chat"], ["message"], ["photo", 1, 2], ["ecran"]].map((c) => capture("awa", ...c)).join("")); verifie(x); }, 500); },
   bloqueh(x) { x.sur(`Bloquer ${NOMS[x.qui]} ?`, "Tous vos messages sont effacés, chez vous deux. Cette personne ne pourra plus t'écrire, avec aucune de ses identités, et elle voit qu'elle est bloquée.", "Bloquer", "bloqueoui"); },
+  cadreok(x) { photoMoi = x.cadreok(); $(".vision", x.el).remove(); relit(x); },
   essairegarde(x) { x.va("discussions"); previens(x, "papa", "path", "A regardé ton trajet, 6 h"); },
   secoursle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
@@ -626,6 +628,8 @@ const memeNom = (n) => n.toLowerCase(), TOUCHES = [["a-z", /[a-z]/], ["A-Z", /[A
 // Les signes permis sont des touches de clavier : elles s'allument quand on s'en sert ; un signe refusé arrive en rouge.
 const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><span class="ecritc"><small class="ditn" aria-hidden="true"></small><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"></span><span class="vuc" aria-hidden="true"><i class="trois"><s></s><s></s><s></s></i>${ic("check")}${ic("x")}</span></label><div class="clavn" aria-hidden="true">${TOUCHES.map(([t]) => `<i>${t.replace("-", "<s></s>")}</i>`).join("")}</div><p class="lu-seul" id="regles" aria-live="polite"></p></div>`;
 const SAISIE = {
+  maphoto(x, i) { if (i.files[0]) cadrer(x, URL.createObjectURL(i.files[0])); i.value = ""; },
+  cadrez(x, i) { x.cadrez(+i.value); },
   codetel(x, i) { const v = i.value.replace(/\D/g, "").slice(0, 8); i.value = v.length > 4 ? v.slice(0, 4) + " " + v.slice(4) : v; $(".feuille .gros", x.el).disabled = v.length < 8; },
   idnom() {},
   motprot(x, i) { $("[data-a=motenvoie]", x.el).disabled = i.value.trim().length < 3; },
@@ -655,6 +659,19 @@ const SAISIE = {
   },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
+// Cadrer sa photo : la glisser et l'agrandir dans le rond, sans jamais laisser de vide. Seul le carré choisi, réduit, quitte cet écran.
+function cadrer(x, src) {
+  vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><input type="range" class="curseur" min="1" max="4" step="0.01" value="1" data-s="cadrez" aria-label="Agrandir">${gros("Utiliser cette photo", "cadreok")}</div>`);
+  const c = $(".cadrer", x.el), m = $("img", c), T = c.clientWidth, doigts = new Map(); let b = 1, z = 1, X = 0, Y = 0;
+  const pose = () => { const l = Math.max(0, (m.naturalWidth * b * z - T) / 2), h = Math.max(0, (m.naturalHeight * b * z - T) / 2); X = Math.max(-l, Math.min(l, X)); Y = Math.max(-h, Math.min(h, Y)); m.style.transform = `translate(-50%,-50%) translate(${X}px,${Y}px) scale(${b * z})`; };
+  m.onload = () => { b = T / Math.min(m.naturalWidth, m.naturalHeight); pose(); }; if (m.complete) m.onload();
+  x.cadrez = (v) => { X *= v / z; Y *= v / z; z = v; pose(); };
+  const ecart = () => { const [p, q] = [...doigts.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]); };
+  c.onpointermove = (e) => { const d = doigts.get(e.pointerId); if (!d) return; const deux = doigts.size === 2, e0 = deux && ecart(), dx = e.clientX - d[0], dy = e.clientY - d[1]; doigts.set(e.pointerId, [e.clientX, e.clientY]); if (deux) { x.cadrez(Math.max(1, Math.min(4, z * ecart() / e0))); $(".curseur", x.el).value = z; } else { X += dx; Y += dy; pose(); } };
+  c.onpointerup = c.onpointercancel = (e) => doigts.delete(e.pointerId);
+  x.cadreok = () => { const t = document.createElement("canvas"), k = 512 / T, l = m.naturalWidth * b * z * k, h = m.naturalHeight * b * z * k; t.width = t.height = 512; t.getContext("2d").drawImage(m, 256 + X * k - l / 2, 256 + Y * k - h / 2, l, h); return t.toDataURL("image/webp", .9); };
+}
 function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p class="finv">${ic("hourglass-medium!")}${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
 // La photo grandit depuis sa place dans la bulle, et y retourne : même image, recadrée comme dans la bulle au départ.
 function depuis(x, m, de) {

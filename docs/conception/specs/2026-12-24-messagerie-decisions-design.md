@@ -1414,7 +1414,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-254, carte, suite** (retours du propriétaire, 31 décembre 2026) : moi, c'est ma photo cerclée de bleu, dans une petite goutte dont la pointe tourne avec la boussole du téléphone (lue sur place, jamais envoyée) (la flèche seule de D42-248 est remplacée ;
   choisi le 31 décembre). Un seul bouton de fermeture, en haut à droite, dans toutes les vues plein écran ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
   - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins. Il s'ouvre sur 24 h. L'aller et le retour font deux traits, des chevrons et une onde donnent le sens ; la lecture repart du début, jusqu'à 8×.
-  - **Ordre** : les flèches avancent dans le sens de la marche, les arrêts sont numérotés ; bleu pâle sans flèche, ce qui n'est pas encore parcouru. Vingt trajets enregistrés au plus.
+  - **Ordre** : les flèches avancent dans le sens de la marche, la photo du proche, avec sa pointe, parcourt le chemin d'elle-même du départ à l'arrivée ; bleu pâle sans flèche, ce qui n'est pas encore parcouru.
+  - **Pauses** : chaque arrêt porte sa durée, orange clair, orange ou rouge selon le mode du tronçon d'avant. À pied et à vélo : 3 min, 15 min, 1 h ; en courant : 2 min, 10 min, 1 h ; en voiture : 5 min, 30 min, 2 h ;
+    en train : 10 min, 45 min, 3 h. Sous le premier seuil, rien. Le mode est déduit sur le téléphone (vitesse, capteurs de mouvement) ; train et tram sont approximatifs.
+  - **Trajets enregistrés** : vingt au plus, jamais supprimés par l'app, seulement par la personne. Envoi en GPX (autre app de cartes) ou en PDF lisible (police) ; l'app avertit que le fichier n'est plus chiffré.
   - **Ondes autour d'une personne** : une par position reçue ; plus de position, plus d'onde.
   - **Trajet enregistré** : visible de la seule personne qui l'enregistre. La personne suivie voit une seule ligne, « a regardé », qui devient « a regardé et enregistré » : le garder au-delà de 72 h change ce qu'on lui a promis.
   - **Consultation** : regarder la position ou le trajet écrit un message système chez la personne regardée, avec une notification (applique D42-171).
@@ -1443,3 +1446,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-259, passkey qui ne suffit pas seule** (demande du propriétaire, 31 décembre 2026) : pas de liste de modèles, elle vieillirait. À la création et à chaque connexion, l'app regarde si la passkey a rendu de quoi ouvrir les
   données : si oui, la clé de récupération n'est jamais demandée ; sinon l'app le dit tout de suite et la demande après la passkey.
 - **D42-164, rappel** : l'ancien téléphone donne les messages au nouveau par un code à choisir, sans QR.
+- **D42-260, se cacher prend effet tout de suite** (demande du propriétaire, 31 décembre 2026) : couper « En ligne », « écrit… », sa position, être trouvable ou activer le mode strict est appliqué aussitôt sur le téléphone, puis dit
+  aux contacts connectés et au serveur dans la même seconde. Sans réseau, l'app n'envoie plus rien et prévient dès le retour. Un contact hors ligne garde sa dernière information jusqu'à son retour.
+  - **Mode strict** : coupé au départ. Activé, les réglages qu'il tient sont grisés et ne se changent plus ; coupé, chacun retrouve sa valeur d'avant.
+- **D42-261, cadrer sa photo** (demande du propriétaire, 31 décembre 2026) : après le choix, la photo se glisse et s'agrandit dans le rond, sans vide possible. Seul le carré cadré est gardé et envoyé, sans date, lieu ni modèle d'appareil.
+- **Compteurs** : 99 au plus, partout (remplace 999 dans les discussions).
