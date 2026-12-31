@@ -17,7 +17,7 @@ But : que chaque fichier soit lu en entier, une fois, avec la même liste d'atta
 | `server/internal/api`, `config` et `server/cmd` | 6 800 | 31 décembre 2026 |
 | `server/internal/annuaire`, `privacypass`, `token`, `attestation`, `captcha` | 2 400 | 31 décembre 2026 |
 | `server/internal/adminui`, `historique`, `usage`, `maintenance` | 2 900 | 31 décembre 2026 |
-| `web/src` | 16 700 | |
+| `web/src`, `server/internal/adminui/page` | 16 700, 2 400 | 31 décembre 2026, cinq moyens, six faibles, corrigés |
 | `deploy`, `.github`, Dockerfile, Makefile (sauf les bancs `test-*.sh`) | 17 000 | 31 décembre 2026, un défaut élevé, deux consignes, quatre faibles : corrigés |
 
 Paquets du serveur : un défaut moyen (points de reprise hors du plafond du jour) et sept faibles, corrigés le même jour.
