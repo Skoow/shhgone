@@ -12,8 +12,8 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
   demander: ["user-plus", "Demandes", ["Tout le monde", "Personne"], 0, "Personne : ton nom de compte devient introuvable, comme s'il n'existait pas. Tu peux toujours ajouter quelqu'un, ou montrer ton QR code ou ton lien."],
-  horsc: ["chat-circle-dots", "Hors contacts", ["Tout", "Messages", "Personne"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Tout : messages et appels. Ses messages arrivent avec « Ajouter » et « Bloquer ». Tes contacts ne sont pas concernés."],
-  groupes: ["users-three", "Qui peut m'ajouter", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
+  horsc: ["chat-circle-dots", "Membres de groupes", ["Tout", "Messages", "Rien"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Tout : il peut t'écrire et t'appeler. Messages : t'écrire seulement. Rien : ni l'un ni l'autre. Tes contacts ne sont pas concernés."],
+  groupes: ["users-three", "Invitations", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
   touche: ["hourglass-medium", "Sans y toucher", ["1 min", "5 min", "15 min", "Jamais"], 1, "L'app ouverte se ferme à clé si tu n'y touches plus. Jamais pendant un appel, un vocal ou une vidéo."],
@@ -32,7 +32,7 @@ const NOTIFS = {}, nomMontre = (q) => (SW.strict[2] ? 2 : NOTIFS[q] ?? OPT.notif
 const notifDe = (x, q) => x.muet[q] ? "Aucune" : SW.strict[2] || NOTIFS[q] == null ? "Comme l'app" : OPT.notif[2][NOTIFS[q]];
 const exNotif1 = (q, t, h) => `<div class="exn" aria-label="Exemple de notification">${nomMontre() ? av(q) : `<span class="av logon"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.5" cy="78" r="6"/></svg></span>`}<span><b>${nomMontre() ? NOMS[q] : "Shhgone"}</b><small>${OPT.notif[3] ? "Nouveau message" : t}</small></span><time>${h}</time></div>`, exNotif = () => `<div class="exns">${exNotif1("lina", "Tu arrives à quelle heure ?", "18:01") + exNotif1("max", "Message protégé", "16:20") + exNotif1("awa", "Photo à vue unique", "15:12")}</div>`;
 const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.nom === "conversation" && enLigne && PRESENCE[x.qui]?.[0] === 1 && !x.muet[x.qui] && !(tard && h)) son(OPT.son[2][i], recu); };
-const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", true], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
+const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Accepter avant d'entrer", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", true], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
@@ -102,16 +102,17 @@ const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], [
 const voixNom = (v) => v === "Normale" ? "Voix" : v;
 // Plusieurs identités dans la même app : nom, nom de compte, étiquette, non lus, discussions (rien = toutes celles de la démo).
 // c : sa couleur, la même autour de sa photo et sur ses messages non lus.
-const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0, c: "#2563D9" }, { n: "Hugo Martin", p: "h_martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120, c: "#0E7A49" }, { n: "Vélo à vendre", p: "velo_7k2", nb: 1, c: "#B4530A", d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
+const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0, c: "#2563D9" }, { n: "Hugo Martin", p: "h_martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120, c: "#0B8457" }, { n: "Vélo à vendre", p: "velo_7k2", nb: 1, c: "#DB4A12", d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
 let idc = 0, idpal = -1;
-const IDCOULEURS = [["Bleu", "#2563D9"], ["Vert", "#0E7A49"], ["Orange", "#B4530A"], ["Violet", "#6C4FE0"], ["Framboise", "#B83A80"], ["Turquoise", "#0B7A75"], ["Rouge", "#C62F45"], ["Gris", "#5B6475"]];
+// Le jaune d'or n'y est pas : il est réservé aux informations de l'app (--syst).
+const IDCOULEURS = [["Bleu", "#2563D9"], ["Vert", "#0B8457"], ["Orange", "#DB4A12"], ["Violet", "#6C4FE0"], ["Framboise", "#B83A80"], ["Turquoise", "#0B7A75"], ["Rouge", "#C62F45"], ["Gris", "#5B6475"]];
 // Sur ma photo, dans la barre du bas : les messages non lus de chaque autre identité en ligne, à sa couleur (deux au plus), jamais les demandes de contact (elles sont en haut des discussions).
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
 const BLOQUES = [["karim7", "12 décembre"], ["Zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]); let blocage = "";
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
-const idnb = (d, n = d.nb) => (n ? `<b class="nb" style="--ci:${d.c}">${n}</b>` : "");
+const idnb = (d, n = d.nb) => (n ? `<b class="nb ${n > 99 ? "cent" : ""}" style="--ci:${d.c}">${nbMax(n)}</b>` : "");
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav" style="--ci:${d.c}"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur), idreste(d)) : ""}${tour ? idnb(d, nb) : nb && ailleurs() ? `<span class="nbs">${IDS.map((o, j) => (j !== idc && !o.hl ? idnb(o) : "")).join("")}</span>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => d.fin ? "Jetable" : d.e;
@@ -687,8 +688,8 @@ function arriveDemande(x, d) {
   const veille = () => { clearTimeout(t); t = setTimeout(() => { if (!e.isConnected || e.matches(".oui,.non")) return; e.matches(".grand") ? veille() : x.rangeDem(); }, 7000); }; veille();
 }
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
-// Toute information écrite dans une discussion par l'app prévient aussi : notification du téléphone, et cet avis si l'app est ouverte ailleurs.
-function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".avis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis neutre syst" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic(i)}${t}</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); }
+// Toute information écrite dans une discussion par l'app prévient aussi : notification du téléphone, et cette bande si l'app est ouverte ailleurs. Comme la barre d'appel, elle pousse l'écran et ne cache rien.
+function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".bavis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforebegin", `<button class="bavis" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b>${t}</span>${ic(i)}</button>`); x.el.classList.add("avise"); const a = $(".bavis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => { a.remove(); if (!$(".bavis", x.el)) x.el.classList.remove("avise"); }, 300); }, 6000); }
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
 function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => poseSys(x, evt("user-plus", NOMS[k], "a rejoint le groupe", { k }))); relit(x); }
 

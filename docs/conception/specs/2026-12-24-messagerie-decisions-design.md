@@ -1411,16 +1411,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Limites** : 24 h de lecture possible pour un voleur qui a aussi le code du téléphone ; plus de lecture hors ligne au-delà de 24 h (avion, montagne, étranger sans forfait) ; une app
     modifiée sur un téléphone déjà déverrouillé peut ignorer la règle. Compte fermé, ni message ni appel n'arrive avant la passkey. Le mode sans réseau prévu plus tard (entre téléphones
     proches) s'arrêterait aussi au bout de 24 h : à revoir à ce moment-là.
-- **D42-254, carte, suite** (retours du propriétaire, 31 décembre 2026) : moi, c'est ma photo cerclée de bleu, avec une pointe et un faisceau tournés vers là où je regarde (la flèche seule de D42-248 est remplacée ;
-  dessin à valider). Un seul bouton de fermeture, en haut à droite ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
-  - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins.
+- **D42-254, carte, suite** (retours du propriétaire, 31 décembre 2026) : moi, c'est ma photo cerclée de bleu, dans une petite goutte dont la pointe tourne avec la boussole du téléphone (lue sur place, jamais envoyée) (la flèche seule de D42-248 est remplacée ;
+  choisi le 31 décembre). Un seul bouton de fermeture, en haut à droite, dans toutes les vues plein écran ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
+  - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins. Il s'ouvre sur 24 h. L'aller et le retour font deux traits, des chevrons et une onde donnent le sens ; la lecture repart du début, jusqu'à 8×.
+  - **Ondes autour d'une personne** : une par position reçue ; plus de position, plus d'onde.
+  - **Trajet enregistré** : visible de la seule personne qui l'enregistre. La personne suivie voit une seule ligne, « a regardé », qui devient « a regardé et enregistré » : le garder au-delà de 72 h change ce qu'on lui a promis.
   - **Consultation** : regarder la position ou le trajet écrit un message système chez la personne regardée, avec une notification (applique D42-171).
   - **Prix** : c'est l'éditeur qui paie Google, pas l'utilisateur. Routes API : 10 000 itinéraires gratuits par mois, puis environ 5 $ les 1 000 (à revérifier avant l'ouverture).
-- **D42-255, tout message système prévient** (demande du propriétaire, 31 décembre 2026 ; complète D42-163, qui l'écrivait seulement dans la conversation) : app fermée, une notification du téléphone ; app ouverte ailleurs, un
-  avis en haut de l'écran ; discussion ouverte, la ligne seule. Dans la liste, la discussion prend un fond et une pastille orange au lieu du bleu des messages. La notification suit le réglage d'affichage (nom, ou
+- **D42-255, tout message système prévient** (demande du propriétaire, 31 décembre 2026 ; complète D42-163, qui l'écrivait seulement dans la conversation) : app fermée, une notification du téléphone ; app ouverte ailleurs, une
+  bande en haut de l'écran, qui le pousse sans rien cacher ; discussion ouverte, la ligne seule. Dans la liste, la discussion prend un fond et une pastille jaune d'or au lieu du bleu des messages ; cette couleur n'est jamais proposée pour une identité. La notification suit le réglage d'affichage (nom, ou
   « Shhgone » seul). Mon propre geste ne prévient pas. Une discussion en sourdine ne tait pas ce qui touche à la sécurité (téléphone changé, position regardée).
-- **D42-256, membres de mes groupes hors contacts** (demande du propriétaire, 31 décembre 2026) : on peut écrire à quelqu'un d'un groupe commun sans l'avoir en contact. « Ajouter » et « Bloquer » sont sous son message.
-  Réglage « Hors contacts » : messages et appels, messages seulement (défaut proposé), personne. Dans un canal, les membres ne se voient pas : seuls les administrateurs y sont joignables.
+- **D42-256, membres de mes groupes hors contacts** (demande du propriétaire, 31 décembre 2026) : on peut écrire à quelqu'un d'un groupe commun sans l'avoir en contact. Une barre fine, toujours en haut de la discussion, dit le groupe commun et porte « Ajouter » et « Bloquer ».
+  Réglage « Membres de groupes » : tout, messages (défaut proposé), rien. Dans un canal, les membres ne se voient pas : seuls les administrateurs y sont joignables.
   - À concevoir avec les groupes : c'est l'app du destinataire qui filtre, car le serveur ne sait pas qui est dans quel groupe ; il borne seulement le nombre de messages non demandés par jour. Mode strict : personne.
 - **D42-257, effacement et taille des fichiers** (rappel du propriétaire, 31 décembre 2026 ; remplace, dans la conception de la messagerie §9, « vidéos et documents effacés dès qu'ils sont vus ») :
   - **Messages, photos, vocaux et vidéos** : la même règle, le minuteur de la conversation.
