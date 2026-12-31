@@ -61,7 +61,11 @@ Mesuré le 30 décembre 2026 (Xeon 2,3 GHz, un cœur) : signature 2,95 ms, lot d
 - **Signature lente ou en panne** : l'app redemande de 5 s à 5 min d'intervalle ; elle a au moins 10 min devant elle. Au-delà, la connexion se ferme : les
   messages reçus attendent sur le serveur (7 jours), ceux à envoyer dans l'app. **Aucun n'est perdu**, ils sont en retard.
 - **Appel en cours** : le son passe par WebRTC et le relais, sans jeton (identifiants du relais : 4 h). Le moteur ne tient plus l'autre pour
-  disparu quand la connexion des boîtes se tait **et que le lien direct tient** ; avant, il raccrochait au bout de 40 s.
+  disparu quand la connexion des boîtes se tait **et que le lien direct tient** ; avant, il raccrochait au bout de 40 s. Lien direct coupé aussi :
+  raccroché après 16 s, comme avant.
+- **Compte supprimé** : son téléphone doit encore effacer ses messages chez ses contacts (D42-236), sans session. Le serveur reconnaît le jeton de
+  session d'un compte supprimé et lui signe **6 lots en tout**, jamais plus : 6 h d'accès au plus. Un téléphone seulement déconnecté,
+  remplacé ou banni n'en a aucun.
 - **Fichier déjà ouvert** : son jeton de transfert vaut 6 h, pour ce fichier seulement.
 
 ## 7. Qui empêche quoi (audit §6)
@@ -71,6 +75,7 @@ Mesuré le 30 décembre 2026 (Xeon 2,3 GHz, un cœur) : signature 2,95 ms, lot d
 | App modifiée sans session, bannie ou non attestée | pas de signature ; connexion fermée au bout de 10 s, ou à la fin de l'heure |
 | Réserve d'avance | impossible : seule la clé de la demi-heure en cours signe |
 | Jeton donné à un complice | il ouvre une connexion, une heure ; il faut encore les secrets d'une boîte. Un compte ouvert peut le refaire : **non empêché** |
+| App modifiée d'un compte supprimé, qui ne s'efface pas | 6 lots en tout, comptés dans la base : 6 h au plus |
 | Jeton rejoué | il ferme la connexion d'avant ; aucune place de plus |
 | Rafale de faux jetons | clé inconnue refusée sans calcul ; limites par adresse et par connexion, vérification en 0,04 ms |
 | Serveur malveillant | peut refuser l'accès (il le pouvait déjà) ; peut marquer une clé, vu par §2 ; peut rapprocher par l'heure et l'adresse (§5) |

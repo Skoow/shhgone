@@ -1377,6 +1377,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   contiennent (rues, numéros, parcs, cours d'eau, gares, commerces utiles). Chaque appel est sur son fond ; le supprimer ne dit rien, donc plus d'« Annuler » (D42-244). La couleur
   d'une identité se choisit parmi huit ; prise par une autre, les deux s'échangent. Les non lus des autres identités sont à droite de la photo, jamais dessus. Fermer un message
   système ne l'efface que chez soi.
+- **D42-247, laissez-passer d'une heure, comment** (30 décembre 2026 ; applique D42-228 ; serveur et moteur **codés** ; détail et mesures :
+  `docs/conception/specs/2026-12-31-laissez-passer-design.md`) : un jeton anonyme par identité, présenté en premier sur sa connexion, puis renouvelé dessus.
+  - **La clé change toutes les demi-heures** et vaut une heure (D42-228 disait « chaque heure ») : sinon tous les téléphones renouvelleraient à la même seconde. La promesse tient :
+    plus aucun accès une heure au plus après la déconnexion.
+  - Toujours 6 jetons par demande : le serveur ne sait pas combien d'identités a la personne. Il annonce les clés à chaque connexion, et l'app les compare avant de rien présenter.
+  - **Gardés sur l'appareil** avec la réserve de jetons, effacés par « Se déconnecter » : une app réveillée par une notification ouvre sa connexion aussitôt.
+  - **Un appel ne se coupe jamais pour cela** : il tient tant que le lien direct tient. Un fichier ouvert garde ses 6 h.
+  - **Compte supprimé** : son téléphone reçoit 6 lots en tout, le temps d'effacer ses messages chez ses contacts (D42-236).
 - **D42-248, Google Maps** (décision du propriétaire, 31 décembre 2026 ; remplace la carte servie par notre serveur, D42-243 et D42-246) : la carte de l'app est celle de Google, sur
   iPhone comme sur Android ; rien à stocker sur le serveur. Rues, numéros, parcs et cours d'eau écrits ; un lieu est un point sans nom, son vrai nom s'affiche au toucher. Moi, je suis
   une flèche bleue tournée dans le sens de la marche. « Y aller » guide dans l'app, sans en sortir : la route suivie sur les rues, le prochain virage et la distance. « Trajet » montre
