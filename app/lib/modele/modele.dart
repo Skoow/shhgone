@@ -371,6 +371,68 @@ class Appel {
   );
 }
 
+enum EtatDirect { entrant, sonne, enCours, sansReponse }
+
+/// L'appel du moment, un seul à la fois.
+class AppelDirect {
+  const AppelDirect({
+    required this.avec,
+    required this.etat,
+    required this.gens,
+    this.attendus = const {},
+    this.injoignables = const {},
+    this.debut,
+    this.video = false,
+    this.hautParleur = false,
+    this.coupe = false,
+    this.camera = false,
+  });
+
+  /// La discussion d'où part l'appel.
+  final String avec;
+  final EtatDirect etat;
+
+  /// Les autres, sans moi ; ceux qui n'ont pas décroché ; ceux dont le téléphone ne sonne pas.
+  final List<Personne> gens;
+  final Set<String> attendus, injoignables;
+  final DateTime? debut;
+
+  /// Demandé en vidéo ; ma caméra, elle, ne s'allume que par moi.
+  final bool video, hautParleur, coupe, camera;
+
+  AppelDirect change({
+    EtatDirect? etat,
+    List<Personne>? gens,
+    Set<String>? attendus,
+    DateTime? debut,
+    bool? hautParleur,
+    bool? coupe,
+    bool? camera,
+  }) => AppelDirect(
+    avec: avec,
+    etat: etat ?? this.etat,
+    gens: gens ?? this.gens,
+    attendus: attendus ?? this.attendus,
+    injoignables: injoignables,
+    debut: debut ?? this.debut,
+    video: video,
+    hautParleur: hautParleur ?? this.hautParleur,
+    coupe: coupe ?? this.coupe,
+    camera: camera ?? this.camera,
+  );
+}
+
+/// Ce qu'on voit en ouvrant l'app : la bienvenue, la porte à déverrouiller, ou les discussions.
+enum Porte { bienvenue, verrouillee, ouverte }
+
+/// Un QR code prêt à dessiner, calculé par le moteur : `cote` × `cote` cases, ligne par ligne.
+/// Le logo couvre son milieu : le code doit porter la correction d'erreurs la plus forte (H).
+class CodeQr {
+  const CodeQr(this.cote, this.cases);
+  final int cote;
+  final List<bool> cases;
+}
+
 class Demande {
   const Demande(this.personne, this.mot, {this.groupe});
   final Personne personne;

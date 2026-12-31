@@ -110,6 +110,11 @@ class Couleurs {
           _ => oklch(.21, teinte.c * .55, teinte.h + 8),
         };
 
+  /// Le fond d'un appel, du centre aux bords : clair de jour, sombre la nuit ou en vidéo.
+  (Color, Color) get appelClair => (oklch(.97, teinte.c * .12, teinte.h), oklch(.91, teinte.c * .3, teinte.h));
+  (Color, Color) get appelSombre =>
+      (nuit ? oklch(.19, teinte.c * .4, teinte.h) : oklch(.28, teinte.c * .47, teinte.h), voile);
+
   /// Ce qui ressort sur une bulle envoyée.
   Color get clair => oklch(.88, teinte.c * .5, teinte.h);
   Color get verre => nuit ? const Color(0xE626262A) : carte.withValues(alpha: .82);

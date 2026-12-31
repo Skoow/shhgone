@@ -24,12 +24,18 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final marque = bouclier && (p.verifiee || p.aRevoir);
+    final grand = rond && taille >= 100;
     final tb = switch (taille) {
+      _ when grand => taille * .226,
       >= 100 => taille * .3,
       >= 60 => dedans ? 28.0 : 26.0,
       _ => 21.0,
     };
-    final coin = dedans ? Offset(taille - 1 - tb, taille - 1 - tb) : Offset(taille + 5 - tb, taille + 4 - tb);
+    final coin = grand
+        ? Offset(taille * .73, taille * .73)
+        : dedans
+        ? Offset(taille - 1 - tb, taille - 1 - tb)
+        : Offset(taille + 5 - tb, taille + 4 - tb);
     final image = p.photo != null
         ? Image.memory(p.photo!, width: taille, height: taille, fit: BoxFit.cover)
         : CustomPaint(

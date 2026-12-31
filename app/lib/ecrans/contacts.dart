@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -11,6 +10,7 @@ import '../commun/route.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import 'conversation.dart';
+import 'profil.dart';
 
 class EcranContacts extends StatefulWidget {
   const EcranContacts({super.key});
@@ -41,8 +41,13 @@ class _EcranContactsState extends State<EcranContacts> {
       droite: Row(
         spacing: 8,
         children: [
-          Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () => aVenir(context)),
-          Rond('qr-code', nom: 'Mon QR code', couleur: c.encre, onTap: () => aVenir(context)),
+          Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () => monLien(context)),
+          Rond(
+            'qr-code',
+            nom: 'Mon QR code',
+            couleur: c.encre,
+            onTap: () => va<void>(context, (_) => const EcranProfil()),
+          ),
         ],
       ),
       sous: Padding(

@@ -79,7 +79,52 @@ abstract class Source extends ChangeNotifier {
   void signale(String id, String motif, String texte);
   void verifie(String id);
 
+  // --- appel : le micro ne s'ouvre qu'une fois l'appel lancé ou décroché.
+  AppelDirect? get appel;
+  void appelle(String discussion, {bool video = false});
+  void decroche();
+
+  /// Refuse, annule ou quitte, selon le moment.
+  void raccroche();
+  void hautParleur(bool oui);
+  void coupeMicro(bool oui);
+  void camera(bool oui);
+  void ajouteAppel(String personne);
+
+  /// La force de la voix de quelqu'un en ce moment, de 0 à 1 ; lue à chaque image.
+  double voix(String personne);
+
+  // --- entrer dans l'app
+  Porte get porte;
+
+  /// Le compte que ce téléphone connaît déjà, jusqu'à « Se déconnecter ».
+  Personne? get connu;
+
+  /// Faux si le nom est pris ou réservé.
+  Future<bool> compteLibre(String compte);
+
+  /// Crée la passkey puis le compte ; rend la clé de récupération, montrée une seule fois. Rien : refusé ou abandonné.
+  Future<String?> creeCompte(String compte);
+
+  /// Fin de la création : l'app s'ouvre.
+  void clefGardee();
+
+  /// Avec la passkey ; [autre] laisse le téléphone proposer un autre compte.
+  Future<bool> entre({bool autre = false});
+  Future<bool> entreAvecClef(String clef);
+
   // --- compte
+  /// Remplace la clé de récupération et rend la nouvelle ; l'ancienne ne vaut plus rien.
+  Future<String?> changeClef();
+
+  /// Un code à taper sur le nouveau téléphone, valable deux minutes.
+  Future<String> codeTelephone();
+  void renomme(String nom);
+
+  /// Un lien à usage unique, valable 24 h, et le QR code du moment.
+  String monLien();
+  CodeQr monCode();
+
   /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.
   Future<bool> prouve();
   Espace get espace;

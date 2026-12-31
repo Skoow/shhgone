@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:shhgone/commun/donnees.dart';
+import 'package:shhgone/essai/source_essai.dart';
+
 import 'outils.dart';
 
 typedef Chemin = Future<void> Function(WidgetTester t);
@@ -163,7 +166,94 @@ final Map<String, Chemin> ecrans = {
   },
   'apropos': (t) => reglage(t, 'À propos'),
   'confort': (t) => reglage(t, 'Confort'),
+  'cle': (t) async {
+    await reglage(t, 'Mes données');
+    await touche(t, find.text('Changer ma clé de récupération'));
+    await touche(t, find.text('Changer'));
+  },
+  'tel': (t) async {
+    await reglage(t, 'Mes données');
+    await touche(t, find.text('Changer de téléphone'));
+  },
+  'profil': (t) async {
+    await onglet(t, 'Contacts');
+    await touche(t, 'Mon QR code');
+  },
+  'monlien': (t) async {
+    await onglet(t, 'Contacts');
+    await touche(t, 'Mon lien');
+  },
+  'entrant': (t) async {
+    source(t).recois('lina');
+    await pose(t);
+  },
+  'appel': (t) => appel(t, 'lina'),
+  'camera': (t) async {
+    await appel(t, 'lina');
+    await touche(t, 'Caméra');
+  },
+  'appelgr': (t) => appel(t, 'famille'),
+  'rate': (t) async {
+    await appel(t, 'noe');
+    source(t).sansReponse();
+    await pose(t);
+  },
+  'ajout': (t) async {
+    await appel(t, 'lina');
+    await touche(t, 'Ajouter');
+  },
+  'reduitd': (t) async {
+    await appel(t, 'lina');
+    await touche(t, "Réduire l'appel");
+  },
+  'bienvenue': (t) async {
+    source(t).deconnecte();
+    await pose(t);
+  },
+  'creer': (t) async {
+    await ecrans['bienvenue']!(t);
+    await touche(t, 'Créer un compte');
+    await t.enterText(find.byType(EditableText), 'hugom2');
+    await pose(t);
+  },
+  'valider': (t) async {
+    await ecrans['creer']!(t);
+    await touche(t, 'Suivant');
+    await touche(t, "J'ai au moins 15 ans et j'accepte les conditions");
+  },
+  'guide': (t) async {
+    await ecrans['valider']!(t);
+    await touche(t, 'Créer mon compte');
+    await touche(t, "Je l'ai gardée");
+  },
+  'guide2': (t) async {
+    await ecrans['guide']!(t);
+    await touche(t, 'Continuer');
+  },
+  'guide3': (t) async {
+    await ecrans['guide2']!(t);
+    await touche(t, 'Continuer');
+  },
+  'connexion': (t) async {
+    await ecrans['bienvenue']!(t);
+    await touche(t, 'Se connecter');
+  },
+  'avecle': (t) async {
+    await ecrans['connexion']!(t);
+    await touche(t, 'Clé de récupération');
+  },
+  'verrouillee': (t) async {
+    source(t).verrouille();
+    await pose(t);
+  },
 };
+
+SourceEssai source(WidgetTester t) => t.widget<Donnees>(find.byType(Donnees)).notifier! as SourceEssai;
+
+Future<void> appel(WidgetTester t, String id) async {
+  source(t).appelle(id);
+  await pose(t);
+}
 
 Future<void> reglage(WidgetTester t, String nom) async {
   await onglet(t, 'Réglages');

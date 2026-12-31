@@ -17,6 +17,7 @@ import 'confidentialite.dart';
 import 'confort.dart';
 import 'mes_donnees.dart';
 import 'notifications.dart';
+import 'profil.dart';
 import 'themes.dart';
 import 'verrouillage.dart';
 
@@ -32,7 +33,7 @@ class EcranReglages extends StatelessWidget {
       enfants: [
         Groupe([
           Touche(
-            onTap: () => aVenir(context),
+            onTap: () => vers(const EcranProfil()),
             retrait: .985,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),

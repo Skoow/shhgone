@@ -1,5 +1,836 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
+import '../commun/avatar.dart';
+import '../commun/composants.dart';
+import '../commun/donnees.dart';
+import '../commun/feuille.dart';
+import '../commun/route.dart';
+import '../modele/modele.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
 
-void appelle(BuildContext context, String discussion, {bool video = false}) => aVenir(context);
+void appelle(BuildContext context, String discussion, {bool video = false}) {
+  final s = Donnees.lis(context);
+  if (s.appel != null) return dit(context, 'Un appel est déjà en cours', icone: 'phone');
+  s.appelle(discussion, video: video);
+}
+
+const _blanc = Color(0xFFFFFFFF), _vert = Color(0xFF1F9D57), _rouge = Color(0xFFD42C47);
+
+/// Au-dessus de toutes les pages : ouvre l'écran d'un appel qui commence, montre sa barre quand il est réduit, et vide
+/// la pile des pages quand l'app se ferme à clé.
+class Direct extends StatefulWidget {
+  const Direct({super.key, required this.nav, required this.child});
+  final GlobalKey<NavigatorState> nav;
+  final Widget child;
+
+  @override
+  State<Direct> createState() => _DirectState();
+}
+
+class _DirectState extends State<Direct> {
+  Route<void>? _page;
+  var _enCours = false, _ouverte = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = Donnees.of(context), oui = s.appel != null, ouverte = s.porte == Porte.ouverte;
+    if (_ouverte && !ouverte) _apres(_vide);
+    if (oui && !_enCours) _apres(_montre);
+    if (!oui && _enCours) _apres(_ferme);
+    _enCours = oui;
+    _ouverte = ouverte;
+  }
+
+  void _apres(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) f();
+  });
+
+  void _montre() {
+    final p = PageGlisse<void>((_) => const EcranAppel());
+    setState(() => _page = p);
+    widget.nav.currentState!.push(p);
+    p.popped.then((_) {
+      if (mounted && _page == p) setState(() => _page = null);
+    });
+  }
+
+  void _ferme() {
+    final p = _page;
+    if (p == null || !p.isActive) return;
+    widget.nav.currentState!
+      ..popUntil((r) => r == p)
+      ..pop();
+  }
+
+  /// Sans animation : rien ne reste à l'écran une fois l'app fermée à clé.
+  void _vide() {
+    final nav = widget.nav.currentState!;
+    while (nav.canPop()) {
+      late Route<dynamic> haut;
+      nav.popUntil((r) {
+        haut = r;
+        return true;
+      });
+      nav.removeRoute(haut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = Donnees.of(context).appel, barre = a != null && _page == null && a.etat != EtatDirect.entrant;
+    // La barre est peinte après les pages : avant, elles la cacheraient aux lecteurs d'écran.
+    return Column(
+      verticalDirection: VerticalDirection.up,
+      children: [
+        Expanded(
+          child: MediaQuery.removePadding(context: context, removeTop: barre, child: widget.child),
+        ),
+        AnimatedSize(
+          duration: t3,
+          curve: vite,
+          alignment: Alignment.bottomCenter,
+          child: barre ? _Barre(a, onTap: _montre) : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+}
+
+/// L'appel réduit, en haut de tous les écrans.
+class _Barre extends StatelessWidget {
+  const _Barre(this.a, {required this.onTap});
+  final AppelDirect a;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), nom = _nom(context, a);
+    Widget rond(String icone, String dit, VoidCallback f, {Color? fond, bool allume = false}) => Rond(
+      icone,
+      nom: dit,
+      taille: 46,
+      verre: false,
+      fond: fond ?? (allume ? _blanc : const Color(0x26FFFFFF)),
+      couleur: allume ? const Color(0xFF0E7A49) : _blanc,
+      onTap: f,
+    );
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(14, MediaQuery.paddingOf(context).top, 14, 0),
+        decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF118A53), Color(0xFF0B6A41)])),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Touche(
+                  nom: "Revenir à l'appel, $nom",
+                  onTap: onTap,
+                  child: Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: 47,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Avatar(a.gens.first, taille: 47, rond: true, bouclier: false),
+                            Positioned(
+                              right: -5,
+                              bottom: -3,
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(color: _blanc, shape: BoxShape.circle),
+                                child: const Ic('phone!', taille: 17, couleur: Color(0xFF0E7A49)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              nom,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style(19, 650, _blanc).copyWith(height: 1.25),
+                            ),
+                            _Chrono(a, style(15, 550, _blanc).copyWith(height: 1.25)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              rond(
+                'speaker-high!',
+                a.hautParleur ? 'Couper le haut-parleur' : 'Haut-parleur',
+                () => s.hautParleur(!a.hautParleur),
+                allume: a.hautParleur,
+              ),
+              rond('phone-x!', 'Raccrocher', s.raccroche, fond: const Color(0xFFD8324E)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _nom(BuildContext context, AppelDirect a) {
+  final s = Donnees.of(context), d = s.discussion(a.avec);
+  if (d?.groupe ?? false) return d!.nom;
+  return a.gens.length > 1 ? 'Appel à ${a.gens.length + 1}' : a.gens.first.nom;
+}
+
+/// Où en est l'appel : ce qui sonne, puis le temps passé.
+class _Chrono extends StatefulWidget {
+  const _Chrono(this.a, this.style);
+  final AppelDirect a;
+  final TextStyle style;
+
+  @override
+  State<_Chrono> createState() => _ChronoState();
+}
+
+class _ChronoState extends State<_Chrono> {
+  late final Timer _tic = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    _tic;
+  }
+
+  @override
+  void dispose() {
+    _tic.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.a, d = Donnees.of(context).maintenant.difference(a.debut ?? DateTime(0));
+    String deux(int n) => '$n'.padLeft(2, '0');
+    return Text(switch (a.etat) {
+      EtatDirect.entrant => a.video ? 'Appel vidéo' : 'Appel vocal',
+      EtatDirect.sonne => a.attendus.every(a.injoignables.contains) ? 'Ne sonne pas' : 'Sonne…',
+      EtatDirect.sansReponse => 'Pas de réponse',
+      EtatDirect.enCours =>
+        '${d.inHours > 0 ? '${d.inHours}:' : ''}${deux(d.inMinutes % 60)}:${deux(d.inSeconds % 60)}',
+    }, style: widget.style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+  }
+}
+
+class EcranAppel extends StatefulWidget {
+  const EcranAppel({super.key});
+  @override
+  State<EcranAppel> createState() => _EcranAppelState();
+}
+
+class _EcranAppelState extends State<EcranAppel> {
+  // Gardé le temps que la page parte, une fois l'appel fini.
+  late AppelDirect _a;
+  var _plie = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final a = Donnees.of(context).appel;
+    if (a != null) _a = a;
+  }
+
+  void _ajoute() {
+    final s = Donnees.lis(context),
+        l = [
+          for (final p in s.contacts)
+            if (!_a.gens.any((g) => g.id == p.id)) p,
+        ];
+    feuille<void>(
+      context,
+      titre: "Ajouter à l'appel",
+      contenu: (f) {
+        final c = Th.of(f);
+        return l.isEmpty
+            ? Text('Tous les contacts sont déjà membres', style: style(16, 400, c.gris))
+            : Column(
+                children: [
+                  for (final p in l)
+                    Touche(
+                      onTap: () {
+                        Navigator.of(f).pop();
+                        s.ajouteAppel(p.id);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                        child: Row(
+                          spacing: 14,
+                          children: [
+                            Avatar(p, bouclier: false),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(p.nom, style: style(17, 600, c.encre)),
+                                  Text('@${p.compte}', style: style(15.5, 400, c.gris)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), a = _a;
+    final entrant = a.etat == EtatDirect.entrant, fini = a.etat == EtatDirect.sansReponse;
+    final sombre = c.nuit || a.camera, encre = sombre ? _blanc : c.encre;
+    final d = s.discussion(a.avec), salle = !entrant && (a.gens.length > 1 || (d?.groupe ?? false));
+
+    final haut = Column(
+      children: [
+        if (!entrant)
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                if (fini)
+                  const SizedBox(width: 44)
+                else
+                  Rond(
+                    'arrows-in-simple',
+                    nom: "Réduire l'appel",
+                    verre: false,
+                    fond: sombre ? const Color(0x24FFFFFF) : _blanc,
+                    couleur: encre,
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                Expanded(
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 28),
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 13, 4),
+                      decoration: BoxDecoration(
+                        color: sombre ? const Color(0x17FFFFFF) : const Color(0x99FFFFFF),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          Ic('lock-simple!', taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
+                          Flexible(
+                            child: Text(
+                              'Chiffré de bout en bout',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style(13.5, 560, sombre ? const Color(0xD9FFFFFF) : c.gris).copyWith(height: 1.3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (a.etat == EtatDirect.enCours)
+                  Rond(
+                    'record',
+                    nom: "Enregistrer l'appel",
+                    verre: false,
+                    fond: sombre ? const Color(0x24FFFFFF) : encre.withValues(alpha: .08),
+                    couleur: encre,
+                    onTap: () => aVenir(context),
+                  )
+                else
+                  const SizedBox(width: 44),
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
+        Semantics(
+          header: true,
+          child: Text(
+            _nom(context, a),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style(33, 600, encre, -.73).copyWith(height: 1.15),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          liveRegion: a.etat != EtatDirect.enCours,
+          child: _Chrono(a, style(21, 560, sombre ? const Color(0xE6FFFFFF) : c.gris).copyWith(height: 1.4)),
+        ),
+      ],
+    );
+
+    return AnnotatedRegion(
+      value: sombre ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: CustomPaint(
+        painter: _Fond(sombre ? c.appelSombre : c.appelClair, sombre ? .8 : .85),
+        child: Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(14, max(16, MediaQuery.paddingOf(context).top + 4), 14, 0),
+              child: Column(
+                children: [
+                  haut,
+                  Expanded(
+                    child: salle
+                        ? _Salle(a, encre: encre, gris: sombre ? const Color(0xB3FFFFFF) : c.gris)
+                        : LayoutBuilder(
+                            builder: (_, b) {
+                              final t = min(186.0, min(MediaQuery.sizeOf(context).height * .25, b.maxHeight * .9));
+                              return Center(
+                                child: Nappes(
+                                  taille: t,
+                                  sonne: a.etat != EtatDirect.enCours,
+                                  arret: fini,
+                                  force: () => s.voix(a.gens.first.id),
+                                  child: d?.groupe ?? false
+                                      ? AvatarGroupe(a.gens, taille: t, rond: true)
+                                      : Avatar(a.gens.first, taille: t, rond: true),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  _Panneau(
+                    sombre: sombre,
+                    plie: _plie && a.etat != EtatDirect.entrant && !fini,
+                    onPlie: entrant || fini ? null : () => setState(() => _plie = !_plie),
+                    fin: entrant || fini ? null : s.raccroche,
+                    enfants: [
+                      if (entrant) ...[
+                        _Commande('phone!', 'Décrocher', s.decroche, fond: _vert, taille: 74),
+                        _Commande('phone-x!', 'Refuser', s.raccroche, fond: _rouge, taille: 74),
+                      ] else if (fini) ...[
+                        _Commande(
+                          'phone!',
+                          'Rappeler',
+                          () {
+                            s.raccroche();
+                            s.appelle(a.avec, video: a.video);
+                          },
+                          fond: _vert,
+                          taille: 66,
+                        ),
+                        _Commande(
+                          'voicemail',
+                          'Répondeur',
+                          () => aVenir(context),
+                          fond: const Color(0xFF1F6FD6),
+                          taille: 66,
+                        ),
+                        _Commande('x', 'Fermer', s.raccroche, fond: _rouge, taille: 66),
+                      ] else ...[
+                        _Commande(
+                          'speaker-high!',
+                          'Son',
+                          () => s.hautParleur(!a.hautParleur),
+                          allume: a.hautParleur,
+                          sombre: sombre,
+                        ),
+                        _Commande(
+                          'microphone!',
+                          'Micro',
+                          () => s.coupeMicro(!a.coupe),
+                          allume: a.coupe,
+                          dit: a.coupe ? 'Rouvrir le micro' : 'Couper le micro',
+                          sombre: sombre,
+                        ),
+                        _Commande(
+                          'video-camera!',
+                          'Caméra',
+                          () => s.camera(!a.camera),
+                          allume: a.camera,
+                          sombre: sombre,
+                        ),
+                        _Commande('user-sound', 'Voix', () => aVenir(context), sombre: sombre),
+                        _Commande('user-plus', 'Ajouter', _ajoute, sombre: sombre),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: max(18, MediaQuery.paddingOf(context).bottom - 4)),
+                ],
+              ),
+            ),
+            if (a.camera)
+              Positioned(
+                right: 16,
+                top: max(16, MediaQuery.paddingOf(context).top + 4) + 94,
+                child: Container(
+                  width: 98,
+                  height: 138,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: const Color(0xFF26324A), borderRadius: BorderRadius.circular(26)),
+                  child: Avatar(s.moi, taille: 58, rond: true, bouclier: false),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Une lueur au centre, plus sombre vers les bords.
+class _Fond extends CustomPainter {
+  _Fond(this.tons, this.fin);
+  final (Color, Color) tons;
+  final double fin;
+
+  @override
+  void paint(Canvas z, Size t) {
+    final k = t.width * 1.1 / (t.height * .6), r = t.height * .6;
+    z
+      ..save()
+      ..clipRect(Offset.zero & t)
+      ..translate(t.width / 2, t.height * .44)
+      ..scale(k, 1)
+      ..drawPaint(
+        Paint()
+          ..shader = RadialGradient(
+            colors: [tons.$1, tons.$2],
+            stops: [0, fin],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Fond o) => o.tons != tons;
+}
+
+/// Ceux qui sont dans l'appel, une case chacun ; celle qui parle s'entoure de sa voix.
+class _Salle extends StatelessWidget {
+  const _Salle(this.a, {required this.encre, required this.gris});
+  final AppelDirect a;
+  final Color encre, gris;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.lis(context), n = a.gens.length > 4 ? 3 : 2, t = n == 3 ? 78.0 : 92.0;
+    final cases = [
+      for (final p in a.gens)
+        SizedBox(
+          width: 340 / n,
+          height: n == 3 ? 170 : 200,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedOpacity(
+                duration: t3,
+                opacity: a.attendus.contains(p.id) ? .45 : 1,
+                child: Nappes(
+                  taille: t,
+                  arret: a.attendus.contains(p.id),
+                  force: () => s.voix(p.id),
+                  child: Avatar(p, taille: t, rond: true, bouclier: false),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(p.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(16, 600, encre)),
+              if (a.attendus.contains(p.id))
+                Text(
+                  a.injoignables.contains(p.id) ? 'Ne sonne pas' : 'Sonne…',
+                  maxLines: 1,
+                  style: style(14, 400, gris, .11),
+                ),
+            ],
+          ),
+        ),
+    ];
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: 364,
+          child: Wrap(alignment: WrapAlignment.center, spacing: 4, children: cases),
+        ),
+      ),
+    );
+  }
+}
+
+/// Les commandes de l'appel. La poignée les replie, raccrocher compris : on ne raccroche pas sans le vouloir.
+class _Panneau extends StatelessWidget {
+  const _Panneau({required this.enfants, required this.sombre, this.plie = false, this.onPlie, this.fin});
+  final List<Widget> enfants;
+  final bool sombre, plie;
+  final VoidCallback? onPlie, fin;
+
+  @override
+  Widget build(BuildContext context) {
+    final gris = sombre ? const Color(0x99FFFFFF) : Th.of(context).gris;
+    return AnimatedSize(
+      duration: t3,
+      curve: vite,
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        width: plie ? 98 : double.infinity,
+        constraints: const BoxConstraints(maxWidth: 440),
+        padding: EdgeInsets.fromLTRB(12, onPlie == null ? 20 : 0, 12, plie ? 0 : 16),
+        decoration: BoxDecoration(
+          color: sombre ? const Color(0x1FFFFFFF) : const Color(0xB8FFFFFF),
+          borderRadius: BorderRadius.circular(36),
+          border: sombre ? Border.all(color: const Color(0x24FFFFFF)) : null,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onPlie != null)
+              Touche(
+                nom: plie ? 'Montrer les boutons' : 'Réduire les boutons',
+                onTap: onPlie,
+                child: SizedBox(
+                  height: plie ? 44 : 42,
+                  child: Align(
+                    alignment: Alignment(0, plie ? 0 : -.25),
+                    child: Container(
+                      width: plie ? 46 : 38,
+                      height: 4,
+                      decoration: BoxDecoration(color: gris, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                ),
+              ),
+            if (!plie) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [for (final e in enfants) Expanded(child: e)],
+              ),
+              if (fin != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+                  child: Touche(
+                    nom: 'Raccrocher',
+                    onTap: fin,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 58),
+                      decoration: BoxDecoration(color: _rouge, borderRadius: BorderRadius.circular(29)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 10,
+                        children: [
+                          const Ic('phone-x!', taille: 27, couleur: _blanc),
+                          Text('Raccrocher', style: style(17, 600, _blanc)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Commande extends StatelessWidget {
+  const _Commande(
+    this.icone,
+    this.nom,
+    this.onTap, {
+    this.fond,
+    this.taille = 60,
+    this.allume = false,
+    this.sombre = false,
+    this.dit,
+  });
+  final String icone, nom;
+  final String? dit;
+  final VoidCallback onTap;
+  final Color? fond;
+  final double taille;
+  final bool allume, sombre;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    final (rond, encre) = fond != null
+        ? (fond!, _blanc)
+        : allume
+        ? (sombre ? _blanc : c.action, sombre ? const Color(0xFF0A1128) : _blanc)
+        : (const Color(0x1AFFFFFF), sombre ? _blanc : c.encre);
+    return Touche(
+      nom: dit ?? nom,
+      choisi: fond == null ? allume : null,
+      retrait: .94,
+      onTap: onTap,
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: t2,
+            width: taille,
+            height: taille,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: rond,
+              shape: BoxShape.circle,
+              border: fond == null && !allume && sombre ? Border.all(color: const Color(0x59FFFFFF), width: 1.5) : null,
+            ),
+            child: Ic(icone, taille: 27, couleur: encre),
+          ),
+          const SizedBox(height: 7),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(nom, style: style(13, 600, sombre || c.nuit ? _blanc : c.encre).copyWith(height: 1.4)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ce qui entoure une photo pendant un appel : deux halos quand ça sonne, trois nappes qui suivent la voix ensuite.
+class Nappes extends StatefulWidget {
+  const Nappes({
+    super.key,
+    required this.taille,
+    required this.force,
+    required this.child,
+    this.sonne = false,
+    this.arret = false,
+  });
+  final double taille;
+  final double Function() force;
+  final bool sonne, arret;
+  final Widget child;
+
+  @override
+  State<Nappes> createState() => _NappesState();
+}
+
+class _NappesState extends State<Nappes> with SingleTickerProviderStateMixin {
+  late final Ticker _tic = createTicker(_bat);
+  final _temps = ValueNotifier(0.0), _n = [0.0, 0.0, 0.0];
+  var _p = 0.0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _regle();
+  }
+
+  @override
+  void didUpdateWidget(Nappes o) {
+    super.didUpdateWidget(o);
+    if (o.sonne != widget.sonne) _p = 0;
+    _regle();
+  }
+
+  void _regle() {
+    final bouge = !widget.arret && !MediaQuery.disableAnimationsOf(context);
+    if (!bouge) {
+      _p = widget.arret ? 0 : .3;
+      _n.fillRange(0, 3, _p);
+    }
+    if (bouge != _tic.isActive) bouge ? _tic.start() : _tic.stop();
+  }
+
+  void _bat(Duration d) {
+    final t = d.inMicroseconds / 1e6;
+    if (widget.sonne) {
+      final z = (t % 1.5) / 1.5;
+      _p = exp(-z * 5) * min(1, z * 14);
+    } else {
+      _p += (widget.force() - _p) * .11;
+      for (var k = 0; k < 3; k++) {
+        _n[k] += (_p - _n[k]) * const [.5, .22, .11][k];
+      }
+    }
+    _temps.value = t;
+  }
+
+  @override
+  void dispose() {
+    _tic.dispose();
+    _temps.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: widget.arret ? null : _Voile(_temps, _n, widget.sonne, _tic.isActive),
+    child: AnimatedBuilder(
+      animation: _temps,
+      builder: (_, e) => Transform.scale(scale: 1 + _p * (widget.sonne ? .05 : .025), child: e),
+      child: SizedBox.square(dimension: widget.taille, child: widget.child),
+    ),
+  );
+}
+
+class _Voile extends CustomPainter {
+  _Voile(this.temps, this.n, this.sonne, this.bouge) : super(repaint: temps);
+  final ValueNotifier<double> temps;
+  final List<double> n;
+  final bool sonne, bouge;
+
+  static const _tons = [Color(0x6B84B0FF), Color(0x426898FA), Color(0x295280EC)];
+
+  @override
+  void paint(Canvas z, Size t) {
+    final petit = t.width < 120, r = petit ? 150.0 : 170.0, s = temps.value;
+    z
+      ..translate(t.width / 2, t.height / 2)
+      ..scale(t.width / 2 / r);
+    if (sonne) {
+      for (var i = 0; i < 2; i++) {
+        final v = bouge ? s / 1.5 - i : i.toDouble(), f = bouge ? (v % 2) / 2 : (i + 1) / 3;
+        if (v < 0) continue;
+        final e = 1 - (1 - f) * (1 - f);
+        z.drawCircle(
+          Offset.zero,
+          r + (300 - r) * e,
+          Paint()..color = Color.fromRGBO(120, 165, 255, .2 * pow(1 - f, 1.6).toDouble()),
+        );
+      }
+      return;
+    }
+    if (petit && n[2] < .02) return;
+    for (var k = 2; k >= 0; k--) {
+      final v = n[k], base = r + 6 + (k + 1) * 5 + v * (18 + k * 24), creux = v * (9 + k * 8), p = Path();
+      for (var i = 0; i < 120; i++) {
+        final o = i / 60 * pi;
+        final double x = min(
+          min(r + 164, 314),
+          base +
+              creux *
+                  (.55 * sin(o * 3 + s * (1.9 + k * .5) + k * 2.1) +
+                      .45 * sin(o * 5 - s * (2.7 - k * .4) + k) +
+                      .3 * sin(o * 2 - s * 1.3 + k * 4)),
+        );
+        i == 0 ? p.moveTo(x, 0) : p.lineTo(cos(o) * x, sin(o) * x);
+      }
+      z.drawPath(p..close(), Paint()..color = _tons[k]);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Voile o) => o.sonne != sonne || o.bouge != bouge;
+}

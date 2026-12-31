@@ -50,17 +50,19 @@ final _s = lisTrace('M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47');
 
 /// Le logo : un S et son point.
 class Logo extends StatelessWidget {
-  const Logo({super.key, required this.taille, required this.couleur, this.trait = 13});
+  const Logo({super.key, required this.taille, required this.couleur, this.trait = 13, this.point});
   final double taille, trait;
   final Color couleur;
+  final Color? point;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(taille), painter: _Logo(couleur, trait));
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(taille), painter: _Logo(couleur, trait, point ?? couleur));
 }
 
 class _Logo extends CustomPainter {
-  _Logo(this.couleur, this.trait);
-  final Color couleur;
+  _Logo(this.couleur, this.trait, this.point);
+  final Color couleur, point;
   final double trait;
 
   @override
@@ -74,7 +76,7 @@ class _Logo extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..color = couleur,
     )
-    ..drawCircle(const Offset(23.5, 78), 7.5, Paint()..color = couleur);
+    ..drawCircle(const Offset(23.5, 78), 7.5, Paint()..color = point);
 
   @override
   bool shouldRepaint(_Logo o) => o.couleur != couleur;

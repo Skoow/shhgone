@@ -3,10 +3,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'commun/composants.dart';
 import 'commun/donnees.dart';
 import 'commun/route.dart';
+import 'ecrans/appel.dart';
 import 'ecrans/coquille.dart';
+import 'ecrans/entree.dart';
 import 'ecrans/ouverture.dart';
+import 'modele/modele.dart';
 import 'modele/reglages.dart';
 import 'modele/source.dart';
 import 'theme/couleurs.dart';
@@ -23,17 +27,41 @@ class App extends StatelessWidget {
         : Donnees(
             source: s,
             child: Builder(
-              builder: (x) => _Cadre(reglages: Donnees.of(x).reglages, accueil: const Coquille()),
+              builder: (x) => _Cadre(reglages: Donnees.of(x).reglages, accueil: const _Accueil(), direct: true),
             ),
           );
   }
 }
 
+/// La porte de l'app, ou ce qu'il y a derrière.
+class _Accueil extends StatelessWidget {
+  const _Accueil();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Donnees.of(context).porte;
+    return AnimatedSwitcher(
+      duration: t3,
+      child: p == Porte.ouverte ? const Coquille() : EcranEntree(key: ValueKey(p), porte: p),
+    );
+  }
+}
+
 /// Le thème, la langue et la pile des pages.
-class _Cadre extends StatelessWidget {
-  const _Cadre({required this.reglages, required this.accueil});
+class _Cadre extends StatefulWidget {
+  const _Cadre({required this.reglages, required this.accueil, this.direct = false});
+
+  /// Vrai avec une source : les appels passent au-dessus des pages.
+  final bool direct;
   final Reglages reglages;
   final Widget accueil;
+
+  @override
+  State<_Cadre> createState() => _CadreState();
+}
+
+class _CadreState extends State<_Cadre> {
+  final _nav = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) => WidgetsApp(
@@ -43,8 +71,10 @@ class _Cadre extends StatelessWidget {
     locale: const Locale('fr'),
     supportedLocales: const [Locale('fr')],
     pageRouteBuilder: <T>(reglage, page) => PageGlisse<T>(page),
-    home: accueil,
+    navigatorKey: _nav,
+    home: widget.accueil,
     builder: (x, pages) {
+      final reglages = widget.reglages;
       final nuit = switch (reglages.jour) {
         Jour.auto => MediaQuery.platformBrightnessOf(x) == Brightness.dark,
         Jour.jour => false,
@@ -71,7 +101,10 @@ class _Cadre extends StatelessWidget {
                 leadingDistribution: TextLeadingDistribution.even,
                 decoration: TextDecoration.none,
               ),
-              child: ColoredBox(color: c.fond, child: pages),
+              child: ColoredBox(
+                color: c.fond,
+                child: widget.direct ? Direct(nav: _nav, child: pages!) : pages,
+              ),
             ),
           ),
         ),

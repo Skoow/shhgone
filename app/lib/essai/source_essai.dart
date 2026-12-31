@@ -5,6 +5,7 @@ import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
+import 'code.dart';
 import 'paysage.dart';
 
 /// Une source en mémoire, avec des gens inventés : pour voir et essayer les écrans sans serveur.
@@ -520,6 +521,155 @@ class SourceEssai extends Source {
     notifyListeners();
   }
 
+  AppelDirect? _direct;
+  final _sonneries = <Timer>[];
+  @override
+  AppelDirect? get appel => _direct;
+  void _metAppel(AppelDirect? a) {
+    _direct = a;
+    notifyListeners();
+  }
+
+  /// Un appel reçu, pour voir l'écran.
+  void recois(String discussion, {bool video = false}) =>
+      _metAppel(AppelDirect(avec: discussion, etat: EtatDirect.entrant, gens: _autres(discussion), video: video));
+
+  List<Personne> _autres(String discussion) => [
+    for (final p in _discussions[discussion]?.membres ?? [_personnes[discussion]!])
+      if (p.id != moi.id) p,
+  ];
+
+  @override
+  void appelle(String discussion, {bool video = false}) {
+    final l = _autres(discussion), seul = l.length == 1;
+    final repond = seul && {'lina', 'max', 'papa'}.contains(discussion);
+    _metAppel(
+      AppelDirect(
+        avec: discussion,
+        etat: repond ? EtatDirect.enCours : EtatDirect.sonne,
+        gens: l,
+        attendus: {
+          if (!repond)
+            for (final p in l) p.id,
+        },
+        injoignables: const {'sarah'},
+        debut: repond ? maintenant : null,
+        video: video,
+        camera: video,
+      ),
+    );
+    if (repond || _fixe != null) return;
+    if (seul) {
+      _sonneries.add(Timer(const Duration(seconds: 9), sansReponse));
+    } else {
+      for (final (i, p) in l.where((p) => p.id != 'sarah').indexed) {
+        _sonneries.add(Timer(Duration(milliseconds: 2800 * (i + 1)), () => arrive(p.id)));
+      }
+    }
+  }
+
+  void sansReponse() => _metAppel(_direct?.change(etat: EtatDirect.sansReponse));
+  void arrive(String id) => _metAppel(
+    _direct?.change(
+      etat: EtatDirect.enCours,
+      debut: _direct?.debut ?? maintenant,
+      attendus: _direct?.attendus.difference({id}),
+    ),
+  );
+
+  @override
+  void decroche() => _metAppel(_direct?.change(etat: EtatDirect.enCours, debut: maintenant));
+  @override
+  void raccroche() {
+    for (final t in _sonneries) {
+      t.cancel();
+    }
+    _sonneries.clear();
+    _metAppel(null);
+  }
+
+  @override
+  void hautParleur(bool oui) => _metAppel(_direct?.change(hautParleur: oui));
+  @override
+  void coupeMicro(bool oui) => _metAppel(_direct?.change(coupe: oui));
+  @override
+  void camera(bool oui) => _metAppel(_direct?.change(camera: oui));
+  @override
+  void ajouteAppel(String personne) => _metAppel(
+    _direct?.change(gens: [..._direct!.gens, _personnes[personne]!], attendus: {..._direct!.attendus, personne}),
+  );
+
+  /// Des syllabes rapides, des pauses entre les phrases ; à plusieurs, chacun son tour.
+  @override
+  double voix(String personne) {
+    final t = DateTime.now().millisecondsSinceEpoch.toDouble();
+    final l = [
+      for (final p in _direct?.gens ?? const <Personne>[])
+        if (!_direct!.attendus.contains(p.id)) p.id,
+    ];
+    if (l.length > 1 && l.indexOf(personne) != (t ~/ 2200) % (l.length + 1)) return 0;
+    final p = sin(t / 900) + .5 * sin(t / 370);
+    return ((p > -.55 ? .55 : .05) + .32 * sin(t / 83) + .22 * sin(t / 37 + 1)).clamp(.1, 1);
+  }
+
+  var _porte = Porte.ouverte;
+  Personne? _connu;
+  @override
+  Porte get porte => _porte;
+  @override
+  Personne? get connu => _porte == Porte.ouverte ? _moi : _connu;
+
+  void _va(Porte p) {
+    _porte = p;
+    notifyListeners();
+  }
+
+  void verrouille() {
+    _connu = _moi;
+    _va(Porte.verrouillee);
+  }
+
+  @override
+  Future<bool> compteLibre(String compte) async =>
+      !_personnes.values.any((p) => p.id != moi.id && p.compte.toLowerCase() == compte.toLowerCase());
+  static const _clef = 'K7QF-3MWX-9RTB-H2VN-6PDZ-4CSE-R3PG-0EFT';
+  @override
+  Future<String?> creeCompte(String compte) async {
+    if (!await compteLibre(compte)) return null;
+    _personnes[moi.id] = _moi = Personne(id: 'moi', nom: compte, compte: compte, teinte: 212);
+    return _clef;
+  }
+
+  @override
+  void clefGardee() => _va(Porte.ouverte);
+  @override
+  Future<bool> entre({bool autre = false}) async {
+    _va(Porte.ouverte);
+    return true;
+  }
+
+  @override
+  Future<bool> entreAvecClef(String clef) async => clef == _clef && await entre();
+  @override
+  Future<String?> changeClef() async => _clef;
+  @override
+  Future<String> codeTelephone() async => _fixe != null ? '79136865' : '${10000000 + _hasard.nextInt(89999999)}';
+  final _hasard = Random();
+  @override
+  void renomme(String nom) {
+    _personnes[moi.id] = _moi = _moi.avec(nom: nom);
+    notifyListeners();
+  }
+
+  @override
+  String monLien() => 'shhgone.com/i#d5bdtxjcv2fhgnw3k8r';
+
+  /// Le premier vient de la maquette ; les suivants ne font que montrer le changement.
+  @override
+  CodeQr monCode() =>
+      _codes++ == 0 ? codeEssai : CodeQr(codeEssai.cote, [for (final _ in codeEssai.cases) _hasard.nextBool()]);
+  var _codes = 0;
+
   @override
   Future<bool> prouve() async => true;
 
@@ -548,9 +698,13 @@ class SourceEssai extends Source {
   }
 
   @override
-  void supprimeCompte() => effaceTout();
+  void supprimeCompte() => deconnecte();
   @override
-  void deconnecte() => effaceTout();
+  void deconnecte() {
+    effaceTout();
+    _connu = null;
+    _va(Porte.bienvenue);
+  }
 
   final _voient = {'papa'};
   @override

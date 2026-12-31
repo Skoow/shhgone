@@ -216,7 +216,7 @@ void main() {
     await t.enterText(find.byType(EditableText), 'Lina');
     await pose(t);
     await touche(t, find.text('Changer'));
-    expect(find.text('Ce nom est déjà pris'), findsOne);
+    expect(find.text('Déjà pris'), findsOne);
     await t.enterText(find.byType(EditableText), 'hugo_m');
     await pose(t);
     await touche(t, find.text('Changer'));
@@ -241,5 +241,102 @@ void main() {
     final g = s.discussions.firstWhere((d) => d.nom == 'Voyage');
     expect(g.membres, [s.moi]);
     expect(g.invites.map((p) => p.id), {'awa', 'lina'});
+  });
+
+  testWidgets('appeler, couper le micro, réduire, revenir par la barre, raccrocher', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Lina');
+    await touche(t, 'Appeler');
+    expect(s.appel!.etat, EtatDirect.enCours);
+    expect(s.appel!.camera, false);
+    await touche(t, 'Couper le micro');
+    expect(s.appel!.coupe, true);
+    await touche(t, "Réduire l'appel");
+    expect(find.text('Raccrocher').hitTestable(), findsNothing);
+    await touche(t, 'Retour');
+    expect(find.text('Discussions').hitTestable(), findsWidgets);
+    await touche(t, "Revenir à l'appel, Lina");
+    await touche(t, find.text('Raccrocher'));
+    expect(s.appel, isNull);
+    expect(find.text('Discussions').hitTestable(), findsWidgets);
+  });
+
+  testWidgets('un appel reçu arrive par-dessus tout ; le refuser rend la page', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Max');
+    s.recois('lina');
+    await pose(t);
+    // Décrocher à gauche, refuser à droite.
+    final oui = t.getCenter(find.text('Décrocher')), non = t.getCenter(find.text('Refuser'));
+    expect(oui.dx, lessThan(non.dx));
+    await touche(t, find.text('Refuser'));
+    expect(s.appel, isNull);
+    expect(find.text('Le dossier est parti', findRichText: true), findsOne);
+  });
+
+  testWidgets("l'appel finit pendant qu'une feuille est ouverte", (t) async {
+    final s = await ouvre(t);
+    await ecrans['ajout']!(t);
+    s.raccroche();
+    await pose(t);
+    expect(find.text("Ajouter à l'appel"), findsNothing);
+    expect(find.text('Discussions').hitTestable(), findsWidgets);
+  });
+
+  testWidgets('créer un compte : nom pris refusé, accord obligatoire, clé montrée puis guide', (t) async {
+    final s = await ouvre(t);
+    await ecrans['bienvenue']!(t);
+    await touche(t, 'Créer un compte');
+    await t.enterText(find.byType(EditableText), 'lina');
+    await pose(t);
+    await touche(t, 'Suivant');
+    expect(find.text('Déjà pris'), findsOne);
+    await t.enterText(find.byType(EditableText), 'nouveau');
+    await pose(t);
+    await touche(t, 'Suivant');
+    await touche(t, 'Créer mon compte');
+    expect(find.text('Clé de récupération'), findsNothing);
+    await touche(t, "J'ai au moins 15 ans et j'accepte les conditions");
+    await touche(t, 'Créer mon compte');
+    expect(find.text('K7QF'), findsOne);
+    await touche(t, "Je l'ai gardée");
+    expect(s.porte, Porte.bienvenue);
+    await touche(t, find.text('Passer'));
+    expect(s.porte, Porte.ouverte);
+    expect(s.moi.compte, 'nouveau');
+  });
+
+  testWidgets('se déconnecter vide tout ; la clé collée entière rouvre', (t) async {
+    final s = await ouvre(t);
+    await ecrans['avecle']!(t);
+    expect(s.discussions, isEmpty);
+    await t.enterText(find.byType(EditableText).first, 'aaaa-bbbb-cccc-dddd-eeee-ffff-gggg-hhhh');
+    await pose(t);
+    await touche(t, find.text('Continuer'));
+    expect(find.text("Cette clé n'ouvre aucun compte"), findsOne);
+    await t.enterText(find.byType(EditableText).first, 'k7qf-3mwx-9rtb-h2vn-6pdz-4cse-r3pg-0eft');
+    await pose(t);
+    await touche(t, find.text('Continuer'));
+    expect(s.porte, Porte.ouverte);
+  });
+
+  testWidgets("fermée à clé, l'app ne laisse rien voir", (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Lina');
+    s.verrouille();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Lina'), findsNothing);
+    await touche(t, 'Déverrouiller avec Face ID');
+    expect(find.text('Lina'), findsWidgets);
+  });
+
+  testWidgets('changer son nom affiché', (t) async {
+    final s = await ouvre(t);
+    await ecrans['profil']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Hugo M.');
+    await touche(t, 'Retour');
+    expect(s.moi.nom, 'Hugo M.');
   });
 }

@@ -1,8 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
-import '../commun/champ.dart';
 import '../commun/choix.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
@@ -12,6 +9,8 @@ import '../commun/page.dart';
 import '../commun/temps.dart';
 import '../modele/reglages.dart';
 import '../theme/couleurs.dart';
+import 'clef.dart';
+import 'nom_compte.dart';
 
 class EcranDonnees extends StatelessWidget {
   const EcranDonnees({super.key});
@@ -43,11 +42,11 @@ class EcranDonnees extends StatelessWidget {
               info:
                   "3 changements par an. L'ancien nom reste bloqué 30 jours, contre l'usurpation. Les majuscules sont "
                   'affichées mais ne comptent pas, et se modifient à tout moment.',
-              contenu: (_) => const _NomCompte(),
+              contenu: (_) => const ChangeCompte(),
             ),
           ),
-          Ligne('device-mobile', 'Changer de téléphone', onTap: () => aVenir(context)),
-          Ligne('key', 'Changer ma clé de récupération', onTap: () => aVenir(context)),
+          Ligne('device-mobile', 'Changer de téléphone', onTap: () => changeTelephone(context)),
+          Ligne('key', 'Changer ma clé de récupération', onTap: () => changeClef(context)),
         ]),
         Groupe(titre: 'Urgence', [
           Ligne(
@@ -181,103 +180,6 @@ class _PlaceState extends State<_Place> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _NomCompte extends StatefulWidget {
-  const _NomCompte();
-  @override
-  State<_NomCompte> createState() => _NomCompteState();
-}
-
-class _NomCompteState extends State<_NomCompte> {
-  late final _s = Donnees.lis(context);
-  late final _texte = TextEditingController(text: _s.moi.compte);
-  var _refuse = false, _attend = false;
-
-  @override
-  void dispose() {
-    _texte.dispose();
-    super.dispose();
-  }
-
-  Future<void> _change() async {
-    setState(() => _attend = true);
-    final oui = await _s.changeCompte(_texte.text);
-    if (!mounted) return;
-    if (oui) return Navigator.of(context).pop();
-    setState(() {
-      _refuse = true;
-      _attend = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CaseCompte(_texte, refuse: _refuse, onChanged: () => setState(() => _refuse = false)),
-      const SizedBox(height: 18),
-      Gros(
-        'Changer',
-        onTap: _attend || _refuse || _texte.text == _s.moi.compte || !compteValable(_texte.text) ? null : _change,
-      ),
-    ],
-  );
-}
-
-/// La forme d'un nom de compte ; le serveur reste seul juge.
-bool compteValable(String t) => RegExp(r'^[a-zA-Z][a-zA-Z0-9_]{2,23}$').hasMatch(t);
-
-/// Le champ d'un nom de compte, et ce qui ne va pas.
-class CaseCompte extends StatelessWidget {
-  const CaseCompte(this.texte, {super.key, required this.onChanged, this.refuse = false});
-  final TextEditingController texte;
-  final VoidCallback onChanged;
-  final bool refuse;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), t = texte.text;
-    final mot = refuse
-        ? 'Ce nom est déjà pris'
-        : t.isEmpty || compteValable(t)
-        ? 'Lettres, chiffres et _'
-        : t.length < 3
-        ? '3 caractères au moins'
-        : 'Une lettre au début';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Case(
-          child: Row(
-            children: [
-              Text('@', style: style(19, 600, c.gris)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Champ(
-                  texte: texte,
-                  indice: 'nom',
-                  nom: 'Nom de compte',
-                  taille: 19,
-                  graisse: 600,
-                  suggestions: false,
-                  filtres: [
-                    FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9_]')),
-                    LengthLimitingTextInputFormatter(24),
-                  ],
-                  onChanged: (_) => onChanged(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 7, 18, 0),
-          child: Semantics(liveRegion: true, child: Text(mot, style: style(14, 400, refuse ? c.danger : c.gris))),
-        ),
-      ],
     );
   }
 }
