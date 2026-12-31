@@ -96,8 +96,10 @@
 - ☑ Photo et vidéo prises dans l'app : modifier avant d'envoyer.
 - ☑ Pastille des non lus hors du rond de sélection ; « i » sur la ligne ; « Ma vraie voix » ; mots de Confidentialité ; mode strict expliqué dans Notifications.
 - ☑ Discussion de Papa avec son message système ; appel clair en thème clair.
-- ☐ Fonctions d'édition vidéo « envoyées tout à l'heure » : rien reçu, à renvoyer par le propriétaire.
-- ☐ Stories : avis donné (plus tard, après les groupes), à confirmer.
+- ☑ Deux images de WhatsApp reçues : flash, photos du téléphone dans l'appareil photo, mot sous l'image, couper une vidéo (D42-269).
+- ☑ Enregistrement d'appel avec accord ; Moments (stories) (D42-269).
+- ☑ Idées pour aller plus loin : `2026-12-31-propositions.md`, à trancher par le propriétaire.
+- Artefacts : seulement trois, tenus à jour, jamais supprimés : l'app, le panneau, le site. Une page faite pour montrer un choix est supprimée une fois le choix fait.
 
 ## Ce qui change une décision déjà prise (à confirmer par le propriétaire)
 

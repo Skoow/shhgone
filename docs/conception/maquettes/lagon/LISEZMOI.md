@@ -313,3 +313,4 @@ d'exemple.
   `minuteurs.html` : les huit idées de minuteur, la 2 est choisie.
 - 31 décembre : ouverture de l'app dans `envol.js` (D42-266) ; elle se revoit en touchant le signe en bas des Réglages.
 - 31 décembre, soir (D42-268) : `listes.js` (mes listes de discussions), `retouche.js` (modifier une prise), `famille.js` refait par groupes.
+- 31 décembre, soir (D42-269) : `enregistre.js` (enregistrer un appel ; appeler Max pour recevoir une demande), `moments.js`.

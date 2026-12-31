@@ -1534,4 +1534,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     toujours en premier. En mode strict, les réglages bloqués sont gris et disent pourquoi.
   - **Appels** : sens de l'appel en couleur et en toutes lettres, filtre « Tous / Manqués » ; écran d'appel clair en thème
     clair, sombre dès qu'il y a une image.
-  - **Stories** : pas maintenant. À revoir après les groupes : 24 h, adressées à une liste, sans compteur public.
+- **D42-269, appareil photo, enregistrement d'appel, Moments** (demandes du propriétaire, 31 décembre 2026), dans la maquette `lagon` :
+  - **Appareil photo** : flash (il reste allumé pour filmer), dernières photos et vidéos du téléphone au-dessus du
+    déclencheur, bouton vers toutes. Ce qui vient du téléphone part sans « Prise à l'instant » et ne se modifie pas dans
+    l'app. Le sélecteur est celui du système, intégré à l'écran : l'app n'a pas accès à la galerie, seulement à ce qui est
+    choisi (à prouver sur iPhone et Android). Un mot peut accompagner l'image. Écartés : note vidéo, GIF, autocollants, filtres.
+  - **Enregistrer un appel** (remplace le « non » de `docs/recherche/Concurrents, ce qui nous manque.md`) : l'autre
+    **accepte** d'abord, un son part chez tous, un signal rouge reste affiché, chacun peut arrêter. Rangé sur la ligne de
+    l'appel, chiffré, chez chacun ; rien sur le serveur. À plusieurs, tous acceptent ; une personne qui entre ensuite
+    suspend l'enregistrement jusqu'à son accord. L'accord est plus strict que l'avertissement demandé, parce que la loi
+    protège les paroles privées et que d'autres pays exigent l'accord de tous (à confirmer par le juriste). Limite : une app
+    modifiée ou un second téléphone peut enregistrer en cachette, aucune app ne l'empêche.
+  - **Moments** (nos stories) : photo ou vidéo de 24 h, adressée à chaque fois à tous mes contacts ou à une de mes listes.
+    En haut des Contacts, sans pastille ni notification. Aucun compteur public ; seul l'auteur voit qui a regardé. On répond
+    dans la discussion. Techniquement, un fichier chiffré une fois et sa clé envoyée à chacun comme un message : le serveur
+    ne sait pas que c'est un Moment. Limites : le serveur voit la taille et le nombre d'envois ; une capture reste possible.
