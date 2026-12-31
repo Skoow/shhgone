@@ -5,7 +5,7 @@
   import { t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import Sheet from "../../ui/Sheet.svelte";
-  import TextField from "../../ui/TextField.svelte";
+    import ChampCle from "./ChampCle.svelte";
   import { annulee, erreur } from "./erreurs";
   import { geste, parPasskey, preuve, tenue, type Besoin } from "./preuves.svelte";
 
@@ -69,7 +69,7 @@
     {#if f?.raison}<p>{f.raison}</p>{/if}
     {#if manque.cle}
       <form novalidate onsubmit={(e) => e.preventDefault()}>
-        <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={saisie} bind:el oninput={() => (errCle = "")} />
+        <ChampCle error={errCle || undefined} bind:value={saisie} bind:el oninput={() => (errCle = "")} />
         <Button type="submit" onpress={cle}>{t("account.confirm.key")}</Button>
       </form>
     {/if}

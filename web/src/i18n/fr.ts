@@ -233,7 +233,7 @@ export const fr = {
   "account.login.or": "ou",
   "account.fallback.body": "Cet appareil ne permet pas d'ouvrir tes données avec cette passkey. Entre ta clé de récupération une fois\u202f: cet appareil s'en souviendra.",
   "account.key.field": "Clé de récupération",
-  "account.key.field.hint": "32\u202fcaractères (27\u202fpour une ancienne clé), avec ou sans tirets.",
+  "account.key.group": "Groupe {k}",
   "account.key.open": "Ouvrir",
   "account.err.cle": "Clé mal recopiée\u202f: vérifie chaque groupe.",
   "account.err.cle.vide": "Tape ta clé de récupération (32\u202fcaractères).",

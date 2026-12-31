@@ -18,10 +18,10 @@
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
-  import TextField from "../../ui/TextField.svelte";
-  import Cadre from "./Cadre.svelte";
+    import Cadre from "./Cadre.svelte";
   import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
+  import ChampCle from "./ChampCle.svelte";
   import { annulee, codeDe, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
   import Preuve from "./Preuve.svelte";
@@ -150,7 +150,7 @@
     <DejaConnecte />
   {:else if vue === "cle"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
-      <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
+      <ChampCle error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
     </form>
   {:else if vue === "passkey"}

@@ -232,7 +232,7 @@ export const en = {
   "account.login.or": "or",
   "account.fallback.body": "This device cannot open your data with this passkey. Enter your recovery key once: this device will remember it.",
   "account.key.field": "Recovery key",
-  "account.key.field.hint": "32\u00a0characters (27\u00a0for an older key), with or without dashes.",
+  "account.key.group": "Group {k}",
   "account.key.open": "Open",
   "account.err.cle": "Key mistyped: check each group.",
   "account.err.cle.vide": "Type your recovery key (32\u00a0characters).",

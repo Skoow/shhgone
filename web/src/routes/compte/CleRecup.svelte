@@ -18,6 +18,7 @@
   import { copyText } from "../../ui/clipboard";
   import { Check, Copy, Download } from "../../ui/Icon";
   import { telechargerTexte } from "../../ui/telecharger";
+  import GrilleCle from "./GrilleCle.svelte";
 
   /** `sauvee` : « Copier » ou « Télécharger » a servi (gardé par l'écran : « Revoir la clé » ne le perd pas). */
   // `pseudo` (COMPTE-8, 6 décembre) : dans le fichier et dans son nom, avec le jour ; le pseudo
@@ -25,6 +26,7 @@
   type Props = { texte: string; onnotee: () => void; avertissement?: string; sauvee?: boolean; pseudo?: string };
   let { texte, onnotee, avertissement, sauvee = $bindable(false), pseudo }: Props = $props();
 
+  const groupes = $derived(texte.split("-"));
   let rappel = $state(false);
   /** Copie refusée par le navigateur : la clé est à recopier à la main. */
   let manuel = $state(false);
@@ -62,9 +64,9 @@
 </script>
 
 <p class="note">{t("account.key.body")}</p>
-<p class="cle" data-cle data-cle-champ translate="no">
-  {#each texte.split("-") as g, i (i)}<span class="g">{g}</span>{/each}
-</p>
+<GrilleCle data-cle data-cle-champ>
+  {#snippet une(i)}<span class="g">{groupes[i]}</span>{/snippet}
+</GrilleCle>
 <div class="boutons">
   <Button variant="secondary" onpress={copier} bind:el={elCopier} data-cle-copier>
     {#snippet icon()}{#if copiee}<Check size={18} strokeWidth={2.25} aria-hidden="true" />{:else}<Copy size={18} strokeWidth={1.75} aria-hidden="true" />{/if}{/snippet}
@@ -86,20 +88,6 @@
 </div>
 
 <style>
-  .cle {
-    margin: 0;
-    padding: var(--sp-3) var(--sp-4);
-    border-radius: var(--r-lg);
-    background: rgb(var(--fg-rgb) / 0.04);
-    box-shadow: inset 0 0 0 1px var(--line);
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    justify-content: space-evenly;
-    gap: var(--sp-2);
-    font-family: var(--font-mono);
-    font-size: clamp(1rem, 4.6vw, 1.15rem);
-    letter-spacing: 0.06em;
-  }
   .boutons {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

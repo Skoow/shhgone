@@ -36,7 +36,10 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **Carte (D42-248)** : Google Maps dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
+- **24 h sans réseau (D42-251)** : fermer le compte dans le moteur, clé locale rouverte par la passkey seulement.
+- **Demandes croisées après un refus** : Bob refuse Alice, puis lui demande : les deux restent « en attente ». Limite écrite au README du moteur ; un QR en règle le cas.
+- **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore (trames de fichiers).
+- **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
 - Faible : geste sans état d'avant (suppression, nettoyage, épingle) pris par la boîte d'envoi puis refusé au dépôt : pas dit.

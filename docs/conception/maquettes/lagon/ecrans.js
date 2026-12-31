@@ -584,7 +584,7 @@ const ACT = {
   nouvtel(x) { scanne(x, () => x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Changer de téléphone</h2><dl><dd>Sur le nouveau, installe Shhgone, connecte-toi avec ta passkey, puis tape ce code. Celui-ci sera déconnecté et vidé.</dd></dl><p class="clef codetel">4827 1590</p><p class="sousgr">Encore 10 minutes</p>${gros("Annuler", "ferme", "vide2")}`)); },
   changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi. Hugo et hugo sont le même nom : tes majuscules s'affichent, et tu les changes quand tu veux.</p>${champNom(COMPTE.moi)}${gros("Changer", "changeok", "", "disabled")}`); },
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
-  cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
+  cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE.split("-").map((g, i) => `<span><i>${i + 1}</i>${g}</span>`).join("")}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
   fincompte(x) { x.va("guide"); },
   essaidl(x) { x.va("conversation", { qui: "max" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", bulle(0, docu("Plan.pdf", "3,1 Mo", "rate"), "18:20", { c: "fic" })); f.scrollTop = 1e6; },
@@ -614,7 +614,7 @@ const ACT = {
   avecle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "tapecode", "", "disabled")}`); },
   tapecode(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Tape le code</h2><dl><dd>Il s'affiche sur ton ancien téléphone (Réglages, Compte, Changer de téléphone), ou sur shhgone.com, dans « Mon compte ».</dd></dl><div class="champl"><input data-s="codetel" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Code à 8 chiffres" autocomplete="off"></div>${gros("Continuer", "ferme", "", "disabled")}`); },
 };
-const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
+const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CSE-R3PG-0EFT";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "Zoelie", "martin_l", "marie_d", "marius"];
 // Un seul nom quelle que soit la casse : « Nina_B » et « nina_b » sont la même personne, affichée comme elle l'a écrit.
 const memeNom = (n) => n.toLowerCase(), TOUCHES = [["a-z", /[a-z]/], ["A-Z", /[A-Z]/], ["0-9", /\d/], ["_", /_/]];

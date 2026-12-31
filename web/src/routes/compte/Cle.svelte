@@ -10,9 +10,9 @@
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
-  import TextField from "../../ui/TextField.svelte";
-  import Cadre from "./Cadre.svelte";
+    import Cadre from "./Cadre.svelte";
   import CleRecup from "./CleRecup.svelte";
+  import ChampCle from "./ChampCle.svelte";
   import { erreur } from "./erreurs";
   import { avecPreuve, grave } from "./preuves.svelte";
   import VerifCle from "./VerifCle.svelte";
@@ -108,7 +108,7 @@
       </div>
     {:else if vue === "controle"}
       <form novalidate onsubmit={(e) => e.preventDefault()}>
-        <TextField label={t("account.key.field")} hint={t("account.recovery.check.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errSaisie || undefined} bind:value={saisie} bind:el={elSaisie} oninput={() => (errSaisie = "")} />
+        <ChampCle hint={t("account.recovery.check.hint")} error={errSaisie || undefined} bind:value={saisie} bind:el={elSaisie} oninput={() => (errSaisie = "")} />
         <div class="actions">
           <Button variant="secondary" onpress={() => void (vue = "ferme")}>{t("common.cancel")}</Button>
           <Button type="submit" onpress={verifier}>{t("account.recovery.check.go")}</Button>
