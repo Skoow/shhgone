@@ -43,7 +43,7 @@
     try {
       await confirmerParCle(saisie);
     } catch (e) {
-      const x = erreur(e, "cle", saisie);
+      const x = erreur(e, "confirmer", saisie);
       if (x.champ !== "cle") return void (global = x.texte);
       errCle = x.texte;
       await tick();

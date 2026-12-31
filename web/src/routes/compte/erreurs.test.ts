@@ -36,6 +36,17 @@ describe("refus 429 du compte", () => {
   });
 });
 
+// Confirmer un geste, compte ouvert : la passkey ou la clé peut ouvrir un autre compte.
+it("identifiants : « aucun compte » pour se connecter, « pas de ce compte » pour confirmer un geste", () => {
+  const e = new CompteError(403, "identifiants");
+  expect(erreur(e, "connexion")).toEqual({ texte: "Cette passkey n'est liée à aucun compte." });
+  expect(erreur(e, "cle")).toEqual({ champ: "cle", texte: "Cette clé de récupération n'ouvre aucun compte." });
+  expect(erreur(e, "parametres")).toEqual({ texte: "Cette passkey n'est pas celle de ce compte." });
+  expect(erreur(e, "confirmer")).toEqual({ champ: "cle", texte: "Cette clé n'est pas celle de ce compte." });
+  const lim = new CompteError(429, "limit", { retryAfterS: 60 });
+  expect(erreur(lim, "confirmer")).toEqual(erreur(lim, "cle"));
+});
+
 describe("momentProche", () => {
   it("aujourd'hui, hier, sinon la date, toujours avec l'heure d'ici ; horloge en avance : aujourd'hui", () => {
     setLang("fr");

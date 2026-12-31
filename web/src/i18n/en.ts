@@ -184,6 +184,8 @@ export const en = {
   "account.scene.p2.d": "Your photo and settings are encrypted before they are sent: we cannot read them.",
   "account.scene.p3": "Your device recognises you",
   "account.scene.p3.d": "A passkey, nothing to remember. The recovery key stays with you.",
+  "account.confirm.passkeyAutre": "This passkey is not for this account.",
+  "account.confirm.cleAutre": "This key is not for this account.",
   "account.err.identifiants": "This passkey is not linked to any account.",
   "account.err.banni": "This account has been banned for breaching the terms of use (reason: {motif}). It is blocked, and will be erased on {date}. To appeal before then, write to contact@shhgone.com with the number {id}: a person will reply.",
   "account.err.banni.efface": "This account was banned for breaching the terms of use (reason: {motif}), then erased. To appeal, write to contact@shhgone.com with the number {id}: a person will reply.",

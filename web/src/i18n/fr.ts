@@ -185,6 +185,8 @@ export const fr = {
   "account.scene.p2.d": "Ta photo et tes réglages sont chiffrés avant l'envoi\u202f: nous ne pouvons pas les lire.",
   "account.scene.p3": "Ton appareil te reconnaît",
   "account.scene.p3.d": "Une passkey, rien à retenir. La clé de récupération reste chez toi.",
+  "account.confirm.passkeyAutre": "Cette passkey n'est pas celle de ce compte.",
+  "account.confirm.cleAutre": "Cette clé n'est pas celle de ce compte.",
   "account.err.identifiants": "Cette passkey n'est liée à aucun compte.",
   "account.err.banni": "Ce compte a été banni pour non-respect des conditions d'utilisation (motif\u202f: {motif}). Il est bloqué, puis sera effacé le {date}. Pour contester avant, écris à contact@shhgone.com avec le numéro {id}\u202f: une personne te répondra.",
   "account.err.banni.efface": "Ce compte a été banni pour non-respect des conditions d'utilisation (motif\u202f: {motif}), puis effacé. Pour contester, écris à contact@shhgone.com avec le numéro {id}\u202f: une personne te répondra.",

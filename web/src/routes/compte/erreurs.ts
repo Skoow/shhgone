@@ -8,8 +8,11 @@ import { getLang, t, type Key } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 
 export type Erreur = { champ?: "cle"; texte: string };
-/** Où l'erreur arrive : `identifiants` ne se dit pas de la même façon pour une passkey et pour une clé. */
-export type Moment = "connexion" | "cle" | "parametres";
+/**
+ * Où l'erreur arrive, compte fermé (« connexion » par passkey, « cle ») ou ouvert (« parametres », « confirmer » par la
+ * clé) : `identifiants` et les limites ne se disent pas de la même façon.
+ */
+export type Moment = "connexion" | "cle" | "parametres" | "confirmer";
 
 const CHAMP_CODE: Record<string, Key> = {
   cle_recup_longueur: "account.err.cle",
@@ -49,7 +52,9 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
   if (mapped) return { champ: "cle", texte: t(mapped) };
   switch (code) {
     case "identifiants":
-      return moment === "cle" ? { champ: "cle", texte: t("account.err.cleInconnue") } : { texte: t("account.err.identifiants") };
+      if (moment === "cle") return { champ: "cle", texte: t("account.err.cleInconnue") };
+      if (moment === "confirmer") return { champ: "cle", texte: t("account.confirm.cleAutre") };
+      return { texte: t(moment === "connexion" ? "account.err.identifiants" : "account.confirm.passkeyAutre") };
     // Compte banni, signature ou clé vérifiée par le serveur (D42-61, D42-167).
     case "banni": {
       const ban = (e as { ban?: { id: string; motif: number; efface?: string } }).ban;
@@ -70,7 +75,7 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
       // paramètres : les modifications du compte (7 décembre : chaque refus dit ce qui bloque).
       if (moment === "connexion")
         return { texte: t("account.err.limit.connexion", { heure: formatClock(Math.ceil((Date.now() + (x.retryAfterS ?? 60) * 1000) / 60_000) * 60_000, getLang()) }) };
-      return { texte: t(moment === "cle" ? "account.err.limit.cle" : "account.err.limit", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
+      return { texte: t(moment === "cle" || moment === "confirmer" ? "account.err.limit.cle" : "account.err.limit", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
     case "busy":
       return { texte: t("account.err.busyAutre") };
     case "reseau":
