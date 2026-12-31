@@ -842,7 +842,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .vision:has(.cadrer){background:#0b0f16}.cadrer{position:relative;width:min(100%,400px);aspect-ratio:.92;overflow:hidden;touch-action:none;cursor:grab}.cadrer img{position:absolute;left:50%;top:50%;max-width:none;user-select:none}.cadrer>i{position:absolute;left:12%;top:50%;width:76%;aspect-ratio:1;translate:0 -50%;border-radius:36%;box-shadow:0 0 0 300px #0b0f1699,inset 0 0 0 2px #fff;pointer-events:none}.piedcadre{width:min(100% - 48px,340px);display:grid;gap:22px}.piedcadre p{color:#ffffffb3;font-size:14.5px;text-align:center}
 .mapho>i .ic{color:inherit;fill:currentColor}.app .mapho+label{margin-top:14px}
 /* Trajet : batterie et réseau, étapes. */
-.tqe{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.tq>.tqe{flex:none}.pilb{--bc:var(--gris);--bf:#C8CDD6;display:inline-flex;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}.pilb>i{position:relative;width:32px;height:16.5px;border-radius:4.5px;box-sizing:border-box;border:1.5px solid var(--bc);display:flex;align-items:center;justify-content:center;font-style:normal}.pilb>i::before{content:"";position:absolute;left:1.6px;top:1.6px;bottom:1.6px;width:calc((100% - 3.2px)*var(--f,0));border-radius:2.5px;background:var(--bf)}.pilb>i::after{content:"";position:absolute;right:-4px;top:50%;translate:0 -50%;width:3px;height:7px;border-radius:0 2px 2px 0;background:var(--bc)}.pilb>i>b{position:relative;font-style:normal;font-size:10.5px;font-weight:600;letter-spacing:-.2px;color:var(--encre)}.pilb.haute,.pilb.charge{--bc:#178A46;--bf:#A6E3C0}.pilb.moy{--bc:#D9820F;--bf:#F6CF96}.pilb.bas{--bc:#CF2F3C;--bf:#F2B6BB}.sansr .ic{width:16px;height:16px;display:block}
+.tqe{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.tq>.tqe{flex:none}.pilb{--bc:var(--gris);--bf:#C8CDD6;display:inline-flex;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}.pilb>i{position:relative;width:29px;height:15px;border-radius:4px;box-sizing:border-box;border:1.5px solid var(--bc);display:flex;align-items:center;justify-content:center;font-style:normal}.pilb>i::before{content:"";position:absolute;left:1.6px;top:1.6px;bottom:1.6px;width:calc((100% - 3.2px)*var(--f,0));border-radius:2.5px;background:var(--bf)}.pilb>i::after{content:"";position:absolute;right:-4px;top:50%;translate:0 -50%;width:3px;height:7px;border-radius:0 2px 2px 0;background:var(--bc)}.pilb>i>b{position:relative;font-style:normal;font-size:9.5px;font-weight:600;letter-spacing:-.2px;color:var(--encre)}.pilb.haute,.pilb.charge{--bc:#178A46;--bf:#A6E3C0}.pilb.moy{--bc:#D9820F;--bf:#F6CF96}.pilb.bas{--bc:#CF2F3C;--bf:#F2B6BB}.sansr .ic{width:16px;height:16px;display:block}
 .tqe{gap:10px}.tqe .de{display:inline-flex;align-items:center;gap:6px}.tqe .de small{font-size:13px;color:var(--gris)}
 .lesetapes{max-height:58vh;overflow:auto;scrollbar-width:none;margin:0 -6px;padding:0 6px 6px;-webkit-mask:linear-gradient(#000 calc(100% - 26px),#0000);mask:linear-gradient(#000 calc(100% - 26px),#0000)}.lesetapes h3{font-size:14px;font-weight:600;color:var(--gris);margin:14px 0 4px;text-align:left}
 .etape{--h:#2F7BF0;position:relative;display:grid;grid-template-columns:42px 24px 1fr auto;align-items:center;gap:0 10px;width:100%;min-height:38px;padding:5px 0;text-align:left;font-variant-numeric:tabular-nums}.etape::before{content:"";position:absolute;left:62.5px;top:0;bottom:0;width:3px;background:color-mix(in srgb,#2F7BF0 32%,var(--carte))}h3+.etape::before{top:50%}.etape:has(+h3)::before,.etape:last-child::before{bottom:50%}
@@ -853,7 +853,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* QR : une minute, puis un neuf. */
 .qrt{display:block;width:120px;height:3px;border-radius:2px;margin:14px auto 0;background:var(--creux);overflow:hidden}.qrt::before{content:"";display:block;height:100%;background:var(--action);transform-origin:0 50%;animation:minute 60s linear infinite}@keyframes minute{from{transform:none}to{transform:scaleX(0)}}
 /* Précision : un halo autour de la photo, à l'échelle des maisons. */
-.prec{position:absolute;left:50%;top:50%;width:calc(40px + var(--r,6)*2.1px);height:calc(40px + var(--r,6)*2.1px);translate:-50% -50%;border-radius:50%;background:#2F7BF026;box-shadow:inset 0 0 0 1.3px #2F7BF080;transition:width .5s,height .5s;pointer-events:none}
+.prec{position:absolute;left:50%;top:50%;width:calc(13px + var(--r,6)*1.5px);height:calc(13px + var(--r,6)*1.5px);translate:-50% -50%;border-radius:50%;background:#2F7BF01f;box-shadow:inset 0 0 0 1px #2F7BF066;transition:width .5s,height .5s;pointer-events:none}
 /* Mode recherche. */
 .vision .rcherche{position:absolute;z-index:3;left:16px;top:var(--haut);width:50px;height:50px;border-radius:50%;display:grid;place-items:center;color:var(--encre)}.rcherche .ic{width:24px;height:24px}
 .pcherche .tq b{font-variant-numeric:tabular-nums}.gcarte .pin.suivi:is(.vivant){transition:transform 1s linear}.rcv{display:flex;align-items:center;gap:8px;margin:12px 0 2px;font-size:14px;color:var(--encre)}.rcv i{width:9px;height:9px;border-radius:50%;background:#178A46;animation:rcv 2s infinite}.rcv small{margin-left:auto;color:var(--gris);font-size:13.5px}@keyframes rcv{50%{opacity:.35}}
@@ -864,17 +864,20 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Réseau capté : type et barres de force. */
 .res{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--gris);white-space:nowrap}.res.sansr{color:#CF2F3C}.res.sansr .ic{width:15px;height:15px}.res .barres{display:inline-flex;align-items:flex-end;gap:1.6px;height:12px}.res .barres s{width:3px;background:currentColor;opacity:.28;border-radius:1px}.res .barres s:nth-child(1){height:5px}.res .barres s:nth-child(2){height:8.5px}.res .barres s:nth-child(3){height:12px}.res .barres[data-b="1"] s:nth-child(-n+1),.res .barres[data-b="2"] s:nth-child(-n+2),.res .barres[data-b="3"] s:nth-child(-n+3){opacity:1;color:var(--action)}
 .etape .bn .res{font-size:12px}
-/* Carte "téléphone" dans le panneau : nom en haut, réseau et batterie dessous. */
-.tqe{align-items:stretch}
-.telb{display:inline-grid;justify-items:center;gap:4px;padding:6px 12px;border-radius:15px;background:color-mix(in srgb,var(--encre) 6%,var(--carte));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--encre) 11%,transparent)}
-.telb>b{display:inline-flex;align-items:center;gap:5px;font-size:13.5px;font-weight:600;color:var(--encre);line-height:1}
-.telb>b .ic{width:15px;height:15px;color:var(--gris)}
+/* Carte "téléphone" : nom sur la bordure du haut, réseau et batterie sur une ligne, compact. */
+.tqe{align-items:center}
+.telb{position:relative;display:inline-flex;align-items:center;gap:9px;padding:9px 12px 7px;border-radius:13px;background:color-mix(in srgb,var(--encre) 7%,var(--carte));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--encre) 12%,transparent)}
+.telb>b{position:absolute;top:0;left:50%;translate:-50% -54%;padding:1px 7px;border-radius:7px;background:var(--carte);display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--gris);white-space:nowrap;line-height:1.3}
+.telb>b .ic{width:13px;height:13px}
+.telb>b>span{color:var(--encre)}
 .telb .etat{display:inline-flex;align-items:center;gap:9px}
-.nuit .telb{background:color-mix(in srgb,#fff 9%,transparent)}
-/* Repère de la personne suivie : une goutte qui pointe l'endroit exact, la photo au-dessus, le mode en pastille. */
-.gcarte .pin.suivi .cap{inset:auto;left:50%;top:50%;width:0;height:0;background:none;border-radius:0;box-shadow:none;rotate:none;border:9px solid transparent;border-top:13px solid #fff;border-bottom:0;translate:-50% calc(-100% + 1px);transition:border-top-color .3s;filter:drop-shadow(0 3px 2px #0003)}
+.nuit .telb{background:color-mix(in srgb,#fff 9%,transparent)}.nuit .telb>b{background:#1c2026}
+/* Repère : goutte à la couleur du logo (TEINTE), pointe sur l'endroit exact ; cercle de précision discret. */
+.gcarte .pin.suivi .cap{inset:auto;left:50%;top:50%;width:0;height:0;background:none;border-radius:0;box-shadow:none;rotate:none;border:8px solid transparent;border-top:12px solid oklch(.6 .15 var(--t0,240));border-bottom:0;translate:-50% calc(-100% + 1px);filter:drop-shadow(0 2px 2px #0003)}
 .suivi.alarret .cap{border-radius:0}
-.pin.suivi[data-g="1"] .av{box-shadow:0 0 0 3px #F0A33A,0 3px 8px #0004}.pin.suivi[data-g="2"] .av{box-shadow:0 0 0 3px #E0661A,0 3px 8px #0004}.pin.suivi[data-g="3"] .av{box-shadow:0 0 0 3px #CF2F3C,0 3px 8px #0004}.arrive .pin.suivi .av{box-shadow:0 0 0 3px #178A46,0 3px 8px #0004}
-.gcarte .pin.suivi .ptp{position:absolute;left:50%;top:50%;translate:-50% calc(-100% - 9px);display:grid;place-items:center}
+.gcarte .pin.suivi .ptp{position:absolute;left:50%;top:50%;translate:-50% calc(-100% - 8px);display:grid;place-items:center}
 .gcarte .pin.suivi .av{--t:32px;box-shadow:0 0 0 2.5px #fff,0 3px 8px #0004}
 .pin.suivi .mdp{right:-9px;bottom:-7px;width:19px;height:19px;box-shadow:0 0 0 2px #fff,0 1px 3px #0005}
+/* Étapes : réseau + batterie côte à côte, seulement aux arrêts ; vitesse en pastille sur les trajets. */
+.etape .bn{display:inline-flex;align-items:center;gap:8px;justify-self:end}
+.kmh{justify-self:end;display:inline-flex;align-items:baseline;gap:2px;font-size:14px;font-weight:600;color:var(--gris);font-variant-numeric:tabular-nums}.kmh small{font-size:10.5px;font-weight:500}
