@@ -35,7 +35,7 @@ use crate::coffres::{
     Jeu, Lu, Prive,
 };
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
-use crate::garde::{Appareil, Blocage, Secret};
+use crate::garde::{Appareil, Blocage, Refusee, Secret};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
@@ -473,7 +473,8 @@ pub enum Evenement {
     /// coffre relu, entrée réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
     /// pris (un jeton de demande, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un
     /// jeton), demande scellée déposée (un jeton), conversation gardée « pas encore acceptée ».
-    /// Une à la fois. Fin : [`Action::Demandee`].
+    /// Une à la fois. Fin : [`Action::Demandee`] ; ou [`Action::Tranchee`] si sa demande nous attendait
+    /// ou a été refusée il y a peu : elle est acceptée à la place, et `message` n'est pas envoyé.
     Demander {
         demande: u64,
         a: Resultat,
@@ -772,12 +773,17 @@ enum Mutation {
     KpsPublies,
     Blocages(Vec<Blocage>),
     /// Décision prise : empreinte gardée, une décision de plus ; identité réécrite s'il ne reste
-    /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier.
+    /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier ; `refusee` : de
+    /// quoi l'accepter plus tard.
     Decision {
-        empreinte: [u8; 32],
+        ik: Ik,
+        refusee: Option<Refusee>,
+        empreinte: Option<[u8; 32]>,
         identite: Option<Secret>,
         neufs: Option<Vec<Vec<u8>>>,
     },
+    /// Rien que les demandes refusées trop vieilles, effacées à toute écriture.
+    Menage,
 }
 
 enum Suite {
@@ -787,6 +793,7 @@ enum Suite {
     Decision,
     /// KeyPackages renouvelés publiés.
     KpsDecision,
+    Rien,
 }
 
 enum Etape {
@@ -2055,12 +2062,16 @@ impl Identite {
             }
             Mutation::KpsPublies => a.kps = Vec::new(),
             Mutation::Blocages(l) => a.blocages = l,
+            Mutation::Menage => {}
             Mutation::Decision {
+                ik,
+                refusee,
                 empreinte,
                 identite,
                 neufs,
             } => {
-                a.vues.push(empreinte.to_vec());
+                a.trancher(&ik, refusee);
+                a.vues.extend(empreinte.map(|e| e.to_vec()));
                 a.decisions += 1;
                 if identite.is_some() {
                     a.identite = identite;
@@ -2072,6 +2083,7 @@ impl Identite {
                 }
             }
         }
+        a.refusees.retain(|r| !r.echue(commun.jour));
         let mut v = a.en_json();
         let octets = Zeroizing::new(v.to_string().into_bytes());
         effacer_json(&mut v);
@@ -2103,6 +2115,7 @@ impl Identite {
             Suite::Inscription => self.rater(Erreur::Rangement, out),
             Suite::Decision => self.decision_rangee(commun, cx, ok, out),
             Suite::KpsDecision => self.apres_publication(commun, cx, out),
+            Suite::Rien => {}
         }
         self.ranger_suivante(commun, out);
     }
@@ -2994,6 +3007,15 @@ impl Identite {
         if c.interdits.contains(&e.a.fiche.ik) {
             return Err(Erreur::BloquePar);
         }
+        if let Some(n) = self.sa_demande(commun)? {
+            self.inscription = None;
+            let demande = self.envoi.take().map(|e| e.demande);
+            self.trancher(commun, demande, n, demandes::Choix::Accepter, out);
+            return Ok(());
+        }
+        let (Some(e), Some(c)) = (&self.envoi, commun.prive()) else {
+            return Ok(());
+        };
         let jour = e.a.fiche.jour;
         let du_jour =
             |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);

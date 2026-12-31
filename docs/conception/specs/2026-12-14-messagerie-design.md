@@ -226,7 +226,10 @@ sans erreur (20 décembre, revue Privixa).
     l'identité gardée sur l'appareil, même si d'autres demandes attendent (le site la garde jusqu'à la
     dernière décision) : le Welcome de la demande est rejoué sur une copie de l'identité gardée, ce qui
     consomme cette clé et aucune autre ; les clés des demandes encore en attente y restent, pour les
-    rouvrir après un arrêt de l'app. Le KeyPackage de dernier recours garde sa clé, comme partout.
+    rouvrir après un arrêt de l'app. Le KeyPackage de dernier recours garde sa clé, comme partout ;
+  - demander quelqu'un dont la demande attend, ou a été refusée depuis moins de 28 jours, accepte la sienne (31 décembre 2026) : sinon chacun
+    pouvait rester « en attente », et une app modifiée devinait le refus. L'appareil garde pour cela la conversation d'une demande refusée,
+    sans son mot (20 au plus ; README du moteur, « Demander qui nous a demandé »).
 
   Limites qui restent, comme sur le site :
   - conversation qui ne s'enregistre pas après une acceptation gardée : l'erreur est rendue, le contact est au

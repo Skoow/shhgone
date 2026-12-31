@@ -3368,6 +3368,115 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_n_
     parler(&mut srv, &mut a, &mut b);
 }
 
+/// Demandes gardées après un refus, dans l'enregistrement de l'appareil.
+fn refusees(a: &App) -> usize {
+    a.etat()["refusees"].as_array().map_or(0, Vec::len)
+}
+
+/// `b` demande `pseudo`, qui l'avait demandé : sa demande est acceptée à la place.
+fn reprendre(srv: &mut Serveur, b: &mut App, pseudo: &str) -> Result<(), Erreur> {
+    let f = b.fiche(srv, pseudo);
+    let (demande, actions) = b.lancer_demande(&f, "Salut");
+    b.derouler(srv, actions);
+    assert_eq!(b.demandees.remove(&demande), None);
+    b.tranchees.remove(&demande).expect("demande sans réponse")
+}
+
+/// Refuser puis demander accepte la demande refusée, quelle que soit la plus petite `ik` : l'autre
+/// voit une acceptation, rien n'arrive dans sa boîte de demandes, qui dirait le refus.
+#[test]
+fn refusee_puis_demandee_dans_l_autre_sens_la_sienne_est_acceptee() {
+    for petite_refuse in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let x = App::compte(&mut srv, "alice");
+        let y = App::compte(&mut srv, "bob");
+        let (mut a, mut b) = match (y.ik() < x.ik()) == petite_refuse {
+            true => (x, y),
+            false => (y, x),
+        };
+        let l = demander_a(&mut srv, &mut a, b.pseudo, &mut b);
+        assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+        assert_eq!(refusees(&b), 1);
+        let mut b = b.recharger_inscrit(&mut srv);
+        srv.maintenant += 27 * JOUR_MS;
+        // Coffre en panne : elle reste en attente, à refaire.
+        b.coffre_rate = 1;
+        assert_eq!(reprendre(&mut srv, &mut b, a.pseudo), Err(COFFRE));
+        assert_eq!(refusees(&b), 1);
+        let accuses = srv.compter(ACCUSE);
+        assert_eq!(reprendre(&mut srv, &mut b, a.pseudo), Ok(()));
+        assert_eq!((srv.compter(ACCUSE), depots(&srv, &a)), (accuses, 0));
+        assert_eq!((refusees(&b), b.contacts().len()), (0, 1));
+        assert!(b.coffre().premiere.refuses.is_empty());
+        parler(&mut srv, &mut a, &mut b);
+        assert_eq!((a.contacts().len(), a.conversations().len()), (1, 1));
+    }
+}
+
+/// Refusée, puis redemandée sans que nous l'ayons relevé : la première, acceptée, suffit aux deux.
+#[test]
+fn refusee_reprise_pendant_que_la_suivante_attend_au_serveur() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+    let mut a = a.recharger_inscrit(&mut srv);
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, "encore"), Ok(()));
+    assert_eq!(reprendre(&mut srv, &mut b, "alice"), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+    assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// La sienne attend encore notre réponse : la demander l'accepte, sans croisement.
+#[test]
+fn demander_celui_qui_nous_a_demande_accepte_sa_demande() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(reprendre(&mut srv, &mut b, "alice"), Ok(()));
+    assert_eq!((depots(&srv, &a), depots(&srv, &b)), (0, 0));
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// Demande refusée trop vieille : effacée à la relève, une demande ordinaire part. Bloquée ensuite :
+/// effacée aussi.
+#[test]
+fn refusee_gardee_moins_longtemps_que_la_demande_et_effacee_par_un_blocage() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+    let mut a = a.recharger_inscrit(&mut srv);
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+    assert_eq!(refusees(&b), 1);
+    let mut a = a.recharger_inscrit(&mut srv);
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
+    assert_eq!(refusees(&b), 0);
+
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+    srv.maintenant += 28 * JOUR_MS;
+    assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
+    // Alice abandonne la sienne au 29e jour.
+    srv.maintenant += JOUR_MS;
+    let mut a = a.recharger_inscrit(&mut srv);
+    passer(&mut srv, &mut a, 2 * 3_600_000);
+    assert_eq!(refusees(&b), 0);
+    let f = b.fiche(&mut srv, "alice");
+    assert_eq!(b.demander(&mut srv, &f, "Salut"), Ok(()));
+    assert_eq!(a.relever(&mut srv).map(|l| l.len()), Ok(1));
+}
+
 /// Un QR ne sert qu'une fois : deux scans du même, un seul est « vérifié » ; refusé, il a changé
 /// quand même. La photo d'un ancien, ou de celui affiché il y a dix minutes, n'ouvre rien.
 #[test]
@@ -5362,8 +5471,9 @@ fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {
     let n = srv.journal.len();
     assert!(a.chercher(&mut srv, "b\u{43e}b").unwrap().is_none());
     assert_eq!(srv.journal.len(), n);
+    // Il nous a demandé entre-temps : sa demande est acceptée.
     a.malgre_ik = true;
-    assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
+    assert_eq!(reprendre(&mut srv, &mut a, " B\u{f3}b "), Ok(()));
 }
 
 /// Fin rendue par le serveur : un jour au plus autour de la durée choisie.

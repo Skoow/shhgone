@@ -35,7 +35,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **Demandes croisées après un refus** : Bob refuse Alice, puis lui demande : les deux restent « en attente ». Limite écrite au README du moteur. Piste : l'app de Bob garde 29 jours de quoi accepter la demande refusée.
+- **Demandes croisées après un refus** : fait dans le moteur le 31 décembre (README, « Demander qui nous a demandé »). App : sur `Tranchee`, ouvrir la discussion et y proposer le mot tapé.
 - **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).

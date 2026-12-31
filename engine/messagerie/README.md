@@ -607,7 +607,7 @@ l'authentificateur d'un jeton présenté.
 ## Quatrième tranche, part 4a : envoi d'une demande
 
 `Evenement::Demander { demande, a, message }` (`a` : le `Resultat` d'une recherche ou d'un QR scanné), fin par
-`Action::Demandee`. Repris de `envoyerDemande` de `web/src/contacts/contacts.ts` :
+`Action::Demandee` (`Action::Tranchee` si ce compte nous a demandé : « Demander qui nous a demandé », plus bas). Repris de `envoyerDemande` de `web/src/contacts/contacts.ts` :
 
 - refus avant tout envoi : `Ferme`, `IdentiteAbsente` (pas d'inscription dans cette ouverture), `MemeCompte`,
   `DejaDemande` (conversation ou demande existante, ou envoi en cours vers ce compte), `EnCours` (une demande ou
@@ -658,8 +658,15 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   sa décision. `pseudo` : celui de l'entrée jointe, vérifiée au jour du dépôt, sinon absent (« non vérifié »).
   À la fin, les demandes croisées gagnantes sont acceptées sans geste, puis `Remplacee` part aux
   conversations ; si l'une échoue, la relève rend l'erreur et la demande sera acceptée à la relève suivante.
-  *Limite* : A demande B, B refuse sans que A l'apprenne, puis B demande A ; si l'`ik` de A est la plus petite, sa relève jette la
-  demande de B, et chacun reste « en attente » jusqu'à l'abandon (29 jours).
+- **Demander qui nous a demandé** (31 décembre 2026) : sa demande, en attente ou refusée depuis moins de 28 jours, est acceptée à la
+  place ; fin par `Action::Tranchee`, et le `message` n'est pas envoyé (à l'app de proposer de l'envoyer dans la discussion). L'autre voit
+  une acceptation ordinaire : ni le refus, ni une seconde demande. Au refus, l'enregistrement de l'appareil garde (`refusees`) la
+  conversation du Welcome, l'`ik`, le pseudo et le jour, jamais le mot de la demande : 20 au plus, 13 Ko chacune, effacées à toute autre
+  décision sur ce compte, ou à la première relève après 28 jours. Un compte bloqué reste à débloquer d'abord.
+  *App modifiée* : celle qui demande n'apprend rien ; celle qui refuse pouvait déjà tout garder. *Serveur modifié* : il ne voit aucune demande partir, et
+  peut deviner à l'heure, comme avant, une demande relevée puis acceptée plus tard.
+  *Limites* : refusée sur un autre téléphone, ou il y a plus de 28 jours alors que l'autre attend encore (un à deux jours) : comme
+  avant, chacun peut rester « en attente » jusqu'à l'abandon (29 jours). QR de l'autre scanné : « vérifié » chez nous seulement, et son QR ne change pas.
 - **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
   de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une

@@ -9,6 +9,7 @@ use super::{
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
 use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Cx, Sortante};
+use crate::garde::Refusee;
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
     CleIdentite, Conversation, EntreeSignee, IdentiteCompte, boite_demandes, invitation_qr,
@@ -59,10 +60,26 @@ struct EnAttente {
     welcome: Vec<u8>,
     conversation: Conversation,
     preuve: Option<[u8; 32]>,
-    empreinte: [u8; 32],
+    /// Déjà gardée pour une demande refusée, reprise.
+    empreinte: Option<[u8; 32]>,
+    /// Jour du dépôt.
+    jour: u32,
     /// La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste.
     croisee: bool,
     en_cours: bool,
+}
+
+impl EnAttente {
+    fn refusee(&self) -> Result<Refusee, Erreur> {
+        Ok(Refusee {
+            ik: self.recue.ik,
+            jour: self.jour,
+            pseudo: self.recue.pseudo.clone(),
+            jetable: self.recue.jetable,
+            qr: self.preuve.is_some(),
+            mls: self.conversation.exporter().map_err(Erreur::Moteur)?,
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -321,6 +338,10 @@ impl Identite {
             }
         }
         d.file.retain(|x| x.0.is_some());
+        if (self.appareil.refusees.iter()).any(|r| r.echue(commun.jour)) {
+            self.ranger(commun, Mutation::Menage, Suite::Rien, out);
+        }
+        let d = &self.demandes;
         let libres = d.attente.values().filter(|a| !a.en_cours);
         let resultat = r.map(|()| libres.map(|a| a.recue.clone()).collect());
         out.push(Action::Relevees {
@@ -490,7 +511,9 @@ impl Identite {
             // La plus récente du même compte remplace celle d'avant.
             if let Some((ancien, _)) = avant {
                 d.attente.remove(&ancien);
-                jeter.push(ancien);
+                if ancien < INTERNE {
+                    jeter.push(ancien);
+                }
             }
             let jetable = entree.as_ref().is_some_and(|e| e.jetable);
             let pseudo = entree.map(|e| e.pseudo);
@@ -512,7 +535,8 @@ impl Identite {
                 welcome: dem.welcome.clone(),
                 conversation,
                 preuve: dem.preuve_qr,
-                empreinte,
+                empreinte: Some(empreinte),
+                jour: depot.jour,
                 croisee,
                 en_cours: false,
             };
@@ -606,6 +630,55 @@ impl Identite {
     }
 
     // ------------------------------------------------------------ décisions
+
+    /// Demande en attente de celui que nous demandons, ou refusée et reprise : l'accepter suffit.
+    /// Une seconde, dans l'autre sens, laisserait chacun « en attente » si son `ik` est la plus
+    /// petite, et dirait le refus à une app modifiée.
+    pub(super) fn sa_demande(&mut self, commun: &mut Commun) -> Result<Option<u64>, Erreur> {
+        let Some(a) = self.envoi.as_ref().map(|e| &e.a) else {
+            return Ok(None);
+        };
+        let ik = a.fiche.ik;
+        let attente = &mut self.demandes.attente;
+        if let Some((n, x)) = attente.iter_mut().find(|(_, x)| x.recue.ik == ik) {
+            if x.en_cours {
+                return Err(Erreur::EnCours);
+            }
+            x.recue.pseudo = a.pseudo.clone().or(x.recue.pseudo.take());
+            // Son QR scanné : « vérifié ».
+            x.recue.qr |= a.secret_qr.is_some();
+            return Ok(Some(*n));
+        }
+        let gardee = |r: &&Refusee| r.ik == ik && !r.echue(commun.jour);
+        let Some(r) = self.appareil.refusees.iter().find(gardee) else {
+            return Ok(None);
+        };
+        let conversation = Conversation::importer(&r.mls).map_err(Erreur::Moteur)?;
+        let n = INTERNE | commun.suivant();
+        let recue = DemandeRecue {
+            n,
+            ik,
+            sorte: Decision::Seconde,
+            pseudo: a.pseudo.clone().or_else(|| r.pseudo.clone()),
+            jetable: a.fiche.jetable,
+            message: String::new(),
+            qr: a.secret_qr.is_some(),
+            ik_change: false,
+        };
+        let x = EnAttente {
+            recue,
+            welcome: Vec::new(),
+            conversation,
+            // Déjà jugée ; seule sa présence compte.
+            preuve: r.qr.then_some([0; 32]),
+            empreinte: None,
+            jour: r.jour,
+            croisee: false,
+            en_cours: false,
+        };
+        attente.insert(n, x);
+        Ok(Some(n))
+    }
 
     pub(super) fn trancher(
         &mut self,
@@ -745,7 +818,10 @@ impl Identite {
     /// effacées (une demande faite sur celui-ci, déjà en route, s'ouvre encore).
     fn garder_decision(&mut self, n: u64) -> Result<Mutation, Erreur> {
         let d = &self.demandes;
-        let empreinte = d.attente.get(&n).map(|x| x.empreinte).unwrap_or_default();
+        let x = d.attente.get(&n).ok_or(Erreur::DemandeInconnue)?;
+        let (ik, empreinte) = (x.recue.ik, x.empreinte);
+        let refus = matches!(&d.decision, Some(d) if d.choix == Choix::Refuser);
+        let refusee = refus.then(|| x.refusee()).transpose()?;
         let seule = d.attente.keys().all(|k| *k == n);
         let (mut identite, mut neufs) = (None, None);
         if !seule {
@@ -773,6 +849,8 @@ impl Identite {
             }
         }
         Ok(Mutation::Decision {
+            ik,
+            refusee,
             empreinte,
             identite,
             neufs,
@@ -879,6 +957,10 @@ impl Identite {
         let Some(n) = self.demandes.decision.as_ref().map(|d| d.n) else {
             return;
         };
+        // Reprise après un refus : son dépôt est déjà acquitté.
+        if n >= INTERNE {
+            return self.finir_decision(commun, cx, Ok(()), out);
+        }
         match boite(commun, self.soi) {
             Ok((s, boite)) => {
                 let requete = commun.demander(annuaire::acquitter(&boite, &s, &[n]), out);
