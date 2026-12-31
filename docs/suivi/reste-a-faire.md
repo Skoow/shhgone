@@ -29,14 +29,13 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Secrets des boîtes au nouveau téléphone** (D42-228) : à son retour il remplace déjà les lecteurs par son propre jeton de lecture. Mais tous les jetons, celui d'écriture
   compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
   donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, en cours) ferment cet accès sans cela.
-- **À trancher, 24 h sans réseau** : un téléphone qui a vu la demande s'efface seul à l'échéance (D42-225) ; annulée sur le site entre-temps, les messages sont perdus quand
-  même. D42-228 (limites) dit l'inverse : pas d'effacement avant le retour.
+- **Suppression d'une identité (D42-249)** : `fin` efface encore toute la discussion chez le contact ; à changer dans le moteur.
 - Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
 - Faible : conception du compte §6.4, un code faux y donne 403 `identifiants` ; le serveur répond `code`.
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
+- **Carte (D42-248)** : Google Maps dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
 - Faible : geste sans état d'avant (suppression, nettoyage, épingle) pris par la boîte d'envoi puis refusé au dépôt : pas dit.

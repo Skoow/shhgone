@@ -793,7 +793,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .bqui{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:13px;text-align:left}.bqui>span:last-child{min-width:0;display:grid;line-height:1.25}.bqui small{font-size:15px;font-weight:550;color:#fff;font-variant-numeric:tabular-nums}.bqui b{font-weight:650;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .faceb{position:relative;flex:none;display:block}.faceb .av{--t:47px;border-radius:50%;overflow:hidden}.faceb>i{position:absolute;right:-5px;bottom:-3px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#173A7E}.ap .faceb>i,.popa .faceb>i{color:#0E7A49}.faceb>i .ic{width:17px;height:17px}
 .app .barrec .rond.rond{flex:none;width:46px;height:46px;background:#ffffff26!important;color:#fff!important;border:0;box-shadow:none!important}.barrec .rond .ic{width:23px;height:23px}.app .barrec .rond[aria-pressed=true]{background:#fff!important;color:#0E7A49!important}.app .barrec .rond.ko.ko{background:#D8324E!important}
-.bfait{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 2px 2px 0;background:linear-gradient(90deg,#3D9BFF,#8FD0FF);transform:scaleX(0);transform-origin:0 0}
+.barrec.vo::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:#ffffff38}.bfait{z-index:1;position:absolute;left:0;right:0;bottom:0;height:6px;border-radius:0 3px 3px 0;background:#fff;transform:scaleX(0);transform-origin:0 0}
 .enplus{--haut:108px}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-60px;opacity:0}}
 @media(max-width:700px){.barrec{box-sizing:content-box;padding-block:max(0px,var(--sat,0px) - var(--colle)) min(5px,var(--sat,0px))}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 56px)}}
 /* Position partagée : le repère bat dans l'en-tête, deux ondes en partent. */
@@ -822,6 +822,6 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 
 /* Tout ce que la carte connaît : bâtiments, numéros, rues, parcs, rivière, lieux utiles. */
 .plan .bat rect{fill:color-mix(in srgb,var(--bord) 62%,var(--sol));stroke:var(--bord);stroke-width:.6}.plan .fin{stroke:var(--rue);stroke-width:4}.plan .num{font-size:5.6px;font-weight:500;stroke-width:1.2px;text-anchor:middle}.plan .rn{font-size:8px}.plan .rg{font-size:9.5px}.plan .lac{fill:#2C6E9E;font-style:italic;font-size:10.5px}.plan .parc{fill:#2F7A45;font-size:8.5px;text-anchor:middle}.nuit .plan .lac{fill:#8CC4EA}.nuit .plan .parc{fill:#8FD3A2}
-.plan .li0{font-size:7.4px}.plan .rail{stroke:#8b93a3;stroke-width:1.6;stroke-dasharray:5 3}
+.lieup{cursor:pointer}.plan .noml text{font-size:11px;text-anchor:middle;fill:var(--encre);stroke-width:4px;pointer-events:none}.plan .rail{stroke:#8b93a3;stroke-width:1.6;stroke-dasharray:5 3}
 .ids .li>.nb{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--ci);color:#fff;font-size:12.5px;font-weight:700;display:grid;place-items:center;margin-right:-8px}
-.plan .li0{fill:var(--cl)}.nuit .plan .li0{fill:color-mix(in srgb,var(--cl) 45%,#fff)}
+

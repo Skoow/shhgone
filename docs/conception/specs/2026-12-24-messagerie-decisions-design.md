@@ -1377,3 +1377,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   contiennent (rues, numéros, parcs, cours d'eau, gares, commerces utiles). Chaque appel est sur son fond ; le supprimer ne dit rien, donc plus d'« Annuler » (D42-244). La couleur
   d'une identité se choisit parmi huit ; prise par une autre, les deux s'échangent. Les non lus des autres identités sont à droite de la photo, jamais dessus. Fermer un message
   système ne l'efface que chez soi.
+- **D42-248, Google Maps** (décision du propriétaire, 31 décembre 2026 ; remplace la carte servie par notre serveur, D42-243 et D42-246) : la carte de l'app est celle de Google, sur
+  iPhone comme sur Android ; rien à stocker sur le serveur. Rues, numéros, parcs et cours d'eau écrits ; un lieu est un point sans nom, son vrai nom s'affiche au toucher. « Y aller »
+  ouvre l'adresse dans l'app de cartes préférée de la personne.
+  - **Limites, à dire dans la page Confidentialité** : Google voit l'adresse IP, un identifiant propre à son module et la zone affichée, donc à peu près où se trouve la personne
+    regardée ; jamais son nom, son compte ni la conversation. Le module n'est chargé que quand une carte s'ouvre, jamais au lancement. L'adresse écrite d'une personne demande d'envoyer son
+    point exact à un service : seulement carte ouverte.
+  - **À vérifier** : prix de la carte et de la recherche d'adresse, points sans nom mais touchables, téléphones Android sans services Google. Le site n'est pas touché (aucune ressource
+    tierce).
+- **D42-249, suppression d'une seule identité** (décision du propriétaire, 31 décembre 2026) : chez soi, toute la discussion part aussitôt. Chez le contact, rien ne part d'un coup : les
+  messages reçus s'effacent à la fin de leur minuteur, et il garde les siens. Remplace l'effacement entier par `fin`. La suppression du compte ne change pas (`adieu`, D42-236).
+- **D42-250, téléphone sans réseau** (décision du propriétaire, 31 décembre 2026, tranche D42-225 contre D42-228) : un téléphone qui a reçu la demande de déconnexion s'efface seul au bout de
+  24 h, même sans réseau. Limite : une demande annulée entre-temps sur le site ne l'arrête pas ; un téléphone coupé avant la demande ne la reçoit pas.
