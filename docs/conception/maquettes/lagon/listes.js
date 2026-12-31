@@ -5,7 +5,7 @@ Object.assign(ACT, {
   filtreappels(x, b) { filtreAppels = +b.dataset.i; relit(x); if (!fige()) $(".defile", x.el).animate([{ opacity: 0, transform: "translateY(6px)" }, {}], { duration: T2, easing: VITE }); },
   emocat(x, b) { const i = $("[data-s=nliste]", x.el), e = b.dataset.e, t = i.value.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ""); i.value = i.value.startsWith(e) ? t : `${e} ${t}`; SAISIE.nliste(x); },
   catauto(x, b) { filtre = LISTES.push({ n: AUTOS[b.dataset.i], auto: +b.dataset.i }); x.ferme(); relit(x); },
-  bordf(x, b) { const f = $(".barref .filtres", x.el), s = +b.dataset.s; f.scrollBy({ left: s * f.clientWidth * .8, behavior: fige() ? "auto" : "smooth" }); },
+  bordf(x, b) { const f = $(".barref .filtres", x.el), s = +b.dataset.s; const l = $$(".nbf", f).map((n) => n.parentNode).filter((n) => s > 0 ? n.offsetLeft + n.offsetWidth > f.scrollLeft + f.clientWidth : n.offsetLeft < f.scrollLeft), v = s > 0 ? l[0] : l.at(-1); if (v) f.scrollTo({ left: v.offsetLeft - (f.clientWidth - v.offsetWidth) / 2, behavior: fige() ? "auto" : "smooth" }); },
   liste(x, b) {
     const i = b.dataset.i ? b.dataset.i - 1 : -1, l = LISTES[i], qui = rangees.map((r) => r[0]).filter((k) => k !== "notes" && !partis.has(k) && !caches.has(k)), manque = [1, 2].filter((a) => !LISTES.some((z) => z.auto === a));
     if (!l && LISTES.length >= LISTES_MAX) return x.dit(`${LISTES_MAX} catégories au plus`);

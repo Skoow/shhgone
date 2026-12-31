@@ -101,6 +101,7 @@
 - ☑ Idées pour aller plus loin : `2026-12-31-propositions.md`, à trancher par le propriétaire.
 - ☑ Huitième série, 30 points : D42-270.
 - ☑ Neuvième série (noms, flou, dernier signe de vie, fiches) et relecture de tous les écrans : D42-271.
+- ☑ Dixième série (appels, réglages, QR, émojis, réseau, arrivées) : D42-272.
 - ☑ Essai de code piégé dans tous les champs de saisie : le nom d'un groupe passait, corrigé. À refaire à chaque nouveau champ.
 - Captures envoyées au propriétaire : seulement ce qui a changé, jamais un écran déjà montré.
 - ☑ Défilement au doigt bloqué partout depuis le 30 décembre (`e9775e6` : une fonction `tire` portait le nom d'un drapeau) : corrigé. À chaque mise à jour, essayer un vrai glissé du doigt, pas seulement des captures.

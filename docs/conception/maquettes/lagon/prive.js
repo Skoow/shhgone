@@ -2,7 +2,7 @@
 const archives = new Set(), verrous = new Set(), caches = new Set();
 let codePrive = "", revele = false;
 const range = (k) => partis.has(k) || archives.has(k) || caches.has(k);
-OPT.verdisc = ["lock-simple", "Pour les ouvrir", ["Face ID", "Code", "Les deux"], 0, "Ce qu'il faut pour ouvrir une discussion que tu as verrouillée. Les deux : Face ID, puis le code."];
+OPT.verdisc = ["lock-simple", "Méthode d'ouverture", ["Face ID", "Code", "Face ID et code"], 0, "Méthode demandée pour ouvrir une discussion verrouillée."];
 
 // Verrou : Face ID, code, ou les deux ; redemandé dès qu'on quitte la discussion.
 // L'écran attend la réponse de Face ID.

@@ -1589,3 +1589,28 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Faille corrigée dans la maquette** : le nom d'un groupe était écrit tel quel dans la page, un nom piégé pouvait lancer
     du code. Pour l'app réelle : tout texte venu d'une personne (nom, nom de groupe, légende, nom d'enregistrement) est
     affiché comme du texte, jamais interprété.
+- **D42-272, dixième série de retours** (demandes du propriétaire, 31 décembre 2026), dans la maquette `lagon` :
+  - **Refuser un enregistrement** (confirme D42-271) : rien n'est gardé d'aucun côté, et personne ne peut relancer
+    l'enregistrement pendant cet appel. Au prochain appel, c'est de nouveau possible. Une app modifiée peut l'ignorer.
+  - **Appels enregistrés** : on les lit directement sur leur ligne, avec une barre et le temps. L'onglet montre tous les
+    enregistrements, même des appels anciens.
+  - **Verrouillage automatique** (remplace les deux réglages « Quand je quitte l'app » et « Si je ne touche plus l'app ») :
+    un seul délai sans utiliser l'app, ouverte ou non : Immédiat, 15 min, 1 h, 6 h, Désactivé.
+  - **Mots des réglages** : phrases neutres et courtes, sans tutoiement (« Demandes de contact », « Contacts uniquement »).
+    Le tutoiement reste ailleurs dans l'app.
+  - **Moments**, règles complètes : vus seulement par les contacts choisis, jamais par un inconnu ; 24 h, puis effacés
+    partout (chez eux, sur le serveur, sur le téléphone de l'auteur) ; rien ne reste dans le compte. Contre le remplissage du
+    serveur : 10 par jour, vidéo de 30 s, un seul fichier chiffré quel que soit le nombre de personnes. Le serveur ne sait
+    pas que c'est un Moment : la limite de 10 est donc tenue par l'app, et le plafond d'envoi du compte, tenu par le
+    serveur, arrête une app modifiée.
+  - **Arrivée à un endroit** : 150 m autour de l'adresse, confirmée après 2 min sur place (passer devant en voiture ne
+    prévient personne). L'app est réveillée par le système vers 200 m, puis vérifie avec le GPS. À prouver sur de vrais
+    téléphones ; sans Wi-Fi allumé, l'alerte peut être en retard.
+  - **Réseau en couleur** : vert, orange, rouge. Valeur donnée par le téléphone suivi, jamais estimée : niveau de signal
+    sur Android ; sur iPhone, qualité de liaison (`nw_path_get_link_quality`, iOS 26). Sinon gris, type seul. À prouver.
+  - **Mon lien** quitte la page du QR code et va dans Contacts.
+  - **Émojis** : groupes et contenus par ordre alphabétique, sauf les visages, rangés par humeur ; en haut, 7 favoris ou
+    plus utilisés ; appui long pour garder ou retirer.
+  - **Catégories** : celles qui ont du nouveau sont entourées et teintées ; la flèche du bord mène à la suivante.
+  - **Rechercher** (carte, trajet) : jumelles et mot écrit, pour ne plus ressembler à Face ID.
+  - **Saisie** : relecture du serveur, du panneau et du site, chaque champ suivi jusqu'à son usage : aucune exécution possible trouvée.
