@@ -2205,7 +2205,7 @@ impl Monde {
 }
 
 /// Le même contact sous deux identités : deux discussions séparées ; hors ligne, celle de
-/// l'identité se ferme et revient ; supprimée, elle s'efface des deux côtés, l'autre reste.
+/// l'identité se ferme et revient ; supprimée, elle s'efface ici, finit chez l'autre, et l'autre discussion reste.
 #[test]
 fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
     let (mut m, id, velo) = Monde::velo();
@@ -2258,7 +2258,7 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
     assert!(x.m.discussions_de(id).is_none() && x.prive().identites.is_empty());
     assert!(Profil::de_json(&x.profil.1).unwrap().identites.is_empty());
     assert_eq!(m.tels[B].terminees, [velo]);
-    assert_eq!(m.tels[B].recus(&velo), Vec::<String>::new());
+    assert_eq!(m.tels[B].recus(&velo), ["Oui"], "à son heure (D42-249)");
     assert!(m.ecrit(B, A, "Encore là"));
     assert_eq!(m.tels[A].recus(&ikb), ["Ça va ?", "Encore là"]);
 }

@@ -396,6 +396,7 @@ Le serveur décide, l'app obéit. Contrat de l'app :
    |---|---|
    | `Verrouiller` | se verrouille aussitôt (visage, empreinte ou code du téléphone), puis montre `Veille::demande` |
    | `Reconnecter` | propose de se connecter ; n'efface rien ; **garde le jeton refusé** jusqu'à la session suivante et refait le point 4 avec lui |
+   | `Fermer` | point 7 |
    | `Effacer` | point 6 |
    | `Supprimer` | « Compte supprimé », ci-dessous |
 
@@ -411,6 +412,11 @@ Le serveur décide, l'app obéit. Contrat de l'app :
 7. **Sans réseau** : `Veille::fin` est l'heure du serveur où un téléphone à déconnecter s'efface seul ; prévoir un réveil, et donner à
    `Veille::etat(None, heure)` celle de `App::heure` ou de `hors_ligne::reprendre`. Le jeton reste : au retour, le serveur dit
    `effacer`, ou la session vaut encore (demande annulée entre-temps) et le compte se rouvre, sans ses messages.
+   **24 h sans joindre le serveur** (D42-251) : `Ordre::Fermer`, même sans demande. Tout ce qui est rangé l'est sous une **clé du
+   contenu**, tirée sur l'appareil et gardée deux fois : au trousseau, et scellée par la clé du compte. Fermer : `Evenement::Fermer`,
+   puis oublier la première et vider la mémoire. Restent lisibles : jeton de session, ancre, `Veille`. Réseau revenu : point 4
+   d'abord ; aucun ordre d'effacer, alors `geste` avec la passkey, dont la sortie ouvre la clé du compte, puis celle du contenu.
+   Prévoir un réveil à cette heure ; relancée fermée, l'app le reste.
 8. **Rappel des six mois**, dans l'app seule : `Profil::cle_a_verifier(heure)`. La clé retapée ouvre `enveloppe_cle` sur l'appareil, rien
    d'elle ne part ; puis `Changement::CleVerifiee(mois_de(heure))`, comme après l'inscription et une clé renouvelée.
 
@@ -429,7 +435,10 @@ Qui peut tricher, qui l'en empêche :
   récupération ne lui arrivent, et un téléphone entré sans la passkey ni la clé n'ouvre pas les coffres.
 
 Limites : un téléphone sans réseau **avant** la demande ne la voit pas ; éteint, il ne s'efface qu'en se rallumant, et iOS ne garantit
-pas l'heure d'un réveil. Téléphone redémarré : l'heure n'est connue qu'au moins, l'effacement vient plus tard, jamais trop tôt.
+pas l'heure d'un réveil. Téléphone redémarré : l'heure n'est connue qu'au moins, l'effacement vient plus tard, jamais trop tôt ; la
+fermeture compte donc 24 h téléphone allumé, sans jamais se fier à la date. Compte fermé : ni message ni appel reçu avant la passkey,
+et les minuteurs passés s'appliquent à la réouverture. Serveur injoignable plus de 24 h : tous les comptes se ferment. L'enveloppe de la
+clé du contenu n'est pas encore dans le moteur.
 L'inscription n'est pas dans le moteur.
 
 Tests : `tests/compte.rs`, `tests/coffres.rs` (vecteurs `telephone-v1.json`), `tests/app.rs` ; contre le vrai serveur,
@@ -484,7 +493,8 @@ Limites :
   moment : l'ordre se perd. Réseau coupé pendant la relecture : l'ordre peut être illisible pour un contact qui a changé deux
   fois de clés. Dans ces cas, et si l'app est désinstallée ou le téléphone éteint, les messages partent à leur heure.
 - Un contact à l'app modifiée garde ce qu'il veut ; hors ligne, il efface à son retour.
-- `adieu` dit au contact que c'est le compte qui est supprimé, `fin` qu'une identité l'est.
+- `adieu` dit au contact que c'est le compte qui est supprimé, `fin` qu'une identité l'est (D42-249 : chez lui, chaque message s'efface à
+  son heure ; `Action::Terminee`, il ne peut plus écrire).
 
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil

@@ -26,7 +26,7 @@
 //! - `nettoyage` : aucun champ (« Nettoyer la discussion » pour nous deux, D42-136).
 //! - `vu_discret` : `"ids":[…]` comme `vu` : le minuteur part, mais l'app ne montre pas « Vu »
 //!   (accusés coupés, D42-168).
-//! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
+//! - `fin` : aucun champ (l'identité de l'autre a pris fin : plus rien à s'écrire, chaque message s'efface à son heure).
 //! - `adieu` : aucun champ (le compte de l'autre est supprimé : ce qu'il a écrit s'efface).
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,

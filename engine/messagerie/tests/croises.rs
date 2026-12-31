@@ -4148,6 +4148,9 @@ fn identite_supprimee_a_chaque_pas() {
             m.retour_au_calme();
             if !m.la(2) {
                 assert!(!m.lies(2, B) && !m.lies(B, 2), "pas {pas} cas {cas}");
+                // Chez le contact, rien ne part d'un coup (D42-249).
+                let garde = m.fil(B, 2).into_iter().any(|l| contenu(l) == "retour");
+                assert!(appel || garde, "pas {pas} cas {cas}");
                 let vide = |x: &Ajout| {
                     let garde = x.etat.is_some() || x.note.is_some();
                     !garde && x.disque.is_empty() && x.fils.is_empty()
@@ -4350,6 +4353,9 @@ fn compte_supprime_pendant_le_depart_d_une_identite() {
     m.supprimer_compte(A);
     m.calmer();
     m.avancer(MINUTE);
+    assert!(!m.lies(B, v));
+    // Cette identité était déjà partie : ses messages s'effacent chez l'autre à leur heure (D42-249).
+    m.avancer(8 * 24 * 60 * MINUTE);
     m.verifier_parti(A, "départ");
 }
 

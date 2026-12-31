@@ -29,14 +29,13 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Secrets des boîtes au nouveau téléphone** (D42-228) : à son retour il remplace déjà les lecteurs par son propre jeton de lecture. Mais tous les jetons, celui d'écriture
   compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
   donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, faits) ferment cet accès sans cela : à trancher si on veut plus.
-- **Suppression d'une identité (D42-249)** : `fin` efface encore toute la discussion chez le contact ; à changer dans le moteur.
 - **À trancher** : téléphone d'un compte effacé par la passe quotidienne (13 mois sans ouvrir, ou banni) : il propose de se reconnecter et garde ce qu'il a, au lieu de s'effacer.
 - Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
 - Faible : conception du compte §6.4, un code faux y donne 403 `identifiants` ; le serveur répond `code`.
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **24 h sans réseau (D42-251)** : fermer le compte dans le moteur, clé locale rouverte par la passkey seulement.
+- **24 h sans réseau (D42-251)** : le moteur donne l'ordre (`Ordre::Fermer`) ; reste la clé du contenu scellée par la clé du compte.
 - **Demandes croisées après un refus** : Bob refuse Alice, puis lui demande : les deux restent « en attente ». Limite écrite au README du moteur. Piste : l'app de Bob garde 29 jours de quoi accepter la demande refusée.
 - **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore (trames de fichiers).
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.

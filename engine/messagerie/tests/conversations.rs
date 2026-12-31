@@ -3230,42 +3230,6 @@ fn fin() -> Vec<u8> {
     encoder_conv(&e).unwrap().to_vec()
 }
 
-/// Message `fin` (identité de l'autre terminée) : conversation effacée, « Conversation terminée »,
-/// jamais « Tu as été bloqué ». Coffre pas écrit ou app arrêtée au milieu : rejoué.
-#[test]
-fn message_de_fin_conversation_terminee_sans_mention() {
-    for cas in ["en direct", "coffre raté", "arrêt au milieu", "au retour"] {
-        let (mut m, _) = Monde::nouveau();
-        m.dire(A, B, "avant");
-        let deja = m.apps[B].recus.len();
-        match cas {
-            "coffre raté" => m.apps[B].coffre_rate = 1,
-            "arrêt au milieu" => m.apps[B].coffre_rate = 2,
-            "au retour" => m.tuer(B),
-            _ => {}
-        }
-        m.demander(A, &fin(), 5);
-        match cas {
-            "coffre raté" => {
-                assert_eq!(m.apps[B].disque.len(), 1);
-                m.ev(B, |_| Evenement::ReseauRevenu);
-            }
-            "arrêt au milieu" => {
-                m.tuer(B);
-                m.apps[B].coffre_rate = 0;
-                m.ouvrir(B);
-            }
-            "au retour" => m.ouvrir(B),
-            _ => {}
-        }
-        let b = &m.apps[B];
-        assert!(b.disque.is_empty() && b.coffre.is_empty(), "{cas}");
-        assert!(b.p4.mentions.is_empty() && b.p4.bloques.is_empty(), "{cas}");
-        assert_eq!((b.p4.terminees.len(), b.recus.len()), (1, deja), "{cas}");
-        assert_eq!(m.ecrire(B, "x", 5), Err(Erreur::ConversationInconnue));
-    }
-}
-
 fn adieu() -> Vec<u8> {
     let e = EnveloppeConv {
         id: [9; 16],
@@ -3276,18 +3240,19 @@ fn adieu() -> Vec<u8> {
     encoder_conv(&e).unwrap().to_vec()
 }
 
-/// Message `adieu` (compte de l'autre supprimé) : remis pour effacer ses messages, puis conversation
-/// finie, gardée `perdue` pour que les miens restent lisibles. Discussion ou coffre pas écrits, app
+/// Message `adieu` (compte de l'autre supprimé) ou `fin` (identité supprimée, D42-249) : remis à la discussion, puis
+/// conversation finie, gardée `perdue` pour que ce qui reste soit lisible jusqu'à son heure. Discussion ou coffre pas écrits, app
 /// arrêtée au milieu : rejoué.
 #[test]
 fn adieu_remis_puis_conversation_terminee() {
-    for cas in [
+    let cas = [
         "en direct",
         "remise ratée",
         "coffre raté",
         "arrêt au milieu",
         "au retour",
-    ] {
+    ];
+    for (cas, dernier) in cas.into_iter().flat_map(|c| [(c, adieu()), (c, fin())]) {
         let (mut m, boite) = Monde::nouveau();
         m.dire(A, B, "avant");
         let deja = m.apps[B].recus.len();
@@ -3298,7 +3263,7 @@ fn adieu_remis_puis_conversation_terminee() {
             "au retour" => m.tuer(B),
             _ => {}
         }
-        m.demander(A, &adieu(), 5);
+        m.demander(A, &dernier, 5);
         match cas {
             "remise ratée" | "coffre raté" => {
                 m.ev(B, |_| Evenement::ReseauRevenu);
@@ -3315,7 +3280,7 @@ fn adieu_remis_puis_conversation_terminee() {
         assert!(b.coffre.is_empty() && b.contacts.is_empty(), "{cas}");
         assert!(b.p4.mentions.is_empty() && b.p4.bloques.is_empty(), "{cas}");
         assert_eq!(b.p4.terminees, [ik(1)], "{cas}");
-        assert!(b.recus[deja..].iter().any(|r| r.0 == adieu()), "{cas}");
+        assert!(b.recus[deja..].iter().any(|r| r.0 == dernier), "{cas}");
         assert_eq!(m.disque(B, &boite)["perdue"], json!(true), "{cas}");
         assert_eq!(m.ecrire(B, "x", 5), Err(Erreur::Perdue));
         // Rien ne revient à l'ouverture suivante.

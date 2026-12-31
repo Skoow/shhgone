@@ -339,7 +339,7 @@ fn sans_reseau_le_telephone_a_deconnecter_s_efface_a_l_echeance() {
         assert_eq!(v.fin(), Some(fin));
         assert_eq!(v.etat(None, Some(fin - 1)), None);
         // Téléphone redémarré, heure inconnue : rien ne s'efface sur un doute.
-        assert_eq!(v.etat(None, None), None);
+        assert_eq!(v.etat(None, None), Some(Ordre::Fermer));
         assert_eq!(v.etat(None, Some(fin)), Some(Ordre::Effacer));
         // Le serveur répond : lui seul décide.
         let e = etat(demande(geste, false));
@@ -357,7 +357,31 @@ fn sans_reseau_le_telephone_a_deconnecter_s_efface_a_l_echeance() {
         "passkey_retrait",
     ] {
         let mut v = vue(geste);
-        assert_eq!((v.fin(), v.etat(None, Some(fin + JOUR))), (None, None));
+        let ordre = v.etat(None, Some(fin + JOUR));
+        assert_eq!((v.fin(), ordre), (None, Some(Ordre::Fermer)));
     }
-    assert_eq!(Veille::default().etat(None, Some(u64::MAX)), None);
+}
+
+/// Téléphone volé mis en mode avion avant toute demande (D42-251) : 24 h après la dernière réponse du
+/// serveur, le compte se ferme ; joint de nouveau, il se rouvre. Dans le doute, fermé.
+#[test]
+fn vingt_quatre_heures_sans_reseau_ferment_le_compte() {
+    let t = FIN * 1000;
+    let calme = etat(Value::Null);
+    let calme = rep(200, calme.as_bytes());
+    let mut v = Veille::default();
+    assert_eq!(v.etat(None, Some(t)), Some(Ordre::Fermer), "jamais joint");
+    assert_eq!(v.etat(Some(&calme), Some(t)), None);
+    let mut v = Veille::lire(&v.en_octets());
+    assert_eq!(v.etat(None, Some(t + JOUR - 1)), None);
+    assert_eq!(v.etat(None, Some(t + JOUR)), Some(Ordre::Fermer));
+    // Une panne du serveur ne prolonge rien.
+    assert_eq!(v.etat(Some(&rep(503, b"{}")), Some(t + JOUR)), None);
+    assert_eq!(v.etat(None, Some(t + JOUR)), Some(Ordre::Fermer));
+    assert_eq!(v.etat(Some(&calme), Some(t + 2 * JOUR)), None);
+    assert_eq!(v.etat(None, Some(t + 2 * JOUR + 1)), None);
+    // Heure inconnue, ou note illisible.
+    assert_eq!(v.etat(None, None), Some(Ordre::Fermer));
+    let mut v = Veille::lire(b"illisible");
+    assert_eq!(v.etat(None, Some(t)), Some(Ordre::Fermer));
 }

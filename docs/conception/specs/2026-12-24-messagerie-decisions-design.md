@@ -1398,12 +1398,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     tierce).
 - **D42-249, suppression d'une seule identité** (décision du propriétaire, 31 décembre 2026) : chez soi, toute la discussion part aussitôt. Chez le contact, rien ne part d'un coup : les
   messages reçus s'effacent à la fin de leur minuteur, et il garde les siens. Remplace l'effacement entier par `fin`. La suppression du compte ne change pas (`adieu`, D42-236).
+  Limite : une identité supprimée avant le compte est déjà partie ; ses messages finissent chez le contact à leur heure, 7 jours au plus sans être vus, même si le compte est supprimé ensuite.
 - **D42-250, téléphone sans réseau** (décision du propriétaire, 31 décembre 2026, tranche D42-225 contre D42-228) : un téléphone qui a reçu la demande de déconnexion s'efface seul au bout de
   24 h, même sans réseau. Limite : une demande annulée entre-temps sur le site ne l'arrête pas ; un téléphone coupé avant la demande ne la reçoit pas.
 - **D42-251, 24 h sans réseau : compte déconnecté** (décision du propriétaire, 31 décembre 2026 ; couvre le téléphone mis en mode avion avant la demande) : un téléphone resté 24 h sans
   joindre le serveur ferme le compte. Plus rien n'est lisible ni ouvrable ; les messages restent, chiffrés. Au retour du réseau, le serveur est interrogé d'abord : effacement demandé, tout
   part ; sinon la passkey rouvre tout.
   - La clé locale ne doit plus être lisible sans la passkey (enveloppée par sa sortie PRF) : un simple écran de verrou ne suffit pas.
-  - Durée comptée par l'horloge qui avance même téléphone en veille, et par la date : reculer la date ne prolonge rien ; après un redémarrage, le doute ferme.
+  - 24 h comptées téléphone allumé, veille comprise, jamais par la date : la reculer ne prolonge rien. Heure inconnue : fermé.
   - **Limites** : 24 h de lecture possible pour un voleur qui a aussi le code du téléphone ; plus de lecture hors ligne au-delà de 24 h (avion, montagne, étranger sans forfait) ; une app
-    modifiée sur un téléphone déjà déverrouillé peut ignorer la règle.
+    modifiée sur un téléphone déjà déverrouillé peut ignorer la règle. Compte fermé, ni message ni appel n'arrive avant la passkey. Le mode sans réseau prévu plus tard (entre téléphones
+    proches) s'arrêterait aussi au bout de 24 h : à revoir à ce moment-là.

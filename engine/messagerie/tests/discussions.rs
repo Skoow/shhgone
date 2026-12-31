@@ -1318,6 +1318,23 @@ fn adieu_de_l_autre_ses_messages_effaces_les_miens_gardes() {
     assert!(m.textes(B).is_empty());
 }
 
+/// Identité de l'autre supprimée (D42-249) : rien ne part d'un coup, chaque message s'efface à son heure.
+#[test]
+fn fin_de_l_autre_chaque_message_a_son_heure() {
+    let mut m = Monde::nouveau();
+    let lu = m.dire(A, "lu", UNE_HEURE);
+    m.vus(B, &[lu]);
+    m.dire(B, "à moi", SEPT_JOURS);
+    m.dire(A, "pas lu", UNE_HEURE);
+    m.hostile_conv(B, [7; 16], MessageConv::Fin);
+    m.relancer(B);
+    assert_eq!(m.textes(B), ["lu", "à moi", "pas lu"]);
+    m.avancer(2 * 3_600_000);
+    assert_eq!(m.textes(B), ["à moi", "pas lu"]);
+    m.avancer(8 * JOUR);
+    assert!(m.textes(B).is_empty());
+}
+
 // ------------------------------------------------------------------ rangement, envoi
 
 /// Un rangement raté est refait ; ni l'accusé ni l'envoi ne partent avant lui.

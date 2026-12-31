@@ -464,7 +464,7 @@ enum Par {
     Nous,
     /// L'autre a fermé la boîte (« Tu as été bloqué »).
     Autre,
-    /// Boîte disparue sans annonce, ou message `fin` (« Conversation terminée »).
+    /// Boîte disparue sans annonce, message `fin` ou `adieu` (« Conversation terminée »).
     Purge,
 }
 
@@ -557,7 +557,7 @@ enum Avant {
     Revenu(Ik),
     Coffre(Coffre),
     /// Remis, puis le coffre écrit.
-    Adieu(Ik, Secret, Coffre),
+    Dernier(Ik, Secret, Coffre),
 }
 
 enum Etat {
@@ -1706,7 +1706,7 @@ impl Conversations {
                                 minuteur,
                             });
                         }
-                        Some(Avant::Adieu(ik, donnees, coffre)) => {
+                        Some(Avant::Dernier(ik, donnees, coffre)) => {
                             let remise = self.remettre(boite);
                             if let Some(c) = self.cours.get_mut(&boite) {
                                 c.coffre = Some(coffre);
@@ -2222,21 +2222,18 @@ impl Conversations {
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                     }));
-                } else if !doublon && g.accepte && est(&donnees, &MessageConv::Fin) {
-                    // L'identité de l'autre a pris fin. Rien d'acquitté avant l'effacement : app
-                    // arrêtée au milieu, la trame est relue. Notre blocage en cours l'emporte.
-                    if !self.bloquees.contains(&boite) {
-                        self.finies.insert(boite, Par::Purge);
-                        self.retours.remove(&boite);
-                        return Ok(self.finale(boite, g, Par::Purge));
-                    }
-                } else if !doublon && g.accepte && est(&donnees, &MessageConv::Adieu) {
-                    // Le compte de l'autre est supprimé : ses messages s'effacent, les miens restent
-                    // lisibles, la conversation est finie.
+                } else if !doublon
+                    && g.accepte
+                    && [MessageConv::Adieu, MessageConv::Fin]
+                        .iter()
+                        .any(|m| est(&donnees, m))
+                {
+                    // Compte de l'autre supprimé (`adieu` : ses messages s'effacent) ou une de ses identités (`fin` :
+                    // chacun à son heure) : la conversation est finie. Notre blocage en cours l'emporte.
                     if !self.bloquees.contains(&boite) {
                         let coffre = self.coffre_final(boite, &g, Par::Purge);
                         x.perdue = true;
-                        avant = Some(Avant::Adieu(g.ik_autre, donnees, coffre));
+                        avant = Some(Avant::Dernier(g.ik_autre, donnees, coffre));
                         pas.extend([Pas::Lacher, Pas::Terminee]);
                     }
                 } else if !doublon
