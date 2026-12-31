@@ -42,7 +42,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
 - **Demandes croisées** (D42-252) : fait dans le moteur. App : sur `Erreur::DejaRecue { n }`, ouvrir la demande reçue `n`.
 - **Photo du profil** (D42-253) : fait dans le moteur. App : fournir la vignette avec la photo (128 points, qualité 90, 7 500 octets au plus), et redessiner celle reçue avant de l'afficher.
-- **Photos et vidéos au serveur : 24 h, leur message 7 jours** (D42-257) : quelqu'un absent deux jours reçoit le message sans la photo. Le serveur doit accepter une attente de 7 jours pour elles.
 - **Messages système, notification et couleur** (D42-255), **membres de groupes hors contacts** (D42-256) : à coder avec les notifications et les groupes.
 - **Lien d'invitation** (D42-264) : fait dans le serveur et le moteur. Reste avec l'app : page `/i` du site et ouverture directe dans l'app. **Trajet complet** (D42-262) : logique faite dans le moteur (points, envois, dernier signe, coupures, boussole, endroits nommés). Reste : porter ces messages dans le groupe Famille, donc avec les groupes (§4, point 4), puis les apps.
 - **Trajet sobre en batterie, mode recherche, derniers mètres** (demande du propriétaire, 31 décembre 2026 ; maquette faite) : compte rendu `docs/suivi/2026-12-31-trajet-batterie-recherche.md`. À coder avec les apps : position en direct sobre (un point, GPS précis seulement quand un proche regarde), trajet gardé en local et envoyé par paquets, mode recherche (2 s, 1 h, consentement d'avance, pas de notification pendant — à valider juriste), derniers mètres en Bluetooth, précision en mètres. **Rappel loi** : art. 226-1, pas de suivi sans consentement ; magasins : pas de stalkerware.
@@ -89,7 +88,7 @@ repasser pour chaque nouvelle fonction).
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
 3. Coder ce qui était prêt : étape 8 des identités (écrans ; étapes 1 à 7 faites), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
-   anonymes (à concevoir). Attestation de l'app (D42-155) : côté serveur fait le 27 décembre, éteint ; reste les apps, puis les
+   anonymes (conçu, `2026-12-31-espace-en-ligne-design.md`, §5 à trancher par le propriétaire). Attestation de l'app (D42-155) : côté serveur fait le 27 décembre, éteint ; reste les apps, puis les
    réglages de `deploy/` (dont la clé de Google en saisie masquée) au moment des essais.
 4. Le vrai site, une fois `l-points` validée (« La ville » est écartée). À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
@@ -173,8 +172,8 @@ développement seulement : regarder avant d'effacer.
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par un code à choisir (D42-164, pas de QR)
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
-6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
-   jetons anonymes (condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
+6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte (10 Go avec Confort), par
+   jetons anonymes (`2026-12-31-espace-en-ligne-design.md`, à trancher ; condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
    écrans du parcours « Télécharger ? » ; test « le serveur ne voit rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.
