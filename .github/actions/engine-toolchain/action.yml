@@ -2,7 +2,7 @@
 # ou teste le moteur ou le site (npm test, npm run build, npm run check) :
 # - Rust à la version exacte de engine/rust-toolchain.toml, avec rustfmt, clippy et la cible
 #   wasm32-unknown-unknown, par le rustup déjà présent sur l'exécuteur (aucune action tierce) ;
-# - wasm-bindgen-cli 0.2.130 (même version que la crate wasm-bindgen de engine/Cargo.lock),
+# - wasm-bindgen-cli 0.2.131 (même version que la crate wasm-bindgen de engine/Cargo.lock),
 #   compilé depuis crates.io par `cargo +<version> install --locked` (sources vérifiées par les
 #   sommes de contrôle du verrou), par ce même Rust épinglé.
 #
@@ -13,14 +13,14 @@
 # lu dans la mémoire du runner permet d'évincer puis de réécrire une entrée. Un binaire compilé
 # dans le job, avant toute étape npm, ne dépend que de crates.io et du verrou.
 name: engine-toolchain
-description: Rust épinglé (rustfmt, clippy, cible wasm32) et wasm-bindgen-cli 0.2.130
+description: Rust épinglé (rustfmt, clippy, cible wasm32) et wasm-bindgen-cli 0.2.131
 inputs:
   wasm-bindgen:
-    description: "« true » : installe aussi wasm-bindgen-cli 0.2.130 (inutile au job engine)"
+    description: "« true » : installe aussi wasm-bindgen-cli 0.2.131 (inutile au job engine)"
     default: "true"
 outputs:
   channel:
-    description: Version de Rust de engine/rust-toolchain.toml (ex. 1.100.1)
+    description: Version de Rust de engine/rust-toolchain.toml (ex. 1.101.0)
     value: ${{ steps.rust.outputs.channel }}
 runs:
   using: composite
@@ -35,13 +35,13 @@ runs:
           --target wasm32-unknown-unknown --no-self-update
         (cd engine && rustc --version | grep -q "^rustc $channel ") || { echo "rustc $channel attendu dans engine/" >&2; exit 1; }
         echo "channel=$channel" >> "$GITHUB_OUTPUT"
-    - name: wasm-bindgen-cli 0.2.130
+    - name: wasm-bindgen-cli 0.2.131
       if: inputs.wasm-bindgen == 'true'
       shell: bash
       env:
         CHANNEL: ${{ steps.rust.outputs.channel }}
       run: |
         root="$RUNNER_TEMP/wasm-bindgen-cli"
-        cargo +"$CHANNEL" install --locked --root "$root" wasm-bindgen-cli --version 0.2.130
+        cargo +"$CHANNEL" install --locked --root "$root" wasm-bindgen-cli --version 0.2.131
         echo "$root/bin" >> "$GITHUB_PATH"
-        [ "$("$root/bin/wasm-bindgen" --version)" = "wasm-bindgen 0.2.130" ] || { echo "wasm-bindgen 0.2.130 attendu" >&2; exit 1; }
+        [ "$("$root/bin/wasm-bindgen" --version)" = "wasm-bindgen 0.2.131" ] || { echo "wasm-bindgen 0.2.131 attendu" >&2; exit 1; }

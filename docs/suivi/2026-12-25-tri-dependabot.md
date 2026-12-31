@@ -69,3 +69,34 @@ GitHub, BuildKit, crane, govulncheck, cargo-audit, gitleaks.
 Non vérifié ici : `cargo audit` (non installé ; la CI le lance à chaque push). `govulncheck` : base lue sur
 `storage.googleapis.com/go-vulndb` (même contenu que `vuln.go.dev`, refusé par le réseau de la session), mode binaire
 sur le serveur construit, aucune faille ; la CI refait le contrôle.
+
+## 31 décembre 2026
+
+Revue : `docs/conception/revues/2026-12-31-revue-montees.md`. Même garde-fou : rien de publié après le 24 décembre.
+Le tableau « Laissé » ci-dessus est remplacé par celui-ci.
+
+**Monté** : tout ce que le tableau du 25 décembre donnait jusqu'au 31, soit Rust 1.101.0, wasm-bindgen 0.2.131 et
+js-sys 0.3.108, `block-buffer` 0.12.3, `cipher` 0.5.3, `libc` 0.2.192, `rand_chacha` 0.10.1, `thiserror` 2.0.24, `uuid`
+1.30.0, `tokio` 1.55.0 (hors compilation), `mapstructure` 2.6.0, `go-strftime` 1.2.2, Svelte 5.63.0 (`clsx` disparaît),
+Vite 8.4.6, module Svelte de Vite 7.4.0, svelte-check 4.8.2, `tinyexec` 1.6.0, `tinybench` 6.2.6, `magic-string` 1.5.3,
+gosec 2.31.0, règles Semgrep du 14 décembre.
+
+**Contrôle hebdomadaire** (`securite.yml`) en échec le 28 décembre, sans vraie faille : outils en retard (gosec, cosign)
+et listes d'exceptions en retard sur le code. Les nouveaux résultats sont relus un par un (faux positifs), et les
+exceptions du code retiré sont enlevées : gosec 299 → 134, Semgrep 298 → 109. Le job `outils` reste rouge pour cosign.
+
+**Laissé** :
+
+| Quoi | À prendre |
+|---|---|
+| `pastey` 0.2.4, `cc` 1.16.0 | 1er janv. |
+| `curve25519-dalek` 5.1.1 (correctif de compilation seulement) | 2 janv. |
+| `go-strftime` 1.3.0, `tokio` 1.55.1, `proc-macro2` 1.0.113 | 3 janv. |
+| `magic-string` 1.5.4 | 5 janv. |
+| `serde_json` 1.0.158, `syn` 3.0.14, Svelte 5.64.0, image Go 1.27.5 reconstruite (30 déc.) | 6 janv. |
+| `thiserror` 2.0.28, `uuid` 1.30.1, `bitflags` 2.13.4, wasm-bindgen 0.2.132 | 7 janv. |
+| TypeScript 7.1.2 | quand svelte-check n'aura plus besoin d'un module expérimental |
+| cosign 3.1.7 | avec la prochaine version, en préproduction |
+
+Exception d'audit `RUSTSEC-2026-0173` réexaminée : `hpke-rs` 0.8.3, `libcrux-sha3` 0.0.13 et OpenMLS 0.10.0 sont encore
+les dernières versions, aucune ne la lève. Elle reste.

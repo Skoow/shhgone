@@ -121,7 +121,7 @@ jobs:
   # Analyse de NOTRE code Go (serveur et deploy/shhcheck) par gosec, décision du propriétaire du
   # 28 novembre. Chaque résultat est soit corrigé, soit une exception motivée, ligne par ligne,
   # dans deploy/analyse/gosec-acceptes.txt (deploy/analyse-acceptes.sh) : un résultat nouveau fait
-  # échouer le job. gosec v2.30.0, publié le 23 octobre 2026 (proxy.golang.org), donc plus de
+  # échouer le job. gosec v2.31.0, publié le 21 décembre 2026 (proxy.golang.org), donc plus de
   # 7 jours avant son épinglage ; compilé ici par le Go de server/go.mod, rien d'envoyé.
   gosec:
     runs-on: ubuntu-latest
@@ -134,9 +134,9 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache: false
-      - name: gosec v2.30.0
+      - name: gosec v2.31.0
         run: |
-          GOBIN="$RUNNER_TEMP/bin" go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
           # Code de sortie ignoré ici : le rapport JSON fait foi (analyse-acceptes.sh refuse aussi
           # une erreur d'analyse). Un rapport absent fait échouer l'étape suivante.
           (cd server && "$RUNNER_TEMP/bin/gosec" -quiet -fmt json -out "$RUNNER_TEMP/gosec-server.json" ./... || true)
@@ -148,8 +148,8 @@ jobs:
           deploy/analyse-acceptes.sh gosec "$RUNNER_TEMP/gosec.json" deploy/analyse/gosec-acceptes.txt
   # Analyse de NOTRE code Go, TypeScript et JavaScript par Semgrep OSS (même décision), sans compte
   # ni envoi de code (--metrics=off, aucune connexion au registre : règles publiques lues depuis
-  # leur dépôt, à un commit épinglé). Semgrep 1.190.0, publié le 17 décembre 2026 (PyPI ; mêmes 298 résultats que la 1.187.0 sur ce dépôt le 25 décembre) ; règles
-  # semgrep/semgrep-rules au commit a5ad1714 du 10 novembre 2026 (dossiers go, javascript,
+  # leur dépôt, à un commit épinglé). Semgrep 1.190.0, publié le 17 décembre 2026 (PyPI) ; règles
+  # semgrep/semgrep-rules au commit bcee624f du 14 décembre 2026 (dossiers go, javascript,
   # typescript : règles de sécurité et de justesse, celles de p/ci et p/security-audit pour ces
   # langages). Exceptions motivées : deploy/analyse/semgrep-acceptes.txt. Limite : les
   # dépendances Python de Semgrep ne sont pas épinglées par empreinte (pip, sans --require-hashes).
@@ -165,7 +165,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sg"
           "$RUNNER_TEMP/sg/bin/pip" install --quiet semgrep==1.190.0
           git init -q "$RUNNER_TEMP/regles"
-          git -C "$RUNNER_TEMP/regles" fetch -q --depth 1 https://github.com/semgrep/semgrep-rules a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
+          git -C "$RUNNER_TEMP/regles" fetch -q --depth 1 https://github.com/semgrep/semgrep-rules bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3
           git -C "$RUNNER_TEMP/regles" checkout -q FETCH_HEAD
       - name: Semgrep
         env:

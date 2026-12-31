@@ -3,8 +3,8 @@
 //   1. cargo build --release --target wasm32-unknown-unknown -p shhdrop-wasm --locked
 //      (chaîne d'outils épinglée par engine/rust-toolchain.toml, dépendances par Cargo.lock) ;
 //   2. wasm-bindgen --target web (sans les sections « name » et « producers » : 70 Ko de noms
-//      de fonctions inutiles au site), version exacte 0.2.130 (celle de la crate wasm-bindgen,
-//      installée par `cargo install wasm-bindgen-cli --version 0.2.130 --locked`).
+//      de fonctions inutiles au site), version exacte 0.2.131 (celle de la crate wasm-bindgen,
+//      installée par `cargo install wasm-bindgen-cli --version 0.2.131 --locked`).
 //      `--experimental-reset-state-function` : __wbg_reset_state() refait une instance neuve du
 //      même module après une panique (spec moteur §7 ; web/src/engine/index.ts).
 // Les chemins de ~/.cargo (sources des crates, cités par les messages de panique) sont réécrits
@@ -26,7 +26,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const WASM_BINDGEN = "0.2.130";
+const WASM_BINDGEN = "0.2.131";
 const web = dirname(dirname(fileURLToPath(import.meta.url)));
 const engine = join(web, "..", "engine");
 const pkg = join(web, "src", "engine", "pkg");

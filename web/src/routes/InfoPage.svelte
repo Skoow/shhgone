@@ -137,8 +137,8 @@
             </div>
           {/each}
           {#if b.link}
-            {@const l = b.link}
-            {@const target = l.section}
+            {const l = $derived(b.link)}
+            {const target = $derived(l.section)}
             <p>
               {#if target !== undefined}
                 <a class="more" href={href(l.path)} onclick={(e) => toSection(e, target)}>{l.label}</a>

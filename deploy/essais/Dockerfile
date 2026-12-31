@@ -6,7 +6,7 @@
 #
 # Outils aux versions de la CI et de deploy/Dockerfile :
 # - Rust : engine/rust-toolchain.toml (image rust épinglée par empreinte, la même que l'image
-#   du serveur), rustfmt, clippy, cible wasm32 ; wasm-bindgen-cli 0.2.130 (verrou) ;
+#   du serveur), rustfmt, clippy, cible wasm32 ; wasm-bindgen-cli 0.2.131 (verrou) ;
 # - Go : celui de l'image golang épinglée de deploy/Dockerfile (binaires officiels, statiques) ;
 # - Node : web/.node-version, archive officielle vérifiée par son SHA-256 (SHASUMS256.txt de
 #   nodejs.org) ;
@@ -16,7 +16,7 @@
 
 FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
 
-FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a
+FROM rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de
 ARG NODE_VERSION=26.15.1
 ARG NODE_SHA256=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
 ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup \
@@ -36,8 +36,8 @@ WORKDIR /essais
 COPY engine/rust-toolchain.toml engine/rust-toolchain.toml
 RUN cd engine && rustup component add rustfmt clippy && rustup target add wasm32-unknown-unknown \
  && rustc --version | grep -q "^rustc $(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml) " \
- && cargo install --locked --root /usr/local/cargo wasm-bindgen-cli --version 0.2.130 \
- && [ "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.130" ]
+ && cargo install --locked --root /usr/local/cargo wasm-bindgen-cli --version 0.2.131 \
+ && [ "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.131" ]
 # Dépendances (couches gardées en cache tant que les verrous ne changent pas).
 COPY engine/ engine/
 RUN cd engine && cargo fetch --locked

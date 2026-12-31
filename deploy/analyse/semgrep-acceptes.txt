@@ -1,6 +1,6 @@
 # Exceptions motivées de semgrep (deploy/analyse-acceptes.sh, job semgrep de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026, complété les 15, 25 et 30 décembre 2026 (Semgrep 1.190.0) : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
+# Relu le 28 novembre 2026, complété les 15, 25, 30 et 31 décembre 2026 (Semgrep 1.190.0) : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
 # le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
 
 # assigned-undefined (3) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
@@ -13,16 +13,13 @@ detect-non-literal-regexp	web/scripts/check-dist.mjs	const quoted = new RegExp("
 detect-non-literal-regexp	web/scripts/no-analytics.mjs	const RES = ANALYTICS.map((w) => [w, new RegExp(`${/^[a-z]/.test(w) ? "(?<![a-z])" : ""}${esc(w)}${/[a-z]$/.test(w) ? "(?![a-z])" : ""}`, "i")]);
 detect-non-literal-regexp	web/scripts/sri.mjs	const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 detect-non-literal-regexp	web/src/source-rules.test.ts	const matches = (re: RegExp, text: string) => new RegExp(re.source, re.flags.replace("g", "")).test(text);
-detect-non-literal-regexp	web/src/ui/tokens.test.ts	expect([...T.keys()].filter((k) => !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
+detect-non-literal-regexp	web/src/ui/tokens.test.ts	expect([...T.keys()].filter((k) => k !== "color-scheme" && !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
 
 # detect-redos (1) : Relu le 28 novembre 2026 : expressions sans ambiguïté (chaque répétition commence ou se termine par un
 # caractère qui la sépare de la précédente), sur des entrées bornées ; aucune explosion possible.
 detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push(`${page} : squelette avec du contenu (titre ou contenu principal)`);
 
-# gosql-sqli (1) : Faux positif : schéma constant du code.
-gosql-sqli	server/internal/boites/base.go	if _, err := db.Exec(schema); err != nil {
-
-# html-in-template-string (45) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par
+# html-in-template-string (41) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par
 # esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
 html-in-template-string	web/scripts/check-dist.mjs	for (const hl of ["fr", "en", "x-default"]) one(new RegExp(`<link rel="alternate" hreflang="${hl}" href="https://shhgone\\.com[a-z/-]*" />`, "g"), `hreflang ${hl}`);
 html-in-template-string	web/scripts/check-dist.mjs	for (const p of ["og:type", "og:site_name", "og:title", "og:description", "og:locale", "og:image", "og:image:width", "og:image:height", "og:image:alt"]) one(new RegExp(`<meta property="${p}" content="[^"]+" />`, "g"), p);
@@ -39,16 +36,12 @@ html-in-template-string	web/scripts/check-dist.test.ts	const HOME = (body: strin
 html-in-template-string	web/scripts/check-dist.test.ts	const SHELL = (inner: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const cmd = (inner: string) => `<h1>V</h1><pre class="cmd" tabindex="0" data-cmd=""><code>${inner}</code></pre>`;
 html-in-template-string	web/scripts/check-dist.test.ts	for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
-html-in-template-string	web/scripts/gen-icons.mjs	await page.setContent(`<div id="og">${logoSvg()}</div>`);
-html-in-template-string	web/scripts/gen-logo.mjs	`<g transform="translate(${f(off)} ${f(off)}) scale(${f(scale)})">` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${b.cap}" fill="none" stroke="${COLORS.text}" stroke-width="${W}" stroke-linecap="round"/>` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${b.dots.join("")}" fill="${COLORS.accent}"/></svg>\n`
-html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${b.head}" fill="none" stroke="${COLORS.text}" stroke-width="${W}"/>` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${m.stroke}" fill="none" stroke="${COLORS.text}" stroke-width="${f(m.width)}" stroke-linecap="round"/>` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<rect width="32" height="32" rx="${rx}" fill="${COLORS.bg}"/>` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.viewBox}" role="img" aria-label="Shhgone">` +
-html-in-template-string	web/scripts/gen-logo.mjs	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}">` +
-html-in-template-string	web/scripts/gen-logo.mjs	const fadingSvg = (l, fill) => l.map(({ d, o }) => `<path d="${d}" fill="${fill}"${o < 1 ? ` fill-opacity="${o}"` : ""}/>`).join("");
+html-in-template-string	web/scripts/gen-icons.mjs	await page.setContent(`<div id="og">${iconSvg(150).replaceAll(COLORS.bg, "#x").replaceAll(COLORS.trait, COLORS.bg).replaceAll("#x", COLORS.trait)}<b>Shhgone</b></div>`);
+html-in-template-string	web/scripts/gen-logo.mjs	`<circle cx="${S.point.cx}" cy="${S.point.cy}" r="${S.point.r}" fill="${COLORS.trait}"/></g></svg>\n`
+html-in-template-string	web/scripts/gen-logo.mjs	`<g transform="${S.place}"><path d="${S.trait}" fill="none" stroke="${COLORS.trait}" stroke-width="${S.largeur}" stroke-linecap="round" stroke-linejoin="round"/>` +
+html-in-template-string	web/scripts/gen-logo.mjs	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="Shhgone">${fond}` +
+html-in-template-string	web/scripts/gen-logo.mjs	const fond = rond ? `<circle cx="50" cy="50" r="50" fill="${COLORS.bg}"/>` : `<rect width="100" height="100" fill="${COLORS.bg}"/>`;
+html-in-template-string	web/scripts/gen-logo.mjs	const fond = rond ? `<circle cx="50" cy="50" r="50" fill="${COLORS.bg}"/>` : `<rect width="100" height="100" fill="${COLORS.bg}"/>`;
 html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="en" href="${url(path, "en")}" />`,
 html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="fr" href="${url(path, "fr")}" />`,
 html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="x-default" href="${url(path, "fr")}" />`,
@@ -70,28 +63,18 @@ html-in-template-string	web/scripts/seo-head.test.ts	expect(home).toContain(`<sc
 html-in-template-string	web/src/ui/components.test.ts	const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
 html-in-template-string	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 
-# i18next-key-format (22) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-11-28T12:00:00Z"))).toBe("2026-11");
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-12-31T23:59:59Z"))).toBe("2026-12");
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2027-01-01T00:00:00Z"))).toBe("2027-01");
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-05", t("2026-11-28T00:00:00Z"))).toBe(true);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-06", t("2026-11-28T00:00:00Z"))).toBe(false);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2026-01-01T00:00:00Z"))).toBe(false);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2027-04-30T23:00:00Z"))).toBe(false);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2027-05-01T00:00:00Z"))).toBe(true);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("abc", t("2030-01-01T00:00:00Z"))).toBe(false);
-i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu(undefined, t("2030-01-01T00:00:00Z"))).toBe(false);
-i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("nope.nope" as never)).toBe("nope.nope");
-i18next-key-format	web/src/maintenance/etat.svelte.ts	const texte = t("maintenance.annonce", { date: jour(a.debut), heure: formatClock(a.debut * 1000, getLang()), duree: a.dureeMin });
-i18next-key-format	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
-i18next-key-format	web/src/maintenance/etat.svelte.ts	return t("maintenance.imminente", { heure: formatClock(retour * 1000, getLang()) });
-i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("account.nopasskey") };
-i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("err.captcha") };
+# i18next-key-format (12) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
 i18next-key-format	web/src/app/title.ts	if (screen === "home") return `${BRAND} · ${t("title.home")}`;
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("foot.version", { v: "1.0" })).toBe("Version 1.0");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("foot.version", { v: "x", __proto__: "y", constructor: "z" } as never)).toBe("Version x");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("foot.version", { v: "{v}$&" })).toBe("Version {v}$&");
+i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("nope.nope" as never)).toBe("nope.nope");
+i18next-key-format	web/src/maintenance/etat.svelte.ts	const texte = t("maintenance.annonce", { date: jour(a.debut), heure: formatClock(a.debut * 1000, getLang()), duree: a.dureeMin });
+i18next-key-format	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
+i18next-key-format	web/src/maintenance/etat.svelte.ts	return t("maintenance.imminente", { heure: formatClock(retour * 1000, getLang()) });
 i18next-key-format	web/src/pages/prerender.ts	return { body, title: routeTitle("home"), description: t("seo.home"), path: INDEXED.home };
+i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("account.nopasskey") };
+i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("err.captcha") };
 i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("err.rate", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
 
 # incorrect-default-permission (6) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
@@ -102,52 +85,30 @@ incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/compte/effacement.go	if err := os.Mkdir(s.supprimes, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 
-# jquery-insecure-method (19) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
-jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(k);
-jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(kpi(nom, f(total), vals, pied, 1));
-jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(courbe(nom, lire, format, js, opts, opts && opts.barres ? null : avant));
-jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(el('p', 'Historique indisponible.', 'note'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	for (const b of r.json.bannis) ul.append(ligneBanni(b));
-jquery-insecure-method	server/internal/adminui/page/admin.js	g.append(b);
-jquery-insecure-method	server/internal/adminui/page/admin.js	if (t.firstChild) ul.append(li);
-jquery-insecure-method	server/internal/adminui/page/admin.js	me.append(md);
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(courbe('Volume chiffré reçu par jour', (x) => x.octets_recus, octets, js, {}, avant));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('p', 'Historique indisponible.', 'note'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	sto.append(sd);
-jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	tf.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(li);
+# jquery-insecure-method (1) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
+jquery-insecure-method	server/internal/adminui/page/admin.js	$('bannir-motif').append(o);
 
-# jquery-insecure-selector (1) : Faux positif : pas de jQuery ; $() est un getElementById maison avec des identifiants fixes.
-jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
+# jquery-insecure-selector (5) : Faux positif : pas de jQuery ; $() est un getElementById maison avec des identifiants fixes.
+jquery-insecure-selector	server/internal/adminui/page/admin.js	$('gel-' + q + '-etat').textContent = estGele(q) ? GELS[q].gele
+jquery-insecure-selector	server/internal/adminui/page/admin.js	const b = $('gel-' + q);
+jquery-insecure-selector	server/internal/adminui/page/admin.js	const neuf = (id) => $(id).cloneNode(false);
+jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id), t = n > 0 ? nombre.format(n) : '';
+jquery-insecure-selector	server/internal/adminui/page/admin.js	const poser = (d) => fondre($(d.id), d);
 
 # js-open-redirect-from-function (1) : Faux positif : chemin interne vérifié juste avant (/^\/(?!\/)[^\\#?]*$/), jamais une autre origine.
 js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirDeLEcran() || leave.replace || opts.replace) location.replace(href(path));
 
-# missing-template-string-indicator (21) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages),
+# missing-template-string-indicator (13) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages),
 # ou objet littéral à l'intérieur d'un « ${…} » (format.ts : { month: "short" }).
 missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 missing-template-string-indicator	web/scripts/check-dist.test.ts	expect(edit("security.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("security.html : JSON-LD attendu sur l'accueil seulement, une fois");
 missing-template-string-indicator	web/scripts/check-dist.test.ts	expect(edit("security.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("security.html : JSON-LD attendu sur l'accueil seulement, une fois");
-missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
-missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
-missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
-missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
-missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
-missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
-missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
+missing-template-string-indicator	web/scripts/gen-icons.mjs	`@font-face{font-family:Onest;src:url(data:font/woff2;base64,${police});font-weight:100 900}html,body{margin:0}` +
+missing-template-string-indicator	web/scripts/gen-icons.mjs	`@font-face{font-family:Onest;src:url(data:font/woff2;base64,${police});font-weight:100 900}html,body{margin:0}` +
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis ta connexion. Réessaie dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis ta connexion. Réessaie dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.passkeys.remove.confirm": `«${N}{nom}${N}» n'ouvrira plus ce compte.`,
 missing-template-string-indicator	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
 missing-template-string-indicator	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
 missing-template-string-indicator	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
@@ -160,12 +121,15 @@ no-direct-write-to-responsewriter	server/internal/api/api.go	w.Write(b)
 no-direct-write-to-responsewriter	server/internal/api/apps.go	w.Write(corps)
 no-direct-write-to-responsewriter	server/internal/api/securitytxt.go	w.Write([]byte(tete + jour.AddDate(0, 0, 180).Format(time.RFC3339) + "\n"))
 
-# no-replaceall (3) : Style : replaceAll est disponible dans tous les navigateurs visés (ES2021).
+# no-replaceall (5) : Style : replaceAll est disponible dans tous les navigateurs visés (ES2021).
 no-replaceall	web/scripts/check-dist.mjs	const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
+no-replaceall	web/scripts/gen-icons.mjs	await page.setContent(`<div id="og">${iconSvg(150).replaceAll(COLORS.bg, "#x").replaceAll(COLORS.trait, COLORS.bg).replaceAll("#x", COLORS.trait)}<b>Shhgone</b></div>`);
 no-replaceall	web/src/engine/compte-v3.test.ts	expect(a.replaceAll("-", "")).toBe(c.texte);
 no-replaceall	web/src/no-analytics.test.ts	.map((p) => relative(WEB, p).replaceAll("\\", "/"))
+no-replaceall	web/src/routes/compte/ChampCle.svelte.test.ts	entrer(3, CLE.replaceAll("-", " "));
 
-# no-stringify-keys (1) : Faux positif : JSON.stringify sur des objets de test, où l'ordre des clés ne compte pas.
+# no-stringify-keys (2) : Faux positif : JSON.stringify sur des objets de test, où l'ordre des clés ne compte pas.
+no-stringify-keys	server/internal/adminui/page/admin.js	const cle = JSON.stringify([nom, js[0].jour, js.map(lire), avant && avant.map(lire)]);
 no-stringify-keys	web/src/account/api.test.ts	const t = JSON.stringify(seen[0]!.body ?? {});
 
 # open-redirect (2) : Faux positif : cible tirée de nos listes de pages (jamais « //hôte ») ; la requête n'est ajoutée qu'après « ? ».
@@ -183,5 +147,6 @@ unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkSri("in
 # use-filepath-join (1) : Faux positif : chemin d'URL (path.Join voulu), pas un chemin de fichier.
 use-filepath-join	server/cmd/shhdrop/static.go	name = path.Join(name, "index.html")
 
-# useless-assignment (1) : Style : aucune incidence de sécurité.
-useless-assignment	web/scripts/gen-grain.mjs	raw[o++] = 255;
+# use-of-weak-rsa-key (2) : 2048 bits imposés par la norme des jetons anonymes (RFC 9578, type 2) ; clé changée chaque jour. L'autre : clé d'essai.
+use-of-weak-rsa-key	server/internal/compte/webauthntest/webauthntest.go	k, err := rsa.GenerateKey(rand.Reader, 2048)
+use-of-weak-rsa-key	server/internal/privacypass/privacypass.go	sk, err := rsa.GenerateKey(rand.Reader, 2048)
