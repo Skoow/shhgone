@@ -31,6 +31,7 @@ use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_salon::vignette_valide;
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -78,6 +79,8 @@ pub enum Erreur {
     Invalide,
     /// Numéro de version au-delà de [`VERSION_MAX`].
     NumeroInvalide,
+    /// Vignette ni JPEG ni WebP, ou de plus de [`shhdrop_salon::VIGNETTE_MAX`] octets.
+    Vignette,
     /// Photo de plus de [`PHOTO_MAX`] octets ([`PHOTO_AJOUTEE_MAX`] pour une identité ajoutée).
     PhotoTropGrande,
 }
@@ -986,6 +989,8 @@ impl Verrou {
 pub struct PhotoAjoutee {
     pub id: [u8; 8],
     pub photo: Vec<u8>,
+    /// Comme [`Profil::vignette`], de cette identité seule.
+    pub vignette: Option<Vec<u8>>,
 }
 
 /// Le téléphone tel que l'app le déclare au site (conception du compte par passkey §3.7) : ni prouvé,
@@ -1088,11 +1093,13 @@ pub struct Profil {
     /// Écrites seulement s'il y en a.
     pub identites: Vec<PhotoAjoutee>,
     pub telephone: Option<Telephone>,
+    /// Photo en petit, montrée dans nos demandes et envoyée à nos contacts (D42-253).
+    pub vignette: Option<Vec<u8>>,
     /// Champs inconnus de la racine, réécrits tels quels en dernier.
     pub inconnus: Inconnus,
 }
 
-const CHAMPS_PROFIL: [&str; 9] = [
+const CHAMPS_PROFIL: [&str; 10] = [
     "v",
     "pseudo",
     "photo",
@@ -1102,7 +1109,14 @@ const CHAMPS_PROFIL: [&str; 9] = [
     "cle_verifiee",
     "identites",
     "telephone",
+    "vignette",
 ];
+
+/// Vignette lue ; hors des règles : ignorée.
+fn vignette(o: &Objet) -> Option<Vec<u8>> {
+    let v = unb64u(texte(o.get("vignette")?)?).ok()?;
+    vignette_valide(&v).then_some(v)
+}
 
 const LANGUES: [(&str, Langue); 2] = [("fr", Langue::Fr), ("en", Langue::En)];
 const THEMES: [(&str, Theme); 2] = [("light", Theme::Clair), ("dark", Theme::Sombre)];
@@ -1128,6 +1142,7 @@ impl Profil {
             cle_verifiee: None,
             identites: Vec::new(),
             telephone: None,
+            vignette: None,
             inconnus: Inconnus::default(),
         }
     }
@@ -1177,10 +1192,11 @@ impl Profil {
         };
         let identites = |v: &RawValue| {
             let une = |v: &RawValue| {
-                let o = objet(v.get()).filter(|o| o.len() == 2)?;
+                let o = objet(v.get())?;
                 Some(PhotoAjoutee {
                     id: *fixe(o.get("id")?)?,
                     photo: unb64u(texte(o.get("photo")?)?).ok()?,
+                    vignette: vignette(&o),
                 })
             };
             let l = tableau(v)?.into_iter().map(une);
@@ -1200,6 +1216,7 @@ impl Profil {
                 .filter(|s| mois(s)),
             identites: champ(&o, "identites", identites)?.unwrap_or_default(),
             telephone: o.get("telephone").and_then(|v| Telephone::lire(v)),
+            vignette: vignette(&o),
             inconnus: Inconnus::de(&o, &CHAMPS_PROFIL),
         })
     }
@@ -1216,13 +1233,18 @@ impl Profil {
     }
 
     /// JSON du coffre : `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`, puis `cle_verifiee`,
-    /// `identites`, `telephone` et les champs inconnus s'il y en a.
+    /// `identites`, `telephone`, `vignette` et les champs inconnus s'il y en a.
     pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
         let mois_faux = self.cle_verifiee.as_deref().is_some_and(|m| !mois(m));
         if self.pseudo.is_empty() || !photos_uniques(&self.identites) || mois_faux {
             return Err(Invalide);
         }
         let ajoutee_trop_grande = |p: &PhotoAjoutee| p.photo.len() > PHOTO_AJOUTEE_MAX;
+        let ajoutees = self.identites.iter().map(|p| &p.vignette);
+        let mut vignettes = ajoutees.chain([&self.vignette]).flatten();
+        if !vignettes.all(|v| vignette_valide(v)) {
+            return Err(Erreur::Vignette);
+        }
         if self.photo.as_ref().is_some_and(|p| p.len() > PHOTO_MAX)
             || self.identites.iter().any(ajoutee_trop_grande)
         {
@@ -1270,12 +1292,20 @@ impl Profil {
                 j.hex(&p.id);
                 j.brut(",\"photo\":");
                 j.texte(&b64u(&p.photo));
+                if let Some(v) = &p.vignette {
+                    j.brut(",\"vignette\":");
+                    j.texte(&b64u(v));
+                }
                 j.brut("}");
             });
         }
         if let Some(t) = &self.telephone {
             j.brut(",\"telephone\":");
             t.ecrire(&mut j);
+        }
+        if let Some(v) = &self.vignette {
+            j.brut(",\"vignette\":");
+            j.texte(&b64u(v));
         }
         self.inconnus.ecrire(&mut j);
         j.brut("}");

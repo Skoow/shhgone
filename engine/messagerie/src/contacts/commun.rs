@@ -1,7 +1,7 @@
 //! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé
 //! de l'annuaire, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
-use super::{Action, Ecriture, Erreur, Evenement, INVALIDE, Recue};
+use super::{Action, Ecriture, Erreur, Evenement, INVALIDE, Recue, Vignettes};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{self, ErreurEcriture, IdIdentite, Jeu, Prive};
 use crate::conversations::{Cx, Evenement as C};
@@ -86,6 +86,8 @@ pub(super) struct Commun {
     /// Un besoin à la fois, dans l'ordre.
     en_cours: Option<(Besoin, Attente)>,
     passes: Passes,
+    /// Photo de chaque identité en petit, si l'app l'a dite.
+    pub vignettes: Option<Vignettes>,
 }
 
 impl Commun {
@@ -105,7 +107,12 @@ impl Commun {
             regarnir: None,
             besoins: VecDeque::new(),
             en_cours: None,
+            vignettes: None,
         }
+    }
+
+    pub fn vignette(&self, soi: Option<IdIdentite>) -> Option<&Vec<u8>> {
+        self.vignettes.as_ref()?.get(&soi)
     }
 
     /// Numéro neuf, unique dans le compte.

@@ -47,7 +47,7 @@ use shhdrop_salon::{
     key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
     nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 mod commun;
 mod demandes;
@@ -452,6 +452,9 @@ pub struct Ouverture {
     pub departs: Vec<(IdIdentite, Secret)>,
 }
 
+/// Photo de chaque identité en petit ; aucune clé : la première.
+pub type Vignettes = BTreeMap<Option<IdIdentite>, Vec<u8>>;
+
 pub enum Evenement {
     /// Entrée d'annuaire du compte, identité créée si
     /// elle manque, conversations ouvertes : voir l'en-tête du module. Le coffre privé est lu
@@ -495,6 +498,9 @@ pub enum Evenement {
     Refuser { demande: u64, n: u64 },
     /// Ses demandes suivantes sont jetées sans réponse.
     Bloquer { demande: u64, n: u64 },
+    /// Photos du profil en petit, toutes ; sans clé : la première identité (D42-253). Avant
+    /// l'ouverture des conversations, puis à chaque changement.
+    Vignettes(Vignettes),
     /// Réponse à [`Action::Reveiller`].
     Heure,
     /// Réponse à [`Action::Requete`] ; `None` : pas de réponse (réseau).
@@ -654,6 +660,11 @@ pub enum Action {
     Qr {
         demande: u64,
         resultat: Result<Zeroizing<String>, Erreur>,
+    },
+    /// Photo d'une demande acceptée, pour la discussion ([`crate::discussions::Evenement::Vignette`]).
+    Vignette {
+        ik: Ik,
+        vignette: Vec<u8>,
     },
     /// Fin d'un [`Evenement::Relever`].
     Relevees {
@@ -1014,6 +1025,12 @@ impl Contacts {
                 appareil,
                 enregistrements,
             } => self.supprimer_identite(cx, demande, id, appareil, enregistrements, out),
+            Evenement::Vignettes(v) => {
+                if commun.vignettes.as_ref() != Some(&v) {
+                    commun.vignettes = Some(v);
+                    self.chacune(out, |moi, commun, out| moi.montrer_photo(commun, cx, out));
+                }
+            }
             Evenement::Heure => {
                 self.departs(out, |d, commun, out| d.heure(commun, cx, out));
                 self.chacune(out, |moi, commun, out| moi.heure(commun, cx, out));
@@ -1888,6 +1905,14 @@ impl Identite {
         }
     }
 
+    /// Dit sa photo à ses conversations.
+    fn montrer_photo(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+        if commun.vignettes.is_some() {
+            let v = commun.vignette(self.soi).cloned();
+            self.vers_conversations(commun, cx, conversations::Evenement::Vignette(v), out);
+        }
+    }
+
     fn heure(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         if let Some((demande, debut, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
             self.file(commun, cx, demande, Tache::Suggerer(debut), out);
@@ -2567,6 +2592,7 @@ impl Identite {
             let (m, actions) = Conversations::ouvrir(cx, o).map_err(Erreur::Conversations)?;
             self.conversations = Some(m);
             self.des_conversations(commun, cx, actions, out);
+            self.montrer_photo(commun, cx, out);
         }
         self.inscription = None;
         out.push(Action::Reponse {
@@ -3071,6 +3097,7 @@ impl Identite {
             welcome,
             message: e.message.clone(),
             preuve_qr: e.a.secret_qr.as_ref().map(|s| preuve_qr(s, &ik)),
+            vignette: commun.vignette(self.soi).cloned(),
         };
         let cle = CleDemandes {
             cle: f.cle_demandes.clone(),

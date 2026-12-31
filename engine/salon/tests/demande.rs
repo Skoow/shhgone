@@ -655,13 +655,17 @@ fn messages() -> Value {
 }
 
 fn demande_json(d: &Demande) -> Value {
-    json!({
+    let mut o = json!({
         "ik": hex(&d.ik),
         "entree_signee": hex(&d.entree_signee),
         "welcome": hex(&d.welcome),
         "message_hex": hex(d.message.as_bytes()),
         "preuve_qr": d.preuve_qr.map(|p| hex(&p)),
-    })
+    });
+    if let Some(v) = &d.vignette {
+        o["vignette"] = hex(v).into();
+    }
+    o
 }
 
 fn demande_de(v: &Value) -> Demande {
@@ -671,6 +675,7 @@ fn demande_de(v: &Value) -> Demande {
         welcome: unhex(s(&v["welcome"])),
         message: String::from_utf8(unhex(s(&v["message_hex"]))).unwrap(),
         preuve_qr: v["preuve_qr"].as_str().map(|_| arr(&v["preuve_qr"])),
+        vignette: v["vignette"].as_str().map(unhex),
     }
 }
 
@@ -683,6 +688,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         welcome: octets("welcome/a", 3_000),
         message: "Salut, c'est Chloé 👋".into(),
         preuve_qr: None,
+        vignette: None,
     };
     let qr = Demande {
         ik: ik_a,
@@ -690,6 +696,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         welcome: octets("welcome/q", 2_500),
         message: "vu au café".into(),
         preuve_qr: Some(preuve_qr(&seize("secret/a"), &ik_a)),
+        vignette: None,
     };
     let sans = Demande {
         ik: ik_a,
@@ -697,6 +704,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         welcome: octets("welcome/b", 1),
         message: String::new(),
         preuve_qr: None,
+        vignette: None,
     };
     // Clair rempli à l'octet près : 200 « é » (400 octets), Welcome du reste.
     let message = "é".repeat(200);
@@ -710,12 +718,18 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         entree_signee: entree_c,
         message,
         preuve_qr: Some(preuve_qr(&seize("secret/b"), &ik_a)),
+        vignette: None,
+    };
+    let vignette = Demande {
+        vignette: Some([&[0xFF, 0xD8, 0xFF][..], &octets("vignette/a", 3_000)].concat()),
+        ..simple.clone()
     };
     vec![
         ("simple", simple),
         ("avec_preuve_qr", qr),
         ("sans_message_ni_entree", sans),
         ("pleine", pleine),
+        ("avec_vignette", vignette),
     ]
 }
 
@@ -827,7 +841,7 @@ fn refus_ouverture(ancien: Option<&Value>) -> Value {
         json!({"label": "autre_compte", "ouverture": 0, "trousseau": hex(&trousseau_a().exporter())}),
         json!({"label": "autre_boite", "ouverture": 0, "boite": hex(&boite_demandes(&derive("boite/a")))}),
         json!({"label": "avant_la_rotation", "ouverture": 0, "trousseau": hex(&trousseau_b_avant().exporter())}),
-        json!({"label": "ancienne_cle_effacee", "ouverture": 4, "trousseau": hex(&trousseau_b_apres().exporter())}),
+        json!({"label": "ancienne_cle_effacee", "ouverture": 5, "trousseau": hex(&trousseau_b_apres().exporter())}),
     ];
     for (label, i, x) in [
         ("enc_premier", 0, 1),
@@ -1079,7 +1093,7 @@ Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64, bit
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v3/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
-Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
+Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ (facultatif, D42-253 : u16 + vignette du profil) ‖ zéros. Vignette : JPEG (ff d8 ff) ou WebP (« RIFF », 4 octets, « WEBP »), 7 500 octets au plus, sinon ignorée. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
 Empreinte = SHA-256(16 384 octets scellés). \
 Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). \
 Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». \

@@ -619,6 +619,8 @@ pub(crate) struct Fil {
     pub passes: VecDeque<Id>,
     /// La coche du contact doit tomber, pas encore écrit.
     pub suspect: bool,
+    /// Photo de l'autre en petit.
+    pub vignette: Option<Vec<u8>>,
     /// Son téléphone reste à prouver.
     pub du: Option<Du>,
     pub sortie: VecDeque<Sortant>,
@@ -831,6 +833,7 @@ impl Fil {
             "epingle_autre": epingle(self.epingle_autre),
             "passes": en_ids(&passes),
             "suspect": self.suspect,
+            "vignette": self.vignette.as_ref().map(|v| b64u(v)),
             "du": self.du.map(|d| json!({ "cache": d.cache, "limite": d.limite })),
             "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
             "a_finir": en_ids(&self.a_finir),
@@ -892,6 +895,7 @@ impl Fil {
                 epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
                 passes: liste(j.get("passes")?, id)?.into(),
                 suspect: j.get("suspect")?.as_bool()?,
+                vignette: ou_rien(j.get("vignette").unwrap_or(&Value::Null), octets)?,
                 du: ou_rien(j.get("du")?, du)?,
                 sortie: liste(j.get("sortie")?, sortant)?.into(),
                 a_finir: liste(j.get("a_finir")?, id)?,

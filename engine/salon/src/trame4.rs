@@ -165,17 +165,29 @@ pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)>
 /// Trames d'un message MLS de contrôle, découpé en 1 à 255 morceaux (format de `SHC3`), à
 /// déposer dans l'ordre, par 16 au plus.
 pub fn sceller_controle4(c: &ClesBoite, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
+    sceller_morceaux4(c, EN_TETE4_CONTROLE, mls, MAX_MORCEAUX4)
+}
+
+/// Trames d'un message MLS sous le même en-tête, `max` au plus.
+pub(crate) fn sceller_morceaux4(
+    c: &ClesBoite,
+    e: EnTete4,
+    mls: &[u8],
+    max: usize,
+) -> Result<Vec<Vec<u8>>> {
     let mut id = [0u8; 8];
     getrandom::fill(&mut id).map_err(|_| Error::MlsInterne)?;
-    decouper(mls, id, MAX_MORCEAUX4)?
+    decouper(mls, id, max)?
         .iter()
-        .map(|m| sceller4(c, EN_TETE4_CONTROLE, m))
+        .map(|m| sceller4(c, e, m))
         .collect()
 }
 
 /// Morceaux d'un message d'une boîte, au plus : groupe de 200 membres dont l'arbre est plein
 /// (Welcome de 557 627 octets, mesuré ; test `groupe_200`).
 pub const MAX_MORCEAUX4: usize = 255;
+/// Morceaux d'un message applicatif, au plus : une vignette en prend trois.
+pub(crate) const MAX_MORCEAUX_MESSAGE: usize = 3;
 /// Messages en cours de recollage, au plus (au-delà, le plus ancien est oublié) : 4 Mo.
 const MAX_EN_COURS4: usize = 4;
 

@@ -151,7 +151,7 @@ sans erreur (20 décembre, revue Privixa).
    (`POST /api/requests/{boite}/key`), pour qu'une recherche ne vide pas les KeyPackages de B (lot du
    16 décembre, décision 16). La fiche lue par un QR le porte encore.
 2. A crée la conversation MLS à deux (groupe avec B), et dépose dans la boîte de demandes de B, chiffré pour B
-   (HPKE sur la clé de demandes de B, plus bas) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo).
+   (HPKE sur la clé de demandes de B, plus bas) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo en petit, D42-253).
    La demande scellée est **liée à la boîte de B** (identifiant de 16 octets en AAD HPKE, revue Privixa du
    20 décembre) : un compte M qui republie sous son pseudo l'`IK`, la clé de demandes et le certificat de B
    (rejouables) reçoit les demandes scellées pour B, mais ne peut pas les recopier dans la boîte de B, où elles
@@ -632,7 +632,8 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
   **Accusés de lecture** : toujours activés, sans réglage (décision du propriétaire du 19 décembre, D42-117 : ils
   disent à l'expéditeur quels messages ont été effacés sans avoir été vus, §8). Revers, dit honnêtement : on ne
   peut pas lire un message sans que l'autre le sache, ce que d'autres messageries permettent.
-- **Photo et nom du profil** : visibles par mes contacts seulement (défaut) ou par tous ceux qui me trouvent.
+- **Photo et nom du profil** : la photo est visible par mes contacts et par ceux à qui j'envoie une demande (D42-253), le nom par ceux qui me
+  trouvent aussi. La recherche ne montre jamais la photo.
 - **Verrou de l'app** (empreinte, visage, code) et **verrou par conversation** (apps). Sur le site, le **verrou
   d'ouverture** est codé (lot du 16 décembre, tâche 13 ; conception du compte par passkey §5.8) : déverrouillé par
   la passkey du compte (Face ID, empreinte ou code du téléphone), activé par défaut, redemandé après 5 min en

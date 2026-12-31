@@ -12,17 +12,26 @@ use crate::coffres::{
     self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Telephone, Theme, Verrou,
 };
 
+/// Une photo et sa vignette ([`Profil::vignette`](coffres::Profil::vignette)), réduites par l'app :
+/// JPEG ou WebP de 128 points de côté, qualité 90, moindre seulement au-delà de
+/// [`shhdrop_salon::VIGNETTE_MAX`] octets.
+#[derive(Clone)]
+pub struct Photo {
+    pub photo: Vec<u8>,
+    pub vignette: Vec<u8>,
+}
+
 /// Ce qui change dans le profil.
 pub enum Changement {
     /// Photo du compte ([`coffres::PHOTO_MAX`] octets au plus) ; `None` : retirée.
-    Photo(Option<Vec<u8>>),
+    Photo(Option<Photo>),
     Langue(Langue),
     /// `None` : suivre le thème de l'appareil.
     Theme(Option<Theme>),
     Verrou(Verrou),
     /// Photo d'une identité ajoutée ([`coffres::PHOTO_AJOUTEE_MAX`] octets au plus) ; `None` :
     /// retirée.
-    PhotoAjoutee(IdIdentite, Option<Vec<u8>>),
+    PhotoAjoutee(IdIdentite, Option<Photo>),
     /// Clé de récupération prouvée ce mois-ci ([`coffres::mois_de`]) : à l'inscription, vérifiée,
     /// renouvelée, ou compte ouvert par elle.
     CleVerifiee(String),
@@ -90,13 +99,19 @@ impl CoffreProfil {
                 demande,
                 modification: Box::new(move |p| {
                     match &quoi {
-                        Changement::Photo(x) => p.photo = x.clone(),
+                        Changement::Photo(x) => {
+                            (p.photo, p.vignette) = x.clone().map(|x| (x.photo, x.vignette)).unzip()
+                        }
                         Changement::Langue(x) => p.langue = *x,
                         Changement::Theme(x) => p.theme = *x,
                         Changement::Verrou(x) => p.verrou = Some(*x),
                         Changement::PhotoAjoutee(id, photo) => {
                             p.identites.retain(|x| x.id != *id);
-                            let photo = photo.clone().map(|photo| PhotoAjoutee { id: *id, photo });
+                            let photo = photo.clone().map(|x| PhotoAjoutee {
+                                id: *id,
+                                photo: x.photo,
+                                vignette: Some(x.vignette),
+                            });
                             p.identites.extend(photo);
                         }
                         Changement::CleVerifiee(mois) => p.cle_verifiee = Some(mois.clone()),

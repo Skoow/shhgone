@@ -403,6 +403,7 @@ fn colis_demande_et_identite_sans_panique() {
         &Demande {
             ik: cle.ik(),
             preuve_qr: Some([1; 32]),
+            vignette: None,
             entree_signee: vec![2; 110],
             welcome: vec![3; 500],
             message: "Bonjour".into(),

@@ -21,12 +21,12 @@ use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::hors_ligne;
-use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::suppression::{self, Suppression};
+use shhdrop_messagerie::{preuve, profil};
 use shhdrop_salon::{
     Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, Graine,
-    IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, decoder, encoder,
-    nouvel_id,
+    IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, VIGNETTE_MAX, decoder,
+    encoder, nouvel_id,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -239,6 +239,7 @@ impl Tel {
             cle_verifiee: None,
             identites: Vec::new(),
             telephone: None,
+            vignette: None,
             inconnus: Default::default(),
         };
         let origine = i as u64 * 9 * JOUR_MS + 1;
@@ -480,7 +481,7 @@ impl Tel {
                     resultat,
                 })
             }
-            Action::Profil(K::Fait { .. }) => panic!("aucun changement demandé au profil"),
+            Action::Profil(K::Fait { .. }) => return,
             Action::Contacts(a) => match self.contacts(srv, a) {
                 Some(e) => {
                     let e = Evenement::Contacts(e);
@@ -3740,6 +3741,144 @@ fn bloquer_debloquer_redemander_avec_une_panne_a_chaque_pas() {
         }
     }
     assert!(rates.is_empty(), "{rates:#?}");
+}
+
+/// JPEG par ses premiers octets, de `taille` octets.
+fn vignette(n: u8, taille: usize) -> Vec<u8> {
+    let mut v = vec![n; taille];
+    v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+    v
+}
+
+impl Monde {
+    /// Photo de l'identité `v` changée, ou retirée.
+    fn changer_photo(&mut self, v: usize, vignette: Option<Vec<u8>>) {
+        let photo = vignette.map(|vignette| profil::Photo {
+            photo: vec![1],
+            vignette,
+        });
+        let quoi = match self.voix[v].id {
+            None => profil::Changement::Photo(photo),
+            Some(id) => profil::Changement::PhotoAjoutee(id, photo),
+        };
+        let tel = self.tel(v);
+        let demande = self.numero(tel, "photo");
+        let e = profil::Evenement::Changer { demande, quoi };
+        self.ev(tel, Evenement::Profil(e));
+    }
+
+    fn poser_photo(&mut self, v: usize, vignette: Option<Vec<u8>>) {
+        self.changer_photo(v, vignette);
+        self.calmer();
+    }
+
+    /// Photo de `w` chez `v`.
+    fn vue_de(&self, v: usize, w: usize) -> Option<Vec<u8>> {
+        let d = self.discussions(v).unwrap();
+        d.vignette(&self.ik(w)).map(<[u8]>::to_vec)
+    }
+}
+
+/// D42-253 : la photo se voit dans la demande, l'acceptation rend celle de l'autre, un changement
+/// et un retrait suivent, un téléphone neuf la retrouve.
+#[test]
+fn photo_dans_la_demande_puis_chez_les_contacts() {
+    let mut m = Monde::nouveau(2, 9);
+    let [de_a, de_b] = [1, 2].map(|n| vignette(n, VIGNETTE_MAX));
+    m.poser_photo(A, Some(de_a.clone()));
+    m.poser_photo(B, Some(de_b.clone()));
+    m.chercher(A, B);
+    m.calmer();
+    m.demander(A, false);
+    m.calmer();
+    m.relever(B);
+    m.calmer();
+    let r = m.tels[B].relevees[0].clone();
+    assert!(r.vignette.as_ref() == Some(&de_a));
+    // A est éteinte : B a déjà sa photo par la demande.
+    m.fermer_app(A);
+    m.contact(B, "accepter", |demande| C::Accepter { demande, n: r.n });
+    m.calmer();
+    assert!(m.vue_de(B, A) == Some(de_a.clone()));
+    m.revenir(A);
+    assert!(m.vue_de(A, B) == Some(de_b.clone()));
+
+    let neuve = vignette(3, 5_000);
+    m.poser_photo(A, Some(neuve.clone()));
+    assert!(m.vue_de(B, A) == Some(neuve.clone()));
+    m.poser_photo(B, None);
+    assert!(m.vue_de(A, B).is_none());
+    // Rien n'est redéposé à chaque ouverture.
+    let depots = |m: &Monde| m.srv.boites.values().map(|b| b.depots.len()).sum::<usize>();
+    let avant = depots(&m);
+    for i in [A, B] {
+        m.tuer(i);
+        m.revenir(i);
+        m.avancer(2 * 60_000);
+    }
+    assert_eq!(depots(&m), avant);
+
+    m.poser_photo(B, Some(de_b.clone()));
+    m.revenir_vide(A);
+    m.revenir(A);
+    m.avancer(2 * 60_000);
+    assert!(m.vue_de(A, B) == Some(de_b) && m.vue_de(B, A) == Some(neuve));
+}
+
+/// Une panne à chaque pas d'un changement de photo : l'autre finit par avoir la dernière.
+#[test]
+fn photo_changee_avec_une_panne_a_chaque_pas() {
+    for genre in 0..4 {
+        for quand in 1..8 {
+            let mut m = Monde::contacts_faits(2, 9);
+            m.poser_photo(A, Some(vignette(1, 3_000)));
+            match genre {
+                0 => m.tels[A].http = quand,
+                1 => m.tels[A].ecriture = quand,
+                2 => m.tels[B].ecriture = quand,
+                _ => {}
+            }
+            let neuve = Some(vignette(2, 7_000));
+            m.changer_photo(A, neuve.clone());
+            if genre == 3 {
+                for _ in 0..quand * 2 {
+                    m.pas();
+                }
+                m.tuer(A);
+            }
+            m.calmer();
+            for i in [A, B] {
+                (m.tels[i].http, m.tels[i].ecriture) = (0, 0);
+                m.revenir(i);
+            }
+            m.avancer(2 * 60_000);
+            let gardee = m.tels[A].m.profil().unwrap().vignette.clone();
+            assert!(gardee == neuve || genre == 3, "{genre} {quand}");
+            assert!(m.vue_de(B, A) == gardee, "{genre} {quand}");
+        }
+    }
+}
+
+/// D42-253 : chaque identité ne montre que sa photo ; sans photo, rien ne part.
+#[test]
+fn photo_d_une_identite_jamais_celle_d_une_autre() {
+    let mut m = Monde::deux_identites(9);
+    let ajoutee = (0..4).find(|v| m.tel(*v) == A && m.voix[*v].id.is_some());
+    let ajoutee = ajoutee.unwrap();
+    let premiere = (0..4).find(|v| m.tel(*v) == A && m.voix[*v].id.is_none());
+    let premiere = premiere.unwrap();
+    let autres = |m: &Monde| (0..4).filter(|v| m.tel(*v) == B).collect::<Vec<_>>();
+    let (v1, v2) = (vignette(1, 4_000), vignette(2, 4_000));
+    m.poser_photo(premiere, Some(v1.clone()));
+    for w in autres(&m) {
+        assert!(m.vue_de(w, premiere) == Some(v1.clone()));
+        assert!(m.vue_de(w, ajoutee).is_none());
+    }
+    m.poser_photo(ajoutee, Some(v2.clone()));
+    for w in autres(&m) {
+        assert!(m.vue_de(w, premiere) == Some(v1.clone()));
+        assert!(m.vue_de(w, ajoutee) == Some(v2.clone()));
+    }
 }
 
 /// Chacun a demandé l'autre, les deux acceptent à la fois et s'écrivent sans attendre, une panne à

@@ -37,6 +37,8 @@ pub struct DemandeRecue {
     pub jetable: bool,
     pub message: String,
     pub qr: bool,
+    /// Sa photo en petit, telle que son app l'a mise : à redessiner avant de la montrer.
+    pub vignette: Option<Vec<u8>>,
     /// Un contact porte ce pseudo avec une autre `IK` : à dire avant d'accepter.
     pub ik_change: bool,
 }
@@ -86,6 +88,8 @@ struct EnDecision {
     /// KeyPackages dont l'identité garde les clés, au renouvellement.
     gardes: Option<Vec<Vec<u8>>>,
     conversation: Option<Conversation>,
+    /// Sa photo, qui passe à la discussion.
+    vignette: Option<(Ik, Vec<u8>)>,
     /// Notre QR a été scanné : l'autre ne sait pas encore notre nom.
     par_qr: bool,
 }
@@ -492,6 +496,7 @@ impl Identite {
                 jetable,
                 message: dem.message.clone(),
                 qr: false,
+                vignette: dem.vignette.clone(),
             };
             let x = EnAttente {
                 recue,
@@ -650,6 +655,7 @@ impl Identite {
             pas: Pas::Appareil,
             gardes: None,
             conversation: None,
+            vignette: None,
             par_qr,
         });
         let n = commun.ecrire(self.soi, quoi, out);
@@ -766,7 +772,10 @@ impl Identite {
         let Some(d) = &mut self.demandes.decision else {
             return;
         };
-        d.conversation = self.demandes.attente.remove(&d.n).map(|x| x.conversation);
+        if let Some(x) = self.demandes.attente.remove(&d.n) {
+            d.conversation = Some(x.conversation);
+            d.vignette = x.recue.vignette.map(|v| (x.recue.ik, v));
+        }
         let Some(gardes) = d.gardes.take() else {
             return self.apres_publication(commun, cx, out);
         };
@@ -827,9 +836,15 @@ impl Identite {
         out: &mut Vec<Action>,
     ) {
         let attendue = |d: &&EnDecision| matches!(d.pas, Pas::Rejoindre(n) if n == demande);
-        let Some(d) = self.demandes.decision.as_ref().filter(attendue) else {
+        let Some(d) = self.demandes.decision.as_mut().filter(|d| attendue(&&**d)) else {
             return;
         };
+        if r.is_ok()
+            && d.choix == Choix::Accepter
+            && let Some((ik, vignette)) = d.vignette.take()
+        {
+            out.push(Action::Vignette { ik, vignette });
+        }
         match r {
             // Bloquée au coffre : c'est fait, même si sa boîte n'a pas pu être fermée.
             Err(e) if d.choix != Choix::Bloquer => self.finir_decision(commun, Err(e), out),

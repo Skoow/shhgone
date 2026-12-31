@@ -537,6 +537,7 @@ impl Tel {
                 self.finir(demande, dit(resultat));
                 return None;
             }
+            Q::Vignette { .. } => unreachable!("passée aux discussions"),
             Q::Demandee { demande, resultat } => {
                 self.finir(demande, dit(resultat.map(drop)));
                 return None;

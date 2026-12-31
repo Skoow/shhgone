@@ -34,10 +34,12 @@
 //! - `capture` : rien de plus (l'autre a fait une capture d'écran, D42-169), ou
 //!   `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
 //! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
+//! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
 //! par l'app, qu'une app modifiée contourne.
+use crate::demande::{VIGNETTE_MAX, vignette_valide};
 use crate::error::{Error, Result};
 use crate::message::{
     Graine, IDS_MAX, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_id, cle_texte, effacer,
@@ -252,6 +254,10 @@ pub enum MessageConv {
     Entree {
         signee: Vec<u8>,
     },
+    /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
+    Vignette {
+        image: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -332,6 +338,8 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         MessageConv::Telephone { .. } => invalide(),
         MessageConv::Entree { signee } if ENTREE_SIGNEE.contains(&signee.len()) => Ok(()),
         MessageConv::Entree { .. } => invalide(),
+        MessageConv::Vignette { image } if image.as_deref().is_none_or(vignette_valide) => Ok(()),
+        MessageConv::Vignette { .. } => invalide(),
         MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
         MessageConv::VuDiscret { .. } => invalide(),
     }
@@ -361,8 +369,11 @@ fn ecrire_contenu(w: &mut Plafond, c: &Contenu) -> std::io::Result<()> {
     w.write_all(b"}")
 }
 
+/// Enveloppe d'une vignette, au plus.
+const JSON_VIGNETTE: usize = VIGNETTE_MAX.div_ceil(3) * 4 + 200;
+
 fn plafond() -> Plafond {
-    Plafond(Zeroizing::new(Vec::with_capacity(JSON_MAX)))
+    Plafond::nouveau(JSON_MAX)
 }
 
 fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
@@ -480,15 +491,25 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "entree")?;
             write!(w, ",\"s\":\"{}\"", b64u(signee))?;
         }
+        MessageConv::Vignette { image } => {
+            k(w, "vignette")?;
+            match image {
+                Some(v) => write!(w, ",\"s\":\"{}\"", b64u(v))?,
+                None => w.write_all(b",\"s\":null")?,
+            }
+        }
     }
     w.write_all(b"}")
 }
 
 /// Charge utile d'une trame, comme `encoder` : `message_invalide` si un champ sort des règles,
-/// `trop_grand` au-delà de `JSON_MAX` octets (un texte protégé par code grossit d'un tiers).
+/// `trop_grand` au-delà de `JSON_MAX` octets, vignette à part (un texte protégé par code grossit d'un tiers).
 pub fn encoder_conv(e: &EnveloppeConv) -> Result<Zeroizing<Vec<u8>>> {
     verifier(e)?;
-    let mut w = plafond();
+    let mut w = match e.message {
+        MessageConv::Vignette { .. } => Plafond::nouveau(JSON_VIGNETTE),
+        _ => plafond(),
+    };
     ecrire(&mut w, e).map_err(|_| Error::TropGrand)?;
     Ok(w.0)
 }
@@ -624,6 +645,12 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         "entree" => MessageConv::Entree {
             signee: signature(prendre(o, "s")?)?,
         },
+        "vignette" => MessageConv::Vignette {
+            image: match prendre(o, "s")? {
+                Value::Null => None,
+                v => Some(signature(v)?),
+            },
+        },
         _ => return Ok(None),
     };
     sans_reste(o)?;
@@ -640,7 +667,7 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
 /// Lit une charge utile de trame. `None` : une autre sorte, à lire par `decoder`. Toute erreur
 /// est `message_invalide`.
 pub fn decoder_conv(octets: &[u8]) -> Result<Option<EnveloppeConv>> {
-    if octets.len() > MAX_CHARGE {
+    if octets.len() > JSON_VIGNETTE {
         return invalide();
     }
     let Ok(Strict(Value::Object(mut o))) = serde_json::from_slice::<Strict>(octets) else {
@@ -648,7 +675,11 @@ pub fn decoder_conv(octets: &[u8]) -> Result<Option<EnveloppeConv>> {
     };
     let r = lire(&mut o);
     o.values_mut().for_each(effacer);
-    r
+    let vignette = |e: &EnveloppeConv| matches!(e.message, MessageConv::Vignette { .. });
+    match r {
+        Ok(e) if octets.len() > MAX_CHARGE && !e.as_ref().is_some_and(vignette) => invalide(),
+        r => r,
+    }
 }
 
 fn donnees_associees(id: &IdMessage, genre: Genre) -> Vec<u8> {

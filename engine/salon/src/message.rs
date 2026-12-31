@@ -463,12 +463,19 @@ impl SortePiece {
     }
 }
 
-/// Tampon de taille fixe (alloué une fois : aucune copie non effacée par réallocation).
-pub(crate) struct Plafond(pub(crate) Zeroizing<Vec<u8>>);
+/// Tampon de taille fixe, son maximum à part (alloué une fois : aucune copie non effacée par
+/// réallocation).
+pub(crate) struct Plafond(pub(crate) Zeroizing<Vec<u8>>, usize);
+
+impl Plafond {
+    pub(crate) fn nouveau(max: usize) -> Self {
+        Plafond(Zeroizing::new(Vec::with_capacity(max)), max)
+    }
+}
 
 impl Write for Plafond {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if self.0.len() + buf.len() > JSON_MAX {
+        if self.0.len() + buf.len() > self.1 {
             return Err(std::io::ErrorKind::OutOfMemory.into());
         }
         self.0.extend_from_slice(buf);
@@ -694,7 +701,7 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
 /// non nettoyé ou une sorte `Inconnu`), `trop_grand` si le JSON dépasse `JSON_MAX` (3 900) octets.
 pub fn encoder(e: &Enveloppe) -> Result<Zeroizing<Vec<u8>>> {
     verifier(e)?;
-    let mut w = Plafond(Zeroizing::new(Vec::with_capacity(JSON_MAX)));
+    let mut w = Plafond::nouveau(JSON_MAX);
     ecrire(&mut w, e).map_err(|_| Error::TropGrand)?;
     Ok(w.0)
 }

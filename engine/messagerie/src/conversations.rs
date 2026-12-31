@@ -32,6 +32,7 @@ use crate::transport::{
     self, Contexte, Etape, Issue, Raison, Resultat, Signal, SurFichier, Transport, VOLATILES_MAX,
 };
 use serde_json::{Value, json};
+use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error, IdentiteCompte,
     Message, MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv, effacer_json,
@@ -308,6 +309,9 @@ pub enum Evenement {
         demande: u64,
         conversation: Box<Conversation>,
     },
+    /// Photo du profil en petit, ou aucune ([`shhdrop_salon::vignette_valide`]) : déposée à chaque
+    /// contact qui n'a pas celle-ci, maintenant ou à l'entretien (D42-253).
+    Vignette(Option<Vec<u8>>),
     /// Réponse à [`Action::Blocages`].
     BlocagesRanges {
         ecriture: u64,
@@ -492,6 +496,8 @@ enum Sorte {
     Finir(Par),
     /// Conversation en double ([`Conversations::en_double`]) : quittée, puis effacée.
     Dedoubler,
+    /// Photo du profil due à l'autre.
+    Vignette,
     Appel(Secret),
     Volatile(Vec<u8>),
     Profil,
@@ -673,6 +679,8 @@ pub struct Conversations {
     transport: Transport,
     identite: IdentiteCompte,
     pseudo: String,
+    /// Photo du profil en petit ; `None` : pas encore dite.
+    vignette: Option<Option<Vec<u8>>>,
     compte: String,
     garde: Garde,
     versions: BTreeMap<IdBoite, u64>,
@@ -838,6 +846,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         demandee: false,
         quittee: false,
         quittee_par_lui: false,
+        vignette: None,
         qr: false,
         actif: false,
         maj: 0,
@@ -951,6 +960,7 @@ impl Conversations {
             transport: Transport::new(),
             identite: o.identite,
             pseudo: o.pseudo,
+            vignette: None,
             compte: o.compte,
             garde: Garde::default(),
             versions: BTreeMap::new(),
@@ -1244,6 +1254,11 @@ impl Conversations {
             Evenement::PremierPlan => reseau(transport::Evenement::PremierPlan),
             Evenement::Heure => {
                 self.heure(cx, &mut out);
+                None
+            }
+            Evenement::Vignette(v) => {
+                self.vignette = Some(v);
+                self.montrer_photo_a_tous(cx, &mut out);
                 None
             }
             Evenement::Range { ecriture, issue } => {
@@ -1830,7 +1845,7 @@ impl Conversations {
         }
         let Some(g) = self.garde.convs.get(&boite).cloned() else {
             return match sorte {
-                Sorte::Ecrire { .. } | Sorte::Profil | Sorte::MettreAJour => {
+                Sorte::Ecrire { .. } | Sorte::Profil | Sorte::Vignette | Sorte::MettreAJour => {
                     Err(Erreur::ConversationInconnue)
                 }
                 _ => Ok(Lance::Rien),
@@ -1907,6 +1922,10 @@ impl Conversations {
         }
         match sorte {
             Sorte::Profil => Ok(match self.profil(cx, boite, &g)? {
+                Some((x, pas)) => ranger(x, pas),
+                None => Lance::Rien,
+            }),
+            Sorte::Vignette => Ok(match self.montrer_photo(cx, boite, &g)? {
                 Some((x, pas)) => ranger(x, pas),
                 None => Lance::Rien,
             }),
@@ -2073,12 +2092,54 @@ impl Conversations {
             envois.push(self.envoi_conv(cx, boite, MessageConv::Entree { signee })?);
         }
         envois.push(self.envoi_profil(cx, boite)?);
+        if let Some(Some(v)) = self.vignette.clone() {
+            x.vignette = Some(sha256(&v));
+            let image = Some(v);
+            envois.push(self.envoi_conv(cx, boite, MessageConv::Vignette { image })?);
+        }
         let depots = envois.iter().map(|e| Pas::Deposer(e.id));
         let pas = depots.chain([Pas::MettreAJour]).collect();
         x.envois.extend(envois);
         x.actif = true;
         x.profil = false;
         Ok(Some((self.garder(boite, g, x)?, pas)))
+    }
+
+    /// L'autre n'a pas notre photo d'aujourd'hui.
+    fn vignette_due(&self, boite: &IdBoite, g: &Conv) -> bool {
+        let ouverte = g.accepte && !g.perdue && !g.profil && self.en_double(boite, g).is_none();
+        let due = |v: &Option<Vec<u8>>| v.as_deref().map(sha256) != g.vignette;
+        ouverte && !self.bloquees.contains(boite) && self.vignette.as_ref().is_some_and(due)
+    }
+
+    fn montrer_photo(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        g: &Conv,
+    ) -> Result<Option<(Conv, VecDeque<Pas>)>, Erreur> {
+        let image = self.vignette.clone().flatten();
+        if !self.vignette_due(&boite, g) {
+            return Ok(None);
+        }
+        let mut x = g.clone();
+        x.vignette = image.as_deref().map(sha256);
+        let envoi = self.envoi_conv(cx, boite, MessageConv::Vignette { image })?;
+        let pas = [Pas::Deposer(envoi.id)].into();
+        x.envois.push(envoi);
+        x.actif = true;
+        Ok(Some((self.garder(boite, g, x)?, pas)))
+    }
+
+    fn montrer_photo_a_tous(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let dues = self.garde.convs.iter();
+        let dues = dues.filter(|(b, g)| self.vignette_due(b, g));
+        for boite in dues.map(|(b, _)| *b).collect::<Vec<_>>() {
+            let deja = |f: &VecDeque<Op>| f.iter().any(|o| matches!(o.sorte, Sorte::Vignette));
+            if !self.files.get(&boite).is_some_and(deja) {
+                self.ajouter(cx, boite, Sorte::Vignette, Fin::Rien, out);
+            }
+        }
     }
 
     fn envoi_profil(&mut self, cx: &Cx, boite: IdBoite) -> Result<Envoi, Erreur> {
@@ -2318,6 +2379,8 @@ impl Conversations {
             } => {
                 if externe && !de_nous {
                     avant = g.accepte.then_some(Avant::Revenu(g.ik_autre));
+                    // Peut-être un téléphone neuf, sans notre photo.
+                    x.vignette = None;
                     // Retour de l'autre par le point : il n'a jamais eu l'époque quittée ; nos
                     // messages de cette époque, en attente ou déjà remis, sont rechiffrés et
                     // renvoyés.
@@ -3860,5 +3923,6 @@ impl Conversations {
                 self.ajouter(cx, boite, Sorte::MettreAJour, Fin::Rien, out);
             }
         }
+        self.montrer_photo_a_tous(cx, out);
     }
 }

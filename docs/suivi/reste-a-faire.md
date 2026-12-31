@@ -36,12 +36,10 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 
 **À améliorer, trouvé le 30 décembre**
 - **Demandes croisées** (D42-252) : fait dans le moteur. App : sur `Erreur::DejaRecue { n }`, ouvrir la demande reçue `n`.
-- **Photo du profil, à trancher** : le moteur ne l'envoie pas. Elle ne tient pas dans une demande (16 384 octets pile, imposés par le serveur ; il en reste environ 8 000 une
-  fois le Welcome mis ; la photo fait 64 Kio au plus, 32 pour une identité ajoutée). Et la conception se contredit : §6 la met dans la demande, §9 bis dit « visible par mes contacts seulement (défaut) ».
-  Proposé : rien dans la demande ; après l'acceptation, chacun envoie la sienne dans la conversation chiffrée, et la renvoie quand il en change. Sinon : miniature de 6 Ko
-  dans la demande (un inconnu montre alors une image à qui n'a rien accepté), ou demandes plus grandes (serveur à changer, 200 par boîte).
+- **Photo du profil** (D42-253) : fait dans le moteur. App : fournir la vignette avec la photo (128 points, qualité 90, 7 500 octets au plus), et redessiner celle reçue avant de l'afficher.
 - **Photos et vidéos au serveur : 24 h, leur message 7 jours** (D42-257) : quelqu'un absent deux jours reçoit le message sans la photo. Le serveur doit accepter une attente de 7 jours pour elles.
 - **Messages système, notification et couleur** (D42-255), **membres de groupes hors contacts** (D42-256) : à coder avec les notifications et les groupes.
+- **Appels, état différent des deux côtés** (trouvé le 31 décembre, déjà là avant) : quelqu'un décroche et son app est tuée aussitôt ; l'un se croit en appel, l'autre non. Test `hasard`, mode 5, graine 1051 ; aussi 2015 et 2021, et 2028, 2122, 2130 en modes 1 et 2. À corriger.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).

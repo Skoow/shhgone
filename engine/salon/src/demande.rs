@@ -36,7 +36,9 @@
 //!   l'un en croyant parler à l'autre. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
 //!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
-//!   (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte : version, présence 0 ou 1
+//!   (u16) ‖ message (UTF-8) ‖ vignette du profil s'il y en a une (longueur (u16) ‖ image ; D42-253)
+//!   ‖ zéros jusqu'au bout. Une vignette hors des règles (`vignette_valide`) est ignorée, la demande
+//!   reste. Lecture stricte : version, présence 0 ou 1
 //!   (et 32 zéros si 0), longueurs dans le clair, zéros de bourrage, Welcome non vide, message déjà
 //!   conforme à la règle.
 //! - **Clé de jetons de l'annuaire** (publiée par le serveur, GET /api/directory/token-keys) :
@@ -85,6 +87,8 @@ pub const TAILLE_DEMANDE: usize = 16_384;
 pub const TAILLE_CLE_DEMANDES: usize = 1_216;
 /// Message d'une demande : 200 graphèmes au plus (UAX #29).
 pub const MESSAGE_DEMANDE_MAX: usize = 200;
+/// Vignette de la photo du profil : 128 points de côté, réduite par l'app (D42-253).
+pub const VIGNETTE_MAX: usize = 7_500;
 /// Préfixe d'une invitation QR.
 pub const PREFIXE_QR: &str = "shg1:";
 /// `info` HPKE d'une demande scellée.
@@ -148,6 +152,14 @@ pub struct Demande {
     pub message: String,
     /// Preuve d'un QR scanné (`preuve_qr`), à vérifier avec le secret du QR donné.
     pub preuve_qr: Option<[u8; 32]>,
+    /// Photo du profil en petit. L'app la redessine avant de la montrer.
+    pub vignette: Option<Vec<u8>>,
+}
+
+/// JPEG ou WebP par ses premiers octets, [`VIGNETTE_MAX`] octets au plus ; l'image n'est pas décodée.
+pub fn vignette_valide(v: &[u8]) -> bool {
+    let webp = v.starts_with(b"RIFF") && v.get(8..12) == Some(b"WEBP");
+    v.len() <= VIGNETTE_MAX && (webp || v.starts_with(&[0xFF, 0xD8, 0xFF]))
 }
 
 /// Invitation QR lue : `IK`, boîte de demandes et secret à usage unique.
@@ -547,7 +559,8 @@ pub fn verifier_demande(
 /// (`cle_demandes_perimee`) ; il n'y a pas d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
 /// passé par `message_demande` : la demande ouverte porte le texte nettoyé. Autres refus : règle
 /// du message, Welcome vide (`demande_invalide`), contenu qui ne tient pas dans le clair
-/// (`trop_grand`).
+/// (`trop_grand`). Une vignette hors des règles, ou qui ne tient pas avec le message, est laissée :
+/// l'autre la recevra dans la conversation.
 pub fn sceller_demande(
     d: &Demande,
     ik_b: &[u8; 32],
@@ -564,6 +577,7 @@ pub fn sceller_demande(
     if EN_TETE_CLAIR + champs.iter().map(|c| c.len()).sum::<usize>() > TAILLE_CLAIR {
         return Err(Error::TropGrand);
     }
+    let vignette = d.vignette.as_deref().filter(|v| vignette_valide(v));
     let mut clair = Zeroizing::new(Vec::with_capacity(TAILLE_CLAIR));
     clair.push(VERSION);
     clair.extend_from_slice(&d.ik);
@@ -574,6 +588,10 @@ pub fn sceller_demande(
         let l = u16::try_from(c.len()).map_err(|_| Error::TropGrand)?;
         clair.extend_from_slice(&l.to_be_bytes());
         clair.extend_from_slice(c);
+    }
+    if let Some(v) = vignette.filter(|v| clair.len() + 2 + v.len() <= TAILLE_CLAIR) {
+        clair.extend_from_slice(&(v.len() as u16).to_be_bytes());
+        clair.extend_from_slice(v);
     }
     clair.resize(TAILLE_CLAIR, 0);
     let ct = RustCrypto::default()
@@ -615,7 +633,8 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
     };
     let (entree_signee, reste) = champ(reste)?;
     let (welcome, reste) = champ(reste)?;
-    let (message, bourrage) = champ(reste)?;
+    let (message, reste) = champ(reste)?;
+    let (vignette, bourrage) = champ(reste).unwrap_or((&[], reste));
     let message = core::str::from_utf8(message).ok()?;
     let conforme = message_demande(message).is_ok_and(|m| m == message);
     (version == VERSION && !welcome.is_empty() && conforme && bourrage.iter().all(|&b| b == 0))
@@ -625,6 +644,7 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
             welcome: welcome.to_vec(),
             message: message.to_owned(),
             preuve_qr,
+            vignette: Some(vignette.to_vec()).filter(|v| vignette_valide(v)),
         })
 }
 
@@ -716,6 +736,7 @@ mod tests {
             welcome: vec![0x57; 4_000],
             message: message.to_owned(),
             preuve_qr: None,
+            vignette: None,
         }
     }
 
@@ -796,6 +817,7 @@ mod tests {
         // Avec preuve QR.
         let d = Demande {
             preuve_qr: Some(preuve_qr(&[9; 16], &cle(1).ik())),
+            vignette: None,
             ..demande("vu au café")
         };
         let (o, _) = ouvrir(2, &sc(&d, &pk).unwrap()).unwrap();
@@ -825,6 +847,73 @@ mod tests {
         let kp = key_package_compte(&b2).unwrap();
         let (_, w) = creer_conversation(&a, &kp, &cle(2).ik()).unwrap();
         assert!(crate::conversation::rejoindre_conversation(&b2, &w, &cle(3).ik()).is_err());
+    }
+
+    fn vignette(taille: usize) -> Vec<u8> {
+        let mut v = vec![9; taille];
+        v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        v
+    }
+
+    /// Vrai Welcome, pseudo le plus long, preuve QR, 200 lettres accentuées : la plus grande
+    /// vignette tient. Un message fait d'émojis la laisse, la demande part.
+    #[test]
+    fn vignette_avec_vrai_welcome_et_message_plein() {
+        let a = IdentiteCompte::nouvelle(&cle(1), JOUR).unwrap();
+        let b = IdentiteCompte::nouvelle(&cle(2), JOUR).unwrap();
+        let kp_b = key_package_compte(&b).unwrap();
+        let (_, welcome) = creer_conversation(&a, &kp_b, &cle(2).ik()).unwrap();
+        let mut d = Demande {
+            welcome,
+            entree_signee: entree(&"b".repeat(64), &cle(1).ik(), JOUR, &serveur()),
+            preuve_qr: Some([7; 32]),
+            vignette: Some(vignette(VIGNETTE_MAX)),
+            ..demande(&"é".repeat(MESSAGE_DEMANDE_MAX))
+        };
+        let (o, _) = ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap();
+        let champs = [d.entree_signee.len(), d.welcome.len(), d.message.len()];
+        let reste = TAILLE_CLAIR - EN_TETE_CLAIR - 2 - champs.iter().sum::<usize>();
+        println!("Welcome {}, reste {reste}", d.welcome.len());
+        assert!(o.vignette == d.vignette, "reste {reste}");
+        d.message = "👩‍👩‍👧".repeat(190);
+        let (o, _) = ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap();
+        assert!(o.vignette.is_none() && o.message == d.message);
+    }
+
+    /// App modifiée : vignette trop grande ou d'un autre format ignorée, la demande reste ; une
+    /// longueur menteuse, elle, refuse la demande comme avant.
+    #[test]
+    fn vignette_hors_des_regles_ignoree() {
+        let base = demande("ab");
+        let debut = EN_TETE_CLAIR + base.entree_signee.len() + 4_000 + 2;
+        let avec = |v: &[u8]| {
+            let mut c = clair(&base);
+            c[debut..debut + 2].copy_from_slice(&(v.len() as u16).to_be_bytes());
+            c[debut + 2..debut + 2 + v.len()].copy_from_slice(v);
+            ouvrir(2, &sceller_clair(&c, &cd(2).cle, INFO_DEMANDE))
+        };
+        for v in [
+            vignette(VIGNETTE_MAX + 1),
+            b"GIF89a".to_vec(),
+            b"<svg onload=x>".to_vec(),
+            b"RIFF\x04\0\0\0WAVE".to_vec(),
+            vec![0xFF, 0xD8],
+        ] {
+            assert!(!vignette_valide(&v));
+            assert_eq!(avec(&v).unwrap().0, base);
+            // La nôtre n'est jamais envoyée ainsi.
+            let d = Demande {
+                vignette: Some(v),
+                ..base.clone()
+            };
+            assert_eq!(ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap().0, base);
+        }
+        let webp = b"RIFF\x04\0\0\0WEBP".to_vec();
+        assert_eq!(avec(&webp).unwrap().0.vignette, Some(webp));
+        let mut c = clair(&base);
+        c[debut..debut + 2].copy_from_slice(&u16::MAX.to_be_bytes());
+        let blob = sceller_clair(&c, &cd(2).cle, INFO_DEMANDE);
+        assert_eq!(ouvrir(2, &blob).unwrap_err(), Error::DemandeInvalide);
     }
 
     #[test]

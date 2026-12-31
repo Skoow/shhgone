@@ -35,9 +35,9 @@ pub use demande::{
     ETIQUETTE_CLE_JETONS, ETIQUETTE_PREUVE_QR, EntreeSignee, GARDE_CLE_JOURS, INFO_DEMANDE,
     InvitationQr, MESSAGE_DEMANDE_MAX, PREFIXE_QR, PSEUDO_ENTREE_MAX, ROTATION_CLE_JOURS,
     TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS,
-    boite_demandes, invitation_qr, jeton_qr, lire_entree_signee, lire_invitation_qr,
+    VIGNETTE_MAX, boite_demandes, invitation_qr, jeton_qr, lire_entree_signee, lire_invitation_qr,
     message_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
-    verifier_demande, verifier_preuve_qr,
+    verifier_demande, verifier_preuve_qr, vignette_valide,
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,

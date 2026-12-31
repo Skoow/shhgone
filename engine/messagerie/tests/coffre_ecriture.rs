@@ -163,6 +163,7 @@ fn profil() -> Profil {
         cle_verifiee: None,
         identites: Vec::new(),
         telephone: None,
+        vignette: None,
         inconnus: Default::default(),
     }
 }

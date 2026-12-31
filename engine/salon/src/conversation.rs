@@ -41,8 +41,8 @@ use crate::point::{ouvrir_point, sceller_point};
 use crate::stockage::{Fournisseur, Stockage};
 use crate::trame::MARQUE_MORCEAU;
 use crate::trame4::{
-    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Morceau, Recollage4, ouvrir4,
-    sceller_controle4, sceller4,
+    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, MAX_MORCEAUX_MESSAGE, Minuteur, Morceau, Recollage4,
+    ouvrir4, sceller_controle4, sceller_morceaux4,
 };
 use crate::transport::{ClesBoite, cles_boite, jeton_lecture};
 
@@ -869,29 +869,24 @@ impl Conversation {
     }
 
     /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
-    /// recollée). Morceau d'un message de contrôle : `EnCours` tant qu'il en manque ; rejoué ou
-    /// mal formé : `Ignore`, sans rien oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame qui
-    /// n'est pas de contrôle : `EnTeteInvalide`. De même une trame volatile à un rang, ou rangée au
+    /// recollée). Morceau d'un message : `EnCours` tant qu'il en manque ; rejoué ou
+    /// mal formé : `Ignore`, sans rien oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame
+    /// volatile : `EnTeteInvalide`. De même une trame volatile à un rang, ou rangée au
     /// rang 0 : refusée avant que sa clé serve.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
         let (e, charge) = ouvrir4(&self.cles, trame)?;
         if e.volatile != (rang == 0) {
             return Err(Error::EnTeteInvalide);
         }
-        let mls = if e.minuteur != Minuteur::Controle {
-            if charge.first() == Some(&MARQUE_MORCEAU) {
-                return Err(Error::EnTeteInvalide);
-            }
+        let mls = if charge.first() != Some(&MARQUE_MORCEAU) {
             charge
+        } else if e.volatile {
+            return Err(Error::EnTeteInvalide);
         } else {
-            if charge.first() == Some(&MARQUE_MORCEAU) {
-                match self.recollage.ajouter(rang, &charge) {
-                    Morceau::Entier(mls) => mls,
-                    Morceau::EnCours => return Ok(Recu::EnCours),
-                    Morceau::Ignore => return Ok(Recu::Ignore),
-                }
-            } else {
-                charge
+            match self.recollage.ajouter(rang, &charge) {
+                Morceau::Entier(mls) => mls,
+                Morceau::EnCours => return Ok(Recu::EnCours),
+                Morceau::Ignore => return Ok(Recu::Ignore),
             }
         };
         controle(e, &mls)?;
@@ -904,15 +899,16 @@ impl Conversation {
         })
     }
 
-    /// Trames d'un message MLS : de contrôle, 1 à 255 trames à déposer dans l'ordre, par 16 au plus ; sinon une
-    /// seule (`TropGrand` au-delà d'une charge). En-tête qui ne suit pas le contenu
+    /// Trames d'un message MLS : de contrôle, 1 à 255 trames à déposer dans l'ordre, par 16 au plus ; sinon 3 au
+    /// plus (une vignette), une seule si volatil (`TropGrand` au-delà). En-tête qui ne suit pas le contenu
     /// (`controle`) : `EnTeteInvalide`.
     pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
         controle(e, mls)?;
         if e == EN_TETE4_CONTROLE {
             sceller_controle4(&self.cles, mls)
         } else {
-            Ok(vec![sceller4(&self.cles, e, mls)?])
+            let max = if e.volatile { 1 } else { MAX_MORCEAUX_MESSAGE };
+            sceller_morceaux4(&self.cles, e, mls, max)
         }
     }
 }

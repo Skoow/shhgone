@@ -244,6 +244,8 @@ pub enum Evenement {
     },
     /// Je suis revenu moi-même dans la discussion : son retour a pu m'échapper.
     Rentre { ik: Ik, reconnu: bool },
+    /// Photo d'une demande qui vient d'être acceptée.
+    Vignette { ik: Ik, vignette: Vec<u8> },
     /// Toutes les boîtes de `ik` sont relues jusqu'au bout, ou ne le sont plus : dit pour chaque
     /// discussion de [`Discussions::attentes`]. Un délai de preuve ne court que boîtes à jour, et
     /// repart quand elles le redeviennent.
@@ -1464,6 +1466,10 @@ impl Discussion {
             MessageConv::Nettoyage => self.nettoyer_pour_lui(cx),
             MessageConv::Adieu => self.adieu(),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
+            MessageConv::Vignette { image } => {
+                self.fil.vignette = image;
+                self.fil.tete_touchee = true;
+            }
             // Traités par les conversations et par `recevoir`.
             MessageConv::Fin | MessageConv::Telephone { .. } | MessageConv::Entree { .. } => {}
             MessageConv::PreuveDemande { nonce } => {
@@ -1885,6 +1891,11 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 d.a_prouver(reconnu, false);
                 d.attente = 0;
+            }
+            Evenement::Vignette { ik, vignette } => {
+                let f = &mut self.discussions.entry(ik).or_default().fil;
+                f.vignette = Some(vignette);
+                f.tete_touchee = true;
             }
             Evenement::Boite { ik, a_jour } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
@@ -2587,6 +2598,11 @@ impl Discussions {
         let p = self.ligne(ik, id)?.piece()?;
         let t = self.transits.get(&(*ik, *id));
         Some(t.unwrap_or(&Transit::default()).progres(p))
+    }
+
+    /// Photo de l'autre en petit, telle que son app l'a mise : à redessiner avant de la montrer.
+    pub fn vignette(&self, ik: &Ik) -> Option<&[u8]> {
+        self.discussions.get(ik)?.fil.vignette.as_deref()
     }
 
     /// Bouclier tombé, pas encore écrit au coffre.

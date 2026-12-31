@@ -657,7 +657,7 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   les contacts la lisent par `Conversations::identite()`. C'est elle qui ouvre les Welcome (la clé du KeyPackage
   y est consommée) et qui est réexportée aux décisions.
 - **Relève** : `Evenement::Relever { demande }`, fin par `Action::Relevees` (les demandes en attente d'une
-  décision, `DemandeRecue { n, ik, sorte, pseudo, message, qr }`). Une à la fois (`EnCours`). Lots de 32, 8
+  décision, `DemandeRecue { n, ik, sorte, pseudo, message, vignette, qr }`). Une à la fois (`EnCours`). Lots de 32, 8
   lectures au plus (`reponse_invalide` au-delà, ou si un lot plein recule), dépôts jetés acquittés par lot.
   Chaque dépôt : déjà en attente, sauté ; illisible, jeté ; jugé par `regles::decider` (bloqué, déjà vu ou déjà
   en conversation : jeté) ; Welcome refusé : laissé au serveur le jour du dépôt et le lendemain (un autre appareil du compte
@@ -670,6 +670,17 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   *App modifiée* : elle ne peut accepter que pour elle-même ; personne n'est contact sans notre geste ou notre demande.
   *Limite assumée* : nous ne disons jamais un refus, mais qui a demandé, n'a pas eu de réponse, puis reçoit une demande de
   la même personne peut le deviner.
+- **Photo du profil** (D42-253, 31 décembre 2026) : une vignette, réduite par l'app (128 points de côté, JPEG ou WebP qualité 90,
+  moindre seulement au-delà de `VIGNETTE_MAX`, 7 500 octets), gardée au coffre de profil avec la photo (`Changement::Photo`,
+  `PhotoAjoutee`). Elle part dans la partie chiffrée de nos demandes (`DemandeRecue::vignette`) ; 200 émojis longs peuvent ne pas
+  lui laisser la place : la demande part sans elle. L'acceptation renvoie celle de qui accepte, et tout changement ou retrait
+  va à chaque contact par sa conversation (message `vignette`, 3 trames au plus), une fois : la conversation garde
+  l'empreinte de celle envoyée, oubliée quand l'autre revient par le point (peut-être un téléphone neuf). Reçue, elle est
+  gardée avec la discussion : `Discussions::vignette`, à redessiner par l'app avant de la montrer.
+  *App modifiée* : une image de plus de 7 500 octets, ou ni JPEG ni WebP par ses premiers octets, est ignorée ; dans une demande,
+  la demande reste. Le moteur ne décode rien. *Chaque identité* n'envoie que la sienne : `App` les sépare par identité.
+  *Limites* : le serveur voit un dépôt de trois trames à l'acceptation ou au changement, d'où il peut deviner qu'une photo part, pas laquelle.
+  Une vignette restée sans être lue 30 jours est perdue jusqu'au changement ou au retour suivant.
 - **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
   de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une

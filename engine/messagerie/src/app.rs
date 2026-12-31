@@ -770,6 +770,7 @@ impl App {
                 jetons: d.jetons,
                 departs: d.departs,
             }));
+            self.montrer_photos(cx, out);
         }
         if self.contacts.as_ref().is_some_and(|c| c.prive().is_some()) {
             return self.prive_lu(cx, out);
@@ -947,6 +948,18 @@ impl App {
                 a => out.push(Action::Profil(a)),
             }
         }
+        self.montrer_photos(cx, out);
+    }
+
+    /// Photos du profil en petit, chacune à son identité seule.
+    fn montrer_photos(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let Some(p) = self.profil.valeur().filter(|_| self.contacts.is_some()) else {
+            return;
+        };
+        let ajoutees = p.identites.iter().map(|x| (Some(x.id), &x.vignette));
+        let l = ajoutees.chain([(None, &p.vignette)]);
+        let l = l.filter_map(|(soi, v)| Some((soi, v.clone()?))).collect();
+        self.aux_contacts(cx, None, contacts::Evenement::Vignettes(l), out);
     }
 
     fn conversations(&self, soi: Soi) -> Option<&Conversations> {
@@ -1110,6 +1123,10 @@ impl App {
             C::Conversations(V::Relais { demande, resultat }) if demande & TETE != 0 => {
                 let (essai, relais) = (demande ^ TETE, resultat.ok());
                 self.aux_appels(cx, appels::Evenement::Relais { essai, relais }, out)
+            }
+            C::Vignette { ik, vignette } => {
+                let e = discussions::Evenement::Vignette { ik, vignette };
+                self.aux_discussions(cx, soi, e, out)
             }
             C::Identite { demande, resultat } => {
                 if let Ok(id) = resultat {

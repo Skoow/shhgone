@@ -592,6 +592,7 @@ impl App {
                 self.reveil = Some(a);
                 return None;
             }
+            Action::Vignette { .. } => return None,
             Action::Demandee { demande, resultat } => {
                 assert!(self.demandees.insert(demande, resultat).is_none());
                 return None;
@@ -2798,6 +2799,7 @@ fn acceptee_coffre_ecrit_avant_l_accuse_contact_au_jour_du_serveur_conversation_
         pseudo: Some("alice".into()),
         jetable: false,
         message: "Salut".into(),
+        vignette: None,
         qr: false,
         ik_change: false,
     };

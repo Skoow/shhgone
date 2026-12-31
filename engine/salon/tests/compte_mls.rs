@@ -568,9 +568,18 @@ fn trames_recollees() {
         ca.recevoir_trame(21, &t[0]),
         Ok(msg_trame(b"long", Minuteur::TrenteJours))
     );
-    // Trop grand pour une trame ordinaire.
-    let m = cb.envoyer(&b, &[0; MAX_CHARGE]).unwrap();
-    assert_eq!(cb.sceller(e, &m), Err(Error::TropGrand));
+    // Plus d'une charge (vignette) : trois morceaux au plus, recollés ; volatil, jamais.
+    let grand = vec![7; 2 * MAX_CHARGE];
+    let m = cb.envoyer(&b, &grand).unwrap();
+    assert_eq!(cb.sceller(v, &m), Err(Error::TropGrand));
+    let t = cb.sceller(trente, &m).unwrap();
+    assert_eq!(t.len(), 3);
+    assert_eq!(ca.recevoir_trame(30, &t[0]), Ok(Recu::EnCours));
+    assert_eq!(ca.recevoir_trame(31, &t[1]), Ok(Recu::EnCours));
+    let lu = msg_trame(&grand, Minuteur::TrenteJours);
+    assert_eq!(ca.recevoir_trame(32, &t[2]), Ok(lu));
+    let m = cb.envoyer(&b, &[0; 3 * MAX_CHARGE]).unwrap();
+    assert_eq!(cb.sceller(trente, &m), Err(Error::TropGrand));
     // Trame d'une autre conversation : corrompue.
     let (x, _, mut cx, _) = deux();
     let m = cx.envoyer(&x, b"x").unwrap();
@@ -629,7 +638,7 @@ fn en_tete_selon_contenu() {
 /// Morceau d'un message de contrôle dans une trame qui n'est pas de contrôle (rangée ou
 /// volatile) : refusé tout de suite, jamais recollé ; le Commit entier suit ensuite.
 #[test]
-fn morceau_hors_controle_refuse() {
+fn morceau_volatile_refuse() {
     let (a, _, mut ca, mut cb) = deux();
     let c = ca.mettre_a_jour(&a).unwrap();
     let t = ca.sceller(EN_TETE4_CONTROLE, &c).unwrap();
@@ -638,10 +647,8 @@ fn morceau_hors_controle_refuse() {
         volatile: true,
         minuteur: Minuteur::DesLu,
     };
-    for (rang, e) in [(10, UN_JOUR), (0, volatil)] {
-        let x = sceller4(ca.cles(), e, &debut[..]).unwrap();
-        assert_eq!(cb.recevoir_trame(rang, &x), Err(Error::EnTeteInvalide));
-    }
+    let x = sceller4(ca.cles(), volatil, &debut[..]).unwrap();
+    assert_eq!(cb.recevoir_trame(0, &x), Err(Error::EnTeteInvalide));
     for (i, x) in t.iter().enumerate() {
         let attendu = if i + 1 < t.len() {
             Recu::EnCours

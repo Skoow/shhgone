@@ -715,6 +715,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         demandee: false,
         quittee: false,
         quittee_par_lui: false,
+        vignette: None,
         qr: false,
         actif: false,
         maj: 0,

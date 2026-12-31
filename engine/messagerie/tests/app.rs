@@ -146,6 +146,7 @@ impl Tel {
             cle_verifiee: None,
             identites: Vec::new(),
             telephone: None,
+            vignette: None,
             inconnus: Default::default(),
         }
     }
@@ -474,6 +475,7 @@ impl Tel {
                 assert!(self.fins.insert(demande, resultat).is_none());
                 return None;
             }
+            C::Vignette { .. } => unreachable!("passée aux discussions"),
             C::Trouve { demande, resultat } => {
                 self.trouves.insert(demande, resultat.expect("recherche"));
                 return None;
@@ -2260,7 +2262,13 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
 
     let e = |demande| profil::Evenement::Changer {
         demande,
-        quoi: profil::Changement::PhotoAjoutee(id, Some(vec![1; 10])),
+        quoi: profil::Changement::PhotoAjoutee(
+            id,
+            Some(profil::Photo {
+                photo: vec![1; 10],
+                vignette: vec![0xFF, 0xD8, 0xFF],
+            }),
+        ),
     };
     let demande = m.numero(A);
     m.ev(A, Evenement::Profil(e(demande)));

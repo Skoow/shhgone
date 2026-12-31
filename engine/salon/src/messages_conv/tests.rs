@@ -104,6 +104,36 @@ fn entree(n: usize) -> MessageConv {
     MessageConv::Entree { signee }
 }
 
+fn vignette(image: Option<Vec<u8>>) -> MessageConv {
+    MessageConv::Vignette { image }
+}
+
+fn jpeg(taille: usize) -> Vec<u8> {
+    let mut v = vec![9; taille];
+    v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+    v
+}
+
+/// Seule la vignette dépasse une charge, jusqu'à sa borne ; un autre format est refusé.
+#[test]
+fn vignette_bornee_et_seule_a_depasser_une_charge() {
+    let e = env("vignette", vignette(Some(jpeg(VIGNETTE_MAX))));
+    let o = encoder_conv(&e).unwrap();
+    assert!(o.len() > MAX_CHARGE);
+    assert_eq!(decoder_conv(&o), Ok(Some(e)));
+    for mauvaise in [jpeg(VIGNETTE_MAX + 1), vec![], b"GIF89a".to_vec()] {
+        let e = env("vignette", vignette(Some(mauvaise)));
+        assert_eq!(encoder_conv(&e).unwrap_err(), Error::MessageInvalide);
+    }
+    let x = "a".repeat(MAX_CHARGE);
+    let long = json_de(&env("q", MessageConv::Question { x: "b".into() }));
+    let long = long.replace("\"b\"", &format!("\"{x}\""));
+    assert_eq!(
+        decoder_conv(long.as_bytes()).unwrap_err(),
+        Error::MessageInvalide
+    );
+}
+
 fn json_de(e: &EnveloppeConv) -> String {
     String::from_utf8(encoder_conv(e).unwrap().to_vec()).unwrap()
 }
@@ -469,6 +499,8 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ("preuve_visage_change", env("preuve_change", preuve(None))),
         ("telephone", env("telephone", telephone(71))),
         ("entree", env("entree", entree(102 + 3))),
+        ("vignette", env("vignette", vignette(Some(jpeg(2_000))))),
+        ("vignette_retiree", env("vignette_retiree", vignette(None))),
     ]
 }
 
@@ -1087,7 +1119,7 @@ fn build() -> Value {
     m.insert(
         "about".into(),
         "Message protégé et question jugée par l'expéditeur de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §3, D42-130 à D42-133 ; §8, D42-147), produit par le moteur Rust (engine/salon/src/messages_conv/tests.rs, SHH_GEN_PROTEGE=1). \
-Messages : JSON strict de message.rs, sortes « protege », « question », « question_reponse », « question_verdict », « protege_echec », « epingle », « nettoyage », « vu_discret », « capture », « fin », « preuve_demande », « preuve_reponse », « telephone », « entree ». \
+Messages : JSON strict de message.rs, sortes « protege », « question », « question_reponse », « question_verdict », « protege_echec », « epingle », « nettoyage », « vu_discret », « capture », « fin », « preuve_demande », « preuve_reponse », « telephone », « entree », « vignette ». \
 Coffre à code : chiffre = XChaCha20-Poly1305(cle, nonce, clair) ‖ tag (16), cle = Argon2id v0x13 (code de 4 chiffres ASCII, sel de 16 octets, 3 passes, 64 Mio, 1 fil, 32 octets), données authentifiées = « shhgone/v1/protege » ‖ id (16) ‖ nom du genre ; dans le message : sel, n (nonce) et c (chiffre) en base64url sans bourrage. \
 Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/protege-v1/ » + étiquette)), tronqué (id/…, sel/… : 16 octets ; nonce/… : 24 ; r/… : 32 ; piece/… : 16). Hex minuscule ; voir engine/vectors/README.md."
             .into(),

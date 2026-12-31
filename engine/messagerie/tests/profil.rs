@@ -5,7 +5,7 @@ use shhdrop_messagerie::coffres::{
     Action, Coffre, Echec, Ecrit, Erreur as Forme, ErreurEcriture as Erreur, Langue, Lu, PHOTO_MAX,
     Profil, Theme, Verrou,
 };
-use shhdrop_messagerie::profil::{Changement, CoffreProfil, Evenement};
+use shhdrop_messagerie::profil::{Changement, CoffreProfil, Evenement, Photo};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
@@ -15,6 +15,13 @@ struct Serveur {
     /// Lectures et envois, dans l'ordre.
     journal: Vec<&'static str>,
     coupe: Option<Echec>,
+}
+
+const VIGNETTE: &[u8] = &[0xFF, 0xD8, 0xFF];
+
+fn avec_vignette(photo: Vec<u8>) -> Photo {
+    let vignette = VIGNETTE.to_vec();
+    Photo { photo, vignette }
 }
 
 fn profil() -> Profil {
@@ -28,6 +35,7 @@ fn profil() -> Profil {
         cle_verifiee: None,
         identites: Vec::new(),
         telephone: None,
+        vignette: None,
         inconnus: Default::default(),
     }
 }
@@ -172,7 +180,10 @@ fn photo_langue_theme_verrou_chacun_son_champ_le_reste_est_garde() {
     assert_eq!(a.m.valeur(), Some(&profil()));
     let photo = vec![7; PHOTO_MAX];
     assert_eq!(
-        a.changer(&mut srv, Changement::Photo(Some(photo.clone()))),
+        a.changer(
+            &mut srv,
+            Changement::Photo(Some(avec_vignette(photo.clone())))
+        ),
         Ok(())
     );
     assert_eq!(a.changer(&mut srv, Changement::Langue(Langue::En)), Ok(()));
@@ -183,6 +194,7 @@ fn photo_langue_theme_verrou_chacun_son_champ_le_reste_est_garde() {
     assert_eq!(a.changer(&mut srv, Changement::Verrou(VERROU)), Ok(()));
     let attendu = Profil {
         photo: Some(photo),
+        vignette: Some(VIGNETTE.to_vec()),
         langue: Langue::En,
         theme: Some(Theme::Sombre),
         verrou: Some(VERROU),
@@ -195,6 +207,7 @@ fn photo_langue_theme_verrou_chacun_son_champ_le_reste_est_garde() {
     assert_eq!(a.changer(&mut srv, Changement::Theme(None)), Ok(()));
     let attendu = Profil {
         photo: None,
+        vignette: None,
         theme: None,
         ..attendu
     };
@@ -237,7 +250,7 @@ fn photo_trop_grande_refusee_rien_n_est_envoye() {
     let mut srv = Serveur::nouveau();
     let mut a = Appareil::lu(&mut srv);
     srv.journal.clear();
-    let photo = Some(vec![0; PHOTO_MAX + 1]);
+    let photo = Some(avec_vignette(vec![0; PHOTO_MAX + 1]));
     let trop = Err(Erreur::Forme(Forme::PhotoTropGrande));
     assert_eq!(a.changer(&mut srv, Changement::Photo(photo)), trop);
     assert!(srv.journal.is_empty());

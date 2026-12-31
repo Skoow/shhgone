@@ -257,6 +257,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         demandee: false,
         quittee: false,
         quittee_par_lui: false,
+        vignette: None,
         qr: false,
         actif: false,
         maj,

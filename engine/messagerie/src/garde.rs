@@ -125,6 +125,8 @@ pub struct Conv {
     pub pas_deposee: bool,
     /// Base du serveur où la boîte a été vue vivante.
     pub base: Option<[u8; 16]>,
+    /// Empreinte de la vignette que l'autre a de nous ; `None` : aucune.
+    pub vignette: Option<[u8; 32]>,
 }
 
 impl Conv {
@@ -232,6 +234,9 @@ impl Conv {
         if let Some(entree) = &self.entree {
             j["entree"] = b64u(entree).into();
         }
+        if let Some(e) = &self.vignette {
+            j["vignette"] = b64u(e).into();
+        }
         j
     }
 
@@ -291,6 +296,7 @@ impl Conv {
             quittee: vrai("quittee")?,
             quittee_par_lui: vrai("quittee_par_lui")?,
             base: j.get("base").map_or(Some(None), |v| id(v).map(Some))?,
+            vignette: j.get("vignette").map_or(Some(None), |v| tab(v).map(Some))?,
         })
     }
 }

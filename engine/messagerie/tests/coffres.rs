@@ -12,6 +12,7 @@ use shhdrop_messagerie::coffres::{
     donnees_authentifiees, json_du_clair, mois_de, sceller,
 };
 use shhdrop_messagerie::preuve::{self, Reconnue};
+use shhdrop_salon::VIGNETTE_MAX;
 use zeroize::Zeroizing;
 
 const FICHIER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/compte-v3.json");
@@ -248,6 +249,7 @@ fn lea() -> Profil {
         cle_verifiee: None,
         identites: Vec::new(),
         telephone: None,
+        vignette: None,
         inconnus: Default::default(),
     }
 }
@@ -1325,14 +1327,23 @@ fn prive_identites_ecriture_refusee_comme_la_lecture() {
     assert_eq!(interdits.en_json().err(), Some(Erreur::Invalide));
 }
 
+/// Vignette la plus grande.
+fn vignette(n: u8) -> Vec<u8> {
+    let mut v = vec![n; VIGNETTE_MAX];
+    v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+    v
+}
+
 #[test]
 fn profil_photos_des_identites_ajoutees_quatre_photos_tiennent_au_dela_refuse() {
     let photo = |n: u8, taille: usize| PhotoAjoutee {
         id: [n; 8],
         photo: vec![n; taille],
+        vignette: Some(vignette(n)),
     };
     let plein = Profil {
         photo: Some(vec![7; 65536]),
+        vignette: Some(vignette(7)),
         identites: (1..4).map(|n| photo(n, 32768)).collect(),
         ..lea()
     };
@@ -1344,6 +1355,19 @@ fn profil_photos_des_identites_ajoutees_quatre_photos_tiennent_au_dela_refuse() 
         avec(vec![photo(1, 32769)]).en_json().err(),
         Some(Erreur::PhotoTropGrande)
     );
+    for mauvaise in [
+        vec![0xFF, 0xD8],
+        vec![7; 10],
+        [vignette(1), vec![0]].concat(),
+    ] {
+        let vignette = Some(mauvaise);
+        assert_eq!(
+            Profil { vignette, ..lea() }.en_json().err(),
+            Some(Erreur::Vignette)
+        );
+    }
+    let lue = profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "vignette": "AQID" }));
+    assert_eq!(lue.unwrap().vignette, None);
     assert_eq!(
         avec(vec![photo(1, 1), photo(1, 1)]).en_json().err(),
         Some(Erreur::Invalide)
