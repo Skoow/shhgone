@@ -28,7 +28,7 @@ d'exemple.
   propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom
   devient le S, de gauche à droite, sans couleur ; puis l'écran se retire de gauche à droite. Dessin par la
   carte graphique (WebGL 2). Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Le nom part en fumée, la fumée se
-  condense en S (`ouvertures/`) ; sur un papier
+  condense en S ; sur un papier
   peint d'éléments de sécurité (repris du pied de page du site) que le souffle éclaire en passant ; clair le jour, bleu nuit en thème sombre.
 - **Fonds** (`dessins.js`) : un socle de dessins communs et un choix propre à chaque thème, sur la soie, derrière les
   conversations ; un réglage les coupe. Le même semis sert à l'ouverture.
@@ -311,3 +311,4 @@ d'exemple.
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;
   `minuteurs.html` : les huit idées de minuteur, la 2 est choisie.
+- 31 décembre : ouverture de l'app dans `envol.js` (D42-266) ; elle se revoit en touchant le signe en bas des Réglages.

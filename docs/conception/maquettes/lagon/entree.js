@@ -61,10 +61,10 @@ Object.assign(ACT, {
   cretour: (x) => { const t = $(".entree", x.el).dataset.temps; passe(x, t === "valider" ? "creer" : t === "choix" && connu ? "connexion" : "accueil"); },
   conditions: (x) => x.feuille(`<h2>Conditions</h2><dl><dt>Ton âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais tes messages, tes appels ni tes fichiers.</dd></dl>`),
   deconnecte: (x) => x.sur("Se déconnecter ?", "Tout s'efface de ce téléphone. Ton compte reste : tu y reviens avec Face ID ou ta clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
-  // Reconnu : le trait fait le tour de la photo, puis tout s'ouvre sur l'app.
+  // Reconnu : le trait fait le tour de la photo, puis la photo va se ranger dans l'app.
   ouvrir(x, b, vu) {
-    const e = $(".entree", x.el), c = b.dataset.c; if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { COMPTE.moi = c; connu = true; passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);
-    x.plus(() => { x.el.append(e); x.va("discussions"); $(".nappe", x.el).style.animation = "none"; e.offsetWidth; e.classList.add("part"); setTimeout(() => e.remove(), fige() ? 0 : 520); }, c ? 1100 : 640);
+    const e = $(".entree", x.el), c = b.dataset.c; if (e.reussi) return e.reussi(); if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { COMPTE.moi = c; connu = true; passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);
+    x.plus(() => atterrit(x, e), c ? 1100 : 640);
   },
 });
 // Création : la première lettre devient ta photo ; le tour se ferme en deux moitiés, le nom libre puis l'accord.

@@ -362,7 +362,7 @@ class App {
     $$(".rang>[aria-checked=true],.polices>[aria-checked=true],.motifs>[aria-checked=true]", this.el).forEach((b) => (b.parentNode.scrollLeft = b.offsetLeft - (b.parentNode.clientWidth - b.offsetWidth) / 2));
     $$(".verre", this.el).forEach(Verre);
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui], i = $(".champ textarea", this.el); if (t && i) { i.value = t; this.bouton(); } }
-    if (nom === "famille") tientSos(this); if (nom === "profil") vieQR(this); if (nom === "ouverture" || nom === "bienvenue") entree(this);
+    if (nom === "famille") tientSos(this); if (nom === "profil") vieQR(this); if (nom === "ouverture" || nom === "bienvenue") { entree(this); if (nom === "ouverture") envol(this, OPT.delai[3] === 4 ? "sans" : "verrou"); else if (!av0) envol(this, "premier"); }
     if (nom === "entrant") this.anneau(); if (this.raccroche) { this.raccroche = false; tonalite("Fin"); } if (nom === "guide") demoEfface(this); if (nom !== "dehors") $(".popa", this.el)?.remove();
     this.barrec();
     const nm = $(".nommoi", this.el); if (nm) nm.innerHTML = nomc("moi", nomMoi);

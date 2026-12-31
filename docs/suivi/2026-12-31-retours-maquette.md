@@ -14,7 +14,7 @@
 - ☑ P9. Accueil : remplir la grande zone libre du bas.
 
 ## Ouverture, connexion, compte créé
-- ◐ C1. Reconnexion (Face ID, « Hugo M ») : animation du logo et du nom ; dessin de Face ID comme Apple, ou personne masquée.
+- ☑ C1. Reconnexion (Face ID, « Hugo M ») : animation du logo et du nom ; dessin de Face ID comme Apple, ou personne masquée.
 - ☑ C2. « J'ai au moins 15 ans et j'accepte les conditions » sur une ligne.
 - ☑ C3. Clé de récupération à la création : « Copier » sans effet visible, blocage tant que « C'est gardé » n'est pas touché.
 - ☑ C4. « L'anneau, c'est le temps » : une vraie bulle rectangulaire ; vide : supprimé de la conversation, du téléphone et de nos serveurs.
@@ -84,7 +84,7 @@
 
 ## Ouverture (demande du 31 décembre)
 
-- ◐ O1 : trois ouvertures à choisir (`maquettes/lagon/ouvertures/`) : le signe se trace, monte, la photo et le nom arrivent, le visage de Face ID bouge ; trois fins (photo, cercle, points). Rien n'est changé dans l'app avant le choix. Couvre C1.
+- ☑ O1 : trois ouvertures comparées. Le propriétaire hésitait ; retenu : la photo va se ranger dans son onglet (D42-266, à confirmer à l'usage). Dans l'app : `maquettes/lagon/envol.js`. Couvre C1.
 
 ## Ce qui change une décision déjà prise (à confirmer par le propriétaire)
 
