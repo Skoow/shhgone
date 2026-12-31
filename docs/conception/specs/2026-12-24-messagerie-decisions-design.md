@@ -1572,3 +1572,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     reste. **Ne pas déranger** : plus « Mes heures ». Une heure fixée s'affiche en compte à rebours réel.
   - **Réglages** : la valeur s'écrit sous le titre. **Confort** payé : plus de prix ni d'offre, mais ce qu'on peut faire ;
     l'abonnement est rangé dans Compte.
+- **D42-271, neuvième série de retours** (demandes du propriétaire, 31 décembre 2026), dans la maquette `lagon` :
+  - **Nommer** un vocal ou un appel enregistré (40 lettres) : le nom reste chez moi, chiffré avec la discussion ; ni l'autre
+    ni le serveur ne le voient. Pour un vocal, c'est la ligne « Nommer » du menu du message.
+  - **Refuser un enregistrement** (ajout à D42-270, proposé, à confirmer par le propriétaire) : l'autre a un bouton
+    « Refuser » ; l'enregistrement s'arrête et s'efface, l'appel continue. Raison : l'article 226-1 du Code pénal présume
+    l'accord seulement si la personne pouvait s'y opposer. Où la loi exige l'accord de tous (Allemagne), il faudra le demander
+    avant, ou fermer la fonction : à trancher avec le juriste. L'app de celui qui enregistre obéit au refus ; une app
+    modifiée peut l'ignorer, rien ne l'empêche.
+  - **Flou** : le doigt trace la forme, en pointillés ; le flou se pose quand le tour est fermé. Un tour non fermé ne fait rien.
+  - **Dernier signe de vie** : vers 5 % de batterie, le téléphone envoie sa position une dernière fois, seulement à ceux qui la
+    voient déjà ou qui peuvent me chercher, par le même chemin chiffré. La carte montre alors le point en gris, « Téléphone
+    éteint », l'heure et la batterie. Rien si le téléphone est éteint d'un coup ou sans réseau : le point reste le dernier reçu.
+  - **Numériser un document** : refusé, trop compliqué pour ce que ça apporte.
+  - **Fiche d'une personne** : la même partout (photo centrée dans un cadre, gestes, puis réglages en cartes).
+  - **Faille corrigée dans la maquette** : le nom d'un groupe était écrit tel quel dans la page, un nom piégé pouvait lancer
+    du code. Pour l'app réelle : tout texte venu d'une personne (nom, nom de groupe, légende, nom d'enregistrement) est
+    affiché comme du texte, jamais interprété.

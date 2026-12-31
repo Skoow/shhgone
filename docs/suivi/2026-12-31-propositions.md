@@ -15,7 +15,7 @@ Demande du propriétaire : ce qui gêne, ce qu'il faut améliorer, ce que les au
 | # | Idée | Ce que ça apporte | Effort | Limite honnête |
 |---|---|---|---|---|
 | 1 | **Suis-je trouvable ?** Un voyant vert ou orange sur la Carte, et le réglage à corriger en un geste | La fonction phare marche le jour où on en a besoin | Petit | Un téléphone éteint reste introuvable |
-| 2 | **Dernier signe de vie** : vers 5 % de batterie, la position part seule aux personnes qui peuvent me chercher | Répond au cas le plus courant : batterie vide | Petit | Pas si le téléphone est éteint d'un coup |
+| 2 | ~~Dernier signe de vie~~ : retenu (D42-271) | | | |
 | 3 | **Qui voit quoi de moi** : une page, tout ce que je partage, avec qui, un bouton pour couper chaque ligne | Confidentialité visible, pas cachée dans les réglages | Petit | Aucune |
 | 4 | **Je rentre** : un geste ; la famille voit l'heure d'arrivée ; ça se ferme seul à la maison ; en cas d'arrêt anormal, l'app me demande, puis prévient | À réunir avec le rendez-vous sûr (D42-158), déjà voulu | Moyen | Fausses alertes à régler sur de vrais trajets |
 | 5 | **On se rejoint** : une carte temporaire dans n'importe quelle discussion, l'heure d'arrivée de chacun, fermée quand tout le monde est là | Utile chaque semaine, entre amis aussi | Moyen | iPhone : position moins fréquente si l'app est fermée |
@@ -36,7 +36,6 @@ Demande du propriétaire : ce qui gêne, ce qu'il faut améliorer, ce que les au
 
 | Idée | Ce que ça apporte | Effort |
 |---|---|---|
-| **Scanner un document** : bords redressés, plusieurs pages, un seul PDF | Papier d'école, facture, contrat, sans autre app | Moyen |
 | **Cacher les numéros** : plaque, carte bancaire, adresse trouvés et floutés comme les visages | Évite une fuite par inattention | Moyen |
 | **Minuteur 3 s ou 10 s** | Photo de groupe avec soi dedans | Petit |
 | **Lire un QR code** depuis le même appareil photo | Ajouter un contact sans chercher le bon écran | Petit |
@@ -44,4 +43,4 @@ Demande du propriétaire : ce qui gêne, ce qu'il faut améliorer, ce que les au
 
 ## À ne pas faire
 
-Filtres de visage, GIF, note vidéo ronde, compteurs publics, IA sur nos serveurs, recherche à l'insu de la personne.
+Numériser un document (refusé par le propriétaire), filtres de visage, GIF, note vidéo ronde, compteurs publics, IA sur nos serveurs, recherche à l'insu de la personne.

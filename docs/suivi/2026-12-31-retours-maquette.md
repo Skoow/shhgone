@@ -100,6 +100,8 @@
 - ☑ Enregistrement d'appel avec accord ; Moments (stories) (D42-269).
 - ☑ Idées pour aller plus loin : `2026-12-31-propositions.md`, à trancher par le propriétaire.
 - ☑ Huitième série, 30 points : D42-270.
+- ☑ Neuvième série (noms, flou, dernier signe de vie, fiches) et relecture de tous les écrans : D42-271.
+- ☑ Essai de code piégé dans tous les champs de saisie : le nom d'un groupe passait, corrigé. À refaire à chaque nouveau champ.
 - Captures envoyées au propriétaire : seulement ce qui a changé, jamais un écran déjà montré.
 - ☑ Défilement au doigt bloqué partout depuis le 30 décembre (`e9775e6` : une fonction `tire` portait le nom d'un drapeau) : corrigé. À chaque mise à jour, essayer un vrai glissé du doigt, pas seulement des captures.
 - Artefacts : seulement trois, tenus à jour, jamais supprimés : l'app, le panneau, le site. Une page faite pour montrer un choix est supprimée une fois le choix fait.
@@ -112,4 +114,5 @@
 - R14 : plus de durée au choix ni de « Garder ce contact » dans « Mon lien » : 24 h, une personne (D42-264).
 - G1 : un membre peut inviter ; un administrateur accepte toujours l'entrée, lien compris.
 - D42-270 : l'enregistrement d'un appel commence sans accord ; l'autre est prévenu par un son et à l'écran.
+- D42-271 : bouton « Refuser » chez la personne enregistrée, qui arrête et efface l'enregistrement (ajout proposé).
 - D42-268 : la retouche revient, pour les seules prises faites dans l'app.

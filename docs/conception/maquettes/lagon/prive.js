@@ -12,7 +12,7 @@ function deverrouille(x, k) {
   v === 0 ? scanne(x, ouvre) : v === 1 ? code() : scanne(x, code);
 }
 const listeDe = (x, s) => classees().filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
-Object.assign(ECRANS, { archives: (x) => page("Archivées", `<div class="liste">${listeDe(x, archives) || `<p class="rien">Aucune discussion</p>`}</div>`, "discussions") });
+Object.assign(ECRANS, { archives: (x) => page("Archivées", `<div class="liste">${listeDe(x, archives) || vide("archive", "Rien ici", "Glisse une discussion vers la gauche pour la ranger. Elle revient quand on t'écrit.", "Mes discussions", 'data-va="discussions" data-r="1"')}</div>`, "discussions") });
 Object.assign(ACT, {
   menudisc(x, l) {
     x.ferme(); const k = x.disc = l.dataset.q, g = GROUPES[k], z = x.el.getBoundingClientRect(), r = l.getBoundingClientRect(), e = x.el.offsetWidth / z.width, L = [["push-pin" + (epingles.has(k) ? "!" : ""), epingles.has(k) ? "Désépingler" : "Épingler en haut", "epingledisc"], [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Remettre le son" : "Mettre en silence", "silence"], [verrous.has(k) ? "lock-simple-open!" : "lock-simple", verrous.has(k) ? "Retirer le verrou" : "Verrouiller", "verrou1"], caches.has(k) ? ["eye", "Ne plus cacher", "decache"] : ["eye-slash", "Cacher", "cache"], g && ["sign-out", "Quitter le groupe", "quitterdisc"], ["trash", "Supprimer", "supdisc"]].filter((o) => o && (k !== "notes" || o[2] !== "silence"));

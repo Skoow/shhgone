@@ -32,7 +32,9 @@ const surPlace = (x, y) => VOIES.pts[VOIES.pres(x, y)].slice(0, 2);
 const cumul = (r) => r.reduce((l, q, i) => (l.push(i ? l[i - 1] + Math.hypot(q[0] - r[i - 1][0], q[1] - r[i - 1][1]) : 0), l), []);
 const chevrons = (r, pas, t) => { const L = cumul(r), l = []; for (let s = pas * .7, i = 0; s < L.at(-1) - pas * .4; s += pas) { while (L[i + 1] < s) i++; const f = (s - L[i]) / (L[i + 1] - L[i] || 1), a = r[i], z = r[i + 1]; l.push(`<g class="chev" data-l="${s.toFixed(1)}" transform="translate(${(a[0] + (z[0] - a[0]) * f).toFixed(1)} ${(a[1] + (z[1] - a[1]) * f).toFixed(1)}) rotate(${(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI).toFixed(0)})"><path d="M${-t * .55} ${-t}L${t * .55} 0L${-t * .55} ${t}"/></g>`); } return l.join(""); };
 const trajetD = (r) => "M" + r.map((q) => q.slice(0, 2).map((v) => v.toFixed(1)).join(" ")).join("L");
-const ADR = { sarah: "14 rue du Pont", lina: "9 rue des Lilas", papa: "27 avenue de la Gare" };
+const ADR = { sarah: "14 rue du Pont", lina: "9 rue des Lilas", papa: "27 avenue de la Gare", awa: "3 rue Voltaire" };
+// Dernier signe de vie : vers 5 % de batterie, le téléphone envoie seul un dernier point à ceux qui voient ma position ou peuvent me chercher.
+const ETEINTS = { awa: ["16:52", 4] };
 const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</span>`;
 // En direct : chacun décide pour soi. Quand la personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche.
 // Moi sur la carte : ma photo, cerclée de bleu ; la pointe et le faisceau tournent vers là où je regarde.
@@ -41,13 +43,13 @@ const moiIci = `<span class="pin ici" data-k="moi" aria-label="Toi"><i class="ca
 const recu = (k) => (ou(k)[2] === "à l'instant" ? "vivant" : "");
 const pins = (q) => pointeur(q, `${recu(q)} autre`) + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
 // Où est chacun, sur le plan (toujours dans une rue), et quand sa position a été reçue.
-const MOI = surPlace(296, 470), OU = { sarah: [116, 512, "à l'instant", "1,2 km"], lina: [250, 330, "il y a 1 min", "650 m"], papa: [270, 304, "il y a 2 min", "2,4 km"] }, ou = (q) => OU[q] || [152, 440, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de toi`;
+const MOI = surPlace(296, 470), OU = { sarah: [116, 512, "à l'instant", "1,2 km"], lina: [250, 330, "il y a 1 min", "650 m"], papa: [270, 304, "il y a 2 min", "2,4 km"], awa: [318, 262, "16:52", "900 m"] }, ou = (q) => OU[q] || [152, 440, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de toi`;
 const poseSur = (m, p, [x, y]) => { const e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844); p.style.left = (x - 195) * e + m.offsetWidth / 2 + "px"; p.style.top = (y - 422) * e + m.offsetHeight / 2 + "px"; };
 const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
 // Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
 const boutonDirect = (q) => (directs.get(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte">${ic("map-pin")}</button>` : "");
 const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À ${deMoi(q)}<i>${ou(q)[2]}</i></span></button>` : "");
-const ligneDirect = (q) => `<button class="ligne lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}"><span>Partager ma position</span><i class="int"></i></button>`;
+const ligneDirect = (q) => `<button class="lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}">${ic("map-pin")}<span>Partager ma position</span><i class="int"></i></button>`;
 const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".posdir", x.el)?.remove(); $(".ctete .qui", x.el).insertAdjacentHTML("afterend", boutonDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
 // Pendant un rendez-vous sûr : qui veille sur moi, et ce qu'il voyait avant (remis à la fin).
 const VEILLEURS = new Map();
