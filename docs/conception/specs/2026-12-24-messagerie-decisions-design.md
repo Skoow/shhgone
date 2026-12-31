@@ -1402,7 +1402,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-250, téléphone sans réseau** (décision du propriétaire, 31 décembre 2026, tranche D42-225 contre D42-228) : un téléphone qui a reçu la demande de déconnexion s'efface seul au bout de
   24 h, même sans réseau. Limite : une demande annulée entre-temps sur le site ne l'arrête pas ; un téléphone coupé avant la demande ne la reçoit pas.
 - **D42-251, 24 h sans réseau : compte déconnecté** (décision du propriétaire, 31 décembre 2026 ; couvre le téléphone mis en mode avion avant la demande) : un téléphone resté 24 h sans
-  joindre le serveur ferme le compte. Plus rien n'est lisible ni ouvrable ; les messages restent, chiffrés. Au retour du réseau, le serveur est interrogé d'abord : effacement demandé, tout
+  joindre le serveur déconnecte le compte de ce téléphone (le compte, lui, reste ouvert). Plus rien n'est lisible ni ouvrable ; les messages restent, chiffrés. Au retour du réseau, le serveur est interrogé d'abord : effacement demandé, tout
   part ; sinon la passkey rouvre tout.
   - La clé locale ne doit plus être lisible sans la passkey (enveloppée par sa sortie PRF) : un simple écran de verrou ne suffit pas.
     Fait dans le moteur (31 décembre 2026) : clé du contenu scellée par la clé du compte, que la passkey ou la clé de récupération rouvre. Passkey sans PRF : clé de récupération
@@ -1411,3 +1411,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Limites** : 24 h de lecture possible pour un voleur qui a aussi le code du téléphone ; plus de lecture hors ligne au-delà de 24 h (avion, montagne, étranger sans forfait) ; une app
     modifiée sur un téléphone déjà déverrouillé peut ignorer la règle. Compte fermé, ni message ni appel n'arrive avant la passkey. Le mode sans réseau prévu plus tard (entre téléphones
     proches) s'arrêterait aussi au bout de 24 h : à revoir à ce moment-là.
+- **D42-254, carte, suite** (retours du propriétaire, 31 décembre 2026) : moi, c'est ma photo cerclée de bleu, avec une pointe et un faisceau tournés vers là où je regarde (la flèche seule de D42-248 est remplacée ;
+  dessin à valider). Un seul bouton de fermeture, en haut à droite ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
+  - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins.
+  - **Consultation** : regarder la position ou le trajet écrit un message système chez la personne regardée, avec une notification (applique D42-171).
+  - **Prix** : c'est l'éditeur qui paie Google, pas l'utilisateur. Routes API : 10 000 itinéraires gratuits par mois, puis environ 5 $ les 1 000 (à revérifier avant l'ouverture).
+- **D42-255, tout message système prévient** (demande du propriétaire, 31 décembre 2026 ; complète D42-163, qui l'écrivait seulement dans la conversation) : app fermée, une notification du téléphone ; app ouverte ailleurs, un
+  avis en haut de l'écran ; discussion ouverte, la ligne seule. Dans la liste, la discussion prend un fond et une pastille orange au lieu du bleu des messages. La notification suit le réglage d'affichage (nom, ou
+  « Shhgone » seul). Mon propre geste ne prévient pas. Une discussion en sourdine ne tait pas ce qui touche à la sécurité (téléphone changé, position regardée).
+- **D42-256, membres de mes groupes hors contacts** (demande du propriétaire, 31 décembre 2026) : on peut écrire à quelqu'un d'un groupe commun sans l'avoir en contact. « Ajouter » et « Bloquer » sont sous son message.
+  Réglage « Hors contacts » : messages et appels, messages seulement (défaut proposé), personne. Dans un canal, les membres ne se voient pas : seuls les administrateurs y sont joignables.
+  - À concevoir avec les groupes : c'est l'app du destinataire qui filtre, car le serveur ne sait pas qui est dans quel groupe ; il borne seulement le nombre de messages non demandés par jour. Mode strict : personne.
+- **D42-257, effacement et taille des fichiers** (rappel du propriétaire, 31 décembre 2026 ; remplace, dans la conception de la messagerie §9, « vidéos et documents effacés dès qu'ils sont vus ») :
+  - **Messages, photos, vocaux et vidéos** : la même règle, le minuteur de la conversation.
+  - **Fichiers** : 24 h au plus au serveur, quel que soit le minuteur ; effacés du serveur dès que le téléphone qui les reçoit les a écrits et vérifiés en entier. Un seul téléchargement : ensuite, il faut les renvoyer.
+  - **Où** : Android, dossier Téléchargements ; iPhone, dossier Shhgone de l'app Fichiers (Apple n'offre pas de dossier commun). Pas de réglage du chemin.
+  - **À coder** : aujourd'hui une photo ou une vidéo non reçue s'efface aussi au bout de 24 h, alors que son message attend 7 jours ; elle doit attendre autant que lui.
+  - **Plus dans l'abonnement, à confirmer** : 10 Go en attente au lieu de 5. Un abonné qui remplit tout coûte environ 1,20 € de disque par mois sur 2,48 € reçus ; 20 Go en coûteraient presque tout.

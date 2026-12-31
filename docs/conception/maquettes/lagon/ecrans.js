@@ -12,6 +12,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
   demander: ["user-plus", "Demandes", ["Tout le monde", "Personne"], 0, "Personne : ton nom de compte devient introuvable, comme s'il n'existait pas. Tu peux toujours ajouter quelqu'un, ou montrer ton QR code ou ton lien."],
+  horsc: ["chat-circle-dots", "Hors contacts", ["Messages et appels", "Messages seulement", "Personne"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Ses messages arrivent avec « Ajouter » et « Bloquer ». Tes contacts ne sont pas concernés."],
   groupes: ["users-three", "Qui peut m'ajouter", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
@@ -34,7 +35,7 @@ const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.no
 const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", true], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
-const STRICT = { opt: { demander: 1, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
+const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
 const APORTEE = new Set(["lina"]), loin = (q) => maille && !APORTEE.has(q);
@@ -62,6 +63,8 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 // --- morceaux de discussion
 // Tout ce que l'app dit elle-même dans le fil a le même dessin : trois petits traits de chaque côté.
 // Message système : reste dans le fil, comme un message. Ordinaire, une ligne ; important (`grave`), une carte avec la personne, la raison et quoi faire.
+// La clé de récupération : huit cases sur deux lignes, montrée ou tapée. Coller remplit tout.
+const champCle = `<div class="clef tape">${Array.from({ length: 8 }, (_, i) => `<label><i>${i + 1}</i><input data-s="clef" maxlength="39" aria-label="Groupe ${i + 1} sur 8" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>`).join("")}</div>`;
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
 // Un événement dans le fil : qui, quoi, et un détail. La couleur dit si c'est bon, à temps ou à surveiller.
 const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${b}<button class="evx" data-a="supevt" aria-label="Effacer cette information">${ic("x")}</button></div>`;
@@ -193,7 +196,7 @@ Object.assign(ECRANS, {
   // Premier lancement : trois écrans courts, chacun montre un geste de l'app. « Passer » sort tout de suite.
   guide: (x) => { const p = x.pas || 0, [d, t, s] = GUIDE[p]; return `<div class="ecran guidee"><button class="passer" data-a="guidefin">Passer</button><div class="scene3">${d}</div><h1>${t}</h1><p>${s}</p><div class="pas3">${GUIDE.map((_, i) => `<span ${i === p ? 'class="ici3"' : ""}></span>`).join("")}</div>${gros(p < 2 ? "Continuer" : "C'est parti", "guidesuite")}</div>`; },
   bloques: () => page("Bloqués", BLOQUES.length ? `<div class="idl blq">${BLOQUES.map(([k, d]) => `<div class="idr"><span class="li">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span><span>Bloqué le ${d}</span></span></span><button class="idd" data-a="debloque" data-k="${k}">Débloquer</button></div>`).join("")}</div>` : `<p class="vide">Personne</p>`, "confid"),
-  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit"), rSw("vu")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres. « C'est bien toi ? » montre toujours « Vu ».</p>` + section("Mon profil", rOpt("photo")) + section("Ma position en direct", [...directs].some(([, d]) => d & 1) ? [...directs.keys()].filter((k) => directs.get(k) & 1).map((k) => `<button role="switch" aria-checked="true" data-a="direct" data-q="${k}">${ic("map-pin")}<span>${NOMS[k]}</span><i class="int"></i></button>`).join("") : `<button disabled>${ic("map-pin")}<span>Personne ne la voit</span></button>`) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
+  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("demander"), rOpt("horsc")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit"), rSw("vu")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres. « C'est bien toi ? » montre toujours « Vu ».</p>` + section("Mon profil", rOpt("photo")) + section("Ma position en direct", [...directs].some(([, d]) => d & 1) ? [...directs.keys()].filter((k) => directs.get(k) & 1).map((k) => `<button role="switch" aria-checked="true" data-a="direct" data-q="${k}">${ic("map-pin")}<span>${NOMS[k]}</span><i class="int"></i></button>`).join("") : `<button disabled>${ic("map-pin")}<span>Personne ne la voit</span></button>`) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
   notifs: () => page("Notifications", exNotif() + section("Ce qui s'affiche", rOpt("notif"), rSw("demnotif")) + `<p class="sousgr">Une notification disparaît dès que le message est vu ou effacé. Sans les demandes de contact, seul leur nombre augmente, en haut des discussions.</p>` + section("Sons et vibrations", rOpt("son"), rSw("vibre"), rOpt("horaires")) + gr(rg("bell", "Tester une notification", "", "testnotif"))),
   verrou: () => page("Verrou de l'app", section("Quand redemander Face ID", rOpt("delai"), rOpt("touche")) + `<p class="sousgr">Si Face ID échoue, le code de ton téléphone ouvre l'app.</p>` + section("Discussions verrouillées", rOpt("verdisc")) + section("Discussions cachées", rg("eye-slash", "Mon code secret", "", "codeprive")) + `<p class="sousgr">Pour les revoir : tape ce code dans Rechercher, en haut de Discussions. Puis valide avec la touche Rechercher du clavier.</p>`),
   compte: () => page("Compte", section("Mon nom", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Mon téléphone", rg("device-mobile", "Changer de téléphone", "", "nouvtel"), rg("key", "Clé de récupération", "", "cle")) + section("En cas de danger", rg("trash", "Tout effacer", "", "toutsur", "d"), rSw("volume")) + `<h3 class="titreg">Compte${PI}</h3><p class="aide sousgr" hidden>Sans aucune ouverture pendant 14 mois, le compte est supprimé. Chaque ouverture repart de zéro.</p>` + gr(rg("sign-out", "Se déconnecter", "", "deconnecte"), rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
@@ -390,7 +393,7 @@ const ACT = {
   ajoutm(x) { const g = GROUPES[x.qui], l = CONTACTS.filter((k) => !g.m.includes(k)); x.feuille(`<h2>Ajouter</h2>${l.length ? liste(l, "ajoutem") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
   ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); poseSys(x, evt("user-plus", NOMS[b.dataset.k], "ajouté par toi", { k: b.dataset.k })); x.ferme(); relit(x); },
   liengroupe(x) { x.feuille(`<h2>Lien d'invitation${PI}</h2><p class="aide" hidden>Le lien n'ouvre jamais le groupe tout seul : il t'envoie une demande d'entrée, que tu acceptes ou non.</p><p class="etiq">Valable</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm")}${gros("Partager le lien", "partage")}`); },
-  membre(x, b) { const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k); x.membre = k; x.feuille(`${nomPersonne(k)}<button class="ligne" data-a="ouvre" data-k="${k}">Envoyer un message</button>${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Supprimer du groupe</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`); },
+  membre(x, b) { const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k); x.membre = k; x.feuille(`${nomPersonne(k)}<button class="ligne" data-a="ouvre" data-k="${k}">Envoyer un message</button>${CONTACTS.includes(k) || PROCHES.has(k) ? "" : `<button class="ligne" data-a="ajouter" data-k="${k}">Ajouter à mes contacts</button>`}${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Supprimer du groupe</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`); },
   admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; poseSys(x, evt("star", NOMS[x.membre], a ? "n'est plus administrateur" : "est maintenant administrateur", { k: x.membre })); x.ferme(); relit(x); },
   retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); poseSys(x, evt("sign-out", NOMS[x.membre], "retiré du groupe par toi", { k: x.membre })); x.ferme(); relit(x); },
   entre(x, b) { entrer(x, [b.closest(".dem").dataset.k]); }, toutaccepter(x) { entrer(x, GROUPES[x.qui].d.map((d) => d[0])); },
@@ -557,8 +560,9 @@ const ACT = {
   // La personne suivie est alertée quand on regarde sa position ou ses trajets passés.
   // Bloquée : rien n'a été pris. Réussie, ou dans le doute : en rouge.
   essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["chat"], ["message"], ["photo", 1, 2], ["ecran"]].map((c) => capture("awa", ...c)).join("")); verifie(x); }, 500); },
-  essairegarde(x) { x.va("conversation", { qui: "papa" }); poseSys(x, evt("map-pin", "Papa a regardé", "ta position", { k: "papa" })); poseSys(x, evt("path", "Papa a regardé", "ton trajet d'hier", { k: "papa" })); },
-  secoursle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "secoursok", "", "disabled")}`); },
+  bloqueh(x) { x.sur(`Bloquer ${NOMS[x.qui]} ?`, "Tous vos messages sont effacés, chez vous deux. Cette personne ne pourra plus t'écrire, avec aucune de ses identités, et elle voit qu'elle est bloquée.", "Bloquer", "bloqueoui"); },
+  essairegarde(x) { x.va("discussions"); previens(x, "papa", "path", "A regardé ton trajet, 6 h"); },
+  secoursle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
   secoursfin(x) { x.ferme(); x.va("secours"); x.dit("C'est fait. Tes contacts sont prévenus."); },
@@ -611,7 +615,7 @@ const ACT = {
   jevaisbien(x, b) { const m = `<span class="jvb">${ic("heart")}Je vais bien</span>`; if (x.nom === "conversation") { x.ferme(); return x.ajoute(m); }
     const f = x.filDe("famille"); f.insertAdjacentHTML("beforeend", bulle(1, m, "18:07", { e: "envoye" })); f.lastElementChild.dataset.neuf = 1; remonte("famille"); x.fait(b, "Envoyé"); },
   guidesuite(x) { x.pas = (x.pas || 0) + 1; x.va(x.pas > 2 ? "discussions" : "guide"); if (x.pas > 2) x.pas = 0; }, guidefin(x) { x.pas = 0; x.va("discussions"); },
-  avecle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "tapecode", "", "disabled")}`); },
+  avecle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "tapecode", "", "disabled")}`); },
   tapecode(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Tape le code</h2><dl><dd>Il s'affiche sur ton ancien téléphone (Réglages, Compte, Changer de téléphone), ou sur shhgone.com, dans « Mon compte ».</dd></dl><div class="champl"><input data-s="codetel" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Code à 8 chiffres" autocomplete="off"></div>${gros("Continuer", "ferme", "", "disabled")}`); },
 };
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CSE-R3PG-0EFT";
@@ -643,7 +647,11 @@ const SAISIE = {
     $(".ditn", z).textContent = dit || "3 à 24 caractères"; $("#regles", z).textContent = !n ? "3 à 24 caractères : lettres sans accent, chiffres et _" : dit || (bon && !mien ? "Nom libre" : "");
     z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !mien && !!(refus || souligne || pris)); $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien; nomVu(x, n, bon);
   },
-  clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
+  clef(x, i) {
+    const l = $$(".tape input", x.el), n = l.indexOf(i), v = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(); i.value = v.slice(0, 4);
+    for (let k = 1; k * 4 < v.length && l[n + k]; k++) l[n + k].value = v.slice(k * 4, k * 4 + 4);
+    if (v.length >= 4) l[Math.min(7, n + Math.floor(v.length / 4))].focus(); $(".feuille .gros", x.el).disabled = l.some((c) => c.value.length < 4);
+  },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
 function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p class="finv">${ic("hourglass-medium!")}${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
@@ -679,6 +687,8 @@ function arriveDemande(x, d) {
   const veille = () => { clearTimeout(t); t = setTimeout(() => { if (!e.isConnected || e.matches(".oui,.non")) return; e.matches(".grand") ? veille() : x.rangeDem(); }, 7000); }; veille();
 }
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
+// Toute information écrite dans une discussion par l'app prévient aussi : notification du téléphone, et cet avis si l'app est ouverte ailleurs.
+function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".avis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis neutre syst" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic(i)}${t}</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); }
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
 function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => poseSys(x, evt("user-plus", NOMS[k], "a rejoint le groupe", { k }))); relit(x); }
 

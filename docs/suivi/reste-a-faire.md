@@ -40,6 +40,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   fois le Welcome mis ; la photo fait 64 Kio au plus, 32 pour une identité ajoutée). Et la conception se contredit : §6 la met dans la demande, §9 bis dit « visible par mes contacts seulement (défaut) ».
   Proposé : rien dans la demande ; après l'acceptation, chacun envoie la sienne dans la conversation chiffrée, et la renvoie quand il en change. Sinon : miniature de 6 Ko
   dans la demande (un inconnu montre alors une image à qui n'a rien accepté), ou demandes plus grandes (serveur à changer, 200 par boîte).
+- **Photos et vidéos au serveur : 24 h, leur message 7 jours** (D42-257) : quelqu'un absent deux jours reçoit le message sans la photo. Le serveur doit accepter une attente de 7 jours pour elles.
+- **Messages système, notification et couleur** (D42-255), **membres de groupes hors contacts** (D42-256) : à coder avec les notifications et les groupes.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).

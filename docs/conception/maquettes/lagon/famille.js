@@ -44,6 +44,18 @@ const TRAJETS = {
 // Ici : nom, début, fin, premier numéro.
 const RUES = [["rue du Lac", 62, 330, 64, 516, 1], ["rue du Pont", 64, 516, 220, 508, 2], ["rue des Écoles", 62, 372, 152, 374, 1], ["rue des Lilas", 248, 240, 250, 352, 2], ["avenue de la Gare", 248, 304, 296, 304, 4], ["boulevard Nord", 155, 233, 248, 240, 31], ["rue du Marché", 155, 233, 157, 160, 8], ["rue Haute", 128, 160, 157, 160, 5], ["chemin du Parc", 186, 350, 250, 352, 3]];
 const rueA = (x, y) => { let m = 1e9, r; for (const [nom, a, b, c, d, n0] of RUES) { const l = Math.hypot(c - a, d - b), t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l / l)), e = Math.hypot(x - a - t * (c - a), y - b - t * (d - b)); if (e < m) { m = e; r = `${n0 + 2 * Math.round(t * l / 9)} ${nom}`; } } return r; };
+// Le chemin suit les rues (et les rails) ; dans le parc, il coupe à travers. L'heure de chaque point est répartie selon la distance.
+Object.values(TRAJETS).forEach((t) => {
+  const parc = ([x, y]) => x > 160 && x < 244 && y > 244 && y < 372, gare = (q) => VOIES.pts[VOIES.pres(q[0], q[1], true)].slice(0, 2), lieu = {};
+  const place = t.p.map((q, i) => (q[3] === "train" || t.p[i - 1]?.[3] === "train" || t.lieu[q[0] + "," + q[1]]?.startsWith("Gare")) ? gare(q) : parc(q) ? q.slice(0, 2) : surPlace(q[0], q[1]));
+  t.p.forEach((q, i) => { const n = t.lieu[q[0] + "," + q[1]]; if (n) lieu[place[i].join(",")] = n; });
+  t.p = t.p.flatMap((q, i) => {
+    const a = place[i], z = place[i + 1], s = t.p[i + 1]; if (!s || q[3] === "arret") return [[...a, ...q.slice(2)]];
+    const train = q[3] === "train", r = parc(a) || parc(z) ? [a, z] : VOIES.route(VOIES.pres(a[0], a[1], train), VOIES.pres(z[0], z[1], train), train).filter((_, w, l) => w % 4 === 0 || w === l.length - 1), n = r.length - 1;
+    return n < 1 ? [[...a, ...q.slice(2)]] : r.slice(0, n).map((c, w) => [...(w ? c : a), q[2] + (s[2] - q[2]) * w / n, q[3]]);
+  });
+  t.lieu = lieu;
+});
 const attente = (m) => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 // Trajets enregistrés : proche, dates, jours de la semaine.
 const ENREG = [["sarah", "12 au 15 décembre", ["Sam.", "Dim.", "Lun.", "Mar."]]];
@@ -59,13 +71,13 @@ Object.assign(ACT, {
     const k = b.dataset.k, g = ENREG[b.dataset.g], { p, lieu } = TRAJETS[k], j = g ? g[2] : JOURS, n = p.length - 1, X = p.map((q) => q[0]), Y = p.map((q) => q[1]), calme = fige(), arrive = p[n - 1][3] === "arret";
     // Longueur parcourue à chaque point, et durée de relecture de chaque tronçon : un arrêt dure le temps de le lire, un déplacement suit sa longueur.
     const L = [0]; for (let i = 0; i < n; i++) L.push(L[i] + Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]));
-    const D = p.slice(0, n).map((q, i) => q[3] === "arret" ? 900 : Math.max(250, (L[i + 1] - L[i]) * 9)), d = `d="M${p.map((q) => q[0] + " " + q[1]).join("L")}"`;
+    const D = p.slice(0, n).map((q, i) => q[3] === "arret" ? 900 : Math.max(20, (L[i + 1] - L[i]) * 9)), d = `d="M${p.map((q) => q[0] + " " + q[1]).join("L")}"`;
     const haltes = [...new Set(p.slice(1, n).filter((q) => q[3] === "arret").map((q) => q[0] + " " + q[1]))].filter((c) => c !== p[n].slice(0, 2).join(" ") || !arrive);
-    // Périodes : le dernier jour, son après-midi, ou tout. Le curseur part du moment où la période commence.
-    const jour = Math.floor(p[n][2] / 1440) * 1440, uDe = (t) => { if (t <= p[0][2]) return 0; const i = p.findIndex((q, w) => w < n && p[w + 1][2] > t); return i + (t - p[i][2]) / (p[i + 1][2] - p[i][2]); }, DEBUTS = [uDe(jour), uDe(jour + 720), 0];
+    // Périodes : la dernière heure, 6 h, 24 h, ou tout (72 h au plus). Le curseur part du moment où la période commence.
+    const uDe = (t) => { if (t <= p[0][2]) return 0; const i = p.findIndex((q, w) => w < n && p[w + 1][2] > t); return i + (t - p[i][2]) / (p[i + 1][2] - p[i][2]); }, DEBUTS = [1, 6, 24].map((h) => uDe(p[n][2] - h * 60)).concat(0);
     x.ferme(); $$(".vision", x.el).forEach((v) => v.remove());
     carte(x, `<svg class="trace" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path ${d}/><path class="fait" ${d}/><circle class="depart" cx="${p[0][0]}" cy="${p[0][1]}" r="5"/>${haltes.map((c) => `<g class="halte" data-c="${c}" transform="translate(${c})"><circle r="14"/><circle r="4.5"/></g>`).join("")}${arrive ? `<g class="arrivee" transform="translate(${p[n][0]} ${p[n][1]})"><circle r="11"/>${picto("check", 13)}</g>` : ""}</svg><span class="pin suivi" data-k="${k}"></span>`,
-      `<p class="titrecarte verre">${g ? `Trajet enregistré<small>${g[1]}</small>` : `Trajet de ${NOMS[k]}<small>Alerte envoyée</small>`}</p><div class="piedtrajet verre"><div class="tq"><span><b></b><small class="tqh"></small></span><button class="info" data-a="infotrajet" data-k="${k}" aria-label="Ce que montre le trajet">i</button></div>${seg(g ? ["Dernier jour", "Après-midi", "Tout"] : ["Aujourd'hui", "Cet après-midi", "72 h"], 2, "trajetperiode").replace('class="seg"', 'class="seg trois tqp" aria-label="Période"')}<div class="tql"><button class="rond" data-a="trajetjoue" aria-label="Rejouer le trajet" ${calme ? "hidden" : ""}>${ic("play!")}</button><input type="range" class="curseur" min="0" max="${n}" step="0.05" value="${n}" data-s="trajet" aria-label="Moment du trajet"><button class="bt tqv" data-a="trajetvitesse" aria-label="Vitesse de lecture" ${calme ? "hidden" : ""}>1×</button></div><div class="tqb">${g ? gros(ic("export") + "Remettre", "trajetremet") : gros(ic("floppy-disk") + "Enregistrer", "trajetgarde", "", `data-k="${k}"`)}</div></div>`);
+      `<p class="titrecarte verre">${g ? `Trajet enregistré<small>${g[1]}</small>` : `Trajet de ${NOMS[k]}<small>Alerte envoyée</small>`}</p><div class="piedtrajet verre"><div class="tq"><span><b></b><small class="tqh"></small></span><button class="info" data-a="infotrajet" data-k="${k}" aria-label="Ce que montre le trajet">i</button></div>${seg(["1 h", "6 h", "24 h", g ? "Tout" : "72 h"], 3, "trajetperiode").replace('class="seg "', 'class="seg tqp" aria-label="Période"')}<div class="tql"><button class="rond" data-a="trajetjoue" aria-label="Rejouer le trajet" ${calme ? "hidden" : ""}>${ic("play!")}</button><input type="range" class="curseur" min="0" max="${n}" step="0.05" value="${n}" data-s="trajet" aria-label="Moment du trajet"><button class="bt tqv" data-a="trajetvitesse" aria-label="Vitesse de lecture" ${calme ? "hidden" : ""}>1×</button></div><div class="tqb">${g ? gros(ic("export") + "Remettre", "trajetremet") : gros(ic("floppy-disk") + "Enregistrer", "trajetgarde", "", `data-k="${k}"`)}</div></div>`);
     const v = $(".vision", x.el), m = $(".monde", x.el), e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844), pin = $(".suivi", m), cur = $(".curseur", x.el), px = (w) => (w - 195) * e + m.offsetWidth / 2, py = (w) => (w - 422) * e + m.offsetHeight / 2;
     const ecrit = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.textContent = t; } }, heure = (t) => quand(Math.round(t), j), nomDe = (q) => lieu[q[0] + "," + q[1]];
     const fait = $(".trace .fait", m), titre = $(".tq b", x.el), ligne = $(".tqh", x.el), S = { u0: 0, vit: 1 }, long = (u) => { const i = Math.min(n - 1, Math.floor(u)); return L[i] + (L[i + 1] - L[i]) * (u - i); };

@@ -28,7 +28,7 @@ const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 20 12" role
 const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280, leo_v: 45 }, NOMS = { lina: "Lina", leo_v: "Léo", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
 const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] },
   rando: { m: ["lina", "awa", "max"], a: ["lina"], d: [] },
-  lac: { m: ["moi", "lina", "noe", "awa"], a: ["moi"], d: [], vie: 2, fin: Date.now() + 1.9 * 864e5 }, club: { m: ["sarah", "max", "awa", "lina", "noe", "moi"], a: ["sarah"], d: [], canal: 1 } };
+  lac: { m: ["moi", "lina", "noe", "awa", "ines24"], a: ["moi"], d: [], vie: 2, fin: Date.now() + 1.9 * 864e5 }, club: { m: ["sarah", "max", "awa", "lina", "noe", "moi"], a: ["sarah"], d: [], canal: 1 } };
 // Un groupe à durée de vie s'efface chez tous à la fin ; l'anneau autour de son image montre ce qui lui reste.
 const VIES = [["Toujours"], ["1 jour", 1], ["3 jours", 3], ["7 jours", 7], ["30 jours", 30]];
 const reste = (g) => { const h = Math.max(1, Math.ceil((g.fin - Date.now()) / 36e5)); return h < 36 ? h + " h" : Math.ceil(h / 24) + " jours"; };
@@ -42,7 +42,7 @@ const jeton = (p = 1, reste) => anneau(p) + `<i class="jl ${reste ? "jr" : ""}" 
 const directs = new Map([["sarah", 2]]); // position en direct : 1 = je partage la mienne, 2 = la personne partage la sienne, 3 = les deux
 const av = (k, c = "") => GROUPES[k] ? `<span class="av grp ${GROUPES[k].fin ? "vie" : ""} ${c}">${GROUPES[k].fin ? anneau(Math.max(0, Math.min(1, (GROUPES[k].fin - Date.now()) / (VIES[GROUPES[k].vie][1] * 864e5)))) : ""}<span class="ens">${[...GROUPES[k].m].sort((a, b) => (a === "moi") - (b === "moi")).slice(0, 2).map((m) => av(m)).join("")}</span></span>`
   : k === "notes" ? `<span class="av note ${c}">${ic("note-pencil")}</span>` : `<span class="av ${directs.get(k) & 2 ? "direct" : ""} ${JETABLES.has(k) ? "jet" : ""} ${c}"><img src="${trameDe(k, TEINTE[k])}" alt=""><b>${NOMS[k][0]}</b>${JETABLES.has(k) ? jeton() : ""}</span>`;
-const COMPTE = { lina: "lina", max: "max34", awa: "awa", noe: "noer", sarah: "sarahb", moi: "hugom" };
+const COMPTE = { lina: "lina", max: "max34", awa: "awa", noe: "noer", papa: "papa_h", sarah: "sarahb", moi: "hugom" };
 const nommes = (x) => [...new Set([x.l, x.m].filter(Boolean))].map((e) => emo(e)).join("") + (x.l && x.l === x.m ? "<b>2</b>" : "");
 const BARRE = `<div class="etat" aria-hidden="true"><span>18:06</span><svg viewBox="0 0 66 13"><path d="M0 9h3v4H0zM5 6h3v7H5zM10 3h3v10h-3zM15 0h3v13h-3zM24 4.4a10 10 0 0 1 14 0l-1.6 1.7a7.6 7.6 0 0 0-10.8 0zM27.300 7.700a5.300 5.300 0 0 1 7.400 0L31 11.600z"/><rect x="43" y=".5" width="20" height="12" rx="3.500" fill="none" stroke="currentColor" opacity=".5"/><rect x="45" y="2.500" width="14" height="8" rx="1.800"/></svg></div>`;
 
@@ -61,6 +61,7 @@ const rangees = [
   ["famille", "Famille", 0, "<span>Papa : on mange à 20 h</span>", "17:48", 2],
   ["lac", "Week-end au lac", 0, "<span>Noé : je prends la tente</span>", "17:31", 0],
   ["max", "Max", 1, `${coche("lu")}<span>Le dossier est parti</span>`, "16:20", 0],
+  ["papa", "Papa", 0, `${ic("map-pin")}<span>A regardé ta position</span>`, "18:02", 1],
   ["awa", "Awa", 0, `${ic("camera")}<span>Photo à vue unique</span>`, "Hier", 1],
   ["club", "Club photo", 0, "<span>Sarah : sortie samedi à 9 h</span>", "Hier", 1],
   ["noe", "Noé", 0, `${coche("recu")}<span>On se voit demain ?</span>`, "Hier", 0],
@@ -69,6 +70,8 @@ const rangees = [
 ];
 // Nouveautés déjà aperçues (discussions, « appels ») : leur fond coloré n'est plus là quand on revient sur la page.
 const apercus = new Set();
+// Discussions dont la dernière nouveauté vient de l'app elle-même (position regardée, téléphone changé…) : une autre couleur que les messages.
+const SYSTEMES = new Set(["papa"]);
 const vues = new Set(), partis = new Set();
 // Ordre : épinglées, puis non lues, puis les autres ; dans chaque bloc, le dernier message envoyé ou reçu d'abord.
 const epingles = new Set(["max"]), ordre = new Map(rangees.map(([k], i) => [k, -i]));
@@ -81,8 +84,8 @@ const classees = () => [...rangees].sort((a, b) => epingles.has(b[0]) - epingles
 // La ligne montre le dernier message encore vivant, avec son heure et son état.
 // Ce qu'un message contient, quand ce n'est pas du texte : la même phrase dans la liste, l'épingle, la réponse et la recherche.
 const sorteDe = (b) => { const a = (q) => $(".peau " + q, b); return b.matches(".prot") ? "Message protégé" : a(".repn") ? "Répondeur" : a(".voc") ? "Message vocal" : a(".lieu") ? "Position" : a(".rdv") ? "Rendez-vous sûr" : a(".vue") ? "Photo" : a(".cartec") ? "Contact" : a(".docu")?.dataset.n || (a(".sond") ? "Sondage" : a(".unique") ? a(".unique b").textContent + " à vue unique" : ""); };
-const rangee = ([k, n, v, t, h, nb0], app) => { const fils = app.fils, br = app.brouillons[k]; if (fils[k]) { const b = $$(".b:not(.efface,[hidden])", fils[k]).filter((x) => !(x.dataset.fin < Date.now())).pop(); if (!b) { t = "<span>Aucun message</span>"; h = ""; } else if (b.dataset.neuf) { const c = $(".peau", b).cloneNode(true), e = $(".co", c)?.outerHTML || ""; $(".reaction", c)?.remove(); h = $(".pied span", c).textContent; $$(".pied,.citation,.mince", c).forEach((x) => x.remove()); t = e + `<span>${sorteDe(b) || c.innerHTML}</span>`; } else if (k === "lina" && !b.textContent.includes("4817")) t = `<span>${b.matches(".photo") ? "Photo" : $(".voc", b) ? "Message vocal" : $(".cartec", b) ? "Contact" : $(".peau", b).firstChild.textContent}</span>`; }
-   const nb = vues.has(k) && nb0 !== "sab" ? 0 : nb0; let co = ""; t = t.replace(/^<svg class="co .*?<\/svg>/, (s) => { co = s; return ""; }); if (br || verrous.has(k)) co = ""; if (br) t = `<span class="brou">Brouillon : ${esc(br)}</span>`; return `<button class="li ${nb > 0 ? "nl" : ""} ${nb > 0 && !apercus.has(k) ? "neuf" : ""}" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${n}${app.muet[k] ? ic("bell-slash") : ""}${epingles.has(k) ? ic("push-pin!").replace('"ic"', '"ic epg"') : ""}</b><span>${verrous.has(k) ? `${ic("lock-simple")}<span>Verrouillée</span>` : t + co}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`; };
+const rangee = ([k, n, v, t, h, nb0], app) => { const fils = app.fils, br = app.brouillons[k]; if (fils[k] && !SYSTEMES.has(k)) { const b = $$(".b:not(.efface,[hidden])", fils[k]).filter((x) => !(x.dataset.fin < Date.now())).pop(); if (!b) { t = "<span>Aucun message</span>"; h = ""; } else if (b.dataset.neuf) { const c = $(".peau", b).cloneNode(true), e = $(".co", c)?.outerHTML || ""; $(".reaction", c)?.remove(); h = $(".pied span", c).textContent; $$(".pied,.citation,.mince", c).forEach((x) => x.remove()); t = e + `<span>${sorteDe(b) || c.innerHTML}</span>`; } else if (k === "lina" && !b.textContent.includes("4817")) t = `<span>${b.matches(".photo") ? "Photo" : $(".voc", b) ? "Message vocal" : $(".cartec", b) ? "Contact" : $(".peau", b).firstChild.textContent}</span>`; }
+   const nb = vues.has(k) && nb0 !== "sab" ? 0 : nb0; let co = ""; t = t.replace(/^<svg class="co .*?<\/svg>/, (s) => { co = s; return ""; }); if (br || verrous.has(k)) co = ""; if (br) t = `<span class="brou">Brouillon : ${esc(br)}</span>`; return `<button class="li ${nb > 0 ? "nl" : ""} ${nb > 0 && !apercus.has(k) ? "neuf" : ""} ${nb > 0 && SYSTEMES.has(k) ? "syst" : ""}" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${n}${app.muet[k] ? ic("bell-slash") : ""}${epingles.has(k) ? ic("push-pin!").replace('"ic"', '"ic epg"') : ""}</b><span>${verrous.has(k) ? `${ic("lock-simple")}<span>Verrouillée</span>` : t + co}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`; };
 
 const hauteurs = (n, g) => Array.from({ length: n }, (_, i) => .12 + .88 * Math.abs(Math.sin(i * 1.7 + g) * Math.cos(i * 0.63 + g * 2)) * (.5 + .5 * Math.sin((i + .5) / n * Math.PI)));
 // La voix se lit comme un ruban : épais quand elle porte, fin comme un fil dans les silences.
@@ -204,7 +207,7 @@ const DISC = "[data-ecran=discussions] .li[data-q],[data-ecran=archives] .li[dat
 const injoignable = (k) => !!PRESENCE[k]?.[2]; // 1 : téléphone éteint ou sans réseau
 // En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
-const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Vu il y a 3 h", 1], _: 0 };
+const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Vu il y a 3 h", 1], papa: [0, "Vu il y a 4 min"], ines24: [0, "Vu il y a 20 min"], _: 0 };
 const presence = (k) => { const p = PERDU.has(k) ? [3, "À revérifier"] : GROUPES[k] ? [2, GROUPES[k].fin ? `<span>Encore ${reste(GROUPES[k])}</span>` : `<span>${GROUPES[k].m.length} membres</span>`] : PRESENCE[k]; return p && (enLigne || p[0] > 1) ? `<small class="${["", "la", "", "arec"][p[0]]}">${p[1]}</small>` : ""; };
 // Photo prise avec l'appareil de l'app : la marque et l'heure de prise vivent sous l'image, jamais dessus.
 const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}" data-h="${h}">${ic("camera")}<i>Prise à l'instant</i></button>`;
@@ -217,7 +220,10 @@ const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écou
 const etranger = (o, t) => `<span class="trad" data-a="traduit">${t}</span><span class="orig" data-a="traduit">${o}</span><button class="trb lg" data-a="traduit" aria-label="Lire en anglais ou en français"><i><b>EN</b></i><i><b>FR</b></i></button>`;
 // Le répondeur : un vocal comme un autre, son nom et sa durée au-dessus.
 const repondeur = (d, g) => `<p class="repn">${ic("voicemail")}<b>Répondeur</b><time>${d}</time></p>${VOCAL(g)}`;
+// Quelqu'un d'un de mes groupes, pas dans mes contacts : on se parle, et « Ajouter » est sous son message.
+const horsContact = (k, g) => `<div class="horsc"><p><b>Pas dans tes contacts</b><small>En commun : ${NOMS[g]}</small></p><div class="deux"><button data-a="bloqueh">Bloquer</button><button class="p" data-a="ajouter" data-k="${k}">Ajouter</button></div></div>`;
 const FILS = {
+  ines24: () => jour("Aujourd'hui") + bulle(0, "Salut, tu prends ta voiture samedi ?", "17:52", { r: 3600, de: .8 }) + horsContact("ines24", "lac"),
   lina: () => jour("Aujourd'hui") + bulle(0, "Tu arrives vers quelle heure ce soir ?", "18:01", { r: 3600, de: .8 }) + bulle(1, "Vers 20 h, je prends le dessert", "18:02", { r: 3600, de: .36, c: "epingle parautre", p: "lina" }) + bulle(1, scene, "18:02", { c: "photo suite", l: "coeur", r: 3600, de: .72 })
     + bulle(0, VOCAL(1), "18:05") + bulle(0, "Parfait, merci !", "18:05", { c: "suite", m: "rire", r: 3600, de: .93 }) + bulle(0, carteC("zoe_m"), "18:05", { r: 3600, de: .92 }) + bulle(0, "Le code de la porte : 4817", "18:06", { r: 30, de: .45 }),
   famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "J'apporte le pain", "17:44", { n: "max", r: 3600, de: .8, rs: [["coeur", ["papa", "moi"]], ["merci", ["sarah"]]] }) + bulle(0, sondage("Dimanche, on fait quoi ?", [["Le lac", 1, 1], ["Un ciné", 1], ["Rien du tout", 0]], 0, "Fin demain à 12:00", 0, 18, 4, 24), "17:45", { n: "max" }) + bulle(0, "On mange à 20 h", "17:48", { n: "papa", r: 3600 }),

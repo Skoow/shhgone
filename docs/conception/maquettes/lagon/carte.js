@@ -17,14 +17,26 @@ const PLAN = (() => {
   }
   return `<svg class="plan" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect class="sol" width="390" height="844"/><path class="eau" d="M-20 592C90 560 170 640 260 604S380 560 420 574V640C360 628 320 664 250 676S80 640-20 668Z"/><path class="vert" d="M166 244C200 240 226 250 250 246L238 372C214 378 190 368 158 372ZM-10 700H64V800H-10ZM352 96 420 88V216L346 226Z"/><g class="fin">${PETITES.map((d) => `<path d="${d}"/>`).join("")}</g><g class="petite"><path d="M-20 160H420M250 304H420M-20 446H420M-20 734H420M104-20V880M200-20V240M200 380V880M296-20V880"/></g><path class="rail" d="M420 150C340 166 318 210 312 304"/><g class="bat">${bat.join("")}</g><g class="rue">${[...rueH, ...rueV].map((d) => `<path d="${d}"/>`).join("")}</g><path class="grande" d="M-20 470C110 440 210 330 420 300"/>${num.join("")}${NOMSRUES.map(([d, n, o, c = "rn"], i) => `<path id="rue${i}" d="${d}"/><text class="${c}" dy="3"><textPath href="#rue${i}" startOffset="${o}%">${n}</textPath></text>`).join("")}<path id="riv" d="M-20 632C90 600 170 660 260 640S380 600 420 606"/><text class="lac" dy="3"><textPath href="#riv" startOffset="16%">La Vire</textPath></text><text class="lac" dy="3"><textPath href="#riv" startOffset="70%">La Vire</textPath></text><text class="parc" x="203" y="300">Parc des</text><text class="parc" x="203" y="310">Tilleuls</text><text class="parc" x="28" y="752">Square</text><text class="parc" x="28" y="762">Hugo</text><text class="parc" x="376" y="176">Bois Nord</text>${COINS.map(([x, y, n, c]) => `<g class="lieup" data-n="${n}" data-x="${x}" data-y="${y}"><circle cx="${x}" cy="${y}" r="13" fill="transparent"/><circle cx="${x}" cy="${y}" r="4.2" fill="${c}" stroke="#fff" stroke-width="1.3"/></g>`).join("")}</svg>`;
 })();
+// Itinéraires : toujours sur les rues dessinées. Chaque rue est une suite de points tous les 3 pas ; deux rues qui se croisent se touchent.
+const VOIES = (() => {
+  const pts = [], voisins = [], cases = new Map(), e = document.createElementNS("http://www.w3.org/2000/svg", "path"), cle = (x, y) => (x / 4 | 0) + "," + (y / 4 | 0);
+  const rail = "M420 150C340 166 318 210 312 304", droites = ["M-20 160H420", "M250 304H420", "M-20 446H420", "M-20 734H420", "M104-20V880", "M200-20V240", "M200 380V880", "M296-20V880", "M-20 470C110 440 210 330 420 300"];
+  [...rueH, ...PETITES, ...rueV, ...droites, rail].forEach((d, r) => { e.setAttribute("d", d); const l = e.getTotalLength(); for (let i = 0; i <= l; i += 3) { const { x, y } = e.getPointAtLength(i), n = pts.push([x, y, r, d === rail]) - 1; voisins.push([]); if (i) { voisins[n].push(n - 1); voisins[n - 1].push(n); } const c = cle(x, y); cases.has(c) ? cases.get(c).push(n) : cases.set(c, [n]); } });
+  pts.forEach(([x, y, r], n) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const m of cases.get((x / 4 | 0) + i + "," + ((y / 4 | 0) + j)) || []) if (pts[m][2] !== r && Math.hypot(pts[m][0] - x, pts[m][1] - y) < 2.6) voisins[n].push(m); });
+  const pres = (x, y, train = false) => { let b = 1e9, k = 0; pts.forEach((p, n) => { const d = Math.hypot(p[0] - x, p[1] - y); if (p[3] === train && d < b) { b = d; k = n; } }); return k; };
+  const route = (a, b, train = false) => { const avant = new Map([[a, a]]), file = [a]; for (const n of file) { if (n === b) break; for (const m of voisins[n]) if (!avant.has(m) && pts[m][3] === train) { avant.set(m, n); file.push(m); } } const l = [b]; while (l[0] !== a && avant.has(l[0])) l.unshift(avant.get(l[0])); return l.map((n) => pts[n].slice(0, 2)); };
+  return { pts, pres, route };
+})();
+const surPlace = (x, y) => VOIES.pts[VOIES.pres(x, y)].slice(0, 2);
 const ADR = { sarah: "14 rue du Pont", lina: "9 rue des Lilas", papa: "27 avenue de la Gare" };
 const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</span>`;
 // En direct : chacun décide pour soi. Quand la personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche.
-// Moi sur la carte : une flèche tournée dans le sens où je vais, jamais ma photo.
-const moiIci = `<span class="pin ici" data-k="moi" aria-label="Toi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 21 12 17 3.5 21Z"/></svg></span>`;
+// Moi sur la carte : ma photo, cerclée de bleu ; la pointe et le faisceau tournent vers là où je regarde.
+const moiIci = `<span class="pin ici" data-k="moi" aria-label="Toi"><i class="cap"></i>${av("moi")}</span>`;
 const pins = (q) => pointeur(q, "vivant autre") + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
-// Où est chacun sur la carte dessinée, et quand sa position a été reçue.
-const OU = { sarah: [28, 60, "à l'instant", "1,2 km"], lina: [62, 36, "il y a 1 min", "650 m"], papa: [63, 30, "il y a 2 min", "2,4 km"] }, ou = (q) => OU[q] || [44, 52, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de toi`;
+// Où est chacun, sur le plan (toujours dans une rue), et quand sa position a été reçue.
+const MOI = surPlace(296, 470), OU = { sarah: [116, 512, "à l'instant", "1,2 km"], lina: [250, 330, "il y a 1 min", "650 m"], papa: [270, 304, "il y a 2 min", "2,4 km"] }, ou = (q) => OU[q] || [152, 440, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de toi`;
+const poseSur = (m, p, [x, y]) => { const e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844); p.style.left = (x - 195) * e + m.offsetWidth / 2 + "px"; p.style.top = (y - 422) * e + m.offsetHeight / 2 + "px"; };
 const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
 // Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
 const boutonDirect = (q) => (directs.get(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte">${ic("map-pin")}</button>` : "");
@@ -41,37 +53,39 @@ Object.assign(ACT, {
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button></div>`, "riche"); },
   ouvrecarte(x) { carte(x, pointeur("moi")); },
   // Où elle est par rapport à moi : les deux points sur la carte, sa rue, et la distance. Mon point reste sur mon téléphone.
-  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `<span class="pin vivant" data-k="${q}" style="left:${ou(q)[0]}%;top:${ou(q)[1]}%">${av(q)}</span>${moiIci}`, panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.centre(ou(q)[0] / 2 + 25, ou(q)[1] / 2 + 27); },
+  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `<span class="pin vivant" data-k="${q}">${av(q)}</span>${moiIci}`, panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
   // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
-  cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => `<span class="pin vivant" data-k="${k}" style="left:${ou(k)[0]}%;top:${ou(k)[1]}%">${av(k)}</span>`).join("") + moiIci, `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-l="${ou(k)[0]}" data-t="${ou(k)[1]}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${deMoi(k)}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
-  centre(x, b) { x.centre(+b.dataset.l, +b.dataset.t); },
-  // Guidage dans l'app, sans jamais en sortir : la route, le prochain virage et la distance ; la personne continue de bouger sur la carte.
+  cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => `<span class="pin vivant" data-k="${k}">${av(k)}</span>`).join("") + moiIci, `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${deMoi(k)}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
+  centre(x, b) { x.vers(ou(b.dataset.k)[0], ou(b.dataset.k)[1]); },
+  // Guidage dans l'app, sans jamais en sortir : la route suit les rues, j'avance dessus, le prochain virage et la distance se lisent en bas.
   yaller(x, b) {
-    const k = b.dataset.k, m = $(".monde", x.el), c = $(".adresse", x.el), p = $(`.pin[data-k="${k}"]`, m);
-    if (!$('.pin[data-k="moi"]', m)) m.insertAdjacentHTML("beforeend", moiIci);
-    const moi = $('.pin[data-k="moi"]', m), pos = (e) => [e.offsetLeft, e.offsetTop];
-    $(".plan", m).insertAdjacentHTML("afterend", `<svg class="trait" width="100%" height="100%"><path class="bord"/><path/></svg>`); const l = [...m.querySelectorAll(".trait path")];
-    c.classList.add("guide"); c.innerHTML = `<span class="fleche"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M17 20v-7a4 4 0 0 0-4-4H5m0 0 4-4M5 9l4 4"/></svg></span><span><b></b><small><span class="sens"></span>, ${(ADR[k] || "tout droit").replace(/^\d+ /, "")}</small></span><button class="sec" data-a="finguide" aria-label="Arrêter le guidage">${ic("x")}</button>`;
-    let d = parseFloat(ou(k)[3].replace(",", ".")) * (ou(k)[3].includes("km") ? 1000 : 1);
+    const k = b.dataset.k, m = $(".monde", x.el), c = $(".adresse", x.el);
+    if (!$('.pin[data-k="moi"]', m)) { m.insertAdjacentHTML("beforeend", moiIci); poseSur(m, $('.pin[data-k="moi"]', m), MOI); }
+    const moi = $('.pin[data-k="moi"]', m), r = VOIES.route(VOIES.pres(...MOI), VOIES.pres(ou(k)[0], ou(k)[1])), n = r.length - 1;
+    $(".plan", m).insertAdjacentHTML("afterend", `<svg class="trait" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice"><path class="bord"/><path/></svg>`); const l = [...m.querySelectorAll(".trait path")];
+    c.classList.add("guide"); c.innerHTML = `<span class="fleche"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M17 20v-7a4 4 0 0 0-4-4H5m0 0 4-4M5 9l4 4"/></svg></span><span><b></b><small></small></span><button class="sec stop" data-a="finguide">Arrêter</button>`;
+    const metres = parseFloat(ou(k)[3].replace(",", ".")) * (ou(k)[3].includes("km") ? 1000 : 1) / n, cap = (i) => { const a = r[Math.min(i, n - 3)] || r[0], z = r[Math.min(i + 3, n)]; return Math.atan2(z[0] - a[0], a[1] - z[1]) * 180 / Math.PI; }, ecart = (i, j) => ((cap(j) - cap(i) + 540) % 360) - 180;
+    const dit = (d) => d >= 1000 ? (d / 1000).toFixed(1).replace(".", ",") + " km" : Math.max(10, Math.round(d / 10) * 10) + " m"; let i = 0, tour = cap(0);
     const tic = () => {
-      if (!c.isConnected) return; const [ax, ay] = pos(moi), [bx, by] = pos(p);
-      l.forEach((e) => e.setAttribute("d", `M${ax} ${ay}V${by}H${bx}`)); $("svg", moi).style.rotate = by < ay ? "0deg" : "180deg"; const droite = by > ay === bx < ax; $(".sens", c).textContent = droite ? "À droite" : "À gauche"; $(".fleche .ic", c).style.scale = droite ? "-1 1" : "none";
-      
-      $("b", c).textContent = d >= 1000 ? (d / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(d / 10) * 10 + " m";
-      if (d > 80) { d *= .94; p.style.left = p.offsetLeft + (ax - bx) * .06 + "px"; p.style.top = p.offsetTop + (ay - by) * .06 + "px"; }
-      setTimeout(tic, 1000);
+      if (!c.isConnected) return; let t = i + 1; while (t < n - 3 && Math.abs(ecart(t, t + 4)) < 45) t++; const vire = t < n - 3, dr = vire && ecart(t, t + 4) > 0, z = r[Math.min(t + 5, n)];
+      l.forEach((e) => e.setAttribute("d", "M" + r.slice(i).map((q) => q.map((v) => v.toFixed(1)).join(" ")).join("L"))); poseSur(m, moi, r[i]); tour += ((cap(i) - tour + 540) % 360) - 180; moi.style.setProperty("--cap", tour + "deg");
+      $(".fleche .ic", c).style.transform = vire ? (dr ? "scaleX(-1)" : "none") : "rotate(90deg)"; $("b", c).textContent = i >= n ? "Arrivé" : dit(((vire ? t : n) - i) * metres);
+      $("small", c).textContent = i >= n ? ADR[k] || "" : vire ? `${dr ? "À droite" : "À gauche"}, ${rueA(z[0], z[1]).replace(/^\d+ /, "")}` : `Tout droit, ${ADR[k] || "jusqu'à la personne"}`;
+      if (i % 9 === 0) x.vers(r[i][0], r[i][1] - 20); if (i < n) { i++; setTimeout(tic, 420); }
     }; tic();
   },
   finguide(x) { $(".adresse", x.el)?.remove(); $(".trait", x.el)?.remove(); },
   arrete(x) { const q = x.qui; ACT.fermevision(x); partage(x, q, directs.get(q) & 2); },
 });
-const panneau = (k, c = "") => `<div class="adresse verre ${c}">${av(k)}<span><b>${NOMS[k]}<em>${ou(k)[2]}</em></b><small>${ADR[k] || "Adresse introuvable"}</small><i>à ${deMoi(k)}</i></span>${aTrajet(k) ? `<button class="sec" data-a="trajet" data-k="${k}" aria-label="Trajet des 72 dernières heures">Trajet</button>` : ""}<button data-a="yaller" data-k="${k}">Y aller</button></div>`;
+const panneau = (k, c = "") => `<div class="adresse verre ${c}">${av(k)}<span><b>${NOMS[k]}<em>${ou(k)[2]}</em></b><small>${ADR[k] || "Adresse introuvable"}</small><i>à ${deMoi(k)}</i></span>${aTrajet(k) ? `<button class="sec" data-a="trajet" data-k="${k}" aria-label="Son trajet, 72 heures au plus">Trajet</button>` : ""}<button data-a="yaller" data-k="${k}">Y aller</button></div>`;
 function carte(x, reperes, pied = "") {
   vision(x, `<div class="gcarte"><div class="monde">${PLAN}${reperes}</div></div>${pied}`);
   $(".vision", x.el).classList.add("sombre0"); const m = $(".monde", x.el); let X = 0, Y = 0, bouge = 0;
   // Toucher le rond d'une personne : son adresse, et l'itinéraire dans l'app de cartes du téléphone.
   $(".gcarte", x.el).onclick = (e) => { const lp = e.target.closest(".lieup"), nl = $(".noml", m); nl?.remove(); if (lp && bouge <= 6) { if (nl?.textContent !== lp.dataset.n) $(".plan", m).insertAdjacentHTML("beforeend", `<g class="noml"><text x="${lp.dataset.x}" y="${lp.dataset.y - 9}">${lp.dataset.n}</text></g>`); return; } const k = e.target.closest(".pin")?.dataset.k; if ($(".adresse:is(.guide,.fixe)", x.el)) return; $(".adresse", x.el)?.remove(); if (!k || k === "moi" || bouge > 6) return; $(".gcarte", x.el).insertAdjacentHTML("afterend", panneau(k)); }; const borne = () => { X = Math.max(-90, Math.min(90, X)); Y = Math.max(-140, Math.min(140, Y)); m.style.transform = `translate(${X}px,${Y}px)`; };
   // Toucher un proche dans la liste amène son repère au milieu de l'écran.
+  $$(".pin[data-k]:not(.suivi)", m).forEach((p) => poseSur(m, p, p.dataset.k === "moi" ? MOI : surPlace(ou(p.dataset.k)[0], ou(p.dataset.k)[1])));
+  x.vers = (a, b) => { const e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844); x.centre(((a - 195) * e / m.offsetWidth + .5) * 100, ((b - 422) * e / m.offsetHeight + .5) * 100); };
   x.centre = (l, t) => { X = 195 - (l * m.offsetWidth / 100 - 100); Y = 330 - (t * m.offsetHeight / 100 - 150); m.style.transition = `transform ${T3}ms ${VITE}`; borne(); };
   $(".gcarte", x.el).onpointerdown = (e) => { const g = (v) => { bouge += Math.abs(v.movementX) + Math.abs(v.movementY); m.style.transition = "none"; X += v.movementX; Y += v.movementY; borne(); }, f = () => { removeEventListener("pointermove", g); removeEventListener("pointerup", f); }; e.preventDefault(); bouge = 0; addEventListener("pointermove", g); addEventListener("pointerup", f); };
 }
