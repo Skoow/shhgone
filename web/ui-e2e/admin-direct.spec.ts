@@ -202,21 +202,16 @@ test("téléphone : cinq onglets en bas, la page glisse sur la liste ; ordinateu
 });
 
 test("restaurer : l'empreinte vient du fichier choisi ; la commande attend l'envoi et la fermeture", async ({ page }) => {
-  let ferme = false, octets = 0, intrus = false;
+  let ferme = false, envois = 0;
   await page.route("**/api/state", async (r) => {
     const e = await (await r.fetch({ postData: "" })).json();
     e.sante.ferme = ferme;
     return r.fulfill({ json: e });
   });
-  await page.route("**/api/entretien", async (r) => {
-    const e = await (await r.fetch({ postData: "" })).json();
-    e.recue = { possible: true, octets, date: 1_790_000_000 };
-    return r.fulfill({ json: e });
-  });
-  await page.route("**/api/restauration", async (r) => {
-    const corps = r.request().postDataBuffer()!;
-    octets = corps.length;
-    return r.fulfill({ json: { empreinte: createHash("sha256").update(intrus ? "autre" : corps).digest("hex") } });
+  // Un serveur qui aurait reçu autre chose ; ensuite, le vrai.
+  await page.route("**/api/restauration", (r) => {
+    envois++;
+    return r.fulfill({ json: { empreinte: "0".repeat(64) } });
   });
   await ouvrir(page);
   await aller(page, "commandes/restaurer");
@@ -224,13 +219,12 @@ test("restaurer : l'empreinte vient du fichier choisi ; la commande attend l'env
   const etat = page.locator("#recue-etat"), copier = page.locator("#recue-copier"), commande = page.locator("#recue-commande");
   await envoyer(Buffer.from("SQLite format 3"));
   await expect(etat).toContainText("Rien n’est parti");
-  expect(octets).toBe(0);
+  expect(envois).toBe(0);
   const copie = Buffer.concat([Buffer.from("age-encryption.org/v1\n"), randomBytes(4096)]);
-  intrus = true;
   await envoyer(copie);
   await expect(etat).toContainText("abîmé");
   await expect(commande).toHaveText(/recue …$/);
-  intrus = false;
+  await page.unroute("**/api/restauration");
   await envoyer(copie);
   await expect(etat).toContainText("comptes.db.age est arrivée");
   await expect(commande).toHaveText("sudo /opt/shhdrop/deploy/restaurer.sh recue " + createHash("sha256").update(copie).digest("hex"));
