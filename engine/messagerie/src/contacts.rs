@@ -975,6 +975,7 @@ impl Contacts {
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let (mut out, mut actions) = (Vec::new(), Vec::new());
         self.commun.jour = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
+        self.commun.maintenant = cx.maintenant;
         for e in self.commun.entrer(cx, e, &mut out) {
             self.donner(cx, None, e, &mut actions);
         }

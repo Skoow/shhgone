@@ -3483,6 +3483,32 @@ fn qr_d_avant_scanne_a_temps() {
     }
 }
 
+/// Le badge « vérifié » ne vaut que pour un scan récent : une demande qui prouve un QR affiché il y a
+/// plus de deux minutes arrive, mais sans « vérifié » (photo d'un vieux QR, compte trouvable).
+#[test]
+fn badge_verifie_seulement_si_scan_recent() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let vieux = b.afficher(&mut srv).unwrap();
+    let f = a.chercher_qr(&mut srv, &vieux).unwrap().unwrap();
+    assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
+    // Deux minutes passent, de nouveaux QR s'affichent : le scan n'est plus récent.
+    for _ in 0..3 {
+        srv.maintenant += 60_000;
+        b.afficher(&mut srv).unwrap();
+    }
+    let l = b.relever(&mut srv).unwrap();
+    let aa = l
+        .iter()
+        .find(|x| x.pseudo.as_deref() == Some("alice"))
+        .unwrap();
+    assert!(
+        !aa.qr,
+        "QR trop vieux : la demande arrive mais pas vérifiée"
+    );
+}
+
 /// QR pas posé chez le serveur (réseau, panne), ou deux demandés à la fois : rien à afficher.
 #[test]
 fn qr_pas_affiche() {

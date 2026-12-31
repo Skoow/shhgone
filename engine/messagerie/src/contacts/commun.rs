@@ -72,6 +72,8 @@ pub(super) struct Commun {
     pub cle_serveur: Option<[u8; 32]>,
     /// Aujourd'hui, à l'heure du serveur ([`Cx::maintenant`]).
     pub jour: u32,
+    /// L'heure du serveur en ms ([`Cx::maintenant`]).
+    pub maintenant: u64,
     numero: u64,
     pub finis: VecDeque<Fini>,
     hote: String,
@@ -98,6 +100,7 @@ impl Commun {
             passes: Passes::nouveau(hote.clone(), passes.flatten().as_ref()),
             cle_serveur: None,
             jour: 0,
+            maintenant: 0,
             numero: 0,
             finis: VecDeque::new(),
             hote,
