@@ -2,8 +2,8 @@
 // docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
 // agrégats : aucun identifiant, aucune adresse, aucun contenu ; il n'écrit rien sur disque hors du
-// fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72) et des
-// bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
+// fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72), d'une
+// sauvegarde chiffrée reçue (recue.go) et des bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
 // de quelques nombres (lent.go). L'historique quotidien (stats.db, D42-57) est tenu par
 // internal/historique ; la page ne fait que le lire.
 package adminui
@@ -61,6 +61,8 @@ type Config struct {
 	// DemandesDir : dossier des demandes d'action (SHH_ENTRETIEN_DEMANDES, monté en écriture ;
 	// D42-72, actions.go) ; vide : aucun bouton, POST /api/entretien/action refusé comme inconnu.
 	DemandesDir string
+	// RecueFile : place de la sauvegarde envoyée pour une restauration (recue.go) ; vide : route refusée comme inconnue.
+	RecueFile string
 }
 
 // Historique : réponse de GET /api/history. Que des entiers : un jour (minuit UTC, secondes
@@ -102,6 +104,8 @@ type admin struct {
 	frein    frein
 	appels   appels
 	agregats Repos[compte.AgregatsComptes]
+	// reception : une seule sauvegarde reçue à la fois.
+	reception sync.Mutex
 }
 
 // Délai global après un jeton faux (variables : écourtées par les tests).
@@ -179,6 +183,7 @@ type file struct {
 //	GET, POST /api/entretien         état d'entretien écrit par la machine (D42-71), de même
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
 //	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
+//	POST /api/restauration           sauvegarde chiffrée, gardée telle quelle (recue.go)
 //	POST /api/freeze/comptes, /api/freeze/fichiers      gel des nouveaux comptes, des nouveaux fichiers
 //	POST /api/unfreeze/comptes, /api/unfreeze/fichiers  dégel
 //	POST /api/banned                { page } (liste) ou { id } (un numéro) ; jamais de paramètre d'URL
@@ -211,7 +216,7 @@ func New(c Config) http.Handler {
 	return a
 }
 
-// Server : serveur HTTP de la page, délais courts (aucun transfert long ici), en-têtes
+// Server : serveur HTTP de la page, délais courts (allongés par recue.go seulement), en-têtes
 // plafonnés, messages internes de net/http jetés (ils peuvent contenir l'adresse du pair).
 func Server(h http.Handler) *http.Server {
 	return &http.Server{
@@ -328,9 +333,12 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/entretien", "POST /api/entretien":
 		e := LireEntretien(a.c.EntretienFile, a.now())
 		a.demandesEnAttente(&e)
+		e.Recue = a.recue()
 		repondreSuite(w, r, e)
 	case "POST /api/entretien/action":
 		a.demanderAction(w, r)
+	case "POST /api/restauration":
+		a.recevoir(w, r)
 	case "POST /api/freeze/comptes":
 		agir(w, a.c.Geler, maintenance.GelComptes)
 	case "POST /api/freeze/fichiers":

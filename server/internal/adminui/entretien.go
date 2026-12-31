@@ -37,6 +37,8 @@ type Entretien struct {
 	// Ecrit : date d'écriture de chaque section lue (clés fixes : sauvegarde, deploiement,
 	// systeme, dependances).
 	Ecrit EntEcrit `json:"ecrit"`
+	// Recue : sauvegarde envoyée depuis la page, en attente de « restaurer.sh recue » (recue.go).
+	Recue EntRecue `json:"recue"`
 }
 
 // EntEcrit : date d'écriture de chaque section lue (0 : absente, ou « systeme » trop vieille).

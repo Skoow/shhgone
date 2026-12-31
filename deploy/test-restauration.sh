@@ -33,7 +33,10 @@
 #      volume neuf) : refus sans rien installer ;
 #   9. stats.db : copie cohérente pendant des écritures sans arrêt, que des nombres entiers ; restaurée
 #      sans toucher aux comptes, elle est reprise par le tableau de bord ; une base qui contient autre
-#      chose que des totaux ne part ni ne revient, sans priver les comptes de leur copie.
+#      chose que des totaux ne part ni ne revient, sans priver les comptes de leur copie ;
+#  10. sauvegarde envoyée depuis le tableau de bord (restaurer.sh recue ; docker et systemctl simulés) : refusée si l'app
+#      est ouverte, si le fichier a été remplacé ou si la clé est fausse, serveur jamais arrêté ; installée, le serveur
+#      repart et l'app reste fermée ; une installation refusée relance aussi le serveur.
 #
 # Ce qui n'est PAS prouvé ici : l'envoi https vers un vrai stockage objet (curl --aws-sigv4,
 # droits en écriture seule, règle de cycle de vie : README §12), le minuteur systemd, le
@@ -527,6 +530,7 @@ wait "$ecrit" 2>/dev/null || true
 totaux=$(find "$depot" -type f -name 'stats-*.db.age' | sed -n 1p)
 [ -n "$totaux" ] || die "aucune sauvegarde de stats.db"
 age -d -i "$work/identite.txt" -o "$work/stats.db" "$totaux"
+cp -- "$totaux" "$work/totaux.age"
 garde=$(sqlite3 "$work/stats.db" "SELECT max(inscriptions) FROM jours;")
 check "9 : copie cohérente (jour et mois du même instant), en cours d'écriture" \
 	test "$(sqlite3 "$work/stats.db" "PRAGMA integrity_check; SELECT (SELECT max(inscriptions) FROM mois) - $garde, $garde > 41;" | tr '\n' ' ')" = "ok 1|1 "
@@ -556,6 +560,47 @@ sql_stats "ALTER TABLE jours ADD COLUMN nom TEXT;"
 rm -f -- "${depot:?}"/*
 refuse_motif "9 : totaux avec du texte : échec dit" "stats.db sans les tables attendues" sauvegarder "$work/env"
 check "9 : seuls les comptes sont partis" test "$(find "$depot" -type f -printf '%f\n' | sed 's/-.*//')" = comptes
+
+# --- 10. Sauvegarde envoyée depuis le tableau de bord (restaurer.sh recue) ---------------------------
+# docker et systemctl simulés : chaque appel noté. La clé arrive par l'entrée, comme tapée.
+rm -f -- "$stats" "$stats-wal" "$stats-shm" "$racine/data"/*.avant-restauration
+faux2=$work/faux2
+mkdir "$faux2"
+for c in docker systemctl; do
+	printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$c" "$work/appels" >"$faux2/$c"
+	chmod +x "$faux2/$c"
+done
+recue=$racine/data/recue.age
+deposer() { install -o 65532 -g 65532 -m 0600 "$1" "$recue"; : >"$work/appels"; }
+installer_recue() { # <empreinte> <clé>
+	printf '%s\n' "$2" | PATH=$faux2:$PATH SHH_ENV_FILE=$work/env "$here/restaurer.sh" recue "$1"
+}
+appels() { cat "$work/appels" 2>/dev/null; }
+cle_age=$(grep '^AGE-SECRET-KEY-' "$work/identite.txt")
+emp=$(sha256sum <"$work/totaux.age" | cut -c1-64)
+rm -f -- "$recue" "$racine/data/ferme"
+refuse_motif "10 : aucune sauvegarde reçue" "aucune sauvegarde reçue" installer_recue "$emp" "$cle_age"
+deposer "$work/totaux.age"
+refuse_motif "10 : app ouverte : refus" "les fermer d'abord" installer_recue "$emp" "$cle_age"
+: >"$racine/data/ferme"
+refuse_motif "10 : fichier remplacé depuis : refus" "empreinte différente" installer_recue "${emp//[0-9]/0}" "$cle_age"
+refuse_motif "10 : pas une clé : refus" "pas une clé de sauvegarde" installer_recue "$emp" "secret"
+refuse_motif "10 : autre clé : refus" "déchiffrement impossible" installer_recue "$emp" "$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')"
+check "10 : refus : serveur jamais arrêté, rien installé" test -z "$(appels)" -a ! -e "$stats"
+check "10 : refus : ni clair ni copie laissés" test -z "$(find "$racine" -maxdepth 1 -name '.recue.*'; find /dev/shm -maxdepth 1 -name 'shh-identite.*')"
+check "10 : restauration" installer_recue "$emp" "$cle_age"
+check "10 : installée, 65532 0600, reçue effacée, app toujours fermée" \
+	test "$(stat -c %u:%a "$stats")" = 65532:600 -a ! -e "$recue" -a -e "$racine/data/ferme"
+check "10 : serveur arrêté puis relancé" test "$(appels | tr '\n' ';')" = \
+	"systemctl stop shhdrop-supprimes.timer;docker stop shhdrop-shhdrop-1;docker start shhdrop-shhdrop-1;systemctl start shhdrop-supprimes.timer;"
+# Comptes sans la liste des comptes supprimés : refusés une fois le serveur arrêté, qui repart.
+deposer "$ancienne"
+avant=$(sha256sum "$racine/data/comptes.db")
+refuse_motif "10 : comptes sans liste des supprimés : refus" "aucune liste des comptes supprimés" \
+	installer_recue "$(sha256sum <"$ancienne" | cut -c1-64)" "$cle_age"
+check "10 : base intacte, serveur relancé, sauvegarde gardée" \
+	test "$(sha256sum "$racine/data/comptes.db") $(appels | grep -c start)" = "$avant 2" -a -e "$recue"
+rm -f -- "$recue" "$racine/data/ferme"
 
 # --- 6. Pseudo absent des sorties ----------------------------------------------------------------
 for f in "$work/srv.stdout" "$work/srv.stderr"; do

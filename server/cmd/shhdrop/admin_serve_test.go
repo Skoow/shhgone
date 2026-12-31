@@ -147,7 +147,7 @@ func TestTableauDeBord(t *testing.T) {
 		t.Fatalf("état incohérent : %+v", st)
 	}
 	// Historique quotidien (D42-57) : stats.db ouverte avec le tableau de bord, en 0600 ; accueil
-	// présent, alertes éteintes ; 90 jours d'entiers, aucune chaîne.
+	// présent, alertes éteintes ; un an d'entiers, aucune chaîne.
 	if fi, err := os.Stat(filepath.Join(dir, "stats.db")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("stats.db : %v", err)
 	}
@@ -157,7 +157,7 @@ func TestTableauDeBord(t *testing.T) {
 	code, body = adminReq(t, "GET", "http://"+adm+"/api/history", jetonAdmin, "")
 	var hist adminui.Historique
 	if code != 200 || json.Unmarshal([]byte(body), &hist) != nil || len(hist.Jours) != historique.MaxJours ||
-		hist.Jours[88].Jour != st.Historique.Jour-86400 {
+		hist.Jours[historique.MaxJours-1].Jour != st.Historique.Jour-86400 {
 		t.Fatalf("historique : %d %.200s", code, body)
 	}
 	var brutH any

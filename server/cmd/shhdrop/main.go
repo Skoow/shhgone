@@ -558,6 +558,9 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	var entretien sync.WaitGroup
 	entretien.Go(func() { janitor.Run(jctx, cfg.DataDir, gate, ad.vidages, 60*time.Second) })
+	entretien.Go(func() {
+		janitor.Recue(jctx, func() error { return adminui.EffacerRecue(recueFile(cfg), time.Now()) }, time.Hour)
+	})
 	if cpt != nil {
 		// Vidages du WAL demandés par les effacements : au plus un par seconde, hors des requêtes.
 		entretien.Go(func() { cpt.vidage.Run(jctx) })

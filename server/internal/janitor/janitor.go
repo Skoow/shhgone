@@ -40,6 +40,12 @@ func Demandes(ctx context.Context, executer func() error, every time.Duration) {
 	boucle(ctx, executer, every, "janitor: erreur d'exécution des demandes")
 }
 
+// Recue : sauvegarde envoyée depuis le tableau de bord et restée là (adminui.EffacerRecue), à chaque période jusqu'à
+// l'annulation de ctx.
+func Recue(ctx context.Context, effacer func() error, every time.Duration) {
+	boucle(ctx, effacer, every, "janitor: erreur d'effacement de la sauvegarde reçue")
+}
+
 // Cles : clés des jetons de l'annuaire tirées d'avance (annuaire.Service.Cles), les anciennes et les jetons
 // dépensés effacés (annuaire.Service.Purger), au démarrage puis à chaque
 // période, jusqu'à l'annulation de ctx : aucune requête ne les attend.

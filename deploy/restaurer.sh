@@ -28,6 +28,14 @@
 #       SQLite l'appliquerait à la base restaurée. stats.db s'installe de même, sans liste ni
 #       session : elle n'a rien d'un compte.
 #
+#   restaurer.sh recue <empreinte> [<identité age>]
+#       Sur la machine, en root : installe la sauvegarde envoyée depuis le tableau de bord
+#       (SHH_DATA_ROOT/data/recue.age, gardée chiffrée). La commande entière est donnée par la page : <empreinte> est le
+#       SHA-256 calculé par le navigateur sur le fichier du propriétaire, un fichier remplacé depuis est refusé.
+#       L'app et le site doivent être fermés (« Maintenance »). Sans <identité>, la clé AGE-SECRET-KEY-… est demandée en
+#       saisie masquée et ne reste qu'en mémoire. Vérifie la copie, arrête le serveur, installe comme
+#       « installer --remplacer », relance le serveur, efface la copie reçue. Rien ne rouvre tout seul.
+#
 # Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; ni elle ni une plus
 # ancienne (après une compromission) ne fait revenir un compte supprimé depuis, grâce à la liste
 # des comptes supprimés (sur le volume, et au stockage : D42-114) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
@@ -47,6 +55,7 @@ die() {
 usage() {
 	printf 'usage: restaurer.sh verifier <sauvegarde.age> <identité age>\n' >&2
 	printf '       restaurer.sh installer [--remplacer] [--sans-liste] <sauvegarde.age> <identité age> <dossier de données> [supprimes-….txt.age …]\n' >&2
+	printf '       restaurer.sh recue <empreinte> [<identité age>]\n' >&2
 	exit 2
 }
 
@@ -231,6 +240,51 @@ installer)
 		printf 'ancienne base gardée : %s.avant-restauration (à effacer après contrôle)\n' "$db"
 	fi
 	echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\" ; en préproduction : deploy/preprod.sh \"\$(cat deploy/.release.commit)\"), puis se connecter avec le compte de contrôle$([ "$base" = comptes ] || echo " et ouvrir le tableau de bord")."
+	;;
+recue)
+	[ $# -ge 1 ] && [ $# -le 2 ] && [[ $1 =~ ^[0-9a-f]{64}$ ]] || usage
+	[ "$(id -u)" = 0 ] || die "recue se lance en root"
+	[ -d /dev/shm ] || die "/dev/shm absent : la clé ne s'écrit qu'en mémoire"
+	command -v docker >/dev/null || die "docker introuvable"
+	here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+	# shellcheck source=deploy/lire-env.sh
+	. "$here/lire-env.sh"
+	lire_env "${SHH_ENV_FILE:-$here/.env}" 0 || die "réglages illisibles"
+	racine=${SHH_DATA_ROOT:-}
+	dir=$racine/data recue=$racine/data/recue.age
+	[ -n "$racine" ] && [ -d "$dir" ] && [ ! -L "$dir" ] || die "dossier de données absent (SHH_DATA_ROOT)"
+	[ -f "$recue" ] && [ ! -L "$recue" ] || die "aucune sauvegarde reçue : l'envoyer depuis le tableau de bord (effacée au bout d'un jour)"
+	[ -e "$dir/ferme" ] || die "l'app et le site sont ouverts : les fermer d'abord (tableau de bord, « Maintenance »)"
+	w=$(mktemp -d "$racine/.recue.XXXXXX") cle=$(mktemp /dev/shm/shh-identite.XXXXXX) arrete=0
+	fin() {
+		rm -rf -- "$w" "$cle"
+		if [ "$arrete" = 1 ]; then
+			docker start shhdrop-shhdrop-1 >/dev/null || echo "serveur pas relancé : docker start shhdrop-shhdrop-1" >&2
+			systemctl start shhdrop-supprimes.timer || echo "minuteur pas relancé : systemctl start shhdrop-supprimes.timer" >&2
+		fi
+	}
+	trap fin EXIT
+	trap 'exit 1' HUP INT TERM
+	# Copie à root d'abord : le conteneur, qui peut écrire dans le dossier de données, ne la change plus après le contrôle.
+	cp -- "$recue" "$w/sauvegarde.age"
+	[ "$(sha256sum <"$w/sauvegarde.age" | cut -c1-64)" = "$1" ] ||
+		die "la sauvegarde reçue n'est pas celle de ton ordinateur (empreinte différente) : l'envoyer de nouveau"
+	if [ $# = 2 ]; then
+		cat -- "$2" >"$cle"
+	else
+		read -rsp "Clé de sauvegarde (AGE-SECRET-KEY-…, rien ne s'affiche) : " secret
+		echo
+		[[ $secret =~ ^AGE-SECRET-KEY-1[0-9A-Z]{58}$ ]] || die "ce n'est pas une clé de sauvegarde ; protégée par une phrase, la donner en fichier : restaurer.sh recue <empreinte> <fichier>"
+		printf '%s\n' "$secret" >"$cle"
+		unset secret
+	fi
+	"${BASH_SOURCE[0]}" verifier "$w/sauvegarde.age" "$cle" || exit 1
+	arrete=1
+	systemctl stop shhdrop-supprimes.timer
+	docker stop shhdrop-shhdrop-1 >/dev/null || die "serveur pas arrêté"
+	"${BASH_SOURCE[0]}" installer --remplacer "$w/sauvegarde.age" "$cle" "$dir" || exit 1
+	rm -f -- "$recue"
+	echo "Serveur relancé. Vérifie ton compte, puis rouvre l'app et le site depuis le tableau de bord."
 	;;
 *) usage ;;
 esac

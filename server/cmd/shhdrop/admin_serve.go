@@ -102,8 +102,12 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	c.Versions = func() adminui.Versions { return versions }
 	c.EntretienFile = cfg.EntretienFile // D42-71 : écrit par la machine, monté en lecture seule
 	c.DemandesDir = cfg.DemandesDir     // D42-72 : demandes d'action, traitées par la machine
+	c.RecueFile = recueFile(cfg)
 	return c
 }
+
+// recueFile : sauvegarde envoyée depuis le tableau de bord, lue par deploy/restaurer.sh recue.
+func recueFile(cfg config.Config) string { return filepath.Join(cfg.DataDir, "recue.age") }
 
 // bannirPseudo : bannissement du compte de ce pseudo principal exact, sans signalement ni autre
 // pièce (compte.ErrRequete : pas un pseudo ; compte.ErrEtape : aucun compte actif).
