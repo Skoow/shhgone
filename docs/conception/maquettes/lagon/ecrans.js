@@ -12,7 +12,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
   demander: ["user-plus", "Demandes", ["Tout le monde", "Personne"], 0, "Personne : ton nom de compte devient introuvable, comme s'il n'existait pas. Tu peux toujours ajouter quelqu'un, ou montrer ton QR code ou ton lien."],
-  horsc: ["chat-circle-dots", "Hors contacts", ["Messages et appels", "Messages seulement", "Personne"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Ses messages arrivent avec « Ajouter » et « Bloquer ». Tes contacts ne sont pas concernés."],
+  horsc: ["chat-circle-dots", "Hors contacts", ["Tout", "Messages", "Personne"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Tout : messages et appels. Ses messages arrivent avec « Ajouter » et « Bloquer ». Tes contacts ne sont pas concernés."],
   groupes: ["users-three", "Qui peut m'ajouter", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
