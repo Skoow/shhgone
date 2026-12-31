@@ -2,7 +2,8 @@
 const AVANT = { lina: [["sortant", "26 min", "20:11", "Lundi"], ["manque", "", "12:40", "Lundi"], ["entrant", "3 min", "18:22", "24 décembre", 1]], max: [["entrant", "9 min", "9:05", "Mardi"], ["manque", "", "19:14", "22 décembre"]], awa: [["sortant", "14 min", "18:30", "Mardi", 1]] };
 // Les appels plus anciens ne servent qu'aux fiches et à la liste des enregistrés.
 const tousAppels = () => [...APPELS, ...Object.entries(AVANT).flatMap(([k, l]) => l.map(([s, t, h, j, v]) => [k, NOMS[k], s, t, h, j, v]))];
-const sensDe = (s, t) => `<span class="sa ${s}">${t || SENS[s]}</span>`;
+// Le sens d'abord, puis un petit trait et la durée.
+const sensDe = (s, t) => `<span class="sa ${s}"><b>${SENS[s]}</b>${t ? `<i></i>${t}` : ""}</span>`;
 // L'icône dit tout : téléphone ou caméra, et la flèche entre ou sort. Un manqué est rouge.
 const icAppel = (s, v) => ic(`${v ? "video" : "phone"}-${s === "sortant" ? "outgoing" : "incoming"}!`), motAppel = (s, v) => `Appel${v ? " vidéo" : ""} ${s === "sortant" ? "sortant" : s === "manque" ? "manqué" : "entrant"}`;
 const FILTRESA = [["Tous", () => true], ["Manqués", (a) => a[2] === "manque"], ["Enregistrés", (a) => ENREGA.has(a[5] + a[4])]];
@@ -18,6 +19,6 @@ ECRANS.histo = (x) => {
   const k = x.qui, l = [...APPELS.filter((a) => a[0] === k).map(([, , s, t, h, j, v]) => [s, t, h, j, v]), ...(AVANT[k] || [])].filter(([, , h, j]) => !APPELSOTES.has(j + h)), e = l.filter(([, , h, j]) => ENREGA.has(j + h));
   return page("Appels", `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nomc(k)}${pastille(k)}</h2><small>${l.length} appel${l.length > 1 ? "s" : ""}${e.length ? `, ${e.length} enregistré${e.length > 1 ? "s" : ""}` : ""}</small><div class="trio joindre3">${[["phone!", "Appeler", "appel"], ["chat-circle-dots!", "Message", "conversation"], ["video-camera!", "Vidéo", "appel", 1]].map(([i, t, v, d]) => `<button data-va="${v}" data-q="${k}" ${d ? 'data-video="1"' : ""}>${ic(i)}${t}</button>`).join("")}</div></div>
     ${e.length ? section("Enregistrés", ...e.map(([, t, h, j]) => ligneEnr(j + h, `${j}, ${h}`, t))) : ""}
-    ${section("Tous les appels", ...l.map(([s, t, h, j, v]) => `<div class="deuxl hist"><span>${j}, ${h}<small class="sa ${s}">${t || SENS[s]}</small></span><i class="${s}" role="img" aria-label="${motAppel(s, v)}">${icAppel(s, v)}</i></div>`))}`, "appels");
+    ${section("Tous les appels", ...l.map(([s, t, h, j, v]) => `<div class="deuxl hist"><span>${j}, ${h}${sensDe(s, t)}</span><i class="${s}" role="img" aria-label="${motAppel(s, v)}">${icAppel(s, v)}</i></div>`))}`, "appels");
 };
 ACT.histo = (x, b) => { x.qui = b.dataset.q; x.va("histo"); };

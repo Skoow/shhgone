@@ -1639,3 +1639,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Ton de l'app** (remplace « l'app dit tu ») : phrases neutres, sans tutoiement ; « vous » quand il faut s'adresser à la personne.
   - **Réglages qui se ressemblaient**, renommés : « Nouvelles demandes » (notifications), « Durée proposée aux membres » (groupe),
     « Effacement par volume », « Ma position partagée » (même nom partout).
+- **D42-274 (31 décembre 2026, retours du propriétaire sur la maquette)** :
+  - **Appels** : sous le nom, le sens puis la durée, séparés par un petit trait (« Entrant – 12 min »). Un enregistrement se lit sur
+    une ligne : nom de la personne et nom de l'enregistrement, puis lecture, onde et durée. Dans l'historique d'une personne, le nom
+    de l'enregistrement d'abord, la date ensuite ; sans nom, la date seule. « Nommer » et la corbeille remplacent le crayon.
+  - **Catégories** (remplace les tuiles de D42-273) : une liste où les huit tiennent ensemble, même sur un petit téléphone. Tout se
+    gère là (créer, modifier, supprimer), rien dans les réglages.
+  - **Moments** : public ou contacts se choisit une fois, dans Confidentialité (« Mes contacts » par défaut, et en mode strict) ;
+    chacun peut ensuite être changé. « Supprimer » n'efface que le Moment affiché. « Vu par » : tirer à droite pour écrire, à gauche
+    pour ajouter ; la photo ouvre le profil, avec les Moments publics. Écrire à une personne hors contacts reste une demande soumise à
+    acceptation. Passer un Moment de public à contacts ne reprend pas ce qui a déjà été vu ou copié : la clé change, le contenu est
+    renvoyé aux contacts seulement (à prévoir en le codant).
+  - **Espace en ligne** : messages, fichiers et Moments. Un fichier ne peut pas dépasser l'espace libre de l'expéditeur ; le serveur
+    refuse l'envoi au-delà. L'offre Confort montre 5 et 10 Go côte à côte.
+  - **Famille** : la fiche d'un proche a Appeler, Message et Vidéo ; son adresse, avec un plan, mène à la carte. Un endroit se crée avec
+    son plan, l'adresse et des noms proposés. Les panneaux posés sur une carte sont opaques.
+  - **App réelle** : commencée en Flutter 3.50.4 dans `app/`, sans aucune bibliothèque extérieure. Les écrans ne lisent qu'une source
+    abstraite : une source d'essai en mémoire aujourd'hui, le moteur Rust ensuite. Aucune règle de sécurité ne vit dans les écrans.
