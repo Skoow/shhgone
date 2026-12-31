@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/couleurs.dart';
@@ -6,12 +9,27 @@ import '../theme/oklch.dart';
 import 'composants.dart';
 import 'feuille.dart';
 
-/// Hauteur prise en bas par la barre des onglets.
-const placeOnglets = 96.0;
+/// Hauteur de la barre des onglets, sans la marge du système.
+const hautOnglets = 64.0;
+
+/// Les marges du haut et du bas, sous les encoches ; sur iPhone, la barre d'accueil laisse un peu de sa place.
+double margeHaut(BuildContext x) => max(14, MediaQuery.paddingOf(x).top - 5);
+double margeBas(BuildContext x) =>
+    max(14, MediaQuery.paddingOf(x).bottom - (defaultTargetPlatform == TargetPlatform.iOS ? 10 : 0));
 
 /// Une page à titre : l'en-tête, puis ce qui défile, fondu sous la barre du bas.
 class PageTitre extends StatelessWidget {
-  const PageTitre({super.key, required this.titre, required this.enfants, this.retour = false, this.droite, this.sous, this.fond, this.bas = placeOnglets, this.plus});
+  const PageTitre({
+    super.key,
+    required this.titre,
+    required this.enfants,
+    this.retour = false,
+    this.droite,
+    this.sous,
+    this.fond,
+    this.onglets = true,
+    this.plus,
+  });
   final String titre;
   final bool retour;
   final Widget? droite;
@@ -20,12 +38,14 @@ class PageTitre extends StatelessWidget {
   final Widget? sous;
   final List<Widget> enfants;
   final Color? fond;
-  final double bas;
+
+  /// La barre des onglets est dessous.
+  final bool onglets;
   final Widget? plus;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), haut = MediaQuery.paddingOf(context).top, pied = MediaQuery.paddingOf(context).bottom;
+    final c = Th.of(context), bas = margeBas(context) + (onglets ? hautOnglets : 0);
     return ColoredBox(
       color: fond ?? c.fond,
       child: Stack(
@@ -34,41 +54,41 @@ class PageTitre extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(retour ? 14 : 26, haut > 14 ? haut : 14, 26, 4),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    children: [
-                      if (retour)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Rond('caret-left', nom: 'Retour', onTap: () => Navigator.of(context).pop()),
-                        ),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(titre, style: style(retour ? 31 : 34, 600, c.encre, -.75).copyWith(height: 1.1)),
-                          ),
+                padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), 26, 4),
+                child: Row(
+                  children: [
+                    if (retour)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Rond('caret-left', nom: 'Retour', onTap: () => Navigator.of(context).pop()),
+                      ),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(titre, style: style(retour ? 31 : 34, 600, c.encre, -.75).copyWith(height: 1.1)),
                         ),
                       ),
-                      ?droite,
-                    ],
-                  ),
+                    ),
+                    ?droite,
+                  ],
                 ),
               ),
               ?sous,
               Expanded(
                 child: Fondu(
-                  bas: bas > 0,
-                  child: ListView(padding: EdgeInsets.only(top: 8, bottom: bas + pied + 24), children: enfants),
+                  bas: onglets,
+                  child: ListView(
+                    padding: EdgeInsets.only(top: 8, bottom: bas + 32),
+                    children: enfants,
+                  ),
                 ),
               ),
             ],
           ),
-          if (plus != null) Positioned(right: 18, bottom: bas + pied + 12, child: plus!),
+          if (plus != null) Positioned(right: 18, bottom: bas + 30, child: plus!),
         ],
       ),
     );
@@ -109,30 +129,93 @@ class Groupe extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (titre != null) Titre(titre!),
+        if (titre != null) Titre(titre!, marge: const EdgeInsets.fromLTRB(32, 13, 32, 8)),
         Container(
           margin: EdgeInsets.fromLTRB(marge, titre == null ? 7 : 0, marge, 7),
           decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (i, l) in lignes.indexed) ...[
-                if (i > 0) Padding(padding: const EdgeInsets.only(left: 60), child: SizedBox(height: 1, width: double.infinity, child: ColoredBox(color: c.trait))),
-                l,
-              ],
-            ],
-          ),
+          child: Lignes(lignes, gauche: 60),
         ),
       ],
     );
   }
 }
 
+/// Des lignes l'une sous l'autre, un filet entre elles, qui ne prend pas de place.
+class Lignes extends StatelessWidget {
+  const Lignes(this.lignes, {super.key, required this.gauche});
+  final List<Widget> lignes;
+  final double gauche;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (i, l) in lignes.indexed)
+        Stack(
+          children: [
+            l,
+            if (i > 0)
+              Positioned(
+                left: gauche,
+                right: 0,
+                top: 0,
+                height: 1,
+                child: ColoredBox(color: Th.of(context).trait),
+              ),
+          ],
+        ),
+    ],
+  );
+}
+
 const _tons = {
-  160: {'sun', 'shield-check', 'eye-slash', 'eye', 'key', 'lock-simple', 'check', 'fingerprint', 'chat-circle-dots', 'pencil-simple', 'clock-countdown'},
-  300: {'user-focus', 'binoculars', 'user-plus', 'users-three', 'users', 'user-sound', 'sign-out', 'megaphone-simple', 'prohibit', 'user-circle-plus', 'star', 'translate', 'info', 'export', 'file'},
+  160: {
+    'sun',
+    'shield-check',
+    'eye-slash',
+    'eye',
+    'key',
+    'lock-simple',
+    'check',
+    'fingerprint',
+    'chat-circle-dots',
+    'pencil-simple',
+    'clock-countdown',
+  },
+  300: {
+    'user-focus',
+    'binoculars',
+    'user-plus',
+    'users-three',
+    'users',
+    'user-sound',
+    'sign-out',
+    'megaphone-simple',
+    'prohibit',
+    'user-circle-plus',
+    'star',
+    'translate',
+    'info',
+    'export',
+    'file',
+  },
   75: {'bell', 'speaker-high', 'vibrate', 'moon', 'timer', 'hourglass-medium'},
-  215: {'palette', 'globe-simple', 'map-pin', 'path', 'floppy-disk', 'link', 'phone-incoming', 'phone-x', 'device-mobile', 'lifebuoy', 'wifi-slash', 'broadcast', 'monitor', 'trash'},
+  215: {
+    'palette',
+    'globe-simple',
+    'map-pin',
+    'path',
+    'floppy-disk',
+    'link',
+    'phone-incoming',
+    'phone-x',
+    'device-mobile',
+    'lifebuoy',
+    'wifi-slash',
+    'broadcast',
+    'monitor',
+    'trash',
+  },
   190: {'push-pin', 'image'},
   230: {'chat-text'},
 };
@@ -166,7 +249,20 @@ class Pastille extends StatelessWidget {
 
 /// Une ligne de réglage : titre, valeur dessous, et à droite un chevron, un nombre ou un interrupteur.
 class Ligne extends StatefulWidget {
-  const Ligne(this.icone, this.titre, {super.key, this.valeur, this.info, this.coche, this.nombre, this.onTap, this.danger = false, this.tenue = false, this.tete, this.droite});
+  const Ligne(
+    this.icone,
+    this.titre, {
+    super.key,
+    this.valeur,
+    this.info,
+    this.coche,
+    this.nombre,
+    this.onTap,
+    this.danger = false,
+    this.tenue = false,
+    this.tete,
+    this.droite,
+  });
   final String? icone;
   final String titre;
   final String? valeur, info;
@@ -206,24 +302,33 @@ class _LigneState extends State<Ligne> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 1,
                       children: [
                         Row(
                           children: [
-                            Flexible(child: Text(w.titre, style: style(16, 500, c.encre).copyWith(height: 1.3))),
+                            Flexible(child: Text(w.titre, style: style(16, 500, c.encre).copyWith(height: 1.28))),
                             if (w.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
                           ],
                         ),
-                        if (w.valeur?.isNotEmpty ?? false) Text(w.valeur!, style: style(14, 450, c.gris, .11).copyWith(height: 1.35)),
+                        if (w.valeur?.isNotEmpty ?? false)
+                          Text(w.valeur!, style: style(14.5, 450, c.gris, .11).copyWith(height: 1.28)),
                       ],
                     ),
                   ),
-                  if (w.nombre != null) Padding(padding: const EdgeInsets.only(left: 8), child: Text(w.nombre!, style: style(15, 400, c.gris))),
+                  if (w.nombre != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(w.nombre!, style: style(15, 400, c.gris)),
+                    ),
                   if (w.droite != null)
                     Padding(padding: const EdgeInsets.only(left: 10), child: w.droite)
                   else if (w.coche != null)
                     Padding(padding: const EdgeInsets.only(left: 10), child: Interrupteur(w.coche!))
                   else if (w.onTap != null)
-                    Padding(padding: const EdgeInsets.only(left: 10), child: Ic('caret-right', taille: 17, couleur: c.gris)),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Ic('caret-right', taille: 17, couleur: c.gris),
+                    ),
                 ],
               ),
             ),

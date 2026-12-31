@@ -377,6 +377,33 @@ jobs:
           sudo env "PATH=$PATH" deploy/test-outils.sh
           sudo env "PATH=$PATH" deploy/test-integrite.sh
           sudo env "PATH=$PATH" deploy/test-bases.sh
+  # App (app/, Flutter) : format, analyse, essais de chaque écran, et compilation.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Flutter 3.50.4, publié le 21 décembre 2026 ; empreinte relevée le 31 décembre 2026
+      # (releases_linux.json, liste officielle des versions).
+      - name: Flutter 3.50.4
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/flutter.tar.xz" \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.4-stable.tar.xz
+          echo "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Analyse et essais
+        working-directory: app
+        run: |
+          flutter config --no-analytics
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test outils
+          flutter analyze --no-pub
+          flutter test --no-pub
+          ! grep -rnE '\b(print|debugPrint)\(' lib
+          ! grep -rnE "import 'package:flutter/(material|cupertino)" lib
   # Sauvegarde et restauration de comptes.db (deploy/test-restauration.sh) : en
   # root (montage tmpfs, serveur sous le compte 65532), avec age et sqlite3 de la distribution.
   # Ajouté le 29 novembre : hors de la CI, ce test était cassé depuis la preuve anti-robot de la

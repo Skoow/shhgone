@@ -5,10 +5,22 @@ import '../theme/icones.dart';
 import 'composants.dart';
 
 /// Une feuille qui monte du bas : on la ferme en la tirant, en touchant dehors ou par la croix.
-Future<T?> feuille<T>(BuildContext context, {String? titre, String? info, Widget? suite, required WidgetBuilder contenu}) {
+Future<T?> feuille<T>(
+  BuildContext context, {
+  String? titre,
+  String? info,
+  Widget? suite,
+  required WidgetBuilder contenu,
+}) {
   final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
   return Navigator.of(context).push(
-    _Feuille<T>((x) => Th(c: th.c, police: th.police, child: _Corps(titre: titre, info: info, suite: suite, contenu: contenu))),
+    _Feuille<T>(
+      (x) => Th(
+        c: th.c,
+        police: th.police,
+        child: _Corps(titre: titre, info: info, suite: suite, contenu: contenu),
+      ),
+    ),
   );
 }
 
@@ -37,12 +49,14 @@ class _Feuille<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) =>
-      MediaQuery.disableAnimationsOf(context)
+  ) => MediaQuery.disableAnimationsOf(context)
       ? FadeTransition(opacity: animation, child: child)
       : SlideTransition(
-          position: CurvedAnimation(parent: animation, curve: vite, reverseCurve: vite.flipped)
-              .drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+          position: CurvedAnimation(
+            parent: animation,
+            curve: vite,
+            reverseCurve: vite.flipped,
+          ).drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
           child: child,
         );
 }
@@ -111,10 +125,14 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                         child: Row(
                           children: [
                             Flexible(
-                              child: Semantics(header: true, child: Text(widget.titre!, style: style(23, 600, c.encre, -.3))),
+                              child: Semantics(
+                                header: true,
+                                child: Text(widget.titre!, style: style(23, 600, c.encre, -.3)),
+                              ),
                             ),
                             if (widget.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
-                            if (widget.suite != null) Padding(padding: const EdgeInsets.only(left: 10), child: widget.suite),
+                            if (widget.suite != null)
+                              Padding(padding: const EdgeInsets.only(left: 10), child: widget.suite),
                           ],
                         ),
                       ),
@@ -188,7 +206,9 @@ class ListeChoix extends StatelessWidget {
             },
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
-              decoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: c.trait))),
+              decoration: BoxDecoration(
+                border: i == 0 ? null : Border(top: BorderSide(color: c.trait)),
+              ),
               child: Row(
                 children: [
                   Expanded(child: Text(v, style: style(16, 500, c.encre))),

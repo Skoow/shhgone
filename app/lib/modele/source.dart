@@ -35,6 +35,9 @@ abstract class Source extends ChangeNotifier {
   void epingle(String discussion, String message, bool oui);
   void vote(String discussion, String message, int reponse);
 
+  /// Quelqu'un partage sa position, dans un sens ou dans l'autre.
+  bool get positionPartagee;
+
   List<Appel> get appels;
   void appelsVus();
 }

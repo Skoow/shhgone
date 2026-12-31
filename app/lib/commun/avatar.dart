@@ -21,7 +21,11 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final marque = bouclier && (p.verifiee || p.aRevoir);
-    final tb = switch (taille) { >= 100 => taille * .3, >= 60 => 26.0, _ => 21.0 };
+    final tb = switch (taille) {
+      >= 100 => taille * .3,
+      >= 60 => 26.0,
+      _ => 21.0,
+    };
     final coin = Offset(taille + 5 - tb, taille + 4 - tb);
     final image = p.photo != null
         ? Image.memory(p.photo!, width: taille, height: taille, fit: BoxFit.cover)
@@ -52,13 +56,15 @@ class Avatar extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             ClipPath(clipper: _Decoupe(rond ? .5 : .36, marque ? coin & Size.square(tb) : null), child: image),
-            if (p.jetable)
-              Positioned(right: -3, top: -3, child: _Jeton(taille: max(16, taille * .3))),
+            if (p.jetable) Positioned(right: -3, top: -3, child: _Jeton(taille: max(16, taille * .3))),
             if (marque)
               Positioned(
                 left: coin.dx,
                 top: coin.dy,
-                child: CustomPaint(size: Size.square(tb), painter: _Bouclier(perdu: p.aRevoir)),
+                child: CustomPaint(
+                  size: Size.square(tb),
+                  painter: _Bouclier(perdu: p.aRevoir),
+                ),
               ),
           ],
         ),
@@ -92,9 +98,10 @@ class _Decoupe extends CustomClipper<Path> {
     final fond = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & t, Radius.circular(t.width * arrondi)));
     final m = marque;
     if (m == null) return fond;
-    final k = m.width / 24 * 1.24, trou = traceBouclier.transform((Matrix4.diagonal3Values(k, k, 1)
-          ..setTranslationRaw(m.center.dx - 12 * k, m.center.dy - 12 * k, 0))
-        .storage);
+    final k = m.width / 24 * 1.24,
+        trou = traceBouclier.transform(
+          (Matrix4.diagonal3Values(k, k, 1)..setTranslationRaw(m.center.dx - 12 * k, m.center.dy - 12 * k, 0)).storage,
+        );
     return Path.combine(PathOperation.difference, fond, trou);
   }
 
@@ -172,7 +179,7 @@ class AvatarGroupe extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final serre = part != null, dedans = serre ? taille * .74 : taille, t = dedans * 37 / 54;
+    final serre = part != null, dedans = serre ? taille * .76 : taille, t = dedans * 37 / 54;
     final duo = SizedBox.square(
       dimension: dedans,
       child: Stack(
@@ -207,14 +214,27 @@ class _Anneau extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
-    final r = RRect.fromRectAndRadius((Offset.zero & t).deflate(1.5), Radius.circular(t.width * .33));
+    // Le trait part du haut à gauche et suit une montre, juste autour de l'image.
+    final w = t.width + 1.4, q = w * .36;
+    final r = Path()
+      ..moveTo(q, 0)
+      ..lineTo(w - q, 0)
+      ..arcToPoint(Offset(w, q), radius: Radius.circular(q))
+      ..lineTo(w, w - q)
+      ..arcToPoint(Offset(w - q, w), radius: Radius.circular(q))
+      ..lineTo(q, w)
+      ..arcToPoint(Offset(0, w - q), radius: Radius.circular(q))
+      ..lineTo(0, q)
+      ..arcToPoint(Offset(q, 0), radius: Radius.circular(q));
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round
-      ..color = c.trait;
-    z.drawRRect(r, p);
-    final m = (Path()..addRRect(r)).computeMetrics().first;
+      ..color = c.creux;
+    z
+      ..translate(-.7, -.7)
+      ..drawPath(r, p);
+    final m = r.computeMetrics().first;
     z.drawPath(m.extractPath(0, m.length * part.clamp(0, 1)), p..color = part < .15 ? c.manque : c.action);
   }
 
@@ -232,10 +252,11 @@ class AvatarDiscussion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => d.groupe
-      ? AvatarGroupe([
-          ...d.membres.where((p) => p.id != moi),
-          ...d.membres.where((p) => p.id == moi),
-        ], taille: taille, part: d.part, rond: rond)
+      ? AvatarGroupe(
+          [...d.membres.where((p) => p.id != moi), ...d.membres.where((p) => p.id == moi)],
+          taille: taille,
+          part: d.part,
+          rond: rond,
+        )
       : Avatar(d.membres.first, taille: taille, rond: rond);
 }
-

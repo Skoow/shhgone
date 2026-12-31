@@ -7,7 +7,21 @@ import 'composants.dart';
 
 /// Un champ de texte, sans décor : le même partout.
 class Champ extends StatefulWidget {
-  const Champ({super.key, required this.texte, required this.indice, this.foyer, this.taille = 16.5, this.lignes = 1, this.onChanged, this.onValide, this.max, this.nom, this.couleur, this.graisse = 400, this.suggestions = true});
+  const Champ({
+    super.key,
+    required this.texte,
+    required this.indice,
+    this.foyer,
+    this.taille = 16.5,
+    this.lignes = 1,
+    this.onChanged,
+    this.onValide,
+    this.max,
+    this.nom,
+    this.couleur,
+    this.graisse = 400,
+    this.suggestions = true,
+  });
   final TextEditingController texte;
   final String indice;
   final FocusNode? foyer;
@@ -36,7 +50,11 @@ class _ChampState extends State<Champ> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), w = widget, s = DefaultTextStyle.of(context).style.merge(style(w.taille, w.graisse, w.couleur ?? c.encre)).copyWith(height: 1.35);
+    final c = Th.of(context),
+        w = widget,
+        s = DefaultTextStyle.of(context).style
+            .merge(style(w.taille, w.graisse, w.couleur ?? c.encre))
+            .copyWith(height: 1.35);
     return Semantics(
       textField: true,
       label: w.nom ?? w.indice,
@@ -48,7 +66,14 @@ class _ChampState extends State<Champ> {
           builder: (_, v, saisie) => Stack(
             children: [
               if (v.text.isEmpty)
-                ExcludeSemantics(child: Text(w.indice, maxLines: 1, overflow: TextOverflow.ellipsis, style: s.copyWith(color: c.gris))),
+                ExcludeSemantics(
+                  child: Text(
+                    w.indice,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: s.copyWith(color: c.gris),
+                  ),
+                ),
               saisie!,
             ],
           ),
@@ -96,7 +121,9 @@ class Recherche extends StatelessWidget {
         children: [
           Ic('magnifying-glass', taille: 20, couleur: c.gris),
           const SizedBox(width: 10),
-          Expanded(child: Champ(texte: texte, indice: indice, onChanged: onChanged, suggestions: false)),
+          Expanded(
+            child: Champ(texte: texte, indice: indice, onChanged: onChanged, suggestions: false),
+          ),
           ValueListenableBuilder(
             valueListenable: texte,
             builder: (_, v, _) => v.text.isEmpty
@@ -107,7 +134,10 @@ class Recherche extends StatelessWidget {
                       texte.clear();
                       onChanged?.call('');
                     },
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Ic('x', taille: 17, couleur: c.gris)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Ic('x', taille: 17, couleur: c.gris),
+                    ),
                   ),
           ),
         ],
@@ -118,6 +148,37 @@ class Recherche extends StatelessWidget {
 
 /// Minuscules et sans accents, pour chercher.
 String nu(String s) {
-  const de = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ', a = ['a', 'a', 'a', 'a', 'a', 'a', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i', 'n', 'o', 'o', 'o', 'o', 'o', 'u', 'u', 'u', 'u', 'y', 'y', 'oe', 'ae'];
+  const de = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ',
+      a = [
+        'a',
+        'a',
+        'a',
+        'a',
+        'a',
+        'a',
+        'c',
+        'e',
+        'e',
+        'e',
+        'e',
+        'i',
+        'i',
+        'i',
+        'i',
+        'n',
+        'o',
+        'o',
+        'o',
+        'o',
+        'o',
+        'u',
+        'u',
+        'u',
+        'u',
+        'y',
+        'y',
+        'oe',
+        'ae',
+      ];
   return s.toLowerCase().split('').map((x) => de.contains(x) ? a[de.indexOf(x)] : x).join();
 }

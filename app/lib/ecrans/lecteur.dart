@@ -28,6 +28,8 @@ class Onde extends StatelessWidget {
       slider: true,
       label: 'Position',
       value: '${(part * 100).round()} %',
+      increasedValue: onVa == null ? null : '${((part + .1).clamp(0, 1) * 100).round()} %',
+      decreasedValue: onVa == null ? null : '${((part - .1).clamp(0, 1) * 100).round()} %',
       onIncrease: onVa == null ? null : () => onVa!((part + .1).clamp(0, 1)),
       onDecrease: onVa == null ? null : () => onVa!((part - .1).clamp(0, 1)),
       child: GestureDetector(
@@ -163,7 +165,14 @@ class _LigneEnregistrementState extends State<LigneEnregistrement> {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(w.d.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(17, 600, c.encre).copyWith(height: 1.3))),
+                        Expanded(
+                          child: Text(
+                            w.d.nom,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style(17, 600, c.encre).copyWith(height: 1.3),
+                          ),
+                        ),
                         Text(hm(w.a.heure), style: style(13.5, 400, c.gris)),
                       ],
                     ),
@@ -190,7 +199,10 @@ class _LigneEnregistrementState extends State<LigneEnregistrement> {
                   width: 42,
                   height: 42,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: joue ? c.action : c.action.withValues(alpha: .13), shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: joue ? c.action : c.action.withValues(alpha: .13),
+                    shape: BoxShape.circle,
+                  ),
                   child: Ic(joue ? 'pause!' : 'play!', taille: 22, couleur: joue ? c.sur : c.action),
                 ),
               ),
@@ -206,7 +218,14 @@ class _LigneEnregistrementState extends State<LigneEnregistrement> {
                   SizedBox(width: 44, child: Text(chrono(_place), style: style(13.5, 600, c.action))),
                   bouton(
                     'Reculer de 15 secondes',
-                    Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [Ic('arrow-counter-clockwise', taille: 16, couleur: c.encre), mot('15')]),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 3,
+                      children: [
+                        Ic('arrow-counter-clockwise', taille: 16, couleur: c.encre),
+                        mot('15'),
+                      ],
+                    ),
                     () => _va(_place - const Duration(seconds: 15)),
                   ),
                   bouton(
@@ -216,10 +235,20 @@ class _LigneEnregistrementState extends State<LigneEnregistrement> {
                   ),
                   bouton(
                     'Avancer de 15 secondes',
-                    Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: [mot('15'), Ic('arrow-clockwise', taille: 16, couleur: c.encre)]),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 3,
+                      children: [
+                        mot('15'),
+                        Ic('arrow-clockwise', taille: 16, couleur: c.encre),
+                      ],
+                    ),
                     () => _va(_place + const Duration(seconds: 15)),
                   ),
-                  SizedBox(width: 44, child: Text(chrono(_total), textAlign: TextAlign.end, style: style(13.5, 400, c.gris))),
+                  SizedBox(
+                    width: 44,
+                    child: Text(chrono(_total), textAlign: TextAlign.end, style: style(13.5, 400, c.gris)),
+                  ),
                 ],
               ),
             ),

@@ -36,12 +36,11 @@ class _EcranAppelsState extends State<EcranAppels> {
           a,
     ];
     void trie(_Tri t) => setState(() => _tri = t);
-    String? avant;
     return PageTitre(
       titre: 'Appels',
       fond: c.fondListe,
       sous: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -67,11 +66,16 @@ class _EcranAppelsState extends State<EcranAppels> {
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
             child: Text('Aucun appel.', textAlign: TextAlign.center, style: style(16, 400, c.gris)),
           ),
-        for (final a in l) ...[
-          if (jour(a.heure, n) case final j when j != avant)
-            Titre(avant = j, marge: const EdgeInsets.fromLTRB(24, 12, 24, 8)),
+        for (final (i, a) in l.indexed) ...[
+          if (i == 0 || jour(a.heure, n) != jour(l[i - 1].heure, n))
+            Titre(jour(a.heure, n), marge: EdgeInsets.fromLTRB(24, i == 0 ? 10 : 7, 24, 8)),
           _tri == _Tri.enregistres
-              ? LigneEnregistrement(a, d: s.discussion(a.avec)!, ouvert: _lu == a.id, onOuvre: (o) => setState(() => _lu = o ? a.id : null))
+              ? LigneEnregistrement(
+                  a,
+                  d: s.discussion(a.avec)!,
+                  ouvert: _lu == a.id,
+                  onOuvre: (o) => setState(() => _lu = o ? a.id : null),
+                )
               : _LigneAppel(a, d: s.discussion(a.avec)!),
         ],
       ],
@@ -104,8 +108,14 @@ class _LigneAppel extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 1.5,
               children: [
-                Text(d.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(17, 600, manque ? c.danger : c.encre).copyWith(height: 1.3)),
+                Text(
+                  d.nom,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style(17, 600, manque ? c.danger : c.encre).copyWith(height: 1.3),
+                ),
                 Text(dit, style: style(14.5, manque ? 560 : 450, manque ? c.danger : c.gris).copyWith(height: 1.4)),
               ],
             ),
@@ -113,7 +123,12 @@ class _LigneAppel extends StatelessWidget {
           Text(hm(a.heure), style: style(13.5, 400, c.gris)),
           const SizedBox(width: 12),
           Touche(
-            nom: 'Rappeler ${d.nom}, appel${a.video ? ' vidéo' : ''} ${sort ? 'sortant' : manque ? 'manqué' : 'entrant'}',
+            nom:
+                'Rappeler ${d.nom}, appel${a.video ? ' vidéo' : ''} ${sort
+                    ? 'sortant'
+                    : manque
+                    ? 'manqué'
+                    : 'entrant'}',
             onTap: () {},
             retrait: .92,
             child: Container(

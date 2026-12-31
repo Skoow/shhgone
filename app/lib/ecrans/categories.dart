@@ -11,7 +11,8 @@ Future<int?> choisisCategorie(BuildContext context, int choisie) => feuille<int>
   context,
   titre: 'Catégories',
   suite: Builder(
-    builder: (x) => Text('${Donnees.of(x).categories.length} sur ${Categorie.max}', style: style(15, 400, Th.of(x).gris)),
+    builder: (x) =>
+        Text('${Donnees.of(x).categories.length} sur ${Categorie.max}', style: style(15, 400, Th.of(x).gris)),
   ),
   contenu: (x) {
     final s = Donnees.of(x), l = s.categories;

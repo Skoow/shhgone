@@ -18,3 +18,34 @@ Color oklch(double l, double c, double h, [double alpha = 1]) {
 
 /// `part` de [a] dans [b].
 Color melange(Color a, Color b, double part) => Color.lerp(b, a, part)!;
+
+/// La même couleur, plus claire ou plus sombre de [d].
+Color eclaire(Color x, double d) {
+  double lin(double v) => v <= .04045 ? v / 12.92 : pow((v + .055) / 1.055, 2.4).toDouble();
+  double racine(double v) => pow(v, 1 / 3).toDouble();
+  final r = lin(x.r), g = lin(x.g), b = lin(x.b);
+  final l = racine(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+  final m = racine(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+  final s = racine(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  final a = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s;
+  final e = .0259040371 * l + .7827717662 * m - .808675766 * s;
+  final clarte = .2104542553 * l + .793617785 * m - .0040720468 * s;
+  return oklch((clarte + d).clamp(0, 1), sqrt(a * a + e * e), atan2(e, a) * 180 / pi);
+}
+
+double contraste(Color a, Color b) {
+  final m = a.computeLuminance() + .05, n = b.computeLuminance() + .05;
+  return max(m, n) / min(m, n);
+}
+
+/// La couleur la plus proche de [x] qui se lit sur [fond].
+Color lisible(Color x, Color fond, [double mini = 4.5]) {
+  final pas = fond.computeLuminance() < .179 ? .03 : -.03;
+  for (var i = 0; i < 30 && contraste(x, fond) < mini; i++) {
+    x = eclaire(x, pas);
+  }
+  return x;
+}
+
+Color encreSur(Color fond, [double mini = 4.5]) =>
+    Color(contraste(fond, const Color(0xFFFFFFFF)) >= mini ? 0xFFFFFFFF : 0xFF231A05);

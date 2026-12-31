@@ -12,7 +12,7 @@ class Personne {
     this.aRevoir = false,
     this.enLigne = false,
     this.favori = false,
-    this.confort = false,
+    this.confort,
     this.jetable = false,
   });
 
@@ -21,7 +21,10 @@ class Personne {
   /// Teinte de l'image par défaut ; tirée de [id] sinon.
   final double? teinte;
   final Uint8List? photo;
-  final bool verifiee, aRevoir, enLigne, favori, confort, jetable;
+  final bool verifiee, aRevoir, enLigne, favori, jetable;
+
+  /// Ses couleurs, s'il est abonné à Confort.
+  final Confort? confort;
 
   Personne avec({bool? favori, bool? verifiee}) => Personne(
     id: id,
@@ -36,6 +39,19 @@ class Personne {
     confort: confort,
     jetable: jetable,
   );
+}
+
+enum GenreNom { uni, degrade, lettres }
+
+/// Les couleurs d'un abonné, en rangs des teintes de Confort.
+class Confort {
+  const Confort({this.pastille = 0, this.genre = GenreNom.uni, this.nom = const [], this.fond});
+  final int pastille;
+  final GenreNom genre;
+
+  /// Une teinte, deux bouts de dégradé, ou une par lettre ; vide : la couleur ordinaire.
+  final List<int> nom;
+  final int? fond;
 }
 
 enum EtatEnvoi { attente, envoye, recu, vu }
@@ -77,7 +93,14 @@ class Reponse {
 }
 
 class Sondage extends Contenu {
-  const Sondage(this.question, this.reponses, {required this.fin, this.plusieurs = false, this.cache = false, this.inscrits = 0});
+  const Sondage(
+    this.question,
+    this.reponses, {
+    required this.fin,
+    this.plusieurs = false,
+    this.cache = false,
+    this.inscrits = 0,
+  });
   final String question;
   final List<Reponse> reponses;
   final DateTime fin;
@@ -189,22 +212,29 @@ class Discussion {
   /// Durée d'effacement de mes messages.
   final Duration duree;
 
-  Discussion avec({Apercu? apercu, DateTime? heure, int? nonLus, bool? epinglee, bool? silence, Duration? duree, bool? systeme}) =>
-      Discussion(
-        id: id,
-        nom: nom,
-        apercu: apercu ?? this.apercu,
-        heure: heure ?? this.heure,
-        membres: membres,
-        groupe: groupe,
-        nonLus: nonLus ?? this.nonLus,
-        epinglee: epinglee ?? this.epinglee,
-        systeme: systeme ?? this.systeme,
-        silence: silence ?? this.silence,
-        part: part,
-        finDans: finDans,
-        duree: duree ?? this.duree,
-      );
+  Discussion avec({
+    Apercu? apercu,
+    DateTime? heure,
+    int? nonLus,
+    bool? epinglee,
+    bool? silence,
+    Duration? duree,
+    bool? systeme,
+  }) => Discussion(
+    id: id,
+    nom: nom,
+    apercu: apercu ?? this.apercu,
+    heure: heure ?? this.heure,
+    membres: membres,
+    groupe: groupe,
+    nonLus: nonLus ?? this.nonLus,
+    epinglee: epinglee ?? this.epinglee,
+    systeme: systeme ?? this.systeme,
+    silence: silence ?? this.silence,
+    part: part,
+    finDans: finDans,
+    duree: duree ?? this.duree,
+  );
 }
 
 /// Une catégorie de discussions. Les deux automatiques se remplissent seules.

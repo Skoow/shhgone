@@ -4,6 +4,7 @@ import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
+import '../commun/nom.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
@@ -43,7 +44,15 @@ class _EcranContactsState extends State<EcranContacts> {
           Rond('qr-code', nom: 'Mon QR code', couleur: c.encre, onTap: () {}),
         ],
       ),
-      sous: Recherche(texte: _cherche, indice: 'Rechercher ou ajouter', fond: c.carte, onChanged: (_) => setState(() {})),
+      sous: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Recherche(
+          texte: _cherche,
+          indice: 'Rechercher ou ajouter',
+          fond: c.carte,
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
       enfants: [
         if (favoris.isNotEmpty) ...[
           const Titre('Favoris', marge: EdgeInsets.fromLTRB(24, 10, 24, 6)),
@@ -82,35 +91,37 @@ class _EcranContactsState extends State<EcranContacts> {
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
-            child: Column(
-              children: [
-                for (final (i, p) in l.indexed) ...[
-                  if (i > 0) Padding(padding: const EdgeInsets.only(left: 82), child: SizedBox(height: 1, width: double.infinity, child: ColoredBox(color: c.trait))),
-                  Touche(
-                    onTap: () => ouvre(p),
-                    retrait: .985,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                      child: Row(
-                        children: [
-                          Avatar(p),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(p.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(17, 600, c.encre).copyWith(height: 1.3)),
-                                Text('@${p.compte}', maxLines: 1, overflow: TextOverflow.ellipsis, style: style(15.5, 400, c.gris).copyWith(height: 1.4)),
-                              ],
-                            ),
+            child: Lignes(gauche: 82, [
+              for (final p in l)
+                Touche(
+                  onTap: () => ouvre(p),
+                  retrait: .985,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                    child: Row(
+                      children: [
+                        Avatar(p),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 1,
+                            children: [
+                              Nom(p, style: style(17, 600, c.encre).copyWith(height: 1.3)),
+                              Text(
+                                '@${p.compte}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: style(15.5, 400, c.gris).copyWith(height: 1.4),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
+                ),
+            ]),
           ),
       ],
     );

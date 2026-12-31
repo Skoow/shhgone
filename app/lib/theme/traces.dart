@@ -159,3 +159,6 @@ const traces = <String, String>{
 
 // Dessinées au trait, et non pleines.
 const auTrait = {'oeil-cam', 'oeil-cam-barre'};
+
+// Percées : un tracé dans l'autre fait un trou.
+const percees = {'video-incoming!', 'video-outgoing!'};

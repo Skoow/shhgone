@@ -36,7 +36,9 @@ class PageGlisse<T> extends PageRoute<T> {
     final calme = MediaQuery.disableAnimationsOf(context), doigt = navigator?.userGestureInProgress ?? false;
     if (calme) return FadeTransition(opacity: animation, child: child);
     Animation<Offset> glisse(Animation<double> x, Offset de, Offset a) =>
-        (doigt ? x : CurvedAnimation(parent: x, curve: vite, reverseCurve: vite.flipped)).drive(Tween(begin: de, end: a));
+        (doigt ? x : CurvedAnimation(parent: x, curve: vite, reverseCurve: vite.flipped)).drive(
+          Tween(begin: de, end: a),
+        );
     return SlideTransition(
       position: glisse(secondaryAnimation, Offset.zero, const Offset(-.25, 0)),
       child: SlideTransition(

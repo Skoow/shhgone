@@ -99,9 +99,5 @@ class Th extends InheritedWidget {
 }
 
 /// Un style de texte : taille et graisse exactes de la police variable.
-TextStyle style(double taille, double graisse, [Color? couleur, double? espace]) => TextStyle(
-  fontSize: taille,
-  fontVariations: [FontVariation.weight(graisse)],
-  color: couleur,
-  letterSpacing: espace,
-);
+TextStyle style(double taille, double graisse, [Color? couleur, double? espace]) =>
+    TextStyle(fontSize: taille, fontVariations: [FontVariation.weight(graisse)], color: couleur, letterSpacing: espace);

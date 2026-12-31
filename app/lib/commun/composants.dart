@@ -75,20 +75,19 @@ class _ToucheState extends State<Touche> {
 
 /// Le verre des barres et des boutons qui flottent.
 class Verre extends StatelessWidget {
-  const Verre({super.key, required this.rayon, required this.child, this.fond, this.ombre = true});
+  const Verre({super.key, required this.rayon, required this.child, this.fond, this.ombre = _ombre});
   final double rayon;
   final Widget child;
   final Color? fond;
-  final bool ombre;
+  final BoxShadow ombre;
+
+  static const _ombre = BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 1));
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), r = BorderRadius.circular(rayon);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: r,
-        boxShadow: ombre && !c.nuit ? const [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 1))] : null,
-      ),
+    return CustomPaint(
+      painter: c.nuit ? null : _Ombre(r, ombre),
       child: ClipRRect(
         borderRadius: r,
         child: BackdropFilter(
@@ -107,8 +106,37 @@ class Verre extends StatelessWidget {
   }
 }
 
+/// Une ombre dehors seulement : dessous, elle salirait le verre.
+class _Ombre extends CustomPainter {
+  _Ombre(this.rayon, this.ombre);
+  final BorderRadius rayon;
+  final BoxShadow ombre;
+
+  @override
+  void paint(Canvas z, Size t) {
+    final r = rayon.toRRect(Offset.zero & t);
+    z
+      ..save()
+      ..clipPath(Path.combine(PathOperation.difference, Path()..addRect(r.outerRect.inflate(60)), Path()..addRRect(r)))
+      ..drawRRect(r.shift(ombre.offset), ombre.toPaint())
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Ombre o) => o.rayon != rayon || o.ombre != ombre;
+}
+
 class Rond extends StatelessWidget {
-  const Rond(this.icone, {super.key, required this.nom, required this.onTap, this.taille = 44, this.fond, this.couleur, this.verre = true});
+  const Rond(
+    this.icone, {
+    super.key,
+    required this.nom,
+    required this.onTap,
+    this.taille = 44,
+    this.fond,
+    this.couleur,
+    this.verre = true,
+  });
   final String icone, nom;
   final VoidCallback? onTap;
   final double taille;
@@ -117,7 +145,10 @@ class Rond extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final i = SizedBox.square(dimension: taille, child: Center(child: Ic(icone, couleur: couleur)));
+    final i = SizedBox.square(
+      dimension: taille,
+      child: Center(child: Ic(icone, couleur: couleur)),
+    );
     return Touche(
       nom: nom,
       onTap: onTap,
@@ -190,8 +221,14 @@ class Gros extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (icone != null) Padding(padding: const EdgeInsets.only(right: 8), child: Ic(icone!, taille: 20, couleur: encre)),
-              Flexible(child: Text(texte, textAlign: TextAlign.center, style: style(16, 600, encre))),
+              if (icone != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Ic(icone!, taille: 20, couleur: encre),
+                ),
+              Flexible(
+                child: Text(texte, textAlign: TextAlign.center, style: style(16, 600, encre)),
+              ),
             ],
           ),
         ),
@@ -202,17 +239,18 @@ class Gros extends StatelessWidget {
 
 /// Un compteur ne dépasse jamais deux chiffres.
 class Nombre extends StatelessWidget {
-  const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.corps = 11.5});
+  const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.large, this.corps = 11.5});
   final int n;
   final Color? fond, encre;
   final double haut, corps;
+  final double? large;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
     return Container(
       height: haut,
-      constraints: BoxConstraints(minWidth: haut),
+      constraints: BoxConstraints(minWidth: large ?? haut),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(color: fond ?? c.action, borderRadius: BorderRadius.circular(haut / 2)),
       child: Center(
@@ -229,7 +267,16 @@ class Nombre extends StatelessWidget {
 
 /// Une pastille de filtre, en haut d'une liste.
 class Filtre extends StatelessWidget {
-  const Filtre(this.texte, {super.key, required this.choisi, required this.onTap, this.nombre = 0, this.fondNombre, this.annonce = false, this.haut = 34});
+  const Filtre(
+    this.texte, {
+    super.key,
+    required this.choisi,
+    required this.onTap,
+    this.nombre = 0,
+    this.fondNombre,
+    this.annonce = false,
+    this.haut = 34,
+  });
   final String texte;
   final bool choisi, annonce;
   final VoidCallback onTap;

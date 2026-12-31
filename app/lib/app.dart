@@ -1,0 +1,97 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'commun/donnees.dart';
+import 'commun/route.dart';
+import 'ecrans/coquille.dart';
+import 'ecrans/ouverture.dart';
+import 'modele/reglages.dart';
+import 'modele/source.dart';
+import 'theme/couleurs.dart';
+
+class App extends StatelessWidget {
+  const App({super.key, this.source});
+  final Source? source;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = source;
+    return s == null
+        ? const _Cadre(reglages: Reglages(), accueil: EcranOuverture())
+        : Donnees(
+            source: s,
+            child: Builder(
+              builder: (x) => _Cadre(reglages: Donnees.of(x).reglages, accueil: const Coquille()),
+            ),
+          );
+  }
+}
+
+/// Le thème, la langue et la pile des pages.
+class _Cadre extends StatelessWidget {
+  const _Cadre({required this.reglages, required this.accueil});
+  final Reglages reglages;
+  final Widget accueil;
+
+  @override
+  Widget build(BuildContext context) => WidgetsApp(
+    title: 'Shhgone',
+    color: const Color(0xFF0F1C44),
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('fr'),
+    supportedLocales: const [Locale('fr')],
+    pageRouteBuilder: <T>(reglage, page) => PageGlisse<T>(page),
+    home: accueil,
+    builder: (x, pages) {
+      final nuit = switch (reglages.jour) {
+        Jour.auto => MediaQuery.platformBrightnessOf(x) == Brightness.dark,
+        Jour.jour => false,
+        Jour.nuit => true,
+      };
+      final c = Couleurs(reglages.teinte, nuit: nuit);
+      return AnnotatedRegion(
+        value: (nuit ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+          statusBarColor: const Color(0x00000000),
+          systemNavigationBarColor: const Color(0x00000000),
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: Th(
+          c: c,
+          police: reglages.police,
+          child: ScrollConfiguration(
+            behavior: const _Defilement(),
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontFamily: reglages.police,
+                fontSize: 16,
+                height: 1.4,
+                color: c.encre,
+                leadingDistribution: TextLeadingDistribution.even,
+                decoration: TextDecoration.none,
+              ),
+              child: ColoredBox(color: c.fond, child: pages),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Le même défilement partout : élastique, sans barre ni lueur.
+class _Defilement extends ScrollBehavior {
+  const _Defilement();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => const BouncingScrollPhysics();
+  @override
+  Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) => child;
+
+  // Sur le web, la page d'essai se tire aussi à la souris.
+  @override
+  Set<PointerDeviceKind> get dragDevices => kIsWeb ? PointerDeviceKind.values.toSet() : super.dragDevices;
+}

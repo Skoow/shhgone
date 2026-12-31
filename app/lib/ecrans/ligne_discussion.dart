@@ -11,7 +11,14 @@ import '../theme/oklch.dart';
 
 /// Une discussion dans la liste. Non lue : un contour ; nouvelle de l'app : le même, en jaune.
 class LigneDiscussion extends StatelessWidget {
-  const LigneDiscussion(this.d, {super.key, required this.moi, required this.maintenant, required this.onTap, this.filet = false});
+  const LigneDiscussion(
+    this.d, {
+    super.key,
+    required this.moi,
+    required this.maintenant,
+    required this.onTap,
+    this.filet = false,
+  });
   final Discussion d;
   final String moi;
   final DateTime maintenant;
@@ -36,17 +43,33 @@ class LigneDiscussion extends StatelessWidget {
               Row(
                 children: [
                   Flexible(
-                    child: Text(d.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(17, 600, c.encre).copyWith(height: 1.3)),
+                    child: Text(
+                      d.nom,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style(17, 600, c.encre).copyWith(height: 1.3),
+                    ),
                   ),
-                  if (d.epinglee) Padding(padding: const EdgeInsets.only(left: 6), child: Ic('push-pin!', taille: 17, couleur: c.epingle)),
-                  if (d.silence) Padding(padding: const EdgeInsets.only(left: 6), child: Ic('bell-slash', taille: 16, couleur: c.gris)),
+                  if (d.epinglee)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Ic('push-pin!', taille: 17, couleur: c.epingle),
+                    ),
+                  if (d.silence)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Ic('bell-slash', taille: 16, couleur: c.gris),
+                    ),
                 ],
               ),
               const SizedBox(height: 1),
               Row(
                 children: [
                   if (a.icone != null)
-                    Padding(padding: const EdgeInsets.only(right: 5), child: Ic(a.icone!, taille: 17, couleur: d.systeme ? melange(ton, c.encre, .7) : encre)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 5),
+                      child: Ic(a.icone!, taille: 17, couleur: d.systeme ? melange(ton, c.encre, .7) : encre),
+                    ),
                   Flexible(
                     child: Text(
                       a.texte,
@@ -69,7 +92,10 @@ class LigneDiscussion extends StatelessWidget {
             SizedBox(
               height: 24,
               child: neuf
-                  ? Center(widthFactor: 1, child: Nombre(d.nonLus, fond: ton, encre: d.systeme ? c.surSysteme : null, haut: 21, corps: 12.5))
+                  ? Center(
+                      widthFactor: 1,
+                      child: Nombre(d.nonLus, fond: ton, encre: d.systeme ? c.surSysteme : null, haut: 21, corps: 12.5),
+                    )
                   : d.finDans != null
                   ? Row(
                       children: [
@@ -92,7 +118,7 @@ class LigneDiscussion extends StatelessWidget {
       child: neuf
           ? Container(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 6.5),
               decoration: BoxDecoration(
                 color: melange(ton, c.fondListe, d.systeme ? .14 : .04),
                 borderRadius: BorderRadius.circular(22),

@@ -20,10 +20,26 @@ class SourceEssai extends Source {
   static const _gens = [
     Personne(id: 'awa', nom: 'Awa', compte: 'awa', teinte: 340),
     Personne(id: 'lina', nom: 'Lina', compte: 'lina', teinte: 8, verifiee: true, enLigne: true, favori: true),
-    Personne(id: 'max', nom: 'Max', compte: 'max34', teinte: 255, verifiee: true, favori: true, confort: true),
+    Personne(
+      id: 'max',
+      nom: 'Max',
+      compte: 'max34',
+      teinte: 255,
+      verifiee: true,
+      favori: true,
+      confort: Confort(genre: GenreNom.lettres, nom: [6, 3, 10]),
+    ),
     Personne(id: 'noe', nom: 'Noé', compte: 'noer', teinte: 165),
     Personne(id: 'papa', nom: 'Papa', compte: 'papa_g', teinte: 140),
-    Personne(id: 'sarah', nom: 'Sarah', compte: 'sarahb', teinte: 312, verifiee: true, favori: true, confort: true),
+    Personne(
+      id: 'sarah',
+      nom: 'Sarah',
+      compte: 'sarahb',
+      teinte: 312,
+      verifiee: true,
+      favori: true,
+      confort: Confort(pastille: 2, genre: GenreNom.degrade, nom: [2, 0]),
+    ),
   ];
   static const _zoe = Personne(id: 'zoe_m', nom: 'Zoé', compte: 'zoe_m', teinte: 40);
 
@@ -40,11 +56,21 @@ class SourceEssai extends Source {
     final n = maintenant, j = DateTime(n.year, n.month, n.day);
     DateTime le(int jours, int h, int m) => j.subtract(Duration(days: jours)).add(Duration(hours: h, minutes: m));
     Personne p(String id) => _personnes[id]!;
-    final onde = [for (var i = 0; i < 46; i++) (.18 + .5 * (sin(i * .9) * sin(i * .31)).abs() + .28 * (sin(i * 2.3)).abs()).clamp(.1, 1.0)];
+    final onde = [
+      for (var i = 0; i < 46; i++)
+        (.18 + .5 * (sin(i * .9) * sin(i * .31)).abs() + .28 * (sin(i * 2.3)).abs()).clamp(.1, 1.0),
+    ];
 
     const ines = Personne(id: 'ines24', nom: 'Inès', compte: 'ines24', teinte: 195, jetable: true);
     const karim = Personne(id: 'karim7', nom: 'Karim', compte: 'karim7', teinte: 280);
-    final rando = Discussion(id: 'rando', nom: 'Rando', apercu: const Apercu(''), heure: n, groupe: true, membres: [p('lina'), p('awa')]);
+    final rando = Discussion(
+      id: 'rando',
+      nom: 'Rando',
+      apercu: const Apercu(''),
+      heure: n,
+      groupe: true,
+      membres: [p('lina'), p('awa')],
+    );
     _demandes = [
       Demande(p('lina'), '', groupe: rando),
       const Demande(ines, "On s'est vus à l'expo dimanche."),
@@ -52,19 +78,95 @@ class SourceEssai extends Source {
     ];
 
     final liste = [
-      Discussion(id: 'max', nom: 'Max', membres: [p('max')], epinglee: true, heure: le(0, 16, 20), apercu: const Apercu('Le dossier est parti', etat: EtatEnvoi.vu)),
-      Discussion(id: 'lina', nom: 'Lina', membres: [p('lina')], nonLus: 6, heure: le(0, 18, 6), apercu: const Apercu('Le code de la porte : 4817')),
-      Discussion(id: 'papa', nom: 'Papa', membres: [p('papa')], nonLus: 1, systeme: true, heure: le(0, 18, 2), apercu: const Apercu('A consulté ma position', icone: 'map-pin')),
-      Discussion(id: 'famille', nom: 'Famille', groupe: true, membres: [moi, p('papa'), p('max'), p('sarah')], nonLus: 2, heure: le(0, 17, 48), apercu: const Apercu('Papa : on mange à 20 h')),
-      Discussion(id: 'lac', nom: 'Week-end au lac', groupe: true, membres: [moi, p('lina'), p('noe')], part: .55, heure: le(0, 17, 31), apercu: const Apercu('Noé : je prends la tente')),
-      Discussion(id: 'awa', nom: 'Awa', membres: [p('awa')], nonLus: 1, heure: le(1, 21, 10), apercu: const Apercu('Photo à vue unique', icone: 'camera')),
-      Discussion(id: 'club', nom: 'Club photo', groupe: true, membres: [moi, p('sarah'), p('max')], nonLus: 1, heure: le(1, 19, 2), apercu: const Apercu('Sarah : sortie samedi à 9 h')),
-      Discussion(id: 'noe', nom: 'Noé', membres: [p('noe')], heure: le(1, 12, 40), apercu: const Apercu('On se voit demain ?', etat: EtatEnvoi.recu)),
-      Discussion(id: 'sarah', nom: 'Sarah', membres: [p('sarah')], finDans: const Duration(days: 5), heure: le(4, 10, 0), apercu: const Apercu("Je t'envoie l'adresse", etat: EtatEnvoi.envoye)),
+      Discussion(
+        id: 'max',
+        nom: 'Max',
+        membres: [p('max')],
+        epinglee: true,
+        heure: le(0, 16, 20),
+        apercu: const Apercu('Le dossier est parti', etat: EtatEnvoi.vu),
+      ),
+      Discussion(
+        id: 'lina',
+        nom: 'Lina',
+        membres: [p('lina')],
+        nonLus: 6,
+        heure: le(0, 18, 6),
+        apercu: const Apercu('Le code de la porte : 4817'),
+      ),
+      Discussion(
+        id: 'papa',
+        nom: 'Papa',
+        membres: [p('papa')],
+        nonLus: 1,
+        systeme: true,
+        heure: le(0, 18, 2),
+        apercu: const Apercu('A consulté ma position', icone: 'map-pin'),
+      ),
+      Discussion(
+        id: 'famille',
+        nom: 'Famille',
+        groupe: true,
+        membres: [moi, p('papa'), p('max'), p('sarah')],
+        nonLus: 2,
+        heure: le(0, 17, 48),
+        apercu: const Apercu('Papa : on mange à 20 h'),
+      ),
+      Discussion(
+        id: 'lac',
+        nom: 'Week-end au lac',
+        groupe: true,
+        membres: [moi, p('lina'), p('noe')],
+        part: .55,
+        heure: le(0, 17, 31),
+        apercu: const Apercu('Noé : je prends la tente'),
+      ),
+      Discussion(
+        id: 'awa',
+        nom: 'Awa',
+        membres: [p('awa')],
+        nonLus: 1,
+        heure: le(1, 21, 10),
+        apercu: const Apercu('Photo à vue unique', icone: 'camera'),
+      ),
+      Discussion(
+        id: 'club',
+        nom: 'Club photo',
+        groupe: true,
+        membres: [moi, p('sarah'), p('max')],
+        nonLus: 1,
+        heure: le(1, 19, 2),
+        apercu: const Apercu('Sarah : sortie samedi à 9 h'),
+      ),
+      Discussion(
+        id: 'noe',
+        nom: 'Noé',
+        membres: [p('noe')],
+        heure: le(1, 12, 40),
+        apercu: const Apercu('On se voit demain ?', etat: EtatEnvoi.recu),
+      ),
+      Discussion(
+        id: 'sarah',
+        nom: 'Sarah',
+        membres: [p('sarah')],
+        finDans: const Duration(days: 5),
+        heure: le(4, 10, 0),
+        apercu: const Apercu("Je t'envoie l'adresse", etat: EtatEnvoi.envoye),
+      ),
     ];
     _discussions = {for (final d in liste) d.id: d};
 
-    Message m(String de, int h, int min, Contenu c, {double? reste, Duration duree = const Duration(days: 1), EtatEnvoi etat = EtatEnvoi.vu, Map<String, String> reactions = const {}, bool epingle = false}) => Message(
+    Message m(
+      String de,
+      int h,
+      int min,
+      Contenu c, {
+      double? reste,
+      Duration duree = const Duration(days: 1),
+      EtatEnvoi etat = EtatEnvoi.vu,
+      Map<String, String> reactions = const {},
+      bool epingle = false,
+    }) => Message(
       id: 'm${_suite++}',
       de: de,
       heure: le(0, h, min),
@@ -91,7 +193,21 @@ class SourceEssai extends Source {
       'famille': [
         m('moi', 17, 40, const Texte("Je m'occupe du dessert"), reste: .6),
         m('max', 17, 44, const Texte("J'apporte le pain"), reactions: {'papa': '❤️', 'moi': '❤️', 'sarah': '👍'}),
-        m('max', 17, 45, Sondage('Dimanche, on fait quoi ?', const [Reponse('Le lac', {'moi', 'papa'}), Reponse('Un ciné', {'max'}), Reponse('Rien du tout', {})], fin: n.add(const Duration(hours: 18)), inscrits: 4)),
+        m(
+          'max',
+          17,
+          45,
+          Sondage(
+            'Dimanche, on fait quoi ?',
+            const [
+              Reponse('Le lac', {'moi', 'papa'}),
+              Reponse('Un ciné', {'max'}),
+              Reponse('Rien du tout', {}),
+            ],
+            fin: n.add(const Duration(hours: 18)),
+            inscrits: 4,
+          ),
+        ),
         m('papa', 17, 48, const Texte('On mange à 20 h')),
       ],
       'papa': [m('papa', 18, 2, const Avis('map-pin', 'Papa a consulté ma position'))],
@@ -108,11 +224,32 @@ class SourceEssai extends Source {
       const Categorie('🎉 Amis', discussions: {'lina', 'awa', 'club'}),
     ];
     _appels = [
-      Appel(id: 'a1', avec: 'lina', sens: SensAppel.entrant, heure: le(0, 17, 20), duree: const Duration(minutes: 12), enregistrement: Vocal(const Duration(minutes: 12), onde)),
-      Appel(id: 'a2', avec: 'max', sens: SensAppel.sortant, heure: le(0, 14, 5), duree: const Duration(minutes: 3), video: true),
+      Appel(
+        id: 'a1',
+        avec: 'lina',
+        sens: SensAppel.entrant,
+        heure: le(0, 17, 20),
+        duree: const Duration(minutes: 12),
+        enregistrement: Vocal(const Duration(minutes: 12), onde),
+      ),
+      Appel(
+        id: 'a2',
+        avec: 'max',
+        sens: SensAppel.sortant,
+        heure: le(0, 14, 5),
+        duree: const Duration(minutes: 3),
+        video: true,
+      ),
       Appel(id: 'a3', avec: 'awa', sens: SensAppel.manque, heure: le(1, 21, 12), neuf: true),
       Appel(id: 'a4', avec: 'sarah', sens: SensAppel.repondeur, heure: le(4, 19, 30)),
-      Appel(id: 'a5', avec: 'famille', sens: SensAppel.entrant, heure: le(4, 11, 2), duree: const Duration(minutes: 41), video: true),
+      Appel(
+        id: 'a5',
+        avec: 'famille',
+        sens: SensAppel.entrant,
+        heure: le(4, 11, 2),
+        duree: const Duration(minutes: 41),
+        video: true,
+      ),
       Appel(id: 'a6', avec: 'noe', sens: SensAppel.entrant, heure: le(5, 16, 45), duree: const Duration(minutes: 8)),
     ];
   }
@@ -120,8 +257,19 @@ class SourceEssai extends Source {
   @override
   List<Identite> get identites => [
     Identite(moi, 'Perso', 0xFF2563D9),
-    const Identite(Personne(id: 'h_martin', nom: 'Hugo Martin', compte: 'h_martin', teinte: 120), 'Travail', 0xFF0B8457, nonLus: 4),
-    Identite(const Personne(id: 'velo_7k2', nom: 'Vélo à vendre', compte: 'velo_7k2', teinte: 240, jetable: true), 'Jetable', 0xFFDB4A12, nonLus: 1, fin: maintenant.add(const Duration(days: 5))),
+    const Identite(
+      Personne(id: 'h_martin', nom: 'Hugo Martin', compte: 'h_martin', teinte: 120),
+      'Travail',
+      0xFF0B8457,
+      nonLus: 4,
+    ),
+    Identite(
+      const Personne(id: 'velo_7k2', nom: 'Vélo à vendre', compte: 'velo_7k2', teinte: 240, jetable: true),
+      'Jetable',
+      0xFFDB4A12,
+      nonLus: 1,
+      fin: maintenant.add(const Duration(days: 5)),
+    ),
   ];
 
   @override
@@ -151,8 +299,13 @@ class SourceEssai extends Source {
   /// Épinglées, puis non lues, puis les autres ; dans chaque bloc, la plus récente d'abord.
   @override
   List<Discussion> get discussions {
-    int bloc(Discussion d) => d.epinglee ? 0 : d.nonLus > 0 ? 1 : 2;
-    return _discussions.values.toList()..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
+    int bloc(Discussion d) => d.epinglee
+        ? 0
+        : d.nonLus > 0
+        ? 1
+        : 2;
+    return _discussions.values.toList()
+      ..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
   }
 
   @override
@@ -195,7 +348,13 @@ class SourceEssai extends Source {
       ...messages(discussion),
       Message(id: 'm${_suite++}', de: moi.id, heure: n, contenu: c, etat: EtatEnvoi.envoye, duree: d.duree),
     ];
-    _change(discussion, (d) => d.avec(heure: n, apercu: Apercu(c is Texte ? c.texte : 'Message', etat: EtatEnvoi.envoye)));
+    _change(
+      discussion,
+      (d) => d.avec(
+        heure: n,
+        apercu: Apercu(c is Texte ? c.texte : 'Message', etat: EtatEnvoi.envoye),
+      ),
+    );
   }
 
   void _message(String discussion, String id, Message Function(Message) f) {
@@ -210,11 +369,19 @@ class SourceEssai extends Source {
   }
 
   @override
-  void reagis(String discussion, String message, String? emoji) =>
-      _message(discussion, message, (m) => m.avec(reactions: {...m.reactions}..remove(moi.id)..addAll(emoji == null ? {} : {moi.id: emoji})));
+  void reagis(String discussion, String message, String? emoji) => _message(
+    discussion,
+    message,
+    (m) => m.avec(
+      reactions: {...m.reactions}
+        ..remove(moi.id)
+        ..addAll(emoji == null ? {} : {moi.id: emoji}),
+    ),
+  );
 
   @override
-  void epingle(String discussion, String message, bool oui) => _message(discussion, message, (m) => m.avec(epingle: oui));
+  void epingle(String discussion, String message, bool oui) =>
+      _message(discussion, message, (m) => m.avec(epingle: oui));
 
   @override
   void vote(String discussion, String message, int reponse) => _message(discussion, message, (m) {
@@ -224,9 +391,14 @@ class SourceEssai extends Source {
         s.question,
         [
           for (final (i, r) in s.reponses.indexed)
-            Reponse(r.texte, i == reponse
-                ? (r.votants.contains(moi.id) ? r.votants.difference({moi.id}) : {...r.votants, moi.id})
-                : s.plusieurs ? r.votants : r.votants.difference({moi.id})),
+            Reponse(
+              r.texte,
+              i == reponse
+                  ? (r.votants.contains(moi.id) ? r.votants.difference({moi.id}) : {...r.votants, moi.id})
+                  : s.plusieurs
+                  ? r.votants
+                  : r.votants.difference({moi.id}),
+            ),
         ],
         fin: s.fin,
         plusieurs: s.plusieurs,
@@ -237,13 +409,24 @@ class SourceEssai extends Source {
   });
 
   @override
+  bool get positionPartagee => true;
+
+  @override
   List<Appel> get appels => _appels;
   @override
   void appelsVus() {
     if (!_appels.any((a) => a.neuf)) return;
     _appels = [
       for (final a in _appels)
-        Appel(id: a.id, avec: a.avec, sens: a.sens, heure: a.heure, duree: a.duree, video: a.video, enregistrement: a.enregistrement),
+        Appel(
+          id: a.id,
+          avec: a.avec,
+          sens: a.sens,
+          heure: a.heure,
+          duree: a.duree,
+          video: a.video,
+          enregistrement: a.enregistrement,
+        ),
     ];
     notifyListeners();
   }

@@ -46,6 +46,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       droite: s.demandes.isEmpty ? null : _PileDemandes(s.demandes),
       sous: Column(
         children: [
+          const SizedBox(height: 4),
           Recherche(texte: _cherche, indice: 'Rechercher', onChanged: (_) => setState(() {})),
           BarreCategories(
             categories: cats,
@@ -124,7 +125,13 @@ class _PileDemandes extends StatelessWidget {
 
 /// Les catégories : elles glissent ; un non lu qui ne se voit pas s'annonce au bord droit.
 class BarreCategories extends StatefulWidget {
-  const BarreCategories({super.key, required this.categories, required this.choisie, required this.nonLus, required this.onChoix});
+  const BarreCategories({
+    super.key,
+    required this.categories,
+    required this.choisie,
+    required this.nonLus,
+    required this.onChoix,
+  });
   final List<Categorie> categories;
   final int choisie;
   final int Function(int) nonLus;
@@ -157,7 +164,9 @@ class _BarreCategoriesState extends State<BarreCategories> {
     for (var i = 1; i <= widget.categories.length; i++) {
       final b = _cles[i]?.currentContext?.findRenderObject() as RenderBox?;
       if (i == widget.choisie || b == null || !b.hasSize) continue;
-      if (b.localToGlobal(Offset(b.size.width, 0), ancestor: cadre).dx > cadre.size.width + 4) n += widget.nonLus(i - 1);
+      if (b.localToGlobal(Offset(b.size.width, 0), ancestor: cadre).dx > cadre.size.width + 4) {
+        n += widget.nonLus(i - 1);
+      }
     }
     if (n != _loin) setState(() => _loin = n);
   }
@@ -183,7 +192,7 @@ class _BarreCategoriesState extends State<BarreCategories> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Row(
         children: [
           carre('squares-four', 'Toutes les catégories', () async {
@@ -200,7 +209,7 @@ class _BarreCategoriesState extends State<BarreCategories> {
                   blendMode: BlendMode.dstIn,
                   shaderCallback: (r) => LinearGradient(
                     colors: const [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                    stops: [0, 14 / r.width, 1 - 14 / r.width, 1],
+                    stops: [0, 14 / r.width, 1 - (_loin > 0 ? 62 : 14) / r.width, 1 - (_loin > 0 ? 44 : 0) / r.width],
                   ).createShader(r),
                   child: SingleChildScrollView(
                     controller: _defile,

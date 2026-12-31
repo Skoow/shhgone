@@ -18,7 +18,7 @@ class EcranDemandes extends StatelessWidget {
     return PageTitre(
       titre: 'Demandes',
       retour: true,
-      bas: 0,
+      onglets: false,
       enfants: [
         if (l.isEmpty)
           Padding(
@@ -54,7 +54,9 @@ class _Demande extends StatelessWidget {
                   children: [
                     Text(g?.nom ?? p.nom, style: style(17, 600, c.encre)),
                     Text(
-                      g != null ? '${g.membres.length} membres' : '@${p.compte}${p.jetable ? ', identité jetable' : ''}',
+                      g != null
+                          ? '${g.membres.length} membres'
+                          : '@${p.compte}${p.jetable ? ', identité jetable' : ''}',
                       style: style(14.5, 400, c.gris).copyWith(height: 1.4),
                     ),
                   ],
@@ -81,7 +83,9 @@ class _Demande extends StatelessWidget {
             children: [
               Expanded(child: Gros('Accepter', onTap: () => s.repondsDemande(d, accepte: true))),
               const SizedBox(width: 10),
-              Expanded(child: Gros('Refuser', genre: Genre.doux, onTap: () => s.repondsDemande(d, accepte: false))),
+              Expanded(
+                child: Gros('Refuser', genre: Genre.doux, onTap: () => s.repondsDemande(d, accepte: false)),
+              ),
             ],
           ),
         ],
