@@ -13,6 +13,7 @@ const FICHIER: u8 = 10;
 pub struct Fichier {
     auteur: Vec<u8>,
     pub morceaux: u32,
+    pub jours: u8,
     pub segments: BTreeMap<u32, Vec<u8>>,
 }
 
@@ -54,13 +55,15 @@ impl Fichiers {
         d
     }
 
-    pub fn creer(&mut self, qui: &[u8], id: Id, morceaux: u32) -> Result<Vec<u8>, u8> {
+    pub fn creer(&mut self, qui: &[u8], id: Id, morceaux: u32, jours: u8) -> Result<Vec<u8>, u8> {
         let f = self.l.entry(id).or_insert_with(|| Fichier {
             auteur: qui.to_vec(),
             morceaux,
+            jours,
             segments: BTreeMap::new(),
         });
-        if f.auteur != qui || f.morceaux != morceaux {
+        if f.auteur != qui || (f.morceaux, f.jours) != (morceaux, jours) || ![1, 7].contains(&jours)
+        {
             return Err(REQUETE);
         }
         Ok(self.place(qui, id))

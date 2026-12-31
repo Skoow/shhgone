@@ -1449,7 +1449,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Fichiers** : 24 h au plus au serveur, quel que soit le minuteur ; effacés du serveur dès que le téléphone qui les reçoit les a écrits et vérifiés en entier. Un seul téléchargement : ensuite, il faut les renvoyer.
   - **Où** (précisé par le propriétaire le 31 décembre) : le dossier Téléchargements, sur Android comme sur iPhone. Un iPhone n'y laisse pas écrire une app sans accord : au premier fichier, il
     demande une fois de choisir ce dossier, et l'app garde l'autorisation. Refus : dossier Shhgone de l'app Fichiers. À vérifier sur un vrai iPhone. Pas de réglage dans l'app.
-  - **À coder** : aujourd'hui une photo ou une vidéo non reçue s'efface aussi au bout de 24 h, alors que son message attend 7 jours ; elle doit attendre autant que lui.
+  - **Codé le 31 décembre 2026** (serveur et moteur) : une photo, un vocal ou une vidéo non reçus attendent 7 jours, comme leur message ; un document, 24 h. L'app le dit à la création (1 ou 7 jours) ; le serveur apprend donc
+    si c'est un document, rien d'autre.
   - **Plus dans l'abonnement, à confirmer** : 10 Go en attente au lieu de 5. Un abonné qui remplit tout coûte environ 1,20 € de disque par mois sur 2,48 € reçus ; 20 Go en coûteraient presque tout.
 - **D42-258, « Hors ligne depuis »** (demande du propriétaire, 31 décembre 2026 ; revient sur le « plus affiché » du même jour) : trois états. « En ligne ». « Vu il y a 30 min » : l'app n'est pas ouverte, mais le compte est
   connecté sur un téléphone. « Hors ligne depuis le 28 décembre » : le compte n'est connecté nulle part.

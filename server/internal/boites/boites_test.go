@@ -818,7 +818,7 @@ func TestColonnesBoites(t *testing.T) {
 		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee"},
 		"lecteurs":       {"boite", "l", "curseur"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
-		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
+		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":       {"fichier", "l"},
 		"morceaux_point": {"boite", "epoque", "i", "point"},
 	} {

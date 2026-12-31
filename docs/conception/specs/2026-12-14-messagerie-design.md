@@ -532,7 +532,8 @@ lot de corrections du 16 décembre.
   - À l'arrivée, le destinataire reçoit une demande « Télécharger ? ». Refus : effacé du serveur. Téléchargé :
     l'app prévient que la copie du serveur va être effacée, puis l'efface. Sans réponse : il s'efface
     avec son message (décision du 27 décembre 2026). S'il ne revient jamais : effacé à la fin du
-    minuteur du message, et **au plus 24 h** après le dépôt (confirmé), pour que le disque ne se remplisse pas.
+    minuteur du message, et au plus tard **24 h après le dépôt pour un document, 7 jours pour une photo, un vocal ou une
+    vidéo**, autant que leur message (D42-257, codé le 31 décembre 2026).
   - **Vidéos et documents** : effacés dès qu'ils sont vus (ouverts une première fois dans l'app) ou téléchargés
     (enregistrés hors de l'app), du fil, du stockage chiffré du téléphone et du serveur, même si le minuteur de la
     conversation est plus long. **Photos et vocaux** : minuteur de la conversation. **Vocaux** : jamais
@@ -543,10 +544,13 @@ lot de corrections du 16 décembre.
     Test : `TestFichierEffaceALaFinDuMinuteur`.
   - **Transport** (`server/internal/boites/fichiers.go`) : `0x0A` créer, `0x0B` ouvrir ou reprendre, `0x0C` finir sur le
     WebSocket des boîtes, refus 10 ; segments en HTTP avec un jeton de 6 h qui ne nomme pas la boîte. Effacé quand le
-    dernier destinataire a fini, à la demande de l'auteur, à la fermeture de la boîte, ou 24 h au plus après la fin
-    de l'envoi ; envoi arrêté depuis 1 h : effacé. Téléchargé et refusé sont la même demande pour le serveur.
+    dernier destinataire a fini, à la demande de l'auteur, à la fermeture de la boîte, ou 1 ou 7 jours au plus après la
+    fin de l'envoi, durée choisie à la création ; envoi arrêté depuis 1 h : effacé. Téléchargé et refusé sont la même demande pour le serveur.
     `messagerie.db` version 3 (`fichiers`, `attendus`) ; seule heure gardée : la fin d'un fichier.
-  - **Limites** : le serveur voit la taille (à 64 Kio près), l'empreinte du lecteur qui envoie, qui a fini et l'heure de
+  - **Disque** : le plafond global (`SHH_STORAGE_MAX`, 200 Gio) ne change pas et compte déjà ce qui est réservé ; plein, les
+    nouveaux fichiers sont refusés. Une photo jamais reçue tient la place 7 fois plus longtemps. Une app modifiée peut demander
+    7 jours pour un document : le serveur ne le sait pas, le plafond par auteur et par boîte (5 Go) la borne.
+  - **Limites** : le serveur voit la taille (à 64 Kio près), s'il s'agit d'un document ou non (durée de garde), l'empreinte du lecteur qui envoie, qui a fini et l'heure de
     fin. L'app doit envoyer les segments hors de la connexion de la session, sinon un serveur malveillant pourrait relier
     le compte et le fichier. Un fichier de 5 Go lu par 200 personnes fait environ 1 To de sortie.
 - **Appels** : gratuits, audio et vidéo. À deux : direct (DTLS-SRTP), relais TURN si besoin ; groupe jusqu'à 8

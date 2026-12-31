@@ -987,7 +987,7 @@ fn segments(m: &Monde, l: [Voix; 2]) {
     assert!(propres.len() > 2 && propres.iter().all(|x| *x));
 }
 
-/// Un fichier déposé : boîte, empreinte de l'auteur, taille, heure ronde de fin ; et ses lecteurs.
+/// Un fichier déposé : boîte, empreinte de l'auteur, taille, durée d'attente, heure ronde de fin ; et ses lecteurs.
 fn base_du_fichier(srv: &Serveur, fichier: &Id, boite: &Id, morceaux: u32) {
     let requete = "SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
         WHERE m.type = 'table' AND m.name IN ('fichiers', 'attendus') ORDER BY m.name, c.cid";
@@ -1001,6 +1001,7 @@ fn base_du_fichier(srv: &Serveur, fichier: &Id, boite: &Id, morceaux: u32) {
             "fichiers.boite",
             "fichiers.auteur",
             "fichiers.morceaux",
+            "fichiers.jours",
             "fichiers.fin",
             "fichiers.masque"
         ])

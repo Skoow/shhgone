@@ -487,8 +487,9 @@ fn fichiers() {
     let v = fichier("boites-fichiers-ws-v1.json");
     let c = |label| Vecteur::de(&v, "client", label);
     let x = c("créer un fichier");
-    let morceaux = x.n("morceaux") as u32;
-    let m = protocole::creer_fichier(&x.t("id"), &x.t("ecriture"), &x.t("lecture"), morceaux);
+    let (morceaux, jours) = (x.n("morceaux") as u32, x.n("jours") as u8);
+    let (id, ecriture, lecture) = (x.t("id"), x.t("ecriture"), x.t("lecture"));
+    let m = protocole::creer_fichier(&id, &ecriture, &lecture, morceaux, jours);
     assert_eq!(m, x.m);
     for (label, finir) in [("ouvrir un fichier", false), ("finir un fichier", true)] {
         let x = c(label);

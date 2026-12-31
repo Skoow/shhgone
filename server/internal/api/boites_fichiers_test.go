@@ -69,7 +69,7 @@ func lireEtat(t testing.TB, m []byte) etatFic {
 
 func creerFicWS(id [16]byte, ecr, l []byte, morceaux int) []byte {
 	m := append(append(append([]byte{boites.DemCreerFic}, id[:]...), ecr...), l...)
-	return binary.BigEndian.AppendUint32(m, uint32(morceaux))
+	return append(binary.BigEndian.AppendUint32(m, uint32(morceaux)), boites.JoursMedia)
 }
 
 func (f *bancFic) creer(t testing.TB, morceaux int) ([16]byte, string) {

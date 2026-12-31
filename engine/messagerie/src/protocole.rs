@@ -153,11 +153,20 @@ pub fn fermer(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(FERMER, &[id, boite, lecture])
 }
 
-/// `0x0A` : fichier de `morceaux` morceaux ; `fichier` identifie aussi la requête, refaite telle
+/// `0x0A` : fichier de `morceaux` morceaux, gardé `jours` jours au plus (1 ou 7) ; `fichier` identifie aussi la requête, refaite telle
 /// quelle après une coupure.
-pub fn creer_fichier(fichier: &Id, ecriture: &Jeton, lecture: &Jeton, morceaux: u32) -> Vec<u8> {
+pub fn creer_fichier(
+    fichier: &Id,
+    ecriture: &Jeton,
+    lecture: &Jeton,
+    morceaux: u32,
+    jours: u8,
+) -> Vec<u8> {
     let morceaux = morceaux.to_be_bytes();
-    message(CREER_FICHIER, &[fichier, ecriture, lecture, &morceaux])
+    message(
+        CREER_FICHIER,
+        &[fichier, ecriture, lecture, &morceaux, &[jours]],
+    )
 }
 
 /// `0x0B`, ou `0x0C` avec `finir`.

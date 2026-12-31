@@ -84,7 +84,7 @@ func TestGel(t *testing.T) {
 		t.Fatal(err)
 	}
 	fichier := func() error {
-		_, err := f.b.CreerFichier(f.ecr, f.auteur, [16]byte(rnd(16)), 1)
+		_, err := f.b.CreerFichier(f.ecr, f.auteur, [16]byte(rnd(16)), 1, 1)
 		return err
 	}
 	geler(t, f.env, maintenance.GelComptes)

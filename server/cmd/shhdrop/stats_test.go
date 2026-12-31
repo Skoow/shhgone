@@ -425,7 +425,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 
 	// Un fichier d'un morceau, envoyé puis lu.
 	fic := alea(16)
-	r := b.demande(c, boites.EnrResultat, []byte{boites.DemCreerFic}, fic, b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1})
+	r := b.demande(c, boites.EnrResultat, []byte{boites.DemCreerFic}, fic, b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1, 1})
 	b.segment("PUT", jetonFichier(r), 0, alea(segments.SegmentSize(1, 0)), 204)
 	taille := segments.TotalSize(1)
 	x.u.OctetsRecus, x.auj.OctetsRecus, x.mois.OctetsRecus = taille, taille, taille
@@ -447,7 +447,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	b.admin("/api/freeze/fichiers", "")
 	b.post("/api/account/signup/begin", "", b.preuve(map[string]any{}), 503)
 	x.u.RefusCapacite = 1
-	b.demande(c, boites.EnrRefus, []byte{boites.DemCreerFic}, alea(16), b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1})
+	b.demande(c, boites.EnrRefus, []byte{boites.DemCreerFic}, alea(16), b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1, 1})
 	verifier("gel")
 	if s := b.etat().Sante; !s.ComptesGeles || !s.FichiersGeles || !s.FichiersActif {
 		t.Fatalf("gels : %+v", s)

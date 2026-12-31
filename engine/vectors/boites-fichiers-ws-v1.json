@@ -5,11 +5,12 @@
       "champs": {
         "ecriture": "78755e75efc2cebe35d286e6be004a9d10f619ede7f397a6fe9153944acbc045",
         "id": "d70f289379eec0533980c8374dd37ba7",
+        "jours": "7",
         "lecture": "935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e",
         "morceaux": "130"
       },
       "label": "créer un fichier",
-      "octets": "0ad70f289379eec0533980c8374dd37ba778755e75efc2cebe35d286e6be004a9d10f619ede7f397a6fe9153944acbc045935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e00000082",
+      "octets": "0ad70f289379eec0533980c8374dd37ba778755e75efc2cebe35d286e6be004a9d10f619ede7f397a6fe9153944acbc045935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e0000008207",
       "type": 10
     },
     {

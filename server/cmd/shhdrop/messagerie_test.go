@@ -110,7 +110,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 	if err := freeze(filepath.Join(cfg.DataDir, maintenance.GelFichiers)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 1); !errors.Is(err, boites.ErrPleine) {
+	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 1, 1); !errors.Is(err, boites.ErrPleine) {
 		t.Fatal("fichier accepté pendant le gel :", err)
 	}
 	// Les messages passent toujours.
@@ -121,7 +121,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 		t.Fatal(err)
 	}
 	avant := cpt.boites.Place()
-	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 3); err != nil {
+	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 3, 1); err != nil {
 		t.Fatal(err)
 	}
 	if u := cpt.boites.Place() - avant; u != segments.TotalSize(3) || cpt.boites.OctetsFichiers() != u {
@@ -132,7 +132,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 	}
 	// Plafond trop petit pour un fichier de plus.
 	cfg.StorageMaxBytes = segments.TotalSize(3)
-	if _, err := ouvrir().boites.CreerFichier(e, a, [16]byte(alea(16)), 1); !errors.Is(err, boites.ErrPleine) {
+	if _, err := ouvrir().boites.CreerFichier(e, a, [16]byte(alea(16)), 1, 1); !errors.Is(err, boites.ErrPleine) {
 		t.Fatal("fichier au-delà du plafond :", err)
 	}
 }

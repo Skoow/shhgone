@@ -161,8 +161,8 @@ pub enum Evenement {
 /// Demande au serveur sur un fichier.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SurFichier {
-    /// Le créer, ou en reprendre l'envoi.
-    Creer { morceaux: u32 },
+    /// Le créer, gardé `jours` jours au plus (1 ou 7), ou en reprendre l'envoi.
+    Creer { morceaux: u32, jours: u8 },
     /// Le lire.
     Ouvrir,
     /// De son auteur : effacé pour tous ; d'un lecteur : il l'a.
@@ -576,9 +576,9 @@ impl Transport {
             } => match cx.garde.convs.get(&boite) {
                 Some(c) => {
                     let (sorte, m) = match quoi {
-                        SurFichier::Creer { morceaux } => (
+                        SurFichier::Creer { morceaux, jours } => (
                             Sorte::Fichier,
-                            protocole::creer_fichier(&id, &c.ecriture, &c.lecture, morceaux),
+                            protocole::creer_fichier(&id, &c.ecriture, &c.lecture, morceaux, jours),
                         ),
                         _ => {
                             let finir = quoi == SurFichier::Finir;

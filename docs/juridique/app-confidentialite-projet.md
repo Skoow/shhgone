@@ -36,7 +36,7 @@ Nous écrire : contact@shhgone.com. Nous n'avons pas de délégué à la protect
 | **Une identité que tu ajoutes** : une fiche comme celle d'un compte, avec son jour de fin. Rien n'écrit à quel compte elle tient | la faire marcher sans la relier à toi | jusqu'à sa fin (1, 7 ou 30 jours) ; pour une identité fixe, 14 mois environ sans usage. Si tu supprimes ton compte sans l'app, elle reste jusque-là, introuvable au bout de 31 jours |
 | **Une demande de contact** : chiffrée, avec son jour d'arrivée | la remettre à la bonne personne | jusqu'à la réponse, 30 jours au plus |
 | **Un message en attente** : chiffré, avec son jour d'arrivée | le remettre | jusqu'à ce que tous l'aient reçu, 7 jours au plus |
-| **Un fichier en attente** : chiffré | le remettre | jusqu'à la réception, 24 heures au plus `[À CONFIRMER : 7 jours pour une photo ou une vidéo, décidé, à coder]` |
+| **Un fichier en attente** : chiffré | le remettre | jusqu'à la réception ; au plus 24 heures pour un document, 7 jours pour une photo, un vocal ou une vidéo |
 | **La boîte de chaque conversation** : un numéro sans nom ni compte, un code par membre, des jours d'activité, si elle est fermée, un point de reprise chiffré | faire passer les messages | 430 à 437 jours après sa dernière activité ; 30 jours si elle n'a jamais servi |
 | **Un lien d'invitation** : un code tiré du lien et son heure de fin, pas pour qui il est | qu'il ne serve qu'une fois | jusqu'à son ouverture, 25 heures au plus |
 | **L'adresse de notification** de ton téléphone | te prévenir | tant que tu acceptes les notifications `[À CONFIRMER : durée et effacement, à concevoir]` |

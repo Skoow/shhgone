@@ -73,13 +73,13 @@ func TestRemplacementCompte(t *testing.T) {
 func TestEnvoiVideNonProlonge(t *testing.T) {
 	f := bancFichiers(t)
 	id := id16()
-	if _, err := f.s.CreerFichier(f.e, f.a, id, 1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
 		f.clk.Add(FichierSansSegment / 2)
 		_, _ = f.s.OuvrirFichier(f.boite, f.a, id)
-		_, _ = f.s.CreerFichier(f.e, f.a, id, 1)
+		_, _ = f.s.CreerFichier(f.e, f.a, id, 1, 1)
 	}
 	f.clk.Add(time.Second)
 	if err := f.s.PurgerFichiers(); err != nil {

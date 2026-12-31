@@ -21,8 +21,8 @@ import (
 // Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) :
 // fichiers chiffrés de bout en bout, au format commun (segments/segments.go), chacun dans une
 // boîte. Le serveur n'en connaît que l'identifiant, tiré au hasard par le client, la boîte,
-// l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio et l'heure de fin ; ni nom,
-// ni type, ni clé, ni minuteur : ils sont dans le message chiffré.
+// l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio, l'attente permise (1 ou
+// 7 jours : un document, ou non) et l'heure de fin ; ni nom, ni type exact, ni clé, ni minuteur : ils sont dans le message chiffré.
 //
 // Vie d'un fichier : créé par un lecteur de la boîte (place réservée), segments reçus dans
 // n'importe quel ordre, prêt au dernier ; il attend alors les autres lecteurs du moment (table
@@ -35,9 +35,10 @@ import (
 const (
 	// MorceauxMax : morceaux d'un fichier au plus (5 Gio de données et le manifeste).
 	MorceauxMax = 81921
-	// HeuresFichier : un fichier est effacé ce nombre d'heures après l'heure ronde de son dépôt,
-	// donc 24 h au plus après lui.
-	HeuresFichier = 24
+	// JourDocument, JoursMedia : attente au plus, choisie à la création : un jour pour un document,
+	// celle d'un message pour une photo, un vocal ou une vidéo (D42-257), comptée depuis l'heure ronde.
+	JourDocument = 1
+	JoursMedia   = JoursTrames
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.
 	FichierSansSegment = time.Hour
 	// EcritureMax : octets reçus au plus pour un fichier, en multiples de sa taille (reprises).
@@ -60,6 +61,7 @@ CREATE TABLE fichiers(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
   auteur BLOB NOT NULL CHECK(typeof(auteur)='blob' AND length(auteur)=32),
   morceaux INTEGER NOT NULL CHECK(typeof(morceaux)='integer' AND morceaux > 0),
+  jours INTEGER NOT NULL CHECK(jours IN (1, 7)),
   fin INTEGER NOT NULL CHECK(typeof(fin)='integer'),
   masque BLOB CHECK(masque IS NULL OR typeof(masque)='blob')) WITHOUT ROWID;
 CREATE INDEX fichiers_boite ON fichiers(boite);
@@ -155,7 +157,7 @@ func idsFichiers(q interface {
 	return ids, rows.Err()
 }
 
-func (s *Service) finFichier() int64 { return s.now().Unix()/heureS + HeuresFichier }
+func (s *Service) finFichier(jours int) int64 { return s.now().Unix()/heureS + int64(jours)*24 }
 
 // vifLocked : compteurs de id, créés au besoin. Sous s.fic.mu.
 func (s *Service) vifLocked(id [16]byte) *vif {
@@ -182,11 +184,11 @@ type EtatFichier struct {
 }
 
 // CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
-// lecteur de jeton j ; place réservée sur le disque. Même demande rejouée : l'état du fichier, rien
-// de plus. Refus : ErrRequete (taille, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
+// lecteur de jeton j, gardé jours jours au plus ; place réservée sur le disque. Même demande rejouée :
+// l'état du fichier, rien de plus. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
 // ErrFermee ; ErrPleine (PlaceAuteur, nouveaux fichiers gelés, ou plus de place sous le plafond ou sur le disque).
-func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFichier, error) {
-	if morceaux < 1 || morceaux > MorceauxMax {
+func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) (EtatFichier, error) {
+	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
 		return EtatFichier{}, ErrRequete
 	}
 	v, boite := deriver(e)
@@ -214,8 +216,8 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 			return ErrBoite
 		}
 		var meme bool
-		switch err := tx.QueryRow(`SELECT boite=? AND auteur=? AND morceaux=? FROM fichiers WHERE fichier=?`,
-			boite[:], l[:], morceaux, id[:]).Scan(&meme); {
+		switch err := tx.QueryRow(`SELECT boite=? AND auteur=? AND morceaux=? AND jours=? FROM fichiers WHERE fichier=?`,
+			boite[:], l[:], morceaux, jours, id[:]).Scan(&meme); {
 		case err == nil && meme:
 			existe = true
 			return nil
@@ -232,8 +234,8 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 		if plein || n*segments.Header+m*segments.ChunkCT+taille > PlaceAuteur {
 			return ErrPleine
 		}
-		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, fin, masque) VALUES(?,?,?,?,?,?)`,
-			id[:], boite[:], l[:], morceaux, s.finFichier(), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
+		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, jours, fin, masque) VALUES(?,?,?,?,?,?,?)`,
+			id[:], boite[:], l[:], morceaux, jours, s.finFichier(jours), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
 		return err
 	})
 	if err != nil {
@@ -436,7 +438,8 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	perdu := false
 	err = s.tx(func(tx *store.Tx) error {
 		var boite, auteur, masque []byte
-		err := tx.QueryRow(`SELECT boite, auteur, masque FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&boite, &auteur, &masque)
+		var jours int
+		err := tx.QueryRow(`SELECT boite, auteur, masque, jours FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&boite, &auteur, &masque, &jours)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrFichier
 		}
@@ -459,7 +462,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 			_, err := tx.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:])
 			return err
 		}
-		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finFichier(), id[:])
+		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finFichier(jours), id[:])
 		return err
 	})
 	if err != nil {

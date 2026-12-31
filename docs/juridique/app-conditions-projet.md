@@ -72,7 +72,7 @@ Tes messages ne sont pas faits pour être gardés. Enregistre ailleurs ce que tu
   Seule exception : ton propre téléphone peut garder 24 heures de plus un message resté sans lecture, pour te proposer de
   le renvoyer.
 - Notre serveur garde un message chiffré le temps que le téléphone de l'autre le reçoive, **7 jours au plus**.
-- Il garde un fichier chiffré **24 heures au plus**. `[À CONFIRMER : 7 jours pour une photo ou une vidéo, décidé, à coder]`
+- Il garde un document chiffré **24 heures au plus**, une photo, un vocal ou une vidéo **7 jours au plus**.
 - Une photo, un vocal ou une vidéo suit la même durée qu'un message.
 - Un document téléchargé va dans les fichiers de ton téléphone : il ne s'efface plus tout seul. Il ne se télécharge qu'une fois.
 - « Notes pour moi » reste jusqu'à ce que tu l'effaces.

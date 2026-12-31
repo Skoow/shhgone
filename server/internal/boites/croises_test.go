@@ -181,7 +181,7 @@ func boitesAleatoire(t *testing.T, graine uint64, pas int) {
 			au := b.ls[r.IntN(len(b.ls))]
 			x := &fich{b: b, id: id16(), a: au, ouv: true}
 			const m = 70
-			_, err := f.s.CreerFichier(b.e, au, x.id, m)
+			_, err := f.s.CreerFichier(b.e, au, x.id, m, 1)
 			if b.fermee || len(b.ls) == 1 {
 				if err == nil {
 					t.Fatal(i, "fichier accepté")

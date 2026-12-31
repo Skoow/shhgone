@@ -511,7 +511,7 @@ func (c *connexion) fichier(d Demande, lim Limites) int {
 	var err error
 	if d.Type == DemCreerFic {
 		d.Fichier = d.Id
-		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux))
+		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux), int(d.Jours))
 	} else {
 		x, err = c.s.OuvrirFichier(d.Boite, d.Lecture, d.Fichier)
 	}

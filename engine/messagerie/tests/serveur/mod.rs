@@ -839,8 +839,9 @@ impl Serveur {
                         let fichier = || reste.try_into().unwrap();
                         let r = match m[0] {
                             0x0A => {
-                                let morceaux = u32::from_be_bytes(reste.try_into().unwrap());
-                                f.creer(lecture, m[1..17].try_into().unwrap(), morceaux)
+                                let (morceaux, jours) = reste.split_at(4);
+                                let morceaux = u32::from_be_bytes(morceaux.try_into().unwrap());
+                                f.creer(lecture, m[1..17].try_into().unwrap(), morceaux, jours[0])
                             }
                             0x0B => f.ouvrir(lecture, fichier()),
                             _ => f.finir(lecture, fichier()).map(|()| vec![]),

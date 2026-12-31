@@ -64,7 +64,7 @@ func decoupe(morceaux int) [][]byte {
 func (f *bancF) envoyer(t testing.TB, morceaux int) ([16]byte, [][]byte) {
 	t.Helper()
 	id := id16()
-	if _, err := f.s.CreerFichier(f.e, f.a, id, morceaux); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, morceaux, 1); err != nil {
 		t.Fatal(err)
 	}
 	segs := decoupe(morceaux)
@@ -111,7 +111,7 @@ func (f *bancF) absent(t testing.TB, id [16]byte) {
 func TestFichierEnvoiEtLecture(t *testing.T) {
 	f := bancFichiers(t)
 	id, segs := id16(), decoupe(130)
-	x, err := f.s.CreerFichier(f.e, f.a, id, 130)
+	x, err := f.s.CreerFichier(f.e, f.a, id, 130, 1)
 	if err != nil || x.Pret || x.Morceaux != 130 || !bytes.Equal(x.Masque, []byte{0}) || x.Lecteur != [32]byte{} {
 		t.Fatalf("%+v %v", x, err)
 	}
@@ -177,7 +177,7 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 	t.Run("à la demande de l'auteur, envoi inachevé", func(t *testing.T) {
 		f := bancFichiers(t)
 		id := id16()
-		if _, err := f.s.CreerFichier(f.e, f.a, id, 100); err != nil {
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 100, 1); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
@@ -228,11 +228,52 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 	}
 }
 
+// Photo, vocal ou vidéo : attend jusqu'à l'effacement de son message, 7 jours au plus ; la durée se
+// compte depuis le dernier segment, et aucune autre n'est acceptée (D42-257).
+func TestFichierAttendAutantQueSonMessage(t *testing.T) {
+	f := bancFichiers(t)
+	id := id16()
+	for _, jours := range []int{-1, 0, 2, 6, 8, 255} {
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 1, jours); !errors.Is(err, ErrRequete) {
+			t.Errorf("%d jours : %v", jours, err)
+		}
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 1, JoursMedia); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 1, JourDocument); !errors.Is(err, ErrRequete) {
+		t.Fatal("durée changée :", err)
+	}
+	f.clk.Add(59 * time.Minute)
+	if err := f.s.RecevoirSegment(id, 0, decoupe(1)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Deposer(f.e, id16(), [][]byte{trame(false)}); err != nil {
+		t.Fatal(err)
+	}
+	purger := func() {
+		t.Helper()
+		if err := errors.Join(f.s.Purger(f.clk.Now()), f.s.PurgerFichiers()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for f.compter(t, `SELECT count(*) FROM trames`) > 0 {
+		if x, err := f.s.OuvrirFichier(f.boite, f.b, id); err != nil || !x.Pret {
+			t.Fatal("effacé avant son message :", err)
+		}
+		f.clk.Add(time.Hour)
+		purger()
+	}
+	f.clk.Add(24 * time.Hour)
+	purger()
+	f.absent(t, id)
+}
+
 // Coupure ou redémarrage : l'auteur retrouve ce qui manque ; une création rejouée ne change rien.
 func TestFichierRepriseApresCoupure(t *testing.T) {
 	f := bancFichiers(t)
 	id, segs := id16(), decoupe(10*64)
-	if _, err := f.s.CreerFichier(f.e, f.a, id, 10*64); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 10*64, 1); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []int{0, 9} {
@@ -244,7 +285,7 @@ func TestFichierRepriseApresCoupure(t *testing.T) {
 	f.ouvrirFichiers(t)
 	for _, essai := range []func() (EtatFichier, error){
 		func() (EtatFichier, error) { return f.s.OuvrirFichier(f.boite, f.a, id) },
-		func() (EtatFichier, error) { return f.s.CreerFichier(f.e, f.a, id, 10*64) },
+		func() (EtatFichier, error) { return f.s.CreerFichier(f.e, f.a, id, 10*64, 1) },
 	} {
 		if x, err := essai(); err != nil || x.Pret || !bytes.Equal(x.Masque, []byte{1, 2}) {
 			t.Fatalf("%+v %v", x, err)
@@ -271,7 +312,7 @@ func TestFichierRepriseApresCoupure(t *testing.T) {
 func TestFichierSegmentsSimultanes(t *testing.T) {
 	f := bancFichiers(t)
 	id, segs := id16(), decoupe(6*64+1)
-	if _, err := f.s.CreerFichier(f.e, f.a, id, 6*64+1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 6*64+1, 1); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -323,7 +364,7 @@ func TestFichierRefus(t *testing.T) {
 		{"identifiant pris, autre lecteur", f.e, f.b, id, 65, ErrRequete},
 		{"identifiant pris, autre boîte", autreE, f.a, id, 65, ErrRequete},
 	} {
-		if _, err := f.s.CreerFichier(c.e, c.j, c.id, c.morceaux); !errors.Is(err, c.err) {
+		if _, err := f.s.CreerFichier(c.e, c.j, c.id, c.morceaux, 1); !errors.Is(err, c.err) {
 			t.Errorf("%s : %v", c.nom, err)
 		}
 	}
@@ -345,7 +386,7 @@ func TestFichierRefus(t *testing.T) {
 		}
 	}
 	id2 := id16()
-	if _, err := f.s.CreerFichier(f.e, f.a, id2, 65); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id2, 65, 1); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -365,7 +406,7 @@ func TestFichierRefus(t *testing.T) {
 func TestFichierOctetsBornes(t *testing.T) {
 	f := bancFichiers(t)
 	id, corps := id16(), decoupe(65)
-	if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 65, 1); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 3 {
@@ -395,7 +436,7 @@ func TestFichierPlace(t *testing.T) {
 	refus := func(nom string, j [32]byte, morceaux int) {
 		t.Helper()
 		avant, lignes := f.s.OctetsFichiers(), f.compter(t, `SELECT count(*) FROM fichiers`)
-		if _, err := f.s.CreerFichier(f.e, j, id16(), morceaux); !errors.Is(err, ErrPleine) {
+		if _, err := f.s.CreerFichier(f.e, j, id16(), morceaux, 1); !errors.Is(err, ErrPleine) {
 			t.Fatal(nom, ":", err)
 		}
 		if f.s.OctetsFichiers() != avant || f.compter(t, `SELECT count(*) FROM fichiers`) != lignes {
@@ -404,13 +445,13 @@ func TestFichierPlace(t *testing.T) {
 	}
 	id, _ := f.envoyer(t, 10)
 	refus("place de l'auteur", f.a, 7)
-	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 16); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 16, 1); err != nil {
 		t.Fatal("la place d'un autre lecteur :", err)
 	}
 	if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 16); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 16, 1); err != nil {
 		t.Fatal("place non rendue :", err)
 	}
 
@@ -425,11 +466,11 @@ func TestFichierPlace(t *testing.T) {
 	refus("gel", f.c, 1)
 	f.gele = false
 	id = id16()
-	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.c, id, 1, 1); err != nil {
 		t.Fatal("sous le plafond :", err)
 	}
 	f.gele = true
-	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.c, id, 1, 1); err != nil {
 		t.Fatal("création rejouée, disque plein et gel :", err)
 	}
 	f.gele = false
@@ -450,7 +491,7 @@ func TestFichierLecteursRemplaces(t *testing.T) {
 	f := bancFichiers(t)
 	id, _ := f.envoyer(t, 1)
 	inacheve := id16()
-	if _, err := f.s.CreerFichier(f.e, f.b, inacheve, 1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.b, inacheve, 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	d := alea32()
@@ -474,7 +515,7 @@ func TestFichierLecteursRemplaces(t *testing.T) {
 	f.absent(t, id)
 
 	// Seul dans la boîte au dernier segment : personne n'attend, rien n'est gardé.
-	if _, err := f.s.CreerFichier(f.e, f.a, id, 1); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Creer(f.e, [][32]byte{f.a}, nil); err != nil {
@@ -489,7 +530,7 @@ func TestFichierLecteursRemplaces(t *testing.T) {
 func TestFichiersEffacesAvecLaBoite(t *testing.T) {
 	f := bancFichiers(t)
 	id, _ := f.envoyer(t, 2)
-	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 2); err != nil {
+	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 2, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.Fermer(f.boite, f.c); err != nil {
@@ -507,7 +548,7 @@ func TestFichiersAbandonnes(t *testing.T) {
 	pret, _ := f.envoyer(t, 1)
 	lent, vieux := id16(), id16()
 	for _, id := range [][16]byte{lent, vieux} {
-		if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 65, 1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -559,7 +600,7 @@ func TestFichierCompteurOrphelin(t *testing.T) {
 	seg := decoupe(65)[0]
 	for range 50 {
 		id := id16()
-		if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 65, 1); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -585,9 +626,9 @@ func TestFichierCompteurOrphelin(t *testing.T) {
 	}
 }
 
-func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32) []byte {
+func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32, jours byte) []byte {
 	b := append(append(append([]byte{DemCreerFic}, id[:]...), e[:]...), l[:]...)
-	return binary.BigEndian.AppendUint32(b, morceaux)
+	return append(binary.BigEndian.AppendUint32(b, morceaux), jours)
 }
 
 func msgFichier(dem byte, id, boite [16]byte, l [32]byte, fichier [16]byte) []byte {
@@ -616,7 +657,7 @@ func TestFichierParLaConnexion(t *testing.T) {
 		}
 	}
 	id, req := id16(), id16()
-	attendre(msgCreerFichier(id, f.e, f.a, 1), EnrResultatDe(id, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
+	attendre(msgCreerFichier(id, f.e, f.a, 1, 1), EnrResultatDe(id, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrResultatDe(req, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.b, id), EnrRefusDe(req, RefusFichier))
 	if err := f.s.RecevoirSegment(id, 0, decoupe(1)[0]); err != nil {
@@ -626,20 +667,20 @@ func TestFichierParLaConnexion(t *testing.T) {
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.b, id), EnrResultatDe(req, []byte("\x01\x00\x00\x00\x01\x00\x07lecture")))
 	attendre(msgFichier(DemFinirFic, req, f.boite, f.b, id), EnrResultatDe(req, nil))
 	attendre(msgFichier(DemFinirFic, req, f.boite, f.b, id), EnrRefusDe(req, RefusFichier))
-	attendre(msgCreerFichier(req, f.e, f.a, MorceauxMax+1), EnrRefusDe(req, RefusRequete))
-	attendre(msgCreerFichier(req, f.e, f.a, 1<<32-1), EnrRefusDe(req, RefusRequete))
-	attendre(msgCreerFichier(req, alea32(), f.a, 1), EnrRefusDe(req, RefusBoite))
+	attendre(msgCreerFichier(req, f.e, f.a, MorceauxMax+1, 1), EnrRefusDe(req, RefusRequete))
+	attendre(msgCreerFichier(req, f.e, f.a, 1<<32-1, 1), EnrRefusDe(req, RefusRequete))
+	attendre(msgCreerFichier(req, alea32(), f.a, 1, 1), EnrRefusDe(req, RefusBoite))
 	point = false
 	attendre(msgFichier(DemFinirFic, req, f.boite, f.a, id), EnrRefusDe(req, RefusLimite))
 	point = true
 
 	c = f.ouvrirLim(t, 1, lim) // fichiers fermés
-	attendre(msgCreerFichier(req, f.e, f.a, 1), EnrRefusDe(req, RefusRequete))
+	attendre(msgCreerFichier(req, f.e, f.a, 1, 1), EnrRefusDe(req, RefusRequete))
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrRefusDe(req, RefusRequete))
 	attendre(msgFichier(DemFinirFic, req, f.boite, f.a, id), EnrResultatDe(req, nil))
 	f.absent(t, id)
 
-	for _, m := range [][]byte{msgCreerFichier(id, f.e, f.a, 1), msgFichier(DemOuvrirFic, id, f.boite, f.a, id), msgFichier(DemFinirFic, id, f.boite, f.a, id)} {
+	for _, m := range [][]byte{msgCreerFichier(id, f.e, f.a, 1, 1), msgFichier(DemOuvrirFic, id, f.boite, f.a, id), msgFichier(DemFinirFic, id, f.boite, f.a, id)} {
 		for _, x := range [][]byte{m[:len(m)-1], append(bytes.Clone(m), 0), m[:1]} {
 			if _, err := LireDemande(x); !errors.Is(err, ErrProtocole) {
 				t.Errorf("0x%02x de %d octets accepté", m[0], len(x))
@@ -670,8 +711,8 @@ func TestVecteursFichiersWS(t *testing.T) {
 			"u32 ‖ longueur u16 ‖ jeton ASCII ‖ masque (bit n % 8 de l'octet n / 8 : segment n reçu).",
 		Codes: map[string]int{"fichier": RefusFichier},
 		Client: []messageWS{
-			{map[string]string{"id": x(fic[:]), "ecriture": x(e[:]), "lecture": x(l[:]), "morceaux": "130"}, "créer un fichier",
-				x(msgCreerFichier(fic, e, l, 130)), DemCreerFic},
+			{map[string]string{"id": x(fic[:]), "ecriture": x(e[:]), "lecture": x(l[:]), "morceaux": "130", "jours": "7"}, "créer un fichier",
+				x(msgCreerFichier(fic, e, l, 130, 7)), DemCreerFic},
 			{champs, "ouvrir un fichier", x(msgFichier(DemOuvrirFic, req, boite, l, fic)), DemOuvrirFic},
 			{champs, "finir un fichier", x(msgFichier(DemFinirFic, req, boite, l, fic)), DemFinirFic},
 		},
@@ -701,7 +742,7 @@ func TestVecteursFichiersWS(t *testing.T) {
 		if err != nil || int(d.Type) != m.Type || d.Lecture != l {
 			t.Fatal(m.Label, err)
 		}
-		if i == 0 && (d.Id != fic || d.Ecriture != e || d.Morceaux != 130) || i > 0 && (d.Id != req || d.Boite != boite || d.Fichier != fic) {
+		if i == 0 && (d.Id != fic || d.Ecriture != e || d.Morceaux != 130 || d.Jours != 7) || i > 0 && (d.Id != req || d.Boite != boite || d.Fichier != fic) {
 			t.Errorf("%s : champs relus différents", m.Label)
 		}
 	}

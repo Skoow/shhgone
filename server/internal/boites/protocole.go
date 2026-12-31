@@ -28,8 +28,8 @@ import (
 //     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete) ;
 //   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
 //     RefusBoite ; définitif ; déjà fermée : même résultat) ;
-//   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 (id : aussi l'identifiant
-//     du fichier ; rejouable) ;
+//   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 ‖ jours u8 (1 : document,
+//     7 : photo, vocal ou vidéo ; id : aussi l'identifiant du fichier ; rejouable) ;
 //   - 0x0B ouvrir un fichier : id ‖ boite 16 ‖ lecture 32 ‖ fichier 16 (par son auteur, pour
 //     reprendre l'envoi, ou par un lecteur attendu d'un fichier prêt, sinon RefusFichier) ;
 //   - 0x0C finir un fichier : comme 0x0B (auteur : effacé pour tous ; lecteur : effacé quand il
@@ -155,6 +155,7 @@ type Demande struct {
 	Morceau     byte         // 0x07 (0 : le point, ou son premier morceau)
 	Fichier     [16]byte     // 0x0B, 0x0C
 	Morceaux    uint32       // 0x0A
+	Jours       byte         // 0x0A
 	Retire      *[16]byte    // 0x0D
 }
 
@@ -260,10 +261,11 @@ func LireDemande(b []byte) (Demande, error) {
 		}
 		d.Id, d.Boite, d.Lecture = [16]byte(p), [16]byte(p[16:]), [32]byte(p[32:])
 	case DemCreerFic:
-		if len(p) != 84 {
+		if len(p) != 85 {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture, d.Lecture, d.Morceaux = [16]byte(p), [32]byte(p[16:]), [32]byte(p[48:]), binary.BigEndian.Uint32(p[80:])
+		d.Jours = p[84]
 	case DemOuvrirFic, DemFinirFic:
 		if len(p) != 80 {
 			return Demande{}, ErrProtocole

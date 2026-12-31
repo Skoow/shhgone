@@ -1188,9 +1188,9 @@ Limites :
 
 - environ 500 Mo par fichier (`PALIER_MAX`) ; au-delà, `Refus::TropGros` ;
 - photo ou vocal protégé (`Neuf::Protege`) : pas encore envoyé par ce chemin ;
-- 24 h au serveur : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
+- 24 h au serveur pour un document, 7 jours pour le reste (D42-257) : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
 - boîte changée pendant un envoi : le nouvel envoi peut être refusé tant que l'ancien fichier n'a pas expiré ;
-- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h au plus.
+- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h ou 7 jours au plus.
 
 ## Ce qui reste, dans l'ordre proposé
 

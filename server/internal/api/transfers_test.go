@@ -99,7 +99,7 @@ func newBancSeg(t *testing.T, x transfers, lecteurs int) *bancSeg {
 func (f *bancSeg) envoi(t *testing.T, morceaux int) ([16]byte, string) {
 	t.Helper()
 	id := [16]byte(rnd(16))
-	if _, err := f.b.CreerFichier(f.ecr, f.auteur, id, morceaux); err != nil {
+	if _, err := f.b.CreerFichier(f.ecr, f.auteur, id, morceaux, 1); err != nil {
 		t.Fatal(err)
 	}
 	return id, f.sig.Issue(token.FichierEnvoi, string(id[:]), f.clk.Now().Add(fichierTTL))

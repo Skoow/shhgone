@@ -781,7 +781,7 @@ func (b *banc) fichier(time.Time) error {
 	var r []byte
 	var err error
 	if etape("créer", func() error {
-		r, err = x.demander(binary.BigEndian.AppendUint32(slices.Concat(m, graine("ecriture", i), graine(l, i)), morceaux), id)
+		r, err = x.demander(append(binary.BigEndian.AppendUint32(slices.Concat(m, graine("ecriture", i), graine(l, i)), morceaux), boites.JoursMedia), id)
 		return err
 	}) != nil {
 		return nil

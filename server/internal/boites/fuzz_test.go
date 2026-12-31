@@ -47,7 +47,7 @@ func demandesValides() [][]byte {
 	return [][]byte{
 		msgAbonner(Abonnement{Boite: id, Lecture: x}), msgDeposer(id, x, trames(1)), msgLu(id, x, 1),
 		msgVolatil(x, trame(true)), msgCreer(id, x, [][32]byte{x, {1}}, jeton()), msgPoserPoint(id, x, point(1, 0)),
-		msgLirePoint(id, x), msgRelais(id, id, x), msgFermer(id, id, x), msgCreerFichier(id, x, x, 1),
+		msgLirePoint(id, x), msgRelais(id, id, x), msgFermer(id, id, x), msgCreerFichier(id, x, x, 1, 1),
 		msgFichier(DemOuvrirFic, id, id, x, id), msgFichier(DemFinirFic, id, id, x, id), passeNeuf(),
 	}
 }

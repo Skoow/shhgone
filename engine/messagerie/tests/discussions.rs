@@ -218,7 +218,9 @@ impl Monde {
                     let qui = [i as u8];
                     let r = match quoi {
                         _ if x.passent == 0 => None,
-                        S::Creer { morceaux } => Some(self.fichiers.creer(&qui, piece, morceaux)),
+                        S::Creer { morceaux, jours } => {
+                            Some(self.fichiers.creer(&qui, piece, morceaux, jours))
+                        }
                         S::Ouvrir => Some(self.fichiers.ouvrir(&qui, piece)),
                         S::Finir => Some(self.fichiers.finir(&qui, piece).map(|()| vec![])),
                     };
@@ -2553,6 +2555,35 @@ fn fichier_change_en_route_jamais_envoye() {
     assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
     assert_eq!(m.fichiers.servis, 0);
     assert!(m.ligne(B, &id).is_none());
+}
+
+/// Un document attend un jour au serveur, tout le reste 7, comme son message (D42-257).
+#[test]
+fn duree_au_serveur() {
+    use SortePiece::*;
+    for (voulue, jours) in [(Fichier, 1), (Image, 7), (Video, 7), (Vocal, 7)] {
+        let mut m = Monde::nouveau();
+        let mut p = m.piece(A, "x", 1000);
+        if let Neuf::Fichier {
+            sorte,
+            mime,
+            duree_ms,
+            ..
+        } = &mut p
+        {
+            *sorte = voulue;
+            *mime = match voulue {
+                Fichier => "application/pdf",
+                Image => "image/jpeg",
+                Video => "video/mp4",
+                Vocal => "audio/mp4",
+            }
+            .into();
+            *duree_ms = matches!(voulue, Video | Vocal).then_some(1000);
+        }
+        m.envoyer(A, p, SEPT_JOURS).unwrap();
+        assert_eq!(m.fichiers.l.values().next().unwrap().jours, jours);
+    }
 }
 
 /// Envoi annulé : plus rien ici, au serveur, ni chez l'autre.
