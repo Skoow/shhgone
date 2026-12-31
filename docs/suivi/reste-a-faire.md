@@ -213,7 +213,7 @@ Comptes
 - Application SSH sur le téléphone (README §4).
 - Jeton GitHub en lecture seule du bilan du lundi (`deploy/secret.sh alerte_github_jeton`, README §4).
 - Anciennes branches sur GitHub à supprimer, si elles y sont encore (demande du 12 décembre).
-- Démo sur GitHub Pages à dépublier (réglages du dépôt, « Pages ») : elle montre encore l'ancien service.
+- Démo sur GitHub Pages à dépublier (réglages du dépôt, « Pages ») : vérifié le 31 décembre 2026, `skoow.github.io/shhgone` répond toujours, version du 30 décembre.
 - Comptes existants : repartir de zéro, geste au cas par cas (journal §5).
 - Continuité (`docs/suivi/continuite.md`) : personne de confiance, enveloppe, domaine payé d'avance, accès de secours.
 

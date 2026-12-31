@@ -40,7 +40,7 @@ d'exemple.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Onest (OFL). Icônes : Phosphor (MIT). Émojis : les nôtres, dessinés par `../outils/emojis.cjs` (qui écrit `emojis.js`), mains comprises
   (`mains.cjs`, D42-224).
-  La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
+  La photo et la vidéo d'exemple sont dessinées par le code.
 - 24 décembre, trajet simplifié (retour du propriétaire : « ni jolie ni simple à comprendre ») : remplace la présentation de la ligne « relecture du
   trajet » ci-dessous, la lecture reste la même. Sur la carte, quatre choses seulement : tout le chemin en un seul bleu pâle (même épaisseur,
   plus de pointillés par mode) ; le bleu plein qui repasse dessus jusqu'au point ; un point, rond bleu avec le pictogramme du mode, sans
