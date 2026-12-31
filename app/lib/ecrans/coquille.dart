@@ -55,8 +55,8 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   }
 
   Widget _page(Onglet o) => switch (o) {
-    Onglet.appels => const EcranAppels(),
-    Onglet.discussions => const EcranDiscussions(),
+    Onglet.appels => const EnListe(EcranAppels()),
+    Onglet.discussions => const EnListe(EcranDiscussions()),
     Onglet.contacts => const EcranContacts(),
     Onglet.carte => const EcranCarte(),
     Onglet.reglages => const EcranReglages(),

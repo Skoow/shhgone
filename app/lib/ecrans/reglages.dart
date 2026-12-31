@@ -1,26 +1,38 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
+import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/nom.dart';
 import '../commun/page.dart';
+import '../commun/route.dart';
+import '../commun/temps.dart';
 import '../modele/reglages.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'apropos.dart';
+import 'confidentialite.dart';
+import 'confort.dart';
+import 'mes_donnees.dart';
+import 'notifications.dart';
+import 'themes.dart';
+import 'verrouillage.dart';
 
 class EcranReglages extends StatelessWidget {
   const EcranReglages({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi;
+    final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi, e = s.espace;
+    void vers(Widget p) => va<void>(context, (_) => p);
     return PageTitre(
       titre: 'Réglages',
       enfants: [
         Groupe([
           Touche(
-            onTap: () {},
+            onTap: () => aVenir(context),
             retrait: .985,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
@@ -45,16 +57,34 @@ class EcranReglages extends StatelessWidget {
               ),
             ),
           ),
-          Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () {}),
+          Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => aVenir(context)),
         ]),
         if (moi.confort == null)
-          Groupe([Ligne(null, 'Confort', tete: const _S(), valeur: '3,50 € / mois', onTap: () {})]),
+          Groupe([
+            Ligne(
+              null,
+              'Confort',
+              tete: const LogoConfort(),
+              valeur: '3,50 € / mois',
+              onTap: () => vers(const EcranConfort()),
+            ),
+          ]),
         Groupe(titre: 'Protection', [
-          Ligne('shield-check', 'Confidentialité', valeur: r.strict ? 'Strict' : null, onTap: () {}),
-          Ligne('bell', 'Notifications', onTap: () {}),
-          Ligne('user-focus', 'Verrouillage', valeur: r.valeur(Choix.delai), onTap: () {}),
-          if (!s.positionPartagee) Ligne('lifebuoy', 'Famille', onTap: () {}),
-          Ligne('user-sound', 'Ma voix', valeur: 'Non modifiée', onTap: () {}),
+          Ligne(
+            'shield-check',
+            'Confidentialité',
+            valeur: r.strict ? 'Strict' : null,
+            onTap: () => vers(const EcranConfidentialite()),
+          ),
+          Ligne('bell', 'Notifications', onTap: () => vers(const EcranNotifications())),
+          Ligne(
+            'user-focus',
+            'Verrouillage',
+            valeur: r.valeur(Choix.delai),
+            onTap: () => vers(const EcranVerrouillage()),
+          ),
+          if (!s.positionPartagee) Ligne('lifebuoy', 'Famille', onTap: () => aVenir(context)),
+          Ligne('user-sound', 'Ma voix', valeur: 'Non modifiée', onTap: () => aVenir(context)),
         ]),
         Groupe(titre: 'Apparence', [
           Ligne(
@@ -70,12 +100,32 @@ class EcranReglages extends StatelessWidget {
               coche: c.nuit,
               onTap: () => s.regle(r.avec(jour: c.nuit ? Jour.jour : Jour.nuit)),
             ),
-          Ligne('palette', 'Couleurs', valeur: r.teinte.nom, onTap: () {}),
+          Ligne('palette', 'Couleurs', valeur: r.teinte.nom, onTap: () => vers(const EcranThemes())),
         ]),
         Groupe(titre: 'Compte', [
-          Ligne('user-circle-plus', 'Mes données', valeur: 'Compte, téléphone, espace', onTap: () {}),
-          Ligne('info', 'À propos', onTap: () {}),
-          Ligne('sign-out', 'Se déconnecter', onTap: () {}),
+          Ligne(
+            'user-circle-plus',
+            'Mes données',
+            valeur: '${enGo(e.pris)} utilisés sur ${e.total ~/ 1e9}',
+            onTap: () async {
+              if (await s.prouve() && context.mounted) vers(const EcranDonnees());
+            },
+          ),
+          Ligne('info', 'À propos', onTap: () => vers(const EcranAPropos())),
+          Ligne(
+            'sign-out',
+            'Se déconnecter',
+            onTap: () async {
+              final oui = await sur(
+                context,
+                'Se déconnecter\u202F?',
+                'Toutes les données de ce téléphone sont effacées. Le compte est conservé, accessible par Face ID ou clé '
+                    'de récupération.',
+                'Se déconnecter',
+              );
+              if (oui) s.deconnecte();
+            },
+          ),
         ]),
         const SizedBox(height: 21),
         Center(child: Logo(taille: 46, couleur: c.encre)),
@@ -84,25 +134,4 @@ class EcranReglages extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Le S de Confort, en pastille de ligne.
-class _S extends StatelessWidget {
-  const _S();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 31,
-    height: 31,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(9),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF8B6CF5), Color(0xFF5B3FD0)],
-      ),
-    ),
-    child: const Logo(taille: 18, trait: 15, couleur: Color(0xFFFFFFFF)),
-  );
 }

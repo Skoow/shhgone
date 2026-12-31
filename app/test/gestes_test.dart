@@ -128,7 +128,7 @@ void main() {
   testWidgets('une catégorie ne montre que ses discussions', (t) async {
     await ouvre(t);
     await touche(t, 'Toutes les catégories');
-    await touche(t, find.text('💼 Travail').hitTestable().last);
+    await touche(t, find.bySemanticsLabel(RegExp('^Travail,')));
     expect(find.text('Max'), findsOne);
     expect(find.text('Lina'), findsNothing);
   });
@@ -151,4 +151,95 @@ void main() {
   });
 
   test('chercher ignore accents et majuscules', () => expect(nu('Noé ÉLÈVE œuf'), 'noe eleve oeuf'));
+
+  testWidgets('créer, modifier puis supprimer une catégorie', (t) async {
+    final s = await ouvre(t);
+    await ecrans['catnv']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Voisins');
+    await pose(t);
+    await touche(t, 'Awa');
+    await touche(t, find.text('Créer'));
+    expect(s.categories.last.nom, 'Voisins');
+    expect(s.categories.last.discussions, {'awa'});
+    // La liste s'ouvre sur la catégorie créée.
+    expect(find.text('Lina'), findsNothing);
+    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Modifier');
+    await touche(t, find.bySemanticsLabel(RegExp('^Modifier Voisins')));
+    await touche(t, find.text('Supprimer la catégorie'));
+    expect(s.categories, hasLength(4));
+  });
+
+  testWidgets('nommer puis supprimer un enregistrement', (t) async {
+    final s = await ouvre(t);
+    await ecrans['nomme']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Devis');
+    await touche(t, find.text('Terminé'));
+    expect(find.text('Devis'), findsOne);
+    await touche(t, "Supprimer l'enregistrement");
+    expect(s.appels.first.enregistrement, isNull);
+    await touche(t, find.text('Annuler'));
+    expect(s.appels.first.enregistrement!.nom, 'Devis');
+  });
+
+  testWidgets('le mode strict tient ses réglages, puis les rend', (t) async {
+    final s = await ouvre(t);
+    s.regle(s.reglages.bascule(Cle.saisie));
+    await ecrans['strict']!(t);
+    expect(find.text('Introuvable'), findsOne);
+    expect([s.reglages.actif(Cle.enLigne), s.reglages.rang(Choix.demandes)], [false, 1]);
+    await touche(t, find.text('Demandes de contact'));
+    expect(find.text('Verrouillé par le mode strict'), findsOne);
+    await touche(t, find.text('Mode strict'));
+    expect(
+      [s.reglages.actif(Cle.enLigne), s.reglages.actif(Cle.saisie), s.reglages.rang(Choix.demandes)],
+      [true, false, 0],
+    );
+  });
+
+  testWidgets('une plage personnelle de « Ne pas déranger »', (t) async {
+    final s = await ouvre(t);
+    await ecrans['plage']!(t);
+    await t.enterText(find.byType(EditableText).first, '25:00');
+    await pose(t);
+    await touche(t, find.text('Enregistrer'));
+    expect(s.reglages.rang(Choix.horaires), 1);
+    await t.enterText(find.byType(EditableText).first, '23:15');
+    await pose(t);
+    await touche(t, find.text('Enregistrer'));
+    expect(s.reglages.calme, (23 * 60 + 15, 6 * 60 + 45));
+  });
+
+  testWidgets('un nom de compte pris est refusé', (t) async {
+    final s = await ouvre(t);
+    await ecrans['compte']!(t);
+    await t.enterText(find.byType(EditableText), 'Lina');
+    await pose(t);
+    await touche(t, find.text('Changer'));
+    expect(find.text('Ce nom est déjà pris'), findsOne);
+    await t.enterText(find.byType(EditableText), 'hugo_m');
+    await pose(t);
+    await touche(t, find.text('Changer'));
+    expect(s.moi.compte, 'hugo_m');
+  });
+
+  testWidgets('bloquer efface la discussion et ferme sa conversation', (t) async {
+    final s = await ouvre(t);
+    await ecrans['bloquer']!(t);
+    await touche(t, find.text('Bloquer').last);
+    expect(s.discussion('lina'), isNull);
+    expect(s.contacts.any((p) => p.id == 'lina'), false);
+    expect(find.text('Discussions'), findsWidgets);
+  });
+
+  testWidgets('créer un groupe : les personnes sont invitées, pas ajoutées', (t) async {
+    final s = await ouvre(t);
+    await ecrans['nvgroupe']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Voyage');
+    await pose(t);
+    await touche(t, find.text('Créer le groupe'));
+    final g = s.discussions.firstWhere((d) => d.nom == 'Voyage');
+    expect(g.membres, [s.moi]);
+    expect(g.invites.map((p) => p.id), {'awa', 'lina'});
+  });
 }

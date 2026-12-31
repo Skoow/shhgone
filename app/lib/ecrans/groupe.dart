@@ -1,0 +1,584 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../commun/annonce.dart';
+import '../commun/avatar.dart';
+import '../commun/champ.dart';
+import '../commun/composants.dart';
+import '../commun/demande.dart';
+import '../commun/donnees.dart';
+import '../commun/feuille.dart';
+import '../commun/gens.dart';
+import '../commun/page.dart';
+import '../commun/route.dart';
+import '../commun/temps.dart';
+import '../modele/modele.dart';
+import '../modele/source.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
+import 'conversation.dart';
+import 'fiche.dart';
+import 'themes.dart';
+
+/// La page d'un groupe. Ce qu'un membre ordinaire ne peut pas faire n'y est pas ; le serveur le refuse aussi.
+class EcranGroupe extends StatefulWidget {
+  const EcranGroupe(this.id, {super.key});
+  final String id;
+
+  @override
+  State<EcranGroupe> createState() => _EcranGroupeState();
+}
+
+class _EcranGroupeState extends State<EcranGroupe> {
+  late final _nom = TextEditingController(text: Donnees.lis(context).discussion(widget.id)!.nom);
+  final _foyer = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _foyer.addListener(() {
+      if (!_foyer.hasFocus) _renomme();
+    });
+  }
+
+  @override
+  void dispose() {
+    _nom.dispose();
+    _foyer.dispose();
+    super.dispose();
+  }
+
+  void _renomme() {
+    final s = Donnees.lis(context), n = _nom.text.trim(), d = s.discussion(widget.id);
+    if (d == null) return;
+    n.isEmpty ? _nom.text = d.nom : (n != d.nom ? s.renommeGroupe(d.id, n) : null);
+  }
+
+  Future<void> _quitte(Discussion d, Source s) async {
+    final nav = Navigator.of(context), autres = d.membres.where((p) => p.id != s.moi.id).toList();
+    final seul = d.admins.length == 1 && d.admins.contains(s.moi.id) && autres.isNotEmpty;
+    final oui = await sur(
+      context,
+      'Quitter ${d.nom}\u202F?',
+      "Plus aucun message n'est reçu. Les messages envoyés restent jusqu'à la fin de leur minuteur."
+          '${seul ? ' ${autres.first.nom} devient administrateur.' : ''}',
+      'Quitter',
+    );
+    if (!oui) return;
+    nav.popUntil((r) => r.isFirst);
+    s.quitte(d.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(widget.id);
+    if (d == null) return ColoredBox(color: c.fond);
+    final admin = d.admins.contains(s.moi.id);
+    return PageTitre(
+      titre: 'Groupe',
+      retour: true,
+      onglets: false,
+      enfants: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(34)),
+          child: Column(
+            children: [
+              AvatarDiscussion(d, moi: s.moi.id, taille: 108),
+              const SizedBox(height: 10),
+              if (admin)
+                IntrinsicWidth(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44, minWidth: 90),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: c.encre.withValues(alpha: .16), width: 2)),
+                    ),
+                    child: Center(
+                      child: Champ(
+                        texte: _nom,
+                        foyer: _foyer,
+                        indice: 'Nom du groupe',
+                        nom: 'Nom du groupe',
+                        taille: 28,
+                        graisse: 600,
+                        max: 40,
+                        centre: true,
+                        onValide: (_) => _foyer.unfocus(),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Text(d.nom, textAlign: TextAlign.center, style: style(28, 600, c.encre)),
+              if (d.finDans != null) Text("S'efface dans ${reste(d.finDans!)}", style: style(15, 400, c.gris)),
+            ],
+          ),
+        ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ChoixDuree(d, enPage: true)),
+        const SizedBox(height: 7),
+        Groupe([
+          Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
+          Ligne('palette', 'Thème', valeur: d.teinte?.nom ?? "Celui de l'app", onTap: () => choisisTheme(context, d)),
+        ]),
+        Groupe(titre: 'Pour tout le groupe', [
+          Ligne(
+            'timer',
+            'Durée proposée aux membres',
+            valeur: durees.where((x) => x.$2 == d.dureeProposee).firstOrNull?.$1 ?? dureeEnMots(d.dureeProposee),
+            onTap: !admin
+                ? null
+                : () => feuille<void>(
+                    context,
+                    titre: 'Durée proposée aux membres',
+                    info: 'Durée proposée à tout le groupe. Chaque membre peut en choisir une autre pour ses messages.',
+                    contenu: (_) => ListeChoix(
+                      valeurs: [for (final (n, _) in durees) n],
+                      choisi: durees.indexWhere((x) => x.$2 == d.dureeProposee),
+                      onChoix: (i) => s.proposeDuree(d.id, durees[i].$2),
+                    ),
+                  ),
+          ),
+        ]),
+        Groupe(titre: 'Inviter', [
+          Ligne(
+            'user-plus',
+            'Inviter mes contacts',
+            info: admin
+                ? null
+                : "Un membre peut proposer une invitation. Une fois acceptée, un administrateur valide l'entrée.",
+            onTap: () => _invite(context, d),
+          ),
+          Ligne('link', "Lien d'invitation", onTap: () => _lien(context, s.lienGroupe(d.id))),
+        ]),
+        if (admin && d.entrees.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text("Demandes d'entrée", style: style(14, 500, c.gris, .11))),
+                Touche(
+                  onTap: () {
+                    for (final e in d.entrees) {
+                      s.repondsEntree(d.id, e, accepte: true);
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Tout accepter', style: style(14, 600, c.action)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Groupe([for (final e in d.entrees) _Entree(d.id, e)]),
+        ],
+        Groupe(titre: '${d.membres.length} membre${d.membres.length > 1 ? 's' : ''}', filet: 60, [
+          for (final p in d.membres)
+            _Membre(
+              p,
+              nom: p.id == s.moi.id ? 'Vous' : p.nom,
+              sous: d.admins.contains(p.id) ? 'Administrateur' : null,
+              onTap: p.id == s.moi.id ? null : () => _membre(context, d.id, p),
+            ),
+          for (final p in d.invites) _Membre(p, nom: p.nom, sous: 'Invitation envoyée'),
+        ]),
+        Groupe([Ligne('sign-out', 'Quitter le groupe', danger: true, onTap: () => _quitte(d, s))]),
+      ],
+    );
+  }
+}
+
+/// Une demande d'entrée : accepter à gauche, refuser à droite.
+class _Entree extends StatelessWidget {
+  const _Entree(this.groupe, this.e);
+  final String groupe;
+  final Demande e;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.lis(context), c = Th.of(context), p = e.personne;
+    Widget rond(String icone, String nom, bool oui) => Touche(
+      nom: '$nom ${p.nom}',
+      onTap: () => s.repondsEntree(groupe, e, accepte: oui),
+      retrait: .92,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: oui ? c.action : c.creux, shape: BoxShape.circle),
+          child: Ic(icone, taille: 19, couleur: oui ? c.sur : c.encre),
+        ),
+      ),
+    );
+    return Container(
+      constraints: const BoxConstraints(minHeight: 72),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      child: Row(
+        children: [
+          Avatar(p, taille: 46),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: p.nom, style: style(16, 600, c.encre)),
+                      TextSpan(text: '  @${p.compte}', style: style(13.5, 400, c.gris)),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (e.mot.isNotEmpty)
+                  Text(e.mot, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
+              ],
+            ),
+          ),
+          rond('check', 'Accepter', true),
+          rond('x', 'Refuser', false),
+        ],
+      ),
+    );
+  }
+}
+
+class _Membre extends StatelessWidget {
+  const _Membre(this.p, {required this.nom, this.sous, this.onTap});
+  final Personne p;
+  final String nom;
+  final String? sous;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Touche(
+      onTap: onTap,
+      retrait: .985,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+        child: Row(
+          spacing: 13,
+          children: [
+            Avatar(p, taille: 52, bouclier: false),
+            Expanded(child: Text(nom, style: style(16, 500, c.encre))),
+            if (sous != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(sous!, textAlign: TextAlign.end, style: style(15, 400, c.gris)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ce qu'on peut faire avec un membre.
+Future<void> _membre(BuildContext context, String groupe, Personne p) {
+  final s = Donnees.lis(context);
+  return feuille(
+    context,
+    contenu: (f) {
+      final d = Donnees.of(f).discussion(groupe)!, c = Th.of(f), nav = Navigator.of(f);
+      final contact = s.contacts.any((x) => x.id == p.id), chef = d.admins.contains(p.id);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: Avatar(p, taille: 78)),
+          const SizedBox(height: 10),
+          Text(p.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre, -.3)),
+          Text('@${p.compte}', textAlign: TextAlign.center, style: style(14.5, 400, c.gris)),
+          const SizedBox(height: 10),
+          if (contact)
+            Geste(
+              'Envoyer un message',
+              onTap: () {
+                nav.popUntil((r) => r.isFirst);
+                va(context, (_) => EcranConversation(p.id));
+              },
+            )
+          else
+            Geste(
+              s.demandee(p.id) ? 'Demande envoyée' : 'Ajouter à mes contacts',
+              onTap: s.demandee(p.id)
+                  ? null
+                  : () {
+                      nav.pop();
+                      s.demande(p);
+                      dit(context, 'Demande envoyée', icone: 'user-plus');
+                    },
+            ),
+          if (d.admins.contains(s.moi.id)) ...[
+            Geste(
+              chef ? "Retirer le rôle d'administrateur" : 'Nommer administrateur',
+              onTap: () {
+                nav.pop();
+                s.administre(groupe, p.id, !chef);
+              },
+            ),
+            Geste(
+              'Supprimer du groupe',
+              danger: true,
+              onTap: () {
+                nav.pop();
+                s.retire(groupe, p.id);
+              },
+            ),
+          ],
+          Geste(
+            'Signaler',
+            danger: true,
+            onTap: () {
+              nav.pop();
+              signale(context, p);
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Future<void> _invite(BuildContext context, Discussion d) {
+  final s = Donnees.lis(context), choisis = <String>{};
+  final l = [
+    for (final p in s.contacts)
+      if (![...d.membres, ...d.invites].any((m) => m.id == p.id)) p,
+  ];
+  return feuille(
+    context,
+    titre: 'Inviter',
+    contenu: (f) => l.isEmpty
+        ? Text('Tous les contacts sont déjà membres.', style: style(15.5, 400, Th.of(f).gris))
+        : StatefulBuilder(
+            builder: (_, refais) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Gens(
+                  [for (final p in l) (id: p.id, nom: p.nom, image: Avatar(p, taille: Gens.image, bouclier: false))],
+                  choisis: choisis,
+                  onTouche: (id) => refais(() => choisis.remove(id) || choisis.add(id)),
+                ),
+                const SizedBox(height: 18),
+                Gros(
+                  'Inviter',
+                  onTap: choisis.isEmpty
+                      ? null
+                      : () {
+                          s.invite(d.id, choisis);
+                          Navigator.of(f).pop();
+                        },
+                ),
+              ],
+            ),
+          ),
+  );
+}
+
+Future<void> _lien(BuildContext context, String lien) => feuille(
+  context,
+  titre: "Lien d'invitation",
+  info:
+      'Pour une personne hors contacts, par SMS ou e-mail. Ce lien ne donne pas accès au groupe : il crée une demande '
+      "d'entrée, à valider par un administrateur.",
+  contenu: (f) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Pour une personne hors contacts, pendant 24 h.', style: style(15.5, 400, Th.of(f).gris)),
+      const SizedBox(height: 14),
+      CaseLien(lien),
+    ],
+  ),
+);
+
+/// Un lien, et de quoi le copier.
+class CaseLien extends StatelessWidget {
+  const CaseLien(this.lien, {super.key});
+  final String lien;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Case(
+        child: Text(lien, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(16, 500, Th.of(context).encre)),
+      ),
+      const SizedBox(height: 14),
+      Gros(
+        'Copier le lien',
+        icone: 'copy',
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: 'https://$lien'));
+          dit(context, 'Lien copié', icone: 'copy');
+        },
+      ),
+    ],
+  );
+}
+
+/// Un nouveau groupe : son image se compose avec les personnes choisies.
+class EcranNouveauGroupe extends StatefulWidget {
+  const EcranNouveauGroupe({super.key, this.avec});
+  final String? avec;
+
+  @override
+  State<EcranNouveauGroupe> createState() => _EcranNouveauGroupeState();
+}
+
+class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
+  static const _vies = [('Toujours', null), ('1 jour', 1), ('3 jours', 3), ('7 jours', 7), ('30 jours', 30)];
+  final _nom = TextEditingController();
+  late final _qui = {?widget.avec};
+  var _vie = 0, _cache = false;
+
+  @override
+  void dispose() {
+    _nom.dispose();
+    super.dispose();
+  }
+
+  void _cree() {
+    final s = Donnees.lis(context), nav = Navigator.of(context), j = _vies[_vie].$2;
+    final id = s.creeGroupe(
+      _nom.text.trim(),
+      _qui,
+      vie: j == null ? null : Duration(days: j),
+      cacheComptes: _cache,
+    );
+    nav.pushReplacement(PageGlisse<void>((_) => EcranConversation(id)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), pret = _nom.text.trim().isNotEmpty && _qui.isNotEmpty;
+    return Stack(
+      children: [
+        PageTitre(
+          titre: 'Nouveau groupe',
+          retour: true,
+          fondu: false,
+          onglets: false,
+          enfants: [
+            Center(child: _Image([for (final q in _qui) s.personne(q)!])),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Center(
+                  child: Champ(
+                    texte: _nom,
+                    indice: 'Nom du groupe',
+                    taille: 24,
+                    graisse: 620,
+                    max: 40,
+                    centre: true,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ),
+            ),
+            const Titre('Qui\u202F?', marge: EdgeInsets.fromLTRB(32, 20, 32, 8)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Gens(
+                [
+                  for (final p in s.contacts)
+                    (id: p.id, nom: p.nom, image: Avatar(p, taille: Gens.image, bouclier: false)),
+                ],
+                choisis: _qui,
+                onTouche: (id) => setState(() => _qui.remove(id) || _qui.add(id)),
+              ),
+            ),
+            const SizedBox(height: 13),
+            Groupe([
+              Ligne(
+                'hourglass-medium',
+                'Durée du groupe',
+                valeur: _vies[_vie].$1,
+                onTap: () => feuille<void>(
+                  context,
+                  titre: 'Durée du groupe',
+                  info:
+                      "Se choisit maintenant et ne change plus. À la fin, le groupe et tout ce qu'il contient "
+                      "s'effacent chez tout le monde. Le trait autour de sa photo montre le temps qui reste.",
+                  contenu: (_) => ListeChoix(
+                    valeurs: [for (final (n, _) in _vies) n],
+                    choisi: _vie,
+                    onChoix: (i) => setState(() => _vie = i),
+                  ),
+                ),
+              ),
+              Ligne(
+                'eye-slash',
+                'Cacher les noms de compte',
+                coche: _cache,
+                onTap: () => setState(() => _cache = !_cache),
+              ),
+            ]),
+            const SizedBox(height: 80),
+          ],
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, margeBas(context) + 8),
+            color: c.fond,
+            child: Gros('Créer le groupe', onTap: pret ? _cree : null),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Image extends StatelessWidget {
+  const _Image(this.l);
+  final List<Personne> l;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    final (cote, places) = switch (l.length) {
+      0 || 1 => (88.0, const [(22.0, 8.0)]),
+      2 => (66.0, const [(4.0, 4.0), (62.0, 34.0)]),
+      _ => (58.0, const [(4.0, 4.0), (70.0, 4.0), (37.0, 46.0)]),
+    };
+    return SizedBox(
+      width: 132,
+      height: 104,
+      child: l.isEmpty
+          ? Center(
+              child: Container(
+                width: 88,
+                height: 88,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(32)),
+                child: Ic('users-three', taille: 38, couleur: c.action),
+              ),
+            )
+          : Stack(
+              children: [
+                for (final (i, (x, y)) in places.indexed)
+                  Positioned(
+                    left: x - 3,
+                    top: y - 3,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(color: c.fond, borderRadius: BorderRadius.circular(cote * .36 + 3)),
+                      child: Avatar(l[i], taille: cote, bouclier: false),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}

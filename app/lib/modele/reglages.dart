@@ -10,6 +10,7 @@ class Reglages {
     this.police = 'Onest',
     this.bascules = const {},
     this.choix = const {},
+    this.calme = const (1290, 405),
   });
 
   final Teinte teinte;
@@ -19,6 +20,9 @@ class Reglages {
   /// Seulement ce qui diffère du réglage par défaut.
   final Map<Cle, bool> bascules;
   final Map<Choix, int> choix;
+
+  /// Début et fin de « Ne pas déranger » personnalisé, en minutes depuis minuit.
+  final (int, int) calme;
 
   bool get strict => bascules[Cle.strict] ?? false;
 
@@ -31,14 +35,21 @@ class Reglages {
   bool tenu(Cle c) => strict && c.enStrict == false;
   bool tenuChoix(Choix c) => strict && c.enStrict != null;
 
-  Reglages avec({Teinte? teinte, Jour? jour, String? police, Map<Cle, bool>? bascules, Map<Choix, int>? choix}) =>
-      Reglages(
-        teinte: teinte ?? this.teinte,
-        jour: jour ?? this.jour,
-        police: police ?? this.police,
-        bascules: bascules ?? this.bascules,
-        choix: choix ?? this.choix,
-      );
+  Reglages avec({
+    Teinte? teinte,
+    Jour? jour,
+    String? police,
+    Map<Cle, bool>? bascules,
+    Map<Choix, int>? choix,
+    (int, int)? calme,
+  }) => Reglages(
+    teinte: teinte ?? this.teinte,
+    jour: jour ?? this.jour,
+    police: police ?? this.police,
+    bascules: bascules ?? this.bascules,
+    choix: choix ?? this.choix,
+    calme: calme ?? this.calme,
+  );
 
   Reglages bascule(Cle c) => avec(bascules: {...bascules, c: !actif(c)});
   Reglages choisit(Choix c, int i) => avec(choix: {...choix, c: i});
@@ -93,6 +104,7 @@ enum Cle {
     info: 'Désactivé, seul le nombre de demandes augmente, en haut des discussions.',
   ),
   vibrations('vibrate', 'Vibrations', true),
+  dessins('image', 'Dessins en fond', true),
   volume(
     'speaker-high',
     'Effacement par volume',
@@ -110,6 +122,15 @@ enum Cle {
 }
 
 enum Choix {
+  moments(
+    'globe-simple',
+    'Visibles par',
+    ['Mes contacts', 'Public'],
+    0,
+    "Choix appliqué à chaque nouveau Moment, modifiable ensuite un par un. Un Moment public n'est plus secret : toute "
+        'personne peut le voir, Shhgone compris.',
+    enStrict: 0,
+  ),
   demandes(
     'user-plus',
     'Demandes de contact',

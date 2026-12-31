@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -40,8 +41,8 @@ class _EcranContactsState extends State<EcranContacts> {
       droite: Row(
         spacing: 8,
         children: [
-          Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () {}),
-          Rond('qr-code', nom: 'Mon QR code', couleur: c.encre, onTap: () {}),
+          Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () => aVenir(context)),
+          Rond('qr-code', nom: 'Mon QR code', couleur: c.encre, onTap: () => aVenir(context)),
         ],
       ),
       sous: Padding(

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import 'anneau.dart';
 import 'composants.dart';
 import 'feuille.dart';
 
@@ -26,8 +27,8 @@ class PageTitre extends StatelessWidget {
     this.retour = false,
     this.droite,
     this.sous,
-    this.fond,
     this.onglets = true,
+    this.fondu = true,
     this.plus,
   });
   final String titre;
@@ -37,17 +38,19 @@ class PageTitre extends StatelessWidget {
   /// Sous le titre, sans défiler : recherche, filtres.
   final Widget? sous;
   final List<Widget> enfants;
-  final Color? fond;
 
   /// La barre des onglets est dessous.
   final bool onglets;
+
+  /// Estompe le bas de ce qui défile ; pas sous un bouton fixe.
+  final bool fondu;
   final Widget? plus;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), bas = margeBas(context) + (onglets ? hautOnglets : 0);
     return ColoredBox(
-      color: fond ?? c.fond,
+      color: c.fond,
       child: Stack(
         children: [
           Column(
@@ -79,9 +82,9 @@ class PageTitre extends StatelessWidget {
               ?sous,
               Expanded(
                 child: Fondu(
-                  bas: onglets,
+                  bas: fondu,
                   child: ListView(
-                    padding: EdgeInsets.only(top: 8, bottom: bas + 32),
+                    padding: EdgeInsets.only(top: 8, bottom: bas + (onglets ? 32 : 70)),
                     children: enfants,
                   ),
                 ),
@@ -118,10 +121,10 @@ class Fondu extends StatelessWidget {
 
 /// Une carte de lignes, avec son titre.
 class Groupe extends StatelessWidget {
-  const Groupe(this.lignes, {super.key, this.titre, this.marge = 16});
+  const Groupe(this.lignes, {super.key, this.titre, this.marge = 16, this.filet = 60});
   final String? titre;
   final List<Widget> lignes;
-  final double marge;
+  final double marge, filet;
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +137,7 @@ class Groupe extends StatelessWidget {
           margin: EdgeInsets.fromLTRB(marge, titre == null ? 7 : 0, marge, 7),
           decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
           clipBehavior: Clip.antiAlias,
-          child: Lignes(lignes, gauche: 60),
+          child: Lignes(lignes, gauche: filet),
         ),
       ],
     );
@@ -166,6 +169,66 @@ class Lignes extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// Le haut d'une page de réglages : son état en un coup d'œil. Le contour dit le temps, comme partout.
+class EnTete extends StatelessWidget {
+  const EnTete(this.icone, this.titre, this.texte, {super.key, this.alerte = false, this.part = 1});
+  final String icone, titre, texte;
+  final bool alerte;
+  final double part;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), ton = alerte ? c.danger : c.action;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 11),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
+      child: Column(
+        children: [
+          TweenAnimationBuilder(
+            tween: Tween(end: part),
+            duration: t3,
+            curve: vite,
+            builder: (_, v, e) => CustomPaint(painter: _Contour(v, ton, c.creux), child: e),
+            child: SizedBox.square(
+              dimension: 84,
+              child: Center(child: Ic(icone, taille: 38, couleur: ton)),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(titre, textAlign: TextAlign.center, style: style(19, 700, c.encre).copyWith(height: 1.4)),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 270),
+            child: Text(texte, textAlign: TextAlign.center, style: style(14.5, 400, c.gris).copyWith(height: 1.4)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Contour extends CustomPainter {
+  _Contour(this.part, this.ton, this.creux);
+  final double part;
+  final Color ton, creux;
+
+  @override
+  void paint(Canvas z, Size t) {
+    final m = tour(t, 2, 26).computeMetrics().first;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = creux;
+    z.drawPath(m.extractPath(0, m.length), p);
+    if (part > 0) z.drawPath(m.extractPath(0, m.length * part), p..color = ton);
+  }
+
+  @override
+  bool shouldRepaint(_Contour o) => o.part != part || o.ton != ton;
 }
 
 const _tons = {
@@ -222,9 +285,9 @@ const _tons = {
 
 /// L'icône d'un réglage sur sa pastille, d'une couleur par famille.
 class Pastille extends StatelessWidget {
-  const Pastille(this.icone, {super.key, this.danger = false});
+  const Pastille(this.icone, {super.key, this.danger = false, this.neutre = false});
   final String icone;
-  final bool danger;
+  final bool danger, neutre;
 
   @override
   Widget build(BuildContext context) {
@@ -232,7 +295,7 @@ class Pastille extends StatelessWidget {
     final h = _tons.entries.where((e) => e.value.contains(icone)).firstOrNull?.key.toDouble();
     final (fond, encre) = danger
         ? (const Color(0xFFD93850), const Color(0xFFFFFFFF))
-        : h == null
+        : h == null || neutre
         ? (c.creux, c.encre)
         : c.nuit
         ? (oklch(.33, .055, h), oklch(.91, .07, h))
@@ -297,7 +360,8 @@ class _LigneState extends State<Ligne> {
               padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
               child: Row(
                 children: [
-                  if (w.tete ?? (w.icone == null ? null : Pastille(w.icone!, danger: w.danger)) case final t?)
+                  if (w.tete ?? (w.icone == null ? null : Pastille(w.icone!, danger: w.danger, neutre: w.tenue))
+                      case final t?)
                     Padding(padding: const EdgeInsets.only(right: 13), child: t),
                   Expanded(
                     child: Column(

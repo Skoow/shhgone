@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'modele.dart';
 import 'reglages.dart';
+import '../theme/couleurs.dart';
 
 enum Piece { photo, galerie, vocal }
 
@@ -34,6 +35,10 @@ abstract class Source extends ChangeNotifier {
   void epingleDiscussion(String discussion, bool oui);
   void changeDuree(String discussion, Duration d);
 
+  /// Rien : comme le reste de l'app.
+  void changeNotif(String discussion, int? rang);
+  void changeTeinte(String discussion, Teinte? t);
+
   List<Message> messages(String discussion);
 
   /// Ce qui est tapé et pas encore envoyé, sur cet appareil seulement.
@@ -52,9 +57,52 @@ abstract class Source extends ChangeNotifier {
   void epingle(String discussion, String message, bool oui);
   void vote(String discussion, String message, int reponse);
 
+  // --- groupes : le serveur refuse ce qui demande d'être administrateur.
+  /// Rend l'identifiant du groupe créé. [vie] : il s'efface chez tous à la fin.
+  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false});
+  void renommeGroupe(String groupe, String nom);
+  void proposeDuree(String groupe, Duration d);
+  void invite(String groupe, Set<String> personnes);
+  void repondsEntree(String groupe, Demande d, {required bool accepte});
+  void administre(String groupe, String personne, bool oui);
+  void retire(String groupe, String personne);
+  void quitte(String groupe);
+
+  /// Un lien d'entrée, valable 24 h, qui ne donne qu'une demande à accepter.
+  String lienGroupe(String groupe);
+
+  // --- personnes
+  /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.
+  void bloque(String id);
+  void debloque(String id);
+  List<(Personne, DateTime)> get bloques;
+  void signale(String id, String motif, String texte);
+  void verifie(String id);
+
+  // --- compte
+  /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.
+  Future<bool> prouve();
+  Espace get espace;
+
+  /// Faux si le serveur refuse le nom : pris, réservé, ou trop de changements.
+  Future<bool> changeCompte(String compte);
+  void effaceTout();
+  void supprimeCompte();
+  void deconnecte();
+
+  /// Un contact voit ma position en direct.
+  bool partageVers(String id);
+  void partage(String id, bool oui);
+
   /// Quelqu'un partage sa position, dans un sens ou dans l'autre.
   bool get positionPartagee;
 
+  /// Du plus récent au plus ancien.
   List<Appel> get appels;
   void appelsVus();
+
+  /// Un nom vide rend l'enregistrement sans nom.
+  void nommeEnregistrement(String appel, String nom);
+  void effaceEnregistrement(String appel);
+  void remetsEnregistrement(String appel, Vocal v);
 }

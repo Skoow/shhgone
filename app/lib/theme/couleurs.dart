@@ -5,8 +5,8 @@ import 'oklch.dart';
 /// Les douze thèmes. Trois sont libres, les autres viennent avec Confort.
 enum Teinte {
   minuit('Minuit', 260, .15, libre: true),
-  foret('Forêt', 162, .085, libre: true),
   petale('Pétale', 2, .16, libre: true),
+  foret('Forêt', 162, .085, libre: true),
   encre('Encre', 285, .03),
   mure('Mûre', 350, .13),
   cuivre('Cuivre', 42, .125),
@@ -68,8 +68,11 @@ class Couleurs {
 
   final Color? _fond;
 
-  /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation.
-  Couleurs get enConversation => Couleurs._(
+  /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation, ou d'une liste.
+  Couleurs get enConversation => _sur(fondConversation);
+  Couleurs get enListe => _sur(fondListe);
+
+  Couleurs _sur(Color f) => Couleurs._(
     teinte: teinte,
     nuit: nuit,
     action: action,
@@ -78,7 +81,7 @@ class Couleurs {
     recue: recue,
     fondConversation: fondConversation,
     dessin: dessin,
-    fond: fondConversation,
+    fond: f,
   );
 
   Color _jn(int jour, int nuit_) => Color(nuit ? nuit_ : jour);
@@ -86,7 +89,7 @@ class Couleurs {
   Color get fond => _fond ?? _jn(0xFFF2F2F6, 0xFF000000);
   Color get fondListe => _jn(0xFFFFFFFF, 0xFF000000);
   Color get carte => _jn(0xFFFFFFFF, 0xFF1B1B1E);
-  Color get creux => _fond != null && !nuit ? const Color(0xFFFFFFFF) : _jn(0xFFE9E9EE, 0xFF2A2A2E);
+  Color get creux => _fond == fondConversation && !nuit ? const Color(0xFFFFFFFF) : _jn(0xFFE9E9EE, 0xFF2A2A2E);
   Color get encre => _jn(0xFF111216, 0xFFF5F5F7);
   Color get gris => _jn(0xFF6A6C74, 0xFF9C9CA5);
   Color get trait => _jn(0xFFE2E2E7, 0xFF2D2D31);
@@ -96,7 +99,16 @@ class Couleurs {
   Color get epingle => nuit ? oklch(.8, .11, 190) : oklch(.55, .1, 195);
 
   /// Ce qui assombrit l'écran derrière une feuille.
-  Color get voile => nuit ? oklch(.085, teinte.c * .1, teinte.h + 8) : oklch(.21, teinte.c * .55, teinte.h + 8);
+  Color get voile => nuit
+      ? oklch(.085, teinte.c * .1, teinte.h + 8)
+      : switch (teinte) {
+          Teinte.minuit => oklch(.17, .04, 264),
+          Teinte.encre => oklch(.16, .02, 285),
+          Teinte.mure => oklch(.17, .03, 350),
+          Teinte.orchidee => oklch(.17, .035, 318),
+          Teinte.cuivre => oklch(.18, .025, 40),
+          _ => oklch(.21, teinte.c * .55, teinte.h + 8),
+        };
 
   /// Ce qui ressort sur une bulle envoyée.
   Color get clair => oklch(.88, teinte.c * .5, teinte.h);
@@ -119,6 +131,18 @@ class Th extends InheritedWidget {
   @override
   bool updateShouldNotify(Th o) =>
       o.c.teinte != c.teinte || o.c.nuit != c.nuit || o.c._fond != c._fond || o.police != police;
+}
+
+/// Un écran de lignes à même la page, sans cartes : son fond et celui de ses feuilles.
+class EnListe extends StatelessWidget {
+  const EnListe(this.child, {super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
+    return Th(c: th.c.enListe, police: th.police, child: child);
+  }
 }
 
 /// Un style de texte : taille et graisse exactes de la police variable.

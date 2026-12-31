@@ -22,6 +22,9 @@ class Champ extends StatefulWidget {
     this.couleur,
     this.graisse = 400,
     this.suggestions = true,
+    this.clavier,
+    this.filtres = const [],
+    this.centre = false,
   });
   final TextEditingController texte;
   final String indice;
@@ -32,6 +35,10 @@ class Champ extends StatefulWidget {
   final ValueChanged<String>? onChanged, onValide;
   final String? nom;
   final Color? couleur;
+
+  final TextInputType? clavier;
+  final List<TextInputFormatter> filtres;
+  final bool centre;
 
   /// Coupé : le clavier n'apprend rien de ce qui est tapé (nom de compte, code).
   final bool suggestions;
@@ -73,6 +80,7 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
         child: ValueListenableBuilder(
           valueListenable: w.texte,
           builder: (_, v, saisie) => Stack(
+            alignment: w.centre ? Alignment.center : AlignmentDirectional.topStart,
             children: [
               if (v.text.isEmpty)
                 ExcludeSemantics(
@@ -91,13 +99,15 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
             controller: w.texte,
             focusNode: _foyer,
             style: s,
+            keyboardType: w.clavier,
+            textAlign: w.centre ? TextAlign.center : TextAlign.start,
             cursorColor: c.action,
             backgroundCursorColor: c.gris,
             selectionColor: c.action.withValues(alpha: .25),
             keyboardAppearance: c.nuit ? Brightness.dark : Brightness.light,
             minLines: 1,
             maxLines: w.lignes,
-            inputFormatters: [if (w.max != null) LengthLimitingTextInputFormatter(w.max)],
+            inputFormatters: [...w.filtres, if (w.max != null) LengthLimitingTextInputFormatter(w.max)],
             onChanged: w.onChanged,
             onSubmitted: w.onValide,
             rendererIgnoresPointer: true,
@@ -109,6 +119,34 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
             enableIMEPersonalizedLearning: false,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Le fond d'un champ posé dans une feuille ou une page.
+class Case extends StatelessWidget {
+  const Case({super.key, required this.child, this.icone, this.fond});
+  final Widget child;
+  final String? icone;
+  final Color? fond;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      decoration: BoxDecoration(color: fond ?? c.creux, borderRadius: BorderRadius.circular(26)),
+      child: Row(
+        children: [
+          if (icone != null) ...[
+            const SizedBox(width: 14),
+            Ic(icone!, taille: 20, couleur: c.gris),
+            const SizedBox(width: 10),
+          ],
+          Expanded(child: child),
+        ],
       ),
     );
   }

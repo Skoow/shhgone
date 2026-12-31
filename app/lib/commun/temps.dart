@@ -1,5 +1,32 @@
 const _jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-const _mois = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const _mois = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+const _moisCourts = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
 
 String _deux(int n) => n.toString().padLeft(2, '0');
 String hm(DateTime d) => '${_deux(d.hour)}:${_deux(d.minute)}';
@@ -7,7 +34,7 @@ String hm(DateTime d) => '${_deux(d.hour)}:${_deux(d.minute)}';
 int _ecart(DateTime d, DateTime auj) =>
     DateTime.utc(auj.year, auj.month, auj.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
 
-/// Titre d'une journée : « Aujourd'hui », « Hier », « Dimanche », « 12 déc. ».
+/// Titre d'une journée : « Aujourd'hui », « Hier », « Dimanche », « 12 décembre ».
 String jour(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
   0 => "Aujourd'hui",
   1 => 'Hier',
@@ -19,7 +46,8 @@ String jour(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
 String quand(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
   0 => hm(d),
   < 7 && > 1 => '${_jours[d.weekday - 1].substring(0, 3)}.',
-  _ => jour(d, auj),
+  1 => 'Hier',
+  _ => '${d.day} ${_moisCourts[d.month - 1]}',
 };
 
 /// Quand un vote finit : « demain à 12:00 », « à 21:30 », « 12 janv. à 9:00 ».
@@ -27,7 +55,7 @@ String finLe(DateTime d, DateTime auj) => switch (-_ecart(d, auj)) {
   0 => 'à ${hm(d)}',
   1 => 'demain à ${hm(d)}',
   < 7 && > 1 => '${_jours[d.weekday - 1].toLowerCase()} à ${hm(d)}',
-  _ => '${d.day} ${_mois[d.month - 1]} à ${hm(d)}',
+  _ => '${d.day} ${_moisCourts[d.month - 1]} à ${hm(d)}',
 };
 
 /// « 3 min », « 1 h 05 », « 40 s ».
@@ -58,3 +86,8 @@ String dureeEnMots(Duration d) => d.inDays > 0
 
 /// Position dans un vocal : « 5:01 ».
 String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';
+
+/// « 1,2 Go ».
+String enGo(num octets) => '${(octets / 1e9).toStringAsFixed(1).replaceFirst('.', ',')} Go';
+
+String mois(DateTime d) => _mois[d.month - 1];

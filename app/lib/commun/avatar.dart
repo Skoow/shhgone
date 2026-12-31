@@ -13,20 +13,23 @@ final traceBouclier = lisTrace('M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.
 
 /// La photo de quelqu'un, ou son image par défaut ; son bouclier s'il est vérifié.
 class Avatar extends StatelessWidget {
-  const Avatar(this.p, {super.key, this.taille = 54, this.rond = false, this.bouclier = true});
+  const Avatar(this.p, {super.key, this.taille = 54, this.rond = false, this.bouclier = true, this.dedans = false});
   final Personne p;
   final double taille;
   final bool rond, bouclier;
+
+  /// Le bouclier reste dans le coin de la photo, sans dépasser.
+  final bool dedans;
 
   @override
   Widget build(BuildContext context) {
     final marque = bouclier && (p.verifiee || p.aRevoir);
     final tb = switch (taille) {
       >= 100 => taille * .3,
-      >= 60 => 26.0,
+      >= 60 => dedans ? 28.0 : 26.0,
       _ => 21.0,
     };
-    final coin = Offset(taille + 5 - tb, taille + 4 - tb);
+    final coin = dedans ? Offset(taille - 1 - tb, taille - 1 - tb) : Offset(taille + 5 - tb, taille + 4 - tb);
     final image = p.photo != null
         ? Image.memory(p.photo!, width: taille, height: taille, fit: BoxFit.cover)
         : CustomPaint(
@@ -244,11 +247,19 @@ class _Anneau extends CustomPainter {
 
 /// L'image d'une discussion, à deux ou en groupe.
 class AvatarDiscussion extends StatelessWidget {
-  const AvatarDiscussion(this.d, {super.key, required this.moi, this.taille = 54, this.rond = false});
+  const AvatarDiscussion(
+    this.d, {
+    super.key,
+    required this.moi,
+    this.taille = 54,
+    this.rond = false,
+    this.bouclier = true,
+    this.bouclierDedans = false,
+  });
   final Discussion d;
   final String moi;
   final double taille;
-  final bool rond;
+  final bool rond, bouclier, bouclierDedans;
 
   @override
   Widget build(BuildContext context) => d.groupe
@@ -258,5 +269,5 @@ class AvatarDiscussion extends StatelessWidget {
           part: d.part,
           rond: rond,
         )
-      : Avatar(d.membres.first, taille: taille, rond: rond);
+      : Avatar(d.membres.first, taille: taille, rond: rond, bouclier: bouclier, dedans: bouclierDedans);
 }

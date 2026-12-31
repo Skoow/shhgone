@@ -4,6 +4,7 @@ import 'dart:math';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
+import '../theme/couleurs.dart';
 import 'paysage.dart';
 
 /// Une source en mémoire, avec des gens inventés : pour voir et essayer les écrans sans serveur.
@@ -18,7 +19,8 @@ class SourceEssai extends Source {
   DateTime get maintenant => _fixe ?? DateTime.now();
 
   @override
-  final moi = const Personne(id: 'moi', nom: 'Hugo', compte: 'hugom', teinte: 212);
+  Personne get moi => _moi;
+  var _moi = const Personne(id: 'moi', nom: 'Hugo', compte: 'hugom', teinte: 212);
   static const _gens = [
     Personne(id: 'awa', nom: 'Awa', compte: 'awa', teinte: 340),
     Personne(id: 'lina', nom: 'Lina', compte: 'lina', teinte: 8, verifiee: true, enLigne: true, favori: true),
@@ -43,9 +45,18 @@ class SourceEssai extends Source {
       confort: Confort(pastille: 2, genre: GenreNom.degrade, nom: [2, 0]),
     ),
   ];
+  static const _ecartes = [
+    Personne(id: 'leo_v', nom: 'Léo', compte: 'leo_v', teinte: 60),
+    Personne(id: 'nadia', nom: 'Nadia', compte: 'nadia_k', teinte: 20),
+  ];
   static const _zoe = Personne(id: 'zoe_m', nom: 'Zoé', compte: 'zoe_m', teinte: 40);
 
-  late final _personnes = {for (final p in _gens) p.id: p, moi.id: moi, _zoe.id: _zoe};
+  late final Map<String, Personne> _personnes = {
+    for (final p in _gens) p.id: p,
+    moi.id: moi,
+    _zoe.id: _zoe,
+    for (final p in _ecartes) p.id: p,
+  };
   late final Map<String, Discussion> _discussions;
   late final Map<String, List<Message>> _fils;
   late List<Categorie> _categories;
@@ -111,6 +122,11 @@ class SourceEssai extends Source {
         nom: 'Famille',
         groupe: true,
         membres: [moi, p('papa'), p('max'), p('sarah')],
+        admins: {moi.id},
+        entrees: const [
+          Demande(Personne(id: 'marie_d', nom: 'Marie', compte: 'marie_d', teinte: 330), ''),
+          Demande(Personne(id: 'marius', nom: 'Marius', compte: 'marius', teinte: 120), 'Retiré du groupe le 2 déc.'),
+        ],
         nonLus: 2,
         heure: le(0, 17, 48),
         apercu: const Apercu('Papa : on mange à 20 h'),
@@ -120,6 +136,7 @@ class SourceEssai extends Source {
         nom: 'Week-end au lac',
         groupe: true,
         membres: [moi, p('lina'), p('noe')],
+        admins: {'lina'},
         part: .55,
         heure: le(0, 17, 31),
         apercu: const Apercu('Noé : je prends la tente'),
@@ -137,6 +154,7 @@ class SourceEssai extends Source {
         nom: 'Club photo',
         groupe: true,
         membres: [moi, p('sarah'), p('max')],
+        admins: {'sarah'},
         nonLus: 1,
         heure: le(1, 19, 2),
         apercu: const Apercu('Sarah : sortie samedi à 9 h'),
@@ -278,6 +296,15 @@ class SourceEssai extends Source {
         video: true,
       ),
       Appel(id: 'a3', avec: 'awa', sens: SensAppel.manque, heure: le(1, 21, 12), neuf: true),
+      Appel(
+        id: 'a7',
+        avec: 'lina',
+        sens: SensAppel.sortant,
+        heure: le(3, 20, 11),
+        duree: const Duration(minutes: 26),
+        enregistrement: Vocal(const Duration(minutes: 26), _onde(42, 3), nom: 'Problème de tuyau'),
+      ),
+      Appel(id: 'a8', avec: 'lina', sens: SensAppel.manque, heure: le(3, 12, 40)),
       Appel(id: 'a4', avec: 'sarah', sens: SensAppel.repondeur, heure: le(4, 19, 30)),
       Appel(
         id: 'a5',
@@ -318,7 +345,10 @@ class SourceEssai extends Source {
   }
 
   @override
-  List<Personne> get contacts => [for (final g in _gens) _personnes[g.id]!];
+  List<Personne> get contacts => [
+    for (final g in _gens)
+      if (!_bloques.containsKey(g.id)) _personnes[g.id]!,
+  ];
   @override
   List<Demande> get demandes => _demandes;
   @override
@@ -384,6 +414,152 @@ class SourceEssai extends Source {
   void epingleDiscussion(String discussion, bool oui) => _change(discussion, (d) => d.avec(epinglee: oui));
   @override
   void changeDuree(String discussion, Duration d) => _change(discussion, (x) => x.avec(duree: d));
+
+  @override
+  void changeNotif(String discussion, int? rang) => _change(discussion, (d) => d.avec(notif: () => rang));
+  @override
+  void changeTeinte(String discussion, Teinte? t) => _change(discussion, (d) => d.avec(teinte: () => t));
+
+  @override
+  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) {
+    final id = 'g${_suite++}', n = maintenant;
+    _fils[id] = [
+      if (vie != null)
+        Message(
+          id: 'm${_suite++}',
+          de: moi.id,
+          heure: n,
+          contenu: const Avis('hourglass-medium', 'Groupe éphémère', 'effacé chez tous à la fin'),
+        ),
+    ];
+    _discussions[id] = Discussion(
+      id: id,
+      nom: nom,
+      groupe: true,
+      heure: n,
+      apercu: const Apercu('Groupe créé', icone: 'users-three'),
+      membres: [moi],
+      admins: {moi.id},
+      invites: {for (final m in membres) _personnes[m]!},
+      part: vie == null ? null : 1,
+      finDans: vie,
+    );
+    notifyListeners();
+    return id;
+  }
+
+  @override
+  void renommeGroupe(String groupe, String nom) => _change(groupe, (d) => d.avec(nom: nom));
+  @override
+  void proposeDuree(String groupe, Duration d) => _change(groupe, (x) => x.avec(dureeProposee: d));
+  @override
+  void invite(String groupe, Set<String> personnes) =>
+      _change(groupe, (d) => d.avec(invites: {...d.invites, for (final p in personnes) _personnes[p]!}));
+  @override
+  void repondsEntree(String groupe, Demande e, {required bool accepte}) => _change(
+    groupe,
+    (d) => d.avec(entrees: [...d.entrees]..remove(e), membres: [...d.membres, if (accepte) e.personne]),
+  );
+  @override
+  void administre(String groupe, String personne, bool oui) =>
+      _change(groupe, (d) => d.avec(admins: oui ? {...d.admins, personne} : d.admins.difference({personne})));
+  @override
+  void retire(String groupe, String personne) => _change(
+    groupe,
+    (d) => d.avec(
+      membres: [
+        for (final m in d.membres)
+          if (m.id != personne) m,
+      ],
+      admins: d.admins.difference({personne}),
+    ),
+  );
+  @override
+  void quitte(String groupe) {
+    _discussions.remove(groupe);
+    _fils.remove(groupe);
+    notifyListeners();
+  }
+
+  @override
+  String lienGroupe(String groupe) => 'shhgone.com/g/7hQm2xVt';
+
+  late final _bloques = <String, DateTime>{'leo_v': DateTime(2026, 12, 12), 'nadia': DateTime(2026, 11, 3)};
+  @override
+  List<(Personne, DateTime)> get bloques => [
+    for (final MapEntry(:key, :value) in _bloques.entries) (_personnes[key]!, value),
+  ];
+  @override
+  void bloque(String id) {
+    _bloques[id] = maintenant;
+    _discussions.remove(id);
+    _fils.remove(id);
+    notifyListeners();
+  }
+
+  @override
+  void debloque(String id) {
+    _bloques.remove(id);
+    notifyListeners();
+  }
+
+  @override
+  void signale(String id, String motif, String texte) {}
+
+  @override
+  void verifie(String id) {
+    final p = _personnes[id] = _personnes[id]!.avec(verifiee: true);
+    _discussions.updateAll(
+      (_, d) => d.avec(
+        membres: [
+          for (final m in d.membres)
+            if (m.id == id) p else m,
+        ],
+      ),
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> prouve() async => true;
+
+  static const _go = 1000000000;
+  @override
+  Espace get espace => Espace(
+    messages: _go * 3 ~/ 10,
+    fichiers: _go * 5 ~/ 10,
+    moments: _go * 4 ~/ 10,
+    total: (moi.confort == null ? 5 : 10) * _go,
+  );
+
+  @override
+  Future<bool> changeCompte(String compte) async {
+    if (_personnes.values.any((p) => p.compte.toLowerCase() == compte.toLowerCase())) return false;
+    _personnes[moi.id] = _moi = _moi.avec(compte: compte);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  void effaceTout() {
+    _discussions.clear();
+    _fils.clear();
+    notifyListeners();
+  }
+
+  @override
+  void supprimeCompte() => effaceTout();
+  @override
+  void deconnecte() => effaceTout();
+
+  final _voient = {'papa'};
+  @override
+  bool partageVers(String id) => _voient.contains(id);
+  @override
+  void partage(String id, bool oui) {
+    oui ? _voient.add(id) : _voient.remove(id);
+    notifyListeners();
+  }
 
   @override
   List<Message> messages(String discussion) => [
@@ -516,18 +692,20 @@ class SourceEssai extends Source {
   @override
   void appelsVus() {
     if (!_appels.any((a) => a.neuf)) return;
-    _appels = [
-      for (final a in _appels)
-        Appel(
-          id: a.id,
-          avec: a.avec,
-          sens: a.sens,
-          heure: a.heure,
-          duree: a.duree,
-          video: a.video,
-          enregistrement: a.enregistrement,
-        ),
-    ];
+    _appels = [for (final a in _appels) a.change(neuf: false)];
     notifyListeners();
   }
+
+  void _surAppel(String id, Appel Function(Appel) f) {
+    _appels = [for (final a in _appels) a.id == id ? f(a) : a];
+    notifyListeners();
+  }
+
+  @override
+  void nommeEnregistrement(String appel, String nom) =>
+      _surAppel(appel, (a) => a.change(enregistrement: () => a.enregistrement!.nomme(nom)));
+  @override
+  void effaceEnregistrement(String appel) => _surAppel(appel, (a) => a.change(enregistrement: () => null));
+  @override
+  void remetsEnregistrement(String appel, Vocal v) => _surAppel(appel, (a) => a.change(enregistrement: () => v));
 }

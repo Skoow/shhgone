@@ -43,6 +43,7 @@ class _ToucheState extends State<Touche> {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     button: widget.coche == null,
     label: widget.nom,
     excludeSemantics: widget.nom != null,
@@ -195,10 +196,13 @@ enum Genre { plein, doux, danger }
 
 /// Un bouton sur toute la largeur.
 class Gros extends StatelessWidget {
-  const Gros(this.texte, {super.key, required this.onTap, this.genre = Genre.plein, this.icone});
+  const Gros(this.texte, {super.key, required this.onTap, this.genre = Genre.plein, this.icone, this.petit = false});
   final String texte;
   final VoidCallback? onTap;
   final Genre genre;
+
+  /// À deux sur une ligne.
+  final bool petit;
   final String? icone;
 
   @override
@@ -215,9 +219,9 @@ class Gros extends StatelessWidget {
         nom: texte,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 50),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(25)),
+          constraints: BoxConstraints(minHeight: petit ? 50 : 54),
+          padding: EdgeInsets.symmetric(horizontal: petit ? 10 : 18, vertical: 10),
+          decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(16)),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -227,7 +231,7 @@ class Gros extends StatelessWidget {
                   child: Ic(icone!, taille: 20, couleur: encre),
                 ),
               Flexible(
-                child: Text(texte, textAlign: TextAlign.center, style: style(16, 600, encre)),
+                child: Text(texte, textAlign: TextAlign.center, style: style(petit ? 15 : 16.5, 600, encre)),
               ),
             ],
           ),

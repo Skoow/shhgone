@@ -15,11 +15,14 @@ import '../commun/semis.dart';
 import '../commun/temps.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
+import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'appel.dart';
 import 'bulle.dart';
 import 'emojis.dart';
+import 'fiche.dart';
 import 'menu_message.dart';
 import 'nouveau_sondage.dart';
 import 'saisie.dart';
@@ -31,7 +34,9 @@ class EcranConversation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
-    return Th(c: th.c.enConversation, police: th.police, child: _Conversation(id));
+    final t = Donnees.of(context).discussion(id)?.teinte;
+    final c = t == null ? th.c : Couleurs(t, nuit: th.c.nuit);
+    return Th(c: c.enConversation, police: th.police, child: _Conversation(id));
   }
 }
 
@@ -355,7 +360,7 @@ class _ConversationState extends State<_Conversation> {
       color: c.fondConversation,
       child: Stack(
         children: [
-          const Positioned.fill(child: Semis()),
+          if (_s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
           Positioned.fill(
             child: ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -667,7 +672,7 @@ class _Tete extends StatelessWidget {
         : null;
     Widget appel(String i, String nom) => Touche(
       nom: nom,
-      onTap: () {},
+      onTap: () => appelle(context, d.id, video: i.startsWith('video')),
       child: SizedBox(
         width: 46,
         height: 50,
@@ -681,7 +686,7 @@ class _Tete extends StatelessWidget {
         Expanded(
           child: Touche(
             nom: '${d.nom}${sous == null ? '' : ', $sous'}, voir la fiche',
-            onTap: () {},
+            onTap: () => ouvreFiche(context, d),
             child: Verre(
               rayon: 25,
               child: Container(

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../theme/couleurs.dart';
+
 /// Une personne : moi, un contact, un membre hors contacts, quelqu'un qui demande.
 class Personne {
   const Personne({
@@ -26,10 +28,10 @@ class Personne {
   /// Ses couleurs, s'il est abonné à Confort.
   final Confort? confort;
 
-  Personne avec({bool? favori, bool? verifiee}) => Personne(
+  Personne avec({String? nom, String? compte, bool? favori, bool? verifiee}) => Personne(
     id: id,
-    nom: nom,
-    compte: compte,
+    nom: nom ?? this.nom,
+    compte: compte ?? this.compte,
     teinte: teinte,
     photo: photo,
     verifiee: verifiee ?? this.verifiee,
@@ -212,10 +214,15 @@ class Discussion {
     this.nonLus = 0,
     this.epinglee = false,
     this.systeme = false,
-    this.silence = false,
+    this.notif,
+    this.teinte,
+    this.admins = const {},
+    this.invites = const {},
+    this.entrees = const [],
+    this.dureeProposee = const Duration(hours: 1),
     this.part,
     this.finDans,
-    this.duree = const Duration(days: 1),
+    this.duree = const Duration(hours: 1),
   });
 
   final String id, nom;
@@ -224,7 +231,7 @@ class Discussion {
 
   /// À deux : l'autre seul. Groupe : tout le monde, moi compris.
   final List<Personne> membres;
-  final bool groupe, epinglee, silence;
+  final bool groupe, epinglee;
   final int nonLus;
 
   /// La dernière nouvelle vient de l'app, pas d'un message.
@@ -239,25 +246,51 @@ class Discussion {
   /// Durée d'effacement de mes messages, comptée depuis la lecture.
   final Duration duree;
 
+  /// Rang de `Choix.notification`, ou [muette] ; rien : comme pour tout le monde.
+  final int? notif;
+  static const muette = 3;
+  bool get silence => notif == muette;
+
+  /// Son propre thème ; rien : celui de l'app.
+  final Teinte? teinte;
+
+  /// Groupe : ses administrateurs, les invités qui n'ont pas répondu, ceux qui demandent à entrer.
+  final Set<String> admins;
+  final List<Demande> entrees;
+  final Set<Personne> invites;
+  final Duration dureeProposee;
+
   Discussion avec({
     Apercu? apercu,
     DateTime? heure,
     int? nonLus,
     bool? epinglee,
-    bool? silence,
+    int? Function()? notif,
+    Teinte? Function()? teinte,
     Duration? duree,
     bool? systeme,
+    String? nom,
+    List<Personne>? membres,
+    Set<String>? admins,
+    Set<Personne>? invites,
+    List<Demande>? entrees,
+    Duration? dureeProposee,
   }) => Discussion(
     id: id,
-    nom: nom,
+    nom: nom ?? this.nom,
     apercu: apercu ?? this.apercu,
     heure: heure ?? this.heure,
-    membres: membres,
+    membres: membres ?? this.membres,
     groupe: groupe,
     nonLus: nonLus ?? this.nonLus,
     epinglee: epinglee ?? this.epinglee,
     systeme: systeme ?? this.systeme,
-    silence: silence ?? this.silence,
+    notif: notif == null ? this.notif : notif(),
+    teinte: teinte == null ? this.teinte : teinte(),
+    admins: admins ?? this.admins,
+    invites: invites ?? this.invites,
+    entrees: entrees ?? this.entrees,
+    dureeProposee: dureeProposee ?? this.dureeProposee,
     part: part,
     finDans: finDans,
     duree: duree ?? this.duree,
@@ -272,6 +305,14 @@ class Categorie {
   final TypeAuto? auto;
   final Set<String> discussions;
 
+  static final _devant = RegExp(r'^([\u203C-\u3299\u{1F000}-\u{1FAFF}]\uFE0F?)?\s*(.*)$', unicode: true);
+
+  /// L'émoji devant le nom, s'il y en a un, et le nom seul.
+  (String?, String) get parts {
+    final m = _devant.firstMatch(nom)!;
+    return (m[1], m[2]!);
+  }
+
   bool contient(Discussion d) => switch (auto) {
     null => discussions.contains(d.id),
     TypeAuto.personnes => !d.groupe,
@@ -279,7 +320,20 @@ class Categorie {
   };
 }
 
-enum TypeAuto { personnes, groupes }
+/// Place occupée en ligne, en octets.
+class Espace {
+  const Espace({required this.messages, required this.fichiers, required this.moments, required this.total});
+  final int messages, fichiers, moments, total;
+  int get pris => messages + fichiers + moments;
+}
+
+enum TypeAuto {
+  personnes('Conversations'),
+  groupes('Groupes');
+
+  const TypeAuto(this.nom);
+  final String nom;
+}
 
 enum SensAppel { entrant, sortant, manque, repondeur }
 
@@ -304,6 +358,17 @@ class Appel {
   final Duration duree;
   final bool video, neuf;
   final Vocal? enregistrement;
+
+  Appel change({bool? neuf, Vocal? Function()? enregistrement}) => Appel(
+    id: id,
+    avec: avec,
+    sens: sens,
+    heure: heure,
+    duree: duree,
+    video: video,
+    neuf: neuf ?? this.neuf,
+    enregistrement: enregistrement == null ? this.enregistrement : enregistrement(),
+  );
 }
 
 class Demande {

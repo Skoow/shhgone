@@ -111,3 +111,6 @@ class _AnnonceState extends State<_Annonce> with SingleTickerProviderStateMixin 
     );
   }
 }
+
+/// Une commande dont l'écran n'est pas encore porté.
+void aVenir(BuildContext context) => dit(context, 'Pas encore dans cette version', icone: 'info');

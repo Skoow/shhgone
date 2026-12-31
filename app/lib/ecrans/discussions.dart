@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -13,6 +14,7 @@ import 'categories.dart';
 import 'conversation.dart';
 import 'demandes.dart';
 import 'ligne_discussion.dart';
+import 'nouveau.dart';
 
 class EcranDiscussions extends StatefulWidget {
   const EcranDiscussions({super.key});
@@ -42,7 +44,6 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     ];
     return PageTitre(
       titre: 'Discussions',
-      fond: c.fondListe,
       droite: s.demandes.isEmpty ? null : _PileDemandes(s.demandes),
       sous: Column(
         children: [
@@ -56,7 +57,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
           ),
         ],
       ),
-      plus: Plus('plus', nom: 'Nouvelle discussion', onTap: () {}),
+      plus: Plus('plus', nom: 'Nouvelle discussion', onTap: () => nouvelleDiscussion(context)),
       enfants: [
         if (liste.isEmpty)
           Padding(
@@ -262,7 +263,7 @@ class _BarreCategoriesState extends State<BarreCategories> {
               ],
             ),
           ),
-          carre('notebook', 'Mes notes, pour moi seul', () {}),
+          carre('notebook', 'Mes notes, pour moi seul', () => aVenir(context)),
         ],
       ),
     );

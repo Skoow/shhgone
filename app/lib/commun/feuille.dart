@@ -15,7 +15,8 @@ Future<T?> feuille<T>(
   final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
   return Navigator.of(context).push(
     _Feuille<T>(
-      th.c.voile.withValues(alpha: .46),
+      // Une feuille ouverte depuis une autre n'assombrit pas deux fois.
+      th.c.voile.withValues(alpha: context.findAncestorWidgetOfExactType<_Corps>() == null ? .46 : 0),
       (x) => Th(
         c: th.c,
         police: th.police,
