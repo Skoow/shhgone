@@ -33,11 +33,11 @@ const notifDe = (x, q) => x.muet[q] ? "Aucune" : SW.strict[2] || NOTIFS[q] == nu
 const exNotif1 = (q, t, h) => `<div class="exn" aria-label="Exemple de notification">${nomMontre() ? av(q) : `<span class="av logon"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.5" cy="78" r="6"/></svg></span>`}<span><b>${nomMontre() ? NOMS[q] : "Shhgone"}</b><small>${OPT.notif[3] ? "Nouveau message" : t}</small></span><time>${h}</time></div>`, exNotif = () => `<div class="exns">${exNotif1("lina", "Tu arrives à quelle heure ?", "18:01") + exNotif1("max", "Message protégé", "16:20") + exNotif1("awa", "Photo à vue unique", "15:12")}</div>`;
 const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.nom === "conversation" && enLigne && PRESENCE[x.qui]?.[0] === 1 && !x.muet[x.qui] && !(tard && h)) son(OPT.son[2][i], recu); };
 const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Accepter avant d'entrer", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", true], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
-// En mode strict, tout ce qu'il tient est grisé et ne se change plus : on voit sur quoi il agit.
-const tenu = (k) => (SW.strict[2] && (k in STRICT.opt || k in STRICT.sw) ? "disabled class=\"tenu\"" : "");
+// En mode strict, tout ce qui montre quelque chose de moi est coupé et grisé. Les protections s'allument et restent libres.
+const tenu = (k) => (SW.strict[2] && (k in STRICT.opt || STRICT.sw[k] === false) ? "disabled class=\"tenu\"" : "");
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button ${tenu(k)} data-o="${k}"`);
-const rSw = (k) => tenu(k) ? `<button ${tenu(k)}>${ic(SW[k][0])}<span>${SW[k][1]}</span><small>${SW[k][2] ? "Toujours" : "Jamais"}</small></button>` : `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
-const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
+const rSw = (k) => `<button ${tenu(k)} role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
+const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { ecrit: false, enligne: false, vu: false, apercu: false, accord: true, ip: true } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
 const APORTEE = new Set(["lina"]), loin = (q) => maille && !APORTEE.has(q);
@@ -380,7 +380,7 @@ const ACT = {
   // contacts
   ajouter(x, b) { const k = b.dataset.k; x.demandeA = b; x.feuille(`${nomPersonne(k)}<p class="etiq">Ton message pour ${NOMS[k]}</p>${mots("mots", b.closest(".b") ? `C'est ${NOMS.moi}, j'ai ton contact par ${NOMS[b.closest(".b").dataset.de || x.qui]}.` : "")}${gros("Envoyer la demande", "envoiedem", "", `data-k="${k}"`)}`); },
   envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.classList.add("fait"); c.innerHTML = `${ic("check")}<span>Demande envoyée</span>`; const b = c.closest(".b"); if (b) setTimeout(() => x.efface(b), 2200); } else if (c?.closest(".resul")) { c.disabled = true; $(".m>span", c).textContent = "Demande envoyée"; $(":scope>.ic", c).outerHTML = ic("check"); } else x.dit("Demande envoyée"); },
-  monlien(x) { x.feuille(`<h2>Mon lien${PI}</h2><p class="aide" hidden>La personne ajoutée par ce lien disparaît de tes contacts après ce temps, avec votre discussion, des deux côtés.</p><p class="etiq">Garder ce contact</p>${seg(LIENS, 3, "segm")}${gros("Partager le lien", "partage")}`); },
+  monlien(x) { x.feuille(`<h2>Mon lien${PI}</h2><p class="aide" hidden>La personne ajoutée par ce lien disparaît de tes contacts après ce temps, avec votre discussion, des deux côtés. Un nouveau lien à chaque fois : il vaut 24 h, pour une seule personne.</p><p class="etiq">Garder ce contact</p>${seg(LIENS, 3, "segm")}${gros("Partager le lien", "partage")}`); },
   segm(x, b) { b.parentNode.style.setProperty("--k", b.dataset.i); x.coche(b); },
   partage(x) { x.ferme(); x.dit("Lien copié"); },
   scanner(x) { x.feuille(`<h2>Scanner</h2><div class="viseur">${ic("scan")}</div>`); },
@@ -588,7 +588,7 @@ const ACT = {
   },
   // compte
   // Changer de téléphone (D42-225) : ce téléphone donne un code, le nouveau le tape ; « Mon compte » du site donne le même.
-  nouvtel(x) { scanne(x, () => x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Changer de téléphone</h2><dl><dd>Sur le nouveau, installe Shhgone, connecte-toi avec ta passkey, puis tape ce code. Celui-ci sera déconnecté et vidé.</dd></dl><p class="clef codetel">4827 1590</p><p class="sousgr">Encore 10 minutes</p>${gros("Annuler", "ferme", "vide2")}`)); },
+  nouvtel(x) { scanne(x, () => x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Changer de téléphone</h2><dl><dd>Sur le nouveau, installe Shhgone, connecte-toi avec ta passkey, puis tape ce code. Celui-ci sera déconnecté et vidé.</dd></dl><p class="clef codetel">4827 1590</p><p class="sousgr">Encore 2 minutes</p>${gros("Annuler", "ferme", "vide2")}`)); },
   changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi. Hugo et hugo sont le même nom : tes majuscules s'affichent, et tu les changes quand tu veux.</p>${champNom(COMPTE.moi)}${gros("Changer", "changeok", "", "disabled")}`); },
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
   cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE.split("-").map((g, i) => `<span><i>${i + 1}</i>${g}</span>`).join("")}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
@@ -619,7 +619,7 @@ const ACT = {
     const f = x.filDe("famille"); f.insertAdjacentHTML("beforeend", bulle(1, m, "18:07", { e: "envoye" })); f.lastElementChild.dataset.neuf = 1; remonte("famille"); x.fait(b, "Envoyé"); },
   guidesuite(x) { x.pas = (x.pas || 0) + 1; x.va(x.pas > 2 ? "discussions" : "guide"); if (x.pas > 2) x.pas = 0; }, guidefin(x) { x.pas = 0; x.va("discussions"); },
   avecle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "tapecode", "", "disabled")}`); },
-  tapecode(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Tape le code</h2><dl><dd>Il s'affiche sur ton ancien téléphone (Réglages, Compte, Changer de téléphone), ou sur shhgone.com, dans « Mon compte ».</dd></dl><div class="champl"><input data-s="codetel" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Code à 8 chiffres" autocomplete="off"></div>${gros("Continuer", "ferme", "", "disabled")}`); },
+  tapecode(x) { x.feuille(`<div class="tel2 batt">${ic("device-mobile")}</div><h2>Tape le code</h2><dl><dd>Il s'affiche sur ton ancien téléphone (Réglages, Compte, Changer de téléphone), ou sur shhgone.com, dans « Mon compte ».</dd></dl><div class="champl"><input data-s="codetel" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Code à 8 chiffres" autocomplete="off"></div>${gros("Continuer", "ferme", "", "disabled")}`); },
 };
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CSE-R3PG-0EFT";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "Zoelie", "martin_l", "marie_d", "marius"];
@@ -629,7 +629,6 @@ const memeNom = (n) => n.toLowerCase(), TOUCHES = [["a-z", /[a-z]/], ["A-Z", /[A
 const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><span class="ecritc"><small class="ditn" aria-hidden="true"></small><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"></span><span class="vuc" aria-hidden="true"><i class="trois"><s></s><s></s><s></s></i>${ic("check")}${ic("x")}</span></label><div class="clavn" aria-hidden="true">${TOUCHES.map(([t]) => `<i>${t.replace("-", "<s></s>")}</i>`).join("")}</div><p class="lu-seul" id="regles" aria-live="polite"></p></div>`;
 const SAISIE = {
   maphoto(x, i) { if (i.files[0]) cadrer(x, URL.createObjectURL(i.files[0])); i.value = ""; },
-  cadrez(x, i) { x.cadrez(+i.value); },
   codetel(x, i) { const v = i.value.replace(/\D/g, "").slice(0, 8); i.value = v.length > 4 ? v.slice(0, 4) + " " + v.slice(4) : v; $(".feuille .gros", x.el).disabled = v.length < 8; },
   idnom() {},
   motprot(x, i) { $("[data-a=motenvoie]", x.el).disabled = i.value.trim().length < 3; },
@@ -661,15 +660,17 @@ const SAISIE = {
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
 // Cadrer sa photo : la glisser et l'agrandir dans le rond, sans jamais laisser de vide. Seul le carré choisi, réduit, quitte cet écran.
 function cadrer(x, src) {
-  vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><input type="range" class="curseur" min="1" max="4" step="0.01" value="1" data-s="cadrez" aria-label="Agrandir">${gros("Utiliser cette photo", "cadreok")}</div>`);
+  vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><p>Écarte deux doigts pour agrandir</p>${gros("Utiliser cette photo", "cadreok")}</div>`);
   const c = $(".cadrer", x.el), m = $("img", c), T = $("i", c).clientWidth, doigts = new Map(); let b = 1, z = 1, X = 0, Y = 0;
   const pose = () => { const l = Math.max(0, (m.naturalWidth * b * z - T) / 2), h = Math.max(0, (m.naturalHeight * b * z - T) / 2); X = Math.max(-l, Math.min(l, X)); Y = Math.max(-h, Math.min(h, Y)); m.style.transform = `translate(-50%,-50%) translate(${X}px,${Y}px) scale(${b * z})`; };
   m.onload = () => { b = T / Math.min(m.naturalWidth, m.naturalHeight); pose(); }; if (m.complete) m.onload();
   x.cadrez = (v) => { X *= v / z; Y *= v / z; z = v; pose(); };
   const ecart = () => { const [p, q] = [...doigts.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
   c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]); };
-  c.onpointermove = (e) => { const d = doigts.get(e.pointerId); if (!d) return; const deux = doigts.size === 2, e0 = deux && ecart(), dx = e.clientX - d[0], dy = e.clientY - d[1]; doigts.set(e.pointerId, [e.clientX, e.clientY]); if (deux) { x.cadrez(Math.max(1, Math.min(4, z * ecart() / e0))); $(".curseur", x.el).value = z; } else { X += dx; Y += dy; pose(); } };
+  c.onpointermove = (e) => { const d = doigts.get(e.pointerId); if (!d) return; const deux = doigts.size === 2, e0 = deux && ecart(), dx = e.clientX - d[0], dy = e.clientY - d[1]; doigts.set(e.pointerId, [e.clientX, e.clientY]); if (deux) { x.cadrez(Math.max(1, Math.min(4, z * ecart() / e0))); } else { X += dx; Y += dy; pose(); } };
   c.onpointerup = c.onpointercancel = (e) => doigts.delete(e.pointerId);
+  // Toucher deux fois, ou la molette : pour qui ne peut pas pincer.
+  c.ondblclick = () => x.cadrez(z > 1.9 ? 1 : 2); c.onwheel = (e) => { e.preventDefault(); x.cadrez(Math.max(1, Math.min(4, z * Math.exp(-e.deltaY / 400)))); };
   x.cadreok = () => { const t = document.createElement("canvas"), k = 512 / T, l = m.naturalWidth * b * z * k, h = m.naturalHeight * b * z * k; t.width = t.height = 512; t.getContext("2d").drawImage(m, 256 + X * k - l / 2, 256 + Y * k - h / 2, l, h); return t.toDataURL("image/webp", .9); };
 }
 function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p class="finv">${ic("hourglass-medium!")}${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }

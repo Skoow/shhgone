@@ -30,6 +30,7 @@ Object.assign(ACT, {
 // Trajet des 72 dernières heures d'un proche qui partage sa position : gardé chiffré sur les téléphones, jamais lisible par le serveur,
 // effacé après 72 h sauf enregistrement volontaire. Un point : x, y sur le plan, minutes depuis lundi 0 h, mode jusqu'au point suivant.
 const MODES = { arret: ["map-pin", "Sur place"], marche: ["person-simple-walk", "À pied"], course: ["person-simple-run", "En courant"], velo: ["bicycle", "À vélo"], voiture: ["car", "En voiture"], train: ["train", "En train, approximatif"] };
+const JOURNEES = { "Lun.": "Lundi", "Mar.": "Mardi", "Mer.": "Mercredi", "Jeu.": "Jeudi", "Ven.": "Vendredi", "Sam.": "Samedi", "Dim.": "Dimanche" };
 const T = (j, h, m) => j * 1440 + h * 60 + m, JOURS = ["Lun.", "Mar.", "Mer.", "Jeu."];
 const TRAJETS = {
   papa: { bat: [[T(0, 18, 6), 48], [T(0, 23, 0), 31], [T(1, 7, 0), 100], [T(1, 22, 30), 38], [T(2, 7, 0), 100], [T(2, 23, 0), 44], [T(3, 7, 0), 100], [T(3, 18, 6), 41]], coupes: [[T(3, 8, 11), T(3, 8, 17)], [T(3, 16, 59), T(3, 17, 5)]], lieu: { "248,270": "12 rue des Lilas", "336,430": "Quai du Port", "137,160": "Piscine", "186,350": "Parc des Tilleuls", "338,162": "Gare du Nord", "296,304": "Gare" },
@@ -41,9 +42,9 @@ const TRAJETS = {
     p: [[60, 440, T(0, 18, 6), "arret"], [60, 440, T(1, 7, 45), "voiture"], [62, 372, T(1, 7, 48), "voiture"], [152, 374, T(1, 7, 52), "arret"], [152, 374, T(1, 18, 10), "voiture"], [62, 372, T(1, 18, 14), "voiture"], [60, 440, T(1, 18, 17), "arret"],
       [60, 440, T(3, 17, 55), "velo"], [64, 516, T(3, 18, 1), "velo"], [109, 511, T(3, 18, 6)]] } };
 // Rues : lues par le téléphone sur le plan déjà téléchargé, jamais demandées à un service. Le numéro est estimé d'après la position.
-// Ici : nom, début, fin, premier numéro.
-const RUES = [["rue du Lac", 62, 330, 64, 516, 1], ["rue du Pont", 64, 516, 220, 508, 2], ["rue des Écoles", 62, 372, 152, 374, 1], ["rue des Lilas", 248, 240, 250, 352, 2], ["avenue de la Gare", 248, 304, 296, 304, 4], ["boulevard Nord", 155, 233, 248, 240, 31], ["rue du Marché", 155, 233, 157, 160, 8], ["rue Haute", 128, 160, 157, 160, 5], ["chemin du Parc", 186, 350, 250, 352, 3]];
-const rueA = (x, y) => { let m = 1e9, r; for (const [nom, a, b, c, d, n0] of RUES) { const l = Math.hypot(c - a, d - b), t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l / l)), e = Math.hypot(x - a - t * (c - a), y - b - t * (d - b)); if (e < m) { m = e; r = `${n0 + 2 * Math.round(t * l / 9)} ${nom}`; } } return r; };
+// À un coin, on garde la rue en cours tant que l'autre n'est pas nettement plus proche. Ici : nom, début, fin, premier numéro.
+const RUES = [["rue du Lac", 62, 330, 64, 516, 1], ["rue du Pont", 64, 516, 220, 508, 2], ["rue des Écoles", 62, 372, 337, 371, 1], ["rue Pasteur", 337, 371, 336, 430, 38], ["rue des Lilas", 248, 240, 248, 374, 2], ["avenue de la Gare", 248, 304, 296, 304, 4], ["boulevard Nord", 155, 233, 248, 240, 31], ["rue du Marché", 155, 233, 157, 160, 8], ["rue Haute", 128, 160, 157, 160, 5], ["Parc des Tilleuls", 180, 300, 186, 350], ["Parc des Tilleuls", 214, 296, 180, 300], ["Parc des Tilleuls", 186, 350, 226, 352], ["Parc des Tilleuls", 226, 352, 214, 296]];
+const rueA = (x, y, deja = "") => { let m = 1e9, r; for (const [nom, a, b, c, d, n0] of RUES) { const l = Math.hypot(c - a, d - b), t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l / l)), e = Math.hypot(x - a - t * (c - a), y - b - t * (d - b)) - (deja.endsWith(nom) ? 6 : 0); if (e < m) { m = e; r = n0 ? `${n0 + 2 * Math.round(t * l / 9)} ${nom}` : nom; } } return r; };
 // Le chemin suit les rues (et les rails) ; dans le parc, il coupe à travers. L'heure de chaque point est répartie selon la distance.
 Object.values(TRAJETS).forEach((t) => {
   const parc = ([x, y]) => x > 160 && x < 244 && y > 244 && y < 372, gare = (q) => VOIES.pts[VOIES.pres(q[0], q[1], true)].slice(0, 2), lieu = {};
@@ -61,8 +62,10 @@ Object.values(TRAJETS).forEach((t) => {
 const seuils = (mode) => mode === "voiture" || mode === "train" ? [5, 15, 45] : [2, 10, 30];
 const gravite = (min, mode) => seuils(mode).filter((s) => min >= s).length;
 // Batterie à un moment : entre deux relevés ; en charge quand elle monte.
+// Vitesse d'un tronçon, en km/h : mètres d'un pas du plan (le train va bien plus loin que le plan ne le montre).
+const metres = (a, z) => Math.hypot(z[0] - a[0], z[1] - a[1]) * (a[3] === "train" ? 210 : 14);
 const batterieA = (l, t) => { const i = Math.max(0, l.findLastIndex((q) => q[0] <= t)), [a, z] = [l[i], l[i + 1] || l[i]]; return [Math.round(a[1] + (z[1] - a[1]) * (z[0] > a[0] ? (t - a[0]) / (z[0] - a[0]) : 0)), z[1] > a[1]]; };
-const pileBat = ([n, c]) => `<span class="bat ${n <= 20 ? "bas" : ""} ${c ? "charge" : ""}" role="img" aria-label="Batterie ${n} %${c ? ", en charge" : ""}"><i style="--n:${n}%"></i>${n} %</span>`;
+const pileBat = ([n, c]) => `<span class="pilb ${n <= 20 ? "bas" : ""} ${c ? "charge" : ""}" role="img" aria-label="Batterie ${n} %${c ? ", en charge" : ""}"><i style="--n:${n}%"></i>${n} %</span>`;
 const attente = (m) => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 // Trajets enregistrés : proche, dates, jours de la semaine.
 // Vingt au plus : au-delà, l'app demande lequel supprimer, jamais d'elle-même.
@@ -107,10 +110,14 @@ Object.assign(ACT, {
       // Bleu plein avec ses flèches : déjà fait. Bleu pâle sans flèche : pas encore.
       pale.style.strokeDasharray = `${L[n] - l0} 9999`; pale.style.strokeDashoffset = -l0; if (!S.joue) onde(l0, l0 + lg);
       // Le panneau raconte l'instant : ce que fait la personne en gras, quand et où dessous.
-      const rue = a[3] === "train" ? nom : rueA(a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f);
-      ecrit(titre, fin && arrive ? `Arrivée à ${heure(a[2]).slice(-5)}` : arret && !fin ? `Arrêt ${attente(z[2] - a[2])}` : rue);
-      const h1 = a[2] + (z[2] - a[2]) * f, sans = coupes.some(([d, e]) => h1 >= d && h1 < e), et = pileBat(batterieA(bat, h1)) + (sans ? `<span class="sansr">${ic("wifi-slash")}</span>` : ""); if (S.et !== et) { S.et = et; $(".tqe", x.el).innerHTML = et; }
-      ecrit(ligne, fin && arrive ? nomDe(a) : arret && !fin ? `${heure(a[2])} · ${nomDe(a)}` : `${fin && !g ? "Maintenant" : heure(a[2] + (z[2] - a[2]) * f)}${a[3] === "train" ? "" : " · " + nom}`); };
+      const rue = a[3] === "train" ? "En train" : S.rue = rueA(a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f, S.rue);
+      const h1 = a[2] + (z[2] - a[2]) * f, sans = coupes.some(([d, e]) => h1 >= d && h1 < e), et = `<span class="de">${pileBat(batterieA(bat, h1))}<small>${NOMS[k]}</small></span>` + (sans ? `<span class="sansr">${ic("wifi-slash")}</span>` : ""); if (S.et !== et) { S.et = et; $(".tqe", x.el).innerHTML = et; }
+      // L'heure avance avec la personne, pauses comprises : à chaque instant, l'heure et l'endroit.
+      const hm = fin && !g && !arrive ? "Maintenant" : heure(h1).slice(-5), jr = heure(h1).slice(0, 4);
+      ecrit(titre, fin && arrive ? `Arrivée à ${heure(a[2]).slice(-5)}` : `${hm} · ${arret ? nomDe(a) : rue}`);
+      ecrit(ligne, fin && arrive ? nomDe(a) : arret ? `${jr} · sur place depuis ${attente(h1 - a[2])}` : `${jr} · ${nom.split(",")[0]} · ${S.kmh ??= 0, S.kmhi !== i ? (S.kmhi = i, S.kmh = allure(i)) : S.kmh} km/h`); };
+    // Allure moyenne du déplacement en cours : la moyenne du tronçon entier, sans à-coups.
+    const allure = (i) => { let d = i, e = i; while (d > 0 && p[d - 1][3] === p[i][3]) d--; while (e < n - 1 && p[e + 1][3] === p[i][3]) e++; let l = 0; for (let w = d; w <= e; w++) l += metres(p[w], p[w + 1]); return Math.round(l * .06 / (p[e + 1][2] - p[d][2])); };
     // À l'arrêt, l'onde claire parcourt le chemin montré, du départ à l'arrivée.
     const onde = (a, z) => { const i = L.findIndex((v) => v >= a), k = L.findLastIndex((v) => v <= z); flot.setAttribute("d", k > i ? trajetD(P.slice(i, k + 1)) : ""); };
     const cadre = () => { const l = P.slice(Math.floor(S.u0)), a = l.map((q) => q[0]), c = l.map((q) => q[1]), mi = (w) => (Math.min(...w) + Math.max(...w)) / 2; x.vers(mi(a), mi(c) - 10); };
@@ -136,10 +143,12 @@ Object.assign(ACT, {
         let mieux = 1e9, B; for (let w = 0; w < 24; w++) for (const r of [27, 36]) { const x1 = X + Math.cos(w * Math.PI / 12) * (r + 6), y1 = Y + Math.sin(w * Math.PI / 12) * r, touche = (z, mx, my) => Math.abs(z[0] - x1) < mx && Math.abs(z[1] - y1) < my, s = semis.filter((z) => touche(z, 27, 15)).length * 3 + prises.filter((z) => touche(z, 50, 26)).length * 60 + bouts.filter((z) => touche(z, 38, 26)).length * 12 + Math.abs(x1 - cx) / 22 + (r > 30 ? 1 : 0); if (s < mieux) { mieux = s; B = [x1, y1]; } }
         prises.push(B); $(".bul", h).setAttribute("transform", `translate(${B})`); $(".fil1", h).setAttribute("d", `M${X} ${Y}L${B}`); }); };
     // Les étapes de la période, une par ligne : quoi, où, de quelle heure à quelle heure, batterie, réseau.
+    x.trajetCentre = (i) => x.vers(P[i][0], P[i][1] - 10);
     x.trajetEtapes = () => { let jour = ""; const l = []; for (let i = Math.floor(S.u0); i < n; i++) { const d = l.at(-1); if (d && d.m === p[i][3] && d.m !== "arret") d.z = i + 1; else l.push({ m: p[i][3], a: i, z: i + 1 }); }
       const ou = (i) => lieu[p[i][0] + "," + p[i][1]] || rueA(p[i][0], p[i][1]), hm = (i) => quand(p[i][2], j).slice(-5);
-      x.feuille(`<h2>Étapes${PI}</h2><p class="aide" hidden>Position à quelques mètres près. Batterie et réseau lus par le téléphone de ${NOMS[k]}.</p><div class="lesetapes">${l.map((s) => { const t = p[s.z][2] - p[s.a][2], g = s.m === "arret" ? gravite(t, p[s.a - 1]?.[3]) : 0, jr = j[Math.floor(p[s.a][2] / 1440)], c = coupes.find(([d]) => d >= p[s.a][2] && d < p[s.z][2]), tete = jr === jour ? "" : `<h3 class="titreg">${jour = jr}</h3>`;
-        return `${tete}<div class="etape" data-g="${g}"><i class="eti">${ic(MODES[s.m][0])}</i><span><b>${s.m === "arret" ? ou(s.a) : `${MODES[s.m][1].split(",")[0]} vers ${ou(s.z)}`}</b><small>${hm(s.a)} – ${hm(s.z)} · ${attente(t)}</small>${c ? `<small class="sansr">${ic("wifi-slash")}Sans réseau ${attente(c[1] - c[0])}, dès ${quand(c[0], j).slice(-5)}</small>` : ""}</span>${pileBat(batterieA(bat, p[s.z][2]))}</div>`; }).join("")}</div>`); };
+      // Un fil : les lieux en gras avec leur durée, les trajets entre eux en petit. Toucher une ligne y emmène la carte.
+      x.feuille(`<h2>Étapes${PI}</h2><p class="aide" hidden>Position à quelques mètres près. Batterie et réseau lus par le téléphone de ${NOMS[k]}. Touche une étape pour la voir sur la carte.</p><div class="lesetapes">${l.map((s) => { const t = p[s.z][2] - p[s.a][2], lieu1 = s.m === "arret", gr1 = lieu1 ? gravite(t, p[s.a - 1]?.[3]) : 0, jr = j[Math.floor(p[s.a][2] / 1440)], c = coupes.find(([d]) => d >= p[s.a][2] && d < p[s.z][2]), tete = jr === jour ? "" : `<h3>${JOURNEES[jour = jr] || jr}</h3>`; let m1 = 0; for (let w = s.a; w < s.z; w++) m1 += metres(p[w], p[w + 1]);
+        return `${tete}<button class="etape ${lieu1 ? "halt" : ""}" data-g="${gr1}" data-a="etapeva" data-u="${s.a}"><time>${hm(s.a)}</time><i>${lieu1 ? "" : ic(MODES[s.m][0])}</i><span>${lieu1 ? `<b>${ou(s.a)}</b><small>${attente(t)}</small>` : `<small>${MODES[s.m][1].split(",")[0]} · ${attente(t)} · ${(m1 / 1000).toFixed(1).replace(".", ",")} km · ${allure(s.a)} km/h</small>${c ? `<small class="sansr">${ic("wifi-slash")}Sans réseau pendant ${attente(c[1] - c[0])}</small>` : ""}`}</span>${lieu1 ? pileBat(batterieA(bat, p[s.a][2])) : ""}</button>`; }).join("")}</div>`); };
     // Changer de période montre tout de suite tout son chemin ; la lecture le rejoue depuis le départ.
     // Le chemin entier se montre un instant, puis la photo le parcourt d'elle-même, du départ à l'arrivée.
     const lance = () => { clearTimeout(S.att); S.att = setTimeout(() => { if (x.el.contains(pin) && !S.joue) x.trajetJoue(true); }, 900); };
@@ -158,6 +167,7 @@ Object.assign(ACT, {
   trajetgardeoui(x, b) { ENREG.unshift([b.dataset.k, "21 au 24 décembre", JOURS]); x.ferme(); const g = $("[data-a=trajetgarde]", x.el); g.classList.add("faitb"); g.innerHTML = ic("check") + "Enregistré"; g.dataset.a = ""; },
   trajetsgardes(x) { x.feuille(`<h2>Trajets enregistrés${PI}</h2><p class="aide" hidden>Gardés sur ton téléphone, chiffrés, jusqu'à ce que tu les supprimes. L'app n'en supprime jamais elle-même.</p><div class="idl">${ENREG.map(([k, d], i) => `<div class="idr"><button class="li" data-a="trajet" data-k="${k}" data-g="${i}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>${d}</span></span></button><button class="idb neutreb" data-a="trajetremet" data-k="${k}" aria-label="Envoyer ce trajet">${ic("export")}</button><button class="idb" data-a="trajetjette" data-i="${i}" aria-label="Supprimer ce trajet">${ic("trash")}</button></div>`).join("")}</div>`); },
   trajetremet(x) { x.feuille(`<h2>Envoyer ce trajet</h2><dl><dt>À lire (PDF)</dt><dd>Carte, étapes, heures, batterie et réseau : pour la police.</dd><dt>À ouvrir (GPX)</dt><dd>Le même trajet pour une app de cartes. Shhgone sait aussi le relire.</dd></dl><p class="aide">Une fois envoyés, ces deux fichiers ne sont plus chiffrés.</p>${gros(ic("export") + "Envoyer", "trajetfichier")}`); },
+  etapeva(x, b) { x.ferme(); $(".curseur", x.el).value = b.dataset.u; x.trajetVa(+b.dataset.u); x.trajetCentre(+b.dataset.u); },
   trajetetapes(x) { x.trajetJoue(false); x.trajetEtapes(); },
   trajetfichier(x) { x.ferme(); x.dit("Fichiers prêts : choisis à qui les envoyer", 0, 0, "export"); },
   trajetjette(x, b) { ENREG.splice(b.dataset.i, 1); x.ferme(); relit(x); if (ENREG.length) ACT.trajetsgardes(x); },
