@@ -59,7 +59,7 @@ Object.assign(ACT, {
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button></div>`, "riche"); },
   ouvrecarte(x) { carte(x, pointeur("moi")); },
   // Où elle est par rapport à moi : les deux points sur la carte, sa rue, et la distance. Mon point reste sur mon téléphone.
-  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `${pointeur(q, recu(q))}${moiIci}`, panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
+  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `${pointeur(q, recu(q))}${moiIci}`, boutonCherche(q) + panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
   // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
   cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => pointeur(k, recu(k))).join("") + moiIci, `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${deMoi(k)}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
   centre(x, b) { x.vers(ou(b.dataset.k)[0], ou(b.dataset.k)[1]); },
@@ -77,7 +77,7 @@ Object.assign(ACT, {
       l.forEach((e) => e.setAttribute("d", trajetD(r.slice(i)))); while (lc.length && +lc[0].dataset.l < lr[i] + 12) lc.shift().remove(); poseSur(m, moi, r[i]); tour += ((cap(i) - tour + 540) % 360) - 180; moi.style.setProperty("--cap", tour + "deg");
       $(".fleche .ic", c).style.transform = vire ? (dr ? "scaleX(-1)" : "none") : "rotate(90deg)"; $("b", c).textContent = i >= n ? "Arrivé" : dit(((vire ? t : n) - i) * metres);
       $("small", c).textContent = i >= n ? ADR[k] || "" : vire ? `${dr ? "À droite" : "À gauche"}, ${rueA(z[0], z[1]).replace(/^\d+ /, "")}` : `Tout droit, ${ADR[k] || "jusqu'à la personne"}`;
-      if (i % 9 === 0) x.vers(r[i][0], r[i][1] - 20); if (i < n) { i++; setTimeout(tic, 420); }
+      if (i % 9 === 0) x.vers(r[i][0], r[i][1] - 20); if (i < n) { i++; setTimeout(tic, 420); } else if (x.cherche) setTimeout(() => ACT.toutpres(x, k), 900);
     }; tic();
   },
   finguide(x) { $(".adresse", x.el)?.remove(); $(".trait", x.el)?.remove(); },
