@@ -2,6 +2,19 @@
 
 > **Arrêté le 30 décembre 2026 (D42-216)** : les offres Plus et Pro et le paiement sur le site sont retirés du code ; aucun prestataire n'était branché (D42-121). Les fichiers, tests et réglages du paiement cités plus bas n'existent plus. Ce texte est gardé pour l'historique. Restent à faire, sans attendre une vente : l'identité de l'éditeur (points 1 à 4, 6 et 7), le stockage des sauvegardes (11), la conservation des données de connexion et la déclaration à l'ANSSI. Une vente dans l'app (offre Confort, D42-180, par Apple et Google) demandera sa propre liste, à faire avec l'avocat.
 
+## Liste pour l'offre Confort (31 décembre 2026, 3,50 € par mois, renouvelée toute seule)
+
+Relecture de la session, à confirmer par l'avocat. Rien n'est vendu aujourd'hui.
+
+1. **Rétractation en ligne (gravité élevée).** Obligatoire depuis le 19 juin 2026 pour un contrat conclu en ligne (ordonnance 2026-2, décret
+   2026-3 ; C. conso. L221-21, D221-5) : une fonction gratuite, visible, « renoncer au contrat ici », puis une confirmation. À prévoir sur le
+   site si on y vend. Dans l'app, à trancher : Apple et Google la fournissent-ils, ou nous ?
+2. **Résiliation en ligne** (C. conso. L215-1-1, à vérifier) et rappel avant un renouvellement (L215-1, à vérifier).
+3. **Avant l'achat** : vendeur, prix par mois taxes comprises, renouvellement, façon d'arrêter, médiateur. « i » et petit texte ne suffisent pas.
+4. **Abonnement arrêté** : dire que la deuxième identité fixe passe hors ligne (D42-181).
+5. **TVA** : qui la doit, Apple, Google ou nous ? Comptable.
+6. L'identité du vendeur (points 1 à 7 ci-dessous) reste le premier blocage.
+
 25 novembre 2026, mis à jour le 1er décembre 2026 (revue juridique) et le 2 décembre 2026 (D42-56 : rétractation retirée des pages, renonciation expresse par la case d'achat, mention « micro-entreprise » retirée). **À faire relire par l'avocat.** L'éditeur est un entrepreneur individuel (EI, franchise en base de TVA) : il ne peut pas rester anonyme (LCEN art. 1-1, I ; C. com. R526-26). Les mentions légales, la note de vente et la page Confidentialité portent donc des **emplacements visibles** `[À COMPLÉTER : …]` (et `[à vérifier : …]`, `[à désigner, …]`), et le bandeau « En cours de rédaction » reste sur les mentions légales tant qu'il en existe. Ce qui suit doit être fait **avant** de brancher un prestataire de paiement (vente ouverte) ; conception du paiement §9 et §13.
 
 **Contrôle automatique** : `web/src/routes/pages/content.test.ts` (« emplacements à compléter ») échoue si un emplacement apparaît dans une page ou un texte de l'interface, et fige la liste exacte de ceux de la note de vente ; avant d'ouvrir la vente, lancer `cd web && SHH_PAIEMENT=1 npx vitest run src/routes/pages` : il échoue tant qu'il en reste un dans la note. `deploy/commun.sh` refuse aussi la vente réelle tant que la note en contient.

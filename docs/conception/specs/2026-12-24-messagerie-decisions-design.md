@@ -572,7 +572,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 
 | Nouveauté | Ce que le serveur apprend | Ce qu'il n'apprend pas |
 |---|---|---|
-| Identités (D42-139) | que plusieurs identités tiennent au même compte, leur nombre, leur date de fin | leurs contacts, leurs discussions, leurs noms affichés |
+| Identités (D42-139 ; ligne remplacée par la conception des identités §9) | une fiche « ajoutée », fixe ou jetable, et son jour de fin | son compte, ses sœurs, leur nombre |
 | Blocage de toutes les identités (D42-145, D42-156) | rien : c'est le téléphone qui reconnaît et écarte | qui bloque qui, le motif, les messages |
 | Effacement à deux (D42-143) | rien de plus : l'ordre d'effacement est un message chiffré | le contenu effacé |
 | Boîte fermée (D42-143, D42-150, §7) | qu'une boîte est fermée (un bit, sans date), donc que cette conversation est finie ; au moment de la demande, comme pour toute demande, l'adresse qui la fait, jamais écrite sur disque | lequel des lecteurs a fermé, pourquoi (blocage ou autre), qui sont les lecteurs, le contenu effacé |
@@ -583,8 +583,8 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 
 ## 12. Limites écrites honnêtement
 
-- **Identités.** Le serveur sait qu'elles vont ensemble ; c'est ce qui permet D42-145. Les contacts ne le savent pas, sauf
-  si la personne se trahit elle-même.
+- **Identités.** Rien n'écrit qu'elles vont ensemble (D42-177) ; un serveur malveillant peut le deviner, par l'heure et l'adresse IP. Les
+  contacts ne le savent pas, sauf si la personne se trahit elle-même.
 - **Effacement chez l'autre** (blocage, nettoyage, message protégé raté). Il est fait par l'app de l'autre téléphone : une
   app modifiée, une capture ou une photo de l'écran y échappent. Un téléphone éteint n'efface qu'à son retour.
 - **Boîte fermée** (§7). Le serveur vide et ferme la boîte tout de suite, mais ce qui est déjà sur le téléphone de

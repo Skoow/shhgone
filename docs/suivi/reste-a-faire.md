@@ -233,8 +233,9 @@ DNS
 Juridique
 - Textes de l'app (`docs/juridique/app-conditions-projet.md`, `app-confidentialite-projet.md`), à relire par un juriste ; lever
   chaque `[À CONFIRMER]` avant publication. D'abord la question du décret 2021-1362 : elle décide de la promesse sur l'adresse IP.
-- Registre et AIPD à refaire pour l'app (notifications par Apple et Google, messages signalés lisibles, contrôle de l'app).
-- À vérifier avant toute vente : rétractation en ligne (ordonnance 2026-2), absente de `avant-la-vente.md`.
+- Relecture de la session faite le 31 décembre 2026 (conditions, confidentialité, registre, AIPD, liste avant la vente). Questions les plus graves pour
+  l'avocat : décret 2021-1362 et adresse IP ; limitation automatique d'un compte ; position et mineurs. T19 et T20 du registre à ouvrir une fois codés.
+- À coder d'après cette relecture : réponse à la personne qui signale (« reçu », « traité ») ; écran d'une limite qui dit « automatique », la règle et le recours.
 - Mentions légales complètes et emplacements `[À COMPLÉTER]` (`docs/juridique/avant-la-vente.md`).
 - Nom et pays du stockage des sauvegardes dans `docs/juridique/registre-traitements.md` (T8).
 - Relecture par un juriste : conditions, confidentialité, page Signaler, bannissement, renonciation à la rétractation,
