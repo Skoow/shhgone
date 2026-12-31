@@ -38,9 +38,9 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Tout fermer** (D42-267) : fait sur le serveur, le site et le panneau. App : sur 503 `closed`, lire `GET /api/status` et montrer l'écran de maintenance.
 - **Mes listes, retouche des prises, carte par groupes** (D42-268) : maquette faite. Moteur : listes dans le coffre chiffré ; carte par groupes après les groupes ; retouche avec l'interface.
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
-- **Moments publics et signalements** (D42-275) : maquettes de l'app et du panneau faites. Reste : conception du serveur (dépôt lisible, à part des envois
-  chiffrés ; route de signalement, un par compte et par Moment ; masquage en attente ; contestation), vrai panneau, puis avec l'avocat la durée de
-  conservation et la transmission aux autorités. Règle « le serveur ne reçoit aucun contenu » : écrire l'exception. Public fermé d'ici là.
+- **Moments publics et signalements** (D42-275) : maquettes de l'app et du panneau faites. Conception du serveur écrite
+  (`docs/conception/specs/2026-12-31-moments-publics-design.md`) : huit questions à trancher (§11), dont conservation et transmission aux autorités
+  avec l'avocat, puis à coder. L'échelle des blocages (D42-208) passe avant. Public fermé d'ici là.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
 - **Deux offres** (D42-275) : prix et contenu de Plus à confirmer par le propriétaire.
 - **Site** : les trois propositions du 31 décembre sont refusées ; nouvelle direction à trouver avec le propriétaire.
