@@ -58,10 +58,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à
   chaque réveil, même par un message. À mesurer sur de vrais téléphones.
 - Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
-- **Avant les groupes, un membre peut faire perdre un grand changement** (`trame4.rs`, `Recollage4`) : le recollage garde 4 messages en cours, tous auteurs confondus, avant de
-  savoir qui parle. Quatre débuts bidon entre deux dépôts chassent celui d'un autre, sans qu'on sache qui. Borner par auteur vérifié ou réserver la suite au serveur.
-- **Avant les groupes, invitation trop grande** : dans un groupe de 200 elle pèse environ 557 Ko, mais `lire_mls` refuse au-delà de 65 312 octets (`MAX_MLS`) ; `groupe_200.rs` ne passe
-  pas par ce chemin. Il faut une borne propre à la v4 et l'essai par le vrai chemin.
 
 **Inscription et clé du contenu (D42-251)** : faites dans le moteur le 31 décembre (README du moteur). Reste avec les apps : trousseau (cet appareil seulement),
 attestation jointe à la fin de l'inscription, passkey orpheline oubliée par le système.

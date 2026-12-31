@@ -233,7 +233,7 @@ fn identite_export_import() {
 #[test]
 fn point_taille_fixe() {
     let (a, b, mut ca, mut cb) = deux();
-    let p = ca.point(&a).unwrap();
+    let p = ca.point(&a).unwrap().remove(0);
     assert_eq!(p.len(), TAILLE_POINT);
     assert_eq!(&p[..4], b"SHP1");
     assert_eq!(&p[4..12], &1u64.to_be_bytes());
@@ -245,7 +245,7 @@ fn point_taille_fixe() {
     let c = ca.mettre_a_jour(&a).unwrap();
     assert_eq!(ca.point(&a).unwrap_err(), Error::CommitEnCours);
     appliquer(&mut ca, &mut cb, &c);
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     assert_eq!(p.len(), TAILLE_POINT);
     assert_eq!(ouvrir_point(ca.cles(), &p).unwrap().0, 2);
     // Bornes de la charge.
@@ -269,7 +269,7 @@ fn point_taille_fixe() {
 fn point_autre_boite_refuse() {
     let (a, _b, ca, _cb) = deux();
     let (_, _, cx, _) = deux();
-    let p = ca.point(&a).unwrap();
+    let p = ca.point(&a).unwrap().remove(0);
     assert_eq!(
         ouvrir_point(cx.cles(), &p).unwrap_err(),
         Error::PointInvalide
@@ -295,7 +295,7 @@ fn retour_par_point() {
     appliquer(&mut cb, &mut ca, &c);
     let s_conv = *ca.s_conv();
     drop(ca);
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let (mut ca2, commit) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     assert_eq!(ca2.s_conv(), &s_conv);
     assert_eq!(ca2.cles().boite(), cb.cles().boite());
@@ -323,7 +323,7 @@ fn retour_par_point() {
     assert_eq!(cb.recevoir(&commit), Ok(Recu::Ignore));
     assert_eq!(ca2.recevoir(&commit), Ok(Recu::Ignore));
     // L'état exporté pendant l'attente de l'écho garde cette attente.
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let (r, commit) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     let mut r = relu(&r);
     assert_eq!(r.mettre_a_jour(&a), Err(Error::CommitEnCours));
@@ -337,7 +337,7 @@ fn retour_perdu_recommence() {
     let (a, b, ca, mut cb) = deux();
     let s_conv = *ca.s_conv();
     drop(ca);
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let (mut ca2, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     let vieux = cb.envoyer(&b, b"avant").unwrap();
     let c = cb.mettre_a_jour(&b).unwrap();
@@ -346,7 +346,7 @@ fn retour_perdu_recommence() {
     assert_eq!(ca2.recevoir(&vieux), Ok(Recu::Ignore));
     assert_eq!(ca2.recevoir(&c), Err(Error::EntreePerdue));
     assert_eq!(cb.recevoir(&retour), Ok(Recu::Ignore));
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let (mut ca3, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     revenu(&mut ca3, &mut cb, &retour);
     echange(&a, &b, &mut ca3, &mut cb);
@@ -360,7 +360,7 @@ fn retour_message_de_l_epoque_quittee_rechiffre() {
     let (a, b, ca, mut cb) = deux();
     let s_conv = *ca.s_conv();
     drop(ca);
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let vieux = cb.envoyer(&b, b"hors ligne").unwrap();
     let (mut ca2, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     revenu(&mut ca2, &mut cb, &retour);
@@ -376,7 +376,7 @@ fn retour_message_de_l_epoque_quittee_rechiffre() {
 fn ancien_appareil_plus_lu_apres_le_retour_de_l_autre() {
     let (a, b, mut ca, mut ancien) = deux();
     let s_conv = *ca.s_conv();
-    let p = ca.point(&a).unwrap();
+    let p = ca.point(&a).unwrap().remove(0);
     let (mut neuf, retour) = revenir(&b, &s_conv, &cle(1).ik(), &p).unwrap();
     revenu(&mut neuf, &mut ca, &retour);
     let m = ancien.envoyer(&b, b"c'est B").unwrap();
@@ -422,7 +422,7 @@ fn etat_garde_d_avant_notre_commit() {
 fn retour_d_un_autre_appareil() {
     let (a, b, mut ca, mut cb) = deux();
     let s_conv = *ca.s_conv();
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let (mut ca2, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     assert_eq!(ca.recevoir(&retour), Err(Error::AutreAppareil));
     assert_eq!(ca.epoque(), 1);
@@ -434,7 +434,7 @@ fn retour_d_un_autre_appareil() {
 fn retour_autre_ik_refuse() {
     let (a, b, ca, cb) = deux();
     let s_conv = *ca.s_conv();
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     // L'autre membre n'est pas celui que le coffre attend.
     assert_eq!(
         revenir(&a, &s_conv, &cle(3).ik(), &p).unwrap_err(),
@@ -482,7 +482,7 @@ fn group_info(p: &[u8], c: &Conversation) -> openmls::messages::group_info::Veri
 fn retour_sans_retrait_refuse() {
     let (a, b, mut ca, mut cb) = deux();
     let s_conv = *ca.s_conv();
-    let p = cb.point(&b).unwrap();
+    let p = cb.point(&b).unwrap().remove(0);
     let a2 = identite(1);
     assert_eq!(
         revenir(&a2, &s_conv, &cle(2).ik(), &p).unwrap_err(),
@@ -559,7 +559,7 @@ fn conversation_au_hasard() {
     for graine in 1..=8 {
         let (a, b, ca, cb) = deux();
         let mut s = Sim {
-            point: (ca.epoque(), ca.point(&a).unwrap()),
+            point: (ca.epoque(), ca.point(&a).unwrap().remove(0)),
             id: [a, b],
             c: [ca, cb],
             cur: [0; 2],
@@ -636,7 +636,7 @@ impl Sim {
                     if let Ok(p) = self.c[i].point(&self.id[i])
                         && self.c[i].epoque() > self.point.0
                     {
-                        self.point = (self.c[i].epoque(), p);
+                        self.point = (self.c[i].epoque(), p[0].clone());
                     }
                 }
                 Ok(_) => {}

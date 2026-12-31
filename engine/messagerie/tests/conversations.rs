@@ -96,8 +96,8 @@ impl Serveur {
     /// Boîte créée par A à la demande, avec les deux lecteurs et son premier point.
     fn creer(&mut self, c: &Conversation, a: &IdentiteCompte) {
         let x = Boite {
-            lecteurs: [(c.lecture().unwrap(), 0), (c.lecture_autre(), 0)].into(),
-            point: Some((c.epoque(), c.point(a).unwrap())),
+            lecteurs: c.lecteurs().into_iter().map(|l| (l, 0)).collect(),
+            point: Some((c.epoque(), c.point(a).unwrap().concat())),
             ..Boite::default()
         };
         self.boites.insert(*c.cles().boite(), x);

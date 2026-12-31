@@ -137,6 +137,7 @@ use crate::trame::{
     EN_TETE_CONTROLE, EnCoursBrut, EnTete, MAX_CHARGE, MAX_MLS, Recollage, TAILLE_TRAME,
     en_tete_coherent, en_tete_de, ouvrir, sceller, sceller_controle,
 };
+use crate::trame4::MAX_MLS4;
 use openmls::framing::errors::{MessageDecryptionError, SecretTreeError};
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
@@ -875,6 +876,14 @@ fn lire_credential(c: &Credential) -> Result<(u8, [u8; 16])> {
 
 pub(crate) fn lire_mls(octets: &[u8]) -> Result<MlsMessageBodyIn> {
     if octets.len() > MAX_MLS {
+        return Err(Error::TropGrand);
+    }
+    lire_mls4(octets)
+}
+
+/// Message MLS d'une boîte : 255 morceaux au plus.
+pub(crate) fn lire_mls4(octets: &[u8]) -> Result<MlsMessageBodyIn> {
+    if octets.len() > MAX_MLS4 {
         return Err(Error::TropGrand);
     }
     MlsMessageIn::tls_deserialize_exact(octets)

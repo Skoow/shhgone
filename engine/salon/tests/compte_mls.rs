@@ -660,7 +660,7 @@ fn morceau_volatile_refuse() {
     assert_eq!(cb.epoque(), 2);
 }
 
-/// Jetons de lecture : celui de notre feuille chez nous est `lecture_autre` chez l'autre.
+/// Jetons de lecture : celui de notre feuille chez nous est le second lecteur chez l'autre.
 #[test]
 fn jetons_de_lecture() {
     let (a, b, ca, cb) = deux();
@@ -668,8 +668,8 @@ fn jetons_de_lecture() {
         ca.lecture().unwrap(),
         jeton_lecture(ca.s_conv(), a.certificat().appareil())
     );
-    assert_eq!(ca.lecture().unwrap(), cb.lecture_autre());
-    assert_eq!(cb.lecture().unwrap(), ca.lecture_autre());
+    assert_eq!(ca.lecture().unwrap(), cb.lecteurs()[1]);
+    assert_eq!(cb.lecture().unwrap(), ca.lecteurs()[1]);
     assert_eq!(
         cb.lecture().unwrap(),
         jeton_lecture(cb.s_conv(), b.certificat().appareil())

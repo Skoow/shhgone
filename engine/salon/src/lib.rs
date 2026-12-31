@@ -11,6 +11,7 @@ mod effacement;
 mod emoji;
 mod error;
 mod groupe;
+mod groupe_conv;
 mod identite;
 mod message;
 mod messages_conv;
@@ -51,6 +52,9 @@ pub use groupe::{
     AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, EXTENSION_V4, Evenement, Identite, Rejoue, Salon,
     cle_publique_role, code_verification, extensions_nom, extensions_v4, identite_createur,
     nouvelle_identite,
+};
+pub use groupe_conv::{
+    FicheGroupe, GesteGroupe, MEMBRES_MAX, Membre, creer_groupe, entrer_groupe, id_groupe,
 };
 pub use identite::{
     CODE_SECURITE_CHIFFRES, Certificat, CleIdentite, ETIQUETTE_CERTIFICAT, TAILLE_CERTIFICAT,

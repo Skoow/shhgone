@@ -2413,7 +2413,7 @@ impl Conversations {
                 x.point_du = true;
                 pas.push_back(Pas::Point);
             }
-            Recu::EnCours | Recu::Ignore => {}
+            Recu::MessageGroupe { .. } | Recu::Exclu | Recu::EnCours | Recu::Ignore => {}
         }
         let x = self.garder(boite, &g, x)?;
         Ok(Lance::Ranger(Box::new(x), avant, pas))
@@ -2919,7 +2919,7 @@ impl Conversations {
         let e = transport::Evenement::PoserPoint {
             id,
             ecriture,
-            point,
+            point: point.concat(),
         };
         self.transport(cx, e, out);
     }
@@ -3091,12 +3091,12 @@ impl Conversations {
                     },
                 };
                 if let Some((c, commit)) = revenue
-                    && let (Ok(lecture), Ok(id)) = (c.lecture(), nouvel_id())
+                    && let Ok(id) = nouvel_id()
                 {
                     let e = transport::Evenement::Creer {
                         id,
                         ecriture: r.ecriture,
-                        lecteurs: vec![lecture, c.lecture_autre()],
+                        lecteurs: c.lecteurs(),
                         jeton: Vec::new(),
                     };
                     r.phase = Phase::Creation(id, Box::new(c), commit);
@@ -3392,7 +3392,7 @@ impl Conversations {
         let e = transport::Evenement::Creer {
             id,
             ecriture: c.ecriture,
-            lecteurs: vec![c.lecture, c.c.lecture_autre()],
+            lecteurs: c.c.lecteurs(),
             jeton,
         };
         self.transport(cx, e, out);
@@ -3567,7 +3567,7 @@ impl Conversations {
         let e = transport::Evenement::Creer {
             id,
             ecriture: g.ecriture,
-            lecteurs: vec![g.lecture, c.lecture_autre()],
+            lecteurs: c.lecteurs(),
             jeton,
         };
         self.transport(cx, e, out);

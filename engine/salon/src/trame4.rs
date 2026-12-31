@@ -186,10 +186,14 @@ pub(crate) fn sceller_morceaux4(
 /// Morceaux d'un message d'une boîte, au plus : groupe de 200 membres dont l'arbre est plein
 /// (Welcome de 557 627 octets, mesuré ; test `groupe_200`).
 pub const MAX_MORCEAUX4: usize = 255;
+/// Plus grand message MLS d'une boîte.
+pub(crate) const MAX_MLS4: usize = MAX_MORCEAUX4 * DONNEES_MORCEAU;
 /// Morceaux d'un message applicatif, au plus : une vignette en prend trois.
 pub(crate) const MAX_MORCEAUX_MESSAGE: usize = 3;
-/// Messages en cours de recollage, au plus (au-delà, le plus ancien est oublié) : 4 Mo.
-const MAX_EN_COURS4: usize = 4;
+/// Octets reçus des messages en cours de recollage, au plus. L'auteur d'un morceau n'est pas
+/// connu avant la fin : la borne compte les octets, pas les messages. Chasser celui d'un autre
+/// demande 64 dépôts pleins entre deux des siens, et le serveur en accepte 60 par minute et par boîte.
+const MAX_OCTETS_EN_COURS4: usize = 4 * MAX_MLS4;
 
 struct EnCours4 {
     rang: u64,
@@ -212,16 +216,28 @@ pub(crate) enum Morceau {
     Ignore,
 }
 
+/// Ajoute `d` ; un tampon trop petit est remplacé, l'ancien effacé.
+fn agrandir(o: &mut Zeroizing<Vec<u8>>, d: &[u8]) {
+    if o.capacity() < o.len() + d.len() {
+        let mut neuf = Zeroizing::new(Vec::with_capacity(2 * (o.len() + d.len())));
+        neuf.extend_from_slice(o);
+        *o = neuf;
+    }
+    o.extend_from_slice(d);
+}
+
 /// Recollage des morceaux d'une boîte, par identifiant : un message de plus de 16 morceaux part
 /// en plusieurs dépôts, entre lesquels d'autres trames peuvent passer.
 #[derive(Default)]
 pub(crate) struct Recollage4 {
+    /// Du moins récemment avancé au plus récent.
     en_cours: Vec<EnCours4>,
 }
 
 impl Recollage4 {
     /// Les morceaux d'un message se suivent à des rangs croissants. Un message recollé qui
-    /// tiendrait dans une charge est ignoré (forme unique).
+    /// tiendrait dans une charge est ignoré (forme unique). Place dépassée : celui qui n'avance plus
+    /// depuis le plus longtemps est oublié.
     pub(crate) fn ajouter(&mut self, rang: u64, morceau: &[u8]) -> Morceau {
         let Some((id, i, n, d)) = lire_morceau(morceau, MAX_MORCEAUX4) else {
             return Morceau::Ignore;
@@ -231,36 +247,42 @@ impl Recollage4 {
         if i == 0 && connu.is_none_or(|k| rang > self.en_cours[k].rang) {
             if let Some(k) = connu {
                 self.en_cours.remove(k);
-            } else if self.en_cours.len() == MAX_EN_COURS4 {
-                self.en_cours.remove(0);
             }
             self.en_cours.push(EnCours4 {
                 rang: 0,
                 id,
                 total: n,
                 suivant: 0,
-                octets: Zeroizing::new(Vec::with_capacity(usize::from(n) * DONNEES_MORCEAU)),
+                octets: Zeroizing::default(),
             });
         }
         let Some(k) = self.en_cours.iter().position(|e| e.id == id) else {
             return Morceau::Ignore;
         };
-        let e = &mut self.en_cours[k];
+        let e = &self.en_cours[k];
         if e.total != n || e.suivant != i || rang <= e.rang {
             return Morceau::Ignore;
         }
-        e.octets.extend_from_slice(d);
+        let mut e = self.en_cours.remove(k);
+        agrandir(&mut e.octets, d);
         e.suivant += 1;
         e.rang = rang;
         if e.suivant < e.total {
+            self.en_cours.push(e);
+            while self.octets() > MAX_OCTETS_EN_COURS4 {
+                self.en_cours.remove(0);
+            }
             return Morceau::EnCours;
         }
-        let e = self.en_cours.remove(k);
         if e.octets.len() > MAX_CHARGE {
             Morceau::Entier(e.octets)
         } else {
             Morceau::Ignore
         }
+    }
+
+    fn octets(&self) -> usize {
+        self.en_cours.iter().map(|e| e.octets.len()).sum()
     }
 
     pub(crate) fn brut(&self) -> Vec<EnCours4Brut<'_>> {
@@ -272,9 +294,6 @@ impl Recollage4 {
 
     /// `None` si une entrée est incohérente.
     pub(crate) fn depuis_brut(l: &[EnCours4Brut<'_>]) -> Option<Self> {
-        if l.len() > MAX_EN_COURS4 {
-            return None;
-        }
         let mut en_cours = Vec::with_capacity(l.len());
         for &(rang, id, total, suivant, octets) in l {
             if suivant == 0
@@ -283,17 +302,16 @@ impl Recollage4 {
             {
                 return None;
             }
-            let mut o = Zeroizing::new(Vec::with_capacity(usize::from(total) * DONNEES_MORCEAU));
-            o.extend_from_slice(octets);
             en_cours.push(EnCours4 {
                 rang,
                 id,
                 total,
                 suivant,
-                octets: o,
+                octets: Zeroizing::new(octets.to_vec()),
             });
         }
-        Some(Recollage4 { en_cours })
+        let r = Recollage4 { en_cours };
+        (r.octets() <= MAX_OCTETS_EN_COURS4).then_some(r)
     }
 }
 
@@ -380,16 +398,38 @@ mod tests {
         Zeroizing::new(mls(n * DONNEES_MORCEAU))
     }
 
-    /// Messages jamais finis : les plus anciens sont oubliés, la mémoire reste bornée.
+    /// Débuts bidon d'un autre membre entre deux dépôts d'un grand message : il arrive entier.
+    #[test]
+    fn debuts_bidon_ne_chassent_personne() {
+        let m = morceaux(17 * DONNEES_MORCEAU);
+        let mut r = Recollage4::default();
+        for (i, c) in m[..16].iter().enumerate() {
+            assert_eq!(r.ajouter(1 + i as u64, c), Morceau::EnCours);
+        }
+        for i in 0..960u64 {
+            let mut id = [9; 8];
+            id[..2].copy_from_slice(&(i as u16).to_be_bytes());
+            let faux = decouper(&mls(2 * DONNEES_MORCEAU), id, MAX_MORCEAUX4).unwrap();
+            assert_eq!(r.ajouter(100 + i, &faux[0]), Morceau::EnCours);
+        }
+        assert_eq!(r.ajouter(2000, &m[16]), Morceau::Entier(autre_mls(17)));
+    }
+
+    /// Messages jamais finis : ceux qui n'avancent plus sont oubliés, la mémoire reste bornée.
     #[test]
     fn recollage_borne() {
         let mut r = Recollage4::default();
-        for i in 0..MAX_EN_COURS4 as u8 + 3 {
-            let m = decouper(&mls(2 * DONNEES_MORCEAU), [i; 8], MAX_MORCEAUX4).unwrap();
-            assert_eq!(r.ajouter(1 + u64::from(i), &m[0]), Morceau::EnCours);
+        let mut rang = 0;
+        for i in 0..5u8 {
+            let m = decouper(&mls(255 * DONNEES_MORCEAU), [i; 8], MAX_MORCEAUX4).unwrap();
+            for c in &m[..254] {
+                rang += 1;
+                assert_eq!(r.ajouter(rang, c), Morceau::EnCours);
+            }
         }
-        assert_eq!(r.brut().len(), MAX_EN_COURS4);
-        assert_eq!(r.brut()[0].1, [3; 8]);
+        assert!(r.octets() <= MAX_OCTETS_EN_COURS4);
+        let ids: Vec<u8> = r.brut().iter().map(|e| e.1[0]).collect();
+        assert_eq!(ids, [1, 2, 3, 4]);
     }
 
     #[test]
