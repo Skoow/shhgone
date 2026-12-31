@@ -528,8 +528,8 @@ lot de corrections du 16 décembre.
     attendre que la place se libère (compté par jetons anonymes, sans relier un fichier à un compte : à préciser
     au plan de l'étape 5).
   - À l'arrivée, le destinataire reçoit une demande « Télécharger ? ». Refus : effacé du serveur. Téléchargé :
-    l'app prévient que la copie du serveur va être effacée, puis l'efface. Sans réponse : effacé 5 min après que
-    la demande s'affiche chez le destinataire (choix à confirmer). S'il ne revient jamais : effacé à la fin du
+    l'app prévient que la copie du serveur va être effacée, puis l'efface. Sans réponse : il s'efface
+    avec son message (décision du 27 décembre 2026). S'il ne revient jamais : effacé à la fin du
     minuteur du message, et **au plus 24 h** après le dépôt (confirmé), pour que le disque ne se remplisse pas.
   - **Vidéos et documents** : effacés dès qu'ils sont vus (ouverts une première fois dans l'app) ou téléchargés
     (enregistrés hors de l'app), du fil, du stockage chiffré du téléphone et du serveur, même si le minuteur de la

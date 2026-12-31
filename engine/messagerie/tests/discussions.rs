@@ -1635,6 +1635,7 @@ fn photo_enregistree_dite_a_l_autre() {
     for (i, id) in [(A, id), (B, dit)] {
         assert_eq!(m.agir(i, id, Acte::Enregistree), Err(Refus::Interdit));
     }
+    m.agir(B, id, Acte::Telecharger).unwrap();
     for _ in 0..2 {
         m.agir(B, id, Acte::Enregistree).unwrap();
     }
@@ -2633,6 +2634,24 @@ fn telechargement_en_pause_puis_repris() {
     m.agir(B, id, Acte::Telecharger).unwrap();
     assert_eq!(transfert(&m, B, &id), Transfert::Recue);
     assert_eq!(la_piece(&m, B), la_piece(&m, A));
+}
+
+/// Une pièce n'est vue, ni dite enregistrée, qu'une fois sur le téléphone : son minuteur ne coupe pas
+/// le téléchargement.
+#[test]
+fn fichier_pas_vu_avant_d_etre_recu() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.vus(B, &[id]);
+    assert_eq!(m.agir(B, id, Acte::Enregistree), Err(Refus::Interdit));
+    m.avancer(2 * HEURE);
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(transfert(&m, B, &id), Transfert::Recue);
+    m.agir(B, id, Acte::Enregistree).unwrap();
+    m.vus(B, &[id]);
+    m.avancer(2 * HEURE);
+    assert!(m.ligne(B, &id).is_none());
 }
 
 /// Jamais vu : renvoyé, le même fichier repart sous le même nom.

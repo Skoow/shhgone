@@ -5865,10 +5865,11 @@ fn laissez_passer_d_une_autre_cle_jamais_presente() {
     let mut srv = Serveur::nouveau();
     let (mut a, mut b, _) = deux_discussions(&mut srv);
     srv.cle_marquee = true;
-    let avant = srv.presentes.len();
+    // L'autre identité, déjà ouverte sous la vraie clé, peut renouveler le sien entre-temps.
+    let avant = presentes(&srv, a.numero).len();
     couper(&mut srv, &mut a, 1006);
     passer(&mut srv, &mut a, 5 * 60_000);
-    assert_eq!(srv.presentes.len(), avant);
+    assert_eq!(presentes(&srv, a.numero).len(), avant);
     assert!(a.cles_differentes > 0);
     srv.cle_marquee = false;
     passer(&mut srv, &mut a, 10 * 60_000);

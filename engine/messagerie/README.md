@@ -1111,6 +1111,7 @@ serveur.
   deux contenus ne sont jamais scellés avec la même clé et le même nonce, un fichier changé entre-temps fait échouer l'envoi. « Renvoyer » reprend le même.
 - **Recevoir** (`Acte::Telecharger`, `Acte::Arreter`) : rien ne se télécharge sans ce geste. Chaque segment est vérifié avant
   d'être écrit ; le dernier écrit, le serveur est prévenu (`0x0C`) et efface.
+  Une pièce n'est « vue » qu'une fois entière sur le téléphone (`Vus` l'ignore avant) : son minuteur ne coupe pas le téléchargement.
 - **Effacer** : avec son message (geste, minuteur, discussion effacée), le fichier de son auteur s'efface aussi du serveur ;
   « Supprimer pour moi » l'y laisse. L'app efface la copie locale quand plus aucune ligne rangée ne la nomme (`Rangement::piece`).
 
@@ -1131,8 +1132,7 @@ Limites :
 - photo ou vocal protégé (`Neuf::Protege`) : pas encore envoyé par ce chemin ;
 - 24 h au serveur : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
 - boîte changée pendant un envoi : le nouvel envoi peut être refusé tant que l'ancien fichier n'a pas expiré ;
-- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h au plus ;
-- minuteur court : il part à l'affichage et peut couper un téléchargement en cours.
+- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h au plus.
 
 ## Ce qui reste, dans l'ordre proposé
 

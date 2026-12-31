@@ -887,7 +887,7 @@ impl Discussion {
             }
             Acte::Enregistree => {
                 let l = self.ordinaire(&id)?;
-                if l.moi || !matches!(l.corps, Corps::Piece(_)) {
+                if l.moi || !matches!(l.corps, Corps::Piece(_)) || l.a_recevoir() {
                     return Err(Refus::Interdit);
                 }
                 let message = Message::PieceTelechargee { ids: vec![id] };
@@ -1071,7 +1071,8 @@ impl Discussion {
             let Some(l) = self.fil.ligne(&id) else {
                 continue;
             };
-            let muet = matches!(l.corps, Corps::Protege { .. }) || l.corps.systeme();
+            let muet =
+                matches!(l.corps, Corps::Protege { .. }) || l.corps.systeme() || l.a_recevoir();
             if !l.moi && l.vu.is_none() && !muet && !a_dire.contains(&id) {
                 a_dire.push(id);
             } else if l.non_lu

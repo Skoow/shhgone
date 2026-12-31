@@ -211,6 +211,12 @@ impl Ligne {
         p.is_some_and(|p| matches!(p.transfert, Transfert::Envoi { pret: false, .. }))
     }
 
+    /// Pièce reçue qui n'est pas encore sur le téléphone : ni vue ni enregistrée.
+    pub(crate) fn a_recevoir(&self) -> bool {
+        let p = self.piece();
+        p.is_some_and(|p| matches!(p.transfert, Transfert::Reception { .. }))
+    }
+
     /// Fichier à avancer.
     pub(crate) fn en_route(&self) -> bool {
         self.piece().is_some_and(en_route) && matches!(self.etat, Etat::Attente | Etat::Recu)
