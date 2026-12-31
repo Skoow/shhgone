@@ -10,9 +10,9 @@ use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Conversations, Cx};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
-    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, boite_demandes, invitation_qr,
-    jeton_qr, key_package_compte, key_package_compte_ordinaire, nouvel_id, rejoindre_conversation,
-    verifier_demande, verifier_preuve_qr,
+    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, boite_demandes, invitation_lien,
+    invitation_qr, jeton_lien, jeton_qr, key_package_compte, key_package_compte_ordinaire,
+    nouvel_id, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -139,6 +139,8 @@ pub(super) struct Etat {
     releve: Option<Releve>,
     decision: Option<EnDecision>,
     affichage: Option<Affichage>,
+    /// Lien en cours de pose : la demande, la requête et le secret, gardé nulle part ailleurs.
+    lien: Option<(u64, u64, Zeroizing<[u8; 16]>)>,
     /// QR affichés depuis l'ouverture et pas encore utilisés : une demande écrite en quelques minutes prouve
     /// encore le sien.
     affiches: VecDeque<(u64, Zeroizing<[u8; 16]>)>,
@@ -248,13 +250,9 @@ impl Identite {
         let Some(x) = (self.demandes.affichage.as_ref()).filter(|x| x.attend == Err(n)) else {
             return false;
         };
-        let texte = r.clone().and_then(|()| {
-            let (_, boite) = boite(commun, self.soi)?;
-            let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
-            let g = j.identite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
-            let cle = CleIdentite::depuis_graine(g);
-            Ok(Zeroizing::new(invitation_qr(&cle, &boite, &x.neuf)))
-        });
+        let texte = r
+            .clone()
+            .and_then(|()| self.texte(commun, invitation_qr, &x.neuf));
         if texte.is_ok() {
             let t = commun.maintenant;
             let l = &mut self.demandes.affiches;
@@ -276,6 +274,64 @@ impl Identite {
             let demande = x.demande;
             out.push(Action::Qr { demande, resultat });
         }
+    }
+
+    // ------------------------------------------------------------ lien d'invitation
+
+    pub(super) fn creer_lien(&mut self, commun: &mut Commun, demande: u64, out: &mut Vec<Action>) {
+        let pret = match () {
+            () if self.ferme => Err(Erreur::Ferme),
+            () if self.demandes.lien.is_some() => Err(Erreur::EnCours),
+            () => boite(commun, self.soi).and_then(|b| {
+                let secret = nouvel_id().map_err(Erreur::Moteur)?;
+                Ok((b, Zeroizing::new(secret)))
+            }),
+        };
+        match pret {
+            Ok(((s, boite), secret)) => {
+                let quoi = annuaire::poser_lien(&boite, &s, &jeton_lien(&secret));
+                self.demandes.lien = Some((demande, commun.demander(quoi, out), secret));
+            }
+            Err(e) => {
+                let resultat = Err(e);
+                out.push(Action::Lien { demande, resultat });
+            }
+        }
+    }
+
+    /// Réponse à la requête `n` : le lien à partager.
+    pub(super) fn lien_pose(
+        &mut self,
+        commun: &Commun,
+        cx: &Cx,
+        n: u64,
+        r: Option<&Recue>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some((demande, _, secret)) = self.demandes.lien.take_if(|x| x.1 == n) else {
+            return false;
+        };
+        let pose = match r {
+            None => Err(Erreur::Reseau),
+            Some(r) => annuaire::lire_rien(&r.http(cx)).map_err(Erreur::Annuaire),
+        };
+        let resultat = pose.and_then(|()| self.texte(commun, invitation_lien, &secret));
+        out.push(Action::Lien { demande, resultat });
+        true
+    }
+
+    /// Invitation de cette identité, écrite par `forme`.
+    fn texte(
+        &self,
+        commun: &Commun,
+        forme: fn(&CleIdentite, &[u8; 16], &[u8; 16]) -> String,
+        secret: &[u8; 16],
+    ) -> Result<Zeroizing<String>, Erreur> {
+        let (_, boite) = boite(commun, self.soi)?;
+        let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
+        let g = j.identite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
+        let cle = CleIdentite::depuis_graine(g);
+        Ok(Zeroizing::new(forme(&cle, &boite, secret)))
     }
 
     // ------------------------------------------------------------ relève

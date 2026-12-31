@@ -280,9 +280,10 @@ pub fn suggerer(debut: &str, fenetre: &[u8; 16]) -> Requete {
     )
 }
 
-/// Ce qui donne le droit d'écrire à une boîte : le jeton de son QR affiché, ou le nom.
+/// Ce qui donne le droit d'écrire à une boîte : le jeton de son QR affiché, celui d'un lien, ou le nom.
 pub enum Invitation<'a> {
     Qr(&'a [u8; 32]),
+    Lien(&'a [u8; 32]),
     Nom(&'a str),
 }
 
@@ -292,6 +293,7 @@ pub fn cle_par_boite(boite: &[u8; 16], par: &Invitation, jeton: &[u8]) -> Requet
     let mut corps = json!({ "jeton": b64u(jeton) });
     match par {
         Invitation::Qr(q) => corps["qr"] = b64u(*q).into(),
+        Invitation::Lien(l) => corps["lien"] = b64u(*l).into(),
         Invitation::Nom(nom) => corps["pseudo"] = (*nom).into(),
     }
     let route = format!("requests/{}/key", b64u(boite));
@@ -303,6 +305,13 @@ pub fn cle_par_boite(boite: &[u8; 16], par: &Invitation, jeton: &[u8]) -> Requet
 pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32], garde: bool) -> Requete {
     let corps = json!({ "s_boite": b64u(s_boite), "qr": b64u(jeton), "garde": garde });
     let route = format!("requests/{}/qr", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
+/// Lien d'invitation : son jeton ouvre la boîte une fois, pendant 24 h ; preuve `s_boite` ; [`lire_rien`].
+pub fn poser_lien(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32]) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "lien": b64u(jeton) });
+    let route = format!("requests/{}/link", b64u(boite));
     requete(Methode::Post, route, false, Some(corps))
 }
 

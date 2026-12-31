@@ -1473,12 +1473,23 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **L'heure avance avec le lieu** : pendant la lecture, le panneau dit à chaque instant l'heure, l'adresse, le moyen de déplacement et la vitesse, arrêts compris.
   - **Batterie** : celle du téléphone suivi, lue par l'app sur ce téléphone et jointe à la position ; à côté, le nom de la personne. Un iPhone peut l'arrondir à 5 % près.
   - **Moyen de déplacement** : capteurs de mouvement du système, vitesse, puis plan (routes, voies ferrées, arrêts). La boussole ne donne que la direction. En cas de doute, « En déplacement », jamais un moyen inventé.
+  - **Envois** (demande du propriétaire, 31 décembre 2026) : en mouvement, un paquet toutes les 15 min environ ; immobile, rien ; tout de suite quand un proche ouvre le trajet et que le téléphone a du réseau. L'heure
+    d'envoi varie un peu, pour ne pas dessiner la journée. Départs et arrivées sont trouvés seuls, partout : les endroits enregistrés ne changent pas le nombre d'envois.
+  - **Batterie, estimation à mesurer** : environ 1 % par jour presque sans bouger, 2 à 4 % avec une à deux heures de déplacement, 5 à 8 % avec quatre à cinq heures de route. En continu : plusieurs dizaines de %, écarté.
+  - **Partage** : position en direct et trajet de 72 h se partagent avec le groupe Famille entier, pas personne par personne.
+  - **« Dire quand j'arrive »** : autant d'endroits nommés que voulu (Maison et Travail proposés), chacun avec son interrupteur, chiffrés, jamais lus par le serveur. Un iPhone n'en surveille que 20 à la fois par
+    app : l'app lui donne les plus proches.
+  - **« Me localiser en urgence »** remplace le nom « En cas de danger ». **Derniers mètres** : Bluetooth seul, qui dit si on se rapproche ; ni direction ni mètres (UWB écarté pour l'instant : trop complexe).
   - **À prouver sur de vrais téléphones** : boussole app fermée et ce que tout cela coûte en batterie. Le PDF aide une enquête ; il ne prouve rien à lui seul.
 - **D42-263, deux messages différents** (demande du propriétaire, 31 décembre 2026) : « A regardé ta position » (où je suis) et « A regardé ton trajet » (où je suis passé), chacun avec son icône, dans la discussion et la notification.
   - **Bulle en haut** (remplace, dans D42-255, l'écran qui descend) : elle se pose par-dessus, sans rien déplacer, 4 s ; « Trajet de… » sur la carte, 3 s. Un glissement vers le haut les enlève. Les titres montent au ras de l'encoche.
 - **D42-264, QR et lien toujours neufs** (demande du propriétaire, 31 décembre 2026 ; change D42-214) : un nouveau à chaque ouverture de « Mon profil », un seul usage.
   - **QR** : il change seul chaque minute tant que l'écran est ouvert. Celui d'avant marche encore une minute s'il n'a pas servi (qui vient de le scanner n'est pas coupé) : 2 min au plus par QR, deux à la fois. Codé le 31 décembre
     (serveur et moteur).
-  - **Lien** : 24 h, une seule personne, jamais « vérifié » (un lien se transfère). À coder : jetons gardés en base, bornés par boîte, effacés après usage.
+  - **Lien** : 24 h, une seule personne, jamais « vérifié » (un lien se transfère). Codé le 31 décembre (serveur et moteur). Il sert à se faire ajouter par
+    quelqu'un qui n'est pas à côté. Le serveur ne garde que l'empreinte d'un jeton, avec la boîte et l'heure de fin arrondie à l'heure suivante (24 à 25 h) ; dix liens en attente par boîte, le plus
+    ancien cède la place. L'app met l'invitation « shl1: » après le « # » de l'adresse `/i` du site : le navigateur ne l'envoie pas au serveur.
+  - **Limites du lien** : il est usé dès qu'il est ouvert, même si la demande n'est jamais envoyée ou si la réponse se perd (il faut en redemander un) ; envoyé, il ne s'annule pas, il expire ; qui
+    l'intercepte avant la bonne personne peut demander un contact à sa place, que la personne reste libre de refuser.
   - Ils marchent même introuvable et en mode strict : c'est la personne qui choisit à qui les donner.
 - **Mode strict, précision** : il ne ferme pas les groupes. Seuls les contacts peuvent inviter, et la personne accepte avant d'entrer, sauf si elle coupe elle-même ce réglage.

@@ -175,6 +175,8 @@ sans erreur (20 décembre, revue Privixa).
    rien de plus. L'app en affiche un neuf chaque minute et après chaque demande reçue (D42-264). *Limites* : pendant qu'il est affiché,
    une photo du QR marche encore ; une demande reçue plus de dix QR après le sien, ou après fermeture de l'app, arrive sans « vérifié » ; qui a scanné à temps
    garde de quoi envoyer cette seule demande plus tard.
+5. Lien d'invitation, pour quelqu'un qui n'est pas là (D42-264) : 24 h, une seule personne, jamais « vérifié ». Jeton `HMAC-SHA-256(secret, « shhgone/v1/lien »)` posé par
+   `POST /api/requests/{boite}/link` (preuve `s_boite`), gardé en base par son empreinte SHA-256 et effacé dans la transaction qui donne le KeyPackage. Limites : DEC D42-264.
 - **Clé de demandes tournante** (acceptée le 22 décembre, codée le 24 décembre 2026 ; `engine/salon/src/demande.rs`,
   vecteurs `engine/vectors/demande-v3.json`). La demande est scellée (HPKE) pour la **clé de demandes** de B, publiée
   dans son entrée d'annuaire. Cette clé n'est plus tirée de la graine d'identité : elle est tirée au hasard sur

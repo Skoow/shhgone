@@ -4,6 +4,7 @@ use super::*;
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Decision;
 use shhdrop_messagerie::coffres::{Ecrit, Lu};
+use shhdrop_salon::lire_invitation_lien;
 
 const PSEUDOS: [&str; 5] = [
     "AlexaQzRep7",
@@ -217,6 +218,19 @@ fn demandes_suggestions_qr_et_suite() {
     m.echanger(a, d, "texte-repere-qr");
     m.etape("introuvable et QR");
 
+    // Lien d'invitation : la première personne seulement.
+    let r = m.demande(d.tel, "lien", |demande| de(None, C::CreerLien { demande }));
+    let Rendu::Qr(lien) = r else { unreachable!() };
+    let ouvre = |m: &mut Monde, tel| {
+        let texte = lien.clone();
+        let r = m.demande(tel, "lien ouvert", |demande| {
+            de(None, C::ChercherLien { demande, texte })
+        });
+        matches!(r, Rendu::Trouve(Some(_)))
+    };
+    assert_eq!([ouvre(&mut m, a.tel), ouvre(&mut m, c.tel)], [true, false]);
+    m.etape("lien d'invitation");
+
     // KeyPackage d'une suite plus faible, au bon certificat : refusé avant toute boîte.
     assert_eq!(e.ik[..], hexa("ik_b"));
     m.tels[c.tel].kp_force = Some(b64u(&hexa("key_package")));
@@ -236,6 +250,10 @@ fn demandes_suggestions_qr_et_suite() {
         "secret du QR",
         &**secret.as_ref().unwrap(),
     ));
+    l.push(Aiguille::octets(
+        "secret du lien",
+        &lire_invitation_lien(&lien).unwrap().secret,
+    ));
     for v in [a, b, c, d, e] {
         l.extend(m.secrets(v));
         listes.extend(m.listes(v));
@@ -254,7 +272,7 @@ fn demandes_suggestions_qr_et_suite() {
     let l = m.srv.http.borrow();
     let vues: BTreeSet<&str> = l.iter().map(|e| famille(&e.chemin)).collect();
     for x in [
-        "window", "search", "suggest", "/", "/qr", "/key", "/read", "/ack",
+        "window", "search", "suggest", "/", "/qr", "/link", "/key", "/read", "/ack",
     ] {
         assert!(vues.contains(x), "témoin : {x} dans {vues:?}");
     }

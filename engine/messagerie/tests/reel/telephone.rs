@@ -554,7 +554,7 @@ impl Tel {
                 self.finir(demande, Rendu::Suggerees(resultat.unwrap()));
                 return None;
             }
-            Q::Qr { demande, resultat } => {
+            Q::Qr { demande, resultat } | Q::Lien { demande, resultat } => {
                 self.finir(demande, Rendu::Qr(resultat.unwrap()));
                 return None;
             }

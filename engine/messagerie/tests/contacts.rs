@@ -17,7 +17,8 @@ use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
     CleIdentite, Demande, IdentiteCompte, Trousseau, boite_demandes, lire_certificat,
-    lire_invitation_qr, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
+    lire_invitation_lien, lire_invitation_qr, rejoindre_conversation, verifier_demande,
+    verifier_preuve_qr,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -575,7 +576,7 @@ impl App {
                 assert!(self.resultats.insert(demande, resultat).is_none());
                 return None;
             }
-            Action::Qr { demande, resultat } => {
+            Action::Qr { demande, resultat } | Action::Lien { demande, resultat } => {
                 assert!(self.qrs.insert(demande, resultat).is_none());
                 return None;
             }
@@ -917,6 +918,24 @@ impl App {
         self.trouves.remove(&demande).expect("QR sans réponse")
     }
 
+    fn creer_lien(&mut self, srv: &mut Serveur) -> Result<String, Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let actions = self.envoyer(Evenement::CreerLien { demande });
+        self.derouler(srv, actions);
+        let r = self.qrs.remove(&demande).expect("lien sans réponse");
+        r.map(|x| x.to_string())
+    }
+
+    fn ouvrir_lien(&mut self, srv: &mut Serveur, texte: &str) -> Result<Option<Resultat>, Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let texte = Zeroizing::new(texte.to_owned());
+        let actions = self.envoyer(Evenement::ChercherLien { demande, texte });
+        self.derouler(srv, actions);
+        self.trouves.remove(&demande).expect("lien sans réponse")
+    }
+
     /// Frappe de `debut` : la demande, le réveil pas encore sonné.
     fn frapper(&mut self, srv: &mut Serveur, debut: &str) -> u64 {
         self.demande += 1;
@@ -951,6 +970,7 @@ impl App {
                 fiche: a.fiche.clone(),
                 pseudo: a.pseudo.clone(),
                 secret_qr: a.secret_qr.clone(),
+                lien: a.lien,
             },
             message: message.to_owned(),
             malgre_ik: self.malgre_ik,
@@ -3591,6 +3611,69 @@ fn contact_par_qr_nomme_par_son_entree_signee() {
             assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Err(change));
         }
     }
+}
+
+/// Lien d'invitation (D42-264) : il mène à une personne introuvable, une seule fois. Le contact est nommé des deux côtés,
+/// « vérifié » d'aucun : un lien se transfère. Le secret du lien ne part jamais.
+#[test]
+fn contact_par_lien_une_seule_fois_jamais_verifie() {
+    let mut srv = Serveur::nouveau();
+    let mut b = App::neuve("bob");
+    assert_eq!(b.creer_lien(&mut srv), Err(Erreur::IdentiteAbsente));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
+    let mut a = App::compte(&mut srv, "alice");
+    let mut c = App::compte(&mut srv, "chloe");
+    b.afficher(&mut srv).unwrap();
+    let lien = b.creer_lien(&mut srv).unwrap();
+    assert!(lien.starts_with("shl1:"));
+    // Ni un QR pour un lien, ni un lien pour un QR ; rien n'est perdu.
+    let refus = Some(Erreur::Moteur(shhdrop_salon::Error::InvitationInvalide));
+    assert_eq!(a.chercher_qr(&mut srv, &lien).err(), refus);
+    let qr = b.afficher(&mut srv).unwrap();
+    assert_eq!(a.ouvrir_lien(&mut srv, &qr).err(), refus);
+
+    let f = a.ouvrir_lien(&mut srv, &lien).unwrap().unwrap();
+    assert_eq!(
+        (f.fiche.ik, f.lien, f.pseudo.as_ref()),
+        (b.ik(), true, None)
+    );
+    assert!(c.ouvrir_lien(&mut srv, &lien).unwrap().is_none());
+    let secret = lire_invitation_lien(&lien).unwrap().secret;
+    for corps in &srv.corps {
+        assert!(!contient(corps, b64u(&secret).as_bytes()));
+    }
+
+    assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!((l[0].pseudo.as_deref(), l[0].qr), (Some("alice"), false));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+    assert_eq!(
+        (a.contacts()[0].1.as_str(), a.contacts()[0].2),
+        ("bob", false)
+    );
+    assert_eq!(
+        (b.contacts()[0].1.as_str(), b.contacts()[0].2),
+        ("alice", false)
+    );
+}
+
+/// Lien pas posé (réseau, panne), deux demandés à la fois, ou échu : rien à partager, rien d'ouvert.
+#[test]
+fn lien_pas_pose_ou_echu() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    srv.coupee = Some(LIEN);
+    assert_eq!(b.creer_lien(&mut srv), Err(Erreur::Reseau));
+    srv.coupee = None;
+    let actions = b.envoyer(Evenement::CreerLien { demande: 900 });
+    assert_eq!(b.creer_lien(&mut srv), Err(Erreur::EnCours));
+    b.derouler(&mut srv, actions);
+    let lien = b.qrs.remove(&900).unwrap().unwrap();
+    srv.maintenant += 24 * 3_600_000;
+    a.t = srv.maintenant;
+    assert!(a.ouvrir_lien(&mut srv, &lien).unwrap().is_none());
 }
 
 /// Après l'acceptation, l'identité gardée n'ouvre plus un second Welcome pour le même KeyPackage.

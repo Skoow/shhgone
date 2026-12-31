@@ -57,9 +57,11 @@
 //!   64 octets, 91 caractères. Qui scanne obtient du serveur la clé de demandes et son certificat
 //!   par la boîte, puis les vérifie avec l'`ik` du QR (`verifier_cle_demandes`). Ni clé d'appareil
 //!   ni rien qui ouvre une liaison d'appareil : ce format ne sert qu'à demander un contact.
+//! - **Invitation par lien** (D42-264) : « shl1: », le même contenu. L'app le met après le « # » d'une adresse du site : le
+//!   navigateur ne l'envoie pas au serveur.
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
-//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « cle-jetons » ; et
+//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien », « cle-jetons » ; et
 //! `shhgone/v3/…` « cle-demandes », « demande/scellee ». Ces deux-là portent la **version de la clé
 //! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
 //! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante. Une
@@ -91,6 +93,8 @@ pub const MESSAGE_DEMANDE_MAX: usize = 200;
 pub const VIGNETTE_MAX: usize = 7_500;
 /// Préfixe d'une invitation QR.
 pub const PREFIXE_QR: &str = "shg1:";
+/// Préfixe d'une invitation par lien.
+pub const PREFIXE_LIEN: &str = "shl1:";
 /// `info` HPKE d'une demande scellée.
 pub const INFO_DEMANDE: &[u8] = b"shhgone/v3/demande/scellee";
 /// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe, suivi du jour et de la clé).
@@ -111,6 +115,8 @@ pub const ETIQUETTE_ANNUAIRE: &[u8] = b"shhgone/v1/annuaire";
 pub const ETIQUETTE_PREUVE_QR: &[u8] = b"shhgone/v1/demande/qr";
 /// Message HMAC du jeton d'un QR affiché.
 pub const ETIQUETTE_JETON_QR: &[u8] = b"shhgone/v1/qr-affiche";
+/// Message HMAC du jeton d'un lien d'invitation.
+pub const ETIQUETTE_JETON_LIEN: &[u8] = b"shhgone/v1/lien";
 /// Énoncé signé par le serveur pour publier une clé de jetons (préfixe).
 pub const ETIQUETTE_CLE_JETONS: &[u8] = b"shhgone/v1/cle-jetons";
 /// Pseudo d'une entrée d'annuaire : 64 octets UTF-8 au plus.
@@ -162,9 +168,9 @@ pub fn vignette_valide(v: &[u8]) -> bool {
     v.len() <= VIGNETTE_MAX && (webp || v.starts_with(&[0xFF, 0xD8, 0xFF]))
 }
 
-/// Invitation QR lue : `IK`, boîte de demandes et secret à usage unique.
+/// Invitation lue, d'un QR ou d'un lien : `IK`, boîte de demandes et secret à usage unique.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvitationQr {
+pub struct InvitationLue {
     pub ik: [u8; 32],
     pub boite: [u8; 16],
     pub secret: [u8; 16],
@@ -436,8 +442,17 @@ pub fn boite_demandes(s_boite: &[u8; 32]) -> [u8; 16] {
 /// Jeton d'un QR affiché : HMAC-SHA-256(clé = `secret`, « shhgone/v1/qr-affiche »). Déposé par qui
 /// affiche, présenté par qui scanne : le serveur refuse un ancien QR sans connaître `secret`.
 pub fn jeton_qr(secret: &[u8; 16]) -> [u8; 32] {
+    jeton(secret, ETIQUETTE_JETON_QR)
+}
+
+/// Jeton d'un lien d'invitation : HMAC-SHA-256(clé = `secret`, « shhgone/v1/lien »), pareil.
+pub fn jeton_lien(secret: &[u8; 16]) -> [u8; 32] {
+    jeton(secret, ETIQUETTE_JETON_LIEN)
+}
+
+fn jeton(secret: &[u8; 16], etiquette: &[u8]) -> [u8; 32] {
     let mut m = cle_qr(secret);
-    m.update(ETIQUETTE_JETON_QR);
+    m.update(etiquette);
     m.finalize().into_bytes().into()
 }
 
@@ -650,18 +665,36 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
 
 /// Invitation QR du compte : sa boîte de demandes et un secret à usage unique.
 pub fn invitation_qr(cle: &CleIdentite, boite: &[u8; 16], secret: &[u8; 16]) -> String {
+    invitation(PREFIXE_QR, cle, boite, secret)
+}
+
+/// Le même contenu pour un lien, ouvert par une seule personne.
+pub fn invitation_lien(cle: &CleIdentite, boite: &[u8; 16], secret: &[u8; 16]) -> String {
+    invitation(PREFIXE_LIEN, cle, boite, secret)
+}
+
+fn invitation(prefixe: &str, cle: &CleIdentite, boite: &[u8; 16], secret: &[u8; 16]) -> String {
     let mut o = [0u8; TAILLE_QR];
     o[..32].copy_from_slice(&cle.ik());
     o[32..48].copy_from_slice(boite);
     o[48..].copy_from_slice(secret);
-    format!("{PREFIXE_QR}{}", b64u(&o))
+    format!("{prefixe}{}", b64u(&o))
 }
 
 /// Lit une invitation QR : préfixe exact, base64url strict, 64 octets pile, `ik` point de la
 /// courbe. Sinon `invitation_invalide`.
-pub fn lire_invitation_qr(s: &str) -> Result<InvitationQr> {
+pub fn lire_invitation_qr(s: &str) -> Result<InvitationLue> {
+    lire_invitation(PREFIXE_QR, s)
+}
+
+/// Lit une invitation par lien ; mêmes refus.
+pub fn lire_invitation_lien(s: &str) -> Result<InvitationLue> {
+    lire_invitation(PREFIXE_LIEN, s)
+}
+
+fn lire_invitation(prefixe: &str, s: &str) -> Result<InvitationLue> {
     let refus = Error::InvitationInvalide;
-    let corps = s.strip_prefix(PREFIXE_QR).ok_or(refus)?;
+    let corps = s.strip_prefix(prefixe).ok_or(refus)?;
     let o = unb64u(corps).map_err(|_| refus)?;
     let o: &[u8; TAILLE_QR] = o.as_slice().try_into().map_err(|_| refus)?;
     let mut ik = [0u8; 32];
@@ -671,7 +704,7 @@ pub fn lire_invitation_qr(s: &str) -> Result<InvitationQr> {
     boite.copy_from_slice(&o[32..48]);
     let mut secret = [0u8; 16];
     secret.copy_from_slice(&o[48..]);
-    Ok(InvitationQr { ik, boite, secret })
+    Ok(InvitationLue { ik, boite, secret })
 }
 
 #[cfg(test)]
@@ -751,17 +784,27 @@ mod tests {
             hex,
             "0602732717ebf6776f38f47a175d50a7e96eed77e5876a24259c4529daf1582c"
         );
+        let hex: String = jeton_lien(&[5; 16])
+            .iter()
+            .map(|o| format!("{o:02x}"))
+            .collect();
+        assert_eq!(
+            hex,
+            "a5b9a8d366c1ff1775c58aca08ff12e909fffa9dbf4c2e30ed56c2f5b7ed9a64"
+        );
     }
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 7] = [
+        let e: [&[u8]; 9] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
             ETIQUETTE_CLE_DEMANDES,
             ETIQUETTE_BOITE,
             ETIQUETTE_ANNUAIRE,
             INFO_DEMANDE,
             ETIQUETTE_PREUVE_QR,
+            ETIQUETTE_JETON_QR,
+            ETIQUETTE_JETON_LIEN,
             ETIQUETTE_CLE_JETONS,
         ];
         for (i, a) in e.iter().enumerate() {
@@ -1435,6 +1478,13 @@ mod tests {
                 Err(Error::InvitationInvalide),
                 "{s:.12}"
             );
+        }
+        // Lien : le même contenu sous un autre préfixe ; l'un ne se lit pas pour l'autre.
+        let lien = invitation_lien(&c, &boite, &secret);
+        assert_eq!(lien, format!("shl1:{corps}"));
+        assert_eq!(lire_invitation_lien(&lien), Ok(i));
+        for x in [lire_invitation_lien(&qr), lire_invitation_qr(&lien)] {
+            assert_eq!(x, Err(Error::InvitationInvalide));
         }
         // `ik` qui n'est pas un point de la courbe.
         let mut faux = octets.clone();

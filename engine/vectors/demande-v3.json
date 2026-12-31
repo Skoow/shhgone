@@ -394,14 +394,20 @@
     {
       "boite": "51c92ae6185129ed848e13ebe1362495",
       "graine": "6e8dbb83b4eee9b1259b1dd3904aaedb099ab3292d3fedc3d5fb3adb1bce6fcd",
+      "jeton_lien": "9c627c75b9ae92b773b65bff5cbb283d5de695e3b0f63cef0d467332b0d7ea74",
+      "jeton_qr": "cb42d62f811bb38aef62455f65709009e12027a353ba2a5283d4d5da880854e7",
       "label": "a",
+      "lien": "shl1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGFEp7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA",
       "qr": "shg1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGFEp7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA",
       "secret": "fdef18e28cb844526a4d48d66268383c"
     },
     {
       "boite": "cc7cc735ddb9426c6acbae47810c703c",
       "graine": "c8b8ec57bdcd7a4c3acf71ddfe303a65daa2243d76f5123759b15304a2f52344",
+      "jeton_lien": "9bed3de4cb8f357b4807e03daebd14d9a992887b57d58339271f39ff86a4d540",
+      "jeton_qr": "13db6fb0eb0a409e462a5e303a6963c3ccee7e975ea7ab53538567a540acc6f1",
       "label": "b",
+      "lien": "shl1:yBYRbx01c8j3ZZWIA3KWWbadlOZxhK1CDs8UxxJkyXXMfMc13blCbGrLrkeBDHA8MFj_QKB-dyp4ddt4QXsW9Q",
       "qr": "shg1:yBYRbx01c8j3ZZWIA3KWWbadlOZxhK1CDs8UxxJkyXXMfMc13blCbGrLrkeBDHA8MFj_QKB-dyp4ddt4QXsW9Q",
       "secret": "3058ff40a07e772a7875db78417b16f5"
     }

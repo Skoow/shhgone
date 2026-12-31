@@ -573,7 +573,7 @@ deux inscriptions à la fois, blocages dans l'enregistrement de l'appareil.
 Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`, `remplir`, `depenser`,
 `dansFenetre` du site).
 
-- `Chercher { pseudo, code }` (code envoyé seulement s'il a été saisi), `ChercherQr { texte }` : fin par
+- `Chercher { pseudo }`, `ChercherQr { texte }` : fin par
   `Action::Trouve` (`None` : personne ; `Resultat` : la fiche, le pseudo cherché ou le secret du QR scanné, et
   pour un QR le KeyPackage pris au scan). Fiche d'un QR dont l'`ik` ou la boîte n'est pas celle du QR :
   `IkDifferente`.
@@ -583,6 +583,9 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   (`Suggestions` avec `None`).
 - `AfficherQr` : jeton d'un secret neuf posé chez le serveur, le secret au coffre, puis `Action::Qr` : invitation
   « shg1: » (secrète), valable deux minutes, à redemander chaque minute. Un QR remplacé ou trop vieux : `Trouve` avec `None`.
+- `CreerLien` : `Action::Lien`, invitation « shl1: » (secrète) à mettre après le « # » d'une adresse, 24 h et une seule personne ; rien au coffre.
+  `ChercherLien { texte }` : `Trouve`, avec `lien` à vrai (jamais « vérifié ») ; `None` : déjà ouvert ou échu. L'ouvrir l'use : l'app ne le fait qu'après
+  un geste de la personne.
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve par sorte (2 de
   recherche, 6 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire, émetteur
   épinglé à l'hôte du site (`Ouverture::hote`). **Gardée sur l'appareil** : `Action::Jetons { ecriture, octets }`

@@ -645,7 +645,7 @@ impl Tel {
                 self.rendre(demande, Rendu::Relevees(resultat.unwrap_or_default()));
                 return None;
             }
-            Q::Qr { demande, resultat } => {
+            Q::Qr { demande, resultat } | Q::Lien { demande, resultat } => {
                 let qr = resultat.ok().map(|x| x.to_string());
                 self.rendre(demande, Rendu::Qr(qr));
                 return None;

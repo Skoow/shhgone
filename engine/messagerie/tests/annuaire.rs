@@ -129,6 +129,7 @@ fn requetes_sans_session() {
 
     for (par, champ, valeur) in [
         (Invitation::Qr(&[15; 32]), "qr", b(15, 32)),
+        (Invitation::Lien(&[16; 32]), "lien", b(16, 32)),
         (Invitation::Nom("bob"), "pseudo", "bob".into()),
     ] {
         let r = annuaire::cle_par_boite(&boite, &par, &[12; 6]);
@@ -139,6 +140,11 @@ fn requetes_sans_session() {
     let r = annuaire::poser_qr(&boite, &s_boite, &[15; 32], true);
     sans_session(&r, Methode::Post, &route("/qr"));
     let attendu = json!({ "s_boite": b(9, 32), "qr": b(15, 32), "garde": true });
+    assert_eq!(json_de(&r), attendu);
+
+    let r = annuaire::poser_lien(&boite, &s_boite, &[16; 32]);
+    sans_session(&r, Methode::Post, &route("/link"));
+    let attendu = json!({ "s_boite": b(9, 32), "lien": b(16, 32) });
     assert_eq!(json_de(&r), attendu);
 
     // Dépôt : octets bruts, jeton dans l'en-tête.

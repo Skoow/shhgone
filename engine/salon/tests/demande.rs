@@ -25,9 +25,10 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, GARDE_CLE_JOURS, INFO_DEMANDE, MESSAGE_DEMANDE_MAX,
     PREFIXE_QR, PSEUDO_ENTREE_MAX, ROTATION_CLE_JOURS, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
-    TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_qr,
-    lire_entree_signee, lire_invitation_qr, message_demande, preuve_qr, sceller_demande,
-    verifier_cle_demandes, verifier_cle_jetons, verifier_demande, verifier_preuve_qr,
+    TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_lien, invitation_qr,
+    jeton_lien, jeton_qr, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
+    message_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
+    verifier_demande, verifier_preuve_qr,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v3.json");
@@ -1018,6 +1019,9 @@ fn qr() -> Value {
                     "boite": hex(&boite),
                     "secret": hex(&secret),
                     "qr": invitation_qr(&CleIdentite::depuis_graine(&graine), &boite, &secret),
+                    "jeton_qr": hex(&jeton_qr(&secret)),
+                    "lien": invitation_lien(&CleIdentite::depuis_graine(&graine), &boite, &secret),
+                    "jeton_lien": hex(&jeton_lien(&secret)),
                 })
             })
             .collect(),
@@ -1383,9 +1387,14 @@ fn vecteurs_demande() {
         assert_eq!(invitation_qr(&k, &boite, &secret), s(&c["qr"]));
         let i = lire_invitation_qr(s(&c["qr"])).unwrap();
         assert_eq!((i.ik, i.boite, i.secret), (k.ik(), boite, secret));
+        assert_eq!(invitation_lien(&k, &boite, &secret), s(&c["lien"]));
+        assert_eq!(lire_invitation_lien(s(&c["lien"])).unwrap(), i);
         // Forme écrite à part : préfixe, puis base64url de ik ‖ boîte ‖ secret.
         let o = [&k.ik()[..], &boite, &secret].concat();
         assert_eq!(s(&c["qr"]), format!("shg1:{}", b64u(&o)));
+        assert_eq!(s(&c["lien"]), format!("shl1:{}", b64u(&o)));
+        assert_eq!(jeton_qr(&secret), arr(&c["jeton_qr"]));
+        assert_eq!(jeton_lien(&secret), arr(&c["jeton_lien"]));
     }
     for c in v["refus_qr"].as_array().unwrap() {
         let e = lire_invitation_qr(s(&c["qr"])).unwrap_err();
