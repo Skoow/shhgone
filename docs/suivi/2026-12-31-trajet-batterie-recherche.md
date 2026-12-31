@@ -59,8 +59,8 @@ Trois niveaux, du plus sobre au plus gourmand. L'idée du propriétaire est la b
 ### b) Revoir le trajet — gardé en local, c'est l'idée du propriétaire
 - Le téléphone **suivi** enregistre son chemin **en local**, chiffré, au fil de l'eau, en profitant des positions déjà
   prises pour (a) — **pas de GPS en plus**. Il garde **72 h** glissantes.
-- Il ne **téléverse pas** un flux continu : il **groupe** les points chiffrés et les envoie par paquets (quelques
-  minutes), ce qui réduit les réveils radio — **moins de batterie**, comme l'a dit le propriétaire.
+- Il ne **téléverse pas** un flux continu : il **groupe** les points chiffrés et les envoie par paquets (toutes les
+  15 min environ en mouvement, rien à l'arrêt, tout de suite si un proche regarde ; DEC D42-262), ce qui réduit les réveils radio — **moins de batterie**, comme l'a dit le propriétaire.
 - Le proche qui veut « revoir le trajet » **récupère** ces points chiffrés depuis le serveur (qui ne les lit pas) et
   les rejoue **sur son propre téléphone**. Les données notées par le téléphone suivi (heure, batterie, réseau,
   précision, boussole) voyagent avec les points.
@@ -69,7 +69,7 @@ Trois niveaux, du plus sobre au plus gourmand. L'idée du propriétaire est la b
 - Position **toutes les 2 s**, heure **à la seconde**, GPS **précis** : gourmand, donc **1 h au plus**, **arrêt seul**,
   et **ralenti sous 15 %** de batterie de la personne suivie (pour ne pas l'achever).
 - **Pas de notification pendant** la recherche (sinon elle perd son sens en cas de danger), mais **consentement donné à
-  l'avance** (réglage « En cas de danger ») et **personne prévenue après**. **À valider par un juriste.**
+  l'avance** (réglage « Me localiser en urgence ») et **personne prévenue après**. **À valider par un juriste.**
 - Pas d'activation à distance « magique » : la personne a coché, dans son app, qui peut la chercher. Rien ne s'active
   sans ce réglage préalable.
 

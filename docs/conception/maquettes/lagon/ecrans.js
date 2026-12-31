@@ -1,5 +1,5 @@
 // Les écrans de l'étape 2 : groupes, fichiers, appels, confidentialité, verrou, compte. `ACT` complète les actions d'app.js.
-const esc = (t) => { const s = document.createElement("span"); s.textContent = t; return s.innerHTML; };
+const esc = (t) => { const s = document.createElement("span"); s.textContent = t; return s.innerHTML.replaceAll('"', "&quot;"); };
 const page = (t, h, dest = "reglages") => `<div class="ecran"><div class="tete"><button class="rond" data-va="${dest}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>${t}</h1></div><div class="nappe"><div class="defile bas">${h}</div></div></div>`;
 // Le bouton rouge de tous les balayages : même mot, même icône, partout.
 const glisseSup = (a, d) => `<button class="d" data-a="${a}" ${d}>${ic("trash")}<span>Supprimer</span></button>`;
