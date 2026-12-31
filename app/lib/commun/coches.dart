@@ -1,0 +1,57 @@
+import 'package:flutter/widgets.dart';
+
+import '../modele/modele.dart';
+import '../theme/couleurs.dart';
+import '../theme/trace.dart';
+
+/// Envoyé : une coche. Reçu : deux. Vu : deux, vertes. Pas encore parti : une horloge.
+class Coches extends StatelessWidget {
+  const Coches(this.etat, {super.key, this.couleur, this.vu});
+  final EtatEnvoi etat;
+  final Color? couleur, vu;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), lu = etat == EtatEnvoi.vu;
+    return Semantics(
+      label: const ['Pas encore envoyé', 'Envoyé', 'Reçu', 'Vu'][etat.index],
+      child: CustomPaint(
+        size: Size(etat == EtatEnvoi.envoye ? 11 : 20, 12),
+        painter: _Trait(etat, lu ? vu ?? c.vu : couleur ?? c.gris),
+      ),
+    );
+  }
+}
+
+class _Trait extends CustomPainter {
+  _Trait(this.etat, this.couleur);
+  final EtatEnvoi etat;
+  final Color couleur;
+
+  static Path _coche(double x) => lisTrace('M$x 6.6l2.9 3.2 5.5-7.4');
+
+  @override
+  void paint(Canvas z, Size t) {
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = etat == EtatEnvoi.vu ? 2.2 : 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = couleur;
+    switch (etat) {
+      case EtatEnvoi.attente:
+        z
+          ..drawCircle(const Offset(9.5, 6), 5, p)
+          ..drawPath(lisTrace('M9.5 3v3.2l2 1.2'), p);
+      case EtatEnvoi.envoye:
+        z.drawPath(_coche(1.2), p);
+      case EtatEnvoi.recu || EtatEnvoi.vu:
+        z
+          ..drawPath(_coche(1.2), p)
+          ..drawPath(_coche(10.2), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Trait o) => o.etat != etat || o.couleur != couleur;
+}

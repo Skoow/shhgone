@@ -1,0 +1,43 @@
+const _jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+const _mois = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+String _deux(int n) => n.toString().padLeft(2, '0');
+String hm(DateTime d) => '${_deux(d.hour)}:${_deux(d.minute)}';
+
+int _ecart(DateTime d, DateTime auj) =>
+    DateTime.utc(auj.year, auj.month, auj.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+
+/// Titre d'une journée : « Aujourd'hui », « Hier », « Dimanche », « 12 déc. ».
+String jour(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
+  0 => "Aujourd'hui",
+  1 => 'Hier',
+  < 7 && > 1 => _jours[d.weekday - 1],
+  _ => '${d.day} ${_mois[d.month - 1]}',
+};
+
+/// Au bout d'une ligne : l'heure aujourd'hui, sinon le jour en court.
+String quand(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
+  0 => hm(d),
+  < 7 && > 1 => '${_jours[d.weekday - 1].substring(0, 3)}.',
+  _ => jour(d, auj),
+};
+
+/// « 3 min », « 1 h 05 », « 40 s ».
+String dureeAppel(Duration d) => d.inHours > 0
+    ? '${d.inHours} h ${_deux(d.inMinutes % 60)}'
+    : d.inMinutes > 0
+    ? '${d.inMinutes} min'
+    : '${d.inSeconds} s';
+
+/// Temps restant, arrondi vers le haut : « 5 j », « 17 h », « 4 min ».
+String reste(Duration d) {
+  int haut(int unite) => (d.inSeconds + unite - 1) ~/ unite;
+  return d.inSeconds > 47 * 3600
+      ? '${haut(86400)} j'
+      : d.inSeconds > 59 * 60
+      ? '${haut(3600)} h'
+      : '${haut(60)} min';
+}
+
+/// Position dans un vocal : « 5:01 ».
+String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';

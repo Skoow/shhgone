@@ -1,0 +1,31 @@
+name: shhgone
+description: Shhgone, la messagerie qui s'efface.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+# Aucune bibliothèque extérieure : chaque ajout se justifie (docs/regles-projet.md, « Rapidité »).
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false
+  fonts:
+    - family: Onest
+      fonts: [{ asset: polices/onest.ttf }]
+    - family: Nunito
+      fonts: [{ asset: polices/nunito.ttf }]
+    - family: Figtree
+      fonts: [{ asset: polices/figtree.ttf }]
+    - family: Outfit
+      fonts: [{ asset: polices/outfit.ttf }]
+    - family: Atkinson
+      fonts: [{ asset: polices/atkinson.ttf }]

@@ -1,0 +1,25 @@
+"""Écrit lib/theme/traces.dart depuis les icônes de la maquette (Phosphor, MIT, et les nôtres)."""
+import json, re, pathlib, subprocess
+R = pathlib.Path(__file__).resolve().parents[2]
+src = R / "docs/conception/maquettes/lagon/icones.js"
+D = json.loads(subprocess.check_output(["node", "-e", "global.window={};eval(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));console.log(JSON.stringify(window.ICONES))", str(src)]))
+def cercle(a):
+    x, y, r = (float(a[k]) for k in ("cx", "cy", "r"))
+    return f"M{x-r:g},{y:g}a{r:g},{r:g},0,1,0,{2*r:g},0a{r:g},{r:g},0,1,0,{-2*r:g},0Z"
+def rect(a):
+    x, y, w, h, r = (float(a[k]) for k in ("x", "y", "width", "height", "rx"))
+    c = lambda dx, dy: f"a{r:g},{r:g},0,0,1,{dx:g},{dy:g}"
+    return f"M{x+r:g},{y:g}h{w-2*r:g}{c(r,r)}v{h-2*r:g}{c(-r,r)}h{2*r-w:g}{c(-r,-r)}v{2*r-h:g}{c(r,-r)}Z"
+out, traits = [], []
+for nom, svg in sorted(D.items()):
+    if nom == "etincelle": continue  # le S : outils à part (logo)
+    traces, au_trait = [], False
+    for bal, attrs in re.findall(r"<(\w+)([^>]*?)/?>", svg):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        if "transform" in a: raise SystemExit(f"{nom} : transform non lu")
+        au_trait |= "stroke" in a
+        traces.append(a["d"] if bal == "path" else cercle(a) if bal == "circle" else rect(a))
+    if au_trait: traits.append(nom)
+    out.append(f"  '{nom}': '{' '.join(traces)}',")
+(R / "app/lib/theme/traces.dart").write_text("// Écrit par outils/icones.py : ne pas modifier à la main.\nconst traces = <String, String>{\n" + "\n".join(out) + "\n};\n\n// Dessinées au trait, et non pleines.\nconst auTrait = {" + ", ".join(f"'{n}'" for n in traits) + "};\n")
+print(len(out), "icônes")
