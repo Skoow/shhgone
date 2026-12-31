@@ -3,15 +3,15 @@
 État : ☐ à faire, ☑ fait dans la maquette, ◐ en partie, ✎ répondu ou à décider.
 
 ## Panneau d'administration
-- ☐ P1. « Tout effacer depuis la machine » : dire ce que c'est, ou le retirer.
-- ☐ P2. Commande « Lancer une sauvegarde ».
-- ☐ P3. Commande « Maintenance » : app et site fermés, message affiché aux deux endroits.
-- ☐ P4. Envoyer une sauvegarde et restaurer une sauvegarde.
-- ☐ P5. « Demandes refusées » : intérêt ?
-- ☐ P6. Activité : plus de visuel.
-- ☐ P7. Santé : panneau des choses les plus importantes, visibles vite.
-- ☐ P8. Commandes : trier l'utile, l'inutile, ce qui manque.
-- ☐ P9. Accueil : remplir la grande zone libre du bas.
+- ☑ P1. « Tout effacer depuis la machine » : dire ce que c'est, ou le retirer.
+- ☑ P2. Commande « Lancer une sauvegarde ».
+- ☑ P3. Commande « Maintenance » : app et site fermés, message affiché aux deux endroits.
+- ☑ P4. Envoyer une sauvegarde et restaurer une sauvegarde.
+- ☑ P5. « Demandes refusées » : intérêt ?
+- ☑ P6. Activité : plus de visuel.
+- ☑ P7. Santé : panneau des choses les plus importantes, visibles vite.
+- ☑ P8. Commandes : trier l'utile, l'inutile, ce qui manque.
+- ☑ P9. Accueil : remplir la grande zone libre du bas.
 
 ## Ouverture, connexion, compte créé
 - ☐ C1. Reconnexion (Face ID, « Hugo M ») : animation du logo et du nom ; dessin de Face ID comme Apple, ou personne masquée.
