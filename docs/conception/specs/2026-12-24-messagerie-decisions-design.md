@@ -1659,3 +1659,27 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     son plan, l'adresse et des noms proposés. Les panneaux posés sur une carte sont opaques.
   - **App réelle** : commencée en Flutter 3.50.4 dans `app/`, sans aucune bibliothèque extérieure. Les écrans ne lisent qu'une source
     abstraite : une source d'essai en mémoire aujourd'hui, le moteur Rust ensuite. Aucune règle de sécurité ne vit dans les écrans.
+- **D42-275 (31 décembre 2026, retours du propriétaire sur la maquette)** :
+  - **Moments publics, gardés** (décision du propriétaire) : Shhgone peut les lire et traite les signalements. Au partage : Privé (tous mes
+    contacts, ou une catégorie) ou Public ; en public, une phrase le dit. Un Moment privé reste chiffré de bout en bout.
+  - **Signaler un Moment public** : un drapeau sur le Moment, un motif, rien d'autre ne part. Il disparaît aussitôt chez la personne qui signale.
+    3 signalements par jour au plus. Limite : le signalement est vérifié et compté par le serveur, un par compte et par Moment.
+  - **Au serveur** (proposé, à confirmer) : masqué en attente au 3e signalement de comptes différents, au 1er si le motif est un danger pour un
+    enfant. Dans le panneau : l'image, les motifs, puis Garder, Retirer, ou Retirer et bloquer 24 h (échelle des blocages existante). L'auteur
+    reçoit le motif et peut contester. Image d'un Moment retiré : durée de conservation et obligations de transmission aux autorités à fixer
+    avec l'avocat avant l'ouverture. Tant que ce n'est pas fait, le mode Public reste fermé.
+  - **Écrire sur un Moment** : quatre polices, taille, couleur, bande (aucune, pleine, légère), place au doigt ; Moment écrit sans photo, sur un
+    fond de couleur ; temps à l'écran 3, 5 ou 10 s. Les textes sont fondus dans l'image, sur le téléphone.
+  - **Vu par** (remplace le sens de D42-274) : vers la gauche, écrire à tous ; vers la droite, ajouter une personne hors contacts ; toucher ouvre la
+    fiche. Les boutons de la ligne sont retirés : la fiche porte Ajouter et Écrire. La première fois, une ligne montre les gestes.
+  - **Endroits** : nom, adresse, plan. Les adresses sont cherchées **sur le téléphone**, dans des données téléchargées par région, jamais demandées à
+    un service : ce qui est tapé ne part nulle part. Le repère se tire jusqu'à la bonne porte ; sous 60 m l'adresse écrite ne change pas.
+    Source à étudier : Base Adresse Nationale (licence ouverte) pour la France ; hors de France, le repère se pose à la main.
+  - **Catégories** : nombre de contacts et de non lus, sans photos ; maintenir pour déplacer, glisser pour supprimer (avec Annuler).
+  - **Trajet** : l'heure, la rue, puis le déplacement. Pauses : un point dans une lueur orange ou rouge, sa durée dans une bulle collée au point.
+  - **Enregistrements** : crayon près du nom, commandes centrées. **Sondage** : « 3 votants sur 4 » sous la question.
+  - **Deux offres** (proposé, prix à confirmer ; D42-180 reste valable d'ici là) : Confort 3,50 €, Plus 5,50 €. Plus : 25 Go, un troisième profil, deux
+    jetables à la fois, Moments de 30 jours, Confort offert à deux proches. Rien de ce qui protège n'est payant. Net après TVA de 20 % et commission
+    de 15 % (programme petites entreprises, à demander) : 2,48 € et 3,90 €. À 2,50 € et 5 €, il faudrait plus de 40 % d'abonnés Plus pour gagner
+    autant qu'avec 3,50 € seul.
+  - **Site** : les trois propositions du 31 décembre sont refusées par le propriétaire.

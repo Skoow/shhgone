@@ -23,6 +23,10 @@ function suis(e0, bouge, lache) {
   return arrete;
 }
 const avale = (x) => { x.glissee = true; setTimeout(() => (x.glissee = false)); };
+// Tirer une ligne sur le côté : le fond dit ce qui va se passer, l'action part au lâcher. Un côté sans action résiste.
+const tireLigne = (x, r, e0, actes) => { const k = x.el.offsetWidth / x.el.getBoundingClientRect().width, c = $(".vuf", r); let d = 0, sens = 0;
+  suis(e0, (e) => { if (x.trie) return; const dx = (e.clientX - e0.clientX) * k, dy = Math.abs(e.clientY - e0.clientY) * k, l = Math.abs(dx), v = dx > 0 ? "g" : "d"; if (!sens && (l < 8 || dy > l)) return; sens = 1; d = Math.sign(dx) * (actes[v] ? Math.min(120, l) + resiste(Math.max(0, l - 120), 40) : resiste(l, 24)); c.style.transform = `translateX(${d}px)`; r.dataset.vers = actes[v] ? v : ""; r.classList.toggle("pret", Math.abs(d) > 72); },
+    (e) => { if (!sens) return; avale(x); const f = Math.abs(d) > 72 && e.type === "pointerup" && actes[d > 0 ? "g" : "d"]; c.animate([{ transform: `translateX(${d}px)` }, { transform: "none" }], elan(d, 0, .9)); c.style.transform = ""; r.classList.remove("pret"); if (f) f(); }); };
 
 // Tirer une fenêtre vers le bas la ferme, comme toucher à côté. Une fenêtre qui attend une réponse résiste et revient.
 function tireFeuille(x, e0) {
@@ -34,6 +38,7 @@ function tireFeuille(x, e0) {
   x.fenetreTiree = pris; a.note(e0.timeStamp, e0.clientY * k); let y0 = e0.clientY; d = d0;
   suis(e0, (e) => {
     const dy = (e.clientY - y0) * k, dx = (e.clientX - e0.clientX) * k;
+    if (x.trie) return;
     if (!pris) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return; if (pris === false) return;
       pris = Math.abs(dy) > Math.abs(dx) && (dy > 0 ? f.scrollTop <= 0 : f.scrollHeight <= f.clientHeight + 1); if (!pris) return;
