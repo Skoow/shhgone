@@ -99,6 +99,8 @@
 - ☑ Deux images de WhatsApp reçues : flash, photos du téléphone dans l'appareil photo, mot sous l'image, couper une vidéo (D42-269).
 - ☑ Enregistrement d'appel avec accord ; Moments (stories) (D42-269).
 - ☑ Idées pour aller plus loin : `2026-12-31-propositions.md`, à trancher par le propriétaire.
+- ☑ Huitième série, 30 points : D42-270.
+- Captures envoyées au propriétaire : seulement ce qui a changé, jamais un écran déjà montré.
 - Artefacts : seulement trois, tenus à jour, jamais supprimés : l'app, le panneau, le site. Une page faite pour montrer un choix est supprimée une fois le choix fait.
 
 ## Ce qui change une décision déjà prise (à confirmer par le propriétaire)
@@ -108,4 +110,5 @@
 - R9 : la clé de récupération ne se réaffiche jamais (le serveur ne l'a pas) ; on peut seulement la changer, après Face ID.
 - R14 : plus de durée au choix ni de « Garder ce contact » dans « Mon lien » : 24 h, une personne (D42-264).
 - G1 : un membre peut inviter ; un administrateur accepte toujours l'entrée, lien compris.
+- D42-270 : l'enregistrement d'un appel commence sans accord ; l'autre est prévenu par un son et à l'écran.
 - D42-268 : la retouche revient, pour les seules prises faites dans l'app.

@@ -1,4 +1,4 @@
-// L'ouverture de l'app : le signe se trace, monte prendre sa place, la photo, le nom et Face ID arrivent ; à la fin, la photo va se ranger dans son onglet (D42-266).
+// L'ouverture de l'app : le signe se trace, monte prendre sa place, la photo, le nom et Face ID arrivent ; à la fin, la photo apparaît dans son onglet (D42-266, D42-270).
 {
 const borne = (x) => Math.min(1, Math.max(0, x)), mele = (a, b, t) => a + (b - a) * t;
 // Trois courbes : pose (part vite, arrive doucement), doux (lent aux deux bouts), cede (lent, vif, lent : pour les grandes surfaces).
@@ -90,14 +90,14 @@ const monte = (x, e, v, t0) => {
   joue($("i", v), [{ opacity: 0, transform: "scale(.2)" }, { opacity: 0, transform: "scale(.4)", offset: .35 }, { opacity: 1, transform: "none" }], 620, t); joue($("path", v), [{ stroke: getComputedStyle(e).color, strokeWidth: 10.5 }, { stroke: "#fff", strokeWidth: 15 }], 620, t); joue($("circle", v), [{ fill: getComputedStyle(e).getPropertyValue("--li") }, { fill: "#fff" }], 620, t);
   joue(i, [{ opacity: 0 }, { opacity: 1 }], 1, { delay: t0 + 620 }); joue(v, [{ opacity: 1 }, { opacity: 0 }], 1, { delay: t0 + 640 }); joue($("span", m), [{ opacity: 0, transform: "translateX(-14px)" }, { opacity: 1, transform: "none" }], 420, { delay: t0 + 520 });
 };
-// La photo rejoint l'onglet où elle vit ; l'app est déjà là, dessous. seule : sans verrou, le signe s'efface.
+// L'app est déjà là, dessous : l'entrée s'efface. seule : sans verrou, le signe s'efface.
 window.atterrit = (x, e, seule) => {
   x.el.append(e); x.net = true; x.va("discussions"); x.net = false; $(".nappe", x.el).style.animation = "none"; if (fige()) return e.remove(); e.classList.add("part");
   joue($(".ecran:not(.entree)", x.el), [{ transform: "scale(.985)", opacity: .4 }, { transform: "none", opacity: 1 }], 520, { fill: "none" }); joue($(".fondc", e), [{ opacity: 0 }], 300); setTimeout(() => e.remove(), 660);
   if (seule) return joue($(".vol", e), [{ opacity: 1 }, { opacity: 0, transform: "scale(.9)" }], 260);
-  const but = $(".onglets [data-va=reglages] .av", x.el), c = $(".centre", e), p = boite(x, $(".cm", c)), b = boite(x, but), de = c.style.transform; but.style.opacity = 0;
-  joue(c, [{ transform: de }, { transform: `translate(${b.x + b.l / 2 - p.x - p.l / 2}px,${b.y + b.h / 2 - p.y - p.h / 2}px) ${de} scale(${b.l / p.l})` }], 640, { easing: "cubic-bezier(.5,0,.1,1)" }); joue($(".cm", c), [{ boxShadow: "0 0 0 5px var(--sf),0 24px 44px -18px #14182b8c" }, { boxShadow: "0 0 0 0 #0000,0 0 0 0 #0000" }], 500);
-  setTimeout(() => { but.style.opacity = ""; joue(but, [{ scale: 1 }, { scale: 1.14 }, { scale: 1 }], 340, { easing: "ease-out", fill: "none" }); }, 630);
+  // La grande photo s'efface sur place ; la petite naît directement dans son onglet. Rien ne traverse l'écran.
+  const but = $(".onglets .idav", x.el), c = $(".centre", e), de = c.style.transform; joue(c, [{ transform: de, opacity: 1 }, { transform: `${de} scale(.92)`, opacity: 0 }], 260);
+  joue(but, [{ scale: 0, opacity: 0 }, { scale: 1.12, opacity: 1, offset: .65 }, { scale: 1, opacity: 1 }], 460, { delay: 240, easing: "ease-out", fill: "backwards" });
 };
 const apparait = (q, d, t) => joue(q, [{ opacity: 0 }, { opacity: 1 }], t, { delay: d, easing: "ease" });
 // Toute première fois : le point écrit « Shhgone », les lettres partent en points, le S reste et monte.

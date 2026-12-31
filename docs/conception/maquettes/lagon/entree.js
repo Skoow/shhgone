@@ -41,7 +41,7 @@ const PANS = {
   accueil: () => `<h1 class="phrases">${PHRASES.map((p, i) => `<span style="--i:${i}">${p}</span>`).join("")}</h1>${gros("Créer un compte", "etape1")}${gros("Se connecter", "dejacompte", "vide2")}`,
   connexion: () => `${qui()}${gros(`${visage}Continuer avec Face ID`, "ouvrir")}${clef}<button class="lien" data-a="comptes">Autre compte</button>`,
   // Cette liste vient du téléphone, pas de l'app : elle ne connaît que le compte déjà ouvert ici, et apprend l'autre une fois choisi.
-  choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}" class="deuxl">${ic("key")}<span>${COMPTES[c].n}<small>@${c}</small></span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
+  choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}" class="deuxl"><span class="av"><img src="${trameDe(c, COMPTES[c].t)}" alt=""><b>${COMPTES[c].n[0]}</b></span><span>${COMPTES[c].n}<small>@${c}</small></span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
   retrouve: () => qui("Bon retour"),
   creer: () => `<h1>Ton nom de compte</h1>${champNom(choisi)}${gros("Suivant", "suivant", "", "disabled")}`,
   valider: () => `<h1>@${choisi}</h1><p>Face ID remplace le mot de passe</p><div class="accord"><button class="age" role="checkbox" aria-checked="false" aria-labelledby="accord" data-a="age"><i class="rad">${ic("check")}</i></button><p id="accord">J'ai au moins 15 ans et j'accepte les <button data-a="conditions">conditions</button></p></div>${gros(`${visage}Créer mon compte`, "passkey", "", "disabled")}`,

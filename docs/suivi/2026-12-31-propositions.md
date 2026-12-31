@@ -26,11 +26,21 @@ Demande du propriétaire : ce qui gêne, ce qu'il faut améliorer, ce que les au
 |---|---|---|---|
 | 6 | **Position au quartier près**, au choix pour chaque groupe | Les amis savent que je suis en ville, pas dans quelle rue | Petit |
 | 7 | **C'est bien toi ?, pendant un appel** : l'autre confirme par Face ID, un signe vert s'affiche | Contre les voix imitées par une machine ; existe déjà dans la discussion (D42-147) | Petit |
-| 8 | **Flou automatique des visages**, trouvé sur le téléphone | Un geste au lieu de frotter chaque visage | Petit |
+| 8 | ~~Flou automatique des visages~~ : retenu (D42-270) | | |
 | 9 | **Carte sans réseau** : la zone autour de chez moi gardée sur le téléphone | Marche en montagne, en panne de réseau | Moyen |
 | 10 | **Message qui s'ouvre sur place** : « regarde sous le pot » se lit en arrivant | Rare, utile et amusant ; le lieu reste sur le téléphone | Moyen |
 | 11 | **Quand tu es libre** : mon message attend que l'autre sorte de « Ne pas déranger » pour sonner | Respect du temps de l'autre, sans lui demander | Petit |
 | 12 | **Texte d'un appel enregistré**, fait sur le téléphone | Retrouver une adresse dite à l'oral | Moyen |
+
+## Appareil photo
+
+| Idée | Ce que ça apporte | Effort |
+|---|---|---|
+| **Scanner un document** : bords redressés, plusieurs pages, un seul PDF | Papier d'école, facture, contrat, sans autre app | Moyen |
+| **Cacher les numéros** : plaque, carte bancaire, adresse trouvés et floutés comme les visages | Évite une fuite par inattention | Moyen |
+| **Minuteur 3 s ou 10 s** | Photo de groupe avec soi dedans | Petit |
+| **Lire un QR code** depuis le même appareil photo | Ajouter un contact sans chercher le bon écran | Petit |
+| **Ajouter le lieu et l'heure sur l'image**, au choix, jamais par défaut | Constat, état des lieux, livraison | Petit |
 
 ## À ne pas faire
 

@@ -1507,7 +1507,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Position dans une discussion** : « En direct », jusqu'à l'arrêt par la personne, ou « Ce lieu seulement ».
   - **Me localiser en urgence** allume d'office la position en direct et le trajet pour les personnes choisies.
   - **« En route »** ne donne plus d'heure d'arrivée : l'app ne connaît pas la destination.
-- **D42-266, ouverture de l'app** (31 décembre 2026 ; choix fait pour le propriétaire, qui hésitait, à confirmer à l'usage) : le signe se trace, monte en haut, puis la photo, le nom et le visage de Face ID arrivent. Reconnu, la photo rejoint son onglet et les discussions sont déjà là. Sans verrou, le signe seul, moins d'une seconde. La toute première fois, le point écrit « Shhgone ». Face ID part tout seul. Si le téléphone réduit les animations, aucune n'est jouée. Dans l'app réelle, l'animation n'attend jamais : Face ID est demandé tout de suite et une reconnaissance rapide passe directement à la fin.
+- **D42-266, ouverture de l'app** (31 décembre 2026 ; choix fait pour le propriétaire, qui hésitait, à confirmer à l'usage) : le signe se trace, monte en haut, puis la photo, le nom et le visage de Face ID arrivent. Reconnu, la photo apparaît dans son onglet, sans traverser l'écran (D42-270), et les discussions sont déjà là. Sans verrou, le signe seul, moins d'une seconde. La toute première fois, le point écrit « Shhgone ». Face ID part tout seul. Si le téléphone réduit les animations, aucune n'est jouée. Dans l'app réelle, l'animation n'attend jamais : Face ID est demandé tout de suite et une reconnaissance rapide passe directement à la fin.
 - **D42-267, tout fermer** (demande du propriétaire, 31 décembre 2026 : retours P3 ; codé le même jour, serveur, site et panneau) :
   - Commande : carte « Maintenance » du panneau (message de 120 caractères au plus et heure de retour, facultatifs, deux appuis), ou `shhdrop admin fermer` et `ouvrir` par SSH. Rien ne rouvre tout seul. L'état est un fichier du dossier de données (`ferme`) : il survit à un redémarrage ; abîmé, il ferme quand même, sans message.
   - Serveur : toute l'API répond 503 `closed`, sauf `GET /api/status`, qui porte `ferme: { texte, retour }` (absent : ouvert ; `retour` 0 : pas d'heure). Les connexions des téléphones se ferment en 5 secondes environ (1001). Une app modifiée n'obtient rien de plus.
@@ -1539,8 +1539,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     déclencheur, bouton vers toutes. Ce qui vient du téléphone part sans « Prise à l'instant » et ne se modifie pas dans
     l'app. Le sélecteur est celui du système, intégré à l'écran : l'app n'a pas accès à la galerie, seulement à ce qui est
     choisi (à prouver sur iPhone et Android). Un mot peut accompagner l'image. Écartés : note vidéo, GIF, autocollants, filtres.
-  - **Enregistrer un appel** (remplace le « non » de `docs/recherche/Concurrents, ce qui nous manque.md`) : l'autre
-    **accepte** d'abord, un son part chez tous, un signal rouge reste affiché, chacun peut arrêter. Rangé sur la ligne de
+  - **Enregistrer un appel** (remplace le « non » de `docs/recherche/Concurrents, ce qui nous manque.md`) : **l'accord préalable
+    est retiré le même jour, voir D42-270**. L'autre accepte d'abord, un son part chez tous, un signal rouge reste affiché, chacun peut arrêter. Rangé sur la ligne de
     l'appel, chiffré, chez chacun ; rien sur le serveur. À plusieurs, tous acceptent ; une personne qui entre ensuite
     suspend l'enregistrement jusqu'à son accord. L'accord est plus strict que l'avertissement demandé, parce que la loi
     protège les paroles privées et que d'autres pays exigent l'accord de tous (à confirmer par le juriste). Limite : une app
@@ -1549,3 +1549,26 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     En haut des Contacts, sans pastille ni notification. Aucun compteur public ; seul l'auteur voit qui a regardé. On répond
     dans la discussion. Techniquement, un fichier chiffré une fois et sa clé envoyée à chacun comme un message : le serveur
     ne sait pas que c'est un Moment. Limites : le serveur voit la taille et le nombre d'envois ; une capture reste possible.
+- **D42-270, huitième série de retours** (demandes du propriétaire, 31 décembre 2026), dans la maquette `lagon` :
+  - **Position** : une seule notion, « Ma position partagée », toujours à jour, avec des personnes une par une, quel que
+    soit le groupe de la carte ; on enlève quelqu'un en balayant sa ligne. Qui ne partage pas n'apparaît ni sur la carte ni
+    dans sa liste. Sous le nom : l'adresse et l'heure de réception. Le trajet de 72 h reste un choix par groupe.
+  - **Chercher en danger** : la personne que j'autorise reçoit une notification et une ligne dans la discussion.
+  - **Rendez-vous sûr** (complète D42-158) : dès l'acceptation, la personne qui veille voit ma position et peut me
+    chercher ; à la fin, chacun retrouve exactement ce qu'il avait avant. Dans un groupe : celle qui accepte seulement.
+  - **Enregistrer un appel** (remplace l'accord de D42-269, choix du propriétaire) : commence tout de suite ; un son
+    distinctif et « L'appel est enregistré » à l'écran chez les autres, pendant tout l'enregistrement. Qui refuse
+    raccroche. L'app de celui qui enregistre envoie le signal ; une app modifiée peut ne pas l'envoyer, rien ne l'empêche.
+    Risque légal : l'article 226-1 du Code pénal présume l'accord quand c'est fait au vu et au su de la personne sans
+    qu'elle s'y oppose ; d'autres pays exigent l'accord de tous. À faire confirmer par le juriste avant la sortie.
+  - **Appels** : filtres Tous, Manqués, Enregistrés ; appeler vite ; fiche par personne avec tout l'historique et les
+    enregistrements. Le nombre de manqués s'en va dès qu'ils ont été vus.
+  - **Photo modifiée** : « Prise à l'instant » reste, avec « Modifiée » écrit sur l'image. **Flou** : un rond tracé au doigt,
+    ou les visages trouvés sur le téléphone ; aucune image n'en sort. Une détection peut manquer un visage : on vérifie.
+  - **Vidéo** : toute la pellicule en haut, toujours visible. **Ma voix** : un interrupteur, puis la voix, pour les appels,
+    les vocaux et les vidéos ; l'autre voit « Voix modifiée ».
+  - **Trajet** : pendant la lecture, le trait s'efface derrière la personne ; à l'arrêt et dans les fichiers, tout y est.
+  - **Catégories** (nom choisi pour les listes de discussions) : « Conversations » et « Groupes » se suppriment, « Toutes »
+    reste. **Ne pas déranger** : plus « Mes heures ». Une heure fixée s'affiche en compte à rebours réel.
+  - **Réglages** : la valeur s'écrit sous le titre. **Confort** payé : plus de prix ni d'offre, mais ce qu'on peut faire ;
+    l'abonnement est rangé dans Compte.
