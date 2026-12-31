@@ -167,7 +167,7 @@ développement seulement : regarder avant d'effacer.
    Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
    lu par tous fait sortir ≈ 1,3 Mo à 50 membres et ≈ 21 Mo à 200, tous téléphones réunis (calcul : membres² × 0,53 Ko, paquets de
    512 octets ; 10 et 166 Mo avant). « Vu » gardé partout (décision du propriétaire, 29 décembre 2026).
-5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
+5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par un code à choisir (D42-164, pas de QR)
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par

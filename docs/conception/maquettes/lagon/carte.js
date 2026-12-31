@@ -30,7 +30,7 @@ const VOIES = (() => {
 const surPlace = (x, y) => VOIES.pts[VOIES.pres(x, y)].slice(0, 2);
 // Le sens du chemin : des petits chevrons blancs dans le trait, et une onde claire qui les parcourt du départ vers l'arrivée.
 const cumul = (r) => r.reduce((l, q, i) => (l.push(i ? l[i - 1] + Math.hypot(q[0] - r[i - 1][0], q[1] - r[i - 1][1]) : 0), l), []);
-const chevrons = (r, pas, t) => { const L = cumul(r), l = []; for (let s = pas * .7, i = 0; s < L.at(-1) - pas * .4; s += pas) { while (L[i + 1] < s) i++; const f = (s - L[i]) / (L[i + 1] - L[i] || 1), a = r[i], z = r[i + 1]; l.push(`<path class="chev" data-l="${s.toFixed(1)}" d="M${-t * .55} ${-t}L${t * .55} 0L${-t * .55} ${t}" transform="translate(${(a[0] + (z[0] - a[0]) * f).toFixed(1)} ${(a[1] + (z[1] - a[1]) * f).toFixed(1)}) rotate(${(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI).toFixed(0)})"/>`); } return l.join(""); };
+const chevrons = (r, pas, t) => { const L = cumul(r), l = []; for (let s = pas * .7, i = 0; s < L.at(-1) - pas * .4; s += pas) { while (L[i + 1] < s) i++; const f = (s - L[i]) / (L[i + 1] - L[i] || 1), a = r[i], z = r[i + 1]; l.push(`<g class="chev" data-l="${s.toFixed(1)}" transform="translate(${(a[0] + (z[0] - a[0]) * f).toFixed(1)} ${(a[1] + (z[1] - a[1]) * f).toFixed(1)}) rotate(${(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI).toFixed(0)})"><path d="M${-t * .55} ${-t}L${t * .55} 0L${-t * .55} ${t}"/></g>`); } return l.join(""); };
 const trajetD = (r) => "M" + r.map((q) => q.slice(0, 2).map((v) => v.toFixed(1)).join(" ")).join("L");
 const ADR = { sarah: "14 rue du Pont", lina: "9 rue des Lilas", papa: "27 avenue de la Gare" };
 const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</span>`;

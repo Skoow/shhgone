@@ -209,7 +209,7 @@ const DISC = "[data-ecran=discussions] .li[data-q],[data-ecran=archives] .li[dat
 const injoignable = (k) => !!PRESENCE[k]?.[2]; // 1 : téléphone éteint ou sans réseau
 // En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
-const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Vu il y a 3 h", 1], papa: [0, "Vu il y a 4 min"], ines24: [0, "Vu il y a 20 min"], _: 0 };
+const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Hors ligne depuis hier"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Vu il y a 3 h", 1], papa: [0, "Vu il y a 4 min"], ines24: [0, "Vu il y a 20 min"], _: 0 };
 const presence = (k) => { const p = PERDU.has(k) ? [3, "À revérifier"] : GROUPES[k] ? [2, GROUPES[k].fin ? `<span>Encore ${reste(GROUPES[k])}</span>` : `<span>${GROUPES[k].m.length} membres</span>`] : PRESENCE[k]; return p && (enLigne || p[0] > 1) ? `<small class="${["", "la", "", "arec"][p[0]]}">${p[1]}</small>` : ""; };
 // Photo prise avec l'appareil de l'app : la marque et l'heure de prise vivent sous l'image, jamais dessus.
 const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}" data-h="${h}">${ic("camera")}<i>Prise à l'instant</i></button>`;
