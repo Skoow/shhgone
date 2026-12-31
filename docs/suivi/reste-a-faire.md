@@ -39,7 +39,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Photo du profil** (D42-253) : fait dans le moteur. App : fournir la vignette avec la photo (128 points, qualité 90, 7 500 octets au plus), et redessiner celle reçue avant de l'afficher.
 - **Photos et vidéos au serveur : 24 h, leur message 7 jours** (D42-257) : quelqu'un absent deux jours reçoit le message sans la photo. Le serveur doit accepter une attente de 7 jours pour elles.
 - **Messages système, notification et couleur** (D42-255), **membres de groupes hors contacts** (D42-256) : à coder avec les notifications et les groupes.
-- **QR et lien neufs, 5 min** (D42-264) : serveur et moteur à coder. **Trajet complet** (D42-262) : batterie, réseau, précision, boussole dans les messages de trajet.
+- **Lien d'invitation de 24 h, un seul usage** (D42-264) : serveur et moteur à coder (le QR d'une minute est codé). **Trajet complet** (D42-262) : batterie, réseau, précision, boussole dans les messages de trajet.
 - **Appels, état différent des deux côtés** (trouvé le 31 décembre, déjà là avant) : quelqu'un décroche et son app est tuée aussitôt ; l'un se croit en appel, l'autre non. Test `hasard`, mode 5, graine 1051 ; aussi 2015 et 2021, et 2028, 2122, 2130 en modes 1 et 2. À corriger.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
