@@ -30,6 +30,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
   donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, en cours) ferment cet accès sans cela.
 - **Suppression d'une identité (D42-249)** : `fin` efface encore toute la discussion chez le contact ; à changer dans le moteur.
+- **À trancher** : téléphone d'un compte effacé par la passe quotidienne (13 mois sans ouvrir, ou banni) : il propose de se reconnecter et garde ce qu'il a, au lieu de s'effacer.
 - Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
 - Faible : conception du compte §6.4, un code faux y donne 403 `identifiants` ; le serveur répond `code`.
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
