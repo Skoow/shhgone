@@ -1,5 +1,5 @@
 {
-  "about": "Trajet des proches sur 72 h de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §9 bis, D42-153), produit par le moteur Rust (engine/salon/tests/trajet.rs, SHH_GEN_TRAJET=1). Point : [heure (secondes Unix), latitude (1e-7 degré), longitude (1e-7 degré), précision (mètres), mode (0 inconnu, 1 à pied, 2 course, 3 vélo, 4 voiture, 5 tram, métro ou train)]. Octets d'une suite : 0x01 ‖ par point : heure (u32) ‖ latitude (i32) ‖ longitude (i32) ‖ précision (u8) ‖ mode (u8), gros-boutiste. Distance : sqrt((Δlon × cos(latitude moyenne))² + Δlat²) × 6 371 008,8 m × π / 180, Δlon par le plus court côté, cosinus par la série de Taylor jusqu'à x^16 (aucune fonction de la bibliothèque du système) ; `mm` : arrondie au millimètre. Étapes : `debut` et `fin` sont des indices dans `trace` (tracé simplifié) ; `curseur.point` aussi. `enregistre` : octets du trajet enregistré pour cette fenêtre. Hex minuscule ; voir engine/vectors/README.md.",
+  "about": "Trajet des proches sur 72 h de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §9 bis, D42-153, D42-262), produit par le moteur Rust (engine/salon/tests/trajet.rs, SHH_GEN_TRAJET=1). Point : [heure (secondes Unix), latitude (1e-7 degré), longitude (1e-7 degré), précision (mètres), mode (0 inconnu, 1 à pied, 2 course, 3 vélo, 4 voiture, 5 tram, métro ou train, 6 immobile depuis le point d'avant), batterie (%), en charge, réseau (indice dans `reseaux`), vitesse (km/h), altitude (mètres), cap de la boussole (degrés) ; null : inconnu]. Octets d'une suite : 0x01 ‖ par point : heure (u32) ‖ latitude (i32) ‖ longitude (i32) ‖ précision (u8) ‖ mode (u8) ‖ batterie (u8 : %, + 128 en charge, 255 inconnue) ‖ réseau (u8) ‖ vitesse (u16, 65535 inconnue) ‖ altitude (i16, −32768 inconnue) ‖ cap / 2 (u8, 255 inconnu), gros-boutiste. Distance : sqrt((Δlon × cos(latitude moyenne))² + Δlat²) × 6 371 008,8 m × π / 180, Δlon par le plus court côté, cosinus par la série de Taylor jusqu'à x^16 (aucune fonction de la bibliothèque du système) ; `mm` : arrondie au millimètre. Étapes : `debut` et `fin` sont des indices dans `trace` (tracé simplifié) ; `curseur.point` aussi. `enregistre` : octets du trajet enregistré pour cette fenêtre. Hex minuscule ; voir engine/vectors/README.md.",
   "ajouts": [
     {
       "ajoutes": 3,
@@ -9,21 +9,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205590,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205600,
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [],
@@ -34,21 +52,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205590,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205600,
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -61,14 +97,26 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205600,
           4,
           4,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -77,21 +125,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1797946400,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1797946410,
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "label": "purge_a_72_h_pile",
@@ -101,7 +167,13 @@
           4,
           4,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -114,7 +186,13 @@
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [],
@@ -125,14 +203,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1797946410,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -145,21 +235,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205560,
           3,
           3,
           100,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -168,14 +276,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "label": "point_imprecis_ecarte",
@@ -185,14 +305,26 @@
           3,
           3,
           100,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205570,
           4,
           4,
           101,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -205,21 +337,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205720,
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -228,14 +378,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "label": "avance_de_120_s",
@@ -245,7 +407,13 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -257,14 +425,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -273,14 +453,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -291,7 +483,13 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -303,14 +501,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -319,14 +529,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -341,14 +563,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -357,14 +591,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -375,7 +621,13 @@
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -387,14 +639,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -403,14 +667,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -421,7 +697,13 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -434,21 +716,39 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205560,
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -457,14 +757,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "label": "dix_secondes_apres",
@@ -474,7 +786,13 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -486,14 +804,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -502,14 +832,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -520,7 +862,13 @@
           900000001,
           0,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -532,14 +880,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "avant": [
@@ -548,14 +908,26 @@
           1,
           1,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205550,
           2,
           2,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "error": "trajet_invalide",
@@ -566,14 +938,26 @@
           3,
           3,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205569,
           4,
           4,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "maintenant": 1798205600
@@ -589,7 +973,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -601,7 +991,13 @@
         0,
         0,
         101,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -610,7 +1006,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "15_m",
       "noter": true,
@@ -619,7 +1021,13 @@
         485801350,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -628,7 +1036,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "moins_de_15_m",
       "noter": false,
@@ -637,7 +1051,13 @@
         485801340,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -646,7 +1066,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "moins_de_10_s",
       "noter": false,
@@ -655,7 +1081,13 @@
         485805000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -664,7 +1096,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "changement_de_mode",
       "noter": true,
@@ -673,7 +1111,13 @@
         485800000,
         77500000,
         8,
-        3
+        3,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -682,7 +1126,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "repos_trop_tot",
       "noter": false,
@@ -691,7 +1141,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -700,7 +1156,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "repos",
       "noter": true,
@@ -709,7 +1171,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     },
     {
@@ -718,7 +1186,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "label": "repos_imprecis",
       "noter": false,
@@ -727,16 +1201,25 @@
         485800000,
         77500000,
         101,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     }
   ],
   "constantes": {
     "avance_max_s": 120,
+    "batterie_fin": 5,
+    "cap_ecart_deg": 40,
+    "cap_tenu_s": 5,
     "duree_arret_s": 180,
     "duree_s": 259200,
     "intervalle_s": 10,
-    "lot_max": 200,
+    "lot_max": 130,
     "mode_min_s": 60,
     "modes": [
       "inconnu",
@@ -744,19 +1227,32 @@
       "course",
       "velo",
       "voiture",
-      "rail"
+      "rail",
+      "immobile"
     ],
     "pas_m": 15.0,
     "points_max": 25932,
     "precision_max": 100,
     "rayon_arret_m": 40.0,
+    "rayon_endroit_m": 100.0,
     "repos_s": 300,
+    "reseaux": [
+      "inconnu",
+      "aucun",
+      "wifi",
+      "3g",
+      "4g",
+      "5g"
+    ],
+    "silence_s": 2100,
     "sortes": [
       "position",
       "partage_debut",
-      "partage_fin"
+      "partage_fin",
+      "regard"
     ],
-    "taille_position": 14,
+    "sortie_endroit_m": 150.0,
+    "taille_position": 21,
     "tolerance_m": 10.0,
     "trou_s": 900
   },
@@ -904,63 +1400,111 @@
     }
   ],
   "message_position": {
-    "json": "{\"v\":3,\"id\":\"BwcHBwcHBwcHBwcHBwcHBw\",\"t\":1798205684000,\"e\":0,\"k\":\"position\",\"p\":\"AWsucKAc9LhABJ6OYAgBay5wrBz0vbgEno-MCAFrLnC4HPTDMASejmAIAWsucMQc9MioBJ6PjAgBay5w0Bz0ziAEno5gCAFrLnDcHPTTmASej4wIAWsucOgc9NkQBJ6OYAgBay5w9Bz03ogEno-MCAE\"}",
+    "json": "{\"v\":3,\"id\":\"BwcHBwcHBwcHBwcHBwcHBw\",\"t\":1798205684000,\"e\":0,\"k\":\"position\",\"p\":\"AWsucKAc9LhABJ6OYAgB_wD__4AA_2sucKwc9L24BJ6PjAgB_wD__4AA_2sucLgc9MMwBJ6OYAgB_wD__4AA_2sucMQc9MioBJ6PjAgB_wD__4AA_2sucNAc9M4gBJ6OYAgB_wD__4AA_2sucNwc9NOYBJ6PjAgB_wD__4AA_2sucOgc9NkQBJ6OYAgB_wD__4AA_2sucPQc9N6IBJ6PjAgB_wD__4AA_w\"}",
     "lot": [
       [
         1798205600,
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205612,
         485801400,
         77500300,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205624,
         485802800,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205636,
         485804200,
         77500300,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205648,
         485805600,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205660,
         485807000,
         77500300,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205672,
         485808400,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       [
         1798205684,
         485809800,
         77500300,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ]
     ]
   },
@@ -971,7 +1515,13 @@
         485577560,
         78048720,
         8,
-        0
+        0,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "curseurs": [
         {
@@ -1176,9 +1726,15 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
-      "enregistre": "016b2e70a01cf4b840049e8e6008016b2e70ac1cf4bdb8049e8f8c08016b2e70b81cf4c330049e8e6008016b2e70c41cf4c8a8049e8f8c08016b2e70d01cf4ce20049e8e6008016b2e70dc1cf4d398049e8f8c08016b2e70e81cf4d910049e8e6008016b2e70f41cf4de88049e8f8c08016b2e71001cf4e400049e8e6008016b2e710c1cf4e978049e8f8c08016b2e71181cf4eef0049e8e6008016b2e71241cf4f468049e8f8c08016b2e71301cf4f9e0049e8e6008016b2e713c1cf4ff58049e8f8c08016b2e71481cf504d0049e8e6008016b2e71541cf50a48049e8f8c08016b2e71601cf50fc0049e8e6008016b2e716c1cf51538049e8f8c08016b2e71781cf51ab0049e8e6008016b2e71841cf52028049e8f8c08016b2e71901cf525a0049e8e6008016b2e719c1cf52b18049e8f8c08016b2e71a81cf53090049e8e6008016b2e71b41cf53608049e8f8c08016b2e71c01cf53b80049e8e6008016b2e71cc1cf540f8049e8f8c08016b2e72f81cf5412a049e8faa08016b2e73341cf5418e049e8f8208016b2e733e1cf5418e049ecf2e08056b2e73481cf5418e049f0eda08056b2e73521cf5418e049f4e8608056b2e735c1cf5418e049f8e3208056b2e73661cf5418e049fcdde08056b2e73701cf5418e04a00d8a08056b2e737a1cf5418e04a04d3608056b2e73841cf5418e04a08ce208056b2e738e1cf5418e04a0cc8e08056b2e73981cf5418e04a10c3a08056b2e73a21cf5418e04a14be608006b2e73ac1cf5418e04a18b9208006b2e73b61cf5418e04a1cb3e08056b2e73c01cf5418e04a20aea08056b2e73ca1cf5418e04a24a9608056b2e73d41cf5418e04a28a4208056b2e73de1cf5418e04a2c9ee08056b2e73e81cf5418e04a3099a08056b2e73f21cf5418e04a3494608056b2e73fc1cf5418e04a388f208056b2e74061cf5418e04a3c89e08056b2e74101cf5418e04a4084a08056b2e741a1cf5418e04a447f608056b2e74241cf5418e04a487a208056b2e78d41cf2344e04a91b8208036b2e78de1cf227ce04a90e3a08036b2e78e81cf21b4e04a900f208036b2e78f21cf20ece04a8f3aa08036b2e78fc1cf2024e04a8e66208036b2e79061cf1f5ce04a8d91a08036b2e79101cf1e94e04a8cbd208036b2e791a1cf1dcce04a8be8a08036b2e79241cf1d04e04a8b14208036b2e792e1cf1c3ce04a8a3fa08036b2e79381cf1b74e04a896b208036b2e79421cf1aace04a8896a08036b2e794c1cf19e4e04a87c2208036b2e79561cf191ce04a86eda08036b2e79601cf1854e04a8619208036b2e796a1cf178ce04a8544a08036b2e79741cf16c4e04a8470208036b2e797e1cf15fce04a839ba08036b2e79881cf1534e04a82c7208036b2e79921cf1534e04a811e208036b2e799c1cf1534e04a7f75208036b2e79a61cf1534e04a7dcc208036b2e79b01cf1534e04a7c23208036b2e79ba1cf1534e04a7a7a208036b2e79c41cf1534e04a78d1208036b2e79ce1cf1534e04a7728208036b2e79d81cf1534e04a757f208036b2e79e21cf1534e04a73d6208036b2e79ec1cf1534e04a722d208036b2e79f61cf1534e04a7084208036b2e7a001cf1534e04a6edb208036b2e7b2c1cf1536204a6edbc08036b2e7c581cf1535804a6edd00800",
+      "enregistre": "016b2e70a01cf4b840049e8e600801ff00ffff8000ff6b2e70ac1cf4bdb8049e8f8c0801ff00ffff8000ff6b2e70b81cf4c330049e8e600801ff00ffff8000ff6b2e70c41cf4c8a8049e8f8c0801ff00ffff8000ff6b2e70d01cf4ce20049e8e600801ff00ffff8000ff6b2e70dc1cf4d398049e8f8c0801ff00ffff8000ff6b2e70e81cf4d910049e8e600801ff00ffff8000ff6b2e70f41cf4de88049e8f8c0801ff00ffff8000ff6b2e71001cf4e400049e8e600801ff00ffff8000ff6b2e710c1cf4e978049e8f8c0801ff00ffff8000ff6b2e71181cf4eef0049e8e600801ff00ffff8000ff6b2e71241cf4f468049e8f8c0801ff00ffff8000ff6b2e71301cf4f9e0049e8e600801ff00ffff8000ff6b2e713c1cf4ff58049e8f8c0801ff00ffff8000ff6b2e71481cf504d0049e8e600801ff00ffff8000ff6b2e71541cf50a48049e8f8c0801ff00ffff8000ff6b2e71601cf50fc0049e8e600801ff00ffff8000ff6b2e716c1cf51538049e8f8c0801ff00ffff8000ff6b2e71781cf51ab0049e8e600801ff00ffff8000ff6b2e71841cf52028049e8f8c0801ff00ffff8000ff6b2e71901cf525a0049e8e600801ff00ffff8000ff6b2e719c1cf52b18049e8f8c0801ff00ffff8000ff6b2e71a81cf53090049e8e600801ff00ffff8000ff6b2e71b41cf53608049e8f8c0801ff00ffff8000ff6b2e71c01cf53b80049e8e600801ff00ffff8000ff6b2e71cc1cf540f8049e8f8c0801ff00ffff8000ff6b2e72f81cf5412a049e8faa0801ff00ffff8000ff6b2e73341cf5418e049e8f820801ff00ffff8000ff6b2e733e1cf5418e049ecf2e0805ff00ffff8000ff6b2e73481cf5418e049f0eda0805ff00ffff8000ff6b2e73521cf5418e049f4e860805ff00ffff8000ff6b2e735c1cf5418e049f8e320805ff00ffff8000ff6b2e73661cf5418e049fcdde0805ff00ffff8000ff6b2e73701cf5418e04a00d8a0805ff00ffff8000ff6b2e737a1cf5418e04a04d360805ff00ffff8000ff6b2e73841cf5418e04a08ce20805ff00ffff8000ff6b2e738e1cf5418e04a0cc8e0805ff00ffff8000ff6b2e73981cf5418e04a10c3a0805ff00ffff8000ff6b2e73a21cf5418e04a14be60800ff00ffff8000ff6b2e73ac1cf5418e04a18b920800ff00ffff8000ff6b2e73b61cf5418e04a1cb3e0805ff00ffff8000ff6b2e73c01cf5418e04a20aea0805ff00ffff8000ff6b2e73ca1cf5418e04a24a960805ff00ffff8000ff6b2e73d41cf5418e04a28a420805ff00ffff8000ff6b2e73de1cf5418e04a2c9ee0805ff00ffff8000ff6b2e73e81cf5418e04a3099a0805ff00ffff8000ff6b2e73f21cf5418e04a349460805ff00ffff8000ff6b2e73fc1cf5418e04a388f20805ff00ffff8000ff6b2e74061cf5418e04a3c89e0805ff00ffff8000ff6b2e74101cf5418e04a4084a0805ff00ffff8000ff6b2e741a1cf5418e04a447f60805ff00ffff8000ff6b2e74241cf5418e04a487a20805ff00ffff8000ff6b2e78d41cf2344e04a91b820803ff00ffff8000ff6b2e78de1cf227ce04a90e3a0803ff00ffff8000ff6b2e78e81cf21b4e04a900f20803ff00ffff8000ff6b2e78f21cf20ece04a8f3aa0803ff00ffff8000ff6b2e78fc1cf2024e04a8e6620803ff00ffff8000ff6b2e79061cf1f5ce04a8d91a0803ff00ffff8000ff6b2e79101cf1e94e04a8cbd20803ff00ffff8000ff6b2e791a1cf1dcce04a8be8a0803ff00ffff8000ff6b2e79241cf1d04e04a8b1420803ff00ffff8000ff6b2e792e1cf1c3ce04a8a3fa0803ff00ffff8000ff6b2e79381cf1b74e04a896b20803ff00ffff8000ff6b2e79421cf1aace04a8896a0803ff00ffff8000ff6b2e794c1cf19e4e04a87c220803ff00ffff8000ff6b2e79561cf191ce04a86eda0803ff00ffff8000ff6b2e79601cf1854e04a861920803ff00ffff8000ff6b2e796a1cf178ce04a8544a0803ff00ffff8000ff6b2e79741cf16c4e04a847020803ff00ffff8000ff6b2e797e1cf15fce04a839ba0803ff00ffff8000ff6b2e79881cf1534e04a82c720803ff00ffff8000ff6b2e79921cf1534e04a811e20803ff00ffff8000ff6b2e799c1cf1534e04a7f7520803ff00ffff8000ff6b2e79a61cf1534e04a7dcc20803ff00ffff8000ff6b2e79b01cf1534e04a7c2320803ff00ffff8000ff6b2e79ba1cf1534e04a7a7a20803ff00ffff8000ff6b2e79c41cf1534e04a78d120803ff00ffff8000ff6b2e79ce1cf1534e04a772820803ff00ffff8000ff6b2e79d81cf1534e04a757f20803ff00ffff8000ff6b2e79e21cf1534e04a73d620803ff00ffff8000ff6b2e79ec1cf1534e04a722d20803ff00ffff8000ff6b2e79f61cf1534e04a708420803ff00ffff8000ff6b2e7a001cf1534e04a6edb20803ff00ffff8000ff6b2e7b2c1cf1536204a6edbc0803ff00ffff8000ff6b2e7c581cf1535804a6edd00800ff00ffff8000ff",
       "etapes": [
         {
           "debut": 0,
@@ -1234,614 +1790,1120 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205612,
           485801400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205624,
           485802800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205636,
           485804200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205648,
           485805600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205660,
           485807000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205672,
           485808400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205684,
           485809800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205696,
           485811200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205708,
           485812600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205720,
           485814000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205732,
           485815400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205744,
           485816800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205756,
           485818200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205768,
           485819600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205780,
           485821000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205792,
           485822400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205804,
           485823800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205816,
           485825200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205828,
           485826600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205840,
           485828000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205852,
           485829400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205864,
           485830800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205876,
           485832200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205888,
           485833600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205900,
           485835000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206200,
           485835050,
           77500330,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206270,
           485835150,
           77516590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206280,
           485835150,
           77532890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206290,
           485835150,
           77549190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206300,
           485835150,
           77565490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206310,
           485835150,
           77581790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206320,
           485835150,
           77598090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206330,
           485835150,
           77614390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206340,
           485835150,
           77630690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206350,
           485835150,
           77646990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206360,
           485835150,
           77663290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206370,
           485835150,
           77679590,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206380,
           485835150,
           77695890,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206390,
           485835150,
           77712190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206400,
           485835150,
           77728490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206410,
           485835150,
           77744790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206420,
           485835150,
           77761090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206430,
           485835150,
           77777390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206440,
           485835150,
           77793690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206450,
           485835150,
           77809990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206460,
           485835150,
           77826290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206470,
           485835150,
           77842590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206480,
           485835150,
           77858890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206490,
           485835150,
           77875190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206500,
           485835150,
           77891490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207700,
           485635150,
           78191490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207710,
           485631950,
           78188090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207720,
           485628750,
           78184690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207730,
           485625550,
           78181290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207740,
           485622350,
           78177890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207750,
           485619150,
           78174490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207760,
           485615950,
           78171090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207770,
           485612750,
           78167690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207780,
           485609550,
           78164290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207790,
           485606350,
           78160890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207800,
           485603150,
           78157490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207810,
           485599950,
           78154090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207820,
           485596750,
           78150690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207830,
           485593550,
           78147290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207840,
           485590350,
           78143890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207850,
           485587150,
           78140490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207860,
           485583950,
           78137090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207870,
           485580750,
           78133690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207880,
           485577550,
           78130290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207890,
           485577550,
           78123490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207900,
           485577550,
           78116690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207910,
           485577550,
           78109890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207920,
           485577550,
           78103090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207930,
           485577550,
           78096290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207940,
           485577550,
           78089490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207950,
           485577550,
           78082690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207960,
           485577550,
           78075890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207970,
           485577550,
           78069090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207980,
           485577550,
           78062290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207990,
           485577550,
           78055490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208000,
           485577550,
           78048690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208300,
           485577570,
           78048700,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208600,
           485577560,
           78048720,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
         {
           "a": 1798208600,
           "etat": {
-            "arrive": 1798208000
+            "arrive": 1798208000,
+            "vu": 1798208600
           }
         },
         {
-          "a": 1798209500,
+          "a": 1798295000,
           "etat": {
-            "arrive": 1798208000
-          }
-        },
-        {
-          "a": 1798209501,
-          "etat": {
-            "sans_nouvelles": 1798208600
+            "arrive": 1798208000,
+            "vu": 1798208600
           }
         }
       ],
@@ -1851,56 +2913,104 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205876,
           485832200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206500,
           485835150,
           77891490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207700,
           485635150,
           78191490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207880,
           485577550,
           78130290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208000,
           485577550,
           78048690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208600,
           485577560,
           78048720,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ]
     },
@@ -1910,7 +3020,13 @@
         485835150,
         77728490,
         8,
-        5
+        5,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "curseurs": [
         {
@@ -1971,9 +3087,15 @@
         485835000,
         77500300,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
-      "enregistre": "016b2e71cc1cf540f8049e8f8c08016b2e72f81cf5412a049e8faa08016b2e73341cf5418e049e8f8208016b2e733e1cf5418e049ecf2e08056b2e73481cf5418e049f0eda08056b2e73521cf5418e049f4e8608056b2e735c1cf5418e049f8e3208056b2e73661cf5418e049fcdde08056b2e73701cf5418e04a00d8a08056b2e737a1cf5418e04a04d3608056b2e73841cf5418e04a08ce208056b2e738e1cf5418e04a0cc8e08056b2e73981cf5418e04a10c3a08056b2e73a21cf5418e04a14be608006b2e73ac1cf5418e04a18b9208006b2e73b61cf5418e04a1cb3e08056b2e73c01cf5418e04a20aea0805",
+      "enregistre": "016b2e71cc1cf540f8049e8f8c0801ff00ffff8000ff6b2e72f81cf5412a049e8faa0801ff00ffff8000ff6b2e73341cf5418e049e8f820801ff00ffff8000ff6b2e733e1cf5418e049ecf2e0805ff00ffff8000ff6b2e73481cf5418e049f0eda0805ff00ffff8000ff6b2e73521cf5418e049f4e860805ff00ffff8000ff6b2e735c1cf5418e049f8e320805ff00ffff8000ff6b2e73661cf5418e049fcdde0805ff00ffff8000ff6b2e73701cf5418e04a00d8a0805ff00ffff8000ff6b2e737a1cf5418e04a04d360805ff00ffff8000ff6b2e73841cf5418e04a08ce20805ff00ffff8000ff6b2e738e1cf5418e04a0cc8e0805ff00ffff8000ff6b2e73981cf5418e04a10c3a0805ff00ffff8000ff6b2e73a21cf5418e04a14be60800ff00ffff8000ff6b2e73ac1cf5418e04a18b920800ff00ffff8000ff6b2e73b61cf5418e04a1cb3e0805ff00ffff8000ff6b2e73c01cf5418e04a20aea0805ff00ffff8000ff",
       "etapes": [
         {
           "debut": 0,
@@ -2001,595 +3123,1105 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205612,
           485801400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205624,
           485802800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205636,
           485804200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205648,
           485805600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205660,
           485807000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205672,
           485808400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205684,
           485809800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205696,
           485811200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205708,
           485812600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205720,
           485814000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205732,
           485815400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205744,
           485816800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205756,
           485818200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205768,
           485819600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205780,
           485821000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205792,
           485822400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205804,
           485823800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205816,
           485825200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205828,
           485826600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205840,
           485828000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205852,
           485829400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205864,
           485830800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205876,
           485832200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205888,
           485833600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205900,
           485835000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206200,
           485835050,
           77500330,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206270,
           485835150,
           77516590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206280,
           485835150,
           77532890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206290,
           485835150,
           77549190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206300,
           485835150,
           77565490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206310,
           485835150,
           77581790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206320,
           485835150,
           77598090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206330,
           485835150,
           77614390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206340,
           485835150,
           77630690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206350,
           485835150,
           77646990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206360,
           485835150,
           77663290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206370,
           485835150,
           77679590,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206380,
           485835150,
           77695890,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206390,
           485835150,
           77712190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206400,
           485835150,
           77728490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206410,
           485835150,
           77744790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206420,
           485835150,
           77761090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206430,
           485835150,
           77777390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206440,
           485835150,
           77793690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206450,
           485835150,
           77809990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206460,
           485835150,
           77826290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206470,
           485835150,
           77842590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206480,
           485835150,
           77858890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206490,
           485835150,
           77875190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206500,
           485835150,
           77891490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207700,
           485635150,
           78191490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207710,
           485631950,
           78188090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207720,
           485628750,
           78184690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207730,
           485625550,
           78181290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207740,
           485622350,
           78177890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207750,
           485619150,
           78174490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207760,
           485615950,
           78171090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207770,
           485612750,
           78167690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207780,
           485609550,
           78164290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207790,
           485606350,
           78160890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207800,
           485603150,
           78157490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207810,
           485599950,
           78154090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207820,
           485596750,
           78150690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207830,
           485593550,
           78147290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207840,
           485590350,
           78143890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207850,
           485587150,
           78140490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207860,
           485583950,
           78137090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207870,
           485580750,
           78133690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207880,
           485577550,
           78130290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207890,
           485577550,
           78123490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207900,
           485577550,
           78116690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207910,
           485577550,
           78109890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207920,
           485577550,
           78103090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207930,
           485577550,
           78096290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207940,
           485577550,
           78089490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207950,
           485577550,
           78082690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207960,
           485577550,
           78075890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207970,
           485577550,
           78069090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207980,
           485577550,
           78062290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207990,
           485577550,
           78055490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208000,
           485577550,
           78048690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208300,
           485577570,
           78048700,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208600,
           485577560,
           78048720,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
@@ -2600,6 +4232,17 @@
         {
           "a": 1798206430,
           "etat": "en_route"
+        },
+        {
+          "a": 1798208500,
+          "etat": "en_route"
+        },
+        {
+          "a": 1798208501,
+          "etat": {
+            "batterie_vide": false,
+            "sans_nouvelles": 1798206400
+          }
         }
       ],
       "trace": [
@@ -2608,21 +4251,39 @@
           485835000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206400,
           485835150,
           77728490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ]
     },
@@ -2632,7 +4293,13 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "curseurs": [
         {
@@ -2645,9 +4312,15 @@
         485800000,
         77500000,
         8,
-        1
+        1,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
-      "enregistre": "016b2e70a01cf4b840049e8e600801",
+      "enregistre": "016b2e70a01cf4b840049e8e600801ff00ffff8000ff",
       "etapes": [],
       "fenetre": {
         "debut": 0,
@@ -2660,7 +4333,13 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
@@ -2670,9 +4349,7 @@
         },
         {
           "a": 1798206501,
-          "etat": {
-            "sans_nouvelles": 1798205600
-          }
+          "etat": "en_route"
         }
       ],
       "trace": [
@@ -2681,7 +4358,13 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ]
     },
@@ -2707,595 +4390,1105 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205612,
           485801400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205624,
           485802800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205636,
           485804200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205648,
           485805600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205660,
           485807000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205672,
           485808400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205684,
           485809800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205696,
           485811200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205708,
           485812600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205720,
           485814000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205732,
           485815400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205744,
           485816800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205756,
           485818200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205768,
           485819600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205780,
           485821000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205792,
           485822400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205804,
           485823800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205816,
           485825200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205828,
           485826600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205840,
           485828000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205852,
           485829400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205864,
           485830800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205876,
           485832200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205888,
           485833600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205900,
           485835000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206200,
           485835050,
           77500330,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206270,
           485835150,
           77516590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206280,
           485835150,
           77532890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206290,
           485835150,
           77549190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206300,
           485835150,
           77565490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206310,
           485835150,
           77581790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206320,
           485835150,
           77598090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206330,
           485835150,
           77614390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206340,
           485835150,
           77630690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206350,
           485835150,
           77646990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206360,
           485835150,
           77663290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206370,
           485835150,
           77679590,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206380,
           485835150,
           77695890,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206390,
           485835150,
           77712190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206400,
           485835150,
           77728490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206410,
           485835150,
           77744790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206420,
           485835150,
           77761090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206430,
           485835150,
           77777390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206440,
           485835150,
           77793690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206450,
           485835150,
           77809990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206460,
           485835150,
           77826290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206470,
           485835150,
           77842590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206480,
           485835150,
           77858890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206490,
           485835150,
           77875190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206500,
           485835150,
           77891490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207700,
           485635150,
           78191490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207710,
           485631950,
           78188090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207720,
           485628750,
           78184690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207730,
           485625550,
           78181290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207740,
           485622350,
           78177890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207750,
           485619150,
           78174490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207760,
           485615950,
           78171090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207770,
           485612750,
           78167690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207780,
           485609550,
           78164290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207790,
           485606350,
           78160890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207800,
           485603150,
           78157490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207810,
           485599950,
           78154090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207820,
           485596750,
           78150690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207830,
           485593550,
           78147290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207840,
           485590350,
           78143890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207850,
           485587150,
           78140490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207860,
           485583950,
           78137090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207870,
           485580750,
           78133690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207880,
           485577550,
           78130290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207890,
           485577550,
           78123490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207900,
           485577550,
           78116690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207910,
           485577550,
           78109890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207920,
           485577550,
           78103090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207930,
           485577550,
           78096290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207940,
           485577550,
           78089490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207950,
           485577550,
           78082690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207960,
           485577550,
           78075890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207970,
           485577550,
           78069090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207980,
           485577550,
           78062290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207990,
           485577550,
           78055490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208000,
           485577550,
           78048690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208300,
           485577570,
           78048700,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208600,
           485577560,
           78048720,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
@@ -3328,595 +5521,1105 @@
           485800000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205612,
           485801400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205624,
           485802800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205636,
           485804200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205648,
           485805600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205660,
           485807000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205672,
           485808400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205684,
           485809800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205696,
           485811200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205708,
           485812600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205720,
           485814000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205732,
           485815400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205744,
           485816800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205756,
           485818200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205768,
           485819600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205780,
           485821000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205792,
           485822400,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205804,
           485823800,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205816,
           485825200,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205828,
           485826600,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205840,
           485828000,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205852,
           485829400,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205864,
           485830800,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205876,
           485832200,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205888,
           485833600,
           77500000,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205900,
           485835000,
           77500300,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206200,
           485835050,
           77500330,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206260,
           485835150,
           77500290,
           8,
-          1
+          1,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206270,
           485835150,
           77516590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206280,
           485835150,
           77532890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206290,
           485835150,
           77549190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206300,
           485835150,
           77565490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206310,
           485835150,
           77581790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206320,
           485835150,
           77598090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206330,
           485835150,
           77614390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206340,
           485835150,
           77630690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206350,
           485835150,
           77646990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206360,
           485835150,
           77663290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206370,
           485835150,
           77679590,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206380,
           485835150,
           77695890,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206390,
           485835150,
           77712190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206400,
           485835150,
           77728490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206410,
           485835150,
           77744790,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206420,
           485835150,
           77761090,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206430,
           485835150,
           77777390,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206440,
           485835150,
           77793690,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206450,
           485835150,
           77809990,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206460,
           485835150,
           77826290,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206470,
           485835150,
           77842590,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206480,
           485835150,
           77858890,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206490,
           485835150,
           77875190,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798206500,
           485835150,
           77891490,
           8,
-          5
+          5,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207700,
           485635150,
           78191490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207710,
           485631950,
           78188090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207720,
           485628750,
           78184690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207730,
           485625550,
           78181290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207740,
           485622350,
           78177890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207750,
           485619150,
           78174490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207760,
           485615950,
           78171090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207770,
           485612750,
           78167690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207780,
           485609550,
           78164290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207790,
           485606350,
           78160890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207800,
           485603150,
           78157490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207810,
           485599950,
           78154090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207820,
           485596750,
           78150690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207830,
           485593550,
           78147290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207840,
           485590350,
           78143890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207850,
           485587150,
           78140490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207860,
           485583950,
           78137090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207870,
           485580750,
           78133690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207880,
           485577550,
           78130290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207890,
           485577550,
           78123490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207900,
           485577550,
           78116690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207910,
           485577550,
           78109890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207920,
           485577550,
           78103090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207930,
           485577550,
           78096290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207940,
           485577550,
           78089490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207950,
           485577550,
           78082690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207960,
           485577550,
           78075890,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207970,
           485577550,
           78069090,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207980,
           485577550,
           78062290,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798207990,
           485577550,
           78055490,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208000,
           485577550,
           78048690,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208300,
           485577570,
           78048700,
           8,
-          3
+          3,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798208600,
           485577560,
           78048720,
           8,
-          0
+          0,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
@@ -3933,7 +6636,13 @@
         100000,
         -1799990000,
         8,
-        4
+        4,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
       "curseurs": [
         {
@@ -3978,9 +6687,15 @@
         100000,
         1799990000,
         8,
-        4
+        4,
+        null,
+        false,
+        0,
+        null,
+        null,
+        null
       ],
-      "enregistre": "016b2e70a0000186a06b49aaf008046b2e70b4000186a094b655100804",
+      "enregistre": "016b2e70a0000186a06b49aaf00804ff00ffff8000ff6b2e70b4000186a094b655100804ff00ffff8000ff",
       "etapes": [
         {
           "debut": 0,
@@ -4002,14 +6717,26 @@
           100000,
           1799990000,
           8,
-          4
+          4,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205620,
           100000,
           -1799990000,
           8,
-          4
+          4,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ],
       "suivi": [
@@ -4024,14 +6751,26 @@
           100000,
           1799990000,
           8,
-          4
+          4,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ],
         [
           1798205620,
           100000,
           -1799990000,
           8,
-          4
+          4,
+          null,
+          false,
+          0,
+          null,
+          null,
+          null
         ]
       ]
     }
@@ -4051,75 +6790,213 @@
       {
         "error": "trajet_invalide",
         "label": "octet_en_moins",
-        "octets": "016b2e70a0000000010000000208016b2e70aa000000030000000408"
+        "octets": "016b2e70a000000001000000020801ff00ffff8000ff6b2e70aa00000003000000040801ff00ffff8000"
       },
       {
         "error": "trajet_invalide",
         "label": "version_0",
-        "octets": "006b2e70a0000000010000000208016b2e70aa00000003000000040801"
+        "octets": "006b2e70a000000001000000020801ff00ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "version_2",
-        "octets": "026b2e70a0000000010000000208016b2e70aa00000003000000040801"
+        "octets": "026b2e70a000000001000000020801ff00ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
-        "label": "mode_6",
-        "octets": "016b2e70a0000000010000000208066b2e70aa00000003000000040801"
+        "label": "mode_7",
+        "octets": "016b2e70a000000001000000020807ff00ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
+      },
+      {
+        "error": "trajet_invalide",
+        "label": "batterie_101",
+        "octets": "016b2e70a0000000010000000208016500ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
+      },
+      {
+        "error": "trajet_invalide",
+        "label": "batterie_126_en_charge",
+        "octets": "016b2e70a000000001000000020801fe00ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
+      },
+      {
+        "error": "trajet_invalide",
+        "label": "reseau_6",
+        "octets": "016b2e70a000000001000000020801ff06ffff8000ff6b2e70aa00000003000000040801ff00ffff8000ff"
+      },
+      {
+        "error": "trajet_invalide",
+        "label": "cap_360",
+        "octets": "016b2e70a000000001000000020801ff00ffff8000b46b2e70aa00000003000000040801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "latitude_trop_grande",
-        "octets": "016b2e70a035a4e901000000000801"
+        "octets": "016b2e70a035a4e901000000000801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "latitude_trop_petite",
-        "octets": "016b2e70a0ca5b16ff000000000801"
+        "octets": "016b2e70a0ca5b16ff000000000801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "longitude_trop_grande",
-        "octets": "016b2e70a0000000006b49d2010801"
+        "octets": "016b2e70a0000000006b49d2010801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "longitude_trop_petite",
-        "octets": "016b2e70a00000000094b62dff0801"
+        "octets": "016b2e70a00000000094b62dff0801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "meme_heure",
-        "octets": "016b2e70a0000000000000000008016b2e70a000000000000000000801"
+        "octets": "016b2e70a000000000000000000801ff00ffff8000ff6b2e70a000000000000000000801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "neuf_secondes",
-        "octets": "016b2e70a0000000000000000008016b2e70a900000000000000000801"
+        "octets": "016b2e70a000000000000000000801ff00ffff8000ff6b2e70a900000000000000000801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
         "label": "heure_qui_recule",
-        "octets": "016b2e70aa000000000000000008016b2e70a000000000000000000801"
+        "octets": "016b2e70aa00000000000000000801ff00ffff8000ff6b2e70a000000000000000000801ff00ffff8000ff"
       },
       {
         "error": "trajet_invalide",
-        "label": "201_points",
-        "octets": "016b2e70a0000000000000000008016b2e70aa000000000000000008016b2e70b4000000000000000008016b2e70be000000000000000008016b2e70c8000000000000000008016b2e70d2000000000000000008016b2e70dc000000000000000008016b2e70e6000000000000000008016b2e70f0000000000000000008016b2e70fa000000000000000008016b2e7104000000000000000008016b2e710e000000000000000008016b2e7118000000000000000008016b2e7122000000000000000008016b2e712c000000000000000008016b2e7136000000000000000008016b2e7140000000000000000008016b2e714a000000000000000008016b2e7154000000000000000008016b2e715e000000000000000008016b2e7168000000000000000008016b2e7172000000000000000008016b2e717c000000000000000008016b2e7186000000000000000008016b2e7190000000000000000008016b2e719a000000000000000008016b2e71a4000000000000000008016b2e71ae000000000000000008016b2e71b8000000000000000008016b2e71c2000000000000000008016b2e71cc000000000000000008016b2e71d6000000000000000008016b2e71e0000000000000000008016b2e71ea000000000000000008016b2e71f4000000000000000008016b2e71fe000000000000000008016b2e7208000000000000000008016b2e7212000000000000000008016b2e721c000000000000000008016b2e7226000000000000000008016b2e7230000000000000000008016b2e723a000000000000000008016b2e7244000000000000000008016b2e724e000000000000000008016b2e7258000000000000000008016b2e7262000000000000000008016b2e726c000000000000000008016b2e7276000000000000000008016b2e7280000000000000000008016b2e728a000000000000000008016b2e7294000000000000000008016b2e729e000000000000000008016b2e72a8000000000000000008016b2e72b2000000000000000008016b2e72bc000000000000000008016b2e72c6000000000000000008016b2e72d0000000000000000008016b2e72da000000000000000008016b2e72e4000000000000000008016b2e72ee000000000000000008016b2e72f8000000000000000008016b2e7302000000000000000008016b2e730c000000000000000008016b2e7316000000000000000008016b2e7320000000000000000008016b2e732a000000000000000008016b2e7334000000000000000008016b2e733e000000000000000008016b2e7348000000000000000008016b2e7352000000000000000008016b2e735c000000000000000008016b2e7366000000000000000008016b2e7370000000000000000008016b2e737a000000000000000008016b2e7384000000000000000008016b2e738e000000000000000008016b2e7398000000000000000008016b2e73a2000000000000000008016b2e73ac000000000000000008016b2e73b6000000000000000008016b2e73c0000000000000000008016b2e73ca000000000000000008016b2e73d4000000000000000008016b2e73de000000000000000008016b2e73e8000000000000000008016b2e73f2000000000000000008016b2e73fc000000000000000008016b2e7406000000000000000008016b2e7410000000000000000008016b2e741a000000000000000008016b2e7424000000000000000008016b2e742e000000000000000008016b2e7438000000000000000008016b2e7442000000000000000008016b2e744c000000000000000008016b2e7456000000000000000008016b2e7460000000000000000008016b2e746a000000000000000008016b2e7474000000000000000008016b2e747e000000000000000008016b2e7488000000000000000008016b2e7492000000000000000008016b2e749c000000000000000008016b2e74a6000000000000000008016b2e74b0000000000000000008016b2e74ba000000000000000008016b2e74c4000000000000000008016b2e74ce000000000000000008016b2e74d8000000000000000008016b2e74e2000000000000000008016b2e74ec000000000000000008016b2e74f6000000000000000008016b2e7500000000000000000008016b2e750a000000000000000008016b2e7514000000000000000008016b2e751e000000000000000008016b2e7528000000000000000008016b2e7532000000000000000008016b2e753c000000000000000008016b2e7546000000000000000008016b2e7550000000000000000008016b2e755a000000000000000008016b2e7564000000000000000008016b2e756e000000000000000008016b2e7578000000000000000008016b2e7582000000000000000008016b2e758c000000000000000008016b2e7596000000000000000008016b2e75a0000000000000000008016b2e75aa000000000000000008016b2e75b4000000000000000008016b2e75be000000000000000008016b2e75c8000000000000000008016b2e75d2000000000000000008016b2e75dc000000000000000008016b2e75e6000000000000000008016b2e75f0000000000000000008016b2e75fa000000000000000008016b2e7604000000000000000008016b2e760e000000000000000008016b2e7618000000000000000008016b2e7622000000000000000008016b2e762c000000000000000008016b2e7636000000000000000008016b2e7640000000000000000008016b2e764a000000000000000008016b2e7654000000000000000008016b2e765e000000000000000008016b2e7668000000000000000008016b2e7672000000000000000008016b2e767c000000000000000008016b2e7686000000000000000008016b2e7690000000000000000008016b2e769a000000000000000008016b2e76a4000000000000000008016b2e76ae000000000000000008016b2e76b8000000000000000008016b2e76c2000000000000000008016b2e76cc000000000000000008016b2e76d6000000000000000008016b2e76e0000000000000000008016b2e76ea000000000000000008016b2e76f4000000000000000008016b2e76fe000000000000000008016b2e7708000000000000000008016b2e7712000000000000000008016b2e771c000000000000000008016b2e7726000000000000000008016b2e7730000000000000000008016b2e773a000000000000000008016b2e7744000000000000000008016b2e774e000000000000000008016b2e7758000000000000000008016b2e7762000000000000000008016b2e776c000000000000000008016b2e7776000000000000000008016b2e7780000000000000000008016b2e778a000000000000000008016b2e7794000000000000000008016b2e779e000000000000000008016b2e77a8000000000000000008016b2e77b2000000000000000008016b2e77bc000000000000000008016b2e77c6000000000000000008016b2e77d0000000000000000008016b2e77da000000000000000008016b2e77e4000000000000000008016b2e77ee000000000000000008016b2e77f8000000000000000008016b2e7802000000000000000008016b2e780c000000000000000008016b2e7816000000000000000008016b2e7820000000000000000008016b2e782a000000000000000008016b2e7834000000000000000008016b2e783e000000000000000008016b2e7848000000000000000008016b2e7852000000000000000008016b2e785c000000000000000008016b2e7866000000000000000008016b2e787000000000000000000801"
+        "label": "131_points",
+        "octets": "016b2e70a000000000000000000801ff00ffff8000ff6b2e70aa00000000000000000801ff00ffff8000ff6b2e70b400000000000000000801ff00ffff8000ff6b2e70be00000000000000000801ff00ffff8000ff6b2e70c800000000000000000801ff00ffff8000ff6b2e70d200000000000000000801ff00ffff8000ff6b2e70dc00000000000000000801ff00ffff8000ff6b2e70e600000000000000000801ff00ffff8000ff6b2e70f000000000000000000801ff00ffff8000ff6b2e70fa00000000000000000801ff00ffff8000ff6b2e710400000000000000000801ff00ffff8000ff6b2e710e00000000000000000801ff00ffff8000ff6b2e711800000000000000000801ff00ffff8000ff6b2e712200000000000000000801ff00ffff8000ff6b2e712c00000000000000000801ff00ffff8000ff6b2e713600000000000000000801ff00ffff8000ff6b2e714000000000000000000801ff00ffff8000ff6b2e714a00000000000000000801ff00ffff8000ff6b2e715400000000000000000801ff00ffff8000ff6b2e715e00000000000000000801ff00ffff8000ff6b2e716800000000000000000801ff00ffff8000ff6b2e717200000000000000000801ff00ffff8000ff6b2e717c00000000000000000801ff00ffff8000ff6b2e718600000000000000000801ff00ffff8000ff6b2e719000000000000000000801ff00ffff8000ff6b2e719a00000000000000000801ff00ffff8000ff6b2e71a400000000000000000801ff00ffff8000ff6b2e71ae00000000000000000801ff00ffff8000ff6b2e71b800000000000000000801ff00ffff8000ff6b2e71c200000000000000000801ff00ffff8000ff6b2e71cc00000000000000000801ff00ffff8000ff6b2e71d600000000000000000801ff00ffff8000ff6b2e71e000000000000000000801ff00ffff8000ff6b2e71ea00000000000000000801ff00ffff8000ff6b2e71f400000000000000000801ff00ffff8000ff6b2e71fe00000000000000000801ff00ffff8000ff6b2e720800000000000000000801ff00ffff8000ff6b2e721200000000000000000801ff00ffff8000ff6b2e721c00000000000000000801ff00ffff8000ff6b2e722600000000000000000801ff00ffff8000ff6b2e723000000000000000000801ff00ffff8000ff6b2e723a00000000000000000801ff00ffff8000ff6b2e724400000000000000000801ff00ffff8000ff6b2e724e00000000000000000801ff00ffff8000ff6b2e725800000000000000000801ff00ffff8000ff6b2e726200000000000000000801ff00ffff8000ff6b2e726c00000000000000000801ff00ffff8000ff6b2e727600000000000000000801ff00ffff8000ff6b2e728000000000000000000801ff00ffff8000ff6b2e728a00000000000000000801ff00ffff8000ff6b2e729400000000000000000801ff00ffff8000ff6b2e729e00000000000000000801ff00ffff8000ff6b2e72a800000000000000000801ff00ffff8000ff6b2e72b200000000000000000801ff00ffff8000ff6b2e72bc00000000000000000801ff00ffff8000ff6b2e72c600000000000000000801ff00ffff8000ff6b2e72d000000000000000000801ff00ffff8000ff6b2e72da00000000000000000801ff00ffff8000ff6b2e72e400000000000000000801ff00ffff8000ff6b2e72ee00000000000000000801ff00ffff8000ff6b2e72f800000000000000000801ff00ffff8000ff6b2e730200000000000000000801ff00ffff8000ff6b2e730c00000000000000000801ff00ffff8000ff6b2e731600000000000000000801ff00ffff8000ff6b2e732000000000000000000801ff00ffff8000ff6b2e732a00000000000000000801ff00ffff8000ff6b2e733400000000000000000801ff00ffff8000ff6b2e733e00000000000000000801ff00ffff8000ff6b2e734800000000000000000801ff00ffff8000ff6b2e735200000000000000000801ff00ffff8000ff6b2e735c00000000000000000801ff00ffff8000ff6b2e736600000000000000000801ff00ffff8000ff6b2e737000000000000000000801ff00ffff8000ff6b2e737a00000000000000000801ff00ffff8000ff6b2e738400000000000000000801ff00ffff8000ff6b2e738e00000000000000000801ff00ffff8000ff6b2e739800000000000000000801ff00ffff8000ff6b2e73a200000000000000000801ff00ffff8000ff6b2e73ac00000000000000000801ff00ffff8000ff6b2e73b600000000000000000801ff00ffff8000ff6b2e73c000000000000000000801ff00ffff8000ff6b2e73ca00000000000000000801ff00ffff8000ff6b2e73d400000000000000000801ff00ffff8000ff6b2e73de00000000000000000801ff00ffff8000ff6b2e73e800000000000000000801ff00ffff8000ff6b2e73f200000000000000000801ff00ffff8000ff6b2e73fc00000000000000000801ff00ffff8000ff6b2e740600000000000000000801ff00ffff8000ff6b2e741000000000000000000801ff00ffff8000ff6b2e741a00000000000000000801ff00ffff8000ff6b2e742400000000000000000801ff00ffff8000ff6b2e742e00000000000000000801ff00ffff8000ff6b2e743800000000000000000801ff00ffff8000ff6b2e744200000000000000000801ff00ffff8000ff6b2e744c00000000000000000801ff00ffff8000ff6b2e745600000000000000000801ff00ffff8000ff6b2e746000000000000000000801ff00ffff8000ff6b2e746a00000000000000000801ff00ffff8000ff6b2e747400000000000000000801ff00ffff8000ff6b2e747e00000000000000000801ff00ffff8000ff6b2e748800000000000000000801ff00ffff8000ff6b2e749200000000000000000801ff00ffff8000ff6b2e749c00000000000000000801ff00ffff8000ff6b2e74a600000000000000000801ff00ffff8000ff6b2e74b000000000000000000801ff00ffff8000ff6b2e74ba00000000000000000801ff00ffff8000ff6b2e74c400000000000000000801ff00ffff8000ff6b2e74ce00000000000000000801ff00ffff8000ff6b2e74d800000000000000000801ff00ffff8000ff6b2e74e200000000000000000801ff00ffff8000ff6b2e74ec00000000000000000801ff00ffff8000ff6b2e74f600000000000000000801ff00ffff8000ff6b2e750000000000000000000801ff00ffff8000ff6b2e750a00000000000000000801ff00ffff8000ff6b2e751400000000000000000801ff00ffff8000ff6b2e751e00000000000000000801ff00ffff8000ff6b2e752800000000000000000801ff00ffff8000ff6b2e753200000000000000000801ff00ffff8000ff6b2e753c00000000000000000801ff00ffff8000ff6b2e754600000000000000000801ff00ffff8000ff6b2e755000000000000000000801ff00ffff8000ff6b2e755a00000000000000000801ff00ffff8000ff6b2e756400000000000000000801ff00ffff8000ff6b2e756e00000000000000000801ff00ffff8000ff6b2e757800000000000000000801ff00ffff8000ff6b2e758200000000000000000801ff00ffff8000ff6b2e758c00000000000000000801ff00ffff8000ff6b2e759600000000000000000801ff00ffff8000ff6b2e75a000000000000000000801ff00ffff8000ff6b2e75aa00000000000000000801ff00ffff8000ff6b2e75b400000000000000000801ff00ffff8000ff"
       }
     ],
     "valides": [
       {
+        "label": "etat_du_telephone",
+        "octets": "016b2e70a000000001000000020801e40200000000006b2e70aa000000010000000208010001fffe8001b36b2e70b4000000010000000208016405ffff7fffff6b2e70be000000010000000208018103000580002d",
+        "points": [
+          [
+            1798205600,
+            1,
+            2,
+            8,
+            1,
+            100,
+            true,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            1798205610,
+            1,
+            2,
+            8,
+            1,
+            0,
+            false,
+            1,
+            65534,
+            -32767,
+            358
+          ],
+          [
+            1798205620,
+            1,
+            2,
+            8,
+            1,
+            100,
+            false,
+            5,
+            null,
+            32767,
+            null
+          ],
+          [
+            1798205630,
+            1,
+            2,
+            8,
+            1,
+            1,
+            true,
+            3,
+            5,
+            null,
+            90
+          ]
+        ],
+        "relu": [
+          [
+            1798205600,
+            1,
+            2,
+            8,
+            1,
+            100,
+            true,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            1798205610,
+            1,
+            2,
+            8,
+            1,
+            0,
+            false,
+            1,
+            65534,
+            -32767,
+            358
+          ],
+          [
+            1798205620,
+            1,
+            2,
+            8,
+            1,
+            100,
+            false,
+            5,
+            null,
+            32767,
+            null
+          ],
+          [
+            1798205630,
+            1,
+            2,
+            8,
+            1,
+            1,
+            true,
+            3,
+            5,
+            null,
+            90
+          ]
+        ]
+      },
+      {
         "label": "un_point",
-        "octets": "016b2e70a01cf4b840049e8e600801",
+        "octets": "016b2e70a01cf4b840049e8e600801ff00ffff8000ff",
         "points": [
           [
             1798205600,
             485800000,
             77500000,
             8,
-            1
+            1,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ],
         "relu": [
@@ -4128,34 +7005,58 @@
             485800000,
             77500000,
             8,
-            1
+            1,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ]
       },
       {
         "label": "bornes_du_globe",
-        "octets": "010000000035a4e9006b49d20000000000000aca5b170094b62e00ff05ffffffff00000000000000006404",
+        "octets": "010000000035a4e9006b49d2000000ff00ffff8000ff0000000aca5b170094b62e00ff05ff00ffff8000ffffffffff00000000000000006404ff00ffff8000ff",
         "points": [
           [
             0,
             900000000,
             1800000000,
             0,
-            0
+            0,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             10,
             -900000000,
             -1800000000,
             255,
-            5
+            5,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             4294967295,
             0,
             0,
             100,
-            4
+            4,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ],
         "relu": [
@@ -4164,69 +7065,136 @@
             900000000,
             1800000000,
             0,
-            0
+            0,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             10,
             -900000000,
             -1800000000,
             255,
-            5
+            5,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             4294967295,
             0,
             0,
             100,
-            4
+            4,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ]
       },
       {
         "label": "chaque_mode",
-        "octets": "016b2e70a0ebd15fc05a1f4a0005006b2e70aaebd15fc05a1f4a0005016b2e70b4ebd15fc05a1f4a0005026b2e70beebd15fc05a1f4a0005036b2e70c8ebd15fc05a1f4a0005046b2e70d2ebd15fc05a1f4a000505",
+        "octets": "016b2e70a0ebd15fc05a1f4a000500ff00ffff8000ff6b2e70aaebd15fc05a1f4a000501ff00ffff8000ff6b2e70b4ebd15fc05a1f4a000502ff00ffff8000ff6b2e70beebd15fc05a1f4a000503ff00ffff8000ff6b2e70c8ebd15fc05a1f4a000504ff00ffff8000ff6b2e70d2ebd15fc05a1f4a000505ff00ffff8000ff6b2e70dcebd15fc05a1f4a000506ff00ffff8000ff",
         "points": [
           [
             1798205600,
             -338600000,
             1512000000,
             5,
-            0
+            0,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205610,
             -338600000,
             1512000000,
             5,
-            1
+            1,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205620,
             -338600000,
             1512000000,
             5,
-            2
+            2,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205630,
             -338600000,
             1512000000,
             5,
-            3
+            3,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205640,
             -338600000,
             1512000000,
             5,
-            4
+            4,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205650,
             -338600000,
             1512000000,
             5,
-            5
+            5,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
+          ],
+          [
+            1798205660,
+            -338600000,
+            1512000000,
+            5,
+            6,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ],
         "relu": [
@@ -4235,42 +7203,91 @@
             -338600000,
             1512000000,
             5,
-            0
+            0,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205610,
             -338600000,
             1512000000,
             5,
-            1
+            1,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205620,
             -338600000,
             1512000000,
             5,
-            2
+            2,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205630,
             -338600000,
             1512000000,
             5,
-            3
+            3,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205640,
             -338600000,
             1512000000,
             5,
-            4
+            4,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ],
           [
             1798205650,
             -338600000,
             1512000000,
             5,
-            5
+            5,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
+          ],
+          [
+            1798205660,
+            -338600000,
+            1512000000,
+            5,
+            6,
+            null,
+            false,
+            0,
+            null,
+            null,
+            null
           ]
         ]
       }

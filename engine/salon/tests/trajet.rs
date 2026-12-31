@@ -12,11 +12,13 @@
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::trajet::{
-    AVANCE_MAX_S, Curseur, DUREE_ARRET_S, DUREE_S, Etape, Fenetre, INTERVALLE_S, LOT_MAX,
-    MODE_MIN_S, Mode, PAS_M, POINTS_MAX, PRECISION_MAX, Periode, Position, RAYON_ARRET_M, REPOS_S,
-    Relecture, SORTE_PARTAGE_DEBUT, SORTE_PARTAGE_FIN, SORTE_POSITION, SorteEtape, Suivi,
-    TAILLE_POSITION, TOLERANCE_M, TROU_S, Trajet, a_noter, distance_m, ecrire_lot, fenetre,
-    lire_lot,
+    AVANCE_MAX_S, BATTERIE_FIN, Batterie, CAP_ECART_DEG, CAP_TENU_S, Curseur, DUREE_ARRET_S,
+    DUREE_S, ENVOI_S, Endroit, Etape, Etat, Fenetre, INTERVALLE_S, LOT_MAX, MODE_MIN_S, Mode,
+    PAS_M, POINTS_MAX, PRECISION_MAX, Periode, Position, RAYON_ARRET_M, RAYON_ENDROIT_M, REPOS_S,
+    Relecture, Reseau, SILENCE_S, SORTE_PARTAGE_DEBUT, SORTE_PARTAGE_FIN, SORTE_POSITION,
+    SORTE_REGARD, SORTIE_ENDROIT_M, SorteEtape, Suivi, TAILLE_POSITION, TOLERANCE_M, TROU_S,
+    Trajet, a_envoyer, a_noter, cap_tenu, distance_m, ecart_envoi, ecrire_lot, fenetre, lire_lot,
+    sur_place,
 };
 use shhdrop_salon::{Error, Message, decoder};
 
@@ -43,7 +45,28 @@ fn pos(t: u32, lat: i32, lon: i32, precision: u8, mode: Mode) -> Position {
         lon,
         precision,
         mode,
+        etat: Etat::default(),
     }
+}
+
+fn batterie(pct: u8, charge: bool) -> Option<Batterie> {
+    Some(Batterie { pct, charge })
+}
+
+fn avec(p: Position, etat: Etat) -> Position {
+    Position { etat, ..p }
+}
+
+fn sur(p: Position, reseau: Reseau) -> Position {
+    avec(p, Etat { reseau, ..p.etat })
+}
+
+fn a_plat(e: &Etat) -> [u8; 7] {
+    let b = e.batterie.map_or(255, |b| b.pct + 128 * u8::from(b.charge));
+    let v = e.vitesse_kmh.unwrap_or(u16::MAX).to_be_bytes();
+    let a = e.altitude_m.unwrap_or(i16::MIN).to_be_bytes();
+    let c = e.cap_deg.map_or(255, |c| (c / 2) as u8);
+    [b, e.reseau as u8, v[0], v[1], a[0], a[1], c]
 }
 
 /// Point simple : 8 m de précision, à pied.
@@ -65,6 +88,7 @@ fn ecrire_lot_libre(points: &[Position]) -> Vec<u8> {
                 &p.lat.to_be_bytes(),
                 &p.lon.to_be_bytes(),
                 &[p.precision, p.mode as u8],
+                &a_plat(&p.etat),
             ]
             .concat()
         })
@@ -173,12 +197,27 @@ fn distance_proche_de_haversine() {
 fn suite_ecrite_a_la_main() {
     let p = [
         pos(T0, 485_800_000, 77_500_000, 8, Mode::Pied),
-        pos(T0 + 10, -900_000_000, -1_800_000_000, 255, Mode::Rail),
+        avec(
+            pos(T0 + 10, -900_000_000, -1_800_000_000, 255, Mode::Rail),
+            Etat {
+                batterie: batterie(38, true),
+                reseau: Reseau::G4,
+                vitesse_kmh: Some(300),
+                altitude_m: Some(-3),
+                cap_deg: Some(270),
+            },
+        ),
     ];
     let octets = ecrire_lot(&p).unwrap();
     assert_eq!(
         hex(&octets),
-        "016b2e70a01cf4b840049e8e6008016b2e70aaca5b170094b62e00ff05"
+        concat!(
+            "01",
+            "6b2e70a01cf4b840049e8e600801",
+            "ff00ffff8000ff",
+            "6b2e70aaca5b170094b62e00ff05",
+            "a604012cfffd87"
+        )
     );
     assert_eq!(octets.len(), 1 + 2 * TAILLE_POSITION);
     assert_eq!(lire_lot(&octets).unwrap(), p);
@@ -202,7 +241,13 @@ fn lectures_refusees() {
         bon[..bon.len() - 1].to_vec(),
         change(0, 0),
         change(0, 2),
-        change(14, 6),
+        change(14, 7),
+        // batterie à 101 %, réseau inconnu du format, cap de 360°
+        change(15, 101),
+        change(15, 128 + 101),
+        change(16, 6),
+        change(21, 180),
+        change(21, 254),
         // 90,0000001° et −180,0000001°
         [&[1][..], &ecrire_lot_libre(&[pt(T0, 900_000_001, 0)])].concat(),
         [&[1][..], &ecrire_lot_libre(&[pt(T0, 0, -1_800_000_001)])].concat(),
@@ -255,6 +300,7 @@ fn sortes_nouvelles_ignorees_par_un_ancien_moteur() {
         (SORTE_POSITION, json),
         (SORTE_PARTAGE_DEBUT, message_sans_champ(SORTE_PARTAGE_DEBUT)),
         (SORTE_PARTAGE_FIN, message_sans_champ(SORTE_PARTAGE_FIN)),
+        (SORTE_REGARD, message_sans_champ(SORTE_REGARD)),
     ] {
         let e = decoder(json.as_bytes()).unwrap();
         assert_eq!(
@@ -396,6 +442,25 @@ fn collecte() {
     assert!(a(300, 0, 8, Mode::Pied), "point de repos");
     assert!(!a(300, 0, 101, Mode::Pied));
     assert!(!a_noter(Some(&pt(T0 + 500, 0, 0)), &d), "heure qui recule");
+    // Réseau perdu ou revenu, batterie presque vide : l'instant est noté, sans attendre 15 m.
+    let e = |dt: u32, reseau, pct| {
+        let b = Etat {
+            batterie: batterie(pct, false),
+            reseau,
+            ..Etat::default()
+        };
+        avec(pt(T0 + dt, d.lat, d.lon), b)
+    };
+    let (avant, note) = (e(0, Reseau::G4, 6), |p: &Position, q| a_noter(Some(p), &q));
+    assert!(note(&avant, e(10, Reseau::Aucun, 6)));
+    assert!(!note(&avant, e(9, Reseau::Aucun, 6)));
+    assert!(note(&e(0, Reseau::Aucun, 6), e(10, Reseau::Wifi, 6)));
+    assert!(!note(&avant, e(10, Reseau::G5, 6)), "4G vers 5G");
+    assert!(note(&avant, e(10, Reseau::G4, 5)));
+    assert!(
+        !note(&e(0, Reseau::G4, 5), e(10, Reseau::G4, 4)),
+        "une fois"
+    );
 }
 
 // ------------------------------------------------------------------------- fenêtres
@@ -555,18 +620,54 @@ fn suivi() {
     let p = journee();
     let fin = u64::from(p[84].t);
     let r = tout(&p);
-    assert_eq!(r.suivi(fin), Some(Suivi::Arrive { depuis: T0 + 2400 }));
-    assert_eq!(
-        r.suivi(fin + TROU_S),
-        Some(Suivi::Arrive { depuis: T0 + 2400 })
-    );
-    assert_eq!(
-        r.suivi(fin + TROU_S + 1),
-        Some(Suivi::SansNouvelles { depuis: p[84].t })
-    );
-    // Pendant le tram.
+    // Immobile, le téléphone n'envoie rien : le silence ne change rien, `vu` dit son âge.
+    let arrive = Some(Suivi::Arrive {
+        depuis: T0 + 2400,
+        vu: p[84].t,
+    });
+    assert_eq!(r.suivi(fin), arrive);
+    assert_eq!(r.suivi(fin + 86_400), arrive);
+    // Pendant le tram : deux envois manqués avant de dire « sans nouvelles ».
     let r = tout(&p[..40]);
-    assert_eq!(r.suivi(u64::from(p[39].t) + 30), Some(Suivi::EnRoute));
+    let dernier = u64::from(p[39].t);
+    let muet = |batterie_vide| {
+        Some(Suivi::SansNouvelles {
+            depuis: p[39].t,
+            batterie_vide,
+        })
+    };
+    assert_eq!(r.suivi(dernier + SILENCE_S), Some(Suivi::EnRoute));
+    assert_eq!(r.suivi(dernier + SILENCE_S + 1), muet(false));
+    // Batterie presque vide au dernier signe : c'est la raison, dite dès le premier envoi manqué,
+    // même à l'arrêt. En charge, non.
+    let fini = |q: &[Position], pct, charge| {
+        let mut q = q.to_vec();
+        q.last_mut().unwrap().etat.batterie = batterie(pct, charge);
+        tout(&q)
+    };
+    assert_eq!(
+        fini(&p[..40], 5, false).suivi(dernier + TROU_S),
+        Some(Suivi::EnRoute)
+    );
+    assert_eq!(
+        fini(&p[..40], 5, false).suivi(dernier + TROU_S + 1),
+        muet(true)
+    );
+    assert_eq!(
+        fini(&p[..40], 5, true).suivi(dernier + TROU_S + 1),
+        Some(Suivi::EnRoute)
+    );
+    assert_eq!(
+        fini(&p[..40], 6, false).suivi(dernier + SILENCE_S + 1),
+        muet(false)
+    );
+    assert_eq!(
+        fini(&p, 3, false).suivi(fin + TROU_S + 1),
+        Some(Suivi::SansNouvelles {
+            depuis: p[84].t,
+            batterie_vide: true
+        })
+    );
     assert_eq!(tout(&p[..1]).suivi(u64::from(T0)), Some(Suivi::EnRoute));
     assert_eq!(tout(&p[..1]).a_l_instant(u64::from(T0)), None);
     assert!(tout(&p[..1]).etapes().is_empty());
@@ -604,6 +705,216 @@ fn seuils_d_arret() {
     assert_eq!(trou(901), SorteEtape::SansDonnees);
     // Un arrêt ne traverse pas un trou.
     assert!(!arret(&[ici(0, 0), ici(901, 0)]));
+}
+
+/// Immobile, le téléphone dort : au départ, il note qu'il n'a pas bougé jusque-là.
+#[test]
+fn immobile_sans_un_point() {
+    let ici = |t: u32, dlat: i32, mode| pos(T0 + t, 485_800_000 + dlat, 77_500_000, 8, mode);
+    let s = |p: &[Position]| tout(p).etapes().iter().map(|e| e.sorte).collect::<Vec<_>>();
+    let nuit = [
+        ici(0, 0, Mode::Pied),
+        ici(28_800, 100, Mode::Immobile),
+        ici(28_860, 9_000, Mode::Pied),
+        ici(28_920, 18_000, Mode::Pied),
+    ];
+    assert_eq!(
+        s(&nuit),
+        [SorteEtape::Arret, SorteEtape::Deplacement(Mode::Pied)]
+    );
+    // Sans ce point, ou s'il est ailleurs : on ne sait pas.
+    assert_eq!(s(&[nuit[0], nuit[2]])[0], SorteEtape::SansDonnees);
+    assert_eq!(
+        s(&[nuit[0], ici(28_800, 90_000, Mode::Immobile)]),
+        [SorteEtape::SansDonnees]
+    );
+    // Un feu rouge de 90 s n'est ni un arrêt ni un mode : l'étape continue, au début aussi.
+    let v = Mode::Voiture;
+    let feu = [
+        ici(0, 0, v),
+        ici(60, 90_000, v),
+        ici(150, 90_010, Mode::Immobile),
+        ici(210, 180_000, v),
+    ];
+    assert_eq!(s(&feu), [SorteEtape::Deplacement(v)]);
+    assert_eq!(s(&feu[1..]), [SorteEtape::Deplacement(v)]);
+    assert_eq!(s(&feu[1..3]), [SorteEtape::Deplacement(Mode::Inconnu)]);
+}
+
+/// Le chemin fait sans réseau : du premier point sans réseau au premier qui en a.
+#[test]
+fn coupures_de_reseau() {
+    let p = |i: u32, r| sur(pt(T0 + 10 * i, 5000 * i as i32, 0), r);
+    let (non, oui) = (Reseau::Aucun, Reseau::G4);
+    let suite = [
+        p(0, oui),
+        p(1, non),
+        p(2, non),
+        p(3, oui),
+        p(4, Reseau::Inconnu),
+        p(5, non),
+    ];
+    assert_eq!(
+        tout(&suite).coupures(),
+        [(T0 + 10, T0 + 30), (T0 + 50, T0 + 50)],
+        "la dernière dure encore"
+    );
+    assert!(tout(&suite[3..5]).coupures().is_empty());
+    assert!(tout(&[]).coupures().is_empty());
+}
+
+#[test]
+fn dernier_point_a_une_heure() {
+    let t = trajet(&[pt(T0, 1, 1), pt(T0 + 60, 2, 2)]);
+    let a = |dt: i64| t.a_l_heure((i64::from(T0) + dt) as u64).map(|p| p.lat);
+    assert_eq!(
+        (a(-1), a(0), a(59), a(60), a(9999)),
+        (None, Some(1), Some(1), Some(2), Some(2))
+    );
+}
+
+#[test]
+fn envois() {
+    let m = Mode::Voiture;
+    let p = |dt: u32, mode| pos(T0 + dt, 4500 * dt as i32, 0, 8, mode);
+    let envoi = |envoye: Option<Position>, attente: &[Position], dt: u64, regarde| {
+        a_envoyer(
+            envoye.as_ref(),
+            attente,
+            u64::from(T0) + dt,
+            ENVOI_S,
+            regarde,
+        )
+    };
+    let e = Some(p(0, m));
+    assert!(!envoi(e, &[], 99_999, true), "rien à dire");
+    assert!(envoi(None, &[p(0, m)], 0, false), "début du partage");
+    assert!(envoi(e, &[p(10, m)], 10, true), "un proche regarde");
+    // En route : un paquet par `ENVOI_S`.
+    assert!(!envoi(e, &[p(10, m), p(899, m)], 899, false));
+    assert!(envoi(e, &[p(10, m), p(899, m)], 900, false));
+    // Arrivée : dite après 3 min sans bouger, sans attendre ; puis plus rien.
+    let ici = |dt, mode| Position {
+        lat: 90_000,
+        ..p(dt, mode)
+    };
+    let arret = [p(10, m), ici(20, m), ici(200, Mode::Immobile)];
+    assert!(!envoi(e, &arret, 199, false));
+    assert!(envoi(e, &arret, 200, false));
+    assert!(!envoi(
+        Some(arret[2]),
+        &[ici(500, Mode::Immobile)],
+        90_000,
+        false
+    ));
+    // Départ après une nuit : dit au premier point en mouvement.
+    assert!(envoi(
+        Some(arret[2]),
+        &[ici(30_000, Mode::Immobile), p(30_010, m)],
+        30_010,
+        false
+    ));
+    // Batterie presque vide : une dernière fois, même à l'arrêt.
+    let b = |q: Position, pct, charge| {
+        let batterie = batterie(pct, charge);
+        avec(q, Etat { batterie, ..q.etat })
+    };
+    let i = |dt| ici(dt, Mode::Immobile);
+    let (haut, bas) = (Some(b(i(200), 6, false)), b(i(500), 5, false));
+    assert!(envoi(haut, &[bas], 500, false));
+    assert!(
+        !envoi(Some(bas), &[b(i(800), 4, false)], 800, false),
+        "une fois"
+    );
+    assert!(!envoi(haut, &[b(i(500), 5, true)], 500, false), "en charge");
+    // L'écart varie de 13 à 17 min.
+    let ecarts: Vec<u64> = [0, 240, 241, u32::MAX].map(ecart_envoi).to_vec();
+    assert_eq!(ecarts, [780, 1020, 780, 780 + u64::from(u32::MAX) % 241]);
+}
+
+#[test]
+fn boussole_tenue() {
+    let s = |v: &[(u32, u16)]| v.to_vec();
+    // Tenue 5 s, à 40° près : la moyenne, arrondie à 2° ; à travers le nord aussi.
+    assert_eq!(cap_tenu(&s(&[(0, 80), (2, 100), (5, 90)])), Some(90));
+    assert_eq!(cap_tenu(&s(&[(0, 350), (3, 10), (5, 0)])), Some(0));
+    assert_eq!(cap_tenu(&s(&[(0, 358), (5, 359)])), Some(358));
+    assert_eq!(
+        cap_tenu(&s(&[(0, 90), (4, 90)])),
+        None,
+        "pas assez longtemps"
+    );
+    assert_eq!(
+        cap_tenu(&s(&[(0, 90), (3, 131), (5, 90)])),
+        None,
+        "ça tourne"
+    );
+    assert_eq!(
+        cap_tenu(&s(&[(0, 50), (3, 100), (5, 90)])),
+        None,
+        "50° en tout"
+    );
+    // Seules les 5 dernières secondes comptent.
+    assert_eq!(cap_tenu(&s(&[(0, 200), (3, 90), (8, 90)])), Some(90));
+    assert_eq!(cap_tenu(&[]), None);
+    assert_eq!(cap_tenu(&s(&[(0, 360), (5, 90)])), None, "hors du cadran");
+    assert_eq!((CAP_TENU_S, CAP_ECART_DEG), (5, 40));
+}
+
+#[test]
+fn endroits_nommes() {
+    // 9 000 unités de latitude : 100,08 m.
+    let maison = Endroit {
+        lat: 485_800_000,
+        lon: 77_500_000,
+    };
+    let p = |dt: u32, dlat: i32, mode| pos(T0 + dt, maison.lat + dlat, maison.lon, 8, mode);
+    let m = Mode::Voiture;
+    // Passer devant n'est pas arriver ; rester 3 min, si.
+    let passe = [
+        p(0, -20_000, m),
+        p(60, 0, m),
+        p(120, 5_000, m),
+        p(180, 20_000, m),
+    ];
+    assert!(!sur_place(&passe[..3], &maison, false));
+    assert!(!sur_place(&passe, &maison, false));
+    let reste = [p(0, -20_000, m), p(60, 0, m), p(239, 900, Mode::Pied)];
+    assert!(!sur_place(&reste, &maison, false));
+    assert!(sur_place(
+        &[&reste[..], &[p(240, 900, Mode::Pied)]].concat(),
+        &maison,
+        false
+    ));
+    assert!(
+        !sur_place(&[p(0, 9_000, m), p(500, 9_000, m)], &maison, false),
+        "à plus de 100 m"
+    );
+    // Parti : à plus de 150 m, incertitude déduite. Un GPS qui saute ne fait pas partir.
+    let loin = |dlat, precision| {
+        [Position {
+            precision,
+            ..p(900, dlat, m)
+        }]
+    };
+    assert!(sur_place(&loin(13_000, 8), &maison, true));
+    assert!(!sur_place(&loin(15_000, 8), &maison, true));
+    assert!(sur_place(&loin(15_000, 60), &maison, true));
+    assert!(
+        sur_place(&[], &maison, true),
+        "aucun point : rien ne change"
+    );
+    assert!(!sur_place(&[], &maison, false));
+    // Un iPhone n'en surveille que quelques-uns : les plus proches.
+    let e = |dlat| Endroit {
+        lat: maison.lat + dlat,
+        ..maison
+    };
+    let tous = [e(90_000), e(-500), e(3_000), e(-70_000)];
+    let ici = p(0, 0, m);
+    assert_eq!(Endroit::plus_proches(&tous, &ici, 3), [1, 2, 3]);
+    assert_eq!(Endroit::plus_proches(&tous, &ici, 20), [1, 2, 3, 0]);
+    assert_eq!((RAYON_ENDROIT_M, SORTIE_ENDROIT_M), (100.0, 150.0));
 }
 
 #[test]
@@ -812,7 +1123,20 @@ fn banc_72h() {
 // ------------------------------------------------------------------------- vecteurs
 
 fn pj(p: &Position) -> Value {
-    json!([p.t, p.lat, p.lon, p.precision, p.mode as u8])
+    let e = p.etat;
+    json!([
+        p.t,
+        p.lat,
+        p.lon,
+        p.precision,
+        p.mode as u8,
+        e.batterie.map(|b| b.pct),
+        e.batterie.is_some_and(|b| b.charge),
+        e.reseau as u8,
+        e.vitesse_kmh,
+        e.altitude_m,
+        e.cap_deg
+    ])
 }
 
 fn pjs(p: &[Position]) -> Value {
@@ -837,8 +1161,13 @@ fn suivi_j(s: Option<Suivi>) -> Value {
     match s {
         None => Value::Null,
         Some(Suivi::EnRoute) => json!("en_route"),
-        Some(Suivi::Arrive { depuis }) => json!({ "arrive": depuis }),
-        Some(Suivi::SansNouvelles { depuis }) => json!({ "sans_nouvelles": depuis }),
+        Some(Suivi::Arrive { depuis, vu }) => json!({ "arrive": depuis, "vu": vu }),
+        Some(Suivi::SansNouvelles {
+            depuis,
+            batterie_vide,
+        }) => {
+            json!({ "sans_nouvelles": depuis, "batterie_vide": batterie_vide })
+        }
     }
 }
 
@@ -858,13 +1187,55 @@ fn constantes() -> Value {
         "duree_arret_s": DUREE_ARRET_S,
         "trou_s": TROU_S,
         "mode_min_s": MODE_MIN_S,
-        "modes": ["inconnu", "pied", "course", "velo", "voiture", "rail"],
-        "sortes": [SORTE_POSITION, SORTE_PARTAGE_DEBUT, SORTE_PARTAGE_FIN],
+        "silence_s": SILENCE_S,
+        "batterie_fin": BATTERIE_FIN,
+        "cap_tenu_s": CAP_TENU_S,
+        "cap_ecart_deg": CAP_ECART_DEG,
+        "rayon_endroit_m": RAYON_ENDROIT_M,
+        "sortie_endroit_m": SORTIE_ENDROIT_M,
+        "modes": ["inconnu", "pied", "course", "velo", "voiture", "rail", "immobile"],
+        "reseaux": ["inconnu", "aucun", "wifi", "3g", "4g", "5g"],
+        "sortes": [SORTE_POSITION, SORTE_PARTAGE_DEBUT, SORTE_PARTAGE_FIN, SORTE_REGARD],
     })
 }
 
 fn suites() -> Value {
-    let valides: [(&str, Vec<Position>); 3] = [
+    let plein = |pct, charge, reseau, vitesse_kmh, altitude_m, cap_deg| Etat {
+        batterie: batterie(pct, charge),
+        reseau,
+        vitesse_kmh,
+        altitude_m,
+        cap_deg,
+    };
+    let valides: [(&str, Vec<Position>); 4] = [
+        (
+            "etat_du_telephone",
+            vec![
+                avec(
+                    pt(T0, 1, 2),
+                    plein(100, true, Reseau::Wifi, Some(0), Some(0), Some(0)),
+                ),
+                avec(
+                    pt(T0 + 10, 1, 2),
+                    plein(
+                        0,
+                        false,
+                        Reseau::Aucun,
+                        Some(65_534),
+                        Some(-32_767),
+                        Some(358),
+                    ),
+                ),
+                avec(
+                    pt(T0 + 20, 1, 2),
+                    plein(100, false, Reseau::G5, None, Some(32_767), None),
+                ),
+                avec(
+                    pt(T0 + 30, 1, 2),
+                    plein(1, true, Reseau::G3, Some(5), None, Some(90)),
+                ),
+            ],
+        ),
         ("un_point", vec![pt(T0, 485_800_000, 77_500_000)]),
         (
             "bornes_du_globe",
@@ -883,6 +1254,7 @@ fn suites() -> Value {
                 Mode::Velo,
                 Mode::Voiture,
                 Mode::Rail,
+                Mode::Immobile,
             ]
             .iter()
             .enumerate()
@@ -905,7 +1277,11 @@ fn suites() -> Value {
         ("octet_en_moins", bon[..bon.len() - 1].to_vec()),
         ("version_0", change(0, 0)),
         ("version_2", change(0, 2)),
-        ("mode_6", change(14, 6)),
+        ("mode_7", change(14, 7)),
+        ("batterie_101", change(15, 101)),
+        ("batterie_126_en_charge", change(15, 254)),
+        ("reseau_6", change(16, 6)),
+        ("cap_360", change(21, 180)),
         ("latitude_trop_grande", brut(&[pt(T0, 900_000_001, 0)])),
         ("latitude_trop_petite", brut(&[pt(T0, -900_000_001, 0)])),
         ("longitude_trop_grande", brut(&[pt(T0, 0, 1_800_000_001)])),
@@ -914,7 +1290,7 @@ fn suites() -> Value {
         ("neuf_secondes", brut(&[pt(T0, 0, 0), pt(T0 + 9, 0, 0)])),
         ("heure_qui_recule", brut(&[pt(T0 + 10, 0, 0), pt(T0, 0, 0)])),
         (
-            "201_points",
+            "131_points",
             brut(
                 &(0..=LOT_MAX as u32)
                     .map(|i| pt(T0 + 10 * i, 0, 0))
@@ -1130,7 +1506,7 @@ fn relectures() -> Value {
             "journee",
             &p,
             partout,
-            &[fin, fin + TROU_S, fin + TROU_S + 1],
+            &[fin, fin + 86_400],
             &[
                 &[t0 - 1][..],
                 &dt(&[
@@ -1147,7 +1523,7 @@ fn relectures() -> Value {
                 debut: t0 + 300,
                 fin: t0 + 800
             },
-            &dt(&[800, 830]),
+            &dt(&[800, 830, 800 + SILENCE_S, 801 + SILENCE_S]),
             &dt(&[299, 300, 500, 795, 800, 801]),
         ),
         relecture_j("un_point", &p[..1], partout, &[t0, t0 + 901], &[t0]),
@@ -1187,9 +1563,9 @@ fn relectures() -> Value {
 fn build() -> Value {
     let lot = &journee()[..8];
     json!({
-        "about": "Trajet des proches sur 72 h de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §9 bis, D42-153), produit par le moteur Rust (engine/salon/tests/trajet.rs, SHH_GEN_TRAJET=1). \
-    Point : [heure (secondes Unix), latitude (1e-7 degré), longitude (1e-7 degré), précision (mètres), mode (0 inconnu, 1 à pied, 2 course, 3 vélo, 4 voiture, 5 tram, métro ou train)]. \
-    Octets d'une suite : 0x01 ‖ par point : heure (u32) ‖ latitude (i32) ‖ longitude (i32) ‖ précision (u8) ‖ mode (u8), gros-boutiste. \
+        "about": "Trajet des proches sur 72 h de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §9 bis, D42-153, D42-262), produit par le moteur Rust (engine/salon/tests/trajet.rs, SHH_GEN_TRAJET=1). \
+    Point : [heure (secondes Unix), latitude (1e-7 degré), longitude (1e-7 degré), précision (mètres), mode (0 inconnu, 1 à pied, 2 course, 3 vélo, 4 voiture, 5 tram, métro ou train, 6 immobile depuis le point d'avant), batterie (%), en charge, réseau (indice dans `reseaux`), vitesse (km/h), altitude (mètres), cap de la boussole (degrés) ; null : inconnu]. \
+    Octets d'une suite : 0x01 ‖ par point : heure (u32) ‖ latitude (i32) ‖ longitude (i32) ‖ précision (u8) ‖ mode (u8) ‖ batterie (u8 : %, + 128 en charge, 255 inconnue) ‖ réseau (u8) ‖ vitesse (u16, 65535 inconnue) ‖ altitude (i16, −32768 inconnue) ‖ cap / 2 (u8, 255 inconnu), gros-boutiste. \
     Distance : sqrt((Δlon × cos(latitude moyenne))² + Δlat²) × 6 371 008,8 m × π / 180, Δlon par le plus court côté, cosinus par la série de Taylor jusqu'à x^16 (aucune fonction de la bibliothèque du système) ; `mm` : arrondie au millimètre. \
     Étapes : `debut` et `fin` sont des indices dans `trace` (tracé simplifié) ; `curseur.point` aussi. `enregistre` : octets du trajet enregistré pour cette fenêtre. \
     Hex minuscule ; voir engine/vectors/README.md.",

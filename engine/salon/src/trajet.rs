@@ -3,14 +3,19 @@
 //! paramètre, en secondes Unix), ni réseau, ni carte. Le serveur ne lit jamais un trajet : les
 //! points voyagent dans des messages chiffrés ordinaires.
 //!
-//! Point (14 octets, gros-boutiste) : heure (u32, secondes) ‖ latitude (i32, 1e-7 degré) ‖
-//! longitude (i32, 1e-7 degré) ‖ précision (u8, mètres, 255 = 255 m ou plus) ‖ mode (u8, 0 à 5).
+//! Point (21 octets, gros-boutiste) : heure (u32, secondes) ‖ latitude (i32, 1e-7 degré) ‖
+//! longitude (i32, 1e-7 degré) ‖ précision (u8, mètres, 255 = 255 m ou plus) ‖ mode (u8, 0 à 6) ‖
+//! batterie (u8 : %, + 128 en charge, 255 inconnue) ‖ réseau (u8, 0 à 5) ‖ vitesse (u16, km/h,
+//! 65535 inconnue) ‖ altitude (i16, mètres, −32768 inconnue) ‖ cap de la boussole (u8,
+//! degrés / 2, 255 inconnu) (D42-262).
 //! Suite de points : `0x01` ‖ points, heures croissantes d'au moins `INTERVALLE_S`. La même forme
 //! sert au lot d'un message (`LOT_MAX` points), au trajet gardé sur le téléphone et au trajet
 //! enregistré (`POINTS_MAX`).
 //!
 //! Sortes de message nouvelles, dans l'enveloppe de `message.rs` : `position`, avec `"p"` (lot
-//! en base64url) ; `partage_debut` et `partage_fin`, sans champ. Un moteur qui ne les connaît pas
+//! en base64url) ; `partage_debut` et `partage_fin`, sans champ ; `regard`, avec `"q"` (`position`
+//! ou `trajet`) : « a regardé ta position », « a regardé ton trajet » (D42-263), et le téléphone
+//! suivi envoie aussitôt ce qu'il a. Un moteur qui ne les connaît pas
 //! les lit comme `Message::Inconnu` et les ignore.
 //!
 //! Les distances sont en flottants IEEE 754, avec seulement +, −, ×, ÷ et la racine carrée
@@ -28,6 +33,7 @@ use zeroize::{DefaultIsZeroes, Zeroize, Zeroizing};
 pub const SORTE_POSITION: &str = "position";
 pub const SORTE_PARTAGE_DEBUT: &str = "partage_debut";
 pub const SORTE_PARTAGE_FIN: &str = "partage_fin";
+pub const SORTE_REGARD: &str = "regard";
 
 /// Durée de garde : un point de 72 h ou plus est effacé.
 pub const DUREE_S: u64 = 72 * 3600;
@@ -44,11 +50,11 @@ pub const REPOS_S: u64 = 300;
 pub const PRECISION_MAX: u8 = 100;
 /// Avance tolérée de l'horloge de l'expéditeur sur la nôtre.
 pub const AVANCE_MAX_S: u64 = 120;
-/// Points d'un message : tient dans `JSON_MAX` (1 + 200 × 14 octets, 3 735 caractères).
-pub const LOT_MAX: usize = 200;
+/// Points d'un message : tient dans `JSON_MAX` (1 + 130 × 21 octets, 3 642 caractères).
+pub const LOT_MAX: usize = 130;
 /// Points d'un trajet : 72 h et l'avance tolérée, à un point toutes les 10 s.
 pub const POINTS_MAX: usize = ((DUREE_S + AVANCE_MAX_S) / INTERVALLE_S) as usize;
-pub const TAILLE_POSITION: usize = 14;
+pub const TAILLE_POSITION: usize = 21;
 
 /// Simplification : un point à moins de 10 m du tracé gardé est retiré (précision d'un GPS de
 /// téléphone dehors ; invisible sur une carte à l'échelle d'une rue).
@@ -61,6 +67,20 @@ pub const DUREE_ARRET_S: u64 = 180;
 pub const TROU_S: u64 = 900;
 /// Un mode tenu moins d'une minute entre deux autres est un flottement du téléphone.
 pub const MODE_MIN_S: u64 = 60;
+
+/// Envoi : un paquet par quart d'heure en route, rien à l'arrêt (D42-262).
+pub const ENVOI_S: u64 = 900;
+/// En route sans nouvelles : deux envois manqués, à l'écart le plus long.
+pub const SILENCE_S: u64 = 2100;
+/// Batterie presque vide : le dernier signe part (D42-262).
+pub const BATTERIE_FIN: u8 = 5;
+/// Boussole : une direction tenue 5 s, à 40° près en tout, sinon rien.
+pub const CAP_TENU_S: u32 = 5;
+pub const CAP_ECART_DEG: i32 = 40;
+/// Endroit nommé (« Dire quand j'arrive ») : arrivé après `DUREE_ARRET_S` à 100 m au plus (les
+/// téléphones ne surveillent pas moins), parti à plus de 150 m.
+pub const RAYON_ENDROIT_M: f64 = 100.0;
+pub const SORTIE_ENDROIT_M: f64 = 150.0;
 
 const VERSION: u8 = 1;
 const BLOC: usize = 1024;
@@ -84,6 +104,9 @@ pub enum Mode {
     Voiture = 4,
     /// Tram, métro ou train.
     Rail = 5,
+    /// Immobile depuis le point d'avant, selon les capteurs de mouvement : un téléphone qui a
+    /// dormi à l'arrêt le note au départ, sinon ces heures seraient « sans données ».
+    Immobile = 6,
 }
 
 impl Mode {
@@ -95,8 +118,90 @@ impl Mode {
             3 => Mode::Velo,
             4 => Mode::Voiture,
             5 => Mode::Rail,
+            6 => Mode::Immobile,
             _ => return None,
         })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Batterie {
+    /// 0 à 100 ; un iPhone peut l'arrondir à 5 % près.
+    pub pct: u8,
+    pub charge: bool,
+}
+
+/// Jamais le nom du réseau. La 2G est `Inconnu` : elle ne se montre pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum Reseau {
+    #[default]
+    Inconnu = 0,
+    Aucun = 1,
+    Wifi = 2,
+    G3 = 3,
+    G4 = 4,
+    G5 = 5,
+}
+
+impl Reseau {
+    fn depuis(o: u8) -> Option<Self> {
+        Some(match o {
+            0 => Reseau::Inconnu,
+            1 => Reseau::Aucun,
+            2 => Reseau::Wifi,
+            3 => Reseau::G3,
+            4 => Reseau::G4,
+            5 => Reseau::G5,
+            _ => return None,
+        })
+    }
+}
+
+/// Le téléphone au moment du point (D42-262) ; `None` : il ne le sait pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Etat {
+    pub batterie: Option<Batterie>,
+    pub reseau: Reseau,
+    pub vitesse_kmh: Option<u16>,
+    pub altitude_m: Option<i16>,
+    /// Où est tourné le téléphone, donné par `cap_tenu` : 0 à 358, à 2° près.
+    pub cap_deg: Option<u16>,
+}
+
+impl Etat {
+    /// Presque vide, et pas en charge.
+    fn a_plat(&self) -> bool {
+        self.batterie
+            .is_some_and(|b| b.pct <= BATTERIE_FIN && !b.charge)
+    }
+
+    fn valide(&self) -> bool {
+        self.batterie.is_none_or(|b| b.pct <= 100) && self.cap_deg.is_none_or(|c| c < 360)
+    }
+
+    fn ecrire(&self) -> [u8; 7] {
+        let batterie = self
+            .batterie
+            .map_or(u8::MAX, |b| b.pct | u8::from(b.charge) << 7);
+        let [v0, v1] = self.vitesse_kmh.unwrap_or(u16::MAX).to_be_bytes();
+        let [a0, a1] = self.altitude_m.unwrap_or(i16::MIN).to_be_bytes();
+        let cap = self.cap_deg.map_or(u8::MAX, |c| (c / 2) as u8);
+        [batterie, self.reseau as u8, v0, v1, a0, a1, cap]
+    }
+
+    fn lire([batterie, reseau, v0, v1, a0, a1, cap]: [u8; 7]) -> Option<Self> {
+        let e = Etat {
+            batterie: (batterie != u8::MAX).then_some(Batterie {
+                pct: batterie & 0x7F,
+                charge: batterie >> 7 == 1,
+            }),
+            reseau: Reseau::depuis(reseau)?,
+            vitesse_kmh: Some(u16::from_be_bytes([v0, v1])).filter(|v| *v != u16::MAX),
+            altitude_m: Some(i16::from_be_bytes([a0, a1])).filter(|a| *a != i16::MIN),
+            cap_deg: (cap != u8::MAX).then_some(u16::from(cap) * 2),
+        };
+        e.valide().then_some(e)
     }
 }
 
@@ -111,6 +216,7 @@ pub struct Position {
     /// Rayon d'incertitude annoncé par le téléphone, en mètres (255 : 255 m ou plus).
     pub precision: u8,
     pub mode: Mode,
+    pub etat: Etat,
 }
 
 impl DefaultIsZeroes for Position {}
@@ -119,11 +225,12 @@ fn invalide<T>() -> Result<T> {
     Err(Error::TrajetInvalide)
 }
 
-/// Coordonnées dans le globe, heures croissantes d'au moins `INTERVALLE_S` après `avant`.
+/// Coordonnées dans le globe, état dans ses bornes, heures croissantes d'au moins `INTERVALLE_S` après `avant`.
 fn suite(mut avant: Option<u32>, points: &[Position]) -> Result<()> {
     for p in points {
         let ok = (-LAT_MAX..=LAT_MAX).contains(&p.lat)
             && (-LON_MAX..=LON_MAX).contains(&p.lon)
+            && p.etat.valide()
             && avant.is_none_or(|a| u64::from(p.t) >= u64::from(a) + INTERVALLE_S);
         if !ok {
             return invalide();
@@ -141,6 +248,7 @@ fn ecrire(points: &[Position]) -> Zeroizing<Vec<u8>> {
         o.extend_from_slice(&p.lat.to_be_bytes());
         o.extend_from_slice(&p.lon.to_be_bytes());
         o.extend_from_slice(&[p.precision, p.mode as u8]);
+        o.extend_from_slice(&p.etat.ecrire());
     }
     o
 }
@@ -173,6 +281,7 @@ fn lire(octets: &[u8], max: usize) -> Result<Vec<Position>> {
                 o3,
                 precision,
                 mode,
+                ref etat @ ..,
             ]| {
                 Some(Position {
                     t: u32::from_be_bytes([t0, t1, t2, t3]),
@@ -180,6 +289,7 @@ fn lire(octets: &[u8], max: usize) -> Result<Vec<Position>> {
                     lon: i32::from_be_bytes([o0, o1, o2, o3]),
                     precision,
                     mode: Mode::depuis(mode)?,
+                    etat: Etat::lire(*etat)?,
                 })
             },
         )
@@ -209,7 +319,8 @@ pub fn lire_lot(octets: &[u8]) -> Result<Vec<Position>> {
 
 /// Collecte, sur le téléphone suivi : faut-il noter ce point ? Oui s'il est assez précis et que
 /// c'est le premier, ou `REPOS_S` après le dernier noté, ou `INTERVALLE_S` après lui si on a
-/// bougé de `PAS_M` ou changé de mode.
+/// bougé de `PAS_M`, changé de mode, perdu ou retrouvé le réseau, ou si la batterie devient
+/// presque vide.
 pub fn a_noter(dernier: Option<&Position>, nouveau: &Position) -> bool {
     if nouveau.precision > PRECISION_MAX {
         return false;
@@ -217,7 +328,66 @@ pub fn a_noter(dernier: Option<&Position>, nouveau: &Position) -> bool {
     let Some(d) = dernier else { return true };
     let ecoule = u64::from(nouveau.t).saturating_sub(u64::from(d.t));
     ecoule >= REPOS_S
-        || ecoule >= INTERVALLE_S && (nouveau.mode != d.mode || distance_m(d, nouveau) >= PAS_M)
+        || ecoule >= INTERVALLE_S
+            && (nouveau.mode != d.mode
+                || (nouveau.etat.reseau == Reseau::Aucun) != (d.etat.reseau == Reseau::Aucun)
+                || nouveau.etat.a_plat() && !d.etat.a_plat()
+                || distance_m(d, nouveau) >= PAS_M)
+}
+
+/// Écart jusqu'au prochain envoi en route, de 13 à 17 min : des envois à heure fixe
+/// dessineraient la journée. `alea` : tiré au hasard par l'appelant.
+pub fn ecart_envoi(alea: u32) -> u64 {
+    ENVOI_S - 120 + u64::from(alea % 241)
+}
+
+/// Envoi, sur le téléphone suivi, quand il a du réseau : faut-il envoyer les points en attente ?
+/// Oui au début du partage, si un proche regarde, si la batterie devient presque vide, à
+/// l'arrivée (`DUREE_ARRET_S` sans bouger), et tous les `ecart_s` en route. À l'arrêt, non.
+/// `envoye` : le dernier point déjà envoyé.
+pub fn a_envoyer(
+    envoye: Option<&Position>,
+    attente: &[Position],
+    maintenant: u64,
+    ecart_s: u64,
+    regarde: bool,
+) -> bool {
+    let Some(dernier) = attente.last() else {
+        return false;
+    };
+    let Some(envoye) = envoye else { return true };
+    if regarde || dernier.etat.a_plat() && !envoye.etat.a_plat() {
+        return true;
+    }
+    let depuis = |p: &Position| maintenant.saturating_sub(u64::from(p.t));
+    let Some(bouge) = attente.iter().rfind(|p| p.mode != Mode::Immobile) else {
+        return false;
+    };
+    depuis(envoye) >= ecart_s || dernier.mode == Mode::Immobile && depuis(bouge) >= DUREE_ARRET_S
+}
+
+/// Direction à noter, d'après les dernières lectures de la boussole (secondes, degrés de 0 à
+/// 359, heures croissantes) : leur moyenne si elles sont restées à `CAP_ECART_DEG` près pendant
+/// `CAP_TENU_S`. `None` sinon : téléphone qui tourne, ou lectures trop courtes.
+pub fn cap_tenu(lectures: &[(u32, u16)]) -> Option<u16> {
+    let &(fin, dernier) = lectures.last()?;
+    let debut = lectures
+        .iter()
+        .rposition(|(t, _)| fin.saturating_sub(*t) >= CAP_TENU_S)?;
+    let (mut min, mut max, mut somme) = (0, 0, 0);
+    for &(_, cap) in &lectures[debut..] {
+        if cap >= 360 {
+            return None;
+        }
+        // Écart à la dernière lecture, par le plus court côté du cadran.
+        let e = (i32::from(cap) - i32::from(dernier) + 540) % 360 - 180;
+        (min, max, somme) = (e.min(min), e.max(max), somme + e);
+    }
+    let n = (lectures.len() - debut) as i32;
+    let cap = (i32::from(dernier) * n + somme)
+        .div_euclid(2 * n)
+        .rem_euclid(180);
+    (max - min <= CAP_ECART_DEG).then_some(cap as u16 * 2)
 }
 
 /// Cosinus d'une latitude (en 1e-7 degré, de −90° à 90°) : série de Taylor jusqu'à x^16, erreur
@@ -246,10 +416,57 @@ fn ecart_lon(a: i32, b: i32) -> i64 {
 /// moyenne : à moins de 0,1 % de la distance vraie entre deux points d'un trajet (quelques kilomètres) ;
 /// fausse pour deux points lointains de part et d'autre d'un pôle.
 pub fn distance_m(a: &Position, b: &Position) -> f64 {
-    let dy = (i64::from(b.lat) - i64::from(a.lat)) as f64;
-    let dx = ecart_lon(a.lon, b.lon) as f64
-        * cosinus((i64::from(a.lat) + i64::from(b.lat)) as f64 / 2.0);
+    distance((a.lat, a.lon), (b.lat, b.lon))
+}
+
+fn distance(a: (i32, i32), b: (i32, i32)) -> f64 {
+    let dy = (i64::from(b.0) - i64::from(a.0)) as f64;
+    let dx = ecart_lon(a.1, b.1) as f64 * cosinus((i64::from(a.0) + i64::from(b.0)) as f64 / 2.0);
     (dx * dx + dy * dy).sqrt() * M_PAR_UNITE
+}
+
+/// Endroit nommé par la personne (« Dire quand j'arrive »). Il ne quitte pas son téléphone :
+/// seul « arrivé à Maison » part, chiffré.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Endroit {
+    /// 1e-7 degré, comme `Position`.
+    pub lat: i32,
+    pub lon: i32,
+}
+
+impl Endroit {
+    fn distance_m(&self, p: &Position) -> f64 {
+        distance((self.lat, self.lon), (p.lat, p.lon))
+    }
+
+    /// Indices des `max` endroits les plus proches, du plus près au plus loin : un iPhone n'en
+    /// surveille que 20 à la fois par app.
+    pub fn plus_proches(tous: &[Endroit], ici: &Position, max: usize) -> Vec<usize> {
+        let mut l: Vec<(f64, usize)> = tous
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.distance_m(ici), i))
+            .collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        l.into_iter().take(max).map(|(_, i)| i).collect()
+    }
+}
+
+/// La personne est-elle à cet endroit ? `avant` : la réponse d'avant ; quand elle change, l'app
+/// dit « arrivé » ou « parti ». Passer devant n'est pas arriver, un GPS qui saute n'est pas partir.
+pub fn sur_place(points: &[Position], endroit: &Endroit, avant: bool) -> bool {
+    let Some(dernier) = points.last() else {
+        return avant;
+    };
+    if avant {
+        return endroit.distance_m(dernier) - f64::from(dernier.precision) <= SORTIE_ENDROIT_M;
+    }
+    points
+        .iter()
+        .rev()
+        .take_while(|p| endroit.distance_m(p) <= RAYON_ENDROIT_M)
+        .last()
+        .is_some_and(|p| u64::from(dernier.t - p.t) >= DUREE_ARRET_S)
 }
 
 /// Bornes comprises, en secondes Unix ; vide si `debut > fin`.
@@ -371,6 +588,12 @@ impl Trajet {
         &self.points[a..b.max(a)]
     }
 
+    /// Dernier point noté à l'heure `t` ou avant : la batterie, le réseau, la vitesse, l'altitude
+    /// et la boussole à montrer à cet instant de la relecture.
+    pub fn a_l_heure(&self, t: u64) -> Option<&Position> {
+        self.points[..self.points.partition_point(|p| u64::from(p.t) <= t)].last()
+    }
+
     /// Trajet enregistré : copie figée de la fenêtre, que la personne garde (chiffrée par
     /// l'app). Elle se relit par `Trajet::lire` et n'est plus jamais purgée. Ni signée ni datée
     /// par un tiers : elle ne prouve pas à elle seule où la personne était.
@@ -415,13 +638,17 @@ pub struct Curseur {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Suivi {
     EnRoute,
-    /// À l'arrêt depuis cette heure.
+    /// À l'arrêt depuis cette heure. À l'arrêt, le téléphone n'envoie rien : `vu`, l'heure du
+    /// dernier point, est à montrer aussi (un téléphone éteint sur place ne se voit qu'à elle).
     Arrive {
         depuis: u32,
+        vu: u32,
     },
-    /// Dernier point, à cette heure, vieux de plus de `TROU_S`.
+    /// Dernier point à cette heure, puis plus rien pendant `SILENCE_S` ; `TROU_S` suffisent si la
+    /// batterie était presque vide : c'est alors la raison.
     SansNouvelles {
         depuis: u32,
+        batterie_vide: bool,
     },
 }
 
@@ -429,6 +656,7 @@ pub enum Suivi {
 pub struct Relecture {
     points: Vec<Position>,
     etapes: Vec<Etape>,
+    coupures: Vec<(u32, u32)>,
 }
 
 impl Drop for Relecture {
@@ -440,7 +668,10 @@ impl Drop for Relecture {
 /// Sorte de chaque intervalle entre deux points voisins.
 fn sortes(p: &[Position]) -> Vec<SorteEtape> {
     let n = p.len();
-    let trou = |i: usize| u64::from(p[i + 1].t - p[i].t) > TROU_S;
+    // Un long silence n'est pas un trou si le téléphone dit être resté là.
+    let reste =
+        |i: usize| p[i + 1].mode == Mode::Immobile && distance_m(&p[i], &p[i + 1]) <= RAYON_ARRET_M;
+    let trou = |i: usize| u64::from(p[i + 1].t - p[i].t) > TROU_S && !reste(i);
     let mut s: Vec<SorteEtape> = (0..n.saturating_sub(1))
         .map(|i| match trou(i) {
             true => SorteEtape::SansDonnees,
@@ -460,6 +691,21 @@ fn sortes(p: &[Position]) -> Vec<SorteEtape> {
             i = j;
         } else {
             i += 1;
+        }
+    }
+    // Immobile moins longtemps qu'un arrêt (feu rouge) : le mode d'avant, sinon d'après.
+    let immobile = SorteEtape::Deplacement(Mode::Immobile);
+    for i in 1..s.len() {
+        if s[i] == immobile && matches!(s[i - 1], SorteEtape::Deplacement(_)) {
+            s[i] = s[i - 1];
+        }
+    }
+    for i in (0..s.len()).rev() {
+        if s[i] == immobile {
+            s[i] = match s.get(i + 1) {
+                Some(&d @ SorteEtape::Deplacement(_)) => d,
+                _ => SorteEtape::Deplacement(Mode::Inconnu),
+            };
         }
     }
     // Un mode tenu moins de `MODE_MIN_S` prend celui du déplacement d'avant, sinon d'après.
@@ -533,6 +779,23 @@ fn simplifier(p: &[Position]) -> Vec<bool> {
     garde
 }
 
+/// Du premier point sans réseau au premier qui en a, ou au dernier point.
+fn coupures(p: &[Position]) -> Vec<(u32, u32)> {
+    let mut l: Vec<(u32, u32)> = Vec::new();
+    let mut coupe = false;
+    for q in p {
+        if coupe && let Some(c) = l.last_mut() {
+            c.1 = q.t;
+        }
+        let aucun = q.etat.reseau == Reseau::Aucun;
+        if aucun && !coupe {
+            l.push((q.t, q.t));
+        }
+        coupe = aucun;
+    }
+    l
+}
+
 /// `a + d × num / den`, arrondi au plus proche.
 fn entre(a: i32, d: i64, num: i64, den: i64) -> i64 {
     i64::from(a) + (d * num + den / 2).div_euclid(den)
@@ -567,7 +830,11 @@ impl Relecture {
             });
             i = j;
         }
-        Relecture { points, etapes }
+        Relecture {
+            points,
+            etapes,
+            coupures: coupures(p),
+        }
     }
 
     /// Tracé simplifié : le chemin entier, à dessiner en transparence.
@@ -577,6 +844,12 @@ impl Relecture {
 
     pub fn etapes(&self) -> &[Etape] {
         &self.etapes
+    }
+
+    /// Sans réseau, de telle heure à telle heure : le chemin gardé par le téléphone suivi et
+    /// envoyé au retour du réseau, à dessiner en gris.
+    pub fn coupures(&self) -> &[(u32, u32)] {
+        &self.coupures
     }
 
     pub fn depart(&self) -> Option<&Position> {
@@ -591,16 +864,22 @@ impl Relecture {
     /// État à l'heure `a` (maintenant, pour un trajet en cours). `None` sans point.
     pub fn suivi(&self, a: u64) -> Option<Suivi> {
         let dernier = self.points.last()?;
-        Some(if a.saturating_sub(u64::from(dernier.t)) > TROU_S {
-            Suivi::SansNouvelles { depuis: dernier.t }
-        } else if let Some(e) = self.etapes.last()
-            && e.sorte == SorteEtape::Arret
-        {
-            Suivi::Arrive {
-                depuis: self.points[e.debut].t,
-            }
-        } else {
-            Suivi::EnRoute
+        let age = a.saturating_sub(u64::from(dernier.t));
+        let batterie_vide = dernier.etat.a_plat();
+        let arret = match self.etapes.last() {
+            Some(e) if e.sorte == SorteEtape::Arret => Some(self.points[e.debut].t),
+            _ => (dernier.mode == Mode::Immobile).then_some(dernier.t),
+        };
+        Some(match arret {
+            Some(depuis) if !batterie_vide || age <= TROU_S => Suivi::Arrive {
+                depuis,
+                vu: dernier.t,
+            },
+            None if age <= if batterie_vide { TROU_S } else { SILENCE_S } => Suivi::EnRoute,
+            _ => Suivi::SansNouvelles {
+                depuis: dernier.t,
+                batterie_vide,
+            },
         })
     }
 

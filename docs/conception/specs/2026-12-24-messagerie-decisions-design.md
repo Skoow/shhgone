@@ -305,15 +305,16 @@ Seule la logique est codée (format, purge, étapes, relecture) ; écrans, local
 dans les apps, et les trois sortes de message ne sont pas encore branchées dans `message.rs`. Le serveur n'a rien de
 nouveau : un point voyage dans un message chiffré ordinaire. Choix faits en codant, à confirmer par le propriétaire :
 
-- **Point** (14 octets) : heure à la seconde, latitude et longitude au dix-millionième de degré (1 cm), précision
-  annoncée par le téléphone (mètres), mode (inconnu, à pied, course, vélo, voiture, tram-métro-train). Messages :
-  `position` (un lot de 1 à 200 points), `partage_debut`, `partage_fin` (sans champ). Une version qui ne les connaît
+- **Point** (21 octets depuis le 31 décembre, D42-262 ; le format d'avant n'avait jamais servi) : heure à la seconde, latitude et longitude au dix-millionième de degré (1 cm), précision
+  annoncée par le téléphone (mètres), mode (inconnu, à pied, course, vélo, voiture, tram-métro-train, immobile), batterie et charge, réseau (aucun, Wi-Fi, 3G, 4G, 5G), vitesse, altitude, boussole. Messages :
+  `position` (un lot de 1 à 130 points), `partage_debut`, `partage_fin` (sans champ), `regard` (position ou trajet, D42-263). Une version qui ne les connaît
   pas les ignore.
 - **Collecte, sobre en batterie et en données** : un point au plus toutes les 10 s, seulement si on a bougé de 15 m ou
-  changé de mode ; à l'arrêt, un point toutes les 5 min. Au pire 25 932 points pour 72 h (363 Ko, chiffrés, par
-  personne suivie). Le rythme d'envoi des lots (proposé : 30 s en mouvement, 5 min à l'arrêt) se règle dans les apps.
+  changé de mode ; à l'arrêt, un point toutes les 5 min. Un point aussi quand le réseau se perd ou revient, et quand la batterie passe à 5 % ; un
+  téléphone qui a dormi à l'arrêt en note un seul, au départ. Au pire 25 932 points pour 72 h (545 Ko, chiffrés, par personne suivie).
+- **Envoi** (`a_envoyer`) : toutes les 13 à 17 min en route ; à l'arrivée, après 3 min sans bouger ; puis rien ; tout de suite si un proche regarde ou si la batterie passe à 5 %.
 - **Refus** : heures qui ne croissent pas d'au moins 10 s (lot rejoué ou arrivé dans le désordre), point hors du
-  globe, lot vide ou de plus de 200 points, point en avance de plus de 2 min sur l'horloge de celui qui reçoit. Un
+  globe, lot vide ou de plus de 130 points, point en avance de plus de 2 min sur l'horloge de celui qui reçoit. Un
   point annoncé à plus de 100 m (antenne ou Wi-Fi) est écarté sans erreur.
 - **72 h** : un point est effacé à 72 h pile, à chaque ajout et à chaque ouverture ; la fenêtre « 72 h » ne montre
   jamais un point que la purge effacerait. « Aujourd'hui » : depuis minuit, heure du téléphone ; « cet après-midi » :
@@ -327,7 +328,10 @@ nouveau : un point voyage dans un message chiffré ordinaire. Choix faits en cod
 - **Tracé** : simplifié à 10 m près (Douglas-Peucker, étape par étape), bouts d'étape et arrêts toujours gardés.
 - **Relecture** : position et étape à chaque instant, en ligne droite entre deux points gardés ; point de départ,
   dernier point connu, et « en route », « arrivé depuis telle heure » (dernière étape : un arrêt) ou « sans
-  nouvelles » (dernier point vieux de plus de 15 min).
+  nouvelles » (en route, plus de 35 min de silence ; 15 min si la batterie était presque vide, et c'est alors la raison).
+  À l'arrêt, le téléphone n'envoie rien : « arrivé » porte l'heure du dernier signe, seule à trahir un téléphone éteint sur place.
+- **Coupures** : les heures sans réseau, pour le trait gris. **Boussole** : une direction tenue 5 s à 40° près, sinon rien.
+- **Endroits nommés** : arrivé après 3 min à 100 m au plus (passer devant ne compte pas), parti à plus de 150 m. Ils restent sur le téléphone, qui donne les plus proches à surveiller au système.
 - **Trajet enregistré** : copie figée de la période choisie, dans le même format, que la purge ne touche plus.
 - **Mesuré** (72 h à un point toutes les 10 s, 25 920 points, machine de développement, Xeon 2,3 GHz) : recevoir les
   130 lots 0,6 à 0,8 ms ; écrire 0,1 à 0,3 ms ; relire 0,2 à 0,3 ms ; préparer la relecture (étapes, arrêts,
@@ -1471,7 +1475,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Boussole** : lissée ; seule une direction tenue se montre. Elle dit où est tourné le téléphone, pas le regard ; téléphone en poche ou posé, elle ne dit rien.
   - **Confidentialité** : ces données suivent la règle du trajet : chiffrées de bout en bout, 72 h, vues des seuls proches choisis, la personne suivie sait ce qui est montré et peut arrêter. Jamais le nom d'un réseau Wi-Fi.
   - **L'heure avance avec le lieu** : pendant la lecture, le panneau dit à chaque instant l'heure, l'adresse, le moyen de déplacement et la vitesse, arrêts compris.
-  - **Batterie** : celle du téléphone suivi, lue par l'app sur ce téléphone et jointe à la position ; à côté, le nom de la personne. Un iPhone peut l'arrondir à 5 % près.
+  - **Batterie** : celle du téléphone suivi, lue par l'app sur ce téléphone et jointe à la position ; à côté, le nom de la personne. Un iPhone peut l'arrondir à 5 % près. Réseau : son type seulement, sans barres, car un iPhone ne donne pas la force du signal aux apps.
   - **Moyen de déplacement** : capteurs de mouvement du système, vitesse, puis plan (routes, voies ferrées, arrêts). La boussole ne donne que la direction. En cas de doute, « En déplacement », jamais un moyen inventé.
   - **Envois** (demande du propriétaire, 31 décembre 2026) : en mouvement, un paquet toutes les 15 min environ ; immobile, rien ; tout de suite quand un proche ouvre le trajet et que le téléphone a du réseau. L'heure
     d'envoi varie un peu, pour ne pas dessiner la journée. Départs et arrivées sont trouvés seuls, partout : les endroits enregistrés ne changent pas le nombre d'envois.
