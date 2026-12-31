@@ -1236,6 +1236,12 @@ impl Monde {
         self.tels[i].relancer();
         self.ouvrir(i);
         self.ouvrir_identites(i);
+        // WebRTC le dit à ceux qui étaient en appel avec elle.
+        for (v, w) in self.paires() {
+            if self.tel(w) == i {
+                self.lien_coupe(v, w);
+            }
+        }
     }
 
     /// Le compteur repart de zéro ; l'app ne tourne plus.
@@ -5007,6 +5013,19 @@ fn app_de_l_autre_morte_en_appel_raccroche_en_moins_de_30_s() {
     }
     println!("app morte : raccroché en {pire} ms au pire");
     assert!(pire <= 30_000, "{pire} ms");
+}
+
+/// App tuée juste après avoir décroché, puis relancée : l'appel se ferme des deux côtés.
+#[test]
+fn app_tuee_apres_avoir_decroche_l_appel_se_ferme_des_deux_cotes() {
+    for g in 0..30 {
+        let mut m = Monde::contacts_faits(2, 120 + g);
+        en_appel(&mut m, B, A);
+        m.tuer(A);
+        m.avancer(30_000);
+        let etats = (m.etat(A, B), m.etat(B, A));
+        assert_eq!(etats, (Etat::Aucun, Etat::Aucun), "{g}");
+    }
 }
 
 /// Changement de réseau de 10 s en plein appel, lien direct coupé des deux côtés : l'appel reste.
