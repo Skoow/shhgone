@@ -2523,6 +2523,19 @@ fn fichier_repris_app_tuee() {
     assert_eq!(m.fichiers.servis, 4);
 }
 
+/// Dernier segment sans aucun octet du fichier, déjà scellé avant l'arrêt : il part de lui-même.
+#[test]
+fn segment_sans_donnees_repris() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 1;
+    let p = m.piece(A, "film.mp4", 4 * MIO);
+    let id = m.envoyer(A, p, SEPT_JOURS).unwrap().unwrap();
+    m.relancer(A);
+    m.tels[A].passent = usize::MAX;
+    m.avancer(MIN);
+    assert!(m.ligne(B, &id).is_some());
+}
+
 /// Deux contenus sous un même nonce livreraient la clé : le fichier changé ne part plus.
 #[test]
 fn fichier_change_en_route_jamais_envoye() {
@@ -2613,6 +2626,33 @@ fn fichier_disparu_ou_faux() {
     assert!(m.fichiers.l.is_empty());
 }
 
+/// Jamais reçue, une pièce n'est ni vue ni enregistrée : son auteur sait qu'il peut la renvoyer.
+#[test]
+fn fichier_disparu_ou_faux_jamais_vu() {
+    for faux in [false, true] {
+        let mut m = Monde::nouveau();
+        let p = m.piece(A, "a.jpg", 1234);
+        let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+        if faux {
+            let f = m.fichiers.l.values_mut().next().unwrap();
+            f.segments.get_mut(&0).unwrap()[99] ^= 1;
+        } else {
+            m.fichiers.l.clear();
+        }
+        m.agir(B, id, Acte::Telecharger).unwrap();
+        m.avancer(HEURE);
+        let fin = [Transfert::Disparue, Transfert::Illisible][usize::from(faux)].clone();
+        assert_eq!(transfert(&m, B, &id), fin);
+        m.vus(B, &[id]);
+        assert_eq!(m.agir(B, id, Acte::Enregistree), Err(Refus::Interdit));
+        assert_eq!(m.ligne(A, &id).unwrap().vu, None);
+        assert_eq!(m.tels[B].m.liste()[0].non_lus, 0);
+        m.avancer(7 * JOUR);
+        assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::NonVu);
+        assert!(m.ligne(B, &id).is_none());
+    }
+}
+
 #[test]
 fn telechargement_en_pause_puis_repris() {
     let mut m = Monde::nouveau();
@@ -2668,6 +2708,44 @@ fn fichier_renvoye() {
     let id = m.tels[B].m.fil(&ik(A)).next().unwrap().id;
     m.agir(B, id, Acte::Telecharger).unwrap();
     assert_eq!(la_piece(&m, B), la_piece(&m, A));
+}
+
+/// L'autre, absent, revient après le renvoi : l'ancien message échu n'efface pas le fichier du neuf.
+#[test]
+fn fichier_renvoye_a_un_absent() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    m.envoyer(A, p, UNE_HEURE).unwrap();
+    m.tels[B].passent = 0;
+    m.avancer(7 * JOUR);
+    m.fichiers.l.clear();
+    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
+        .unwrap();
+    m.tels[B].passent = usize::MAX;
+    m.ev(B, Evenement::Reseau);
+    let id = m.tels[B].m.fil(&ik(A)).next().unwrap().id;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(transfert(&m, B, &id), Transfert::Recue);
+}
+
+/// Réaction ou épingle sur un message que l'autre n'a pas encore : elle partirait avant lui, perdue.
+#[test]
+fn ni_reaction_ni_epingle_avant_l_envoi_du_fichier() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 0;
+    let p = m.piece(A, "a.jpg", 1234);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    let gestes = || [Acte::Reagir("👍".into()), Acte::Epingler(true)];
+    for g in gestes() {
+        assert_eq!(m.agir(A, id, g), Err(Refus::Interdit));
+    }
+    m.tels[A].passent = usize::MAX;
+    m.ev(A, Evenement::Reseau);
+    for g in gestes() {
+        m.agir(A, id, g).unwrap();
+    }
+    assert_eq!(m.ligne(B, &id).unwrap().sa_reaction.as_deref(), Some("👍"));
+    assert!(m.tels[B].m.epingle_autre(&ik(A)).is_some());
 }
 
 /// Un second message qui nomme la même pièce écrirait dans le fichier du premier.

@@ -1149,9 +1149,11 @@ serveur.
   segments scellés un à un, puis, quand le serveur dit le fichier prêt, le message qui porte la clé. Réseau coupé ou app
   tuée : le serveur dit quels segments il a, le reste seul repart. L'empreinte d'un segment est gardée avant son premier envoi :
   deux contenus ne sont jamais scellés avec la même clé et le même nonce, un fichier changé entre-temps fait échouer l'envoi. « Renvoyer » reprend le même.
+  Ni réaction ni épingle sur mon fichier avant que son message parte : elles arriveraient avant lui (`Refus::Interdit`).
 - **Recevoir** (`Acte::Telecharger`, `Acte::Arreter`) : rien ne se télécharge sans ce geste. Chaque segment est vérifié avant
   d'être écrit ; le dernier écrit, le serveur est prévenu (`0x0C`) et efface.
-  Une pièce n'est « vue » qu'une fois entière sur le téléphone (`Vus` l'ignore avant) : son minuteur ne coupe pas le téléchargement.
+  Une pièce n'est « vue » qu'une fois entière sur le téléphone (`Vus` l'ignore avant) : son minuteur ne coupe pas le téléchargement ;
+  disparue ou illisible, elle ne l'est jamais : « pas vue » chez son auteur après 7 jours, il peut la renvoyer.
 - **Effacer** : avec son message (geste, minuteur, discussion effacée), le fichier de son auteur s'efface aussi du serveur ;
   « Supprimer pour moi » l'y laisse. L'app efface la copie locale quand plus aucune ligne rangée ne la nomme (`Rangement::piece`).
 

@@ -269,7 +269,11 @@ impl Transit {
         self.n = n;
         match plage(p.taille, n) {
             (de, a) if de < a => Pas::App(Quoi::Lire { de, a }),
-            _ => self.sceller(t, p, &[]),
+            // Déjà rangé, le segment part tout de suite : aucun événement ne viendra le chercher.
+            _ => match self.sceller(t, p, &[]) {
+                Pas::Rien if self.scelle.is_some() => self.avancer(t, p, range),
+                pas => pas,
+            },
         }
     }
 

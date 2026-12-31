@@ -211,10 +211,10 @@ impl Ligne {
         p.is_some_and(|p| matches!(p.transfert, Transfert::Envoi { pret: false, .. }))
     }
 
-    /// Pièce reçue qui n'est pas encore sur le téléphone : ni vue ni enregistrée.
-    pub(crate) fn a_recevoir(&self) -> bool {
+    /// Pièce de l'autre qui n'est pas, ou ne sera jamais, sur le téléphone : ni vue ni enregistrée.
+    pub(crate) fn pas_recue(&self) -> bool {
         let p = self.piece();
-        p.is_some_and(|p| matches!(p.transfert, Transfert::Reception { .. }))
+        !self.moi && p.is_some_and(|p| p.transfert != Transfert::Recue)
     }
 
     /// Fichier à avancer.

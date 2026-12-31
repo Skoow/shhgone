@@ -660,6 +660,12 @@ impl Discussion {
         l.ordinaire().then_some(l).ok_or(Refus::Interdit)
     }
 
+    /// Message que mes gestes peuvent viser : mon fichier pas encore parti, ils arriveraient avant lui.
+    fn visable(&self, id: &Id) -> Result<&Ligne, Refus> {
+        let l = self.ordinaire(id)?;
+        (!l.en_envoi()).then_some(l).ok_or(Refus::Interdit)
+    }
+
     /// Message neuf au bas du fil, à envoyer ; sans `donnees` : quand son fichier sera au serveur.
     fn envoyer(&mut self, cx: &Cx, id: Id, corps: Corps, donnees: Option<Secret>, minuteur: u8) {
         self.fil.ajouter(Ligne {
@@ -804,7 +810,7 @@ impl Discussion {
         let t = cx.maintenant;
         match acte {
             Acte::Reagir(emoji) => {
-                let l = self.ordinaire(&id)?;
+                let l = self.visable(&id)?;
                 let (minuteur, avant) = (minuteur_geste(l), l.ma_reaction.clone());
                 let message = Message::Reaction {
                     cible: id,
@@ -862,7 +868,7 @@ impl Discussion {
                 }
             }
             Acte::Epingler(pose) => {
-                self.ordinaire(&id)?;
+                self.visable(&id)?;
                 if !pose && self.fil.epingle.is_none_or(|(i, _)| i != id) {
                     return Ok(());
                 }
@@ -887,7 +893,7 @@ impl Discussion {
             }
             Acte::Enregistree => {
                 let l = self.ordinaire(&id)?;
-                if l.moi || !matches!(l.corps, Corps::Piece(_)) || l.a_recevoir() {
+                if l.moi || !matches!(l.corps, Corps::Piece(_)) || l.pas_recue() {
                     return Err(Refus::Interdit);
                 }
                 let message = Message::PieceTelechargee { ids: vec![id] };
@@ -1072,7 +1078,7 @@ impl Discussion {
                 continue;
             };
             let muet =
-                matches!(l.corps, Corps::Protege { .. }) || l.corps.systeme() || l.a_recevoir();
+                matches!(l.corps, Corps::Protege { .. }) || l.corps.systeme() || l.pas_recue();
             if !l.moi && l.vu.is_none() && !muet && !a_dire.contains(&id) {
                 a_dire.push(id);
             } else if l.non_lu
@@ -1730,8 +1736,13 @@ impl Discussion {
             } else {
                 let non_vu = l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
                 if !non_vu {
+                    let (moi, a_finir) = (l.moi, self.fil.a_finir.len());
                     gestes.extend(l.geste.then_some(id));
                     self.fil.retirer(&id);
+                    // Jamais prise en 7 jours, le serveur ne l'a plus, sauf si l'autre l'a renvoyée.
+                    if !moi {
+                        self.fil.a_finir.truncate(a_finir);
+                    }
                     continue;
                 }
                 non_vus.push(id);
