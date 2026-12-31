@@ -443,6 +443,8 @@ sudo deploy/deploy.sh admin etat        # gel, maintenance, refus
 sudo deploy/deploy.sh admin freeze      # suspend les nouveaux comptes et les nouveaux fichiers de la messagerie
 sudo deploy/deploy.sh admin unfreeze    # les rétablit
                                         #   l'un des deux seulement : ajouter comptes ou fichiers
+sudo deploy/deploy.sh admin fermer      # ferme tout, app et site (sans message ; avec : carte « Maintenance » du panneau)
+sudo deploy/deploy.sh admin ouvrir      # rouvre tout
 sudo deploy/deploy.sh admin bannir -    # bannit un compte (bloqué 7 jours, puis effacé) : taper son pseudo exact, Entrée
                                         #   option : --motif N (1 à 10, catégorie du motif)
 sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
@@ -456,6 +458,8 @@ Réponses attendues (le dossier entre parenthèses est celui des données, dans 
 | `bannir -` | `compte banni B-… (motif N) ; compte bloqué, effacé le AAAA-MM-JJ (/data)` | `introuvable : aucun compte actif avec ce pseudo exact, ou déjà banni (…)` |
 | `freeze` | `nouveaux comptes et nouveaux fichiers suspendus (/data)` ; messages, appels et connexions existants continuent ; `freeze comptes` ou `freeze fichiers` : l'un sans l'autre | |
 | `unfreeze` | `nouveaux comptes et nouveaux fichiers rétablis (/data)` ; `unfreeze comptes` ou `unfreeze fichiers` : l'un sans l'autre | |
+| `fermer` | `app et site fermés (/data) ; rouvrir : shhdrop admin ouvrir` ; effet en 5 secondes environ, gardé après un redémarrage | |
+| `ouvrir` | `app et site rouverts (/data)` | |
 | `etat` | quelques lignes lisibles, sans aucun identifiant | `serveur injoignable` : il est arrêté ou démarre (`sudo deploy/deploy.sh status`) |
 
 **Le pseudo** ne se donne **jamais** en argument (il irait dans l'historique du shell et dans la liste des processus). Tapé dans un terminal, `bannir -` le **demande** : « Pseudo exact, puis Entrée (rien ne s'affiche) » ; la saisie est masquée. Par un tuyau (`… | sudo deploy/deploy.sh admin bannir -`), il est lu tel quel. Seul le pseudo principal, exact, est accepté ; les identités ajoutées ne disent pas à quel compte elles sont.

@@ -3,10 +3,11 @@
 // passage en mode imminent par un refus 503 « maintenance ».
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lireEtat, lireServices, maintenance, rafraichir, surveiller, texteBandeau, PERIODE_ANNONCE_MS, PERIODE_MS } from "./etat.svelte";
+import { lireEtat, lireFerme, lireServices, maintenance, rafraichir, surveiller, texteBandeau, PERIODE_ANNONCE_MS, PERIODE_FERME_MS, PERIODE_MS } from "./etat.svelte";
 // Comme les clients d'API : par le relais sans Svelte (signal.ts), auquel l'état s'abonne.
 import { signalerMaintenance } from "./signal";
 import { setLang } from "../i18n/i18n.svelte";
+import Ferme from "../ui/Ferme.svelte";
 import MaintenanceBanner from "../ui/MaintenanceBanner.svelte";
 
 // 2 décembre 2026, 6 h 00 heure locale (le test tourne dans le fuseau de la machine).
@@ -17,6 +18,7 @@ const repondre = (v: unknown, status = 200) => vi.fn(async () => new Response(JS
 afterEach(async () => {
   maintenance.annonce = null;
   maintenance.services = null;
+  maintenance.ferme = null;
   maintenance.lu = null;
   await setLang("fr");
   document.body.innerHTML = "";
@@ -90,6 +92,11 @@ describe("état du service", () => {
     await vi.advanceTimersByTimeAsync(PERIODE_ANNONCE_MS);
     expect(g).toHaveBeenCalledTimes(2);
     stop2();
+    const h = repondre({ maintenance: null, ferme: { texte: "", retour: 0 } });
+    const stop3 = surveiller(window, h);
+    await vi.advanceTimersByTimeAsync(PERIODE_FERME_MS);
+    expect(h).toHaveBeenCalledTimes(2);
+    stop3();
   });
 
   it("surveiller : onglet caché, minuteur non réarmé ; retour sur l'onglet, relecture seulement après 60 s", async () => {
@@ -148,6 +155,37 @@ describe("état du service", () => {
     signalerMaintenance(503, { error: "maintenance", retour: debut + 1800, retry_after_s: 60 });
     expect(maintenance.annonce).toMatchObject({ imminente: true });
     expect(texteBandeau()).toContain("vers 6 h 30");
+  });
+
+  it("tout fermé : message et retour lus ; mal formés, fermé sans eux", () => {
+    expect(lireFerme({ maintenance: null })).toBeNull();
+    expect(lireFerme({ ferme: null })).toBeNull();
+    expect(lireFerme({ ferme: { texte: "Bientôt", retour: debut } })).toEqual({ texte: "Bientôt", retour: debut });
+    for (const f of [{}, "x", { texte: 1, retour: "x" }, { texte: "a".repeat(121), retour: -1 }]) expect(lireFerme({ ferme: f })).toEqual({ texte: "", retour: 0 });
+  });
+
+  it("un refus 503 « closed » relit l'état tout de suite", async () => {
+    vi.stubGlobal("fetch", repondre({ maintenance: null, ferme: { texte: "", retour: 0 } }));
+    signalerMaintenance(503, { error: "closed" });
+    await vi.waitFor(() => expect(maintenance.ferme).not.toBeNull());
+    vi.unstubAllGlobals();
+  });
+
+  it("écran fermé : le message de l'exploitant (jamais du HTML) ou celui du site, l'heure si elle est à venir", () => {
+    const voir = (ferme: { texte: string; retour: number }) => {
+      const c = mount(Ferme, { target: document.body, props: { ferme } });
+      flushSync();
+      const s = document.querySelector("[data-ferme]")!, vu = [s.textContent!, s.querySelector("b")] as const;
+      void unmount(c);
+      return vu;
+    };
+    const plusTard = Math.floor(Date.now() / 1000) + 3600;
+    expect(voir({ texte: "", retour: 0 })[0]).toMatch(/Nous revenons vite.*gardés\.\s*$/);
+    expect(voir({ texte: "", retour: 1 })[0]).not.toContain("Retour");
+    const [texte, b] = voir({ texte: "<b>Bientôt</b>", retour: plusTard });
+    expect(texte).toContain("<b>Bientôt</b>");
+    expect(texte).toContain("Retour prévu vers");
+    expect(b).toBeNull();
   });
 
   it("MaintenanceBanner : rien sans annonce ; annonce lue (role=status) ; mode imminent mis en avant", () => {

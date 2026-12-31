@@ -135,6 +135,9 @@ type connexion struct {
 // Fichier : jeton signé des segments du fichier id, d'envoi (lecteur zéro) ou de lecture par le
 // lecteur attendu d'empreinte l ; nil : fichiers fermés.
 //
+// Fermee : tout est fermé (maintenance.Porte) : la connexion se ferme en 1001 à la veille suivante ; nil :
+// jamais.
+//
 // Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
 // l'abonnement touche messagerie.db.
 type Limites struct {
@@ -147,6 +150,7 @@ type Limites struct {
 	Relais  func(lecteur []byte) ([]byte, error)
 	Fichier func(id [16]byte, l [32]byte) string
 	Passes  Passes
+	Fermee  func() bool
 }
 
 // Passes : VerifierPasse rend le temps que vaut encore le jeton, ou ErrJeton.
@@ -195,7 +199,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 	}
 	wg.Go(c.ecrivain)
 	wg.Go(func() { c.lecteur(lim) })
-	c.veiller(ctx, &wg)
+	c.veiller(ctx, &wg, lim.Fermee)
 	return nil
 }
 
@@ -273,9 +277,9 @@ func (c *connexion) signaler() {
 	}
 }
 
-// veiller : silence, écriture bloquée, ctx annulé, et un ping toutes les periodePing ; rend quand la
+// veiller : silence, écriture bloquée, tout fermé, ctx annulé, et un ping toutes les periodePing ; rend quand la
 // fermeture est décidée.
-func (c *connexion) veiller(ctx context.Context, wg *sync.WaitGroup) {
+func (c *connexion) veiller(ctx context.Context, wg *sync.WaitGroup, fermee func() bool) {
 	t := time.NewTicker(periodeVeille)
 	defer t.Stop()
 	for i := 1; ; i++ {
@@ -288,7 +292,7 @@ func (c *connexion) veiller(ctx context.Context, wg *sync.WaitGroup) {
 		case <-t.C:
 		}
 		now := c.depuisT0()
-		if time.Duration(now-c.vu.Load()) >= silenceMax {
+		if time.Duration(now-c.vu.Load()) >= silenceMax || fermee != nil && fermee() {
 			c.arreter(CodeArret)
 			return
 		}

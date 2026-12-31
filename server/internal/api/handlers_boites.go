@@ -97,6 +97,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
 		Passes:  a.passes,
+		Fermee:  func() bool { return a.porte.Etat() != nil },
 	}
 	if a.turn.actif() {
 		lim.Relais = a.relais

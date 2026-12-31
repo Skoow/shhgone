@@ -17,11 +17,23 @@ export type Service = (typeof SERVICES)[number];
 export type EtatService = "ok" | "maintenance" | "suspendu" | "ferme";
 const ETATS: readonly string[] = ["ok", "maintenance", "suspendu", "ferme"];
 
+/** Tout est fermé, app et site (D42-267) : message de l'exploitant (vide : celui du site), retour en secondes Unix (0 : pas dit). */
+export type Fermeture = { texte: string; retour: number };
+const TEXTE_MAX = 120;
+
 /**
  * État lu (annonce null : aucune maintenance annoncée ; services null : pas encore lus, ou
  * réponse refusée ; `lu` : heure de la dernière lecture réussie, en millisecondes).
  */
-export const maintenance = $state<{ annonce: Annonce | null; services: Record<Service, EtatService> | null; lu: number | null }>({ annonce: null, services: null, lu: null });
+export const maintenance = $state<{ annonce: Annonce | null; services: Record<Service, EtatService> | null; ferme: Fermeture | null; lu: number | null }>({ annonce: null, services: null, ferme: null, lu: null });
+
+/** Fermeture d'une réponse (null : ouvert) ; mal formée, elle ferme sans message : le serveur refuse tout de toute façon. */
+export function lireFerme(o: unknown): Fermeture | null {
+  const f = typeof o === "object" && o !== null ? (o as { ferme?: unknown }).ferme : undefined;
+  if (f === undefined || f === null) return null;
+  const { texte, retour } = Object(f) as Record<string, unknown>;
+  return { texte: typeof texte === "string" && [...texte].length <= TEXTE_MAX ? texte : "", retour: entier(retour) ? retour : 0 };
+}
 
 /** États des services d'une réponse, vérifiés un par un (null : absents ou invalides). */
 export function lireServices(o: unknown): Record<Service, EtatService> | null {
@@ -37,9 +49,10 @@ export function lireServices(o: unknown): Record<Service, EtatService> | null {
   return out;
 }
 
-/** Lecture toutes les 5 min ; toutes les 2 min quand une maintenance est annoncée. */
+/** Lecture toutes les 5 min ; toutes les 2 min quand une maintenance est annoncée ; toutes les 30 s quand tout est fermé. */
 export const PERIODE_MS = 5 * 60_000;
 export const PERIODE_ANNONCE_MS = 2 * 60_000;
+export const PERIODE_FERME_MS = 30_000;
 
 const entier = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 
@@ -70,6 +83,7 @@ async function lire(f: typeof fetch): Promise<boolean> {
     const o: unknown = await r.json();
     maintenance.annonce = lireEtat(o);
     maintenance.services = lireServices(o);
+    maintenance.ferme = lireFerme(o);
     maintenance.lu = Date.now();
     return maintenance.services !== null;
   } catch {
@@ -91,7 +105,7 @@ export function surveiller(w: Window, f?: typeof fetch): () => void {
   let fini = false;
   let enCours = false; // une seule lecture à la fois (retour sur l'onglet pendant une lecture)
   let derniere = -Infinity; // heure de la dernière lecture tentée
-  const periode = () => (maintenance.annonce ? PERIODE_ANNONCE_MS : PERIODE_MS);
+  const periode = () => (maintenance.ferme ? PERIODE_FERME_MS : maintenance.annonce ? PERIODE_ANNONCE_MS : PERIODE_MS);
   const cache = () => w.document.visibilityState === "hidden";
   const tour = async () => {
     if (enCours) return;
@@ -135,6 +149,8 @@ export function noterRefus(retour: number): void {
 export function signalerMaintenance(status: number, corps: unknown): void {
   const r = retourDe(status, corps);
   if (r !== null) noterRefus(r);
+  // Tout vient de fermer (503 closed) : le message est lu tout de suite.
+  else if (status === 503 && (corps as { error?: unknown } | null)?.error === "closed") void rafraichir();
 }
 // Les clients d'API passent par maintenance/signal.ts (sans Svelte) : l'état s'y abonne ici.
 ecouterMaintenance(signalerMaintenance);

@@ -14,6 +14,7 @@
   import MobileMenu from "./MobileMenu.svelte";
   import { maintenance, surveiller } from "../maintenance/etat.svelte";
   import { suivreTheme } from "../app/theme.svelte";
+  import Ferme from "./Ferme.svelte";
   import MaintenanceBanner from "./MaintenanceBanner.svelte";
 
   type Props = {
@@ -71,6 +72,7 @@
   // compte n'ont que leur barre, comme une app (décision du propriétaire du 12 décembre).
   const ECRANS_APP: ReadonlySet<string> = new Set(["compte", "connexion", "recuperation"]);
   const pied = $derived(!ECRANS_APP.has(router.current.name));
+  const ferme = $derived(router.current.name === "home" || !pied ? maintenance.ferme : null);
   type FootLink = { label: string; court?: string; path?: string; url?: string };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
   // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
@@ -165,7 +167,7 @@
 </header>
 
 <main id="contenu" tabindex="-1" bind:this={main} class="wrap">
-  {@render children()}
+  {#if ferme}<Ferme {ferme} />{:else}{@render children()}{/if}
 </main>
 
 {#snippet lib(l: FootLink)}{#if l.court}<span class="lg">{l.label}</span><span class="ct" aria-hidden="true">{l.court}</span>{:else}{l.label}{/if}{/snippet}

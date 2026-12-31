@@ -35,6 +35,7 @@ type banc struct {
 	etats        int
 	gels, degels []string
 	etat         func() (State, error)
+	fermetures   []maintenance.Fermeture
 }
 
 func nouveauBanc() *banc {
@@ -52,6 +53,13 @@ func nouveauBanc() *banc {
 		},
 		Geler:   func(f string) error { b.gels = append(b.gels, f); return nil },
 		Degeler: func(f string) error { b.degels = append(b.degels, f); return nil },
+		Fermer: func(f maintenance.Fermeture) error {
+			if f.Retour == 1 {
+				return maintenance.ErrFermeture
+			}
+			b.fermetures = append(b.fermetures, f)
+			return nil
+		},
 	})
 	return b
 }
@@ -82,7 +90,7 @@ func (b *banc) faire(q req) *httptest.ResponseRecorder {
 
 func bon() [2]string { return [2]string{"Authorization", "Bearer " + jeton} }
 
-func (b *banc) appels() int { return b.etats + len(b.gels) + len(b.degels) }
+func (b *banc) appels() int { return b.etats + len(b.gels) + len(b.degels) + len(b.fermetures) }
 
 // Jeton absent, faux, de mauvaise longueur, mal présenté ; route inconnue, mauvaise méthode,
 // paramètre d'URL, pair hors boucle locale, requête relayée : exactement la même réponse
@@ -171,6 +179,27 @@ func TestEtatEtActions(t *testing.T) {
 	w = b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	if w.Code != 500 || strings.Contains(w.Body.String(), "IDSECRET") {
 		t.Fatalf("erreur d'état : %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestFermerOuvrir(t *testing.T) {
+	b := nouveauBanc()
+	poster := func(p, corps string) int {
+		return b.faire(req{method: "POST", path: p, corps: corps, hdr: [][2]string{bon()}}).Code
+	}
+	for _, faux := range []string{"", "{", `{"texte":1}`, `{"autre":""}`, `{"texte":"","retour":1}`} {
+		if c := poster("/api/close", faux); c != 400 {
+			t.Fatalf("%q : %d", faux, c)
+		}
+	}
+	if len(b.fermetures) != 0 {
+		t.Fatal(b.fermetures)
+	}
+	if c := poster("/api/close", `{"texte":"Nous revenons vite.","retour":0}`); c != 200 || !slices.Equal(b.fermetures, []maintenance.Fermeture{{Texte: "Nous revenons vite."}}) {
+		t.Fatal(c, b.fermetures)
+	}
+	if c := poster("/api/open", ""); c != 200 || !slices.Equal(b.degels, []string{maintenance.Ferme}) {
+		t.Fatal(c, b.degels)
 	}
 }
 

@@ -82,6 +82,8 @@ type Sante struct {
 	DepuisS       int64 `json:"en_marche_depuis_s"`
 	ComptesGeles  bool  `json:"comptes_geles"`
 	FichiersGeles bool  `json:"fichiers_geles"`
+	// Ferme : tout est fermé, app et site (D42-267).
+	Ferme bool `json:"ferme"`
 	// ComptesActif : SHH_COMPTES=1 (la page montre alors bannissements et comptes).
 	ComptesActif bool `json:"comptes_actif"`
 	// FichiersActif : SHH_FICHIERS=1 (sans lui, la page ne parle pas de fichiers).

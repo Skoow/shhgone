@@ -12,6 +12,8 @@ import (
 type EtatLocal struct {
 	ComptesGeles  bool `json:"comptes_geles"`
 	FichiersGeles bool `json:"fichiers_geles"`
+	// Ferme : tout est fermé, app et site (D42-267).
+	Ferme bool `json:"ferme,omitempty"`
 	// Maintenance : « aucune », « annoncee » (bandeau) ou « imminente » (créations refusées) ;
 	// MaintenanceDebut, MaintenanceFin : heures annoncées (secondes Unix), 0 sans maintenance.
 	Maintenance      string `json:"maintenance"`
@@ -27,7 +29,7 @@ func (s *server) etatLocal(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	e := EtatLocal{ComptesGeles: maintenance.Gele(s.gelComptes), FichiersGeles: maintenance.Gele(s.gelFichiers)}
+	e := EtatLocal{ComptesGeles: maintenance.Gele(s.gelComptes), FichiersGeles: maintenance.Gele(s.gelFichiers), Ferme: s.porte.Etat() != nil}
 	e.Maintenance, e.MaintenanceDebut, e.MaintenanceFin = s.etatMaintenance()
 	writeJSON(w, http.StatusOK, e)
 }

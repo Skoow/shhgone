@@ -32,6 +32,7 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
   freeze | unfreeze [comptes|fichiers]
                         suspend ou rétablit les nouveaux comptes, les nouveaux fichiers, ou les
                         deux ; messages, appels et connexions des comptes existants continuent
+  fermer | ouvrir       ferme ou rouvre tout, app et site ; rien n'est effacé
 `
 
 // aideCourte : seule ligne ajoutée après une erreur d'usage (plus les quatre lignes d'usage
@@ -141,6 +142,9 @@ func runEtat(cfg config.Config, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Nouveaux comptes :", oui(e.ComptesGeles, "GELÉS (shhdrop admin unfreeze comptes pour rétablir)", "ouverts"))
 	fmt.Fprintln(stdout, "Nouveaux fichiers :", oui(e.FichiersGeles, "GELÉS (shhdrop admin unfreeze fichiers pour rétablir)", "ouverts"))
+	if e.Ferme {
+		fmt.Fprintln(stdout, "App et site : FERMÉS (shhdrop admin ouvrir pour rouvrir)")
+	}
 	switch e.Maintenance {
 	case "annoncee", "imminente":
 		quand := time.Unix(e.MaintenanceDebut, 0).In(paris()).Format("02/01 à 15:04")

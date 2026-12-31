@@ -177,7 +177,7 @@ func prepareDataDir(dir string) error {
 		switch n := e.Name(); n {
 		case "lost+found": // créé par mkfs à la racine d'un volume ext4 dédié
 			return e.Type().IsDir()
-		case maintenance.GelComptes, maintenance.GelFichiers, "maintenance":
+		case maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme, "maintenance":
 			return e.Type().IsRegular()
 		default:
 			return strings.HasPrefix(n, "stats.db") && e.Type().IsRegular()
@@ -229,7 +229,8 @@ func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
 		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes),
 		// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
 		// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
-		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now)}
+		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now),
+		Porte:       maintenance.NouvellePorte(filepath.Join(cfg.DataDir, maintenance.Ferme), cfg.Now)}
 	if cpt != nil {
 		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Passes, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cpt.annuaire, cfg.Fichiers
 	}

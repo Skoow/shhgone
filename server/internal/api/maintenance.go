@@ -50,12 +50,13 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 		a = &annonce{e.Annonce.Debut.Unix(), int64(e.Annonce.Duree / time.Minute), e.Annonce.Fin().Unix(), e.Imminente, e.Annonce.Seuil().Unix()}
 		imminente = e.Imminente
 	}
+	ferme := s.porte.Etat()
 	gel := maintenance.Gele(s.gelComptes)
 	etat := func(ouvert, gelable bool) string {
 		switch {
 		case !ouvert:
 			return etatFerme
-		case imminente:
+		case imminente, ferme != nil:
 			return etatMaintenance
 		case gelable && gel:
 			return etatSuspendu
@@ -65,7 +66,9 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Maintenance *annonce `json:"maintenance"`
 		Services    services `json:"services"`
-	}{a, services{Appels: etat(s.offres.appels, false), Compte: etat(s.offres.compte, true)}})
+		// Ferme : tout est fermé (D42-267), et ce qu'en dit l'exploitant.
+		Ferme *maintenance.Fermeture `json:"ferme,omitempty"`
+	}{a, services{Appels: etat(s.offres.appels, false), Compte: etat(s.offres.compte, true)}, ferme})
 }
 
 // refusMaintenance : en mode « redémarrage imminent », répond 503 {"error":"maintenance",

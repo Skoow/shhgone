@@ -12,12 +12,12 @@ import (
 )
 
 // fichiersDeDonnees : fichiers du dossier de données hors de fichiers/ (brouillé par sa propre
-// passe, boites.PurgerFichiers), relatifs à ce dossier : gel, bases SQLite avec leurs deux fichiers
+// passe, boites.PurgerFichiers), relatifs à ce dossier : gel, fermeture, bases SQLite avec leurs deux fichiers
 // du mode WAL (comptes : l'heure de la dernière connexion ou inscription ; historique du tableau
 // de bord : la minute du dernier relevé où quelque chose a changé ; messagerie : l'heure du
 // dernier message), file des comptes effacés (compte.DossierSupprimes : l'heure du dernier
 // effacement).
-var fichiersDeDonnees = []string{maintenance.GelComptes, maintenance.GelFichiers,
+var fichiersDeDonnees = []string{maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme,
 	"comptes.db", "comptes.db-wal", "comptes.db-shm",
 	"stats.db", "stats.db-wal", "stats.db-shm",
 	"messagerie.db", "messagerie.db-wal", "messagerie.db-shm",

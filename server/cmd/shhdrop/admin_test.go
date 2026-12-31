@@ -39,9 +39,25 @@ func TestAdminFreeze(t *testing.T) {
 	}
 }
 
+func TestAdminFermerOuvrir(t *testing.T) {
+	cfg := adminSetup(t)
+	f := filepath.Join(cfg.DataDir, maintenance.Ferme)
+	for _, c := range []struct {
+		cmd, dit string
+		ferme    bool
+	}{{"fermer", "fermés", true}, {"fermer", "fermés", true}, {"ouvrir", "rouverts", false}, {"ouvrir", "rouverts", false}} {
+		if code, out, e := run(cfg, c.cmd); code != 0 || !strings.Contains(out, c.dit) {
+			t.Fatal(c.cmd, code, out, e)
+		}
+		if maintenance.Gele(f) != c.ferme {
+			t.Fatal(c.cmd)
+		}
+	}
+}
+
 func TestAdminUsage(t *testing.T) {
 	cfg := adminSetup(t)
-	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"freeze", "comptes", "fichiers"}, {"etat", "x"}, {"wipe", "--yes"}} {
+	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"freeze", "comptes", "fichiers"}, {"etat", "x"}, {"fermer", "x"}, {"ouvrir", "x"}, {"wipe", "--yes"}} {
 		if code, _, _ := run(cfg, a...); code != 2 {
 			t.Fatalf("%v: code %d", a, code)
 		}
@@ -56,7 +72,7 @@ func TestAdminRefusesWrongDataDir(t *testing.T) {
 	os.Mkdir(empty, 0o700)
 	for _, dir := range []string{filepath.Join(parent, "typo"), empty, "relatif/data"} {
 		cfg := config.Config{DataDir: dir, Now: time.Now, StorageMaxBytes: 1 << 40, Comptes: true, ComptesCleFile: cleCompteTest(t)}
-		for _, a := range [][]string{{"freeze"}, {"unfreeze"}, {"bannir", "-"}, {"bannis", "liste"}} {
+		for _, a := range [][]string{{"freeze"}, {"unfreeze"}, {"fermer"}, {"ouvrir"}, {"bannir", "-"}, {"bannis", "liste"}} {
 			code, out, errOut := runIn(cfg, "zorglubien\n", a...)
 			if code != 1 || out != "" || !strings.Contains(errOut, "comptes.db") || strings.Contains(errOut, "zorglubien") {
 				t.Fatalf("%s %v : code %d, %q %q", dir, a, code, out, errOut)

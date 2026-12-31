@@ -203,11 +203,28 @@ func TestTableauDeBord(t *testing.T) {
 		t.Fatal("dégeler les fichiers")
 	}
 
+	// Tout fermé depuis le panneau, qui reste ouvert ; l'effet sur l'API : TestToutFerme (api).
+	if c, b := adminReq(t, "POST", "http://"+adm+"/api/close", jetonAdmin, `{"texte":"Nous revenons vite.","retour":0}`); c != 200 {
+		t.Fatal("fermer", c, b)
+	}
+	ferme := func() bool {
+		_, b := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
+		var e adminui.State
+		json.Unmarshal([]byte(b), &e)
+		return e.Sante.Ferme
+	}
+	if !ferme() {
+		t.Fatal("pas dit fermé")
+	}
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/open", jetonAdmin, ""); c != 200 || ferme() {
+		t.Fatal("rouvrir")
+	}
+
 	// Sans jeton : rien. Sur le port public : aucune route d'administration, ni la page.
 	if c, b := adminReq(t, "GET", "http://"+adm+"/api/state", "", ""); c != 404 || strings.Contains(b, "sante") {
 		t.Fatalf("état sans jeton : %d", c)
 	}
-	for _, p := range []string{"/api/state", "/api/freeze/comptes", "/api/destroy", "/admin.js", "/admin.css"} {
+	for _, p := range []string{"/api/state", "/api/freeze/comptes", "/api/close", "/api/open", "/api/destroy", "/admin.js", "/admin.css"} {
 		for _, m := range []string{"GET", "POST"} {
 			c, b := adminReq(t, m, "http://"+pub+p, jetonAdmin, "")
 			if c == 200 || strings.Contains(b, "sante") || strings.Contains(b, "Poste de pilotage") || strings.Contains(b, "jeton") {

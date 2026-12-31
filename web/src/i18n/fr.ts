@@ -84,6 +84,10 @@ export const fr = {
   "account.delete.home": "Retour à l'accueil",
 
   "err.rate": "Trop de requêtes depuis ta connexion. Réessaie dans {duration}.",
+  // Tout fermé par l'exploitant (D42-267) ; son message remplace `ferme.defaut`.
+  "ferme.title": "Maintenance en cours",
+  "ferme.defaut": "Nous revenons vite. Tes messages sont gardés.",
+  "ferme.retour": "Retour prévu vers {heure}.",
   // Maintenance programmée (deploy/maintenance.sh, D42-32) : heure locale du visiteur.
   "maintenance.fermeture": "Les nouveaux comptes seront fermés à partir de {heure}.",
   "maintenance.annonce": "Maintenance prévue le {date} à {heure}, environ {duree}\u202fmin.",

@@ -84,7 +84,7 @@ func TestServeRefusesForeignDataDir(t *testing.T) {
 	startServe(t, baseCfg(filepath.Join(t.TempDir(), "neuf")))
 	startServe(t, baseCfg(t.TempDir()))
 	dir := t.TempDir()
-	for _, nom := range []string{maintenance.GelComptes, maintenance.GelFichiers, "maintenance", "stats.db", "stats.db-wal"} {
+	for _, nom := range []string{maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme, "maintenance", "stats.db", "stats.db-wal"} {
 		os.WriteFile(filepath.Join(dir, nom), nil, 0o600)
 	}
 	startServe(t, baseCfg(dir))

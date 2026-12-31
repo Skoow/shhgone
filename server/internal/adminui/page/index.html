@@ -234,6 +234,30 @@
     <!-- Actions -->
     <section class="vue" id="s-actions" aria-labelledby="t-actions-v" hidden>
       <header class="tete-vue"><h2 id="t-actions-v">Actions</h2></header>
+      <section class="carte" aria-labelledby="t-ferme">
+        <div class="entete">
+          <h3 class="titre" id="t-ferme">Maintenance</h3>
+          <button class="info" type="button" popovertarget="i-ferme" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-ferme" popover>
+          <p>Ferme l’app et le compte sur le site pour tout le monde, en quelques secondes. Les messages déjà partis attendent sur le serveur, rien n’est effacé.</p>
+          <p>L’appel à l’aide ne marche plus non plus : fais court. Un appel en cours peut continuer. Les pages légales du site et ce panneau restent ouverts.</p>
+          <p>Rien ne rouvre tout seul, même après l’heure annoncée. Sans le panneau : <code>sudo deploy/deploy.sh admin ouvrir</code>.</p>
+        </div>
+        <p class="note" id="ferme-etat"></p>
+        <form id="fermer" class="formulaire" autocomplete="off">
+          <div class="si-ouvert">
+            <label for="ferme-texte">Message affiché (facultatif)</label>
+            <input id="ferme-texte" type="text" maxlength="120" placeholder="Nous revenons vite.">
+          </div>
+          <div class="si-ouvert">
+            <label for="ferme-retour">Retour prévu (facultatif)</label>
+            <input id="ferme-retour" type="time">
+          </div>
+          <button class="detruire serveur" type="submit" id="ferme-bouton">Fermer l’app et le site</button>
+        </form>
+        <p class="resultat" id="ferme-resultat" role="status"></p>
+      </section>
       <div class="grille deux">
         <section class="carte action" aria-labelledby="t-gel-comptes">
           <h3 class="titre" id="t-gel-comptes">Nouveaux comptes</h3>

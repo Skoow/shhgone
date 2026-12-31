@@ -14,6 +14,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -40,8 +41,11 @@ type Config struct {
 	Peers []netip.Prefix
 	// State : état agrégé, lu à chaque demande.
 	State func() (State, error)
-	// Geler, Degeler : gel et dégel (maintenance.GelComptes ou GelFichiers).
+	// Geler, Degeler : gel et dégel (maintenance.GelComptes ou GelFichiers ; dégel de maintenance.Ferme :
+	// tout rouvert).
 	Geler, Degeler func(gel string) error
+	// Fermer : tout fermé, app et site (D42-267).
+	Fermer func(maintenance.Fermeture) error
 	// Now : horloge (nil : time.Now).
 	Now func() time.Time
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
@@ -335,6 +339,10 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		agir(w, a.c.Degeler, maintenance.GelComptes)
 	case "POST /api/unfreeze/fichiers":
 		agir(w, a.c.Degeler, maintenance.GelFichiers)
+	case "POST /api/close":
+		a.fermer(w, r)
+	case "POST /api/open":
+		agir(w, a.c.Degeler, maintenance.Ferme)
 	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban":
 		if a.c.Comptes == nil {
 			refuse(w)
@@ -430,7 +438,22 @@ func (a *admin) authorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare(sum[:], a.c.TokenHash[:]) == 1 && tok != ""
 }
 
-// act : gel ou dégel. Pas de contrôle d'origine en plus : une requête forgée par un autre
+// fermer : { texte, retour } ; refusés (maintenance.ErrFermeture) : 400, rien n'est fermé.
+func (a *admin) fermer(w http.ResponseWriter, r *http.Request) {
+	var f maintenance.Fermeture
+	if _, ok := lireJSON(r, &f); !ok {
+		requeteFausse(w)
+		return
+	}
+	err := a.c.Fermer(f)
+	if errors.Is(err, maintenance.ErrFermeture) {
+		requeteFausse(w)
+		return
+	}
+	agir(w, func(string) error { return err }, "")
+}
+
+// agir : gel ou dégel. Pas de contrôle d'origine en plus : une requête forgée par un autre
 // site ne peut pas poser l'en-tête Authorization (il exige une autorisation CORS que ce
 // serveur ne donne jamais), et le serveur ne lit aucun en-tête hors de sa liste blanche (§36 S2).
 func agir(w http.ResponseWriter, f func(string) error, gel string) {

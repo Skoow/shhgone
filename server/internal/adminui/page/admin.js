@@ -121,6 +121,7 @@ function afficher(e) {
   dessinerEvolution();
   if (h) { afficherResume(s, h); afficherErreurs(s, h); }
   for (const q of Object.keys(GELS)) boutonGel(q);
+  boutonFerme();
   majBoutons();
 }
 
@@ -200,6 +201,17 @@ const GELS = {
 };
 
 const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
+
+const estFerme = () => !!dernierEtat && dernierEtat.sante.ferme;
+
+function boutonFerme() {
+  const b = $('ferme-bouton'), f = estFerme();
+  if (!b.dataset.arme) b.textContent = f ? 'Rouvrir' : 'Fermer l’app et le site';
+  b.classList.toggle('detruire', !f);
+  b.classList.toggle('agir', f);
+  $('ferme-etat').textContent = f ? 'Tout est fermé. L’app et le site affichent ton message.' : 'Tout est ouvert.';
+  for (const x of document.querySelectorAll('#fermer .si-ouvert')) x.hidden = f;
+}
 
 function boutonGel(q) {
   const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
@@ -424,6 +436,29 @@ for (const q of Object.keys(GELS)) {
     }];
   });
 }
+
+// prochaine : secondes Unix de la prochaine fois qu'il sera « HH:MM », ou 0 sans heure.
+function prochaine(hm) {
+  if (!hm) return 0;
+  const d = new Date(), [h, m] = hm.split(':').map(Number);
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  return Math.floor(d.getTime() / 1000);
+}
+
+for (const id of ['ferme-texte', 'ferme-retour']) $(id).addEventListener('input', () => desarmer($('ferme-bouton')));
+confirmer($('ferme-bouton'), () => {
+  const f = estFerme(), texte = $('ferme-texte').value.trim(), hm = $('ferme-retour').value;
+  return [f ? 'rouvrir pour tout le monde' : 'fermer pour tout le monde', async () => {
+    const r = f ? await envoyer('POST', '/api/open') : await envoyer('POST', '/api/close', { texte, retour: prochaine(hm) });
+    if (!r) return;
+    $('ferme-resultat').textContent = r.ok ? (f ? 'Tout est rouvert.' : 'App et site fermés.')
+      : r.statut === 400 ? 'Message ou heure refusés. Rien n’est fermé.' : PAS_SUR;
+    if (r.ok && !f) $('fermer').reset();
+    reveiller();
+  }];
+});
+$('fermer').addEventListener('submit', (ev) => { ev.preventDefault(); $('ferme-bouton').click(); });
 
 // ---------------------------------------------------------------------------------------
 // Bannissements et comptes (conception du compte §21.14). La page ne reçoit jamais d'adresse ni
@@ -879,9 +914,10 @@ function feuErreurs(e) {
   return e.sante.vidages_wal_rates > 0 ? dire('attention', 'Un nettoyage de la base a raté depuis le démarrage') : dire('ok', 'Aucune aujourd’hui');
 }
 
-// feuMaintenance : seulement quand une maintenance est annoncée (ADMIN-4).
+// feuMaintenance : seulement quand tout est fermé, ou qu'une maintenance est annoncée (ADMIN-4).
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
+  if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés par toi. « Rouvrir » dans Actions', '#actions');
   if (m === 'imminente') return feu('Maintenance', 'attention', 'Imminente : nouveaux comptes refusés', '#actions');
   if (m === 'annoncee') return feu('Maintenance', 'attention', 'Annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions');
   return null;

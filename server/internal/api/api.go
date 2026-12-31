@@ -233,6 +233,8 @@ type server struct {
 	gelComptes, gelFichiers string
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
 	maint *maintenance.Suivi
+	// porte : tout fermé, app et site (D42-267).
+	porte *maintenance.Porte
 	// offres : services ouverts (GET /api/status), fixés par newHandler.
 	offres offres
 	// versionMin : version minimale de l'app (apps.go) ; zéro : aucune exigence.
@@ -321,11 +323,13 @@ type Reglages struct {
 	// Maintenance : annonce d'une maintenance programmée (maintenance.go de ce paquet) ; nil :
 	// aucune (GET /api/status répond toujours, sans maintenance).
 	Maintenance *maintenance.Suivi
+	// Porte : tout fermé par l'exploitant (D42-267) ; nil : jamais.
+	Porte *maintenance.Porte
 }
 
 func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 	api := http.NewServeMux()
-	s.maint, s.versionMin = reg.Maintenance, reg.AppVersionMin
+	s.maint, s.porte, s.versionMin = reg.Maintenance, reg.Porte, reg.AppVersionMin
 	s.gelComptes, s.gelFichiers = reg.GelComptes, reg.GelFichiers
 	if reg.Now != nil {
 		s.now, s.latences.Now = reg.Now, reg.Now
@@ -441,6 +445,11 @@ func (s *server) guard(next http.Handler) http.Handler {
 			// (décision du propriétaire du 7 décembre) : le site dit « Trop de requêtes depuis
 			// votre connexion », pas une tentative de trop.
 			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.now().Unix()%60)*time.Second)
+			return
+		}
+		// Tout fermé : même une app modifiée n'obtient rien d'autre que le message (etatService).
+		if r.URL.Path != "/api/status" && s.porte.Etat() != nil {
+			writeErr(w, http.StatusServiceUnavailable, "closed")
 			return
 		}
 		if s.versionRefusee(r) {

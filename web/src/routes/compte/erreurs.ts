@@ -80,6 +80,8 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
       return { texte: t("account.err.busyAutre") };
     case "reseau":
       return { texte: t("account.err.reseau") };
+    case "closed":
+      return { texte: t("ferme.title") };
     case "maintenance":
       return { texte: texteBandeau() || t("account.err.busyAutre") };
     case "recent":

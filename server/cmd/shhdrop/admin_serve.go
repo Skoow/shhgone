@@ -84,6 +84,7 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 		State:   func() (adminui.State, error) { return adminState(cfg, d) },
 		Geler:   func(f string) error { return freeze(filepath.Join(cfg.DataDir, f)) },
 		Degeler: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },
+		Fermer:  func(f maintenance.Fermeture) error { return fermer(cfg.DataDir, f) },
 	}
 	if d.cpt != nil {
 		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Trouver: d.cpt.Ban, Lever: d.cpt.LeverBan,
@@ -114,6 +115,17 @@ func bannirPseudo(s *compte.Service, pseudo []byte, motif uint8) (compte.BanVue,
 	return s.Bannir(h, motif)
 }
 
+// fermer : tout est fermé, app et site (D42-267). Dates à l'epoch, comme un gel.
+func fermer(dir string, f maintenance.Fermeture) error {
+	p := filepath.Join(dir, maintenance.Ferme)
+	if err := maintenance.Fermer(p, f, time.Now()); err != nil {
+		return err
+	}
+	sansDate(p)
+	sansDate(dir)
+	return nil
+}
+
 // unfreeze retire un fichier de gel ; idempotent.
 func unfreeze(gel string) error {
 	if err := os.Remove(gel); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -136,6 +148,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 		FichiersGeles: maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelFichiers)), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.ComptesActif // comme /api/status
+	st.Sante.Ferme = maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.Ferme))
 	st.Sante.Maintenance = "aucune"
 	if d.probes.Maintenance != nil {
 		st.Sante.Maintenance, st.Sante.MaintenanceDebut, st.Sante.MaintenanceFin = d.probes.Maintenance()

@@ -99,6 +99,7 @@ func newEnvFull(t testing.TB, behindProxy bool, proxies []netip.Prefix, static h
 // servir : gestionnaire de e pour les services de reg, à l'horloge et au gel de e.
 func (e *env) servir(reg Reglages) {
 	reg.Now, reg.GelComptes, reg.GelFichiers = e.clk.Now, e.gel(maintenance.GelComptes), e.gel(maintenance.GelFichiers)
+	reg.Porte = maintenance.NouvellePorte(filepath.Join(e.dir, maintenance.Ferme), e.clk.Now)
 	e.h = newHandler(e.srv, htmlStatic(), reg)
 }
 

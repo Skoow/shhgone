@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1172,6 +1173,17 @@ func TestFermeturesDuServeur(t *testing.T) {
 		{"silence", func(t *testing.T) {
 			c := ouvrir(t, true)
 			reste(t, c, silenceMax-time.Second)
+			c.fermeture(t, CodeArret)
+		}},
+		{"tout fermé", func(t *testing.T) {
+			var fermee atomic.Bool
+			libre := lim
+			defer func() { lim = libre }()
+			lim.Fermee = fermee.Load
+			c := ouvrir(t, false)
+			reste(t, c, 3*periodeVeille)
+			fermee.Store(true)
+			time.Sleep(periodeVeille)
 			c.fermeture(t, CodeArret)
 		}},
 		{"message puis silence", func(t *testing.T) {

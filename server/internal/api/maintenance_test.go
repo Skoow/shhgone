@@ -156,3 +156,36 @@ func TestMaintenanceApresRedemarrage(t *testing.T) {
 		t.Fatal("annonce non effacée après la maintenance :", err)
 	}
 }
+
+// Tout fermé (D42-267) : chaque route de l'API répond 503 closed, sauf GET /api/status, qui porte le
+// message ; une app d'une version refusée apprend d'abord la fermeture. Rouvert : tout revient.
+func TestToutFerme(t *testing.T) {
+	f := newBancSeg(t, defaultTransfers(), 2)
+	lea := f.inscrire(t, remoteA, "lea")
+	p := filepath.Join(f.dir, maintenance.Ferme)
+	retour := f.clk.Now().Add(time.Hour).Unix()
+	if err := maintenance.Fermer(p, maintenance.Fermeture{Texte: "Nous revenons vite.", Retour: retour}, f.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.Add(time.Second)
+	f.srv.versionMin = [3]int{9, 0, 0}
+	for _, r := range []req{
+		{method: "GET", path: "/api/account", hdr: sess(lea.session)},
+		{method: "GET", path: "/api/captcha"},
+		{method: "POST", path: "/api/account/signin/begin", hdr: map[string]string{"X-Shh-App-Version": "1.0.0"}},
+		{method: "GET", path: "/api/boxes/ws"},
+		{method: "GET", path: "/api/directory/token-keys"},
+		{method: "GET", path: "/api/status/"},
+		{method: "GET", path: "/api/inconnue"},
+	} {
+		expect(t, f.do(r), 503, `{"error":"closed"}`)
+	}
+	expect(t, f.do(req{method: "GET", path: "/api/status"}), 200, fmt.Sprintf(
+		`{"maintenance":null,"services":{"appels":"maintenance","compte":"maintenance"},"ferme":{"texte":"Nous revenons vite.","retour":%d}}`, retour))
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.Add(time.Second)
+	f.srv.versionMin = [3]int{}
+	expect(t, f.do(req{method: "GET", path: "/api/account", hdr: sess(lea.session)}), 200, "")
+}

@@ -14,7 +14,7 @@ import (
 // passage).
 func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 	dir := t.TempDir()
-	noms := []string{"", "gel-comptes", "gel-fichiers", "comptes.db", "comptes.db-wal", "comptes.db-shm", "stats.db", "stats.db-wal", "stats.db-shm",
+	noms := []string{"", "gel-comptes", "gel-fichiers", "ferme", "comptes.db", "comptes.db-wal", "comptes.db-shm", "stats.db", "stats.db-wal", "stats.db-shm",
 		"messagerie.db", "messagerie.db-wal", "messagerie.db-shm", "supprimes"}
 	for _, n := range noms[1:] {
 		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {

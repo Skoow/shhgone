@@ -25,6 +25,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, msg)
 		fmt.Fprintln(stderr, "usage: shhdrop admin etat")
 		fmt.Fprintln(stderr, "       shhdrop admin freeze|unfreeze [comptes|fichiers] (sans rien : les deux)")
+		fmt.Fprintln(stderr, "       shhdrop admin fermer|ouvrir (tout, app et site)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (pseudo exact sur l'entrée standard ; compte bloqué 7 jours, puis effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
 		fmt.Fprintln(stderr, aideCourte)
@@ -50,6 +51,11 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		return runEtat(cfg, stdout, stderr)
 	case "freeze", "unfreeze":
 		return runGel(args, cfg, stdout, usage, fail)
+	case "fermer", "ouvrir":
+		if len(args) != 1 {
+			return usage(args[0] + " n'a pas d'argument")
+		}
+		return runPorte(args[0] == "fermer", cfg, stdout, fail)
 	default:
 		return usage("commande admin inconnue")
 	}
@@ -81,6 +87,27 @@ func runGel(args []string, cfg config.Config, stdout io.Writer, usage func(strin
 		}
 	}
 	fmt.Fprintf(stdout, "%s %s (%s)\n", quoi, fait, dir)
+	return 0
+}
+
+// runPorte : « fermer » et « ouvrir », tout, app et site (D42-267) ; sans message ni heure (ceux du
+// panneau) : le secours quand il n'est pas joignable.
+func runPorte(ferme bool, cfg config.Config, stdout io.Writer, fail func(error) int) int {
+	dir, err := adminDataDir(cfg.DataDir)
+	if err != nil {
+		return fail(err)
+	}
+	if !ferme {
+		if err := unfreeze(filepath.Join(dir, maintenance.Ferme)); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "app et site rouverts (%s)\n", dir)
+		return 0
+	}
+	if err := fermer(dir, maintenance.Fermeture{}); err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(stdout, "app et site fermés (%s) ; rouvrir : shhdrop admin ouvrir\n", dir)
 	return 0
 }
 

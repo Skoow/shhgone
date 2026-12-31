@@ -106,7 +106,7 @@ func (s *Suivi) Etat() Etat {
 	case redemarre && !now.Before(fin):
 		// Maintenance faite et durée passée : l'annonce s'efface d'elle-même (seulement si le
 		// fichier n'a pas changé depuis la lecture : jamais une annonce plus récente).
-		if b, err := lireBorne(s.chemin); err == nil && bytes.Equal(b, s.ecrt) {
+		if b, err := lireBorne(s.chemin, tailleMax); err == nil && bytes.Equal(b, s.ecrt) {
 			_ = os.Remove(s.chemin)
 		}
 		s.ann, s.ecrt = nil, nil
@@ -120,7 +120,7 @@ func (s *Suivi) Etat() Etat {
 
 // lire : annonce du fichier (nil : absente ou refusée) et son contenu.
 func lire(chemin string) (*Annonce, []byte) {
-	b, err := lireBorne(chemin)
+	b, err := lireBorne(chemin, tailleMax)
 	if err != nil {
 		return nil, nil
 	}
@@ -133,13 +133,13 @@ func lire(chemin string) (*Annonce, []byte) {
 
 var errFichier = errors.New("maintenance : fichier refusé")
 
-// lireBorne : contenu d'un fichier ordinaire (pas un lien) d'au plus tailleMax octets.
-func lireBorne(chemin string) ([]byte, error) {
+// lireBorne : contenu d'un fichier ordinaire (pas un lien) d'au plus max octets.
+func lireBorne(chemin string, max int64) ([]byte, error) {
 	fi, err := os.Lstat(chemin)
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() || fi.Size() > tailleMax {
+	if !fi.Mode().IsRegular() || fi.Size() > max {
 		return nil, errFichier
 	}
 	f, err := os.Open(chemin)
@@ -147,11 +147,11 @@ func lireBorne(chemin string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, tailleMax+1))
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > tailleMax {
+	if int64(len(b)) > max {
 		return nil, errFichier
 	}
 	return b, nil

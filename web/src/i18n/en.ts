@@ -84,6 +84,9 @@ export const en = {
   "account.delete.home": "Back to home",
 
   "err.rate": "Too many requests from your connection. Try again in {duration}.",
+  "ferme.title": "Under maintenance",
+  "ferme.defaut": "We'll be back soon. Your messages are safe.",
+  "ferme.retour": "Expected back around {heure}.",
   "maintenance.fermeture": "New accounts will be closed from {heure}.",
   "maintenance.annonce": "Maintenance planned on {date} at {heure}, about {duree} min.",
   "maintenance.imminente": "The server is about to restart: try again after the maintenance (around {heure}).",
