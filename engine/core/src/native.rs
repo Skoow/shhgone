@@ -8,7 +8,9 @@ use crate::platform::{KeyHandle, NONCE_LEN, Platform, SecretBuf, TAG_LEN};
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use core::cell::{Cell, RefCell};
+use core::future::Future;
 use core::mem;
+use core::task::{Context, Poll, Waker};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
@@ -38,6 +40,15 @@ impl RustCrypto {
             keys: RefCell::new(BTreeMap::new()),
             next: Cell::new(0),
         }
+    }
+}
+
+/// Exécute un futur de ce fournisseur, toujours prêt dès le premier appel.
+pub(crate) fn pret<F: Future<Output = Result<T>>, T>(f: F) -> Result<T> {
+    let mut cx = Context::from_waker(Waker::noop());
+    match core::pin::pin!(f).poll(&mut cx) {
+        Poll::Ready(v) => v,
+        Poll::Pending => Err(Error::ChiffrementEchec),
     }
 }
 
@@ -142,17 +153,6 @@ impl Platform for RustCrypto {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::future::Future;
-    use core::task::{Context, Poll, Waker};
-
-    /// Les futurs de ce fournisseur sont prêts dès le premier appel.
-    fn block_on<F: Future>(f: F) -> F::Output {
-        let mut f = core::pin::pin!(f);
-        match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            Poll::Ready(v) => v,
-            Poll::Pending => panic!("futur en attente"),
-        }
-    }
 
     fn p() -> RustCrypto {
         RustCrypto::new(Box::new(|b: &mut [u8]| {
@@ -164,8 +164,8 @@ mod tests {
     #[test]
     fn poignee_oubliee_ou_inconnue_refusee() {
         let p = p();
-        let k = KeyHandle(block_on(p.aes_import(Zeroizing::new([7; 32]))).unwrap());
-        let ct = block_on(p.aes_seal_batch(k, b"", &[[0; 12]], b"abc", 3)).unwrap();
+        let k = KeyHandle(pret(p.aes_import(Zeroizing::new([7; 32]))).unwrap());
+        let ct = pret(p.aes_seal_batch(k, b"", &[[0; 12]], b"abc", 3)).unwrap();
         assert_eq!(p.keys.borrow().len(), 1);
         p.aes_drop(k);
         assert!(
@@ -173,24 +173,24 @@ mod tests {
             "clé retirée, donc détruite et effacée"
         );
         p.aes_drop(k); // deux fois : sans effet
-        let got = block_on(p.aes_seal_batch(k, b"", &[[0; 12]], b"abc", 3));
+        let got = pret(p.aes_seal_batch(k, b"", &[[0; 12]], b"abc", 3));
         assert_eq!(got.unwrap_err(), Error::ChiffrementEchec);
-        let got = block_on(p.aes_open_batch(k, b"", &[[0; 12]], &ct, 19));
+        let got = pret(p.aes_open_batch(k, b"", &[[0; 12]], &ct, 19));
         assert_eq!(got.unwrap_err(), Error::PaquetCorrompu);
-        let k2 = block_on(p.aes_import(Zeroizing::new([7; 32]))).unwrap();
+        let k2 = pret(p.aes_import(Zeroizing::new([7; 32]))).unwrap();
         assert_ne!(k2, k.raw(), "jamais réutilisée");
-        let got = block_on(p.aes_seal_batch(KeyHandle(9999), b"", &[[0; 12]], b"abc", 3));
+        let got = pret(p.aes_seal_batch(KeyHandle(9999), b"", &[[0; 12]], b"abc", 3));
         assert_eq!(got.unwrap_err(), Error::ChiffrementEchec);
     }
 
     #[test]
     fn morceaux_vides_refuses() {
         let p = p();
-        let k = KeyHandle(block_on(p.aes_import(Zeroizing::new([7; 32]))).unwrap());
-        let got = block_on(p.aes_seal_batch(k, b"", &[[0; 12]], b"", 0));
+        let k = KeyHandle(pret(p.aes_import(Zeroizing::new([7; 32]))).unwrap());
+        let got = pret(p.aes_seal_batch(k, b"", &[[0; 12]], b"", 0));
         assert_eq!(got.unwrap_err(), Error::ChiffrementEchec);
         // 16 octets = un tag seul, morceau vide : refusé à l'ouverture comme au scellement.
-        let got = block_on(p.aes_open_batch(k, b"", &[[0; 12]], &[0; 16], 16));
+        let got = pret(p.aes_open_batch(k, b"", &[[0; 12]], &[0; 16], 16));
         assert_eq!(got.unwrap_err(), Error::PaquetCorrompu);
     }
 }

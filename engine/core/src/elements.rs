@@ -153,6 +153,14 @@ pub fn check_text(raw: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Fin (exclue) d'un élément de `size` octets placé au morceau `first` ; `trop_gros` au-delà de la
+/// formule.
+fn fin_de(size: u64, first: u64, palier: Palier) -> Result<u64> {
+    let fin = first.checked_add(chunks_for(size)?);
+    fin.filter(|&e| e <= data_chunks(palier))
+        .ok_or(Error::TropGros)
+}
+
 impl<P: Platform> ElementSealer<P> {
     /// Prépare un élément de `size` octets placé au morceau `first`, n'importe où dans les
     /// données (empaquetage contigu, campagne d'essais n° 23). Place vérifiée avant tout tirage ; graine neuve à chaque appel : un nouvel essai ou une nouvelle place
@@ -163,11 +171,22 @@ impl<P: Platform> ElementSealer<P> {
 
     /// `new` pour une formule : places jusqu'à `data_chunks(palier)`.
     pub async fn new_palier(p: &Rc<P>, size: u64, first: u64, palier: Palier) -> Result<Self> {
-        let n = chunks_for(size)?;
-        let end = first
-            .checked_add(n)
-            .filter(|&e| e <= data_chunks(palier))
-            .ok_or(Error::TropGros)?;
+        fin_de(size, first, palier)?;
+        let mut k = Zeroizing::new([0u8; 32]);
+        p.random(&mut *k)?;
+        Self::avec_cle(p, k, size, first, palier).await
+    }
+
+    /// `new_palier` sous une graine déjà tirée : seulement pour resceller les mêmes octets
+    /// ([`crate::fichier`]).
+    pub(crate) async fn avec_cle(
+        p: &Rc<P>,
+        k: Zeroizing<[u8; 32]>,
+        size: u64,
+        first: u64,
+        palier: Palier,
+    ) -> Result<Self> {
+        let end = fin_de(size, first, palier)?;
         // Bornes : end ≤ data_chunks(Pro) = 327 680, donc segments et morceaux tiennent en u32.
         let mut pieces = Vec::new();
         let mut a = first;
@@ -181,8 +200,6 @@ impl<P: Platform> ElementSealer<P> {
             });
             a = z;
         }
-        let mut k = Zeroizing::new([0u8; 32]);
-        p.random(&mut *k)?;
         let key = Key::import(p, hkdf::<32>(&*k, "shhdrop/v2/element")).await?;
         Ok(Self {
             k,
@@ -440,12 +457,7 @@ pub async fn seal_final_forme<P: Platform>(
         if e.kind == FinalKind::Text && e.size > TEXT_BYTES_MAX {
             return Err(Error::TexteTropLong);
         }
-        let n = chunks_for(e.size)?;
-        let end = e
-            .first
-            .checked_add(n)
-            .filter(|&z| z <= data_chunks(palier))
-            .ok_or(Error::TropGros)?;
+        let end = fin_de(e.size, e.first, palier)?;
         for c in e.first..end {
             if !taken.take(c) {
                 return Err(Error::Chevauchement);

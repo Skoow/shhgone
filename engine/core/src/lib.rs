@@ -8,6 +8,8 @@ pub mod elements;
 pub mod encoding;
 pub mod envelope;
 mod error;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fichier;
 pub mod format;
 #[cfg(feature = "jetons")]
 pub mod jetons;

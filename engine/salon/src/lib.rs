@@ -56,9 +56,9 @@ pub use identite::{
     certifier, code_securite, graine_identite_neuve, lire_certificat,
 };
 pub use message::{
-    Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece,
-    SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, effacer as effacer_json,
-    encoder, est_volatile, nouvel_id,
+    Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, PALIER_MAX, ProfilSigne,
+    RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder,
+    effacer as effacer_json, encoder, est_volatile, nouvel_id,
 };
 pub use messages_conv::{
     AFFICHAGE_MS, Capture, Coche, Coffre, Contenu, ETIQUETTE_PROTEGE, EnveloppeConv, Genre, Geste,

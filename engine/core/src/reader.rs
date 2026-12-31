@@ -193,6 +193,31 @@ fn append<O: Opened>(out: &mut Vec<u8>, b: &O, at: usize, n: usize) -> Result<()
     }
 }
 
+/// Manifeste du dernier morceau `clair`, une fois ouvert : longueur (4 derniers octets), puis le
+/// manifeste (MANIFEST_MAX + 4 = CHUNK, il est donc tout entier dans ce morceau), puis la taille
+/// annoncée `bucket`, qui doit être celle que la finalisation aurait choisie pour lui, avec
+/// bourrage (palier) ou sans (taille réelle, D42-99).
+pub(crate) fn lire_manifeste(clair: &impl Opened, bucket: u32) -> Result<Manifest> {
+    let mut pt = SecretBuf::new(vec![0u8; CHUNK]);
+    if !clair.copy_out(0, &mut pt) {
+        return Err(Error::PaquetCorrompu);
+    }
+    let mut len = [0u8; 4];
+    len.copy_from_slice(&pt[CHUNK - 4..]);
+    let mlen = u32::from_be_bytes(len) as usize;
+    if mlen > MANIFEST_MAX {
+        return Err(Error::PaquetCorrompu);
+    }
+    let m_start = u64::from(bucket) * C - 4 - mlen as u64;
+    let manifest = manifest::parse(&pt[CHUNK - 4 - mlen..CHUNK - 4], m_start)?;
+    // parse borne offset + size par m_start : aucun débordement.
+    let fins = manifest.items.iter().map(|e| e.offset + e.size);
+    if !bucket_lisible(fins.max().unwrap_or(0), bucket) {
+        return Err(Error::PaquetCorrompu);
+    }
+    Ok(manifest)
+}
+
 impl<P: Platform, S: Segments> Reader<P, S> {
     /// Ouvre le paquet. `bucket` vient du serveur et n'est cru qu'après vérification ; `keys`
     /// viennent de `content_keys_checked` (engagement déjà vérifié contre R) et ne servent qu'à
@@ -217,37 +242,11 @@ impl<P: Platform, S: Segments> Reader<P, S> {
         }
         drop(s0);
 
-        // 2. Longueur du manifeste (4 derniers octets du dernier morceau), puis le manifeste :
-        //    MANIFEST_MAX + 4 = CHUNK, il est donc tout entier dans ce morceau.
+        // 2. et 3. Manifeste, et taille canonique.
         let last = u64::from(bucket) - 1;
         let lot = src.chunks(last, 1, &keys.k_contenu, &hdr).await?;
-        let mut pt = SecretBuf::new(vec![0u8; CHUNK]);
-        if !lot.copy_out(0, &mut pt) {
-            return Err(Error::PaquetCorrompu);
-        }
+        let mut manifest = lire_manifeste(&lot, bucket)?;
         drop(lot);
-        let mut len = [0u8; 4];
-        len.copy_from_slice(&pt[CHUNK - 4..]);
-        let mlen = u32::from_be_bytes(len) as usize;
-        if mlen > MANIFEST_MAX {
-            return Err(Error::PaquetCorrompu);
-        }
-        let m_start = u64::from(bucket) * C - 4 - mlen as u64;
-        let mut manifest = manifest::parse(&pt[CHUNK - 4 - mlen..CHUNK - 4], m_start)?;
-        drop(pt);
-
-        // 3. Taille canonique : celle que la finalisation aurait choisie pour ce manifeste, avec
-        //    bourrage (palier) ou sans (taille réelle, D42-99).
-        //    parse borne offset + size par m_start : aucun débordement.
-        let data_end = manifest
-            .items
-            .iter()
-            .map(|e| e.offset + e.size)
-            .max()
-            .unwrap_or(0);
-        if !bucket_lisible(data_end, bucket) {
-            return Err(Error::PaquetCorrompu);
-        }
 
         // 4. Clés des éléments ; ancien format (sans `k`) refusé avant tout import. Les imports
         //    (jusqu'à MAX_ITEMS, asynchrones chez le fournisseur) sont lancés ensemble ; en cas
