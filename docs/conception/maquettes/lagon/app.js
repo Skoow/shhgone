@@ -408,7 +408,7 @@ class App {
       muet: () => { this.muet[this.qui] = !this.muet[this.qui]; b.setAttribute("aria-checked", !this.muet[this.qui]); },
       vider: () => this.sur("Tout effacer ?", this.qui === "notes" ? "Toutes tes notes." : GROUPES[this.qui] ? "Tes messages chez tout le monde, et toute la discussion sur ton téléphone." : `Toute la discussion, chez toi et chez ${NOMS[this.qui]}.`, "Tout effacer", "vide"),
       bloquer: () => this.sur(`Bloquer ${NOMS[this.qui]} ?`, "Tous vos messages sont effacés, chez vous deux. Cette personne ne pourra plus t'écrire, avec aucune de ses identités, et elle voit qu'elle est bloquée.", "Bloquer", "bloqueoui"),
-      bloqueoui: () => { BLOQUES.unshift([this.qui, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); partis.add(this.qui); this.va("discussions", { retour: 1 }); },
+      bloqueoui: () => { BLOQUES.unshift([this.qui, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" })]); partis.add(this.qui); this.va("discussions", { retour: 1 }); },
       quitter: () => this.sur(`Quitter ${NOMS[this.qui]} ?`, "Tu n'y recevras plus rien. Tes messages y restent jusqu'à la fin de leur minuteur." + (((g) => g.a.length === 1 && g.a[0] === "moi" && g.m[1] ? ` ${NOMS[g.m[1]]} devient administrateur.` : "")(GROUPES[this.qui])), "Quitter", "retire"),
       vide: () => { this.ferme(); this.nettoie(); },
       retire: () => { partis.add(this.qui); this.va("discussions", { retour: 1 }); },
@@ -462,7 +462,7 @@ class App {
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; x.classList.add("encours"); this.el.classList.add("edition"); $(".saisie .barre", this.el).insertAdjacentHTML("afterbegin", `<p class="edith">Modifier le message<button data-a="finedite">Annuler</button></p>`); const i = $(".champ textarea", this.el); i.value = morceaux(x).map(avecEmo).join(""); this.bouton(); i.focus({ preventScroll: true }); },
       // Touchée, la demande s'ouvre sur place : le mot entier, ou les membres du groupe. Rien ne couvre l'écran.
       voirdem: () => { const l = b.closest(".dem"), k = l.dataset.k, d = demandes.find((x) => x[0] === k), g = GROUPES[k], h = l.offsetHeight, on = l.classList.toggle("grand"); $(".detaild", l)?.remove(); if (on) l.insertAdjacentHTML("beforeend", `<div class="detaild">${g ? `<div class="gens">${g.m.map((m) => `<span class="g">${av(m)}${NOMS[m]}${m === d[4] ? "<small>te propose</small>" : ""}</span>`).join("")}</div>` : `<p>${d[2]}</p><p class="garde">${ic("shield-check")}${JETABLES.has(k) ? "Identité jetable. " : ""}Ne donne ni argent ni code</p>`}</div>`); if (!fige()) l.animate([{ height: h + "px" }, { height: l.offsetHeight + "px" }], { duration: T3, easing: VITE }); },
-      bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); this.repondDemande(b, false); },
+      bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" })]); this.repondDemande(b, false); },
       unique: () => vision(this, `<img src="${paysage}" alt="${b.dataset.video ? "Vidéo" : "Photo"} à vue unique">${marqueGrand(b.closest(".b"))}${b.dataset.video ? `<div class="film"><i></i></div>` : ""}`, b.closest(".b"), "Effacée en fermant"),
     })[a]?.();
     ACT[a]?.(this, b);

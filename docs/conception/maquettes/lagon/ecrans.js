@@ -129,7 +129,7 @@ const IDCOULEURS = [["Bleu", "#2563D9"], ["Vert", "#0B8457"], ["Orange", "#DB4A1
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
-const BLOQUES = [["karim7", "12 décembre"], ["Zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]); let blocage = "";
+const BLOQUES = [["karim7", "12 déc."], ["Zoelie", "3 nov."], ["martin_l", "21 oct."]], BLOQUEPAR = new Set(["marius"]); let blocage = "";
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
 const idnb = (d, n = d.nb) => (n ? `<b class="nb" style="--ci:${d.c}">${nbMax(n)}</b>` : "");
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav" style="--ci:${d.c}"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur), idreste(d)) : ""}${tour ? idnb(d, nb) : nb && ailleurs() ? `<span class="nbs">${IDS.map((o, j) => (j !== idc && !o.hl ? idnb(o) : "")).join("")}</span>` : ""}</span>`; };
