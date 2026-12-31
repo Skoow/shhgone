@@ -159,6 +159,9 @@ func TestAnnoncePasses(t *testing.T) {
 	if _, err := b.a.AnnoncePasses(); err != nil {
 		t.Fatal(err)
 	}
+	if err := b.a.Purger(); err != nil {
+		t.Fatal(err)
+	}
 	if n := b.compter(t, `SELECT count(*) FROM annuaire_cles WHERE sorte=4`); n != 2 {
 		t.Fatal(n, "clés gardées")
 	}
