@@ -116,8 +116,17 @@ la **vraie** précision rendue par le système, pas une invention.
 - **Appels, état différent des deux côtés** (déjà au suivi) : si l'app est **tuée juste après avoir décroché**, un côté
   se croit en appel, l'autre non. Reproduit (`croises.rs`, `hasard`, mode 5, graines 1051, 2015, 2021 ; modes 1-2,
   graines 2028, 2122, 2130). **Cause pas encore trouvée, pas corrigé.** À faire.
-- **QR d'une minute** (codé aujourd'hui) : relecture de sécurité ciblée lancée (secret jamais au serveur, comparaison en
-  temps constant, bornes mémoire, rotation). Résultat ajouté ici.
+- **QR d'une minute** (codé aujourd'hui) : relecture de sécurité ciblée faite (secret jamais au serveur, comparaison en
+  temps constant, bornes mémoire, rotation correcte). **Aucune faille grave** : un ancien QR photographié n'ouvre pas
+  une demande sur un compte introuvable (l'invariant tient).
+  - **Défaut moyen trouvé et corrigé** : le badge « vérifié » était accordé pour tout QR encore dans la fenêtre de dix
+    affichés, sans borne de temps. Sur un **compte trouvable**, une photo d'un QR vieux de plus de deux minutes pouvait
+    donc obtenir un faux « vérifié » (jusqu'à dix rotations). Corrigé : les QR affichés gardés pour la preuve sont
+    maintenant **bornés à deux minutes** (comme la validité serveur). Au-delà, la demande arrive mais sans « vérifié ».
+    Test ajouté (`contacts.rs`, `badge_verifie_seulement_si_scan_recent`), qui échouait avant.
+  - **Limite mineure assumée** : si deux appareils d'un même compte affichent un QR en même temps et le scannent tous
+    deux, l'un des deux dépôts peut arriver sans badge « vérifié » (il arrive quand même). Rare ; pas de complexité
+    ajoutée pour ce cas, limite écrite ici honnêtement.
 - Suite complète verte aujourd'hui (moteur 1254, serveur, site, e2e ; CI du push verte, job navigateur à lancer la nuit).
 
 ## 9. Dans le fichier GitHub : écrit, pas encore fait ni discuté ensemble
