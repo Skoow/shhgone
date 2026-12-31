@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, deux côtés</title>
+<meta name="description" content="Messagerie chiffrée de bout en bout, sans numéro ni e-mail. Chaque message s'efface à l'heure choisie.">
+<script src="../commun/tete.js"></script>
+<link rel="stylesheet" href="../../lagon/style.css"><link rel="stylesheet" href="../../lagon/apple.css"><link rel="stylesheet" href="../../lagon/gestes.css"><link rel="stylesheet" href="../../lagon/ouverture.css"><link rel="stylesheet" href="../../lagon/entree.css">
+<link rel="stylesheet" href="../commun/commun.css"><link rel="stylesheet" href="style.css">
+</head>
+<body class="site">
+<a class="s-passe" href="#voit">Aller à ce que voit le serveur</a>
+<header class="s-haut"><a class="s-marque" href="#debut">Shhgone</a>
+  <nav aria-label="Pages"><a href="#voit">Sécurité</a><a href="https://github.com/Skoow/shhgone">Code source</a><button class="s-jour"></button></nav></header>
+
+<main>
+<div class="trajet-l" id="debut">
+  <div class="scene">
+    <section data-c="ecrire">
+      <div class="s-cote cote-a" style="--f:var(--a1);--e:var(--ea)"><div class="s-dit"><h1>Lisible<br>pour vous.</h1></div><div class="phrase"><label class="vh" for="mot">Votre message</label><textarea id="mot" maxlength="64" spellcheck="false" autocomplete="off">On se voit à 20 h, porte 12 ?</textarea><span class="hb">18:06</span></div><p class="s-note forte">Messagerie chiffrée<br>de bout en bout.<br>Ni numéro, <span class="nc">ni e-mail.</span></p></div>
+      <div class="s-cote cote-b" style="--f:var(--b1);--e:#fff"><div class="s-dit"><p class="h1">Illisible<br>pour nous.</p></div><div class="phrase" aria-hidden="true"><code></code><span class="hb">18:06</span></div><p class="s-note">Écrivez : le message est chiffré ici, dans la page. Rien n'est envoyé.</p></div>
+    </section>
+    <section data-c="serveur">
+      <div class="s-cote cote-a" style="--f:var(--a2);--e:var(--ea)"><div class="s-dit"><h2>Votre conversation</h2><p>Lisible sur les téléphones, nulle part ailleurs.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:var(--b2);--e:#fff"><div class="s-dit"><h2>Notre serveur</h2><p>Des blocs chiffrés, effacés une fois remis. Sept jours au plus.</p></div><div class="objet"></div></div>
+    </section>
+    <section data-c="compte">
+      <div class="s-cote cote-a" style="--f:var(--a3);--e:var(--ea)"><div class="s-dit"><h2>Une inscription ordinaire</h2></div><ul class="s-lignes"><li>Numéro de téléphone</li><li>Adresse e-mail</li><li>Mot de passe</li><li>Nom de compte</li></ul></div>
+      <div class="s-cote cote-b" style="--f:var(--b3);--e:#fff"><div class="s-dit"><h2>Une inscription ici</h2></div><ul class="s-lignes"><li class="s-non">Jamais</li><li class="s-non">Jamais</li><li class="s-non">Jamais</li><li>@hugom</li></ul></div>
+    </section>
+    <section data-c="heure">
+      <div class="s-cote cote-a" style="--f:var(--a1);--e:var(--ea)"><div class="s-dit"><h2>18:06</h2><p>Durée choisie : une heure. Aussi dès lu, un jour ou sept jours.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:var(--b2);--e:#fff"><div class="s-dit"><h2>19:06</h2><p>Les messages ont disparu des deux téléphones.</p></div><div class="objet"></div></div>
+    </section>
+    <section data-c="code">
+      <div class="s-cote cote-a" style="--f:var(--a2);--e:var(--ea)"><div class="s-dit"><h2>Dit en français</h2></div><ol class="texte-code"><li>Pour chaque secret :</li><li>le contenu,</li><li>le nom du fichier,</li><li>son type,</li><li>sa clé.</li><li>S'il est sur le disque du serveur,</li><li>le test échoue.</li></ol><p class="s-note">Le test tourne avant chaque version.</p></div>
+      <div class="s-cote cote-b" style="--f:var(--b1);--e:#fff"><div class="s-dit"><h2>Écrit dans le code</h2></div><ol class="texte-code"><li>for quoi, x := range map[string][]byte{</li><li>"contenu": marque,</li><li>"nom": []byte(nom),</li><li>"type": []byte("image/jpeg"),</li><li>"clé": cle, …</li><li>if sur(x) {</li><li>t.Error("sur le disque…", quoi)</li></ol><p class="s-note">Code ouvert, <span class="nc">AGPL-3.0</span>.<br><a class="s-lien" href="https://github.com/Skoow/shhgone/blob/main/server/internal/api/boites_fichiers_test.go">Lire ce fichier</a></p></div>
+    </section>
+    <section data-c="photo">
+      <div class="s-cote cote-a" style="--f:var(--a4);--e:#fff"><div class="s-dit"><h2>Prise à l'instant</h2><p>Photographiée dans l'app. La marque verte le dit.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:var(--b4);--e:var(--eb4)"><div class="s-dit"><h2>Galerie</h2><p>La même image, importée. Aucune marque.</p></div><div class="objet"></div></div>
+    </section>
+    <section data-c="protege">
+      <div class="s-cote cote-a" style="--f:var(--a1);--e:var(--ea)"><div class="s-dit"><h2>Message protégé</h2><p>Il attend sur votre téléphone, derrière une question.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:var(--b3);--e:#fff"><div class="s-dit"><h2>Votre décision</h2><p>Il part si vous acceptez. Lu, il s'efface en 30&nbsp;secondes.</p></div><div class="objet"></div></div>
+    </section>
+    <section data-c="jetable">
+      <div class="s-cote cote-a" style="--f:#2358C9;--e:#fff"><div class="s-dit"><h2>Hugo</h2><p>L'identité de tous les jours, ses contacts, ses discussions.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:#B93A0D;--e:#fff"><div class="s-dit"><h2>Vélo à vendre</h2><p>Une identité jetable. Elle s'efface après 1, 7 ou 30&nbsp;jours.</p></div><div class="objet"></div></div>
+    </section>
+    <section data-c="tout">
+      <div class="s-cote cote-a" style="--f:var(--b1);--e:#fff"><div class="s-dit"><h2>Tout effacer&nbsp;?</h2><p>Une question, un bouton.</p></div><div class="objet"></div></div>
+      <div class="s-cote cote-b" style="--f:var(--a3);--e:var(--ea)"><div class="s-dit"><h2>C'est effacé.</h2><p>Chez les autres aussi. Le compte et les contacts restent.</p></div><div class="objet"></div></div>
+    </section>
+    <div class="fil-l" aria-hidden="true"><i></i></div>
+    <label class="s-reglage"><span class="vh">Déplacer la ligne entre les deux côtés</span><input type="range" min="0" max="100" value="50" id="ligne"></label>
+  </div>
+</div>
+
+<div class="bilan" id="voit">
+  <section aria-labelledby="v1"><h2 id="v1">Nous voyons</h2><ul><li>Le nom de compte</li><li>L'heure où un bloc chiffré passe</li><li>L'adresse IP pendant la connexion, en mémoire seulement<small>Écrite sur disque uniquement en cas d'attaque présumée, puis détruite.</small></li></ul></section>
+  <section aria-labelledby="v2"><h2 id="v2">Nous ne voyons pas</h2><ul><li>Les messages, ni leur durée</li><li>Le nom et la photo du profil</li><li>Les clés, qui restent sur les téléphones</li></ul></section>
+</div>
+<section class="s-bientot"><h2>Bientôt sur iPhone et Android</h2><p>Limites connues : un écran peut être photographié avec un autre appareil, et un téléphone éteint n'efface qu'à son retour en ligne.</p></section>
+</main>
+<footer class="s-pied"><span>Ni publicité, ni traceur</span><nav aria-label="Pied de page"><a href="#voit">Confidentialité</a><a href="https://github.com/Skoow/shhgone">Code source</a><a href="#debut">Mentions légales</a><a href="#debut">Contact</a></nav></footer>
+
+<div class="coulisse" aria-hidden="true"><div class="tel"></div></div>
+<script src="../../lagon/icones.js"></script><script src="../../lagon/emojis.js"></script><script src="../../lagon/qr.js"></script><script src="../../lagon/soie.js"></script><script src="../../lagon/dessins.js"></script><script src="../../lagon/themes.js"></script><script src="../../lagon/verre.js"></script><script src="../../lagon/ouverture.js"></script><script src="../../lagon/gestes.js"></script><script src="../../lagon/app.js"></script><script src="../../lagon/sons.js"></script><script src="../../lagon/ecrans.js"></script><script src="../../lagon/listes.js"></script><script src="../../lagon/retouche.js"></script><script src="../../lagon/enregistre.js"></script><script src="../../lagon/appels.js"></script><script src="../../lagon/moments.js"></script><script src="../../lagon/prive.js"></script><script src="../../lagon/carte.js"></script><script src="../../lagon/phares.js"></script><script src="../../lagon/couleurs.js"></script><script src="../../lagon/entree.js"></script>
+<script src="../commun/telephone.js"></script><script src="script.js"></script>
+</body>
+</html>

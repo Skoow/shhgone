@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, trois propositions de site</title>
+<script src="commun/tete.js"></script>
+<link rel="stylesheet" href="commun/commun.css">
+<style>
+@font-face{font-family:Onest;src:url(../lagon/onest.woff2) format("woff2");font-weight:100 900}
+:root{--pt:Onest;--px:Onest}*{box-sizing:border-box}
+main{min-height:100svh;display:grid;grid-template-rows:auto 1fr;padding:clamp(28px,5vw,72px) var(--marge)}
+h1{margin:0 0 clamp(28px,5vw,64px);font-size:clamp(22px,2vw,30px)}
+nav{display:grid;align-content:end}
+nav a{display:grid;grid-template-columns:1.2fr 1fr;align-items:baseline;gap:6px 24px;padding:.28em 0 .32em;border-top:2px solid var(--strait);font:650 clamp(48px,10vw,168px)/1 var(--pt);letter-spacing:-.05em}
+nav span{font:450 clamp(17px,1.500vw,22px)/1.4 var(--px);letter-spacing:0;color:var(--sgris)}
+nav a:hover{color:var(--bleu)}
+@media(max-width:700px){nav a{grid-template-columns:1fr;padding:18px 0}}
+</style>
+</head>
+<body class="site">
+<main><h1>Shhgone, trois propositions de site</h1>
+<nav aria-label="Propositions">
+<a href="a/index.html">Une heure<span>La page dure une heure, de 18:06 à 19:06.</span></a>
+<a href="b/index.html">Deux côtés<span>Une ligne sépare ce qui se lit de ce qui ne se lit pas.</span></a>
+<a href="c/index.html">Le tracé<span>Une route relie les écrans. Vue de haut, elle forme le S.</span></a>
+</nav></main>
+</body>
+</html>

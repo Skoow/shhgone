@@ -1,0 +1,38 @@
+/* Commun aux trois propositions : le téléphone (la vraie app du dossier lagon), l'en-tête, le pied de page. */
+html{scroll-behavior:auto;-webkit-text-size-adjust:100%}
+.site{margin:0;overflow-x:clip;font:400 18px/1.45 var(--px),system-ui,sans-serif;color:var(--sencre);background:var(--sfond)}
+.site{--sfond:#F1F4FC;--sencre:#0E1838;--sgris:#4C587C;--strait:#CFD8EC;--bleu:#1F5AD0;--marge:clamp(20px,4.4vw,72px)}
+.nuit .site{--sfond:#070B18;--sencre:#EEF2FF;--sgris:#A7B3D3;--strait:#27314F;--bleu:#7FA8FF}
+:where(.site) a{color:inherit;text-decoration:none}
+:where(.site) :is(h1,h2,h3){font-family:var(--pt);font-weight:650;letter-spacing:-.035em;line-height:1;text-wrap:balance}
+:where(.site) p{text-wrap:pretty}
+.site :focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:8px}
+.s-passe{position:fixed;left:16px;top:-80px;z-index:60;padding:12px 18px;border-radius:12px;background:#fff;color:#0E1838!important}.s-passe:focus{top:16px}
+
+.s-haut{position:fixed;inset:0 0 auto;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px var(--marge);pointer-events:none;color:var(--shaut,var(--sencre));transition:color .3s}
+.s-haut.s-pose{background:var(--sfond);padding-block:10px}
+.s-haut>*{pointer-events:auto;transition:opacity .2s}.s-haut.s-cache>:not(:focus-within,:focus){opacity:0}
+.s-marque{display:flex;align-items:center;gap:9px;font:650 22px/1 var(--pt);letter-spacing:-.03em;min-height:44px}
+.s-marque svg,.s-logo{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:15;stroke-linecap:round;stroke-linejoin:round}
+.s-marque svg circle,.s-logo circle{fill:currentColor;stroke:none}
+.s-haut nav{display:flex;align-items:center;gap:6px;font-weight:550;font-size:16px}
+.s-haut nav a{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px}
+.s-haut nav a:hover{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+.s-jour{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
+.s-jour svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nuit .s-jour .l,.site .s-jour .s{display:none}.nuit .site .s-jour .s{display:block}
+
+/* Le téléphone : même cadre partout, même quand la page est étroite (l'app, elle, occuperait alors tout l'écran). */
+.site .tel{position:relative;font:400 16px/1.4 var(--px),system-ui,sans-serif;text-align:left;width:390px;height:844px;zoom:1;border-radius:58px;padding:11px;background:#111416;box-shadow:inset 0 0 0 1.5px #5b6479}
+.site .tel :is(.app,.fant){border-radius:47px}.site .tel .app::before{display:block}.site .tel .etat{display:flex}
+.site .tel .app{--haut:54px;--sat:0px;--sab:0px}
+.site .tel :is(.fil,.defile){overflow:hidden!important}
+.site .tel .s-sort{position:absolute;inset:11px;height:auto;background:none!important;overflow:visible;pointer-events:none}.site .tel .s-sort::before{display:none}
+.site .tel .s-sort .fil{position:absolute;inset:0;overflow:visible!important;padding:0;mask:none;-webkit-mask:none}
+@media(max-width:700px){.site .tel .conv .fil{padding-top:124px;padding-bottom:104px}.site .tel .conv::before{height:118px}.site .tel .ctete{padding-top:4px}}
+
+.s-pied{display:flex;flex-wrap:wrap;gap:14px 40px;justify-content:space-between;align-items:center;padding:34px var(--marge) 44px;font-size:16px}
+.s-pied nav{display:flex;flex-wrap:wrap;gap:0 26px}
+.s-pied nav a{display:flex;align-items:center;min-height:44px}.s-pied nav a:hover{text-decoration:underline;text-underline-offset:5px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.site{font-size:17px}.s-haut{padding-block:12px}.s-haut nav a{display:none}.s-haut nav a.garde{display:flex}}

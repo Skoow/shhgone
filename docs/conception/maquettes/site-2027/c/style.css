@@ -1,0 +1,59 @@
+/* Le tracé : une route claire sur le bleu de Shhgone. Tout est posé dessus. */
+@font-face{font-family:Onest;src:url(../../lagon/onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--pt:Onest;--px:Onest}
+*{box-sizing:border-box}:is(h1,h2,p){margin:0}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.site{--sol:#1F5AD0;--bande:#F3F6FE;--encre:#0E1838;--sfond:#F3F6FE}
+.nuit .site{--sol:#060B1E;--bande:#1D4FBE;--encre:#fff;--sfond:#0A1230}
+.route{height:1180svh;position:relative}
+.vol{position:sticky;top:0;height:100svh;overflow:clip;background:var(--sol);color:var(--encre)}
+.plan{position:absolute;inset:0;width:100%;height:100%;fill:none}
+.bande{stroke:var(--bande);stroke-linecap:round;stroke-linejoin:round}.plan circle{fill:var(--bande)}
+.s-haut:not(.s-pose)>*{background:#0E1838;color:#fff;border-radius:16px;padding:0 16px}.s-haut:not(.s-pose) nav{padding:0 4px}
+
+/* Une halte occupe un écran entier ; la caméra la remet toujours droite. */
+.halte{position:absolute;inset:0;opacity:0;pointer-events:none;--h2:clamp(44px,5.800vw,104px)}
+.halte.vue{opacity:1;pointer-events:auto;will-change:transform}
+.s-dit{position:absolute;top:50%;translate:0 -50%;display:grid;gap:clamp(16px,2vw,30px);opacity:calc(1 - var(--loin,0))}
+.halte :is(h1,h2){font-size:var(--h2);letter-spacing:-.045em;line-height:.96}
+.halte p{font-size:clamp(18px,1.550vw,25px);line-height:1.35;max-width:23em}
+.halte img{position:absolute;height:min(82svh,54vw);width:auto;border-radius:9.500% / 4.300%;border:clamp(6px,.700vw,10px) solid #111416;box-sizing:content-box;background:#111416;top:50%;translate:0 -50%}
+.halte.s-efface img{mask:linear-gradient(100deg,#000 var(--m),#0000 calc(var(--m) + 30%));-webkit-mask:linear-gradient(100deg,#000 var(--m),#0000 calc(var(--m) + 30%))}
+.s-lien{display:inline-flex;align-items:center;min-height:48px;font-weight:600;text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:2px}
+.nc{white-space:nowrap}
+
+.h-fin .s-dit{left:11vw;width:42vw}.h-fin{--h2:clamp(48px,6.800vw,124px)}
+.h-fin .e-conversation{right:19vw;rotate:-5deg}.h-fin .e-discussions{right:-3vw;rotate:9deg;top:58%}
+.h-nom .s-dit{right:8vw;width:46vw}.h-nom .e-demandes{left:17vw;rotate:4deg}.h-nom{--h2:clamp(48px,7.200vw,132px)}
+.h-serveur .s-dit{left:9vw;width:52vw}.h-serveur code{position:absolute;right:4vw;top:50%;translate:0 -50%;width:27vw;height:56svh;overflow:hidden;word-break:break-all;font:500 clamp(15px,1.500vw,24px)/1.35 ui-monospace,Menlo,Consolas,monospace;color:color-mix(in srgb,var(--encre) 62%,var(--bande));opacity:calc(1 - var(--loin,0))}
+.h-code .s-dit{right:10vw;width:38vw}.h-code .e-code{left:18vw;rotate:-6deg}.h-code{--h2:clamp(48px,7.200vw,132px)}
+.h-heure .s-dit{left:9vw;width:52vw}.h-heure .e-groupe{right:12vw;rotate:3deg}
+.h-heure ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 .7em;font:650 clamp(24px,2.700vw,46px)/1.3 var(--pt);letter-spacing:-.03em;color:#1D52BE}.nuit .h-heure ul{color:#CFE0FF}
+.h-photo .s-dit{right:8vw;width:40vw}.h-photo .e-photo{left:20vw;rotate:-3deg}.h-photo{--h2:clamp(48px,7vw,128px)}
+.h-question .s-dit{left:7vw;width:37vw}.h-question .e-question{right:29vw;rotate:-4deg}.h-question .e-decision{right:4vw;rotate:4deg}
+.h-jetable .s-dit{right:6vw;width:41vw}.h-jetable .e-identites{left:4vw;rotate:-3deg}.h-jetable .e-velo{left:27vw;rotate:5deg}
+.h-tout .s-dit{left:9vw;width:46vw}.h-tout .e-effacer{right:13vw}.h-tout{--h2:clamp(56px,8.600vw,160px)}
+
+.arrivee{position:absolute;inset:auto 0 0 0;padding:0 var(--marge) clamp(26px,5svh,54px);opacity:0;color:#fff}
+.arrivee h2{font-size:clamp(24px,2vw,34px);letter-spacing:-.03em;max-width:7em}
+
+.registre{padding:clamp(90px,11vw,170px) var(--marge);display:grid;gap:clamp(36px,5vw,70px)}
+.registre h2{font-size:clamp(40px,7.200vw,120px);letter-spacing:-.045em}
+.registre table{width:100%;border-collapse:collapse;text-align:left;font-size:clamp(18px,1.900vw,30px)}
+.registre thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.registre :is(tbody th,td){font-weight:600;padding:.75em 0;border-top:2px solid var(--strait);vertical-align:baseline;width:50%}.registre td{color:var(--sgris);font-weight:450}
+.registre .oui{color:var(--bleu);font-weight:600}.registre small{display:block;font-size:16px;font-weight:400;color:var(--sgris);margin-top:4px}
+.registre>p{max-width:36em;color:var(--sgris)}
+.s-pied{color:var(--sgris);border-top:2px solid var(--strait)}
+
+.en-haut .halte{--h2:clamp(34px,10.800vw,72px)!important}
+.en-haut .s-dit{left:var(--marge)!important;right:var(--marge)!important;width:auto!important;top:88px;translate:0 0;gap:12px}
+.en-haut .halte p{font-size:17px;max-width:21em}
+.en-haut .halte img{top:max(43svh,300px);translate:0 0;height:min(74svh,185vw);left:50%!important;right:auto!important;margin-left:-37vw}
+.en-haut .h-question .e-question,.en-haut .h-jetable .e-identites,.en-haut .h-fin .e-discussions{margin-left:-62vw;top:max(47svh,320px)}
+.en-haut .h-question .e-decision,.en-haut .h-jetable .e-velo,.en-haut .h-fin .e-conversation{margin-left:-20vw}
+.en-haut .halte :is(.e-demandes,.e-code,.e-effacer,.e-photo,.e-question,.e-decision,.e-identites){top:auto;bottom:20px;height:min(52svh,150vw);width:74vw;object-fit:cover;object-position:50% 100%;border-top:0;border-radius:0 0 34px 34px;-webkit-mask:linear-gradient(#0000,#000 90px);mask:linear-gradient(#0000,#000 90px)}
+.en-haut :is(.h-jetable .e-velo,.h-question .e-question){display:none}.en-haut .h-jetable .e-identites,.en-haut .h-question .e-decision{margin-left:-37vw}
+.en-haut .halte.s-efface img{mask:linear-gradient(100deg,#000 var(--m),#0000 calc(var(--m) + 30%))!important;-webkit-mask:linear-gradient(100deg,#000 var(--m),#0000 calc(var(--m) + 30%))!important}
+.en-haut .h-serveur code{left:var(--marge);right:var(--marge);width:auto;top:46svh;translate:0 0;height:40svh;font-size:17px}
+.en-haut .arrivee{text-align:center;top:15svh;bottom:auto}.en-haut .arrivee h2{max-width:none}
+@media(max-width:760px){.registre :is(tbody th,td){display:block;width:auto}.registre tr{display:block}.registre tbody td{border:0;padding-top:0}.registre tbody th{padding-bottom:.1em}}

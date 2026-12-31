@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, le tracé</title>
+<meta name="description" content="Messagerie chiffrée de bout en bout, sans numéro ni e-mail. Chaque message s'efface à l'heure choisie.">
+<script src="../commun/tete.js"></script>
+<link rel="stylesheet" href="../commun/commun.css"><link rel="stylesheet" href="style.css">
+</head>
+<body class="site">
+<a class="s-passe" href="#voit">Aller à ce que voit le serveur</a>
+<header class="s-haut"><a class="s-marque" href="#debut">Shhgone</a>
+  <nav aria-label="Pages"><a href="#voit">Sécurité</a><a href="https://github.com/Skoow/shhgone">Code source</a><button class="s-jour"></button></nav></header>
+
+<main>
+<div class="route" id="debut">
+  <div class="vol">
+    <svg class="plan" aria-hidden="true"><g><path class="bande"/><path class="axe" id="axe"/><circle cx="23.500" cy="78" r="7.500"/></g></svg>
+    <section class="halte h-fin" data-c="fin"><div class="s-dit"><h1>Une messagerie qui sait se taire.</h1><p>Chiffrée de bout en bout.<br>Ni numéro, ni e-mail.</p></div><img class="e-conversation" data-e="conversation" width="720" height="1605" alt="Conversation dans l'app, avec une durée sur chaque message"><img class="e-discussions" data-e="discussions" width="720" height="1605" alt=""></section>
+    <section class="halte h-nom" data-c="nom"><div class="s-dit"><h2>@hugom suffit.</h2><p>Un nom de compte pour s'inscrire. Pas de numéro, pas d'e-mail, pas de mot de passe.</p></div><img class="e-demandes" data-e="demandes" width="720" height="1605" alt="Demandes de contact, à accepter ou à refuser"></section>
+    <section class="halte h-serveur" data-c="serveur"><div class="s-dit"><h2>Le serveur transporte. Il ne lit pas.</h2><p>Des blocs chiffrés, effacés une fois remis. Sept jours au plus.</p></div><code aria-hidden="true"></code></section>
+    <section class="halte h-code" data-c="code"><div class="s-dit"><h2>Tout se vérifie.</h2><p>Moteur, serveur et site : code ouvert, <span class="nc">AGPL-3.0</span>.<br><a class="s-lien" href="https://github.com/Skoow/shhgone">Lire le code</a></p></div><img class="e-code" data-e="code" width="720" height="1605" alt="Page Open source de l'app"></section>
+    <section class="halte h-heure" data-c="heure"><div class="s-dit"><h2>Chaque message a une fin.</h2><ul><li>Dès lu</li><li>1 heure</li><li>1 jour</li><li>7 jours</li></ul></div><img class="e-groupe" data-e="groupe" width="720" height="1605" alt="Réglage de la durée dans un groupe"></section>
+    <section class="halte h-photo" data-c="photo"><div class="s-dit"><h2>Prise à l'instant.</h2><p>La marque verte distingue une photo faite dans l'app d'une image de la galerie.</p></div><img class="e-photo" data-e="photo" width="720" height="1605" alt="Photo reçue avec la marque Prise à l'instant"></section>
+    <section class="halte h-question" data-c="question"><div class="s-dit"><h2>Une question avant d'ouvrir.</h2><p>La réponse est jugée par l'expéditeur. Le message part ensuite.</p></div><img class="e-question" data-e="question" width="720" height="1605" alt="Une question posée au destinataire"><img class="e-decision" data-e="decision" width="720" height="1605" alt="La réponse, à accepter ou à refuser"></section>
+    <section class="halte h-jetable" data-c="jetable"><div class="s-dit"><h2>Une identité, le temps d'une annonce.</h2><p>Son nom, ses contacts, ses discussions. Elle s'efface après 1, 7 ou 30&nbsp;jours.</p></div><img class="e-identites" data-e="identites" width="720" height="1605" alt="Trois identités, dont une jetable"><img class="e-velo" data-e="velo" width="720" height="1605" alt=""></section>
+    <section class="halte h-tout" data-c="tout"><div class="s-dit"><h2>Tout effacer.</h2><p>Les messages envoyés disparaissent, chez les autres aussi.</p></div><img class="e-effacer" data-e="effacer" width="720" height="1605" alt="Confirmation de Tout effacer"></section>
+    <div class="arrivee"><h2>Bientôt sur iPhone et Android</h2></div>
+  </div>
+</div>
+
+<section class="registre" id="voit" aria-labelledby="v0"><h2 id="v0">Ce que voit le serveur</h2>
+  <table><thead><tr><th scope="col">Donnée</th><th scope="col">Serveur</th></tr></thead><tbody>
+  <tr><th scope="row">Messages, photos, fichiers</th><td>Jamais lisibles</td></tr>
+  <tr><th scope="row">Nom et photo du profil</th><td>Jamais lisibles</td></tr>
+  <tr><th scope="row">Clés</th><td>Jamais reçues</td></tr>
+  <tr><th scope="row">Nom de compte</th><td class="oui">Visible</td></tr>
+  <tr><th scope="row">Heure de passage d'un bloc</th><td class="oui">Visible</td></tr>
+  <tr><th scope="row">Adresse IP</th><td class="oui">En mémoire, pendant la connexion<small>Sur disque uniquement en cas d'attaque présumée, puis détruite.</small></td></tr></tbody></table>
+  <p>Limites connues : un écran peut être photographié avec un autre appareil, et un téléphone éteint n'efface qu'à son retour en ligne.</p>
+</section>
+</main>
+<footer class="s-pied"><span>Ni publicité, ni traceur</span><nav aria-label="Pied de page"><a href="#voit">Confidentialité</a><a href="https://github.com/Skoow/shhgone">Code source</a><a href="#debut">Mentions légales</a><a href="#debut">Contact</a></nav></footer>
+
+<script src="base.js"></script><script src="../commun/telephone.js"></script><script src="script.js"></script>
+</body>
+</html>

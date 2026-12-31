@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, une heure</title>
+<meta name="description" content="Messagerie chiffrée de bout en bout, sans numéro ni e-mail. Chaque message s'efface à l'heure choisie.">
+<script src="../commun/tete.js"></script>
+<link rel="stylesheet" href="../../lagon/style.css"><link rel="stylesheet" href="../../lagon/apple.css"><link rel="stylesheet" href="../../lagon/gestes.css"><link rel="stylesheet" href="../../lagon/ouverture.css"><link rel="stylesheet" href="../../lagon/entree.css">
+<link rel="stylesheet" href="../commun/commun.css"><link rel="stylesheet" href="style.css">
+</head>
+<body class="site">
+<a class="s-passe" href="#sait">Aller à ce que voit le serveur</a>
+<header class="s-haut"><a class="s-marque" href="#debut">Shhgone</a>
+  <nav aria-label="Pages"><a href="#sait">Sécurité</a><a href="https://github.com/Skoow/shhgone">Code source</a><button class="s-jour"></button></nav></header>
+
+<svg class="contour" aria-hidden="true"><rect pathLength="1"/><rect class="s-reste" pathLength="1"/></svg>
+
+<main>
+<div class="une-heure" id="debut">
+  <div class="scene">
+    <div class="roues-h" aria-hidden="true"></div>
+    <div class="objet"><div class="corps-tel"><div class="tel"></div></div></div>
+    <section data-c="fin1" class="s-la"><h1>Parlez.<br>Puis ça s'efface.</h1><div><p>Messagerie chiffrée de bout en bout.<br>Ni numéro, ni e-mail.</p><p class="etat-app">Bientôt sur iPhone et Android</p></div></section>
+    <section data-c="nom"><h2>Un nom de compte suffit.</h2><div><ul class="jamais-l" aria-label="Jamais demandés"><li>Numéro de téléphone</li><li>Adresse e-mail</li><li>Mot de passe</li></ul><p>Un inconnu envoie une demande. Elle s'accepte ou se refuse.</p></div></section>
+    <section data-c="minuteur"><h2>Chaque message a son heure de fin.</h2><div><p>Le contour de l'heure se vide. À zéro, le message disparaît des deux téléphones.</p><ul class="choix-d" aria-label="Durées au choix"><li>Dès lu</li><li>1 heure</li><li>1 jour</li><li>7 jours</li></ul></div></section>
+    <section data-c="photo"><h2>Prise à l'instant, et marquée.</h2><div><p>La marque verte vient de l'appareil photo de l'app. Une photo de la galerie ne l'a jamais.</p></div></section>
+    <section data-c="serveur"><h2>Le serveur transporte. Il ne lit pas.</h2><div><p>Chaque message part chiffré, dans un bloc arrondi à l'une de quatre tailles.</p><p>La clé reste sur les téléphones.</p></div></section>
+    <section data-c="code"><h2>Le code est ouvert.</h2><div><p>Moteur, serveur et site, sous licence <span class="nc">AGPL-3.0</span>. Avant chaque version, un test cherche du contenu lisible sur le serveur.</p><p><a class="s-lien" href="https://github.com/Skoow/shhgone">Lire le code source</a></p></div></section>
+    <section data-c="protege"><h2>Une question avant d'ouvrir.</h2><div><p>Le message reste fermé jusqu'à ce que son auteur valide la réponse. Une fois lu, il s'efface en 30&nbsp;secondes.</p></div></section>
+    <section data-c="jetable"><h2>Une identité pour la semaine.</h2><div><p>Une vente, une soirée : l'identité jetable a son nom et ses discussions. Elle s'efface après 1, 7 ou 30&nbsp;jours.</p></div></section>
+    <section data-c="tout"><h2>Tout effacer, en une question.</h2><div><p>Les discussions disparaissent, les messages envoyés aussi, chez les autres. Le compte et les contacts restent.</p></div></section>
+  </div>
+</div>
+
+<div class="sortie"><div class="ouv"></div><p>19:06. Plus rien à relire.</p><p class="etat-app">Bientôt sur iPhone et Android</p></div>
+
+<section class="sait" id="sait" aria-labelledby="sait-h">
+  <h2 id="sait-h">Ce que voit le serveur</h2>
+  <div class="trois">
+    <div><h3>Jamais</h3><ul><li>Les messages, ni leur durée</li><li>Le nom et la photo du profil</li><li>Les clés</li><li>Un numéro ou un e-mail : ils ne sont pas demandés</li></ul></div>
+    <div><h3>Oui</h3><ul><li>Le nom de compte</li><li>L'heure où un bloc chiffré passe</li><li>L'adresse IP pendant la connexion, en mémoire seulement<small>Écrite sur disque uniquement en cas d'attaque présumée, puis détruite.</small></li></ul></div>
+    <div><h3>Hors de notre portée</h3><ul><li>Un écran photographié avec un autre appareil</li><li>Un téléphone éteint : il efface à son retour en ligne</li></ul></div>
+  </div>
+</section>
+</main>
+<footer class="s-pied"><span>Ni publicité, ni traceur</span><nav aria-label="Pied de page"><a href="#sait">Confidentialité</a><a href="https://github.com/Skoow/shhgone">Code source</a><a href="#debut">Mentions légales</a><a href="#debut">Contact</a></nav></footer>
+
+<script src="../../lagon/icones.js"></script><script src="../../lagon/emojis.js"></script><script src="../../lagon/qr.js"></script><script src="../../lagon/soie.js"></script><script src="../../lagon/dessins.js"></script><script src="../../lagon/themes.js"></script><script src="../../lagon/verre.js"></script><script src="../../lagon/ouverture.js"></script><script src="../../lagon/gestes.js"></script><script src="../../lagon/app.js"></script><script src="../../lagon/sons.js"></script><script src="../../lagon/ecrans.js"></script><script src="../../lagon/listes.js"></script><script src="../../lagon/retouche.js"></script><script src="../../lagon/enregistre.js"></script><script src="../../lagon/appels.js"></script><script src="../../lagon/moments.js"></script><script src="../../lagon/prive.js"></script><script src="../../lagon/carte.js"></script><script src="../../lagon/phares.js"></script><script src="../../lagon/couleurs.js"></script><script src="../../lagon/entree.js"></script>
+<script src="../commun/telephone.js"></script><script src="script.js"></script>
+</body>
+</html>
