@@ -1186,6 +1186,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   l'action en bas. Six rubriques au lieu de dix : Accueil, Modération, Activité (avec Salons et Comptes), Offerts (avec Paiement), Santé (avec
   Erreurs, Entretien et Versions), Commandes. Compteurs à ajouter au serveur, des totaux seulement : messages remis, téléphones connectés, abonnés
   Confort, blocages.
+  *Fait le 31 décembre 2026* dans le vrai panneau, avec cinq rubriques : « Offerts » attend un compteur côté serveur. La sauvegarde envoyée par le
+  panneau reste chiffrée ; la restauration se finit par SSH (`restaurer.sh recue`), pour que la clé des sauvegardes ne passe jamais par la page.
 
 - **D42-211, téléphone banni, panneau, messages système, caméra** (demandes du propriétaire, 29 décembre 2026).
   - **Téléphone banni : plus aucun compte.** Ni nouveau compte, ni compte existant pas banni. Codé côté serveur (attestation, §7.1).

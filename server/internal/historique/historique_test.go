@@ -606,3 +606,23 @@ func TestLectureACheval(t *testing.T) {
 		t.Fatalf("janvier : %+v", m)
 	}
 }
+
+// Un an de jours finis, tous écrits : ce que /api/history relit (une fois à l'ouverture, puis à minuit).
+func BenchmarkJours(b *testing.B) {
+	bc := &banc{now: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC), chemin: filepath.Join(b.TempDir(), "stats.db")}
+	h, err := Ouvrir(Config{Chemin: bc.chemin, Now: func() time.Time { return bc.now }, Lire: func() (Compteurs, Mois) { return bc.lu, bc.mois }})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer h.Close()
+	for j := range Garde {
+		if _, err := h.db.Exec(`INSERT OR REPLACE INTO jours (jour) VALUES (?)`, h.jour-int64(j)*jourS); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for b.Loop() {
+		if js, err := h.Jours(); err != nil || len(js) != MaxJours {
+			b.Fatal(len(js), err)
+		}
+	}
+}

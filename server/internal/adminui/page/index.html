@@ -2,13 +2,35 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Poste de pilotage</title>
 <link rel="stylesheet" href="/admin.css">
 <script src="/admin.js" defer></script>
 </head>
 <body>
+<svg class="dessins" aria-hidden="true">
+  <symbol id="d-accueil" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="d-moderation" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></symbol>
+  <symbol id="d-activite" viewBox="0 0 24 24"><path d="M3 13h4l3-8 4 14 3-6h4"/></symbol>
+  <symbol id="d-sante" viewBox="0 0 24 24"><path d="M12 20C5 15 3 11 4 8c1-4 6-4 8 0 2-4 7-4 8 0 1 3-1 7-8 12z"/></symbol>
+  <symbol id="d-commandes" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+  <symbol id="d-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="d-copie" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
+  <symbol id="d-mise" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+  <symbol id="d-version" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
+  <symbol id="d-faute" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.1"/></symbol>
+  <symbol id="d-temps" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2"/></symbol>
+  <symbol id="d-disque" viewBox="0 0 24 24"><path d="M5 6c0-3 14-3 14 0v12c0 3-14 3-14 0zM5 12c0 3 14 3 14 0"/></symbol>
+  <symbol id="d-compteur" viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c0-9 16-9 16 0"/></symbol>
+  <symbol id="d-fichier" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol>
+  <symbol id="d-appel" viewBox="0 0 24 24"><path d="M6 4h3l2 5-2 1c1 2 3 4 5 5l1-2 5 2v3c0 1-1 2-2 2C11 20 4 13 4 6c0-1 1-2 2-2z"/></symbol>
+  <symbol id="d-cle" viewBox="0 0 24 24"><path d="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8M11 12l9-9M16 7l3 3"/></symbol>
+  <symbol id="d-groupe" viewBox="0 0 24 24"><path d="M9 5a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M2 20c0-8 14-8 14 0M16 6a3 3 0 0 1 0 6M18 14c3 1 4 3 4 6"/></symbol>
+  <symbol id="d-cloche" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4"/></symbol>
+  <symbol id="d-serveur" viewBox="0 0 24 24"><path d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500v.1M8 16.500v.1"/></symbol>
+  <symbol id="d-calendrier" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
+</svg>
 
 <form id="entree" class="entree" autocomplete="off">
   <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone</p>
@@ -23,17 +45,7 @@
 <div id="tableau" class="cadre" hidden>
   <aside class="rail">
     <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone <span class="marque-2">pilotage</span></p>
-    <button class="menu" type="button" id="menu" popovertarget="nav"><span class="cache">Menu, page : </span><span class="menu-page" id="menu-page"></span><span class="compte" id="menu-n" hidden></span></button>
-    <nav class="nav" id="nav" aria-label="Sections" popover>
-      <a href="#ensemble">Vue d’ensemble</a>
-      <a href="#activite">Activité</a>
-      <a href="#erreurs">Erreurs <span class="compte" id="nav-erreurs-n" hidden></span></a>
-      <a href="#comptes" id="nav-comptes" hidden>Comptes</a>
-      <a href="#moderation" id="nav-moderation" hidden>Modération</a>
-      <a href="#actions">Actions</a>
-      <a href="#entretien">Entretien <span class="compte" id="nav-entretien-n" hidden></span></a>
-      <a href="#versions">Versions</a>
-    </nav>
+    <nav class="nav" id="nav" aria-label="Rubriques"></nav>
     <div class="session">
       <p class="fraicheur" id="fraicheur"></p>
       <button class="discret" type="button" id="quitter">Fermer</button>
@@ -41,343 +53,369 @@
   </aside>
 
   <main class="contenu">
-    <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Vérifie que la fenêtre du tunnel SSH est ouverte. La page reprend toute seule.</p>
-    <ul class="alertes" id="alertes" role="status" aria-label="Alertes" hidden></ul>
+    <div class="bandeaux">
+      <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Vérifie que la fenêtre du tunnel SSH est ouverte. La page reprend toute seule.</p>
+      <p class="bandeau" id="ferme-bandeau" role="status" hidden>App et site fermés pour tout le monde. <a href="#commandes/maintenance">Rouvrir</a></p>
+    </div>
 
-    <!-- Vue d'ensemble -->
-    <section class="vue" id="s-ensemble" aria-labelledby="t-ensemble">
-      <header class="tete-vue"><h2 id="t-ensemble">Vue d’ensemble</h2></header>
-
-      <div class="pouls" aria-labelledby="pouls-verdict">
-        <p class="verdict" id="pouls-verdict"></p>
-        <ul class="feux" id="feux"></ul>
-      </div>
-
-      <div class="kpis" id="kpis"></div>
-
-      <section class="carte" aria-labelledby="t-machine">
-        <div class="entete">
-          <h3 class="titre" id="t-machine">Machine</h3>
-          <button class="info" type="button" popovertarget="i-machine" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-machine" popover>
-          <p>Chaque barre montre toute la machine, en moyenne sur les 15 dernières secondes. Orange à partir de 80 %, rouge au-delà de 90 %.</p>
-          <p>Shhgone n’a droit qu’à une part du processeur et de la mémoire, pour que le reste de la machine tourne toujours. S’il prend toute sa mémoire, il s’arrête et redémarre seul.</p>
-          <p>Le disque est celui des données. Un message<span class="si-fichiers"> ou un fichier</span> y attend, chiffré, que le destinataire le reçoive. Quand leur place est pleine, les nouveaux messages attendent sur le téléphone<span class="si-fichiers"> et les nouveaux fichiers sont refusés</span>.</p>
-        </div>
-        <div class="machine" id="machine"></div>
-      </section>
-
-      <section class="carte" aria-labelledby="t-principale">
+    <!-- Accueil : l'état en un mot, les chiffres, ce qu'il y a à faire. -->
+    <section class="vue accueil" id="s-accueil" aria-labelledby="pouls-verdict">
+      <div class="grand-mot">
+        <h2 class="verdict" id="pouls-verdict"></h2>
+        <p class="note" id="pouls-sous"></p>
+        <div class="kpis" id="kpis"></div>
         <div class="entete" id="tete-principale">
-          <h3 id="t-principale" class="titre"></h3>
+          <h3 class="titre" id="t-principale"></h3>
           <div class="segments" role="group" aria-label="Période de la courbe" id="periodes"></div>
         </div>
         <div id="principale"></div>
-      </section>
+        <h3 class="titre">Dernières nouvelles</h3>
+        <ul class="nouvelles" id="nouvelles"></ul>
+      </div>
+      <aside class="volet">
+        <h3 class="titre">À faire</h3>
+        <ul class="lignes feux" id="feux"></ul>
+        <h3 class="titre">Tout le reste</h3>
+        <ul class="lampes" id="lampes"></ul>
+      </aside>
       <div class="bulle-info" id="i-actifs" popover>
         <p>Un compte est utilisé si la personne a ouvert Shhgone au moins une fois dans le mois. Le 1er, tout repart de zéro.</p>
         <p>Le serveur ne garde que le mois de la dernière ouverture, jamais le jour. Un compte pas ouvert depuis 13 mois est effacé.</p>
       </div>
     </section>
 
-    <!-- Activité -->
-    <section class="vue" id="s-activite" aria-labelledby="t-activite-v" hidden>
-      <header class="tete-vue">
-        <div class="entete-titre">
-          <h2 id="t-activite-v">Activité</h2>
-          <button class="info" type="button" popovertarget="i-activite" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-activite" popover>
-          <p>Seulement des totaux : rien ne dit qui a fait quoi. Les jours sont gardés 400 jours, les mois sans limite.</p>
-          <p>Une journée commence à minuit UTC, donc à <span id="minuit"></span> chez toi. Survole une courbe pour lire un jour.</p>
-        </div>
-        <div class="segments" role="group" aria-label="Période des courbes" id="periodes-2"></div>
-      </header>
-      <section class="carte" aria-labelledby="t-evolution" id="carte-evolution">
-        <div class="entete">
-          <div class="entete-titre">
-            <h3 class="titre" id="t-evolution">Mois par mois</h3>
-            <button class="info" type="button" popovertarget="i-evolution" aria-label="Explication">i</button>
+    <section class="vue poste" id="s-moderation" aria-labelledby="t-moderation" hidden>
+      <div class="file">
+        <h2 id="t-moderation">Modération</h2>
+        <ul class="lignes" id="lignes-moderation"></ul>
+      </div>
+      <div class="details">
+        <article class="page" id="p-moderation-bannir" hidden>
+          <div class="lecture">
+            <form id="bannir" class="saisie" autocomplete="off">
+              <label for="bannir-cible">Pseudo exact, comme dans le signalement</label>
+              <input id="bannir-cible" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+              <label for="bannir-motif">Motif</label>
+              <select id="bannir-motif" required></select>
+            </form>
+            <div class="bulle-info" id="i-moderation-bannir" popover>
+            <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Lever » le rend tel quel. Après, il est perdu : « Lever » libère seulement le pseudo et les passkeys.</p>
+            <p>À la connexion, la personne lit le motif, son numéro B-…, la date d’effacement et l’adresse pour contester.</p>
+            <p>Le pseudo que tu tapes n’est ni gardé ni réaffiché.</p>
           </div>
-          <div class="bulle-info" id="i-evolution" popover>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="bannir-resultat" role="status"></p>
+            <button class="detruire serveur" type="submit" form="bannir" id="bannir-bouton">Bannir</button>
+          </div>
+        </article>
+        <article class="page" id="p-moderation-bannis" hidden>
+          <div class="lecture">
+            <form id="ban-numero" class="outils" role="search" autocomplete="off">
+              <input id="ban-id" type="text" aria-label="Numéro du bannissement" placeholder="Numéro B-…" autocapitalize="characters" spellcheck="false" maxlength="17">
+              <button class="discret" type="submit">Trouver</button>
+              <button class="discret" type="button" id="ban-tous" hidden>Tout voir</button>
+              <p class="note" id="bannis-total"></p>
+            </form>
+            <ul class="liste" id="bannis"></ul>
+            <div class="pages" id="bannis-pages" hidden>
+              <button class="discret" type="button" id="page-avant">Page précédente</button>
+              <button class="discret" type="button" id="page-apres">Page suivante</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="vue poste" id="s-activite" aria-labelledby="t-activite" hidden>
+      <div class="file">
+        <h2 id="t-activite">Activité</h2>
+        <ul class="lignes" id="lignes-activite"></ul>
+      </div>
+      <div class="details">
+        <article class="page" id="p-activite-jours" hidden>
+          <div class="lecture">
+            <div class="segments" role="group" aria-label="Période des courbes" id="periodes-2"></div>
+            <div class="courbes" id="courbes"></div>
+            <div class="bulle-info" id="i-activite-jours" popover>
+            <p>Seulement des totaux : rien ne dit qui a fait quoi. Les jours sont gardés 400 jours, les mois sans limite.</p>
+            <p>Une journée commence à minuit UTC, donc à <span id="minuit"></span> chez toi. Survole une courbe pour lire un jour.</p>
+          </div>
+          </div>
+        </article>
+        <article class="page" id="p-activite-mois" hidden>
+          <div class="lecture">
+            <div class="segments" role="group" aria-label="Ce qui est compté" id="mesures"></div>
+            <div id="evolution"></div>
+            <div class="bulle-info" id="i-activite-mois" popover>
             <p>Un compte est actif s’il a servi au moins une fois dans le mois.</p>
             <p>Les envois comptent les messages, mais aussi les accusés de réception, les réactions et les faux envois qui brouillent les pistes : le serveur ne peut pas les distinguer.</p>
             <p>Sous 10 comptes actifs, ces deux nombres sont cachés pour ne montrer personne.</p>
           </div>
-          <div class="segments" role="group" aria-label="Ce qui est compté" id="mesures"></div>
-        </div>
-        <div id="evolution"></div>
-      </section>
-      <div class="courbes" id="courbes"></div>
-
-      <section class="carte" aria-labelledby="t-resume" id="carte-resume">
-        <h3 class="titre" id="t-resume">7 derniers jours finis, comparés aux 7 d’avant</h3>
-        <table class="tableau empile resume">
+          </div>
+        </article>
+        <article class="page" id="p-activite-semaine" hidden>
+          <div class="lecture">
+            <table class="tableau empile resume">
           <thead><tr><th scope="col">Total</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">Hier</th><th scope="col" class="n">7 jours finis</th><th scope="col" class="n">7 jours d’avant</th><th scope="col" class="n">Évolution</th></tr></thead>
           <tbody id="resume"></tbody>
-        </table>
-      </section>
-
-      <section class="carte" aria-labelledby="t-charge" id="carte-charge" hidden>
-        <div class="entete">
-          <h3 class="titre" id="t-charge">En ce moment</h3>
-          <button class="info" type="button" popovertarget="i-charge" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-charge" popover>
-          <p>Le serveur ne voit aucun appel : il donne seulement une autorisation à chaque personne qui appelle.</p>
-          <p>Sous 10 personnes, le nombre de téléphones connectés est caché et celui des appels ne bouge qu’une fois par minute, pour ne montrer personne.</p>
-        </div>
-        <div id="charge"></div>
-        <dl class="faits" id="appels"></dl>
-      </section>
-    </section>
-
-    <!-- Erreurs -->
-    <section class="vue" id="s-erreurs" aria-labelledby="t-erreurs-v" hidden>
-      <header class="tete-vue"><h2 id="t-erreurs-v">Erreurs</h2></header>
-      <p class="bandeau" id="historique-absent" role="alert" hidden>Historique illisible. Le service marche quand même, mais les totaux des jours et des erreurs ne s’affichent pas. Marche à suivre : deploy/README.md, « Historique quotidien ».</p>
-      <section class="carte" aria-labelledby="t-erreurs">
-        <div class="entete">
-          <h3 class="titre" id="t-erreurs">Ce qui n’a pas marché</h3>
-          <button class="info" type="button" popovertarget="i-erreurs" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-erreurs" popover>
-          <p>Une ligne rouge : un problème aujourd’hui. Donne son nom, le nombre et l’heure à la conversation de développement.</p>
-          <p>Une ligne orange : le serveur a refusé des demandes trop rapides pour se protéger. Rien à faire, sauf si le nombre grimpe.</p>
-          <p>La dernière fois est donnée à l’heure près, depuis le démarrage du serveur.</p>
-        </div>
-        <table class="tableau empile">
-          <thead><tr><th scope="col">Problème</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">7 jours finis</th><th scope="col" class="n">Depuis le démarrage</th><th scope="col" class="n">Dernière fois</th></tr></thead>
-          <tbody id="erreurs-table"></tbody>
-        </table>
-      </section>
-      <section class="carte" aria-labelledby="t-indicateurs">
-        <div class="entete">
-          <h3 class="titre" id="t-indicateurs">Vitesse du serveur</h3>
-          <button class="info" type="button" popovertarget="i-indicateurs" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-indicateurs" popover>
-          <p>Temps mis pour répondre aux demandes courtes de la dernière heure. Sous 100 ms, personne ne le sent.</p>
-          <p>Les refus viennent du serveur plein, des inscriptions gelées ou d’une maintenance.</p>
-        </div>
-        <dl class="faits" id="indicateurs"></dl>
-      </section>
-    </section>
-
-    <!-- Comptes -->
-    <section class="vue" id="s-comptes" aria-labelledby="t-comptes-v" hidden>
-      <header class="tete-vue"><h2 id="t-comptes-v">Comptes</h2></header>
-      <p class="bandeau grave" id="comptes-absents" role="status" hidden>Base des comptes illisible : personne ne peut se connecter ni s’inscrire. Sur le serveur : <code>sudo deploy/deploy.sh diagnose</code>.</p>
-      <section class="carte" aria-labelledby="t-comptes">
-        <div class="entete">
-          <h3 class="titre" id="t-comptes">En ce moment</h3>
-          <button class="info" type="button" popovertarget="i-comptes" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-comptes" popover>
-          <p>Une passkey qui ouvre les messages évite de taper la clé de récupération sur un nouvel appareil.</p>
-          <p>« Sur un seul appareil » : la passkey n’est copiée nulle part. Si la personne perd cet appareil, il ne lui reste que sa clé de récupération.</p>
-        </div>
-        <dl class="chiffres" id="comptes-chiffres"></dl>
-      </section>
-      <section class="carte" aria-labelledby="t-comptes-usage">
-        <h3 class="titre" id="t-comptes-usage">Depuis le démarrage du serveur</h3>
-        <dl class="chiffres" id="comptes-usage"></dl>
-      </section>
-    </section>
-
-    <!-- Modération -->
-    <section class="vue" id="s-moderation" aria-labelledby="t-moderation-v" hidden>
-      <header class="tete-vue"><h2 id="t-moderation-v">Modération</h2></header>
-      <section class="carte" aria-labelledby="t-bannir">
-        <div class="entete">
-          <h3 class="titre" id="t-bannir">Bannir un compte</h3>
-          <button class="info" type="button" popovertarget="i-bannir" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-bannir" popover>
-          <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Lever » le rend tel quel. Après, il est perdu : « Lever » libère seulement le pseudo et les passkeys.</p>
-          <p>À la connexion, la personne lit le motif, son numéro B-…, la date d’effacement et l’adresse pour contester.</p>
-          <p>Le pseudo que tu tapes n’est ni gardé ni réaffiché.</p>
-        </div>
-        <form id="bannir" class="formulaire" autocomplete="off">
-          <div>
-            <label for="bannir-cible">Pseudo exact, comme dans le signalement</label>
-            <input id="bannir-cible" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+          </table>
           </div>
-          <div>
-            <label for="bannir-motif">Motif</label>
-            <select id="bannir-motif" required></select>
+        </article>
+        <article class="page" id="p-activite-direct" hidden>
+          <div class="lecture">
+            <div id="charge"></div>
+            <dl class="faits" id="appels"></dl>
+            <div class="bulle-info" id="i-activite-direct" popover>
+            <p>Le serveur ne voit aucun appel : il donne seulement une autorisation à chaque personne qui appelle.</p>
+            <p>Sous 10 personnes, le nombre de téléphones connectés est caché et celui des appels ne bouge qu’une fois par minute, pour ne montrer personne.</p>
           </div>
-          <button class="detruire serveur" type="submit" id="bannir-bouton">Bannir</button>
-        </form>
-        <p class="resultat" id="bannir-resultat" role="status"></p>
-      </section>
-
-      <section class="carte" aria-labelledby="t-bannis" id="carte-bannis">
-        <div class="entete">
-          <h3 class="titre" id="t-bannis" tabindex="-1">Bannis</h3>
-          <p class="note" id="bannis-total"></p>
-        </div>
-        <form id="ban-numero" class="outils" role="search" autocomplete="off">
-          <input id="ban-id" type="text" aria-label="Numéro du bannissement" placeholder="Numéro B-…" autocapitalize="characters" spellcheck="false" maxlength="17">
-          <button class="discret" type="submit">Trouver</button>
-          <button class="discret" type="button" id="ban-tous" hidden>Tout voir</button>
-        </form>
-        <ul class="liste" id="bannis"></ul>
-        <div class="pages" id="bannis-pages" hidden>
-          <button class="discret" type="button" id="page-avant">Page précédente</button>
-          <button class="discret" type="button" id="page-apres">Page suivante</button>
-        </div>
-      </section>
-    </section>
-
-    <!-- Actions -->
-    <section class="vue" id="s-actions" aria-labelledby="t-actions-v" hidden>
-      <header class="tete-vue"><h2 id="t-actions-v">Actions</h2></header>
-      <section class="carte" aria-labelledby="t-ferme">
-        <div class="entete">
-          <h3 class="titre" id="t-ferme">Maintenance</h3>
-          <button class="info" type="button" popovertarget="i-ferme" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-ferme" popover>
-          <p>Ferme l’app et le compte sur le site pour tout le monde, en quelques secondes. Les messages déjà partis attendent sur le serveur, rien n’est effacé.</p>
-          <p>L’appel à l’aide ne marche plus non plus : fais court. Un appel en cours peut continuer. Les pages légales du site et ce panneau restent ouverts.</p>
-          <p>Rien ne rouvre tout seul, même après l’heure annoncée. Sans le panneau : <code>sudo deploy/deploy.sh admin ouvrir</code>.</p>
-        </div>
-        <p class="note" id="ferme-etat"></p>
-        <form id="fermer" class="formulaire" autocomplete="off">
-          <div class="si-ouvert">
-            <label for="ferme-texte">Message affiché (facultatif)</label>
-            <input id="ferme-texte" type="text" maxlength="120" placeholder="Nous revenons vite.">
           </div>
-          <div class="si-ouvert">
-            <label for="ferme-retour">Retour prévu (facultatif)</label>
-            <input id="ferme-retour" type="time">
+        </article>
+        <article class="page" id="p-activite-comptes" hidden>
+          <div class="lecture">
+            <p class="bandeau grave" id="comptes-absents" role="status" hidden>Base des comptes illisible : personne ne peut se connecter ni s’inscrire. Sur le serveur : <code>sudo deploy/deploy.sh diagnose</code>.</p>
+            <dl class="chiffres" id="comptes-chiffres"></dl>
+            <h4 class="titre">Depuis le démarrage du serveur</h4>
+            <dl class="chiffres" id="comptes-usage"></dl>
+            <div class="bulle-info" id="i-activite-comptes" popover>
+            <p>Une passkey qui ouvre les messages évite de taper la clé de récupération sur un nouvel appareil.</p>
+            <p>« Sur un seul appareil » : la passkey n’est copiée nulle part. Si la personne perd cet appareil, il ne lui reste que sa clé de récupération.</p>
           </div>
-          <button class="detruire serveur" type="submit" id="ferme-bouton">Fermer l’app et le site</button>
-        </form>
-        <p class="resultat" id="ferme-resultat" role="status"></p>
-      </section>
-      <div class="grille deux">
-        <section class="carte action" aria-labelledby="t-gel-comptes">
-          <h3 class="titre" id="t-gel-comptes">Nouveaux comptes</h3>
-          <p class="note" id="gel-comptes-etat"></p>
-          <p class="note" id="maint-etat" hidden></p>
-          <button class="ambre serveur" type="button" id="gel-comptes" aria-describedby="t-gel-comptes"></button>
-          <p class="resultat" id="gel-comptes-resultat" role="status"></p>
-        </section>
-        <section class="carte action" aria-labelledby="t-gel-fichiers" id="carte-gel-fichiers" hidden>
-          <h3 class="titre" id="t-gel-fichiers">Nouveaux fichiers</h3>
-          <p class="note" id="gel-fichiers-etat"></p>
-          <button class="ambre serveur" type="button" id="gel-fichiers" aria-describedby="t-gel-fichiers"></button>
-          <p class="resultat" id="gel-fichiers-resultat" role="status"></p>
-        </section>
-        <section class="carte" aria-labelledby="t-ssh">
-          <div class="entete">
-            <h3 class="titre" id="t-ssh">Couper les appels</h3>
-            <button class="info" type="button" popovertarget="i-ssh" aria-label="Explication">i</button>
           </div>
-          <div class="bulle-info" id="i-ssh" popover>
-            <p>Pas de bouton ici : une autorisation d’appel déjà donnée vaut jusqu’à 4 h, donc seul l’arrêt du relais coupe les appels en cours. Il repart à la prochaine mise en ligne.</p>
-          </div>
-          <p class="note">À taper sur le serveur, par SSH :</p>
-          <p><code>sudo docker stop shhdrop-relais-turn-1</code></p>
-        </section>
+        </article>
       </div>
     </section>
 
-    <!-- Entretien (D42-71) -->
-    <section class="vue" id="s-entretien" aria-labelledby="t-entretien-v" hidden>
-      <header class="tete-vue"><h2 id="t-entretien-v">Entretien</h2></header>
-      <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
-      <div class="grille">
-        <section class="carte" aria-labelledby="t-ent-sauvegarde">
-          <div class="entete">
-            <h3 class="titre" id="t-ent-sauvegarde">Sauvegarde</h3>
-            <button class="info" type="button" popovertarget="i-entretien" aria-label="Explication">i</button>
+    <section class="vue poste" id="s-sante" aria-labelledby="t-sante" hidden>
+      <div class="file">
+        <h2 id="t-sante">Santé</h2>
+        <ul class="lignes" id="lignes-sante"></ul>
+      </div>
+      <div class="details">
+        <article class="page" id="p-sante-essentiel" hidden>
+          <div class="lecture">
+            <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
+            <ul class="tuiles" id="tuiles"></ul>
           </div>
-          <div class="bulle-info" id="i-entretien" popover>
-            <p>La machine sauvegarde chaque nuit. L’état passe en orange après 26 h sans sauvegarde, en rouge après 50 h.</p>
-            <p>Le reste de cette page est relevé toutes les 15 minutes, et les failles connues une fois par jour.</p>
+        </article>
+        <article class="page" id="p-sante-machine" hidden>
+          <div class="lecture">
+            <div class="machine" id="machine"></div>
+            <div class="bulle-info" id="i-sante-machine" popover>
+            <p>Chaque barre montre toute la machine, en moyenne sur les 15 dernières secondes. Orange à partir de 80 %, rouge au-delà de 90 %.</p>
+            <p>Shhgone n’a droit qu’à une part du processeur et de la mémoire, pour que le reste de la machine tourne toujours. S’il prend toute sa mémoire, il s’arrête et redémarre seul.</p>
+            <p>Le disque est celui des données. Un message<span class="si-fichiers"> ou un fichier</span> y attend, chiffré, que le destinataire le reçoive. Quand leur place est pleine, les nouveaux messages attendent sur le téléphone<span class="si-fichiers"> et les nouveaux fichiers sont refusés</span>.</p>
           </div>
-          <dl class="faits ent" id="ent-sauvegarde"></dl>
-        </section>
-        <section class="carte" aria-labelledby="t-ent-deploiement">
-          <h3 class="titre" id="t-ent-deploiement">Dernière mise en ligne</h3>
-          <dl class="faits ent" id="ent-deploiement"></dl>
-        </section>
-        <section class="carte" aria-labelledby="t-ent-machine">
-          <h3 class="titre" id="t-ent-machine">Machine</h3>
-          <dl class="faits ent" id="ent-machine"></dl>
-        </section>
-        <section class="carte plein" aria-labelledby="t-ent-dependances">
-          <div class="entete">
-            <h3 class="titre" id="t-ent-dependances">Failles connues des bibliothèques</h3>
-            <button class="info" type="button" popovertarget="i-dependances" aria-label="Explication">i</button>
           </div>
-          <div class="bulle-info" id="i-dependances" popover>
+        </article>
+        <article class="page" id="p-sante-erreurs" hidden>
+          <div class="lecture">
+            <p class="bandeau" id="historique-absent" role="alert" hidden>Historique illisible. Le service marche quand même, mais les totaux des jours et des erreurs ne s’affichent pas. Marche à suivre : deploy/README.md, « Historique quotidien ».</p>
+            <table class="tableau empile">
+          <thead><tr><th scope="col">Problème</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">7 jours finis</th><th scope="col" class="n">Depuis le démarrage</th><th scope="col" class="n">Dernière fois</th></tr></thead>
+          <tbody id="erreurs-table"></tbody>
+          </table>
+            <div class="bulle-info" id="i-sante-erreurs" popover>
+            <p>Une ligne rouge : un problème aujourd’hui. Donne son nom, le nombre et l’heure à la conversation de développement.</p>
+            <p>Une ligne orange : le serveur a refusé des demandes trop rapides pour se protéger. Rien à faire, sauf si le nombre grimpe.</p>
+            <p>La dernière fois est donnée à l’heure près, depuis le démarrage du serveur.</p>
+          </div>
+          </div>
+        </article>
+        <article class="page" id="p-sante-vitesse" hidden>
+          <div class="lecture">
+            <dl class="faits" id="indicateurs"></dl>
+            <div class="bulle-info" id="i-sante-vitesse" popover>
+            <p>Temps mis pour répondre aux demandes courtes de la dernière heure. Sous 100 ms, personne ne le sent.</p>
+            <p>Les refus viennent du serveur plein, des inscriptions gelées ou d’une maintenance.</p>
+          </div>
+          </div>
+        </article>
+        <article class="page" id="p-sante-sauvegarde" hidden>
+          <div class="lecture">
+            <dl class="faits" id="ent-sauvegarde"></dl>
+            <div class="bulle-info" id="i-sante-sauvegarde" popover>
+              <p>La machine sauvegarde chaque nuit les comptes et les totaux, chiffrés avant de partir. L’état passe en orange après 26 h sans sauvegarde, en rouge après 50 h.</p>
+              <p>Le serveur ne peut pas ouvrir une sauvegarde : seule ta clé, gardée hors ligne, le peut.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <a class="bouton" href="#commandes/restaurer">Restaurer</a>
+            <a class="bouton" href="#commandes/sauvegarder">Sauvegarder maintenant</a>
+          </div>
+        </article>
+        <article class="page" id="p-sante-systeme" hidden>
+          <div class="lecture">
+            <dl class="faits" id="ent-machine"></dl>
+            <div class="bulle-info" id="i-sante-systeme" popover>
+              <p>La machine relève ces points toutes les 15 minutes.</p>
+              <p>Un redémarrage coupe le service quelques minutes et demande ta clé du volume : il se fait par SSH, jamais d’ici.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <a class="bouton" href="#commandes/maj">Installer les mises à jour</a>
+          </div>
+        </article>
+        <article class="page" id="p-sante-failles" hidden>
+          <div class="lecture">
+            <dl class="faits" id="ent-dependances"></dl>
+            <table class="tableau empile apres" id="ent-ecosystemes-table" hidden>
+          <thead><tr><th scope="col">Partie</th><th scope="col" class="n">Bibliothèques vérifiées</th><th scope="col" class="n">Failles</th></tr></thead>
+          <tbody id="ent-ecosystemes"></tbody>
+          </table>
+            <table class="tableau empile apres" id="ent-failles-table" hidden>
+          <thead><tr><th scope="col">Bibliothèque</th><th scope="col">Version</th><th scope="col">Numéro</th><th scope="col">Gravité</th><th scope="col">État</th></tr></thead>
+          <tbody id="ent-failles"></tbody>
+          </table>
+            <div class="bulle-info" id="i-sante-failles" popover>
             <p>Le service utilise des bibliothèques écrites par d’autres. La machine demande chaque jour à une base publique (OSV) si l’une d’elles a une faille connue. Seuls leurs noms et leurs versions partent.</p>
             <p>« Acceptée » : on a vérifié que la faille ne nous touche pas, jusqu’à la date écrite.</p>
             <p>Une faille à traiter se corrige dans le code : donne sa ligne à la conversation de développement.</p>
           </div>
-          <dl class="faits ent" id="ent-dependances"></dl>
-          <table class="tableau empile apres" id="ent-ecosystemes-table" hidden>
-            <thead><tr><th scope="col">Partie</th><th scope="col" class="n">Bibliothèques vérifiées</th><th scope="col" class="n">Failles</th></tr></thead>
-            <tbody id="ent-ecosystemes"></tbody>
-          </table>
-          <table class="tableau empile apres" id="ent-failles-table" hidden>
-            <thead><tr><th scope="col">Bibliothèque</th><th scope="col">Version</th><th scope="col">Numéro</th><th scope="col">Gravité</th><th scope="col">État</th></tr></thead>
-            <tbody id="ent-failles"></tbody>
-          </table>
-        </section>
-        <section class="carte plein" aria-labelledby="t-ent-actions" id="carte-ent-actions" hidden>
-          <div class="entete">
-            <h3 class="titre" id="t-ent-actions">Demander à la machine</h3>
-            <button class="info" type="button" popovertarget="i-ent-actions" aria-label="Explication">i</button>
           </div>
-          <div class="bulle-info" id="i-ent-actions" popover>
-            <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Chaque bouton sert une fois par quart d’heure au plus.</p>
-            <p>Les mises à jour ne redémarrent jamais la machine : s’il le faut, c’est écrit plus haut.</p>
-            <p>Une nouvelle version s’installe toujours par SSH. L’e-mail donne la commande.</p>
+        </article>
+        <article class="page" id="p-sante-version" hidden>
+          <div class="lecture">
+            <dl class="faits" id="ent-deploiement"></dl>
+            <h4 class="titre">En service</h4>
+            <dl class="faits" id="sante"></dl>
+            <dl class="faits" id="versions-faits"></dl>
+            <div class="bulle-info" id="i-sante-version" popover>
+            <p>L’empreinte désigne exactement le code qui tourne, pour le serveur et pour le site. Donne-la si on te demande quelle version est en ligne.</p>
           </div>
-          <div class="actions-ent">
-            <div class="action-ent">
-              <h4 class="sous-titre">Sauvegarde</h4>
-              <dl class="faits ent" id="act-sauvegarde"></dl>
-              <button class="ambre serveur" type="button" id="btn-sauvegarde" data-action="sauvegarde">Sauvegarder maintenant</button>
-              <p class="resultat" id="act-sauvegarde-resultat" role="status"></p>
-            </div>
-            <div class="action-ent">
-              <h4 class="sous-titre">Mises à jour de la machine</h4>
-              <dl class="faits ent" id="act-systeme"></dl>
-              <button class="ambre serveur" type="button" id="btn-systeme" data-action="systeme">Installer les mises à jour</button>
-              <p class="resultat" id="act-systeme-resultat" role="status"></p>
-            </div>
-            <div class="action-ent">
-              <h4 class="sous-titre">Nouvelle version de Shhgone</h4>
-              <dl class="faits ent" id="act-site"></dl>
-              <button class="ambre serveur" type="button" id="btn-site" data-action="site">Vérifier la dernière version</button>
-              <p class="resultat" id="act-site-resultat" role="status"></p>
-            </div>
           </div>
-        </section>
+          <div class="actes">
+            <a class="bouton" href="#commandes/nouvelle">Vérifier la dernière version</a>
+          </div>
+        </article>
       </div>
     </section>
 
-    <!-- Versions -->
-    <section class="vue" id="s-versions" aria-labelledby="t-versions-v" hidden>
-      <header class="tete-vue"><h2 id="t-versions-v">Versions</h2></header>
-      <section class="carte" aria-labelledby="t-versions">
-        <div class="entete">
-          <h3 class="titre" id="t-versions">Version en service</h3>
-          <button class="info" type="button" popovertarget="i-versions" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-versions" popover>
-          <p>L’empreinte désigne exactement le code qui tourne, pour le serveur et pour le site. Donne-la si on te demande quelle version est en ligne.</p>
-        </div>
-        <dl class="faits" id="sante"></dl>
-        <dl class="faits" id="versions-faits"></dl>
-      </section>
+    <section class="vue poste" id="s-commandes" aria-labelledby="t-commandes" hidden>
+      <div class="file">
+        <h2 id="t-commandes">Commandes</h2>
+        <ul class="lignes" id="lignes-commandes"></ul>
+      </div>
+      <div class="details">
+        <article class="page" id="p-commandes-maintenance" hidden>
+          <div class="lecture">
+            <p class="phrase">Ferme l’app et le site pour tout le monde. Les messages déjà partis attendent sur le serveur, rien n’est perdu.</p>
+            <form id="fermer" class="saisie si-ouvert" autocomplete="off">
+              <label for="ferme-texte">Message affiché (facultatif)</label>
+              <input id="ferme-texte" type="text" maxlength="120" placeholder="Nous revenons vite. Tes messages sont gardés.">
+              <label for="ferme-retour">Retour prévu (facultatif)</label>
+              <input id="ferme-retour" type="time">
+            </form>
+            <div class="si-ouvert">
+              <h4 class="titre">Ce que les gens voient</h4>
+              <div class="apercu"><svg class="dessin" aria-hidden="true"><use href="#d-temps"/></svg><b>Maintenance en cours</b><span id="apercu-texte"></span><span id="apercu-retour"></span></div>
+            </div>
+            <div class="bulle-info" id="i-commandes-maintenance" popover>
+              <p>L’app et le site se ferment en quelques secondes. L’appel à l’aide ne marche plus non plus : fais court. Un appel en cours peut continuer.</p>
+              <p>Les pages légales du site et ce panneau restent ouverts.</p>
+              <p>Rien ne rouvre tout seul, même après l’heure annoncée. Sans le panneau : <code>sudo deploy/deploy.sh admin ouvrir</code>.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="ferme-resultat" role="status"></p>
+            <button class="detruire serveur" type="submit" form="fermer" id="ferme-bouton">Fermer l’app et le site</button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-sauvegarder" hidden>
+          <div class="lecture">
+            <p class="phrase">Une copie chiffrée des comptes et des totaux part tout de suite chez l’hébergeur des sauvegardes, en plus de celle de chaque nuit.</p>
+            <dl class="faits" id="act-sauvegarde"></dl>
+            <div class="bulle-info" id="i-commandes-sauvegarder" popover>
+              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="act-sauvegarde-resultat" role="status"></p>
+            <button class="agir serveur" type="button" id="btn-sauvegarde" data-action="sauvegarde">Sauvegarder maintenant</button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-restaurer" hidden>
+          <div class="lecture">
+            <p class="phrase">Remet les comptes comme ils étaient le jour de la copie. Ceux supprimés depuis ne reviennent pas. Tout le monde devra se reconnecter.</p>
+            <ol class="pas">
+              <li id="pas-envoi">
+                <b>Envoie ta sauvegarde</b>
+                <p id="recue-etat"></p>
+                <label class="bouton serveur" id="recue-choisir"><span id="recue-choisir-texte">Choisir le fichier</span><input type="file" id="recue-fichier" accept=".age"></label>
+              </li>
+              <li id="pas-fermer">
+                <b>Ferme l’app et le site</b>
+                <p id="pas-fermer-etat"></p>
+                <a class="bouton" href="#commandes/maintenance" id="pas-fermer-aller">Ouvrir « Maintenance »</a>
+              </li>
+              <li id="pas-commande">
+                <b>Colle cette commande dans ta fenêtre SSH</b>
+                <p>Elle vérifie la copie, demande ta clé sans l’afficher, garde la base actuelle de côté, puis relance le serveur.</p>
+                <code class="commande" id="recue-commande"></code>
+                <button class="discret" type="button" id="recue-copier">Copier la commande</button>
+              </li>
+            </ol>
+            <div class="bulle-info" id="i-commandes-restaurer" popover>
+              <p>Pas de simple bouton : ta clé ouvre toutes les sauvegardes. Tapée ici, un pirate du panneau pourrait la prendre.</p>
+              <p>Le fichier reste chiffré et s’efface tout seul au bout d’un jour. La commande porte son empreinte : un autre fichier mis à sa place serait refusé.</p>
+              <p>Après une intrusion, prends une copie d’avant, et suis deploy/README.md, « Restauration ».</p>
+            </div>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-comptes" hidden>
+          <div class="lecture">
+            <p class="phrase">Gelés, personne ne peut plus s’inscrire. Les comptes existants marchent comme avant.</p>
+            <p class="note" id="maint-etat" hidden></p>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="gel-comptes-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="gel-comptes"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-fichiers" hidden>
+          <div class="lecture">
+            <p class="phrase">Gelés, aucun nouveau fichier ne part. Ceux déjà envoyés se téléchargent toujours.</p>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="gel-fichiers-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="gel-fichiers"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-appels" hidden>
+          <div class="lecture">
+            <p class="phrase">Une autorisation d’appel déjà donnée vaut jusqu’à 4 h : seul l’arrêt du relais coupe les appels en cours. Il repart à la prochaine mise en ligne.</p>
+            <p class="note">À taper sur le serveur, par SSH :</p>
+            <code class="commande">sudo docker stop shhdrop-relais-turn-1</code>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-maj" hidden>
+          <div class="lecture">
+            <p class="phrase">Installe les mises à jour du système de la machine. Aucun redémarrage : s’il en faut un, Santé le dit.</p>
+            <dl class="faits" id="act-systeme"></dl>
+            <div class="bulle-info" id="i-commandes-maj" popover>
+              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="act-systeme-resultat" role="status"></p>
+            <button class="agir serveur" type="button" id="btn-systeme" data-action="systeme">Installer les mises à jour</button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-nouvelle" hidden>
+          <div class="lecture">
+            <p class="phrase">Vérifie la signature de la dernière version publiée. L’installation se fait par SSH : l’e-mail donne la commande.</p>
+            <dl class="faits" id="act-site"></dl>
+            <div class="bulle-info" id="i-commandes-nouvelle" popover>
+              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="act-site-resultat" role="status"></p>
+            <button class="agir serveur" type="button" id="btn-site" data-action="site">Vérifier la dernière version</button>
+          </div>
+        </article>
+      </div>
     </section>
   </main>
 </div>

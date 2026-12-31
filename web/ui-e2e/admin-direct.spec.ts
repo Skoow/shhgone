@@ -1,6 +1,6 @@
-// Tableau de bord d'administration en direct (vrai serveur) : deux onglets, coupure et reprise, jeton
+// Tableau de bord d'administration en direct (vrai serveur) : deux onglets, coupure et reprise, navigation, jeton
 // oublié quand la session se ferme. Les nombres eux-mêmes : server/cmd/shhdrop/stats_test.go.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { startServer, type TestServer } from "../e2e/server";
 
@@ -13,8 +13,12 @@ test.beforeAll(async () => {
 test.afterAll(() => srv.dispose());
 test.describe.configure({ mode: "serial" });
 
+// Changer de page sans recharger ; la session reste ouverte.
+const aller = (page: Page, ancre: string) => page.goto(`${srv.adminOrigin}/#${ancre}`);
+const etatGel = (page: Page) => page.locator("#p-commandes-comptes .tete .sous");
+
 async function ouvrir(page: Page): Promise<void> {
-  await page.goto(srv.adminOrigin! + "/#actions");
+  await page.goto(srv.adminOrigin! + "/#commandes/comptes");
   await page.fill("#jeton", JETON);
   await page.click("#entree button");
   await expect(page.locator("#tableau")).toBeVisible();
@@ -37,7 +41,7 @@ test("deux onglets : un gel se voit dans l'autre en moins d'une seconde, sans ch
   const t = Date.now();
   await ga.click();
   await expect(ga).toHaveText("Rétablir");
-  await expect(b.locator("#gel-comptes-etat")).not.toHaveText("Ouverts.", { timeout: 1000 });
+  await expect(etatGel(b)).toHaveText("Gelés", { timeout: 1000 });
   expect(Date.now() - t).toBeLessThan(1500);
   await gb.click(); // l'action armée reste « geler » : jamais l'inverse de ce qui est écrit
   await expect(b.locator("#gel-comptes-resultat")).toHaveText("Nouveaux comptes gelés.");
@@ -47,7 +51,7 @@ test("deux onglets : un gel se voit dans l'autre en moins d'une seconde, sans ch
   await ga.click();
   await a.waitForTimeout(500);
   await ga.click();
-  await expect(a.locator("#gel-comptes-etat")).toHaveText("Ouverts.");
+  await expect(etatGel(a)).toHaveText("Ouverts");
 });
 
 test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas pendant la coupure", async ({ page }) => {
@@ -117,7 +121,7 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
     return entretien === 200 ? r.fulfill({ json: e }) : r.fulfill({ status: entretien, json: {} });
   });
   await ouvrir(page);
-  await page.goto(srv.adminOrigin! + "/#ensemble");
+  await aller(page, "accueil");
   const verdict = page.locator("#pouls-verdict");
   await expect(verdict).toHaveText("Tout va bien");
   const cas: [string, (e: any) => void, string, string][] = [
@@ -136,29 +140,38 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
     etat = () => {};
     await expect(verdict, nom).toHaveText("Tout va bien");
   }
+  // Le point mène à sa page, qui dit quoi faire.
+  etat = (e) => (e.machine.processeur.utilise = 7600);
+  await page.locator("#feux a").click();
+  await expect(page.locator("#t-sante-machine")).toBeFocused();
+  await expect(page.locator("#p-sante-machine .faire")).toContainText("prends une machine plus forte");
+  etat = () => {};
+  await expect(page.locator("#p-sante-machine .faire")).toBeHidden();
+  await aller(page, "accueil");
   entretien = 500;
   await expect(verdict).toHaveText("Un point à vérifier");
   await expect(page.locator("#feux")).toContainText("Lecture impossible, nouvel essai en cours");
 });
 
-test("vue d'ensemble : la machine entière mesurée, les comptes utilisés ou non, aucune place", async ({ page }) => {
+test("accueil et santé : la machine entière mesurée, les comptes utilisés ou non, aucune place", async ({ page }) => {
   await page.route("**/api/state", async (r) => {
     const e = await (await r.fetch({ postData: "" })).json();
     Object.assign(e.comptes, { comptes: 120, actifs: 90 });
     return r.fulfill({ json: e });
   });
   await ouvrir(page);
-  await page.goto(srv.adminOrigin! + "/#ensemble");
+  await aller(page, "sante/machine");
   for (const nom of ["Processeur", "Mémoire", "Disque"]) {
     await expect(page.getByRole("meter", { name: nom })).toHaveAttribute("aria-valuetext", /^[\d,]+ sur [\d,]+\u00a0(cœurs?|Go|To)$/, { timeout: 8000 });
   }
+  await aller(page, "accueil");
   await expect(page.locator(".kpi", { hasText: "Comptes en tout" })).toContainText("120");
   await expect(page.locator(".kpi", { hasText: "Utilisés ce mois" }).first()).toContainText("90");
   await expect(page.locator(".kpi", { hasText: "Pas utilisés ce mois" })).toContainText("30");
-  await expect(page.locator("#s-ensemble").getByText(/places/)).toHaveCount(0);
+  await expect(page.locator("#s-accueil").getByText(/places/)).toHaveCount(0);
 });
 
-test("téléphone : un menu à la place des onglets, fermé par un choix, dehors ou Échap", async ({ page, isMobile }) => {
+test("téléphone : cinq onglets en bas, la page glisse sur la liste ; ordinateur : liste et page côte à côte", async ({ page, isMobile }) => {
   await page.route("**/api/entretien", async (r) => {
     const e = await (await r.fetch({ postData: "" })).json();
     e.fichier = "lu";
@@ -166,46 +179,78 @@ test("téléphone : un menu à la place des onglets, fermé par un choix, dehors
     return r.fulfill({ json: e });
   });
   await ouvrir(page);
-  const menu = page.locator("#menu"), nav = page.locator("#nav");
+  const nav = page.locator("#nav");
+  await expect(nav.getByRole("link")).toHaveCount(5);
+  await nav.getByRole("link", { name: "Santé" }).click();
+  await expect(nav.locator("[aria-current=page]")).toContainText("Santé");
+  await expect(nav.locator("[aria-current=page] .compte")).toBeVisible();
+  const liste = page.locator("#lignes-sante"), fiche = page.locator("#t-sante-systeme");
+  await liste.getByRole("link", { name: "Mises à jour du système" }).click();
+  await expect(fiche).toBeFocused();
+  await expect(fiche).toBeInViewport();
+  const retour = page.locator("#p-sante-systeme .retour");
   if (!isMobile) {
-    await expect(menu).toBeHidden();
-    await expect(nav).toBeVisible();
+    await expect(liste).toBeInViewport();
+    await expect(retour).toBeHidden();
     return;
   }
-  await expect(nav).toBeHidden();
-  await expect(menu).toContainText("Actions");
-  await expect(menu.locator(".compte")).toHaveText("1"); // Entretien à regarder
-  const contenu = await page.locator(".contenu").boundingBox();
-  await menu.click();
-  await expect(nav.getByRole("link")).toHaveCount(8);
-  await expect(nav.getByRole("link", { name: "Actions" })).toBeFocused();
-  expect(await page.locator(".contenu").boundingBox()).toEqual(contenu);
-  await page.keyboard.press("Escape");
-  await expect(nav).toBeHidden();
-  await expect(menu).toBeFocused();
-  await menu.click();
-  const gel = (await page.locator("#gel-comptes").boundingBox())!;
-  const bas = (await nav.boundingBox())!;
-  await page.mouse.click(gel.x + 5, bas.y + bas.height + 40);
-  await expect(nav).toBeHidden();
-  await menu.click();
-  await nav.getByRole("link", { name: "Versions" }).click();
-  await expect(nav).toBeHidden();
-  await expect(menu).toContainText("Versions");
-  await expect(page.locator("#t-versions-v")).toBeFocused();
+  const [ecran, barre] = [page.viewportSize()!, (await nav.boundingBox())!];
+  expect(barre.y + barre.height).toBeCloseTo(ecran.height, 0);
+  await retour.click();
+  await expect(fiche).toBeHidden();
+  await expect(liste).toBeInViewport();
+});
+
+test("restaurer : l'empreinte vient du fichier choisi ; la commande attend l'envoi et la fermeture", async ({ page }) => {
+  let ferme = false, octets = 0, intrus = false;
+  await page.route("**/api/state", async (r) => {
+    const e = await (await r.fetch({ postData: "" })).json();
+    e.sante.ferme = ferme;
+    return r.fulfill({ json: e });
+  });
+  await page.route("**/api/entretien", async (r) => {
+    const e = await (await r.fetch({ postData: "" })).json();
+    e.recue = { possible: true, octets, date: 1_790_000_000 };
+    return r.fulfill({ json: e });
+  });
+  await page.route("**/api/restauration", async (r) => {
+    const corps = r.request().postDataBuffer()!;
+    octets = corps.length;
+    return r.fulfill({ json: { empreinte: createHash("sha256").update(intrus ? "autre" : corps).digest("hex") } });
+  });
+  await ouvrir(page);
+  await aller(page, "commandes/restaurer");
+  const envoyer = (buffer: Buffer) => page.setInputFiles("#recue-fichier", { name: "comptes.db.age", mimeType: "application/octet-stream", buffer });
+  const etat = page.locator("#recue-etat"), copier = page.locator("#recue-copier"), commande = page.locator("#recue-commande");
+  await envoyer(Buffer.from("SQLite format 3"));
+  await expect(etat).toContainText("Rien n’est parti");
+  expect(octets).toBe(0);
+  const copie = Buffer.concat([Buffer.from("age-encryption.org/v1\n"), randomBytes(4096)]);
+  intrus = true;
+  await envoyer(copie);
+  await expect(etat).toContainText("abîmé");
+  await expect(commande).toHaveText(/recue …$/);
+  intrus = false;
+  await envoyer(copie);
+  await expect(etat).toContainText("comptes.db.age est arrivée");
+  await expect(commande).toHaveText("sudo /opt/shhdrop/deploy/restaurer.sh recue " + createHash("sha256").update(copie).digest("hex"));
+  await expect(copier).toBeDisabled();
+  ferme = true;
+  await expect(copier).toBeEnabled();
 });
 
 test("bannir demande un motif ; un numéro se cherche ; fichiers fermés : la page n'en parle pas", async ({ page }) => {
   await ouvrir(page);
-  await expect(page.locator("#carte-gel-fichiers")).toBeHidden();
-  await page.goto(srv.adminOrigin! + "/#activite");
+  await expect(page.locator("#lignes-commandes")).not.toContainText(/fichier/i);
+  await aller(page, "activite/semaine");
   await expect(page.locator("#resume")).toContainText("Comptes créés");
   await expect(page.locator("#s-activite").getByText(/fichier/i)).toHaveCount(0);
-  await page.goto(srv.adminOrigin! + "/#moderation");
+  await aller(page, "moderation/bannir");
   await page.fill("#bannir-cible", "personne");
   await page.click("#bannir-bouton");
   await expect(page.locator("#bannir-resultat")).toHaveText("Choisis un motif.");
   await expect(page.locator("#bannir-bouton")).toHaveText("Bannir");
+  await aller(page, "moderation/bannis");
   await page.fill("#ban-id", "B-12");
   await page.press("#ban-id", "Enter");
   await expect(page.locator("#bannis-total")).toContainText("Numéro incomplet");
@@ -227,6 +272,7 @@ test("appareil en avance d'une heure : les durées et l'attente entre deux deman
     return r.fulfill({ response: rep, json: e });
   });
   await ouvrir(page);
+  await aller(page, "commandes/sauvegarder");
   await expect(page.locator("#act-sauvegarde")).toContainText("il y a 2\u00a0min");
   await expect(page.locator("#act-sauvegarde")).toContainText("dans 13\u00a0min");
   await expect(page.locator("#btn-sauvegarde")).toHaveAttribute("aria-disabled", "true");

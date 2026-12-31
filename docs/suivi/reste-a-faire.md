@@ -259,8 +259,9 @@ Essais sur de vrais téléphones
   de vrais réseaux.
 - Bannir le téléphone (DEC D42-208) : serveur fait, éteint (`2026-12-25-attestation-design.md` §7.1). Reste : clé DeviceCheck d'Apple, bêta du
   rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app.
-- Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder : comptes robots, interrupteurs
-  du serveur, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
+- Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : présentation, restauration et historique d'un an faits. Reste à coder : comptes robots,
+  interrupteurs (messages, appels, position, contacts, achats), message à tous, version minimale, historique de 5 ans (à lire dans les totaux par mois, déjà
+  gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
   carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver

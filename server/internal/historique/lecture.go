@@ -145,8 +145,8 @@ type Jour struct {
 	Compteurs
 }
 
-// MaxJours : jours finis rendus par Jours ; avec aujourd'hui (Resume), courbes de 7, 30 et 90 jours.
-const MaxJours = 89
+// MaxJours : jours finis rendus par Jours, tous ceux gardés ; avec aujourd'hui (Resume), courbes de 7 jours à un an.
+const MaxJours = Garde - 1
 
 // Jours : les MaxJours derniers jours finis, du plus ancien à la veille, un par jour : un jour sans
 // ligne vaut zéro.

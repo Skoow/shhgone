@@ -14,6 +14,24 @@ function el(nom, texte, classe) {
   return e;
 }
 
+const SVG = 'http://www.w3.org/2000/svg'; // espace de noms XML, jamais chargé
+
+// dessin : une icône de la page (symbole « d-… » d'index.html).
+function dessin(nom) {
+  const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use');
+  s.setAttribute('class', 'dessin');
+  s.setAttribute('aria-hidden', 'true');
+  u.setAttribute('href', '#d-' + nom);
+  s.append(u);
+  return s;
+}
+
+function puce(nom, niveau) {
+  const p = el('span', undefined, 'puce ' + niveau);
+  p.append(dessin(nom));
+  return p;
+}
+
 const nombre = new Intl.NumberFormat('fr-FR');
 
 function octets(n) {
@@ -101,7 +119,7 @@ function jauge(parent, nom, valeur, max, texte, grave = 0.95) {
 function afficher(e) {
   dernierEtat = e;
   const s = e.sante, h = e.historique;
-  for (const x of document.querySelectorAll('.si-fichiers, #carte-gel-fichiers')) x.hidden = !s.fichiers_actif;
+  for (const x of document.querySelectorAll('.si-fichiers')) x.hidden = !s.fichiers_actif;
 
   const d = neuf('sante');
   fait(d, 'En marche depuis', duree(s.en_marche_depuis_s));
@@ -112,8 +130,6 @@ function afficher(e) {
   appels(e);
   sections(s);
   $('historique-absent').hidden = !!h;
-  $('carte-resume').hidden = !h;
-  majAlertes();
   afficherIndicateurs(e);
   if (s.comptes_actif) afficherComptes(e.comptes);
   dessinerKpis();
@@ -122,6 +138,8 @@ function afficher(e) {
   if (h) { afficherResume(s, h); afficherErreurs(s, h); }
   for (const q of Object.keys(GELS)) boutonGel(q);
   boutonFerme();
+  etatRestauration();
+  majPoints();
   majBoutons();
 }
 
@@ -177,7 +195,6 @@ function dessinerMachine(e) {
 // appels : le serveur ne voit pas les appels eux-mêmes, seulement les autorisations qu'il donne.
 function appels(e) {
   const s = e.sante, u = e.usage, c = e.capacite;
-  $('carte-charge').hidden = !s.comptes_actif;
   const ch = neuf('charge');
   jauge(ch, 'Téléphones connectés', Math.max(0, u.telephones), c.telephones_max,
     (u.telephones < 0 ? 'moins de 10' : nombre.format(u.telephones)) + ' sur ' + nombre.format(c.telephones_max));
@@ -194,10 +211,8 @@ function appels(e) {
 
 // Gels : chacun son bouton et son état.
 const GELS = {
-  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes',
-    gele: 'Gelés : personne ne peut s’inscrire. Les comptes existants marchent comme avant.' },
-  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers',
-    gele: 'Gelés : aucun nouveau fichier. Le reste marche comme avant.' },
+  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes' },
+  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers' },
 };
 
 const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
@@ -209,18 +224,20 @@ function boutonFerme() {
   if (!b.dataset.arme) b.textContent = f ? 'Rouvrir' : 'Fermer l’app et le site';
   b.classList.toggle('detruire', !f);
   b.classList.toggle('agir', f);
-  $('ferme-etat').textContent = f ? 'Tout est fermé. L’app et le site affichent ton message.' : 'Tout est ouvert.';
-  for (const x of document.querySelectorAll('#fermer .si-ouvert')) x.hidden = f;
+  $('ferme-bandeau').hidden = !f;
+  for (const x of document.querySelectorAll('.si-ouvert')) x.hidden = f;
+}
+
+// apercu : ce que l'app et le site affichent (mêmes phrases que web/src/i18n/fr.ts, « ferme.… »).
+function apercu() {
+  $('apercu-texte').textContent = $('ferme-texte').value.trim() || $('ferme-texte').placeholder;
+  $('apercu-retour').textContent = $('ferme-retour').value ? 'Retour prévu vers ' + $('ferme-retour').value + '.' : '';
 }
 
 function boutonGel(q) {
   const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
   const b = $('gel-' + q);
   if (!b.dataset.arme) b.textContent = estGele(q) ? 'Rétablir' : 'Geler';
-  $('gel-' + q + '-etat').textContent = estGele(q) ? GELS[q].gele
-    : q === 'comptes' && m === 'imminente'
-      ? 'Refusés pendant la maintenance. Ils reviennent tout seuls après le redémarrage.'
-      : 'Ouverts.';
   if (q === 'comptes') maintenanceAnnoncee(m);
 }
 
@@ -229,7 +246,7 @@ function maintenanceAnnoncee(m) {
   const p = $('maint-etat'), e = dernierEtat && dernierEtat.sante;
   p.hidden = !e || m === 'aucune' || !m;
   if (!p.hidden) {
-    p.textContent = 'Maintenance ' + (m === 'imminente' ? 'imminente' : 'annoncée') + ' : de ' + heureFr(e.maintenance_debut)
+    p.textContent = (m === 'imminente' ? 'Nouveaux comptes refusés jusqu’au redémarrage. ' : '') + 'Maintenance ' + (m === 'imminente' ? 'imminente' : 'annoncée') + ' : de ' + heureFr(e.maintenance_debut)
       + ' à ' + heureFr(e.maintenance_fin) + '. Pour l’annuler, sur le serveur : deploy/annonce.sh.';
   }
 }
@@ -254,7 +271,7 @@ const attendre = (ms) => new Promise((fini) => {
 });
 
 // CHIFFRES : tout ce que la session a rempli, vidé quand elle ferme.
-const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #machine, #charge, #evolution, #bannis-total)';
+const CHIFFRES = '#tableau :is(dl, tbody, .lignes, .lampes, .nouvelles, .tuiles, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #t-principale, #machine, #charge, #evolution, #bannis-total, #pouls-sous)';
 
 // fermer : le jeton est oublié, les requêtes en vol annulées, les chiffres effacés, et la page revient
 // à la saisie. Appelée dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le
@@ -262,7 +279,7 @@ const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .lis
 function fermer(message) {
   if (session) session.fin.abort();
   session = null;
-  $('nav').hidePopover();
+  copie = null; actionsPossibles = false; points = [];
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   oublierVersions();
   bannisVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
@@ -295,7 +312,7 @@ async function appel(methode, chemin, corps) {
       : { Authorization: 'Bearer ' + s.jeton, 'Content-Type': 'text/plain' },
     body: corps, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     // Tunnel figé : la lecture échoue. Actions : au-delà de l'échéance du serveur (20 s).
-    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : 30000)]),
+    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : corps instanceof File ? 3600000 : 30000)]),
   });
   const date = Date.parse(r.headers.get('Date'));
   if (date) decalage = date - Date.now();
@@ -446,7 +463,8 @@ function prochaine(hm) {
   return Math.floor(d.getTime() / 1000);
 }
 
-for (const id of ['ferme-texte', 'ferme-retour']) $(id).addEventListener('input', () => desarmer($('ferme-bouton')));
+for (const id of ['ferme-texte', 'ferme-retour']) $(id).addEventListener('input', () => { desarmer($('ferme-bouton')); apercu(); });
+apercu();
 confirmer($('ferme-bouton'), () => {
   const f = estFerme(), texte = $('ferme-texte').value.trim(), hm = $('ferme-retour').value;
   return [f ? 'rouvrir pour tout le monde' : 'fermer pour tout le monde', async () => {
@@ -454,7 +472,7 @@ confirmer($('ferme-bouton'), () => {
     if (!r) return;
     $('ferme-resultat').textContent = r.ok ? (f ? 'Tout est rouvert.' : 'App et site fermés.')
       : r.statut === 400 ? 'Message ou heure refusés. Rien n’est fermé.' : PAS_SUR;
-    if (r.ok && !f) $('fermer').reset();
+    if (r.ok && !f) { $('fermer').reset(); apercu(); }
     reveiller();
   }];
 });
@@ -469,6 +487,7 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
   'Données personnelles exposées', 'Autre'];
 
 let comptesActifs = false;
+let fichiersActifs = false;
 let page = 0;
 let bannisVus = ''; // nombre de bannis et jour de la liste affichée
 let numero = ''; // « B-… » cherché ; vide : toute la liste
@@ -483,10 +502,10 @@ function dateFr(d) {
   return j === 1 ? t.replace(/^1 /, '1er ') : t;
 }
 
-// sections : onglets et cartes du compte montrés seulement avec SHH_COMPTES=1.
+// sections : rubrique et pages du compte montrées seulement avec SHH_COMPTES=1, celles des fichiers seulement s'ils sont ouverts.
 function sections(s) {
   comptesActifs = !!s.comptes_actif;
-  for (const id of ['nav-comptes', 'nav-moderation']) $(id).hidden = !comptesActifs;
+  fichiersActifs = !!s.fichiers_actif;
   montrerVue();
 }
 
@@ -534,7 +553,7 @@ const PAS_SUR = 'Pas de réponse claire du serveur : regarde l’état avant de 
 // repris par un autre programme.
 async function envoyer(methode, chemin, objet) {
   if (coupe) return { ok: false, statut: 0, json: null };
-  const r = await appel(methode, chemin, typeof objet === 'object' ? JSON.stringify(objet) : objet)
+  const r = await appel(methode, chemin, typeof objet === 'object' && !(objet instanceof File) ? JSON.stringify(objet) : objet)
     .catch(() => ({ ok: false, statut: 0, json: null }));
   if (r.statut === 404) {
     fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : saisis-le de nouveau.');
@@ -627,8 +646,9 @@ function voirPage(p) {
   page = p;
   leve = null;
   chargerBannis();
-  $('t-bannis').focus({ preventScroll: true });
-  $('carte-bannis').scrollIntoView({ block: 'start' });
+  const t = document.querySelector('#p-moderation-bannis h3');
+  t.focus({ preventScroll: true });
+  t.scrollIntoView({ block: 'nearest' });
 }
 $('page-avant').addEventListener('click', () => voirPage(page - 1));
 $('page-apres').addEventListener('click', () => voirPage(page + 1));
@@ -706,11 +726,11 @@ function afficherComptes(a) {
 // les courbes sont du SVG dessiné ici, sans bibliothèque ni ressource externe. Positions des
 // info-bulles : propriétés CSSOM (el.style.*), jamais d'attribut style (CSP sans style en ligne).
 
-const SVG = 'http://www.w3.org/2000/svg'; // espace de noms XML, jamais chargé
 let dernierEtat = null;
 let finis = { jours: [], mois: [] }; // /api/history : jours et mois finis, du plus ancien au plus récent
 let finisVieux = false; // serveur retrouvé après une coupure : à relire
 let finisRates = false; // dernière lecture ratée
+const ANNEE = 364; // 52 semaines
 let periode = 30;
 
 // tousLesJours, tousLesMois : les finis, puis celui en cours (dernier état).
@@ -832,82 +852,55 @@ function afficherIndicateurs(e) {
   poser(d);
 }
 
-// majAlertes : feux, pastilles de la navigation et, hors de la vue d'ensemble (qui montre déjà les
-// feux), une seule ligne qui les résume avec un lien vers chaque section (D42-72 : le détail
-// n'est dit qu'une fois, dans son feu et sa section).
-function majAlertes() {
+// majPoints : l'accueil (verdict, à faire, tout le reste, nouvelles), les listes, les pastilles et « quoi faire » de chaque page.
+function majPoints() {
   const e = dernierEtat;
   if (!e) return;
-  const h = e.historique;
-  pastilleNav('nav-erreurs-n', h ? ERREURS.filter(([cle]) => h.erreurs[cle].aujourdhui > 0 && !REFUS.has(cle)).length : 0, 'grave');
-  const feux = majFeux();
-  const ul = neuf('alertes');
-  const li = el('li', undefined, feux.some((f) => f.niveau === 'grave') ? 'grave' : undefined), t = el('span'); // un seul enfant : la puce garde son écart
-  for (const niveau of ['grave', 'attention', 'inconnu']) {
-    feux.filter((f) => f.niveau === niveau).forEach((f, k) => {
-      if (k) t.append(', ');
-      else t.append((t.firstChild ? ' · ' : '') + NIVEAUX[niveau] + ' : ');
-      const a = el('a', f.nom);
-      a.href = f.ancre;
-      t.append(a);
-    });
-  }
-  li.append(t);
-  if (t.firstChild) ul.append(li);
-  poser(ul);
-  $('alertes').hidden = !t.firstChild || vueCourante() === 'ensemble';
-}
-
-function pastilleNav(id, n, niveau) {
-  const p = $(id), t = n > 0 ? nombre.format(n) : '';
-  p.hidden = n === 0;
-  p.className = 'compte ' + niveau;
-  if (p.textContent !== t) p.textContent = t;
-  p.setAttribute('aria-label', t && t + ' à voir');
-  if (id !== 'menu-n') majMenu();
-}
-
-// majMenu : le bouton du téléphone reprend le signal des pages à regarder.
-function majMenu() {
-  const l = [...document.querySelectorAll('.nav .compte:not([hidden])')];
-  pastilleNav('menu-n', l.length, l.some((p) => p.classList.contains('grave')) ? 'grave' : 'attention');
+  points = lesPoints(e);
+  majVerdict();
+  majNouvelles(e);
+  const vues = vuesSante(e);
+  for (const r of RUBRIQUES) if (PAGES[r.id]) dessinerListe(r.id, vues);
+  dessinerTuiles(vues);
+  dessinerNav();
 }
 
 // Feux : { nom, niveau, detail, ancre }. Vert (ok), orange (attention, ou inconnu : ce qu'on ne sait pas
-// n'est jamais dit bon), rouge (grave), gris (première lecture). Le détail dit quoi faire.
+// n'est jamais dit bon), rouge (grave), gris (première lecture). faire : quoi faire, écrit sur sa page.
 const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter', inconnu: 'À vérifier', attente: 'Lecture…' };
-const feu = (nom, niveau, detail, ancre) => ({ nom, niveau, detail, ancre });
+const feu = (nom, niveau, detail, ancre, faire = '') => ({ nom, niveau, detail, ancre, faire });
+let points = [];
 
-const CONSEILS = { Processeur: 'si ça dure, prends une machine plus forte', Mémoire: 'si ça dure, relance le service', Disque: 'fais du ménage ou agrandis le disque' };
+const CONSEILS = { Processeur: 'Si ça dure, prends une machine plus forte.', Mémoire: 'Si ça dure, relance le service.', Disque: 'Fais du ménage ou agrandis le disque.' };
 
 // feuMachine : une phrase par ressource qui manque ; les nombres sont dans les jauges, juste dessous.
 function feuMachine(e) {
-  const vus = { grave: [], inconnu: [], attention: [], attente: [] };
+  const vus = { grave: [], inconnu: [], attention: [], attente: [] }, faire = new Set();
   for (const r of ressources(e)) {
-    if (!(r.max > 0)) { vus.inconnu.push(r.nom + ' : illisible, regarde sur le serveur'); continue; }
+    if (!(r.max > 0)) { vus.inconnu.push(r.nom + ' : illisible'); faire.add('Regarde sur le serveur, par SSH.'); continue; }
     if (r.pris < 0) { vus.attente.push('Première mesure en cours'); continue; }
     const parts = r.parts.map(([nom, ...x]) => [nom === 'Shhgone' ? r.nom + ' de Shhgone' : nom, ...x]);
     const [nom, pris, max] = [[r.nom, r.pris, r.max], ...parts].reduce((a, b) => (b[1] / b[2] > a[1] / a[2] ? b : a));
     const n = niveauDe(pris, max);
-    if (n !== 'ok') vus[n].push(nom + ' : ' + pourcent(pris, max) + (n === 'grave' ? ', ' + CONSEILS[r.nom] : ''));
-    else if (r.nom === 'Disque' && e.alertes.disque_bas) vus.grave.push('Disque : bientôt plein, prévois plus de place');
+    if (n !== 'ok') { vus[n].push(nom + ' : ' + pourcent(pris, max)); faire.add(CONSEILS[r.nom]); }
+    else if (r.nom === 'Disque' && e.alertes.disque_bas) { vus.grave.push('Disque : bientôt plein'); faire.add(CONSEILS.Disque); }
   }
   const niveau = Object.keys(vus).find((n) => vus[n].length);
-  return niveau ? feu('Machine', niveau, vus[niveau].join(' · '), '#ensemble') : feu('Machine', 'ok', 'De la marge partout', '#ensemble');
+  return feu('Machine', niveau || 'ok', niveau ? vus[niveau].join(' · ') : 'De la marge partout', '#sante/machine', [...faire].join(' '));
 }
 
 function feuComptes(e) {
   if (!e.sante.comptes_actif) return null;
-  return e.comptes ? feu('Comptes', 'ok', 'Base lisible', '#comptes') : feu('Comptes', 'grave', 'Base illisible : personne ne peut se connecter', '#comptes');
+  return e.comptes ? feu('Comptes', 'ok', 'Base lisible', '#activite/comptes') : feu('Comptes', 'grave', 'Base illisible : personne ne peut se connecter', '#activite/comptes');
 }
 
 function feuErreurs(e) {
-  const h = e.historique, dire = (niveau, detail) => feu('Erreurs', niveau, detail, '#erreurs');
+  const h = e.historique, dire = (niveau, detail) => feu('Erreurs', niveau, detail, '#sante/erreurs', 'Donne le nom, le nombre et l’heure des lignes rouges à la conversation de développement.');
   if (!h) return dire('inconnu', 'Historique illisible : personne ne compte les erreurs');
   const n = problemes(h.aujourdhui);
   if (n > 0) {
     return dire(erreursServeur(h.aujourdhui) >= 10 || h.aujourdhui.paniques > 0 ? 'grave' : 'attention',
-      pluriel(n, 'problème', 'problèmes') + ' aujourd’hui : regarde ' + (n > 1 ? 'lesquels' : 'lequel'));
+      pluriel(n, 'problème', 'problèmes') + ' aujourd’hui');
   }
   if (h.ecriture_ratee) return dire('attention', 'Les totaux du jour ne s’enregistrent plus');
   if (finisRates) return dire('inconnu', 'Historique : lecture impossible, nouvel essai en cours');
@@ -917,44 +910,83 @@ function feuErreurs(e) {
 // feuMaintenance : seulement quand tout est fermé, ou qu'une maintenance est annoncée (ADMIN-4).
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
-  if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés par toi. « Rouvrir » dans Actions', '#actions');
-  if (m === 'imminente') return feu('Maintenance', 'attention', 'Imminente : nouveaux comptes refusés', '#actions');
-  if (m === 'annoncee') return feu('Maintenance', 'attention', 'Annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions');
+  if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés par toi', '#commandes/maintenance');
+  if (m === 'imminente') return feu('Maintenance', 'attention', 'Imminente : nouveaux comptes refusés', '#commandes/comptes');
+  if (m === 'annoncee') return feu('Maintenance', 'attention', 'Annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#commandes/comptes');
   return null;
 }
 
-function majFeux() {
-  const e = dernierEtat;
-  if (!e) return [];
-  const feux = [feuMachine(e), feuComptes(e), feuErreurs(e), feuEntretien(), feuMaintenance(e),
-    ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi. « Rétablir » dans Actions', '#actions'))]
-    .filter(Boolean);
-  const ul = neuf('feux');
-  for (const f of feux) {
-    const li = el('li', undefined, 'feu ' + (f.niveau === 'inconnu' ? 'attention' : f.niveau));
-    const a = el('a');
+function lesPoints(e) {
+  return [feuMachine(e), feuComptes(e), feuErreurs(e), ...feuxEntretien(), feuMaintenance(e),
+    ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi', '#commandes/' + q))].filter(Boolean);
+}
+
+const ORDRE = ['grave', 'inconnu', 'attention', 'attente', 'ok'];
+const pire = (l) => ORDRE.find((n) => l.some((f) => f.niveau === n)) || 'ok';
+const teinte = (niveau) => ({ inconnu: 'attention', attente: 'neutre' })[niveau] || niveau;
+
+// ligne : une rangée de liste, partout la même : icône colorée, nom, état, et ce qui est au bout.
+function ligne(href, icone, niveau, nom, sous, courante) {
+  const li = el('li'), a = el('a', undefined, 'ligne-page'), t = el('span', undefined, 'textes');
+  a.href = href;
+  if (courante) a.setAttribute('aria-current', 'page');
+  t.append(el('b', nom), el('span', sous, 'sous'));
+  a.append(puce(icone, niveau), t);
+  li.append(a);
+  return li;
+}
+
+function majVerdict() {
+  const faire = neuf('feux'), reste = neuf('lampes');
+  const triees = points.filter((f) => f.niveau !== 'ok').sort((a, b) => ORDRE.indexOf(a.niveau) - ORDRE.indexOf(b.niveau));
+  for (const f of triees) faire.append(ligne(f.ancre, iconeDe(f.ancre), teinte(f.niveau), f.nom, f.detail || NIVEAUX[f.niveau]));
+  if (!triees.length) faire.append(el('li', 'Rien pour l’instant.', 'rien'));
+  for (const f of points.filter((f) => f.niveau === 'ok')) {
+    const li = el('li'), a = el('a', f.nom);
     a.href = f.ancre;
-    a.append(el('span', undefined, 'lampe'), el('span', f.nom, 'feu-nom'), el('span', NIVEAUX[f.niveau], 'feu-niveau'), el('span', f.detail, 'feu-detail'));
     li.append(a);
+    reste.append(li);
+  }
+  poser(faire);
+  poser(reste);
+  const n = (niveau) => points.filter((f) => f.niveau === niveau).length;
+  const dire = (k, quoi) => (k === 1 ? 'Un point ' : k + ' points ') + quoi;
+  const [classe, texte] = n('grave') ? ['grave', dire(n('grave'), 'à traiter')]
+    : n('inconnu') ? ['attention', dire(n('inconnu') + n('attention'), 'à vérifier')]
+      : n('attention') ? ['attention', dire(n('attention'), 'à surveiller')]
+        : n('attente') ? ['', 'Lecture…'] : ['ok', 'Tout va bien'];
+  const v = $('pouls-verdict'), u = dernierEtat.usage;
+  v.className = 'verdict ' + classe;
+  if (v.textContent !== texte) v.textContent = texte;
+  const jour = new Date(heureServeur() * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const sous = jour[0].toUpperCase() + jour.slice(1) + (!comptesActifs ? '' : ', '
+    + (u.telephones < 0 ? 'moins de 10 téléphones connectés' : pluriel(u.telephones, 'téléphone connecté', 'téléphones connectés')));
+  if ($('pouls-sous').textContent !== sous) $('pouls-sous').textContent = sous;
+}
+
+// majNouvelles : les derniers faits datés que le serveur connaît, du plus récent au plus ancien.
+function majNouvelles(e) {
+  const x = dernierEntretien, ul = neuf('nouvelles'), l = [];
+  if (x && x.fichier === 'lu') {
+    if (x.sauvegarde.reussite > 0) l.push([x.sauvegarde.reussite, 'Sauvegarde envoyée', 'ok']);
+    if (x.sauvegarde.tentative > x.sauvegarde.reussite) l.push([x.sauvegarde.tentative, 'Sauvegarde ratée', 'grave']);
+    if (x.deploiement.date > 0) l.push([x.deploiement.date, 'Mise en ligne : ' + ETATS_ENTRETIEN.deploiement[x.deploiement.etat].toLowerCase(), x.deploiement.niveau]);
+    if (x.dependances.controle > 0) l.push([x.dependances.controle, 'Recherche de failles finie', x.dependances.niveau]);
+  }
+  if (x && x.recue.octets > 0) l.push([x.recue.date, 'Sauvegarde reçue pour restauration', 'attention']);
+  if (e.sante.en_marche_depuis_s >= 60) l.push([heureServeur() - e.sante.en_marche_depuis_s, 'Serveur démarré', 'ok']);
+  for (const [quand, nom, niveau] of l.sort((a, b) => b[0] - a[0])) {
+    const li = el('li', undefined, teinte(niveau));
+    li.append(el('span', nom), el('time', heureFr(quand)));
     ul.append(li);
   }
   poser(ul);
-  const n = (niveau) => feux.filter((f) => f.niveau === niveau).length;
-  const points = (k, quoi) => (k === 1 ? 'Un point ' : k + ' points ') + quoi;
-  const [classe, texte] = n('grave') ? ['grave', points(n('grave'), 'à traiter')]
-    : n('inconnu') ? ['attention', points(n('inconnu') + n('attention'), 'à vérifier')]
-      : n('attention') ? ['attention', points(n('attention'), 'à surveiller')]
-        : n('attente') ? ['', 'Lecture…'] : ['ok', 'Tout va bien'];
-  const v = $('pouls-verdict');
-  v.className = 'verdict ' + classe;
-  if (v.textContent !== texte) v.textContent = texte;
-  return feux;
 }
 
 // ----- Indicateurs (cartes) -----
 
 // fenetres : la période choisie et celle d'avant (null si l'historique n'est pas assez long :
-// 90 jours ne laissent pas de période d'avant pour 90).
+// un an ne laisse pas de période d'avant).
 function fenetres() {
   const jours = tousLesJours(), js = jours.slice(-periode);
   const avant = jours.length >= 2 * periode ? jours.slice(-2 * periode, -periode) : null;
@@ -1012,8 +1044,8 @@ function arrondi(m, enOctets) {
 function boutonsPeriode() {
   for (const id of ['periodes', 'periodes-2']) {
     const g = neuf(id);
-    for (const n of [7, 30, 90]) {
-      const b = el('button', n + ' jours');
+    for (const n of [7, 30, 90, ANNEE]) {
+      const b = el('button', n === ANNEE ? '1 an' : n + ' j');
       b.type = 'button';
       b.dataset.jours = String(n);
       b.setAttribute('aria-pressed', String(n === periode));
@@ -1047,8 +1079,8 @@ function courbe(nom, lire, f, js, o = {}, avant) {
   const zone = el('div', undefined, 'zone');
   zone.tabIndex = 0;
   zone.setAttribute('role', 'img');
-  zone.setAttribute('aria-label', nom + ' par jour, ' + n + ' jours : ' + 'total ' + f(total) + ', ' +
-    'au plus ' + f(max) + ' un jour. Flèches gauche et droite : valeur de chaque jour.');
+  zone.setAttribute('aria-label', nom + (js[0].jours ? ' par semaine, ' + n + ' semaines : ' : ' par jour, ' + n + ' jours : ') + 'total ' + f(total) + ', ' +
+    'au plus ' + f(max) + ' d’un coup. Flèches gauche et droite : valeur par valeur.');
   const graduations = el('div', undefined, 'graduations');
   graduations.setAttribute('aria-hidden', 'true');
   // ADMIN-24 : aucune donnée sur la période (ni avant) : pas d'axe inventé, une phrase.
@@ -1120,7 +1152,7 @@ function courbe(nom, lire, f, js, o = {}, avant) {
     point.style.left = px + '%';
     point.style.top = (y(vals[actif]) / H * 100) + '%';
     vider(bulle);
-    bulle.append(el('span', jourLong(js[actif].jour), 'bulle-jour'), el('span', f(vals[actif]), 'bulle-valeur'));
+    bulle.append(el('span', (js[actif].jours ? 'semaine du ' : '') + jourLong(js[actif].jour), 'bulle-jour'), el('span', f(vals[actif]), 'bulle-valeur'));
     if (prec) bulle.append(el('span', 'période d’avant : ' + f(prec[actif]), 'bulle-avant'));
     bulle.style.left = px + '%';
     bulle.classList.toggle('droite', px > 55);
@@ -1182,14 +1214,20 @@ function poserCourbes(box, liste) {
   });
 }
 
+// parSemaine : au-delà de 90 jours, une valeur par semaine.
+const parSemaine = (js) => Array.from({ length: js.length / 7 }, (_, i) => ({ jour: js[i * 7].jour, jours: js.slice(i * 7, i * 7 + 7) }));
+const sommeDe = (lire) => (x) => (x.jours ? somme(x.jours.map(lire)) : lire(x));
+
 function dessinerCourbes() {
   const s = dernierEtat && dernierEtat.sante;
-  const [js, avant] = fenetres();
+  let [js, avant] = fenetres();
+  if (js.length === ANNEE) js = parSemaine(js);
   const vide = !s || !js.length, choix = COURBES.filter(([, , , si]) => !si || si(s || {}));
-  const [nom, lire, f, , opts] = choix[0];
-  $('t-principale').textContent = nom + (vide ? '' : ' : ' + f(somme(js.map(lire))) + ' en ' + periode + ' jours');
-  poserCourbes($('principale'), vide ? [] : [[nom + ' par jour', lire, f, js, opts]]);
-  poserCourbes($('courbes'), vide ? [] : choix.map(([nom, lire, f, , opts]) => [nom, lire, f, js, opts, opts ? null : avant]));
+  const [nom, lire, f, , opts] = choix[0], t = $('t-principale');
+  t.textContent = nom + (vide ? '' : ' : ' + f(somme(js.map(sommeDe(lire)))) + (periode === ANNEE ? ' en un an' : ' en ' + periode + ' jours'));
+  if (!vide && avant) t.append(' ', variation(somme(js.map(lire)), somme(avant.map(lire)), opts && opts.mauvais));
+  poserCourbes($('principale'), vide ? [] : [[nom, sommeDe(lire), f, js, opts]]);
+  poserCourbes($('courbes'), vide ? [] : choix.map(([nom, lire, f, , opts]) => [nom, sommeDe(lire), f, js, opts, opts ? null : avant]));
 }
 
 // ----- Évolution par mois : douze mois, chacun devant le même mois de l'an dernier. -----
@@ -1308,7 +1346,7 @@ async function suivreHistorique() {
   if (!r) return;
   finisRates = !r.ok || !r.json;
   if (!finisRates) { finis = r.json; finisVieux = false; }
-  majAlertes();
+  majPoints();
   dessinerEvolution();
   dessinerCourbes();
   dessinerKpis();
@@ -1362,8 +1400,8 @@ const ETATS_ENTRETIEN = {
   },
 };
 const NOMS_ENTRETIEN = {
-  sauvegarde: 'sauvegarde', deploiement: 'mise en ligne', systeme: 'mises à jour de la machine',
-  redemarrage: 'redémarrage', horloge: 'horloge', service: 'nouvelle version', dependances: 'failles connues',
+  sauvegarde: 'Sauvegarde', deploiement: 'Mise en ligne', systeme: 'Mises à jour du système',
+  redemarrage: 'Redémarrage', horloge: 'Horloge', service: 'Nouvelle version', dependances: 'Failles connues',
 };
 const FICHIER_ENTRETIEN = {
   absent: 'La machine n’a pas encore donné de nouvelles. Elle en écrit toutes les 15 minutes ; si rien ne vient, regarde sur le serveur : systemctl status shhdrop-alerte.timer.',
@@ -1399,22 +1437,30 @@ function autreCode(c) {
   return f;
 }
 
-// pointsEntretien : [nom, niveau] de chaque ligne de l'état.
-function pointsEntretien(x) {
-  return Object.keys(NOMS_ENTRETIEN).map((k) => [k, x[k].niveau]);
-}
+// Quoi faire, par point et par état ; rien : rien à faire.
+const QUOI = {
+  sauvegarde: 'Relance-la d’ici. Si elle rate encore, l’e-mail et deploy/README.md, « Sauvegarde quotidienne », disent pourquoi.',
+  deploiement: 'Ouvre le site pour vérifier, puis suis deploy/README.md, « Mise à jour et retour arrière ».',
+  systeme: 'Installe-les d’ici, sans redémarrage.',
+  redemarrage: 'Ferme l’app, puis suis deploy/README.md, « Redémarrer la machine ».',
+  horloge: 'Regarde sur le serveur, par SSH : timedatectl.',
+  service: 'Vérifie-la d’ici, puis installe-la par SSH avec la commande de l’e-mail.',
+  dependances: 'Donne les lignes à traiter à la conversation de développement.',
+};
+const PAGE_ENTRETIEN = {
+  sauvegarde: 'sauvegarde', deploiement: 'version', systeme: 'systeme', redemarrage: 'systeme', horloge: 'systeme', service: 'version', dependances: 'failles',
+};
 
-function feuEntretien() {
-  const x = dernierEntretien, dire = (niveau, detail) => feu('Entretien', niveau, detail, '#entretien');
-  if (entretienRate) return dire('inconnu', 'Lecture impossible, nouvel essai en cours');
-  if (!x) return dire('attente', '');
-  if (x.fichier !== 'lu') return dire('inconnu', 'Pas de nouvelles de la machine');
-  const pts = pointsEntretien(x);
-  for (const [cherche, niveau] of [['grave', 'grave'], ['attention', 'attention'], ['neutre', 'inconnu']]) {
-    const noms = pts.filter((p) => p[1] === cherche).map((p) => NOMS_ENTRETIEN[p[0]]).join(', ');
-    if (noms) return dire(niveau, noms[0].toUpperCase() + noms.slice(1));
-  }
-  return dire('ok', 'Tout est à jour');
+// feuxEntretien : un point par ligne de l'état écrit par la machine, ou un seul si on n'a pas pu le lire.
+function feuxEntretien() {
+  const x = dernierEntretien, seul = (niveau, detail) => [feu('Nouvelles de la machine', niveau, detail, '#sante/essentiel')];
+  if (entretienRate) return seul('inconnu', 'Lecture impossible, nouvel essai en cours');
+  if (!x) return seul('attente', '');
+  if (x.fichier !== 'lu') return seul('inconnu', 'Aucune pour l’instant');
+  return Object.keys(NOMS_ENTRETIEN).map((k) => {
+    const { niveau, etat } = x[k], n = niveau === 'neutre' ? 'inconnu' : niveau;
+    return feu(NOMS_ENTRETIEN[k], n, ETATS_ENTRETIEN[k][etat] || etat, '#sante/' + PAGE_ENTRETIEN[k], QUOI[k]);
+  });
 }
 
 function afficherEntretien(x) {
@@ -1434,12 +1480,13 @@ function afficherEntretien(x) {
   poser(ds);
 
   const d = x.deploiement, dd = neuf('ent-deploiement');
-  etat(dd, 'État', 'deploiement');
+  etat(dd, 'Dernière mise en ligne', 'deploiement');
   if (d.etat !== 'inconnu') {
     fait(dd, 'Date', ilYa(d.date));
     fait(dd, 'Version', d.version === 'preprod' ? 'préproduction' : d.version);
     if (autreBuild(d.commit)) fait(dd, 'Empreinte', autreCode(d.commit));
   }
+  etat(dd, 'Dernière version publiée', 'service');
   poser(dd);
 
   const dm = neuf('ent-machine'), sy = x.systeme;
@@ -1447,7 +1494,6 @@ function afficherEntretien(x) {
   if (sy.maj > 0) fait(dm, 'En attente', nombre.format(sy.maj) + (sy.maj_securite > 0 ? ', dont ' + nombre.format(sy.maj_securite) + ' de sécurité' : ''));
   etat(dm, 'Redémarrage', 'redemarrage');
   etat(dm, 'Horloge', 'horloge');
-  etat(dm, 'Dernière version', 'service');
   fait(dm, 'Vérifié', x.ecrit.systeme ? ilYa(x.ecrit.systeme) : 'pas depuis 2 h');
   poser(dm);
 
@@ -1489,9 +1535,8 @@ function afficherEntretien(x) {
 
   afficherActions(x.actions);
 
-  const pts = x.fichier === 'lu' ? pointsEntretien(x).map((q) => q[1]) : [];
-  pastilleNav('nav-entretien-n', pts.filter((q) => q === 'grave' || q === 'attention').length, pts.includes('grave') ? 'grave' : 'attention');
-  majAlertes();
+  etatRestauration();
+  majPoints();
 }
 
 // ----- Boutons d'action (D42-72) : le serveur dépose une demande (liste fermée), la machine la
@@ -1503,9 +1548,10 @@ const ETATS_ACTION = {
   pret: ['attention', 'Prête : lis l’e-mail pour l’installer'],
 };
 const FREQUENCE_ACTION = 15 * 60;
+let actionsPossibles = false;
 
 function afficherActions(ac) {
-  $('carte-ent-actions').hidden = !ac.possibles;
+  if (actionsPossibles !== ac.possibles) { actionsPossibles = ac.possibles; montrerVue(); }
   if (!ac.possibles) return;
   const maintenant = heureServeur();
   for (const nom of ['sauvegarde', 'systeme', 'site']) {
@@ -1524,7 +1570,7 @@ function afficherActions(ac) {
   majBoutons();
 }
 
-for (const b of document.querySelectorAll('#carte-ent-actions button[data-action]')) {
+for (const b of document.querySelectorAll('button[data-action]')) {
   const nom = b.dataset.action;
   confirmer(b, () => [{ sauvegarde: 'sauvegarder', systeme: 'installer', site: 'vérifier' }[nom], async () => {
     const r = await envoyer('POST', '/api/entretien/action', nom);
@@ -1555,47 +1601,261 @@ async function chargerEntretien() {
   if (bon || session !== s) return;
   entretienRate = true;
   if (dernierEntretien) afficherEntretien(dernierEntretien);
-  else majAlertes();
+  else majPoints();
 }
 
-// ----- Navigation : une section à la fois, choisie par l'ancre de l'adresse (#activite…). -----
+// ----- Restauration d'une sauvegarde (D42-210) : le fichier part chiffré, la clé n'est tapée que dans la fenêtre SSH.
+// L'empreinte est calculée ici, sur le fichier de cet ordinateur : la commande refuse tout autre fichier mis à sa place. -----
 
-const VUES = ['ensemble', 'activite', 'erreurs', 'comptes', 'moderation', 'actions', 'entretien', 'versions'];
+const RECUE_MAX = 1024 ** 3; // comme adminui.RecueMax
+const DEBUT_AGE = 'age-encryption.org/v1\n';
+let copie = null; // { nom, empreinte } de la sauvegarde envoyée pendant cette session
 
-function disponible(v) {
-  return (v !== 'comptes' && v !== 'moderation') || comptesActifs;
+const hexa = (t) => [...new Uint8Array(t)].map((o) => o.toString(16).padStart(2, '0')).join('');
+
+function direRecue(t) { $('recue-etat').textContent = t; }
+
+function etatRestauration() {
+  const x = dernierEntretien, la = !!x && x.recue.octets > 0, ferme = estFerme();
+  if (!la && !$('recue-choisir').enVol) copie = null;
+  $('pas-envoi').className = la && copie ? 'fait' : '';
+  $('pas-fermer').className = ferme ? 'fait' : '';
+  $('pas-fermer-etat').textContent = ferme ? 'C’est fermé : personne n’écrit pendant la restauration.' : 'Personne ne doit écrire pendant la restauration.';
+  $('pas-fermer-aller').hidden = ferme;
+  $('recue-choisir-texte').textContent = copie ? 'Choisir un autre fichier' : 'Choisir le fichier';
+  $('recue-commande').textContent = 'sudo /opt/shhdrop/deploy/restaurer.sh recue ' + (copie ? copie.empreinte : '…');
+  $('recue-copier').disabled = !copie || !ferme;
+  $('pas-commande').classList.toggle('attend', !copie || !ferme);
+  if ($('recue-choisir').enVol || $('recue-etat').dataset.dit) return;
+  direRecue(copie ? copie.nom + ' est arrivée. Elle reste chiffrée : le serveur ne peut pas l’ouvrir.'
+    : la ? 'Une sauvegarde attend déjà sur le serveur. Choisis de nouveau ton fichier pour avoir la commande.'
+      : 'Le fichier « comptes-….db.age », pris chez l’hébergeur des sauvegardes.');
 }
 
-function vueCourante() {
-  const v = location.hash.slice(1);
-  return VUES.includes(v) && disponible(v) ? v : 'ensemble';
+$('recue-fichier').addEventListener('change', async () => {
+  const champ = $('recue-fichier'), f = champ.files[0], b = $('recue-choisir');
+  champ.value = '';
+  if (!f || coupe || b.enVol) return;
+  const dire = (t) => { $('recue-etat').dataset.dit = '1'; direRecue(t); };
+  b.enVol = true;
+  copie = null;
+  majBoutons();
+  try {
+    if (await f.slice(0, DEBUT_AGE.length).text() !== DEBUT_AGE) return dire('Ce n’est pas une de nos sauvegardes chiffrées (.age). Rien n’est parti.');
+    if (f.size > RECUE_MAX) return dire('Plus de 1 Go : copie-la par SSH, deploy/README.md, « Restauration ».');
+    dire('Envoi de ' + octets(f.size) + '…');
+    const empreinte = hexa(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
+    const r = await envoyer('POST', '/api/restauration', f);
+    if (!r) return;
+    if (r.ok && r.json && r.json.empreinte === empreinte) {
+      copie = { nom: f.name, empreinte };
+      delete $('recue-etat').dataset.dit;
+      if (dernierEntretien) dernierEntretien.recue.octets = f.size;
+    } else dire(r.ok ? 'Le fichier est arrivé abîmé : envoie-le de nouveau.' : r.statut === 507 ? 'Pas assez de place sur le disque du serveur.'
+      : r.statut === 409 ? 'Un autre envoi est en cours.' : PAS_SUR);
+  } catch {
+    dire('Fichier illisible sur cet ordinateur.');
+  } finally {
+    b.enVol = false;
+    majBoutons();
+    etatRestauration();
+  }
+});
+$('recue-copier').addEventListener('click', async () => {
+  const b = $('recue-copier');
+  const ok = await navigator.clipboard.writeText($('recue-commande').textContent).then(() => true, () => false);
+  b.textContent = ok ? 'Copiée' : 'Sélectionne-la à la main';
+  setTimeout(() => { b.textContent = 'Copier la commande'; }, 2000);
+});
+
+// ----- Navigation : une rubrique à la fois, choisie par l'ancre de l'adresse (#sante/sauvegarde). Partout la même
+// façon de faire : la liste à gauche, la page à droite, l'action en bas ; sur téléphone, la page glisse sur la liste. -----
+
+const RUBRIQUES = [
+  { id: 'accueil', nom: 'Accueil', icone: 'accueil' },
+  { id: 'moderation', nom: 'Modération', icone: 'moderation' },
+  { id: 'activite', nom: 'Activité', icone: 'activite' },
+  { id: 'sante', nom: 'Santé', icone: 'sante' },
+  { id: 'commandes', nom: 'Commandes', icone: 'commandes' },
+];
+
+const PAGES = {
+  moderation: [
+    { id: 'bannir', nom: 'Bannir un compte', icone: 'moderation', sous: () => 'Bloqué tout de suite, effacé dans 7 jours' },
+    { id: 'bannis', nom: 'Comptes bannis', icone: 'compteur', sous: (e) => (!e.comptes ? 'Base illisible' : e.comptes.bannis ? nombre.format(e.comptes.bannis) : 'Personne') },
+  ],
+  activite: [
+    { id: 'jours', nom: 'Jour par jour', icone: 'activite', sous: () => 'Des totaux seulement, jamais une personne' },
+    { id: 'mois', nom: 'Mois par mois', icone: 'calendrier', sous: () => 'Face à l’an dernier' },
+    { id: 'semaine', nom: 'Cette semaine', icone: 'copie', sous: () => '7 jours finis, face aux 7 d’avant' },
+    { id: 'direct', nom: 'En ce moment', icone: 'appel', si: () => comptesActifs,
+      sous: (e) => (e.usage.telephones < 0 ? 'Moins de 10 téléphones connectés' : pluriel(e.usage.telephones, 'téléphone connecté', 'téléphones connectés')) },
+    { id: 'comptes', nom: 'Comptes', icone: 'groupe', si: () => comptesActifs, sous: (e) => (e.comptes ? pluriel(e.comptes.comptes, 'compte', 'comptes') : 'Base illisible') },
+  ],
+  sante: [
+    { id: 'essentiel', nom: 'L’essentiel', icone: 'sante', sous: () => 'Tout d’un coup d’œil' },
+    { id: 'machine', nom: 'Machine', icone: 'serveur', g: 'Serveur' },
+    { id: 'erreurs', nom: 'Erreurs', icone: 'faute', g: 'Serveur' },
+    { id: 'vitesse', nom: 'Vitesse', icone: 'temps', g: 'Serveur' },
+    { id: 'sauvegarde', nom: 'Sauvegarde', icone: 'copie', g: 'Entretien' },
+    { id: 'systeme', nom: 'Mises à jour du système', icone: 'mise', g: 'Entretien' },
+    { id: 'failles', nom: 'Failles connues', icone: 'moderation', g: 'Entretien' },
+    { id: 'version', nom: 'Version', icone: 'version', g: 'Entretien' },
+  ],
+  commandes: [
+    { id: 'maintenance', nom: 'Maintenance', icone: 'pause', g: 'Tout fermer', sous: () => (estFerme() ? 'App et site fermés' : 'Tout est ouvert') },
+    { id: 'sauvegarder', nom: 'Sauvegarder maintenant', icone: 'copie', g: 'Données', si: () => actionsPossibles, sous: () => dernierePasse() },
+    { id: 'restaurer', nom: 'Restaurer une sauvegarde', icone: 'mise', g: 'Données', si: () => !!dernierEntretien && dernierEntretien.recue.possible, sous: () => 'Après une grosse panne' },
+    { id: 'comptes', nom: 'Nouveaux comptes', icone: 'compteur', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (estGele('comptes') ? 'Gelés' : 'Ouverts') },
+    { id: 'fichiers', nom: 'Nouveaux fichiers', icone: 'fichier', g: 'Fermer une seule fonction', si: () => fichiersActifs, sous: () => (estGele('fichiers') ? 'Gelés' : 'Ouverts') },
+    { id: 'appels', nom: 'Appels', icone: 'appel', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: (e) => (e.sante.appels_offerts ? 'Ouverts' : 'Fermés') },
+    { id: 'maj', nom: 'Mises à jour du système', icone: 'mise', g: 'Machine', si: () => actionsPossibles, sous: () => ETATS_ENTRETIEN.systeme[dernierEntretien.systeme.etat] },
+    { id: 'nouvelle', nom: 'Nouvelle version', icone: 'version', g: 'Machine', si: () => actionsPossibles, sous: () => ETATS_ENTRETIEN.service[dernierEntretien.service.etat] },
+  ],
+};
+
+function dernierePasse() {
+  const s = dernierEntretien.sauvegarde.reussite;
+  return s > 0 ? 'Dernière : ' + heureFr(s) : 'Aucune connue';
+}
+
+const pagesDe = (r) => PAGES[r].filter((p) => !p.si || p.si());
+const disponible = (r) => r === 'accueil' || !!PAGES[r] && (r !== 'moderation' || comptesActifs);
+
+// iconeDe : celle de la page où mène une ancre.
+function iconeDe(ancre) {
+  const [r, p] = ancre.slice(1).split('/');
+  return PAGES[r].find((x) => x.id === p).icone;
+}
+
+// ici : { r, p, choisie } ; p vaut la première page de la rubrique quand l'ancre n'en choisit pas.
+function ici() {
+  const [r, p] = location.hash.slice(1).split('/');
+  if (!disponible(r) || r === 'accueil') return { r: 'accueil', p: '', choisie: false };
+  const l = pagesDe(r), choisie = l.some((x) => x.id === p);
+  return { r, p: choisie ? p : l[0].id, choisie };
+}
+
+// En-tête de chaque page : retour (téléphone), icône, nom, état, explication, puis « quoi faire ».
+for (const [r, l] of Object.entries(PAGES)) {
+  for (const p of l) {
+    const a = $('p-' + r + '-' + p.id), t = el('header', undefined, 'tete'), h = el('h3', p.nom), textes = el('div'), sous = el('p', '', 'sous');
+    const retour = el('a', '‹', 'retour'), q = el('div', undefined, 'faire'), i = $('i-' + r + '-' + p.id);
+    retour.href = '#' + r;
+    retour.setAttribute('aria-label', 'Retour à la liste');
+    h.tabIndex = -1;
+    h.id = 't-' + r + '-' + p.id;
+    a.setAttribute('aria-labelledby', h.id);
+    textes.append(h, sous);
+    t.append(retour, puce(p.icone, 'donnee'), textes);
+    if (i) {
+      const b = el('button', 'i', 'info');
+      b.type = 'button';
+      b.setAttribute('popovertarget', i.id);
+      b.setAttribute('aria-label', 'Explication');
+      t.append(b);
+    }
+    q.append(el('b', 'Quoi faire'), el('ul'));
+    q.hidden = true;
+    a.querySelector('.lecture').prepend(t, q);
+  }
+}
+
+// dessinerListe : la liste d'une rubrique, et l'en-tête de ses pages.
+function dessinerListe(r, vues) {
+  const ul = neuf('lignes-' + r), ou = ici();
+  let groupe;
+  for (const p of pagesDe(r)) {
+    const ancre = '#' + r + '/' + p.id, siens = points.filter((f) => f.ancre === ancre), n = pire(siens);
+    if (p.g && p.g !== groupe) { groupe = p.g; ul.append(el('li', groupe, 'groupe')); }
+    const sous = r === 'sante' && vues[p.id] ? vues[p.id].valeur : p.sous(dernierEtat);
+    const niveau = r === 'sante' && p.id !== 'essentiel' ? teinte(n) : siens.length ? teinte(n) : 'donnee';
+    ul.append(ligne(ancre, p.icone, niveau, p.nom, sous, ou.r === r && ou.p === p.id));
+    const a = $('p-' + r + '-' + p.id), s = a.querySelector('.tete .sous'), q = a.querySelector('.faire'), l = el('ul');
+    a.querySelector('.tete .puce').className = 'puce ' + niveau;
+    const dit = r === 'sante' && vues[p.id] ? vues[p.id].detail : sous;
+    if (s.textContent !== dit) s.textContent = dit;
+    for (const f of siens) if (f.faire && f.niveau !== 'ok' && f.niveau !== 'attente') l.append(el('li', f.faire));
+    q.className = 'faire ' + teinte(n);
+    q.hidden = !l.firstChild;
+    fondre(q.querySelector('ul'), l);
+  }
+  poser(ul);
+}
+
+// vuesSante : par page, ce qui compte (valeur) et de quoi il s'agit (detail). Inconnu : dit inconnu.
+function vuesSante(e) {
+  const h = e.historique, api = e.api, x = dernierEntretien && dernierEntretien.fichier === 'lu' ? dernierEntretien : null;
+  const lues = ressources(e).filter((m) => m.max > 0 && m.pris >= 0).sort((a, b) => b.pris / b.max - a.pris / a.max);
+  const v = {
+    machine: e.alertes.disque_bas ? { valeur: 'Disque', detail: 'Bientôt plein' } : lues.length ? { valeur: pourcent(lues[0].pris, lues[0].max), detail: lues[0].nom + ', le plus occupé' } : { valeur: 'Inconnu', detail: 'Mesure en cours' },
+    erreurs: h ? { valeur: nombre.format(problemes(h.aujourdhui)) + ' aujourd’hui', detail: nombre.format(problemes(h.sept_jours)) + ' sur les 7 derniers jours finis' }
+      : { valeur: 'Inconnu', detail: 'Historique illisible' },
+    vitesse: api.requetes_heure > 0 && api.latence_p95_us >= 0 ? { valeur: nombre.format(api.latence_p95_us / 1000) + '\u00a0ms', detail: '95 réponses sur 100, ou mieux' }
+      : { valeur: api.requetes_heure > 0 ? 'Plus de 60 s' : 'Au repos', detail: 'Dernière heure' },
+  };
+  const inconnu = { valeur: 'Inconnu', detail: 'Pas de nouvelles de la machine' };
+  if (!x) return Object.assign(v, { sauvegarde: inconnu, systeme: inconnu, failles: inconnu, version: inconnu });
+  const { sauvegarde: s, systeme: y, dependances: d, deploiement: p } = x, ouvertes = d.failles.filter((f) => !f.acceptee).length;
+  return Object.assign(v, {
+    sauvegarde: { valeur: ETATS_ENTRETIEN.sauvegarde[s.etat], detail: s.reussite > 0 ? 'Dernière : ' + heureFr(s.reussite) : 'Aucune connue' },
+    systeme: { valeur: y.maj > 0 ? nombre.format(y.maj) + ' à installer' : ETATS_ENTRETIEN.systeme[y.etat],
+      detail: x.redemarrage.etat === 'oui' ? 'Redémarrage à faire' : y.maj_securite > 0 ? nombre.format(y.maj_securite) + ' de sécurité' : 'Redémarrage : ' + ETATS_ENTRETIEN.redemarrage[x.redemarrage.etat].toLowerCase() },
+    failles: { valeur: ouvertes ? nombre.format(ouvertes) + ' à traiter' : ETATS_ENTRETIEN.dependances[d.etat], detail: d.controle > 0 ? 'Vérifiées : ' + heureFr(d.controle) : 'Jamais vérifiées' },
+    version: { valeur: p.version === 'preprod' ? 'Préproduction' : p.version || 'Inconnue', detail: x.service.etat === 'en_retard' ? 'Une plus récente est prête' : 'En service' },
+  });
+}
+
+function dessinerTuiles(vues) {
+  const ul = neuf('tuiles');
+  for (const p of PAGES.sante.slice(1)) {
+    const ancre = '#sante/' + p.id, li = el('li'), a = el('a', undefined, teinte(pire(points.filter((f) => f.ancre === ancre))));
+    a.href = ancre;
+    a.append(el('span', p.nom, 'nom'), el('b', vues[p.id].valeur), el('span', vues[p.id].detail, 'sous'));
+    li.append(a);
+    ul.append(li);
+  }
+  poser(ul);
+}
+
+function dessinerNav() {
+  const n = neuf('nav'), ou = ici().r;
+  for (const x of RUBRIQUES) {
+    if (!disponible(x.id)) continue;
+    const a = el('a', undefined), voir = points.filter((f) => f.niveau !== 'ok' && f.niveau !== 'attente' && f.ancre.startsWith('#' + x.id + '/'));
+    a.href = '#' + x.id;
+    if (x.id === ou) a.setAttribute('aria-current', 'page');
+    a.append(dessin(x.icone), el('span', x.nom));
+    if (voir.length) {
+      const p = el('span', nombre.format(voir.length), 'compte ' + teinte(pire(voir)));
+      p.setAttribute('aria-label', voir.length + ' à voir');
+      a.append(p);
+    }
+    n.append(a);
+  }
+  poser(n);
 }
 
 function montrerVue() {
-  const v = vueCourante();
-  for (const x of VUES) $('s-' + x).hidden = x !== v;
-  for (const a of document.querySelectorAll('.nav a')) {
-    if (a.getAttribute('href') === '#' + v) {
-      a.setAttribute('aria-current', 'page');
-      $('menu-page').textContent = a.firstChild.data.trim();
-    }
-    else a.removeAttribute('aria-current');
+  const { r, p, choisie } = ici();
+  for (const x of RUBRIQUES) $('s-' + x.id).hidden = x.id !== r;
+  for (const [y, l] of Object.entries(PAGES)) for (const x of l) $('p-' + y + '-' + x.id).hidden = y !== r || x.id !== p;
+  if (r !== 'accueil') $('s-' + r).classList.toggle('ouvert', choisie);
+  for (const a of document.querySelectorAll('a.bouton')) {
+    const [y, x] = a.getAttribute('href').slice(1).split('/');
+    if (a.id !== 'pas-fermer-aller') a.hidden = !pagesDe(y).some((q) => q.id === x);
   }
+  dessinerNav();
 }
 
 addEventListener('hashchange', () => {
   montrerVue();
-  majAlertes();
-  scrollTo(0, 0);
-  const h = $('s-' + vueCourante()).querySelector('h2');
+  majPoints();
+  const { r, p, choisie } = ici(), h = choisie ? $('t-' + r + '-' + p) : $('s-' + r).querySelector('h2');
+  if (choisie) $('p-' + r + '-' + p).querySelector('.lecture').scrollTop = 0;
   h.tabIndex = -1;
   h.focus({ preventScroll: true });
 });
-
-// Menu du téléphone : fermé par un choix ; dehors et Échap, le navigateur s'en charge et rend le focus.
-$('nav').addEventListener('click', (ev) => { if (ev.target.closest('a')) $('nav').hidePopover(); });
-$('nav').addEventListener('toggle', (ev) => { if (ev.newState === 'open') document.querySelector('.nav [aria-current]').focus(); });
-matchMedia('(max-width: 60rem)').addEventListener('change', () => $('nav').hidePopover());
 
 boutonsPeriode();
 boutonsMesure();

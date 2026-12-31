@@ -110,8 +110,10 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
     addr = await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("pas de SHH_LISTENING à temps")), opts.timeoutMs ?? 10_000);
       proc.stdout.on("data", () => {
-        const m = /^SHH_LISTENING (\S+)\n/.exec(Buffer.concat(out).toString("utf8"));
-        if (m) {
+        const dit = Buffer.concat(out).toString("utf8");
+        const m = /^SHH_LISTENING (\S+)\n/.exec(dit);
+        // L'écouteur d'administration s'ouvre après l'écouteur public.
+        if (m && (!adminOrigin || dit.includes("\nSHH_ADMIN_"))) {
           clearTimeout(timer);
           resolve(m[1]!);
         }
