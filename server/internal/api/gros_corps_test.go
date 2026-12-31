@@ -135,3 +135,19 @@ func TestGrosCorpsParBloc(t *testing.T) {
 		t.Fatal("neuvième place du bloc accordée")
 	}
 }
+
+// Mémoire d'un gros corps de 1 Mio, lu puis décodé (grosCorps en admet 64 à la fois).
+func BenchmarkGrosCorps(b *testing.B) {
+	corps := `{"a":"` + strings.Repeat("A", maxInscriptionJSON-8) + `"}`
+	b.ReportAllocs()
+	for range b.N {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(corps))
+		r.Header.Set("Content-Type", "application/json")
+		var v struct {
+			A string `json:"a"`
+		}
+		if err := lireCorps(httptest.NewRecorder(), r, &v, maxInscriptionJSON); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

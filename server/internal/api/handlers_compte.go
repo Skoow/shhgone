@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/skoow/shhdrop/server/internal/attestation"
 	"github.com/skoow/shhdrop/server/internal/captcha"
@@ -160,8 +159,7 @@ func failCompte(w http.ResponseWriter, err error) {
 	}
 }
 
-// lire : corps JSON strict (readJSONMax) et sans aucun `null`. Même échéance de lecture que
-// readJSONMax, posée avant la première lecture.
+// lire : corps JSON strict (readJSONMax) et sans aucun `null`.
 //
 // Gros corps (max au-delà de maxPasskey : coffres, fin d'inscription) : lus avant
 // de pouvoir tout vérifier. Sans borne, quelques centaines de
@@ -197,24 +195,18 @@ func (s *server) lireGros(w http.ResponseWriter, r *http.Request, v any, max int
 }
 
 func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
-	if !jsonType(r) { // avant toute lecture (readJSONMax le revérifie)
-		return errBadRequest
+	body, err := lireOctets(w, r, max)
+	if err != nil {
+		return err
 	}
-	rc := http.NewResponseController(w)
-	// Échéance selon le plafond (echeanceLecture) : 74 s pour 1 Mio d'inscription.
-	if err := rc.SetReadDeadline(time.Now().Add(echeanceLecture(max))); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return errBadRequest
+	if err := sansNull(body); err != nil {
+		return err
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
-	if err != nil || sansNull(body) != nil {
-		return errBadRequest
-	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	return readJSONMax(w, r, v, max)
+	return decoderJSON(body, v)
 }
 
-// grosCorps : lectures simultanées de gros corps JSON, pour tout le processus (au pire
-// 64 × 1 Mio lus, plus leurs copies de décodage : quelques dizaines de Mio). Part équitable et
+// grosCorps : lectures simultanées de gros corps JSON, pour tout le processus. Un corps de 1 Mio alloue
+// ≈ 11 Mio, décodage compris (BenchmarkGrosCorps) : ≈ 0,7 Gio pour 64 au même instant, au pire. Part équitable et
 // réserve des nouveaux venus (NewFairSlots, revue du 1er décembre) : quelques adresses qui
 // envoient au goutte-à-goutte ne bloquent plus l'inscription ni les coffres de tout le monde.
 var grosCorps = limits.NewFairSlots(64, 2, 8)

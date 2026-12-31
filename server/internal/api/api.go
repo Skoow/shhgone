@@ -749,13 +749,17 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 
 // readJSONMax : readJSON avec un plafond de corps choisi.
 func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error {
-	// v : pointeur non nul exigé par Decode ; autre chose est une erreur de programmation :
-	// erreur interne (500 sans détail), jamais une panique.
-	if t := reflect.TypeOf(v); t == nil || t.Kind() != reflect.Pointer || reflect.ValueOf(v).IsNil() {
-		return errInterne
+	body, err := lireOctets(w, r, max)
+	if err != nil {
+		return err
 	}
+	return decoderJSON(body, v)
+}
+
+// lireOctets : le corps d'une requête JSON, max octets au plus.
+func lireOctets(w http.ResponseWriter, r *http.Request, max int64) ([]byte, error) {
 	if !jsonType(r) {
-		return errBadRequest
+		return nil, errBadRequest
 	}
 	// Échéance de lecture du corps : un corps de quelques Kio envoyé au goutte-à-goutte
 	// tenait sinon sa connexion jusqu'à ReadTimeout (300 s). Sans connexion réelle (tests
@@ -763,13 +767,23 @@ func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error
 	// connexion.
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Now().Add(echeanceLecture(max))); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return errBadRequest
+		return nil, errBadRequest
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
 	if err != nil {
-		return errBadRequest
+		return nil, errBadRequest
 	}
 	leverEcheance(rc)
+	return body, nil
+}
+
+// decoderJSON : body, un seul objet, dans v.
+func decoderJSON(body []byte, v any) error {
+	// v : pointeur non nul exigé par Decode ; autre chose est une erreur de programmation :
+	// erreur interne (500 sans détail), jamais une panique.
+	if t := reflect.TypeOf(v); t == nil || t.Kind() != reflect.Pointer || reflect.ValueOf(v).IsNil() {
+		return errInterne
+	}
 	scan := json.NewDecoder(bytes.NewReader(body))
 	if err := strictKeys(scan, reflect.TypeOf(v).Elem()); err != nil {
 		return errBadRequest
