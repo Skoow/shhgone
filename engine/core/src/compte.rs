@@ -8,7 +8,7 @@
 //!
 //! Aucune construction nouvelle : HKDF-SHA-256 à sel vide et SHA-256 de `kdf` (RustCrypto). Les
 //! enveloppes et les coffres (AES-256-GCM) sont faits par le site avec WebCrypto et par les apps
-//! avec RustCrypto (`native`, `platform::Key`), à partir des clés et des données authentifiées
+//! avec RustCrypto (`cles`), à partir des clés et des données authentifiées
 //! rendues ici ; leur format est prouvé par `engine/vectors/compte-v3.json`. Rien ici ne dépend
 //! du navigateur : l'aléa (`K_compte`, `R`, nonces) vient de la plateforme.
 use crate::error::{Error, Result};
@@ -225,6 +225,19 @@ impl CleRecup {
             return Err(Error::CleRecupControle);
         }
         Ok(Self(r))
+    }
+
+    /// Vrai si `saisie` est le groupe `n` (1 à 8) du texte affiché ; même tolérance que [`Self::lire`].
+    pub fn groupe_juste(&self, n: u8, saisie: &str) -> bool {
+        let texte = self.texte();
+        let groupe = texte
+            .as_bytes()
+            .chunks(GROUPE)
+            .nth(usize::from(n).wrapping_sub(1));
+        let net = saisie
+            .chars()
+            .filter(|c| !c.is_whitespace() && !est_tiret(*c));
+        groupe.is_some_and(|g| net.map(valeur).eq(g.iter().map(|&b| valeur(b.into()))))
     }
 
     /// `A_r` = HKDF(`R`, « shhdrop/v3/compte/recup/acces ») : envoyé à `recup`, jamais gardé.

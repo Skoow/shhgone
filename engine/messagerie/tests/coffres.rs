@@ -1,6 +1,6 @@
 // Coffres du compte : forme scellée rejouée sur `engine/vectors/compte-v3.json` (les mêmes vecteurs
 // que le site, `web/src/account/vaults.test.ts`) et contenu, scénarios repris de ce fichier.
-// AES-256-GCM n'est qu'ici, comme le fera l'app : le moteur ne chiffre rien.
+// AES-256-GCM n'est qu'ici, comme le fera l'app.
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use serde_json::{Value, json};

@@ -1116,6 +1116,22 @@ fn nul(v: &RawValue) -> bool {
 }
 
 impl Profil {
+    /// Profil d'un compte neuf.
+    pub fn nouveau(pseudo: String, langue: Langue) -> Self {
+        Self {
+            pseudo,
+            photo: None,
+            langue,
+            theme: None,
+            verrou: None,
+            pass: None,
+            cle_verifiee: None,
+            identites: Vec::new(),
+            telephone: None,
+            inconnus: Inconnus::default(),
+        }
+    }
+
     /// Champs facultatifs absents : valeurs par défaut ; champs inconnus de la racine gardés,
     /// ceux de `reglages` ignorés.
     pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {

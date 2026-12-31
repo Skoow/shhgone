@@ -9,6 +9,7 @@
 //! **Réception.** Dernier segment d'abord (clé, taille confirmée), puis les autres dans l'ordre,
 //! chacun vérifié avant d'être écrit. Fini : dit au serveur, une fois rangé.
 use crate::conversations::Erreur;
+use crate::crypto;
 use crate::fil::Piece;
 use crate::garde::{Secret, octets};
 use crate::protocole::Place;
@@ -18,10 +19,8 @@ use shhdrop_core::elements::segments_for;
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::fichier::{Fichier, cle, ouvrir, plage};
 use shhdrop_core::format::{segment_count, segment_size};
-use shhdrop_core::native::RustCrypto;
 use shhdrop_core::{Error, Seed};
 use shhdrop_salon::Graine;
-use std::rc::Rc;
 use zeroize::Zeroizing;
 
 /// Fichiers servis à la fois, un segment chacun.
@@ -163,12 +162,6 @@ pub(crate) struct Transit {
     scelle: Option<Vec<u8>>,
     echecs: u32,
     faux: u32,
-}
-
-fn crypto() -> Rc<RustCrypto> {
-    Rc::new(RustCrypto::new(Box::new(|b| {
-        getrandom::fill(b).map_err(|_| Error::AleatoireIndisponible)
-    })))
 }
 
 fn graine(r: &Graine) -> Seed {

@@ -1,6 +1,6 @@
 # Reste à faire
 
-Mis à jour le 30 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
+Mis à jour le 31 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
 Une ligne par tâche, avec l'endroit où elle est décrite. Une tâche faite est retirée, pas cochée.
 
 Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.md` ; « DEC » =
@@ -35,7 +35,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
-- **24 h sans réseau (D42-251)** : le moteur donne l'ordre (`Ordre::Fermer`) ; reste la clé du contenu scellée par la clé du compte.
 - **Demandes croisées après un refus** : Bob refuse Alice, puis lui demande : les deux restent « en attente ». Limite écrite au README du moteur. Piste : l'app de Bob garde 29 jours de quoi accepter la demande refusée.
 - **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
@@ -57,7 +56,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Avant les groupes, invitation trop grande** : dans un groupe de 200 elle pèse environ 557 Ko, mais `lire_mls` refuse au-delà de 65 312 octets (`MAX_MLS`) ; `groupe_200.rs` ne passe
   pas par ce chemin. Il faut une borne propre à la v4 et l'essai par le vrai chemin.
 
-**Moteur, manque avant l'app** : l'inscription n'est pas dans le moteur (`tests/reel/` la fait à sa place).
+**Inscription et clé du contenu (D42-251)** : faites dans le moteur le 31 décembre (README du moteur). Reste avec les apps : trousseau (cet appareil seulement),
+attestation jointe à la fin de l'inscription, passkey orpheline oubliée par le système.
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
 relecture de sécurité corrigée ; ordre des messages renvoyés ; signalement des failles sur notre

@@ -1,26 +1,28 @@
-//! Le compte d'un téléphone sur le vrai serveur : inscription et gestes de passkey (l'app les fait, pas
-//! le moteur : même chemin que `web/e2e/inscription.ts`), requêtes du moteur, coffres scellés.
+//! Le compte d'un téléphone sur le vrai serveur : passkey et puce (rôle du système), requêtes du moteur,
+//! coffres scellés.
 use crate::serveur::{Aiguille, Reponse, Serveur, alea, base64};
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{Value, json};
-use shhdrop_core::compte::{
-    CleRecup, ad_enveloppe_prf, ad_enveloppe_recup, cle_appareil, cle_prive, cle_profil, kek_prf,
-    pseudo_canon,
+use shhdrop_core::cles::{
+    compte_par_prf, compte_par_recup, enveloppe_prf, ouvrir_contenu, sceller_contenu, tirer,
 };
+use shhdrop_core::compte::{CleRecup, cle_prive, cle_profil, kek_prf};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{self, Corps, Methode, Requete};
 use shhdrop_messagerie::coffres::{
-    self, Echec, Ecrit, Langue, Lu, Prive, Profil, Sorte, clair, decouper, donnees_authentifiees,
+    self, Echec, Ecrit, Langue, Lu, Prive, Sorte, clair, decouper, donnees_authentifiees,
     json_du_clair,
 };
 use shhdrop_messagerie::compte::{
-    self, Appareil, Demande, Entree, Ouverte, Ouvre, lire_ceremonie, lire_entree,
+    self, Appareil, Demande, Entree, Enveloppe, Ouverte, Ouvre, lire_ceremonie, lire_entree,
 };
+use shhdrop_messagerie::crypto;
+use shhdrop_messagerie::inscription::{Cree, Fin, Inscription, Prf};
 use shhdrop_messagerie::session::Veille;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
@@ -41,20 +43,6 @@ pub fn dechiffrer(cle: &Cle, ad: &[u8], nonce: [u8; 12], c: &[u8]) -> Option<Vec
     let aes = Aes256Gcm::new(cle.into());
     let r = aes.decrypt_inout_detached(&Nonce::from(nonce), ad, (&mut c[..]).into(), &t);
     r.ok().map(|()| c)
-}
-
-/// Nonce, puis chiffré et étiquette.
-fn enveloppe(cle: &Cle, ad: &[u8], clair: &[u8]) -> String {
-    let (n, c) = chiffrer(cle, ad, clair);
-    b64u(&[&n[..], &c].concat())
-}
-
-/// Nom de passkey (`web/src/account/device.ts`).
-fn etiquette(cle: &Cle, h: &[u8], lien: &[u8], nom: &str) -> String {
-    let mut clair = [0; 36];
-    clair[0] = nom.len() as u8;
-    clair[1..=nom.len()].copy_from_slice(nom.as_bytes());
-    enveloppe(cle, &[b"SHH-CETQ2", h, &sha256(lien)].concat(), &clair)
 }
 
 fn aleatoire() -> SigningKey {
@@ -80,6 +68,8 @@ pub struct Compte {
     pub session: String,
     k_compte: Cle,
     recup: [u8; 16],
+    /// Clé du contenu, au trousseau, et scellée.
+    contenu: (Cle, Enveloppe),
     passkey: Passkey,
     /// Clé de l'appareil : « Se déconnecter » la garde.
     appareil: SigningKey,
@@ -167,14 +157,17 @@ fn champs(p: &Value) -> compte::Preuve<'_> {
     }
 }
 
-fn ouvrir(cle: &Cle, ad: &[u8], env: &[u8]) -> Vec<u8> {
-    let (nonce, c) = env.split_first_chunk().unwrap();
-    dechiffrer(cle, ad, *nonce, c).unwrap()
-}
-
 impl Passkey {
     /// Présente, vérifiée, sauvegardable et sauvegardée ; compteur toujours nul, comme elles.
     const DRAPEAUX: u8 = 0x01 | 0x04 | 0x08 | 0x10;
+
+    fn neuve() -> Self {
+        Self {
+            id: alea(),
+            cle: aleatoire(),
+            prf: alea(),
+        }
+    }
 
     fn creer(&self, srv: &Serveur, options: &Value) -> Value {
         let p = publique(&self.cle);
@@ -211,78 +204,79 @@ impl Passkey {
 }
 
 impl Compte {
-    pub fn inscrire(srv: &Serveur, pseudo: &str, prive: &Prive) -> Self {
-        let r = poster(srv, "signup/begin", &preuve(srv), None);
-        assert_eq!(r.statut, 200, "{}", r.json());
-        let (d, minuscules) = (r.json(), pseudo.to_lowercase());
-        let (etape, options) = (d["etape"].as_str().unwrap(), &d["options"]);
-        let canon = pseudo_canon(pseudo);
-        let libre = json!({ "etape": etape, "p_canon": canon, "pseudo": minuscules });
-        assert_eq!(
-            poster(srv, "username/check", &libre, None).json(),
-            json!({ "libre": true })
-        );
-        let c = Self {
+    /// Inscription du moteur, jusqu'à la clé vérifiée. `prf` : la création donne la sortie PRF.
+    pub fn commencer(srv: &Serveur, pseudo: &str, prf: bool) -> (Self, Inscription) {
+        let mut c = Self {
             pseudo: pseudo.to_owned(),
-            h: unb64u(options["user"]["id"].as_str().unwrap())
-                .unwrap()
-                .try_into()
-                .unwrap(),
+            h: [0; 16],
             session: String::new(),
-            k_compte: alea(),
-            recup: alea(),
-            passkey: Passkey {
-                id: alea(),
-                cle: aleatoire(),
-                prf: alea(),
-            },
+            k_compte: [0; 32],
+            recup: [0; 16],
+            contenu: ([0; 32], [0; 60]),
+            passkey: Passkey::neuve(),
             appareil: aleatoire(),
         };
-        let profil = Profil {
-            pseudo: pseudo.to_owned(),
-            photo: None,
-            langue: Langue::Fr,
-            theme: None,
-            verrou: None,
-            pass: None,
-            cle_verifiee: None,
-            identites: Vec::new(),
-            telephone: None,
-            inconnus: Default::default(),
-        };
-        let recup = CleRecup::new(Zeroizing::new(c.recup));
-        let (kek, etiq) = (kek_prf(&c.passkey.prf), cle_appareil(&c.k_compte));
-        let ad = ad_enveloppe_prf(&c.h, &c.passkey.id).unwrap();
-        let prive = prive.en_json().unwrap();
-        let r = poster(
-            srv,
-            "signup/finish",
-            &json!({
-                "etape": etape,
-                "credential": c.passkey.creer(srv, options),
-                "p_canon": canon,
-                "pseudo": minuscules,
-                "env": enveloppe(&kek, &ad, &c.k_compte),
-                "v_r": b64u(&recup.verificateur()),
-                "env_r": enveloppe(&recup.kek(), &ad_enveloppe_recup(&c.h), &c.k_compte),
-                "blob_profil": b64u(&c.sceller(Sorte::Profil, 1, &profil.en_json().unwrap())),
-                "blob_prive": b64u(&c.sceller(Sorte::Prive, 1, &prive)),
-                "persistante": false,
-                "cred_etiquette": etiquette(&etiq, &c.h, &[&[1][..], &c.passkey.id].concat(), "Clé"),
-                "appareil": c.signer(etape),
-            }),
-            None,
-        );
-        assert_eq!(r.statut, 201, "{}", r.json());
-        let session = r.json()["session"].as_str().unwrap().to_owned();
-        Self { session, ..c }
+        let r = c.demander(srv, &compte::inscrire(&champs(&preuve(srv))));
+        let mut i = Inscription::ouvrir(&lue(&r)).unwrap();
+        assert!(c.libre(srv, &mut i, pseudo));
+        let options: Value = serde_json::from_str(&i.options().unwrap()).unwrap();
+        let h = unb64u(options["user"]["id"].as_str().unwrap());
+        c.h = h.unwrap().try_into().unwrap();
+        let mut cred = c.passkey.creer(srv, &options);
+        if prf {
+            cred["clientExtensionResults"]["prf"]["results"] =
+                json!({ "first": b64u(&c.passkey.prf) });
+        }
+        match i.passkey(cred.to_string().as_bytes()).unwrap() {
+            Prf::Recue => assert!(prf),
+            Prf::Demander(o) => assert!(i.geste(&c.signe(srv, &o)).unwrap()),
+            Prf::Absente => panic!("passkey sans PRF"),
+        }
+        let cle = i.cle();
+        let groupe = cle.split('-').nth(usize::from(i.groupe()) - 1).unwrap();
+        assert!(i.verifier(groupe));
+        c.recup = *CleRecup::lire(&cle).unwrap().octets();
+        (c, i)
     }
 
-    /// Preuve de l'appareil : `r ‖ s` sur l'étape.
-    fn signer(&self, etape: &str) -> Value {
-        let m = [b"shhdrop/v3/compte/appareil\0", &unb64u(etape).unwrap()[..]].concat();
-        let s: Signature = self.appareil.sign(&m);
-        json!({ "cle": b64u(&publique(&self.appareil)), "sig": b64u(&s.to_bytes()) })
+    pub fn libre(&self, srv: &Serveur, i: &mut Inscription, pseudo: &str) -> bool {
+        let q = i.pseudo(pseudo).unwrap();
+        Inscription::lire_pseudo(&lue(&self.demander(srv, &q))).unwrap()
+    }
+
+    /// Envoie la fin de l'inscription.
+    pub fn finir(&self, srv: &Serveur, i: &Inscription) -> Reponse {
+        let q = i.fin("Clé", Langue::Fr, &self.appareil(i.etape()));
+        self.demander(srv, &q.unwrap())
+    }
+
+    pub fn cree(self, c: Cree) -> Self {
+        let p = crypto();
+        let contenu = *tirer(&p).unwrap();
+        let scelle = sceller_contenu(&p, &c.k_compte, &c.h, &contenu).unwrap();
+        Self {
+            session: c.session.to_string(),
+            k_compte: *c.k_compte,
+            contenu: (contenu, scelle),
+            ..self
+        }
+    }
+
+    pub fn inscrire(srv: &Serveur, pseudo: &str, prive: &Prive) -> Self {
+        let (c, mut i) = Self::commencer(srv, pseudo, true);
+        let r = c.finir(srv, &i);
+        let Fin::Cree(cree) = i.lire_fin(Some(&lue(&r))) else {
+            panic!("compte pas créé : {}", r.json())
+        };
+        let c = c.cree(cree);
+        let prive = prive.en_json().unwrap();
+        if *prive != *Prive::default().en_json().unwrap() {
+            assert!(matches!(
+                c.ecrire(srv, Sorte::Prive, 1, 2, &prive),
+                Ecrit::Ok(2)
+            ));
+        }
+        c
     }
 
     pub fn deconnecter(&mut self, srv: &Serveur) {
@@ -333,12 +327,16 @@ impl Compte {
     }
 
     pub fn par_passkey(&self, srv: &Serveur) -> Entree {
+        lire_entree(&lue(&self.par_passkey_brut(srv))).unwrap()
+    }
+
+    pub fn par_passkey_brut(&self, srv: &Serveur) -> Reponse {
         let r = self.demander(srv, &compte::connecter());
         let c = lire_ceremonie(&lue(&r)).unwrap();
         let cred = self.signe(srv, &c.options);
         let p = preuve(srv);
         let q = compte::connecter_fin(&c.etape, &cred, &champs(&p), &self.appareil(&c.etape));
-        lire_entree(&lue(&self.demander(srv, &q.unwrap()))).unwrap()
+        self.demander(srv, &q.unwrap())
     }
 
     pub fn par_cle(&self, srv: &Serveur) -> Entree {
@@ -354,20 +352,25 @@ impl Compte {
     pub fn entrer(&mut self, o: &Ouverte) {
         assert_eq!(o.h, self.h);
         self.session = o.session.to_string();
+        let p = crypto();
         let k = match &o.par {
             Ouvre::Passkey {
                 cred_id,
                 enveloppes,
-            } => {
-                let ad = ad_enveloppe_prf(&self.h, cred_id).unwrap();
-                ouvrir(&kek_prf(&self.passkey.prf), &ad, &enveloppes[0])
-            }
+            } => compte_par_prf(&p, &self.h, cred_id, &self.passkey.prf, enveloppes),
             Ouvre::Cle { enveloppe } => {
                 let recup = CleRecup::new(Zeroizing::new(self.recup));
-                ouvrir(&recup.kek(), &ad_enveloppe_recup(&self.h), enveloppe)
+                compte_par_recup(&p, &self.h, &recup, enveloppe)
             }
         };
-        assert_eq!(k, self.k_compte);
+        self.rouvert(&k.unwrap());
+    }
+
+    /// La clé du compte rouvre celle du contenu (D42-251).
+    fn rouvert(&self, k: &Cle) {
+        assert_eq!(*k, self.k_compte);
+        let contenu = ouvrir_contenu(&crypto(), k, &self.h, &self.contenu.1);
+        assert_eq!(*contenu.unwrap(), self.contenu.0);
     }
 
     fn signe(&self, srv: &Serveur, options: &str) -> Vec<u8> {
@@ -385,9 +388,10 @@ impl Compte {
         let Some(c) = compte::lire_geste(&lue(&r)).unwrap() else {
             return false;
         };
-        let q = compte::geste_fin(&c.etape, &self.signe(srv, &c.options));
-        let r = self.demander(srv, &q.unwrap());
-        compte::lire_enveloppes(&lue(&r)).unwrap();
+        let cred = self.signe(srv, &c.options);
+        let r = self.demander(srv, &compte::geste_fin(&c.etape, &cred).unwrap());
+        let l = compte::lire_enveloppes(&lue(&r)).unwrap();
+        self.rouvert(&compte::rouvrir(&self.h, &cred, &l).unwrap());
         true
     }
 
@@ -409,15 +413,10 @@ impl Compte {
     pub fn creer_passkey(&mut self, srv: &Serveur) {
         let r = self.demander(srv, &compte::creer_passkey());
         let c = lire_ceremonie(&lue(&r)).unwrap();
-        self.passkey = Passkey {
-            id: alea(),
-            cle: aleatoire(),
-            prf: alea(),
-        };
+        self.passkey = Passkey::neuve();
         let cred = (self.passkey).creer(srv, &serde_json::from_str(&c.options).unwrap());
-        let ad = ad_enveloppe_prf(&self.h, &self.passkey.id).unwrap();
-        let env = unb64u(&enveloppe(&kek_prf(&self.passkey.prf), &ad, &self.k_compte));
-        let env = env.unwrap().try_into().unwrap();
+        let pk = &self.passkey;
+        let env = enveloppe_prf(&crypto(), &self.h, &pk.id, &pk.prf, &self.k_compte).unwrap();
         let cred = cred.to_string();
         let q = compte::creer_passkey_fin(&c.etape, cred.as_bytes(), Some(&env), None);
         let r = self.demander(srv, &q.unwrap());
@@ -587,7 +586,10 @@ impl Compte {
         let recup = CleRecup::new(Zeroizing::new(self.recup));
         vec![
             de("clé du compte", &self.k_compte),
+            de("clé du contenu", &self.contenu.0),
             de("clé de récupération", &self.recup),
+            Aiguille::texte("clé de récupération tapée", &recup.texte()),
+            Aiguille::texte("clé de récupération montrée", &recup.affichage()),
             de("clé d'accès de récupération", &*recup.acces()),
             de("clé d'enveloppe de récupération", &*recup.kek()),
             de("sortie PRF", &self.passkey.prf),

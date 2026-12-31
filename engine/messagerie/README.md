@@ -413,10 +413,13 @@ Le serveur décide, l'app obéit. Contrat de l'app :
    `Veille::etat(None, heure)` celle de `App::heure` ou de `hors_ligne::reprendre`. Le jeton reste : au retour, le serveur dit
    `effacer`, ou la session vaut encore (demande annulée entre-temps) et le compte se rouvre, sans ses messages.
    **24 h sans joindre le serveur** (D42-251) : `Ordre::Fermer`, même sans demande. Tout ce qui est rangé l'est sous une **clé du
-   contenu**, tirée sur l'appareil et gardée deux fois : au trousseau, et scellée par la clé du compte. Fermer : `Evenement::Fermer`,
-   puis oublier la première et vider la mémoire. Restent lisibles : jeton de session, ancre, `Veille`. Réseau revenu : point 4
-   d'abord ; aucun ordre d'effacer, alors `geste` avec la passkey, dont la sortie ouvre la clé du compte, puis celle du contenu.
-   Prévoir un réveil à cette heure ; relancée fermée, l'app le reste.
+   contenu**, tirée sur l'appareil (`cles::tirer`) et gardée deux fois : au trousseau (cet appareil seulement, ni sauvegardée ni
+   synchronisée), et scellée par la clé du compte (`cles::sceller_contenu`, vecteurs `contenu-v1.json`), à côté du contenu. **La clé
+   du compte se range elle aussi sous la clé du contenu**, jamais au trousseau : sinon fermer ne fermerait rien. Fermer :
+   `Evenement::Fermer`, puis oublier celle du trousseau et vider la mémoire. Restent lisibles : jeton de session, ancre, `Veille`.
+   Réseau revenu : point 4 d'abord ; aucun ordre d'effacer, alors `geste` avec la passkey : `compte::rouvrir` rend la clé du
+   compte, `cles::ouvrir_contenu` celle du contenu, à remettre au trousseau. Passkey sans PRF : `enveloppe_cle` et la clé de
+   récupération (`cles::compte_par_recup`). Prévoir un réveil à cette heure ; relancée fermée, l'app le reste.
 8. **Rappel des six mois**, dans l'app seule : `Profil::cle_a_verifier(heure)`. La clé retapée ouvre `enveloppe_cle` sur l'appareil, rien
    d'elle ne part ; puis `Changement::CleVerifiee(mois_de(heure))`, comme après l'inscription et une clé renouvelée.
 
@@ -433,16 +436,46 @@ Qui peut tricher, qui l'en empêche :
 - **Serveur menteur** : il peut faire effacer le téléphone (`effacer`), faire effacer chez les contacts (`supprime`), taire une demande,
   en inventer une, laisser entrer un téléphone sans code. Il n'y gagne aucun contenu : ni clé du compte, ni sortie PRF, ni clé de
   récupération ne lui arrivent, et un téléphone entré sans la passkey ni la clé n'ouvre pas les coffres.
+- **Clé du contenu** : une app modifiée peut la garder et ignorer les 24 h, rien ne l'en empêche (D42-251). Le serveur ne la reçoit
+  jamais, même scellée ; il peut taire les enveloppes, et le compte reste fermé. Scellée pour un autre compte, changée d'un octet
+  ou d'une autre version, elle ne s'ouvre pas.
 
 Limites : un téléphone sans réseau **avant** la demande ne la voit pas ; éteint, il ne s'efface qu'en se rallumant, et iOS ne garantit
 pas l'heure d'un réveil. Téléphone redémarré : l'heure n'est connue qu'au moins, l'effacement vient plus tard, jamais trop tôt ; la
 fermeture compte donc 24 h téléphone allumé, sans jamais se fier à la date. Compte fermé : ni message ni appel reçu avant la passkey,
-et les minuteurs passés s'appliquent à la réouverture. Serveur injoignable plus de 24 h : tous les comptes se ferment. L'enveloppe de la
-clé du contenu n'est pas encore dans le moteur.
-L'inscription n'est pas dans le moteur.
+et les minuteurs passés s'appliquent à la réouverture. Serveur injoignable plus de 24 h : tous les comptes se ferment. Passkey sans PRF :
+après chaque fermeture, la clé de récupération est à retaper.
 
 Tests : `tests/compte.rs`, `tests/coffres.rs` (vecteurs `telephone-v1.json`), `tests/app.rs` ; contre le vrai serveur,
 `tests/reel/sessions.rs`.
+
+**Inscription** (31 décembre 2026, `src/inscription.rs` ; conception du compte par passkey §3.1, §5.2). La clé du compte et la clé de
+récupération sont tirées dans le moteur. Partent seulement : enveloppes, `v_r`, coffres scellés, pseudo en minuscules, passkey sans
+sa sortie PRF. Contrat de l'app :
+
+1. `compte::inscrire` (preuve anti-robot), `Inscription::ouvrir`. `pseudo` à chaque essai : la requête dit s'il est libre et le
+   réserve. `options` au système, sa réponse entière à `passkey`. `Prf::Demander` : un geste de plus, local, puis `geste`.
+2. Montrer `cle()`, puis `verifier` : le groupe n° `groupe()`, ou la clé entière. Avant, `fin` refuse (`TropTot`).
+3. `fin`, avec la signature de `etape()` par la puce, puis `lire_fin` :
+
+   | `Fin` | L'app |
+   |---|---|
+   | `Cree` | garde la session, tire et scelle la clé du contenu, range la clé du compte dessous |
+   | `Perdue` | renvoie `fin`, en espaçant : la même étape ne crée qu'un compte |
+   | `Connecter` | entre par la passkey (`connecter`), puis `rejointe` ; 403 `identifiants` : le compte n'existe pas, recommencer |
+   | `Refusee` | `pseudo_pris` : un autre pseudo, même passkey, même clé ; `busy`, `frozen` ou une limite : plus tard ; sinon recommencer |
+
+4. Recommencer laisse une passkey sans compte : demander au système de l'oublier. App tuée avant la fin : pareil, rien n'est gardé.
+   Tuée après, avant d'avoir lu la réponse : se connecter par la passkey, ou par la clé notée.
+
+- **App modifiée** : elle peut sauter la vérification de la clé ou tirer de mauvaises clés, à ses seuls dépens. Le serveur vérifie
+  la preuve anti-robot, l'étape, la passkey, la signature du téléphone, la forme et l'unicité du pseudo, les limites ; il ne peut
+  pas voir qu'un coffre est mal scellé. Attestation : à joindre à `fin` avec les apps.
+- **Serveur menteur** : il peut refuser, ou mentir sur la création. Il n'apprend aucune clé : l'entrée PRF est celle du moteur, pas
+  la sienne, et une réponse pour un autre compte n'est pas crue.
+
+Limites : le pseudo est écrit dans le gestionnaire de passkeys (Apple, Google) et y garde l'ancien s'il change après coup. Effacer
+les clés de la mémoire se fait au mieux. Tests : `tests/inscription.rs`, `engine/core/tests/cles.rs`, `tests/reel/sessions.rs`.
 
 **Laissez-passer des boîtes** (D42-228, D42-247, `src/passes.rs` ; conception `docs/conception/specs/2026-12-31-laissez-passer-design.md`) :
 chaque connexion commence par un jeton anonyme d'une heure au plus, un par identité. L'app n'a rien à décider :
@@ -658,8 +691,8 @@ compte pendant une décision… », « âge de l'entrée jugé au jour du dépô
 ## Cinquième tranche, part 1 : forme et contenu des coffres
 
 Module `src/coffres.rs`, porté de `web/src/account/vaults.ts` (`sceller`, `ouvrir`, `profilEnJson`,
-`profilDeJson`, `priveEnJson`, `priveDeJson`). **Rien n'est chiffré dans le moteur** : la clé et AES-256-GCM
-restent à l'app, comme pour l'état gardé.
+`profilDeJson`, `priveEnJson`, `priveDeJson`). **Rien n'est chiffré ici** : la clé et AES-256-GCM
+restent à l'app, comme pour l'état gardé, sauf les deux coffres neufs de l'inscription.
 
 - **Écrire un coffre**, ce que l'app fait, dans l'ordre : `Prive::en_json()` ou `Profil::en_json()` ;
   `clair(json)` (longueur sur 4 octets, JSON, zéros jusqu'au plus petit palier de 4, 16, 64 ou 256 Kio) ;
@@ -1165,6 +1198,7 @@ cargo test -p shhdrop-messagerie --test annuaire                                
 cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demandes, coffre
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
 cargo test -p shhdrop-messagerie --test compte                                   # requêtes du compte, vie de la session
+cargo test -p shhdrop-messagerie --test inscription                              # compte créé dans l'app
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
@@ -1191,10 +1225,9 @@ appels (UDP), sur des données jetables. Trois essais :
 - `demandes_suggestions_qr_et_suite` : suggestions, code de sécurité, refus puis seconde demande, blocage (app modifiée
   comprise), introuvable et son QR, KeyPackage d'une suite plus faible refusé, routes sans session.
 - `nouveau_telephone_demande_du_site_et_passkey_recreee` : code faux puis bon, ancien téléphone qui reçoit `effacer`, demande du site
-  refusée puis acceptée, compte entré par la clé et sans passkey.
+  refusée puis acceptée, compte entré par la clé et sans passkey ; inscription reprise (pseudo pris, requête puis réponse perdue).
 
-Limites : l'inscription et le geste de passkey sont faits par l'essai (`tests/reel/`), pas par le moteur,
-qui ne les a pas ; pas de TLS ni de Caddy ; pas de vraie pile WebRTC ; ni Apple ni Google.
+Limites : la passkey et la puce sont simulées (`tests/reel/`) ; pas de TLS ni de Caddy ; pas de vraie pile WebRTC ; ni Apple ni Google.
 
 ## « C'est bien toi ? »
 

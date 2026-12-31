@@ -3,20 +3,23 @@
 //! décrit une requête, l'app l'envoie, un seul essai, sans `Origin` ni `Sec-Fetch-Site` (ce serait une
 //! session du site) ; la réponse se lit ici, strictement.
 //!
-//! L'app tient la passkey, la puce qui signe et AES-GCM : le moteur ne voit ni la sortie PRF, ni la clé
-//! du compte, ni la clé de récupération. Réponse à une requête de session : [`crate::session::refusee`]
-//! d'abord.
-use crate::annuaire::{Erreur, Methode, Reponse, Requete, dec, entier, objet, requete, tab};
+//! L'app tient la passkey et la puce qui signe. La sortie PRF, la clé du compte et la clé de
+//! récupération ne partent jamais : la première est retirée ici de la réponse du système. Réponse à une
+//! requête de session : [`crate::session::refusee`] d'abord. Compte neuf : [`crate::inscription`].
+use crate::annuaire::{
+    Erreur, INVALIDE, Methode, Reponse, Requete, dec, effacer, entier, objet, requete, tab,
+};
+use crate::crypto;
 use p256::ecdsa::Signature;
 use serde_json::{Map, Value, json};
-use shhdrop_core::compte::{CRED_ID_MAX, ENVELOPPE_LEN};
+use shhdrop_core::cles::compte_par_prf;
+use shhdrop_core::compte::{CRED_ID_MAX, Cle};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::sha256;
 use zeroize::Zeroizing;
 
 type Resultat<T> = Result<T, Erreur>;
-pub type Enveloppe = [u8; ENVELOPPE_LEN];
-const INVALIDE: Erreur = Erreur::ReponseInvalide;
+pub use shhdrop_core::cles::Enveloppe;
 const ENVELOPPES_MAX: usize = 4;
 
 /// Preuve anti-robot, demandée après le geste.
@@ -39,7 +42,7 @@ impl Appareil {
         Some(Self { cle, sig })
     }
 
-    fn json(&self) -> Value {
+    pub(crate) fn json(&self) -> Value {
         json!({ "cle": b64u(&self.cle), "sig": b64u(&self.sig) })
     }
 }
@@ -59,7 +62,7 @@ pub struct Ceremonie {
     pub options: String,
 }
 
-fn poster(route: &str, session: bool, corps: Value) -> Requete {
+pub(crate) fn poster(route: &str, session: bool, corps: Value) -> Requete {
     requete(
         Methode::Post,
         format!("account/{route}"),
@@ -79,23 +82,58 @@ fn avec_preuve(mut corps: Value, p: &Preuve, a: &Appareil) -> Value {
 
 /// Réponse JSON du système, sans la sortie PRF : des extensions, seuls deux booléens partent. Le
 /// serveur refuse tout `null`.
-fn credential(octets: &[u8]) -> Resultat<Value> {
+pub(crate) fn credential(octets: &[u8]) -> Resultat<Value> {
     let Ok(Value::Object(mut c)) = serde_json::from_slice(octets) else {
         return Err(INVALIDE);
     };
-    let recues = c.remove("clientExtensionResults").unwrap_or_default();
+    let mut recues = c.remove("clientExtensionResults").unwrap_or_default();
     let mut gardees = Map::new();
     for (extension, champ) in [("credProps", "rk"), ("prf", "enabled")] {
         if let Some(x) = recues[extension][champ].as_bool() {
             gardees.insert(extension.to_owned(), json!({ champ: x }));
         }
     }
+    effacer(&mut recues);
     c.insert("clientExtensionResults".to_owned(), gardees.into());
     c.retain(|_, v| !v.is_null());
     if let Some(Value::Object(r)) = c.get_mut("response") {
         r.retain(|_, v| !v.is_null());
     }
     Ok(c.into())
+}
+
+/// Dans la réponse du système : identifiant de la passkey, sortie PRF, et vrai si elle est annoncée.
+pub(crate) fn passkey_lue(octets: &[u8]) -> Resultat<(Vec<u8>, Option<Cle>, bool)> {
+    let mut v: Value = serde_json::from_slice(octets).map_err(|_| INVALIDE)?;
+    let id = dec(v.get("rawId"));
+    let prf = &v["clientExtensionResults"]["prf"];
+    let sortie = dec(prf["results"].get("first")).map(Zeroizing::new);
+    let sortie = sortie
+        .ok()
+        .and_then(|o| Some(Zeroizing::new(o[..].try_into().ok()?)));
+    let annoncee = prf["enabled"] == true;
+    effacer(&mut v);
+    let id = id?;
+    if !(1..=CRED_ID_MAX).contains(&id.len()) {
+        return Err(INVALIDE);
+    }
+    Ok((id, sortie, annoncee))
+}
+
+/// Clé du compte, rouverte ici par la réponse du système à un geste et les enveloppes de cette passkey
+/// ([`Ouvre::Passkey`], [`lire_enveloppes`]). `None` : la clé de récupération est à demander
+/// ([`enveloppe_cle`], `shhdrop_core::cles::compte_par_recup`).
+pub fn rouvrir(h: &[u8; 16], cred: &[u8], enveloppes: &[Enveloppe]) -> Option<Cle> {
+    let (id, prf, _) = passkey_lue(cred).ok()?;
+    compte_par_prf(&crypto(), h, &id, &*prf?, enveloppes).ok()
+}
+
+// ---------------------------------------------------------------- compte neuf
+
+/// [`crate::inscription::Inscription::ouvrir`].
+pub fn inscrire(p: &Preuve) -> Requete {
+    let corps = json!({ "altcha": p.altcha, "hp": p.hp, "shown_at": p.shown_at });
+    poster("signup/begin", false, corps)
 }
 
 // ---------------------------------------------------------------- ouvrir une session

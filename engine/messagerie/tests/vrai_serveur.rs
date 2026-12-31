@@ -626,6 +626,7 @@ fn nouveau_telephone_demande_du_site_et_passkey_recreee() {
     let a = m.inscrire(PSEUDOS[0], &Prive::default());
     m.attendre("téléphone déclaré", |m| m.tels[a.tel].file.is_empty());
     sessions::declare(&m.srv, &m.tels[a.tel].compte);
+    sessions::inscription_reprise(&m.srv, PSEUDOS[0]);
     sessions::changer_de_telephone(&m.srv, &mut m.tels[a.tel].compte);
 }
 

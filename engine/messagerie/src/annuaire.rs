@@ -149,8 +149,8 @@ pub(crate) fn requete(
     }
 }
 
-/// Chaînes de l'arbre effacées (`s_boite`).
-fn effacer(v: &mut Value) {
+/// Chaînes de l'arbre effacées (`s_boite`, sortie PRF).
+pub(crate) fn effacer(v: &mut Value) {
     use zeroize::Zeroize;
     match v {
         Value::String(s) => s.zeroize(),
@@ -337,7 +337,7 @@ pub fn acquitter(boite: &[u8; 16], s_boite: &[u8; 32], ns: &[u64]) -> Requete {
 
 // ---------------------------------------------------------------- réponses
 
-const INVALIDE: Erreur = Erreur::ReponseInvalide;
+pub(crate) const INVALIDE: Erreur = Erreur::ReponseInvalide;
 
 /// Objet JSON d'une réponse 2xx ; sinon l'erreur du serveur.
 pub(crate) fn objet(r: &Reponse) -> Resultat<Map<String, Value>> {

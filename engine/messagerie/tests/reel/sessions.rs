@@ -4,8 +4,9 @@
 use crate::compte::{Compte, lue};
 use crate::serveur::Serveur;
 use shhdrop_messagerie::annuaire::Erreur;
-use shhdrop_messagerie::coffres::{Lu, Profil, Sorte, mois_de};
+use shhdrop_messagerie::coffres::{Lu, Prive, Profil, Sorte, mois_de};
 use shhdrop_messagerie::compte::{self, Demande, Entree, Geste, Ouvre};
+use shhdrop_messagerie::inscription::Fin;
 use shhdrop_messagerie::session::{Ordre, Veille};
 
 /// L'app a écrit, scellé, ce que le site montre.
@@ -18,6 +19,53 @@ pub fn declare(srv: &Serveur, c: &Compte) {
     assert_eq!(t.modele.as_deref(), Some("Pixel 9"));
     assert!(t.vu.unwrap().abs_diff(maintenant / 60_000) <= 1);
     assert_eq!(p.cle_verifiee, Some(mois_de(maintenant)));
+}
+
+/// Inscription : pseudo pris, puis réponse finale perdue avant et après la création.
+pub fn inscription_reprise(srv: &Serveur, pris: &str) {
+    let (c, mut i) = Compte::commencer(srv, "Reprise_1", false);
+    assert!(!c.libre(srv, &mut i, pris));
+    let r = c.finir(srv, &i);
+    assert!(
+        matches!(i.lire_fin(Some(&lue(&r))), Fin::Refusee(e) if e == refus(409, "pseudo_pris"))
+    );
+    // Même passkey, même clé. La requête n'arrive pas, puis sa réponse se perd.
+    assert!(c.libre(srv, &mut i, "Reprise_2"));
+    assert!(matches!(i.lire_fin(None), Fin::Perdue));
+    let r = c.par_passkey_brut(srv);
+    assert!(compte::lire_entree(&lue(&r)).is_err_and(|e| e == refus(403, "identifiants")));
+    assert_eq!(c.finir(srv, &i).statut, 201);
+    assert!(matches!(i.lire_fin(None), Fin::Perdue));
+    let r = c.finir(srv, &i);
+    assert!(matches!(i.lire_fin(Some(&lue(&r))), Fin::Connecter));
+    let Entree::Ouverte(o) = c.par_passkey(srv) else {
+        panic!("code demandé au téléphone du compte")
+    };
+    let mut c = c.cree(i.rejointe(&o).unwrap());
+    c.entrer(&o);
+    assert!(c.geste(srv));
+    let Lu::Coffre { json: Some(j), .. } = c.lire(srv, Sorte::Profil) else {
+        panic!("profil illisible")
+    };
+    assert_eq!(Profil::de_json(&j).unwrap().pseudo, "Reprise_2");
+    let Lu::Coffre {
+        version: 1,
+        json: Some(j),
+    } = c.lire(srv, Sorte::Prive)
+    else {
+        panic!("coffre privé illisible")
+    };
+    assert!(Prive::de_json(&j).is_ok());
+    // La clé de récupération notée ouvre le même compte.
+    let Entree::Ouverte(o) = c.par_cle(srv) else {
+        panic!("code demandé au téléphone du compte")
+    };
+    c.entrer(&o);
+}
+
+fn refus(statut: u16, code: &str) -> Erreur {
+    let code = code.to_owned();
+    Erreur::Serveur { statut, code }
 }
 
 fn demande(srv: &Serveur, c: &Compte, v: &mut Veille) -> Demande {
@@ -45,11 +93,7 @@ pub fn changer_de_telephone(srv: &Serveur, ancien: &mut Compte) {
     } else {
         "00000000"
     };
-    let refus = Erreur::Serveur {
-        statut: 403,
-        code: "code".into(),
-    };
-    assert!(entrer(faux).is_err_and(|e| e == refus));
+    assert!(entrer(faux).is_err_and(|e| e == refus(403, "code")));
     // Rien n'a bougé pour l'ancien tant que le code n'est pas bon.
     assert_eq!(ancien.etat_vu(srv, &mut v), None);
     let Ok(Entree::Ouverte(o)) = entrer(&code) else {

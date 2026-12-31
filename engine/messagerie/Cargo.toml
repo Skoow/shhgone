@@ -35,5 +35,5 @@ ed25519-dalek = { version = "=3.0.0", default-features = false }
 # épinglée que shhdrop-core.
 blind-rsa-signatures = { version = "=0.19.0", default-features = false }
 # Tests seulement : AES-256-GCM (RustCrypto) pour rejouer les coffres de `compte-v3.json` comme le
-# fera l'app ; le moteur ne chiffre rien. Même version que shhdrop-core, déjà dans l'arbre.
+# fera l'app. Même version que shhdrop-core, déjà dans l'arbre.
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }

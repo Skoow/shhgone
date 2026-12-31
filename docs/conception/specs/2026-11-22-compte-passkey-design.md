@@ -210,6 +210,7 @@ Aucune construction maison. HKDF-SHA-256 du moteur Rust (RustCrypto `hkdf`, `sha
 | `K_prive` | HKDF(`K_compte`, « shhdrop/v2/compte/blob ») (**inchangé**) | mémoire |
 | `K_profil` | HKDF(`K_compte`, « shhdrop/v3/compte/profil ») (**changé** : était HKDF(`s_profil`, « shhdrop/v2/compte/profil »), §8) | mémoire |
 | `K_etiquette` | HKDF(`K_compte`, « shhdrop/v2/compte/appareil ») (**inchangé**) ; chiffre aussi le libellé d'une passkey (même format de 64 octets) | mémoire |
+| `K_contenu` (apps, D42-251, 31 décembre) | 32 octets aléatoires, une par appareil ; scellée : nonce (12) ‖ AES-256-GCM(HKDF(`K_compte`, « shhgone/v1/compte/contenu »), nonce, `K_contenu`, AD = « SHH-CCNT1 » ‖ `h`) = 60 octets | trousseau, et scellée à côté du contenu ; jamais envoyée. Tout le contenu de l'app est rangé dessous, `K_compte` comprise, qui ne va donc plus au trousseau |
 | `B_prive`, `B_profil` | formats « SHH-ACCT1 » et « SHH-PROF1 » **inchangés** (AD, paliers 4 à 256 Kio, `gen`) | serveur |
 
 - **Pourquoi HKDF et pas Argon2id** : `P_i` et `R` sont des secrets aléatoires de 256 et 128 bits ; Argon2id n'ajoute rien (règle de §37.2 et de `K_lien`, §29). Le site n'exécute plus Argon2id pour le compte (1 à 3 s gagnées par connexion sur téléphone).
@@ -220,7 +221,7 @@ Aucune construction maison. HKDF-SHA-256 du moteur Rust (RustCrypto `hkdf`, `sha
 
 1. `create` (§6.2) → si `prf.results.first` présent : `P` ; sinon si `prf.enabled` : `get` sur cette seule passkey (geste 2 bis) → `P` ; sinon : passkey sans PRF (§5.5).
 2. Tirer `K_compte`, `R`. Calculer `Env_i` (si `P`), `A_r`, `v_r`, `Env_r`, `B_profil` (pseudo, langue ; photo vide), `B_prive` (vide ; listes de l'historique retirées, §19).
-3. Écrans 3 et 4, puis `signup/finish`. Effacer `P`, `R`, `A_r`, `KEK_*` de la mémoire au mieux (§18.4).
+3. Écrans 3 et 4, puis `signup/finish`. Réponse perdue : renvoyer la même étape ; 404, elle a servi ou est échue, et une connexion par la passkey le dit (moteur, `engine/messagerie/src/inscription.rs`, 31 décembre). Effacer `P`, `R`, `A_r`, `KEK_*` de la mémoire au mieux (§18.4).
 
 ### 5.3 Connexion
 
