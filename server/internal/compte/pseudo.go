@@ -153,8 +153,8 @@ const (
 	pseudoCanonMaxForme = 2 * pseudoMax
 )
 
-// FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable. Sans ce contrôle, « Lea » ou «
-// adm1n » envoyés par un client modifié ou ancien auraient une autre empreinte que « lea » ou « adrnln » et
+// FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable. Sans ce contrôle, « Lea » ou
+// « adm1n » envoyés par un client modifié ou ancien auraient une autre empreinte que « lea » ou « adrnln » et
 // passeraient l'unicité.
 func FormeCanonique(p []byte) bool {
 	if len(p) < pseudoCanonMin || len(p) > pseudoCanonMaxForme {

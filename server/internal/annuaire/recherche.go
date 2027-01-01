@@ -10,8 +10,8 @@ import (
 )
 
 // Lectures sans session (conception de la messagerie §6, §9 bis) : recherche et suggestions dans une fenêtre de
-// recherche (fenetre.go), clé par boîte contre un jeton de demande dépensé même quand rien n'est trouvé. « Absent », «
-// introuvable » et boîte inconnue suivent le même chemin (aucune ligne pour la clé cherchée) : même réponse, mêmes
+// recherche (fenetre.go), clé par boîte contre un jeton de demande dépensé même quand rien n'est trouvé. « Absent »,
+// « introuvable » et boîte inconnue suivent le même chemin (aucune ligne pour la clé cherchée) : même réponse, mêmes
 // requêtes.
 
 // Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP (clé par boîte seulement : sinon une fenêtre de

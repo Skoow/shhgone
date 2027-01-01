@@ -11,8 +11,8 @@ import (
 )
 
 // Canal dont une publication est signalée sans que son auteur se laisse trouver (bloc faux, compte effacé) : plus rien
-// ne s'y publie avant la décision du propriétaire. Conception docs/conception/specs/2027-01-01-canaux-design.md, «
-// Signalement ».
+// ne s'y publie avant la décision du propriétaire. Conception docs/conception/specs/2027-01-01-canaux-design.md,
+// « Signalement ».
 
 // OuvrirAuteurs : clé publique du serveur (HPKE) donnée aux administrateurs, vers qui leurs apps scellent le bloc de
 // l'auteur.

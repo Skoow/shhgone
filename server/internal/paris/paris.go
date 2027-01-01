@@ -1,5 +1,5 @@
-// Package paris : le jour du service est le jour civil de Paris (Europe/Paris, heure d'été comprise). Les compteurs «
-// du jour » (jetons émis, comptes créés, ajouts de passkey…) se remettent à zéro à minuit à Paris, pas à minuit UTC.
+// Package paris : le jour du service est le jour civil de Paris (Europe/Paris, heure d'été comprise). Les compteurs
+// « du jour » (jetons émis, comptes créés, ajouts de passkey…) se remettent à zéro à minuit à Paris, pas à minuit UTC.
 //
 // La base des fuseaux est embarquée dans le binaire (time/tzdata) : l'image Docker minimale n'a pas de
 // /usr/share/zoneinfo. Minuit à Paris ne tombe jamais dans un changement d'heure (ils ont lieu à 2 h et 3 h), mais un
