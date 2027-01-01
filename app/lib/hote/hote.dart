@@ -221,8 +221,8 @@ class _Poste {
   void _demarre(Uint8List puce, Uint8List? veille, Uint8List? contenu) {
     final cles = [puce, ?veille, ?contenu];
     _pret = true;
-    // Sans la clé du contenu, la passkey rouvre le compte ; sans celle-ci, il est à reconnecter.
-    if (veille == null && _gardes.ouvert) _d.versMoi.send((<String, Object?>{'a': 'perdues'}, null));
+    // Sans la clé du contenu, la passkey rouvre le compte ; sans celle-ci, ou sans ce qui est gardé, il est à reconnecter.
+    if (_gardes.refuse || veille == null && _gardes.ouvert) _d.versMoi.send((<String, Object?>{'a': 'perdues'}, null));
     // Sans tout ce qui est gardé, il repartirait d'un état ancien.
     for (final (e, o) in _relus) {
       if (_moteur.traite(e, o) == null) return _tombe();

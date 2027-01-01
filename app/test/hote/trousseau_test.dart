@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/plateforme.dart';
@@ -46,15 +48,36 @@ void main() {
       expect(a.clesPerdues, isFalse);
       await a.ferme();
     }
+
+    // Une vraie altération se dit, à chaque ouverture, et rien ne part du disque avant que la personne se reconnecte.
+    final tranche = tel.dossier
+        .listSync(recursive: true)
+        .whereType<File>()
+        .firstWhere((f) => f.path.contains('gardes-'));
+    final abimee = tranche.readAsBytesSync()..[20] ^= 1;
+    tranche.writeAsBytesSync(abimee);
+    for (var i = 0; i < 2; i++) {
+      a = await ouvre();
+      expect((a.porte, a.clesPerdues), (Porte.bienvenue, true));
+      await a.ferme();
+      expect(tranche.readAsBytesSync(), abimee);
+    }
+    a = await ouvre();
+    expect(await a.entre(), Connexion.ouverte);
+    await attend(() => a.porte == Porte.ouverte && a.moi.compte == 'alice_x', 'reconnecté');
+    await a.ferme();
+    a = await ouvre();
+    expect(a.clesPerdues, isFalse);
+    await a.ferme();
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  testWidgets("des clés perdues se disent, avec de quoi se reconnecter", (t) async {
+  testWidgets("des messages perdus se disent, avec de quoi se reconnecter", (t) async {
     final s = await ouvre(t);
     s
       ..clesPerdues = true
       ..deconnecte();
     await pose(t);
-    expect(find.textContaining('Ce téléphone a perdu ses clés'), findsOne);
+    expect(find.textContaining('Les messages de ce téléphone ne se lisent plus'), findsOne);
     expect(find.text('Clé de récupération').hitTestable(), findsOne);
   });
 }

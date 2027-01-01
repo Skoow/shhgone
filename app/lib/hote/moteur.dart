@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:typed_data';
 
 typedef Action = Map<String, Object?>;
@@ -116,10 +117,12 @@ int horloge() {
 
 final _ouvreC = _systeme.lookupFunction<Int Function(Pointer<Uint8>, Int), int Function(Pointer<Uint8>, int)>('open');
 final _assureC = _systeme.lookupFunction<Int Function(Int), int Function(int)>('fsync');
+final _reglageC = _systeme.lookupFunction<Int Function(Int, Int), int Function(int, int)>('fcntl');
 final _fermeC = _systeme.lookupFunction<Int Function(Int), int Function(int)>('close');
 
 /// Assure les noms d'un dossier, que `dart:io` ne sait pas assurer : un fichier renommé l'est alors aussi
-/// après une coupure. Faux : refusé.
+/// après une coupure. Sur iPhone, `fsync` laisse le disque écrire dans le désordre ; `F_FULLFSYNC` (51) non, pour tout ce
+/// qui précède. Faux : refusé.
 bool assureDossier(String chemin) {
   final o = utf8.encode(chemin), p = _reserve(o.length + 1);
   try {
@@ -128,7 +131,7 @@ bool assureDossier(String chemin) {
       ..[o.length] = 0;
     final f = _ouvreC(p, 0);
     if (f < 0) return false;
-    final ok = _assureC(f) == 0;
+    final ok = Platform.isIOS && _reglageC(f, 51) == 0 || _assureC(f) == 0;
     _fermeC(f);
     return ok;
   } finally {

@@ -52,9 +52,12 @@ Validé et codé le 1er janvier 2027 (`app/lib/hote/gardes.dart`).
   dernière tranche avec, passe dans une tranche neuve : 2 Mio recopiés en général, quel que soit le total.
 - La liste est remplacée d'un bloc (renommage), une fois les tranches neuves assurées ; les anciennes ne s'effacent qu'une fois la liste
   assurée.
-- **Refus** : une tranche absente, échangée, plus courte que la liste ne le dit (ancienne) ou abîmée, ou une liste abîmée, et rien ne
-  s'ouvre : le téléphone repart comme neuf, le compte est à reconnecter. Avant, un octet abîmé rendait un état ancien, et un ancien état de
-  chiffrement réutiliserait des clés. Un lot coupé à la fin de la dernière tranche reste seulement absent.
+- **Une coupure n'est jamais prise pour une altération** : app tuée, batterie vide ou disque plein, à n'importe quel geste, le téléphone
+  retrouve l'état d'avant ou le nouveau, entier. La liste n'annonce que des octets assurés ; une panne de disque en cours de route ne relit
+  rien, elle revient à ce qui était assuré.
+- **Refus** : une tranche absente, échangée, plus courte que la liste ne le dit (ancienne) ou abîmée, une liste abîmée ou disparue, et
+  rien ne s'ouvre : un ancien état de chiffrement réutiliserait des clés. L'app le dit (« Les messages de ce téléphone ne se lisent plus »), à
+  chaque ouverture, et n'efface rien tant que la personne ne s'est pas reconnectée. Un lot coupé à la fin de la dernière tranche reste seulement absent.
 - Même garantie qu'avant, pas davantage : un ancien dossier entier, ou la dernière tranche coupée à un lot plus tôt, remis par quelqu'un
   qui tient le téléphone, ne se voit pas par les fichiers seuls.
 - Un ancien état remplacé quitte le disque au plus tard quand l'app passe en arrière-plan ; un effacé, 5 s après.
@@ -69,8 +72,10 @@ Validé et codé le 1er janvier 2027 (`app/lib/hote/gardes.dart`).
 Relevé sur la même machine, chargée, à la suite l'un de l'autre. Écrire un message ne change pas (moins de 1,5 ms) ; lire le journal à
 l'ouverture coûte environ 15 % de plus à 50 000 (20 ms).
 
-Essais (`gardes_test.dart`, `disque_plein_test.dart`) : l'app tuée à chaque geste du disque, l'un après l'autre, puis la même chose téléphone
-éteint (ce qui n'était pas assuré disparaît) ; chaque refus ; la migration, coupée puis refaite.
+Essais : `coupures_test.dart` coupe à chaque geste du disque, l'un après l'autre : app tuée, tuée de nouveau en rouvrant, batterie vide (octets et
+noms non assurés perdus, chacun à part), disque plein plus ou moins longtemps puis batterie vide. `gardes_test.dart` : chaque refus, la
+migration. `trousseau_test.dart` : l'altération dite par la vraie app, avec le vrai moteur. Pas prouvé : une vraie batterie vide. Sur iPhone, un message
+enregistré juste avant une panne de courant peut manquer (`fsync` n'y vide pas le cache du disque) ; l'état reste entier.
 
 **Lecture à la demande** (écartée pour l'instant, décision du 1er janvier 2027), pour que l'ouverture soit constante : le moteur n'ouvrirait que la tête de chaque discussion, et les
 messages quand on la regarde. Il faudrait garder à part les échéances, les non lus et les identifiants, donc deux vérités à tenir

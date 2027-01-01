@@ -265,7 +265,10 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
       ],
       _Temps.connexion => [
         if (Donnees.of(context).clesPerdues)
-          titre('Reconnexion', 'Ce téléphone a perdu ses clés. Le compte et les contacts reviennent, pas les messages.')
+          titre(
+            'Reconnexion',
+            'Les messages de ce téléphone ne se lisent plus. Le compte et les contacts reviennent, pas eux.',
+          )
         else
           connu == null ? titre('Bon retour') : titre(connu.nom, '@${connu.compte}'),
         grand,

@@ -181,6 +181,7 @@ void main() {
       ('ancienne', () => f(1).writeAsBytesSync(f(1).readAsBytesSync().sublist(0, 9 + 4 * 15015))),
       ('dernière, ancienne', () => f(3).writeAsBytesSync(f(3).readAsBytesSync().sublist(0, 5))),
       ('abîmée', () => f(2).writeAsBytesSync(f(2).readAsBytesSync()..[5000] ^= 1)),
+      ('liste absente', () => File('${d.path}/gardes').deleteSync()),
       (
         'liste abîmée',
         () => File('${d.path}/gardes').writeAsBytesSync(File('${d.path}/gardes').readAsBytesSync()..[12] ^= 1),
@@ -191,14 +192,23 @@ void main() {
       expect(relu(), hasLength(200));
       expect(tranches().length, 3);
       mal();
-      final g = Gardes.ouvre(d);
-      expect(g.tout, isEmpty, reason: quoi);
-      g
+      final avant = tranches();
+      for (var i = 0; i < 2; i++) {
+        final g = Gardes.ouvre(d);
+        expect((g.refuse, g.tout.length), (true, 0), reason: quoi);
+        g
+          ..assure()
+          ..compacte(tout: true)
+          ..ferme();
+        expect(tranches(), avant, reason: '$quoi : rien ne part sans être dit');
+      }
+      final g = Gardes.ouvre(d)
         ..ecris([
           ('z', o([1])),
         ])
-        ..assure()
-        ..ferme();
+        ..assure();
+      expect(g.refuse, isFalse, reason: quoi);
+      g.ferme();
       expect(relu(), {
         'z': [1],
       }, reason: quoi);
@@ -210,7 +220,7 @@ void main() {
     final g = Gardes.ouvre(d);
     for (final nom in ['a', 'b']) {
       g
-        ..ecris([(nom, Uint8List(Gardes.taille))])
+        ..ecris([(nom, Uint8List(1 << 20))])
         ..assure();
     }
     g.ferme();

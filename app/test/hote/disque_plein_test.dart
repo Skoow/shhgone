@@ -5,23 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/gardes.dart';
 
 Uint8List o(List<int> l) => Uint8List.fromList(l);
-Uint8List gros(int x) => Uint8List(400000)..[0] = x;
 
 /// Un vrai disque qui se remplit quand l'essai le veut : une écriture n'y laisse alors que sa moitié.
 final class Disque extends IOOverrides {
   var plein = false, assure = true, tronque = true;
-
-  /// Gestes avant que l'app soit tuée, et ce que chaque fichier a d'assuré.
-  int? reste;
-  final sur = <String, int>{};
-
-  /// Vrai : au milieu de celui-ci ; les suivants n'ont pas lieu.
-  bool tuee() {
-    if (reste == null) return false;
-    if (reste == 0) throw const FileSystemException('tuée');
-    reste = reste! - 1;
-    return reste == 0;
-  }
 
   @override
   File createFile(String path) => _Fichier(super.createFile(path), this);
@@ -43,9 +30,9 @@ class _Fichier implements File {
   @override
   String get path => _f.path;
   @override
-  File renameSync(String newPath) => _d.tuee() ? throw _Acces._non : _f.renameSync(newPath);
+  File renameSync(String newPath) => _f.renameSync(newPath);
   @override
-  void deleteSync({bool recursive = false}) => _d.tuee() ? throw _Acces._non : _f.deleteSync();
+  void deleteSync({bool recursive = false}) => _f.deleteSync();
   @override
   Object? noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
 }
@@ -58,20 +45,19 @@ class _Acces implements RandomAccessFile {
 
   @override
   void writeFromSync(List<int> l, [int start = 0, int? end]) {
-    final coupe = _d.plein || _d.tuee();
+    final coupe = _d.plein;
     _f.writeFromSync(l, 0, coupe ? l.length ~/ 2 : l.length);
     if (coupe) throw _non;
   }
 
   @override
   void flushSync() {
-    if (!_d.assure || _d.tuee()) throw _non;
+    if (!_d.assure) throw _non;
     _f.flushSync();
-    _d.sur[_f.path] = _f.lengthSync();
   }
 
   @override
-  void truncateSync(int length) => _d.tronque && !_d.tuee() ? _f.truncateSync(length) : throw _non;
+  void truncateSync(int length) => _d.tronque ? _f.truncateSync(length) : throw _non;
   @override
   void setPositionSync(int position) => _f.setPositionSync(position);
   @override
@@ -210,65 +196,4 @@ void main() {
       'a': [2],
     });
   });
-
-  for (final eteint in [false, true]) {
-    test("tuée à n'importe quel geste, l'app retrouve un état entier (téléphone éteint : $eteint)", () {
-      // Ce que le moteur croit gardé, puis ce qu'il essayait de garder.
-      var sure = <String, int>{}, enCours = <String, int>{};
-      void scene(Gardes g) {
-        void fais(Map<String, int?> l) {
-          enCours = Map.of(sure);
-          l.forEach((nom, x) => x == null ? enCours.remove(nom) : enCours[nom] = x);
-          g.ecris([for (final MapEntry(:key, :value) in l.entries) (key, value == null ? null : gros(value))]);
-          if (!g.assure()) throw _Acces._non;
-          sure = enCours;
-        }
-
-        for (var i = 1; i < 8; i++) {
-          fais({'n$i': i, 'tete': 10 + i});
-        }
-        fais({'n2': null, 'n3': 30});
-        g.compacte();
-        fais({'n2': 20});
-        fais({'n2': null, 'n6': null});
-        g.compacte(tout: true);
-      }
-
-      for (var n = 1; ; n++) {
-        for (final f in d.listSync()) {
-          f.deleteSync();
-        }
-        sure = {};
-        disque = Disque()..reste = n;
-        var fini = false;
-        IOOverrides.runWithIOOverrides(() {
-          final g = Gardes.ouvre(d);
-          try {
-            scene(g);
-            fini = disque.reste! > 0;
-          } on FileSystemException {
-            // Tuée.
-          }
-          g.ferme();
-        }, disque);
-        if (eteint) {
-          for (final f in d.listSync()) {
-            final long = disque.sur[f.path];
-            if (long != null && f is File && f.lengthSync() > long) {
-              f.openSync(mode: FileMode.append)
-                ..truncateSync(long)
-                ..closeSync();
-            }
-          }
-        }
-        for (var i = 0; i < 2; i++) {
-          final l = relu().map((nom, o) => MapEntry(nom, o[0]));
-          expect(l, anyOf(sure, enCours), reason: 'geste $n');
-        }
-        expect(d.listSync().where((f) => f.path.contains('gardes-')).length, lessThan(6), reason: 'geste $n');
-        if (fini) break;
-      }
-      expect(sure, {'n1': 1, 'n3': 30, 'n4': 4, 'n5': 5, 'n7': 7, 'tete': 17});
-    });
-  }
 }

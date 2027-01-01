@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'moteur.dart' show assureDossier;
@@ -25,10 +26,18 @@ class _Tranche {
 /// contrôle : coupé en plein milieu, il est absent en entier. Ce qui est remplacé ou effacé y reste jusqu'à [compacte].
 /// La liste change d'un bloc : une tranche absente, échangée ou ancienne la fait refuser, et rien ne s'ouvre.
 class Gardes {
-  Gardes._(this._dossier, this._verrou);
+  Gardes._(this._dossier, this._verrou, this._taille, this._assureNoms);
 
   final Directory _dossier;
   final RandomAccessFile _verrou;
+
+  /// Taille d'une tranche, et de quoi assurer les noms du dossier ; les essais en changent.
+  final int _taille;
+  final bool Function(String dossier) _assureNoms;
+
+  /// Vrai si ce qui est sur le disque a été altéré ou remis en arrière : rien n'en est lu, ni effacé avant la première
+  /// écriture. À dire à la personne.
+  var refuse = false;
 
   /// La dernière tranche ; rien : il en faut une neuve avant d'écrire.
   RandomAccessFile? _f;
@@ -45,10 +54,12 @@ class Gardes {
   /// Où est chaque enregistrement, et où sont ses anciens états.
   final _ou = <String, _Tranche>{}, _vieux = <String, Set<_Tranche>>{};
 
+  /// Ce que valait, et où, chaque enregistrement touché depuis le dernier [assure].
+  final _avant = <String, (Uint8List?, _Tranche?)>{};
+
   /// À ôter dès que la liste qui s'en passe est assurée.
   final _aOter = <File>[];
 
-  static const taille = 1 << 20;
   static const _signe = [0x53, 0x48, 0x48, 0x4A], _ancien = 2, _liste = 3, _tranche = 4;
   static const _nom = 'gardes', _neuf = 'gardes.neuf';
 
@@ -56,16 +67,12 @@ class Gardes {
   File _fichier(int n) => _chemin('$_nom-$n');
 
   /// Lève [FileSystemException] si un autre processus le tient.
-  static Gardes ouvre(Directory dossier) {
+  static Gardes ouvre(Directory dossier, {int taille = 1 << 20, bool Function(String) assureNoms = assureDossier}) {
     dossier.createSync(recursive: true);
     final verrou = File('${dossier.path}/verrou').openSync(mode: FileMode.write)..lockSync();
-    final g = Gardes._(dossier, verrou).._charge();
-    final connues = {for (final t in g._tranches) g._fichier(t.n).path};
-    // Ce que la liste ne nomme pas : un passage coupé avant ou après elle.
-    g._aOter.addAll([
-      for (final f in dossier.listSync())
-        if (f.uri.pathSegments.last.startsWith('$_nom-') && !connues.contains(f.path)) File(f.path),
-    ]);
+    final g = Gardes._(dossier, verrou, taille, assureNoms).._charge();
+    if (g.refuse) return g;
+    g._inconnues();
     g
       .._nomme = false
       .._ote()
@@ -83,6 +90,17 @@ class Gardes {
     return g;
   }
 
+  /// Ce que la liste ne nomme pas : un passage coupé avant ou après elle, ou ce qui a été refusé.
+  void _inconnues() {
+    final connues = {for (final t in _tranches) '$_nom-${t.n}'};
+    for (final f in _dossier.listSync()) {
+      final nom = f.uri.pathSegments.last;
+      if (!nom.startsWith('$_nom-') || connues.contains(nom)) continue;
+      _aOter.add(_chemin(nom));
+      _prochain = max(_prochain, (int.tryParse(nom.split('-').last) ?? 0) + 1);
+    }
+  }
+
   Map<String, Uint8List> get tout => Map.unmodifiable(_l);
 
   /// Début d'un nom : ce qui est à la même clé.
@@ -95,19 +113,20 @@ class Gardes {
   bool get mort => _tranches.any(_morte);
   bool _morte(_Tranche t) => t.efface || t != _tranches.last && 2 * t.vif < t.fin;
 
-  /// Ce que dit le disque ; de la dernière tranche, seulement [sure] octets s'ils sont donnés.
-  void _charge([int? sure]) {
-    _oublie();
-    if (!_chemin(_nom).existsSync()) return;
+  /// Ce que dit le disque.
+  void _charge() {
+    if (!_chemin(_nom).existsSync()) {
+      // Jamais ouvert : au plus une première tranche, vide.
+      refuse = _dossier.listSync().any((f) => f.path.contains('/$_nom-') && f.statSync().size > 9);
+      return;
+    }
     final o = _chemin(_nom).readAsBytesSync();
     if (_est(o, _ancien)) {
       _relis(o, _signe.length + 1, null);
       return;
     }
-    if (!_lisListe(o, sure)) _oublie();
-  }
-
-  void _oublie() {
+    if (_lisListe(o)) return;
+    refuse = true;
     _l.clear();
     _ou.clear();
     _vieux.clear();
@@ -119,7 +138,7 @@ class Gardes {
       Iterable<int>.generate(_signe.length).every((i) => o[i] == _signe[i]) &&
       o[_signe.length] == sorte;
 
-  bool _lisListe(Uint8List o, int? sure) {
+  bool _lisListe(Uint8List o) {
     const debut = 9;
     if (!_est(o, _liste) || o.length < debut + 12 || (o.length - debut - 4) % 8 != 0) return false;
     final vue = ByteData.sublistView(o);
@@ -132,7 +151,7 @@ class Gardes {
       final lu = f.readAsBytesSync();
       if (!_est(lu, _tranche) || lu.length < fin || ByteData.sublistView(lu).getUint32(5) != t.n) return false;
       _tranches.add(t);
-      t.fin = _relis(Uint8List.sublistView(lu, 0, derniere ? sure ?? lu.length : fin), debut, t);
+      t.fin = _relis(Uint8List.sublistView(lu, 0, derniere ? lu.length : fin), debut, t);
       if (derniere ? t.fin < fin : t.fin != fin) return false;
     }
     _sure = _tranches.last.fin;
@@ -221,7 +240,9 @@ class Gardes {
   void ecris(List<Ecriture> ecrits, {List<String> vider = const []}) {
     if (_rate) return;
     try {
+      if (refuse) _inconnues();
       if (_f == null) _remplace(const {});
+      refuse = false;
       final l = [
         if (vider.isNotEmpty)
           for (final nom in _l.keys)
@@ -231,9 +252,13 @@ class Gardes {
       final lot = _lot(l), t = _tranches.last;
       _f!.writeFromSync(lot);
       t.fin += lot.length;
+      for (final (nom, _) in l) {
+        _avant.putIfAbsent(nom, () => (_l[nom], _ou[nom]));
+      }
       _pose(l, t);
     } on FileSystemException {
       _rate = true;
+      if (refuse) _aOter.clear();
     }
   }
 
@@ -246,6 +271,7 @@ class Gardes {
         _ote();
         if (_nomme) {
           if (_f != null) _sure = _tranches.last.fin;
+          _avant.clear();
           _suivante();
           return true;
         }
@@ -253,15 +279,32 @@ class Gardes {
     } on FileSystemException {
       // Comme une écriture refusée.
     }
-    _charge(_sure);
+    _defais();
     _coupe();
     _rate = false;
     return false;
   }
 
+  /// À ce qui est assuré, sans rien relire : un disque en panne ne doit rien faire perdre de plus. Les marques des tranches
+  /// restent : au pire, une recopie de trop.
+  void _defais() {
+    for (final MapEntry(key: nom, value: (o, chez)) in _avant.entries) {
+      _ou[nom]?.vif -= _l[nom]!.length;
+      _l.remove(nom);
+      _ou.remove(nom);
+      if (o == null) continue;
+      _l[nom] = o;
+      if (chez == null) continue;
+      _ou[nom] = chez;
+      chez.vif += o.length;
+    }
+    _avant.clear();
+    if (_tranches.isNotEmpty) _tranches.last.fin = _sure;
+  }
+
   /// La dernière tranche pleine, une neuve.
   void _suivante() {
-    if (_sure < taille || _f == null) return;
+    if (_sure < _taille || _f == null) return;
     try {
       _remplace(const {});
     } on FileSystemException {
@@ -299,6 +342,15 @@ class Gardes {
     final neuves = <_Tranche>[], ou = <String, _Tranche>{};
     RandomAccessFile? f;
     try {
+      if (_tranches.lastOrNull case final t? when !sans.contains(t)) {
+        // La liste n'annonce que ce qui est assuré : relue après un arrêt, elle ne l'est peut-être pas.
+        final a = _fichier(t.n).openSync(mode: FileMode.append);
+        try {
+          a.flushSync();
+        } finally {
+          a.closeSync();
+        }
+      }
       for (final l in _parTranche(_l.keys.where((nom) => _ou[nom] == null || sans.contains(_ou[nom])))) {
         f?.closeSync();
         f = null;
@@ -314,7 +366,7 @@ class Gardes {
           t.vif += o!.length;
         }
       }
-      if (!assureDossier(_dossier.path)) throw const FileSystemException();
+      if (!_assureNoms(_dossier.path)) throw const FileSystemException();
       _ecrisListe([..._tranches.where((t) => !sans.contains(t)), ...neuves]);
     } on FileSystemException {
       f?.closeSync();
@@ -327,6 +379,7 @@ class Gardes {
     _f = f;
     _tranches = [..._tranches.where((t) => !sans.contains(t)), ...neuves];
     _sure = neuves.last.fin;
+    _avant.clear();
     _ou.addAll(ou);
     _vieux.removeWhere((_, v) => (v..removeAll(sans)).isEmpty);
     _aOter.addAll([for (final t in sans) _fichier(t.n)]);
@@ -338,7 +391,7 @@ class Gardes {
     var l = <Ecriture>[], n = 0;
     for (final nom in noms) {
       final o = _l[nom]!;
-      if (l.isNotEmpty && n + o.length > taille) {
+      if (l.isNotEmpty && n + o.length > _taille) {
         yield l;
         (l, n) = ([], 0);
       }
@@ -351,7 +404,7 @@ class Gardes {
   void _ecrisListe(List<_Tranche> l) {
     final o = [
       ..._u32(_prochain),
-      for (final t in l) ...[..._u32(t.n), ..._u32(t == _tranches.lastOrNull ? _sure : t.fin)],
+      for (final t in l) ...[..._u32(t.n), ..._u32(t.fin)],
     ];
     final f = _chemin(_neuf).openSync(mode: FileMode.write);
     try {
@@ -365,7 +418,7 @@ class Gardes {
   }
 
   void _ote() {
-    if (!_nomme) _nomme = assureDossier(_dossier.path);
+    if (!_nomme) _nomme = _assureNoms(_dossier.path);
     if (!_nomme) return;
     _aOter
       ..forEach(_efface)
