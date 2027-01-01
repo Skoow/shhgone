@@ -838,7 +838,7 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Nom de compte'));
   },
   'apropos': (t) => reglage(t, 'À propos'),
-  'confort': (t) => reglage(t, 'Abonnement'),
+  'confort': (t) => reglage(t, 'Avantages'),
   'offres': (t) async {
     await ecrans['confort']!(t);
     await enBas(t);
@@ -859,7 +859,15 @@ final Map<String, Chemin> ecrans = {
   },
   'monter': (t) async {
     await ecrans['abonne']!(t);
-    await vers(t, find.text('Passer à Premium'));
+    await touche(t, find.text('Premium'));
+  },
+  'descendre': (t) async {
+    await ecrans['premium']!(t);
+    await touche(t, find.text('Confort'));
+  },
+  'descendue': (t) async {
+    await ecrans['descendre']!(t);
+    await amene(t, 'Continuer');
   },
   'comparer': (t) async {
     await ecrans['premium']!(t);

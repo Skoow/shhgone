@@ -10,6 +10,7 @@ import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart' show Fonction, Piece;
+import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'hote.dart';
 import 'local.dart';
@@ -87,11 +88,13 @@ class SourceMoteur extends SansMoteur {
       onHide: () {
         s.pauseVocal(true);
         s._voile(true);
+        s._sursis.presse();
         s._hote.dis('arriere');
       },
       onShow: () {
         s._voile(true);
         s._hote.dis('avant', {'retour': ++s._retours});
+        s._sursis.presse();
       },
     );
     return s;
@@ -152,6 +155,7 @@ class SourceMoteur extends SansMoteur {
 
   Future<void> ferme() async {
     _garde();
+    _sursis.vide();
     _finPremier?.cancel();
     _vie.dispose();
     await _hote.ferme();
@@ -203,6 +207,7 @@ class SourceMoteur extends SansMoteur {
       _lienFin = null;
       _compte = const {};
       _cachees = const {};
+      _sursis.vide();
       _local = Local();
       _gens = {};
       _demandes = {};
@@ -231,6 +236,7 @@ class SourceMoteur extends SansMoteur {
     clesPerdues = false;
     if (avant != Porte.ouverte) {
       _local = Local.lis(v['local'] as String? ?? '');
+      _sursis.reprends(_local.retraits);
       unawaited(relitLien());
     }
     _compte = v['compte']! as Action;
@@ -689,6 +695,50 @@ class SourceMoteur extends SansMoteur {
     unawaited(_hote.demande('local', const {}, _local.enOctets()).then((_) {}, onError: (_) {}));
   }
 
+  late final Sursis _sursis = Sursis(_retire, () {
+    _local.retraits
+      ..clear()
+      ..addAll(_sursis.enCours);
+    _note();
+    _garde();
+  });
+
+  /// Refusé autrement que par le réseau : plus rien à recommencer.
+  Future<bool> _retire(Retrait r) async {
+    final note = r.ou == Discussion.idNotes, lien = note ? null : codeDeGroupe(r.quoi);
+    try {
+      await (note
+          ? _hote.demande('effacer', {'ik': r.ou, 'id': r.quoi, 'oui': false})
+          : _hote.demande('couper_groupe', {'ik': r.ou, 'lien': lien}));
+      if (lien != null) await _lienParti(r.ou, lien);
+      return true;
+    } on Refus catch (e) {
+      return !const {'reseau', 'limite', 'interne'}.contains(e.mot);
+    }
+  }
+
+  /// Sans réseau, le moteur dit oui et garde la demande : le lien mène encore au groupe tant qu'il est dans sa vue.
+  Future<void> _lienParti(String groupe, String lien) {
+    final c = Completer<void>();
+    void voit() {
+      final l = _liste(_groupes[groupe]?['liens'] ?? const []);
+      if (_porte == Porte.ouverte && l.any((x) => x['lien'] == lien)) return;
+      removeListener(voit);
+      c.complete();
+    }
+
+    addListener(voit);
+    voit();
+    return c.future;
+  }
+
+  @override
+  void supprime(String ou, Iterable<String> quoi) => _sursis.pose(ou, quoi);
+  @override
+  void annuleSuppression(String ou, Iterable<String> quoi) => _sursis.annule(ou, quoi);
+  @override
+  bool suppressionAttend(String ou, String quoi) => _sursis.tarde(ou, quoi);
+
   static const _delais = [0, 900000, 3600000, 21600000];
 
   /// Le verrou, les accusés de lecture et la recherche suivent la personne : le moteur les tient.
@@ -906,14 +956,10 @@ class SourceMoteur extends SansMoteur {
   List<LienGroupe> liensGroupe(String groupe) {
     final n = maintenant;
     return [
-      for (final l in _liste(_groupes[groupe]?['liens']).reversed)
-        if (_date((l['fin']! as int) * Duration.millisecondsPerHour) case final fin when fin.isAfter(n))
-          (
-            lien: '${_site.authority}/g#${l['lien']}',
-            nom: l['nom'] as String? ?? '',
-            fin: fin,
-            unique: l['unique'] == true,
-          ),
+      for (final l in _liste(_groupes[groupe]?['liens'] ?? const []).reversed)
+        if ((_date((l['fin']! as int) * Duration.millisecondsPerHour), '${_site.authority}/g#${l['lien']}')
+            case (final fin, final lien) when fin.isAfter(n) && !_sursis.cache(groupe, lien))
+          (lien: lien, nom: l['nom'] as String? ?? '', fin: fin, unique: l['unique'] == true),
     ];
   }
 
@@ -935,9 +981,6 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> nommeLien(String groupe, String lien, String nom) =>
       _fais('nommer_lien', {'ik': groupe, 'lien': codeDeGroupe(lien), 'texte': nom});
-  @override
-  Future<bool> supprimeLien(String groupe, String lien) =>
-      _fais('couper_groupe', {'ik': groupe, 'lien': codeDeGroupe(lien)});
 
   @override
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async {
@@ -1050,7 +1093,11 @@ class SourceMoteur extends SansMoteur {
     if (_gens.containsKey(discussion) || _groupes.containsKey(discussion) || discussion == Discussion.idNotes) {
       if (!_ecrivent.containsKey(discussion) && _regardees.add(discussion)) unawaited(_regarde(discussion));
     }
-    return _messages[discussion] ??= [?premier, ..._fil(discussion, _lignes[discussion]?.values ?? const [])];
+    final lignes = _lignes[discussion]?.values ?? const <Action>[];
+    return _messages[discussion] ??= [
+      ?premier,
+      ..._fil(discussion, lignes.where((l) => !_sursis.contient(discussion, l['id']! as String))),
+    ];
   }
 
   final _regardees = <String>{};

@@ -272,6 +272,9 @@ développement seulement : regarder avant d'effacer.
   les deux mois. « Abonnement » devient « Avantages » ; Confort et Premium y sont toujours visibles côte à côte, abonné ou non. Passer à Premium
   est immédiat, passer à Confort attend la fin payée et s'annule d'ici là. Appel reçu : « Accepter ». Jaune des messages système plus doux.
   Logo en haut des pages : carré plein ou carré de glace, façon de l'intégrer à choisir parmi six.
+  App faite (hors logo). Supprimer un lien ou une note avec « Annuler » : la suppression est notée dans l'état chiffré dès l'appui, finie au
+  retour dans l'app ou du réseau. Reste : l'offre du moment, sa fin et le passage en attente, à donner par le serveur d'après les magasins
+  (`Abonnement.suite` ; différé chez Google, à la fin de la période chez Apple) ; aucun code de magasin n'existe.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;

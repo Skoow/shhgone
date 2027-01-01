@@ -150,7 +150,7 @@ class _EcranProfilState extends State<EcranProfil> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const SizedBox(width: 6),
+                        const SizedBox(width: Info.large),
                         Flexible(
                           child: Text(
                             '@${moi.compte}',
@@ -159,7 +159,6 @@ class _EcranProfilState extends State<EcranProfil> {
                             style: style(16, 400, c.gris),
                           ),
                         ),
-                        if (moi.depuis case final x?) Age(x, fond: c.carte),
                         Info(
                           onTap: () => feuille<void>(
                             context,
@@ -203,32 +202,37 @@ class _EcranProfilState extends State<EcranProfil> {
                   ],
                 ),
               ),
-              Touche(
-                nom: _photo ? 'Changer ma photo' : 'Ma photo',
-                onTap: _photo ? () => changeMaPhoto(context) : null,
-                child: SizedBox.square(
-                  dimension: 108,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Avatar(moi, taille: 108, bouclier: false),
-                      if (_photo)
-                        Positioned(
-                          right: -7,
-                          bottom: -7,
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: c.action,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: c.carte, width: 3),
+              AvecAge(
+                moi.depuis,
+                fond: c.carte,
+                debord: 7,
+                child: Touche(
+                  nom: _photo ? 'Changer ma photo' : 'Ma photo',
+                  onTap: _photo ? () => changeMaPhoto(context) : null,
+                  child: SizedBox.square(
+                    dimension: 108,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Avatar(moi, taille: 108, bouclier: false),
+                        if (_photo)
+                          Positioned(
+                            right: -7,
+                            bottom: -7,
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c.action,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: c.carte, width: 3),
+                              ),
+                              child: Ic('camera', taille: 18, couleur: c.sur),
                             ),
-                            child: Ic('camera', taille: 18, couleur: c.sur),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

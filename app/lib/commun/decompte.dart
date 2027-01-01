@@ -39,6 +39,9 @@ class _SecondeState extends State<_Seconde> {
 
 double _part(DateTime fin, DateTime n, Duration duree) => fin.difference(n).inMilliseconds / duree.inMilliseconds;
 
+/// Chiffres de même largeur quand les secondes défilent ; ailleurs, « 17 h » s'écarterait.
+List<FontFeature> _chiffres(Duration reste) => [if (reste.inHours < 1) const FontFeature.tabularFigures()];
+
 /// « Encore 5 h 42 » : ce qui reste, en bas à gauche d'une bulle, en face de l'heure.
 class Encore extends StatelessWidget {
   const Encore(
@@ -59,7 +62,7 @@ class Encore extends StatelessWidget {
     (n) => Text(
       '$mot ${rebours(fin.difference(n))}',
       maxLines: 1,
-      style: style(taille, graisse, couleur).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]),
+      style: style(taille, graisse, couleur).copyWith(height: 1.5, fontFeatures: _chiffres(fin.difference(n))),
     ),
   );
 }
@@ -82,12 +85,7 @@ class Reste extends StatelessWidget {
           child: Text(
             rebours(fin.difference(n)),
             maxLines: 1,
-            style: style(
-              taille,
-              500,
-              c.gris,
-              .1,
-            ).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]),
+            style: style(taille, 500, c.gris, .1).copyWith(height: 1.5, fontFeatures: _chiffres(fin.difference(n))),
           ),
         ),
       ),

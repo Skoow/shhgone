@@ -52,9 +52,6 @@ Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = f
 /// À deux, avec quelqu'un que je n'ai pas en contact.
 bool horsContacts(Source s, Discussion d) => !d.groupe && !d.notes && !s.contacts.any((p) => p.id == d.id);
 
-/// Les notes glissées, le temps d'annuler ; elles ne s'effacent qu'après.
-final _otees = <String, Timer>{};
-
 class EcranConversation extends StatefulWidget {
   const EcranConversation(this.id, {super.key});
   final String id;
@@ -178,10 +175,7 @@ class _ConversationState extends State<_Conversation> {
 
   /// Une note gardée en haut passe devant les autres.
   List<Message> get _messages {
-    final l = [
-      for (final m in _s.messages(widget.id))
-        if (!_otees.containsKey(m.id)) m,
-    ];
+    final l = _s.messages(widget.id);
     return widget.id == Discussion.idNotes ? [...l.where((m) => m.haut), ...l.where((m) => !m.haut)] : l;
   }
 
@@ -195,34 +189,16 @@ class _ConversationState extends State<_Conversation> {
   }
 
   void _oteNotes(List<Message> l) {
-    final s = _s;
-    setState(() {
-      for (final m in l) {
-        _otees[m.id] = Timer(const Duration(seconds: 5), () {
-          s.efface(Discussion.idNotes, m.id, partout: false);
-          _otees.remove(m.id);
-        });
-      }
-      _coches = null;
-      _relit();
-    });
+    final s = _s, ids = [for (final m in l) m.id];
+    setState(() => _coches = null);
+    s.supprime(Discussion.idNotes, ids);
     dit(
       context,
       l.length > 1 ? '${l.length} notes supprimées' : 'Note supprimée',
       icone: 'trash',
       annule: () {
-        final ids = [
-          for (final m in l)
-            if (_otees.containsKey(m.id)) m.id,
-        ];
-        for (final id in ids) {
-          _otees.remove(id)!.cancel();
-        }
-        if (!mounted) return;
-        setState(() {
-          _partis.removeAll(ids);
-          _relit();
-        });
+        _partis.removeAll(ids);
+        s.annuleSuppression(Discussion.idNotes, ids);
       },
     );
   }

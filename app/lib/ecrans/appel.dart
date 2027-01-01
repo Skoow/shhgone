@@ -545,11 +545,19 @@ class _EcranAppelState extends State<EcranAppel> {
               children: [
                 Touche(
                   onTap: s.refuseEnregistrement,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-                    decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(22)),
-                    child: Text('Arrêter', style: style(15.5, 620, c.encre)),
+                  child: Verre(
+                    rayon: 22,
+                    glace: Glace.vitre,
+                    lisse: true,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text('Arrêter', style: style(15.5, 620, encre)),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -624,7 +632,7 @@ class _EcranAppelState extends State<EcranAppel> {
                       fin: entrant || fini ? null : s.raccroche,
                       enfants: [
                         if (entrant) ...[
-                          _Commande('phone!', 'Décrocher', s.decroche, fond: _vert, taille: 74),
+                          _Commande('phone!', 'Accepter', s.decroche, fond: _vert, taille: 74),
                           _Commande('phone-x!', 'Refuser', s.raccroche, fond: _rouge, taille: 74),
                         ] else if (a.repondeur != null) ...[
                           _Commande(

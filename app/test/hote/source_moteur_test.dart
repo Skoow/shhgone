@@ -34,8 +34,10 @@ void main() {
     l.premiers['b'] = (moi: true, heure: 2, texte: 'Salut', fin: 3, ouvert: false);
     l.brouillons['a'] = 'à finir';
     l.teintes['a'] = Teinte.ocean;
+    l.retraits.add((ou: 'g', quoi: 'lien'));
     final r = Local.lis(utf8.decode(l.enOctets()));
     expect(r.enOctets(), l.enOctets());
+    expect(r.retraits, l.retraits);
     expect((r.categories.single.dessin, r.categories.single.teinte), ('game-controller', 3));
     expect((r.reglages.teinte, r.reglages.actif(Cle.vibrations), r.reglages.rang(Choix.son)), (Teinte.foret, false, 2));
     for (final x in ['', '[', '3', '{"reglages":7,"categories":{"a":1},"favoris":3,"brouillons":[1]}']) {

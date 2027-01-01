@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
+import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 
 /// Le moteur ne garde pas un message parti ou reçu avec une demande. Heures en ms ; [fin] : effacement ; [ouvert] : une réponse l'a suivi.
@@ -26,6 +27,9 @@ class Local {
 
   /// Par membre hors contacts : le message qui a ouvert ou demande à ouvrir la discussion.
   final premiers = <String, Premier>{};
+
+  /// Supprimés à l'écran, pas encore pour de bon.
+  final retraits = <Retrait>{};
 
   /// Illisible ou d'une version à venir : ce qui ne se comprend pas reprend sa valeur par défaut.
   Local.lis(String json) {
@@ -78,6 +82,11 @@ class Local {
         premiers[key] = (moi: moi, heure: heure, texte: texte, fin: fin, ouvert: ouvert);
       }
     }
+    if (v['retraits'] case final List l) {
+      for (final x in l) {
+        if (x case [final String ou, final String quoi]) retraits.add((ou: ou, quoi: quoi));
+      }
+    }
     for (final MapEntry(:key, :value) in carte<String>(v['teintes']).entries) {
       if (nom(Teinte.values, value) case final t?) teintes[key] = t;
     }
@@ -110,6 +119,9 @@ class Local {
       'premiers': {
         for (final MapEntry(:key, value: p) in premiers.entries) key: [p.moi, p.heure, p.texte, p.fin, p.ouvert],
       },
+      'retraits': [
+        for (final r in retraits) [r.ou, r.quoi],
+      ],
       'teintes': {for (final e in teintes.entries) e.key: e.value.name},
     }),
   );

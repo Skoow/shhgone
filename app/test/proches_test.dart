@@ -1,11 +1,15 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/age.dart';
+import 'package:shhgone/commun/avatar.dart';
 import 'package:shhgone/commun/decompte.dart';
 import 'package:shhgone/commun/feuille.dart';
+import 'package:shhgone/theme/icones.dart';
 import 'package:shhgone/commun/temps.dart';
 import 'package:shhgone/commun/composants.dart';
+import 'package:shhgone/ecrans/fiche.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/source.dart';
 import 'package:shhgone/modele/reglages.dart';
@@ -228,6 +232,7 @@ void main() {
     expect(partages, ['https://${l.lien}']);
 
     // Le nom se garde en quittant le champ.
+    await touche(t, 'Nommer le lien, Lien 1');
     await t.enterText(find.byType(EditableText).last, '  Voisins ');
     FocusManager.instance.primaryFocus!.unfocus();
     await pose(t);
@@ -246,13 +251,29 @@ void main() {
     await touche(t, 'Supprimer le lien');
     await t.pump(const Duration(seconds: 6));
     await pose(t);
-    expect(find.text('Lien non supprimé, à refaire'), findsOne);
     await touche(t, find.text('Liens créés'));
-    expect(find.text('Encore 30 jours'), findsOne);
+    expect(find.text('Supprimé au retour du réseau'), findsOne);
+    expect(find.bySemanticsLabel('Partager le lien'), findsNothing);
     s.refuse = false;
-    await touche(t, 'Supprimer le lien');
-    await t.pump(const Duration(seconds: 6));
+    await t.pump(const Duration(seconds: 16));
     expect(s.liensGroupe('famille'), isEmpty);
+  });
+
+  testWidgets('un nom de lien trop long finit par des points, loin des boutons', (t) async {
+    for (final taille in [etroit, moyen]) {
+      final s = await ouvre(t, taille: taille);
+      await s.creeLien('famille', const Duration(days: 7), nom: 'Les voisins du rez-de-chaussée et du 1er');
+      await ecrans['liengroupe']!(t);
+      await touche(t, find.text('Liens créés'));
+      final nom = find.textContaining('rez-de-chauss');
+      expect(
+        t.renderObject<RenderParagraph>(find.descendant(of: nom, matching: find.byType(RichText))).didExceedMaxLines,
+        isTrue,
+      );
+      final crayon = find.descendant(of: find.bySemanticsLabel(RegExp('^Nommer le lien')), matching: find.byType(Ic));
+      final rond = find.descendant(of: find.bySemanticsLabel('Copier le lien'), matching: find.byType(Ic));
+      expect(t.getRect(rond).left - t.getRect(crayon).right, greaterThanOrEqualTo(18));
+    }
   });
 
   testWidgets('deux sortes de liens, dans leur feuille ; un lien pour une personne part une fois servi', (t) async {
@@ -406,5 +427,50 @@ void main() {
     await ecrans['grosintrouvable']!(t);
     expect(find.text('Plus sur ce téléphone'), findsOne);
     expect(find.text('Choisir le fichier'), findsNothing);
+  });
+
+  testWidgets('la poignée de la barre ne touche aucune pastille', (t) async {
+    for (final taille in [etroit, moyen]) {
+      final s = await ouvre(t, taille: taille);
+      await touche(t, 'Discussions');
+      expect(s.demandes, isNotEmpty);
+      final poignee = t.getRect(find.byWidgetPredicate((w) => w is Container && w.constraints?.maxWidth == 38));
+      final bas = find.byWidgetPredicate((w) => w is Nombre && w.haut == 19);
+      expect(bas, findsWidgets);
+      for (final n in bas.evaluate()) {
+        final r = t.getRect(find.byWidget(n.widget));
+        expect(r.top - poignee.bottom, greaterThanOrEqualTo(3), reason: '$poignee $r');
+      }
+    }
+  });
+
+  testWidgets("l'âge est sur la photo ; photo, nom et nom de compte restent centrés", (t) async {
+    for (final taille in [etroit, moyen]) {
+      await ouvre(t, taille: taille);
+      for (final ecran in ['fiche', 'profil']) {
+        await ecrans[ecran]!(t);
+        final photo = t.getRect(find.byWidgetPredicate((w) => w is Cadre || w is Avatar && w.taille == 108).last);
+        final age = t.getRect(find.bySemanticsLabel(RegExp('^Sur Shhgone')));
+        final compte = t.getRect(find.textContaining('@').hitTestable().first);
+        expect(photo.center.dx, closeTo(taille.width / 2, .6));
+        expect(compte.center.dx, closeTo(taille.width / 2, .6), reason: ecran);
+        expect(age.overlaps(photo), isTrue);
+        expect(age.center.dx, lessThan(photo.center.dx));
+        expect(age.overlaps(compte), isFalse);
+        await ouvre(t, taille: taille);
+      }
+    }
+  });
+
+  testWidgets('« Arrêter » est centré, sur le même verre que le reste', (t) async {
+    for (final nuit in [false, true]) {
+      await ouvre(t, nuit: nuit);
+      await ecrans['enregistreautre']!(t);
+      final texte = find.text('Arrêter'), fond = find.ancestor(of: texte, matching: find.byType(Verre)).first;
+      expect((t.getCenter(texte) - t.getCenter(fond)).distance, lessThan(1));
+      expect(t.getSize(fond).height, 44);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 1));
+    }
   });
 }

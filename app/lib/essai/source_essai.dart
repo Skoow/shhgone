@@ -10,6 +10,7 @@ import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
+import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
 import 'feuillet.dart';
@@ -153,7 +154,10 @@ class SourceEssai extends Source {
         admins: {moi.id},
         entrees: const [
           Demande(Personne(id: 'marie_d', nom: 'Marie', compte: 'marie_d', teinte: 330), ''),
-          Demande(Personne(id: 'marius', nom: 'Marius', compte: 'marius', teinte: 120), 'Retiré du groupe le 2 déc.'),
+          Demande(
+            Personne(id: 'marius', nom: 'Marius', compte: 'marius', teinte: 120),
+            'Retiré du groupe le 2\u00A0déc.',
+          ),
         ],
         nonLus: 2,
         heure: le(0, 17, 48),
@@ -944,7 +948,7 @@ class SourceEssai extends Source {
   @override
   List<LienGroupe> liensGroupe(String groupe) => [
     for (final l in _liens[groupe] ?? const <LienGroupe>[])
-      if (l.fin.isAfter(maintenant)) l,
+      if (l.fin.isAfter(maintenant) && !_sursis.cache(groupe, l.lien)) l,
   ];
   final _liens = <String, List<LienGroupe>>{};
   void _poseLiens(String groupe, List<LienGroupe> l) {
@@ -962,7 +966,7 @@ class SourceEssai extends Source {
       unique: unique,
       nom: nom,
     );
-    _poseLiens(groupe, [neuf, ...l]);
+    _poseLiens(groupe, [neuf, ...?_liens[groupe]]);
     return neuf;
   }
 
@@ -970,17 +974,24 @@ class SourceEssai extends Source {
   Future<bool> nommeLien(String groupe, String lien, String nom) async {
     if (refuse) return false;
     _poseLiens(groupe, [
-      for (final l in liensGroupe(groupe)) l.lien == lien ? (lien: l.lien, fin: l.fin, unique: l.unique, nom: nom) : l,
+      for (final l in _liens[groupe]!) l.lien == lien ? (lien: l.lien, fin: l.fin, unique: l.unique, nom: nom) : l,
     ]);
     return true;
   }
 
-  @override
-  Future<bool> supprimeLien(String groupe, String lien) async {
+  late final _sursis = Sursis((r) async {
     if (refuse) return false;
-    _poseLiens(groupe, [...liensGroupe(groupe).where((l) => l.lien != lien)]);
+    r.ou == Discussion.idNotes ? efface(r.ou, r.quoi, partout: false) : _oteLien(r.ou, r.quoi);
     return true;
-  }
+  }, notifyListeners);
+  void _oteLien(String groupe, String lien) => _poseLiens(groupe, [...?_liens[groupe]?.where((l) => l.lien != lien)]);
+
+  @override
+  void supprime(String ou, Iterable<String> quoi) => _sursis.pose(ou, quoi);
+  @override
+  void annuleSuppression(String ou, Iterable<String> quoi) => _sursis.annule(ou, quoi);
+  @override
+  bool suppressionAttend(String ou, String quoi) => _sursis.tarde(ou, quoi);
 
   /// Quelqu'un ouvre un lien et demande à entrer.
   void arriveParLien(String groupe, LienGroupe l, Personne p) {
@@ -993,7 +1004,7 @@ class SourceEssai extends Source {
         ],
       ),
     );
-    if (l.unique) supprimeLien(groupe, l.lien);
+    if (l.unique) _oteLien(groupe, l.lien);
   }
 
   bool tropDeDemandes = false;
@@ -1296,13 +1307,15 @@ class SourceEssai extends Source {
     return true;
   }
 
-  Abonnement _avec({Offre? offre, bool arrete = false}) => Abonnement(
+  Abonnement _avec({Offre? offre, bool arrete = false, Offre? suite}) => Abonnement(
     offre ?? _abonnement!.offre,
     _abonnement?.fin ?? maintenant.add(const Duration(days: 32)),
     arrete: arrete,
+    suite: suite,
   );
   @override
-  Future<bool> prendsOffre(Offre o) => _abonne(_avec(offre: o));
+  Future<bool> prendsOffre(Offre o) =>
+      _abonne(o.index < (_abonnement?.offre.index ?? 0) ? _avec(suite: o) : _avec(offre: o));
   @override
   Future<bool> arreteOffre() => _abonne(_avec(arrete: true));
   @override
@@ -1377,7 +1390,10 @@ class SourceEssai extends Source {
   List<Message> messages(String discussion) =>
       (_discussions[discussion]?.verrouillee ?? false) && _ouverte != discussion
       ? const []
-      : [for (final m in _lus(discussion)) m.avec(fin: _finDe(m))];
+      : [
+          for (final m in _lus(discussion))
+            if (!_sursis.contient(discussion, m.id)) m.avec(fin: _finDe(m)),
+        ];
 
   final _brouillons = <String, String>{};
   @override

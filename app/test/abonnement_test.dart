@@ -40,8 +40,28 @@ void main() {
     expect(find.text('Arrêter Premium'), findsNothing);
     await t.dragFrom(const Offset(180, 200), const Offset(0, 1500));
     await pose(t);
-    await touche(t, find.text('Reprendre'));
+    await touche(t, find.text('Reprendre Premium'));
     expect(s.abonnement!.arrete, isFalse);
+  });
+
+  testWidgets('monter est immédiat ; descendre attend la fin payée et s’annule sur l’une ou l’autre offre', (t) async {
+    final s = await ouvre(t);
+    await ecrans['monter']!(t);
+    await touche(t, 'Continuer');
+    expect((s.abonnement!.offre, s.abonnement!.suite), (Offre.premium, null));
+    for (final annule in ['Premium', 'Confort']) {
+      await touche(t, find.text('Confort'));
+      expect(find.textContaining("Premium reste actif jusqu'au"), findsOne);
+      await touche(t, 'Continuer');
+      expect((s.abonnement!.offre, s.abonnement!.suite), (Offre.premium, Offre.confort));
+      expect(find.textContaining('Fin le'), findsOne);
+      expect(find.textContaining('Dès le'), findsOne);
+      await touche(t, find.text(annule));
+      expect(s.abonnement!.finit, isFalse);
+      expect(find.text('Premium est gardé'), findsOne);
+      await t.pump(const Duration(seconds: 6));
+      await pose(t);
+    }
   });
 
   testWidgets('les couleurs se voient sur mon nom', (t) async {

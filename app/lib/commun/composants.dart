@@ -245,7 +245,7 @@ class Reponses extends StatelessWidget {
                 )
               : texte,
         ),
-        if (!dessous) ...[const SizedBox(width: 8), Row(spacing: 8, children: choix)],
+        if (!dessous) ...[const SizedBox(width: 14), Row(spacing: 8, children: choix)],
       ],
     );
   }
@@ -380,6 +380,7 @@ class Interrupteur extends StatelessWidget {
 
 class Info extends StatelessWidget {
   const Info({super.key, required this.onTap});
+  static const large = 37.0;
   final VoidCallback onTap;
 
   @override

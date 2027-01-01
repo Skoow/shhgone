@@ -68,12 +68,17 @@ enum Offre {
 }
 
 class Abonnement {
-  const Abonnement(this.offre, this.fin, {this.arrete = false});
+  const Abonnement(this.offre, this.fin, {this.arrete = false, this.suite});
   final Offre offre;
 
   /// Renouvelé ce jour-là ; [arrete] : il finit ce jour-là.
   final DateTime fin;
   final bool arrete;
+
+  /// L'offre qui prend la suite ce jour-là.
+  final Offre? suite;
+
+  bool get finit => arrete || suite != null;
 }
 
 /// Les couleurs d'un abonné, en rangs des teintes de Confort.

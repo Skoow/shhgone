@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/composants.dart';
+import 'package:shhgone/essai/source_essai.dart';
 
 import 'ecrans.dart';
 import 'outils.dart';
@@ -55,10 +56,12 @@ void main() {
     for (final nom in _principaux) {
       testWidgets('$nom${refuse ? ', refusé' : ''}', (t) async {
         t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+        final sources = <SourceEssai>[];
         Future<void> ici() async {
           final s = await ouvre(t);
           await ecrans[nom]!(t);
           s.refuse = refuse;
+          sources.add(s);
         }
 
         await ici();
@@ -75,6 +78,10 @@ void main() {
           await pose(t);
           expect(t.takeException(), isNull, reason: '« $qui »');
           await ici();
+        }
+        // Une suppression refusée se retente : elle finit avec le réseau.
+        for (final s in sources) {
+          s.refuse = false;
         }
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(minutes: 1));

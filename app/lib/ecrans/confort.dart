@@ -52,8 +52,14 @@ class PastilleConfort extends StatelessWidget {
 /// « 25 janvier ».
 String _leJour(DateTime d) => '${d.day} ${mois(d)}';
 
-Future<void> _demande(BuildContext context, Future<bool> Function() f) async {
-  if (!await f() && context.mounted) dit(context, 'Pas confirmé par le magasin d\'apps', icone: 'warning');
+Future<void> _demande(BuildContext context, Future<bool> Function() f, {String? fait}) async {
+  final oui = await f();
+  if (!context.mounted) return;
+  if (!oui) {
+    dit(context, "Pas confirmé par le magasin d'apps", icone: 'warning');
+  } else if (fait != null) {
+    dit(context, fait, icone: 'check-circle');
+  }
 }
 
 /// Les offres, ou la mienne. Tout ce qui protège reste gratuit.
@@ -65,10 +71,10 @@ class EcranConfort extends StatelessWidget {
     final a = Donnees.of(context).abonnement;
     return PageTitre(
       key: ValueKey(a == null),
-      titre: 'Abonnement',
+      titre: 'Avantages',
       retour: true,
       onglets: false,
-      enfants: a == null ? const [_Choix()] : [_Mienne(a), const _Couleurs(), _Acces(a), _Gestion(a)],
+      enfants: a == null ? const [_Choix()] : [_Offres(a), const _Couleurs(), _Acces(a), _Gestion(a)],
     );
   }
 }
@@ -232,18 +238,7 @@ class _Carte extends StatelessWidget {
                 ),
               ),
               Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 14), color: const Color(0x38FFFFFF)),
-              for (final (i, t)
-                  in o == Offre.confort
-                      ? const [
-                          ('palette', "Tous les thèmes de l'app"),
-                          ('user-circle-plus', 'Un deuxième profil'),
-                          ('translate', 'Traduire les messages'),
-                        ]
-                      : const [
-                          ('user-sound', 'Modifier sa voix'),
-                          ('timer', 'Une identité jetable'),
-                          ('palette', 'Créer ses thèmes'),
-                        ])
+              for (final (i, t) in _avantages(o))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 9),
                   child: Row(
@@ -261,6 +256,19 @@ class _Carte extends StatelessWidget {
     ),
   );
 }
+
+List<(String, String)> _avantages(Offre o) => switch (o) {
+  Offre.confort => const [
+    ('palette', "Tous les thèmes de l'app"),
+    ('user-circle-plus', 'Un deuxième profil'),
+    ('translate', 'Traduire les messages'),
+  ],
+  Offre.premium => const [
+    ('user-sound', 'Modifier sa voix'),
+    ('timer', 'Une identité jetable'),
+    ('palette', 'Créer ses thèmes'),
+  ],
+};
 
 class _Comparer extends StatelessWidget {
   const _Comparer({this.choisie});
@@ -362,76 +370,89 @@ class _Comparer extends StatelessWidget {
   }
 }
 
-// --- la mienne : plus aucun prix, ce qu'elle permet, et comment l'arrêter
+// --- la mienne : plus aucun prix, ce qu'elle permet, et comment en changer
 
-class _Mienne extends StatelessWidget {
-  const _Mienne(this.a);
+/// Les deux offres côte à côte, la mienne pleine.
+class _Offres extends StatelessWidget {
+  const _Offres(this.a);
   final Abonnement a;
+
+  void _touche(BuildContext context, Offre o) {
+    if (o != a.offre && o != a.suite) {
+      _change(context, a, o);
+    } else if (a.suite != null) {
+      _demande(context, Donnees.lis(context).reprendsOffre, fait: '${a.offre.nom} est gardé');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final o = a.offre;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(gradient: _fond(o), borderRadius: BorderRadius.circular(26)),
-      child: Column(
-        children: [
-          Row(
-            spacing: 14,
-            children: [
-              Logo(taille: 38, trait: 15, couleur: _encreLogo(o)),
+    final c = Th.of(context), fin = _leJour(a.fin);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            for (final o in Offre.values)
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(o.nom, style: style(22, 650, _blanc, -.4)),
-                    ),
-                    Text(
-                      '${a.arrete ? "Jusqu'au" : 'Renouvelé le'} ${_leJour(a.fin)}',
-                      style: style(15, 400, const Color(0xE0FFFFFF)),
-                    ),
-                  ],
-                ),
-              ),
-              if (a.arrete)
-                Touche(
-                  onTap: () => _demande(context, Donnees.lis(context).reprendsOffre),
+                child: Touche(
+                  choisi: o == a.offre,
+                  onTap: () => _touche(context, o),
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(22)),
-                    child: Text('Reprendre', style: style(15, 620, _plein(o))),
-                  ),
-                ),
-            ],
-          ),
-          Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 14), color: const Color(0x38FFFFFF)),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (n, t) in [
-                ('2', 'profils'),
-                ('${o.joursMoment} j', 'Moments'),
-                if (o == Offre.premium) ('1', 'jetable') else ('Tous', 'les thèmes'),
-              ])
-                Expanded(
-                  child: MergeSemantics(
+                    padding: const EdgeInsets.fromLTRB(16, 15, 13, 14),
+                    decoration: BoxDecoration(
+                      color: o == a.offre ? null : c.carte,
+                      gradient: o == a.offre ? _fond(o) : null,
+                      borderRadius: BorderRadius.circular(26),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(n, style: style(21, 660, _blanc, -.4)),
-                        Text(t, style: style(14, 400, const Color(0xE0FFFFFF))),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Logo(
+                              taille: 30,
+                              trait: 15,
+                              couleur: o == a.offre
+                                  ? _encreLogo(o)
+                                  : Color(o == Offre.confort ? 0xFF6C55DB : 0xFF0E8F88),
+                            ),
+                            if (o == a.offre)
+                              Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(color: Color(0x2EFFFFFF), shape: BoxShape.circle),
+                                child: const Ic('check', taille: 16, couleur: _blanc),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        for (final (t, x) in [
+                          (o.nom, style(19, 660, o == a.offre ? _blanc : c.encre, -.2)),
+                          (
+                            switch (o) {
+                              _ when o == a.suite => 'Dès le $fin',
+                              _ when o != a.offre => 'Voir',
+                              _ => a.finit ? 'Fin le $fin' : 'Mon offre',
+                            },
+                            style(14, 400, o == a.offre ? const Color(0xE0FFFFFF) : c.gris),
+                          ),
+                        ])
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(t, style: x),
+                          ),
                       ],
                     ),
                   ),
                 ),
-            ],
-          ),
-        ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -661,7 +682,12 @@ class _Gestion extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = a.offre;
     return Groupe([
-      if (o == Offre.confort) Ligne(null, 'Passer à Premium', tete: const LogoConfort(), onTap: () => _monte(context)),
+      if (a.arrete)
+        Ligne(
+          'arrows-clockwise',
+          'Reprendre ${o.nom}',
+          onTap: () => _demande(context, Donnees.lis(context).reprendsOffre),
+        ),
       Ligne(
         'scales',
         'Comparer les offres',
@@ -670,34 +696,56 @@ class _Gestion extends StatelessWidget {
       if (a.arrete)
         Ligne('calendar-dots', 'Après le ${_leJour(a.fin)}', onTap: () => _apresFin(context, a))
       else
-        Ligne('x-circle', 'Arrêter ${o.nom}', onTap: () => _arrete(context, a)),
+        Ligne(
+          'x-circle',
+          'Arrêter ${o.nom}',
+          valeur: a.finit ? null : 'Renouvelé le ${_leJour(a.fin)}',
+          onTap: () => _arrete(context, a),
+        ),
     ]);
   }
 }
 
-Future<void> _monte(BuildContext context) => feuille<void>(
-  context,
-  titre: 'Passer à Premium',
-  contenu: (f) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 14,
-    children: [
-      Groupe(marge: 0, [
-        const Ligne('user-sound', 'Modifier sa voix'),
-        const Ligne('timer', 'Une identité jetable'),
-        const Ligne('palette', 'Créer ses thèmes'),
-        Ligne('hourglass-medium', 'Moments visibles ${Offre.premium.joursMoment} jours'),
-      ]),
-      Gros(
-        'Continuer',
-        onTap: () {
-          Navigator.of(f).pop();
-          _demande(context, () => Donnees.lis(context).prendsOffre(Offre.premium));
-        },
-      ),
-    ],
-  ),
-);
+Future<void> _change(BuildContext context, Abonnement a, Offre o) {
+  final baisse = o.index < a.offre.index;
+  return feuille<void>(
+    context,
+    titre: 'Passer à ${o.nom}',
+    contenu: (f) {
+      final c = Th.of(f);
+      Widget sort(String icone, String nom, Color ton) => Semantics(
+        label: nom,
+        child: Ic(icone, taille: 20, couleur: ton),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Groupe(marge: 0, [
+            for (final (i, t) in _avantages(o))
+              Ligne(i, t, droite: baisse ? sort('check', 'Gardé', const Color(0xFF1F9D57)) : null),
+            if (baisse)
+              for (final (i, t) in _avantages(a.offre)) Ligne(i, t, tenue: true, droite: sort('x', 'Perdu', c.gris))
+            else
+              Ligne('hourglass-medium', 'Moments visibles ${o.joursMoment} jours'),
+          ]),
+          if (baisse)
+            Text(
+              "${a.offre.nom} reste actif jusqu'au ${_leJour(a.fin)}.",
+              style: style(15, 400, c.gris).copyWith(height: 1.4),
+            ),
+          Gros(
+            'Continuer',
+            onTap: () {
+              Navigator.of(f).pop();
+              _demande(context, () => Donnees.lis(context).prendsOffre(o));
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
 
 /// Après la fin : ce qui reste, ce qui redevient gratuit, ce qui attend. Rien ne s'arrête avant la date payée.
 class _Apres extends StatelessWidget {

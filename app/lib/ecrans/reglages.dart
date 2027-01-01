@@ -66,7 +66,7 @@ class EcranReglages extends StatelessWidget {
           Groupe([
             Ligne(
               null,
-              'Abonnement',
+              'Avantages',
               tete: const LogoConfort(),
               nombre: s.abonnement?.offre.nom,
               onTap: () => vers(const EcranConfort()),

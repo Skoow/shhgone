@@ -258,11 +258,11 @@ class _Barre extends StatelessWidget {
                   children: [
                     if (poignee)
                       Positioned(
-                        top: 5,
+                        top: 3,
                         left: b.maxWidth / 2 - 19,
                         child: Container(
                           width: 38,
-                          height: 4,
+                          height: 3.5,
                           decoration: BoxDecoration(
                             color: c.encre.withValues(alpha: .26),
                             borderRadius: BorderRadius.circular(2),
@@ -355,7 +355,7 @@ class _Onglet extends StatelessWidget {
             if (nombre > 0)
               Positioned(
                 left: 19,
-                top: -5,
+                top: -1,
                 child: Nombre(
                   nombre,
                   fond: o == Onglet.appels ? c.manque : null,

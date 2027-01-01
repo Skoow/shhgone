@@ -491,15 +491,6 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
   contenu: (_) => _Lien(d, context),
 );
 
-/// Ôtés de l'écran, le temps de pouvoir annuler, même la feuille fermée puis rouverte.
-final _otes = ValueNotifier(<String, Timer>{});
-void _remet(String lien) => _otes.value = {..._otes.value}..remove(lien);
-
-List<LienGroupe> _gardes(Source s, String groupe) => [
-  for (final l in s.liensGroupe(groupe))
-    if (!_otes.value.containsKey(l.lien)) l,
-];
-
 void _liensCrees(BuildContext page, Discussion d) =>
     feuille<void>(page, titre: 'Liens créés', contenu: (_) => _LiensCrees(d, page));
 
@@ -580,16 +571,11 @@ class _LienState extends State<_Lien> {
         s.liensGroupe(widget.d.id).length < n
             ? Gros('Créer le lien', onTap: _attend ? null : _cree)
             : Gros('$n lien${n > 1 ? 's' : ''} au plus', onTap: null),
-        ValueListenableBuilder(
-          valueListenable: _otes,
-          builder: (_, _, _) => switch (_gardes(s, widget.d.id).length) {
-            0 => const SizedBox.shrink(),
-            final combien => Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Groupe(marge: 0, [Ligne('link', 'Liens créés', nombre: '$combien', onTap: _voit)]),
-            ),
-          },
-        ),
+        if (s.liensGroupe(widget.d.id).length case final combien when combien > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Groupe(marge: 0, [Ligne('link', 'Liens créés', nombre: '$combien', onTap: _voit)]),
+          ),
       ],
     );
   }
@@ -608,67 +594,42 @@ class _LiensCrees extends StatelessWidget {
   }
 
   void _supprime(BuildContext context, LienGroupe l) {
-    final s = Donnees.lis(context), sous = page;
-    _otes.value = {
-      ..._otes.value,
-      l.lien: Timer(const Duration(seconds: 5), () async {
-        final oui = await s.supprimeLien(d.id, l.lien);
-        _remet(l.lien);
-        if (!oui && sous.mounted) dit(sous, 'Lien non supprimé, à refaire', icone: 'x-circle');
-      }),
-    };
-    dit(
-      context,
-      'Lien supprimé',
-      icone: 'trash',
-      annule: () {
-        _otes.value[l.lien]?.cancel();
-        _remet(l.lien);
-      },
-    );
-    if (_gardes(s, d.id).isEmpty) _nouveau(context);
+    final s = Donnees.lis(context)..supprime(d.id, [l.lien]);
+    dit(context, 'Lien supprimé', icone: 'trash', annule: () => s.annuleSuppression(d.id, [l.lien]));
+    if (s.liensGroupe(d.id).isEmpty) _nouveau(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), haut = MediaQuery.sizeOf(context).height * .52;
-    return ValueListenableBuilder(
-      valueListenable: _otes,
-      builder: (_, _, _) {
-        final l = _gardes(s, d.id);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: min(haut, 430)),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (t, unique) in const [('Une personne', true), ('Plusieurs', false)])
-                      if (l.where((x) => x.unique == unique).toList() case final m when m.isNotEmpty)
-                        Groupe(titre: t, marge: 0, filet: 16, [
-                          for (final x in m)
-                            _UnLien(x, key: ValueKey(x.lien), groupe: d.id, onSupprime: () => _supprime(context, x)),
-                        ]),
-                    if (l.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Text(
-                          'Aucun lien',
-                          textAlign: TextAlign.center,
-                          style: style(16, 400, Th.of(context).gris),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+    final l = s.liensGroupe(d.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: min(haut, 430)),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (t, unique) in const [('Une personne', true), ('Plusieurs', false)])
+                  if (l.where((x) => x.unique == unique).toList() case final m when m.isNotEmpty)
+                    Groupe(titre: t, marge: 0, filet: 16, [
+                      for (final x in m)
+                        _UnLien(x, key: ValueKey(x.lien), groupe: d.id, onSupprime: () => _supprime(context, x)),
+                    ]),
+                if (l.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text('Aucun lien', textAlign: TextAlign.center, style: style(16, 400, Th.of(context).gris)),
+                  ),
+              ],
             ),
-            const SizedBox(height: 12),
-            Gros('Nouveau lien', icone: 'plus', genre: Genre.doux, onTap: () => _nouveau(context)),
-          ],
-        );
-      },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Gros('Nouveau lien', icone: 'plus', genre: Genre.doux, onTap: () => _nouveau(context)),
+      ],
     );
   }
 }
@@ -700,13 +661,21 @@ class _UnLienState extends State<_UnLien> {
     if (!_foyer.hasFocus && o.l.nom != widget.l.nom) _nom.text = widget.l.nom;
   }
 
+  var _ecrit = false;
+  void _nomme() {
+    setState(() => _ecrit = true);
+    _foyer.requestFocus();
+  }
+
   /// Le nom se garde en quittant le champ, ou la feuille.
   Future<void> _garde() async {
     final n = _nom.text.trim();
-    if (_foyer.hasFocus || n == widget.l.nom) return;
+    if (_foyer.hasFocus) return;
+    setState(() => _ecrit = false);
+    if (n == widget.l.nom) return;
     final oui = await _s.nommeLien(widget.groupe, widget.l.lien, n);
     if (oui || !mounted) return;
-    _nom.text = widget.l.nom;
+    setState(() => _nom.text = widget.l.nom);
     dit(context, 'Nom non gardé, à refaire', icone: 'x-circle');
   }
 
@@ -726,6 +695,8 @@ class _UnLienState extends State<_UnLien> {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), l = widget.l, url = 'https://${l.lien}';
+    final attend = Donnees.of(context).suppressionAttend(widget.groupe, l.lien);
+    final nom = _nom.text.trim().isEmpty ? 'Lien sans nom' : _nom.text.trim();
     Widget bouton(String icone, String nom, VoidCallback onTap, {Color? couleur}) => Touche(
       nom: nom,
       onTap: onTap,
@@ -754,44 +725,56 @@ class _UnLienState extends State<_UnLien> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  spacing: 6,
-                  children: [
-                    Flexible(
-                      child: IntrinsicWidth(
-                        child: Champ(
-                          texte: _nom,
-                          foyer: _foyer,
-                          indice: 'Lien sans nom',
-                          nom: 'Nom du lien',
-                          couleurIndice: c.encre,
-                          taille: 16,
-                          graisse: 600,
-                          max: 40,
+                if (_ecrit)
+                  Champ(
+                    texte: _nom,
+                    foyer: _foyer,
+                    indice: 'Lien sans nom',
+                    nom: 'Nom du lien',
+                    couleurIndice: c.encre,
+                    taille: 16,
+                    graisse: 600,
+                    max: 40,
+                  )
+                else
+                  Touche(
+                    onTap: attend ? null : _nomme,
+                    nom: attend ? null : 'Nommer le lien, $nom',
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            nom,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style(16, 600, c.encre),
+                          ),
                         ),
-                      ),
+                        if (!attend) Ic('pencil-simple', taille: 14, couleur: c.gris),
+                      ],
                     ),
-                    Touche(
-                      onTap: _foyer.requestFocus,
-                      nom: 'Nommer le lien',
-                      child: Ic('pencil-simple', taille: 14, couleur: c.gris),
-                    ),
-                  ],
-                ),
+                  ),
                 Entier(
-                  'Encore ${rebours(l.fin.difference(Donnees.of(context).maintenant))}',
+                  attend
+                      ? 'Supprimé au retour du réseau'
+                      : 'Encore ${rebours(l.fin.difference(Donnees.of(context).maintenant))}',
                   cale: Alignment.centerLeft,
                   style: style(13.5, 400, c.gris),
                 ),
               ],
             ),
           ),
-          bouton('copy', 'Copier le lien', copie),
-          bouton('export', 'Partager le lien', () async {
-            final oui = await partage(url);
-            if (!oui && context.mounted) dit(context, 'Lien copié', icone: 'copy');
-          }),
-          bouton('trash', 'Supprimer le lien', widget.onSupprime, couleur: c.danger),
+          if (!attend) ...[
+            const SizedBox(width: 9),
+            bouton('copy', 'Copier le lien', copie),
+            bouton('export', 'Partager le lien', () async {
+              final oui = await partage(url);
+              if (!oui && context.mounted) dit(context, 'Lien copié', icone: 'copy');
+            }),
+            bouton('trash', 'Supprimer le lien', widget.onSupprime, couleur: c.danger),
+          ],
         ],
       ),
     );

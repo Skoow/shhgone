@@ -273,10 +273,25 @@ class _EnDirect extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), moi = s.position(s.moi.id);
     final vert = Color(c.nuit ? 0xFF4FD08C : 0xFF178A46);
     return Padding(
-      padding: const EdgeInsets.only(top: 11, bottom: 16),
-      child: Stack(
-        clipBehavior: Clip.none,
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              spacing: 7,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(color: vert, shape: BoxShape.circle),
+                ),
+                Flexible(child: Text('En temps réel', style: style(13, 600, c.gris).copyWith(height: 1.35))),
+              ],
+            ),
+          ),
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
@@ -319,25 +334,6 @@ class _EnDirect extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 22,
-            top: -11,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-              color: c.fond,
-              child: Row(
-                spacing: 7,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(color: vert, shape: BoxShape.circle),
-                  ),
-                  Text('En temps réel', style: style(13, 600, c.gris).copyWith(height: 1.35)),
-                ],
               ),
             ),
           ),
@@ -390,16 +386,13 @@ class _Fiche extends StatelessWidget {
             Column(
               children: [
                 const SizedBox(height: 4),
-                Center(child: Cadre(d, taille: 78)),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (p.depuis != null) const SizedBox(width: 31),
-                    Flexible(child: Nom(p, style: style(24, 600, c.encre, -.3).copyWith(height: 1.2))),
-                    if (p.depuis case final x?) Age(x),
-                  ],
+                AvecAge(
+                  p.depuis,
+                  fond: c.nuit ? c.fond : const Color(0xFFFFFFFF),
+                  debord: 5,
+                  child: Cadre(d, taille: 78),
                 ),
+                Center(child: Nom(p, style: style(24, 600, c.encre, -.3).copyWith(height: 1.2))),
                 const SizedBox(height: 2),
                 Text('@${p.compte}${p.jetable ? ', identité jetable' : ''}', style: style(14.5, 400, c.gris, .1)),
                 SizedBox(height: ici ? 24 : 12),

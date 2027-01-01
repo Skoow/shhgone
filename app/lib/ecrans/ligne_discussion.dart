@@ -155,9 +155,9 @@ class LigneDiscussion extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
               padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 6.5),
               decoration: BoxDecoration(
-                color: melange(ton, c.fondListe, d.systeme ? .14 : .04),
+                color: melange(ton, c.fondListe, d.systeme ? .06 : .04),
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: d.systeme ? ton : ton.withValues(alpha: .5), width: 1.5),
+                border: Border.all(color: ton.withValues(alpha: d.systeme ? .34 : .5), width: 1.5),
               ),
               child: ligne,
             )

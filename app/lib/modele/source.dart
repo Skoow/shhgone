@@ -4,6 +4,7 @@ import 'camera.dart';
 import 'carte.dart';
 import 'modele.dart';
 import 'reglages.dart';
+import 'sursis.dart' show Sursis;
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
 
@@ -180,6 +181,14 @@ abstract class Source extends ChangeNotifier {
   /// Refusé (faux) si le message a déjà été lu.
   bool modifie(String discussion, String message, String texte);
   void efface(String discussion, String message, {required bool partout});
+
+  /// Liens d'un groupe, ou mes notes : partis des listes aussitôt, effacés après [Sursis.delai] si rien n'annule, même
+  /// l'app tuée ou sans réseau entre-temps.
+  void supprime(String ou, Iterable<String> quoi) {}
+  void annuleSuppression(String ou, Iterable<String> quoi) {}
+
+  /// Encore là : la suppression attend le réseau.
+  bool suppressionAttend(String ou, String quoi) => false;
   void nomme(String discussion, String message, String nom);
 
   /// Redire la même réaction la retire.
@@ -214,7 +223,6 @@ abstract class Source extends ChangeNotifier {
   /// Rien : refusé.
   Future<LienGroupe?> creeLien(String groupe, Duration duree, {bool unique = false, String nom = ''}) async => null;
   Future<bool> nommeLien(String groupe, String lien, String nom) async => false;
-  Future<bool> supprimeLien(String groupe, String lien) async => false;
 
   /// Le groupe au bout d'un lien, avant de demander ; ou ce qui empêche de l'ouvrir.
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async =>
@@ -472,8 +480,11 @@ abstract class Source extends ChangeNotifier {
   Abonnement? get abonnement => null;
 
   /// Le magasin d'apps demande de confirmer. Faux : pas confirmé.
+  /// Une offre plus haute remplace la mienne aussitôt ; une plus basse, à la fin déjà payée.
   Future<bool> prendsOffre(Offre o) async => false;
   Future<bool> arreteOffre() async => false;
+
+  /// Annule l'arrêt, ou le changement prévu.
   Future<bool> reprendsOffre() async => false;
 
   /// Mes couleurs, montrées à mes contacts tant que je suis abonné.

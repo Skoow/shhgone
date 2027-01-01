@@ -167,9 +167,34 @@ void main() {
       await attend(() => a.liensGroupe(g).first.nom == 'Paul', 'renommé');
       expect(await a.nommeLien(g, second.lien, 'a' * 41), isFalse);
       expect(await a.creeLien(g, const Duration(days: 7), nom: 'a' * 41), isNull);
-      expect(await a.supprimeLien(g, second.lien), isTrue);
-      await attend(() => a.liensGroupe(g).firstOrNull?.lien == l.lien, 'le premier reste');
-      expect(await a.supprimeLien(g, l.lien), isTrue);
+      Iterable<String> liens() => a.liensGroupe(g).map((x) => x.lien);
+      a
+        ..supprime(g, [second.lien])
+        ..annuleSuppression(g, [second.lien]);
+      expect(liens(), [second.lien, l.lien]);
+
+      // L'app fermée avant la fin du délai : supprimé dès la porte rouverte, pour tout le monde.
+      await a.ecris(Discussion.idNotes, const Texte('Pain'));
+      await attend(() => a.messages(Discussion.idNotes).isNotEmpty, 'note');
+      a
+        ..supprime(g, [second.lien])
+        ..supprime(Discussion.idNotes, [a.messages(Discussion.idNotes).single.id]);
+      expect((liens().single, a.messages(Discussion.idNotes).length), (l.lien, 0));
+      await a.ferme();
+      a = await ouvre(0);
+      expect(await a.entre(), Connexion.ouverte);
+      await attend(() => a.liensGroupe(g).isNotEmpty, 'relancée');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect((liens().single, a.messages(Discussion.idNotes).length), (l.lien, 0));
+      expect((await d.ouvreGroupe(codeDeGroupe(second.lien)!)).refus, Ajout.absent);
+
+      // Sans réseau : toujours là, marqué, puis supprimé quand il revient.
+      await srv.tue();
+      a.supprime(g, [l.lien]);
+      expect(liens(), isEmpty);
+      await attend(() => a.suppressionAttend(g, l.lien), 'sans réseau');
+      expect(liens(), [l.lien]);
+      await srv.relance();
       await attend(() => a.liensGroupe(g).isEmpty, 'supprimé');
       await Future<void>.delayed(const Duration(seconds: 2));
       expect((await d.ouvreGroupe(code)).refus, Ajout.absent);

@@ -345,8 +345,8 @@ void main() {
     await discussion(t, 'Max');
     s.recois('lina');
     await pose(t);
-    // Décrocher à gauche, refuser à droite.
-    final oui = t.getCenter(find.text('Décrocher')), non = t.getCenter(find.text('Refuser'));
+    // Accepter à gauche, refuser à droite.
+    final oui = t.getCenter(find.text('Accepter')), non = t.getCenter(find.text('Refuser'));
     expect(oui.dx, lessThan(non.dx));
     await touche(t, find.text('Refuser'));
     expect(s.appel, isNull);
