@@ -49,6 +49,8 @@ jobs:
         working-directory: app
         run: |
           curl -sSfL "$(sed -n 's/^distributionUrl=//p' android/gradle/wrapper/gradle-wrapper.properties | tr -d '\\').sha256"; echo
+          # Lancé sans l'outil de Flutter, son module réclame CMake ; rien ne s'en sert.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1" > /dev/null
           flutter build apk --debug --config-only
           rm -f android/gradle/verification-metadata.xml
           (cd android && ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease)
@@ -74,6 +76,8 @@ jobs:
         if: ${{ !inputs.empreintes }}
         run: |
           sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           outils="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$outils/sdkmanager" --install emulator platform-tools "system-images;android-36;google_apis;x86_64" > /dev/null
           echo no | "$outils/avdmanager" create avd -n essai -k "system-images;android-36;google_apis;x86_64" -d pixel_6
@@ -87,6 +91,8 @@ jobs:
     if: ${{ !inputs.empreintes }}
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,9 +109,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Outils
         run: |
-          ls -d /Applications/Xcode*
           xcodebuild -version
-          ls "$RUNNER_TEMP/flutter/bin/cache/artifacts/engine"
           xcrun simctl list devices available
       - run: flutter config --no-analytics && cd app && flutter pub get --enforce-lockfile
       - name: Moteur
