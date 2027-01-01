@@ -100,6 +100,17 @@ envoyer jusqu'à moitié plus : un fichier de 2,2 Go en voyage 3,2. C'est le pri
 - **Limite** : un fichier modifié pendant l'envoi, sans changer ni de taille ni de date, arrive mélangé (début ancien, suite nouvelle). La clé n'en souffre pas.
 - **Plus là** : l'app le dit et propose de le choisir. **Pas de place** (serveur plein, plafond du jour, autre gros fichier en attente) : cinq essais de plus en plus espacés, puis c'est dit.
 
+### Choisir un fichier (codé le 1er janvier 2027)
+
+- **Le sélecteur du téléphone**, sans bibliothèque : `ACTION_OPEN_DOCUMENT` sur Android, `UIDocumentPickerViewController` sur iPhone. L'app ne demande aucun accès aux fichiers : elle n'a que celui que la personne montre.
+- **Petit ou gros, rien n'est copié** : l'app garde l'accès donné par le système (adresse `content://` ou signet), scellé avec le message, et relit le fichier sous lui. Taille et date viennent du fichier ouvert pour la
+  lecture, jamais d'une question posée avant.
+- **L'accès se rend** à « Se déconnecter » et à la suppression du compte. **Refusé ou perdu** (fichier effacé, droit retiré) : « introuvable », et l'app propose de le choisir de nouveau ; le nouveau choix part, l'ancien envoi
+  s'arrête.
+- **App modifiée** : elle ne lit que ce que la personne de ce téléphone lui a montré. Chez l'autre, la taille, le nom et le contenu passent par les mêmes contrôles que tout fichier.
+- **Limites** : un service de fichiers qui ne dit pas la taille, ou qui refuse un accès durable, ne marche pas pour un gros fichier. Un fichier d'iCloud ou de Drive se télécharge d'abord par son service. Jamais essayé sur un
+  vrai téléphone ; le code natif est seulement compilé (`telephones`).
+
 ### Recevoir
 
 - Chaque segment est vérifié (AES-GCM, avec le manifeste) **avant** d'être écrit, directement dans le fichier final, encore caché. Il se montre entier ; alors seulement le serveur l'efface et l'auteur l'apprend.
@@ -137,6 +148,5 @@ copies d'un segment de 4 Mio entre le moteur et le système.
 
 ### Reste
 
-- Choisir un document : l'écran et le sélecteur du système ne sont pas faits. Android donne une adresse `content://` et iPhone un accès à rouvrir après un arrêt ; aujourd'hui l'app ne sait relire qu'un chemin.
 - **App au fond** : iPhone l'arrête après quelques secondes, Android quand il veut. L'envoi reprend au retour, le téléchargement repart du début si l'app a été tuée. Le continuer au fond demande un service visible
   (Android) et un autre transport (iPhone) : à décider.
