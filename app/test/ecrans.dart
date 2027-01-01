@@ -360,6 +360,10 @@ final Map<String, Chemin> ecrans = {
     await discussion(t, 'Famille');
     await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
   },
+  'liengroupe': (t) async {
+    await ecrans['fichegroupe']!(t);
+    await vers(t, find.text('Lien'));
+  },
   'groupebas': (t) async {
     await ecrans['fichegroupe']!(t);
     await enBas(t);
@@ -551,9 +555,7 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Envoyer un message'));
   },
   'famille': (t) async {
-    source(t)
-      ..positionPartagee = false
-      ..rangeCercles(const []);
+    source(t).rangeCercles(const []);
     await onglet(t, 'Carte');
   },
   'envoi': (t) => _ecrit(t, 'Lina', 'Le code : 5520'),
@@ -864,6 +866,13 @@ final Map<String, Chemin> ecrans = {
   'momphoto': (t) async {
     await ecrans['momneuf']!(t);
     await touche(t, 'Prendre la photo');
+  },
+  'mommodifiee': (t) async {
+    await ecrans['momretouche']!(t);
+    await touche(t, 'Flouter');
+    await t.dragFrom(t.getCenter(find.bySemanticsLabel('Image')), const Offset(80, 40));
+    await touche(t, 'OK');
+    await calcule(t);
   },
   'momretouche': (t) async {
     await ecrans['momphoto']!(t);

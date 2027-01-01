@@ -60,6 +60,7 @@ class PageTitre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final etroit = MediaQuery.sizeOf(context).width <= 350;
     final c = Th.of(context), bas = margeBas(context) + (onglets ? hautOnglets : 0);
     return ColoredBox(
       color: c.fond,
@@ -77,12 +78,12 @@ class PageTitre extends StatelessWidget {
                 )
               else
                 Padding(
-                  padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), 26, 4),
+                  padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), etroit ? 16 : 26, 4),
                   child: Row(
                     children: [
                       if (retour)
                         Padding(
-                          padding: const EdgeInsets.only(right: 12),
+                          padding: EdgeInsets.only(right: etroit ? 8 : 12),
                           child: Rond(
                             'caret-left',
                             nom: 'Retour',
@@ -102,7 +103,11 @@ class PageTitre extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (droite != null) Padding(padding: const EdgeInsets.only(left: 12), child: droite),
+                      if (droite != null)
+                        Padding(
+                          padding: EdgeInsets.only(left: etroit ? 8 : 12),
+                          child: droite,
+                        ),
                     ],
                   ),
                 ),

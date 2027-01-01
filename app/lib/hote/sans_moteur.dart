@@ -121,8 +121,6 @@ abstract class SansMoteur extends Source {
   void gardeTrajet(Trajet t) {}
   @override
   void jetteTrajet(String id) {}
-  @override
-  bool get positionPartagee => false;
 }
 
 class _SansFond implements Fond {

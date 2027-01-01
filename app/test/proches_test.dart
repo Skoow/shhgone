@@ -61,10 +61,8 @@ void main() {
     expect(find.text('Aucune demande'), findsOne);
   });
 
-  testWidgets("l'ordre des onglets ; la carte reste là sans position partagée", (t) async {
-    final s = await ouvre(t);
-    s.positionPartagee = false;
-    await pose(t);
+  testWidgets("l'ordre des onglets", (t) async {
+    await ouvre(t);
     double x(String n) => t.getCenter(find.bySemanticsLabel(RegExp('^$n')).hitTestable().last).dx;
     final l = [
       for (final n in ['Appels', 'Carte', 'Contacts', 'Discussions', 'Réglages']) x(n),
@@ -98,6 +96,18 @@ void main() {
     s.epingle('lina', id, false);
     final libre = s.messages('lina').firstWhere((m) => m.id == id);
     expect((libre.fin!.isBefore(fin), libre.tenue), (true, libre.duree));
+  });
+
+  testWidgets("le lien d'un groupe : sa durée, et le remplacer coupe l'ancien", (t) async {
+    final s = await ouvre(t);
+    await ecrans['liengroupe']!(t);
+    expect(s.dureeLien('famille'), const Duration(days: 7));
+    await touche(t, 'Toujours');
+    expect(s.dureeLien('famille'), isNull);
+    final avant = s.lienGroupe('famille');
+    await touche(t, 'Remplacer le lien');
+    expect(s.lienGroupe('famille'), isNot(avant));
+    expect(find.text(s.lienGroupe('famille')), findsOne);
   });
 
   testWidgets('une explication se referme seule', (t) async {

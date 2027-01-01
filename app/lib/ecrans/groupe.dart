@@ -11,11 +11,13 @@ import '../commun/feuille.dart';
 import '../commun/gens.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
+import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/oklch.dart';
 import 'conversation.dart';
 import 'demande_mot.dart';
 import 'fiche.dart';
@@ -147,8 +149,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
         ]),
         Groupe(titre: 'Inviter', [
           Ligne('user-plus', 'Inviter mes contacts', onTap: () => _invite(context, d)),
-          if (s.sait(Fonction.lienGroupe))
-            Ligne('link', "Lien d'invitation", onTap: () => _lien(context, s.lienGroupe(d.id))),
+          if (s.sait(Fonction.lienGroupe)) Ligne('link', 'Lien', onTap: () => _lien(context, d)),
         ]),
         if (admin && d.entrees.isNotEmpty) ...[
           Padding(
@@ -392,21 +393,41 @@ Future<void> _invite(BuildContext context, Discussion d) {
   );
 }
 
-Future<void> _lien(BuildContext context, String lien) => feuille(
+Future<void> _lien(BuildContext context, Discussion d) => feuille(
   context,
-  titre: "Lien d'invitation",
+  titre: 'Lien du ${d.canal ? 'canal' : 'groupe'}',
   info: const [
     ('user-plus', 'Chaque entrée', 'est acceptée par un administrateur'),
-    ('eye', 'Le nom du groupe', 'est visible avec le lien'),
+    ('users', '50 demandes au plus', 'attendent à la fois'),
+    ('link', 'Partagé trop loin\u202F?', "« Remplacer le lien » coupe l'ancien"),
   ],
-  contenu: (f) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text('Pour une personne hors contacts, pendant 24 h.', style: style(15.5, 400, Th.of(f).gris)),
-      const SizedBox(height: 14),
-      CaseLien(lien),
-    ],
-  ),
+  contenu: (f) {
+    const durees = [Duration(days: 1), Duration(days: 7), Duration(days: 30), null];
+    final s = Donnees.of(f);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Valable', style: style(15, 600, Th.of(f).encre)),
+        const SizedBox(height: 8),
+        Segments(
+          [for (final x in durees) x == null ? 'Toujours' : rebours(x)],
+          choisi: durees.indexOf(s.dureeLien(d.id)),
+          onChoix: (i) => s.changeDureeLien(d.id, durees[i]),
+        ),
+        const SizedBox(height: 14),
+        CaseLien(s.lienGroupe(d.id)),
+        const SizedBox(height: 14),
+        Gros(
+          'Remplacer le lien',
+          genre: Genre.doux,
+          onTap: () {
+            s.remplaceLien(d.id);
+            dit(f, "L'ancien ne marche plus", icone: 'check');
+          },
+        ),
+      ],
+    );
+  },
 );
 
 /// Un lien, et de quoi le copier.
@@ -417,30 +438,42 @@ class CaseLien extends StatelessWidget {
   final String? lien;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Case(
-        child: Text(
-          lien ?? '',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style(16, 500, Th.of(context).encre),
-        ),
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Container(
+      padding: const EdgeInsets.only(left: 16, right: 2),
+      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(18)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(lien ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: style(15.5, 550, c.encre)),
+          ),
+          Touche(
+            nom: 'Copier le lien',
+            onTap: lien == null
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: 'https://$lien'));
+                    dit(context, 'Lien copié', icone: 'copy');
+                  },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 7, 5, 7),
+              child: Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: melange(c.encre, c.carte, .09),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Ic('copy', taille: 22, couleur: c.action),
+              ),
+            ),
+          ),
+        ],
       ),
-      const SizedBox(height: 14),
-      Gros(
-        'Copier le lien',
-        icone: 'copy',
-        onTap: lien == null
-            ? null
-            : () {
-                Clipboard.setData(ClipboardData(text: 'https://$lien'));
-                dit(context, 'Lien copié', icone: 'copy');
-              },
-      ),
-    ],
-  );
+    );
+  }
 }
 
 /// Un nouveau groupe : son image se compose avec les personnes choisies.

@@ -255,6 +255,7 @@ class _Proche extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), o = this.o, vu = s.partageVers(p.id);
+    final etroit = MediaQuery.sizeOf(context).width <= 350;
     Widget marque(String icone, String t, Color k) => Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Row(
@@ -270,10 +271,7 @@ class _Proche extends StatelessWidget {
         Touche(
           nom: 'Fiche de ${p.nom}',
           onTap: () => ficheProche(context, p.id, cercle: cercle),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 13, 10),
-            child: Avatar(p, taille: 52, bouclier: false),
-          ),
+          child: Padding(padding: const EdgeInsets.all(14), child: Avatar(p, taille: 52, bouclier: false)),
         ),
         Expanded(
           child: Touche(
@@ -291,7 +289,10 @@ class _Proche extends StatelessWidget {
                   Text.rich(
                     TextSpan(
                       text: p.nom,
-                      children: [if (o != null) TextSpan(text: '  ${recue(s, o)}', style: style(13.5, 400, c.gris))],
+                      children: [
+                        if (o != null)
+                          TextSpan(text: '${etroit ? '\n' : '  '}${recue(s, o)}', style: style(13.5, 400, c.gris)),
+                      ],
                     ),
                     style: style(16, 500, c.encre).copyWith(height: 1.3),
                   ),

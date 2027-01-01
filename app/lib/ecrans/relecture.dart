@@ -162,13 +162,20 @@ class PhotoAOuvrir extends StatelessWidget {
             margin: const EdgeInsets.only(top: 12),
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
             decoration: BoxDecoration(color: melange(vert, c.fond, .14), borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 7,
-              children: [
-                Ic('camera', taille: 17, couleur: vert),
-                Flexible(child: Text("Prise à l'instant${modifie ? ', modifiée' : ''}", style: style(14.5, 600, vert))),
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                spacing: 7,
+                children: [
+                  Ic('camera', taille: 17, couleur: vert),
+                  Text("Prise à l'instant", style: style(14.5, 600, vert)),
+                  if (modifie) ...[
+                    Container(width: 1, height: 20, color: vert.withValues(alpha: .3)),
+                    Ic('pencil-simple', taille: 15, couleur: c.encre),
+                    Text('Modifiée', style: style(14.5, 600, c.encre)),
+                  ],
+                ],
+              ),
             ),
           ),
       ],

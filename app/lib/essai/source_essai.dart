@@ -897,7 +897,21 @@ class SourceEssai extends Source {
   }
 
   @override
-  String lienGroupe(String groupe) => 'shhgone.com/g/7hQm2xVt';
+  String lienGroupe(String groupe) => 'shhgone.com/g#${_liens[groupe] ?? 'ak9wtsuw7g948wx4rs2hdq'}';
+  final _liens = <String, String>{}, _dureesLien = <String, Duration?>{};
+  @override
+  Duration? dureeLien(String groupe) => _dureesLien.containsKey(groupe) ? _dureesLien[groupe] : super.dureeLien(groupe);
+  @override
+  void changeDureeLien(String groupe, Duration? d) {
+    _dureesLien[groupe] = d;
+    notifyListeners();
+  }
+
+  @override
+  void remplaceLien(String groupe) {
+    _liens[groupe] = 'n${_suite++}k7x4rs2hdq8w';
+    notifyListeners();
+  }
 
   late final _bloques = <String, DateTime>{'leo_v': DateTime(2026, 12, 12), 'nadia': DateTime(2026, 11, 3)};
   @override
@@ -1688,9 +1702,6 @@ class SourceEssai extends Source {
       ]),
     );
   });
-
-  @override
-  bool positionPartagee = true;
 
   @override
   List<Appel> get appels => _appels;

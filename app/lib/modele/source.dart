@@ -190,8 +190,15 @@ abstract class Source extends ChangeNotifier {
   void retire(String groupe, String personne);
   void quitte(String groupe);
 
-  /// Un lien d'entrée, valable 24 h, qui ne donne qu'une demande à accepter.
+  /// Un lien d'entrée, qui sert plusieurs fois et ne donne qu'une demande à accepter.
   String lienGroupe(String groupe);
+
+  /// Combien de temps il vaut ; rien : toujours.
+  Duration? dureeLien(String groupe) => const Duration(days: 7);
+  void changeDureeLien(String groupe, Duration? d) {}
+
+  /// Un nouveau lien : l'ancien ne donne plus rien.
+  void remplaceLien(String groupe) {}
 
   // --- personnes
   /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.
@@ -345,9 +352,6 @@ abstract class Source extends ChangeNotifier {
   /// La personne en est informée.
   void gardeTrajet(Trajet t);
   void jetteTrajet(String id);
-
-  /// Quelqu'un partage sa position, dans un sens ou dans l'autre.
-  bool get positionPartagee;
 
   /// Du plus récent au plus ancien.
   List<Appel> get appels;

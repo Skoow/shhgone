@@ -42,7 +42,7 @@ void main() {
       ..refuse = true;
     await ecrans['monlien']!(t);
     expect(find.text('Pas de réseau'), findsOne);
-    expect(find.text('Copier le lien'), findsNothing);
+    expect(find.bySemanticsLabel('Copier le lien'), findsNothing);
     await t.tapAt(const Offset(180, 60));
     await pose(t);
     for (var i = 0; i < 2; i++) {

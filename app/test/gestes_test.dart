@@ -519,7 +519,7 @@ void main() {
     await d.up();
     await touche(t, 'OK');
     await calcule(t);
-    expect(find.text("Prise à l'instant, modifiée"), findsOne);
+    expect(find.text('Modifiée'), findsOne);
     await touche(t, 'Choisir qui le voit');
     await touche(t, find.text('Partager').last);
     expect(s.mesMoments.single.modifie, isTrue);
