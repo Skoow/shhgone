@@ -1,5 +1,5 @@
-//! Fichier d'une conversation, scellé et ouvert segment par segment : l'hôte lit et écrit le disque par plages, rien n'est
-//! gardé ici de l'un à l'autre. Vecteurs : `engine/vectors/fichier-v1.json`.
+//! Fichier d'une conversation, scellé et ouvert segment par segment : l'hôte lit et écrit le disque par plages, rien
+//! n'est gardé ici d'un segment à l'autre. Vecteurs : `engine/vectors/fichier-v1.json`.
 //!
 //! - `r` (32 octets, dans le message qui annonce le fichier) donne la clé du manifeste, HKDF(« shhdrop/v2/contenu »), et
 //!   l'engagement de l'en-tête, HMAC-SHA-256(« shhdrop/v2/engagement »).

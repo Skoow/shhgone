@@ -1,7 +1,6 @@
-//! Règle du pseudo (spec §39.4 point 4), commune au compte (conception compte v2 §21.5) et au
-//! salon (`shhdrop-salon`, qui l'appelle) : une seule copie, pour qu'un pseudo de compte soit
-//! toujours accepté dans un salon. Deux erreurs (`pseudo_longueur`, `pseudo_caracteres`), que le
-//! salon ramène à `pseudo_invalide`. Vecteurs `pseudo` de `salon-v4.json` et de `compte-v3.json`.
+//! Règle du pseudo (spec §39.4 point 4), une seule copie pour le compte (conception compte v2 §21.5) et le salon
+//! (`shhdrop-salon`, qui ramène `pseudo_longueur` et `pseudo_caracteres` à `pseudo_invalide`). Vecteurs `pseudo` de
+//! `salon-v4.json` et de `compte-v3.json`.
 //!
 //! **Affichage** (`pseudo_nouveau`, D42-159, D42-188) : 1. NFC ; 2. retrait des contrôles, des inversions de sens et
 //! de tout `Default_Ignorable_Code_Point` (l'apostrophe typographique U+2019 devient `'`) ; 3. NFC ;
@@ -9,11 +8,10 @@
 //! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9 et `_`, une lettre ou un chiffre en
 //! premier, deux au moins en tout (ni accent, ni autre écriture, ni espace, ni autre signe).
 //!
-//! **Forme canonique** (`pseudo_canon` : noms réservés du compte, clé d'unicité dans un salon ; l'unicité
-//! d'un compte ne regarde que la casse, D42-183) : NFKC, minuscules, squelette UTS #39
-//! (sosies : « А » cyrillique = « A », « 0 » = « o », « 1 » = « l », « m » = « rn »), minuscules,
-//! NFKC, i = l (donc i, l et 1 sont une seule lettre), puis seuls restent lettres, chiffres et marques non ASCII : `-` et `_` disparaissent de
-//! la clé, donc « jean-luc », « jean_luc » et « jeanluc » sont un seul pseudo.
+//! **Forme canonique** (`pseudo_canon` : noms réservés du compte, unicité dans un salon ; l'unicité d'un compte ne
+//! regarde que la casse, D42-183) : NFKC, minuscules, squelette UTS #39 (« А » cyrillique = « A », « 0 » = « o »,
+//! « 1 » = « l », « m » = « rn »), minuscules, NFKC, i = l (i, l et 1 sont une seule lettre), puis seuls restent
+//! lettres, chiffres et marques non ASCII : « jean_luc » et « jeanluc » sont un seul pseudo.
 use crate::error::{Error, Result};
 use unicode_normalization::UnicodeNormalization;
 use unicode_security::confusable_detection::skeleton;
@@ -86,22 +84,20 @@ pub fn pseudo_nouveau(s: &str) -> Result<String> {
     if !p.starts_with(alnum) || !p.chars().all(|c| alnum(c) || c == '_') {
         return Err(Error::PseudoCaracteres);
     }
-    // « a_ » : `_` ne compte pas dans la clé d'unicité, qui n'aurait qu'une lettre.
+    // « a_ » n'aurait qu'une lettre dans la clé d'unicité, qui ignore `_`.
     if p.chars().filter(|&c| alnum(c)).count() < 2 {
         return Err(Error::PseudoLongueur);
     }
     Ok(p)
 }
 
-/// Accent permis dans un pseudo de SALON : marque combinante de U+0300 à U+036F (diacritiques
-/// latins : aigu, grave, circonflexe, tréma, cédille, tilde…).
+/// Accent permis dans un pseudo de salon : marque combinante de U+0300 à U+036F (diacritiques latins).
 fn est_accent(c: char) -> bool {
     ('\u{0300}'..='\u{036F}').contains(&c)
 }
 
-/// Pseudo sans ses accents (décomposition canonique, retrait des marques U+0300 à U+036F). Sans
-/// effet sur l'ASCII. (`decompose_canonical` : la table déjà liée par NFC, rien de plus dans le
-/// module du salon.)
+/// Pseudo sans ses accents (NFD, sans les marques U+0300 à U+036F). `decompose_canonical` réutilise la table de NFC et
+/// n'alourdit pas le module wasm.
 pub fn sans_accents(p: &str) -> String {
     let mut out = String::with_capacity(p.len());
     for c in p.chars() {
@@ -114,13 +110,9 @@ pub fn sans_accents(p: &str) -> String {
     out
 }
 
-/// Pseudo de SALON (décision du propriétaire du 6 décembre, campagne d'essais, n° 27) : la règle
-/// de [`pseudo_nouveau`], et en plus les lettres latines accentuées précomposées (« Chloé »,
-/// « Noël », « François ») : après nettoyage (NFC), chaque caractère non ASCII doit se
-/// décomposer (NFD) en une lettre ASCII suivie d'accents U+0300 à U+036F seulement, et le pseudo
-/// sans ses accents doit suivre [`pseudo_nouveau`]. Rendu : la forme NFC, accents gardés. « ø »,
-/// « ß », « œ » (sans décomposition) et toute marque isolée restent refusés. Le pseudo du COMPTE
-/// reste sans accent : [`pseudo_nouveau`] n'est pas changé.
+/// Pseudo de salon : la règle de [`pseudo_nouveau`], plus les lettres latines précomposées qui se décomposent (NFD) en
+/// une lettre ASCII et des accents U+0300 à U+036F (« Chloé », « François »). Rendu en NFC, accents gardés. « ø »,
+/// « ß », « œ » et toute marque isolée restent refusés. Le pseudo du compte reste sans accent.
 pub fn pseudo_salon_valide(s: &str) -> Result<String> {
     if s.len() > PSEUDO_BRUT_MAX {
         return Err(Error::PseudoLongueur);
@@ -141,15 +133,13 @@ pub fn pseudo_salon_valide(s: &str) -> Result<String> {
             return Err(Error::PseudoCaracteres);
         }
     }
-    // Un accent ne change pas le nombre de graphèmes : longueur, séparateurs, écriture comme
-    // pour le compte, sur la forme sans accents.
+    // Un accent ne change pas le nombre de graphèmes : le reste se vérifie sur la forme sans accents.
     pseudo_nouveau(&sans_accents(&p))?;
     Ok(p)
 }
 
-/// Clé d'unicité d'un pseudo de SALON (n° 27) : celle de [`pseudo_canon`] sur le pseudo sans
-/// ses accents ; « Chloé », « CHLOE » et « Chloe » ont la même. Pour un pseudo ASCII, c'est
-/// exactement [`pseudo_canon`] (donc le `p_canon` du compte et `CanonPseudo` du serveur).
+/// Clé d'unicité d'un pseudo de salon : [`pseudo_canon`] du pseudo sans ses accents (« Chloé » = « CHLOE »). En ASCII,
+/// identique à [`pseudo_canon`], donc au `p_canon` du compte et à `CanonPseudo` du serveur.
 pub fn pseudo_salon_canon(pseudo: &str) -> String {
     pseudo_canon(&sans_accents(pseudo))
 }
@@ -160,9 +150,8 @@ pub fn pseudo_canon(pseudo: &str) -> String {
     let bas: String = pseudo.nfkc().collect::<String>().to_lowercase();
     // Squelette UTS #39, puis minuscules de nouveau (le squelette peut redonner des majuscules).
     let sq: String = skeleton(&bas).collect::<String>().to_lowercase();
-    // P2 : « I » majuscule et « l » minuscule se confondent à l'écran, et
-    // la clé ignore la casse (I = i) : i, l et 1 sont donc une seule lettre (le squelette donne
-    // déjà « l » pour « 1 », et « o » pour « 0 »). « AIice » = « Alice » ; prix : « Lia » = « Lla ».
+    // « I » et « l » se confondent à l'écran et la clé ignore la casse : i, l et 1 sont une seule lettre (le squelette
+    // donne déjà « l » pour « 1 » et « o » pour « 0 »). Prix : « Lia » = « Lla ».
     sq.nfkc()
         .map(|c| if c == 'i' { 'l' } else { c })
         .filter(|&c| c.is_alphanumeric() || (!c.is_whitespace() && !c.is_ascii() && se_lie(c)))

@@ -29,40 +29,32 @@ enum P {
 fn cas_pseudo() -> Vec<(&'static str, String, P)> {
     let long = "a\u{301}\u{302}\u{303}\u{304}\u{305}\u{306}\u{307}";
     let mut v: Vec<(&'static str, String, P)> = vec![
-        (
-            "simple",
-            "Léa".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
-        ),
-        (
-            "majuscules",
-            "LÉA".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
-        ),
+        ("simple", "Léa".into(), P::Err("pseudo_caracteres")),
+        ("majuscules", "LÉA".into(), P::Err("pseudo_caracteres")),
         (
             "decompose",
             "Le\u{301}a".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "espace_interieure",
             "lé a".into(),
-            P::Err("pseudo_caracteres"), // lettres et chiffres seulement
+            P::Err("pseudo_caracteres"),
         ),
         (
             "espaces_regroupees",
             "  Léa \u{a0}\u{3000} Dupont\t".into(),
-            P::Err("pseudo_caracteres"), // lettres et chiffres seulement
+            P::Err("pseudo_caracteres"),
         ),
         (
             "ponctuation",
             "Jean-Luc O'Neil_x.y".into(),
-            P::Err("pseudo_caracteres"), // lettres et chiffres seulement
+            P::Err("pseudo_caracteres"),
         ),
         (
             "apostrophe_typographique",
             "O\u{2019}Neil".into(),
-            P::Err("pseudo_caracteres"), // lettres et chiffres seulement
+            P::Err("pseudo_caracteres"),
         ),
         (
             "sans_accent_distinct",
@@ -72,12 +64,12 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "nfkc_pleine_chasse",
             "ＬＥＡ".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "nfkc_mathematique",
             "𝓛éa".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         ("sosie_m_rn", "Emma".into(), P::Ok("Emma", "ernrna", false)),
         (
@@ -85,21 +77,13 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
             "B0b1".into(),
             P::Ok("B0b1", "bobl", false),
         ),
-        (
-            "cyrillique_seul",
-            "Лея".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
-        ),
+        ("cyrillique_seul", "Лея".into(), P::Err("pseudo_caracteres")),
         (
             "sosie_cyrillique_seul",
             "\u{410}\u{4CF}\u{456}\u{441}\u{435}".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
-        (
-            "grec",
-            "Ελένη".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
-        ),
+        ("grec", "Ελένη".into(), P::Err("pseudo_caracteres")),
         (
             "han_et_kana",
             "田中ひろし".into(),
@@ -155,7 +139,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "invisibles_retires",
             "L\u{200B}éa\u{202E}".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         ("deux_graphemes", "ab".into(), P::Err("pseudo_longueur")),
         ("trois_graphemes", "abc".into(), P::Id("abc")),
@@ -168,8 +152,8 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
                 false,
             ),
         ),
-        // Marques refusées depuis A-Z, a-z, 0-9 seulement ; le plus long p_canon possible est
-        // celui du cas suivant (« m » devient « rn ») : 48 octets.
+        // Marques refusées par la règle A-Z, a-z, 0-9 ; le plus long p_canon possible est celui du cas suivant
+        // (« m » devient « rn ») : 48 octets.
         ("p_canon_long", long.repeat(24), P::Err("pseudo_caracteres")),
         (
             "vingt_quatre_m",
@@ -264,22 +248,22 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "reserve_moderateur_accent",
             "Modérateur".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "reserve_equipe_accent",
             "Équipe".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "reserve_securite_accent",
             "Sécurité".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "reserve_systeme_accent",
             "Système".into(),
-            P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
+            P::Err("pseudo_caracteres"),
         ),
         (
             "non_reserve_suffixe",

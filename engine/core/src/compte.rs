@@ -1,16 +1,12 @@
-//! Compte sur l'appareil. Compte par passkey et clé de récupération (conception
-//! `2026-11-22-compte-passkey-design.md` §5) : clé maîtresse `K_compte` (32 octets aléatoires
-//! tirés par l'appareil), enveloppée une fois par passkey qui offre PRF (`KEK_i` tirée de la
-//! sortie PRF) et une fois par la clé de récupération `R` (`KEK_r`) ; `A_r` et son empreinte
-//! `v_r` (seule donnée de récupération gardée par le serveur) ; clés des deux coffres et des
-//! libellés, toutes tirées de `K_compte` (plus de séquestre) ; texte de la clé de récupération
-//! (base32 de Crockford, contrôle compris) ; pseudo (`texte`).
+//! Compte sur l'appareil, par passkey et clé de récupération (conception `2026-11-22-compte-passkey-design.md` §5).
 //!
-//! Aucune construction nouvelle : HKDF-SHA-256 à sel vide et SHA-256 de `kdf` (RustCrypto). Les
-//! enveloppes et les coffres (AES-256-GCM) sont faits par le site avec WebCrypto et par les apps
-//! avec RustCrypto (`cles`), à partir des clés et des données authentifiées
-//! rendues ici ; leur format est prouvé par `engine/vectors/compte-v3.json`. Rien ici ne dépend
-//! du navigateur : l'aléa (`K_compte`, `R`, nonces) vient de la plateforme.
+//! `K_compte` (32 octets aléatoires) est enveloppée une fois par passkey PRF (`KEK_i`) et une fois par la clé de
+//! récupération `R` (`KEK_r`) ; les clés des coffres et des libellés en dérivent. Le serveur ne garde de la
+//! récupération que `v_r`, empreinte de `A_r`. Ici aussi : texte de `R` (base32 de Crockford) et pseudo.
+//!
+//! HKDF-SHA-256 à sel vide et SHA-256 de `kdf`. Le site (WebCrypto) et les apps (`cles`) chiffrent à partir des clés
+//! et des données authentifiées rendues ici ; format prouvé par `engine/vectors/compte-v3.json`. L'aléa (`K_compte`,
+//! `R`, nonces) vient de la plateforme.
 use crate::error::{Error, Result};
 use crate::kdf::{hkdf, sha256};
 use zeroize::Zeroizing;
@@ -20,9 +16,8 @@ pub use crate::texte::{PSEUDO_MAX, pseudo_canon, pseudo_nouveau};
 /// Clé de 32 octets, effacée à la destruction.
 pub type Cle = Zeroizing<[u8; 32]>;
 
-/// Pseudos réservés, comparés sur leur forme canonique (`pseudo_canon`) : liste de la conception
-/// §21.5, plus les formes accentuées des mots français (« Modérateur » n'a pas la forme
-/// canonique de « moderateur » : les marques restent).
+/// Pseudos réservés, comparés sur leur forme canonique (`pseudo_canon`, conception §21.5). Les formes accentuées sont
+/// à part : la forme canonique garde les marques.
 pub const PSEUDOS_RESERVES: [&str; 18] = [
     "shhgone",
     "shhdrop",
@@ -61,7 +56,7 @@ pub fn pseudo_reserve(canon: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Compte par passkey (conception 2026-11-22-compte-passkey-design.md §5.1)
+// Compte par passkey (conception §5.1)
 // ---------------------------------------------------------------------------------------------
 
 /// Enveloppe de `K_compte` : nonce (12) ‖ AES-256-GCM(KEK, nonce, `K_compte`, AD) (32 + 16).
@@ -72,28 +67,26 @@ pub const CRED_ID_MAX: usize = 1023;
 pub const RECUP_LEN: usize = 16;
 /// Texte de `R` : 32 caractères de base32 de Crockford (`R`, puis 4 octets de contrôle).
 pub const RECUP_TEXTE_LEN: usize = 32;
-/// Texte d'avant le 25 décembre 2026, toujours lu : 26 caractères et 1 symbole de contrôle.
+/// Ancien texte, toujours lu : 26 caractères et 1 symbole de contrôle.
 pub const RECUP_ANCIEN_LEN: usize = 27;
 
 /// Magie des données authentifiées des enveloppes de `K_compte` (v3).
 const MAGIE_ENVELOPPE: &[u8; 9] = b"SHH-CENV2";
-/// Base32 de Crockford (valeurs 0 à 31), puis ses symboles de contrôle propres (32 à 36), qui
-/// ne servent plus qu'aux anciens textes.
+/// Base32 de Crockford (valeurs 0 à 31), puis ses symboles de contrôle (32 à 36), propres aux anciens textes.
 const CROCKFORD: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
 /// Taille des groupes affichés (8 groupes de 4).
 const GROUPE: usize = 4;
-/// Au-delà (en octets), une saisie est refusée sans être lue (aucun travail sur un collage géant).
+/// Taille maximale d'une saisie en octets : au-delà, refus sans la lire (collage géant).
 const SAISIE_MAX: usize = 1024;
 
-/// `E_prf` = SHA-256(« shhdrop/v3/compte/prf/1 ») : entrée PRF publique et fixe, envoyée dans
-/// `prf.eval.first` (le « /1 » permet une rotation).
+/// `E_prf` = SHA-256(« shhdrop/v3/compte/prf/1 ») : entrée PRF publique et fixe de `prf.eval.first` (le « /1 » permet
+/// une rotation).
 pub fn entree_prf() -> [u8; 32] {
     sha256(b"shhdrop/v3/compte/prf/1")
 }
 
-/// `sel_prf` = SHA-256(« WebAuthn PRF » ‖ 0x00 ‖ `E_prf`) : ce que l'authentificateur reçoit en
-/// `hmac-secret` (WebAuthn niveau 3, calcul fait par le navigateur). Pour les API natives qui
-/// attendraient le sel brut (conception §10.1, R5).
+/// `sel_prf` = SHA-256(« WebAuthn PRF » ‖ 0x00 ‖ `E_prf`) : le sel `hmac-secret` que calcule le navigateur, pour les
+/// API natives qui attendent le sel brut (conception §10.1, R5).
 pub fn sel_prf() -> [u8; 32] {
     let mut m = [0u8; 13 + 32];
     m[..13].copy_from_slice(b"WebAuthn PRF\0");
@@ -101,8 +94,8 @@ pub fn sel_prf() -> [u8; 32] {
     sha256(&m)
 }
 
-/// `KEK_i` = HKDF(`P_i`, « shhdrop/v3/compte/enveloppe/prf ») : clé AES-256-GCM de l'enveloppe
-/// de la passkey `i`, tirée de sa sortie PRF `P_i` (32 octets).
+/// `KEK_i` = HKDF(`P_i`, « shhdrop/v3/compte/enveloppe/prf ») : clé de l'enveloppe de la passkey `i`, `P_i` étant sa
+/// sortie PRF (32 octets).
 pub fn kek_prf(sortie_prf: &[u8; 32]) -> Cle {
     hkdf::<32>(sortie_prf, "shhdrop/v3/compte/enveloppe/prf")
 }
@@ -121,9 +114,8 @@ pub fn ad_enveloppe_recup(h: &[u8; 16]) -> Vec<u8> {
     [MAGIE_ENVELOPPE.as_slice(), h, b"recup"].concat()
 }
 
-/// `K_profil` = HKDF(`K_compte`, « shhdrop/v3/compte/profil ») : clé du coffre de profil
-/// « SHH-PROF1 » (format inchangé). Remplace la clé tirée de `s_profil` (compte par e-mail retiré,
-/// séquestre retiré, conception §8, Q3) : le serveur ne peut plus lire le profil.
+/// `K_profil` = HKDF(`K_compte`, « shhdrop/v3/compte/profil ») : clé du coffre de profil « SHH-PROF1 ». Le serveur
+/// ne peut pas le lire.
 pub fn cle_profil(k_compte: &[u8; 32]) -> Cle {
     hkdf::<32>(k_compte, "shhdrop/v3/compte/profil")
 }
@@ -181,7 +173,7 @@ impl CleRecup {
         if saisie.len() > SAISIE_MAX {
             return Err(Error::CleRecupLongueur);
         }
-        // Deux passages sans copie de la saisie : longueur d'abord (ordre des erreurs), puis valeurs.
+        // Deux passages sans copie de la saisie : la longueur d'abord (ordre des erreurs), puis les valeurs.
         let net = || {
             saisie
                 .chars()
@@ -261,9 +253,9 @@ fn est_tiret(c: char) -> bool {
     matches!(c, '-' | '\u{2010}'..='\u{2014}' | '\u{2212}')
 }
 
-/// Vrai si `texte` contient une clé de récupération : elle ne s'envoie jamais (D42-176). Une clé
-/// en 32 caractères est vue quel que soit son découpage ; une ancienne (contrôle faible), d'un seul
-/// tenant ou par groupes de 4, et jamais si c'est un IBAN de 27 caractères.
+/// Vrai si `texte` contient une clé de récupération, qui ne doit jamais s'envoyer (D42-176). Une clé de 32 caractères
+/// est vue quel que soit son découpage ; une ancienne (contrôle faible) seulement d'un seul tenant ou par groupes de 4,
+/// et jamais si c'est un IBAN de 27 caractères.
 pub fn contient_cle_recup(texte: &str) -> bool {
     let coupe =
         |c: char| !(c.is_alphanumeric() || c.is_whitespace() || est_tiret(c) || "*~$=".contains(c));

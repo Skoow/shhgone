@@ -1,6 +1,5 @@
-//! Secrets de 32 octets, chacun dans son type : le compilateur refuse de passer K_lien là où
-//! K_mdp est attendue. Ni `Clone` ni `Copy` ;
-//! mis à zéro à la destruction ; `Debug` n'affiche jamais les octets.
+//! Secrets de 32 octets, chacun dans son type pour que le compilateur refuse de les confondre. Ni `Clone` ni
+//! `Copy` ; mis à zéro à la destruction ; `Debug` n'affiche jamais les octets.
 use crate::error::{Error, Result};
 use core::fmt;
 use zeroize::Zeroize;

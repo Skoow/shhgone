@@ -1,7 +1,6 @@
-//! Clés scellées sur l'appareil, pour les apps (`native`) : clé du compte sous une passkey ou sous la
-//! clé de récupération (conception du compte par passkey §5.1), clé du contenu sous la clé du compte
-//! (D42-251, `engine/vectors/contenu-v1.json`), nom d'une passkey. Dérivations et données
-//! authentifiées : `compte`. Nonces tirés ici, au hasard.
+//! Clés scellées sur l'appareil, pour les apps (`native`) : clé du compte sous une passkey ou sous la clé de
+//! récupération, clé du contenu sous la clé du compte (D42-251, `engine/vectors/contenu-v1.json`), nom d'une
+//! passkey. Dérivations et données authentifiées : `compte`. Nonces tirés ici, au hasard.
 use crate::aes::{Alea, CleAes, NONCE_LEN, TAG_LEN};
 use crate::compte::{
     CRED_ID_MAX, Cle, CleRecup, ENVELOPPE_LEN, ad_enveloppe_prf, ad_enveloppe_recup, kek_prf,

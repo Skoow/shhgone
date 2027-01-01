@@ -1,9 +1,6 @@
-//! Règle aux frontières wasm : un état gardé ou un message en clair venu de JavaScript entre par
-//! `&Uint8Array`, recopié dans un tampon `Zeroizing`. Reçu en `&[u8]`, wasm-bindgen en ferait une
-//! copie rendue à l'allocateur sans être effacée (mesuré le 22 décembre 2026 : 4 318 octets d'un
-//! seul tenant de l'état d'un salon encore dans la mémoire du module après `free()`).
-//! Limite qui reste : un texte (`&str`, pseudonyme, titre, nom) est copié par wasm-bindgen sans
-//! effacement ; JavaScript garde déjà la même chaîne, qu'on ne sait pas effacer non plus.
+//! Règle aux frontières wasm : un état gardé ou un message en clair venu de JavaScript entre par `&Uint8Array`, recopié
+//! dans un tampon `Zeroizing`. Reçu en `&[u8]`, wasm-bindgen libérerait sa copie sans l'effacer. Limite : un texte
+//! (`&str` : pseudo, titre, nom) est copié sans effacement, et JavaScript garde de toute façon la même chaîne.
 
 const SITE: &str = include_str!("../../wasm/src/lib.rs");
 

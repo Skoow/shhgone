@@ -14,7 +14,6 @@ crate-type = ["cdylib"]
 shhdrop-core = { path = "../core" }
 # Version exacte : wasm-bindgen-cli 0.2.131 exige wasm-bindgen 0.2.131 (js-sys 0.3.108 est publié avec).
 wasm-bindgen = "=0.2.131"
-# Objets JS (Uint8Array, Reflect). Sans la fonctionnalité par défaut `unsafe-eval` (liaisons de
-# eval et du constructeur Function).
+# Objets JS (Uint8Array, Reflect), sans la fonctionnalité par défaut `unsafe-eval` (eval et Function).
 js-sys = { version = "=0.3.108", default-features = false, features = ["std"] }
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }

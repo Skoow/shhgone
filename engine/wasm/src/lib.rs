@@ -1,12 +1,10 @@
-//! Liaison WebAssembly du moteur pour le site : clés du compte, clé de récupération et règle du
-//! pseudo. Fonctions exportées par `wasm-bindgen`, appelées par la couche TypeScript
-//! (`web/src/engine/`) ; l'aléa et l'AES-GCM restent à WebCrypto, dans le site.
+//! Liaison WebAssembly du moteur pour le site (clés du compte, clé de récupération, pseudo), appelée par
+//! `web/src/engine/` ; l'aléa et l'AES-GCM restent à WebCrypto.
 //!
 //! Règles aux frontières :
-//! - Un secret venu de JavaScript (clé, saisie) arrive comme `Uint8Array` et est recopié dans un
-//!   tampon `Zeroizing`, mis à zéro après usage. Les paramètres `&[u8]` et `&str` de
-//!   `wasm-bindgen` laissent leur copie dans la mémoire libérée sans l'effacer : ils ne servent
-//!   qu'aux données publiques (`h`, `cred_id`, pseudo).
+//! - Un secret venu de JavaScript (clé, saisie) arrive en `Uint8Array`, recopié dans un tampon `Zeroizing`.
+//!   `wasm-bindgen` libère sans l'effacer la copie d'un `&[u8]` ou `&str` : réservés aux données publiques
+//!   (`h`, `cred_id`, pseudo).
 //! - Un secret rendu à JavaScript est un `Uint8Array` (ou une chaîne) copié depuis un tampon
 //!   `Zeroizing` ; l'appelant l'efface.
 #![forbid(unsafe_code)]
@@ -25,11 +23,9 @@ thread_local! {
     static ON_PANIC: RefCell<Option<Function>> = const { RefCell::new(None) };
 }
 
-/// Fonction JavaScript appelée (sans argument, ni message : rien de ce qui a paniqué ne sort) juste
-/// avant l'arrêt de l'instance sur une panique (un bogue : le moteur ne panique sur aucune entrée).
-/// Sur wasm32, une panique arrête l'instance (`RuntimeError: unreachable`) : la couche TypeScript
-/// (web/src/engine/index.ts) rejette l'appel par `paquet_corrompu` et refait une instance neuve
-/// au prochain.
+/// Fonction JavaScript appelée juste avant l'arrêt de l'instance sur une panique (un bogue). Sans argument : rien de ce
+/// qui a paniqué ne sort. La couche TypeScript (`web/src/engine/index.ts`) rejette alors l'appel par `paquet_corrompu`
+/// et refait une instance au prochain.
 #[wasm_bindgen(js_name = setPanicHandler)]
 pub fn set_panic_handler(f: Function) {
     ON_PANIC.with(|h| *h.borrow_mut() = Some(f));
@@ -73,7 +69,7 @@ fn set(o: &Object, k: &str, v: &[u8]) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Compte (clés des coffres tirées de K_compte ; conception du compte par passkey §5.1)
+// Compte (clés des coffres tirées de K_compte ; conception compte par passkey §5.1)
 // ---------------------------------------------------------------------------------------------
 
 /// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`.
@@ -120,9 +116,8 @@ pub fn cle_appareil(k_compte: &Uint8Array) -> core::result::Result<Uint8Array, J
 }
 
 // ---------------------------------------------------------------------------------------------
-// Compte par passkey (conception 2026-11-22-compte-passkey-design.md §5) ; vecteurs communs :
-// engine/vectors/compte-v3.json. Le site tire K_compte, R et les nonces (crypto.getRandomValues)
-// et fait les enveloppes et les coffres avec WebCrypto, à partir des clés et des AD rendues ici.
+// Compte par passkey (conception §5) ; vecteurs communs : engine/vectors/compte-v3.json. Le site tire K_compte, R et
+// les nonces, et chiffre avec WebCrypto à partir des clés et des AD rendues ici.
 // ---------------------------------------------------------------------------------------------
 
 /// `h` (16 octets, identifiant du compte, public) venu de JavaScript.
@@ -169,7 +164,7 @@ pub fn ad_enveloppe_recup(h: &[u8]) -> core::result::Result<Uint8Array, JsValue>
     Ok(Uint8Array::from(&compte::ad_enveloppe_recup(&h)[..]))
 }
 
-/// `K_profil` (coffre de profil) tirée de `K_compte` (remplace `cleProfil`, tirée de `s_profil`).
+/// `K_profil` (coffre de profil) tirée de `K_compte`.
 #[wasm_bindgen(js_name = cleProfilCompte)]
 pub fn cle_profil_compte(k_compte: &Uint8Array) -> core::result::Result<Uint8Array, JsValue> {
     let k = key32(k_compte).map_err(js_err)?;

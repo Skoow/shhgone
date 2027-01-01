@@ -1,20 +1,13 @@
-// Compte par passkey et clé de récupération (conception 2026-11-22-compte-passkey-design.md §5,
-// §14) : entrée PRF, enveloppes de K_compte (par passkey PRF et par clé de récupération), clé de
-// récupération (base32 de Crockford, caractère de contrôle, saisie tolérante), A_r et v_r, clés
-// des coffres et des libellés tirées de K_compte, coffres, pseudo. Vecteurs communs :
-// engine/vectors/compte-v3.json, rejoués par le site (web/src/engine/compte-v3.test.ts : WebAssembly
-// et WebCrypto) et par le serveur (server/internal/compte/vecteurs_v3_test.go).
+// Compte par passkey et clé de récupération (conception 2026-11-22-compte-passkey-design.md §5, §14). Vecteurs communs
+// engine/vectors/compte-v3.json, rejoués par le site (web/src/engine/compte-v3.test.ts, WebAssembly et WebCrypto) et par
+// le serveur (server/internal/compte/vecteurs_v3_test.go).
 //
-// Un seul auteur : ce test écrit tout le fichier (SHH_GEN_COMPTE_V3=1 cargo test -p shhdrop-core
-// --test compte_v3), enveloppes et coffres compris, avec l'AES-256-GCM natif (RustCrypto, celui des
-// apps) à nonces fixés ; le site refait chaque chiffré avec WebCrypto (celui du site) et doit
-// obtenir les mêmes octets. Sans la variable, le test échoue si le fichier n'est plus exactement
-// celui que produit le moteur, puis rejoue chaque cas à partir de ses seules entrées, avec des
-// formules écrites à part.
+// Ce test écrit tout le fichier (SHH_GEN_COMPTE_V3=1 cargo test -p shhdrop-core --test compte_v3), avec l'AES-256-GCM
+// natif à nonces fixés ; le site doit obtenir les mêmes octets avec WebCrypto. Sans la variable, il échoue si le fichier
+// diffère de ce que produit le moteur, puis rejoue chaque cas depuis ses seules entrées avec des formules écrites à part.
 //
-// Les sorties attendues des tables (saisies de la clé, textes de référence, empreintes PRF) sont
-// écrites à la main ou calculées par un programme indépendant (Python, hashlib et entiers), pas
-// recopiées du moteur : la génération échoue si le moteur s'en écarte.
+// Les attendus des tables viennent d'un programme indépendant (Python) ou sont écrits à la main, jamais copiés du
+// moteur.
 mod support;
 
 use serde_json::{Map, Value, json};
@@ -264,7 +257,7 @@ fn cas_saisie() -> Vec<(&'static str, String, Sa)> {
         x[i] = c.into();
         x.concat()
     };
-    // Texte d'aujourd'hui de la même clé.
+    // Texte actuel de la même clé.
     let n = "ESW6BDM8Q170680XT8PFF47JVWKBEPCF";
     let ng = "ESW6-BDM8-Q170-680X-T8PF-F47J-VWKB-EPCF";
     let nr = |i: usize, c: &str| format!("{}{c}{}", &n[..i], &n[i + 1..]);
@@ -646,8 +639,7 @@ fn vecteurs_enveloppe_prf() {
             c["label"]
         );
         assert_eq!(aes_ouvrir(&kek, &ad, &env).as_deref(), Some(&k[..]));
-        // Liée à sa passkey et à son compte : un autre cred_id, un autre h ou une autre sortie
-        // PRF ne l'ouvrent pas.
+        // Liée à sa passkey et à son compte : un autre cred_id, h ou sortie PRF ne l'ouvre pas.
         let mut autre = cred.clone();
         autre[0] ^= 1;
         assert!(aes_ouvrir(&kek, &ad_enveloppe_prf(&h, &autre).unwrap(), &env).is_none());
@@ -852,7 +844,7 @@ fn cle_recup_fautes_de_frappe_detectees() {
     for _ in 0..40 {
         let mut r = [0u8; 16];
         rng(&mut r).unwrap();
-        // Texte d'aujourd'hui : 4 octets de contrôle.
+        // Texte actuel : 4 octets de contrôle.
         let n = recup(r).texte();
         for i in 0..32 {
             for &c in &A[..32] {
@@ -924,7 +916,7 @@ fn entrees_prf_et_cles_distinctes() {
     assert_ne!(entree_prf(), sel_prf());
 }
 
-/// D42-176 : une clé collée dans un message est reconnue, au milieu d'une phrase ou découpée.
+/// Une clé collée dans un message est reconnue, au milieu d'une phrase ou découpée (D42-176).
 #[test]
 fn cle_recup_trouvee_dans_un_message() {
     let k = recup(derive("recup/message"));

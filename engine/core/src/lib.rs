@@ -1,6 +1,6 @@
-//! Moteur Shhdrop : clés du compte, pseudo, jetons anonymes, chiffrement et format des fichiers,
-//! communs au site (WebAssembly) et aux apps. Aucune dépendance au navigateur, à l'horloge, aux fichiers ni au réseau :
-//! l'aléa et l'AES-GCM sont fournis par la plateforme.
+//! Moteur Shhdrop, commun au site (WebAssembly) et aux apps : clés du compte, pseudo, jetons anonymes, chiffrement et
+//! format des fichiers. Aucune dépendance au navigateur, à l'horloge, aux fichiers ni au réseau ; l'aléa et
+//! l'AES-GCM viennent de la plateforme.
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]

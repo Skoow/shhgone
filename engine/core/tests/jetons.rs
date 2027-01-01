@@ -1,6 +1,5 @@
-// Jetons anonymes (conception du paiement §7) : vecteurs communs engine/vectors/privacypass.json,
-// rejoués ici et par le serveur Go (circl) ; aller-retour demande → signature aveugle →
-// jeton ; refus (autre clé, réponse altérée, jeton altéré, formats).
+// Jetons anonymes (conception du paiement §7) : vecteurs communs engine/vectors/privacypass.json, rejoués ici et par le
+// serveur Go (circl) ; aller-retour demande, signature aveugle, jeton ; refus.
 //
 // Régénérer le fichier (une fois, puis relu et figé) :
 // SHH_GEN_JETONS=1 cargo test -p shhdrop-core --features jetons --test jetons -- --nocapture
@@ -117,8 +116,7 @@ fn aller_retour_et_refus() {
         Some(Error::JetonInvalide)
     );
     let autre = Kp::generate(&mut DefaultRng, 2048).unwrap();
-    // Réponse d'une autre clé (signée sur une demande faite pour elle, sinon le message aveuglé
-    // peut dépasser son module) : refusée pour notre clé.
+    // Réponse d'une autre clé, sur une demande faite pour elle (sinon le message aveuglé peut dépasser son module).
     let d_autre = preparer(&autre.pk.to_spki().unwrap(), EMETTEUR).unwrap();
     let rep_autre = signer(&autre.sk, &d_autre.requete);
     assert_eq!(

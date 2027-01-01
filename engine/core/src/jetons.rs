@@ -1,10 +1,6 @@
-//! Jetons anonymes de l'annuaire et des demandes (conception du paiement §7) : Privacy Pass, émission
-//! RFC 9578 type 0x0002 (RSA aveugle publiquement vérifiable), RSABSSA-SHA384-PSS-Deterministic
-//! (RFC 9474), module de 2 048 bits. Bibliothèque reconnue, version épinglée :
-//! `blind-rsa-signatures` 0.19.0 (exception écrite dans les règles du projet).
-//! Le serveur (Go) signe et vérifie avec `cloudflare/circl` ; vecteurs communs :
-//! engine/vectors/privacypass.json.
-//!
+//! Jetons anonymes de l'annuaire et des demandes (conception du paiement §7) : Privacy Pass, RFC 9578 type 0x0002,
+//! RSABSSA-SHA384-PSS-Deterministic (RFC 9474), module de 2 048 bits, crate `blind-rsa-signatures` 0.19.0. Le serveur
+//! Go signe et vérifie avec `cloudflare/circl` ; vecteurs communs : `engine/vectors/privacypass.json`.
 //! Formats (RFC 9578 §6) :
 //! - défi `TokenChallenge` = type (2) ‖ longueur (2) ‖ issuer_name ‖ 0 (redemption_context vide,
 //!   1) ‖ 0 (origin_info vide, 2) ; un même défi pour tous : les jetons se prennent d'avance ;
@@ -33,10 +29,8 @@ pub const ETAT_LEN: usize = 32 + NK;
 
 mod rsa_rng {
     use blind_rsa_signatures::DefaultRng;
-    /// Octets aléatoires du générateur de la bibliothèque : `rand::fill`, c'est-à-dire ThreadRng
-    /// (ChaCha12, générateur cryptographique ré-ensemencé par getrandom : `crypto.getRandomValues`
-    /// dans le navigateur, le système ailleurs). Pas une lecture directe du système à chaque
-    /// appel (audit du 5 décembre).
+    /// ThreadRng de la bibliothèque (ChaCha12, ré-ensemencé par getrandom : `crypto.getRandomValues` dans le navigateur,
+    /// le système ailleurs), et non une lecture du système à chaque appel.
     pub fn fill(out: &mut [u8]) {
         use rand_core::TryRng as _;
         let Ok(()) = DefaultRng.try_fill_bytes(out);

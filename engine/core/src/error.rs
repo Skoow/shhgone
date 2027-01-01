@@ -1,5 +1,4 @@
-//! Erreurs du moteur : une variante par message, et `Display` donne le message exact des
-//! fonctions TypeScript remplacées (le site les affiche ou les compare tels quels).
+//! Erreurs du moteur : une variante par code, que `Display` rend tel que le site l'affiche ou le compare.
 use core::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,19 +9,17 @@ pub enum Error {
     TailleInvalide,
     /// Argon2id n'a pas pu s'exécuter (mémoire de 64 Mio refusée).
     Argon2Echec,
-    /// L'aléa de la plateforme a échoué (`getRandomValues` qui lève, générateur du système
-    /// indisponible) : jamais de tampon nul utilisé à la place.
+    /// L'aléa de la plateforme a échoué : jamais de tampon nul à la place.
     AleatoireIndisponible,
     /// Erreur unique de toute ouverture (taille, tag, autre id, autre en-tête, autre clé,
     /// engagement faux) : aucun oracle sur la cause.
     PaquetCorrompu,
-    /// Jeton anonyme (Privacy Pass) : clé, réponse ou jeton mal formés, ou signature fausse
-    /// (conception du paiement §7).
+    /// Jeton anonyme (Privacy Pass) : clé, réponse ou jeton mal formés, ou signature fausse.
     JetonInvalide,
     /// Le fournisseur n'a pas pu importer une clé ou chiffrer (lot mal formé, poignée inconnue,
     /// échec de WebCrypto) : jamais un échec d'ouverture, qui reste `PaquetCorrompu`.
     ChiffrementEchec,
-    /// Données au-delà du plus grand palier (2 Gio).
+    /// Données au-delà du plus grand palier.
     TropGros,
     /// Pièce demandée qui n'existe pas (indice hors de `pieces`).
     SegmentInvalide,
@@ -34,20 +31,19 @@ pub enum Error {
     PseudoLongueur,
     /// Pseudo avec un caractère refusé (émoji, ponctuation, marque mal placée…).
     PseudoCaracteres,
-    /// Clé de récupération : ni 32 ni 27 (ancienne clé) caractères une fois blancs et tirets retirés.
+    /// Clé de récupération : ni 32 ni 27 caractères (ancienne clé) une fois blancs et tirets retirés.
     CleRecupLongueur,
-    /// Clé de récupération : caractère hors de l'alphabet de Crockford (ou hors des symboles de
-    /// contrôle en dernière position).
+    /// Clé de récupération : caractère hors de l'alphabet de Crockford (symboles de contrôle en dernière position
+    /// seulement).
     CleRecupCaractere,
-    /// Clé de récupération : caractère de contrôle faux ou bits de bourrage non nuls (faute de
-    /// recopie).
+    /// Clé de récupération : contrôle faux ou bits de bourrage non nuls (faute de recopie).
     CleRecupControle,
     /// Identifiant de passkey vide ou de plus de 1 023 octets (WebAuthn niveau 3).
     CredIdInvalide,
 }
 
 impl Error {
-    /// Message exact, le même pour le site et les apps.
+    /// Code exact, le même pour le site et les apps.
     pub const fn message(self) -> &'static str {
         match self {
             Error::Base64Invalide => "base64url invalide",

@@ -1,6 +1,5 @@
-//! Chrono natif d'Argon2id (`cargo bench -p shhdrop-core`) :
-//! médiane de 15 appels après un appel d'échauffement. La mesure qui décide est celle du
-//! navigateur (WebAssembly, Chromium) ; celle-ci sert de repère sur la machine.
+//! Chrono natif d'Argon2id (`cargo bench -p shhdrop-core`) : médiane de 15 appels après échauffement. Simple repère,
+//! la mesure qui décide est celle du navigateur (WebAssembly, Chromium).
 use shhdrop_core::kdf::argon2id;
 use std::time::Instant;
 
