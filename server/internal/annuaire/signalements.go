@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -22,6 +23,11 @@ import (
 const (
 	// EtiquetteParle : attestation « on s'est parlé », signée par l'identité visée et remise à l'autre.
 	EtiquetteParle = "shhgone/v1/parle"
+	// etiquetteCertificat, etiquettePublie : preuve d'une publication de canal (engine/salon/src/canal.rs).
+	etiquetteCertificat = "shhgone/v1/canal/certificat"
+	etiquettePublie     = "shhgone/v1/canal/publie"
+	// TaillePreuveCanal : canal 32 ‖ clé 32 ‖ certificat 64 ‖ numéro de clé u64 ‖ SHA-256(texte) 32 ‖ signature 64.
+	TaillePreuveCanal = 232
 	// EtiquetteSignalement, EtiquetteLimite, EtiquetteContestation : signalement, lecture et contestation d'un blocage.
 	EtiquetteSignalement   = "shhgone/v1/signalement"
 	EtiquetteLimite        = "shhgone/v1/limite"
@@ -82,13 +88,15 @@ type ErrBloque struct{ Fin int64 }
 
 func (ErrBloque) Error() string { return "bloque" }
 
-// Signalement : l'identité Auteur signale Vise, qui lui a parlé (Parle, signée par Vise, du jour JourParle).
+// Signalement : l'identité Auteur signale Vise, qui lui a parlé (Parle, signée par Vise, du jour JourParle), ou qui a publié dans
+// un canal (Canal, à la place de Parle : toute personne qui a reçu la publication peut la montrer).
 type Signalement struct {
 	Vise, Auteur    [32]byte
 	JourParle, Jour uint32
 	Parle, Sig      [64]byte
 	Motif           uint8
 	Texte           []byte
+	Canal           []byte
 }
 
 func enonceParle(vise, auteur [32]byte, jour uint32) []byte {
@@ -112,11 +120,20 @@ func enonceContestation(ik [32]byte, jour uint32, texte []byte) []byte {
 	return append(append(binary.BigEndian.AppendUint32([]byte(EtiquetteContestation), jour), ik[:]...), t[:]...)
 }
 
+// preuve : Vise a parlé à Auteur, ou publié dans un canal. Seule l'empreinte du texte publié est vue.
+func (r *Signalement) preuve(auj uint32) bool {
+	if r.Canal == nil {
+		return r.JourParle <= auj+ToleranceJours && signe(r.Vise[:], enonceParle(r.Vise, r.Auteur, r.JourParle), r.Parle[:])
+	}
+	p := r.Canal
+	return len(p) == TaillePreuveCanal && signe(r.Vise[:], append([]byte(etiquetteCertificat), p[:64]...), p[64:128]) &&
+		signe(p[32:64], slices.Concat([]byte(etiquettePublie), p[:32], p[128:168]), p[168:])
+}
+
 func (s *Service) valide(r *Signalement) bool {
 	auj := s.jour()
 	return r.Motif >= 1 && r.Motif <= motifs && len(r.Texte) == compte.TailleTexte && r.Vise != r.Auteur &&
-		cleRecente(r.Jour, auj, 0) && r.JourParle <= auj+ToleranceJours &&
-		signe(r.Vise[:], enonceParle(r.Vise, r.Auteur, r.JourParle), r.Parle[:]) &&
+		cleRecente(r.Jour, auj, 0) && r.preuve(auj) &&
 		signe(r.Auteur[:], r.enonce(), r.Sig[:])
 }
 

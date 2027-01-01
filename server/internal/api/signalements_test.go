@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -235,4 +236,30 @@ func TestSignalementsFermes(t *testing.T) {
 	for _, p := range []string{"/api/reports", "/api/limited/read", "/api/limited/contest"} {
 		expect(t, e.poster(p, map[string]any{}), 404, notFound)
 	}
+}
+
+// Une publication de canal se signale avec sa preuve, celle du moteur (canal-v1.json) ; mal formée : refusée.
+func TestSignalerUnCanalParLaRoute(t *testing.T) {
+	e, _ := envSignalements(t)
+	brut, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "canal-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct{ Preuve string }
+	if err := json.Unmarshal(brut, &v); err != nil {
+		t.Fatal(err)
+	}
+	preuve, err := hex.DecodeString(v.Preuve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, y := gens{priv: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{101}, 32))}, e.gens(t, remoteB, "lea")
+	c := corpsSignalement(x, y, 1, e.jetonsAnnuaire(t, y.session, "signalement", 1)[0])
+	delete(c, "parle")
+	delete(c, "jour_parle")
+	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
+	c["canal"] = enc.EncodeToString(preuve[1:])
+	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
+	c["canal"] = enc.EncodeToString(preuve)
+	expect(t, e.poster("/api/reports", c), 200, `{}`)
 }

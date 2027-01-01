@@ -15,7 +15,8 @@ import (
 // maxTexteJSON : un texte scellé en base64url (21 846 caractères), les clés, les signatures et le jeton.
 const maxTexteJSON = 32 << 10
 
-// signaler : { jeton, vise, auteur, jour_parle, parle, jour, motif, texte, sig } → {}. Déjà signalée par la même personne, ou
+// signaler : { jeton, vise, auteur, jour_parle, parle, jour, motif, texte, sig } → {} ; une publication de canal : canal (sa
+// preuve) à la place de jour_parle et parle. Déjà signalée par la même personne, ou
 // inconnue : même réponse, jeton dépensé.
 func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
@@ -27,6 +28,7 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 		Auteur    string `json:"auteur"`
 		JourParle uint32 `json:"jour_parle"`
 		Parle     string `json:"parle"`
+		Canal     string `json:"canal"`
 		Jour      uint32 `json:"jour"`
 		Motif     uint8  `json:"motif"`
 		Texte     string `json:"texte"`
@@ -39,16 +41,23 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 	jeton, err1 := b64.DecodeString(b.Jeton)
 	vise, err2 := secret(b.Vise, 32)
 	auteur, err3 := secret(b.Auteur, 32)
-	parle, err4 := secret(b.Parle, 64)
+	s := annuaire.Signalement{JourParle: b.JourParle, Jour: b.Jour, Motif: b.Motif}
+	var err4 error
+	if b.Canal != "" {
+		s.Canal, err4 = secret(b.Canal, annuaire.TaillePreuveCanal)
+	} else {
+		var parle []byte
+		parle, err4 = secret(b.Parle, 64)
+		copy(s.Parle[:], parle)
+	}
 	texte, err5 := secret(b.Texte, compte.TailleTexte)
 	sig, err6 := secret(b.Sig, 64)
 	if errors.Join(err1, err2, err3, err4, err5, err6) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	err := a.a.Signaler(annuaire.Signalement{Vise: [32]byte(vise), Auteur: [32]byte(auteur), JourParle: b.JourParle,
-		Jour: b.Jour, Parle: [64]byte(parle), Sig: [64]byte(sig), Motif: b.Motif, Texte: texte}, jeton)
-	if err != nil {
+	s.Vise, s.Auteur, s.Sig, s.Texte = [32]byte(vise), [32]byte(auteur), [64]byte(sig), texte
+	if err := a.a.Signaler(s, jeton); err != nil {
 		failAnnuaire(w, err)
 		return
 	}

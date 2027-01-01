@@ -65,7 +65,7 @@ coffre enregistré les rendrait.
 - **Fichiers** : 50 Mo au plus, envoyés une fois, effacés à leur heure.
 - **Effacement** : compté depuis la publication, 7 jours au plus. Aucun accusé de lecture, même pour les administrateurs.
 - **Signalement** : la publication, sa signature et le certificat de son auteur. Le serveur vérifie la signature sur l'empreinte du texte, jamais le texte.
-  Un administrateur ne peut pas nier ce qu'il a publié.
+  Un administrateur ne peut pas nier ce qu'il a publié. Tout lecteur peut signaler, sans lui avoir parlé ; le seuil de dix personnes (D42-285) reste le même.
 
 ## 4. Attaques (`docs/suivi/2026-12-26-audit-securite.md` §6)
 
