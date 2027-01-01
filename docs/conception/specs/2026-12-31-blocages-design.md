@@ -95,6 +95,11 @@ personne avec cinq identités ajoutées aurait alors compté cinq fois, et la li
 anonymes : le serveur ne sait pas qui écrit. Un refus couperait aussi « Appeler à l'aide », qu'il ne distingue pas d'un message, et que D42-208
 interdit de couper. Les jetons déjà tirés le jour même restent valables jusqu'au soir.
 
+**Limite, à accepter avant d'ouvrir (trouvée le 1er janvier 2027).** L'échelle tient pour la première identité d'un compte. Bloquée, une identité
+ajoutée n'a plus ni QR ni lien, mais le compte reçoit encore ses jetons : il peut demander des contacts, supprimer l'identité et en créer une
+neuve, au niveau zéro. Freins : une identité par jour, un nouveau nom. Le serveur ne sait pas de quel compte vient une identité ajoutée, par
+choix ; il ne peut donc pas faire mieux sans les relier.
+
 ## 4. Ce que peut faire une app modifiée
 
 | Elle essaie de | Qui l'arrête |
@@ -104,8 +109,8 @@ interdit de couper. Les jetons déjà tirés le jour même restent valables jusq
 | signaler en masse | serveur : 3 jetons par jour, 10 comptés en 30 jours, limite par connexion |
 | compter avec un compte neuf ou des identités ajoutées | serveur : ils ne comptent pas |
 | ne jamais remettre d'attestation pour ne pas être signalée | app de l'autre : sa demande est jetée, son acceptation ne compte pas (§1 bis) |
-| ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir |
-| y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage |
+| ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir, et sauf identité ajoutée (§3) |
+| y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage de la première identité ; rien pour une identité ajoutée (limite, §3) |
 | changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |
 | publier la même clé d'identité dans une autre entrée, ou celle d'un autre | serveur : une clé, une entrée (`cle_prise`) ; certificat lié à la boîte (`TestEntreeRecopieeRefusee`, `TestUneCleUneEntree`) |
 | lire le blocage d'un autre, ou savoir qui l'a signalée | serveur : signature exigée ; jamais dit, ni combien |

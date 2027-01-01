@@ -31,22 +31,39 @@ class EcranAPropos extends StatelessWidget {
                 'Ce qui est interdit',
                 "Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.",
               ),
-              ('Ce que nous voyons', 'Jamais les messages, appels ou fichiers.'),
+              (
+                'Ce que nous voyons',
+                'Jamais les messages, appels ou fichiers.',
+              ),
             ]),
           ),
           Ligne(
             'eye-slash',
             'Données visibles par le serveur',
             onTap: () => dis('Ce que nous voyons', const [
-              ('Jamais', 'Messages, appels, fichiers, contacts et position.'),
-              ('Nom de compte', 'Oui : il sert à trouver le compte.'),
+              (
+                'Jamais',
+                'Le contenu des messages, appels et fichiers, ni vos contacts, ni votre position.',
+              ),
+              (
+                'Compte',
+                "Le nom de compte s'il permet de vous trouver, et si un abonnement est actif.",
+              ),
+              (
+                'Envois et appels',
+                'Leur heure, leur durée, leur taille approchée et leur nombre. Ni qui écrit, ni à qui.',
+              ),
+              (
+                'Groupes',
+                'Leur nombre de membres et les numéros anonymes qui les administrent. Ni nom, ni liste.',
+              ),
               (
                 'Adresse IP',
                 "En mémoire pendant la connexion. Sur disque uniquement en cas d'attaque présumée, puis détruite.",
               ),
               (
-                "L'heure de passage",
-                "Nous voyons qu'un message chiffré passe, sans pouvoir le lire ni savoir ce qu'il contient.",
+                'Copies de sécurité',
+                'Le compte, chiffré, 30 jours. Jamais les messages.',
               ),
             ]),
           ),
@@ -66,7 +83,10 @@ class EcranAPropos extends StatelessWidget {
             'file',
             'Licences',
             onTap: () => dis('Licences', const [
-              ('Écritures', 'Onest, Figtree, Outfit, Nunito, Atkinson Hyperlegible : OFL 1.1'),
+              (
+                'Écritures',
+                'Onest, Figtree, Outfit, Nunito, Atkinson Hyperlegible : OFL 1.1',
+              ),
               ('Icônes', 'Phosphor : MIT'),
               (
                 'Chiffrement',
@@ -79,7 +99,9 @@ class EcranAPropos extends StatelessWidget {
             'Nous écrire',
             valeur: 'contact@shhgone.com',
             onTap: () {
-              Clipboard.setData(const ClipboardData(text: 'contact@shhgone.com'));
+              Clipboard.setData(
+                const ClipboardData(text: 'contact@shhgone.com'),
+              );
               dit(context, 'Adresse copiée', icone: 'copy');
             },
           ),
