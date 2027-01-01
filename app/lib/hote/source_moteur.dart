@@ -250,11 +250,10 @@ class SourceMoteur extends SansMoteur {
 
   var _groupes = <String, Action>{};
 
-  /// Le nom d'un membre vient de lui seul : celui d'un contact, ou le mien, ne passe pas pour lui.
+  /// Le nom d'un membre vient de lui seul : il ne passe ni pour un contact, ni pour moi.
   Personne _membre(Action m) {
     final nom = m['pseudo'] as String? ?? '';
-    final pris = _gens.values.any((p) => p.compte.toLowerCase() == nom.toLowerCase());
-    return Personne(id: m['ik']! as String, nom: pris ? '$nom (hors contacts)' : nom, compte: nom);
+    return Personne(id: m['ik']! as String, nom: '$nom (hors contacts)', compte: nom);
   }
 
   Discussion _enAttente(Action i) => Discussion(

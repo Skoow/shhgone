@@ -86,7 +86,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Envoyer une photo avec son lieu, un faux son, un faux document | personne : redessiner protège qui envoie, pas qui reçoit. Chez l'autre, seuls les décodeurs du système lisent la photo (`montrable`) et le son ; un document s'écrit sans être ouvert |
 | Ouvrir le micro sans geste | le téléphone : permission demandée par le système, et son témoin à l'écran |
 | Ouvrir les groupes, les photos ou les vocaux avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
-| Se donner le nom d'un autre membre | personne : chacun dit son nom. L'écran ajoute « (hors contacts) » s'il est celui d'un contact ou le mien ; la demande de contact cherche la clé, pas le nom |
+| Se donner le nom d'un autre membre | personne : chacun dit son nom. L'écran ajoute « (hors contacts) » à tout membre qui n'est pas un contact ; la demande de contact cherche la clé, pas le nom |
 | Envoyer des octets faux au pont | le pont : tout est relu ; au pire elle se ment à elle-même |
 
 ## 6. Liste d'attaques (audit du 26 décembre, §6)

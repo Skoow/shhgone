@@ -80,7 +80,7 @@ void main() {
       await c.ecris(g, const Texte(deux), repond: un_(c).id);
       await attend(() => [a, b].every((s) => textes(s, g).contains(deux)), 'deux');
       Message deux_(SourceMoteur s) => s.messages(g).firstWhere((m) => enMots(m.contenu) == deux);
-      expect((deux_(a).de, deux_(a).repond, a.personne(ic)!.nom), (ic, (ia, un), 'chloe_g'));
+      expect((deux_(a).de, deux_(a).repond, a.personne(ic)!.nom), (ic, (ia, un), 'chloe_g (hors contacts)'));
       b.reagis(g, un_(b).id, '👍');
       c.reagis(g, un_(c).id, '👍');
       await attend(() => un_(a).reactions.length == 2, 'réactions');
@@ -167,7 +167,7 @@ void main() {
       await attend(() => c.discussion(g)!.admins.length == 1, 'plus administrateur');
 
       // Un membre hors contacts se demande par sa clé.
-      expect([a.personne(ic)!.nom, a.contacts.length], ['chloe_g', 1]);
+      expect([a.personne(ic)!.nom, a.contacts.length], ['chloe_g (hors contacts)', 1]);
       a.demande(a.personne(ic)!);
       for (var i = 0; i < 50 && c.demandes.isEmpty; i++) {
         c.releve();
