@@ -268,6 +268,10 @@ développement seulement : regarder avant d'effacer.
   et la photo, trois notes, vibration. Vibration aussi quand l'autre décroche. Tout ce qui est gardé sur le serveur (photos, vidéos, vocaux,
   fichiers, Moments) compte dans les 5 Go. Même icône (photo et plus) pour les demandes de contact et d'entrée. Verre pour les champs de
   recherche, filtres et boutons des pages. Logo en haut des pages : 10 essais envoyés, choix attendu.
+- **D42-305** (1er janvier 2027) : l'âge d'une identité se pose sur la photo, en bas à gauche, jamais près des noms ; six traits par an, un tous
+  les deux mois. « Abonnement » devient « Avantages » ; Confort et Premium y sont toujours visibles côte à côte, abonné ou non. Passer à Premium
+  est immédiat, passer à Confort attend la fin payée et s'annule d'ici là. Appel reçu : « Accepter ». Jaune des messages système plus doux.
+  Logo en haut des pages : carré plein ou carré de glace, façon de l'intégrer à choisir parmi six.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
