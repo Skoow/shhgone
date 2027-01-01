@@ -68,8 +68,9 @@ récupération, code d'un nouveau téléphone, verrou, hors ligne, demande, disc
 vrai serveur (`make test-hotes`, CI). Reste :
 - Élevé : code natif iPhone et Android (trousseau, puce, passkeys : `Plateforme.swift`, `Plateforme.kt`) jamais compilé ni essayé (ni Mac ni SDK Android ici) ; les noms des
   champs de passkey d'Android et l'API PRF d'iOS 18 sont écrits de mémoire : à vérifier sur de vrais téléphones avant toute version d'essai.
-- Élevé, écrans qui affirment à tort : « Identité vérifiée » s'affiche alors que rien ne l'est ; à retirer ou à brancher (`Reconnaitre`) avant toute version d'essai. De
-  même, les boutons des fonctions pas branchées ne font rien (`app/lib/hote/sans_moteur.dart`) : les cacher.
+- Vérification d'identité (1er janvier 2027) : branchée au moteur, essayée sur le vrai serveur jusqu'au changement de téléphone. Reste : clé du visage,
+  scan en personne, « C'est bien toi ? ».
+- Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).
 - Moyen, écrans : `monLien()` et `monCode()` doivent devenir asynchrones (le premier lien s'affiche vide) ; saisir un nom pour ajouter quelqu'un ; saisir le code donné par
   l'ancien téléphone ; état « pas parti » d'un message (`EtatEnvoi` ne l'a pas, l'horloge le remplace).
 - Moyen : ménage app fermée (D42-227), notifications.

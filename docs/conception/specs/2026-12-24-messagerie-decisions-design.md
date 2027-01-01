@@ -876,7 +876,10 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - Limites : l'écran photographié avec un autre appareil ; une app modifiée, qui ne cache rien et ne prévient pas.
 - **D42-199, le téléphone se prouve à chaque reconnexion et à chaque déverrouillage** (décision du propriétaire, 29 décembre 2026). Codé dans le moteur.
   La clé du téléphone signe dans sa puce, sans rien demander à la personne : numéro et heure du message, compte qui signe, compte qui lit (`telephone`,
-  P-256, ECDSA SHA-256). Une signature ne sert donc ni à un autre contact, ni pour un autre message.
+  P-256, ECDSA SHA-256). Depuis le 1er janvier 2027, le message porte aussi la clé publique : sans elle, rien ne disait quelle clé retenir le jour où
+  une personne en reconnaît une autre. Mon app retient la clé du dernier téléphone qui a signé, l'oublie au retour de l'autre, et c'est elle que
+  « C'est bien… ? » garde. Limite : cette clé est la même pour tous mes contacts ; deux d'entre eux, ou deux de mes identités le jour où elles
+  seront branchées, peuvent être rapprochés par elle (la signature seule le permettait déjà). Une signature ne sert donc ni à un autre contact, ni pour un autre message.
   - **Reconnexion** (conversation reprise, par ce téléphone ou un autre) : chez ses contacts, le bouclier est caché jusqu'à la preuve. Bonne signature : il
     revient, personne n'a rien vu. Autre téléphone : il est perdu aussitôt. Pas de preuve 60 s après son premier message : perdu aussi.
   - **Ces 60 s ne courent que chez une app ouverte et à jour** (30 décembre 2026, ici et pour D42-197) : app fermée, figée ou sans réseau, sa preuve attend peut-être au

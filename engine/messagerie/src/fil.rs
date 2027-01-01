@@ -6,7 +6,7 @@
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
 use crate::fichiers::{Transfert, en_route};
 use crate::garde::{JOUR, Secret, echeance, en_ids, entier, hex, id, liste, octets};
-use crate::preuve::{Defi, Reconnue, Verdict};
+use crate::preuve::{ClePub, Defi, Reconnue, Verdict};
 use crate::protocole::Id;
 use crate::regles::Ik;
 use serde_json::{Value, json};
@@ -761,6 +761,8 @@ pub(crate) struct Fil {
     pub suspect: bool,
     /// Photo de l'autre en petit.
     pub vignette: Option<Vec<u8>>,
+    /// Clé du téléphone d'où il a écrit en dernier, prouvée par sa signature.
+    pub telephone: Option<ClePub>,
     /// Son téléphone reste à prouver.
     pub du: Option<Du>,
     pub sortie: VecDeque<Sortant>,
@@ -984,6 +986,7 @@ impl Fil {
             "passes": en_ids(&passes),
             "suspect": self.suspect,
             "vignette": self.vignette.as_ref().map(|v| b64u(v)),
+            "telephone": self.telephone.map(|c| b64u(&c)),
             "du": self.du.map(|d| json!({ "cache": d.cache, "limite": d.limite })),
             "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
             "a_finir": en_ids(&self.a_finir),
@@ -1063,6 +1066,7 @@ impl Fil {
                 passes: liste(j.get("passes")?, id)?.into(),
                 suspect: j.get("suspect")?.as_bool()?,
                 vignette: ou_rien(j.get("vignette").unwrap_or(&Value::Null), octets)?,
+                telephone: ou_rien(j.get("telephone").unwrap_or(&Value::Null), fixe)?,
                 du: ou_rien(j.get("du")?, du)?,
                 sortie: liste(j.get("sortie")?, sortant)?.into(),
                 a_finir: liste(j.get("a_finir")?, id)?,

@@ -1860,6 +1860,7 @@ fn preuve_du_telephone_jamais_renvoyee_au_retour() {
         heure_ms: T0,
         regle: Regle::Desactive,
         message: MessageConv::Telephone {
+            cle: [4; 65],
             signature: vec![0x30; 70],
         },
     };

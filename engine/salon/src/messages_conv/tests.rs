@@ -82,21 +82,25 @@ fn protege(genre: Genre, duree_ms: Option<u32>, coffre: Coffre) -> MessageConv {
     }
 }
 
+fn cle_telephone() -> [u8; 65] {
+    let mut cle = [4; 65];
+    cle[1..33].copy_from_slice(&derive::<32>("telephone_x"));
+    cle[33..].copy_from_slice(&derive::<32>("telephone_y"));
+    cle
+}
+
 fn preuve(par_visage: Option<Vec<u8>>) -> MessageConv {
-    let mut telephone = [4; 65];
-    telephone[1..33].copy_from_slice(&derive::<32>("telephone_x"));
-    telephone[33..].copy_from_slice(&derive::<32>("telephone_y"));
     MessageConv::PreuveReponse {
         cible: derive("id/preuve_demande"),
-        telephone,
+        telephone: cle_telephone(),
         par_telephone: vec![0x30; 70],
         par_visage,
     }
 }
 
 fn telephone(n: usize) -> MessageConv {
-    let signature = vec![0x30; n];
-    MessageConv::Telephone { signature }
+    let (cle, signature) = (cle_telephone(), vec![0x30; n]);
+    MessageConv::Telephone { cle, signature }
 }
 
 fn entree(n: usize) -> MessageConv {

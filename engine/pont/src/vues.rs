@@ -4,7 +4,7 @@ use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::App;
-use shhdrop_messagerie::coffres::Verrou;
+use shhdrop_messagerie::coffres::{Bouclier, Verrou};
 use shhdrop_messagerie::contacts::DemandeRecue;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Ligne};
@@ -22,7 +22,9 @@ pub fn compte(app: &App, maintenant: u64) -> Value {
     let jeu = prive.map(|p| &p.premiere);
     let connus = jeu.map_or(&[][..], |j| &j.contacts);
     let amis = connus.iter().map(|c| {
-        json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(), "verifie": c.verifie(),
+        let b = app.bouclier(None, c.ik());
+        json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(),
+            "reconnue": matches!(b, Some(Bouclier::Reconnue(_))), "a_revoir": b == Some(&Bouclier::Perdu),
             "jetable": c.jetable(), "ouverte": conv.is_some_and(|v| v.en_conversation(c.ik())) })
     });
     let convs = jeu.map_or(&[][..], |j| &j.conversations);

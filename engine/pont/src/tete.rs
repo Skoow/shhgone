@@ -23,6 +23,7 @@ use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Neuf, Rangement};
 use shhdrop_messagerie::fichiers::{Quoi, Reponse as RepFichier};
 use shhdrop_messagerie::inscription::Inscription;
+use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -644,6 +645,16 @@ impl Tete {
                 contact(C::Conversations(V::Bloquer { demande, ik, nom }))
             }
             "debloquer" => contact(C::Debloquer { demande, ik: ik()? }),
+            // Le téléphone d'où il a écrit en dernier ; son visage ne se demande pas encore.
+            "reconnaitre" => {
+                let ik = ik()?;
+                let d = self.app.as_ref().and_then(App::discussions);
+                let cle = d.and_then(|d| d.telephone(&ik));
+                let Some(reconnue) = cle.and_then(|c| Reconnue::nouvelle(ik, *c, None)) else {
+                    return Some(Err("absent"));
+                };
+                contact(C::Reconnaitre { demande, reconnue })
+            }
             "introuvable" => {
                 let niveau = if r.vrai("oui")? {
                     Niveau::Introuvable
@@ -1661,8 +1672,8 @@ impl Tete {
             }
             Pour::Fil(ecriture) => Evenement::Discussions(D::Range { ecriture, ok }),
             Pour::Signature(demande) => {
-                let signature = octets.map(|o| o.to_vec());
-                Evenement::Discussions(D::Signe { demande, signature })
+                let preuve = octets.map(|o| (self.reglage.puce, o.to_vec()));
+                Evenement::Discussions(D::Signe { demande, preuve })
             }
         };
         self.file.push_back(e);

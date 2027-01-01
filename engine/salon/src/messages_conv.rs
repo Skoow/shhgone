@@ -33,7 +33,8 @@
 //!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
 //! - `capture` : rien de plus (l'autre a fait une capture d'écran, D42-169), ou
 //!   `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
-//! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
+//! - `telephone` : `"tel":<b64u 87>,"s":<b64u>` : clé du téléphone et sa signature DER, sans rien demander à la
+//!   personne (D42-199).
 //! - `groupe` : `"s":<b64u 43>,"x":<nom>` : invitation dans un groupe, avec son `S_conv` (conception §8 bis) : dans une
 //!   discussion à deux seulement. Entrer demande encore que le compte soit dans la liste du groupe.
 //! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
@@ -259,6 +260,7 @@ pub enum MessageConv {
     },
     /// Jugée par `shhdrop-messagerie` (`preuve.rs`).
     Telephone {
+        cle: [u8; 65],
         signature: Vec<u8>,
     },
     /// Entrée d'annuaire signée de qui l'envoie : son nom, pour qui l'a ajouté par QR.
@@ -394,7 +396,9 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
                 invalide()
             }
         }
-        MessageConv::Telephone { signature } if SIGNATURE_DER.contains(&signature.len()) => Ok(()),
+        MessageConv::Telephone { signature, .. } if SIGNATURE_DER.contains(&signature.len()) => {
+            Ok(())
+        }
         MessageConv::Telephone { .. } => invalide(),
         MessageConv::Entree { signee } if ENTREE_SIGNEE.contains(&signee.len()) => Ok(()),
         MessageConv::Entree { .. } => invalide(),
@@ -543,9 +547,14 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
                 None => w.write_all(b"null")?,
             }
         }
-        MessageConv::Telephone { signature } => {
+        MessageConv::Telephone { cle, signature } => {
             k(w, "telephone")?;
-            write!(w, ",\"s\":\"{}\"", b64u(signature))?;
+            write!(
+                w,
+                ",\"tel\":\"{}\",\"s\":\"{}\"",
+                b64u(cle),
+                b64u(signature)
+            )?;
         }
         MessageConv::Entree { signee } => {
             k(w, "entree")?;
@@ -735,6 +744,7 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
             },
         },
         "telephone" => MessageConv::Telephone {
+            cle: octets(o, "tel")?,
             signature: signature(prendre(o, "s")?)?,
         },
         "entree" => MessageConv::Entree {

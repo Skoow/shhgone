@@ -96,7 +96,10 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 ## 7. Limites
 
 - Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : groupes, pièces jointes, sondages, messages protégés,
-  appels, Moments, carte, identités ajoutées, signalement, vérification d'identité, changement de nom, QR code.
+  appels, Moments, carte, identités ajoutées, signalement, changement de nom, QR code.
+- Vérification d'identité : « On s'est parlé » retient la clé du téléphone d'où l'autre a écrit en dernier ; rien écrit, rien à
+  retenir, et l'écran le dit. La clé du visage, le scan en personne et « C'est bien toi ? » ne sont pas branchés. Une voix reconnue
+  prouve la personne, pas la clé (D42-196).
 - Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.

@@ -596,12 +596,12 @@ impl Tel {
             D::Signer {
                 demande, enonce, ..
             } => {
-                let signature = self.puce.map(|g| {
+                let preuve = self.puce.map(|g| {
                     let c = p256::ecdsa::SigningKey::from_slice(&[g; 32]).unwrap();
                     let s: p256::ecdsa::Signature = c.sign(&enonce);
-                    s.to_der().as_bytes().to_vec()
+                    (puce(g), s.to_der().as_bytes().to_vec())
                 });
-                E::Signe { demande, signature }
+                E::Signe { demande, preuve }
             }
             D::Fichier {
                 demande,

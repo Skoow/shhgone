@@ -314,11 +314,11 @@ impl Monde {
                         l.push((demande, enonce.to_vec()));
                         continue;
                     }
-                    let signature = x.puce.map(|g| {
+                    let preuve = x.puce.map(|g| {
                         let s: Signature = cle(g).sign(&enonce);
-                        s.to_der().as_bytes().to_vec()
+                        (publique(&cle(g)), s.to_der().as_bytes().to_vec())
                     });
-                    let e = Evenement::Signe { demande, signature };
+                    let e = Evenement::Signe { demande, preuve };
                     self.file.push_back((i, e));
                 }
                 Action::Reveiller { a } => x.reveil = Some(a),
@@ -2163,6 +2163,34 @@ fn message_protege_ne_suit_pas_un_retour() {
     }
 }
 
+/// Le téléphone à reconnaître est celui qui a signé : jamais un autre, ni celui d'avant un retour.
+#[test]
+fn telephone_appris_de_sa_signature() {
+    let mut m = Monde::nouveau();
+    let appris = |m: &Monde| m.tels[A].m.telephone(&ik(B)).copied();
+    m.tels[B].puce = Some(10);
+    assert_eq!(appris(&m), None);
+    m.dire(B, "salut", SEPT_JOURS);
+    assert_eq!(appris(&m), Some(publique(&cle(10))));
+    m.relancer(A);
+    assert_eq!(appris(&m), Some(publique(&cle(10))), "gardé");
+    // La clé d'un autre téléphone, sans sa signature.
+    let faux = MessageConv::Telephone {
+        cle: publique(&cle(11)),
+        signature: vec![0x30; 70],
+    };
+    m.hostile_conv(A, [40; 16], faux);
+    assert_eq!(appris(&m), Some(publique(&cle(10))));
+    let (ik, reconnu, remise) = (ik(B), false, Some(77));
+    let e = Evenement::Revenu {
+        remise,
+        ik,
+        reconnu,
+    };
+    m.ev(A, e);
+    assert_eq!(appris(&m), None, "peut-être un autre téléphone");
+}
+
 /// Un autre téléphone sur son compte : le bouclier tombe dès la preuve.
 #[test]
 fn revenu_sur_un_autre_telephone() {
@@ -2237,8 +2265,8 @@ fn puce_muette_le_message_part_quand_meme() {
         let (demande, enonce) = m.tels[B].muette.take().unwrap().remove(0);
         if tard {
             let s: Signature = cle(10).sign(&enonce);
-            let signature = Some(s.to_der().as_bytes().to_vec());
-            m.ev(B, Evenement::Signe { demande, signature });
+            let preuve = Some((publique(&cle(10)), s.to_der().as_bytes().to_vec()));
+            m.ev(B, Evenement::Signe { demande, preuve });
         }
         m.avancer(ATTENTE_PREUVE_MS);
         assert_eq!(m.tels[A].suspects, usize::from(!tard));

@@ -672,8 +672,10 @@ impl Tel {
             } => {
                 let c = p256::ecdsa::SigningKey::from_slice(&[7; 32]).unwrap();
                 let s: p256::ecdsa::Signature = c.sign(&enonce);
-                let signature = Some(s.to_der().as_bytes().to_vec());
-                D::Signe { demande, signature }
+                let cle = c.verifying_key().to_sec1_point(false);
+                let cle = cle.as_bytes().try_into().unwrap();
+                let preuve = Some((cle, s.to_der().as_bytes().to_vec()));
+                D::Signe { demande, preuve }
             }
             Q::Fichier {
                 demande,

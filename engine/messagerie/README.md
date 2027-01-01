@@ -1366,4 +1366,5 @@ reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), po
 (`App::bouclier` la montre tout de suite). Le téléphone se prouve seul
 (DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message ; sans réponse en 10 s, le message part et la signature suit.
 Les délais de 60 s donnés à l'autre ne courent que boîtes à jour (`Evenement::Boite`, donné par la machine) et repartent quand elles le redeviennent.
-Reste : les clés de la puce côté apps. Tests : `tests/preuve.rs` (12 cas), `tests/discussions.rs`.
+La signature porte la clé publique du téléphone (`Discussions::telephone`) : c'est elle qu'une personne reconnaît.
+Reste côté apps : la clé du visage, donc « C'est bien toi ? » et sa réponse. Tests : `tests/preuve.rs` (12 cas), `tests/discussions.rs`.

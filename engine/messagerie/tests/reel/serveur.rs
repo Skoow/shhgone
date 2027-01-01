@@ -67,8 +67,6 @@ impl Echange {
 pub struct Trame {
     pub connexion: u64,
     pub octets: Vec<u8>,
-    /// Requêtes HTTP finies avant elle.
-    pub requetes: usize,
 }
 
 pub struct Reponse {
@@ -304,11 +302,7 @@ impl Serveur {
 
     fn noter(&self, connexion: u64, octets: &[u8]) {
         let octets = octets.to_vec();
-        self.trames.borrow_mut().push(Trame {
-            connexion,
-            octets,
-            requetes: self.http.borrow().len(),
-        });
+        self.trames.borrow_mut().push(Trame { connexion, octets });
     }
 }
 

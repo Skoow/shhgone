@@ -778,8 +778,9 @@ impl Tel {
             Q::Signer {
                 demande, enonce, ..
             } => {
-                let signature = Some(signer(10 + self.i as u8, &enonce));
-                D::Signe { demande, signature }
+                let g = 10 + self.i as u8;
+                let preuve = Some((puce(g), signer(g, &enonce)));
+                D::Signe { demande, preuve }
             }
             Q::GestePerdu { .. } => return None,
             Q::Fichier {

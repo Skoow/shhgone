@@ -280,11 +280,11 @@ pub enum Evenement {
     /// L'app vient d'être déverrouillée : mon téléphone se prouve de nouveau, avec mon prochain
     /// message de chaque discussion. Rien ne part avant : mes contacts ne savent pas que je l'ouvre.
     Deverrouillee,
-    /// Réponse à [`Action::Signer`] ; `None` : la puce n'a pas signé, le message part quand même.
-    /// Sans réponse en 10 s, il part aussi ; la preuve arrivée ensuite le suit.
+    /// Réponse à [`Action::Signer`] : clé publique du téléphone et signature ; `None` : la puce n'a
+    /// pas signé, le message part quand même. Sans réponse en 10 s, il part aussi ; la preuve arrivée ensuite le suit.
     Signe {
         demande: u64,
-        signature: Option<Vec<u8>>,
+        preuve: Option<(ClePub, Vec<u8>)>,
     },
     /// « C'est bien toi ? » : une ligne du fil ([`Corps::PreuvePosee`]), avec les coches d'un message ;
     /// une sans réponse à la fois. `moi` : mon `IK`.
@@ -1230,31 +1230,33 @@ impl Discussion {
 
     // ------------------------------------------------------------ messages reçus
 
-    /// `telephone` : clé reconnue de l'autre, son `IK`, la mienne.
+    /// `reconnu` : clé reconnue de l'autre ; `entre` : son `IK`, la mienne.
     fn recevoir(
         &mut self,
         cx: &Cx,
         donnees: Secret,
         minuteur: u8,
-        telephone: Option<(ClePub, Ik, Ik)>,
+        reconnu: Option<ClePub>,
+        entre: Option<(Ik, Ik)>,
     ) {
         match decoder_conv(&donnees) {
             Ok(Some(EnveloppeConv {
                 id,
                 heure_ms,
-                message: MessageConv::Telephone { signature },
+                message: MessageConv::Telephone { cle, signature },
                 ..
             })) => {
-                if let Some((cle, lui, moi)) = telephone {
-                    let bonne = signe(
-                        &cle,
-                        &enonce_telephone(&id, heure_ms, &lui, &moi),
-                        &signature,
-                    );
-                    self.fil.du = None;
-                    self.fil.suspect |= !bonne;
-                    self.fil.tete_touchee = true;
+                let Some((lui, moi)) = entre else { return };
+                let enonce = enonce_telephone(&id, heure_ms, &lui, &moi);
+                let bonne = signe(&cle, &enonce, &signature);
+                if bonne {
+                    self.fil.telephone = Some(cle);
                 }
+                if let Some(r) = reconnu {
+                    self.fil.du = None;
+                    self.fil.suspect |= !bonne || r != cle;
+                }
+                self.fil.tete_touchee = true;
             }
             Ok(Some(e)) => self.recevoir_conv(cx, e, donnees, minuteur),
             Ok(None) => {
@@ -1333,13 +1335,14 @@ impl Discussion {
         self.jamais_vus(l.collect());
         self.reprouver();
         self.vite = true;
+        self.fil.telephone = None;
+        self.fil.tete_touchee = true;
         if reconnu {
             let avant = self.fil.du;
             self.fil.du = Some(Du {
                 cache: cache || avant.is_some_and(|d| d.cache),
                 limite: avant.and_then(|d| d.limite),
             });
-            self.fil.tete_touchee = true;
         }
     }
 
@@ -1930,9 +1933,8 @@ impl Discussions {
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                let telephone = telephone.zip(self.moi);
-                let telephone = telephone.map(|(cle, moi)| (cle, ik, moi));
-                d.recevoir(cx, donnees, minuteur, telephone);
+                let entre = self.moi.map(|moi| (ik, moi));
+                d.recevoir(cx, donnees, minuteur, telephone, entre);
                 d.minuter_preuves(cx);
                 d.apres.push(Apres::Remis(remise));
             }
@@ -1977,7 +1979,7 @@ impl Discussions {
                     d.reprouver();
                 }
             }
-            Evenement::Signe { demande, signature } => self.signe(demande, signature),
+            Evenement::Signe { demande, preuve } => self.signe(demande, preuve),
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
             Evenement::Serveur { demande, resultat } => self.servi(cx, demande, resultat, &mut out),
             Evenement::Fichier { demande, reponse } => {
@@ -2220,7 +2222,7 @@ impl Discussions {
         }
     }
 
-    fn signe(&mut self, demande: u64, signature: Option<Vec<u8>>) {
+    fn signe(&mut self, demande: u64, preuve: Option<(ClePub, Vec<u8>)>) {
         let attendue =
             |d: &&mut Discussion| matches!(d.signature, Signature::Demandee(n, ..) if n == demande);
         let Some(d) = self.discussions.values_mut().find(attendue) else {
@@ -2229,8 +2231,8 @@ impl Discussions {
         let Signature::Demandee(_, id, heure_ms, _) = d.signature else {
             return;
         };
-        let donnees = signature.and_then(|signature| {
-            let message = MessageConv::Telephone { signature };
+        let donnees = preuve.and_then(|(cle, signature)| {
+            let message = MessageConv::Telephone { cle, signature };
             let regle = Regle::Desactive;
             encoder_conv(&EnveloppeConv {
                 id,
@@ -2700,6 +2702,12 @@ impl Discussions {
         let attend = |d: &&Discussion| d.delais().next().is_some();
         let l = self.discussions.iter().filter(move |(_, d)| attend(d));
         l.map(|(ik, d)| (*ik, d.a_jour))
+    }
+
+    /// Téléphone d'où l'autre a écrit en dernier : celui qu'une personne reconnaît
+    /// ([`Reconnue::nouvelle`]). Rien tant qu'il n'a rien écrit, ou s'il est revenu depuis.
+    pub fn telephone(&self, ik: &Ik) -> Option<&ClePub> {
+        self.discussions.get(ik)?.fil.telephone.as_ref()
     }
 
     /// Revenu dans la discussion, son téléphone pas encore prouvé : bouclier caché.
