@@ -1,6 +1,6 @@
 # Écrire à un membre d'un groupe, et lien d'un groupe (D42-280)
 
-**Conception seulement, rien n'est codé. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
+**Codé : la partie serveur du lien (§2). Le reste est à faire. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
 
 ## 1. Écrire à un membre hors contacts
 
@@ -30,12 +30,26 @@ chaque message de plus coûterait une demande.
 
 ## 2. Lien d'un groupe
 
-Même mécanisme que le lien d'un canal, déjà codé sur le serveur (`canaux.go` : lien, demandes, marques), ouvert aux boîtes de groupe :
+Mêmes messages que le lien d'un canal (0x14, 0x17, 0x18, 0x1A, 0x1B), dans deux tables à part (`lien_groupe.go`), ouverts même quand les canaux sont fermés :
 
-- **Poser** : un administrateur seulement, pour 24 h, 7 jours ou sans fin. Le lien porte un secret ; le serveur ne garde qu'une empreinte, l'heure de fin et un bloc scellé avec le nom du groupe.
-- **Ouvrir** : la page ou l'app montre le nom du groupe. La personne envoie sa demande, scellée vers les administrateurs, contre un jeton anonyme. 200 en attente, 7 jours.
-- **Accepter** : toujours par un administrateur. L'arrivée est une invitation ordinaire ; personne ne devient contact.
-- **Couper** : le lien est retiré tout de suite. Qui l'a déjà ouvert garde le nom du groupe, rien d'autre.
+- **Poser** : un administrateur seulement, pour 1, 7 (par défaut) ou 30 jours, ou sans fin (D42-299). Le lien sert plusieurs fois. Il porte un secret ; le serveur ne garde qu'une empreinte, l'heure de fin et un bloc scellé avec le nom du groupe.
+- **Ouvrir** : la page ou l'app montre le nom du groupe. La personne envoie sa demande, scellée vers les administrateurs, contre un jeton anonyme. 50 en attente au plus, 7 jours ; la 51e est refusée sans prendre son jeton.
+- **Accepter** : toujours par un administrateur. L'arrivée est une invitation ordinaire ; personne ne devient contact. La demande s'efface du serveur dès que la personne est dans la liste.
+- **Remplacer ou couper** : l'ancien lien cesse tout de suite ; les demandes déjà reçues restent. Qui l'a déjà ouvert garde le nom du groupe, rien d'autre.
+
+| App modifiée | Qui l'arrête |
+|---|---|
+| Entrer par le lien sans accord | le serveur : le lien ne donne aucun droit sur la boîte ; seule la liste d'un administrateur en donne un |
+| Poser, remplacer ou couper le lien, lire ou refuser les demandes sans être administrateur | le serveur, même réponse que pour un groupe inconnu |
+| Un lien de 60 jours | le serveur : 30 jours au plus, ou sans fin |
+| Remplir les 50 places | un jeton anonyme par demande, par adresse une limite ; **limite** : 50 jetons, de quelques comptes, bloquent les arrivées. « Remplacer le lien » arrête les suivantes, l'administrateur refuse les autres |
+| Prendre le lien d'un autre groupe ou d'un canal | le serveur : une empreinte déjà prise est refusée |
+| Un administrateur retiré qui connaît le lien | il peut seulement demander. L'app d'un administrateur doit remplacer le lien à chaque retrait |
+
+**Ce que le serveur apprend** : qu'un groupe a un lien, sa fin et combien de demandes attendent. Ni le nom, ni qui demande.
+Un lien inconnu, fini ou remplacé reçoit `RefusRequete` tant que les canaux sont fermés, `RefusBoite` ensuite : l'app dit « Ce lien ne marche plus » dans les deux cas.
+
+**Temps** : poser 0,40 ms, ouvrir 0,01 ms, demander 0,73 ms avec 49 en attente, lire cinq demandes 0,43 ms. Changer la liste d'un groupe : inchangé (1,5 à 1,9 ms à 200 membres, avant comme après).
 
 ## 3. Deux réglages d'administrateur
 
@@ -55,6 +69,6 @@ Le serveur ne connaît pas ces réglages. Il tient l'essentiel : **personne n'en
 
 1. Moteur : marque « hors contacts », réponse, appel ignoré ; vecteurs et essai face au vrai serveur.
 2. Moteur : les deux réglages.
-3. Serveur : lien et demandes pour une boîte de groupe ; banc de temps.
+3. Serveur : lien et demandes pour une boîte de groupe ; banc de temps. **Fait** (1er janvier 2027).
 4. Moteur : poser, ouvrir, accepter, couper.
 5. Pont et app.
