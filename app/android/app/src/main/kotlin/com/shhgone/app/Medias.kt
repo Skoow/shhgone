@@ -22,6 +22,7 @@ import android.media.MediaRecorder
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
@@ -252,6 +253,25 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     private var sortie: FileOutputStream? = null
     private var publie: ((Boolean) -> Unit)? = null
 
+    init {
+        fil.execute { runCatching { balayer() } }
+    }
+
+    /** L'app a pu être tuée au milieu d'une écriture ; depuis Android 10, le système ne montre ici que ses propres fichiers. */
+    @Suppress("DEPRECATION")
+    private fun balayer() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            telechargements().listFiles { f -> ANCIEN.matches(f.name) }?.forEach { it.delete() }
+            return
+        }
+        val la = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            resolveur.delete(la, Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY) })
+        } else {
+            resolveur.delete(MediaStore.setIncludePending(la), "${MediaStore.MediaColumns.IS_PENDING}=1", null)
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun ouvrir(nom: String): String {
         fermer(garde = false)
@@ -273,9 +293,11 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     }
 
     @Suppress("DEPRECATION")
+    private fun telechargements() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+
     private fun ouvrirAncien(nom: String): String {
         fermer(garde = false)
-        val d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+        val d = telechargements().apply { mkdirs() }
         val part = File.createTempFile("shhgone", ".part", d)
         publie = { garde ->
             if (garde) {
@@ -313,5 +335,6 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         const val ACCORD = 2
         const val COTE = 2048
         const val DOSSIER = "Téléchargements"
+        val ANCIEN = Regex("shhgone-?\\d+\\.part")
     }
 }

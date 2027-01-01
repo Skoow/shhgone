@@ -22,6 +22,26 @@ for ((i = 0; i < 900; i++)); do
 	sleep 1
 done
 cat "$sortie"
+dumpsys=$("${adb[@]}" shell dumpsys window windows | tr -d '\r' | grep -A12 'Window{.*com.shhgone.app/' | grep -oE 'fl=.*' | head -1)
+echo "fenêtre : $dumpsys"
+api=$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')
+# Captures permises à partir d'Android 13 (D42-169) ; avant, FLAG_SECURE (0x2000) partout.
+if [ "$api" -ge 33 ]; then
+	[ -n "$dumpsys" ] && ! grep -q SECURE <<<"$dumpsys"
+else
+	x=$(grep -oE '[0-9a-f]{6,}' <<<"$dumpsys" | head -1)
+	[ $((16#$x & 0x2000)) != 0 ]
+fi
+# Tuée au milieu d'un document, l'app balaie ce qu'il en reste au démarrage suivant.
+restes() { "${adb[@]}" shell 'ls -a /sdcard/Download' | tr -d '\r' | grep -E '^\.pending|\.part$' || true; }
+[ -n "$(restes)" ]
+"${adb[@]}" shell am force-stop com.shhgone.app
+"${adb[@]}" shell am start -n com.shhgone.app/.MainActivity
+for ((i = 0; i < 60; i++)); do
+	[ -n "$(restes)" ] || break
+	sleep 1
+done
+[ -z "$(restes)" ]
 "${adb[@]}" shell 'ls -l /sdcard/Download'
 # Deux documents entiers, sans écraser le premier ; rien de celui qui a été jeté.
 [ "$("${adb[@]}" shell 'ls /sdcard/Download' | grep -c '^Essai.*\.pdf')" = 2 ]

@@ -244,7 +244,7 @@ class Bulle extends StatelessWidget {
     Document() => CarteDocument(
       x,
       fond: fond,
-      onTelecharge: actif ? () => Donnees.lis(context).telecharge(d.id, m.id) : null,
+      onTelecharge: actif ? () => telecharge(context, d.id, m.id, x.nom) : null,
       onArrete: actif ? () => Donnees.lis(context).arreteTelechargement(d.id, m.id) : null,
       onOuvre: !actif
           ? null
@@ -676,15 +676,20 @@ class _VocalState extends State<_Vocal> {
   Timer? _temps;
   late final _s = Donnees.lis(context);
 
+  /// L'app quittée, plus rien ne se lit.
+  late final _vie = AppLifecycleListener(onHide: () => _temps == null ? null : _bascule());
+
   @override
   void initState() {
     super.initState();
+    _vie;
     _enCours.addListener(_cede);
   }
 
   @override
   void dispose() {
     if (_temps != null) _s.arreteVocal();
+    _vie.dispose();
     _temps?.cancel();
     _enCours.removeListener(_cede);
     super.dispose();

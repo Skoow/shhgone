@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../commun/composants.dart';
+import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/temps.dart';
@@ -84,6 +85,26 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
       );
     },
   );
+}
+
+/// Fichiers qui lancent ou installent quelque chose, ou ouvrent une page qui peut se faire passer pour une autre.
+final _programme = RegExp(
+  r'\.(apk|apks|apkm|xapk|htm|html|xhtml|mht|svg|js|exe|msi|bat|cmd|com|scr|vbs|ps1|sh|jar|lnk|iso|dmg|pkg|app|command|'
+  r'mobileconfig|docm|xlsm|pptm)$',
+  caseSensitive: false,
+);
+
+Future<void> telecharge(BuildContext context, String discussion, String message, String nom) async {
+  final s = Donnees.lis(context);
+  final oui =
+      !_programme.hasMatch(nom) ||
+      await sur(
+        context,
+        'Télécharger $nom\u202F?',
+        'Ce genre de fichier peut lancer un programme ou ouvrir une fausse page. À ouvrir seulement s\'il était attendu.',
+        'Télécharger',
+      );
+  if (oui) s.telecharge(discussion, message);
 }
 
 /// Un document dans le fil : il se télécharge, puis s'ouvre. À vue unique, il ne fait que s'ouvrir.

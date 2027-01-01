@@ -16,6 +16,7 @@ Future<void> main() async {
     await _photo(const MediasNatifs());
     await _vocal(const MediasNatifs());
     await _document(const MediasNatifs());
+    if (Platform.isAndroid) await _tuee(const MediasNatifs());
     await app.main();
     await _attend('Créer un compte');
     _dit('premier écran');
@@ -104,6 +105,12 @@ Future<void> _document(Medias m) async {
     await m.fermeFichier(garde: garde);
     _dit('document ${garde ? 'gardé' : 'jeté'}, $ou');
   }
+}
+
+/// `essai_android.sh` tue l'app : ce document jamais fini doit partir au démarrage suivant.
+Future<void> _tuee(Medias m) async {
+  await m.ouvreFichier('Jamais.pdf');
+  await m.ajoute(Uint8List(1000));
 }
 
 void _verifie(bool oui, String quoi) => oui ? _dit(quoi) : throw StateError(quoi);

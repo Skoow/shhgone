@@ -186,12 +186,26 @@ final class Medias: NSObject {
     dossier = { d in
       hors(self.fil, rend) {
         let acces = d?.startAccessingSecurityScopedResource() ?? false
-        var u = try self.garde, hors = URLResourceValues()
+        let u = try self.garde
         try (acces ? d?.bookmarkData() ?? Data() : Data()).write(to: u)
-        hors.isExcludedFromBackup = true
-        try u.setResourceValues(hors)
+        try horsSauvegarde(u)
         return try self.commence(nom, dans: acces ? d : nil)
       }
+    }
+  }
+
+  /// L'app a pu être tuée au milieu d'une écriture. Le dossier est à tout le monde : seuls les noms d'ici partent.
+  private static func balaie(_ d: URL) {
+    let l = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)
+    for u in l ?? [] where u.pathExtension == "part" && UUID(uuidString: u.deletingPathExtension().lastPathComponent) != nil {
+      try? FileManager.default.removeItem(at: u)
+    }
+  }
+
+  override init() {
+    super.init()
+    fil.async {
+      if let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first { Self.balaie(d) }
     }
   }
 
@@ -200,7 +214,9 @@ final class Medias: NSObject {
     let d = try choisi ?? FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
     let part = d.appendingPathComponent(UUID().uuidString + ".part")
     enCours = (part, nom, d)
+    Self.balaie(d)
     guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw Refus() }
+    if choisi == nil { try horsSauvegarde(part) }
     sortie = try FileHandle(forWritingTo: part)
     guard let choisi else { return "Shhgone" }
     return try choisi.resourceValues(forKeys: [.localizedNameKey]).localizedName ?? choisi.lastPathComponent
@@ -244,6 +260,12 @@ extension Medias: PHPickerViewControllerDelegate, UIAdaptivePresentationControll
 
   func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt l: [URL]) { rendsDossier(l.first) }
   func documentPickerWasCancelled(_: UIDocumentPickerViewController) { rendsDossier(nil) }
+}
+
+private func horsSauvegarde(_ u: URL) throws {
+  var u = u, v = URLResourceValues()
+  v.isExcludedFromBackup = true
+  try u.setResourceValues(v)
 }
 
 extension Optional {
