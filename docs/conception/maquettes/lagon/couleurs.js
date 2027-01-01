@@ -78,7 +78,7 @@ const teinteImage = (src) => new Promise((ok) => { const i = new Image(); i.onlo
   ok({ h: Math.round(Math.atan2(b, a) * 180 / Math.PI + 360) % 360, c: Math.max(.02, Math.min(.17, s / 256 * 1.2)) }); }; i.src = src; });
 
 ECRANS.apparence = () => page("Thème", `${apercu()}<div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
-  ${gr(rg("plus", "Créer un thème", "", premium() ? "nouveautheme" : "@confort"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`]))}`);
+  ${gr(rg("plus", "Créer un thème", "", premium() ? "nouveautheme" : "@confort"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond<small>${dessins ? "Derrière les messages" : "Fond uni"}</small></span><i class="int"></i></button>`]))}`);
 
 // Créer un thème, une étape à la fois : le fond donne l'ambiance, la couleur s'y accorde, les bulles s'affinent, puis la police et le nom.
 // L'aperçu et le bouton ne bougent pas ; le nom d'une étape n'apparaît qu'une fois atteinte, et la toucher y ramène.
@@ -113,7 +113,7 @@ Object.assign(SAISIE, {
 });
 Object.assign(ACT, {
   theme(x, b) { themeApp = b.dataset.t; fondu(() => { apps.forEach((a) => a.teinte()); const l = b.parentNode, d = l.scrollLeft; x.net = true; relit(x); x.net = false; $(".vignettes", x.el).scrollLeft = d; }); },
-  dessins(x, b) { dessins = !dessins; b.setAttribute("aria-checked", dessins); fondu(() => apps.forEach((a) => a.teinte(true))); },
+  dessins(x, b) { dessins = !dessins; b.setAttribute("aria-checked", dessins); ligneSw(b, "Derrière les messages", "Fond uni", dessins); fondu(() => apps.forEach((a) => a.teinte(true))); },
   nouveautheme(x, b) { const de = THEMES[(b.dataset.conv && x.themes[x.qui]) || themeApp]; x.duoNeuf = !!b.dataset.duo; commence(x, { n: "", h: de.h, c: de.c, fd: "uni", d: "plage", g: 0, soie: 0, voile: 25, police: 0, mes: {} }, null, b.dataset.conv); },
   modiftheme(x) { commence(x, THEMES[themeApp], themeApp); },
   oteletheme(x) { const k = themeApp, t = THEMES[k], th = { ...x.themes }; delete THEMES[k]; themeApp = "minuit"; for (const q in x.themes) if (x.themes[q] === k) delete x.themes[q]; relit(x); x.defais = () => { THEMES[k] = t; themeApp = k; x.themes = th; }; x.dit(`« ${esc(t.n)} » supprimé`, true, 0, "trash"); },

@@ -330,7 +330,7 @@ d'exemple.
   Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, une minute de plus, puis position en direct. Pour l'essayer sans attendre,
   toucher l'heure dans la bulle passe à l'étape suivante ; chez l'autre, ouvrir Noé, « Je veille », puis toucher l'heure.
 - 1er janvier 2027 (D42-289) : l'âge d'une identité est une constellation (`moments.js`, `constellation`) qui trace le S du logo en 15 ans, une petite étoile par
-  mois, une grande par an ; toucher montre la date, au mois près. « Suis-je trouvable ? » et « Qui voit quoi » partent de Confidentialité (`ecrans.js`) ; le premier
-  est le seul endroit où se règlent le nom de compte, les groupes en commun et la visibilité par défaut des Moments. « Je rentre » est dans la Carte (`famille.js`) :
-  toucher l'heure passe à l'étape suivante sans attendre. « On se rejoint » est dans Joindre, Position (`carte.js`) ; demande reçue : ouvrir Papa. Canal : un abonné voit
+  mois, une grande par an ; toucher montre la date, au mois près. « Suis-je trouvable ? » part de Confidentialité (`ecrans.js`), où « Qui voit ma position » arrête chaque partage ; c'est
+  le seul endroit où se règlent le nom de compte, les groupes en commun et la visibilité par défaut des Moments. « Je rentre » est dans la Carte (`famille.js`) :
+  toucher l'heure passe à l'étape suivante sans attendre ; après « Itinéraire », l'arrivée se signale seule au bout de 6 secondes. « On se rejoint » est dans Joindre, Position (`carte.js`) ; demande reçue : ouvrir Papa. Canal : un abonné voit
   le nombre de membres (Club photo), l'administrateur voit la liste et les demandes (Sorties nature).
