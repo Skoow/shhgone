@@ -1,0 +1,123 @@
+name: telephones
+# L'app compilée pour Android et pour iPhone, puis démarrée sur un émulateur et un simulateur. À la main
+# (onglet Actions, « Run workflow ») ou chaque nuit, jamais à chaque push. Aucune signature, aucun secret, aucun
+# binaire gardé : tout disparaît avec la machine.
+on:
+  workflow_dispatch:
+    inputs:
+      empreintes:
+        description: "Relever les empreintes des dépendances de Gradle (après un changement de version)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "52 1 * * *"
+concurrency:
+  group: telephones-${{ inputs.empreintes }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Même version et même empreinte que le job app de ci.yml.
+      - name: Flutter 3.50.4
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/flutter.tar.xz" \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.4-stable.tar.xz
+          echo "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/flutter.tar.xz"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # Paquets de Google, à version fixe ; rien d'autre ne se télécharge pendant la compilation.
+      - name: SDK Android
+        run: |
+          df -h /
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;28.2.13676358" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          mkdir -p ~/.gradle && echo android.builder.sdkDownload=false >> ~/.gradle/gradle.properties
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list_installed
+      - run: flutter config --no-analytics && cd app && flutter pub get --enforce-lockfile
+      - name: Empreintes de Gradle
+        if: inputs.empreintes
+        working-directory: app
+        run: |
+          curl -sSfL "$(sed -n 's/^distributionUrl=//p' android/gradle/wrapper/gradle-wrapper.properties | tr -d '\\').sha256"; echo
+          flutter build apk --debug --config-only
+          rm -f android/gradle/verification-metadata.xml
+          (cd android && ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease)
+          echo "--- verification-metadata.xml.gz"
+          gzip -9nc android/gradle/verification-metadata.xml | base64 -w 180
+          echo "--- fin"
+          python3 outils/empreintes.py
+      - name: Moteur
+        if: ${{ !inputs.empreintes }}
+        run: |
+          app/outils/moteur.sh android
+          for so in app/android/app/src/main/jniLibs/*/libshhdrop_pont.so; do
+            ls -l "$so"
+            [ "$("$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only "$so" | grep -c ' T shh_')" = 4 ]
+          done
+      - name: APK de mise au point
+        if: ${{ !inputs.empreintes }}
+        working-directory: app
+        run: |
+          flutter build apk --debug --no-pub
+          unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep '\.so$'
+      - name: Premier écran sur un émulateur
+        if: ${{ !inputs.empreintes }}
+        run: |
+          sudo chmod 666 /dev/kvm
+          outils="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$outils/sdkmanager" --install emulator platform-tools "system-images;android-36;google_apis;x86_64" > /dev/null
+          echo no | "$outils/avdmanager" create avd -n essai -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+            > "$RUNNER_TEMP/emulateur.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 2; done" \
+            || { cat "$RUNNER_TEMP/emulateur.log"; exit 1; }
+          app/outils/essai_telephone.sh emulator-5554
+  iphone:
+    if: ${{ !inputs.empreintes }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Flutter 3.50.4 pour Mac, publié le 21 décembre 2026 ; empreinte relevée le 1er janvier 2027
+      # (releases_macos.json, liste officielle des versions).
+      - name: Flutter 3.50.4
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/flutter.zip" \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_3.50.4-stable.zip
+          echo "1a2b7f8d79929ac65234d9e779f88be6f7ef94b1244abd694637c371ed72f8ed  $RUNNER_TEMP/flutter.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/flutter.zip" -d "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/flutter.zip"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Outils
+        run: |
+          ls -d /Applications/Xcode*
+          xcodebuild -version
+          ls "$RUNNER_TEMP/flutter/bin/cache/artifacts/engine"
+          xcrun simctl list devices available
+      - run: flutter config --no-analytics && cd app && flutter pub get --enforce-lockfile
+      - name: Moteur
+        run: app/outils/moteur.sh ios && app/outils/moteur.sh simulateur
+      - name: App pour iPhone, sans signature
+        working-directory: app
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          xcrun dyld_info -exports build/ios/iphoneos/Runner.app/Runner | grep shh_
+          [ "$(xcrun dyld_info -exports build/ios/iphoneos/Runner.app/Runner | grep -c ' _shh_')" = 4 ]
+      - name: Premier écran sur un simulateur
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last.udid')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          app/outils/essai_telephone.sh "$id"

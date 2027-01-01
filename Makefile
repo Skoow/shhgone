@@ -48,7 +48,7 @@ test-repro:
 # contrôle « joindre » ; les essais de banc, sans leurs variables, sont sautés).
 lint-deploy:
 	for f in deploy/*.sh deploy/essais/*.sh web/scripts/*.sh; do bash -n "$$f" || exit 1; done
-	shellcheck deploy/*.sh deploy/essais/*.sh web/scripts/*.sh
+	shellcheck deploy/*.sh deploy/essais/*.sh web/scripts/*.sh app/outils/*.sh
 	deploy/test-courriel.sh
 	deploy/test-alerte.sh
 	deploy/test-dependances.sh

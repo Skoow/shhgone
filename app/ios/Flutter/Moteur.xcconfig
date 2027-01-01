@@ -1,0 +1,5 @@
+// Le moteur (outils/moteur.sh), lié à l'app : Dart cherche ses quatre fonctions par leur nom, rien d'autre ne les appelle.
+MOTEUR[sdk=iphoneos*] = aarch64-apple-ios
+MOTEUR[sdk=iphonesimulator*] = aarch64-apple-ios-sim
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = i386 x86_64
+OTHER_LDFLAGS = $(inherited) $(SRCROOT)/../../engine/target/$(MOTEUR)/release/libshhdrop_pont.a -Wl,-u,_shh_ouvrir -Wl,-u,_shh_traiter -Wl,-u,_shh_liberer -Wl,-u,_shh_fermer
