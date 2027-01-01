@@ -86,18 +86,28 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           outils="$ANDROID_HOME/cmdline-tools/latest/bin" adb="$ANDROID_HOME/platform-tools/adb" rate=0
           "$outils/sdkmanager" --install emulator platform-tools > /dev/null
-          for api in 36 24; do
+          essaie() {
+            api=$1
             echo "=== Android, API $api"
             image="system-images;android-$api;google_apis;x86_64"
             "$outils/sdkmanager" --install "$image" > /dev/null
-            echo no | "$outils/avdmanager" create avd -n "essai$api" -k "$image" -d pixel_6
+            echo no | "$outils/avdmanager" create avd --force -n "essai$api" -k "$image" -d pixel_6
             "$ANDROID_HOME/emulator/emulator" -avd "essai$api" -no-window -no-audio -no-snapshot -no-boot-anim \
               -gpu swiftshader_indirect > "$RUNNER_TEMP/emulateur.log" 2>&1 &
+            emulateur=$!
             timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 2; done" \
               || { cat "$RUNNER_TEMP/emulateur.log"; exit 1; }
-            app/outils/essai_android.sh emulator-5554 || rate=1
-            "$adb" -s emulator-5554 emu kill
-            wait %% || true
+            app/outils/essai_android.sh emulator-5554 && issue=0 || issue=1
+            # L'émulateur tombe parfois tout seul : ce n'est pas l'app.
+            [ "$issue" = 0 ] || "$adb" -s emulator-5554 get-state > /dev/null 2>&1 || issue=2
+            "$adb" -s emulator-5554 emu kill || true
+            wait "$emulateur" || true
+            return "$issue"
+          }
+          for api in 36 24; do
+            essaie "$api" && continue || issue=$?
+            [ "$issue" = 1 ] || { echo "=== Émulateur tombé, un second essai" && essaie "$api" && continue; } || true
+            rate=1
           done
           exit "$rate"
   iphone:

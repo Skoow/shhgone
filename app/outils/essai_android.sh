@@ -1,7 +1,8 @@
 #!/bin/bash
 # Démarre l'app sur ce téléphone ou cet émulateur, répond au système à la place de la personne, et attend ce qu'en dit
 # outils/demarre.dart.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "raté, ligne $LINENO : $BASH_COMMAND"' ERR
 cd "$(dirname "$0")/.."
 adb=("${ANDROID_HOME:?}/platform-tools/adb" -s "$1")
 # Le stockage se monte après le démarrage.
