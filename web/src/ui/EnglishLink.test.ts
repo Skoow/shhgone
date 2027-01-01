@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Bandeau « English version » (bandeau en haut de page, U10) : seulement sur la version française d'une page
+// Bandeau « English version » (en haut de page) : seulement sur la version française d'une page
 // bilingue, pour un navigateur anglophone, et jamais dans la démo.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";

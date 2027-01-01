@@ -171,7 +171,7 @@ describe("polices hébergées (UI §4.1)", () => {
     expect(faces[1]).toMatch(/size-adjust:\s*100\.26%/);
     expect(T.get("--font-sans")).toBe('"Onest", "Onest repli", system-ui, sans-serif');
   });
-  // Mesuré : le préchargement de la police retardait le premier affichage (index.html).
+  // Le préchargement de la police retarderait le premier affichage (index.html).
   it("index.html, page.html, accueil.html : aucun préchargement (la police vient par sa feuille de style)", () => {
     for (const f of ["index.html", "page.html", "accueil.html"]) {
       const html = readFileSync(join(webDir, f), "utf8");
@@ -253,9 +253,9 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   }
 });
 
-// Menu ☰ du téléphone en verre (9 décembre, A) : 96 % de --bg sur un fond flouté
-// quelconque. Pire cas (fond blanc ou noir sous le verre) : texte, texte secondaire et indications
-// gardent le contraste AA (4,5), en thème sombre et en thème clair.
+// Menu du téléphone en verre : 96 % de --bg sur un fond flouté quelconque. Pire cas (fond blanc ou
+// noir dessous) : texte, texte secondaire et indications gardent le contraste AA (4,5), dans les deux
+// thèmes.
 describe("menu ☰ en verre : contraste AA dans le pire cas", () => {
   const menu = readFileSync(join(here, "MobileMenu.svelte"), "utf8");
   const part = Number(/\.mm-p \{[^}]*color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\)/.exec(menu)?.[1]);

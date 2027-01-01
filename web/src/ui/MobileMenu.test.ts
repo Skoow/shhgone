@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Menu du téléphone : « Sécurité » (décision du 17 décembre) puis le compte, sans accordéon.
+// Menu du téléphone : « Sécurité » puis le compte, sans accordéon.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";

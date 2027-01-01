@@ -29,7 +29,7 @@
     }
   });
 
-  // « Précédent » du téléphone ferme la feuille (app/precedent.ts, décision du 6 décembre n° 9).
+  // « Précédent » du téléphone ferme la feuille (app/precedent.ts).
   $effect(() => {
     if (!open) return;
     const c = untrack(() => ouvrirCouche(() => dlg?.close()));
@@ -70,11 +70,9 @@
 </dialog>
 
 <style>
-  /* Bogue du 9 décembre (titre en colonne, une lettre par ligne, dans une confirmation ouverte
-     depuis un panneau sur iPhone) : une fenêtre imbriquée dans un autre <dialog>, une
-     grille ou un ancêtre transformé ne doit jamais prendre sa largeur sur lui. Largeurs en vw (pas
-     en %), position fixe sur toute la fenêtre, alignements de grille neutralisés, texte remis à
-     plat, que la fenêtre soit dans la couche du dessus ou non. */
+  /* Une fenêtre imbriquée dans un autre <dialog>, une grille ou un ancêtre transformé ne doit jamais
+     prendre sa largeur sur lui (titre en colonne sur iPhone). Largeurs en vw, position fixe sur toute
+     la fenêtre, alignements de grille neutralisés, texte remis à plat, couche du dessus ou non. */
   .sheet {
     position: fixed;
     inset: 0;
@@ -124,8 +122,8 @@
   .sheet[open]::backdrop {
     animation: fade var(--dur-slow) var(--ease-out);
   }
-  /* Téléphone : carte à 16 px des bords, au milieu comme sur ordinateur (décision du propriétaire, 30 décembre 2026) ;
-     avec un champ à remplir, posée à --haut-carte pour que le clavier ne la couvre pas. Elle défile si elle dépasse. */
+  /* Téléphone : carte à 16 px des bords, au milieu comme sur ordinateur ; avec un champ à remplir,
+     posée à --haut-carte pour que le clavier ne la couvre pas. Elle défile si elle dépasse. */
   @media (max-width: 899px) {
     .sheet {
       width: calc(100vw - 2 * var(--sp-4));

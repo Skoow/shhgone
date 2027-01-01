@@ -12,8 +12,8 @@
 
 <style>
   .maint {
-    /* ROBUSTESSE-12 : toute la largeur (la règle générale p { max-width: 65ch } le coupait à
-       gauche sur ordinateur) ; le texte reste centré. */
+    /* Toute la largeur (la règle générale p { max-width: 65ch } le couperait sur ordinateur) ; le
+       texte reste centré. */
     max-width: none;
     margin: 0;
     padding: var(--sp-2) var(--sp-4);

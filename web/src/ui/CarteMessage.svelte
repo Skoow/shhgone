@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Carte de message commune à tout le site (demande du propriétaire du 4 décembre, point 24) :
-  // erreur, compte supprimé, connexion réussie, service arrêté… Une seule mise en forme : même largeur, même visuel en tête
+  // Carte de message commune à tout le site : erreur, compte supprimé, connexion réussie, service
+  // arrêté… Une seule mise en forme : même largeur, même visuel en tête
   // (une icône dans un rond, ou l'illustration de l'écran), un titre sur une ligne, des
   // paragraphes courts (une idée par ligne, `lignes`), puis les boutons, toujours au même endroit
   // (en bas, centrés ; sur téléphone, l'un sous l'autre sur toute la largeur).
@@ -155,9 +155,8 @@
     display: grid;
     gap: var(--sp-3);
   }
-  /* Paragraphes : ceux de `lignes` et ceux posés directement par l'écran, même style, celui des
-     phrases secondaires (.info-note, point O du 9 décembre) : petit italique gris doux ; une
-     alerte (role=alert) garde le sien. */
+  /* Paragraphes (ceux de `lignes` et ceux posés par l'écran) : le style des phrases secondaires
+     (.info-note) ; une alerte (role=alert) garde le sien. */
   .ligne,
   .corps > :global(p:not([role="alert"])),
   .corps > :global(.lignes > p:not([role="alert"])) {
@@ -194,7 +193,7 @@
   .act > :global(*) {
     flex: 0 1 auto;
   }
-  /* Lien d'action dessiné en bouton secondaire (plat, comme Button « secondary », 8 décembre). */
+  /* Lien d'action dessiné en bouton secondaire (plat, comme Button « secondary »). */
   .act :global(a) {
     display: inline-flex;
     align-items: center;

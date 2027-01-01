@@ -1,6 +1,5 @@
-// Audit du 25 novembre : plus de libellés en capitales espacées (Sommaire, Confiance, Légal,
-// Compte) ; casse de phrase. Le sélecteur Photo / Vidéo de la caméra garde ses capitales
-// (convention des appareils photo).
+// Pas de libellés en capitales espacées (Sommaire, Confiance, Légal, Compte) : casse de phrase. Le
+// sélecteur Photo / Vidéo de la caméra garde ses capitales (convention des appareils photo).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

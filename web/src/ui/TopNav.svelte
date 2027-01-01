@@ -123,7 +123,7 @@
     {:else}
       <a class="btn ghost" href={href("/account/sign-in")} aria-current={here("/account/sign-in")} onclick={(e) => followLink(e, "/account/sign-in")}>{t("account.login.title")}</a>
     {/if}
-    <!-- Thème clair ou sombre : dans le pied de page depuis le 9 décembre (AppShell.svelte). -->
+    <!-- Thème clair ou sombre : dans le pied de page (AppShell.svelte). -->
   </div>
 </nav>
 <ConfirmDialog bind:open={confirmerSortie} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
@@ -218,7 +218,7 @@
     background: transparent;
     color: var(--fg-hi);
   }
-  /* Menu du compte (4 décembre) : bouton au nom du pseudo, panneau aligné à droite. */
+  /* Menu du compte : bouton au nom du pseudo, panneau aligné à droite. */
   .acc {
     position: relative;
   }
@@ -264,7 +264,7 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  /* « Se déconnecter » : fond rouge (demande du 4 décembre). */
+  /* « Se déconnecter » : fond rouge. */
   .ai.out {
     margin-block-start: 4px;
     background: var(--danger-tint);

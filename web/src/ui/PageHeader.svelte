@@ -1,5 +1,5 @@
 <script lang="ts">
-  // En-tête de page commun (passe de finition du 25 novembre) : titre h1 et chapeau. Une seule échelle, deux tailles :
+  // En-tête de page commun : titre h1 et chapeau. Une seule échelle, deux tailles :
   //   - « display » : pages à lire (informations), grand titre ;
   //   - « screen » : écrans d'outil, titre plus court.
   // Le titre prend le focus à l'arrivée (tabindex -1, sans anneau) et porte data-large-title

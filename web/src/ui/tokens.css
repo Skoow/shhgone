@@ -1,5 +1,5 @@
 /* Jetons du site (UI §3.1, §4.2, §5, §7.2, §20.3), couleurs et police de la page « points » (D42-222).
-   Deux thèmes (UI §3.4, 5 décembre) : sombre (ce bloc, référence) et clair (« Jour », plus bas).
+   Deux thèmes (UI §3.4) : sombre (ce bloc, référence) et clair (« Jour », plus bas).
    Par défaut, le réglage de l'appareil (prefers-color-scheme) ; un choix explicite pose
    html[data-theme] (app/theme.svelte.ts). */
 :root {
@@ -82,7 +82,7 @@
   --fw-body: 400;
   --fs-small: 0.875rem;
   --lh-small: 1.45;
-  /* Phrase secondaire ou d'explication (.info-note, point O du 9 décembre) : environ 0,8rem. */
+  /* Phrase secondaire ou d'explication (.info-note) : environ 0,8rem. */
   --fs-note: 0.8125rem;
   --lh-note: 1.45;
   --fs-micro: 0.75rem;
@@ -97,8 +97,8 @@
   --sp-7: 48px;
   --sp-8: 64px;
   /* Haut des cartes de message et des fenêtres de confirmation, depuis le haut de la fenêtre :
-     en-tête du site (64 px) + marge de la page (24) + marge de la carte (32) ; téléphone :
-     60 + 12 + 32, et 60 + 12 + 16 sous 600 px (8 décembre : même hauteur partout). */
+     en-tête (64 px) + marge de la page (24) + marge de la carte (32) ; téléphone : 60 + 12 + 32, et
+     60 + 12 + 16 sous 600 px. */
   --haut-carte: 120px;
 
   /* §5.2 rayons */

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-// Carte de message commune (demande du propriétaire du 4 décembre, point 24) : titre, une idée
-// par ligne, boutons en bas ; les repères data-* des écrans restent sur la carte ; toutes les
-// cartes de message du site passent par elle (plus de copie par page).
+// Carte de message commune : titre, une idée par ligne, boutons en bas ; les repères data-* des
+// écrans restent sur la carte ; toutes les cartes de message du site passent par elle.
 import { readFileSync } from "node:fs";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

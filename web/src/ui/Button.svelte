@@ -123,8 +123,7 @@
   .btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: scale(0.97);
   }
-  /* Boutons plats (8 décembre) : ni ombre, ni reflet, ni relief ; la menthe et le texte foncé
-     dans les deux thèmes. */
+  /* Boutons plats : ni ombre, ni reflet, ni relief ; menthe et texte foncé dans les deux thèmes. */
   .primary {
     background: var(--accent);
     color: var(--on-accent);

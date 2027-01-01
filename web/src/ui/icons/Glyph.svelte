@@ -1,6 +1,6 @@
 <script lang="ts">
   // Rendu d'un glyphe maison (glyphs.ts) : décoratif par défaut (aria-hidden), le nom accessible
-  // est porté par le bouton ou le texte voisin. Mêmes propriétés qu'avant (size, strokeWidth).
+  // est porté par le bouton ou le texte voisin.
   import { GLYPHS, type GlyphName, type IconProps } from "./glyphs";
 
   let { name, size = 24, strokeWidth = 1.75, class: cls, ...rest }: IconProps & { name: GlyphName } = $props();

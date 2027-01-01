@@ -5,13 +5,10 @@
 </script>
 
 <script lang="ts">
-  // Bandeau « English version » (bandeau au lieu d'une pastille
-  // flottante) : sur la version française d'une page bilingue
-  // (app/langues.ts), un navigateur anglophone voit, en haut de page, un lien vers la version
-  // « /en… ». L'adresse donne la langue de ces pages (référencement : jamais de renvoi
-  // automatique) ; ce bandeau garde le confort des anglophones. Dans le flux, au-dessus de la
-  // barre du site : il ne recouvre rien. Fermable ; rien n'est envoyé ni gardé. Seul passage d'une
-  // langue à l'autre depuis que le lien « English / Français » est retiré (D42-108, 8 décembre).
+  // Bandeau « English version » : sur la version française d'une page bilingue (app/langues.ts), un
+  // navigateur anglophone voit en haut de page un lien vers la version « /en… » (l'adresse donne la
+  // langue, jamais de renvoi automatique ; D42-108). Dans le flux : il ne recouvre rien. Fermable ;
+  // rien n'est envoyé ni gardé.
   import { BILINGUE, cheminEn, langueDuChemin } from "../app/langues";
   import { router } from "../app/router.svelte";
   import { detectLang, getLang } from "../i18n/i18n.svelte";

@@ -4,7 +4,7 @@
 // (`dot`) remplace un tracé quand il doit rester lisible à petite taille.
 import type { SVGAttributes } from "svelte/elements";
 
-/** Propriétés d'une icône (mêmes noms qu'avant : size, strokeWidth, attributs SVG). */
+/** Propriétés d'une icône (size, strokeWidth, attributs SVG). */
 export type IconProps = Omit<SVGAttributes<SVGSVGElement>, "name"> & { size?: number | string; strokeWidth?: number | string };
 
 export type GlyphEl =
@@ -31,7 +31,7 @@ export const GLYPHS = {
   "triangle-alert": [{ d: "M10.3 4.6a2 2 0 0 1 3.4 0l7 12.2a2 2 0 0 1-1.7 3H5a2 2 0 0 1-1.7-3zM12 9.5v4M12 16.8h.01" }],
   "copy": [{ r: [8.5, 8.5, 11, 11, 2.25] }, { d: "M15.5 8.5V6.3a1.8 1.8 0 0 0-1.8-1.8H6.3a1.8 1.8 0 0 0-1.8 1.8v7.4a1.8 1.8 0 0 0 1.8 1.8h2.2" }],
   "check": [{ d: "M5 12.5l4.5 4.5L19 7.5" }],
-  // Thème clair ou sombre (barre du haut, 5 décembre).
+  // Thème clair ou sombre.
   "sun": [{ c: [12, 12, 4] }, { d: "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" }],
   "moon": [{ d: "M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" }],
   "eye-off": [{ d: "M10 5.7a9.6 9.6 0 0 1 2-.2c4.1 0 7.6 2.3 9.2 6.2a1 1 0 0 1 0 .6 10.6 10.6 0 0 1-1.9 3M14.1 14.2a3 3 0 0 1-4.3-4.3M17 17a9.5 9.5 0 0 1-5 1.5c-4.1 0-7.6-2.3-9.2-6.2a1 1 0 0 1 0-.6A10.5 10.5 0 0 1 6.9 7M3.5 3.5l17 17" }],

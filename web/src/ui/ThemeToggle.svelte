@@ -1,12 +1,8 @@
 <script lang="ts">
-  // Interrupteur du thème (décision du propriétaire du 9 décembre) : dans le pied de page, au même
-  // endroit sur ordinateur et sur téléphone ; les deux positions côte à côte, soleil à gauche
-  // (jour), lune à droite (nuit), le curseur glisse de l'une à l'autre. Libellé fixe « Thème » ;
-  // l'interrupteur montre l'état (audit visuel B11), lu « Thème sombre », coché en sombre ; Espace
-  // et Entrée le basculent.
-  // Comportement inchangé (app/theme.svelte.ts) : thème de l'appareil par défaut ; un choix égal
-  // au réglage de l'appareil n'est pas gardé (retour à « suivre l'appareil »), sinon il est gardé
-  // sur l'appareil. Pas de troisième position « Système » à l'écran.
+  // Interrupteur du thème, dans le pied de page : soleil à gauche, lune à droite, le curseur glisse
+  // de l'une à l'autre. Libellé fixe « Thème », lu « Thème sombre », coché en sombre ; Espace et
+  // Entrée le basculent. Par défaut, le thème de l'appareil (app/theme.svelte.ts) : un choix égal à
+  // lui n'est pas gardé. Pas de position « Système » à l'écran.
   import { basculerTheme, theme } from "../app/theme.svelte";
   import { t } from "../i18n/i18n.svelte";
   import { Moon, Sun } from "./Icon";

@@ -1,5 +1,5 @@
 /* Polices hébergées (UI §4.1) : sous-ensemble latin, aucun chargement extérieur. Chemins relatifs :
-   Vite les écrit sous /assets/ avec une empreinte (cache d'un an, A7). */
+   Vite les écrit sous /assets/ avec une empreinte (cache d'un an). */
 @font-face {
   font-family: "Onest";
   font-style: normal;

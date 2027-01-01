@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Coche de réussite animée (connexion réussie, 4 décembre) : un cercle qui se trace, puis la
+  // Coche de réussite animée (connexion réussie) : un cercle qui se trace, puis la
   // coche. Décor seulement (aria-hidden) : le texte voisin dit la réussite. Mouvement réduit :
   // dessinée d'emblée, sans animation.
   let { taille = 72 }: { taille?: number } = $props();

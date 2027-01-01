@@ -66,28 +66,25 @@
   }
 
   // Téléphone (< 900 px) : le grand titre de l'écran se réduit dans la barre une fois défilé (titre
-  // marqué data-large-title, sinon le h1 de l'écran). Sur ordinateur, rien ne change. Le logo est sur
-  // toutes les pages ; « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
-  // Pied de page seulement sur l'accueil, les pages d'information et les pages d'état ; les écrans du
-  // compte n'ont que leur barre, comme une app (décision du propriétaire du 12 décembre).
+  // marqué data-large-title, sinon le h1). Le logo est sur toutes les pages ; « Précédent » du
+  // téléphone fait la page d'avant (app/precedent.ts). Pied de page seulement sur l'accueil, les
+  // pages d'information et les pages d'état : les écrans du compte n'ont que leur barre.
   const ECRANS_APP: ReadonlySet<string> = new Set(["compte", "connexion", "recuperation"]);
   const pied = $derived(!ECRANS_APP.has(router.current.name));
   const ferme = $derived(router.current.name === "home" || !pied ? maintenance.ferme : null);
   type FootLink = { label: string; court?: string; path?: string; url?: string };
-  // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
-  // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
-  // Colonnes rangées de même par leur titre (Aide, Confiance, Légal ; décision du 9 décembre).
+  // Liens de chaque colonne, et colonnes par leur titre, rangés par ordre alphabétique dans la langue
+  // affichée, accents et majuscules ignorés.
   const parLibelle = (l: FootLink[]) => parOrdreAlpha(l, (x) => x.label, getLang());
   const footCols = $derived<{ id: string; title: string; links: FootLink[] }[]>(parOrdreAlpha([
-    // Trois colonnes resserrées (demande du propriétaire, 1er décembre) : ce qui rassure, ce
-    // qui est légal, et où s'adresser (contact, état du service, signalement).
+    // Trois colonnes : ce qui rassure, ce qui est légal, où s'adresser.
     {
       id: "trust",
       title: t("foot.trust"),
       links: parLibelle([
         { label: t("shell.security"), path: "/security" },
         { label: t("shell.privacy"), path: "/privacy" },
-        // « Open source sur GitHub » ; la licence (AGPL-3.0) est dite sur GitHub, plus dans le pied.
+        // La licence (AGPL-3.0) est dite sur GitHub.
         { label: t("foot.source"), court: t("foot.source.court"), url: SOURCE_URL },
       ]),
     },
@@ -178,14 +175,13 @@
     <div class="brand">
       <a class="foot-logo" href={href("/")} aria-label={t("shell.home")} onclick={(e) => followLink(e, "/")}><Logo /></a>
       <p class="tag">{t("foot.tagline")}</p>
-      <!-- Thème (9 décembre) : interrupteur soleil | lune, sous la phrase de la marque, au même
-           endroit sur ordinateur et sur téléphone. -->
+      <!-- Thème : interrupteur soleil | lune, sous la phrase de la marque. -->
       <ThemeToggle />
     </div>
     <nav class="cols" aria-label={t("shell.nav")}>
       {#each footCols as col (col.id)}
         <div class="col" data-col={col.id}>
-          <!-- Titre de colonne (9 décembre) : un vrai titre (h2), plus gras et plus foncé que les liens. -->
+          <!-- Titre de colonne : un h2, plus gras et plus foncé que les liens. -->
           <h2 class="ch" id="foot-{col.id}">{col.title}</h2>
           <ul aria-labelledby="foot-{col.id}">
             {#each col.links as l (l.label)}
@@ -201,15 +197,13 @@
         </div>
       {/each}
     </nav>
-    <!-- Proposition B2 retenue : trois colonnes resserrées, sans le
-         bloc « À propos » (la phrase de la marque le dit déjà). -->
+    <!-- Trois colonnes resserrées, sans bloc « À propos » : la phrase de la marque le dit. -->
     <div class="base">
-      <!-- Retours UI9 : le nom en bas à gauche, « © 2026 » à côté (plus de mention « aucune publicité »). -->
+      <!-- Le nom en bas à gauche, « © 2026 » à côté. -->
       <p class="sig"><span class="wm" translate="no">Shhgone</span><span>{t("foot.copy")}</span></p>
-      <!-- « Version 1.0.1 » (numéro publié, demande du 4 décembre ; sans numéro, le commit court :
-           « Version xxxxxxx ») mène à la section « Vérifier cette version » de la page Sécurité
-           (spec §28.4 ; adresse « /verify », ouverte à cette section). -->
-      <!-- Nom accessible : le texte visible d'abord (« Version 1.0.1 »), puis où mène le lien. -->
+      <!-- « Version 1.0.1 » (sans numéro, le commit court) mène à « Vérifier cette version » sur la
+           page Sécurité (spec §28.4, adresse « /verify »). Nom accessible : le texte visible
+           d'abord, puis où mène le lien. -->
       <a
         class="num"
         data-build
@@ -292,8 +286,7 @@
   .banner-slot ~ .top {
     padding-top: 0;
   }
-  /* Retours UI5 : sur téléphone, un peu d'air au-dessus du logo, en plus de la
-     zone sûre (sur ordinateur, la barre de 64 px les centre déjà). */
+  /* Téléphone : un peu d'air au-dessus du logo, en plus de la zone sûre. */
   @media (max-width: 899px) {
     .top,
     .banner-slot ~ .top {
@@ -303,9 +296,8 @@
       padding-top: var(--sp-2);
     }
   }
-  /* Pages du compte (fond sombre continu) : la barre prenait la lueur bleue du
-     haut de page et ressortait trop (retour du propriétaire, 1er décembre). Juste milieu : un
-     voile du même sombre que la page, à 82 %, et un filet discret dessous. */
+  /* Pages du compte (fond sombre continu) : un voile du même sombre, à 82 %, et un filet discret, au
+     lieu de la lueur du haut de page. */
   :global(#app:has([data-panneaux])) .top:not(.scrolled) {
     background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
     box-shadow: 0 1px 0 rgb(var(--fg-rgb) / 0.04);
@@ -317,8 +309,8 @@
     backdrop-filter: blur(20px) saturate(1.2);
     box-shadow: 0 1px 0 var(--hair);
   }
-  /* Téléphone : le texte de la page se lisait encore sous le logo et
-     sous « Retour » ; fond presque plein, le flou ne sert plus qu'au bord. */
+  /* Téléphone : fond presque plein, sinon le texte se lit sous le logo et « Retour » ; le flou ne
+     sert qu'au bord. */
   @media (max-width: 899px) {
     .top.scrolled {
       background: color-mix(in srgb, var(--bg) 96%, transparent);
@@ -383,11 +375,8 @@
   main:focus {
     outline: none;
   }
-  /* Pages du compte : le fond continu (.deux, Cadre.svelte) va de l'en-tête au pied, sans marge
-     de page à compenser. Avant (9 décembre, point C) : marges négatives de 24 px contre 12 et
-     32 px sur téléphone, d'où une bande de 8 px du fond de nuit, presque noire, entre le
-     formulaire et le pied au défilement. Le fond remplit aussi toute la hauteur de <main>
-     (flex 1) quand la page est courte. */
+  /* Pages du compte : le fond (.deux, Cadre.svelte) va de l'en-tête au pied, sans marge de page à
+     compenser, et remplit la hauteur de <main> (flex 1) quand la page est courte. */
   main:has(:global([data-panneaux])) {
     display: flex;
     flex-direction: column;
@@ -397,16 +386,11 @@
     margin-block-start: 0;
   }
 
-  /* Pied de page : lueur discrète de la DA sous un filet supérieur lumineux (le
-     grain de l'aurore passe dessous), marque à gauche au même bord intérieur que l'en-tête,
-     colonnes hiérarchisées, liens JAMAIS soulignés : survol et focus par la couleur,
-     anneau de focus au clavier. */
-  /* Pied de page : bord droit, sans filet (ni coins arrondis ni
-     filet menthe). */
+  /* Pied de page : lueur discrète sous un filet, marque au même bord intérieur que l'en-tête, liens
+     jamais soulignés (survol et focus par la couleur, anneau au clavier). */
   .foot {
     position: relative;
-    /* Son propre fond seulement : le fond de la page
-       (aurore, trame) ne se mélange plus à son papier peint ; la lueur et les pictos restent. */
+    /* Son propre fond seulement : celui de la page ne se mélange pas à son papier peint. */
     z-index: 1;
     isolation: isolate;
     margin-block-start: var(--sp-8);
@@ -466,10 +450,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--sp-5) var(--sp-6);
   }
-  /* Titres de colonne (décision du propriétaire du 9 décembre) : plus gras et de la couleur du
-     texte principal (les liens sont plus clairs et d'épaisseur normale), sans soulignement ni
-     survol : jamais pris pour un lien. Casse de phrase gardée (audit du 25 novembre,
-     labels-case.test.ts : pas de capitales espacées). */
+  /* Titres de colonne : plus gras et de la couleur du texte principal, sans soulignement ni survol,
+     pour n'être pas pris pour des liens. Pas de capitales espacées (labels-case.test.ts). */
   .ch {
     margin: 0 0 var(--sp-2);
     color: var(--text);
@@ -550,12 +532,12 @@
   .base p {
     margin: 0;
   }
-  /* Version en bas à droite (D42-108, 8 décembre : à la place du lien de langue). */
+  /* Version en bas à droite. */
   .base .num {
     margin-inline-start: auto;
   }
-  /* Lien discret : cible d'appui de 44 px de haut dans le flux (TRANS-18, MOBILE-17 : la zone
-     invisible seule ne comptait pas pour la mesure ni pour certains lecteurs tactiles). */
+  /* Lien discret : cible de 44 px de haut dans le flux (une zone invisible seule n'est pas comptée
+     par la mesure ni par certains lecteurs tactiles). */
   .base .num {
     position: relative;
     display: inline-flex;
@@ -595,13 +577,10 @@
     font-size: var(--fs-body);
     font-weight: 650;
   }
-  /* Téléphone et tablette (retour du propriétaire, 2 décembre : les liens centrés deux par deux,
-     avec un lien seul au milieu d'une ligne, faisaient désordonné) : comme sur ordinateur, des
-     groupes titrés, alignés à gauche, la marque et sa phrase au-dessus. Tablette : les trois
-     groupes côte à côte ; téléphone : deux colonnes (Confiance | Aide, puis Juridique sous
-     Confiance), lues colonne par colonne dans l'ordre du code. Cibles d'appui de 44 px. */
-  /* Téléphone (retour du propriétaire du 11 décembre) : pied resserré, liens en deux colonnes
-     sans grands écarts, ligne du nom, du © et de la version au plus près du bas. */
+  /* Téléphone et tablette : des groupes titrés, alignés à gauche comme sur ordinateur, sous la marque
+     et sa phrase. Tablette : trois groupes côte à côte ; téléphone : deux colonnes (Confiance et
+     Aide, puis Juridique sous Confiance), lues dans l'ordre du code. Cibles de 44 px, pied
+     resserré. */
   @media (max-width: 899px) {
     .foot {
       margin-block-start: var(--sp-6);
@@ -617,10 +596,8 @@
     .tag {
       max-width: 34ch;
     }
-    /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
-       trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
-       (Conditions, GitHub…) pour tenir (moins de colonnes si le texte est très agrandi) ; le logo et
-       « Thème » sur une ligne ; la phrase de la marque (redite de l'accueil) retirée. */
+    /* Téléphone : les trois colonnes côte à côte, libellés courts pour tenir (moins de colonnes si le
+       texte est très agrandi) ; le logo et « Thème » sur une ligne ; la phrase de la marque retirée. */
     .brand {
       display: flex;
       flex-wrap: wrap;
@@ -646,8 +623,7 @@
       align-content: start;
       justify-items: center;
     }
-    /* Bas du pied (retour du 12 décembre) : le nom tout à gauche, la version tout à droite,
-       centrés en hauteur sur la ligne. */
+    /* Bas du pied : le nom à gauche, la version à droite, centrés en hauteur. */
     .base:not(#_) {
       align-items: center;
       justify-content: space-between;
@@ -672,9 +648,7 @@
     }
   }
   /* Grand écran (1100 px et plus) : la marque à gauche ; les colonnes de liens groupées, à pas
-     modéré, centrées dans la place qui reste (retour du propriétaire, 1er décembre : avant, elles
-     s'étalaient jusqu'au bord droit et « Aide » touchait la fin du filet). Phrase de la marque
-     plus grande. Téléphone et tablette : inchangés. */
+     modéré, centrées dans la place qui reste. Phrase de la marque plus grande. */
   @media (min-width: 1100px) {
     .foot-in {
       grid-template-columns: max-content minmax(0, 1fr);
@@ -686,7 +660,7 @@
     }
     .tag {
       max-width: 30ch;
-      font-size: 0.9375rem; /* 1,125 rem avant : phrase un peu réduite (demande du propriétaire, 1er décembre) */
+      font-size: 0.9375rem;
       line-height: 1.55;
     }
   }

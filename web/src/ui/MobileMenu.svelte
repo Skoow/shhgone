@@ -1,9 +1,8 @@
 <script lang="ts">
   // Menu du téléphone (< 768 px). Motif disclosure (bouton aria-expanded qui montre une liste de
   // liens, pas un role="menu"), comme les menus de TopNav. Échap ferme et rend le focus au bouton ;
-  // un clic ailleurs ou un changement d'écran le ferme. « Sécurité » (décision du propriétaire,
-  // 17 décembre : les écrans du compte n'ont pas de pied de page), puis le compte ;
-  // Confidentialité, Conditions, Signaler… restent dans le pied de page.
+  // un clic ailleurs ou un changement d'écran le ferme. « Sécurité » (les écrans du compte n'ont pas
+  // de pied de page), puis le compte ; Confidentialité, Conditions, Signaler… restent au pied.
   import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { accountFlag } from "../app/account-flag.svelte";
   import { ouvrirCouche } from "../app/precedent";
@@ -26,8 +25,7 @@
   // Clic ailleurs : ferme, sans voler le focus.
   $effect(() => {
     if (!open) return;
-    // Le voile (mm-scrim) est dans `wrap` : un appui dessus ferme aussi (retour du propriétaire
-    // du 11 décembre : toucher ailleurs sur la page ne fermait pas le menu).
+    // Le voile (mm-scrim) est dans `wrap` : un appui dessus ferme aussi.
     const down = (e: Event) => {
       const cible = e.target as Element;
       if (!wrap?.contains(cible) || cible.classList?.contains("mm-scrim")) open = false;
@@ -53,8 +51,8 @@
       window.removeEventListener("keydown", touche);
     };
   });
-  // Menu ouvert : modal (MOBILE-14). La page dessous ne défile plus et sort du parcours clavier
-  // (inert) ; « Précédent » du téléphone ferme le menu (app/precedent.ts, décision n° 9).
+  // Menu ouvert : modal. La page dessous ne défile plus et sort du parcours clavier (inert) ;
+  // « Précédent » du téléphone ferme le menu (app/precedent.ts).
   $effect(() => {
     if (!open) return;
     const html = document.documentElement;
@@ -127,8 +125,7 @@
         >
       {/if}
     </div>
-    <!-- Thème : dans le pied de page, au même endroit que sur ordinateur (9 décembre) ; langue :
-         celle du navigateur (D42-108), aucun choix ici. -->
+    <!-- Thème : dans le pied de page ; langue : celle du navigateur (D42-108), aucun choix ici. -->
   </nav>
 </div>
 
@@ -213,11 +210,10 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  /* Panneau sous l'en-tête, pleine largeur. 9 décembre (A) : verre semi-transparent flouté,
-     accordé à la barre de titre (au lieu d'un fond plein trop sombre) ; 96 % du fond :
-     contraste AA du texte même sur un fond blanc ou noir flouté dessous ; repli opaque sans
-     backdrop-filter, en contraste renforcé ou en transparence réduite. Ouverture : le panneau
-     glisse et s'éclaire, les entrées arrivent l'une après l'autre. */
+  /* Panneau sous l'en-tête, pleine largeur : verre flouté à 96 % du fond, ce qui garde le contraste
+     AA même sur un fond blanc ou noir dessous ; repli opaque sans backdrop-filter, en contraste
+     renforcé ou en transparence réduite. À l'ouverture, le panneau glisse et les entrées arrivent
+     l'une après l'autre. */
   .mm-p {
     position: absolute;
     inset-inline: 0;
@@ -225,8 +221,7 @@
     max-height: calc(100dvh - 72px);
     overflow-y: auto;
     padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-left)) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-    /* Même fond que la barre de titre défilée (retour du propriétaire du 11 décembre : écart de
-       teinte entre la barre et le menu) ; la barre prend ce fond aussi, menu ouvert (plus bas). */
+    /* Même fond que la barre de titre défilée ; menu ouvert, la barre le prend aussi (plus bas). */
     background: color-mix(in srgb, var(--bg) 96%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.3);
     backdrop-filter: blur(24px) saturate(1.3);

@@ -8,14 +8,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  /* Pas de zoom au double-toucher (réponse immédiate au toucher) ; le pincement reste permis
-     (WCAG 1.4.4 : zoom rétabli). */
+  /* Pas de zoom au double-toucher (réponse immédiate) ; le pincement reste permis (WCAG 1.4.4). */
   touch-action: manipulation;
 }
 
-/* Accueil v4 : les fonds de section s'étendent sur 100cqw de ce conteneur (pas de 100vw, qui
-   compte la barre de défilement et créerait un défilement horizontal). Sur #app et non sur
-   <body> : un conteneur sur <body> empêche son fond de passer au canevas. */
+/* Les fonds de section s'étendent sur 100cqw de ce conteneur (100vw compte la barre de défilement et
+   créerait un défilement horizontal). Sur #app : un conteneur sur <body> empêche son fond de passer
+   au canevas. */
 #app {
   container: page / inline-size;
 }
@@ -39,10 +38,9 @@ body {
   color: var(--text);
 }
 
-/* Liens dans le texte, partout (décision du propriétaire, 2 décembre) : couleur du texte
-   principal, soulignement fin et discret ; au survol, à peine plus épais. Sélecteurs sans
-   poids (:where) : un lien stylé par son composant (bouton, menu, onglet, pied de page) garde
-   son propre style. Focus clavier : règle :focus-visible ci-dessous. */
+/* Liens dans le texte : couleur du texte principal, soulignement fin, à peine plus épais au survol.
+   Sélecteurs sans poids (:where) : un lien stylé par son composant garde son style. Focus clavier :
+   règle :focus-visible ci-dessous. */
 :where(a) {
   color: var(--text);
   text-decoration-line: underline;
@@ -180,9 +178,8 @@ html.vt-reduced::view-transition-new(root) {
   }
 }
 
-/* Téléphone (< 900 px), façon app (jusqu'à la vraie version mobile) : aucun
-   défilement horizontal, pas de délai ni de surlignage gris au toucher (chaque élément touchable a
-   son propre état :active), champs à 16 px au moins (iOS ne zoome pas). */
+/* Téléphone (< 900 px) : aucun défilement horizontal, pas de délai ni de surlignage gris au toucher
+   (chaque élément touchable a son propre :active), champs à 16 px au moins (pas de zoom iOS). */
 #app {
   overflow-x: clip;
 }
@@ -229,12 +226,10 @@ html.vt-reduced::view-transition-new(root) {
   border: 0;
 }
 
-/* Phrase d'information pure (note d'aide, précision, sous-titre de carte, ligne sous le titre
-   d'une confirmation), jamais une erreur, une alerte (role=alert) ni le corps d'une page légale :
-   petit italique (--fs-note, environ 0,8rem), gris doux, partout la même (demande du propriétaire,
-   8 décembre ; point O, 9 décembre). Le
-   `:not(#_)` la fait passer devant les styles propres aux composants (`.note` d'un composant
-   Svelte), sans `!important`. Contraste : --text-2 reste au-dessus de 4,5 sur les deux thèmes. */
+/* Phrase d'information (note d'aide, précision, sous-titre), jamais une erreur, une alerte ni le
+   corps d'une page légale : petit italique (--fs-note), gris doux, partout la même. Le `:not(#_)` la
+   fait passer devant les styles des composants, sans `!important`. Contraste : --text-2 reste
+   au-dessus de 4,5 sur les deux thèmes. */
 .info-note:not(#_) {
   font-size: var(--fs-note);
   line-height: var(--lh-note);
@@ -242,7 +237,7 @@ html.vt-reduced::view-transition-new(root) {
   font-weight: 400;
   color: var(--text-2);
 }
-/* Composant d'information unique (règle « Interface », 11 décembre) : tout bloc d'information
+/* Composant d'information unique : tout bloc d'information
    (p, div) devient un petit bloc doux avec une icône « i » à gauche, partout le même. Icône
    dessinée en CSS (aucune image : la CSP refuse les images en URL « data »). Une note dans une ligne
    (span) garde son italique seul. */
@@ -252,7 +247,7 @@ html.vt-reduced::view-transition-new(root) {
   border-radius: 10px;
   background: rgb(var(--fg-rgb) / 0.04);
   text-align: center;
-  /* À la longueur du texte, centré (12 décembre), jamais plus large que sa colonne. */
+  /* À la longueur du texte, centré, jamais plus large que sa colonne. */
   width: fit-content;
   max-width: 100%;
   justify-self: center;
