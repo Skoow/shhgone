@@ -109,7 +109,7 @@ impl<T: Contenu> Appareil<T> {
         }
     }
 
-    fn lancer(&mut self, f: impl Fn(&mut T) + 'static) -> (u64, Vec<Action>) {
+    fn lancer(&mut self, f: impl Fn(&mut T) + Send + 'static) -> (u64, Vec<Action>) {
         self.demande += 1;
         let e = Evenement::Ecrire {
             demande: self.demande,
