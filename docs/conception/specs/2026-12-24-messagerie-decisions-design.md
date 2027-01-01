@@ -1752,3 +1752,43 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Essais** : `point_groupe_test.go`, `faux_point_*` du moteur, faux point puis retrait face au vrai serveur.
   - **Temps, avant puis après** : poser 0,44 puis 0,49 ms ; par la connexion 0,82 puis 0,81 ms ; lire 0,05 puis 0,05 ms ; liste de 200 membres 1,22 puis
     1,28 ms.
+- **D42-280, réponses aux dix-sept choix et neuvième série de retours (1er janvier 2027)** :
+  - **Accepté** : message protégé à deux, avec question (valide D42-193) ; administrateurs d'un groupe vus du serveur sous un numéro anonyme (valide
+    D42-276) ; serveur qui sait quels comptes ont droit à l'abonnement ; `androidx.credentials`, après contrôle ; un groupe de la clé de récupération, tiré
+    au hasard, à retaper ; prix 3,50 € et 5,50 € (remplace D42-180) ; espace en ligne, fichiers en attente vus ensemble 7 jours au plus ;
+    discussion cachée : la personne est cachée aussi dans Contacts et Appels.
+  - **Moments publics** : les deux identités publient, jamais une jetable. Photo et vidéo, prises à l'instant dans l'app : rien ne vient de la
+    galerie. Le serveur n'a pas à les lire : il garde des octets chiffrés, et seul un Moment signalé part, scellé, vers le propriétaire. La règle
+    du projet reste donc sans exception. Limites : ce qui est public peut être ouvert par tous, nous compris ; une app modifiée peut envoyer une
+    image qui n'a pas été prise à l'instant, et le serveur ne vérifie plus le format : chaque app redessine ce qu'elle reçoit.
+  - **Écrire à un membre d'un groupe commun, hors contacts** (remplace, pour ce seul cas, la proposition de D42-256) : un vrai message. Qui
+    reçoit choisit : ajouter, bloquer, ou répondre sans devenir contact. Pas d'appel tant qu'on n'est pas contacts. D42-252 reste vrai :
+    personne ne devient contact tout seul.
+  - **Lien d'un groupe** : n'ajoute personne en contact. Durée choisie ou permanent ; un administrateur accepte toujours chaque arrivée. Sans l'app,
+    la page du lien propose de l'installer.
+  - **Inviter dans un groupe ou un canal** : deux réglages d'administrateur, « Les membres peuvent inviter » et « Accepter chaque arrivée ». Un
+    membre voit les réglages grisés ; il peut inviter si c'est permis, et quitter.
+  - **Groupe et canal** : on quitte, on ne supprime pas ; quitter retire la discussion de la liste. Membres visibles dans un groupe, jamais
+    dans un canal. Une seule durée d'effacement. Thème du groupe ou du canal : celui des administrateurs, ou celui par défaut.
+  - **Identité jetable** : 7 jours, prolongée trois fois au plus (28 jours), puis supprimée.
+  - **Code des discussions cachées** : lettres et chiffres, 4 à 12 signes ; il se tape dans la recherche de Discussions.
+  - **Clé de récupération** : plus jamais effacée du presse-papiers par l'app ; affichée de nouveau ou remplacée dans les réglages, après le
+    visage ou l'empreinte.
+  - **Notes pour moi** : sans coches. **Répondeur** : écouté dans la discussion. **Thème personnalisé** : pour soi, ou le même pour les deux dans une
+    discussion à deux, si l'autre accepte.
+  - **Deuxième offre** : elle s'appelle Premium, pas Plus (ancienne offre du site). Dans Réglages, une ligne « Abonnement ».
+  - **Arrivée à une adresse** : rayon de 50 m par défaut, 100 ou 200 m pour un grand lieu. L'arrivée compte après deux positions de suite dans le
+    cercle ; une position moins précise que le cercle ne compte pas.
+  - **Je vais bien** (rendez-vous) : rappels à 5 min et 1 min de la fin, puis une minute de plus pour répondre ; ensuite seulement la position part en
+    direct. Vibration et son propres. Seule la personne arrête son partage ; l'autre ne peut pas l'arrêter.
+  - **Échelle des blocages** (proposée, à valider) :
+
+    | Blocage | Durée | Ce qui est bloqué |
+    |---|---|---|
+    | 1er | 24 heures | chercher quelqu'un, demandes de contact, Moments publics |
+    | 2e | 3 jours | le même, plus nouvelles identités, QR codes et liens |
+    | 3e | 7 jours | le même, plus créer un groupe ou un canal, et y entrer |
+    | 4e | 30 jours | le même ; le propriétaire décide : lever, garder ou bannir |
+
+    Jamais coupés : messages et appels avec ses contacts, « Appeler à l'aide ».
+  - **Encore ouvert** : lecture des signalements par le propriétaire seul, canaux dans la première version, recherche d'adresses.
