@@ -11,6 +11,7 @@ import '../commun/composants.dart';
 import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
+import '../commun/tant_que.dart';
 import '../commun/temps.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
@@ -118,6 +119,7 @@ class Bulle extends StatelessWidget {
                       onTap: () => voisPhoto(
                         context,
                         x,
+                        tant: messageLa(d.id, m.id),
                         onTelecharge: !moi && !x.gardee && s.sait(Fonction.telechargePhoto)
                             ? () => s.telechargePhoto(d.id, m.id)
                             : null,
@@ -349,6 +351,7 @@ class Bulle extends StatelessWidget {
               Donnees.lis(context).ouvreDocument(d.id, m.id),
               x.nom,
               mot: x.vueUnique ? 'Effacé en fermant' : null,
+              tant: x.vueUnique ? null : messageLa(d.id, m.id),
             ),
       onRenvoie: actif ? () => renvoieGros(context, d.id, m.id, x.nom) : null,
       onChoisit: actif && Donnees.lis(context).sait(Fonction.documents) ? () => choisisGros(context, d.id, m.id) : null,

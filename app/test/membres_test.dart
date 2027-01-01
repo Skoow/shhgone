@@ -26,7 +26,7 @@ void main() {
     s.refuse = false;
     await t.longPress(find.textContaining('mot mot', findRichText: true).first);
     await pose(t);
-    expect(find.text('Effacer'), findsNothing);
+    expect(find.text('Supprimer'), findsNothing);
     await touche(t, find.text('Renvoyer'));
     expect(s.messages('ines24').single.etat, EtatEnvoi.envoye);
     expect(s.discussions.any((d) => d.id == 'ines24'), isTrue);

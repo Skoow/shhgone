@@ -39,6 +39,14 @@ class MainActivity : FlutterActivity() {
             if (Build.VERSION.SDK_INT >= 33) abri(appel.arguments == true)
             rend.success(null)
         }
+        MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/systeme").setMethodCallHandler { appel, rend ->
+            when (appel.method) {
+                "partage" -> partage(this, appel.arguments as String)
+                "signal" -> signal(appel.arguments as ByteArray)
+                else -> return@setMethodCallHandler rend.notImplemented()
+            }
+            rend.success(null)
+        }
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/plateforme").setMethodCallHandler(Plateforme(this))
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/medias").setMethodCallHandler(medias)
     }

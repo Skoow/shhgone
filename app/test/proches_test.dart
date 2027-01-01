@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/age.dart';
 import 'package:shhgone/commun/decompte.dart';
@@ -203,32 +204,46 @@ void main() {
     expect(find.text('Choisir'), findsNothing);
   });
 
-  testWidgets("le lien d'un groupe : pour une ou plusieurs personnes, et le nouveau coupe l'ancien", (t) async {
-    final s = await ouvre(t);
+  testWidgets("le lien d'un groupe : rien avant « Créer le lien », puis le partager ou le supprimer", (t) async {
+    final s = await ouvre(t), partages = <Object?>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (c) async {
+      partages.add(c.arguments);
+      return null;
+    });
     await ecrans['liengroupe']!(t);
-    expect(find.text('encore 7 jours'), findsOne);
-    await touche(t, '1 mois');
-    final avant = s.lienGroupe('famille')!.lien;
-    expect(s.lienGroupe('famille')!.fin, s.maintenant.add(const Duration(days: 30)));
-    await touche(t, 'Remplacer le lien');
-    final neuf = s.lienGroupe('famille')!.lien;
-    expect(neuf, isNot(avant));
-    expect(find.text(neuf), findsOne);
-    s.refuse = true;
-    await touche(t, 'Couper le lien');
-    expect(find.text('Lien non changé'), findsOne);
-    s.refuse = false;
-    await touche(t, 'Couper le lien');
-    expect(s.lienGroupe('famille'), isNull);
-    await touche(t, 'Une personne');
-    await touche(t, 'Créer un lien');
-    expect(find.text('encore 7 jours'), findsOne);
-    expect(s.lienGroupe('famille')!.unique, isTrue);
+    expect(find.text('Sert une fois, 7 jours max'), findsOne);
     await touche(t, 'Plusieurs');
-    await touche(t, 'Créer un lien');
-    expect(find.text("L'ancien ne marche plus"), findsOne);
-    expect(s.lienGroupe('famille')!.unique, isFalse);
-    await t.pump(const Duration(seconds: 6));
+    await touche(t, '1 mois');
+    expect(s.lienGroupe('famille'), isNull);
+    s.refuse = true;
+    await touche(t, 'Créer le lien');
+    expect(find.text('Lien non créé, à refaire'), findsOne);
+    s.refuse = false;
+    await touche(t, 'Créer le lien');
+    final l = s.lienGroupe('famille')!;
+    expect((l.unique, l.fin), (false, s.maintenant.add(const Duration(days: 30))));
+    expect(find.text('Plusieurs personnes'), findsOne);
+    expect(find.text('Encore 30 jours'), findsOne);
+    expect(find.text('Créer le lien'), findsNothing);
+    await touche(t, 'Partager');
+    expect(partages, ['https://${l.lien}']);
+    s.refuse = true;
+    await touche(t, 'Supprimer ce lien');
+    expect(find.text('Lien non supprimé, à refaire'), findsOne);
+    s.refuse = false;
+    await touche(t, 'Supprimer ce lien');
+    expect(s.lienGroupe('famille'), isNull);
+    expect(find.text('Créer le lien'), findsOne);
+  });
+
+  testWidgets("un lien pour une personne, une fois servi, rend l'écran de création", (t) async {
+    final s = await ouvre(t);
+    await ecrans['lienunique']!(t);
+    expect(s.lienGroupe('famille')!.unique, isTrue);
+    expect(find.text('Sert une fois, encore 7 jours'), findsOne);
+    await s.coupeLienGroupe('famille');
+    await pose(t);
+    expect(find.text('Créer le lien'), findsOne);
   });
 
   testWidgets('une explication se referme seule', (t) async {

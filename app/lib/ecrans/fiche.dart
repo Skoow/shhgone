@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
 import '../commun/age.dart';
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
-import '../commun/demande.dart';
 import '../commun/decompte.dart';
+import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/nom.dart';
@@ -13,6 +13,7 @@ import '../commun/page.dart';
 import '../commun/plan.dart' show distance;
 import '../commun/route.dart';
 import '../commun/segments.dart';
+import '../commun/tant_que.dart';
 import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -20,7 +21,7 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
-import 'carte.dart' show recue;
+import 'carte.dart' show montreMa, recue;
 import 'conversation.dart';
 import 'groupe.dart';
 import 'lieu.dart' show EcranLieu, MiniCarte;
@@ -40,7 +41,11 @@ const durees = [
 /// Rend le message épinglé qu'on y a touché.
 Future<String?> ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) => d.groupe
     ? va<String>(context, (_) => EcranGroupe(d.id))
-    : feuille<String>(context, contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici));
+    : feuille<String>(
+        context,
+        tant: discussionLa(d.id),
+        contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici),
+      );
 
 /// Ce qui est épinglé, ce qu'il devient et le temps qui reste ; un toucher ramène au message.
 List<Ligne> lignesEpingles(BuildContext context, Discussion d) {
@@ -82,10 +87,16 @@ class _FicheNotes extends StatelessWidget {
         Trio(danger: true, fond: c.carte, [
           (
             'trash',
-            'Tout effacer',
+            'Nettoyer',
             () async {
               final nav = Navigator.of(context);
-              if (!await sur(context, 'Tout effacer\u202F?', 'Toutes les notes.', 'Tout effacer')) return;
+              final oui = await sur(
+                context,
+                'Nettoyer les notes\u202F?',
+                'Toutes les notes sont supprimées.',
+                'Nettoyer',
+              );
+              if (!oui) return;
               s.videDiscussion(d.id);
               nav.pop();
             },
@@ -220,6 +231,7 @@ class ChoixDuree extends StatelessWidget {
       children: [
         Row(
           children: [
+            if (enPage) const SizedBox(width: 16),
             Flexible(
               child: Text(
                 'Effacer mes messages',
@@ -445,7 +457,7 @@ class _Fiche extends StatelessWidget {
               'Partager ma position',
               valeur: s.partageVers(id) ? '${p.nom} voit où je suis' : '${p.nom} ne voit pas où je suis',
               coche: s.partageVers(id),
-              onTap: () => s.partage(id, !s.partageVers(id)),
+              onTap: () => montreMa(context, p, !s.partageVers(id)),
             ),
           _ligneTheme(context, d),
           ?ligneThemeDeux(context, d),

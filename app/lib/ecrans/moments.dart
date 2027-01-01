@@ -486,10 +486,16 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
     ouvreDiscussion(nav.context, p.id);
   }
 
-  void _supprime(Moment m) {
-    dit(context, 'Moment supprimé partout', icone: 'trash');
-    Navigator.of(context).pop();
-    _s.effaceMoment(m.id);
+  Future<void> _supprime(Moment m) async {
+    final nav = Navigator.of(context), page = ModalRoute.of(context);
+    final fait = await _s.effaceMoment(m.id);
+    if (!mounted) return;
+    dit(
+      context,
+      fait ? 'Moment supprimé partout' : 'Moment non supprimé, à refaire',
+      icone: fait ? 'trash' : 'x-circle',
+    );
+    if (fait && page != null && page.isCurrent) nav.pop();
   }
 
   @override

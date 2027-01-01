@@ -89,14 +89,16 @@ class _EditionState extends State<_Edition> {
                           child: Champ(texte: t, indice: 'Ligne ${i + 1}', max: 80, onChanged: _relit),
                         ),
                       ),
-                      Touche(
-                        nom: 'Retirer la ligne ${i + 1}',
-                        onTap: () => _ote(i),
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: Center(child: Ic('x', taille: 16, couleur: c.gris)),
+                      // La dernière, vide, revient toujours.
+                      if (i < _lignes.length - 1 || t.text.isNotEmpty)
+                        Touche(
+                          nom: 'Retirer la ligne ${i + 1}',
+                          onTap: () => _ote(i),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: Center(child: Ic('x', taille: 16, couleur: c.gris)),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

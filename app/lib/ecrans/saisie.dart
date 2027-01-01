@@ -112,7 +112,7 @@ class _SaisieState extends State<Saisie> {
     final c = Th.of(context), w = widget, edite = w.edite != null, debut = w.d.debut != null;
     final m = MediaQuery.of(context), libre = m.size.height - m.viewInsets.bottom;
     final lignes = ((libre * .3 - 28) / m.textScaler.scale(22)).floor().clamp(2, 9);
-    Widget rond(String icone, String nom, VoidCallback onTap, {bool fort = false}) => Rond(
+    Widget rond(String icone, String nom, VoidCallback? onTap, {bool fort = false}) => Rond(
       icone,
       nom: nom,
       onTap: onTap,
@@ -189,7 +189,7 @@ class _SaisieState extends State<Saisie> {
                         child: rond('paper-plane-right!', 'Envoyer', _envoie, fort: true),
                       )
                     else if (edite || debut || !_s.sait(Fonction.vocaux))
-                      rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
+                      rond('paper-plane-right!', 'Envoyer', plein ? _envoie : null, fort: true)
                     else
                       rond('microphone!', 'Message vocal', _parle, fort: true),
                   ],

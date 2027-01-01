@@ -6,6 +6,7 @@ import '../commun/abri.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
+import '../commun/tant_que.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
@@ -21,14 +22,22 @@ Future<void> voisDocument(
   String nom, {
   String? mot,
   bool avant = false,
-}) => vision(context, (_) {
+  Presence? tant,
+}) => vision(context, tant: tant, (_) {
   final l = _Pages(pages, nom, mot, avant);
   return mot == null ? l : Abri(child: l);
 });
 
 /// Une photo, ou la première image d'une vidéo, entière. [onTelecharge] : elle ne va sur le téléphone que par lui.
-Future<void> voisPhoto(BuildContext context, Photo p, {bool avant = false, VoidCallback? onTelecharge}) => vision(
+Future<void> voisPhoto(
+  BuildContext context,
+  Photo p, {
+  bool avant = false,
+  VoidCallback? onTelecharge,
+  Presence? tant,
+}) => vision(
   context,
+  tant: tant,
   (x) => ColoredBox(
     color: const Color(0xFF05100F),
     child: Stack(
@@ -94,9 +103,16 @@ class _Sortie extends StatelessWidget {
 }
 
 /// Un écran sombre par-dessus le reste, aux couleurs de la nuit.
-Future<T?> vision<T>(BuildContext context, WidgetBuilder page) {
+Future<T?> vision<T>(BuildContext context, WidgetBuilder page, {Presence? tant}) {
   final c = Donnees.lis(context).reglages.couleurs(nuit: true);
-  return Navigator.of(context).push(_Vision<T>((x) => Th(c: c, child: page(x))));
+  return Navigator.of(context).push(
+    _Vision<T>(
+      (x) => Th(
+        c: c,
+        child: TantQue(tant ?? (_) => true, child: page(x)),
+      ),
+    ),
+  );
 }
 
 class _Vision<T> extends PageRoute<T> {

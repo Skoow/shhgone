@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
@@ -6,6 +7,8 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let plateforme = Plateforme()
   private let medias = Medias()
+  /// Gardé le temps de jouer.
+  private var signal: AVAudioPlayer?
   /// La clé ou un code est à l'écran.
   private var abri = false
 
@@ -35,6 +38,18 @@ import UniformTypeIdentifiers
       self?.abri = appel.arguments as? Bool ?? false
       rend(nil)
     }
+    FlutterMethodChannel(name: "shhgone/systeme", binaryMessenger: prise.messenger()).setMethodCallHandler {
+      [weak self] appel, rend in
+      switch appel.method {
+      case "partage": Self.partage(appel.arguments as? String ?? "")
+      case "signal":
+        // La session de son reste celle de l'appel.
+        self?.signal = (appel.arguments as? FlutterStandardTypedData).flatMap { try? AVAudioPlayer(data: $0.data) }
+        self?.signal?.play()
+      default: return rend(FlutterMethodNotImplemented)
+      }
+      rend(nil)
+    }
     // « Réduire la transparence » : la glace devient pleine.
     let clarte = FlutterMethodChannel(name: "shhgone/clarte", binaryMessenger: prise.messenger())
     clarte.setMethodCallHandler { _, rend in rend(UIAccessibility.isReduceTransparencyEnabled) }
@@ -52,5 +67,13 @@ import UniformTypeIdentifiers
         [[UTType.utf8PlainText.identifier: texte]], options: [.localOnly: true])
       rend(nil)
     }
+  }
+
+  private static func partage(_ texte: String) {
+    let fenetres = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+    guard let page = fenetres.first?.rootViewController else { return }
+    let choix = UIActivityViewController(activityItems: [texte], applicationActivities: nil)
+    choix.popoverPresentationController?.sourceView = page.view
+    page.present(choix, animated: true)
   }
 }

@@ -12,6 +12,8 @@ import '../commun/gens.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/segments.dart';
+import '../commun/systeme.dart';
+import '../commun/tant_que.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
@@ -77,7 +79,9 @@ class _EcranGroupeState extends State<EcranGroupe> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TantQue(discussionLa(widget.id), child: _page(context));
+
+  Widget _page(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(widget.id);
     if (d == null) return ColoredBox(color: c.fond);
     final admin = d.admins.contains(s.moi.id);
@@ -99,9 +103,8 @@ class _EcranGroupeState extends State<EcranGroupe> {
               if (admin)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 8,
                   children: [
-                    const SizedBox(width: 18),
+                    const SizedBox(width: 44),
                     Flexible(
                       child: IntrinsicWidth(
                         child: ConstrainedBox(
@@ -125,7 +128,10 @@ class _EcranGroupeState extends State<EcranGroupe> {
                     Touche(
                       nom: 'Renommer',
                       onTap: _foyer.requestFocus,
-                      child: Ic('pencil-simple', taille: 18, couleur: c.gris),
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: Center(child: Ic('pencil-simple', taille: 18, couleur: c.gris)),
+                      ),
                     ),
                   ],
                 )
@@ -225,7 +231,9 @@ class EcranEntrees extends StatelessWidget {
   final String id;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TantQue(discussionLa(id), child: _page(context));
+
+  Widget _page(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(id), l = d?.entrees ?? const [];
     return PageTitre(
       titre: 'Demandes',
@@ -326,7 +334,7 @@ class _Entree extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (e.mot.isNotEmpty)
-                  Text(e.mot, maxLines: 2, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
+                  Text(e.mot, maxLines: 3, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
               ],
             ),
           ),
@@ -485,7 +493,7 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
   contenu: (_) => _Lien(d),
 );
 
-/// Pour une personne ou pour plusieurs : un seul lien à la fois, le nouveau coupe l'ancien.
+/// Un seul lien à la fois : on le choisit et on le crée, puis on le partage ou on le supprime.
 class _Lien extends StatefulWidget {
   const _Lien(this.d);
   final Discussion d;
@@ -495,26 +503,59 @@ class _Lien extends StatefulWidget {
 
 class _LienState extends State<_Lien> {
   static const _durees = [Duration(days: 7), Duration(days: 30)];
-  late var _unique = Donnees.lis(context).lienGroupe(widget.d.id)?.unique ?? true;
-  var _rang = 0;
+  var _rang = 0, _unique = true, _attend = false;
 
-  Future<void> _change(Future<bool> fait, [String? mot]) async {
-    final oui = await fait;
+  Future<void> _cree() async {
+    setState(() => _attend = true);
+    final oui = await Donnees.lis(context).poseLien(widget.d.id, _durees[_unique ? 0 : _rang], unique: _unique);
     if (!mounted) return;
-    if (!oui) {
-      dit(context, 'Lien non changé', icone: 'x-circle');
-    } else if (mot != null) {
-      dit(context, mot, icone: 'check');
-    }
+    setState(() => _attend = false);
+    if (!oui) dit(context, 'Lien non créé, à refaire', icone: 'x-circle');
+  }
+
+  Future<void> _supprime() async {
+    final oui = await Donnees.lis(context).coupeLienGroupe(widget.d.id);
+    if (!mounted) return;
+    dit(context, oui ? 'Lien supprimé' : 'Lien non supprimé, à refaire', icone: oui ? 'trash' : 'x-circle');
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), id = widget.d.id, actuel = s.lienGroupe(id);
-    final l = actuel?.unique == _unique ? actuel : null, reste = l?.fin.difference(s.maintenant);
-    final rang = reste == null ? _rang : (reste > _durees.first ? 1 : 0);
-    void pose(int i, {bool neuf = false, String? mot}) =>
-        _change(s.poseLien(id, _durees[_unique ? 0 : i], unique: _unique, neuf: neuf), mot);
+    final s = Donnees.of(context), c = Th.of(context), l = s.lienGroupe(widget.d.id);
+    if (l != null) {
+      final reste = rebours(l.fin.difference(s.maintenant));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: 4),
+              Ic(l.unique ? 'user' : 'users', taille: 23, couleur: c.action),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l.unique ? 'Une personne' : 'Plusieurs personnes', style: style(16.5, 600, c.encre)),
+                    Text(l.unique ? 'Sert une fois, encore $reste' : 'Encore $reste', style: style(14.5, 400, c.gris)),
+                  ],
+                ),
+              ),
+              Touche(
+                nom: 'Supprimer ce lien',
+                onTap: _supprime,
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: Center(child: Ic('trash', taille: 21, couleur: c.danger)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          CaseLien(l.lien),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -523,14 +564,7 @@ class _LienState extends State<_Lien> {
           choisi: _unique ? 0 : 1,
           onChoix: (i) => setState(() => _unique = i == 0),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(child: Text('Valable', style: style(15, 600, c.encre))),
-            if (reste != null) Text('encore ${rebours(reste)}', style: style(14, 400, c.gris)),
-          ],
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         // Sa place reste la même d'un choix à l'autre.
         IndexedStack(
           index: _unique ? 0 : 1,
@@ -543,10 +577,10 @@ class _LienState extends State<_Lien> {
               child: Row(
                 spacing: 10,
                 children: [
-                  Ic('link', taille: 19, couleur: c.action),
+                  Ic('clock', taille: 19, couleur: c.action),
                   Expanded(
                     child: Entier(
-                      'Une fois, 7 jours au plus',
+                      'Sert une fois, 7 jours max',
                       cale: Alignment.centerLeft,
                       style: style(15.5, 550, c.encre),
                     ),
@@ -554,40 +588,17 @@ class _LienState extends State<_Lien> {
                 ],
               ),
             ),
-            Segments(
-              const ['7 jours', '1 mois'],
-              choisi: rang,
-              onChoix: (i) => l == null ? setState(() => _rang = i) : pose(i),
-            ),
+            Segments(const ['7 jours', '1 mois'], choisi: _rang, onChoix: (i) => setState(() => _rang = i)),
           ],
         ),
-        const SizedBox(height: 14),
-        if (l == null)
-          Gros(
-            'Créer un lien',
-            icone: 'link',
-            onTap: () => pose(rang, neuf: true, mot: actuel == null ? null : "L'ancien ne marche plus"),
-          )
-        else ...[
-          CaseLien(l.lien),
-          const SizedBox(height: 14),
-          Gros(
-            _unique ? 'Nouveau lien' : 'Remplacer le lien',
-            genre: Genre.doux,
-            onTap: () => pose(rang, neuf: true, mot: "L'ancien ne marche plus"),
-          ),
-          const SizedBox(height: 10),
-          Gros(
-            'Couper le lien',
-            genre: Genre.danger,
-            onTap: () => _change(s.coupeLienGroupe(id), 'Le lien ne marche plus'),
-          ),
-        ],
+        const SizedBox(height: 16),
+        Gros('Créer le lien', onTap: _attend ? null : _cree),
       ],
     );
   }
 }
 
+/// Un lien : le copier, ou l'envoyer par une autre app.
 class CaseLien extends StatelessWidget {
   const CaseLien(this.lien, {super.key});
 
@@ -597,7 +608,7 @@ class CaseLien extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    return Container(
+    final boite = Container(
       padding: const EdgeInsets.only(left: 16, right: 2),
       decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(18)),
       child: Row(
@@ -629,6 +640,23 @@ class CaseLien extends StatelessWidget {
           ),
         ],
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        boite,
+        Gros(
+          'Partager',
+          icone: 'export',
+          onTap: lien == null
+              ? null
+              : () async {
+                  final oui = await partage('https://$lien');
+                  if (!oui && context.mounted) dit(context, 'Lien copié', icone: 'copy');
+                },
+        ),
+      ],
     );
   }
 }

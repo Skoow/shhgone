@@ -73,14 +73,14 @@ void main() {
     expect(find.text('Aucune note trouvée'), findsNothing);
   });
 
-  testWidgets('tout effacer demande confirmation', (t) async {
+  testWidgets('nettoyer les notes demande confirmation', (t) async {
     final s = await ouvre(t);
     await ecrans['notesfiche']!(t);
-    await touche(t, 'Tout effacer');
+    await touche(t, 'Nettoyer');
     await touche(t, 'Annuler');
     expect(s.messages(Discussion.idNotes), isNotEmpty);
-    await touche(t, 'Tout effacer');
-    await touche(t, find.text('Tout effacer').hitTestable().last);
+    await touche(t, 'Nettoyer');
+    await touche(t, find.text('Nettoyer').hitTestable().last);
     expect(s.messages(Discussion.idNotes), isEmpty);
   });
 }

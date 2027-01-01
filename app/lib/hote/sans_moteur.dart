@@ -74,7 +74,7 @@ abstract class SansMoteur extends Source {
   @override
   void montreMoment(String moment, List<String> pour, {bool public = false}) {}
   @override
-  void effaceMoment(String moment) {}
+  Future<bool> effaceMoment(String moment) async => false;
   @override
   void repondsMoment(String personne, Moment m, String texte) {}
 
@@ -82,7 +82,7 @@ abstract class SansMoteur extends Source {
   @override
   bool partageVers(String id) => false;
   @override
-  void partage(String id, bool oui) {}
+  Future<bool> partage(String id, bool oui) async => false;
   @override
   Fond get fond => const _SansFond();
   @override
@@ -100,7 +100,7 @@ abstract class SansMoteur extends Source {
   @override
   Urgence urgence(String personne) => Urgence.non;
   @override
-  void accordeUrgence(String personne, bool oui) {}
+  Future<bool> accordeUrgence(String personne, bool oui) async => false;
   @override
   bool get aide => false;
   @override

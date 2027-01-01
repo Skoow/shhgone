@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/commun/composants.dart';
 import 'package:shhgone/ecrans/demande_mot.dart';
 import 'package:shhgone/ecrans/mes_donnees.dart';
 
@@ -29,6 +30,21 @@ void main() {
     expect(find.textContaining('blocage raté'), findsOne);
     expect(s.discussion('lina'), isNotNull);
   });
+
+  for (final (ecran, bouton, mot) in [
+    ('explication', 'Ne plus partager ma position avec Papa', 'Position encore visible, à refaire'),
+    ('urgences', 'Sarah', 'Demande non envoyée'),
+    ('mommien', 'Supprimer', 'Moment non supprimé, à refaire'),
+  ]) {
+    testWidgets('« $mot » quand le serveur ne répond pas', (t) async {
+      final s = await ouvre(t);
+      await ecrans[ecran]!(t);
+      s.refuse = true;
+      final b = find.byWidgetPredicate((w) => w is Touche && w.nom == bouton);
+      await touche(t, b.evaluate().isNotEmpty ? b.last : find.text(bouton).last);
+      expect(find.text(mot), findsOne);
+    });
+  }
 
   for (final (ligne, oui, mot) in [
     ('Tout effacer', 'Tout effacer', 'Pas tout effacé, à refaire'),

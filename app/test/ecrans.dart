@@ -184,7 +184,7 @@ final Map<String, Chemin> ecrans = {
   'suppr': (t) async {
     await discussion(t, 'Lina');
     await menu(t, "Vers 20 h, je prends le dessert");
-    await touche(t, find.text('Effacer'));
+    await touche(t, find.text('Supprimer'));
   },
   'autres': (t) async {
     await discussion(t, 'Lina');
@@ -377,10 +377,13 @@ final Map<String, Chemin> ecrans = {
   },
   'lienunique': (t) async {
     await ecrans['liengroupe']!(t);
-    await touche(t, 'Une personne');
-    await touche(t, 'Créer un lien');
-    await t.pump(const Duration(seconds: 5));
-    await pose(t);
+    await touche(t, 'Créer le lien');
+  },
+  'lienplusieurs': (t) async {
+    await ecrans['liengroupe']!(t);
+    await touche(t, 'Plusieurs');
+    await touche(t, '1 mois');
+    await touche(t, 'Créer le lien');
   },
   'listenote': (t) async {
     await ecrans['notes']!(t);

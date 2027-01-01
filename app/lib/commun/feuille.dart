@@ -5,6 +5,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'composants.dart';
+import 'tant_que.dart';
 
 /// Une feuille qui monte du bas : on la ferme en la tirant, en touchant dehors ou par la croix, sauf si elle [retient].
 Future<T?> feuille<T>(
@@ -13,6 +14,7 @@ Future<T?> feuille<T>(
   List<Idee>? info,
   Widget? suite,
   bool retient = false,
+  Presence? tant,
   required WidgetBuilder contenu,
 }) {
   final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
@@ -27,7 +29,10 @@ Future<T?> feuille<T>(
         police: th.police,
         child: PopScope(
           canPop: !retient,
-          child: _Corps(titre: titre, info: info, suite: suite, retient: retient, contenu: contenu),
+          child: TantQue(
+            tant ?? (_) => true,
+            child: _Corps(titre: titre, info: info, suite: suite, retient: retient, contenu: contenu),
+          ),
         ),
       ),
     ),
@@ -144,7 +149,13 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                               Flexible(
                                 child: Semantics(
                                   header: true,
-                                  child: Text(widget.titre!, style: style(23, 600, c.encre, -.3)),
+                                  child: widget.titre!.contains(' ')
+                                      ? Text(widget.titre!, style: style(23, 600, c.encre, -.3))
+                                      : Entier(
+                                          widget.titre!,
+                                          cale: Alignment.centerLeft,
+                                          style: style(23, 600, c.encre, -.3),
+                                        ),
                                 ),
                               ),
                               if (widget.suite != null)

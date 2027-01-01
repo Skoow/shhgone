@@ -301,15 +301,10 @@ class _Rangee extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    nom,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style(16.5, 600, c.encre).copyWith(height: 1.25),
-                  ),
+                  Entier(nom, cale: Alignment.centerLeft, style: style(16.5, 600, c.encre).copyWith(height: 1.25)),
                   Text(
                     dit,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: style(13.5, 450, c.gris, .1).copyWith(height: 1.25),
                   ),

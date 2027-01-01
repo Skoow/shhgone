@@ -165,7 +165,7 @@ class Groupe extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (titre != null) Titre(titre!, marge: const EdgeInsets.fromLTRB(32, 13, 32, 8)),
+        if (titre != null) Titre(titre!, marge: EdgeInsets.fromLTRB(marge + 16, 13, marge + 16, 8)),
         Container(
           margin: EdgeInsets.fromLTRB(marge, titre == null ? 7 : 0, marge, 7),
           decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),

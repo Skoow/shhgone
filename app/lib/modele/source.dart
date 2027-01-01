@@ -210,8 +210,8 @@ abstract class Source extends ChangeNotifier {
   /// administrateur.
   LienGroupe? lienGroupe(String groupe) => null;
 
-  /// Crée le lien ou change sa durée. [neuf] : nouvelle adresse, l'ancienne ne donne plus rien.
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) async => false;
+  /// Un lien neuf ; l'ancien ne donne plus rien.
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) async => false;
   Future<bool> coupeLienGroupe(String groupe) async => false;
 
   /// Le groupe au bout d'un lien, avant de demander ; ou ce qui empêche de l'ouvrir.
@@ -341,12 +341,16 @@ abstract class Source extends ChangeNotifier {
 
   /// Combien de temps un Moment reste visible : le serveur le dit, selon l'offre.
   Duration get vieMoment => const Duration(days: 3);
-  void effaceMoment(String moment);
+
+  /// Faux : pas effacé chez les autres.
+  Future<bool> effaceMoment(String moment);
   void repondsMoment(String personne, Moment m, String texte);
 
   /// Un contact voit ma position en direct.
   bool partageVers(String id);
-  void partage(String id, bool oui);
+
+  /// Faux : rien n'a changé.
+  Future<bool> partage(String id, bool oui);
 
   /// Ma position suivie dans cette discussion, pour un temps, sans lien avec [partage] : elle s'arrête d'elle-même.
   void suisMoi(String discussion, Duration pendant) {}
@@ -366,7 +370,7 @@ abstract class Source extends ChangeNotifier {
 
   /// Chercher quelqu'un en cas de danger : rien ne vaut avant l'accord de l'autre.
   Urgence urgence(String personne);
-  void accordeUrgence(String personne, bool oui);
+  Future<bool> accordeUrgence(String personne, bool oui);
 
   /// L'appel à l'aide envoie ma position au premier groupe, jusqu'à la fin.
   bool get aide;

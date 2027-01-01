@@ -314,7 +314,7 @@ class _Proche extends StatelessWidget {
         Touche(
           coche: vu,
           nom: '${p.nom} voit ma position',
-          onTap: () => s.partage(p.id, !vu),
+          onTap: () => montreMa(context, p, !vu),
           child: SizedBox(width: 68, height: 56, child: Center(child: Interrupteur(vu))),
         ),
       ],
@@ -557,10 +557,28 @@ String _etat(Urgence u) => switch (u) {
   Urgence.oui => 'Activée, dans les deux sens',
 };
 
-void _accorde(BuildContext context, Personne p) {
+/// Montre ma position à quelqu'un, ou l'arrête.
+Future<bool> montreMa(BuildContext context, Personne p, bool oui) async {
+  final fait = await Donnees.lis(context).partage(p.id, oui);
+  if (!fait && context.mounted) {
+    dit(context, oui ? 'Position non partagée, à refaire' : 'Position encore visible, à refaire', icone: 'x-circle');
+  }
+  return fait;
+}
+
+Future<void> _accorde(BuildContext context, Personne p) async {
   final s = Donnees.lis(context), oui = s.urgence(p.id) == Urgence.non;
-  s.accordeUrgence(p.id, oui);
-  if (oui) dit(context, 'Demande envoyée à ${p.nom}', icone: 'bell');
+  final fait = await s.accordeUrgence(p.id, oui);
+  if (!context.mounted || (fait && !oui)) return;
+  dit(
+    context,
+    !fait
+        ? oui
+              ? 'Demande non envoyée'
+              : 'Recherche encore activée, à refaire'
+        : 'Demande envoyée à ${p.nom}',
+    icone: fait ? 'bell' : 'x-circle',
+  );
 }
 
 Future<void> _urgence(BuildContext context, String id) => feuille(

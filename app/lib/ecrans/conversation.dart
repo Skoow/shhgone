@@ -6,13 +6,14 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
+import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
-import '../commun/champ.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../commun/semis.dart';
+import '../commun/tant_que.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -22,19 +23,19 @@ import '../theme/icones.dart';
 import '../theme/theme_cree.dart';
 import 'appel.dart';
 import 'appui_long.dart';
-import 'effacer.dart';
 import 'barre_choix.dart';
 import 'bulle.dart';
 import 'camera.dart';
 import 'demande_mot.dart';
 import 'document.dart';
+import 'effacer.dart';
 import 'emojis.dart';
 import 'fiche.dart';
 import 'infos_message.dart';
 import 'lieu.dart';
 import 'liste_note.dart';
-import 'pave.dart';
 import 'nouveau_sondage.dart';
+import 'pave.dart';
 import 'relecture.dart';
 import 'rendez_vous.dart';
 import 'saisie.dart';
@@ -339,11 +340,13 @@ class _ConversationState extends State<_Conversation> {
       context,
       place: b.localToGlobal(Offset.zero) & b.size,
       droite: moi,
+      tant: messageLa(d.id, m.id),
       objet: Bulle(m, d: d, actif: false),
       miennes: m.reactions[_s.moi.id] ?? const {},
       onReagit: d.notes || seul ? null : (e) => _s.reagis(d.id, m.id, e),
       onAutres: () => feuille(
         context,
+        tant: messageLa(d.id, m.id),
         contenu: (f) => SizedBox(
           height: MediaQuery.sizeOf(f).height * .5,
           child: GrilleEmojis(
@@ -388,7 +391,7 @@ class _ConversationState extends State<_Conversation> {
             _foyer.requestFocus();
           }),
         if (moi && !protege && !d.notes && !seul) Entree('info', 'Infos', () => infosMessage(context, d, m)),
-        if (!seul) Entree('trash', d.notes ? 'Supprimer' : 'Effacer', () => _supprime([m], d), danger: true),
+        if (!seul) Entree('trash', 'Supprimer', () => _supprime([m], d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
@@ -421,6 +424,7 @@ class _ConversationState extends State<_Conversation> {
 
     feuille(
       context,
+      tant: (s) => s.messages(d.id).any((m) => l.any((x) => x.id == m.id)),
       titre: 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
       contenu: (f) => Column(
         children: [
@@ -432,8 +436,8 @@ class _ConversationState extends State<_Conversation> {
             ailleurs: !partout
                 ? 'Seulement pour vos propres messages'
                 : d.groupe
-                ? 'Effacé chez tous les membres'
-                : 'Effacé aussi chez ${d.nom}',
+                ? 'Supprimé chez tous les membres'
+                : 'Supprimé aussi chez ${d.nom}',
             onIci: () => efface(f, partout: false),
             onPartout: partout ? () => efface(f, partout: true) : null,
           ),
@@ -542,7 +546,9 @@ class _ConversationState extends State<_Conversation> {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TantQue(discussionLa(widget.id), child: _page(context));
+
+  Widget _page(BuildContext context) {
     final s = Donnees.of(context), d = s.discussion(widget.id), c = Th.of(context), m = MediaQuery.of(context);
     if (d == null) return ColoredBox(color: c.fond);
     final haut = max(10.0, m.padding.top);
@@ -613,6 +619,7 @@ class _ConversationState extends State<_Conversation> {
                           _Part(
                             parti: parti,
                             moi: moi,
+                            sourd: moi && x.contenu is Document,
                             neuf: _arrives.contains(x.id),
                             fini: () => setState(() {
                               _vus = [..._vus.where((y) => y.id != x.id)];
@@ -774,8 +781,18 @@ class _ConversationState extends State<_Conversation> {
 
 /// Un message arrive en montant ; effacé, il s'en va de côté puis laisse sa place.
 class _Part extends StatefulWidget {
-  const _Part({required this.parti, required this.neuf, required this.moi, required this.fini, required this.child});
+  const _Part({
+    required this.parti,
+    required this.neuf,
+    required this.moi,
+    required this.sourd,
+    required this.fini,
+    required this.child,
+  });
   final bool parti, neuf, moi;
+
+  /// Un fichier renvoyé arrive sous le doigt, à la place du bouton : un deuxième appui l'annulerait.
+  final bool sourd;
   final VoidCallback fini;
   final Widget child;
 
@@ -822,7 +839,10 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
           final v = calme ? 1.0 : vite.transform(_a.value);
           return Opacity(
             opacity: v,
-            child: Transform.translate(offset: Offset(-56 * sens * (1 - v), 14 * (1 - v)), child: e),
+            child: Transform.translate(
+              offset: Offset(-56 * sens * (1 - v), 14 * (1 - v)),
+              child: IgnorePointer(ignoring: widget.sourd && _a.value < .6, child: e),
+            ),
           );
         }
         // Balayé de gauche à droite (520 ms), puis replié (300 ms).
@@ -839,7 +859,7 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
                   colors: const [Color(0x00000000), Color(0xFF000000)],
                   stops: [(p * 1.4 - .4).clamp(0, 1), (p * 1.4 + .001).clamp(0, 1)],
                 ).createShader(r),
-                child: e,
+                child: IgnorePointer(child: e),
               ),
             ),
           ),
@@ -1109,15 +1129,18 @@ class _BarreHors extends StatelessWidget {
     final g = s.discussions.where((g) => g.groupe && g.membres.any((m) => m.id == p.id)).firstOrNull;
     Widget bouton(String nom, VoidCallback? f, {bool fort = false}) => Touche(
       onTap: f,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: fort && f != null ? c.action : c.creux,
-          borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fort && f != null ? c.action : c.creux,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(nom, maxLines: 1, style: style(14, 600, f == null ? c.gris : (fort ? c.sur : c.encre))),
         ),
-        child: Text(nom, maxLines: 1, style: style(14, 600, f == null ? c.gris : (fort ? c.sur : c.encre))),
       ),
     );
     Text ligne(String t, TextStyle x) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: x);

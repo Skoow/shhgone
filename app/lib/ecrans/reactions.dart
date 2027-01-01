@@ -6,6 +6,7 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
+import '../commun/tant_que.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 
@@ -14,7 +15,7 @@ void quiReagit(BuildContext context, Discussion d, Message m) {
   if (!d.ecrit(Donnees.lis(context).moi.id)) {
     return dit(context, 'Dans un canal, personne ne voit qui réagit', icone: 'eye-slash');
   }
-  feuille<void>(context, titre: 'Réactions', contenu: (_) => _Qui(d.id, m.id));
+  feuille<void>(context, titre: 'Réactions', tant: messageLa(d.id, m.id), contenu: (_) => _Qui(d.id, m.id));
 }
 
 class _Qui extends StatefulWidget {

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/composants.dart';
 import '../commun/emoji.dart';
+import '../commun/tant_que.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
@@ -28,6 +29,7 @@ Future<void> appuiLong(
   Set<String> miennes = const {},
   ValueChanged<String>? onReagit,
   VoidCallback? onAutres,
+  Presence? tant,
 }) {
   final th = context.getInheritedWidgetOfExactType<Th>()!;
   return Navigator.of(context).push(
@@ -35,12 +37,15 @@ Future<void> appuiLong(
       (x) => Th(
         c: th.c,
         police: th.police,
-        child: _Pose(
-          place: place,
-          droite: droite,
-          objet: objet,
-          emojis: onReagit == null ? null : _Emojis(miennes, onReagit, onAutres!),
-          panneau: _Panneau(gestes),
+        child: TantQue(
+          tant ?? (_) => true,
+          child: _Pose(
+            place: place,
+            droite: droite,
+            objet: objet,
+            emojis: onReagit == null ? null : _Emojis(miennes, onReagit, onAutres!),
+            panneau: _Panneau(gestes),
+          ),
         ),
       ),
     ),

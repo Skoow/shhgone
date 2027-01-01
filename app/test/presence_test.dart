@@ -1,0 +1,76 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/commun/composants.dart';
+import 'package:shhgone/ecrans/conversation.dart';
+import 'package:shhgone/ecrans/groupe.dart';
+import 'package:shhgone/modele/modele.dart';
+
+import 'ecrans.dart';
+import 'outils.dart';
+
+void main() {
+  setUpAll(polices);
+
+  for (final (quoi, ouvre2, mot) in [
+    ('son menu', (WidgetTester t) async {}, 'Copier'),
+    ('ses infos', (WidgetTester t) => touche(t, find.text('Infos')), 'Infos'),
+    ('sa suppression', (WidgetTester t) => touche(t, find.text('Supprimer')), 'Pour moi'),
+  ]) {
+    testWidgets('le minuteur finit : $quoi se ferme avec le message', (t) async {
+      final s = await ouvre(t);
+      await discussion(t, 'Lina');
+      s.ecris('lina', const Texte('Bientôt fini'));
+      await pose(t);
+      await menu(t, 'Bientôt fini');
+      await ouvre2(t);
+      expect(find.text(mot), findsWidgets);
+      s.efface('lina', s.messages('lina').last.id, partout: false);
+      await pose(t);
+      expect(find.text(mot), findsNothing);
+      expect(find.byType(EcranConversation), findsOne);
+      await t.pump(const Duration(seconds: 2));
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('un groupe fini ne laisse pas une page vide', (t) async {
+    final s = await ouvre(t);
+    await ecrans['fichegroupe']!(t);
+    s.quitte('famille');
+    await pose(t);
+    expect(find.byType(EcranGroupe), findsNothing);
+    expect(find.byType(EcranConversation), findsNothing);
+  });
+
+  testWidgets('un fichier à renvoyer ne part qu’une fois, même touché deux fois', (t) async {
+    final s = await ouvre(t);
+    await ecrans['gros']!(t);
+    final n = s.messages('max').length, bouton = t.getCenter(find.text('Renvoyer').last);
+    await t.tapAt(bouton);
+    await t.pump(const Duration(milliseconds: 60));
+    await t.tapAt(bouton);
+    await pose(t);
+    expect(t.takeException(), isNull);
+    expect(s.messages('max').length, n);
+    expect(s.messages('max').last.contenu, isA<Document>());
+  });
+
+  testWidgets('sans rien à envoyer, le bouton est éteint', (t) async {
+    await ouvre(t);
+    Touche bouton(String nom) => t.widget(find.byWidgetPredicate((w) => w is Touche && w.nom == nom).last);
+    await ecrans['horscontacts']!(t);
+    expect(bouton('Envoyer').onTap, isNull);
+    await t.enterText(find.byType(EditableText).last, 'Salut');
+    await pose(t);
+    expect(bouton('Envoyer').onTap, isNotNull);
+  });
+
+  testWidgets('la dernière ligne vide d’une liste ne se retire pas', (t) async {
+    await ouvre(t);
+    await ecrans['listenote']!(t);
+    final l = find.bySemanticsLabel(RegExp('^Retirer la ligne')).evaluate().length;
+    await t.enterText(find.byType(EditableText).last, 'Lampe');
+    await pose(t);
+    expect(find.bySemanticsLabel(RegExp('^Retirer la ligne')).evaluate().length, l + 1);
+  });
+}

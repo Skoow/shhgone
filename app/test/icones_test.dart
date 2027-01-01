@@ -7,8 +7,9 @@ void main() {
     for (final MapEntry(:key, :value) in traces.entries) {
       // Des points du contour : getBounds compte les points de contrôle.
       final points = [
-        for (final m in lisTrace(value).computeMetrics())
-          for (var d = 0.0; d < m.length; d += 4) m.getTangentForOffset(d)!.position,
+        for (final d in [value, for (final (_, x) in traits[key] ?? const <(double, String)>[]) x])
+          for (final m in lisTrace(d).computeMetrics())
+            for (var l = 0.0; l < m.length; l += 4) m.getTangentForOffset(l)!.position,
       ];
       expect(points, isNotEmpty, reason: key);
       expect(points.every((o) => o.dx >= -4 && o.dy >= -4 && o.dx <= 260 && o.dy <= 260), isTrue, reason: key);

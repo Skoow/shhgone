@@ -11,6 +11,7 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
+import '../commun/systeme.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -425,7 +426,6 @@ class _EcranAppelState extends State<EcranAppel> {
 
     final calme = switch (a.enregistre) {
       Enregistre.attend => ('record', 'Demande envoyée'),
-      Enregistre.demande => ('record', '${s.personne(a.qui!)?.nom ?? ''} veut enregistrer'),
       _ => ('lock-simple!', 'Chiffré de bout en bout'),
     };
 
@@ -482,9 +482,7 @@ class _EcranAppelState extends State<EcranAppel> {
                           ),
                   ),
                 ),
-                if (!fini &&
-                    s.sait(Fonction.enregistrement) &&
-                    !const {Enregistre.parAutre, Enregistre.demande}.contains(a.enregistre))
+                if (!fini && s.sait(Fonction.enregistrement) && a.enregistre != Enregistre.parAutre)
                   Opacity(
                     opacity: a.enregistre == Enregistre.refuse ? .4 : 1,
                     child: CustomPaint(
@@ -528,32 +526,22 @@ class _EcranAppelState extends State<EcranAppel> {
           liveRegion: a.etat != EtatDirect.enCours,
           child: _Chrono(a, style(21, 560, sombre ? const Color(0xE6FFFFFF) : c.gris).copyWith(height: 1.4)),
         ),
-        if (a.enregistre == Enregistre.parAutre || a.enregistre == Enregistre.demande)
+        if (a.enregistre == Enregistre.parAutre)
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 8,
               children: [
-                for (final (mot, fort, fait) in [
-                  if (a.enregistre == Enregistre.demande) ...[
-                    ('Refuser', false, s.refuseEnregistrement),
-                    ('Accepter', true, s.accepteEnregistrement),
-                  ] else
-                    ('Arrêter', false, s.refuseEnregistrement),
-                ])
-                  Touche(
-                    onTap: fait,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: fort ? c.action : c.carte,
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Text(mot, style: style(15.5, 620, fort ? c.sur : c.encre)),
-                    ),
+                Touche(
+                  onTap: s.refuseEnregistrement,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+                    decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(22)),
+                    child: Text('Arrêter', style: style(15.5, 620, c.encre)),
                   ),
+                ),
               ],
             ),
           ),
@@ -667,7 +655,7 @@ class _EcranAppelState extends State<EcranAppel> {
                             dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
                             sombre: a.camera,
                           ),
-                        _Commande('user-plus', 'Ajouter', _ajoute, sombre: a.camera),
+                        _Commande('user-plus!', 'Ajouter', _ajoute, sombre: a.camera),
                       ],
                     ],
                   ),
@@ -687,7 +675,97 @@ class _EcranAppelState extends State<EcranAppel> {
                   child: Avatar(s.moi, taille: 58, rond: true, bouclier: false),
                 ),
               ),
+            // Sous une feuille, elle attend qu'on la voie.
+            if (_vu?.enregistre == Enregistre.demande && ModalRoute.isCurrentOf(context) != false)
+              Positioned.fill(child: _DemandeEnreg(s.personne(a.qui!)?.nom ?? '')),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Au milieu de l'appel, rien ne se prend derrière ; la quitter n'accepte ni ne refuse.
+class _DemandeEnreg extends StatefulWidget {
+  const _DemandeEnreg(this.nom);
+  final String nom;
+
+  @override
+  State<_DemandeEnreg> createState() => _DemandeEnregState();
+}
+
+class _DemandeEnregState extends State<_DemandeEnreg> {
+  @override
+  void initState() {
+    super.initState();
+    sonneDemande();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.lis(context), c = Th.of(context), calme = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: t3,
+      curve: vite,
+      builder: (_, k, carte) => ColoredBox(
+        color: Color.fromRGBO(0, 0, 0, .22 * k),
+        child: Opacity(
+          opacity: k,
+          child: Transform.scale(scale: calme ? 1 : .9 + .1 * k, child: carte),
+        ),
+      ),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300),
+            child: Semantics(
+              scopesRoute: true,
+              explicitChildNodes: true,
+              liveRegion: true,
+              child: Verre(
+                rayon: 30,
+                glace: Glace.feuille,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: c.danger.withValues(alpha: .14), shape: BoxShape.circle),
+                        child: Ic('record', taille: 27, couleur: c.danger),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        "Enregistrer l'appel\u202F?",
+                        textAlign: TextAlign.center,
+                        style: style(19, 650, c.encre).copyWith(height: 1.25),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${widget.nom} le demande',
+                        textAlign: TextAlign.center,
+                        style: style(15.5, 400, c.gris).copyWith(height: 1.35),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(
+                            child: Gros('Refuser', petit: true, genre: Genre.doux, onTap: s.refuseEnregistrement),
+                          ),
+                          Expanded(child: Gros('Accepter', petit: true, onTap: s.accepteEnregistrement)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
+import '../commun/tant_que.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
@@ -16,6 +17,7 @@ import 'bulle.dart';
 Future<void> infosMessage(BuildContext context, Discussion d, Message m) => feuille(
   context,
   titre: 'Infos',
+  tant: messageLa(d.id, m.id),
   contenu: (f) {
     final s = Donnees.of(f), c = Th.of(f);
     Text mot(String t, [Color? k]) => Text(t, style: style(15, 400, k ?? c.gris));

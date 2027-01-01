@@ -44,17 +44,20 @@ class _Pinceau extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
-    final p = Paint()..color = couleur;
-    if (auTrait.contains(nom)) {
-      p
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 14
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-    }
     z
       ..scale(t.width / 256)
-      ..drawPath(_lus[nom] ??= _lis(nom), p);
+      ..drawPath(_lus[nom] ??= _lis(nom), Paint()..color = couleur);
+    for (final (large, d) in traits[nom] ?? const <(double, String)>[]) {
+      z.drawPath(
+        _lus[d] ??= lisTrace(d),
+        Paint()
+          ..color = couleur
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = large
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
   }
 
   @override

@@ -108,12 +108,15 @@ class Rond extends StatelessWidget {
       nom: nom,
       onTap: onTap,
       retrait: .92,
-      child: verre
-          ? Verre(rayon: taille / 2, glace: glace, child: i)
-          : DecoratedBox(
-              decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
-              child: i,
-            ),
+      child: Opacity(
+        opacity: onTap == null ? .45 : 1,
+        child: verre
+            ? Verre(rayon: taille / 2, glace: glace, child: i)
+            : DecoratedBox(
+                decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
+                child: i,
+              ),
+      ),
     );
   }
 }

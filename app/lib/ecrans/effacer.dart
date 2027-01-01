@@ -130,11 +130,7 @@ Future<void> effaceDiscussion(BuildContext context, Discussion d, {required bool
   if (partout == null || !context.mounted) return;
   final oui = await confirmeEffacer(
     context,
-    titre: supprime
-        ? 'Supprimer la discussion\u202F?'
-        : d.notes
-        ? 'Nettoyer les notes\u202F?'
-        : 'Tout effacer\u202F?',
+    titre: supprime ? 'Supprimer la discussion\u202F?' : 'Nettoyer ${d.notes ? 'les notes' : 'la discussion'}\u202F?',
     ou: d.notes
         ? 'Sur ce téléphone'
         : !partout
@@ -142,7 +138,7 @@ Future<void> effaceDiscussion(BuildContext context, Discussion d, {required bool
         : d.groupe
         ? 'Ici, et les messages envoyés chez tous les membres'
         : 'Ici et chez ${d.nom}',
-    oui: supprime ? 'Supprimer' : 'Effacer',
+    oui: supprime ? 'Supprimer' : 'Nettoyer',
   );
   if (!oui) return;
   partout || d.notes ? s.videDiscussion(d.id) : s.nettoieIci(d.id);

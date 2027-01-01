@@ -76,7 +76,7 @@ void main() {
     await glisse(t, 'Max');
     await touche(t, 'Nettoyer');
     await touche(t, find.text('Pour moi'));
-    await touche(t, find.text('Effacer'));
+    await touche(t, find.text('Nettoyer').last);
     expect(s.messages('max'), isEmpty);
     expect(s.discussion('max'), isNotNull);
   });

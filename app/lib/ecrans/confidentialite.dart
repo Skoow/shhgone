@@ -12,6 +12,7 @@ import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
+import 'carte.dart' show montreMa;
 import 'trouvable.dart';
 
 class EcranConfidentialite extends StatelessWidget {
@@ -57,8 +58,9 @@ class EcranConfidentialite extends StatelessWidget {
   }
 }
 
-void _arrete(BuildContext context, Personne p) {
-  final s = Donnees.lis(context)..partage(p.id, false);
+Future<void> _arrete(BuildContext context, Personne p) async {
+  final s = Donnees.lis(context);
+  if (!await montreMa(context, p, false) || !context.mounted) return;
   dit(context, '${p.nom} ne voit plus ma position', icone: 'map-pin', annule: () => s.partage(p.id, true));
 }
 

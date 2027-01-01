@@ -910,8 +910,8 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) =>
-      _fais('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'neuf': neuf});
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) =>
+      _fais('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'neuf': true});
   @override
   Future<bool> coupeLienGroupe(String groupe) => _fais('couper_groupe', {'ik': groupe});
 
@@ -1616,14 +1616,14 @@ class SourceMoteur extends SansMoteur {
   Future<String?> monLien() async {
     final l = await _texte('lien');
     if (l == null) return null;
-    _lienFin = DateTime.now().add(const Duration(hours: 24));
+    _lienFin = maintenant.add(const Duration(hours: 24));
     notifyListeners();
     return '${_site.authority}/i#$l';
   }
 
   DateTime? _lienFin;
   @override
-  DateTime? get lienFin => _lienFin?.isAfter(DateTime.now()) == true ? _lienFin : null;
+  DateTime? get lienFin => _lienFin?.isAfter(maintenant) == true ? _lienFin : null;
   @override
   Future<bool> relitLien() => _etatLien(false);
   @override

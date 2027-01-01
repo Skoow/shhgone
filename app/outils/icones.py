@@ -13,14 +13,15 @@ def rect(a):
 out, traits, pairs = [], [], []
 for nom, svg in sorted(D.items()):
     if nom == "etincelle": continue  # le S : outils à part (logo)
-    traces, au_trait = [], False
+    traces, au_trait = [], []
     for bal, attrs in re.findall(r"<(\w+)([^>]*?)/?>", svg):
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
         if "transform" in a: raise SystemExit(f"{nom} : transform non lu")
-        au_trait |= "stroke" in a
-        traces.append(a["d"] if bal == "path" else cercle(a) if bal == "circle" else rect(a))
-    if au_trait: traits.append(nom)
+        d = a["d"] if bal == "path" else cercle(a) if bal == "circle" else rect(a)
+        if "stroke" in a: au_trait.append(f"({a['stroke-width']}, '{d}')")
+        else: traces.append(d)
+    if au_trait: traits.append(f"  '{nom}': [{', '.join(au_trait)}],")
     if 'fill-rule="evenodd"' in svg: pairs.append(nom)
     out.append(f"  '{nom}': '{' '.join(traces)}',")
-(R / "app/lib/theme/traces.dart").write_text("// Écrit par outils/icones.py : ne pas modifier à la main.\nconst traces = <String, String>{\n" + "\n".join(out) + "\n};\n\n// Dessinées au trait, et non pleines.\nconst auTrait = {" + ", ".join(f"'{n}'" for n in traits) + "};\n\n// Percées : un tracé dans l'autre fait un trou.\nconst percees = {" + ", ".join(f"'{n}'" for n in pairs) + "};\n")
+(R / "app/lib/theme/traces.dart").write_text("// Écrit par outils/icones.py : ne pas modifier à la main.\nconst traces = <String, String>{\n" + "\n".join(out) + "\n};\n\n// Ce qui se dessine au trait, et sa largeur, en plus des formes pleines.\nconst traits = <String, List<(double, String)>>{\n" + "\n".join(traits) + "\n};\n\n// Percées : un tracé dans l'autre fait un trou.\nconst percees = {" + ", ".join(f"'{n}'" for n in pairs) + "};\n")
 print(len(out), "icônes")

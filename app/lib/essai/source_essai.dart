@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/qr.dart';
 import '../modele/camera.dart';
 import '../modele/carte.dart';
 import '../modele/modele.dart';
@@ -11,7 +12,6 @@ import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
-import '../commun/qr.dart';
 import 'feuillet.dart';
 import 'fond.dart';
 import 'paysage.dart';
@@ -943,19 +943,13 @@ class SourceEssai extends Source {
 
   @override
   LienGroupe? lienGroupe(String groupe) => _liens[groupe];
-  late final _liens = <String, LienGroupe>{
-    'famille': (
-      lien: 'shhgone.com/g#ak9wtsuw7g948wx4rs2hdq',
-      fin: maintenant.add(const Duration(days: 7)),
-      unique: false,
-    ),
-  };
+  final _liens = <String, LienGroupe>{};
   @override
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) async {
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) async {
     if (refuse) return false;
-    final l = neuf ? null : _liens[groupe]?.lien, n = '${_suite++}';
+    final n = '${_suite++}';
     _liens[groupe] = (
-      lien: l ?? 'shhgone.com/g#${'n$n'.padRight(22, 'k7x4rs2hdq8w')}'.substring(0, 36),
+      lien: 'shhgone.com/g#${'n$n'.padRight(22, 'k7x4rs2hdq8w')}'.substring(0, 36),
       fin: maintenant.add(duree),
       unique: unique,
     );
@@ -1157,6 +1151,7 @@ class SourceEssai extends Source {
   @override
   void refuseEnregistrement() => refuseParAutre(moi.id);
   void refuseParAutre(String personne) => _metAppel(_direct?.change(enregistre: (.refuse, personne)));
+  void annuleParAutre() => _metAppel(_direct?.change(enregistre: (.non, null)));
   void demandeEnregistrement(String personne) => _metAppel(_direct?.change(enregistre: (.demande, personne)));
 
   /// Des syllabes rapides, des pauses entre les phrases ; à plusieurs, chacun son tour.
@@ -1323,9 +1318,11 @@ class SourceEssai extends Source {
   @override
   bool partageVers(String id) => _voient.contains(id);
   @override
-  void partage(String id, bool oui) {
+  Future<bool> partage(String id, bool oui) async {
+    if (refuse) return false;
     oui ? _voient.add(id) : _voient.remove(id);
     notifyListeners();
+    return true;
   }
 
   @override
@@ -1975,9 +1972,11 @@ class SourceEssai extends Source {
   }
 
   @override
-  void effaceMoment(String moment) {
+  Future<bool> effaceMoment(String moment) async {
+    if (refuse) return false;
     _miens = [..._miens.where((m) => m.id != moment)];
     notifyListeners();
+    return true;
   }
 
   @override
@@ -2061,7 +2060,8 @@ class SourceEssai extends Source {
   @override
   Urgence urgence(String personne) => _urgences[personne] ?? Urgence.non;
   @override
-  void accordeUrgence(String personne, bool oui) {
+  Future<bool> accordeUrgence(String personne, bool oui) async {
+    if (refuse) return false;
     _urgences[personne] = oui ? Urgence.attente : Urgence.non;
     notifyListeners();
     if (oui && _fixe == null) {
@@ -2071,6 +2071,7 @@ class SourceEssai extends Source {
         notifyListeners();
       });
     }
+    return true;
   }
 
   @override

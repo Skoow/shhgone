@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/modele/modele.dart';
 
@@ -50,9 +51,43 @@ void main() {
   testWidgets('une demande de l’autre s’accepte ou se refuse', (t) async {
     final s = await ouvre(t);
     await ecrans['enregistredemande']!(t);
-    expect(find.text('Max veut enregistrer'), findsOneWidget);
+    expect(find.text('Max le demande'), findsOneWidget);
+    expect(find.text('Chiffré de bout en bout'), findsOneWidget);
     await touche(t, find.text('Refuser'));
     expect(s.appel!.enregistre, Enregistre.refuse);
+  });
+
+  testWidgets('la demande sonne une fois, attend le retour à l’appel, et part si l’autre renonce', (t) async {
+    final s = await ouvre(t);
+    var sons = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (c) async {
+      expect((c.arguments as Uint8List).length, 44 + 2 * 18522);
+      sons++;
+      return null;
+    });
+    await appel(t, 'max');
+    await touche(t, 'Ajouter');
+    s.demandeEnregistrement('max');
+    await pose(t);
+    expect((find.text('Max le demande').evaluate().length, sons), (0, 0));
+    await t.binding.handlePopRoute();
+    await pose(t);
+    expect((find.text('Max le demande').evaluate().length, sons), (1, 1));
+    // Réduit : ni oui ni non.
+    await t.binding.handlePopRoute();
+    await pose(t);
+    expect(s.appel!.enregistre, Enregistre.demande);
+    expect(find.text('Max le demande'), findsNothing);
+    await touche(t, find.bySemanticsLabel(RegExp('^Revenir')));
+    expect((find.text('Max le demande').evaluate().length, sons), (1, 2));
+    s.annuleParAutre();
+    await pose(t);
+    expect(find.text('Max le demande'), findsNothing);
+    s.demandeEnregistrement('max');
+    await pose(t);
+    s.raccroche();
+    await pose(t);
+    expect(find.text('Max le demande'), findsNothing);
   });
 
   testWidgets('un refus vaut pour tout l’appel', (t) async {
