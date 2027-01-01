@@ -2227,7 +2227,7 @@ impl Discussions {
         for d in m.discussions.values_mut() {
             d.fil.perdus();
         }
-        // D'avant D42-303 : des messages épinglés, sous l'identifiant qu'ils avaient dans leur discussion.
+        // Les identifiants d'une ancienne version mènent à la discussion d'origine : ils s'effacent.
         if let Some(d) = m.discussions.get_mut(&NOTES)
             && !d.fil.passes.is_empty()
         {

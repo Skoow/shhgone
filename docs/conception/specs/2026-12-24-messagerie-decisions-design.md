@@ -2049,8 +2049,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       Sinon il part avec l'épingle, même si sa propre durée finissait plus tard (D42-300). **Une app modifiée** qui épingle sans fin ne retient pas le message de l'autre au-delà de 8 jours après l'envoi : c'est le téléphone de
       l'autre qui compte. Une heure dans le futur est ramenée à l'heure de réception ; une heure trop ancienne n'épingle rien. Le serveur ne voit ni l'épingle ni sa fin. Limite, comme avant : rien n'empêche
       une app modifiée de garder sa propre copie. Dans un groupe, chacun ne retient que la dernière épingle des autres : une plus ancienne ne tient plus le message que chez son auteur ;
-    - **âge du compte** : pour soi, sur son propre profil, au mois près. Le serveur disait déjà cette date à la session du compte (« Membre depuis ») ; il n'apprend rien. **Pas pour les contacts** : elle n'existe chez eux
-      nulle part, et la leur donner leur apprendrait quelque chose, donc pas d'hexagone sur la fiche d'un contact tant que le propriétaire n'en décide pas ;
+    - **âge d'une identité** : celui que le serveur atteste, pour soi et pour ses contacts (détail sous D42-303) ;
     - **prolonger une jetable** : serveur et moteur seulement. Le pont ne sait encore ni créer ni ouvrir une seconde identité.
   - **Limite de la session longue** : un jeton volé dans un téléphone ouvert vaut aussi longtemps qu'il sert. La déconnexion du téléphone depuis « Mon compte » le coupe aussitôt.
 - **D42-300, l'épingle finit dans les notes, aucun transfert** (décision du propriétaire, 1er janvier 2027 ; complète D42-127 et D42-299) :
@@ -2125,3 +2124,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       lancement, la passkey est demandée deux fois (le téléphone ne sait pas d'avance que le compte n'existe plus). Ouvrir un autre compte sur ce téléphone ne les efface pas ;
     - **nouveau téléphone** : le transfert n'existe pas encore ; les notes y entreront avec les messages. D'ici là elles restent sur l'ancien ;
     - **app modifiée** : elle peut garder le nom de l'auteur, comme une capture d'écran. Le serveur ne voit ni épingle ni note.
+  - **Codé, moteur et pont : âge d'une identité** (1er janvier 2027) :
+    - le serveur joint le mois signé à la réponse de chaque écriture d'annuaire ; l'app le vérifie et le garde au coffre privé, avec son entrée ;
+    - **aucun message de plus** : il part dans la demande de contact, à la suite de la vignette, et dans l'acceptation, avec la preuve de s'être parlé. Les deux gardent leur taille : le serveur ne voit pas s'il y est ;
+    - qui le reçoit vérifie la signature pour l'identité avec qui il parle, puis garde le mois dans son contact. Faux ou absent : pas d'hexagone, la demande ou l'acceptation vaut tout de même ;
+    - **app modifiée** : elle peut taire son âge, pas le changer, le prendre à un autre ni le signer. **Serveur menteur** : il peut dire un faux mois, comme il tient déjà l'annuaire ;
+    - une **jetable** n'a pas d'âge : le serveur n'en signe pas. Une clé d'identité neuve repart du mois en cours ;
+    - **limite** : une personne devenue contact avant que son app ait reçu l'attestation reste sans hexagone jusqu'à une nouvelle demande. Un membre de groupe hors de ses contacts n'en montre pas.

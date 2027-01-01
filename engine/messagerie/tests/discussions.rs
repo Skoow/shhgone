@@ -3179,7 +3179,7 @@ fn epingle_un_message_ecrit_seulement() {
     assert_eq!(notes(&m, A), [(false, "un")]);
 }
 
-/// D42-303 : rien de ce que l'appareil garde ne relie une note à son auteur, à sa discussion ou au message.
+/// Rien de ce que l'appareil garde ne relie une note à son auteur, à sa discussion ou au message (D42-303).
 #[test]
 fn note_sans_lien_avec_son_auteur() {
     let mut m = Monde::nouveau();
@@ -3208,8 +3208,8 @@ fn note_sans_lien_avec_son_auteur() {
     assert!(!ailleurs.contains(&hex(&note.id)) && !ailleurs.contains("garde-moi"));
 }
 
-/// Une note d'avant D42-303 portait la discussion, le nom et l'identifiant du message : tout part à
-/// l'ouverture, du disque aussi. Un fichier épinglé, scellé au nom de la discussion, ne se garde pas.
+/// Une note qui porte une discussion, un nom et l'identifiant d'un message les perd à l'ouverture, sur le disque
+/// aussi. Un fichier épinglé, scellé au nom de sa discussion, ne se garde pas (D42-303).
 #[test]
 fn notes_d_avant_sans_auteur() {
     let mut m = Monde::nouveau();
@@ -3254,7 +3254,7 @@ fn notes_d_avant_sans_auteur() {
     }
 }
 
-/// D42-303 : une seule note en haut ; une case par ligne, qui reste cochée après un redémarrage ; un
+/// Une seule note en haut ; une case par ligne, qui reste cochée après un redémarrage ; un
 /// vocal à soi, jamais une photo ni un document. Rien de tout cela hors des notes.
 #[test]
 fn notes_en_haut_et_a_cocher() {

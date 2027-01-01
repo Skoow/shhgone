@@ -3835,7 +3835,7 @@ impl Monde {
     }
 }
 
-/// Chaque identité dit son propre mois, une jetable aucun ; rien de plus ne part pour autant.
+/// Chaque identité dit son propre mois, une jetable aucun.
 #[test]
 fn age_d_une_identite_ajoutee() {
     for (jours, dit) in [(0, true), (7, false)] {

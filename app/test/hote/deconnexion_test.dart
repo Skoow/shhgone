@@ -109,7 +109,7 @@ void main() {
     expect(etiquettes(), hasLength(1), reason: 'il reste chloe_d, chiffrée');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  // D42-303 : 13 mois sans ouvrir l'app, ou un bannissement définitif. Ici, un serveur reparti de rien.
+  // Un serveur reparti de rien ne connaît plus le compte, comme après 13 mois ou un bannissement (D42-303).
   test('compte effacé du serveur : les notes et les messages gardés se rouvrent', skip: sauf, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);

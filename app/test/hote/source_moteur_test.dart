@@ -192,6 +192,12 @@ void main() {
     await attend(() => a.contacts.single.verifiee && a.discussion(idB)!.membres.single.verifiee, 'bouclier');
     expect(b.contacts.single.verifiee, isFalse);
 
+    // L'âge signé par le serveur, le même pour soi et chez l'autre.
+    final mois = DateTime.utc(DateTime.now().toUtc().year, DateTime.now().toUtc().month);
+    expect([
+      for (final d in [a.moi.depuis, b.contacts.single.depuis, a.contacts.single.depuis]) (d!.year, d.month),
+    ], List.filled(3, (mois.year, mois.month)));
+
     // Effacé chez les deux, à l'écran aussi.
     b.efface(idA, b.messages(idA).last.id, partout: true);
     await attend(() => a.messages(idB).length == 1, 'effacé');

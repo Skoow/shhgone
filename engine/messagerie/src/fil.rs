@@ -719,7 +719,7 @@ impl Ligne {
         let emoji = |v: &Value| v.as_str().map(str::to_owned);
         let reaction = |v: &Value| Some((fixe(v.get(0)?)?, emoji(v.get(1)?)?));
         let (note, a_moi, ancienne) = match j.get("note") {
-            // Avant D42-303, une note gardait la discussion et le nom de son auteur.
+            // Forme d'une ancienne version, avec l'auteur et son nom : seul le texte en est lu (D42-303).
             Some(Value::Array(n)) => {
                 let a_moi = fixe(n.first()?)? == NOTES;
                 (Some(Note::default()), a_moi, !a_moi)

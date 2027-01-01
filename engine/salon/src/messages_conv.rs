@@ -301,7 +301,7 @@ pub enum MessageConv {
         choix: Vec<u8>,
     },
     /// Demande acceptée ; l'autre vérifie ([`Parle::vaut`]) avant de la dire acceptée.
-    /// Avec l'âge attesté de qui accepte : aucun message de plus.
+    /// Et l'âge attesté de qui accepte.
     Parle(Parle, Option<Age>),
     /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
     Vignette {
