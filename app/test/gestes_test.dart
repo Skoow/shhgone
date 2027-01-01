@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart';
+
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -643,5 +645,33 @@ void main() {
     final n = s.archivees.length;
     await touche(t, find.bySemanticsLabel(RegExp('^Remettre Max')));
     expect(s.archivees, hasLength(n - 1));
+  });
+
+  testWidgets("tenue pendant qu'elle arrive, une bulle garde sa largeur et ses lignes", (t) async {
+    const texte = 'Je passe prendre le pain en rentrant, puis on part tous ensemble vers le lac avant la nuit';
+    final s = await ouvre(t, taille: petit);
+    await ecrans['conversation']!(t);
+    s.ecris('lina', const Texte(texte));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    final f = find.text(texte, findRichText: true);
+    RenderParagraph mots(Finder x) =>
+        t.renderObject<RenderParagraph>(find.descendant(of: x, matching: find.byType(RichText), matchRoot: true).first);
+    Set<double> lignes(RenderParagraph p) => {
+      for (final b in p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: texte.length))) b.top,
+    };
+    final ici = t.getTopLeft(f), g = await t.startGesture(t.getCenter(f));
+    final large = mots(f).size, avant = lignes(mots(f));
+    expect(avant.length, greaterThan(1));
+    for (var i = 0; i < 70 && f.evaluate().length < 2; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+      expect(mots(f.first).size, large);
+    }
+    await g.up();
+    await pose(t);
+    expect(f, findsNWidgets(2));
+    expect(ici, isNot(t.getTopLeft(f.first)), reason: "l'appui a bien commencé pendant l'arrivée");
+    expect(mots(f.last).size, large);
+    expect(lignes(mots(f.last)), avant);
   });
 }

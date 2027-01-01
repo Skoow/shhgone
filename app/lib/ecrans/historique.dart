@@ -37,28 +37,24 @@ class SensDuree extends StatelessWidget {
       SensAppel.entrant => 'Entrant',
       SensAppel.sortant => 'Sortant',
     };
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: sens, style: style(14.5, 560, manque ? c.danger : c.encre.withValues(alpha: .78))),
-          if (a.duree > Duration.zero) ...[
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(7, 2, 7, 0),
-                child: CustomPaint(
-                  size: const Size(16, 8),
-                  painter: _Tilde(a.sens == SensAppel.sortant ? c.action : Color(c.nuit ? 0xFF35C98A : 0xFF178A5B)),
-                ),
+    return Wrap(
+      spacing: 7,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(sens, style: style(14.5, 560, manque ? c.danger : c.encre.withValues(alpha: .78))),
+        if (a.duree > Duration.zero)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 7,
+            children: [
+              CustomPaint(
+                size: const Size(16, 8),
+                painter: _Tilde(a.sens == SensAppel.sortant ? c.action : Color(c.nuit ? 0xFF35C98A : 0xFF178A5B)),
               ),
-            ),
-            TextSpan(text: rebours(a.duree), style: style(14.5, 450, c.gris)),
-          ],
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(height: 1.4),
+              Flexible(child: Text(rebours(a.duree), style: style(14.5, 450, c.gris))),
+            ],
+          ),
+      ],
     );
   }
 }

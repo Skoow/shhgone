@@ -109,8 +109,10 @@ final Map<String, Chemin> ecrans = {
   },
   'appelssupprime': (t) async {
     await ecrans['appelschoix']!(t);
-    await t.tapAt(const Offset(60, 120));
-    await pose(t);
+    for (final nom in ['Lina', 'Max']) {
+      await t.tapAt(t.getCenter(find.text(nom).first));
+      await pose(t);
+    }
     await touche(t, 'Supprimer');
   },
   'enregistres': (t) async {

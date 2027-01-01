@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/composants.dart';
 import 'package:shhgone/modele/reglages.dart';
 import 'package:shhgone/theme/couleurs.dart';
+
+import 'outils.dart';
 
 void main() {
   for (final nuit in [false, true]) {
@@ -40,4 +43,18 @@ void main() {
       }
     });
   }
+
+  testWidgets("la transparence réduite sur l'iPhone, au départ ou en cours de route : la glace devient pleine", (
+    t,
+  ) async {
+    const canal = MethodChannel('shhgone/clarte');
+    final m = t.binding.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(canal, (_) async => true);
+    addTearDown(() => m.setMockMethodCallHandler(canal, null));
+    await ouvre(t);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await m.handlePlatformMessage(canal.name, canal.codec.encodeMethodCall(const MethodCall('opaque', false)), (_) {});
+    await pose(t);
+    expect(find.byType(BackdropFilter), findsWidgets);
+  });
 }

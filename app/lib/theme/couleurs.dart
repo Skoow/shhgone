@@ -206,6 +206,9 @@ class Couleurs {
       : _fond == fondConversation && !nuit
       ? const Color(0xFFFFFFFF)
       : _jn(0xFFE9E9EE, 0xFF2A2A2E);
+
+  /// Un bouton discret : plus clair que la feuille de glace qui le porte.
+  Color get doux => _glace ? carte : creux;
   Color get encre => _jn(0xFF111216, 0xFFF5F5F7);
   Color get gris => _jn(0xFF6A6C74, 0xFF9C9CA5);
   Color get trait => _jn(0xFFE2E2E7, 0xFF2D2D31);

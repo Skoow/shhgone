@@ -147,13 +147,22 @@ enum Genre { plein, doux, danger }
 
 /// Un bouton sur toute la largeur.
 class Gros extends StatelessWidget {
-  const Gros(this.texte, {super.key, required this.onTap, this.genre = Genre.plein, this.icone, this.petit = false});
+  const Gros(
+    this.texte, {
+    super.key,
+    required this.onTap,
+    this.genre = Genre.plein,
+    this.icone,
+    this.petit = false,
+    this.haut,
+  });
   final String texte;
   final VoidCallback? onTap;
   final Genre genre;
 
   /// À deux sur une ligne.
   final bool petit;
+  final double? haut;
   final String? icone;
 
   @override
@@ -161,7 +170,7 @@ class Gros extends StatelessWidget {
     final c = Th.of(context);
     final (fond, encre) = switch (genre) {
       Genre.plein => (c.action, c.sur),
-      Genre.doux => (c.creux, c.encre),
+      Genre.doux => (c.doux, c.encre),
       Genre.danger => (melange(c.danger, c.fond, .16), c.danger),
     };
     return Opacity(
@@ -170,7 +179,7 @@ class Gros extends StatelessWidget {
         nom: texte,
         onTap: onTap,
         child: Container(
-          constraints: BoxConstraints(minHeight: petit ? 50 : 54),
+          constraints: BoxConstraints(minHeight: haut ?? (petit ? 50 : 54)),
           padding: EdgeInsets.symmetric(horizontal: petit ? 10 : 18, vertical: 10),
           decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(16)),
           child: Row(
@@ -182,7 +191,9 @@ class Gros extends StatelessWidget {
                   child: Ic(icone!, taille: 20, couleur: encre),
                 ),
               Flexible(
-                child: Text(texte, textAlign: TextAlign.center, style: style(petit ? 15 : 16.5, 600, encre)),
+                child: texte.contains(' ')
+                    ? Text(texte, textAlign: TextAlign.center, style: style(petit ? 15 : 16.5, 600, encre))
+                    : Entier(texte, style: style(petit ? 15 : 16.5, 600, encre)),
               ),
             ],
           ),
@@ -190,6 +201,21 @@ class Gros extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Un mot seul ne se coupe pas en deux : s'il manque de place, il rapetisse.
+class Entier extends StatelessWidget {
+  const Entier(this.texte, {super.key, required this.style, this.cale = Alignment.center});
+  final String texte;
+  final TextStyle style;
+  final Alignment cale;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: cale,
+    child: Text(texte, style: style),
+  );
 }
 
 /// Un compteur ne dépasse jamais deux chiffres.

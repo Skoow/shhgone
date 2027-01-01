@@ -10,6 +10,7 @@ import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/oklch.dart';
 import 'appel.dart';
 import 'barre_choix.dart';
 import 'effacer.dart';
@@ -131,7 +132,7 @@ class _EcranAppelsState extends State<EcranAppels> {
             _ACocher(
               coche: _choisis.contains(a.id),
               onTap: () => setState(() => _choisis.remove(a.id) || _choisis.add(a.id)),
-              child: _LigneAppel(a, d: s.discussion(a.avec)!),
+              child: _LigneAppel(a, d: s.discussion(a.avec)!, coche: _choisis.contains(a.id)),
             )
           else
             _tri == _Tri.enregistres
@@ -173,36 +174,44 @@ class _ACocher extends StatelessWidget {
     coche: coche,
     retrait: 1,
     onTap: onTap,
-    child: Row(
-      children: [
-        Padding(padding: const EdgeInsets.only(left: 20, bottom: 7), child: Rad(coche)),
-        Expanded(child: IgnorePointer(child: child)),
-      ],
-    ),
+    child: IgnorePointer(child: child),
   );
 }
 
 /// La carte d'une ligne d'appel.
 class _Fond extends StatelessWidget {
-  const _Fond({required this.child});
+  const _Fond({required this.child, this.coche});
   final Widget child;
+
+  /// Pendant un choix multiple : choisi ou non.
+  final bool? coche;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 7),
+      margin: EdgeInsets.fromLTRB(coche == null ? 14 : 8, 0, coche == null ? 14 : 8, 7),
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        color: coche ?? false ? melange(c.action, c.carte, .08) : c.carte,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      foregroundDecoration: coche ?? false
+          ? BoxDecoration(
+              border: Border.all(color: c.action, width: 2),
+              borderRadius: BorderRadius.circular(20),
+            )
+          : null,
       child: child,
     );
   }
 }
 
 class _LigneAppel extends StatelessWidget {
-  const _LigneAppel(this.a, {required this.d});
+  const _LigneAppel(this.a, {required this.d, this.coche});
   final Appel a;
   final Discussion d;
+  final bool? coche;
 
   @override
   Widget build(BuildContext context) {
@@ -211,8 +220,10 @@ class _LigneAppel extends StatelessWidget {
       retrait: .985,
       onTap: () => va(context, (_) => EcranHistorique(d.id)),
       child: _Fond(
+        coche: coche,
         child: Row(
           children: [
+            if (coche case final oui?) Padding(padding: const EdgeInsets.only(right: 12), child: Rad(oui)),
             AvatarDiscussion(d, moi: Donnees.lis(context).moi.id),
             const SizedBox(width: 12),
             Expanded(

@@ -420,6 +420,8 @@ class _LigneState extends State<Ligne> {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), w = widget;
+    // Écriture agrandie : la place va aux mots.
+    final gros = MediaQuery.textScalerOf(context).scale(10) > 13;
     return Column(
       children: [
         Opacity(
@@ -430,12 +432,15 @@ class _LigneState extends State<Ligne> {
             retrait: .985,
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
-              padding: EdgeInsets.symmetric(horizontal: w.marge, vertical: 9),
+              padding: EdgeInsets.symmetric(horizontal: gros ? w.marge * .6 : w.marge, vertical: 9),
               child: Row(
                 children: [
                   if (w.tete ?? (w.icone == null ? null : Pastille(w.icone!, danger: w.danger, neutre: w.tenue))
                       case final t?)
-                    Padding(padding: const EdgeInsets.only(right: 13), child: t),
+                    Padding(
+                      padding: EdgeInsets.only(right: gros ? 8 : 13),
+                      child: t,
+                    ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -446,7 +451,7 @@ class _LigneState extends State<Ligne> {
                             Flexible(
                               child: Text(
                                 w.titre,
-                                maxLines: w.serre ? 1 : null,
+                                maxLines: w.serre ? (gros ? 2 : 1) : null,
                                 overflow: w.serre ? TextOverflow.ellipsis : null,
                                 style: style(16, 500, c.encre).copyWith(height: 1.28),
                               ),

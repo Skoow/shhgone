@@ -443,7 +443,7 @@ class _EcranAppelState extends State<EcranAppel> {
                   Rond(
                     'arrows-in-simple',
                     nom: "Réduire l'appel",
-                    verre: !sombre,
+                    verre: !a.camera,
                     fond: const Color(0x24FFFFFF),
                     couleur: encre,
                     onTap: () => Navigator.of(context).pop(),
@@ -454,8 +454,8 @@ class _EcranAppelState extends State<EcranAppel> {
                         ? _Temoin(temoin)
                         : Container(
                             constraints: const BoxConstraints(minHeight: 28),
-                            margin: const EdgeInsets.symmetric(horizontal: 8),
-                            padding: const EdgeInsets.fromLTRB(10, 4, 13, 4),
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
                             decoration: BoxDecoration(
                               color: sombre ? const Color(0x17FFFFFF) : const Color(0x99FFFFFF),
                               borderRadius: BorderRadius.circular(14),
@@ -466,15 +466,16 @@ class _EcranAppelState extends State<EcranAppel> {
                               children: [
                                 Ic('lock-simple!', taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
                                 Flexible(
-                                  child: Text(
-                                    'Chiffré de bout en bout',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: style(
-                                      13.5,
-                                      560,
-                                      sombre ? const Color(0xD9FFFFFF) : c.gris,
-                                    ).copyWith(height: 1.3),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Chiffré de bout en bout',
+                                      style: style(
+                                        13.5,
+                                        560,
+                                        sombre ? const Color(0xD9FFFFFF) : c.gris,
+                                      ).copyWith(height: 1.3),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -494,7 +495,7 @@ class _EcranAppelState extends State<EcranAppel> {
                           Enregistre.refuse => 'Enregistrement refusé pour cet appel',
                           _ => "Enregistrer l'appel",
                         },
-                        verre: !sombre && a.enregistre != Enregistre.parMoi,
+                        verre: !a.camera && a.enregistre != Enregistre.parMoi,
                         fond: a.enregistre == Enregistre.parMoi ? _rouge : const Color(0x24FFFFFF),
                         couleur: a.enregistre == Enregistre.parMoi ? _blanc : encre,
                         onTap: _enregistre,
@@ -569,7 +570,7 @@ class _EcranAppelState extends State<EcranAppel> {
                           ),
                   ),
                   _Panneau(
-                    sombre: sombre,
+                    sombre: a.camera,
                     plie: _plie && a.etat != EtatDirect.entrant && !fini,
                     onPlie: entrant || fini ? null : () => setState(() => _plie = !_plie),
                     fin: entrant || fini ? null : s.raccroche,
@@ -589,7 +590,7 @@ class _EcranAppelState extends State<EcranAppel> {
                           'trash',
                           'Annuler',
                           () => s.finitRepondeur(envoie: false),
-                          sombre: sombre,
+                          sombre: a.camera,
                           taille: 74,
                         ),
                       ] else if (fini) ...[
@@ -618,7 +619,7 @@ class _EcranAppelState extends State<EcranAppel> {
                           'Son',
                           () => s.hautParleur(!a.hautParleur),
                           allume: a.hautParleur,
-                          sombre: sombre,
+                          sombre: a.camera,
                         ),
                         _Commande(
                           'microphone!',
@@ -626,14 +627,14 @@ class _EcranAppelState extends State<EcranAppel> {
                           () => s.coupeMicro(!a.coupe),
                           allume: a.coupe,
                           dit: a.coupe ? 'Rouvrir le micro' : 'Couper le micro',
-                          sombre: sombre,
+                          sombre: a.camera,
                         ),
                         _Commande(
                           'video-camera!',
                           'Caméra',
                           () => s.camera(!a.camera),
                           allume: a.camera,
-                          sombre: sombre,
+                          sombre: a.camera,
                         ),
                         if (s.sait(Fonction.voix))
                           _Commande(
@@ -642,9 +643,9 @@ class _EcranAppelState extends State<EcranAppel> {
                             () => maVoix(context, pourAppel: true),
                             allume: a.voix != null,
                             dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
-                            sombre: sombre,
+                            sombre: a.camera,
                           ),
-                        _Commande('user-plus', 'Ajouter', _ajoute, sombre: sombre),
+                        _Commande('user-plus', 'Ajouter', _ajoute, sombre: a.camera),
                       ],
                     ],
                   ),
@@ -852,7 +853,7 @@ class _Commande extends StatelessWidget {
     final (rond, encre) = fond != null
         ? (fond!, _blanc)
         : allume
-        ? (sombre ? _blanc : c.action, sombre ? const Color(0xFF0A1128) : _blanc)
+        ? (sombre || c.nuit ? _blanc : c.action, sombre || c.nuit ? const Color(0xFF0A1128) : _blanc)
         : sombre
         ? (const Color(0x1AFFFFFF), _blanc)
         : (c.creuxGlace, c.encre);
@@ -876,9 +877,10 @@ class _Commande extends StatelessWidget {
             child: Ic(icone, taille: 27, couleur: encre),
           ),
           const SizedBox(height: 7),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(nom, style: style(13, 600, sombre || c.nuit ? _blanc : c.encre).copyWith(height: 1.4)),
+          // Cinq de front : au-delà, les noms se toucheraient.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.15,
+            child: Entier(nom, style: style(13, 600, sombre || c.nuit ? _blanc : c.encre).copyWith(height: 1.4)),
           ),
         ],
       ),

@@ -88,14 +88,24 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
             alignment: w.centre ? Alignment.center : AlignmentDirectional.topStart,
             children: [
               if (v.text.isEmpty)
-                ExcludeSemantics(
-                  child: Text(
-                    w.indice,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: s.copyWith(color: w.couleurIndice ?? c.gris),
-                  ),
-                ),
+                w.indice.contains(' ')
+                    ? ExcludeSemantics(
+                        child: Text(
+                          w.indice,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: s.copyWith(color: w.couleurIndice ?? c.gris),
+                        ),
+                      )
+                    : Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: Entier(
+                            w.indice,
+                            cale: w.centre ? Alignment.center : Alignment.centerLeft,
+                            style: s.copyWith(color: w.couleurIndice ?? c.gris),
+                          ),
+                        ),
+                      ),
               EditableText(
                 key: editableTextKey,
                 controller: w.texte,

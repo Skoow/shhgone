@@ -560,7 +560,7 @@ class _ConversationState extends State<_Conversation> {
                     return AnimatedOpacity(
                       key: ValueKey(x.id),
                       duration: _choisi == x.id ? Duration.zero : t2,
-                      opacity: _choisi == null ? 1 : 0,
+                      opacity: _choisi == x.id ? 0 : 1,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -767,9 +767,9 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
       animation: _a,
       child: widget.child,
       builder: (_, e) {
-        if (_a.value == 1 || (calme && !widget.parti)) return e!;
+        // Mêmes enveloppes une fois arrivé : les changer perdrait un appui commencé pendant l'arrivée.
         if (!widget.parti) {
-          final v = vite.transform(_a.value);
+          final v = calme ? 1.0 : vite.transform(_a.value);
           return Opacity(
             opacity: v,
             child: Transform.translate(offset: Offset(-56 * sens * (1 - v), 14 * (1 - v)), child: e),
@@ -946,10 +946,9 @@ class _Tete extends StatelessWidget {
                                       decoration: BoxDecoration(color: c.enLigne, shape: BoxShape.circle),
                                     ),
                                   Flexible(
-                                    child: Text(
+                                    child: Entier(
                                       sous,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      cale: Alignment.centerLeft,
                                       style: style(
                                         12.5,
                                         p == null ? 400 : 600,

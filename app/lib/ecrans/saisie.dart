@@ -239,10 +239,11 @@ class _SaisieState extends State<Saisie> {
                             setState(() => _emojis = !_emojis);
                             _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
                           },
-                          child: SizedBox(
-                            width: 50,
+                          child: Container(
+                            width: 44,
                             height: 50,
-                            child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
+                            alignment: const Alignment(-.3, 0),
+                            child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris),
                           ),
                         ),
                       ],

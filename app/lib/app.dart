@@ -71,6 +71,21 @@ class _Cadre extends StatefulWidget {
 class _CadreState extends State<_Cadre> {
   final _nav = GlobalKey<NavigatorState>();
 
+  /// « Réduire la transparence » de l'iPhone, que Flutter ne dit pas ; Android n'a pas ce réglage.
+  static const _clarte = OptionalMethodChannel('shhgone/clarte');
+  var _opaque = false;
+
+  void _clarteChange(bool? o) {
+    if (mounted && o != null && o != _opaque) setState(() => _opaque = o);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _clarte.setMethodCallHandler((a) async => _clarteChange(a.arguments as bool?));
+    _clarte.invokeMethod<bool>('opaque').then(_clarteChange).ignore();
+  }
+
   @override
   Widget build(BuildContext context) => WidgetsApp(
     title: 'Shhgone',
@@ -89,7 +104,7 @@ class _CadreState extends State<_Cadre> {
         Jour.nuit => true,
       };
       final c = reglages.couleurs(nuit: nuit);
-      return AnnotatedRegion(
+      final page = AnnotatedRegion(
         value: (nuit ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
           statusBarColor: const Color(0x00000000),
           systemNavigationBarColor: const Color(0x00000000),
@@ -125,6 +140,11 @@ class _CadreState extends State<_Cadre> {
             ),
           ),
         ),
+      );
+      final m = MediaQuery.of(x);
+      return MediaQuery(
+        data: m.copyWith(highContrast: m.highContrast || _opaque),
+        child: page,
       );
     },
   );

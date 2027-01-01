@@ -311,7 +311,7 @@ class Rad extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: oui ? c.action : null,
-        border: oui ? null : Border.all(color: c.trait, width: 2),
+        border: oui ? null : Border.all(color: c.gris.withValues(alpha: .6), width: 2),
       ),
       child: oui ? Ic('check', taille: 16, couleur: c.sur) : null,
     );

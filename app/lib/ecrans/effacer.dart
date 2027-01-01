@@ -33,10 +33,16 @@ Future<bool> confirmeEffacer(
               spacing: 10,
               children: [
                 Expanded(
-                  child: Gros('Annuler', petit: true, genre: Genre.doux, onTap: () => Navigator.of(f).pop(false)),
+                  child: Gros(
+                    'Annuler',
+                    petit: true,
+                    haut: 46,
+                    genre: Genre.doux,
+                    onTap: () => Navigator.of(f).pop(false),
+                  ),
                 ),
                 Expanded(
-                  child: Gros(oui, petit: true, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
+                  child: Gros(oui, petit: true, haut: 46, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
                 ),
               ],
             ),

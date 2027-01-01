@@ -35,6 +35,14 @@ import UniformTypeIdentifiers
       self?.abri = appel.arguments as? Bool ?? false
       rend(nil)
     }
+    // « Réduire la transparence » : la glace devient pleine.
+    let clarte = FlutterMethodChannel(name: "shhgone/clarte", binaryMessenger: prise.messenger())
+    clarte.setMethodCallHandler { _, rend in rend(UIAccessibility.isReduceTransparencyEnabled) }
+    NotificationCenter.default.addObserver(
+      forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil, queue: .main
+    ) { _ in
+      clarte.invokeMethod("opaque", arguments: UIAccessibility.isReduceTransparencyEnabled)
+    }
     // Un secret copié : jamais partagé avec un autre appareil.
     FlutterMethodChannel(name: "shhgone/copie", binaryMessenger: prise.messenger()).setMethodCallHandler { appel, rend in
       guard appel.method == "secret", let texte = appel.arguments as? String else {
