@@ -36,7 +36,7 @@ class _EcranContactsState extends State<EcranContacts> {
         if (mot.isEmpty || nu(p.nom).contains(mot) || p.compte.contains(mot)) p,
     ];
     final favoris = mot.isEmpty ? l.where((p) => p.favori).toList() : const <Personne>[];
-    void ouvre(Personne p) => va(context, (_) => EcranConversation(p.id));
+    void ouvre(Personne p) => ouvreDiscussion(context, p.id);
     return PageTitre(
       titre: 'Contacts',
       droite: Row(

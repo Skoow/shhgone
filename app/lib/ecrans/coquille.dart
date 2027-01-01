@@ -49,6 +49,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
       if (_ici == Onglet.appels) Donnees.lis(context).appelsVus();
       _sens = (o.index - _ici.index).sign;
       _ici = o;
+      Donnees.lis(context).recache();
       _ouverts.add(o);
     });
     if (!MediaQuery.disableAnimationsOf(context)) _arrive.forward(from: 0);

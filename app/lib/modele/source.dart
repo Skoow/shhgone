@@ -7,6 +7,9 @@ import '../theme/couleurs.dart';
 
 enum Piece { photo, galerie, vocal }
 
+/// Montre de quoi taper un code et rend vrai dès que [bon] l'accepte.
+typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) bon);
+
 /// Tout ce que les écrans lisent et demandent. Le moteur le fournit ; `essai/` le joue en mémoire.
 /// Les écrans n'écrivent rien eux-mêmes : ils demandent, puis relisent quand la source prévient.
 abstract class Source extends ChangeNotifier {
@@ -220,4 +223,38 @@ abstract class Source extends ChangeNotifier {
 
   /// Veiller donne la position de la personne et le droit de la chercher, jusqu'à la fin.
   void repondsVeille(String discussion, String message, {required bool accepte}) {}
+
+  // Discussions verrouillées ou cachées, sur cet appareil seulement. Verrouillée et fermée, [messages] ne rend rien et
+  // l'aperçu ne dit que « Verrouillée ». Cachée, elle n'est plus dans [discussions] ni dans les non-lus.
+  /// Faux : il faut d'abord choisir le code des discussions.
+  bool get codeDiscussions => true;
+  Future<void> poseCodeDiscussions(String code) async {}
+  void verrouilleDiscussion(String discussion) {}
+  Future<bool> retireVerrou(String discussion, DemandeCode demande) async => false;
+
+  /// Demande ce que « Méthode d'ouverture » prévoit ; ouverte jusqu'à [refermeVerrou].
+  Future<bool> ouvreVerrou(String discussion, DemandeCode demande) async => false;
+  void refermeVerrou(String discussion) {}
+
+  bool get codeSecret => false;
+  Future<void> poseCodeSecret(String code) async {}
+  void cacheDiscussion(String discussion, bool oui) {}
+
+  /// Vides tant que [montreCachees] n'a pas reçu le bon code.
+  List<Discussion> get cachees => const [];
+
+  /// Ne dit jamais si le code était bon.
+  Future<void> montreCachees(String saisi) async {}
+  void recache() {}
+
+  /// Efface la discussion ici ; [remetsDiscussion] la rend, tant que l'annonce est à l'écran.
+  void supprimeDiscussion(String discussion) {}
+  void remetsDiscussion(String discussion) {}
+
+  // Signalement. Le serveur n'en prend que trois par jour.
+  bool get peutSignaler => true;
+
+  /// Des photos choisies dans le téléphone, redessinées : aucune donnée cachée n'y reste.
+  Future<List<Uint8List>> photos(int max) async => const [];
+  void signaleAvec(String id, String motif, String texte, List<Uint8List> photos) => signale(id, motif, texte);
 }

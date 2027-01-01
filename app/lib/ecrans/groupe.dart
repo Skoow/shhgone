@@ -13,12 +13,29 @@ import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
-import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'conversation.dart';
 import 'fiche.dart';
+import 'signalement.dart';
 import 'themes.dart';
+
+/// Quitte après confirmation, et revient à la liste.
+Future<void> quitteGroupe(BuildContext context, Discussion d) async {
+  final s = Donnees.lis(context);
+  final nav = Navigator.of(context), autres = d.membres.where((p) => p.id != s.moi.id).toList();
+  final seul = d.admins.length == 1 && d.admins.contains(s.moi.id) && autres.isNotEmpty;
+  final oui = await sur(
+    context,
+    'Quitter ${d.nom}\u202F?',
+    "Plus aucun message n'est reçu. Les messages envoyés restent jusqu'à la fin de leur minuteur."
+        '${seul ? ' ${autres.first.nom} devient administrateur.' : ''}',
+    'Quitter',
+  );
+  if (!oui) return;
+  nav.popUntil((r) => r.isFirst);
+  s.quitte(d.id);
+}
 
 /// La page d'un groupe. Ce qu'un membre ordinaire ne peut pas faire n'y est pas ; le serveur le refuse aussi.
 class EcranGroupe extends StatefulWidget {
@@ -52,21 +69,6 @@ class _EcranGroupeState extends State<EcranGroupe> {
     final s = Donnees.lis(context), n = _nom.text.trim(), d = s.discussion(widget.id);
     if (d == null) return;
     n.isEmpty ? _nom.text = d.nom : (n != d.nom ? s.renommeGroupe(d.id, n) : null);
-  }
-
-  Future<void> _quitte(Discussion d, Source s) async {
-    final nav = Navigator.of(context), autres = d.membres.where((p) => p.id != s.moi.id).toList();
-    final seul = d.admins.length == 1 && d.admins.contains(s.moi.id) && autres.isNotEmpty;
-    final oui = await sur(
-      context,
-      'Quitter ${d.nom}\u202F?',
-      "Plus aucun message n'est reçu. Les messages envoyés restent jusqu'à la fin de leur minuteur."
-          '${seul ? ' ${autres.first.nom} devient administrateur.' : ''}',
-      'Quitter',
-    );
-    if (!oui) return;
-    nav.popUntil((r) => r.isFirst);
-    s.quitte(d.id);
   }
 
   @override
@@ -183,7 +185,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
             ),
           for (final p in d.invites) _Membre(p, nom: p.nom, sous: 'Invitation envoyée'),
         ]),
-        Groupe([Ligne('sign-out', 'Quitter le groupe', danger: true, onTap: () => _quitte(d, s))]),
+        Groupe([Ligne('sign-out', 'Quitter le groupe', danger: true, onTap: () => quitteGroupe(context, d))]),
       ],
     );
   }
@@ -300,7 +302,7 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
               'Envoyer un message',
               onTap: () {
                 nav.popUntil((r) => r.isFirst);
-                va(context, (_) => EcranConversation(p.id));
+                ouvreDiscussion(context, p.id);
               },
             )
           else

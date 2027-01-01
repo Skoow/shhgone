@@ -398,9 +398,101 @@ class SourceEssai extends Source {
         : d.nonLus > 0
         ? 1
         : 2;
-    return _discussions.values.toList()
-      ..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
+    return [
+      for (final d in _discussions.values)
+        if (!d.cachee) _ferme(d),
+    ]..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
   }
+
+  Discussion _ferme(Discussion d) =>
+      d.verrouillee ? d.avec(apercu: const Apercu('Verrouillée', icone: 'lock-simple')) : d;
+
+  String? _ouverte, _codeDiscussions, _codeSecret;
+  var _montre = false;
+  @override
+  bool get codeDiscussions => _codeDiscussions != null || reglages.rang(Choix.ouverture) == 0;
+  @override
+  Future<void> poseCodeDiscussions(String code) async => _codeDiscussions = code;
+  @override
+  void verrouilleDiscussion(String discussion) => _change(discussion, (d) => d.avec(verrouillee: true));
+  Future<bool> _prouveDiscussion(DemandeCode demande) async {
+    final m = reglages.rang(Choix.ouverture);
+    return (m == 1 || await prouve()) && (m == 0 || await demande((c) async => c == _codeDiscussions));
+  }
+
+  @override
+  Future<bool> retireVerrou(String discussion, DemandeCode demande) async {
+    final oui = await _prouveDiscussion(demande);
+    if (oui) _change(discussion, (d) => d.avec(verrouillee: false));
+    return oui;
+  }
+
+  @override
+  Future<bool> ouvreVerrou(String discussion, DemandeCode demande) async {
+    final oui = await _prouveDiscussion(demande);
+    if (oui) _ouverte = discussion;
+    return oui;
+  }
+
+  @override
+  void refermeVerrou(String discussion) => _ouverte = _ouverte == discussion ? null : _ouverte;
+
+  @override
+  bool get codeSecret => _codeSecret != null;
+  @override
+  Future<void> poseCodeSecret(String code) async {
+    _codeSecret = code;
+    notifyListeners();
+  }
+
+  @override
+  void cacheDiscussion(String discussion, bool oui) {
+    _montre = false;
+    _change(discussion, (d) => d.avec(cachee: oui));
+  }
+
+  @override
+  List<Discussion> get cachees => [
+    if (_montre)
+      for (final d in _discussions.values)
+        if (d.cachee) _ferme(d),
+  ];
+  @override
+  Future<void> montreCachees(String saisi) async {
+    if (_codeSecret == null || saisi != _codeSecret) return;
+    _montre = true;
+    notifyListeners();
+  }
+
+  @override
+  void recache() {
+    if (!_montre) return;
+    _montre = false;
+    notifyListeners();
+  }
+
+  final _supprimees = <String, (Discussion, List<Message>)>{};
+  @override
+  void supprimeDiscussion(String discussion) {
+    _supprimees[discussion] = (_discussions.remove(discussion)!, _fils.remove(discussion) ?? const []);
+    notifyListeners();
+  }
+
+  @override
+  void remetsDiscussion(String discussion) {
+    final (d, l) = _supprimees.remove(discussion)!;
+    _discussions[discussion] = d;
+    _fils[discussion] = l;
+    notifyListeners();
+  }
+
+  var _signales = 0;
+  @override
+  bool get peutSignaler => _signales < 3;
+  @override
+  void signaleAvec(String id, String motif, String texte, List<Uint8List> photos) => _signales++;
+  @override
+  Future<List<Uint8List>> photos(int max) async => [paysage, paysage].take(max).toList();
 
   @override
   List<Categorie> get categories => _categories;
@@ -642,6 +734,8 @@ class SourceEssai extends Source {
 
   void verrouille() {
     _connu = _moi;
+    _ouverte = null;
+    _montre = false;
     _va(Porte.verrouillee);
   }
 
@@ -731,11 +825,13 @@ class SourceEssai extends Source {
     notifyListeners();
   }
 
-  @override
-  List<Message> messages(String discussion) => [
+  List<Message> _lus(String discussion) => [
     for (final m in _fils[discussion] ?? const <Message>[])
       if (m.fin?.isAfter(maintenant) ?? true) m,
   ];
+  @override
+  List<Message> messages(String discussion) =>
+      (_discussions[discussion]?.verrouillee ?? false) && _ouverte != discussion ? const [] : _lus(discussion);
 
   final _brouillons = <String, String>{};
   @override
@@ -746,9 +842,9 @@ class SourceEssai extends Source {
   @override
   void ecris(String discussion, Contenu c, {String? repond}) {
     final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}';
-    final a = messages(discussion).where((m) => m.id == repond).firstOrNull;
+    final a = _lus(discussion).where((m) => m.id == repond).firstOrNull;
     _fils[discussion] = [
-      ...messages(discussion),
+      ..._lus(discussion),
       Message(
         id: id,
         de: moi.id,
@@ -779,7 +875,7 @@ class SourceEssai extends Source {
     if (discussion != 'lina') return;
     dans(6000, () {
       _fils[discussion] = [
-        ...messages(discussion),
+        ..._lus(discussion),
         Message(
           id: 'm${_suite++}',
           de: 'lina',
@@ -853,7 +949,7 @@ class SourceEssai extends Source {
 
   @override
   bool modifie(String discussion, String message, String texte) {
-    final m = messages(discussion).where((m) => m.id == message).firstOrNull;
+    final m = _lus(discussion).where((m) => m.id == message).firstOrNull;
     if (m == null || m.etat == EtatEnvoi.vu) return false;
     _message(discussion, message, (m) => m.avec(contenu: Texte(texte), modifie: true));
     return true;
@@ -864,13 +960,13 @@ class SourceEssai extends Source {
       _message(discussion, message, (m) => m.avec(contenu: (m.contenu as Vocal).nomme(nom)));
 
   void _message(String discussion, String id, Message Function(Message) f) {
-    _fils[discussion] = [for (final m in messages(discussion)) m.id == id ? f(m) : m];
+    _fils[discussion] = [for (final m in _lus(discussion)) m.id == id ? f(m) : m];
     notifyListeners();
   }
 
   @override
   void efface(String discussion, String message, {required bool partout}) {
-    _fils[discussion] = [...messages(discussion).where((m) => m.id != message)];
+    _fils[discussion] = [..._lus(discussion).where((m) => m.id != message)];
     notifyListeners();
   }
 

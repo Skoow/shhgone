@@ -11,7 +11,6 @@ import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
-import '../commun/route.dart';
 import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../commun/tirer.dart';
@@ -23,6 +22,7 @@ import '../theme/oklch.dart';
 import 'conversation.dart';
 import 'fiche.dart';
 import 'retouche.dart';
+import 'signalement.dart';
 
 const _blanc = Color(0xFFFFFFFF);
 const _ecrans = [3, 5, 10], _vies = [1, 3, 7];
@@ -418,7 +418,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
     final p = widget.de!, nav = Navigator.of(context);
     _s.repondsMoment(p.id, _l[_i], t.trim());
     nav.pop();
-    va<void>(nav.context, (_) => EcranConversation(p.id));
+    ouvreDiscussion(nav.context, p.id);
   }
 
   void _supprime(Moment m) {
@@ -801,7 +801,7 @@ Future<void> _vus(BuildContext context, Moment m) {
                   encre: c.sur,
                   fait: () {
                     nav.popUntil((r) => r.isFirst);
-                    va<void>(nav.context, (_) => EcranConversation(p.id));
+                    ouvreDiscussion(nav.context, p.id);
                   },
                 )
               : null,

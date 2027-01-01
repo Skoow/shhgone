@@ -28,10 +28,19 @@ import 'emojis.dart';
 import 'fiche.dart';
 import 'lieu.dart';
 import 'menu_message.dart';
+import 'pave.dart';
 import 'nouveau.dart';
 import 'nouveau_sondage.dart';
 import 'rendez_vous.dart';
 import 'saisie.dart';
+
+/// Ouvre une discussion, après le visage ou le code si elle est verrouillée.
+Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = false}) async {
+  final nav = Navigator.of(context), s = Donnees.lis(context), d = s.discussion(id);
+  if ((d?.verrouillee ?? false) && !await s.ouvreVerrou(id, demandeCode(context, d!.nom))) return;
+  final p = PageGlisse<void>((_) => EcranConversation(id));
+  unawaited(remplace ? nav.pushReplacement(p) : nav.push(p));
+}
 
 class EcranConversation extends StatelessWidget {
   const EcranConversation(this.id, {super.key});
@@ -98,6 +107,7 @@ class _ConversationState extends State<_Conversation> {
     _temps.cancel();
     _defile.dispose();
     _foyer.dispose();
+    _s.refermeVerrou(widget.id);
     super.dispose();
   }
 
@@ -235,7 +245,7 @@ class _ConversationState extends State<_Conversation> {
       // Le nom d'un vocal n'est que pour moi.
       _s.ecris(p.id, x is Vocal ? x.nomme('') : x);
     }
-    Navigator.of(context).pushReplacement(PageGlisse<void>((_) => EcranConversation(p.id)));
+    ouvreDiscussion(context, p.id, remplace: true);
   }, sauf: d.id);
 
   Widget _barreChoix(Discussion d) {

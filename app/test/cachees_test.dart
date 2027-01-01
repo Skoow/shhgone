@@ -1,0 +1,121 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/modele/reglages.dart';
+
+import 'ecrans.dart';
+import 'outils.dart';
+
+Future<void> cherche(WidgetTester t, String mot) async {
+  await t.enterText(find.byType(EditableText), mot);
+  await t.testTextInput.receiveAction(TextInputAction.search);
+  await pose(t);
+}
+
+void main() {
+  setUpAll(polices);
+
+  testWidgets('cacher demande un code secret, posé une seule fois dans Verrouillage', (t) async {
+    final s = await ouvre(t);
+    await ecrans['coderequis']!(t);
+    expect(s.discussions.map((d) => d.id), contains('papa'));
+    await touche(t, 'Ouvrir le réglage');
+    await vers(t, find.text('Code secret'));
+    await t.enterText(find.byType(EditableText), 'bat');
+    await pose(t);
+    expect(find.text('encore 3'), findsOne);
+    await touche(t, 'Enregistrer');
+    expect(s.codeSecret, isFalse);
+    await t.enterText(find.byType(EditableText), 'bateau');
+    await pose(t);
+    await touche(t, 'Enregistrer');
+    expect(s.codeSecret, isTrue);
+  });
+
+  testWidgets('cachée : ni liste, ni non-lus, ni choix ; un mauvais code ressemble à une recherche vide', (t) async {
+    final s = await ouvre(t);
+    await s.poseCodeSecret('bateau');
+    final n = s.discussions.fold(0, (n, d) => n + d.nonLus);
+    await tiens(t, 'Papa');
+    await touche(t, find.text('Cacher'));
+    expect(find.text('Papa'), findsNothing);
+    expect(s.discussions.fold(0, (n, d) => n + d.nonLus), lessThan(n));
+    await cherche(t, 'bateaux');
+    expect(find.text('Aucun résultat.'), findsOne);
+    expect(find.text('Cachées'), findsNothing);
+    await cherche(t, 'bateau');
+    expect(find.text('Cachées'), findsOne);
+    expect(find.text('Papa'), findsOne);
+    await onglet(t, 'Contacts');
+    await onglet(t, 'Discussions');
+    expect(find.text('Cachées'), findsNothing);
+  });
+
+  testWidgets('verrouillée : rien ne se lit avant le bon code, redemandé à chaque entrée', (t) async {
+    final s = await ouvre(t);
+    s.regle(s.reglages.choisit(Choix.ouverture, 1));
+    Future<void> code(String c) async {
+      for (final n in c.split('')) {
+        await touche(t, n);
+      }
+    }
+
+    await tiens(t, 'Lina');
+    await touche(t, find.text('Verrouiller'));
+    await code('1234');
+    expect(s.messages('lina'), isEmpty);
+    expect(find.text('Verrouillée'), findsOne);
+    await discussion(t, 'Lina');
+    await code('9999');
+    expect(find.text('Code faux'), findsOne);
+    expect(s.messages('lina'), isEmpty);
+    await code('1234');
+    expect(s.messages('lina'), isNotEmpty);
+    await touche(t, 'Retour');
+    await pose(t);
+    expect(s.messages('lina'), isEmpty);
+    await discussion(t, 'Lina');
+    await touche(t, find.text('Annuler'));
+    expect(s.messages('lina'), isEmpty);
+  });
+
+  testWidgets('une discussion supprimée se remet', (t) async {
+    final s = await ouvre(t);
+    final n = s.messages('papa').length;
+    await tiens(t, 'Papa');
+    await touche(t, find.text('Supprimer'));
+    expect(s.discussion('papa'), isNull);
+    await touche(t, 'Annuler');
+    expect(s.messages('papa'), hasLength(n));
+  });
+
+  testWidgets('signaler : des photos, sauf quand il ne faut pas en recevoir', (t) async {
+    final s = await ouvre(t);
+    await ecrans['signalphotos']!(t);
+    expect(find.bySemanticsLabel(RegExp('^Retirer la photo')), findsNWidgets(2));
+    await touche(t, 'Retirer la photo 1');
+    expect(find.bySemanticsLabel(RegExp('^Retirer la photo')), findsOne);
+    await t.ensureVisible(find.text('Contenu sexuel non voulu'));
+    await touche(t, find.text('Contenu sexuel non voulu'));
+    expect(find.text('Ajouter des photos'), findsNothing);
+    await touche(t, find.text('Autre'));
+    expect(find.bySemanticsLabel(RegExp('^Retirer la photo')), findsNothing);
+    expect(s.bloques.map((b) => b.$1.id), isNot(contains('lina')));
+  });
+
+  testWidgets('signalement envoyé : vers qui se tourner, et la limite du jour', (t) async {
+    final s = await ouvre(t);
+    await ecrans['signalenvoye']!(t);
+    expect(find.text('Pour un enfant\u202f: le 119'), findsOne);
+    await touche(t, "J'ai compris");
+    s
+      ..signaleAvec('a', '', '', const [])
+      ..signaleAvec('b', '', '', const []);
+    await discussion(t, 'Max');
+    await touche(t, find.bySemanticsLabel(RegExp('^Max.*voir la fiche')));
+    await t.ensureVisible(find.text('Signaler'));
+    await touche(t, 'Signaler');
+    expect(find.text('Limite de 3 signalements par jour atteinte.'), findsOne);
+    await touche(t, 'Bloquer Max');
+    expect(s.bloques.map((b) => b.$1.id), contains('max'));
+  });
+}

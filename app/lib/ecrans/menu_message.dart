@@ -16,16 +16,17 @@ class Entree {
   final bool danger;
 }
 
-/// Le menu d'un message : il reste net à sa place, tout le reste s'éloigne.
+/// Le menu d'un message ou d'une discussion : ce qu'on tient reste net à sa place, tout le reste s'éloigne.
+/// [onReagit] : les émojis rapides, au-dessus.
 Future<void> menuMessage(
   BuildContext context, {
   required Rect place,
-  required bool moi,
+  bool moi = false,
   required Widget bulle,
   required List<Entree> entrees,
-  required String? mienne,
-  required ValueChanged<String> onReagit,
-  required VoidCallback onAutres,
+  String? mienne,
+  ValueChanged<String>? onReagit,
+  VoidCallback? onAutres,
 }) {
   final th = context.getInheritedWidgetOfExactType<Th>()!;
   return Navigator.of(context).push(
@@ -137,8 +138,8 @@ class _Panneau extends StatelessWidget {
   const _Panneau(this.l, {required this.mienne, required this.onReagit, required this.onAutres});
   final List<Entree> l;
   final String? mienne;
-  final ValueChanged<String> onReagit;
-  final VoidCallback onAutres;
+  final ValueChanged<String>? onReagit;
+  final VoidCallback? onAutres;
 
   @override
   Widget build(BuildContext context) {
@@ -162,48 +163,50 @@ class _Panneau extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    for (final e in rapides)
-                      Expanded(
-                        child: Touche(
-                          nom: 'Réagir : ${tousEmojis[e]!.$1}',
-                          choisi: mienne == e,
-                          retrait: .85,
-                          onTap: () => puis(() => onReagit(e)),
-                          child: Container(
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: mienne == e
-                                ? BoxDecoration(color: c.action.withValues(alpha: .18), shape: BoxShape.circle)
-                                : null,
-                            child: Emoji(e, taille: 27),
+              if (onReagit case final reagit?) ...[
+                SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      for (final e in rapides)
+                        Expanded(
+                          child: Touche(
+                            nom: 'Réagir : ${tousEmojis[e]!.$1}',
+                            choisi: mienne == e,
+                            retrait: .85,
+                            onTap: () => puis(() => reagit(e)),
+                            child: Container(
+                              height: 44,
+                              alignment: Alignment.center,
+                              decoration: mienne == e
+                                  ? BoxDecoration(color: c.action.withValues(alpha: .18), shape: BoxShape.circle)
+                                  : null,
+                              child: Emoji(e, taille: 27),
+                            ),
+                          ),
+                        ),
+                      Touche(
+                        nom: 'Réagir avec un autre émoji',
+                        onTap: () => puis(onAutres!),
+                        child: SizedBox(
+                          width: 43,
+                          height: 44,
+                          child: Center(
+                            child: Container(
+                              width: 33,
+                              height: 33,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: c.nuit ? c.creux : c.carte, shape: BoxShape.circle),
+                              child: Ic('plus', taille: 19, couleur: c.encre),
+                            ),
                           ),
                         ),
                       ),
-                    Touche(
-                      nom: 'Réagir avec un autre émoji',
-                      onTap: () => puis(onAutres),
-                      child: SizedBox(
-                        width: 43,
-                        height: 44,
-                        child: Center(
-                          child: Container(
-                            width: 33,
-                            height: 33,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: c.nuit ? c.creux : c.carte, shape: BoxShape.circle),
-                            child: Ic('plus', taille: 19, couleur: c.encre),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Container(height: 1, margin: const EdgeInsets.only(bottom: 4), color: c.trait),
+                Container(height: 1, margin: const EdgeInsets.only(bottom: 4), color: c.trait),
+              ],
               for (final x in l) ...[
                 if (x.danger) Container(height: 1, margin: const EdgeInsets.only(top: 4), color: c.trait),
                 Touche(

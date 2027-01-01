@@ -27,7 +27,6 @@ import 'endroits.dart';
 import 'fiche.dart';
 import 'grande_carte.dart';
 import 'trajet.dart';
-import '../commun/route.dart';
 
 const _rouge = Color(0xFFB3203A);
 
@@ -455,7 +454,7 @@ Future<void> ficheProche(BuildContext context, String id, {required String cercl
         const SizedBox(height: 14),
         Trio([
           ('phone!', 'Appeler', () => puis((x) => appelle(x, id))),
-          ('chat-circle-dots!', 'Message', () => puis((x) => va<void>(x, (_) => EcranConversation(id)))),
+          ('chat-circle-dots!', 'Message', () => puis((x) => ouvreDiscussion(x, id))),
           ('video-camera!', 'Vidéo', () => puis((x) => appelle(x, id, video: true))),
         ]),
         const SizedBox(height: 14),

@@ -289,6 +289,8 @@ class Discussion {
     this.groupe = false,
     this.nonLus = 0,
     this.epinglee = false,
+    this.verrouillee = false,
+    this.cachee = false,
     this.systeme = false,
     this.notif,
     this.teinte,
@@ -308,6 +310,9 @@ class Discussion {
   /// À deux : l'autre seul. Groupe : tout le monde, moi compris.
   final List<Personne> membres;
   final bool groupe, epinglee;
+
+  /// Verrouillée : s'ouvre avec le visage ou un code. Cachée : ne se voit qu'après le code secret. Sur cet appareil.
+  final bool verrouillee, cachee;
   final int nonLus;
 
   /// La dernière nouvelle vient de l'app, pas d'un message.
@@ -341,6 +346,8 @@ class Discussion {
     DateTime? heure,
     int? nonLus,
     bool? epinglee,
+    bool? verrouillee,
+    bool? cachee,
     int? Function()? notif,
     Teinte? Function()? teinte,
     Duration? duree,
@@ -360,6 +367,8 @@ class Discussion {
     groupe: groupe,
     nonLus: nonLus ?? this.nonLus,
     epinglee: epinglee ?? this.epinglee,
+    verrouillee: verrouillee ?? this.verrouillee,
+    cachee: cachee ?? this.cachee,
     systeme: systeme ?? this.systeme,
     notif: notif == null ? this.notif : notif(),
     teinte: teinte == null ? this.teinte : teinte(),

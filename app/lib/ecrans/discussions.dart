@@ -14,6 +14,7 @@ import 'categories.dart';
 import 'conversation.dart';
 import 'demandes.dart';
 import 'ligne_discussion.dart';
+import 'menu_discussion.dart';
 import 'nouveau.dart';
 
 class EcranDiscussions extends StatefulWidget {
@@ -23,7 +24,7 @@ class EcranDiscussions extends StatefulWidget {
 }
 
 class _EcranDiscussionsState extends State<EcranDiscussions> {
-  final _cherche = TextEditingController();
+  final _cherche = TextEditingController(), _cles = <String, GlobalKey>{};
 
   /// 0 : toutes ; sinon le rang de la catégorie, plus un.
   var _rang = 0;
@@ -44,13 +45,36 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       for (final d in s.discussions)
         if ((_rang == 0 || cats[_rang - 1].contient(d)) && (mot.isEmpty || nu(d.nom).contains(mot))) d,
     ];
+    final cachees = s.cachees;
+    Widget ligne(Discussion d, {required bool filet}) => LigneDiscussion(
+      d,
+      key: _cles[d.id] ??= GlobalKey(),
+      moi: s.moi.id,
+      maintenant: s.maintenant,
+      filet: filet,
+      onTap: () {
+        s.recache();
+        ouvreDiscussion(context, d.id);
+      },
+      onMenu: () => menuDiscussion(context, d, _cles[d.id]!),
+    );
+    Iterable<Widget> lignes(List<Discussion> l) =>
+        l.indexed.map((x) => ligne(x.$2, filet: x.$1 > 0 && l[x.$1 - 1].nonLus == 0));
     return PageTitre(
       titre: 'Discussions',
       droite: s.demandes.isEmpty ? null : _PileDemandes(s.demandes),
       sous: Column(
         children: [
           const SizedBox(height: 4),
-          Recherche(texte: _cherche, indice: 'Rechercher', onChanged: (_) => setState(() {})),
+          Recherche(
+            texte: _cherche,
+            indice: 'Rechercher',
+            onChanged: (_) => setState(() {}),
+            onValide: (t) async {
+              await s.montreCachees(t.trim());
+              if (mounted && s.cachees.isNotEmpty) setState(_cherche.clear);
+            },
+          ),
           BarreCategories(
             categories: cats,
             choisie: _rang,
@@ -61,6 +85,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       ),
       plus: Plus('plus', nom: 'Nouvelle discussion', onTap: () => nouvelleDiscussion(context)),
       enfants: [
+        if (cachees.isNotEmpty) ...[const _Entete('Cachées'), ...lignes(cachees), const _Entete('Toutes')],
         if (liste.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
@@ -70,18 +95,21 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
               style: style(16, 400, c.gris),
             ),
           ),
-        for (final (i, d) in liste.indexed)
-          LigneDiscussion(
-            d,
-            key: ValueKey(d.id),
-            moi: s.moi.id,
-            maintenant: s.maintenant,
-            filet: i > 0 && liste[i - 1].nonLus == 0,
-            onTap: () => va(context, (_) => EcranConversation(d.id)),
-          ),
+        ...lignes(liste),
       ],
     );
   }
+}
+
+class _Entete extends StatelessWidget {
+  const _Entete(this.titre);
+  final String titre;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(32, 16, 32, 8),
+    child: Semantics(header: true, child: Text(titre, style: style(14, 500, Th.of(context).gris))),
+  );
 }
 
 /// Les demandes en attente : trois photos au plus, et leur nombre.

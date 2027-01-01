@@ -17,12 +17,14 @@ class LigneDiscussion extends StatelessWidget {
     required this.moi,
     required this.maintenant,
     required this.onTap,
+    this.onMenu,
     this.filet = false,
   });
   final Discussion d;
   final String moi;
   final DateTime maintenant;
   final VoidCallback onTap;
+  final VoidCallback? onMenu;
 
   /// Un filet au-dessus, entre deux lignes ordinaires.
   final bool filet;
@@ -114,6 +116,7 @@ class LigneDiscussion extends StatelessWidget {
     );
     return Touche(
       onTap: onTap,
+      onLongPress: onMenu,
       retrait: .985,
       child: neuf
           ? Container(

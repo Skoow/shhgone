@@ -49,7 +49,7 @@ Future<void> nouvelleDiscussion(BuildContext context) => feuille(
           false,
           'Discussion',
           'À deux',
-          () => choisisContact(context, 'Nouvelle discussion', (p) => va(context, (_) => EcranConversation(p.id))),
+          () => choisisContact(context, 'Nouvelle discussion', (p) => ouvreDiscussion(context, p.id)),
         ),
         tuile(true, 'Groupe', 'Tous écrivent', () => va(context, (_) => const EcranNouveauGroupe())),
       ],

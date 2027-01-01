@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
-import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
@@ -18,6 +17,7 @@ import '../theme/icones.dart';
 import 'appel.dart';
 import 'conversation.dart';
 import 'groupe.dart';
+import 'signalement.dart';
 import 'themes.dart';
 
 /// Durées d'effacement proposées, comptées depuis la lecture.
@@ -119,7 +119,7 @@ class EntetePersonne extends StatelessWidget {
               const SizedBox(height: 16),
               Trio([
                 ('phone!', 'Appeler', () => appelle(context, d.id)),
-                ('chat-circle-dots!', 'Message', () => va(context, (_) => EcranConversation(d.id))),
+                ('chat-circle-dots!', 'Message', () => ouvreDiscussion(context, d.id)),
                 ('video-camera!', 'Vidéo', () => appelle(context, d.id, video: true)),
               ]),
             ],
@@ -263,7 +263,7 @@ class _Fiche extends StatelessWidget {
         if (!ici) ...[
           Trio([
             ('phone!', 'Appeler', () => puis(() => appelle(context, id))),
-            ('chat-circle-dots!', 'Message', () => puis(() => va(context, (_) => EcranConversation(id)))),
+            ('chat-circle-dots!', 'Message', () => puis(() => ouvreDiscussion(context, id))),
             ('video-camera!', 'Vidéo', () => puis(() => appelle(context, id, video: true))),
           ]),
           const SizedBox(height: 18),
@@ -357,7 +357,7 @@ Future<void> _communs(BuildContext context, Personne p, List<Discussion> l) => f
         Touche(
           onTap: () {
             Navigator.of(f).popUntil((r) => r.isFirst);
-            va(context, (_) => EcranConversation(g.id));
+            ouvreDiscussion(context, g.id);
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 7),
@@ -435,98 +435,4 @@ Future<void> bloque(BuildContext context, Personne p) async {
   if (!oui) return;
   nav.popUntil((r) => r.isFirst);
   s.bloque(p.id);
-}
-
-Future<void> signale(BuildContext context, Personne p) =>
-    feuille(context, titre: 'Signaler ${p.nom}', contenu: (_) => _Signalement(p));
-
-class _Signalement extends StatefulWidget {
-  const _Signalement(this.p);
-  final Personne p;
-
-  @override
-  State<_Signalement> createState() => _SignalementState();
-}
-
-class _SignalementState extends State<_Signalement> {
-  static const _motifs = [
-    'Harcèlement ou menaces',
-    'Arnaque',
-    "Se fait passer pour quelqu'un",
-    'Contenu sexuel non voulu',
-    'Danger pour un enfant',
-    'Autre',
-  ];
-  final _texte = TextEditingController();
-  int? _motif;
-  var _aussi = true;
-
-  @override
-  void dispose() {
-    _texte.dispose();
-    super.dispose();
-  }
-
-  void _envoie() {
-    final s = Donnees.lis(context), nav = Navigator.of(context);
-    s.signale(widget.p.id, _motifs[_motif!], _texte.text.trim());
-    dit(context, _aussi ? 'Signalé et bloqué' : 'Signalé', icone: 'flag');
-    if (!_aussi) return nav.pop();
-    nav.popUntil((r) => r.isFirst);
-    s.bloque(widget.p.id);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          "Nous recevons son nom de compte et l'explication. Aucun message n'est transmis.",
-          style: style(15.5, 400, c.gris).copyWith(height: 1.45),
-        ),
-        const SizedBox(height: 6),
-        for (final (i, m) in _motifs.indexed)
-          Touche(
-            choisi: i == _motif,
-            onTap: () => setState(() => _motif = i),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                children: [
-                  Expanded(child: Text(m, style: style(16, 500, c.encre))),
-                  Rad(i == _motif),
-                ],
-              ),
-            ),
-          ),
-        const SizedBox(height: 8),
-        Case(
-          child: Champ(
-            texte: _texte,
-            indice: "Ce qui s'est passé",
-            lignes: 4,
-            max: 500,
-            onChanged: (_) => setState(() {}),
-          ),
-        ),
-        Touche(
-          coche: _aussi,
-          onTap: () => setState(() => _aussi = !_aussi),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Row(
-              children: [
-                Expanded(child: Text('Bloquer aussi', style: style(16, 500, c.encre))),
-                Interrupteur(_aussi),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Gros('Signaler', onTap: _motif == null || _texte.text.trim().isEmpty ? null : _envoie),
-      ],
-    );
-  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/reglages.dart';
 
 import 'outils.dart';
 
@@ -18,6 +19,12 @@ Future<void> menu(WidgetTester t, String texte) async {
     await pose(t);
   }
   await t.longPress(f);
+  await pose(t);
+}
+
+/// Le menu d'une discussion de la liste.
+Future<void> tiens(WidgetTester t, String nom) async {
+  await t.longPress(find.text(nom).hitTestable().first);
   await pose(t);
 }
 
@@ -262,6 +269,51 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
     await touche(t, 'Signaler');
   },
+  'signalphotos': (t) async {
+    await ecrans['signaler']!(t);
+    await touche(t, find.text('Arnaque'));
+    await vers(t, find.text('Ajouter des photos'));
+  },
+  'signalenvoye': (t) async {
+    await ecrans['signaler']!(t);
+    await touche(t, find.text('Danger pour un enfant').hitTestable());
+    await t.ensureVisible(find.byType(EditableText).last);
+    await t.enterText(find.byType(EditableText).last, 'Il écrit à des enfants.');
+    await pose(t);
+    await t.ensureVisible(find.bySemanticsLabel('Signaler').last);
+    await pose(t);
+    await touche(t, find.bySemanticsLabel('Signaler').last);
+  },
+  'menudisc': (t) => tiens(t, 'Famille'),
+  'coderequis': (t) async {
+    await tiens(t, 'Papa');
+    await touche(t, find.text('Cacher'));
+  },
+  'cachees': (t) async {
+    final s = source(t);
+    await s.poseCodeSecret('bateau');
+    s.cacheDiscussion('papa', true);
+    s.verrouilleDiscussion('max');
+    await pose(t);
+    await t.enterText(find.byType(EditableText), 'bateau');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await pose(t);
+  },
+  'verrou': (t) => reglage(t, 'Verrouillage'),
+  'codesecret': (t) async {
+    await ecrans['verrou']!(t);
+    await vers(t, find.text('Code secret'));
+    await t.enterText(find.byType(EditableText), 'bat');
+    await pose(t);
+  },
+  'pave': (t) async {
+    final s = source(t);
+    s.regle(s.reglages.choisit(Choix.ouverture, 1));
+    await tiens(t, 'Papa');
+    await touche(t, find.text('Verrouiller'));
+    await touche(t, '1');
+    await touche(t, '2');
+  },
   'bloquer': (t) async {
     await ecrans['fiche']!(t);
     await t.ensureVisible(find.text('Bloquer'));
@@ -292,7 +344,6 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Ne pas déranger'));
     await touche(t, find.text('Personnalisé'));
   },
-  'verrou': (t) => reglage(t, 'Verrouillage'),
   'delai': (t) async {
     await reglage(t, 'Verrouillage');
     await touche(t, find.text('Verrouillage automatique'));

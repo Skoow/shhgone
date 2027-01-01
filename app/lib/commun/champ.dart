@@ -160,11 +160,11 @@ class Case extends StatelessWidget {
 
 /// La barre de recherche, en haut des discussions et des contacts.
 class Recherche extends StatelessWidget {
-  const Recherche({super.key, required this.texte, required this.indice, this.fond, this.onChanged});
+  const Recherche({super.key, required this.texte, required this.indice, this.fond, this.onChanged, this.onValide});
   final TextEditingController texte;
   final String indice;
   final Color? fond;
-  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onChanged, onValide;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +179,7 @@ class Recherche extends StatelessWidget {
           Ic('magnifying-glass', taille: 20, couleur: c.gris),
           const SizedBox(width: 10),
           Expanded(
-            child: Champ(texte: texte, indice: indice, onChanged: onChanged, suggestions: false),
+            child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
           ),
           ValueListenableBuilder(
             valueListenable: texte,
