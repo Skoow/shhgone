@@ -75,6 +75,8 @@ var allowedMaps = map[string]string{
 	"boites/fichiers.go:vifs":  "§9.5 fichiers de la messagerie en cours : id du fichier → dernier segment et octets reçus, oubliés à son effacement",
 	"boites/fichiers.go:lus":   "§9.5 octets servis d'un fichier par empreinte de lecteur, oubliés avec lui",
 	"boites/relais.go:abonnes": "§9.5 abonnés en direct d'une boîte : id de boîte → abonnements, retirés à la fermeture de chaque connexion",
+	"boites/canaux.go:pages":   "§9.5 pages d'un canal : requête SQL et taille de chaque sorte de liste, constantes",
+	"boites/canaux.go:retires": "§9.5 abonnés retirés par une demande de canal : empreintes lues dans son corps, le temps de la demande",
 	// Compte (conception du compte par passkey §6.2) : mémoire seulement, perdue au redémarrage.
 	"compte/defis.go:parGroupe":          "plafond des étapes WebAuthn : clés (SHA-256 du jeton) des étapes vivantes par bloc et par sorte d'étape, bloc = clé HMAC du jour du /48 (jamais le préfixe en clair) ou compte d'un ajout de passkey, retiré avec la dernière étape du groupe",
 	"compte/defis.go:m":                  "conception du compte par passkey §6.2 cérémonies WebAuthn en cours (défi, rp.id, passkeys permises, h tiré, empreinte du pseudo réservé), clé SHA-256 du jeton d'étape, usage unique, 5 min, 20 000 au plus ; aucune sortie PRF ni clé",
