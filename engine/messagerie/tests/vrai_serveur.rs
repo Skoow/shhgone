@@ -1271,9 +1271,24 @@ fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
         Err(1)
     );
 
+    // App modifiée de B : un faux point à une époque énorme, que le retrait remplace par celui de A.
+    let faux = [&b"SHP1"[..], &(1u64 << 52).to_be_bytes(), &[0xFA; 65_524]].concat();
+    assert!(fichier::demander(&m.voie(b), Some(&jb), 0x06, &[e, &faux]).is_ok());
+    let garde = format!(
+        "SELECT epoque, point_administre, (SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite) FROM boites b WHERE boite = x'{}'",
+        hex(boite)
+    );
+    assert_eq!(
+        m.srv.sql("messagerie.db", &garde),
+        [[1u64 << 52, 0, 1].map(serde_json::Value::from)]
+    );
     conv(m, a, "retirer", &gerer(GesteGroupe::Retirer(b.ik)));
     m.attendre("B retiré", |m| {
         m.tels[b.tel].terminees.contains(&ik) && m.srv.sql("messagerie.db", &sa_boite).len() == 1
+    });
+    m.attendre("point de A", |m| {
+        let l = m.srv.sql("messagerie.db", &garde);
+        l[0][0].as_u64() < Some(100) && l[0][1..] == [1, 1]
     });
     let point = [&b"SHP1"[..], &99u64.to_be_bytes(), &[0xFF; 65_524]].concat();
     let trame = [&b"SHC4"[..], &vec![0; TAILLES4[0] - 4]].concat();
@@ -1426,12 +1441,14 @@ fn base_des_boites(srv: &Serveur) {
             "boites.inacheve",
             "boites.fermee",
             "boites.groupe",
+            "boites.point_administre",
             "lecteurs.boite",
             "lecteurs.l",
             "lecteurs.curseur",
             "lecteurs.administre",
             "morceaux_point.boite",
             "morceaux_point.epoque",
+            "morceaux_point.administre",
             "morceaux_point.i",
             "morceaux_point.point",
             "trames.boite",

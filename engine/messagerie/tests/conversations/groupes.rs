@@ -891,3 +891,75 @@ fn depart_repete() {
     m.liberer();
     assert_eq!(m.membres(C, g), [(A, true, true), (C, false, true)]);
 }
+
+/// Époque d'un faux point : personne ne l'atteindra.
+const LOIN: u64 = 1 << 52;
+
+impl Monde {
+    /// App modifiée de `i` : elle pose un faux point, et dit si le serveur l'a gardé.
+    fn faux_point(&mut self, i: usize, boite: &IdBoite) -> bool {
+        let id = IdentiteCompte::importer(&self.apps[i].identite).unwrap();
+        let s = self.invitation(i).unwrap().0;
+        let mut point = vec![0xFA; shhdrop_salon::TAILLE_POINT];
+        point[..4].copy_from_slice(b"SHP1");
+        point[4..12].copy_from_slice(&LOIN.to_be_bytes());
+        let cles = cles_boite(&s);
+        assert_eq!(cles.boite(), boite);
+        let jeton = id.jeton_membre(&s).unwrap();
+        let m = [
+            &[0x0F][..],
+            &*jeton,
+            &[POSER_POINT],
+            &[i as u8; 16],
+            cles.ecriture(),
+            &point,
+        ]
+        .concat();
+        self.serveur.repondre(&m)[0] == 0x87
+    }
+}
+
+/// Attaque : un membre pose un faux point avant d'être retiré. Le retrait remet le vrai : B revient.
+#[test]
+fn faux_point_d_un_membre_retire() {
+    let (mut m, g, boite) = Monde::trio();
+    assert!(m.faux_point(C, &boite));
+    assert_eq!(m.point(&boite), Some(LOIN));
+    m.gerer(A, g, vec![GesteGroupe::Retirer(ik(3))]).unwrap();
+    assert_eq!(m.point(&boite), Some(m.epoque(A, &boite)));
+    assert!(!m.faux_point(C, &boite));
+    m.rouvrir(B);
+    m.dire_a(B, g, &[A], "revenu");
+}
+
+/// Le même, posé entre le Commit du retrait et la liste qui le dit au serveur.
+#[test]
+fn faux_point_avant_la_liste() {
+    let (mut m, g, boite) = Monde::trio();
+    m.retenir(LISTER, Retenue::Attente);
+    m.gerer(A, g, vec![GesteGroupe::Retirer(ik(3))]).unwrap();
+    assert!(m.faux_point(C, &boite));
+    m.lacher(LISTER);
+    assert_eq!(m.point(&boite), Some(m.epoque(A, &boite)));
+    m.rouvrir(B);
+    m.dire_a(B, g, &[A], "revenu");
+}
+
+/// Le même, sans administrateur en ligne : B garde le groupe et attend. L'administrateur revient, écrit, et
+/// sa clé du jour remet le point : B le lit, bien que son époque soit plus basse.
+#[test]
+fn faux_point_sans_administrateur() {
+    let (mut m, g, boite) = Monde::trio();
+    m.hors_ligne(A);
+    assert!(m.faux_point(C, &boite));
+    m.rouvrir(B);
+    m.avancer(3 * HEURE);
+    m.dire_a(C, g, &[], "sans administrateur");
+    assert_eq!(m.point(&boite), Some(LOIN));
+    assert!(m.moteur(B).fiche(&g).is_none() && m.apps[B].p4.terminees.is_empty());
+    m.en_ligne(A);
+    assert!(m.ecrire_a(A, g, "me voilà").is_ok());
+    m.avancer(25 * HEURE);
+    assert!(m.point(&boite) < Some(LOIN));
+    m.dire_a(B, g, &[A, C], "revenu");
+}

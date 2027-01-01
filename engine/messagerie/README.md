@@ -1253,8 +1253,8 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 
 - **Faible.** App d'un membre tuée dans la seconde où il transmet l'accord ou l'invitation de son contact : il refait `Inviter`. Proposition
   effacée (7 jours) avant qu'un administrateur réponde : le contact touche l'invitation lui-même.
-- **Moyenne.** Point inventé par un membre en place : qui revient par le point croit l'état signé par un membre de cet état. Un ancien
-  membre ne peut plus en poser.
+- **Moyenne.** Point inventé par un membre en place : qui revient par le point croit l'état signé par un membre de cet état. Le point du
+  prochain Commit d'un administrateur le remplace (D42-279) ; un ancien membre ne peut plus en poser.
 - **Moyenne.** Un administrateur en place peut fermer la boîte, ou bloquer la liste par une époque énorme : il pouvait déjà vider le
   groupe.
 - **Moyenne.** Base du serveur perdue : la boîte revient par un administrateur ; un membre retiré qui la recrée avant lui la prend, et le
@@ -1270,7 +1270,7 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 - **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
   seul appareil par compte ; pas d'appel, de photo de groupe, de lien d'invitation ni de canal.
 
-Essais : `tests/conversations/groupes.rs`, 28 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
+Essais : `tests/conversations/groupes.rs`, 33 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
 passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ ; `tests/vrai_serveur.rs`, le
 même groupe face au vrai serveur, où l'app du membre retiré tente chaque demande.
 

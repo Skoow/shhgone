@@ -89,7 +89,7 @@ func (s *Service) Purger(maintenant time.Time) error {
 		err := s.tx(func(tx *store.Tx) error {
 			const inacheves = `(SELECT boite FROM boites WHERE inacheve > 0 AND inacheve <= ?1 ORDER BY inacheve, rowid LIMIT ?2)`
 			r, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite IN `+inacheves+`
-				AND epoque > (SELECT epoque FROM boites b WHERE b.boite = morceaux_point.boite)`, j-JoursInacheve, purgePoints)
+				AND (epoque, administre) <> (SELECT epoque, point_administre FROM boites b WHERE b.boite = morceaux_point.boite)`, j-JoursInacheve, purgePoints)
 			if err != nil {
 				return err
 			}

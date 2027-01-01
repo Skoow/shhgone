@@ -719,6 +719,8 @@ struct Retour {
     /// Morceaux du point déjà lus.
     morceaux: Vec<Vec<u8>>,
     apres: Option<u64>,
+    /// Époque d'un point de groupe illisible : un administrateur peut le remplacer par une plus basse.
+    illisible: Option<u64>,
     curseur: Option<u64>,
     fin: Fin,
     attente: u64,
@@ -3250,8 +3252,9 @@ impl Conversations {
             return;
         };
         // Un groupe n'a le point que de l'auteur de son dernier Commit : les morceaux de deux auteurs
-        // ne feraient pas un point. Ceux du même se refont à l'identique.
-        if g.groupe.is_some() && !g.point_du {
+        // ne feraient pas un point. Ceux du même se refont à l'identique. La liste d'abord : un membre
+        // retiré n'y est plus quand le point arrive, et ne le remplace pas par un faux.
+        if (g.groupe.as_ref()).is_some_and(|y| !g.point_du || y.lecteurs_dus) {
             return;
         }
         let cles = (g.ecriture, g.membre());
@@ -3409,6 +3412,7 @@ impl Conversations {
             membre,
             morceaux: Vec::new(),
             apres,
+            illisible: None,
             curseur,
             fin,
             attente: ATTENTE_MIN,
@@ -3468,7 +3472,7 @@ impl Conversations {
             Phase::Lu(Ok(Resultat::PointInconnu)) if ailleurs => {}
             Phase::Lu(Ok(Resultat::PointInconnu)) => r.inconnues += 1,
             Phase::Lu(Ok(Resultat::Point { epoque, point })) if r.membre.is_some() => {
-                let menti = r.apres.is_some_and(|a| epoque <= a);
+                let menti = r.apres.is_some_and(|a| epoque <= a) || r.illisible == Some(epoque);
                 // Trame d'une époque que personne n'a atteinte (membre malveillant), ou point de son Commit
                 // pas encore posé : passée, sans quitter le groupe.
                 let g = self.garde.convs.get(&boite);
@@ -3498,7 +3502,9 @@ impl Conversations {
                         Ok((c, commit)) => return self.revenu(cx, boite, c, &commit, out),
                         // Retirés, ou le point qui nous admet n'est pas encore là.
                         Err(Error::NonMembre) => r.inconnues += 1,
-                        Err(Error::PointInvalide | Error::SuiteRefusee) => r.apres = Some(epoque),
+                        Err(Error::PointInvalide | Error::SuiteRefusee) => {
+                            r.illisible = Some(epoque);
+                        }
                         Err(e) => return self.rater_retour(cx, boite, Erreur::Moteur(e), out),
                     }
                 }

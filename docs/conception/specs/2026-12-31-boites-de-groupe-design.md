@@ -47,7 +47,8 @@ Plus de code, plus de cas rares, moins de protection.
 ## 3. Ce que le serveur apprend de plus
 
 - **Gardé** : la boîte est celle d'un groupe et l'époque de sa dernière liste (le point donnait déjà l'époque) ; parmi ses
-  empreintes, **lesquelles administrent**. Un rôle d'administrateur anonyme devient donc visible.
+  empreintes, **lesquelles administrent**. Un rôle d'administrateur anonyme devient donc visible. Depuis D42-279, un bit de plus : le
+  point gardé vient, ou non, d'un administrateur, sans dire lequel ; le serveur le voyait déjà à la pose.
 - **Vu au passage, jamais gardé** : l'empreinte qui dépose. Il le déduisait déjà : la même connexion est abonnée avec elle.
 - **Ni compte ni nom.** Une empreinte ne sert qu'à une boîte : deux groupes d'un même membre ne se relient pas par elle.
 - Une invitation en attente est inscrite comme un membre : rien ne l'en distingue. Contrepartie : tant qu'elle attend, les
@@ -69,14 +70,19 @@ Plus de code, plus de cas rares, moins de protection.
 | Membre : dire qu'un contact est d'accord alors qu'il ne l'est pas | Rien à gagner : le contact entre lui-même ou n'entre pas |
 | Contact : se dire d'accord sans qu'on lui ait rien proposé | L'app du membre l'ignore ; sans administrateur, rien ne s'ouvre |
 | Rejouer une ancienne liste | Serveur : époque dépassée |
+| Membre, puis retiré : laisser un faux point d'une époque énorme | Serveur : le point d'un administrateur remplace celui d'un membre, quelle que soit son époque ; celui du retrait suit la liste (D42-279) |
+| Membre : gêner le point d'un administrateur en cours d'envoi | Serveur : morceaux d'un membre et d'un administrateur tenus à part |
+| Administrateur : laisser un faux point, puis perdre son rôle ou partir | Serveur : sa liste change, son point ne vaut plus que celui d'un membre |
 | Rôle ou retrait annoncé au serveur, pas au groupe | Sans effet sur le groupe : MLS seul décide des membres et des clés |
 
 **Ce qui reste possible :**
 
 - un administrateur en place peut fermer la boîte ou bloquer sa liste (époque énorme) : il pouvait déjà détruire le groupe ;
-- un membre en place peut poser un faux point, à une époque énorme : plus personne n'entre ni ne revient, même une fois ce membre
-  retiré (gravité moyenne). Proposé : un point posé par un administrateur remplace toujours celui d'un membre, et l'app d'un administrateur
-  repose le sien après un retrait ;
+- un membre en place peut encore poser un faux point (D42-279) : qui entre ou revient attend, ou, si le point est bien imité, croit l'état
+  inventé, jusqu'à se croire retiré. Cela dure jusqu'au prochain Commit d'un administrateur : un geste, ou sa clé, renouvelée une fois par
+  jour quand il a écrit. Qui est déjà dans le groupe ne voit rien. Le serveur ne peut pas juger un point scellé ; refuser ceux des membres
+  bloquerait les retours tant qu'aucun administrateur n'est en ligne ;
+- un administrateur en place peut faire de même contre les autres administrateurs, jusqu'à ce qu'ils lui retirent son rôle ;
 - un sondage compte un vote d'après l'heure que dit le votant, pour ne pas perdre celui d'un téléphone éteint à la fin : une app modifiée
   peut donc voter après la fin, chez tous, tant que le sondage est affiché ;
 - un invité qui n'a pas répondu a les droits d'un membre jusqu'à ce qu'on retire

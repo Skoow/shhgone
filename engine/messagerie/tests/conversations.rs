@@ -58,6 +58,8 @@ struct Boite {
     /// Morceaux 1 et suivants de `point`, et ceux d'un point pas encore entier.
     suite: BTreeMap<u8, Vec<u8>>,
     en_cours: (u64, BTreeMap<u8, Vec<u8>>),
+    /// `point` posé par un administrateur d'un groupe ; ceux d'un membre ne l'emportent que par leur époque.
+    fort: bool,
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Id, u64>,
     fermee: bool,
@@ -203,10 +205,10 @@ impl Serveur {
                     return refus(6);
                 }
                 x.groupe = Some(epoque);
+                let avant_eux = std::mem::take(&mut x.administrateurs);
                 let l = m[58..].as_chunks::<33>().0;
                 let l = &l[..usize::from(m[57])];
                 let (rang, avant) = (x.rang, std::mem::take(&mut x.lecteurs));
-                x.administrateurs.clear();
                 for e in l {
                     let j: [u8; 32] = e[..32].try_into().unwrap();
                     let curseur = avant.get(&j).copied().unwrap_or(rang);
@@ -215,6 +217,7 @@ impl Serveur {
                         x.administrateurs.insert(j);
                     }
                 }
+                x.fort &= avant_eux.is_subset(&x.administrateurs);
                 self.effacer_lus(&boite);
                 self.ecarter(&boite);
                 res(&boite)
@@ -247,7 +250,9 @@ impl Serveur {
             POSER_POINT => {
                 let p = &m[49..];
                 let epoque = u64::from_be_bytes(p[4..12].try_into().unwrap());
-                if x.point.as_ref().is_some_and(|(e, _)| epoque <= *e) {
+                let chef = membre.is_some_and(|j| x.administre(&j));
+                let remplace = chef && !x.fort;
+                if x.point.as_ref().is_some_and(|(e, _)| epoque <= *e) && !remplace {
                     return refus(6);
                 }
                 if &p[..4] == b"SHP2" {
@@ -260,10 +265,12 @@ impl Serveur {
                     }
                     x.suite = std::mem::take(&mut x.en_cours.1);
                     x.point = Some((epoque, x.suite.remove(&0).unwrap()));
+                    x.fort = chef;
                     return res(&[]);
                 }
                 x.suite.clear();
                 x.point = Some((epoque, p.to_vec()));
+                x.fort = chef;
                 res(&[])
             }
             _ if m.len() == 50 => match x.suite.get(&m[49]) {

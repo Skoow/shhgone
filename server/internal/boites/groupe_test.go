@@ -278,15 +278,16 @@ func TestGroupeParLaConnexion(t *testing.T) {
 	}
 }
 
-// Base de la version précédente : colonnes ajoutées, boîtes à deux gardées telles quelles.
+// Base du schéma de départ : boîtes à deux et leur point gardés tels quels.
 func TestBaseVersion4(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "messagerie.db")
 	db, err := store.Ouvrir(p, 4, schemaBoites+schemaFichiers+schemaBase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque) VALUES(zeroblob(16), zeroblob(32), 1, 1, 0, 0, 0);
-		INSERT INTO lecteurs(boite, l, curseur) VALUES(zeroblob(16), zeroblob(32), 0)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque) VALUES(zeroblob(16), zeroblob(32), 1, 1, 0, 0, 7);
+		INSERT INTO lecteurs(boite, l, curseur) VALUES(zeroblob(16), zeroblob(32), 0);
+		INSERT INTO morceaux_point(boite, epoque, i, point) VALUES(zeroblob(16), 7, 0, zeroblob(65536))`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -295,7 +296,8 @@ func TestBaseVersion4(t *testing.T) {
 	}
 	defer db.Close()
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM boites JOIN lecteurs USING(boite) WHERE groupe=0 AND administre=0`).Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRow(`SELECT count(*) FROM boites b JOIN lecteurs l USING(boite) JOIN morceaux_point m USING(boite, epoque)
+		WHERE groupe=0 AND l.administre=0 AND m.administre=point_administre`).Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }

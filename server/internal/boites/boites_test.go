@@ -815,12 +815,12 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre"},
 		"lecteurs":       {"boite", "l", "curseur", "administre"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":       {"fichier", "l"},
-		"morceaux_point": {"boite", "epoque", "i", "point"},
+		"morceaux_point": {"boite", "epoque", "administre", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
 		if err != nil {

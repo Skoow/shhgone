@@ -24,7 +24,9 @@ import (
 // trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
 // fichiers, attendus : fichiers.go.
 // morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf grand groupe) de
-// l'époque gardée, et morceaux d'une époque plus haute pas encore entière. Hors de boites, dont chaque dépôt
+// l'époque gardée, et morceaux d'un autre pas encore entier. administre (1 : posé par un administrateur d'un
+// groupe) ; boites.point_administre : celui du point gardé ; les deux repassent à 0 quand un administrateur perd
+// son rôle (creer). Hors de boites, dont chaque dépôt
 // relit et réécrit la ligne. Pas de WITHOUT ROWID : SQLite relit la ligne entière à chaque comparaison d'une
 // clé d'une telle table. rowid au hasard, comme boites.
 const schemaBoites = `
@@ -70,17 +72,31 @@ const schemaGroupes = `
 ALTER TABLE boites ADD COLUMN groupe INTEGER NOT NULL DEFAULT 0 CHECK(typeof(groupe)='integer' AND groupe >= 0);
 ALTER TABLE lecteurs ADD COLUMN administre INTEGER NOT NULL DEFAULT 0 CHECK(administre IN (0, 1));`
 
+// schemaPointAdministre : version 6, le point d'un administrateur l'emporte (D42-279).
+const schemaPointAdministre = `
+ALTER TABLE boites ADD COLUMN point_administre INTEGER NOT NULL DEFAULT 0 CHECK(point_administre IN (0, 1));
+CREATE TABLE morceaux(
+  boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
+  epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
+  administre INTEGER NOT NULL DEFAULT 0 CHECK(administre IN (0, 1)),
+  i INTEGER NOT NULL CHECK(typeof(i)='integer' AND i >= 0),
+  point BLOB NOT NULL CHECK(typeof(point)='blob' AND length(point)=65536),
+  PRIMARY KEY(boite, epoque, administre, i));
+INSERT INTO morceaux(rowid, boite, epoque, i, point) SELECT rowid, boite, epoque, i, point FROM morceaux_point;
+DROP TABLE morceaux_point;
+ALTER TABLE morceaux RENAME TO morceaux_point;`
+
 // VersionBase : PRAGMA user_version de messagerie.db ; 4 : le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
-const VersionBase = 5
+const VersionBase = 6
 
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

@@ -563,6 +563,7 @@ impl Conversations {
                 _ => Sorte::Regarder,
             };
             self.ajouter(cx, boite, sorte, Fin::Rien, out);
+            self.poser_point(cx, boite, ATTENTE_MIN, out);
         }
     }
 }

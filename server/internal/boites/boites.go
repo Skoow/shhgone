@@ -199,6 +199,7 @@ type Membre struct {
 type etat struct {
 	id           [16]byte
 	rang, epoque int64
+	fort         bool  // point gardé posé par un administrateur
 	groupe       int64 // 0 : à deux ; sinon époque de la dernière liste, plus un
 	administre   bool
 }
@@ -218,8 +219,8 @@ func ouvrir(q interface {
 	var g []byte
 	var fermee bool
 	var droit sql.NullBool
-	err := q.QueryRow(`SELECT v, rang, epoque, fermee, groupe, (SELECT administre FROM lecteurs l WHERE l.boite=b.boite AND l.l=?2)
-		FROM boites b WHERE boite=?1`, id[:], l).Scan(&g, &x.rang, &x.epoque, &fermee, &x.groupe, &droit)
+	err := q.QueryRow(`SELECT v, rang, epoque, point_administre, fermee, groupe, (SELECT administre FROM lecteurs l WHERE l.boite=b.boite AND l.l=?2)
+		FROM boites b WHERE boite=?1`, id[:], l).Scan(&g, &x.rang, &x.epoque, &x.fort, &fermee, &x.groupe, &droit)
 	if err := verifie(v, g, err); err != nil {
 		return x, err
 	}
@@ -324,6 +325,12 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 				}
 			}
 		}
+		var faibles int64
+		if groupe > 0 && n == 0 {
+			if faibles, err = affaiblir(tx, x, roles); err != nil {
+				return err
+			}
+		}
 		args, ins := []any{id[:]}, make([]any, 0, 4*len(roles))
 		for l, administre := range roles {
 			args = append(args, l[:])
@@ -339,6 +346,7 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 		if lus, err = effacerLus(tx, id); err != nil {
 			return err
 		}
+		lus += faibles * TaillePoint
 		retires, err = fichiersSansLecteur(tx, id)
 		return err
 	})
@@ -348,6 +356,35 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 	s.efface(lus)
 	s.retirerFichiers(retires)
 	return id, nil
+}
+
+// affaiblir : un administrateur de la boîte x ne l'est plus dans roles. Le point gardé, peut-être le sien, ne
+// vaut plus que celui d'un membre, et ce que des administrateurs avaient commencé est effacé (nombre de morceaux).
+func affaiblir(tx *store.Tx, x etat, roles map[[32]byte]bool) (int64, error) {
+	args := []any{x.id[:]}
+	for l, administre := range roles {
+		if administre {
+			args = append(args, l[:])
+		}
+	}
+	var perdu bool
+	if err := tx.Tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM lecteurs WHERE boite=? AND administre=1
+		AND l NOT IN (`+strings.Repeat(",?", len(args)-1)[1:]+`))`, args...).Scan(&perdu); err != nil || !perdu {
+		return 0, err
+	}
+	r, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND administre=1 AND (epoque<>? OR NOT ?)`, x.id[:], x.epoque, x.fort)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.RowsAffected()
+	if err != nil || !x.fort {
+		return n, err
+	}
+	if _, err := tx.Exec(`UPDATE morceaux_point SET administre=0 WHERE boite=? AND administre=1`, x.id[:]); err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(`UPDATE boites SET point_administre=0 WHERE boite=?`, x.id[:])
+	return n, err
 }
 
 // PrendrePlace : l'invité au jeton d'accès a.Membre met à la place l'empreinte l du sien, depuis le
@@ -663,7 +700,8 @@ const pointsDe = `(SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite
 // (numéro et nombre aux octets 12 et 13), gardé si son époque (octets 4 à 11) est plus haute que
 // celle du point gardé ; sinon ErrPerime, rien ne change. Le point précédent reste jusqu'à ce que
 // tous les morceaux du nouveau soient là ; un seul nouveau à la fois, celui de l'époque la plus
-// haute. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
+// haute. Groupe : le point d'un administrateur remplace celui d'un membre quelle que soit son époque, et ce
+// qu'un membre commence ne touche pas à ce qu'un administrateur a commencé. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
 // ErrFermee ; ErrPleine (budget atteint ; un point remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	_, err := s.poserPoint(Acces{Ecriture: e}, p)
@@ -695,15 +733,16 @@ func (s *Service) poserPoint(a Acces, p []byte) (ajoute bool, err error) {
 		if err != nil {
 			return err
 		}
-		id, ep := x.id, x.epoque
+		id := x.id
 		var enCours, avant, apres int64
-		if err := tx.QueryRow(`SELECT coalesce(max(epoque), 0), count(*) FROM morceaux_point WHERE boite=?`, id[:]).Scan(&enCours, &avant); err != nil {
+		if err := tx.QueryRow(`SELECT coalesce(max(epoque) FILTER (WHERE administre=?2), 0), count(*) FROM morceaux_point WHERE boite=?1`, id[:], x.administre).Scan(&enCours, &avant); err != nil {
 			return err
 		}
-		if epoque <= uint64(ep) || epoque < uint64(enCours) {
+		remplace := x.administre && !x.fort
+		if epoque <= uint64(x.epoque) && !remplace || epoque < uint64(enCours) {
 			return ErrPerime
 		}
-		if err := poserMorceau(tx, id, ep, int64(epoque), i, n, p); err != nil {
+		if err := poserMorceau(tx, x, int64(epoque), i, n, p); err != nil {
 			return err
 		}
 		if n > 1 && epoque > uint64(enCours) {
@@ -731,33 +770,40 @@ func (s *Service) poserPoint(a Acces, p []byte) (ajoute bool, err error) {
 	return err == nil && pris > 0, err
 }
 
-// poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point de
-// l'époque ep.
-func poserMorceau(tx *store.Tx, id [16]byte, ep, epoque int64, i, n byte, p []byte) error {
-	effacer := func(apres int64) error {
-		_, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque>? AND epoque<?`, id[:], apres, epoque)
+// poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point gardé de la
+// boîte x, et tout ce qui était commencé, sauf, pour un membre, par un administrateur.
+func poserMorceau(tx *store.Tx, x etat, epoque int64, i, n byte, p []byte) error {
+	id := x.id[:]
+	remplacer := func() error {
+		_, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=?1 AND (epoque, administre)<>(?2, ?3)
+			AND (?3 OR administre=0 OR (epoque, administre)=(?4, ?5))`, id, epoque, x.administre, x.epoque, x.fort)
 		return err
 	}
+	var err error
 	if n == 1 {
-		ep = 0 // l'ancien point d'abord : le nouveau prend ses pages, écrites une fois
+		err = remplacer() // l'ancien point d'abord : le nouveau prend ses pages, écrites une fois
+	} else {
+		_, err = tx.Exec(`DELETE FROM morceaux_point WHERE boite=?1 AND epoque<?2 AND administre=?3 AND (epoque, administre)<>(?4, ?5)`,
+			id, epoque, x.administre, x.epoque, x.fort)
 	}
-	if err := effacer(ep); err != nil {
+	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO morceaux_point(rowid, boite, epoque, i, point) VALUES(random(),?,?,?,?)
-		ON CONFLICT(boite, epoque, i) DO UPDATE SET point=excluded.point`, id[:], epoque, i, p); err != nil {
+	if _, err := tx.Exec(`INSERT INTO morceaux_point(rowid, boite, epoque, administre, i, point) VALUES(random(),?,?,?,?,?)
+		ON CONFLICT(boite, epoque, administre, i) DO UPDATE SET point=excluded.point`, id, epoque, x.administre, i, p); err != nil {
 		return err
 	}
 	if n > 1 {
 		var la byte
-		if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite=? AND epoque=? AND i<?`, id[:], epoque, n).Scan(&la); err != nil || la < n {
+		if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite=? AND epoque=? AND administre=? AND i<?`, id, epoque, x.administre, n).Scan(&la); err != nil || la < n {
 			return err
 		}
-		if err := effacer(0); err != nil {
+		if err := remplacer(); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(`UPDATE boites SET epoque=?, inacheve=0 WHERE boite=?`, epoque, id[:])
+	_, err = tx.Exec(`UPDATE boites SET epoque=?2, point_administre=?3, inacheve=iif(EXISTS(SELECT 1 FROM morceaux_point
+		WHERE boite=?1 AND (epoque, administre)<>(?2, ?3)), inacheve, 0) WHERE boite=?1`, id, epoque, x.administre)
 	return err
 }
 
@@ -770,7 +816,7 @@ func (s *Service) LirePoint(a Acces, i byte) (uint64, []byte, error) {
 	}
 	var p []byte
 	var ep int64
-	err = s.lecture.QueryRow(`SELECT b.epoque, m.point FROM boites b JOIN morceaux_point m ON m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2
+	err = s.lecture.QueryRow(`SELECT b.epoque, m.point FROM boites b JOIN morceaux_point m ON m.boite=b.boite AND m.epoque=b.epoque AND m.administre=b.point_administre AND m.i=?2
 		WHERE b.boite=?1`, x.id[:], i).Scan(&ep, &p)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil, ErrPasDePoint

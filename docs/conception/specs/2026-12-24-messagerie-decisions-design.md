@@ -1737,3 +1737,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Attaques** (`2026-12-26-audit-securite.md` §6) : copie, rejeu dans une autre boîte, ancien format, course : refusés (`une_cle_test.go`, vecteurs
     `boite_autre`, `certificat_sans_boite`, `certificat_version_3`, essai `entree_recopiee_refusee` face au vrai serveur).
   - **Temps, avant puis après** : écrire l'entrée 0,67 puis 0,64 ms ; créer une identité 0,96 puis 0,96 ms ; la réécrire 0,67 puis 0,70 ms.
+- **D42-279, le point de reprise d'un administrateur l'emporte (1er janvier 2027, correction de sécurité)** :
+  - **Défaut** : un membre posait un faux point à une époque énorme, et le serveur refusait ensuite tous les vrais. Plus personne n'entrait ni ne
+    revenait d'un nouveau téléphone, même ce membre retiré.
+  - **Serveur** : le point d'un administrateur remplace celui d'un membre, quelle que soit son époque, et efface ce que des membres avaient
+    commencé. Un membre ne dépasse le point gardé que par une époque plus haute, comme avant.
+  - **App** : après un retrait, le point part une fois la liste reçue, sinon le retiré pouvait encore glisser le sien entre les deux. Un point illisible
+    n'empêche plus d'en lire un plus bas.
+  - **Cas** : membre retiré, son point tombe avec le Commit du retrait ; administrateur rétrogradé ou retiré, la liste affaiblit le point
+    gardé, sans chercher qui l'a posé ; aucun administrateur en ligne, les membres posent le leur, et un faux attend le retour d'un
+    administrateur (`2026-12-31-boites-de-groupe-design.md` §4).
+  - **Ce que le serveur garde de plus** : un bit par boîte et par morceau, « posé par un administrateur », sans dire lequel.
+  - **Base** : `messagerie.db` passe à la version 6, points gardés recopiés ; aucune version en ligne n'en a.
+  - **Essais** : `point_groupe_test.go`, `faux_point_*` du moteur, faux point puis retrait face au vrai serveur.
+  - **Temps, avant puis après** : poser 0,44 puis 0,49 ms ; par la connexion 0,82 puis 0,81 ms ; lire 0,05 puis 0,05 ms ; liste de 200 membres 1,22 puis
+    1,28 ms.
