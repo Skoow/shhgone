@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/abri.dart';
 import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/choix.dart';
@@ -59,8 +60,11 @@ class EcranVerrouillage extends StatelessWidget {
   }
 }
 
-Future<void> _codeSecret(BuildContext context) =>
-    feuille(context, titre: 'Mon code secret', contenu: (_) => const _CodeSecret());
+Future<void> _codeSecret(BuildContext context) => feuille(
+  context,
+  titre: 'Mon code secret',
+  contenu: (_) => const Abri(child: _CodeSecret()),
+);
 
 class _CodeSecret extends StatefulWidget {
   const _CodeSecret();

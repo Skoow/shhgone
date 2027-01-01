@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/composants.dart';
+import '../commun/copie.dart';
 import '../commun/emoji.dart';
 import '../commun/textes.dart';
 import '../theme/couleurs.dart';
@@ -126,7 +126,7 @@ class _MotsAChoisirState extends State<MotsAChoisir> {
 
   void _copie() {
     final (a, z) = _choix!;
-    Clipboard.setData(ClipboardData(text: _signes.sublist(a, z).join()));
+    copie(_signes.sublist(a, z).join());
     _choisit(null);
     dit(context, 'Copié', icone: 'copy');
   }

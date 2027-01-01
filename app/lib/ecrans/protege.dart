@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/abri.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -34,7 +35,7 @@ class CarteProtege extends StatelessWidget {
       spacing: 11,
       children: [
         const _Cadenas(34),
-        Flexible(child: x.contenu == null ? const SizedBox() : contenu(x.contenu!)),
+        Flexible(child: x.contenu == null ? const SizedBox() : Abri(child: contenu(x.contenu!))),
       ],
     ),
     EtatProtege.retenu => _retenu(context),

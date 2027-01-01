@@ -8,6 +8,7 @@ import '../commun/anneau.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
+import '../commun/copie.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
@@ -284,7 +285,7 @@ class _ConversationState extends State<_Conversation> {
       ),
       entrees: [
         if (d.ecrit(_s.moi.id)) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
-        if (x is Texte) Entree('copy', 'Copier', () => Clipboard.setData(ClipboardData(text: x.texte))),
+        if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
         if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id, m.id)),
         if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {

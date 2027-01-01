@@ -6,12 +6,21 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let plateforme = Plateforme()
   private let medias = Medias()
+  /// La clé ou un code est à l'écran.
+  private var abri = false
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Un clavier venu d'ailleurs peut garder ce qui est tapé : jamais pour la clé ni les codes.
+  override func application(
+    _ application: UIApplication, shouldAllowExtensionPointIdentifier point: UIApplication.ExtensionPointIdentifier
+  ) -> Bool {
+    !(abri && point == .keyboard)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -21,6 +30,11 @@ import UniformTypeIdentifiers
       .setMethodCallHandler(plateforme.traite)
     FlutterMethodChannel(name: "shhgone/medias", binaryMessenger: prise.messenger())
       .setMethodCallHandler(medias.traite)
+    FlutterMethodChannel(name: "shhgone/abri", binaryMessenger: prise.messenger()).setMethodCallHandler {
+      [weak self] appel, rend in
+      self?.abri = appel.arguments as? Bool ?? false
+      rend(nil)
+    }
     // Un secret copié : jamais partagé avec un autre appareil.
     FlutterMethodChannel(name: "shhgone/copie", binaryMessenger: prise.messenger()).setMethodCallHandler { appel, rend in
       guard appel.method == "secret", let texte = appel.arguments as? String else {

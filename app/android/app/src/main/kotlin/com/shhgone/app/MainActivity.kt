@@ -1,6 +1,7 @@
 package com.shhgone.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -8,16 +9,23 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val medias by lazy { Medias(this) }
+    private lateinit var medias: Medias
 
     override fun onCreate(etat: Bundle?) {
-        // Ni capture, ni enregistrement d'écran, ni vignette dans les apps récentes.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Jamais de vignette dans les apps récentes. Avant Android 13, l'empêcher refuse aussi toute capture ; depuis, seul
+        // un [abri] les refuse (D42-169).
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false) else abri(true)
         super.onCreate(etat)
+    }
+
+    private fun abri(oui: Boolean) {
+        val secret = WindowManager.LayoutParams.FLAG_SECURE
+        window.setFlags(if (oui) secret else 0, secret)
     }
 
     override fun configureFlutterEngine(moteur: FlutterEngine) {
         super.configureFlutterEngine(moteur)
+        medias = Medias(this)
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/copie").setMethodCallHandler { appel, rend ->
             val texte = appel.arguments as? String
             if (appel.method == "secret" && texte != null) {
@@ -26,6 +34,10 @@ class MainActivity : FlutterActivity() {
             } else {
                 rend.notImplemented()
             }
+        }
+        MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/abri").setMethodCallHandler { appel, rend ->
+            if (Build.VERSION.SDK_INT >= 33) abri(appel.arguments == true)
+            rend.success(null)
         }
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/plateforme").setMethodCallHandler(Plateforme(this))
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/medias").setMethodCallHandler(medias)

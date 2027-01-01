@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/abri.dart';
 import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -24,7 +25,7 @@ Future<void> montreClef(BuildContext context, String clef, {bool confirmee = tru
       "Elle ouvre le compte en cas de perte du téléphone. Nous n'y avons pas accès\u202F: sans elle ni passkey, le compte "
       'est perdu.',
   retient: true,
-  contenu: (_) => _Montre(clef.split('-'), confirmee: confirmee),
+  contenu: (_) => Abri(child: _Montre(clef.split('-'), confirmee: confirmee)),
 );
 
 enum _Pas { neuve, copiee, groupe }
@@ -107,7 +108,7 @@ class _MontreState extends State<_Montre> {
               petit: true,
               genre: Genre.doux,
               onTap: () {
-                copieSecret(widget.clef.join('-'));
+                copie(widget.clef.join('-'));
                 dit(context, 'Clé copiée', icone: 'copy');
                 _va(_Pas.copiee);
               },
@@ -142,13 +143,20 @@ Future<void> changeClef(BuildContext context) async {
 
 /// Demande la clé pour entrer, puis le code de l'ancien téléphone s'il y en a un.
 Future<void> tapeClef(BuildContext context) async {
-  final code = await feuille<bool>(context, titre: 'Clé de récupération', contenu: (_) => const _Saisie());
+  final code = await feuille<bool>(
+    context,
+    titre: 'Clé de récupération',
+    contenu: (_) => const Abri(child: _Saisie()),
+  );
   if (code == true && context.mounted) await tapeCode(context);
 }
 
 /// Demande le code donné par l'ancien téléphone.
-Future<void> tapeCode(BuildContext context) =>
-    feuille<void>(context, titre: "Code de l'ancien téléphone", contenu: (_) => const _SaisieCode());
+Future<void> tapeCode(BuildContext context) => feuille<void>(
+  context,
+  titre: "Code de l'ancien téléphone",
+  contenu: (_) => const Abri(child: _SaisieCode()),
+);
 
 TextStyle _lettres(BuildContext x) => style(17, 600, Th.of(x).encre, .85).copyWith(height: 1.4);
 
@@ -329,7 +337,7 @@ class _SaisieCodeState extends State<_SaisieCode> {
   }
 }
 
-Future<void> changeTelephone(BuildContext context) => feuille(context, contenu: (_) => const _Telephone());
+Future<void> changeTelephone(BuildContext context) => feuille(context, contenu: (_) => const Abri(child: _Telephone()));
 
 /// Le code à taper sur le nouveau téléphone ; un autre prend sa place toutes les deux minutes.
 class _Telephone extends StatefulWidget {

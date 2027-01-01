@@ -9,10 +9,15 @@ import 'outils.dart';
 /// Ce qui part dans le presse-papiers.
 List<String> copies(WidgetTester t) {
   final l = <String>[];
-  t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (a) async {
-    if (a.method == 'Clipboard.setData') l.add((a.arguments as Map)['text'] as String);
-    return null;
-  });
+  t.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(const MethodChannel('shhgone/copie'), (a) async {
+      l.add(a.arguments as String);
+      return null;
+    })
+    ..setMockMethodCallHandler(SystemChannels.platform, (a) async {
+      if (a.method == 'Clipboard.setData') l.add('ordinaire : ${(a.arguments as Map)['text']}');
+      return null;
+    });
   return l;
 }
 

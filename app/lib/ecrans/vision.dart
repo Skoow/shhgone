@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../commun/abri.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
@@ -13,7 +14,7 @@ const _blanc = Color(0xFFFFFFFF);
 
 /// Ce qui s'ouvre en grand, sur fond sombre. [mot] : ce qu'il en reste une fois fermé.
 Future<void> voisDocument(BuildContext context, Future<List<Uint8List>> pages, String nom, {String? mot}) =>
-    vision(context, (_) => _Pages(pages, nom, mot));
+    vision(context, (_) => mot == null ? _Pages(pages, nom, mot) : Abri(child: _Pages(pages, nom, mot)));
 
 /// Un écran sombre par-dessus le reste, aux couleurs de la nuit.
 Future<T?> vision<T>(BuildContext context, WidgetBuilder page) {
