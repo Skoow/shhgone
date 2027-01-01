@@ -12,7 +12,7 @@
 #                    (défaut : calculée d'après GOMEMLIMIT et nofile, README §11)
 #   SHH_COMPTES_JOUR : compte par passkey (README §12), sans effet tant que le
 #                    compte est désactivé (SHH_COMPTES)
-#   SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_APP_VERSION_MIN :
+#   SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_APP_VERSION_MIN, SHH_WEBAUTHN_ORIGINES_APPS :
 #                    apps iOS et Android (README §12), vides tant qu'aucune app n'est publiée
 #   SHH_FICHIERS, SHH_SIGNALEMENTS, SHH_CANAUX, SHH_MOMENTS_PUBLICS, SHH_ATTESTATION, SHH_PLAY_CLE_FILE, SHH_PLAY_CLE_PUBLIQUE :
 #                    fichiers de la messagerie, signalements, canaux, Moments publics et attestation de l'app (README §12), fermés par défaut
@@ -87,11 +87,12 @@ services:
       SHH_COMPTES_JOUR: ${SHH_COMPTES_JOUR:-}
       SHH_COMPTES_CLE_FILE: /run/secrets/shh_comptes_cle
       # Apps iOS et Android (README §12) : vides = aucun fichier d'association servi, aucune
-      # version minimale exigée. Identifiants publics, aucun secret.
+      # version minimale exigée, aucune passkey acceptée depuis l'app Android. Identifiants publics, aucun secret.
       SHH_APPLE_APP_IDS: ${SHH_APPLE_APP_IDS:-}
       SHH_ANDROID_APP_PACKAGE: ${SHH_ANDROID_APP_PACKAGE:-}
       SHH_ANDROID_APP_SHA256: ${SHH_ANDROID_APP_SHA256:-}
       SHH_APP_VERSION_MIN: ${SHH_APP_VERSION_MIN:-}
+      SHH_WEBAUTHN_ORIGINES_APPS: ${SHH_WEBAUTHN_ORIGINES_APPS:-}
       # Fichiers de la messagerie (1) et attestation de l'app (mesure ou exigee, D42-155) : vides =
       # fermés. SHH_DEVICECHECK_* et SHH_PLAY_COMPTE_FILE ne sont pas transmis : ils exigent une
       # sortie que ce réseau n'a pas, et chaque inscription échouerait (D42-208).

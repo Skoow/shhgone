@@ -330,7 +330,8 @@ avec une file d'attente lisible (journal §4).
 Aucun secret dans une conversation : saisie masquée, dans sa propre fenêtre SSH.
 
 Comptes
-- Compte développeur Apple, puis demander aussitôt le droit de filtrer les notifications (D42-230) : l'accord d'Apple peut prendre des semaines.
+- Compte développeur Apple, d'abord pour les passkeys de l'iPhone : déclarer dans `app/` le domaine associé `webcredentials:shhgone.com` (droit
+  « Associated Domains », absent aujourd'hui) et poser `SHH_APPLE_APP_IDS`, qui contient l'identifiant d'équipe. Puis demander aussitôt le droit de filtrer les notifications (D42-230) : l'accord d'Apple peut prendre des semaines.
 - Variable du dépôt `SHH_SONDE_HOTE` : sans elle, la sonde de surveillance du site est sautée (`.github/workflows/sonde.yml`).
 - Double authentification sur GitHub, l'hébergeur et les boîtes mail ; domaine verrouillé (README §1).
 - Notifications de l'adresse de contact sur le téléphone, pour les délais légaux des signalements (README §4).
