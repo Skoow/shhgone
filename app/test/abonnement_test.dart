@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/modele/modele.dart';
 
@@ -40,27 +41,67 @@ void main() {
     expect(find.text('Arrêter Premium'), findsNothing);
     await t.dragFrom(const Offset(180, 200), const Offset(0, 1500));
     await pose(t);
-    await touche(t, find.text('Reprendre Premium'));
+    await touche(t, find.text('Reprendre'));
     expect(s.abonnement!.arrete, isFalse);
   });
 
-  testWidgets('monter est immédiat ; descendre attend la fin payée et s’annule sur l’une ou l’autre offre', (t) async {
-    final s = await ouvre(t);
+  testWidgets('une fois abonné, seule mon offre se voit en haut, et descendre dit ce qui reste et ce qui part', (
+    t,
+  ) async {
+    await ouvre(t);
+    await ecrans['premium']!(t);
+    expect(find.text('Premium'), findsOne);
+    expect(find.text('Confort'), findsNothing);
+    await vers(t, find.text('Passer à Confort'));
+    expect(find.text('Un deuxième profil'), findsOne);
+    double y(String x) => t.getCenter(find.text(x)).dy;
+    final retire = t.getCenter(find.textContaining('Retiré le')).dy;
+    expect(y('Gardé'), lessThan(y('Un deuxième profil')));
+    expect(y('Traduire les messages'), lessThan(retire));
+    for (final x in [
+      'Modifier sa voix',
+      'Une identité jetable',
+      'Créer ses thèmes',
+      'Moments : 7 jours au lieu de 15',
+    ]) {
+      expect(y(x), greaterThan(retire));
+    }
+  });
+
+  testWidgets('monter ne montre que ce qui s’ajoute', (t) async {
+    await ouvre(t);
+    await ecrans['monter']!(t);
+    expect(find.text('Modifier sa voix'), findsOne);
+    expect(find.text('Moments visibles 15 jours'), findsOne);
+    expect(find.text('Un deuxième profil'), findsNothing);
+    expect(find.textContaining('Retiré'), findsNothing);
+  });
+
+  testWidgets('monter est immédiat ; descendre attend la fin payée, et « Garder » l’annule', (t) async {
+    var s = await ouvre(t);
     await ecrans['monter']!(t);
     await touche(t, 'Continuer');
     expect((s.abonnement!.offre, s.abonnement!.suite), (Offre.premium, null));
-    for (final annule in ['Premium', 'Confort']) {
-      await touche(t, find.text('Confort'));
-      expect(find.textContaining("Premium reste actif jusqu'au"), findsOne);
-      await touche(t, 'Continuer');
-      expect((s.abonnement!.offre, s.abonnement!.suite), (Offre.premium, Offre.confort));
-      expect(find.textContaining('Fin le'), findsOne);
-      expect(find.textContaining('Dès le'), findsOne);
-      await touche(t, find.text(annule));
-      expect(s.abonnement!.finit, isFalse);
-      expect(find.text('Premium est gardé'), findsOne);
-      await t.pump(const Duration(seconds: 6));
-      await pose(t);
+    s = await ouvre(t);
+    await ecrans['descendue']!(t);
+    expect((s.abonnement!.offre, s.abonnement!.suite), (Offre.premium, Offre.confort));
+    expect(find.text('Passer à Confort'), findsNothing);
+    expect(find.textContaining('Confort commence le'), findsOne);
+    await touche(t, find.text('Garder Premium'));
+    expect(s.abonnement!.finit, isFalse);
+    expect(find.text('Premium est gardé'), findsOne);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('le tableau descend en escalier, et se lit en entier', (t) async {
+    await ouvre(t, taille: const Size(320, 640));
+    await ecrans['comparer']!(t);
+    expect(find.bySemanticsLabel(RegExp('^Nom de compte : Gratuit 1 par an, Confort 1 par mois')), findsOne);
+    expect(find.bySemanticsLabel('Identité jetable : Gratuit non, Confort non, Premium oui'), findsOne);
+    for (final e in find.textContaining(RegExp(r'^(Gratuit|Confort|1 / mois|15 j)$')).evaluate()) {
+      final r = e.renderObject! as RenderBox;
+      final vrai = MatrixUtils.transformRect(r.getTransformTo(null), Offset.zero & r.size);
+      expect(vrai.width / r.size.width, greaterThan(.8), reason: '${e.widget}');
     }
   });
 

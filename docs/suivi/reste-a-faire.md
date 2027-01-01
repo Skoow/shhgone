@@ -279,6 +279,7 @@ développement seulement : regarder avant d'effacer.
   à choisir) ; une fois abonné, seule mon offre s'affiche, l'autre s'ouvre par « Passer à… » : vers Premium, ce qui s'ajoute ; vers Confort, ce qui est gardé et ce qui est retiré. Tableau des offres en
   escalier : gratuit, puis ce qu'ajoute Confort, puis Premium. Nom de compte en gratuit : 1 changement par an, tenu par le serveur.
   Reste : 1 par mois pour Confort et Premium, quand le serveur connaîtra l'offre (`compte.ChangerPseudo`, `offres`).
+  App faite ; le dessin de l'âge est prêt (`app/lib/commun/age.dart`), posé nulle part.
 - **D42-307** (1er janvier 2027) : logo sur Discussions, Contacts, Appels et Carte. Une barre de verre avec le S en tête ; son point est vert
   en ligne, rouge hors réseau ; grand S en points, centré derrière la page ; tirer la page vers le bas dessine le S et vérifie les nouveaux messages.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/age.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
@@ -386,12 +385,8 @@ class _Fiche extends StatelessWidget {
             Column(
               children: [
                 const SizedBox(height: 4),
-                AvecAge(
-                  p.depuis,
-                  fond: c.nuit ? c.fond : const Color(0xFFFFFFFF),
-                  debord: 5,
-                  child: Cadre(d, taille: 78),
-                ),
+                Cadre(d, taille: 78),
+                const SizedBox(height: 10),
                 Center(child: Nom(p, style: style(24, 600, c.encre, -.3).copyWith(height: 1.2))),
                 const SizedBox(height: 2),
                 Text('@${p.compte}${p.jetable ? ', identité jetable' : ''}', style: style(14.5, 400, c.gris, .1)),

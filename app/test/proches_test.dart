@@ -45,14 +45,12 @@ void main() {
     expect(moisDepuis(DateTime(2027), heure), 0);
   });
 
-  testWidgets("l'hexagone dit la date ; une identité jetable n'en a pas", (t) async {
-    await ouvre(t);
-    await ecrans['fiche']!(t);
-    await touche(t, 'Sur Shhgone depuis mars 2024');
-    expect(find.text('Sur Shhgone depuis mars 2024'), findsOne);
-    await ouvre(t);
-    await ecrans['horscontacts']!(t);
-    expect(find.bySemanticsLabel(RegExp('^Sur Shhgone')), findsNothing);
+  testWidgets("l'âge n'est dans aucun écran tant que sa place n'est pas choisie", (t) async {
+    for (final ecran in ['fiche', 'profil', 'horscontacts']) {
+      await ouvre(t);
+      await ecrans[ecran]!(t);
+      expect(find.bySemanticsLabel(RegExp('^Sur Shhgone')), findsNothing, reason: ecran);
+    }
   });
 
   testWidgets('les demandes sont dans Contacts, et leur nombre suit sur l’onglet', (t) async {
@@ -444,19 +442,15 @@ void main() {
     }
   });
 
-  testWidgets("l'âge est sur la photo ; photo, nom et nom de compte restent centrés", (t) async {
+  testWidgets("photo, nom et nom de compte restent centrés", (t) async {
     for (final taille in [etroit, moyen]) {
       await ouvre(t, taille: taille);
       for (final ecran in ['fiche', 'profil']) {
         await ecrans[ecran]!(t);
         final photo = t.getRect(find.byWidgetPredicate((w) => w is Cadre || w is Avatar && w.taille == 108).last);
-        final age = t.getRect(find.bySemanticsLabel(RegExp('^Sur Shhgone')));
         final compte = t.getRect(find.textContaining('@').hitTestable().first);
         expect(photo.center.dx, closeTo(taille.width / 2, .6));
         expect(compte.center.dx, closeTo(taille.width / 2, .6), reason: ecran);
-        expect(age.overlaps(photo), isTrue);
-        expect(age.center.dx, lessThan(photo.center.dx));
-        expect(age.overlaps(compte), isFalse);
         await ouvre(t, taille: taille);
       }
     }

@@ -74,14 +74,14 @@ class EcranConfort extends StatelessWidget {
       titre: 'Avantages',
       retour: true,
       onglets: false,
-      enfants: a == null ? const [_Choix()] : [_Offres(a), const _Couleurs(), _Acces(a), _Gestion(a)],
+      enfants: a == null ? const [_Choix()] : [_MonOffre(a), const _Couleurs(), _Acces(a), _Gestion(a)],
     );
   }
 }
 
 // --- choisir
 
-/// Une offre au milieu, l'autre au bord : le bouton et la colonne du tableau suivent celle qu'on voit.
+/// Une offre au milieu, l'autre au bord : le bouton suit celle qu'on voit.
 class _Choix extends StatefulWidget {
   const _Choix();
   @override
@@ -179,10 +179,7 @@ class _ChoixState extends State<_Choix> {
             style: style(14, 400, c.gris),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _Comparer(choisie: _offre),
-        ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: const _Comparer()),
       ],
     );
   }
@@ -270,40 +267,49 @@ List<(String, String)> _avantages(Offre o) => switch (o) {
   ],
 };
 
+/// Le tableau en escalier : ce que chacun a, ce qu'ajoute Confort, puis Premium. Une colonne se remplit jusqu'où son
+/// offre descend.
 class _Comparer extends StatelessWidget {
-  const _Comparer({this.choisie});
-  final Offre? choisie;
+  const _Comparer();
 
-  static final _lignes = [
-    ('Profils', ['1', '2', '2']),
-    ('Identité jetable', [_non, _non, _oui]),
-    ('Moments', ['3 jours', '7 jours', '15 jours']),
-    ('Nom de compte', ['3 / an', '1 / mois', '1 / mois']),
+  static const _oui = 'oui', _noms = ['Gratuit', 'Confort', 'Premium'];
+  static const _lignes = [
+    ('Messages, appels', [_oui, _oui, _oui]),
+    ('Groupes, carte', [_oui, _oui, _oui]),
+    ('Espace en ligne', ['5 Go', '5 Go', '5 Go']),
     ('Thèmes', ['3', 'Tous', 'Tous']),
-    ('Créer ses thèmes', [_non, _non, _oui]),
-    ('Nom en couleurs', [_non, _oui, _oui]),
-    ('Traduction', [_non, _oui, _oui]),
-    ('Envoi programmé', [_non, _oui, _oui]),
-    ('Modifier sa voix', [_non, _non, _oui]),
+    ('Moments', ['3 j', '7 j', '15 j']),
+    ('Nom de compte', ['1 / an', '1 / mois', '1 / mois']),
+    ('Deuxième profil', [null, _oui, _oui]),
+    ('Nom en couleurs', [null, _oui, _oui]),
+    ('Traduction', [null, _oui, _oui]),
+    ('Envoi programmé', [null, _oui, _oui]),
+    ('Modifier sa voix', [null, null, _oui]),
+    ('Identité jetable', [null, null, _oui]),
+    ('Créer ses thèmes', [null, null, _oui]),
   ];
-  static const _non = 'non', _oui = 'oui', _noms = ['Gratuit', 'Confort', 'Premium'];
+
+  static String _lu(String? v) =>
+      v?.replaceFirst(' / ', ' par ').replaceFirst(RegExp(r' j$'), ' jours').replaceFirst(' Go', ' gigaoctets') ??
+      'non';
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
-    // Sur un petit écran, les noms gardent leurs mots entiers.
-    final larges = MediaQuery.sizeOf(context).width < 350 ? const [46.0, 52.0, 58.0] : const [62.0, 66.0, 72.0];
-    final ton = switch (choisie) {
-      null => c.gris,
-      Offre.confort => Color(c.nuit ? 0xFFC3B8FF : 0xFF4A37B4),
-      Offre.premium => Color(c.nuit ? 0xFF7FDCD2 : 0xFF086060),
-    };
-    Widget rangee(int n, Widget titre, List<Widget Function(Color)> cases, String dit) => Semantics(
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    final larges = etroit ? const [43.0, 50.0, 54.0] : const [53.0, 60.0, 64.0];
+    final corps = etroit ? 11.5 : 13.5;
+    final tons = [c.encre, Color(c.nuit ? 0xFFC3B8FF : 0xFF4A37B4), Color(c.nuit ? 0xFF7FDCD2 : 0xFF086060)];
+    final fonds = [
+      c.encre.withValues(alpha: .06),
+      Color(c.nuit ? 0x2EA392FF : 0x1F4A37B4),
+      Color(c.nuit ? 0x2B4FCFC2 : 0x24086060),
+    ];
+    Widget rangee(int n, String titre, List<String?> cases, String dit) => Semantics(
       container: true,
       label: dit,
       excludeSemantics: true,
       child: Container(
-        decoration: n == 0
+        foregroundDecoration: n == 0
             ? null
             : BoxDecoration(
                 border: Border(top: BorderSide(color: c.trait)),
@@ -311,32 +317,40 @@ class _Comparer extends StatelessWidget {
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: etroit ? 2 : 3,
             children: [
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: titre),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(titre, style: style(etroit ? 13 : 14.5, 500, c.encre).copyWith(height: 1.25)),
+                  ),
                 ),
               ),
-              for (final (i, f) in cases.indexed)
+              for (final (i, v) in cases.indexed)
                 Container(
                   width: larges[i],
                   constraints: const BoxConstraints(minHeight: 46),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
                   alignment: Alignment.center,
-                  decoration: choisie != null && i == choisie!.index + 1
-                      ? BoxDecoration(
-                          color: ton.withValues(alpha: .1),
+                  decoration: v == null
+                      ? null
+                      : BoxDecoration(
+                          color: fonds[i],
                           borderRadius: BorderRadius.vertical(
                             top: Radius.circular(n == 0 ? 14 : 0),
-                            bottom: Radius.circular(n == _lignes.length ? 14 : 0),
+                            bottom: Radius.circular(_lignes.elementAtOrNull(n)?.$2[i] == null ? 14 : 0),
                           ),
-                        )
-                      : null,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: f(choisie != null && i == choisie!.index + 1 ? ton : c.gris),
-                  ),
+                        ),
+                  child: switch (v) {
+                    null => null,
+                    _oui => Ic('check', taille: 19, couleur: tons[i]),
+                    _ => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(v, style: style(corps, 600, tons[i])),
+                    ),
+                  },
                 ),
             ],
           ),
@@ -344,26 +358,13 @@ class _Comparer extends StatelessWidget {
       ),
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 4, 4, 6),
+      padding: EdgeInsets.fromLTRB(etroit ? 9 : 14, 6, etroit ? 6 : 8, 8),
       decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
       child: Column(
         children: [
-          rangee(0, const SizedBox(), [
-            for (final n in _noms) (x) => Text(n, style: style(13.5, 600, x)),
-          ], 'Gratuit, Confort, Premium'),
+          rangee(0, '', _noms, 'Gratuit, Confort, Premium'),
           for (final (i, (titre, l)) in _lignes.indexed)
-            rangee(i + 1, Text(titre, style: style(14.5, 500, c.encre).copyWith(height: 1.25)), [
-              for (final v in l)
-                (x) => switch (v) {
-                  _oui => Ic('check', taille: 19, couleur: x),
-                  _non => Container(
-                    width: 10,
-                    height: 2,
-                    decoration: BoxDecoration(color: x.withValues(alpha: .5), borderRadius: BorderRadius.circular(1)),
-                  ),
-                  _ => Text(v, style: style(13.5, 600, x)),
-                },
-            ], '$titre : ${[for (final (j, v) in l.indexed) '${_noms[j]} $v'].join(', ')}'),
+            rangee(i + 1, titre, l, '$titre : ${[for (final (j, v) in l.indexed) '${_noms[j]} ${_lu(v)}'].join(', ')}'),
         ],
       ),
     );
@@ -372,87 +373,53 @@ class _Comparer extends StatelessWidget {
 
 // --- la mienne : plus aucun prix, ce qu'elle permet, et comment en changer
 
-/// Les deux offres côte à côte, la mienne pleine.
-class _Offres extends StatelessWidget {
-  const _Offres(this.a);
+class _MonOffre extends StatelessWidget {
+  const _MonOffre(this.a);
   final Abonnement a;
-
-  void _touche(BuildContext context, Offre o) {
-    if (o != a.offre && o != a.suite) {
-      _change(context, a, o);
-    } else if (a.suite != null) {
-      _demande(context, Donnees.lis(context).reprendsOffre, fait: '${a.offre.nom} est gardé');
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), fin = _leJour(a.fin);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
-          children: [
-            for (final o in Offre.values)
-              Expanded(
-                child: Touche(
-                  choisi: o == a.offre,
-                  onTap: () => _touche(context, o),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(16, 15, 13, 14),
-                    decoration: BoxDecoration(
-                      color: o == a.offre ? null : c.carte,
-                      gradient: o == a.offre ? _fond(o) : null,
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Logo(
-                              taille: 30,
-                              trait: 15,
-                              couleur: o == a.offre
-                                  ? _encreLogo(o)
-                                  : Color(o == Offre.confort ? 0xFF6C55DB : 0xFF0E8F88),
-                            ),
-                            if (o == a.offre)
-                              Container(
-                                width: 26,
-                                height: 26,
-                                alignment: Alignment.center,
-                                decoration: const BoxDecoration(color: Color(0x2EFFFFFF), shape: BoxShape.circle),
-                                child: const Ic('check', taille: 16, couleur: _blanc),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        for (final (t, x) in [
-                          (o.nom, style(19, 660, o == a.offre ? _blanc : c.encre, -.2)),
-                          (
-                            switch (o) {
-                              _ when o == a.suite => 'Dès le $fin',
-                              _ when o != a.offre => 'Voir',
-                              _ => a.finit ? 'Fin le $fin' : 'Mon offre',
-                            },
-                            style(14, 400, o == a.offre ? const Color(0xE0FFFFFF) : c.gris),
-                          ),
-                        ])
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(t, style: x),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+    final reprendre = !a.arrete
+        ? null
+        : Touche(
+            nom: 'Reprendre ${a.offre.nom}',
+            onTap: () => _demande(context, Donnees.lis(context).reprendsOffre),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(22)),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text('Reprendre', style: style(15, 620, _plein(a.offre))),
               ),
-          ],
-        ),
+            ),
+          );
+    // Texte agrandi : le bouton passe dessous, les mots restent entiers.
+    final dessous = MediaQuery.textScalerOf(context).scale(200) > MediaQuery.sizeOf(context).width * .68;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      decoration: BoxDecoration(gradient: _fond(a.offre), borderRadius: BorderRadius.circular(26)),
+      child: Row(
+        spacing: 14,
+        children: [
+          Logo(taille: 38, trait: 15, couleur: _encreLogo(a.offre)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.offre.nom, style: style(22, 660, _blanc, -.44)),
+                Text(
+                  '${a.finit ? 'Fin le' : 'Renouvelé le'} ${_leJour(a.fin)}',
+                  style: style(15, 400, const Color(0xE0FFFFFF)),
+                ),
+                if (reprendre != null && dessous) Padding(padding: const EdgeInsets.only(top: 10), child: reprendre),
+              ],
+            ),
+          ),
+          if (!dessous) ?reprendre,
+        ],
       ),
     );
   }
@@ -680,14 +647,17 @@ class _Gestion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final o = a.offre;
+    final o = a.offre, autre = o == Offre.confort ? Offre.premium : Offre.confort;
     return Groupe([
-      if (a.arrete)
+      if (a.suite case final x?)
         Ligne(
           'arrows-clockwise',
-          'Reprendre ${o.nom}',
-          onTap: () => _demande(context, Donnees.lis(context).reprendsOffre),
-        ),
+          'Garder ${o.nom}',
+          valeur: '${x.nom} commence le ${_leJour(a.fin)}',
+          onTap: () => _demande(context, Donnees.lis(context).reprendsOffre, fait: '${o.nom} est gardé'),
+        )
+      else
+        Ligne('arrows-clockwise', 'Passer à ${autre.nom}', onTap: () => _change(context, a, autre)),
       Ligne(
         'scales',
         'Comparer les offres',
@@ -696,54 +666,40 @@ class _Gestion extends StatelessWidget {
       if (a.arrete)
         Ligne('calendar-dots', 'Après le ${_leJour(a.fin)}', onTap: () => _apresFin(context, a))
       else
-        Ligne(
-          'x-circle',
-          'Arrêter ${o.nom}',
-          valeur: a.finit ? null : 'Renouvelé le ${_leJour(a.fin)}',
-          onTap: () => _arrete(context, a),
-        ),
+        Ligne('x-circle', 'Arrêter ${o.nom}', onTap: () => _arrete(context, a)),
     ]);
   }
 }
 
+/// Monter : ce qui s'ajoute. Descendre : ce qui est gardé, puis ce qui part à la fin payée.
 Future<void> _change(BuildContext context, Abonnement a, Offre o) {
   final baisse = o.index < a.offre.index;
+  const sablier = 'hourglass-medium';
   return feuille<void>(
     context,
     titre: 'Passer à ${o.nom}',
-    contenu: (f) {
-      final c = Th.of(f);
-      Widget sort(String icone, String nom, Color ton) => Semantics(
-        label: nom,
-        child: Ic(icone, taille: 20, couleur: ton),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          Groupe(marge: 0, [
-            for (final (i, t) in _avantages(o))
-              Ligne(i, t, droite: baisse ? sort('check', 'Gardé', const Color(0xFF1F9D57)) : null),
-            if (baisse)
-              for (final (i, t) in _avantages(a.offre)) Ligne(i, t, tenue: true, droite: sort('x', 'Perdu', c.gris))
-            else
-              Ligne('hourglass-medium', 'Moments visibles ${o.joursMoment} jours'),
+    contenu: (f) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Groupe(titre: baisse ? 'Gardé' : null, marge: 0, [
+          for (final (i, t) in _avantages(o)) Ligne(i, t),
+          if (!baisse) Ligne(sablier, 'Moments visibles ${o.joursMoment} jours'),
+        ]),
+        if (baisse)
+          Groupe(titre: 'Retiré le ${_leJour(a.fin)}', marge: 0, [
+            for (final (i, t) in _avantages(a.offre)) Ligne(i, t, tenue: true),
+            Ligne(sablier, 'Moments : ${o.joursMoment} jours au lieu de ${a.offre.joursMoment}', tenue: true),
           ]),
-          if (baisse)
-            Text(
-              "${a.offre.nom} reste actif jusqu'au ${_leJour(a.fin)}.",
-              style: style(15, 400, c.gris).copyWith(height: 1.4),
-            ),
-          Gros(
-            'Continuer',
-            onTap: () {
-              Navigator.of(f).pop();
-              _demande(context, () => Donnees.lis(context).prendsOffre(o));
-            },
-          ),
-        ],
-      );
-    },
+        const SizedBox(height: 7),
+        Gros(
+          baisse ? 'Passer à ${o.nom}' : 'Continuer',
+          onTap: () {
+            Navigator.of(f).pop();
+            _demande(context, () => Donnees.lis(context).prendsOffre(o));
+          },
+        ),
+      ],
+    ),
   );
 }
 

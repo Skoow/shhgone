@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../commun/age.dart';
 import '../commun/anneau.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
@@ -202,37 +201,32 @@ class _EcranProfilState extends State<EcranProfil> {
                   ],
                 ),
               ),
-              AvecAge(
-                moi.depuis,
-                fond: c.carte,
-                debord: 7,
-                child: Touche(
-                  nom: _photo ? 'Changer ma photo' : 'Ma photo',
-                  onTap: _photo ? () => changeMaPhoto(context) : null,
-                  child: SizedBox.square(
-                    dimension: 108,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Avatar(moi, taille: 108, bouclier: false),
-                        if (_photo)
-                          Positioned(
-                            right: -7,
-                            bottom: -7,
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: c.action,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: c.carte, width: 3),
-                              ),
-                              child: Ic('camera', taille: 18, couleur: c.sur),
+              Touche(
+                nom: _photo ? 'Changer ma photo' : 'Ma photo',
+                onTap: _photo ? () => changeMaPhoto(context) : null,
+                child: SizedBox.square(
+                  dimension: 108,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Avatar(moi, taille: 108, bouclier: false),
+                      if (_photo)
+                        Positioned(
+                          right: -7,
+                          bottom: -7,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: c.action,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.carte, width: 3),
                             ),
+                            child: Ic('camera', taille: 18, couleur: c.sur),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),

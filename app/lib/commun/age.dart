@@ -21,33 +21,11 @@ const _couleurs = [
 
 int moisDepuis(DateTime d, DateTime n) => max(0, (n.year - d.year) * 12 + n.month - d.month - (n.day < d.day ? 1 : 0));
 
-/// Une photo et l'âge du compte en bas à gauche, [debord] hors d'elle ; la photo reste centrée.
-class AvecAge extends StatelessWidget {
-  const AvecAge(this.depuis, {super.key, required this.fond, required this.debord, required this.child});
-
-  /// Rien : pas d'âge à montrer.
-  final DateTime? depuis;
-  final Color fond;
-  final double debord;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Padding(padding: EdgeInsets.fromLTRB(debord + _doigt, 0, debord + _doigt, debord + _doigt), child: child),
-      if (depuis case final x?) Positioned(left: 0, bottom: 0, child: _Age(x, fond)),
-    ],
-  );
-}
-
-/// Ce qui se touche autour du dessin.
-const _doigt = 5.0;
-
-/// Les années au centre, le logo la première ; un trait de plus tous les deux mois.
-class _Age extends StatelessWidget {
-  const _Age(this.depuis, this.fond);
+/// L'âge du compte : les années au centre, le logo la première ; un trait de plus tous les deux mois. Dans aucun écran
+/// tant que sa place n'est pas choisie.
+class Age extends StatelessWidget {
+  const Age(this.depuis, {super.key});
   final DateTime depuis;
-  final Color fond;
 
   @override
   Widget build(BuildContext context) {
@@ -58,31 +36,18 @@ class _Age extends StatelessWidget {
     return Touche(
       nom: mot,
       onTap: () => dit(context, mot, icone: 'info'),
-      child: Padding(
-        padding: const EdgeInsets.all(_doigt),
-        child: Container(
-          width: 36,
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: fond,
-            shape: BoxShape.circle,
-            border: Border.all(color: c.encre.withValues(alpha: .07), strokeAlign: BorderSide.strokeAlignOutside),
-          ),
-          child: CustomPaint(
-            painter: _Traits(m % 12 ~/ 2, ton),
-            child: SizedBox.square(
-              dimension: 32,
-              child: Center(
-                child: ans == 0
-                    ? Logo(taille: 13, trait: 16, couleur: ton)
-                    : Text(
-                        '$ans',
-                        textScaler: TextScaler.noScaling,
-                        style: style(ans > 9 ? 12 : 14, 750, ton).copyWith(height: 1),
-                      ),
-              ),
-            ),
+      child: CustomPaint(
+        painter: _Traits(m % 12 ~/ 2, ton),
+        child: SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: ans == 0
+                ? Logo(taille: 15, trait: 16, couleur: ton)
+                : Text(
+                    '$ans',
+                    textScaler: TextScaler.noScaling,
+                    style: style(ans > 9 ? 13.5 : 15.5, 750, ton).copyWith(height: 1),
+                  ),
           ),
         ),
       ),
@@ -97,7 +62,7 @@ class _Traits extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
-    final r = Rect.fromCircle(center: t.center(Offset.zero), radius: 12.5);
+    final r = Rect.fromCircle(center: t.center(Offset.zero), radius: 14);
     for (var i = 0; i < 6; i++) {
       z.drawArc(
         r,
@@ -107,7 +72,7 @@ class _Traits extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
-          ..strokeWidth = 3
+          ..strokeWidth = 3.4
           ..color = i < pleins ? couleur : couleur.withValues(alpha: .2),
       );
     }

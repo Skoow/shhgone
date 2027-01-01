@@ -859,15 +859,17 @@ final Map<String, Chemin> ecrans = {
   },
   'monter': (t) async {
     await ecrans['abonne']!(t);
-    await touche(t, find.text('Premium'));
+    await vers(t, find.text('Passer à Premium'));
   },
   'descendre': (t) async {
     await ecrans['premium']!(t);
-    await touche(t, find.text('Confort'));
+    await vers(t, find.text('Passer à Confort'));
   },
   'descendue': (t) async {
     await ecrans['descendre']!(t);
-    await amene(t, 'Continuer');
+    await t.ensureVisible(find.text('Passer à Confort').last);
+    await pose(t);
+    await touche(t, find.text('Passer à Confort').last);
   },
   'comparer': (t) async {
     await ecrans['premium']!(t);
