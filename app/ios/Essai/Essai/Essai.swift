@@ -7,7 +7,7 @@ final class Essai: XCTestCase {
   func testRepond() {
     continueAfterFailure = false
     app.launch()
-    touche(app.images.matching(NSPredicate(format: "label CONTAINS 'January 01, 2027'")).firstMatch, app)
+    touche(app.images.matching(NSPredicate(format: "label CONTAINS 'January 01'")).firstMatch, app)
     let systeme = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     touche(systeme.alerts.buttons["Allow"], systeme)
     touche(app.buttons["Open"].firstMatch, app)

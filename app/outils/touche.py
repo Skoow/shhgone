@@ -24,9 +24,11 @@ while True:
     for nom, b in noms:
         if QUOI.fullmatch(nom):
             g, h, d, k = map(int, re.findall(r"\d+", b))
-            if nom == "essai.jpg":  # Android 7 : sous l'image, le nom coche au lieu d'ouvrir.
-                h, k = h - 300, k - 300
             print("touche", nom, b, flush=True)
-            subprocess.run([*sys.argv[1:], "shell", "input", "tap", str((g + d) // 2), str((h + k) // 2)])
+            x, y = str((g + d) // 2), str((h + k) // 2)
+            # Le sélecteur d'Android 7 n'ouvre rien à « input tap », qui ne se dit pas un doigt : l'écran de l'émulateur, si.
+            for appuie in "10":
+                subprocess.run([*sys.argv[1:], "emu", "event", "mouse", x, y, "0", appuie])
+                time.sleep(0.1)
             time.sleep(2)
             break
