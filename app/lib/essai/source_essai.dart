@@ -296,7 +296,20 @@ class SourceEssai extends Source {
         m('noe', 12, 31, RendezVous('Concert', le(0, 22, 0))),
         m('moi', 12, 40, const Texte('On se voit demain ?'), etat: EtatEnvoi.recu),
       ],
-      'sarah': [m('moi', 10, 0, const Texte("Je t'envoie l'adresse"), etat: EtatEnvoi.envoye)],
+      'sarah': [
+        m(
+          'sarah',
+          9,
+          52,
+          Vocal(
+            const Duration(seconds: 18),
+            _onde(30, 9),
+            texte: 'Je suis arrivée, rappelle quand tu peux',
+            repondeur: true,
+          ),
+        ),
+        m('moi', 10, 0, const Texte("Je t'envoie l'adresse"), etat: EtatEnvoi.envoye),
+      ],
     };
     _categories = [
       const Categorie('Conversations', auto: TypeAuto.personnes),
@@ -655,7 +668,7 @@ class SourceEssai extends Source {
 
   @override
   VoidCallback supprimeTheme(ThemeCree t) {
-    final avant = themes, reglages = _reglages;
+    final avant = themes;
     final portent = [
       for (final d in _discussions.values)
         if (d.theme?.id == t.id) d.id,
@@ -667,13 +680,14 @@ class SourceEssai extends Source {
     for (final d in portent) {
       changeTeinte(d, null);
     }
-    regle(reglages.theme?.id == t.id ? reglages.avec(teinte: reglages.teinte) : reglages);
+    final mis = _reglages.theme?.id == t.id;
+    mis ? regle(_reglages.avec(teinte: _reglages.teinte)) : notifyListeners();
     return () {
       themes = avant;
       for (final d in portent) {
         metsTheme(d, t);
       }
-      regle(reglages);
+      mis ? regle(_reglages.avec(theme: t)) : notifyListeners();
     };
   }
 
@@ -809,6 +823,7 @@ class SourceEssai extends Source {
             for (final p in l) p.id,
         },
         injoignables: const {'sarah'},
+        voix: _reglages.voix,
         debut: repond ? maintenant : null,
         video: video,
         camera: video,
@@ -848,6 +863,22 @@ class SourceEssai extends Source {
   void hautParleur(bool oui) => _metAppel(_direct?.change(hautParleur: oui));
   @override
   void coupeMicro(bool oui) => _metAppel(_direct?.change(coupe: oui));
+  @override
+  bool get peutChangerVoix => true;
+  @override
+  void voixAppel(Voix? v) => _metAppel(_direct?.change(voix: () => v));
+
+  @override
+  void parleAuRepondeur() => _metAppel(_direct?.change(repondeur: maintenant));
+  @override
+  void finitRepondeur({required bool envoie}) {
+    final a = _direct!, duree = maintenant.difference(a.repondeur!);
+    raccroche();
+    if (!envoie) return;
+    final secondes = duree < const Duration(seconds: 1) ? const Duration(seconds: 1) : duree;
+    ecris(a.avec, Vocal(secondes, _onde(30, 9), repondeur: true, change: a.voix != null));
+  }
+
   @override
   void camera(bool oui) => _metAppel(_direct?.change(camera: oui));
   @override
@@ -1038,8 +1069,10 @@ class SourceEssai extends Source {
   }
 
   @override
-  void joins(String discussion, Piece p) =>
-      ecris(discussion, p == Piece.vocal ? Vocal(const Duration(seconds: 7), _onde(30, 3)) : Photo(paysage));
+  void joins(String discussion, Piece p) => ecris(
+    discussion,
+    p == Piece.vocal ? Vocal(const Duration(seconds: 7), _onde(30, 3), change: _reglages.voix != null) : Photo(paysage),
+  );
 
   @override
   Future<Document?> choisisDocument() async => const Document('Programme.pdf', 820000, ref: 'programme');

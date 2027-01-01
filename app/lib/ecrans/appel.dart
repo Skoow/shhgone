@@ -14,6 +14,7 @@ import '../commun/route.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'voix.dart';
 
 void appelle(BuildContext context, String discussion, {bool video = false}) {
   final s = Donnees.lis(context);
@@ -228,6 +229,25 @@ class _ChronoState extends State<_Chrono> {
   Widget build(BuildContext context) {
     final a = widget.a, d = Donnees.of(context).maintenant.difference(a.debut ?? DateTime(0));
     String deux(int n) => '$n'.padLeft(2, '0');
+    if (a.repondeur case final depuis?) {
+      final d = Donnees.of(context).maintenant.difference(depuis);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 9,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(color: _rouge, shape: BoxShape.circle),
+            child: SizedBox.square(dimension: 11),
+          ),
+          Flexible(
+            child: Text(
+              'Répondeur ${d.inMinutes}:${deux(d.inSeconds % 60)}',
+              style: widget.style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        ],
+      );
+    }
     return Text(switch (a.etat) {
       EtatDirect.entrant => a.video ? 'Appel vidéo' : 'Appel vocal',
       EtatDirect.sonne => a.attendus.every(a.injoignables.contains) ? 'Ne sonne pas' : 'Sonne…',
@@ -427,6 +447,21 @@ class _EcranAppelState extends State<EcranAppel> {
                       if (entrant) ...[
                         _Commande('phone!', 'Décrocher', s.decroche, fond: _vert, taille: 74),
                         _Commande('phone-x!', 'Refuser', s.raccroche, fond: _rouge, taille: 74),
+                      ] else if (a.repondeur != null) ...[
+                        _Commande(
+                          'paper-plane-right!',
+                          'Envoyer',
+                          () => s.finitRepondeur(envoie: true),
+                          fond: _vert,
+                          taille: 74,
+                        ),
+                        _Commande(
+                          'trash',
+                          'Annuler',
+                          () => s.finitRepondeur(envoie: false),
+                          sombre: sombre,
+                          taille: 74,
+                        ),
                       ] else if (fini) ...[
                         _Commande(
                           'phone!',
@@ -441,7 +476,7 @@ class _EcranAppelState extends State<EcranAppel> {
                         _Commande(
                           'voicemail',
                           'Répondeur',
-                          () => aVenir(context),
+                          s.parleAuRepondeur,
                           fond: const Color(0xFF1F6FD6),
                           taille: 66,
                         ),
@@ -469,7 +504,14 @@ class _EcranAppelState extends State<EcranAppel> {
                           allume: a.camera,
                           sombre: sombre,
                         ),
-                        _Commande('user-sound', 'Voix', () => aVenir(context), sombre: sombre),
+                        _Commande(
+                          'user-sound',
+                          a.voix?.nom ?? 'Voix',
+                          () => maVoix(context, pourAppel: true),
+                          allume: a.voix != null,
+                          dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
+                          sombre: sombre,
+                        ),
                         _Commande('user-plus', 'Ajouter', _ajoute, sombre: sombre),
                       ],
                     ],

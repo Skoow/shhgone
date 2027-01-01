@@ -3,6 +3,7 @@ import 'dart:ui' show Offset;
 
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
+import 'reglages.dart';
 
 /// Une personne : moi, un contact, un membre hors contacts, quelqu'un qui demande.
 class Personne {
@@ -78,7 +79,7 @@ class Photo extends Contenu {
 }
 
 class Vocal extends Contenu {
-  const Vocal(this.duree, this.onde, {this.texte = '', this.nom = ''});
+  const Vocal(this.duree, this.onde, {this.texte = '', this.nom = '', this.change = false, this.repondeur = false});
   final Duration duree;
 
   /// Hauteurs de l'onde, de 0 à 1.
@@ -87,7 +88,10 @@ class Vocal extends Contenu {
   /// Écrit sur l'appareil, s'il sait le faire ; nom donné par moi, visible par moi seul.
   final String texte, nom;
 
-  Vocal nomme(String n) => Vocal(duree, onde, texte: texte, nom: n);
+  /// La voix a été changée avant l'envoi ; laissé sur le répondeur.
+  final bool change, repondeur;
+
+  Vocal nomme(String n) => Vocal(duree, onde, texte: texte, nom: n, change: change, repondeur: repondeur);
 }
 
 class FicheContact extends Contenu {
@@ -198,7 +202,7 @@ class Avis extends Contenu {
 String enMots(Contenu c) => switch (c) {
   Texte(:final texte) => texte,
   Photo(:final vueUnique) => vueUnique ? 'Photo à vue unique' : 'Photo',
-  Vocal(:final nom) => nom.isEmpty ? 'Message vocal' : nom,
+  Vocal(:final nom, :final repondeur) => nom.isNotEmpty ? nom : (repondeur ? 'Répondeur' : 'Message vocal'),
   FicheContact(:final personne) => 'Contact : ${personne.nom}',
   Sondage(:final question) => question,
   Document(:final nom) => nom,
@@ -481,6 +485,8 @@ class AppelDirect {
     this.hautParleur = false,
     this.coupe = false,
     this.camera = false,
+    this.voix,
+    this.repondeur,
   });
 
   /// La discussion d'où part l'appel.
@@ -495,6 +501,10 @@ class AppelDirect {
   /// Demandé en vidéo ; ma caméra, elle, ne s'allume que par moi.
   final bool video, hautParleur, coupe, camera;
 
+  /// Ma voix pour cet appel. Depuis quand je parle au répondeur, sans réponse.
+  final Voix? voix;
+  final DateTime? repondeur;
+
   AppelDirect change({
     EtatDirect? etat,
     List<Personne>? gens,
@@ -503,6 +513,8 @@ class AppelDirect {
     bool? hautParleur,
     bool? coupe,
     bool? camera,
+    Voix? Function()? voix,
+    DateTime? repondeur,
   }) => AppelDirect(
     avec: avec,
     etat: etat ?? this.etat,
@@ -514,6 +526,8 @@ class AppelDirect {
     hautParleur: hautParleur ?? this.hautParleur,
     coupe: coupe ?? this.coupe,
     camera: camera ?? this.camera,
+    voix: voix == null ? this.voix : voix(),
+    repondeur: repondeur ?? this.repondeur,
   );
 }
 

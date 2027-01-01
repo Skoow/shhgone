@@ -21,6 +21,7 @@ import 'notifications.dart';
 import 'profil.dart';
 import 'themes.dart';
 import 'verrouillage.dart';
+import 'voix.dart';
 
 class EcranReglages extends StatelessWidget {
   const EcranReglages({super.key});
@@ -86,7 +87,12 @@ class EcranReglages extends StatelessWidget {
             onTap: () => vers(const EcranVerrouillage()),
           ),
           if (!s.positionPartagee) Ligne('lifebuoy', 'Famille', onTap: () => aVenir(context)),
-          Ligne('user-sound', 'Ma voix', valeur: 'Non modifiée', onTap: () => aVenir(context)),
+          Ligne(
+            'user-sound',
+            'Ma voix',
+            valeur: r.voix == null ? 'Non modifiée' : 'Changée : ${r.voix!.nom}',
+            onTap: () => maVoix(context),
+          ),
         ]),
         Groupe(titre: 'Apparence', [
           Ligne(

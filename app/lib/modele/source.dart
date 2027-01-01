@@ -268,6 +268,19 @@ abstract class Source extends ChangeNotifier {
   /// Le thème quitte aussi l'app et les discussions qui le portaient. Rend de quoi revenir en arrière.
   VoidCallback supprimeTheme(ThemeCree t) => () {};
 
+  /// Vient avec Confort. La voix est changée ici, avant le chiffrement ; l'autre personne le voit toujours.
+  bool get peutChangerVoix => moi.confort != null;
+
+  /// Ma voix pour l'appel en cours seulement.
+  void voixAppel(Voix? v) {}
+
+  /// Me fait entendre ce que je dis, avec cette voix.
+  void ecouteVoix(Voix v) {}
+
+  /// Après un appel sans réponse : enregistre un vocal, puis l'envoie ou le jette. L'appel se ferme.
+  void parleAuRepondeur() {}
+  void finitRepondeur({required bool envoie}) {}
+
   /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
   void videDiscussion(String discussion) {}
 

@@ -608,7 +608,23 @@ class _VocalState extends State<_Vocal> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (w.v.nom.isNotEmpty) Text(w.v.nom, style: style(15, 600)),
+          if (w.v.repondeur)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                spacing: 7,
+                children: [
+                  Ic('voicemail', taille: 20, couleur: k),
+                  Expanded(child: Text(w.v.nom.isEmpty ? 'Répondeur' : w.v.nom, style: style(15.5, 650))),
+                  Text(
+                    '${w.v.duree.inMinutes}:${'${w.v.duree.inSeconds % 60}'.padLeft(2, '0')}',
+                    style: style(14, 450),
+                  ),
+                ],
+              ),
+            )
+          else if (w.v.nom.isNotEmpty)
+            Text(w.v.nom, style: style(15, 600)),
           Row(
             children: [
               Touche(
@@ -664,6 +680,17 @@ class _VocalState extends State<_Vocal> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(fine(w.v.texte), style: style(15.5, 400)),
+            ),
+          if (w.v.change)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Ic('user-sound', taille: 16, couleur: k),
+                  Flexible(child: Text('Voix modifiée', style: style(13.5, 500))),
+                ],
+              ),
             ),
           Padding(
             padding: const EdgeInsets.only(top: 1),

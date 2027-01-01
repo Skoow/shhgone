@@ -5,6 +5,7 @@ import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
+import 'package:shhgone/modele/source.dart';
 
 import 'outils.dart';
 
@@ -359,6 +360,25 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Retour');
     await onglet(t, 'Discussions');
     await ecrans['noeconv']!(t);
+  },
+  'voix': (t) async {
+    await reglage(t, 'Ma voix');
+    await touche(t, find.text('Changer ma voix'));
+  },
+  'voixappel': (t) async {
+    await appel(t, 'lina');
+    await touche(t, 'Ma voix');
+    await touche(t, find.text('Changer ma voix'));
+  },
+  'repondeur': (t) async {
+    await ecrans['rate']!(t);
+    await touche(t, 'Répondeur');
+  },
+  'sarahconv': (t) async {
+    source(t).regle(source(t).reglages.avec(voix: () => Voix.robot));
+    await discussion(t, 'Sarah');
+    source(t).joins('sarah', Piece.vocal);
+    await pose(t);
   },
   'cadrer': (t) async {
     await ecrans['profil']!(t);

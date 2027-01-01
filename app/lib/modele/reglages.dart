@@ -13,6 +13,7 @@ class Reglages {
     this.bascules = const {},
     this.choix = const {},
     this.calme = const (1290, 405),
+    this.voix,
   });
 
   final Teinte teinte;
@@ -33,6 +34,9 @@ class Reglages {
   /// Début et fin de « Ne pas déranger » personnalisé, en minutes depuis minuit.
   final (int, int) calme;
 
+  /// Ma voix changée, partout ; rien : la mienne.
+  final Voix? voix;
+
   bool get strict => bascules[Cle.strict] ?? false;
 
   /// En mode strict, une valeur imposée passe devant ; le choix de la personne est gardé dessous.
@@ -52,6 +56,7 @@ class Reglages {
     Map<Cle, bool>? bascules,
     Map<Choix, int>? choix,
     (int, int)? calme,
+    Voix? Function()? voix,
   }) => Reglages(
     teinte: teinte ?? this.teinte,
     theme: theme ?? (teinte == null ? this.theme : null),
@@ -60,10 +65,33 @@ class Reglages {
     bascules: bascules ?? this.bascules,
     choix: choix ?? this.choix,
     calme: calme ?? this.calme,
+    voix: voix == null ? this.voix : voix(),
   );
 
   Reglages bascule(Cle c) => avec(bascules: {...bascules, c: !actif(c)});
   Reglages choisit(Choix c, int i) => avec(choix: {...choix, c: i});
+}
+
+enum Voix {
+  femme('Femme', utile: true),
+  homme('Homme', utile: true),
+  neutre('Neutre', utile: true),
+  robot('Robot'),
+  helium('Hélium'),
+  geant('Géant'),
+  ecureuil('Écureuil'),
+  extraterrestre('Extraterrestre'),
+  dragon('Dragon'),
+  fantome('Fantôme'),
+  grotte('Grotte'),
+  vieuxTelephone('Vieux téléphone'),
+  talkie('Talkie-walkie'),
+  sousLeau("Sous l'eau"),
+  disque('Disque rayé');
+
+  const Voix(this.nom, {this.utile = false});
+  final String nom;
+  final bool utile;
 }
 
 enum Cle {
