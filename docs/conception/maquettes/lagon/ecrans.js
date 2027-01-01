@@ -739,7 +739,7 @@ const SAISIE = {
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
 // Cadrer sa photo : la glisser et l'agrandir dans le rond, sans jamais laisser de vide. Seul le carré choisi, réduit, quitte cet écran.
 function cadrer(x, src) {
-  vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><p>Écarte deux doigts pour agrandir</p>${gros("Utiliser cette photo", "cadreok")}</div>`);
+  vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><p>Écarter deux doigts pour agrandir</p>${gros("Utiliser cette photo", "cadreok")}</div>`);
   const c = $(".cadrer", x.el), m = $("img", c), T = $("i", c).clientWidth, doigts = new Map(); let b = 1, z = 1, X = 0, Y = 0;
   const pose = () => { const l = Math.max(0, (m.naturalWidth * b * z - T) / 2), h = Math.max(0, (m.naturalHeight * b * z - T) / 2); X = Math.max(-l, Math.min(l, X)); Y = Math.max(-h, Math.min(h, Y)); m.style.transform = `translate(-50%,-50%) translate(${X}px,${Y}px) scale(${b * z})`; };
   m.onload = () => { b = T / Math.min(m.naturalWidth, m.naturalHeight); pose(); }; if (m.complete) m.onload();

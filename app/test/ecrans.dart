@@ -356,6 +356,9 @@ final Map<String, Chemin> ecrans = {
   },
 };
 
+/// Un endroit de l'app d'où ouvrir une feuille.
+BuildContext contexte(WidgetTester t) => t.element(find.text('Discussions').first);
+
 SourceEssai source(WidgetTester t) => t.widget<Donnees>(find.byType(Donnees)).notifier! as SourceEssai;
 
 /// Laisse le moteur graphique lire ou écrire une image, hors du temps des essais.

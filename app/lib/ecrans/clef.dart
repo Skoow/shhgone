@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
+import '../commun/copie.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -35,7 +35,7 @@ Future<void> montreClef(BuildContext context, String clef) => feuille(
               petit: true,
               genre: Genre.doux,
               onTap: () {
-                Clipboard.setData(ClipboardData(text: clef));
+                copieSecret(clef);
                 dit(f, 'Clé copiée', icone: 'copy');
               },
             ),

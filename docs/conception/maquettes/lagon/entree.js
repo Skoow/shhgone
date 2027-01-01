@@ -1,6 +1,6 @@
 // Bienvenue, se connecter, créer, ouverture : un seul décor, des points dessinés derrière la personne. Le texte garde toujours sa place : le décor s'arrête au-dessus.
 {
-const PHRASES = ["Parle librement.", "Sans numéro, sans e-mail.", "Lu, puis effacé.", "Personne d'autre ne lit,<br>même pas nous."];
+const PHRASES = ["Parler librement.", "Sans numéro, sans e-mail.", "Lu, puis effacé.", "Personne d'autre ne lit,<br>même pas nous."];
 const doux = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, PAS = 9, DUREE = 4;
 const SIGNE = (() => {
   const z = document.createElement("canvas"); z.width = z.height = 100; const c = z.getContext("2d"); c.lineWidth = 15; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill();

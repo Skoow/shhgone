@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le S de Shhgone, dans la zone toujours visible d'une icône (le cercle de 66 au centre de 108). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.44"
+        android:scaleY="0.44"
+        android:translateX="32"
+        android:translateY="32">
+        <path
+            android:pathData="M77,22H37.5a14,14 0,0 0,0 28h25a14,14 0,0 1,0 28H47"
+            android:strokeWidth="13"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M17.5,78a6,6 0,1 0,12 0a6,6 0,1 0,-12 0z" />
+    </group>
+</vector>

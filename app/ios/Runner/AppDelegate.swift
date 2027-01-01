@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -12,5 +13,16 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    guard let prise = engineBridge.pluginRegistry.registrar(forPlugin: "shhgone/copie") else { return }
+    // Un secret copié : jamais partagé avec un autre appareil, effacé par le système après une minute.
+    FlutterMethodChannel(name: "shhgone/copie", binaryMessenger: prise.messenger()).setMethodCallHandler { appel, rend in
+      guard appel.method == "secret", let texte = appel.arguments as? String else {
+        return rend(FlutterMethodNotImplemented)
+      }
+      UIPasteboard.general.setItems(
+        [[UTType.utf8PlainText.identifier: texte]],
+        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+      rend(nil)
+    }
   }
 }

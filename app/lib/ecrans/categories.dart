@@ -372,6 +372,9 @@ Future<int?> _regleCategorie(BuildContext context, int? rang) => feuille<int>(
   contenu: (_) => _Reglage(rang),
 );
 
+/// Les signes proposés au début d'un nom : tous dessinés par nous.
+const signesCategorie = ['🎉', '💼', '🏠', '❤', '⚽', '✈', '🎓'];
+
 class _Reglage extends StatefulWidget {
   const _Reglage(this.rang);
   final int? rang;
@@ -381,7 +384,6 @@ class _Reglage extends StatefulWidget {
 }
 
 class _ReglageState extends State<_Reglage> {
-  static const _signes = ['🎉', '💼', '🏠', '❤', '⚽', '✈', '🎓'];
   late final Source _s = Donnees.lis(context);
   late final Categorie? _de = widget.rang == null ? null : _s.categories[widget.rang!];
   late final _nom = TextEditingController(text: _de?.nom);
@@ -447,7 +449,7 @@ class _ReglageState extends State<_Reglage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            for (final e in _signes)
+            for (final e in signesCategorie)
               Touche(
                 nom: tousEmojis[e]?.$1 ?? e,
                 onTap: () => _signe(e),

@@ -18,7 +18,7 @@ import 'guide.dart';
 import 'nom_compte.dart';
 
 const _phrases = [
-  'Parle librement.',
+  'Parler librement.',
   'Sans numéro, sans e-mail.',
   'Lu, puis effacé.',
   "Personne d'autre ne lit,\nmême pas nous.",
