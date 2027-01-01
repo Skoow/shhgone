@@ -312,7 +312,7 @@ class _Carte extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 18, 0),
           child: Semantics(
-            label: 'Prolongée ${i.prolongee} fois sur ${Identite.prolongations}',
+            label: i.prolongee == 0 ? 'Pas encore prolongée' : 'Prolongée',
             child: Row(
               spacing: 4,
               children: [
@@ -609,7 +609,7 @@ class _NouvelleState extends State<_Nouvelle> {
             padding: EdgeInsets.only(top: 14),
             child: Idees([
               ('timer', '7 jours,', 'puis tout est supprimé'),
-              ('plus', 'Prolongeable', 'de 7 jours, trois fois au plus'),
+              ('plus', 'Prolongeable', 'une fois, 14 jours au plus'),
             ]),
           ),
         const SizedBox(height: 18),

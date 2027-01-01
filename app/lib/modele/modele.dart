@@ -54,20 +54,17 @@ class Personne {
 
 enum GenreNom { uni, degrade, lettres }
 
-/// L'espace en ligne sans abonnement, en Go.
-const goGratuit = 3;
-
 /// Un gros fichier attend sur le serveur, ce temps-là au plus depuis la fin de l'envoi.
-const grosFichier = 50000000, grosFichierMax = 3000000000, grosFichierGarde = Duration(hours: 6);
+const grosFichierGarde = Duration(hours: 6);
 
 /// Ce que chaque offre permet vraiment, le serveur et le moteur le disent ; ceci n'est que l'affiche.
 enum Offre {
-  confort('Confort', '3,50 €', 5, 7),
-  premium('Premium', '5,50 €', 10, 15);
+  confort('Confort', '3,50 €', 7),
+  premium('Premium', '5,50 €', 15);
 
-  const Offre(this.nom, this.prix, this.go, this.joursMoment);
+  const Offre(this.nom, this.prix, this.joursMoment);
   final String nom, prix;
-  final int go, joursMoment;
+  final int joursMoment;
 }
 
 class Abonnement {
@@ -441,17 +438,6 @@ String enMots(Contenu c) => switch (c) {
   ThemePropose(:final theme) => 'Thème « ${nomDuTheme(theme)} »',
 };
 
-/// Peut rester dans les notes à la fin de l'épingle : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
-bool seGarde(Contenu c) => switch (c) {
-  Photo(:final vueUnique) => !vueUnique,
-  Document(vueUnique: true) => false,
-  Document(:final etat, :final fin) => etat == EtatFichier.ici || etat == EtatFichier.aTelecharger && fin == null,
-  Lieu(:final direct) => !direct,
-  Vocal(:final ecouteUnique) => !ecouteUnique,
-  Texte() => true,
-  FicheContact() || Protege() || Sondage() || Rejoint() || RendezVous() || Avis() || ThemePropose() => false,
-};
-
 class Message {
   const Message({
     required this.id,
@@ -467,6 +453,8 @@ class Message {
     this.repond,
     this.prevu,
     this.garde = false,
+    this.haut = false,
+    this.coches,
   });
 
   final String id, de;
@@ -499,8 +487,23 @@ class Message {
   /// Il attend encore ici, et partira à cette heure.
   final DateTime? prevu;
 
-  /// Une note née d'une épingle : à gauche, avec le nom de son auteur, même si c'est moi.
+  /// Une note née d'une épingle : à gauche, sans dire de qui elle vient.
   final bool garde;
+
+  /// Une note gardée en haut, une seule à la fois.
+  final bool haut;
+
+  /// Une note en liste : son texte dit le titre, vide ou non, puis une ligne par case.
+  final List<bool>? coches;
+  static const lignesMax = 50;
+  (String titre, List<(String, bool)>)? get liste {
+    final c = coches, t = contenu;
+    if (c == null || t is! Texte) return null;
+    final [titre, ...lignes] = t.texte.split('\n');
+    if (lignes.length != c.length) return null;
+    return (titre, [for (final (i, l) in lignes.indexed) (l, c[i])]);
+  }
+
   bool aDroite(String moi) => de == moi && !garde;
 
   Message avec({
@@ -510,6 +513,8 @@ class Message {
     Map<String, Set<String>>? reactions,
     (String, DateTime)? Function()? epingle,
     bool? modifie,
+    bool? haut,
+    List<bool>? coches,
   }) => Message(
     id: id,
     de: de,
@@ -524,6 +529,8 @@ class Message {
     repond: repond,
     prevu: prevu,
     garde: garde,
+    haut: haut ?? this.haut,
+    coches: coches ?? this.coches,
   );
 }
 
@@ -759,13 +766,6 @@ class Categorie {
   };
 }
 
-/// Place occupée en ligne, en octets.
-class Espace {
-  const Espace({required this.messages, required this.fichiers, required this.moments, required this.total});
-  final int messages, fichiers, moments, total;
-  int get pris => messages + fichiers + moments;
-}
-
 enum TypeAuto {
   personnes('Conversations', 'chat-circle-dots', 1),
   groupes('Groupes', 'users', 2);
@@ -815,7 +815,9 @@ enum EtatDirect { entrant, sonne, enCours, sansReponse }
 
 /// L'appel du moment, un seul à la fois.
 /// Un appel s'enregistre à découvert : par moi, par quelqu'un d'autre, ou plus du tout une fois refusé.
-enum Enregistre { non, parMoi, parAutre, refuse }
+///
+/// Rien ne s'enregistre avant l'accord : [attend] le leur, [demande] le mien.
+enum Enregistre { non, attend, demande, parMoi, parAutre, refuse }
 
 class AppelDirect {
   const AppelDirect({
@@ -853,7 +855,7 @@ class AppelDirect {
 
   final Enregistre enregistre;
 
-  /// Qui enregistre à ma place, ou qui a refusé que j'enregistre.
+  /// Qui demande à enregistrer, qui enregistre, ou qui a refusé que j'enregistre.
   final String? qui;
 
   AppelDirect change({
@@ -940,7 +942,10 @@ enum Porte { bienvenue, verrouillee, ouverte }
 enum Connexion { ouverte, code, refusee, horsLigne }
 
 /// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
-enum Ajout { partie, deja, absent, refusee, pleine, horsLigne }
+enum Ajout { partie, deja, absent, refusee, pleine, tropDeDemandes, horsLigne }
+
+/// Le lien d'entrée d'un groupe ; [unique] : pour une personne, il meurt une fois utilisé.
+typedef LienGroupe = ({String lien, DateTime fin, bool unique});
 
 final _lien = RegExp(r'/i#([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])');
 
@@ -987,9 +992,9 @@ class Identite {
   final DateTime? fin;
   final Duration? vie;
 
-  /// Combien de fois elle l'a été, de sept jours à chaque fois.
+  /// Une seule fois, de sept jours.
   final int prolongee;
-  static const semaine = Duration(days: 7), prolongations = 3;
+  static const semaine = Duration(days: 7), prolongations = 1;
 
   /// Hors ligne : rien n'arrive. Jamais la première, qui a « Ne pas déranger ».
   final bool horsLigne;

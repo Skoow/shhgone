@@ -70,11 +70,11 @@ class _EcranCarteState extends State<EcranCarte> {
     final z = cercles.where((x) => x.id == _choisi).firstOrNull ?? cercles.first;
     final voient = z.membres.any(s.partageVers);
     final surCarte = [
-      for (final id in z.membres)
+      for (final id in _vus(s, z))
         if ((s.personne(id), s.position(id)) case (final p?, final o?)) (p, o),
     ];
     final surs = [
-      for (final id in z.membres)
+      for (final id in _vus(s, z))
         if (s.urgence(id) != Urgence.non) s.personne(id)!.nom,
     ];
     return PageTitre(
@@ -155,7 +155,7 @@ class _EcranCarteState extends State<EcranCarte> {
         ),
         Groupe(filet: 81, [
           for (final (p, o) in surCarte) _Proche(p, o, cercle: z.id),
-          for (final id in z.membres)
+          for (final id in _vus(s, z))
             if ((s.personne(id), s.position(id)) case (final p?, null)) _Proche(p, null, cercle: z.id),
         ]),
         Groupe(titre: 'Pour ${z.nom}', [
@@ -186,7 +186,7 @@ class _EcranCarteState extends State<EcranCarte> {
             valeur: enumere(surs).ifEmpty('Personne'),
             onTap: () => _urgences(context, z.id),
           ),
-          Ligne('users', 'Membres', nombre: '${z.membres.length}', onTap: () => _membres(context, z.id)),
+          Ligne('users', 'Membres', nombre: '${_vus(s, z).length}', onTap: () => _membres(context, z.id)),
         ]),
         Groupe([
           Ligne(
@@ -204,6 +204,12 @@ class _EcranCarteState extends State<EcranCarte> {
 extension on String {
   String ifEmpty(String x) => isEmpty ? x : this;
 }
+
+/// Une discussion cachée l'est aussi sur la carte ; la personne reste dans le groupe.
+List<String> _vus(Source s, Cercle z) => [
+  for (final id in z.membres)
+    if (!s.cachee(id)) id,
+];
 
 void _change(Source s, Cercle z) => s.rangeCercles([for (final x in s.cercles) x.id == z.id ? z : x]);
 
@@ -615,7 +621,7 @@ Future<void> _urgences(BuildContext context, String cercle) => feuille(
             ),
           ),
         Groupe(marge: 0, filet: 75, [
-          for (final id in z.membres)
+          for (final id in _vus(s, z))
             if (!z.attente.contains(id)) _LigneUrgence(s.personne(id)!),
         ]),
         Padding(
@@ -717,7 +723,7 @@ Future<String?> _nouveau(BuildContext context) {
             ),
           ),
           const SizedBox(height: 16),
-          _gens(s.contacts, choisis, refais),
+          _gens(s.visibles, choisis, refais),
           const SizedBox(height: 18),
           Gros(
             'Créer',
@@ -757,7 +763,7 @@ Future<void> _membres(BuildContext context, String cercle) {
           ),
           const SizedBox(height: 7),
           Groupe(marge: 0, filet: 75, [
-            for (final id in z.membres)
+            for (final id in _vus(s, z))
               _retirable(
                 f,
                 s.personne(id)!,
@@ -815,7 +821,7 @@ Future<void> _membres(BuildContext context, String cercle) {
 Future<void> _ajoute(BuildContext context, Cercle z) {
   final s = Donnees.lis(context);
   final l = [
-    for (final p in s.contacts)
+    for (final p in s.visibles)
       if (!z.membres.contains(p.id)) p,
   ];
   return feuille(

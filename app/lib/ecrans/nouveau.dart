@@ -77,32 +77,31 @@ Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Per
   titre: titre,
   contenu: (f) => Column(
     children: [
-      for (final p in Donnees.of(f).contacts)
-        if (!Donnees.of(f).cachee(p.id))
-          Touche(
-            onTap: () {
-              Navigator.of(f).pop();
-              onChoix(p);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Avatar(p),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p.nom, style: style(17, 600, Th.of(f).encre).copyWith(height: 1.3)),
-                        Text('@${p.compte}', style: style(15.5, 400, Th.of(f).gris).copyWith(height: 1.4)),
-                      ],
-                    ),
+      for (final p in Donnees.of(f).visibles)
+        Touche(
+          onTap: () {
+            Navigator.of(f).pop();
+            onChoix(p);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Avatar(p),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.nom, style: style(17, 600, Th.of(f).encre).copyWith(height: 1.3)),
+                      Text('@${p.compte}', style: style(15.5, 400, Th.of(f).gris).copyWith(height: 1.4)),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
+        ),
     ],
   ),
 );

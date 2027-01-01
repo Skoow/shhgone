@@ -17,15 +17,15 @@ import 'lieu.dart';
 const _bon = Color(0xFF5FE0A6), _rouge = Color(0xFFD42C47);
 
 /// L'alerte attend encore après l'heure dite, le temps que la personne confirme.
-const sursis = Duration(minutes: 10);
+const sursis = Duration(minutes: 2);
 
 Future<void> nouveauRendezVous(BuildContext context, Discussion d) => feuille(
   context,
   titre: 'Rendez-vous sûr',
   info: const [
     ('clock', "À l'heure choisie,", "l'app demande si tout va bien"),
-    ('bell', 'Deux rappels,', "5 minutes avant, puis à l'heure"),
-    ('map-pin', 'Sans réponse,', 'ma position part 10 minutes après'),
+    ('bell', 'Trois rappels,', "5 minutes avant, à l'heure, puis 1 minute après"),
+    ('map-pin', 'Sans réponse,', 'ma position part 2 minutes après'),
     ('user', 'Moi seul', "peux l'arrêter"),
   ],
   contenu: (_) => _Nouveau(d),

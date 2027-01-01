@@ -84,6 +84,20 @@ void main() {
     expect(find.text('Ajouter @${noms.first.compte}'), findsOne);
   });
 
+  testWidgets('cachée : la personne quitte la carte, et les catégories', (t) async {
+    final s = await ouvre(t);
+    final z = s.cercles.first, p = s.personne(z.membres.firstWhere((id) => s.position(id) != null))!;
+    await onglet(t, 'Carte');
+    expect(find.text(p.nom), findsWidgets);
+    s.cacheDiscussion(p.id, true);
+    await pose(t);
+    expect(find.text(p.nom), findsNothing);
+    expect(s.cercles.first.membres, contains(p.id));
+    await onglet(t, 'Discussions');
+    await ecrans['categorie']!(t);
+    expect(find.text(p.nom), findsNothing);
+  });
+
   testWidgets('verrouillée : rien ne se lit avant le bon code, redemandé à chaque entrée', (t) async {
     final s = await ouvre(t);
     s.regle(s.reglages.choisit(Choix.ouverture, 1));

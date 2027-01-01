@@ -26,6 +26,11 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
   await feuille<void>(
     context,
     titre: 'Envoyer un document',
+    info: const [
+      ('file', '2 Go au plus,', 'à deux ou dans un groupe de 10'),
+      ('users', 'Groupe plus grand\u202F:', '50 Mo au plus'),
+      ('hourglass-medium', 'Un gros fichier', 'attend 6 heures, un seul à la fois'),
+    ],
     contenu: (f) {
       final c = Th.of(f);
       void part(bool une) {
@@ -261,7 +266,7 @@ class _Tete extends StatelessWidget {
       EtatFichier.rate => 'Pas téléchargé',
       EtatFichier.perime => 'Pas téléchargé à temps',
       EtatFichier.introuvable => 'Plus sur ce téléphone',
-      EtatFichier.plein => 'Pas de place pour le moment',
+      EtatFichier.plein => 'En attente de la réception du fichier précédent',
       _ => null,
     };
     if (dit != null) return TextSpan(text: dit);

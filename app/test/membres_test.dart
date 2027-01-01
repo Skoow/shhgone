@@ -84,6 +84,14 @@ void main() {
     expect(find.text('Voisins du 12'), findsOne);
   });
 
+  testWidgets('cent demandes attendent déjà : la demande se dit trop tôt, sans bouton mort', (t) async {
+    (await ouvre(t)).tropDeDemandes = true;
+    await ecrans['rejoindre']!(t);
+    await touche(t, 'Demander à entrer');
+    expect(find.text("Trop de demandes pour l'instant, réessayez plus tard"), findsOne);
+    expect(find.text('Demander à entrer'), findsNothing);
+  });
+
   testWidgets('un lien qui ne mène plus nulle part se dit, sans bouton mort', (t) async {
     await ouvre(t);
     await onglet(t, 'Contacts');

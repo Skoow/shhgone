@@ -176,9 +176,12 @@ class _SaisieState extends State<Saisie> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   spacing: 7,
                   children: [
-                    if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
+                    if (!edite && w.onJoint != null)
+                      w.d.notes
+                          ? rond('list-checks', 'Nouvelle liste à cocher', w.onJoint!)
+                          : rond('plus', 'Joindre', w.onJoint!),
                     Expanded(child: champ!),
-                    if (!edite && !plein && !debut && _s.sait(Fonction.camera))
+                    if (!edite && !plein && !debut && !w.d.notes && _s.sait(Fonction.camera))
                       rond('camera', 'Appareil photo', w.onCamera),
                     if (plein && !edite && !debut)
                       AppuiEnvoi(

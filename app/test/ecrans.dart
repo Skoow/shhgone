@@ -378,6 +378,29 @@ final Map<String, Chemin> ecrans = {
     await ecrans['fichegroupe']!(t);
     await vers(t, find.text('Lien'));
   },
+  'lienunique': (t) async {
+    await ecrans['liengroupe']!(t);
+    await touche(t, 'Une personne');
+    await touche(t, 'Créer un lien');
+    await t.pump(const Duration(seconds: 5));
+    await pose(t);
+  },
+  'listenote': (t) async {
+    await ecrans['notes']!(t);
+    await menu(t, 'Week-end au lac');
+    await touche(t, find.text('Modifier'));
+  },
+  'noteshaut': (t) async {
+    await ecrans['notes']!(t);
+    source(t).gardeNote(source(t).messages(Discussion.idNotes).last.id, true);
+    await pose(t);
+  },
+  'cherchenote': (t) async {
+    await ecrans['notes']!(t);
+    await touche(t, 'Rechercher dans mes notes');
+    await t.enterText(find.byType(EditableText).hitTestable().first, 'lac');
+    await pose(t);
+  },
   'entrees': (t) async {
     await ecrans['fichegroupe']!(t);
     await touche(t, find.text("Demandes d'entrée"));
@@ -959,19 +982,28 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Caméra');
   },
   'appelgr': (t) => appel(t, 'famille'),
-  'enregistre': (t) async {
+  'enregistreattend': (t) async {
     await appel(t, 'lina');
     await touche(t, "Enregistrer l'appel");
+  },
+  'enregistre': (t) async {
+    await ecrans['enregistreattend']!(t);
+    source(t).accepteParAutre();
+    await pose(t);
   },
   'enregistrerefuse': (t) async {
     await ecrans['enregistre']!(t);
     source(t).refuseParAutre('lina');
     await pose(t);
   },
-  'enregistreautre': (t) async {
+  'enregistredemande': (t) async {
     await appel(t, 'max');
-    source(t).enregistrePar('max');
+    source(t).demandeEnregistrement('max');
     await pose(t);
+  },
+  'enregistreautre': (t) async {
+    await ecrans['enregistredemande']!(t);
+    await touche(t, find.text('Accepter'));
   },
   'rate': (t) async {
     await appel(t, 'noe');

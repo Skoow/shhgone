@@ -48,7 +48,7 @@ class EcranVerrouillage extends StatelessWidget {
               'eye-slash',
               'Code secret',
               info: const [
-                ('eye-slash', 'Cachée partout :', 'discussions, contacts, appels'),
+                ('eye-slash', 'Cachée partout :', 'discussions, contacts, appels, carte, catégories'),
                 ('magnifying-glass', 'Pour la revoir,', 'taper le code dans Rechercher'),
                 ('clock', '5 codes faux :', "une pause, qui s'allonge"),
               ],

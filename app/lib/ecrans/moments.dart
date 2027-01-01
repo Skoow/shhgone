@@ -249,7 +249,7 @@ class _Pour extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), ids = {for (final p in s.contacts) p.id};
+    final s = Donnees.of(context), c = Th.of(context), ids = {for (final p in s.visibles) p.id};
     Widget un(Categorie? k, int n) {
       final t = k == null ? null : tonsCategorie(k.teinte, nuit: c.nuit);
       final oui = k == null ? v.pour.isEmpty : v.pour.contains(k.nom);

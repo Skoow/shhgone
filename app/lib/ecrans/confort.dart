@@ -269,7 +269,6 @@ class _Comparer extends StatelessWidget {
   final Offre? choisie;
 
   static final _lignes = [
-    ('Espace en ligne', ['$goGratuit Go', for (final o in Offre.values) '${o.go} Go']),
     ('Profils', ['1', '2', '2']),
     ('Identité jetable', [_non, _non, _oui]),
     ('Moments', ['3 jours', '7 jours', '15 jours']),
@@ -417,9 +416,9 @@ class _Mienne extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final (n, t) in [
-                ('${o.go} Go', 'en ligne'),
                 ('2', 'profils'),
-                if (o == Offre.premium) ('1', 'jetable') else ('${o.joursMoment} jours', 'Moments'),
+                ('${o.joursMoment} j', 'Moments'),
+                if (o == Offre.premium) ('1', 'jetable') else ('Tous', 'les thèmes'),
               ])
                 Expanded(
                   child: MergeSemantics(
@@ -689,7 +688,6 @@ Future<void> _monte(BuildContext context) => feuille<void>(
         const Ligne('user-sound', 'Modifier sa voix'),
         const Ligne('timer', 'Une identité jetable'),
         const Ligne('palette', 'Créer ses thèmes'),
-        Ligne('floppy-disk', '${Offre.premium.go} Go en ligne'),
         Ligne('hourglass-medium', 'Moments visibles ${Offre.premium.joursMoment} jours'),
       ]),
       Gros(
@@ -763,11 +761,6 @@ class _Apres extends StatelessWidget {
           const Ligne('check-circle', "Rien n'est effacé", valeur: 'Messages, contacts et réglages restent'),
           const Ligne('users', 'Deuxième profil', valeur: 'Lire et répondre. Ni contact ni Moment nouveaux'),
           if (premium) const Ligne('timer', 'Identité jetable', valeur: "Va jusqu'à sa fin, sans prolongation"),
-          Ligne(
-            'hard-drives',
-            'En ligne : ${o.go} Go, puis $goGratuit Go',
-            valeur: 'Au-delà, ni fichier ni Moment. Les messages écrits passent',
-          ),
           Ligne(
             'palette',
             premium ? 'Couleurs, thèmes et voix' : 'Couleurs et thèmes',

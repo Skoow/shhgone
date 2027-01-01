@@ -56,16 +56,19 @@ class _RejoindreState extends State<_Rejoindre> {
     final s = Donnees.of(context), c = Th.of(context);
     final membre = _id.isNotEmpty && s.discussion(_id) != null, partie = s.attentesGroupe.any((g) => g.id == _id);
     final refus = membre || partie ? null : _refus;
+    final verifie = _attend && _nom.isNotEmpty && !partie;
     final (icone, etat) = switch (refus) {
       _ when membre => ('check', 'Déjà membre'),
       _ when partie => ('hourglass-medium', "En attente d'une réponse"),
+      _ when verifie => ('shield-check', 'Vérification anti-robot…'),
       null => ('users-three', ''),
       Ajout.absent => ('x', 'Ce lien ne marche plus'),
       Ajout.pleine => ('users-three', "Plus de place pour l'instant"),
+      Ajout.tropDeDemandes => ('hourglass-medium', "Trop de demandes pour l'instant, réessayez plus tard"),
       Ajout.horsLigne => ('wifi-slash', 'Pas de réseau'),
       _ => ('x', 'Demande non envoyée'),
     };
-    final ton = refus == null ? c.action : c.danger;
+    final ton = refus == null || refus == Ajout.tropDeDemandes ? c.action : c.danger;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -113,7 +116,7 @@ class _RejoindreState extends State<_Rejoindre> {
                     _nom.isEmpty ? _ouvre() : _demande();
                   },
           )
-        else if (refus != Ajout.absent && !partie)
+        else if (!const {Ajout.absent, Ajout.tropDeDemandes}.contains(refus) && !partie)
           Gros('Demander à entrer', icone: 'user-plus', onTap: _attend ? null : _demande),
       ],
     );

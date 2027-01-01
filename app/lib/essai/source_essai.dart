@@ -316,7 +316,14 @@ class SourceEssai extends Source {
       Discussion.idNotes: [
         Message(
           id: 'm${_suite++}',
-          de: 'sarah',
+          de: 'moi',
+          heure: le(4, 18, 20),
+          contenu: const Texte('Week-end au lac\nTente\nLampe\nDuvets'),
+          coches: const [true, false, false],
+        ),
+        Message(
+          id: 'm${_suite++}',
+          de: '',
           heure: le(1, 18, 40),
           contenu: const Texte('Ma nouvelle adresse : 12 rue du Lac'),
           garde: true,
@@ -935,17 +942,22 @@ class SourceEssai extends Source {
       _change(groupe, (d) => d.avec(membresInvitent: membresInvitent, accord: accord));
 
   @override
-  ({String lien, DateTime? fin})? lienGroupe(String groupe) => _liens[groupe];
-  late final _liens = <String, ({String lien, DateTime? fin})>{
-    'famille': (lien: 'shhgone.com/g#ak9wtsuw7g948wx4rs2hdq', fin: maintenant.add(const Duration(days: 7))),
+  LienGroupe? lienGroupe(String groupe) => _liens[groupe];
+  late final _liens = <String, LienGroupe>{
+    'famille': (
+      lien: 'shhgone.com/g#ak9wtsuw7g948wx4rs2hdq',
+      fin: maintenant.add(const Duration(days: 7)),
+      unique: false,
+    ),
   };
   @override
-  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) async {
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) async {
     if (refuse) return false;
     final l = neuf ? null : _liens[groupe]?.lien, n = '${_suite++}';
     _liens[groupe] = (
       lien: l ?? 'shhgone.com/g#${'n$n'.padRight(22, 'k7x4rs2hdq8w')}'.substring(0, 36),
-      fin: duree == null ? null : maintenant.add(duree),
+      fin: maintenant.add(duree),
+      unique: unique,
     );
     notifyListeners();
     return true;
@@ -960,6 +972,7 @@ class SourceEssai extends Source {
   }
 
   /// Le seul lien d'un autre que cette source connaît.
+  bool tropDeDemandes = false;
   static const lienConnu = 'shhgone.com/g#v8n3qk7x4rs2hdq8wak9wt';
   @override
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async => refuse
@@ -970,6 +983,7 @@ class SourceEssai extends Source {
   @override
   Future<Ajout> demandeGroupe(String code) async {
     if (refuse) return Ajout.horsLigne;
+    if (tropDeDemandes) return Ajout.tropDeDemandes;
     _attentesGroupe = [..._attentesGroupe, (id: 'voisins', nom: 'Voisins du 12')];
     notifyListeners();
     return Ajout.partie;
@@ -1129,11 +1143,21 @@ class SourceEssai extends Source {
 
   /// Rien n'est vraiment enregistré : seulement ce que l'écran en montre.
   @override
-  void enregistreAppel(bool oui) => _metAppel(_direct?.change(enregistre: (oui ? .parMoi : .non, null)));
+  void enregistreAppel(bool oui) {
+    _metAppel(_direct?.change(enregistre: (oui ? .attend : .non, null)));
+    if (oui && _fixe == null) Timer(const Duration(seconds: 2), accepteParAutre);
+  }
+
+  void accepteParAutre() {
+    if (_direct?.enregistre == Enregistre.attend) _metAppel(_direct!.change(enregistre: (.parMoi, null)));
+  }
+
+  @override
+  void accepteEnregistrement() => _metAppel(_direct?.change(enregistre: (.parAutre, _direct!.qui)));
   @override
   void refuseEnregistrement() => refuseParAutre(moi.id);
   void refuseParAutre(String personne) => _metAppel(_direct?.change(enregistre: (.refuse, personne)));
-  void enregistrePar(String personne) => _metAppel(_direct?.change(enregistre: (.parAutre, personne)));
+  void demandeEnregistrement(String personne) => _metAppel(_direct?.change(enregistre: (.demande, personne)));
 
   /// Des syllabes rapides, des pauses entre les phrases ; à plusieurs, chacun son tour.
   @override
@@ -1258,15 +1282,6 @@ class SourceEssai extends Source {
     _personnes[moi.id] = _moi = _moi.avec(confort: c);
     notifyListeners();
   }
-
-  static const _go = 1000000000;
-  @override
-  Espace get espace => Espace(
-    messages: _go * 3 ~/ 10,
-    fichiers: _go * 5 ~/ 10,
-    moments: _go * 4 ~/ 10,
-    total: (abonnement?.offre.go ?? goGratuit) * _go,
-  );
 
   @override
   Future<bool> changeCompte(String compte) async {
@@ -1722,6 +1737,27 @@ class SourceEssai extends Source {
   }
 
   @override
+  void gardeNote(String note, bool oui) {
+    for (final m in _lus(Discussion.idNotes)) {
+      if (m.haut != (oui && m.id == note)) _message(Discussion.idNotes, m.id, (m) => m.avec(haut: !m.haut));
+    }
+  }
+
+  @override
+  void poseListe(String titre, List<(String, bool)> lignes, {String? note}) {
+    final c = Texte([titre, for (final (t, _) in lignes) t].join('\n')), coches = [for (final (_, oui) in lignes) oui];
+    if (note == null) ecris(Discussion.idNotes, c);
+    _message(Discussion.idNotes, note ?? _fils[Discussion.idNotes]!.last.id, (m) => m.avec(contenu: c, coches: coches));
+  }
+
+  @override
+  void cocheNote(String note, int rang, bool oui) => _message(
+    Discussion.idNotes,
+    note,
+    (m) => m.avec(coches: [for (final (i, x) in m.coches!.indexed) i == rang ? oui : x]),
+  );
+
+  @override
   void nomme(String discussion, String message, String nom) =>
       _message(discussion, message, (m) => m.avec(contenu: (m.contenu as Vocal).nomme(nom)));
 
@@ -1777,10 +1813,10 @@ class SourceEssai extends Source {
   /// Ce qui se passe au bout des 24 h : il quitte la discussion, et entre dans mes notes si l'épingle est à moi.
   void finEpingle(String discussion, String message) {
     final m = _fils[discussion]!.firstWhere((m) => m.id == message);
-    if (m.epingle!.$1 == moi.id && seGarde(m.contenu)) {
+    if (m.epingle!.$1 == moi.id && m.contenu is Texte) {
       _fils[Discussion.idNotes] = [
         ..._fils[Discussion.idNotes]!,
-        Message(id: 'm${_suite++}', de: m.de, heure: m.heure, contenu: m.contenu, repond: m.repond, garde: true),
+        Message(id: 'm${_suite++}', de: '', heure: m.heure, contenu: m.contenu, garde: true),
       ]..sort((a, b) => a.heure.compareTo(b.heure));
       _change(Discussion.idNotes, (d) => d.avec(nonLus: d.nonLus + 1));
     }

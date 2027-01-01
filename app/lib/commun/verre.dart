@@ -10,8 +10,12 @@ enum Glace {
   /// Barres, boutons, petits mots.
   claire(flou: 14, jour: .58, nuit: .56),
 
-  /// Ce qui se lit : menus, pastilles de texte.
+  /// Ce qui se lit : pastilles de texte.
   menu(flou: 20, jour: .76, nuit: .60),
+
+  /// Le menu d'un appui long : ce qu'il couvre se devine.
+  /// De jour, plus opaque que la maquette (.38) : « Effacer » se lit aussi sur une photo sombre.
+  appui(flou: 12, jour: .55, nuit: .38, vif: 2.1),
 
   /// Le bouton principal, de la couleur du thème.
   teintee(flou: 14, jour: .88, nuit: .88),
@@ -22,15 +26,15 @@ enum Glace {
   /// Sur une photo ou la caméra : un voile sombre, presque tout passe.
   photo(flou: 14, jour: .30, nuit: .30);
 
-  const Glace({required this.flou, required this.jour, required this.nuit});
-  final double flou, jour, nuit;
+  const Glace({required this.flou, required this.jour, required this.nuit, this.vif = 1.9});
+  final double flou, jour, nuit, vif;
 
   Color _teinte(Couleurs c) {
     const blanc = Color(0xFFFFFFFF);
     final n = c.nuit;
     return switch (this) {
       claire => melange(c.action, n ? melange(blanc, c.carte, .09) : c.carte, n ? .09 : .05),
-      menu => melange(c.action, n ? melange(blanc, c.carte, .10) : c.carte, n ? .08 : .04),
+      menu || appui => melange(c.action, n ? melange(blanc, c.carte, .10) : c.carte, n ? .08 : .04),
       teintee => c.action,
       feuille => melange(c.action, n ? melange(blanc, c.fond, .07) : c.fond, n ? .05 : .03),
       photo => const Color(0xFF000000),
@@ -49,7 +53,7 @@ enum Glace {
 
   /// Le fond, flou et plus vif, éclairci le jour et assombri la nuit pour que les mots se détachent.
   ImageFilter filtre({required bool nuit}) => ImageFilter.compose(
-    outer: _eclat(1.9, this == photo ? 1 : (nuit ? .68 : 1.12)),
+    outer: _eclat(vif, this == photo ? 1 : (nuit ? .68 : 1.12)),
     inner: ImageFilter.blur(sigmaX: flou, sigmaY: flou),
   );
 }

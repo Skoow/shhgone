@@ -81,7 +81,7 @@ Future<void> infosMessage(BuildContext context, Discussion d, Message m) => feui
                 par == s.moi.id ? 'Épinglé' : 'Épinglé par ${s.personne(par)?.nom ?? ''}',
                 droite: Reste(fin, Message.dureeEpingle, taille: 14),
               ),
-            if (m.epingle case (final par, _)? when s.sait(Fonction.gardeEpingle) && seGarde(m.contenu))
+            if (m.epingle case (final par, _)? when s.sait(Fonction.gardeEpingle) && m.contenu is Texte)
               _Etape('notebook', 'Ensuite, dans ${par == s.moi.id ? 'mes' : 'ses'} notes')
             else if (m.duree case final d?)
               _Etape(

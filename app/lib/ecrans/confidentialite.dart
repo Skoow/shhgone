@@ -78,7 +78,7 @@ class _QuiMeVoit extends StatelessWidget {
       for (final d in s.discussions)
         for (final m in s.messages(d.id))
           if (court(d, m) case (final fin, final arrete)?) (d, 'Encore ${rebours(fin.difference(n))}', arrete),
-      for (final p in s.contacts)
+      for (final p in s.visibles)
         if (s.partageVers(p.id))
           if (s.discussion(p.id) case final d?) (d, "Jusqu'à l'arrêt", () => _arrete(context, p)),
     ];

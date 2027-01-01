@@ -23,6 +23,7 @@ import 'demande_mot.dart';
 import 'document.dart';
 import 'lecteur.dart';
 import 'lieu.dart';
+import 'liste_note.dart';
 import 'mots.dart';
 import 'protege.dart';
 import 'reactions.dart';
@@ -58,7 +59,7 @@ class Bulle extends StatelessWidget {
     final aDeux = !d.groupe && m.reactions.isNotEmpty, enGroupe = d.groupe && m.reactions.isNotEmpty;
     final poses = [for (final l in m.reactions.values) ...l], miennes = m.reactions[s.moi.id] ?? const <String>{};
     final deux = m.reactions.length > 1, place = deux ? 61.0 : 40.0;
-    final auteur = (d.groupe || m.garde) && !moi ? s.personne(m.de) : null;
+    final auteur = d.groupe && !moi ? s.personne(m.de) : null;
 
     void memeReaction(String e) => s.reagis(d.id, m.id, e);
     void qui() => quiReagit(context, d, m);
@@ -299,6 +300,12 @@ class Bulle extends StatelessWidget {
   );
 
   Widget _contenu(BuildContext context, Contenu x, bool moi, Color fond, bool grand, Widget? pied) => switch (x) {
+    Texte() when m.liste != null => ListeACocher(
+      m,
+      fond: fond,
+      encre: moi ? Th.of(context).surEnvoyee : Th.of(context).surRecue,
+      actif: actif,
+    ),
     Texte(:final texte) =>
       // Une note s'ouvre d'un toucher : ses mots ne se choisissent pas.
       actif && !d.notes

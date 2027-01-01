@@ -8,6 +8,7 @@ import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
+import '../commun/champ.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
@@ -31,6 +32,7 @@ import 'emojis.dart';
 import 'fiche.dart';
 import 'infos_message.dart';
 import 'lieu.dart';
+import 'liste_note.dart';
 import 'pave.dart';
 import 'nouveau_sondage.dart';
 import 'relecture.dart';
@@ -142,11 +144,13 @@ class _ConversationState extends State<_Conversation> {
     _lit(_messages);
     _lu = _vus.isNotEmpty;
     _defile.addListener(_regarde);
+    final enHaut = _vus.firstOrNull?.haut ?? false, neuves = _s.discussion(widget.id)?.nonLus ?? 0;
     // Le temps passe : les contours se vident, ce qui est fini s'efface.
     _temps = Timer.periodic(const Duration(seconds: 1), (_) => setState(_relit));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _s.marqueLue(widget.id);
+      if (enHaut && neuves == 0) _defile.jumpTo(_defile.position.maxScrollExtent);
       _regarde();
     });
   }
@@ -163,16 +167,31 @@ class _ConversationState extends State<_Conversation> {
     _temps.cancel();
     _defile.dispose();
     _foyer.dispose();
+    _cherche?.dispose();
+    _foyerCherche.dispose();
     // Le micro ne reste pas ouvert derrière un autre écran.
     if (_s.prise.value?.discussion == widget.id) _s.jetteVocal();
     _s.refermeVerrou(widget.id);
     super.dispose();
   }
 
-  List<Message> get _messages => [
-    for (final m in _s.messages(widget.id))
-      if (!_otees.containsKey(m.id)) m,
-  ];
+  /// Une note gardée en haut passe devant les autres.
+  List<Message> get _messages {
+    final l = [
+      for (final m in _s.messages(widget.id))
+        if (!_otees.containsKey(m.id)) m,
+    ];
+    return widget.id == Discussion.idNotes ? [...l.where((m) => m.haut), ...l.where((m) => !m.haut)] : l;
+  }
+
+  /// Ce qu'on cherche dans mes notes ; rien : on ne cherche pas.
+  TextEditingController? _cherche;
+  final _foyerCherche = FocusNode();
+  void _rechercheNotes() {
+    final avant = _cherche;
+    setState(() => _cherche = avant == null ? (TextEditingController()..addListener(() => setState(() {}))) : null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => avant == null ? _foyerCherche.requestFocus() : avant.dispose());
+  }
 
   void _oteNotes(List<Message> l) {
     final s = _s;
@@ -313,11 +332,6 @@ class _ConversationState extends State<_Conversation> {
     final ecrit = d.ecrit(_s.moi.id) && !seul;
     // Un message protégé ne se copie, ne s'épingle pas : on peut seulement le supprimer.
     final protege = x is Protege;
-    final unique = switch (x) {
-      Photo(:final vueUnique) || Document(:final vueUnique) => vueUnique,
-      Vocal(:final ecouteUnique) => ecouteUnique,
-      _ => false,
-    };
     HapticFeedback.mediumImpact();
     _foyer.unfocus();
     setState(() => _choisi = m.id);
@@ -343,15 +357,22 @@ class _ConversationState extends State<_Conversation> {
       gestes: [
         if (!protege) ...[
           if (ecrit && !d.notes) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
-          if (ecrit && !unique && !d.notes)
+          if (ecrit && !d.notes && (x is Texte || epingle))
             Entree(epingle ? 'push-pin-slash' : 'push-pin', epingle ? 'Retirer' : 'Épingler', () {
               _s.epingle(d.id, m.id, !epingle);
-              if (!epingle && _s.sait(Fonction.gardeEpingle) && seGarde(x)) {
+              if (!epingle && _s.sait(Fonction.gardeEpingle)) {
                 dit(context, 'Dans mes notes après 24 h', icone: 'notebook');
               }
             }),
+          if (d.notes && _s.sait(Fonction.rangeNotes))
+            Entree(
+              m.haut ? 'push-pin-slash' : 'push-pin',
+              m.haut ? 'Ne plus garder' : 'Garder en haut',
+              () => _s.gardeNote(m.id, !m.haut),
+            ),
           if (!seul) Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
-          if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
+          if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte.trim())),
+          if (m.liste != null) Entree('pencil-simple', 'Modifier', () => listeNote(context, m)),
           if (x is Document && x.etat == EtatFichier.aTelecharger && !x.vueUnique)
             Entree('download-simple', 'Télécharger', () => telecharge(context, d.id, m.id, x.nom)),
           if (x is Photo && !moi && !x.vueUnique && !x.gardee && x.image != null && _s.sait(Fonction.telechargePhoto))
@@ -443,8 +464,7 @@ class _ConversationState extends State<_Conversation> {
     if (_s.sait(Fonction.lieux)) ('map-pin', 'Position', () => envoieLieu(context, d)),
     if (_s.sait(Fonction.fiches)) ('user-circle-plus', 'Contact', () => _contact(d)),
     if (d.groupe && _s.sait(Fonction.sondages)) ('chart-bar', 'Sondage', () => nouveauSondage(context, d)),
-    if (!d.notes && _s.sait(Fonction.rendezVous))
-      ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
+    if (_s.sait(Fonction.rendezVous)) ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
   ];
 
   void _joindre(Discussion d) => feuille(
@@ -493,7 +513,7 @@ class _ConversationState extends State<_Conversation> {
     titre: 'Envoyer un contact',
     contenu: (f) => Column(
       children: [
-        for (final p in _s.contacts)
+        for (final p in _s.visibles)
           if (d.groupe || p.id != d.id)
             Touche(
               onTap: () {
@@ -525,7 +545,9 @@ class _ConversationState extends State<_Conversation> {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), d = s.discussion(widget.id), c = Th.of(context), m = MediaQuery.of(context);
     if (d == null) return ColoredBox(color: c.fond);
-    final haut = max(10.0, m.padding.top), n = _vus.length;
+    final haut = max(10.0, m.padding.top);
+    final mot = nu(_cherche?.text.trim() ?? '');
+    final vus = mot.isEmpty ? _vus : [..._vus.where((x) => nu(enMots(x.contenu)).contains(mot))], n = vus.length;
     final bas = m.viewInsets.bottom > 0 ? m.viewInsets.bottom + 8 : max(10.0, m.padding.bottom);
     final hors = horsContacts(s, d), sousTete = hors ? 48.0 : 0.0;
     _mesure();
@@ -552,12 +574,13 @@ class _ConversationState extends State<_Conversation> {
                   padding: EdgeInsets.fromLTRB(12, haut + sousTete + 68, 12, bas + _hautBas + 28),
                   itemCount: n,
                   findChildIndexCallback: (k) {
-                    final i = _vus.indexWhere((x) => ValueKey(x.id) == k);
+                    final i = vus.indexWhere((x) => ValueKey(x.id) == k);
                     return i < 0 ? null : n - 1 - i;
                   },
                   itemBuilder: (_, k) {
-                    final i = n - 1 - k, x = _vus[i], avant = i == 0 ? null : _vus[i - 1];
-                    final j = jour(x.heure, s.maintenant), neuf = avant == null || jour(avant.heure, s.maintenant) != j;
+                    final i = n - 1 - k, x = vus[i], avant = i == 0 ? null : vus[i - 1];
+                    final j = jour(x.heure, s.maintenant),
+                        neuf = avant == null || avant.haut || jour(avant.heure, s.maintenant) != j;
                     final parti = _partis.contains(x.id), moi = x.aDroite(s.moi.id);
                     return AnimatedOpacity(
                       key: ValueKey(x.id),
@@ -566,12 +589,25 @@ class _ConversationState extends State<_Conversation> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (neuf)
+                          if (neuf && mot.isEmpty)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(0, 9, 0, 14),
-                              child: Semantics(
-                                header: true,
-                                child: Text(j, textAlign: TextAlign.center, style: style(13, 600, c.gris)),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                spacing: 5,
+                                children: [
+                                  if (x.haut) Ic('push-pin!', taille: 13, couleur: c.gris),
+                                  Flexible(
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(
+                                        x.haut ? 'En haut' : j,
+                                        textAlign: TextAlign.center,
+                                        style: style(13, 600, c.gris),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           _Part(
@@ -659,8 +695,14 @@ class _ConversationState extends State<_Conversation> {
               left: 10,
               right: 10,
               top: haut,
-              child: _Tete(d, onMontre: _montre),
+              child: _cherche == null
+                  ? _Tete(d, onMontre: _montre, onCherche: _rechercheNotes)
+                  : _TeteCherche(_cherche!, foyer: _foyerCherche, onFini: _rechercheNotes),
             ),
+            if (n == 0 && mot.isNotEmpty)
+              Center(
+                child: Semantics(liveRegion: true, child: Text('Aucune note trouvée', style: style(16, 400, c.gris))),
+              ),
             if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d)),
             if (_premierNonLu != null)
               Positioned(
@@ -715,7 +757,11 @@ class _ConversationState extends State<_Conversation> {
                         onLaisse: () => setState(() => _repond = _edite = null),
                         onEnvoie: _envoie,
                         onCamera: () => _camera(d),
-                        onJoint: d.debut != null || _jointes(d).isEmpty ? null : () => _joindre(d),
+                        onJoint: d.notes
+                            ? (_s.sait(Fonction.rangeNotes) ? () => listeNote(context) : null)
+                            : d.debut != null || _jointes(d).isEmpty
+                            ? null
+                            : () => _joindre(d),
                       ),
               ),
             ),
@@ -876,9 +922,62 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
   );
 }
 
+class _TeteCherche extends StatelessWidget {
+  const _TeteCherche(this.texte, {required this.foyer, required this.onFini});
+  final FocusNode foyer;
+  final TextEditingController texte;
+  final VoidCallback onFini;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Row(
+      spacing: 8,
+      children: [
+        Rond('caret-left', nom: 'Retour', taille: 50, couleur: c.encre, onTap: () => Navigator.of(context).maybePop()),
+        Expanded(
+          child: Verre(
+            rayon: 25,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 50),
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Ic('magnifying-glass', taille: 20, couleur: c.gris),
+                  Expanded(
+                    child: Champ(
+                      texte: texte,
+                      indice: 'Rechercher',
+                      nom: 'Rechercher dans mes notes',
+                      suggestions: false,
+                      foyer: foyer,
+                    ),
+                  ),
+                  Touche(
+                    nom: 'Fermer la recherche',
+                    onTap: onFini,
+                    child: SizedBox.square(
+                      dimension: 42,
+                      child: Center(child: Ic('x', taille: 18, couleur: c.gris)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Tete extends StatelessWidget {
-  const _Tete(this.d, {required this.onMontre});
+  const _Tete(this.d, {required this.onMontre, required this.onCherche});
   final Discussion d;
+
+  /// Dans mes notes seulement.
+  final VoidCallback onCherche;
 
   /// Un message choisi dans la fiche.
   final ValueChanged<String> onMontre;
@@ -977,6 +1076,8 @@ class _Tete extends StatelessWidget {
             ),
           ),
         ),
+        if (d.notes)
+          Rond('magnifying-glass', nom: 'Rechercher dans mes notes', taille: 50, couleur: c.encre, onTap: onCherche),
         // Hors contacts, on s'écrit sans s'appeler.
         if (!d.notes && d.ecrit(s.moi.id) && !horsContacts(s, d) && s.sait(Fonction.appels))
           Verre(

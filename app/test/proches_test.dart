@@ -100,7 +100,7 @@ void main() {
     expect((libre.fin!.isBefore(fin), libre.tenue), (true, libre.duree));
   });
 
-  testWidgets("la fin de l'épingle : dans les notes de qui l'a posée, avec le nom de son auteur", (t) async {
+  testWidgets("la fin de l'épingle : dans les notes de qui l'a posée, sans dire de qui il vient", (t) async {
     final s = await ouvre(t);
     List<Message> notes() => s.messages(Discussion.idNotes);
     final l = s.messages('lina'), sienne = l.firstWhere((m) => m.epingle != null), n = notes().length;
@@ -113,12 +113,13 @@ void main() {
       ..epingle('lina', m.id, true)
       ..finEpingle('lina', m.id);
     expect(s.messages('lina').any((x) => x.id == m.id || x.id == sienne.id), isFalse);
-    final note = notes().firstWhere((x) => x.garde && x.de == 'lina');
+    final note = notes().lastWhere((x) => x.garde);
+    expect((note.de, note.repond, note.aDroite(s.moi.id)), ('', null, false));
     expect((note.heure, note.fin, note.reactions.isEmpty, note.epingle), (m.heure, null, true, null));
     await s.bloque('lina');
     await pose(t);
     await touche(t, 'Mes notes, pour moi seul, 1 nouvelle');
-    expect(find.text('Lina').hitTestable(), findsOne);
+    expect(find.textContaining('Lina', findRichText: true).hitTestable(), findsNothing);
   });
 
   testWidgets('une note : un toucher ouvre son menu, sans réaction ni épingle ; elle part sans question', (t) async {
@@ -134,6 +135,14 @@ void main() {
     await t.pump(const Duration(seconds: 6));
     await pose(t);
     expect(s.messages(Discussion.idNotes).length, n - 1);
+  });
+
+  testWidgets('les notes : du texte et ma voix, rien d’autre', (t) async {
+    await ouvre(t);
+    await ecrans['notes']!(t);
+    expect(find.bySemanticsLabel('Message vocal'), findsOne);
+    expect(find.bySemanticsLabel('Joindre'), findsNothing);
+    expect(find.bySemanticsLabel('Appareil photo'), findsNothing);
   });
 
   testWidgets('glisser une note la supprime, et cinq secondes pour annuler', (t) async {
@@ -194,13 +203,13 @@ void main() {
     expect(find.text('Choisir'), findsNothing);
   });
 
-  testWidgets("le lien d'un groupe : sa durée, et le remplacer coupe l'ancien", (t) async {
+  testWidgets("le lien d'un groupe : pour une ou plusieurs personnes, et le nouveau coupe l'ancien", (t) async {
     final s = await ouvre(t);
     await ecrans['liengroupe']!(t);
     expect(find.text('encore 7 jours'), findsOne);
-    await touche(t, 'Toujours');
+    await touche(t, '1 mois');
     final avant = s.lienGroupe('famille')!.lien;
-    expect(s.lienGroupe('famille')!.fin, isNull);
+    expect(s.lienGroupe('famille')!.fin, s.maintenant.add(const Duration(days: 30)));
     await touche(t, 'Remplacer le lien');
     final neuf = s.lienGroupe('famille')!.lien;
     expect(neuf, isNot(avant));
@@ -211,8 +220,14 @@ void main() {
     s.refuse = false;
     await touche(t, 'Couper le lien');
     expect(s.lienGroupe('famille'), isNull);
+    await touche(t, 'Une personne');
     await touche(t, 'Créer un lien');
     expect(find.text('encore 7 jours'), findsOne);
+    expect(s.lienGroupe('famille')!.unique, isTrue);
+    await touche(t, 'Plusieurs');
+    await touche(t, 'Créer un lien');
+    expect(find.text("L'ancien ne marche plus"), findsOne);
+    expect(s.lienGroupe('famille')!.unique, isFalse);
     await t.pump(const Duration(seconds: 6));
   });
 
@@ -223,6 +238,16 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await pose(t);
     expect(find.byType(Idees), findsNothing);
+  });
+
+  testWidgets('seuls les messages écrits s’épinglent', (t) async {
+    final s = await ouvre(t);
+    s.ecris('papa', const Document('devis.pdf', 1000, ref: 'devis'));
+    await discussion(t, 'Papa');
+    await t.longPress(find.text('devis.pdf'));
+    await pose(t);
+    expect(find.text('Répondre'), findsOne);
+    expect(find.text('Épingler'), findsNothing);
   });
 
   testWidgets('un rendez-vous presse dans les cinq dernières minutes', (t) async {

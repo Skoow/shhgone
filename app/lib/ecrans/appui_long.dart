@@ -248,23 +248,32 @@ class _Panneau extends StatelessWidget {
   const _Panneau(this.gestes);
   final List<Entree> gestes;
 
-  static const _haut = 40.0, _corps = 15.5, _dessin = 20.0, _rayon = 24.0;
+  static const _haut = 38.0, _corps = 15.0, _dessin = 16.0, _rond = 28.0, _rayon = 23.0;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
     Widget geste(Entree x) {
-      final ton = x.danger ? melange(c.danger, c.encre, .86) : c.encre;
+      final ton = x.danger ? melange(c.danger, c.encre, .6) : c.encre;
       return Touche(
         nom: x.nom,
         onTap: () => _puis(context, x.fait),
         child: Container(
           constraints: const BoxConstraints(minHeight: _haut),
-          padding: const EdgeInsets.only(left: 12, right: 18),
+          padding: const EdgeInsets.only(left: 5, right: 16),
           child: Row(
-            spacing: 12,
+            spacing: 10,
             children: [
-              Ic(x.icone, taille: _dessin, couleur: ton),
+              Container(
+                width: _rond,
+                height: _rond,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: x.danger ? c.danger.withValues(alpha: .14) : c.creuxGlace,
+                  shape: BoxShape.circle,
+                ),
+                child: Ic(x.icone, taille: _dessin, couleur: ton),
+              ),
               Flexible(child: Text(x.nom, style: style(_corps, 530, ton))),
             ],
           ),
@@ -274,9 +283,9 @@ class _Panneau extends StatelessWidget {
 
     return Verre(
       rayon: _rayon,
-      glace: Glace.menu,
+      glace: Glace.appui,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(5),
         child: IntrinsicWidth(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

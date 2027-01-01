@@ -19,7 +19,7 @@ void main() {
     final s = await ouvre(t);
     await ecrans['enregistre']!(t);
     expect(find.text('Appel enregistré'), findsOneWidget);
-    expect(find.text("Lina entend le son et le voit à l'écran"), findsOneWidget);
+    expect(find.text('Lina a accepté'), findsOneWidget);
     // L'annonce passe devant le bouton, puis s'en va.
     await t.pump(const Duration(seconds: 4));
     await pose(t);
@@ -28,9 +28,31 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await pose(t);
     await touche(t, "Enregistrer l'appel");
+    s.accepteParAutre();
+    await pose(t);
     s.raccroche();
     await pose(t);
     expect(find.text('Enregistrement rangé dans Appels'), findsOneWidget);
+  });
+
+  testWidgets('rien ne s’enregistre avant l’accord de l’autre, et la demande s’annule', (t) async {
+    final s = await ouvre(t);
+    await ecrans['enregistreattend']!(t);
+    expect(s.appel!.enregistre, Enregistre.attend);
+    expect(find.text('Appel enregistré'), findsNothing);
+    expect(find.text('Demande envoyée'), findsOneWidget);
+    await touche(t, 'Annuler la demande');
+    s.accepteParAutre();
+    await pose(t);
+    expect(s.appel!.enregistre, Enregistre.non);
+  });
+
+  testWidgets('une demande de l’autre s’accepte ou se refuse', (t) async {
+    final s = await ouvre(t);
+    await ecrans['enregistredemande']!(t);
+    expect(find.text('Max veut enregistrer'), findsOneWidget);
+    await touche(t, find.text('Refuser'));
+    expect(s.appel!.enregistre, Enregistre.refuse);
   });
 
   testWidgets('un refus vaut pour tout l’appel', (t) async {
@@ -48,7 +70,7 @@ void main() {
     final s = await ouvre(t);
     await ecrans['enregistreautre']!(t);
     expect(find.text("Max enregistre l'appel"), findsOneWidget);
-    await touche(t, find.text('Refuser'));
+    await touche(t, find.text('Arrêter'));
     expect(s.appel!.enregistre, Enregistre.refuse);
     expect(find.text("Refusé. Rien n'est gardé, d'aucun côté"), findsOneWidget);
   });

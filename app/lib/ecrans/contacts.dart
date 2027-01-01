@@ -45,7 +45,7 @@ class _EcranContactsState extends State<EcranContacts> {
       Ajout.partie => ('Demande envoyée', 'check'),
       Ajout.deja => ('Demande déjà envoyée ou reçue', 'info'),
       Ajout.absent => (lien ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
-      Ajout.pleine => ("Trop de demandes pour aujourd'hui", 'x'),
+      Ajout.pleine || Ajout.tropDeDemandes => ("Trop de demandes pour aujourd'hui", 'x'),
       Ajout.refusee => (lien ? 'Lien incorrect' : 'Demande refusée', 'x'),
       Ajout.horsLigne => ('Pas de réseau', 'x'),
     };
@@ -56,7 +56,7 @@ class _EcranContactsState extends State<EcranContacts> {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), tape = _cherche.text.trim(), mot = nu(tape);
     final nom = tape.startsWith('@') ? tape.substring(1) : tape;
-    final visibles = s.contacts.where((p) => !s.cachee(p.id));
+    final visibles = s.visibles;
     final inconnu = compteValable(nom) && [...visibles, s.moi].every((p) => nu(p.compte) != nu(nom));
     final l = [
       for (final p in visibles)

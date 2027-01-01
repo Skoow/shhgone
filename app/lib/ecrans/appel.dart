@@ -342,12 +342,7 @@ class _EcranAppelState extends State<EcranAppel> {
     final mot = switch (a?.enregistre) {
       null when avant.enregistre == Enregistre.parMoi => ('record', 'Enregistrement rangé dans Appels'),
       Enregistre.non when avant.enregistre == Enregistre.parMoi => ('record', 'Enregistrement rangé dans Appels'),
-      Enregistre.parMoi => (
-        'record',
-        a!.gens.length > 1
-            ? "Tout le monde entend le son et le voit à l'écran"
-            : "${a.gens.first.nom} entend le son et le voit à l'écran",
-      ),
+      Enregistre.parMoi => ('check', a!.gens.length > 1 ? 'Tout le monde a accepté' : '${a.gens.first.nom} a accepté'),
       Enregistre.refuse when a!.qui == s.moi.id => ('prohibit', "Refusé. Rien n'est gardé, d'aucun côté"),
       Enregistre.refuse => ('prohibit', "${s.personne(a!.qui!)?.nom ?? ''} a refusé. Rien n'est gardé"),
       _ => null,
@@ -364,9 +359,9 @@ class _EcranAppelState extends State<EcranAppel> {
     switch (_a.enregistre) {
       case Enregistre.refuse:
         dit(context, 'Refusé : aucun enregistrement pendant cet appel', icone: 'prohibit');
-      case Enregistre.parAutre:
+      case Enregistre.parAutre || Enregistre.demande:
         break;
-      case Enregistre.non || Enregistre.parMoi:
+      case Enregistre.non || Enregistre.attend || Enregistre.parMoi:
         s.enregistreAppel(_a.enregistre == Enregistre.non);
     }
   }
@@ -374,7 +369,7 @@ class _EcranAppelState extends State<EcranAppel> {
   void _ajoute() {
     final s = Donnees.lis(context),
         l = [
-          for (final p in s.contacts)
+          for (final p in s.visibles)
             if (!_a.gens.any((g) => g.id == p.id)) p,
         ];
     feuille<void>(
@@ -430,6 +425,12 @@ class _EcranAppelState extends State<EcranAppel> {
       _ => null,
     };
 
+    final calme = switch (a.enregistre) {
+      Enregistre.attend => ('record', 'Demande envoyée'),
+      Enregistre.demande => ('record', '${s.personne(a.qui!)?.nom ?? ''} veut enregistrer'),
+      _ => ('lock-simple!', 'Chiffré de bout en bout'),
+    };
+
     final haut = Column(
       children: [
         if (!entrant)
@@ -464,12 +465,12 @@ class _EcranAppelState extends State<EcranAppel> {
                               mainAxisSize: MainAxisSize.min,
                               spacing: 5,
                               children: [
-                                Ic('lock-simple!', taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
+                                Ic(calme.$1, taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
                                 Flexible(
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      'Chiffré de bout en bout',
+                                      calme.$2,
                                       style: style(
                                         13.5,
                                         560,
@@ -483,7 +484,9 @@ class _EcranAppelState extends State<EcranAppel> {
                           ),
                   ),
                 ),
-                if (!fini && s.sait(Fonction.enregistrement) && a.enregistre != Enregistre.parAutre)
+                if (!fini &&
+                    s.sait(Fonction.enregistrement) &&
+                    !const {Enregistre.parAutre, Enregistre.demande}.contains(a.enregistre))
                   Opacity(
                     opacity: a.enregistre == Enregistre.refuse ? .4 : 1,
                     child: CustomPaint(
@@ -491,13 +494,18 @@ class _EcranAppelState extends State<EcranAppel> {
                       child: Rond(
                         'record',
                         nom: switch (a.enregistre) {
+                          Enregistre.attend => 'Annuler la demande',
                           Enregistre.parMoi => "Arrêter l'enregistrement",
                           Enregistre.refuse => 'Enregistrement refusé pour cet appel',
                           _ => "Enregistrer l'appel",
                         },
                         verre: !a.camera && a.enregistre != Enregistre.parMoi,
                         fond: a.enregistre == Enregistre.parMoi ? _rouge : const Color(0x24FFFFFF),
-                        couleur: a.enregistre == Enregistre.parMoi ? _blanc : encre,
+                        couleur: switch (a.enregistre) {
+                          Enregistre.parMoi => _blanc,
+                          Enregistre.attend => c.danger,
+                          _ => encre,
+                        },
                         onTap: _enregistre,
                       ),
                     ),
@@ -505,19 +513,6 @@ class _EcranAppelState extends State<EcranAppel> {
                 else
                   const SizedBox(width: 44),
               ],
-            ),
-          ),
-        if (a.enregistre == Enregistre.parAutre)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Touche(
-              onTap: s.refuseEnregistrement,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 40),
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 9),
-                decoration: BoxDecoration(color: _enreg, borderRadius: BorderRadius.circular(20)),
-                child: Text('Refuser', style: style(15, 600, _blanc)),
-              ),
             ),
           ),
         const SizedBox(height: 12),
@@ -535,6 +530,35 @@ class _EcranAppelState extends State<EcranAppel> {
           liveRegion: a.etat != EtatDirect.enCours,
           child: _Chrono(a, style(21, 560, sombre ? const Color(0xE6FFFFFF) : c.gris).copyWith(height: 1.4)),
         ),
+        if (a.enregistre == Enregistre.parAutre || a.enregistre == Enregistre.demande)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 8,
+              children: [
+                for (final (mot, fort, fait) in [
+                  if (a.enregistre == Enregistre.demande) ...[
+                    ('Refuser', false, s.refuseEnregistrement),
+                    ('Accepter', true, s.accepteEnregistrement),
+                  ] else
+                    ('Arrêter', false, s.refuseEnregistrement),
+                ])
+                  Touche(
+                    onTap: fait,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: fort ? c.action : c.carte,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Text(mot, style: style(15.5, 620, fort ? c.sur : c.encre)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
 

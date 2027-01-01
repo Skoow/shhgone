@@ -46,7 +46,7 @@ class _Exemple extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), rang = s.reglages.rang(Choix.notification);
-    final p = s.contacts.where((p) => p.favori).firstOrNull, nom = rang < 2 && p != null;
+    final p = s.visibles.where((p) => p.favori).firstOrNull, nom = rang < 2 && p != null;
     return Semantics(
       label: 'Exemple de notification',
       child: Container(

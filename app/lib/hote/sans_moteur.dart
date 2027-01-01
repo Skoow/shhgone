@@ -19,8 +19,6 @@ abstract class SansMoteur extends Source {
   void renomme(String nom) {}
   @override
   Future<bool> changeCompte(String compte) async => false;
-  @override
-  Espace get espace => const Espace(messages: 0, fichiers: 0, moments: 0, total: 5000000000);
 
   // --- appels : aucun micro n'est jamais ouvert.
   @override

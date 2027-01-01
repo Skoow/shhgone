@@ -45,6 +45,9 @@ enum Fonction {
   // la liste des discussions
   notes,
 
+  /// Garder une note en haut, listes à cocher.
+  rangeNotes,
+
   /// Au bout de l'épingle, le message entre dans les notes de qui l'a posée.
   gardeEpingle,
   archives,
@@ -65,7 +68,6 @@ enum Fonction {
   changeCompte,
   revoirClef,
   identites,
-  espace,
   // les réglages
   confort,
   voix,
@@ -183,6 +185,11 @@ abstract class Source extends ChangeNotifier {
   /// Redire la même réaction la retire.
   void reagis(String discussion, String message, String emoji);
   void epingle(String discussion, String message, bool oui);
+  void gardeNote(String note, bool oui) {}
+
+  /// Une note en liste, neuve sans [note] : son titre, vide ou non, et ses lignes.
+  void poseListe(String titre, List<(String, bool)> lignes, {String? note}) {}
+  void cocheNote(String note, int rang, bool oui) {}
   void vote(String discussion, String message, int reponse);
 
   // --- groupes : le serveur refuse ce qui demande d'être administrateur.
@@ -198,12 +205,12 @@ abstract class Source extends ChangeNotifier {
 
   void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) {}
 
-  /// Le lien d'entrée, et sa fin s'il en a une. Il sert plusieurs fois et ne donne qu'une demande à accepter.
-  /// Rien : aucun, ou je ne suis pas administrateur.
-  ({String lien, DateTime? fin})? lienGroupe(String groupe) => null;
+  /// Le lien d'entrée, un seul à la fois ; il ne donne qu'une demande à accepter. Rien : aucun, ou je ne suis pas
+  /// administrateur.
+  LienGroupe? lienGroupe(String groupe) => null;
 
-  /// Crée le lien ou change sa durée ; rien : toujours. [neuf] : nouvelle adresse, l'ancienne ne donne plus rien.
-  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) async => false;
+  /// Crée le lien ou change sa durée. [neuf] : nouvelle adresse, l'ancienne ne donne plus rien.
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) async => false;
   Future<bool> coupeLienGroupe(String groupe) async => false;
 
   /// Le groupe au bout d'un lien, avant de demander ; ou ce qui empêche de l'ouvrir.
@@ -240,8 +247,9 @@ abstract class Source extends ChangeNotifier {
   void camera(bool oui);
   void ajouteAppel(String personne);
 
-  /// Chacun l'entend et le voit ; un seul refus arrête tout, efface tout, et vaut pour tout l'appel.
+  /// Demande d'abord l'accord de chacun ; ensuite, chacun l'entend et le voit. Un seul refus arrête tout, efface tout, et vaut pour tout l'appel.
   void enregistreAppel(bool oui) {}
+  void accepteEnregistrement() {}
   void refuseEnregistrement() {}
 
   /// La force de la voix de quelqu'un en ce moment, de 0 à 1 ; lue à chaque image.
@@ -297,7 +305,6 @@ abstract class Source extends ChangeNotifier {
 
   /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.
   Future<bool> prouve();
-  Espace get espace;
 
   /// Faux si le serveur refuse le nom : pris, réservé, ou trop de changements.
   Future<bool> changeCompte(String compte);
@@ -435,6 +442,12 @@ abstract class Source extends ChangeNotifier {
 
   /// Vides tant que [montreCachees] n'a pas reçu le bon code.
   List<Discussion> get cachees => const [];
+
+  /// Les contacts qu'un écran peut montrer : sans ceux dont la discussion est cachée.
+  List<Personne> get visibles => [
+    for (final p in contacts)
+      if (!cachee(p.id)) p,
+  ];
 
   /// Ne dit jamais si le code était bon, ni qu'une pause court après cinq codes faux.
   Future<void> montreCachees(String saisi) async {}

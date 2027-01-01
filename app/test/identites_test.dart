@@ -55,18 +55,15 @@ void main() {
     expect(find.text('Aucune discussion'), findsOne);
   });
 
-  testWidgets('une jetable se prolonge de sept jours, trois fois au plus', (t) async {
+  testWidgets('une jetable se prolonge de sept jours, une seule fois', (t) async {
     final s = await ouvre(t);
     await ecrans['identites']!(t);
     expect(find.text('Encore 6 jours'), findsOne);
-    for (var i = 1; i <= 3; i++) {
-      await touche(t, 'Prolonger de 7 jours');
-      expect(id(s, 'Vélo à vendre').prolongee, i);
-    }
-    expect(find.text('Encore 27 jours, puis supprimée'), findsOne);
+    await touche(t, 'Prolonger de 7 jours');
+    expect(find.text('Encore 13 jours, puis supprimée'), findsOne);
     expect(find.bySemanticsLabel('Prolonger de 7 jours'), findsNothing);
     s.prolongeIdentite('velo_7k2');
-    expect(id(s, 'Vélo à vendre').vie, const Duration(days: 28));
+    expect(id(s, 'Vélo à vendre').vie, const Duration(days: 14));
   });
 
   testWidgets('deux identités ne portent jamais la même couleur', (t) async {

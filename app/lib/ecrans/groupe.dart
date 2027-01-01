@@ -442,7 +442,7 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
 Future<void> _invite(BuildContext context, Discussion d) {
   final s = Donnees.lis(context), choisis = <String>{};
   final l = [
-    for (final p in s.contacts)
+    for (final p in s.visibles)
       if (![...d.membres, ...d.invites].any((m) => m.id == p.id)) p,
   ];
   return feuille(
@@ -480,27 +480,51 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
   titre: 'Lien du ${d.canal ? 'canal' : 'groupe'}',
   info: const [
     ('user-plus', 'Chaque entrée', 'est acceptée par un administrateur'),
-    ('users', '50 demandes au plus', 'attendent à la fois'),
-    ('link', 'Partagé trop loin\u202F?', "« Remplacer le lien » coupe l'ancien"),
+    ('shield-check', 'Anti-robot', 'avant chaque demande'),
+    ('users', '100 demandes au plus', 'attendent à la fois'),
   ],
-  contenu: (f) {
-    const durees = [Duration(days: 1), Duration(days: 7), Duration(days: 30), null];
-    final s = Donnees.of(f), c = Th.of(f), l = s.lienGroupe(d.id), reste = l?.fin?.difference(s.maintenant);
-    final rang = reste == null ? (l == null ? 1 : 3) : durees.indexWhere((x) => x == null || x >= reste);
-    Future<void> change(Future<bool> fait, [String? dit_]) async {
-      if (!await fait) {
-        if (f.mounted) dit(f, 'Lien non changé', icone: 'x-circle');
-      } else if (dit_ != null && f.mounted) {
-        dit(f, dit_, icone: 'check');
-      }
-    }
+  contenu: (_) => _Lien(d),
+);
 
-    if (l == null) {
-      return Gros('Créer un lien', icone: 'link', onTap: () => change(s.poseLien(d.id, durees[1])));
+/// Pour une personne ou pour plusieurs : un seul lien à la fois, le nouveau coupe l'ancien.
+class _Lien extends StatefulWidget {
+  const _Lien(this.d);
+  final Discussion d;
+  @override
+  State<_Lien> createState() => _LienState();
+}
+
+class _LienState extends State<_Lien> {
+  static const _durees = [Duration(days: 7), Duration(days: 30)];
+  late var _unique = Donnees.lis(context).lienGroupe(widget.d.id)?.unique ?? true;
+  var _rang = 0;
+
+  Future<void> _change(Future<bool> fait, [String? mot]) async {
+    final oui = await fait;
+    if (!mounted) return;
+    if (!oui) {
+      dit(context, 'Lien non changé', icone: 'x-circle');
+    } else if (mot != null) {
+      dit(context, mot, icone: 'check');
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), id = widget.d.id, actuel = s.lienGroupe(id);
+    final l = actuel?.unique == _unique ? actuel : null, reste = l?.fin.difference(s.maintenant);
+    final rang = reste == null ? _rang : (reste > _durees.first ? 1 : 0);
+    void pose(int i, {bool neuf = false, String? mot}) =>
+        _change(s.poseLien(id, _durees[_unique ? 0 : i], unique: _unique, neuf: neuf), mot);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Segments(
+          const ['Une personne', 'Plusieurs'],
+          choisi: _unique ? 0 : 1,
+          onChoix: (i) => setState(() => _unique = i == 0),
+        ),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(child: Text('Valable', style: style(15, 600, c.encre))),
@@ -508,29 +532,62 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
           ],
         ),
         const SizedBox(height: 8),
-        Segments(
-          [for (final x in durees) x == null ? 'Toujours' : rebours(x)],
-          choisi: rang,
-          onChoix: (i) => change(s.poseLien(d.id, durees[i])),
+        // Sa place reste la même d'un choix à l'autre.
+        IndexedStack(
+          index: _unique ? 0 : 1,
+          sizing: StackFit.passthrough,
+          children: [
+            Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(24)),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Ic('link', taille: 19, couleur: c.action),
+                  Expanded(
+                    child: Entier(
+                      'Une fois, 7 jours au plus',
+                      cale: Alignment.centerLeft,
+                      style: style(15.5, 550, c.encre),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Segments(
+              const ['7 jours', '1 mois'],
+              choisi: rang,
+              onChoix: (i) => l == null ? setState(() => _rang = i) : pose(i),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
-        CaseLien(l.lien),
-        const SizedBox(height: 14),
-        Gros(
-          'Remplacer le lien',
-          genre: Genre.doux,
-          onTap: () => change(s.poseLien(d.id, durees[rang], neuf: true), "L'ancien ne marche plus"),
-        ),
-        const SizedBox(height: 10),
-        Gros(
-          'Couper le lien',
-          genre: Genre.danger,
-          onTap: () => change(s.coupeLienGroupe(d.id), 'Le lien ne marche plus'),
-        ),
+        if (l == null)
+          Gros(
+            'Créer un lien',
+            icone: 'link',
+            onTap: () => pose(rang, neuf: true, mot: actuel == null ? null : "L'ancien ne marche plus"),
+          )
+        else ...[
+          CaseLien(l.lien),
+          const SizedBox(height: 14),
+          Gros(
+            _unique ? 'Nouveau lien' : 'Remplacer le lien',
+            genre: Genre.doux,
+            onTap: () => pose(rang, neuf: true, mot: "L'ancien ne marche plus"),
+          ),
+          const SizedBox(height: 10),
+          Gros(
+            'Couper le lien',
+            genre: Genre.danger,
+            onTap: () => _change(s.coupeLienGroupe(id), 'Le lien ne marche plus'),
+          ),
+        ],
       ],
     );
-  },
-);
+  }
+}
 
 /// Un lien, et de quoi le copier.
 class CaseLien extends StatelessWidget {
@@ -661,7 +718,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Gens(
                 [
-                  for (final p in s.contacts)
+                  for (final p in s.visibles)
                     (id: p.id, nom: p.nom, image: Avatar(p, taille: Gens.image, bouclier: false)),
                 ],
                 choisis: _qui,

@@ -7,7 +7,6 @@ import '../commun/donnees.dart';
 import '../commun/nom.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
-import '../commun/temps.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -28,7 +27,7 @@ class EcranReglages extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi, e = s.espace;
+    final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi;
     void vers(Widget p) => va<void>(context, (_) => p);
     return PageTitre(
       titre: 'Réglages',
@@ -118,7 +117,6 @@ class EcranReglages extends StatelessWidget {
           Ligne(
             'user-circle-plus',
             'Mes données',
-            valeur: s.sait(Fonction.espace) ? '${enGo(e.pris)} utilisés sur ${e.total ~/ 1e9}' : null,
             onTap: () async {
               if (await s.prouve() && context.mounted) vers(const EcranDonnees());
             },

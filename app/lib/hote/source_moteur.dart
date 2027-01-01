@@ -556,11 +556,13 @@ class SourceMoteur extends SansMoteur {
   }
 
   Message _message(String ik, Action l) {
-    final qui = l['moi'] == true ? moi.id : l['auteur'] as String? ?? ik,
-        cite = l['cite'] as List?,
+    // Une note née d'une épingle ne dit ni de qui elle vient, ni à qui elle répondait.
+    final garde = l['nom'] != null,
+        qui = garde ? '' : (l['moi'] == true ? moi.id : l['auteur'] as String? ?? ik),
+        cite = garde ? null : l['cite'] as List?,
         fin = l['fin'] as int?;
     final [bool mien, bool sien] = l['epingles']! as List;
-    if (personne(qui) == null) {
+    if (!garde && personne(qui) == null) {
       _membres[qui] = Personne(id: qui, nom: l['nom'] as String? ?? 'Ancien membre', compte: '');
     }
     final heure = _date(l['heure']! as int), reactions = <String, Set<String>>{};
@@ -582,7 +584,7 @@ class SourceMoteur extends SansMoteur {
       reactions: reactions,
       epingle: mien || sien ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, _date(l['epingle']! as int)) : null,
       modifie: l['modifie'] == true,
-      garde: l['nom'] != null,
+      garde: garde,
       repond: cite == null ? null : (cite[0] == true ? moi.id : cite[2] as String? ?? ik, cite[1] as String),
     );
   }
@@ -773,6 +775,7 @@ class SourceMoteur extends SansMoteur {
     'absent' => Ajout.absent,
     'deja' => Ajout.deja,
     'limite' => Ajout.pleine,
+    'trop_demandes' => Ajout.tropDeDemandes,
     'reseau' => Ajout.horsLigne,
     _ => Ajout.refusee,
   };
@@ -827,16 +830,16 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  ({String lien, DateTime? fin})? lienGroupe(String groupe) {
-    final g = _groupes[groupe], l = g?['lien'] as String?, h = g?['fin_lien'] as int? ?? 0;
-    final fin = h == 0 ? null : _date(h * Duration.millisecondsPerHour);
-    if (l == null || fin != null && !fin.isAfter(maintenant)) return null;
-    return (lien: '${_site.authority}/g#$l', fin: fin);
+  LienGroupe? lienGroupe(String groupe) {
+    final g = _groupes[groupe], l = g?['lien'] as String?;
+    final fin = _date((g?['fin_lien'] as int? ?? 0) * Duration.millisecondsPerHour);
+    if (l == null || !fin.isAfter(maintenant)) return null;
+    return (lien: '${_site.authority}/g#$l', fin: fin, unique: g!['unique'] == true);
   }
 
   @override
-  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) =>
-      _fais('lien_groupe', {'ik': groupe, 'jours': duree?.inDays ?? 0, 'neuf': neuf});
+  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false, bool neuf = false}) =>
+      _fais('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'neuf': neuf});
   @override
   Future<bool> coupeLienGroupe(String groupe) => _fais('couper_groupe', {'ik': groupe});
 
@@ -1391,11 +1394,8 @@ class SourceMoteur extends SansMoteur {
       _fais('reagir', {'ik': discussion, 'id': message, 'texte': emoji});
 
   @override
-  void epingle(String discussion, String message, bool oui) {
-    // À la fin, il entre dans mes notes avec le nom de son auteur : je peux ne plus l'avoir en contact.
-    final l = _ligne(discussion, message), qui = l?['moi'] == true ? moi.id : l?['auteur'] as String? ?? discussion;
-    _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui, 'nom': personne(qui)?.nom ?? ''});
-  }
+  void epingle(String discussion, String message, bool oui) =>
+      _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui});
 
   // ------------------------------------------------------------ porte et compte
 

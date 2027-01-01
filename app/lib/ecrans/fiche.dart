@@ -52,7 +52,7 @@ List<Ligne> lignesEpingles(BuildContext context, Discussion d) {
           'push-pin',
           enMots(m.contenu),
           serre: true,
-          valeur: s.sait(Fonction.gardeEpingle) && seGarde(m.contenu)
+          valeur: s.sait(Fonction.gardeEpingle) && m.contenu is Texte
               ? 'Ensuite, dans ${par == s.moi.id ? 'mes' : 'ses'} notes'
               : 'Épinglé par ${par == s.moi.id ? 'moi' : s.personne(par)?.nom ?? ''}',
           droite: Reste(fin, Message.dureeEpingle),

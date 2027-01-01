@@ -35,7 +35,7 @@ class _GrandeCarteState extends State<_GrandeCarte> with TickerProviderStateMixi
 
   List<String> _ici() => [
     for (final id in _s.cercles.where((z) => z.id == widget.cercle).firstOrNull?.membres ?? const <String>[])
-      if (_s.position(id) != null) id,
+      if (_s.position(id) != null && (id == widget.sur || !_s.cachee(id))) id,
   ];
 
   @override

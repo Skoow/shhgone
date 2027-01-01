@@ -32,7 +32,6 @@ void main() {
   testWidgets("arrêter dit ce qui change et quand, garde l'offre jusque-là, et se reprend", (t) async {
     final s = await ouvre(t);
     await ecrans['arreter']!(t);
-    expect(find.text('En ligne : 10 Go, puis 3 Go'), findsOne);
     await touche(t, 'Garder');
     expect(s.abonnement!.arrete, isFalse);
     await vers(t, find.text('Arrêter Premium'));

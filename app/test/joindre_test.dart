@@ -57,16 +57,6 @@ void main() {
     expect(find.text('Partage terminé'), findsOne);
   });
 
-  testWidgets('dans les notes, un point fixe seulement', (t) async {
-    final s = await ouvre(t);
-    await ecrans['notes']!(t);
-    await touche(t, 'Joindre');
-    await touche(t, 'Position');
-    expect(find.text('Partager en direct'), findsNothing);
-    await touche(t, find.text('Ma position').last);
-    expect((s.messages(Discussion.idNotes).last.contenu as Lieu).direct, isFalse);
-  });
-
   testWidgets('une photo se revoit avant de partir, avec un mot ou à voir une fois', (t) async {
     final s = await ouvre(t);
     final n = s.messages('max').length;
