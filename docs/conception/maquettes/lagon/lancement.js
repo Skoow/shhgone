@@ -13,3 +13,6 @@ $(".teintes").onclick = (e) => { const t = e.target.dataset.teint; if (!t) retur
 nuit(SOMBRE.matches);
 $(".teintes [data-teint=minuit]").setAttribute("aria-pressed", true);
 document.fonts.ready.then(() => { $$(".verre").forEach(Verre); });
+// Le lien d'un groupe ouvre l'app sur la demande d'entrée. Maquette : « #p.Nom » montre un groupe qui a déjà 100 demandes.
+const invite = decodeURIComponent(location.hash).match(/^#([cgp])\.(.{1,40})$/);
+if (invite) { apps[0].va("discussions"); setTimeout(() => ACT.entreelien(apps[0], { n: invite[2], canal: invite[1] === "c", plein: invite[1] === "p" }), 400); }

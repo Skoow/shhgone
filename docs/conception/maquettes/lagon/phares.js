@@ -110,7 +110,7 @@ Object.assign(ACT, {
   questoui(x, b) { const m = b.closest(".b"); reconnu(x); if (m) { $(".dansb2", m).remove(); confirme(m); return; } vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
   questnon(x, b) { const m = b.closest(".b"); if (m) $(".dansb2", m).remove(); pasElle(x, "Réponse incorrecte à votre question."); },
   // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, ma position part en direct, jusqu'à ce que je l'arrête.
-  rdv(x) { const n = GROUPES[x.qui] ? "Le groupe" : NOMS[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2>${dits([["clock", "À l'heure choisie,", "l'app demande si tout va bien"], ["bell", "Deux rappels,", "5 minutes avant, puis à l'heure"], ["map-pin", "Sans réponse,", "ma position part 10 minutes après"], ["user", "Moi seul", "peux l'arrêter"]])}<div class="rdvn"><p class="rdvq">${av(x.qui)}<span><b>${n} veille</b><small>Reçoit ma position sans réponse de ma part</small></span></p><p class="rdvh"><small>Réponse avant</small><time>${heure(Date.now() + 72e5)}</time></p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "rdvduree")}<label class="rdvl">${ic("map-pin")}<input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120" autocomplete="off"></label></div>${gros("Commencer", "rdvgo", "", "disabled")}`); },
+  rdv(x) { const n = GROUPES[x.qui] ? "Le groupe" : NOMS[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2>${dits([["clock", "À l'heure choisie,", "l'app demande si tout va bien"], ["bell", "Deux rappels,", "5 minutes avant, puis à l'heure"], ["map-pin", "Sans réponse,", "ma position part 2 minutes après"], ["user", "Moi seul", "peux l'arrêter"]])}<div class="rdvn"><p class="rdvq">${av(x.qui)}<span><b>${n} veille</b><small>Reçoit ma position sans réponse de ma part</small></span></p><p class="rdvh"><small>Réponse avant</small><time>${heure(Date.now() + 72e5)}</time></p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "rdvduree")}<label class="rdvl">${ic("map-pin")}<input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120" autocomplete="off"></label></div>${gros("Commencer", "rdvgo", "", "disabled")}`); },
   rdvduree(x, b) { ACT.segm(x, b); const t = $(".rdvh time", x.el); t.textContent = heure(Date.now() + [1, 2, 3, 5][b.dataset.i] * 36e5); if (!fige()) t.animate([{ opacity: .2, translate: "0 6px" }, {}], { duration: T2, easing: VITE }); },
   rdvgo(x) {
     const k = GROUPES[x.qui] ? GROUPES[x.qui].m.find((m) => m !== "moi") : x.qui, lieu = esc($("[data-id=lieu]", x.el).value.trim()), t = Date.now() + [1, 2, 3, 5][$(".feuille .seg [aria-checked=true]", x.el).dataset.i] * 36e5; x.ferme();
@@ -121,15 +121,15 @@ Object.assign(ACT, {
   veille(x, b) { const r = b.closest(".rdv"), d = new Date(); d.setHours(22, 0, 0, 0); if (d < Date.now()) d.setDate(d.getDate() + 1); RDVS.push({ x, q: x.qui, k: x.qui, t: +d, r, e: 0 }); grandit(r.closest(".peau"), () => { $(":scope>div", r).remove(); $(":scope>span", r).outerHTML = `${heureRdv("Réponse avant", +d)}<span class="veilleur ok">${av(x.qui)}<em>${NOMS[x.qui]}<small>Vous veillez</small></em>${ic("check-circle!")}</span>`; }); decompte(); },
   veillenon(x, b) { const r = b.closest(".rdv"); $("span", r).textContent = "Veille refusée"; $("div", r).remove(); },
   // Maquette seulement : toucher l'heure passe à l'étape suivante, sans attendre.
-  rdvavance(x, b) { const d = leRdv(b); if (!d) return; if (d.e === 4) return finRdv(d); d.t = Date.now() + [3e5, 6e4, 0, -6e4, 0][d.e]; remetRdv(d); battre(); },
+  rdvavance(x, b) { const d = leRdv(b); if (!d) return; if (d.e === 4) return finRdv(d); d.t = Date.now() + [3e5, 6e4, 0, -12e4, 0][d.e]; remetRdv(d); battre(); },
   rdvplus(x, b) { const d = leRdv(b); d.t += 18e5; d.e = 0; otebande(d); d.r.classList.remove("presse"); remetRdv(d); },
   rdvfin(x, b) { const d = leRdv(b); if (d) finRdv(d); },
 });
-// Un rendez-vous vit ici tant qu'il n'est pas fini : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 dernière minute, 4 position en direct.
+// Un rendez-vous vit ici tant qu'il n'est pas fini : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 les 2 minutes après l'heure, 4 position en direct.
 const RDVS = [], leRdv = (b) => RDVS.find((d) => d.r === b.closest(".rdv") || d.b?.contains(b));
 const heureRdv = (t, h, moi) => `<div class="rh"><button data-a="rdvavance" tabindex="-1"><small>${t}</small><time>${heure(h)}</time></button>${moi ? `<button class="plust" data-a="rdvplus">+ 30 min</button>` : ""}</div>${moi ? "" : `<small class="rst vu">Encore <em data-rebours="${h}">${resteT(h)}</em></small>`}`;
 const bienRdv = (fin) => tempo("Je vais bien", "rdvfin", fin, Math.max(60, Math.round((fin - Date.now()) / 1000)));
-const remetRdv = (d) => { const h = d.t + (d.e === 3 ? 6e4 : 0); $(".rh time", d.r).textContent = heure(d.t); if (d.moi) $(".finit", d.r).innerHTML = bienRdv(h); else $("[data-rebours]", d.r).dataset.rebours = h; if (d.b) $("[data-rebours]", d.b).dataset.rebours = h; decompte(); };
+const remetRdv = (d) => { const h = d.t + (d.e === 3 ? 12e4 : 0); $(".rh time", d.r).textContent = heure(d.t); if (d.moi) $(".finit", d.r).innerHTML = bienRdv(h); else $("[data-rebours]", d.r).dataset.rebours = h; if (d.b) $("[data-rebours]", d.b).dataset.rebours = h; decompte(); };
 const otebande = (d) => { const b = d.b; d.b = null; if (!b) return; b.classList.add("part"); setTimeout(() => b.remove(), 300); };
 // Le rappel : vibration et son à lui si les sons sont ouverts, et une bande où l'on répond d'un geste, sur tout écran.
 function rappelRdv(d) {
@@ -137,7 +137,7 @@ function rappelRdv(d) {
   const x = d.x; x.el.insertAdjacentHTML("beforeend", `<div class="rapb ${d.e > 1 ? "presse" : ""}" role="alert"><button data-va="conversation" data-q="${d.q}"><i>${ic("bell-ringing!")}</i><span><b>Tout va bien ?</b><small>Encore <em data-rebours="${d.t}"></em></small></span></button><button data-a="rdvfin">Je vais bien</button></div>`); d.b = $$(".rapb", x.el).pop(); passager(d.b, d.e === 1 ? 7000 : 125e3);
 }
 const ETAPESR = [null, rappelRdv, (d) => { rappelRdv(d); d.r.classList.add("presse"); },
-  (d) => { d.r.classList.add("presse"); $(".rh small", d.r).textContent = d.moi ? "Dernière minute" : "En attente d'une réponse"; if (d.moi) rappelRdv(d); remetRdv(d); },
+  (d) => { d.r.classList.add("presse"); $(".rh small", d.r).textContent = d.moi ? "Dernières minutes" : "En attente d'une réponse"; if (d.moi) rappelRdv(d); remetRdv(d); },
   (d) => { otebande(d); const { x, k, r, moi } = d, bit = moi ? 1 : 2; if (!moi) OU[k] = [...ou(k)].with(2, "à l'instant"); if (moi) VEILLEURS.set(k, directs.get(k) || 0); partage(x, k, (directs.get(k) || 0) | bit);
     const pose = () => { r.classList.remove("presse"); r.classList.add("vif"); $(":scope>.rst", r)?.remove(); $(".rh", r).outerHTML = `<button class="minicarte" data-a="${moi ? "madirecte" : "cartedirect"}" aria-label="Agrandir la carte">${PLAN}${moi ? moiIci : pointeur(k, "vivant")}</button>`; $(".veilleur", r).outerHTML = `<p class="dlive"><b><i></i>Position en direct</b><small>${moi ? `${NOMS[k]} vous suit` : `Sans réponse depuis ${heure(d.t)}`}</small></p>`; $(":scope>div:last-child", r)?.remove(); if (moi) r.insertAdjacentHTML("beforeend", `<div><button class="p" data-a="rdvfin">Arrêter mon partage</button></div>`); };
     r.isConnected ? grandit(r.closest(".peau"), pose) : pose(); if (!moi) { son("Rappel"); previensRdv(d); } }];
@@ -149,7 +149,7 @@ function finRdv(d) {
   r.isConnected ? grandit(r.closest(".peau"), pose) : pose();
 }
 function battre() {
-  for (const d of [...RDVS]) { const s = (d.t - Date.now()) / 1000, e = s > 300 ? 0 : s > 60 ? 1 : s > 0 ? 2 : s > -60 ? 3 : 4; if (e > d.e) { d.e = e; if (d.moi || e > 2) ETAPESR[e](d); } if (d.b && !d.b.isConnected && !d.b.matches(".part")) d.x.el.append(d.b); }
+  for (const d of [...RDVS]) { const s = (d.t - Date.now()) / 1000, e = s > 300 ? 0 : s > 60 ? 1 : s > 0 ? 2 : s > -120 ? 3 : 4; if (e > d.e) { d.e = e; if (d.moi || e > 2) ETAPESR[e](d); } if (d.b && !d.b.isConnected && !d.b.matches(".part")) d.x.el.append(d.b); }
 }
 setInterval(battre, 1000);
 SAISIE.rdv = (x, i) => { $("[data-a=rdvgo]", x.el).disabled = i.value.trim().length < 3; };

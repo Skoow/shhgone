@@ -36,11 +36,11 @@
 
 /* Un appui long : le fond s'éloigne sans disparaître, le panneau de glace le laisse voir. */
 .app .voile.net::before{background:color-mix(in srgb,var(--fond) 22%,#3b475c2e);-webkit-backdrop-filter:blur(3px) saturate(1.15);backdrop-filter:blur(3px) saturate(1.15)}.nuit .app .voile.net::before{background:#0000006b}
-.app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 4%,var(--carte)) 76%,transparent);grid-template-columns:1fr;gap:0;min-width:0;padding:6px;border-radius:24px;--flou:blur(20px) saturate(2) var(--eclat)}
-.nuit .app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 8%,color-mix(in srgb,#fff 10%,var(--carte))) 60%,transparent)}
-.app.app .mapp.mapp>button{min-height:40px;gap:11px;padding:0 18px 0 11px;border-radius:18px;font-size:15.5px;font-weight:530}
-.app.app .mapp.mapp>button>i{width:22px;height:22px;background:none;color:var(--encre)}.app.app .mapp.mapp>button>i .ic{width:20px;height:20px}
-.app.app .mapp.mapp>.d.d,.app.app .mapp.mapp>.d.d>i{background:none;color:color-mix(in srgb,var(--danger) 86%,var(--encre))}
+.app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 4%,var(--carte)) 38%,transparent);grid-template-columns:1fr;gap:0;min-width:0;padding:5px;border-radius:23px;--flou:blur(12px) saturate(2.1) var(--eclat)}
+.nuit .app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 8%,color-mix(in srgb,#fff 10%,var(--carte))) 38%,transparent)}
+.app.app .mapp.mapp>button{min-height:38px;gap:10px;padding:0 16px 0 5px;border-radius:18px;font-size:15px;font-weight:530}
+.app.app .mapp.mapp>button>i{width:28px;height:28px;border-radius:50%;background:var(--glb);color:var(--encre)}.app.app .mapp.mapp>button>i .ic{width:16px;height:16px}
+.app.app .mapp.mapp>.d.d{background:none}.app.app .mapp.mapp>.d.d,.app.app .mapp.mapp>.d.d>i{color:color-mix(in srgb,var(--danger) 60%,var(--encre))}.app.app .mapp.mapp>.d.d>i{background:color-mix(in srgb,var(--danger) 14%,transparent)}
 .app.app .mapp.mapp>button:active{background:var(--glb)}
 .app.app .mapp.mapp>.d:not(:first-child){position:relative;margin-top:9px}.app.app .mapp.mapp>.d:not(:first-child)::before{content:"";position:absolute;left:11px;right:11px;top:-5px;height:1px;background:var(--glb)}
 .app.app .menu.emop .emos [data-a=autres] .ic{background:var(--glb)}
@@ -68,3 +68,15 @@
 .app.app .moment :is(input,.rond.verre){background:#0000004d!important;border:0;box-shadow:inset 1.1px 1.1px .8px -.5px #ffffff8c,inset -1.1px -1.1px .8px -.5px #ffffff4d,inset 0 0 0 .5px #ffffff33!important;-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8)}
 .app.app .appel:not(:has(.vfond,.films,.moimeme)) :is(.reduit,.enrb:not(.on),.touches.verre){background:var(--gl)!important;box-shadow:var(--reflet),var(--portee)!important;color:var(--encre)!important}
 .app.app .appel:not(:has(.vfond,.films,.moimeme)) .touches button:not(.fin,[aria-pressed=true])>span{background:var(--glb)!important;box-shadow:none!important}
+/* Mes notes : liste à cocher, ce que l'on garde en haut, la recherche dans l'en-tête. */
+.listen{display:grid;min-width:min(212px,56vw);padding-top:2px}.listen>b{padding:0 0 4px;font-size:17px;font-weight:650}.app .listen>button{display:flex;align-items:center;gap:11px;min-height:40px;padding:4px 0;text-align:left;color:inherit;font-size:16px;line-height:1.25}.app .listen .rv{flex:none;width:22px;height:22px;border-width:1.8px}.app .listen [aria-checked=true] .rv{background:currentColor;border-color:currentColor}.app .listen [aria-checked=true] .rv .ic{opacity:1;scale:1;color:#1553BD}.choix1:has([data-on="1"]) .rv{background:var(--action);border-color:var(--action)}.app .choix1:has([data-on="1"]) .rv.rv .ic{display:block;opacity:1;scale:1;color:var(--sur)!important}.listen [aria-checked=true]>span{opacity:.72;text-decoration:line-through}
+.jour.enhaut{display:flex;align-items:center;gap:5px}.jour.enhaut .ic{width:13px;height:13px}.fil.notes .b.tenueh+.jour{margin-top:12px}
+.fil .horsq,.fil.trie>.jour{display:none}.fil.notes>.vide{margin:auto;color:var(--gris)}
+.ctete.cherchen>:is(.quip,.paire){display:none}.app.app .ctete .cherche{flex:1;min-width:0;height:50px;margin:0;padding:0 4px 0 16px;border-radius:25px}.app .ctete .cherche button{flex:none;width:42px;height:42px;display:grid;place-items:center}
+/* Lien d'un groupe : la ligne « Valable » garde sa place d'un choix à l'autre. */
+.lienval{display:grid}.lienval>*{grid-area:1/1;margin:0!important}.lienval>p{display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:18px;background:var(--creux);font-size:15.5px;font-weight:550}.lienval>p .ic{width:19px;height:19px;color:var(--action)}.lienval[data-q="0"]>.seg,.lienval[data-q="1"]>p{visibility:hidden}
+.app .robot{display:flex;align-items:center}.robot>i{position:relative;flex:none;width:26px;height:26px;margin-left:auto;border-radius:50%;display:grid;place-items:center}.robot>i>svg:first-child{fill:none;position:absolute;inset:0;width:26px;height:26px;rotate:-90deg;stroke:color-mix(in srgb,var(--encre) 14%,transparent);stroke-width:2.4}.robot>i circle+circle{stroke:var(--action);stroke-dasharray:1;stroke-dashoffset:1;animation:robot 1.8s linear forwards}@keyframes robot{to{stroke-dashoffset:0}}.app .robot>i .ic{width:15px;height:15px;margin:0;fill:currentColor;color:var(--sur);opacity:0;transition:opacity var(--t2)}.robot.faite>i{background:var(--action)}.robot.faite>i>svg:first-child{opacity:0}.app .robot.faite>i .ic{opacity:1}
+/* Enregistrer : la demande attend, puis l'accord. */
+.app .chf.enratt{background:color-mix(in srgb,var(--encre) 10%,var(--carte))!important;color:var(--encre)!important;font-weight:600}.app.app .appel .enrb.att{color:var(--danger)!important;animation:batenr 1.4s infinite}
+.accenr{position:absolute;z-index:6;top:calc(max(16px,var(--sat) + 4px) + 136px);left:50%;translate:-50% 0;display:flex;gap:8px;animation:app .3s backwards}.accenr button{height:44px;padding:0 20px;border-radius:22px;background:var(--carte);color:var(--encre);font-size:15.5px;font-weight:620;box-shadow:var(--portee)}.accenr .p{background:var(--action);color:var(--sur)}
+@media(prefers-reduced-motion:reduce){.app .appel .enrb.att{animation:none}.robot>i circle+circle{animation-duration:.01s}}

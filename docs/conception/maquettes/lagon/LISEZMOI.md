@@ -321,16 +321,20 @@ d'exemple.
   d'une personne hors contacts porte l'âge de son identité (`anciennete`, voir D42-289). Carte : qui voit ma position se règle dans la liste de la page ;
   un endroit se place en glissant la carte sous le repère, avec un cercle de 50, 100 ou 200 m.
 - 1er janvier 2027 (D42-280) : « Abonnement », deux cartes à glisser (Confort 3,50 €, Premium 5,50 €) et un tableau ; clé de récupération
-  copiée puis vérifiée par un groupe retapé au hasard ; jetable de 7 jours, prolongée trois fois au plus ; groupe : réglages des administrateurs
-  grisés pour les autres, demandes d'entrée sur leur page, lien de 1 jour à toujours ; nom de compte cherché seul, exact, après une pause.
+  copiée puis vérifiée par un groupe retapé au hasard ; jetable de 7 jours, prolongée une fois ; groupe : réglages des administrateurs
+  grisés pour les autres, demandes d'entrée sur leur page, lien pour une personne (une fois, 7 jours au plus) ou pour plusieurs (7 jours ou 1 mois) ; nom de compte cherché seul, exact, après une pause.
 - 1er janvier 2027 (D42-280) : `discussions.css`, les retouches de Discussions et des conversations : catégories en icônes et couleurs, appuis longs,
   archives, discussions cachées, envoi d'une photo ou d'un document, position, message protégé, envoi plus tard, thème à deux.
 - 1er janvier 2027 (D42-285) : un seul dessin d'appui long pour une discussion et un message (`appuiLong`) ; code des discussions cachées, 4 à 6 chiffres ;
   une personne cachée quitte aussi la Carte, le groupe « Cachées » y revient avec le code ; thème à deux essayé en aperçu, puis accepté ou refusé, et coupé dans la fiche.
-  Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, une minute de plus, puis position en direct. Pour l'essayer sans attendre,
+  Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, 2 minutes après l'heure, puis position en direct. Pour l'essayer sans attendre,
   toucher l'heure dans la bulle passe à l'étape suivante ; chez l'autre, ouvrir Noé, « Je veille », puis toucher l'heure.
 - 1er janvier 2027 (D42-289) : l'âge d'une identité est une constellation (`moments.js`, `constellation`) qui trace le S du logo en 15 ans, une petite étoile par
   mois, une grande par an ; toucher montre la date, au mois près. « Suis-je trouvable ? » part de Confidentialité (`ecrans.js`), où « Qui voit ma position » arrête chaque partage ; c'est
   le seul endroit où se règlent le nom de compte, les groupes en commun et la visibilité par défaut des Moments. « Je rentre » est dans la Carte (`famille.js`) :
   toucher l'heure passe à l'étape suivante sans attendre ; après « Itinéraire », l'arrivée se signale seule au bout de 6 secondes. « On se rejoint » est dans Joindre, Position (`carte.js`) ; demande reçue : ouvrir Papa. Canal : un abonné voit
   le nombre de membres (Club photo), l'administrateur voit la liste et les demandes (Sorties nature).
+- 1er janvier 2027 (D42-303) : appui long, un rond derrière chaque icône, verre à 38 % (`glace.css`) ; seul un message écrit s'épingle, et sa note ne dit jamais de
+  qui il vient ; notes (`listes.js`) : textes et vocaux, « Garder en haut », liste à cocher, recherche dans l'en-tête. Gros fichier : 2 Go, groupe de 10 au plus ; tant qu'un
+  fichier attend, l'envoi suivant le dit (dans Max : « Renvoyer », puis envoyer un document). L'espace en ligne n'est plus dans les offres. Enregistrer un appel
+  demande d'abord l'accord (Lina accepte, Papa refuse, Max demande). Demande d'entrée : `index.html#g.Club photo`, et `#p.Club photo` pour « Trop de demandes ».

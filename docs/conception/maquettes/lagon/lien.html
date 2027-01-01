@@ -37,9 +37,9 @@ ol{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;padding-top:1
 <script src="qr.js"></script>
 <script>
 // Le nom vient de la partie du lien après « # », que le navigateur n'envoie jamais. Sans nom lisible : lien terminé.
-const $ = (s) => document.querySelector(s), TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47", [, type, nom] = decodeURIComponent(location.hash || "#c.Club photo").match(/^#([cg])\.(.{1,40})$/) || [];
+const $ = (s) => document.querySelector(s), TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47", [, type, nom] = decodeURIComponent(location.hash || "#c.Club photo").match(/^#([cgp])\.(.{1,40})$/) || [];
 $(".logo path").setAttribute("d", TRACE);
-if (nom) { $(".photo").textContent = nom[0].toUpperCase(); $(".carte p").textContent = type === "c" ? "Invitation au canal" : "Invitation au groupe"; $("h1").textContent = nom; }
+if (nom) { $(".photo").textContent = nom[0].toUpperCase(); $(".carte p").textContent = type === "c" ? "Invitation au canal" : "Invitation au groupe"; $("h1").textContent = nom; $(".ouvre").href = "index.html" + (location.hash || "#c.Club photo"); }
 else { $(".carte").classList.add("fin"); $(".photo").textContent = "?"; $(".carte p").textContent = "Invitation"; $("h1").textContent = "Ce lien ne marche plus"; for (const e of document.querySelectorAll(".app1,ol,.ouvre,.qr,.note")) e.hidden = true; $(".carte div").insertAdjacentHTML("beforeend", `<p>En demander un nouveau à la personne qui l'a partagé.</p>`); }
 // Le magasin du téléphone d'abord ; l'autre reste à portée.
 const os = /android/i.test(navigator.userAgent) ? "android" : "iphone", l = $(".app1"); l.prepend(l.querySelector(`[data-os=${os}]`)); l.lastElementChild.classList.add("autre");
