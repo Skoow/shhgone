@@ -63,7 +63,20 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   chaque réveil, même par un message. À mesurer sur de vrais téléphones.
 - Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
 
-**Inscription et clé du contenu (D42-251)** : faites dans le moteur le 31 décembre (README du moteur). Reste avec les apps : trousseau (cet appareil seulement),
+**Pont entre l'app et le moteur** (1er janvier, conception `2026-12-31-pont-app-moteur-design.md`) : `engine/pont`, `app/lib/hote`. Inscription, clé de
+récupération, code d'un nouveau téléphone, verrou, hors ligne, demande, discussion à deux, effacement : essayés entre deux hôtes Dart et par les vrais écrans, sur le
+vrai serveur (`make test-hotes`, CI). Reste :
+- Élevé : code natif iPhone et Android (trousseau, puce, passkeys : `Plateforme.swift`, `Plateforme.kt`) jamais compilé ni essayé (ni Mac ni SDK Android ici) ; les noms des
+  champs de passkey d'Android et l'API PRF d'iOS 18 sont écrits de mémoire : à vérifier sur de vrais téléphones avant toute version d'essai.
+- Élevé, écrans qui affirment à tort : « Identité vérifiée » s'affiche alors que rien ne l'est ; à retirer ou à brancher (`Reconnaitre`) avant toute version d'essai. De
+  même, les boutons des fonctions pas branchées ne font rien (`app/lib/hote/sans_moteur.dart`) : les cacher.
+- Moyen, écrans : `monLien()` et `monCode()` doivent devenir asynchrones (le premier lien s'affiche vide) ; saisir un nom pour ajouter quelqu'un ; saisir le code donné par
+  l'ancien téléphone ; état « pas parti » d'un message (`EtatEnvoi` ne l'a pas, l'horloge le remplace).
+- Moyen : ménage app fermée (D42-227), notifications.
+- Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se
+  retape plus à l'inscription.
+
+**Inscription et clé du contenu (D42-251)** : faites dans le moteur le 31 décembre (README du moteur). Reste avec les apps :
 attestation jointe à la fin de l'inscription, passkey orpheline oubliée par le système.
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
@@ -157,7 +170,7 @@ développement seulement : regarder avant d'effacer.
 1. Conversation à deux : écran, réponses, réactions, modifier, supprimer pour moi ou pour les deux, recherche sur
    l'appareil (MSG §8 ; DEC §1 à §3). Contenu codé dans le moteur des apps (`engine/messagerie/src/fil.rs`,
    `discussions.rs`). Reste : coche verte retirée au coffre, minuteur par défaut de la discussion, vue unique, envoi
-   plus tard, « déposé » dit trop tôt après un renvoi, pont Flutter, écrans.
+   plus tard, « déposé » dit trop tôt après un renvoi.
 2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
 3. Appels à deux dans ces écrans (exemple qui marchait dans un navigateur : `web/e2e/client/appels.ts` et
    `appel.ts`, commit `43d66a9`) (MSG §9 ; journal, 19 décembre).

@@ -8,7 +8,7 @@ typedef Recue = ({int statut, int? date, Uint8List corps});
 /// Ce que le moteur demande au réseau, tel quel : un essai, sans redirection, sans cache ni cookie, sans
 /// `Origin`, sans rien qui décrive le téléphone.
 class Reseau {
-  Reseau(this.site)
+  Reseau(this.site, this._app)
     : _http = HttpClient()
         ..userAgent = null
         ..autoUncompress = false
@@ -19,11 +19,15 @@ class Reseau {
   /// `https://…`, sans chemin.
   final Uri site;
   final HttpClient _http;
+
+  /// Le serveur refuse une app trop ancienne.
+  final String _app;
+  static const _version = 'X-Shh-App-Version';
   final _ws = <int, WebSocket>{};
   final _voulues = <int>{};
 
   static const _patience = Duration(seconds: 15);
-  static const _corpsMax = 2 << 20, _trameMax = 1 << 20;
+  static const _corpsMax = 2 << 20, _trameMax = 64 << 10;
 
   /// Rien : pas de réponse, ou pas celle du serveur.
   Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) async {
@@ -35,6 +39,7 @@ class Reseau {
         r
           ..followRedirects = false
           ..headers.removeAll(HttpHeaders.acceptEncodingHeader);
+        r.headers.set(_version, _app);
         entetes.forEach(r.headers.set);
         if (corps != null) {
           r
@@ -80,6 +85,7 @@ class Reseau {
     try {
       w = await WebSocket.connect(
         site.replace(scheme: site.scheme == 'https' ? 'wss' : 'ws', path: '/api/boxes/ws').toString(),
+        headers: {_version: _app},
         compression: CompressionOptions.compressionOff,
         customClient: _http,
       ).timeout(_patience);

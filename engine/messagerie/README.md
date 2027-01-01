@@ -1303,7 +1303,7 @@ bloqué dans le même groupe).
 5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; reste le blocage
    de toutes les identités (D42-156).
 
-6. **Machine de tête** : faite (« Sixième tranche, part 2 »). Reste le pont vers Flutter (D42-20), pas commencé.
+6. **Machine de tête** : faite (« Sixième tranche, part 2 »). Le pont vers Flutter (D42-20) est `engine/pont`, pour les discussions à deux.
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions » (fait pour le transport seulement).

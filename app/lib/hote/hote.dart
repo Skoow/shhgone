@@ -134,7 +134,7 @@ class _Poste {
   _Poste(this._d)
     : _moteur = Moteur(chemin: _d.bibliotheque),
       _gardes = Gardes.ouvre(Directory(_d.dossier)),
-      _reseau = Reseau(_d.site);
+      _reseau = Reseau(_d.site, _d.demarrage['app']! as String);
 
   static void entre(_Depart d) => _Poste(d)._commence();
 
@@ -166,6 +166,7 @@ class _Poste {
         _ferme();
       case (final Action e, final List<Uint8List> o):
         _donne(e, o);
+        if (e['e'] == 'arriere') _compacte();
       case ('cles', _, final List<Object?> l):
         _demarre(l[0]! as Uint8List, l[1] as Uint8List?, l[2] as Uint8List?);
       case ('cles', _, _):
@@ -300,6 +301,7 @@ class _Poste {
   }
 
   void _compacte() {
+    _menage?.cancel();
     _menage = null;
     try {
       _gardes.compacte();

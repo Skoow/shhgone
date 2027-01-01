@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Aucune permission tant qu'aucune ne sert. -->
+    <!-- Le serveur ; aucune autre permission tant qu'aucune ne sert. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Shhgone"
         android:name="${applicationName}"

@@ -166,7 +166,7 @@ class TelephoneEssai implements Plateforme {
     marque: 'Essai',
     modele: 'Linux',
     systeme: 'Linux',
-    app: '0',
+    app: '1.0.0',
   );
   @override
   Future<Uint8List?> lis(String nom) async => trousseau[nom];

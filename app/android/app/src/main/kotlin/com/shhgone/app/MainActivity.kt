@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
                 rend.notImplemented()
             }
         }
+        MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/plateforme").setMethodCallHandler(Plateforme(this))
     }
 
     override fun onWindowFocusChanged(oui: Boolean) {

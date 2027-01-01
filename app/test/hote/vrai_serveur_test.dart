@@ -70,7 +70,8 @@ void main() {
       addTearDown(b.tel.eteins);
       await Future.wait([a.ouvre(), b.ouvre()]);
       expect(a.vue['porte'], 'bienvenue');
-      await Future.wait([a.inscris('alice_x'), b.inscris('bruno_x')]);
+      await b.inscris('bruno_x');
+      final cle = await a.inscris('alice_x');
       await Future.wait([a.attend(() => a.vue['porte'] == 'ouverte'), b.attend(() => b.vue['porte'] == 'ouverte')]);
       await a.attend(() => a.compte['pseudo'] == 'alice_x' && a.compte['statut'] == 'ouverte');
 
@@ -147,8 +148,9 @@ void main() {
       // Le réseau tombe, le serveur aussi ; ce qui est écrit part à son retour, une fois.
       await srv.tue();
       srv.coupe();
-      // Rouverte sans réseau : la passkey suffit, et tout se lit.
+      // Rouverte sans réseau, clé du contenu oubliée comme après 24 h : la passkey suffit, et tout se lit.
       await a.h.ferme();
+      expect(a.tel.trousseau.remove('contenu'), isNotNull);
       await a.ouvre();
       await a.h.demande('entrer');
       await a.attend(() => a.textes(ikB).contains(trois));
@@ -199,11 +201,30 @@ void main() {
         }
       }
 
-      // « Se déconnecter » ne laisse rien.
-      await a.h.demande('deconnecter');
-      expect((a.vue['porte'], a.vue['connu'], a.tel.trousseau.length), ('bienvenue', null, 0));
-      await a.h.ferme();
-      expect(File('${a.tel.dossier.path}/gardes').lengthSync(), 14);
+      // Nouveau téléphone, sans la passkey : la clé de récupération, puis le code de l'ancien.
+      final c = Bout(await TelephoneEssai.allume(srv), srv);
+      addTearDown(c.tel.eteins);
+      await c.ouvre();
+      await expectLater(c.h.demande('cle', {'cle': 'AAAA-${cle.substring(5)}'}), refus('refuse'));
+      await expectLater(c.h.demande('cle', {'cle': cle}), refus('code'));
+      await expectLater(c.h.demande('code', {'code': '00000000'}), throwsA(isA<Refus>()));
+      expect(c.vue['porte'], 'bienvenue');
+      await a.h.demande('prouver');
+      final code = (await a.h.demande('code_telephone'))['code']! as String;
+      await c.h.demande('code', {'code': code});
+      await c.attend(() => c.vue['porte'] == 'ouverte' && c.compte['pseudo'] == 'alice_x');
+      await c.attend(() => c.liste('contacts').any((x) => x['pseudo'] == 'bruno_x'));
+      await c.attend(() => c.tel.gestes > 0);
+
+      // L'ancien téléphone reçoit l'ordre d'effacer ; « Se déconnecter » ne laisse rien non plus.
+      await a.attend(() => a.vue['porte'] == 'bienvenue', s: 60);
+      await c.h.demande('deconnecter');
+      for (final x in [a, c]) {
+        expect((x.vue['porte'], x.vue['connu']), ('bienvenue', null));
+        await x.attend(() => x.tel.trousseau.isEmpty);
+        await x.h.ferme();
+        expect(File('${x.tel.dossier.path}/gardes').lengthSync(), 14);
+      }
       await b.h.ferme();
     },
   );

@@ -81,11 +81,12 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 
 1. **App modifiée** : §5.
 2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, 64 Kio par trame), sans redirection ;
+   la trame est refusée une fois reçue : `dart:io` ne sait pas la borner avant (un faux serveur peut épuiser la mémoire de l'app, rien de plus) ;
    lues par le moteur seulement. Une heure fausse est l'affaire du moteur (D42-218).
 3. **Entrées** : §2. Aucun nom de fichier ne vient d'un message : un seul fichier, à un nom fixe.
 4. **Droits** : session vérifiée par le serveur à chaque requête ; passkey redemandée pour la clé de récupération et le code
    d'un téléphone.
-5. **Répétition** : une cérémonie à la fois, demandes en cours bornées, journal compacté, réessais espacés.
+5. **Répétition** : une cérémonie à la fois, journal compacté, réessais espacés.
 6. **Affichage** : texte brut ; le moteur a déjà retiré les caractères invisibles et de contrôle.
 7. **Traces** : §3 ; `print` interdit dans `lib` par la CI ; aucun type du pont n'a de `Debug`.
 8. **Fin** : §4, « Se déconnecter » ; ordre « effacer » du serveur, de même.
@@ -93,6 +94,14 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
    téléphone sont fouillés.
 
 ## 7. Limites
+
+- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : groupes, pièces jointes, sondages, messages protégés,
+  appels, Moments, carte, identités ajoutées, signalement, vérification d'identité, changement de nom, QR code.
+- Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.
+- Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
+  l'appareil, le coffre n'a pas de place pour eux.
+- La personne ne retape plus un groupe de sa clé de récupération à l'inscription : l'écran n'a que « Je l'ai gardée », le
+  pont répond à sa place à la vérification du moteur.
 
 - Une copie de l'ancien fichier remise à la place du nouveau n'est pas vue par le pont : MLS et les numéros des coffres le
   rattrapent en partie. Il faut déjà tenir le téléphone déverrouillé.
