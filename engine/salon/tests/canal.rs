@@ -59,7 +59,6 @@ fn avis(c: &Canal, n: u64, administrateurs: &[&Compte], chaine: Chaine) -> Avis 
         v: 1,
         jour_cle: 20_819,
         cle_due: false,
-        secret_du: false,
         minuteur: Minuteur::SeptJours,
         lien: 2,
         fin_lien: 500_000,
@@ -272,22 +271,6 @@ fn avis_signe_numerote_et_de_la_meme_suite() {
         &menteur.sceller(&c, &b.cle).unwrap(),
         None,
     ));
-}
-
-/// Il signe l'avis qui dit son départ, et rien après.
-#[test]
-fn administrateur_qui_part() {
-    let c = canal();
-    let [a, b] = [1, 2].map(|n| compte(&c, n));
-    let mut s = Chaine::default();
-    s.ajouter(&c, &a.cle, b.cle.publique(), true, 1).unwrap();
-    let un = avis(&c, 1, &[&a, &b], s.clone());
-    let un = Avis::ouvrir(&c, &un.sceller(&c, &a.cle).unwrap(), None).unwrap();
-    s.ajouter(&c, &a.cle, a.cle.publique(), false, 2).unwrap();
-    let deux = avis(&c, 2, &[&b], s.clone());
-    let deux = Avis::ouvrir(&c, &deux.sceller(&c, &a.cle).unwrap(), Some(&un)).unwrap();
-    let trois = avis(&c, 3, &[&b], s).sceller(&c, &a.cle).unwrap();
-    refus(Avis::ouvrir(&c, &trois, Some(&deux)));
 }
 
 #[test]

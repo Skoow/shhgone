@@ -1123,6 +1123,7 @@ mod scenario {
                 id,
                 ecriture: ECRITURE,
                 trames: vec![t1(), t2()],
+                retire: None,
             })
         };
         let mut b = Banc::new(vec![]);

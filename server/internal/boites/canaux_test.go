@@ -603,8 +603,15 @@ func TestCanalFins(t *testing.T) {
 	if err := s.Repondre(c.au(c.membre), bloc(tailleReponses)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.QuitterCanal(c.au(c.chef)); !errors.Is(err, ErrRequete) {
-		t.Error("administrateur parti sans avis :", err)
+	e := nouveauCanal(t)
+	if err := errors.Join(e.poserLien(e.chef, 0), e.b.s.QuitterCanal(e.au(e.autre))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.b.s.OuvrirLien(e.lien[:]); !errors.Is(err, ErrBoite) {
+		t.Error("lien d'avant le départ d'un administrateur :", err)
+	}
+	if err := e.b.s.QuitterCanal(e.au(e.chef)); !errors.Is(err, ErrRequete) {
+		t.Error("dernier administrateur parti :", err)
 	}
 	if err := s.QuitterCanal(c.au(c.membre)); err != nil {
 		t.Fatal(err)

@@ -266,6 +266,33 @@ pub fn prendre_place(id: &Id, ecriture: &Jeton, l: &Jeton) -> Vec<u8> {
     message(PRENDRE_PLACE, &[id, ecriture, l])
 }
 
+/// Gestes d'un canal, au nom d'un de ses membres (`server/internal/boites/canaux.go`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SurCanal {
+    Changer = 0x12,
+    Remettre = 0x13,
+    Lire = 0x14,
+    PoserRemise = 0x15,
+    Repondre = 0x16,
+    PoserLien = 0x17,
+    RefuserDemande = 0x18,
+    Quitter = 0x19,
+}
+
+pub fn canal(id: &Id, ecriture: &Jeton, membre: &Jeton, quoi: SurCanal, corps: &[u8]) -> Vec<u8> {
+    au_nom(Some(membre), message(quoi as u8, &[id, ecriture, corps]))
+}
+
+/// `0x1A` : accueil du canal dont voici le jeton du lien.
+pub fn ouvrir_lien_canal(id: &Id, lien: &Jeton) -> Vec<u8> {
+    message(0x1A, &[id, lien])
+}
+
+/// `0x1B` : demande d'entrée, `l` étant l'empreinte de notre jeton, contre un jeton « demande ».
+pub fn demander_entree(id: &Id, lien: &Jeton, l: &Jeton, demande: &[u8], jeton: &[u8]) -> Vec<u8> {
+    message(0x1B, &[id, lien, l, demande, jeton])
+}
+
 /// `0x0E` : laissez-passer, premier message d'une connexion, puis avant la fin du précédent.
 pub fn passe(jeton: &[u8]) -> Vec<u8> {
     message(PASSE, &[jeton])

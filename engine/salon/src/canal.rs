@@ -522,11 +522,6 @@ impl Chaine {
         self.0.starts_with(&avant.0)
     }
 
-    /// Auteur de la dernière étape : un administrateur qui part signe encore l'avis qui le dit.
-    fn dernier_auteur(&self) -> Option<[u8; 32]> {
-        Etape::lire(self.0.last()?).ok().map(|e| e.auteur)
-    }
-
     fn ecrire(&self, o: &mut Vec<u8>) {
         o.push(self.0.len() as u8);
         self.0.iter().for_each(|e| o.extend_from_slice(e));
@@ -546,10 +541,8 @@ pub struct Avis {
     /// Numéro de la clé du canal, et jour où elle a été faite.
     pub v: u64,
     pub jour_cle: u32,
-    /// Un abonné a été retiré depuis : clé neuve avant de publier.
+    /// Un abonné a été retiré ou est parti depuis : clé neuve avant de publier.
     pub cle_due: bool,
-    /// Un administrateur est parti : clé et secret des administrateurs neufs avant tout.
-    pub secret_du: bool,
     pub minuteur: Minuteur,
     /// Numéro du lien, 0 : aucun ([`SecretAdministrateurs::tirage_lien`]), et sa fin en heures depuis 1970, 0 : sans fin.
     pub lien: u16,
@@ -606,7 +599,7 @@ impl Avis {
         o.extend_from_slice(&self.n.to_be_bytes());
         o.extend_from_slice(&self.v.to_be_bytes());
         o.extend_from_slice(&self.jour_cle.to_be_bytes());
-        o.push(u8::from(self.cle_due) | u8::from(self.secret_du) << 1);
+        o.push(u8::from(self.cle_due));
         o.push(self.minuteur as u8);
         o.extend_from_slice(&self.lien.to_be_bytes());
         o.extend_from_slice(&self.fin_lien.to_be_bytes());
@@ -651,13 +644,10 @@ impl Avis {
             .collect::<Result<Vec<_>>>()?;
         let chaine = Chaine::lire(&mut r)?;
         let en_place = chaine.administrateurs(c)?;
-        // Un administrateur qui part signe l'avis qui le dit, aucun autre.
-        let neuve = connu.is_none_or(|a| chaine.0.len() > a.chaine.0.len());
-        let partant = neuve && chaine.dernier_auteur() == Some(auteur);
         let conforme = r.0.is_empty()
             && n > 0
             && v > 0
-            && drapeaux < 4
+            && drapeaux < 2
             && minuteur != Minuteur::Controle
             && (1..=ABONNES_MAX).contains(&membres.into())
             && cle_reponse.len() == TAILLE_CLE_DEMANDES
@@ -667,14 +657,13 @@ impl Avis {
                 .iter()
                 .map(|f| f.cle)
                 .eq(en_place.iter().copied())
-            && (en_place.contains(&auteur) || partant)
+            && en_place.contains(&auteur)
             && connu.is_none_or(|a| n >= a.n && v >= a.v && chaine.prolonge(&a.chaine));
         let avis = Self {
             n,
             v,
             jour_cle,
             cle_due: drapeaux & 1 != 0,
-            secret_du: drapeaux & 2 != 0,
             minuteur,
             lien,
             fin_lien,

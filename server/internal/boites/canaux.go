@@ -685,7 +685,8 @@ func (s *Service) RefuserDemande(a Acces, corps []byte) error {
 	})
 }
 
-// QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis). Un administrateur part par ChangerCanal (ErrRequete).
+// QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis). D'un
+// administrateur : lien retiré ; le dernier ferme le canal ou en nomme un autre (ErrRequete).
 func (s *Service) QuitterCanal(a Acces) error {
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
@@ -694,7 +695,11 @@ func (s *Service) QuitterCanal(a Acces) error {
 			return err
 		}
 		if x.administre {
-			return ErrRequete
+			r, err := tx.Exec(`UPDATE canaux SET lien=NULL, fin=0, accueil=NULL WHERE boite=?1
+				AND (SELECT count(*) FROM lecteurs WHERE boite=?1 AND administre) > 1`, x.id[:])
+			if err := touche(r, err, ErrRequete); err != nil {
+				return err
+			}
 		}
 		moi := lecteur(*a.Membre)
 		if _, err := tx.Exec(`INSERT INTO partis(rowid, boite, l, fiche) SELECT random(), boite, l, fiche FROM abonnes WHERE boite=? AND l=?`, x.id[:], moi[:]); err != nil {

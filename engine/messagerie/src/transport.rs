@@ -123,6 +123,14 @@ pub enum Evenement {
         ecriture: Jeton,
         membre: Option<Jeton>,
         trames: Vec<Vec<u8>>,
+        /// Dépôt d'avant, à vider du serveur s'il y attend encore.
+        retire: Option<Id>,
+    },
+    /// Demande sur un canal (`m` : [`protocole::canal`] et suivants) ; réponse : [`Resultat::Canal`].
+    Canal {
+        id: Id,
+        boite: IdBoite,
+        m: Vec<u8>,
     },
     PoserPoint {
         id: Id,
@@ -145,12 +153,13 @@ pub enum Evenement {
         id: Id,
         boite: IdBoite,
     },
-    /// `fichier` de la boîte `boite`, gardée ; pour [`SurFichier::Creer`], `id` est `fichier`.
+    /// `fichier` de la boîte `boite`, gardée, ou d'un canal (`acces` : son écriture et notre jeton) ; pour [`SurFichier::Creer`], `id` est `fichier`.
     Fichier {
         id: Id,
         boite: IdBoite,
         fichier: Id,
         quoi: SurFichier,
+        acces: Option<(Jeton, Jeton)>,
     },
     /// Ferme la boîte pour de bon (blocage) ; `lecture` : notre jeton, boîte abonnée ou non.
     FermerBoite {
@@ -310,6 +319,7 @@ pub enum Resultat {
     Fichier(Place),
     FichierFini,
     BoiteFermee,
+    Canal(Vec<u8>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -422,6 +432,7 @@ enum Sorte {
     Fichier,
     FinirFichier,
     Fermer,
+    Canal,
 }
 
 struct Requete {
@@ -590,10 +601,11 @@ impl Transport {
                 ecriture,
                 membre,
                 trames,
+                retire,
             } => {
                 let m = protocole::au_nom(
                     membre.as_ref(),
-                    protocole::deposer(&id, &ecriture, &trames, None),
+                    protocole::deposer(&id, &ecriture, &trames, retire.as_ref()),
                 );
                 self.demander(cx, id, Sorte::Deposer, boite_de(&ecriture), m, &mut out);
             }
@@ -642,18 +654,22 @@ impl Transport {
                 boite,
                 fichier,
                 quoi,
-            } => match cx.garde.convs.get(&boite) {
-                Some(c) => {
+                acces,
+            } => match acces.or_else(|| {
+                let c = cx.garde.convs.get(&boite)?;
+                Some((c.ecriture, c.lecture))
+            }) {
+                Some((ecriture, lecture)) => {
                     let (sorte, m) = match quoi {
                         SurFichier::Creer { morceaux, jours } => (
                             Sorte::Fichier,
-                            protocole::creer_fichier(&id, &c.ecriture, &c.lecture, morceaux, jours),
+                            protocole::creer_fichier(&id, &ecriture, &lecture, morceaux, jours),
                         ),
                         _ => {
                             let finir = quoi == SurFichier::Finir;
                             let sorte = [Sorte::Fichier, Sorte::FinirFichier][usize::from(finir)];
                             let m =
-                                protocole::ouvrir_fichier(&id, &boite, &c.lecture, &fichier, finir);
+                                protocole::ouvrir_fichier(&id, &boite, &lecture, &fichier, finir);
                             (sorte, m)
                         }
                     };
@@ -664,6 +680,9 @@ impl Transport {
                     resultat: Err(Erreur::NonAbonne),
                 }),
             },
+            Evenement::Canal { id, boite, m } => {
+                self.demander(cx, id, Sorte::Canal, boite, m, &mut out)
+            }
             Evenement::FermerBoite { id, boite, lecture } => {
                 let m = protocole::fermer(&id, &boite, &lecture);
                 self.demander(cx, id, Sorte::Fermer, boite, m, &mut out);
@@ -1067,6 +1086,7 @@ impl Transport {
             (Ok(_), Sorte::Deposer | Sorte::PoserPoint | Sorte::Fermer | Sorte::FinirFichier) => {
                 Err(invalide)
             }
+            (Ok(d), Sorte::Canal) => Ok(Resultat::Canal(d.to_vec())),
             (Ok(d), Sorte::Fichier) => {
                 (protocole::lire_place(d).map(Resultat::Fichier)).ok_or(invalide)
             }

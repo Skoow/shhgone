@@ -56,8 +56,9 @@ coffre enregistré les rendrait.
   l'annuaire et sa photo, scellés vers les administrateurs, contre un jeton anonyme. Un administrateur accepte ou non. 200 demandes en attente, 7 jours.
   Rien d'antérieur à l'entrée n'est donné par le serveur.
 - **Retrait.** Accès coupé tout de suite, clé changée avant la publication suivante : dix retraits font un changement.
-- **Départ.** Jeton effacé tout de suite, clé changée au prochain renouvellement.
-- **Administrateur retiré** : clé du canal et secret des administrateurs changés dans le même geste, lien remplacé.
+- **Départ.** Jeton effacé tout de suite. La fiche scellée attend au serveur : l'app d'un administrateur la retire de la liste, puis change la clé avant de publier.
+  Sans elle, la liste ne correspondrait plus à son empreinte.
+- **Administrateur parti ou retiré** : clé du canal et secret des administrateurs changés par un autre administrateur, lien remplacé.
 - **Deux administrateurs à la fois** : chaque changement porte le numéro d'avis suivant ; le serveur n'en accepte qu'un, l'autre est refait.
 - **Dernier administrateur** : il nomme quelqu'un ou ferme le canal. Sur un nouveau téléphone, seul, il fait une clé neuve avec le secret de son coffre.
 - **Réactions et votes** : un seul bloc par abonné, signé et scellé vers les administrateurs, remplacé à chaque changement. Personne ne réagit donc deux fois. L'app d'un administrateur

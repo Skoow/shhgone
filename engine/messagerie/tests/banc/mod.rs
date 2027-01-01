@@ -131,7 +131,9 @@ fn issue(i: Issue) -> &'static str {
 pub fn json_evenement(e: &Evenement) -> Value {
     match e {
         Evenement::Fichier { .. } => panic!("{SANS_FICHIER}"),
-        Evenement::Lister { .. } | Evenement::PrendrePlace { .. } => panic!("aucun groupe ici"),
+        Evenement::Lister { .. } | Evenement::PrendrePlace { .. } | Evenement::Canal { .. } => {
+            panic!("aucun groupe ni canal ici")
+        }
         Evenement::Abonner {
             boite,
             lecture,
@@ -171,6 +173,7 @@ pub fn json_evenement(e: &Evenement) -> Value {
             ecriture,
             membre: _,
             trames,
+            retire: _,
         } => {
             let trames: Vec<String> = trames.iter().map(|t| h(t)).collect();
             json!({ "type": "deposer", "id": h(id), "ecriture": h(ecriture), "trames": trames })
@@ -251,6 +254,7 @@ pub fn evenement_de(v: &Value) -> Evenement {
             trames: (v["trames"].as_array().unwrap().iter())
                 .map(|t| de_h(t.as_str().unwrap()))
                 .collect(),
+            retire: None,
         },
         "lire_point" => Evenement::LirePoint {
             membre: None,
@@ -372,6 +376,7 @@ fn json_resultat(r: &Resultat) -> Value {
         Resultat::PointInconnu => json!("point_inconnu"),
         Resultat::BoiteFermee => json!("boite_fermee"),
         Resultat::Fichier(_) | Resultat::FichierFini => panic!("{SANS_FICHIER}"),
+        Resultat::Canal(_) => panic!("aucun canal ici"),
         Resultat::Relais(r) => json!({ "relais": {
             "urls": r.urls, "username": r.username, "credential": r.credential,
             "ttl_s": r.ttl_s, "gratuit": r.gratuit, "attente_s": r.attente_s,

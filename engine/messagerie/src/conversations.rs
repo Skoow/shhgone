@@ -1569,6 +1569,7 @@ impl Conversations {
                             boite,
                             fichier,
                             quoi,
+                            acces: None,
                         };
                         self.transport(cx, e, &mut out);
                         None

@@ -107,6 +107,7 @@ impl Adieux {
                     ecriture,
                     membre,
                     trames: l.clone(),
+                    retire: None,
                 },
                 DernierMot::Liste { epoque, membres } => transport::Evenement::Lister {
                     id,
