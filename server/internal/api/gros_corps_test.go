@@ -47,10 +47,9 @@ func TestGrosCorpsBornes(t *testing.T) {
 	if err := lire(httptest.NewRecorder(), r, &v, gros); !errors.Is(err, errBadRequest) {
 		t.Fatalf("trop long : %v", err)
 	}
-	// Deux lectures en cours depuis la même connexion : la troisième est refusée (503 busy),
-	// une autre connexion du même bloc passe encore.
-	// Clés du limiteur : si lireGros prenait encore le préfixe en clair, ces deux places ne
-	// compteraient pas pour la connexion et la troisième lecture passerait.
+	// Deux lectures en cours depuis la même connexion : la troisième est refusée (503 busy), une autre connexion du
+	// même bloc passe encore. Les clés du limiteur sont des HMAC : un préfixe en clair ne compterait pas les places
+	// de la connexion.
 	k64, k48 := e.srv.lim.Key(netip.MustParseAddr("2001:db8:1::1"))
 	var rendre []func()
 	for i := 0; i < 2; i++ {

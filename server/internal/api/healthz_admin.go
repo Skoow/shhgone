@@ -4,9 +4,8 @@ import (
 	"net/http"
 )
 
-// EtatLocal : GET /healthz/admin, lu par « shhdrop admin etat » (décision du propriétaire du
-// 6 décembre, campagne d'essais, n° 37) : le processus de la commande ne voit pas la mémoire du
-// serveur, il la lui demande ici. Que des noms de fonction, un booléen et les deux heures publiques de la maintenance.
+// EtatLocal : GET /healthz/admin, lu par « shhdrop admin etat » : la commande ne voit pas la mémoire du serveur, elle
+// la lui demande ici. Que des noms de fonction, un booléen et les deux heures publiques de la maintenance.
 type EtatLocal struct {
 	// Pauses : fonctions en pause (maintenance.Fonctions).
 	Pauses []string `json:"pauses"`

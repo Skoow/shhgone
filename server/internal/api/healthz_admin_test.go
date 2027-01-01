@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// GET /healthz/admin (décision du propriétaire du 6 décembre, campagne d'essais, n° 37) :
-// boucle locale seulement, sans X-Shh-Client-IP ; distante ou relayée par Caddy : 404 uniforme.
+// GET /healthz/admin : boucle locale seulement, sans X-Shh-Client-IP ; distante ou relayée par Caddy : 404 uniforme.
 // Rien que des booléens, des nombres et l'état de la maintenance ; aucune référence.
 func TestHealthzAdminLocalSeulement(t *testing.T) {
 	e := newEnv(t, false, nil)

@@ -162,13 +162,11 @@ func failCompte(w http.ResponseWriter, err error) {
 
 // lire : corps JSON strict (readJSONMax) et sans aucun `null`.
 //
-// Gros corps (max au-delà de maxPasskey : coffres, fin d'inscription) : lus avant
-// de pouvoir tout vérifier. Sans borne, quelques centaines de
-// connexions tenaient chacune 1 Mio pendant l'échéance de lecture et faisaient tuer le serveur
-// par le noyau. Trois garde-fous avant la première lecture :
-// longueur annoncée exigée et sous le plafond (pas d'envoi par blocs), et une place de
-// grosCorps (64 en tout, 2 par connexion, 8 par bloc /48), sinon 503 busy et connexion fermée :
-// lireGros seulement, lire refuse un tel plafond (erreur de programmation).
+// Les gros corps (max au-delà de maxPasskey : coffres, fin d'inscription) sont lus avant de pouvoir tout vérifier ;
+// sans borne, quelques centaines de connexions tiendraient chacune 1 Mio pendant l'échéance et feraient tuer le
+// serveur par le noyau. Trois garde-fous avant la première lecture : longueur annoncée exigée et sous le plafond (pas
+// d'envoi par blocs), et une place de grosCorps (64 en tout, 2 par connexion, 8 par bloc /48), sinon 503 busy et
+// connexion fermée. Seul lireGros le fait ; lire refuse un tel plafond (erreur de programmation).
 func lire(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 	if max > maxPasskey {
 		panic("api : gros corps lu sans place (lireGros)")
@@ -206,10 +204,10 @@ func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 	return decoderJSON(body, v)
 }
 
-// grosCorps : lectures simultanées de gros corps JSON, pour tout le processus. Un corps de 1 Mio alloue
-// ≈ 11 Mio, décodage compris (BenchmarkGrosCorps) : ≈ 0,7 Gio pour 64 au même instant, au pire. Part équitable et
-// réserve des nouveaux venus (NewFairSlots, revue du 1er décembre) : quelques adresses qui
-// envoient au goutte-à-goutte ne bloquent plus l'inscription ni les coffres de tout le monde.
+// grosCorps : lectures simultanées de gros corps JSON, pour tout le processus. Un corps de 1 Mio alloue ≈ 11 Mio,
+// décodage compris (BenchmarkGrosCorps) : ≈ 0,7 Gio pour 64 au même instant, au pire. Part équitable et réserve des
+// nouveaux venus (NewFairSlots) pour que quelques adresses au goutte-à-goutte ne bloquent pas l'inscription ni les
+// coffres de tous.
 var grosCorps = limits.NewFairSlots(64, 2, 8)
 
 func sansNull(b []byte) error {
@@ -288,13 +286,11 @@ func options(r *http.Request, pers *bool) (compte.OptionsSession, error) {
 	return compte.OptionsSession{Persistante: *pers, Site: duSite(r)}, nil
 }
 
-// recup : { a_r, persistante, altcha, hp, shown_at } → { session, h, env_r,
-// blob_profil, gen_profil, blob_prive, gen_prive } (conception du compte par passkey §6.4) ;
-// session récente. A_r n'est gardé nulle part
-// (tampon effacé). Preuve anti-robot exigée (décision du 26 novembre), vérifiée avant tout essai
-// de clé : refusée, 400 bad_request, sans compter d'essai. Clé inconnue : comptée comme une
-// création de la connexion (captcha.RecordCreate) ; la difficulté de sa preuve anti-robot double
-// à chaque tranche de 10 dans l'heure, en plus des 10 essais par heure.
+// recup : { a_r, persistante, altcha, hp, shown_at } → { session, h, env_r, blob_profil, gen_profil, blob_prive,
+// gen_prive } ; session récente. A_r n'est gardé nulle part (tampon effacé). Preuve anti-robot exigée et vérifiée
+// avant tout essai de clé : refusée, 400 bad_request, sans compter d'essai. Clé inconnue : comptée comme une création
+// de la connexion (captcha.RecordCreate) ; la difficulté de sa preuve double à chaque tranche de 10 dans l'heure, en
+// plus des 10 essais par heure.
 func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		AR          string        `json:"a_r"`

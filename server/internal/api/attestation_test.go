@@ -233,7 +233,7 @@ func TestAttestationMesure(t *testing.T) {
 	}
 }
 
-// Éteinte (défaut) : le site s'inscrit comme avant, les routes n'existent pas.
+// Éteinte (défaut) : le site s'inscrit sans attestation, les routes n'existent pas.
 func TestAttestationEteinte(t *testing.T) {
 	e := newEnvCompte(t)
 	l, _ := e.inscrireAttestee(t, "lea", preuveFausse)

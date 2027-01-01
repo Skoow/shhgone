@@ -10,11 +10,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Anti-robot des points d'entrée du compte (décision du 26 novembre ; spec §22 D4 ; conception du
-// compte par passkey §6.4) : inscription/debut (avant le geste), connexion/fin (après le geste) et
-// recup exigent une preuve ALTCHA vérifiée, à usage unique, liée à la connexion. Absente, fausse,
-// réutilisée, échue, d'une autre connexion, trop rapide ou champ piège rempli : la même réponse
-// 400 bad_request, sans oracle.
+// Anti-robot des points d'entrée du compte : inscription/debut (avant le geste), connexion/fin (après le geste) et
+// recup exigent une preuve ALTCHA vérifiée, à usage unique, liée à la connexion. Absente, fausse, réutilisée, échue,
+// d'une autre connexion, trop rapide ou champ piège rempli : la même réponse 400 bad_request, sans oracle.
 
 // defiBrut : un défi de GET /api/captcha pour remote, non résolu, et son jeton shown_at.
 func (e envCompte) defiBrut(t *testing.T, remote string) (captcha.Challenge, string) {

@@ -126,8 +126,8 @@ func TestInscriptionFinRefus(t *testing.T) {
 		"clé inconnue":       func(b map[string]any) { b["x"] = 1 },
 		"p_canon vide":       func(b map[string]any) { b["p_canon"] = "" },
 		"p_canon hors forme": func(b map[string]any) { b["p_canon"] = "Lea" },
-		// Audit R2 : p_canon recalculé depuis le pseudo affiché ; un autre canon, même libre ou
-		// d'apparence valable, est refusé (« admin » affiché sous un canon sans rapport).
+		// p_canon recalculé depuis le pseudo affiché : un autre canon, même libre ou d'apparence valable, est refusé
+		// (« admin » affiché sous un canon sans rapport).
 		"p_canon d'un autre pseudo": func(b map[string]any) { b["p_canon"] = "lou" },
 		"admin sous un canon libre": func(b map[string]any) { b["pseudo"], b["p_canon"] = "admin", "libre" },
 		"canon sans les sosies":     func(b map[string]any) { b["pseudo"], b["p_canon"] = "emma", "emma" },

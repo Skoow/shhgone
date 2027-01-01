@@ -16,25 +16,23 @@ import (
 	jetons "github.com/skoow/shhdrop/server/internal/token"
 )
 
-// Spec §36 S2 : le serveur ne lit aucun en-tête hors de la liste blanche, jamais
-// User-Agent ni Referer, et l'adresse du pair seulement dans clientip.go (et la page d'administration).
-// Accept-Encoding : choix de la variante précompressée d'un fichier du site
-// (cmd/shhdrop/static.go) ; même valeur dans tous les navigateurs visés, jamais gardé ni journalisé.
+// Le serveur ne lit aucun en-tête hors de la liste blanche, jamais User-Agent ni Referer, et l'adresse du pair
+// seulement dans clientip.go (et la page d'administration). Accept-Encoding : choix de la variante précompressée d'un
+// fichier du site (cmd/shhdrop/static.go) ; même valeur dans tous les navigateurs visés, jamais gardé ni journalisé.
 var readHeaders = []string{"Authorization", "X-Shh-Client-IP", "Accept-Encoding"}
 
-// compteHeaders : jeton de session du compte (conception du compte §8.5, §15), lu seulement dans
-// handlers_compte.go : il ne part que vers les routes du compte et de l'annuaire. Jamais gardé ni
-// recopié : le serveur n'en garde que SHA-256.
+// compteHeaders : jeton de session du compte, lu seulement dans handlers_compte.go : il ne part que vers les routes
+// du compte et de l'annuaire. Le serveur n'en garde que SHA-256.
 var compteHeaders = []string{"X-Shh-Session"}
 
-// gardeHeaders : origine de la requête et type du corps, lus seulement dans api.go (guard,
-// crossSite, jsonType) pour refuser les requêtes d'un autre site ; seulement comparés à une
-// valeur fixe, jamais gardés, journalisés ni recopiés (§36 S2 à amender en conséquence).
+// gardeHeaders : origine de la requête et type du corps, lus seulement dans api.go (guard, crossSite, jsonType) pour
+// refuser les requêtes d'un autre site ; seulement comparés à une valeur fixe, jamais gardés, journalisés ni
+// recopiés.
 var gardeHeaders = []string{"Sec-Fetch-Site", "Content-Type"}
 
-// appHeaders : version annoncée par une app (D42-155), lue seulement dans apps.go
-// (versionRefusee), avec SHH_APP_VERSION_MIN posée ; comparée à la version minimale, jamais
-// gardée, journalisée ni recopiée ; le site ne l'envoie pas (§36 S2 à amender en conséquence).
+// appHeaders : version annoncée par une app (D42-155), lue seulement dans apps.go (versionRefusee), avec
+// SHH_APP_VERSION_MIN posée ; comparée à la version minimale, jamais gardée, journalisée ni recopiée ; le site ne
+// l'envoie pas.
 var appHeaders = []string{"X-Shh-App-Version"}
 
 // sorteHeaders : posés par les navigateurs seulement ; lus dans handlers_appareil.go (duSite) pour leur seule
@@ -137,8 +135,7 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 					t.Errorf("%s : %s interdit", where(x), x.Sel.Name)
 				}
 			case *ast.CallExpr:
-				// headerSecret(r, nom) : vérifié avant le retour des appels qui ne sont pas des
-				// sélecteurs (cette vérification, placée après, ne s'exécutait jamais).
+				// headerSecret(r, nom) : vérifié avant le retour des appels qui ne sont pas des sélecteurs.
 				if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "headerSecret" {
 					if name, lit := strLit(x.Args[1]); !lit || !headerAllowed(sf.path, name) {
 						t.Errorf("%s : headerSecret(%s) hors liste blanche", where(x), name)

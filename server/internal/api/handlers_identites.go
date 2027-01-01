@@ -6,9 +6,9 @@ import "net/http"
 // session : X-Shh-Session n'est jamais lue (TestIdentitesSansSession). s_boite, dans le corps, est la
 // preuve de propriété et désigne l'identité ; inconnue ou échue : 404.
 
-// creerIdentite : { jeton, duree, ecriture: corpsEcriture } → { entree, age?, fin? } ; jeton « identité » ;
-// duree : 0 (fixe) ou 7 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit
-// l'existence d'un pseudo : même limite par connexion que sa vérification par un invité.
+// creerIdentite : { jeton, duree, ecriture: corpsEcriture } → { entree, age?, fin? } ; jeton « identité » ; duree : 0
+// (fixe) ou 7 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit l'existence d'un pseudo : même limite par
+// connexion que sa vérification par un invité.
 func (a annuaireAPI) creerIdentite(w http.ResponseWriter, r *http.Request) {
 	if !a.lim.AllowPseudoAdresse(ipOf(r)) {
 		writeLimit(w, a.lim.HeureRetry())

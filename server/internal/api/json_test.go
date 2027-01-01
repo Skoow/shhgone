@@ -21,9 +21,8 @@ func decodeBody(body string) (voidBody, error) {
 	return v, err
 }
 
-// Un tableau de taille fixe ([2]int) n'accepte que ce nombre d'éléments ;
-// encoding/json ignorait le 3ᵉ (« [[0,5,999]] » accepté comme [0,5]) et complétait un tableau
-// trop court par des zéros.
+// Un tableau de taille fixe ([2]int) n'accepte que ce nombre d'éléments : encoding/json ignorerait les éléments en
+// trop (« [[0,5,999]] » lu [0,5]) et compléterait un tableau trop court par des zéros.
 func TestReadJSONFixedArrays(t *testing.T) {
 	tests := []struct {
 		name string

@@ -385,7 +385,7 @@ func pseudoPermis(pCanon []byte) (bool, error) {
 
 // pseudoLibre : p_canon libre et pseudo exact pas banni ? Réservé ou interdit : pris (même
 // réponse, même requête). Pseudo exact mal formé, ou p_canon qui n'est pas le sien
-// (CanonCorrespond, audit R2) : ErrRequete.
+// (CanonCorrespond) : ErrRequete.
 func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete

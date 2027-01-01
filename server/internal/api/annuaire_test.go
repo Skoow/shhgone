@@ -329,7 +329,7 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	expect(t, e.do(r), 403, `{"error":"jeton"}`)
 }
 
-// Fiche d'un compte trouvable, sans KeyPackage ; le code d'avant (D42-184) est refusé.
+// Fiche d'un compte trouvable, sans KeyPackage ; un ancien code est refusé (D42-184).
 func TestRechercheTrouvable(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	boite := e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "trouvable")

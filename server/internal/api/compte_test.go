@@ -393,7 +393,7 @@ func asExpr(n ast.Node) ast.Expr {
 	return nil
 }
 
-// État, export, suppression par HTTP : plus de TOTP, d'attente ni d'adresse.
+// État, export, suppression par HTTP.
 func TestEtatExportSuppressionHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	const ip = "203.0.113.50:1"
@@ -667,8 +667,8 @@ func TestSiteSansMessagerie(t *testing.T) {
 	}
 }
 
-// Liste, fermeture à distance et nom des sessions retirés (une app et un site au plus par compte) : 404 comme
-// une route inconnue, même avec une session, et la session reste ouverte.
+// Aucune route pour lister, fermer à distance ou nommer les sessions (une app et un site au plus par compte) : 404
+// comme une route inconnue, même avec une session, et la session reste ouverte.
 func TestRoutesDesSessionsRetirees(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, remoteA, "lea")

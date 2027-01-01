@@ -8,10 +8,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Requêtes d'un autre site : un formulaire ou un fetch « no-cors » d'un site tiers peut envoyer
-// un POST text/plain sans préflight CORS, depuis le navigateur d'une personne qui partage son
-// adresse avec d'autres. Il consommait les quotas de cette adresse (essais de la clé de
-// récupération, échecs de connexion comptés par adresse). Corps JSON exigés en
+// Requêtes d'un autre site : un formulaire ou un fetch « no-cors » d'un site tiers peut envoyer un POST text/plain
+// sans préflight CORS, depuis le navigateur d'une personne qui partage son adresse avec d'autres, et consommerait les
+// quotas de cette adresse (essais de la clé de récupération, échecs de connexion). Corps JSON exigés en
 // application/json, et Sec-Fetch-Site: cross-site refusé avant le limiteur.
 
 // Corps JSON valable (vraie clé, vraie preuve) sans le bon type : 400 avant toute lecture, rien de
@@ -33,9 +32,8 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 	expect(t, recup("application/json"), 200, "")
 }
 
-// « application/json; charset=utf-8 » (casse ignorée) : accepté, comme « application/json » ; le
-// paquet http de Dart l'envoie de lui-même (campagne d'essais du 6 décembre, ROBUSTESSE-7). Il
-// exige lui aussi un préflight CORS : la protection contre les autres sites n'en dépend pas.
+// « application/json; charset=utf-8 » (casse ignorée) : accepté, comme « application/json » ; le paquet http de Dart
+// l'envoie de lui-même. Il exige lui aussi un préflight CORS : la protection contre les autres sites n'en dépend pas.
 func TestCorpsJSONCharsetUTF8(t *testing.T) {
 	e := newEnvCompte(t)
 	for i, ct := range []string{"application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8",

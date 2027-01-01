@@ -253,8 +253,6 @@ func TestBannissementDefinitif(t *testing.T) {
 		t.Fatal(n)
 	}
 	// Le pseudo exact du banni reste indisponible à l'inscription, en majuscules aussi.
-	// @88 T
-	// après les corrections libres
 	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(lettres(2))); err != nil || libre {
 		t.Fatal(libre, err)
 	}
@@ -320,7 +318,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le_a")); err != nil {
 		t.Fatal("changement vers un sosie du pseudo banni :", err)
 	}
-	b.clk.Add(time.Duration(2*jourS) * time.Second) // après les corrections libres (décision n° 13)
+	b.clk.Add(time.Duration(2*jourS) * time.Second) // après les corrections libres
 	o3, err := b.connecter(h3)
 	if err != nil {
 		t.Fatal(err)

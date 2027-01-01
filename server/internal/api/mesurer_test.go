@@ -45,8 +45,7 @@ func TestMesurer(t *testing.T) {
 	faire("POST", "/api/account", 429)
 	faire("POST", "/api/account", 404)
 	faire("POST", "/api/account/signup/finish", 502)
-	// 503 (busy, frozen, maintenance) : refus de capacité, compté à part, jamais
-	// comme une erreur serveur (ROBUSTESSE-5).
+	// 503 (busy, frozen, maintenance) : refus de capacité, compté à part, jamais comme une erreur serveur.
 	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupeCompte: 2} {
 		t.Fatalf("5xx : %v, attendu 2 pour le compte (500 et 502)", n)
 	}

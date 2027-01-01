@@ -1,7 +1,7 @@
 package api
 
-// Un corps JSON envoyé au goutte-à-goutte n'avait pas de débit minimal et tenait sa connexion 300 s
-// (ReadTimeout) : 50 POST à 0,5 octet/s restaient ouverts après 20 s.
+// Un corps JSON au goutte-à-goutte doit être coupé bien avant ReadTimeout (300 s), sinon des POST à 0,5 octet/s
+// tiennent leurs connexions.
 
 import (
 	"bufio"
@@ -65,9 +65,9 @@ func TestCorpsJSONGoutteAGoutteCoupe(t *testing.T) {
 	}
 }
 
-// Revue finale : l'échéance de lecture d'un corps suit son plafond (jsonReadTimeout, plus le
-// plafond au débit minimal de 16 Kio/s) : 1 Mio d'inscription ne passait pas en 10 s sur un lien
-// à moins de 105 Kio/s ; les petits corps gardent ≈ 10 s.
+// L'échéance de lecture d'un corps suit son plafond (jsonReadTimeout, plus le plafond au débit minimal de 16 Kio/s) :
+// une échéance fixe de 10 s refuserait 1 Mio d'inscription sur un lien de moins de 105 Kio/s ; les petits corps
+// gardent ≈ 10 s.
 func TestEcheanceLectureSelonLePlafond(t *testing.T) {
 	for _, c := range []struct {
 		max  int64
@@ -109,9 +109,8 @@ func TestCorpsJSONEnDeuxMorceaux(t *testing.T) {
 	}
 }
 
-// Audit du 16 décembre (M1) : un corps au goutte-à-goutte sur une route qui ne lit pas de JSON
-// tenait la connexion jusqu'à ReadTimeout (300 s) ; il est coupé à jsonReadTimeout, sur les pages
-// du site et /healthz aussi.
+// Un corps au goutte-à-goutte sur une route qui ne lit pas de JSON est coupé à jsonReadTimeout, sur les pages du site
+// et /healthz aussi.
 func TestCorpsLentSansJSONCoupe(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = time.Second
@@ -129,9 +128,8 @@ func TestCorpsLentSansJSONCoupe(t *testing.T) {
 	}
 }
 
-// Relecture de la tâche 7 (I1) : une requête sans corps n'a pas d'échéance de lecture. Sinon,
-// un gestionnaire plus long que l'échéance voit son contexte annulé par la lecture de fond de
-// net/http, et avec lui la connexion partagée derrière Caddy (requêtes suivantes annulées).
+// Une requête sans corps n'a pas d'échéance de lecture : sinon un gestionnaire plus long que l'échéance verrait son
+// contexte annulé par la lecture de fond de net/http, et avec lui la connexion partagée derrière Caddy.
 func TestPostSansCorpsLentGardeSonContexte(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = 200 * time.Millisecond

@@ -172,7 +172,7 @@ func expect(t testing.TB, w *httptest.ResponseRecorder, code int, body string) {
 }
 
 const (
-	budgetBody = `{"error":"budget"}` // 403, sans délai (ROBUSTESSE-10)
+	budgetBody = `{"error":"budget"}` // 403, sans délai
 	notFound   = `{"error":"not_found"}`
 	badRequest = `{"error":"bad_request"}`
 	healthOK   = `{"ok":true,"refus_debit":0,"refus_capacite":0}`
@@ -266,8 +266,8 @@ func TestPanicRecovered(t *testing.T) {
 	checkHeaders(t, "panic", w)
 }
 
-// Limite générale des requêtes (décision du propriétaire du 7 décembre : 6 000 par minute pour
-// une adresse IPv4) : 429 avec son propre code, {"error":"rate"}, et Retry-After.
+// Limite générale des requêtes (6 000 par minute pour une adresse IPv4) : 429 avec son propre code, {"error":"rate"},
+// et Retry-After.
 func TestRateLimit(t *testing.T) {
 	e := newEnv(t, false, nil)
 	for i := 0; i < limits.RequestsPer48Min; i++ {

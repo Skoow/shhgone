@@ -18,7 +18,7 @@ import (
 // Unix>:<16 octets en hex> », mot de passe = base64(HMAC-SHA1(secret partagé, nom)). Les 8
 // premiers octets sont l'étiquette du lecteur (etiquette : HMAC-SHA-256 du secret et du lecteur
 // de la boîte, tronqué), les 8 derniers sont aléatoires. Le relais compte ses allocations par
-// étiquette : redemander des identifiants ne multiplie pas son quota (audit du 5 décembre).
+// étiquette : redemander des identifiants ne multiplie pas son quota.
 // Le relais ne peut en retrouver ni la boîte, ni le compte ; il voit seulement que deux
 // identifiants viennent du même lecteur. Rien n'est écrit sur disque.
 
@@ -39,11 +39,9 @@ func (t Turn) now() time.Time {
 
 func (t Turn) actif() bool { return len(t.URLs) != 0 && len(t.Secret) != 0 }
 
-// turnTTL : durée de vie des identifiants. Le relais les vérifie à chaque renouvellement de
-// l'allocation : un appel dure donc 4 heures au plus pour chacun ; il suffit
-// de rappeler. 4 h et non 6 (décision du propriétaire, 1er décembre, D42-43 ; 2 h trop court pour un
-// appel) : des identifiants donnés valent jusqu'à leur échéance (le relais ne connaît personne, rien
-// n'est révocable).
+// turnTTL : durée de vie des identifiants. Le relais les vérifie à chaque renouvellement de l'allocation : un appel
+// dure donc 4 heures au plus pour chacun (D42-43) ; il suffit de rappeler. Des identifiants donnés valent jusqu'à
+// leur échéance : le relais ne connaît personne, rien n'est révocable.
 const turnTTL = 4 * time.Hour
 
 // identifiantsTurn : nom et mot de passe temporaires valables jusqu'à exp.

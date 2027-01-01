@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-// Compteur de signatures WebAuthn (audit du 25 novembre) : gardé à chaque connexion ; une
-// assertion dont le compteur recule (ou stagne) alors que la passkey en tient un est refusée
-// comme une signature fausse (clone possible). Une passkey synchronisée, dont le compteur vaut
-// toujours 0, n'est jamais refusée pour cela.
+// Compteur de signatures WebAuthn : gardé à chaque connexion ; une assertion dont le compteur recule ou stagne alors
+// que la passkey en tient un est refusée comme une signature fausse (clone possible). Une passkey synchronisée, dont
+// le compteur vaut toujours 0, n'est jamais refusée pour cela.
 func TestCompteurSignatures(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.80:1", "lea")

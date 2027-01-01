@@ -143,9 +143,8 @@ func TestReauthExigeUV(t *testing.T) {
 	}
 }
 
-// 5 ajouts de passkey par jour et par compte (décision du propriétaire du 15 décembre) : 5
-// cérémonies annulées ne comptent pas ; après 5 ajouts, le 6e est refusé à la fin (cérémonie
-// commencée avant) comme au début : 429 limit, à réessayer après minuit à Paris.
+// 5 ajouts de passkey par jour et par compte : 5 cérémonies annulées ne comptent pas ; après 5 ajouts, le 6e est
+// refusé à la fin (cérémonie commencée avant) comme au début : 429 limit, à réessayer après minuit à Paris.
 func TestAjoutPasskeyCinqParJourHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	S := e.inscrire(t, "203.0.113.121:1", "zoe").session
@@ -309,11 +308,10 @@ func enveloppesDe(t *testing.T, body string) []string {
 	return d.Enveloppes
 }
 
-// Enveloppes PRF multiples (conception §17, « enveloppes multiples ») : ajout pour la seule
-// passkey qui a signé l'assertion de la session (jamais un cred_id du corps) ; au plus 4 par
-// passkey (409 enveloppes_max), la même deux fois : sans effet ; 60 octets exactement ; session
-// ouverte par la clé de récupération : 403 sans_passkey jusqu'à une reauth ; effacées avec la
-// passkey ; connexion/fin et reauth/fin rendent celles de la passkey utilisée, dans l'ordre.
+// Enveloppes PRF multiples : ajout pour la seule passkey qui a signé l'assertion de la session (jamais un cred_id du
+// corps) ; au plus 4 par passkey (409 enveloppes_max), la même deux fois : sans effet ; 60 octets exactement ;
+// session ouverte par la clé de récupération : 403 sans_passkey jusqu'à une reauth ; effacées avec la passkey ;
+// connexion/fin et reauth/fin rendent celles de la passkey utilisée, dans l'ordre.
 func TestEnveloppesHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.140:1", "lea")
@@ -352,8 +350,8 @@ func TestEnveloppesHTTP(t *testing.T) {
 	if len(es) != 4 || es[1] != enc.EncodeToString(envs[0]) || es[2] != enc.EncodeToString(envs[1]) || es[3] != enc.EncodeToString(envs[2]) {
 		t.Fatal(c)
 	}
-	// Un seul appareil par compte (13 décembre) : la connexion ferme S ; la suite part de la
-	// nouvelle session, liée elle aussi à la première passkey.
+	// Un seul appareil par compte : la connexion ferme S ; la suite part de la nouvelle session, liée elle aussi à la
+	// première passkey.
 	if code, body := poser(S, rnd(60)); code != 401 {
 		t.Fatal("ancienne session encore ouverte :", code, body)
 	}
@@ -413,9 +411,9 @@ func TestEnveloppesHTTP(t *testing.T) {
 	}
 }
 
-// GET /api/account/recovery/envelope (rappel des 6 mois, 28 novembre) : l'enveloppe Env_r du compte de
-// la session, pour vérifier SUR L'APPAREIL une clé retapée (rien de la clé n'est envoyé) ; après un
-// renouvellement, la nouvelle ; sans session : 401 ; jamais celle d'un autre compte.
+// GET /api/account/recovery/envelope : l'enveloppe Env_r du compte de la session, pour vérifier SUR L'APPAREIL une
+// clé retapée (rien de la clé n'est envoyé) ; après un renouvellement, la nouvelle ; sans session : 401 ; jamais
+// celle d'un autre compte.
 func TestRecupEnveloppeHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.150:1", "lea")

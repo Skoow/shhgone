@@ -576,7 +576,7 @@ func TestWebSocketRefusDeCapaciteCompte(t *testing.T) {
 	}
 }
 
-// Routes HTTP des boîtes retirées (création, point) : 404 comme une route inconnue.
+// Création et point ne passent par aucune route HTTP : 404 comme une route inconnue.
 func TestRoutesHTTPDesBoitesRetirees(t *testing.T) {
 	e, b := newEnvBoites(t)
 	ecr := rnd(32)

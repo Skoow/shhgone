@@ -30,8 +30,8 @@ func altchaSalt(payload string) (string, error) {
 	return p.Salt, nil
 }
 
-// GET /api/captcha : défi ALTCHA + jeton signé de l'heure d'affichage (valable captchaTTL),
-// lié à ce défi : un shown_at ne sert qu'une fois, puisque le défi est à usage unique.
+// GET /api/captcha : défi ALTCHA et jeton signé de l'heure d'affichage (valable captchaTTL), lié à ce défi : un
+// shown_at ne sert qu'une fois, le défi étant à usage unique.
 func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	ch, err := s.cap.Challenge(ipOf(r))
 	if err != nil {

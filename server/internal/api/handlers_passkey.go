@@ -165,16 +165,15 @@ func (a compteAPI) connexionDebut(w http.ResponseWriter, r *http.Request) {
 	ecrireEtapeOptions(w, e, opts)
 }
 
-// connexionFin : { etape, credential, persistante, altcha, hp, shown_at } → { session,
-// h, cred_id, enveloppes, blob_profil, gen_profil, blob_prive, gen_prive } ; enveloppes : les
-// enveloppes PRF de la passkey qui a signé (0 à 4, base64url de 60 octets) : l'appareil les essaie
-// toutes ; aucune ne s'ouvre : K_compte autrement (conception §5.5), puis passkeys/envelope.
+// connexionFin : { etape, credential, persistante, altcha, hp, shown_at } → { session, h, cred_id, enveloppes,
+// blob_profil, gen_profil, blob_prive, gen_prive } ; enveloppes : les enveloppes PRF de la passkey qui a signé (0 à
+// 4, base64url de 60 octets) : l'appareil les essaie toutes ; si aucune ne s'ouvre, il obtient K_compte autrement
+// puis appelle passkeys/envelope.
 //
-// Preuve anti-robot (décision du 26 novembre, conception du compte par passkey §6.4) : jointe ici,
-// à la requête qui SUIT le geste, jamais à signin/begin (chargée avant le geste, pour
-// qu'aucune requête ni aucune attente ne s'intercale entre le clic et navigator.credentials.get).
-// Vérifiée avant l'étape : une preuve absente, fausse, rejouée ou échue rend 400 bad_request sans
-// consommer l'étape ni compter d'échec de connexion.
+// La preuve anti-robot est jointe à la requête qui SUIT le geste, jamais à signin/begin (chargée avant le geste, pour
+// qu'aucune requête ni attente ne s'intercale entre le clic et navigator.credentials.get). Vérifiée avant l'étape :
+// absente, fausse, rejouée ou échue, elle rend 400 bad_request sans consommer l'étape ni compter d'échec de
+// connexion.
 func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Etape       string          `json:"etape"`

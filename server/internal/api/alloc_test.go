@@ -21,9 +21,8 @@ func (e *env) putRaw(tok string, n int, body io.Reader, contentLength int64) *ht
 	return w
 }
 
-// Le corps d'un segment est lu dans un tampon de la taille annoncée
-// (Content-Length), sans les copies de croissance d'io.ReadAll ; longueur inconnue : comme
-// avant. Un corps plus court que l'annonce reste refusé, et rien n'est écrit.
+// Le corps d'un segment est lu dans un tampon de la taille annoncée (Content-Length), sans les copies de croissance
+// d'io.ReadAll. Un corps plus court que l'annonce est refusé, et rien n'est écrit.
 func TestPutSegmentBodyRead(t *testing.T) {
 	e := newBancSeg(t, defaultTransfers(), 2)
 	id, tok := e.envoi(t, 80)

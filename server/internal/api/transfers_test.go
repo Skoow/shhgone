@@ -151,9 +151,8 @@ func waitFor(t *testing.T, what string, f func() bool) {
 	t.Fatal("délai dépassé :", what)
 }
 
-// 150 GET de segments de 4 Mio que le client ne lit pas. Avant : chaque requête
-// gardait le segment entier en mémoire (+805 Mio mesurés pour 200).
-// Servis en flux, ils ne tiennent que leurs tampons de copie.
+// 150 GET de segments de 4 Mio que le client ne lit pas : servis en flux, ils ne tiennent que leurs tampons de copie,
+// jamais les segments entiers.
 func TestSlowReadersHeapBounded(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lent")
@@ -239,13 +238,10 @@ func TestSegmentConcurrencyCap(t *testing.T) {
 	})
 }
 
-// Un client plus lent que le débit minimal est coupé à la fin de la première
-// tranche (1 s ici, débit exigé inatteignable) et rend sa place, sans attendre le
-// WriteTimeout de 300 s ; il ne reçoit jamais un segment complet.
+// Un client plus lent que le débit minimal est coupé à la fin de la première tranche (1 s ici, débit exigé
+// inatteignable) et rend sa place, sans attendre le WriteTimeout de 300 s ; il ne reçoit jamais un segment complet.
 //
-// Déterministe : la tranche (1 s) ne part qu'une fois la place du client lent constatée.
-// Avant, le test devait voir le refus 429 dans la seconde de l'échéance, ce qui échouait sur
-// une machine chargée (« place prise par le client lent »).
+// Déterministe : la tranche ne part qu'une fois la place du client lent constatée, même sur une machine chargée.
 func TestSlowReaderCutOff(t *testing.T) {
 	x := defaultTransfers()
 	x.dl = limits.NewSlots(1, 1, 1)
@@ -330,7 +326,7 @@ func TestDownloadBudget(t *testing.T) {
 		served += int64(w.Body.Len())
 	}
 	expect(t, w, 403, budgetBody)
-	if w.Header().Get("Retry-After") != "" { // définitif : aucun délai (ROBUSTESSE-10)
+	if w.Header().Get("Retry-After") != "" { // définitif : aucun délai
 		t.Fatalf("Retry-After = %q", w.Header().Get("Retry-After"))
 	}
 	if served > segments.ReadBudget(bucket) {
@@ -413,10 +409,8 @@ func TestDebitMinimalTenu(t *testing.T) {
 	}
 }
 
-// 64 PUT lents (1 octet sur 4 Mio annoncés) depuis 8 adresses IPv4, 2 envois
-// chacune, prenaient toutes les places d'envoi pendant 138 s (échéance absolue) ; un envoi
-// honnête recevait 503. Avec le débit minimal mesuré par tranche, ils sont
-// coupés dès la première tranche trop lente et rendent leur place.
+// 64 PUT lents (1 octet sur 4 Mio annoncés) depuis 8 adresses IPv4 ne doivent pas tenir toutes les places d'envoi :
+// le débit minimal mesuré par tranche les coupe dès la première trop lente.
 func TestSlowPUTsCutByMinRate(t *testing.T) {
 	x := defaultTransfers()
 	x.window = time.Second
@@ -438,8 +432,7 @@ func TestSlowPUTsCutByMinRate(t *testing.T) {
 	}
 }
 
-// Un PUT qui envoie sans cesse, mais moins que le débit minimal sur chaque tranche,
-// est coupé (l'ancienne échéance absolue le laissait tenir 138 s).
+// Un PUT qui envoie sans cesse, mais moins que le débit minimal sur chaque tranche, est coupé.
 func TestTricklePUTCut(t *testing.T) {
 	x := defaultTransfers()
 	x.window, x.minRate = 500*time.Millisecond, 64<<10
@@ -504,8 +497,7 @@ func TestGETsParLecteur(t *testing.T) {
 	}
 }
 
-// Un lecteur qui lit sans cesse, mais moins que le débit minimal sur chaque
-// tranche, est coupé (l'ancienne échéance absolue le laissait tenir 138 s par segment).
+// Un lecteur qui lit sans cesse, mais moins que le débit minimal sur chaque tranche, est coupé.
 func TestTrickleGETCut(t *testing.T) {
 	x := defaultTransfers()
 	x.window, x.minRate = 500*time.Millisecond, 64<<10

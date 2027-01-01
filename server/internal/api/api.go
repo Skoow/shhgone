@@ -41,12 +41,11 @@ const (
 	maxSegmentLen = segments.Header + segments.SegChunks*segments.ChunkCT
 )
 
-// Transferts de segments simultanés : un GET se sert en flux (quelques dizaines
-// de Kio de mémoire), un PUT garde son corps entier (≤ 4 Mio) jusqu'à l'écriture, d'où
-// une borne plus basse. Au-delà : 429 (connexion ou /48) ou 503 (serveur), avec Retry-After.
-// Totaux (dlTotal, ulTotal) : valeurs par défaut des tests et sans configuration ; en
-// production, Capacity (config.Capacity, calculée d'après la machine ou réglée par SHH_*).
-// Places par connexion et par /48 : limites anti-abus, fixes.
+// Transferts de segments simultanés : un GET se sert en flux (quelques dizaines de Kio de mémoire), un PUT garde son
+// corps entier (≤ 4 Mio) jusqu'à l'écriture, d'où une borne plus basse. Au-delà : 429 (connexion ou /48) ou 503
+// (serveur), avec Retry-After. dlTotal, ulTotal : valeurs des tests et sans configuration ; en production, Capacity
+// (config.Capacity, calculée d'après la machine ou réglée par SHH_*). Places par connexion et par /48 : limites
+// anti-abus, fixes.
 const (
 	dlTotal, dlPer64, dlPer48 = 256, 16, 64
 	ulTotal, ulPer64, ulPer48 = 64, 8, 32
@@ -54,12 +53,10 @@ const (
 	// vol, une place de plus laisse celle d'un nouvel essai pendant qu'une requête coupée finit
 	// côté serveur ; un seul fichier ne prend jamais toutes les places d'une connexion.
 	ulPerUpload, dlPerOpen = 4, 5
-	// Débit minimal d'un transfert, mesuré en continu : au moins xferMinRate ×
-	// xferWindow octets (480 Kio) par tranche de xferWindow, sinon la connexion est coupée et
-	// rend sa place. L'ancienne échéance absolue (138 s par segment de 4 Mio) laissait un client
-	// qui envoie 1 octet tenir sa place jusqu'au bout. Un segment de 4 Mio prend au plus
-	// 4 Mio / 16 Kio/s + 30 s = 286 s, sous les 300 s du serveur et de Caddy.
-	// 32 Kio/s sur 5 s coupait un téléphone en réseau faible (22 décembre).
+	// Débit minimal d'un transfert, mesuré en continu : au moins xferMinRate × xferWindow octets (480 Kio) par
+	// tranche de xferWindow, sinon la connexion est coupée et rend sa place. Un segment de 4 Mio prend au plus 4 Mio
+	// / 16 Kio/s + 30 s = 286 s, sous les 300 s du serveur et de Caddy. Une tranche plus courte ou un débit plus
+	// élevé couperait un téléphone en réseau faible.
 	xferWindow  = 30 * time.Second
 	xferMinRate = 16 << 10 // octets par seconde
 	slotRetry   = 5 * time.Second
@@ -270,7 +267,7 @@ type Probes struct {
 	// Latences : temps de réponse de l'API sur la dernière heure (D42-57).
 	Latences func() usage.Latence
 	// Maintenance : « aucune », « annoncee » ou « imminente », et les heures annoncées (secondes
-	// Unix, 0 sans annonce), comme /api/status (ADMIN-4).
+	// Unix, 0 sans annonce), comme /api/status.
 	Maintenance func() (etat string, debut, fin int64)
 }
 
@@ -382,9 +379,9 @@ func notFoundAPI(w http.ResponseWriter, _ *http.Request) {
 	writeErr(w, http.StatusNotFound, "not_found")
 }
 
-// methodNotAllowed : routes des segments appelées par une autre
-// méthode que GET ou PUT, HEAD compris (le motif « GET » de ServeMux l'accepte aussi) : 405,
-// avant tout jeton ni budget de lecture (un HEAD consommait le budget sans rien servir).
+// methodNotAllowed : routes des segments appelées par une autre méthode que GET ou PUT, HEAD compris (le motif « GET
+// » de ServeMux l'accepte aussi) : 405 avant tout jeton ou budget de lecture, qu'un HEAD consommerait sans rien
+// servir.
 func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Allow", "GET, PUT")
 	writeErr(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -395,12 +392,11 @@ func isAPIPath(p string) bool {
 	return len(p) >= 4 && strings.EqualFold(p[:4], "/api") && (len(p) == 4 || p[4] == '/')
 }
 
-// bornerCorps : corps au goutte-à-goutte (audit du 16 décembre, M1), sur toutes les routes, site et
-// /healthz compris : net/http lit et jette le corps qu'un gestionnaire n'a pas lu, jusqu'à
-// ReadTimeout (300 s). Un GET ou un HEAD n'a pas de corps : refusé s'il en annonce un, connexion
-// fermée aussitôt. Toute autre requête qui annonce un corps a jsonReadTimeout pour lui ; les routes
-// à gros corps repoussent l'échéance (lecture JSON selon le plafond, débit minimal des segments).
-// Sans corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
+// bornerCorps borne le corps au goutte-à-goutte sur toutes les routes, site et /healthz compris : net/http lit et
+// jette le corps qu'un gestionnaire n'a pas lu, jusqu'à ReadTimeout (300 s). Un GET ou un HEAD qui annonce un corps
+// est refusé et la connexion fermée. Toute autre requête qui annonce un corps a jsonReadTimeout pour lui ; les routes
+// à gros corps repoussent l'échéance (lecture JSON selon le plafond, débit minimal des segments). Sans corps, aucune
+// échéance : elle annulerait le contexte d'un gestionnaire plus long.
 func bornerCorps(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rc := http.NewResponseController(w)
@@ -447,9 +443,8 @@ func (s *server) guard(next http.Handler) http.Handler {
 		}
 		if !allow(ip) {
 			s.usage.RefusDebit()
-			// Fenêtre fixe alignée sur la minute (limits.AllowRequest). Code propre « rate »
-			// (décision du propriétaire du 7 décembre) : le site dit « Trop de requêtes depuis
-			// votre connexion », pas une tentative de trop.
+			// Fenêtre fixe alignée sur la minute (limits.AllowRequest). Code propre « rate » : le site dit « Trop de
+			// requêtes depuis votre connexion », pas une tentative de trop.
 			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.now().Unix()%60)*time.Second)
 			return
 		}
@@ -467,12 +462,11 @@ func (s *server) guard(next http.Handler) http.Handler {
 	})
 }
 
-// mesurer (tableau de bord, D42-57) : réponses 5xx comptées (un entier, sans route ni
-// adresse) ; une 503 (busy, frozen, maintenance : refus de capacité ou décision
-// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) ; temps de réponse des requêtes courtes
-// notés (usage.Latences). Le WebSocket des boîtes n'est pas enveloppé : sa mise à niveau prend la connexion du ResponseWriter
-// d'origine.
-// Les segments sont comptés pour leurs erreurs, pas pour leur durée, qui dépend du débit du client.
+// mesurer (D42-57) compte les réponses 5xx (un entier, sans route ni adresse) ; une 503 (busy, frozen, maintenance :
+// refus de capacité ou décision de l'exploitant) est comptée à part, jamais comme une erreur serveur. Temps de
+// réponse des requêtes courtes notés (usage.Latences). Le WebSocket des boîtes n'est pas enveloppé : sa mise à niveau
+// prend la connexion du ResponseWriter d'origine. Les segments sont comptés pour leurs erreurs, pas pour leur durée,
+// qui dépend du débit du client.
 func (s *server) mesurer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/boxes/ws" {
@@ -536,14 +530,12 @@ func crossSite(r *http.Request) bool {
 	return false
 }
 
-// jsonType : Content-Type « application/json », seul ou suivi exactement de « ; charset=utf-8 »
-// (casse ignorée), un seul en-tête. Un formulaire ou un fetch « no-cors » d'un autre site ne
-// peut envoyer que text/plain, application/x-www-form-urlencoded ou multipart/form-data sans
-// préflight CORS (que ce serveur n'accorde jamais) : exiger ce type sur toute route à corps JSON
-// lui ferme ces routes, même sans Sec-Fetch-Site. « ; charset=utf-8 » n'est pas un type CORS
-// sûr non plus (il exige le même préflight) ; le paquet http de Dart l'ajoute de lui-même dès
-// que le corps est une chaîne : accepté pour les futures apps (campagne d'essais du 6 décembre,
-// ROBUSTESSE-7). Tout autre paramètre, ou une autre forme, est refusé.
+// jsonType : Content-Type « application/json », seul ou suivi exactement de « ; charset=utf-8 » (casse ignorée), un
+// seul en-tête. Un formulaire ou un fetch « no-cors » d'un autre site ne peut envoyer que text/plain,
+// application/x-www-form-urlencoded ou multipart/form-data sans préflight CORS (que ce serveur n'accorde jamais) :
+// exiger ce type sur toute route à corps JSON lui ferme ces routes, même sans Sec-Fetch-Site. « ; charset=utf-8 »
+// exige aussi ce préflight ; le paquet http de Dart l'ajoute de lui-même pour un corps chaîne. Tout autre paramètre
+// ou forme est refusé.
 func jsonType(r *http.Request) bool {
 	v := r.Header.Values("Content-Type")
 	if len(v) != 1 {
@@ -583,12 +575,11 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 	return err == nil
 }
 
-// healthz : santé, pour les appels locaux directs seulement (spec §8). Une requête
-// relayée par Caddy (porteuse de X-Shh-Client-IP) ou distante reçoit 404. Non limité.
-// refus_debit, refus_capacite : requêtes
-// refusées par une limite par adresse et réponses 503 depuis le démarrage (usage.Snapshot ;
-// deploy/alerte.sh alerte quand ils montent vite) ; moderation : personnes qui attendent le propriétaire (D42-208), si les
-// signalements sont ouverts. Aucun identifiant, aucun contenu.
+// healthz : santé, pour les appels locaux directs seulement. Une requête relayée par Caddy (porteuse de
+// X-Shh-Client-IP) ou distante reçoit 404. Non limité. refus_debit, refus_capacite : requêtes refusées par une limite
+// par adresse et réponses 503 depuis le démarrage (deploy/alerte.sh alerte quand ils montent vite) ; moderation :
+// personnes qui attendent le propriétaire (D42-208), si les signalements sont ouverts. Aucun identifiant, aucun
+// contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
@@ -730,7 +721,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, segments.ErrBadRequest), errors.Is(err, errBadRequest), errors.Is(err, captcha.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, "bad_request")
 	case errors.Is(err, segments.ErrBudget):
-		// Le budget de lecture d'un fichier ne se recharge pas (ROBUSTESSE-10) : 403, sans délai.
+		// Le budget de lecture d'un fichier ne se recharge pas : 403, sans délai.
 		writeErr(w, http.StatusForbidden, "budget")
 	default:
 		writeErr(w, http.StatusInternalServerError, "internal")
@@ -799,10 +790,9 @@ func lireOctets(w http.ResponseWriter, r *http.Request, max int64) ([]byte, erro
 	if !jsonType(r) {
 		return nil, errBadRequest
 	}
-	// Échéance de lecture du corps : un corps de quelques Kio envoyé au goutte-à-goutte
-	// tenait sinon sa connexion jusqu'à ReadTimeout (300 s). Sans connexion réelle (tests
-	// en mémoire) : sans effet. net/http repose ses délais à la requête suivante de la même
-	// connexion.
+	// Échéance de lecture du corps : sans elle, un corps de quelques Kio au goutte-à-goutte tiendrait sa connexion
+	// jusqu'à ReadTimeout (300 s). Sans connexion réelle (tests en mémoire) : sans effet. net/http repose ses délais
+	// à la requête suivante.
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Now().Add(echeanceLecture(max))); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return nil, errBadRequest
@@ -844,12 +834,10 @@ func leverEcheance(rc *http.ResponseController) { _ = rc.SetReadDeadline(time.Ti
 // jsonReadTimeout : temps de base laissé pour lire un corps JSON ; variable pour les tests.
 var jsonReadTimeout = 10 * time.Second
 
-// echeanceLecture : temps laissé pour lire un corps JSON de max octets au plus :
-// jsonReadTimeout, plus le plafond lu au débit minimal des transferts (xferMinRate, 16 Kio/s).
-// 4 Kio : ≈ 10 s ; 384 Kio (coffre) : 34 s ; 1 Mio (inscription) :
-// 74 s. Une échéance fixe de 10 s refusait 1 Mio sur un lien de moins de 105 Kio/s (revue
-// finale). Un goutte-à-goutte reste coupé à cette échéance, bien avant ReadTimeout (300 s) ;
-// les gros corps ont en plus leurs places comptées (grosCorps).
+// echeanceLecture : temps laissé pour lire un corps JSON de max octets au plus : jsonReadTimeout, plus le plafond lu
+// au débit minimal des transferts (xferMinRate, 16 Kio/s). 4 Kio : ≈ 10 s ; 384 Kio (coffre) : 34 s ; 1 Mio
+// (inscription) : 74 s. Une échéance fixe courte refuserait un gros corps sur un lien lent ; un goutte-à-goutte reste
+// coupé bien avant ReadTimeout (300 s), et les gros corps ont en plus leurs places comptées (grosCorps).
 func echeanceLecture(max int64) time.Duration {
 	return jsonReadTimeout + time.Duration(max)*time.Second/xferMinRate
 }

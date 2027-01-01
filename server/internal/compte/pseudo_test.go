@@ -101,10 +101,6 @@ func TestPseudoPermisRefus(t *testing.T) {
 		}
 	}
 	// Forme canonique : 2 à 48 octets, a-z sans i ni m, 2-9. « badrnlnton » garde le rôle au milieu, donc permis.
-	// @230 T
-	// rôles au début ou à la fin
-	// @231 T
-	// mots qui imitent l'interface
 	for _, ok := range []string{"ab", strings.Repeat("rn", 24), "lea", "badrnlnton", "z29"} {
 		if err := permis([]byte(ok)); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
@@ -131,9 +127,9 @@ func TestPseudoInterdits(t *testing.T) {
 		"shhgone", "leshhgoneofflclel", "shhdropsupport",
 		"connard", "grosconnard", "salope", "encule", "nlquetarnere", "fuck", "motherfucker", "bltchx",
 		"nazl", "raplst", "pute", "kkk", "l488",
-		// COMPTE-11 (6 décembre) : rôles au début ou à la fin.
+		// Rôles au début ou à la fin.
 		"adrnlnl", "theadrnln", "supportteam", "support1", "rnoderateur2", "offlclelshh", "lesupport",
-		// Revue Privixa (20 décembre) : mots qui imitent l'interface.
+		// Mots qui imitent l'interface.
 		"supprlrne", "cornptesupprlrne", "deleteduser", "lnconnu", "unknown", "anonyrne", "anonyrnous", "null",
 		"undeflned", "tous", "everyone", "all", "personne", "self", "bot", "legal", "prlvacy", "drnca", "operator",
 	} {
