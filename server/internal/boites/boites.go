@@ -364,7 +364,11 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 		if lus, err = effacerLus(tx, id); err != nil {
 			return err
 		}
-		lus += faibles * TaillePoint
+		entres, err := entrees(tx, id)
+		if err != nil {
+			return err
+		}
+		lus += faibles*TaillePoint + entres
 		retires, err = fichiersSansLecteur(tx, id)
 		return err
 	})

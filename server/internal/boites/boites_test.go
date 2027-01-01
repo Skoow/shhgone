@@ -811,23 +811,25 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	}
 }
 
-// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin et canaux.fin), aucun compte, aucune IP.
+// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin, canaux.fin et liens_groupe.fin), aucun compte, aucune IP.
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre", "canal"},
-		"lecteurs":       {"boite", "l", "curseur", "administre"},
-		"trames":         {"boite", "rang", "jour", "id", "trame"},
-		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
-		"attendus":       {"fichier", "l"},
-		"canaux":         {"boite", "n", "v", "marque", "avis", "lien", "fin", "suspendu", "accueil"},
-		"abonnes":        {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
-		"colis":          {"boite", "l", "v", "colis"},
-		"partis":         {"boite", "l", "fiche"},
-		"cles_canal":     {"cle", "boite", "fin"},
-		"signales_canal": {"publication", "boite", "jour", "motif", "texte"},
-		"demandes_canal": {"boite", "l", "marque", "jour", "demande"},
-		"morceaux_point": {"boite", "epoque", "administre", "i", "point"},
+		"boites":          {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre", "canal"},
+		"lecteurs":        {"boite", "l", "curseur", "administre"},
+		"trames":          {"boite", "rang", "jour", "id", "trame"},
+		"fichiers":        {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
+		"attendus":        {"fichier", "l"},
+		"liens_groupe":    {"boite", "marque", "lien", "fin", "accueil"},
+		"demandes_groupe": {"boite", "l", "marque", "jour", "demande"},
+		"canaux":          {"boite", "n", "v", "marque", "avis", "lien", "fin", "suspendu", "accueil"},
+		"abonnes":         {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
+		"colis":           {"boite", "l", "v", "colis"},
+		"partis":          {"boite", "l", "fiche"},
+		"cles_canal":      {"cle", "boite", "fin"},
+		"signales_canal":  {"publication", "boite", "jour", "motif", "texte"},
+		"demandes_canal":  {"boite", "l", "marque", "jour", "demande"},
+		"morceaux_point":  {"boite", "epoque", "administre", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
 		if err != nil {
@@ -844,7 +846,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 14 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 16 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

@@ -185,14 +185,15 @@ func ouvrirCanal(q ligne, a Acces, chef bool) (x etat, n, v uint64, err error) {
 	return x, n, v, err
 }
 
-// poidsCanaux : octets comptés des canaux où cond (sur la colonne boite) est vrai.
+// poidsCanaux : octets comptés des canaux et des liens de groupe où cond (sur la colonne boite) est vrai.
 func poidsCanaux(q ligne, cond string, args ...any) (o int64, err error) {
 	err = q.QueryRow(`SELECT (SELECT count(*) FROM canaux WHERE `+cond+`) * `+strconv.Itoa(poidsCanal)+`
 		+ (SELECT count(*) FROM abonnes WHERE `+cond+`) * `+strconv.Itoa(poidsAbonne)+`
 		+ (SELECT count(*) FROM partis WHERE `+cond+`) * `+strconv.Itoa(tailleFicheCanal)+`
 		+ (SELECT count(*) FROM signales_canal WHERE texte IS NOT NULL AND `+cond+`) * `+strconv.Itoa(tailleTexte)+`
 		+ (SELECT count(*) FROM colis WHERE `+cond+`) * `+strconv.Itoa(tailleColisAdmin)+`
-		+ (SELECT count(*) FROM demandes_canal WHERE `+cond+`) * `+strconv.Itoa(tailleDemandeCanal), args...).Scan(&o)
+		+ (SELECT count(*) FROM liens_groupe WHERE `+cond+`) * `+strconv.Itoa(poidsLien)+`
+		+ ((SELECT count(*) FROM demandes_canal WHERE `+cond+`) + (SELECT count(*) FROM demandes_groupe WHERE `+cond+`)) * `+strconv.Itoa(tailleDemandeCanal), args...).Scan(&o)
 	return o, err
 }
 
@@ -779,13 +780,13 @@ func (s *Service) QuitterCanal(a Acces, corps []byte) error {
 	})
 }
 
-// fermerCanal : tout ce que la boîte fermée gardait comme canal ; rend les octets comptés. Les lecteurs restent (Fermer).
+// fermerCanal : tout ce que la boîte fermée gardait comme canal, ou pour le lien d'un groupe ; rend les octets comptés. Les lecteurs restent (Fermer).
 func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 	o, err := poidsCanaux(tx, `boite=?1`, id[:])
 	if err != nil || o == 0 {
 		return 0, err
 	}
-	for _, t := range []string{"abonnes", "canaux"} { // colis et demandes suivent
+	for _, t := range []string{"abonnes", "canaux", "liens_groupe"} { // colis et demandes suivent
 		if _, err := tx.Exec(`DELETE FROM `+t+` WHERE boite=?`, id[:]); err != nil {
 			return 0, err
 		}
@@ -795,13 +796,16 @@ func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 
 // purgerCanaux : demandes et réponses de JoursDemande jours, clés de publication finies depuis ClesPubliees jours, liens finis.
 func (s *Service) purgerCanaux(j int64) error {
-	var n int64
+	var n, groupes int64
 	err := s.tx(func(tx *store.Tx) error {
 		r, err := tx.Exec(`DELETE FROM demandes_canal WHERE jour<=?`, j-JoursDemande)
 		if err != nil {
 			return err
 		}
 		if n, err = r.RowsAffected(); err != nil {
+			return err
+		}
+		if groupes, err = purgerLiensGroupe(tx, j, s.heure()); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE abonnes SET reponses=NULL WHERE reponses IS NOT NULL AND jour<=?`, j-JoursDemande); err != nil {
@@ -816,15 +820,12 @@ func (s *Service) purgerCanaux(j int64) error {
 	if err != nil {
 		return err
 	}
-	s.octets.Add(-n * tailleDemandeCanal)
+	s.octets.Add(-n*tailleDemandeCanal - groupes)
 	return nil
 }
 
-// canal : 0x12 à 0x1B.
+// canal : 0x12 à 0x1B ; le lien d'un groupe ne dépend pas de l'ouverture des canaux.
 func (c *connexion) canal(d Demande, lim Limites) int {
-	if !lim.Canaux {
-		return c.repondre(EnrRefusDe(d.Id, RefusRequete))
-	}
 	permis := lim.Point
 	if d.Type == DemDemanderEntree {
 		permis = lim.Jeton
@@ -848,7 +849,12 @@ func (c *connexion) canal(d Demande, lim Limites) int {
 		octets := rendre
 		rendre = func() { r(); octets() }
 	}
-	donnees, err := c.s.demandeCanal(d)
+	donnees, err := c.s.lienDeGroupe(d)
+	if errors.Is(err, ErrBoite) {
+		if donnees, err = nil, ErrRequete; lim.Canaux {
+			donnees, err = c.s.demandeCanal(d)
+		}
+	}
 	if err != nil {
 		rendre()
 		return c.refuser(d.Id, err, RefusRequete)

@@ -50,6 +50,7 @@ import (
 //   - 0x12 à 0x19, canal, au nom d'un membre : id ‖ ecriture 32 ‖ corps (canaux.go) : changer, remettre des clés, lire,
 //     poser sa clé de remise, répondre, poser le lien, refuser une demande, quitter. 0x1A ouvrir un lien et 0x1B demander à
 //     entrer : id ‖ corps, sans 0x0F. Canaux fermés sur ce serveur, ou corps mal formé : RefusRequete.
+//     0x14 (demandes), 0x17, 0x18, 0x1A et 0x1B servent aussi au lien d'un groupe (lien_groupe.go), même canaux fermés.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
