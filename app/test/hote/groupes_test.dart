@@ -123,10 +123,8 @@ void main() {
       await attend(() => voix(a)[1].length == 1, 'voix changée');
       c.vote(g, vote(c)!.id, 0);
       await attend(() => voix(a)[0].isEmpty, 'voix retirée');
-      expect(voix(b), [
-        <String>{},
-        {ib},
-      ]);
+      await attend(() => voix(b)[0].isEmpty, 'voix retirée chez un autre');
+      expect(voix(b)[1], {ib});
       expect((vote(b)!.contenu as Sondage).inscrits, 3);
 
       // Une photo écrite, et celle du groupe.
