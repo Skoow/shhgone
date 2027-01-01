@@ -158,6 +158,10 @@ func TestFichierRequetesHostiles(t *testing.T) {
 	taille := segments.SegmentSize(65, 1)
 	exp := f.clk.Now().Add(time.Hour)
 	autre := f.sig.Issue(token.CaptchaShown, string(id[:]), exp)
+	fin := "AA"
+	if strings.HasSuffix(envoi, fin) {
+		fin = "AE"
+	}
 
 	for nom, c := range map[string]struct {
 		methode, jeton string
@@ -168,7 +172,7 @@ func TestFichierRequetesHostiles(t *testing.T) {
 		"envoi sans jeton":                    {"PUT", "", 1, rnd(taille), 400},
 		"envoi avec un jeton de lecture":      {"PUT", lecture, 1, rnd(taille), 404},
 		"envoi avec un jeton d'un autre type": {"PUT", autre, 1, rnd(taille), 404},
-		"jeton changé":                        {"PUT", envoi[:len(envoi)-2] + "AA", 1, rnd(taille), 404},
+		"jeton changé":                        {"PUT", envoi[:len(envoi)-2] + fin, 1, rnd(taille), 404},
 		"trop court":                          {"PUT", envoi, 1, rnd(taille - 1), 400},
 		"trop long":                           {"PUT", envoi, 1, rnd(taille + 1), 400},
 		"au-delà d'un segment":                {"PUT", envoi, 0, rnd(maxSegmentLen + 1), 400},
