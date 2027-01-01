@@ -188,6 +188,23 @@ void main() {
     b.efface(idA, b.messages(idA).last.id, partout: true);
     await attend(() => photo() == null, 'photo effacée');
 
+    // Au retour dans l'app, rien ne se revoit avant que le moteur ait dit si le verrou est à demander.
+    Finder mots() => find.text('Salut Bruno', findRichText: true).hitTestable();
+    Future<void> sors() async {
+      for (final e in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        t.binding.handleAppLifecycleStateChanged(e);
+      }
+      for (final e in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(e);
+      }
+      await t.pump();
+      expect(mots(), findsNothing);
+    }
+
+    expect(mots(), findsOne);
+    await sors();
+    await attend(() => mots().evaluate().isNotEmpty, 'de retour');
+
     // Réglages : le verrou et les accusés suivent la personne, le reste est gardé ici.
     a
       ..regle(a.reglages.choisit(Choix.delai, 2).bascule(Cle.vu).avec(teinte: Teinte.ocean))

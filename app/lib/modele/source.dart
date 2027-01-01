@@ -211,6 +211,8 @@ abstract class Source extends ChangeNotifier {
   double voix(String personne);
 
   // --- entrer dans l'app
+  /// L'app vient d'être quittée ou de revenir : rien ne se montre avant de savoir s'il faut la verrouiller.
+  bool get voilee => false;
   Porte get porte;
 
   /// Le compte que ce téléphone connaît déjà, jusqu'à « Se déconnecter ».

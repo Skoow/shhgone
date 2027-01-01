@@ -66,11 +66,23 @@ class SourceMoteur extends SansMoteur {
     s._vie = AppLifecycleListener(
       onHide: () {
         s.pauseVocal(true);
+        s._voile(true);
         s._hote.dis('arriere');
       },
-      onShow: () => s._hote.dis('avant'),
+      onShow: () {
+        s._voile(true);
+        s._hote.dis('avant', {'retour': ++s._retours});
+      },
     );
     return s;
+  }
+
+  var _voilee = false, _retours = 0;
+  @override
+  bool get voilee => _voilee;
+  void _voile(bool oui) {
+    _voilee = oui;
+    notifyListeners();
   }
 
   late final Hote _hote;
@@ -113,6 +125,9 @@ class SourceMoteur extends SansMoteur {
 
   void _recois(Action a) {
     switch (a['a']) {
+      case 'devant':
+        if (a['retour'] == _retours) _voile(false);
+        return;
       case 'heure':
         _ecart = a['ecart']! as int;
       case 'fil':

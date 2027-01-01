@@ -27,7 +27,12 @@ class App extends StatelessWidget {
         : Donnees(
             source: s,
             child: Builder(
-              builder: (x) => _Cadre(reglages: Donnees.of(x).reglages, accueil: const _Accueil(), direct: true),
+              builder: (x) => _Cadre(
+                reglages: Donnees.of(x).reglages,
+                accueil: const _Accueil(),
+                direct: true,
+                voile: Donnees.of(x).voilee,
+              ),
             ),
           );
   }
@@ -49,10 +54,13 @@ class _Accueil extends StatelessWidget {
 
 /// Le thème, la langue et la pile des pages.
 class _Cadre extends StatefulWidget {
-  const _Cadre({required this.reglages, required this.accueil, this.direct = false});
+  const _Cadre({required this.reglages, required this.accueil, this.direct = false, this.voile = false});
 
   /// Vrai avec une source : les appels passent au-dessus des pages.
   final bool direct;
+
+  /// Couvre les pages, sans les fermer.
+  final bool voile;
   final Reglages reglages;
   final Widget accueil;
 
@@ -103,7 +111,16 @@ class _CadreState extends State<_Cadre> {
               ),
               child: ColoredBox(
                 color: c.fond,
-                child: widget.direct ? Direct(nav: _nav, child: pages!) : pages,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ExcludeSemantics(
+                      excluding: widget.voile,
+                      child: widget.direct ? Direct(nav: _nav, child: pages!) : pages,
+                    ),
+                    if (widget.voile) const EcranOuverture(),
+                  ],
+                ),
               ),
             ),
           ),

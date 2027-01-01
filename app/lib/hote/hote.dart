@@ -163,6 +163,9 @@ class _Poste {
   Timer? _reveil, _menage;
   var _pret = false, _chutes = 0;
 
+  /// Le retour dans l'app auquel il reste à répondre.
+  Object? _retour;
+
   /// Dates les plus récentes du serveur : redites à chaque événement, le moteur garde la bonne.
   int? _date;
 
@@ -184,6 +187,8 @@ class _Poste {
       case (final Action e, final List<Uint8List> o):
         _donne(e, o);
         if (e['e'] == 'arriere') _compacte();
+        if (e['e'] case 'avant' || 'arriere') _retour = e['retour'];
+        _devant();
       case ('cles', _, final List<Object?> l):
         _demarre(l[0]! as Uint8List, l[1] as Uint8List?, l[2] as Uint8List?);
       case ('cles', _, _):
@@ -194,6 +199,13 @@ class _Poste {
       case (_, final int n, final Object? o):
         _donne({'e': 'octets', 'n': n, 'o': ?(o == null ? null : 0)}, [?o as Uint8List?]);
     }
+  }
+
+  /// L'app est revenue, et le moteur a dit si la porte s'est refermée : elle peut se montrer.
+  void _devant() {
+    if (_retour == null || !_pret) return;
+    _d.versMoi.send((<String, Object?>{'a': 'devant', 'retour': _retour}, null));
+    _retour = null;
   }
 
   void _demarre(Uint8List puce, Uint8List? veille, Uint8List? contenu) {
@@ -221,6 +233,7 @@ class _Poste {
     }, cles);
     veille?.fillRange(0, veille.length, 0);
     contenu?.fillRange(0, contenu.length, 0);
+    _devant();
   }
 
   void _donne(Action e, [List<Uint8List> o = const []]) {
