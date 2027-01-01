@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import Flutter
 import Security
 import UIKit

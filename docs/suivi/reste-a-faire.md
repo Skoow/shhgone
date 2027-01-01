@@ -66,8 +66,9 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **Pont entre l'app et le moteur** (1er janvier, conception `2026-12-31-pont-app-moteur-design.md`) : `engine/pont`, `app/lib/hote`. Inscription, clé de
 récupération, code d'un nouveau téléphone, verrou, hors ligne, demande, discussion à deux, effacement : essayés entre deux hôtes Dart et par les vrais écrans, sur le
 vrai serveur (`make test-hotes`, CI). Reste :
-- Élevé : code natif iPhone et Android (trousseau, puce, passkeys : `Plateforme.swift`, `Plateforme.kt`) jamais compilé ni essayé (ni Mac ni SDK Android ici) ; les noms des
-  champs de passkey d'Android et l'API PRF d'iOS 18 sont écrits de mémoire : à vérifier sur de vrais téléphones avant toute version d'essai.
+- Élevé : code natif iPhone et Android (trousseau, puce, passkeys : `Plateforme.swift`, `Plateforme.kt`) jamais compilé ni essayé (ni Mac ni SDK Android ici).
+  Les noms des champs de passkey d'Android (sources d'AndroidX) et l'API PRF d'iOS 18 (documentation d'Apple) ont été relus le 1er janvier 2027, et le nom du compte ajouté pour la
+  fenêtre d'Android. Reste à essayer sur de vrais téléphones avant toute version d'essai.
 - Vérification d'identité (1er janvier 2027) : branchée au moteur, essayée sur le vrai serveur jusqu'au changement de téléphone. Reste : clé du visage,
   scan en personne, « C'est bien toi ? ».
 - Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).

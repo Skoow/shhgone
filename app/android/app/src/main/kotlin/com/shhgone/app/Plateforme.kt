@@ -36,6 +36,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
 
 /**
  * Ce que l'app demande au téléphone (`lib/hote/plateforme.dart`) : trousseau, puce, passkeys.
@@ -195,7 +196,13 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun creer(options: String, rend: MethodChannel.Result) {
         val d = demande(options, "BUNDLE_VALUE_SUBTYPE_CREATE_PUBLIC_KEY_CREDENTIAL_REQUEST")
-        val q = CreateCredentialRequest.Builder(SORTE, d, d)
+        // Le nom du compte, que la fenêtre du système montre.
+        val nom = JSONObject(options).getJSONObject("user").getString("name")
+        val montre = Bundle(d).apply {
+            putBundle("$CLE.BUNDLE_KEY_REQUEST_DISPLAY_INFO",
+                Bundle().apply { putCharSequence("$CLE.BUNDLE_KEY_USER_ID", nom) })
+        }
+        val q = CreateCredentialRequest.Builder(SORTE, montre, d)
             .setIsSystemProviderRequired(false)
             .setAlwaysSendAppInfoToProvider(true)
             .build()
