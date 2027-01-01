@@ -96,7 +96,16 @@ void main() {
 
       // Demande, puis accord.
       const bonjour = "Bonjour Bruno, c'est Alice du marché";
-      await a.h.demande('ajouter', {'pseudo': 'bruno_x', 'message': bonjour});
+      // Un compte neuf entre dans l'annuaire un instant après sa création.
+      for (var essais = 50; ; essais--) {
+        try {
+          await a.h.demande('ajouter', {'pseudo': 'bruno_x', 'message': bonjour});
+          break;
+        } on Refus catch (e) {
+          if (e.mot != 'absent' || essais == 0) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+      }
       await b.h.demande('relever');
       await b.attend(() => b.liste('demandes').isNotEmpty);
       final d = b.liste('demandes').single;
