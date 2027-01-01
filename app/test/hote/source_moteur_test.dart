@@ -44,13 +44,22 @@ void main() {
 
   testWidgets('une photo illisible ou démesurée ne se montre pas', (t) async {
     final bonne = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png').readAsBytesSync();
-    // Même fichier, mais son en-tête annonce 65 535 points de côté.
-    final geante = Uint8List.fromList(bonne)..setAll(16, [0, 0, 255, 255, 0, 0, 255, 255]);
-    final crc = ByteData(4)..setUint32(0, crc32(Uint8List.sublistView(geante, 12, 29)));
-    geante.setAll(29, crc.buffer.asUint8List());
+    // Même fichier, mais son en-tête annonce tant de points de côté.
+    Uint8List de(int cote) {
+      final o = Uint8List.fromList(bonne), v = ByteData.sublistView(o);
+      v
+        ..setUint32(16, cote)
+        ..setUint32(20, cote)
+        ..setUint32(29, crc32(Uint8List.sublistView(o, 12, 29)));
+      return o;
+    }
+
     await t.runAsync(() async {
       expect(await montrable(bonne), isTrue);
-      expect(await montrable(geante), isFalse);
+      for (final (cote, photo, vignette) in [(512, true, true), (1100, true, false), (2048, true, false)]) {
+        expect((await montrable(de(cote)), await montrable(de(cote), vignette: true)), (photo, vignette));
+      }
+      expect((await montrable(de(2400)), await montrable(de(65535))), (false, false));
       expect(await montrable(Uint8List.fromList(utf8.encode('pas une image'))), isFalse);
     });
   });
@@ -77,7 +86,7 @@ void main() {
     final srv = await vrai(Serveur.lance);
     final telA = await vrai(() => TelephoneEssai.allume(srv)), telB = await vrai(() => TelephoneEssai.allume(srv));
     Future<SourceMoteur> ouvre(TelephoneEssai x) =>
-        vrai(() => SourceMoteur.ouvre(site: srv.site, plateforme: x, bibliotheque: pont));
+        vrai(() => SourceMoteur.ouvre(site: srv.site, plateforme: x, bibliotheque: pont, essais: true));
     var a = await ouvre(telA);
     final b = await ouvre(telB);
 
@@ -187,6 +196,29 @@ void main() {
     expect(photo()!.image, octets);
     b.efface(idA, b.messages(idA).last.id, partout: true);
     await attend(() => photo() == null, 'photo effacée');
+
+    // Trop lourde, elle ne se télécharge pas seule : à la personne de le demander.
+    final lourde = File('${telB.dossier.path}/lourde')..openSync(mode: FileMode.write).truncateSync((32 << 20) + 1);
+    expect(
+      await vrai(
+        () => b.envoieFichier(
+          idA,
+          lourde.path,
+          nom: 'b.png',
+          mime: 'image/png',
+          taille: lourde.lengthSync(),
+          sorte: 'image',
+        ),
+      ),
+      isTrue,
+    );
+    await attend(() => a.messages(idB).last.contenu is Document, 'lourde annoncée');
+    await vrai(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await t.pump();
+    final doc = a.messages(idB).last.contenu as Document;
+    expect((doc.etat, doc.part), (EtatFichier.aTelecharger, 0));
+    b.efface(idA, b.messages(idA).last.id, partout: true);
+    await attend(() => a.messages(idB).length == 1, 'lourde effacée');
 
     // Au retour dans l'app, rien ne se revoit avant que le moteur ait dit si le verrou est à demander.
     Finder mots() => find.text('Salut Bruno', findRichText: true).hitTestable();

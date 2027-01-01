@@ -19,9 +19,9 @@ import 'plateforme.dart';
 import 'sans_moteur.dart';
 
 /// Vient d'un autre téléphone : une image illisible, ou si grande qu'elle épuiserait la mémoire une fois
-/// dépliée, ne se montre pas. Seul son en-tête est lu.
-Future<bool> montrable(Uint8List photo) async {
-  const pixelsMax = 100000000;
+/// dépliée, ne se montre pas. Seul son en-tête est lu. L'app n'envoie rien de plus grand.
+Future<bool> montrable(Uint8List photo, {bool vignette = false}) async {
+  final pixelsMax = vignette ? 1000000 : 5000000;
   final b = await ImmutableBuffer.fromUint8List(photo);
   try {
     final d = await ImageDescriptor.encoded(b);
@@ -342,10 +342,14 @@ class SourceMoteur extends SansMoteur {
     _photos.removeWhere((id, _) => !la.contains(id));
   }
 
+  /// Téléchargée sans rien demander : une photo ou un vocal. Plus lourds, ils attendent comme un document.
+  static bool _seule(Action? p) =>
+      (p?['sorte'] == 'image' || p?['sorte'] == 'vocal') && (p!['taille']! as int) <= 32 << 20;
+
   /// La photo d'un message à l'écran. Comme un vocal, elle est demandée au serveur si elle n'est pas encore là.
   Uint8List? _photo(String ik, Action l) {
     final p = l['piece'] as Action?, id = l['id']! as String;
-    if (p?['sorte'] != 'image' && p?['sorte'] != 'vocal') return null;
+    if (!_seule(p)) return null;
     if (p!['etat'] == 'propose') {
       _fais('telecharger', {'ik': ik, 'id': id, 'oui': true});
     } else if (p['sorte'] == 'image' && p['etat'] == 'ici' && !_photos.containsKey(id)) {
@@ -358,7 +362,7 @@ class SourceMoteur extends SansMoteur {
   Future<void> _ouvrePhoto(String quoi, Action champs, Map<String, Uint8List?> ou, String id) async {
     try {
       final o = (await _hote.demande(quoi, champs))['octets']! as Uint8List;
-      if (!await montrable(o) || !ou.containsKey(id)) return;
+      if (!await montrable(o, vignette: ou == _photosGroupes) || !ou.containsKey(id)) return;
       ou[id] = o;
       _range();
       notifyListeners();
@@ -368,11 +372,11 @@ class SourceMoteur extends SansMoteur {
   }
 
   Contenu _contenu(String ik, Action l, [Uint8List? photo]) {
-    final texte = l['texte']! as String;
+    final texte = l['texte']! as String, seule = _seule(l['piece'] as Action?);
     return switch (l['sorte']) {
       'texte' => Texte(texte),
-      'fichier' when (l['piece'] as Action?)?['sorte'] == 'image' => Photo(photo),
-      'fichier' when (l['piece'] as Action?)?['sorte'] == 'vocal' => _vocal(ik, l),
+      'fichier' when seule && (l['piece']! as Action)['sorte'] == 'image' => Photo(photo),
+      'fichier' when seule => _vocal(ik, l),
       'fichier' when _essais => _document(l),
       'fichier' => Avis('image', 'Fichier', texte),
       'invitation' when l['auteur'] != null => Avis('user-plus', 'Entrée proposée', texte),

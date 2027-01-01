@@ -72,7 +72,7 @@ class Bulle extends StatelessWidget {
                 bottomLeft: Radius.circular(moi ? 18 : 4),
                 bottomRight: Radius.circular(moi ? 4 : 18),
               ),
-              child: _Image(x),
+              child: ImagePhoto(x),
             ),
           ),
           Positioned(
@@ -333,8 +333,8 @@ class Citation extends StatelessWidget {
   }
 }
 
-class _Image extends StatelessWidget {
-  const _Image(this.p);
+class ImagePhoto extends StatelessWidget {
+  const ImagePhoto(this.p, {super.key});
   final Photo p;
 
   @override
@@ -348,7 +348,14 @@ class _Image extends StatelessWidget {
         height: p.hauteur,
         child: i == null
             ? const ColoredBox(color: Color(0x33000000))
-            : Image.memory(i, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true),
+            : Image.memory(
+                i,
+                fit: BoxFit.cover,
+                // Le double : une photo plus allongée que la bulle y est rognée.
+                cacheWidth: (p.largeur * 2 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+              ),
       ),
     );
   }

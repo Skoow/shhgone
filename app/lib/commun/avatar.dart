@@ -45,7 +45,13 @@ class Avatar extends StatelessWidget {
         ? Offset(taille - 1 - tb, taille - 1 - tb)
         : Offset(taille + 5 - tb, taille + 4 - tb);
     final image = p.photo != null
-        ? Image.memory(p.photo!, width: taille, height: taille, fit: BoxFit.cover)
+        ? Image.memory(
+            p.photo!,
+            width: taille,
+            height: taille,
+            fit: BoxFit.cover,
+            cacheWidth: (taille * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          )
         : CustomPaint(
             size: Size.square(taille),
             painter: _Trame(p.id, p.teinte),
