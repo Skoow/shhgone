@@ -7,7 +7,7 @@ dépend. Apps seulement : le site ne montre pas les identités ; il doit les gar
 
 ## 1. Ce que ça fait
 Un compte tient 4 identités au plus : la **première** (celle du compte, jamais supprimée), une **deuxième fixe**, et **deux
-jetables** (1, 7 ou 30 jours). Les trois dernières sont dites **ajoutées**. Chacune a son nom de compte, son nom affiché, sa
+jetables** (7 jours, prolongeables : D42-299). Les trois dernières sont dites **ajoutées**. Chacune a son nom de compte, son nom affiché, sa
 photo, ses contacts, ses discussions, ses non-lus. Même passkey, même clé de récupération.
 
 Un **contact** ne trouve aucune clé, aucun identifiant ni aucune étiquette en commun (§2 ; ce qui trahit encore est au §11). Qui
@@ -172,7 +172,11 @@ voit pas. Écartée aussi : une étiquette de la personne dans chaque demande, q
 - Groupes : D42-151 sera étendu à leur conception.
 
 ## 6. Fin d'une jetable, suppression
-**Durée.** `fin` = heure du serveur à la création + 1, 7 ou 30 jours. Jamais prolongée. L'app ne s'écarte
+**Durée.** `fin` = heure du serveur à la création + 7 jours. « + 7 jours » trois fois au plus, 28 jours en tout (D42-299) : `POST /api/identities/extend`
+{ `s_boite`, `fois` }, sans session, jamais de jeton. `fois` (1, 2, 3) est le rang voulu : une réponse perdue se redemande sans rien
+ajouter, deux téléphones à la fois ne prolongent qu'une fois. Le serveur compte (`annuaire.prolongee`) : une app modifiée ne peut ni
+sauter une étape, ni dépasser 28 jours ; elle peut prendre les trois d'avance, sans gain. Le serveur ne sait pas si le compte paie
+encore Premium. L'app ne s'écarte
 jamais de plus d'un jour de la durée choisie, quoi que rende le serveur (audit du 26 décembre). Le serveur garde `fin_jour`, premier
 minuit UTC qui suit ou égale `fin`. Pour une fixe ajoutée : 430 jours après le dernier renouvellement de sa clé (la durée des
 boîtes, D42-148).

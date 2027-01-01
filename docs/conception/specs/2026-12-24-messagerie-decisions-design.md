@@ -2009,7 +2009,6 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Contre la surcharge** (codé) : 30 Go de fichiers créés par jour et par connexion, 100 Go par adresse IPv4 ; 25 000 et 200 000 segments par jour ; dernier quart du disque sans gros fichiers ; dernier quart du relais
     d'appel pour les adresses qui n'y ont rien. Une app modifiée ne peut que se faire refuser. Limite : beaucoup d'adresses et de faux comptes remplissent encore le disque, d'où les jetons et l'attestation.
   - **Canal** : un fichier va jusqu'au palier de 50 Mo (800 morceaux). À 764, ceux de 26 à 50 Mo étaient refusés.
-  - **En attente du propriétaire** : documents à 7 jours au lieu de 24 h ; session du téléphone à 13 mois au lieu de 90 jours ; gros fichiers dans un grand groupe (3 Go pour 200 personnes font sortir 600 Go).
 - **D42-299, tout s'écrit et se place pareil** (demande du propriétaire, 1er janvier 2027 ; dans la maquette, à porter dans l'app ; corrige D42-127, D42-297 et D42-298) :
   - **Règle d'uniformité, pour chaque écran, présent et à venir** :
     - une durée s'écrit « 42 s », « 12 min », « 5 h 42 », « 2 h », puis « 2 jours » à partir d'un jour ; jamais « 1 h 00 », « 36 h » ni une autre forme. Une seule fonction l'écrit (`rebours`) ;
@@ -2036,3 +2035,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Décidé sans nouvelle question, à sa demande** : gros fichier gardé 6 h ; document non reçu, 7 jours ; session du téléphone, 13 mois ; un envoi programmé part même après la fin de l'abonnement ; gros
     fichiers à deux ou dans un groupe de 20 au plus ; attestation de l'app obligatoire à l'ouverture au public.
   - **Corrigé au passage** : un message reçu pendant la sélection de discussions l'annulait.
+  - **Codé, serveur et moteur** (1er janvier 2027) : document, 7 jours, imposés par le serveur, qui ne distingue plus un document d'une photo ; session du téléphone, 13 mois sans
+    l'ouvrir, sans autre plafond (celle du site ne change pas : 30 jours, 90 au plus) ; identité jetable, 7 jours et trois prolongations, comptées par le serveur ; gros fichier refusé au-delà
+    de 20 membres, auteur et invités en attente compris.
+  - **Limite de la session longue** : un jeton volé dans un téléphone ouvert vaut aussi longtemps qu'il sert. La déconnexion du téléphone depuis « Mon compte » le coupe aussitôt.

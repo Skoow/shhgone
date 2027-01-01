@@ -18,7 +18,7 @@ d'essai partagée (4 cœurs à 2,3 GHz). Le reste est un calcul, avec ses hypoth
 |---|---|---|---|
 | Message, réaction, accusé | effacé dès que tous l'ont reçu, 7 jours au plus | `boites/purge.go` | 7 jours |
 | Photo, vocal, vidéo | reçu par tous, ou 7 jours | `boites/fichiers.go` | 7 jours |
-| Document | reçu par tous, ou **24 h** | `boites/fichiers.go` | 7 jours, comme une photo : **question posée au propriétaire** |
+| Document | reçu par tous, ou **24 h** | `boites/fichiers.go` | 7 jours, codé (D42-299) |
 | Gros fichier, plus de 50 Mo | **6 h après la fin de l'envoi**, arrondies à l'heure suivante ; 1 h de plus au maximum pour qui le télécharge | `fichiers.go`, codé ce jour (D42-298) | décidé |
 | Envoi abandonné | 1 h sans rien recevoir ; Moment : 2 h ; morceaux d'un point de reprise : 1 à 2 jours | `fichiers.go`, `moments.go`, `purge.go` | inchangé, invisible |
 | Droit de lire ou d'envoyer un fichier | 6 h, puis redemandé | `handlers_boites_fichiers.go` | inchangé |
@@ -36,7 +36,7 @@ d'essai partagée (4 cœurs à 2,3 GHz). Le reste est un calcul, avec ses hypoth
 | Question | 24 h | inchangé |
 | Sondage | 1 h, 1, 3 ou 7 jours | 1 h, 1 ou 7 jours |
 | Groupe à durée | toujours, 1, 3, 7 ou 30 jours | toujours, 1, 7 ou 30 jours |
-| Identité jetable | 1, 7 ou 30 jours | décidé (D42-298) : pas de prolongation |
+| Identité jetable | 7 jours, prolongée 3 fois au plus | codé (D42-299) |
 | Position en direct | 15 min, 1 h ou 8 h | inchangé |
 | Trajet | gardé 72 h ; vu sur 1, 6 ou 24 h | inchangé ; l'app ne montre pas les 72 h |
 | Rendez-vous | 10 min de sursis, prolongé de 30 min | inchangé |
@@ -57,7 +57,7 @@ d'essai partagée (4 cœurs à 2,3 GHz). Le reste est un calcul, avec ses hypoth
 | Nom de compte libéré | réservé 30 jours | inchangé |
 | Étape de connexion ; inscription | 15 min ; 30 min | inchangé, invisible |
 | Geste grave en attente | 24 h | inchangé |
-| Session du téléphone | 30 jours sans ouvrir l'app, et **90 jours au plus** | **13 mois sans ouvrir, sans autre plafond** : question posée au propriétaire |
+| Session du téléphone | 30 jours sans ouvrir l'app, et **90 jours au plus** | 13 mois sans ouvrir, sans autre plafond, codé (D42-299) |
 | Session du site | 2 h sans usage | inchangé |
 | Compte jamais ouvert | effacé entre 13 et 14 mois | inchangé |
 
@@ -82,7 +82,7 @@ Les délais techniques (attestation 35 min, captcha 10 min, laissez-passer 1 h, 
    premier.** *Risque* : un téléphone volé reste connecté plus longtemps. Le verrou de l'app et la déconnexion à distance le couvrent.
 2. **Un document attend 24 h, une photo 7 jours.** Un proche absent un week-end perd le document et garde la photo. De plus, le serveur apprend ainsi que c'est un document. Une seule durée supprime les deux problèmes.
 3. **D42-257 se contredit** : « 24 h au plus » pour les fichiers, puis 7 jours pour les photos, vocaux et vidéos.
-4. **Identité jetable, vidéos, Moments** : chaque fois deux ou trois durées selon le texte lu. Corrigé par D42-298 : 1, 7 ou 30 jours ; 5 et 3 min ; 3, 7 ou 15 jours.
+4. **Identité jetable, vidéos, Moments** : chaque fois deux ou trois durées selon le texte lu. Corrigé par D42-298 et D42-299 : 7 jours, prolongeable ; 5 et 3 min ; 3, 7 ou 15 jours.
 5. **Espace** : 5 Go par personne **et par conversation** dans le code ; plusieurs répartitions dans les conceptions. 3, 5 et 10 Go décidés.
 6. **Durée d'un fichier arrondie à l'heure vers le bas** : un document vit entre 23 et 24 h. Sans gravité ; corrigé pour les gros fichiers.
 7. **Minuteurs de 5 min et de 30 jours** : encore lus par le moteur, plus jamais proposés. Sans danger ; à retirer avec le prochain format.
@@ -228,7 +228,7 @@ Une app modifiée, ou beaucoup de faux comptes. « Ajouté » : codé avec cette
 | Attaque | Ce qui bloque | Ce qui manque |
 |---|---|---|
 | Télécharger sans fin | deux fois la taille par lecteur, trois pour un gros fichier ; 1 500 segments par minute. **Ajouté** : 25 000 segments par jour et par connexion (100 Go), 200 000 par bloc (800 Go), sur 5,9 To que passe la ligne | huit blocs prennent encore la ligne pour un jour |
-| Un fichier pour un groupe de 200 faux comptes | le plafond ci-dessus : c'est l'adresse qui lit qui est bornée | un gros fichier de 3 Go dans un vrai groupe de 200 fait sortir 600 Go, un dixième de la journée. **À décider** : gros fichiers à deux, ou dans les groupes de 20 au plus |
+| Un fichier pour un groupe de 200 faux comptes | le plafond ci-dessus : c'est l'adresse qui lit qui est bornée | un gros fichier de 3 Go dans un vrai groupe de 200 fait sortir 600 Go, un dixième de la journée. Décidé et codé (D42-299) : groupes de 20 au plus, soit 60 Go |
 | Publication d'un canal | 50 Mo au plus, réservée aux administrateurs | 50 Go pour 1 000 abonnés : acceptable |
 
 ### Notifications
