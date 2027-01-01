@@ -345,9 +345,17 @@ pub struct Ligne {
     pub(crate) geste: bool,
     /// Publication d'un canal : de quoi la signaler.
     pub preuve: Option<PreuveCanal>,
-    /// Fin de l'épingle qui le tient, et si c'est la mienne ([`Fil::epingler`]).
-    pub epingle: Option<(u64, bool)>,
+    /// L'épingle qui le tient ([`Fil::epingler`]).
+    pub epingle: Option<Tenue>,
     pub note: Option<Note>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tenue {
+    pub fin: u64,
+    pub mienne: bool,
+    /// À la fin, le message part chez tous, même si sa durée finissait plus tard.
+    pub emporte: bool,
 }
 
 /// Une ligne de [`super::discussions::NOTES`] : elle ne s'efface jamais seule (D42-300).
@@ -361,11 +369,22 @@ pub struct Note {
 
 impl Ligne {
     /// Heure de l'effacement si rien ne change (heure du serveur) ; `u64::MAX` : jamais seul. Vu et
-    /// épinglé, il part avec l'épingle, 8 jours après son envoi au plus ; par moi, c'est
+    /// épinglé, il reste jusqu'à la fin de l'épingle, 8 jours après son envoi au plus ; par moi, c'est
     /// `Discussion::finir_epingle` qui le retire, vers les notes.
     pub fn fin(&self) -> u64 {
-        let tenu = self.epingle.filter(|_| !self.moi || self.vu.is_some());
-        if self.note.is_some() || tenu.is_some_and(|e| e.1) && self.etat != Etat::NonVu {
+        if self.tenu().is_some_and(|e| e.mienne) && self.etat != Etat::NonVu {
+            return u64::MAX;
+        }
+        self.echeance()
+    }
+
+    fn tenu(&self) -> Option<Tenue> {
+        self.epingle.filter(|_| !self.moi || self.vu.is_some())
+    }
+
+    /// Celle qu'on montre : la même que [`Self::fin`], mon épingle comprise.
+    pub fn echeance(&self) -> u64 {
+        if self.note.is_some() {
             return u64::MAX;
         }
         let debut = match &self.corps {
@@ -386,10 +405,14 @@ impl Ligne {
                 },
             ) => max,
             (Some(vu), _) if self.moi && protege => max.min(vu.saturating_add(AFFICHAGE_MS)),
-            (Some(vu), _) => match tenu {
-                Some((fin, _)) => fin.min(max.saturating_add(JOUR)),
-                None => max.min(fin_minuteur(self.minuteur, vu)),
-            },
+            (Some(vu), _) => {
+                let seul = max.min(fin_minuteur(self.minuteur, vu));
+                match self.tenu() {
+                    Some(e) if e.emporte => e.fin.min(max.saturating_add(JOUR)),
+                    Some(e) => e.fin.min(max.saturating_add(JOUR)).max(seul),
+                    None => seul,
+                }
+            }
         }
     }
 
@@ -566,7 +589,7 @@ impl Ligne {
             v["preuve"] = json!(b64u(&p[..]));
         }
         if let Some(e) = self.epingle {
-            v["epingle"] = json!(e);
+            v["epingle"] = json!([e.fin, e.mienne, e.emporte]);
         }
         if let Some(n) = &self.note {
             v["note"] = json!([b64u(&n.origine), n.nom.as_str()]);
@@ -720,9 +743,13 @@ impl Ligne {
                 Some(x) => Some(octets(x)?.try_into().ok()?),
                 None => None,
             },
-            epingle: j
-                .get("epingle")
-                .and_then(|e| Some((entier(e.get(0)?)?, e.get(1)?.as_bool()?))),
+            epingle: j.get("epingle").and_then(|e| {
+                Some(Tenue {
+                    fin: entier(e.get(0)?)?,
+                    mienne: e.get(1)?.as_bool()?,
+                    emporte: e.get(2)?.as_bool()?,
+                })
+            }),
             note,
         })
     }
@@ -1047,7 +1074,8 @@ impl Fil {
         }
     }
 
-    /// Mon épingle, ou celle de l'autre, et le message qu'elle tient.
+    /// Mon épingle, ou celle de l'autre, et le message qu'elle tient. Dans un groupe, elle n'emporte que
+    /// le message de qui l'a posée : un membre n'efface pas ceux des autres.
     pub fn epingler(&mut self, moi: bool, epingle: Option<(Id, u64)>) {
         let place = if moi {
             &mut self.epingle
@@ -1057,8 +1085,18 @@ impl Fil {
         let avant = std::mem::replace(place, epingle);
         self.tete_touchee = true;
         for (id, _) in avant.into_iter().chain(epingle) {
-            let fin = |e: Option<(Id, u64)>, moi| e.filter(|e| e.0 == id).map(|e| (e.1, moi));
-            let tient = fin(self.epingle, true).or(fin(self.epingle_autre, false));
+            let Some(l) = self.ligne(&id) else { continue };
+            let a_deux = self.groupe.is_none();
+            let tenue = |e: Option<(Id, u64)>, mienne, sien| {
+                e.filter(|e| e.0 == id).map(|(_, fin)| Tenue {
+                    fin,
+                    mienne,
+                    emporte: a_deux || sien,
+                })
+            };
+            let sien = l.auteur.is_some() && l.auteur == self.epingle_de;
+            let tient = tenue(self.epingle, true, l.moi);
+            let tient = tient.or(tenue(self.epingle_autre, false, sien));
             if let Some(l) = self.changer(&id) {
                 l.epingle = tient;
             }

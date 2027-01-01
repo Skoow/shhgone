@@ -1019,7 +1019,7 @@ fn epingle_finit_dans_les_notes() {
     for i in [A, B] {
         // L'heure gardée n'est pas celle du redémarrage.
         m.relancer(i);
-        assert_eq!(m.ligne(i, &un).unwrap().epingle.unwrap().0, fin);
+        assert_eq!(m.ligne(i, &un).unwrap().epingle.unwrap().fin, fin);
     }
     m.avancer(JOUR - 2 * HEURE - 1);
     assert!(m.ligne(A, &un).is_some() && m.ligne(B, &un).is_some());

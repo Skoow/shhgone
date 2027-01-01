@@ -2068,8 +2068,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       l'app), part sans note ;
     - **un compte, un téléphone** : les notes restent sur celui-ci, comme les messages. Un nouveau téléphone ne les a pas ;
     - **app modifiée** : épingler un message le fait partir de chez son auteur au bout de 24 h, et elle peut en garder une copie de toute façon. À deux, effacer pour
-      les deux le permettait déjà. **Dans un groupe, c'est nouveau** : un membre qui épingle le message d'un autre le fait partir de chez tous au bout de 24 h, alors qu'il ne peut pas l'effacer. À trancher par le
-      propriétaire : garder ainsi, ou réserver l'épingle des messages des autres aux administrateurs.
+      les deux le permettait déjà ;
+    - **dans un groupe, épingler le message d'un autre ne le retire à personne** (choix de sécurité, signalé au propriétaire, qui peut revenir dessus) : sinon un membre, ou une app modifiée, ferait disparaître chez
+      tous ce qu'il n'a pas le droit d'effacer. À la fin des 24 h, la note naît chez qui a épinglé et le message reprend son heure, ou part si elle est passée. Il ne part avec l'épingle que si son auteur l'a posée.
+      Chaque téléphone le vérifie avec l'auteur prouvé par MLS. Un administrateur n'efface pas encore les messages des autres : le jour où il le pourra, son épingle les emportera aussi.
 - **D42-301, menu sur deux colonnes, effacer plusieurs appels** (demande du propriétaire, 1er janvier 2027 ; les deux colonnes sont remplacées par D42-302) :
   - **Menu d'un appui long**, sur un message, une note ou une discussion : un petit panneau de deux colonnes, l'icône puis son nom, du côté de la bulle ; ce qui efface en dernier, en rouge. Remplace la ligne de D42-299.
   - **Tenir l'onglet Appels** : on choisit plusieurs appels et on les supprime, comme tenir l'onglet Discussions. Sur ce téléphone seulement ; l'enregistrement d'un appel part avec lui, et la confirmation le dit.

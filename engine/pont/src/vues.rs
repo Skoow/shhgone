@@ -449,14 +449,14 @@ fn ligne(
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": if l.note.is_some() { 0 } else { l.minuteur }, "etat": etat(conv, l, vu.is_some(), maintenant),
-        "fin": fin.map(|_| l.epingle.map_or(l.fin(), |e| e.0)),
+        "fin": fin.map(|_| l.echeance()),
         "auteur": auteur.map(|a| b64u(a)), "nom": note.map(|n| n.nom.as_str()),
         "reactions": l.reactions.iter().map(|(k, e)| json!([b64u(k), e])).collect::<Vec<_>>(),
         "totaux": totaux.map(|t| &t.emojis),
         "sondage": sondage,
         "epingle_de": d.epingle_de(ik).filter(|_| epingles[1]).map(|a| b64u(&a)),
         "modifie": l.modifie, "non_lu": l.non_lu, "ma": l.ma_reaction, "sa": l.sa_reaction,
-        "epingles": epingles, "epingle": l.epingle.map(|e| e.0),
+        "epingles": epingles, "epingle": l.epingle.map(|e| e.fin),
     }))
 }
 

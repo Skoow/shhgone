@@ -37,7 +37,7 @@ use crate::fil::{
 };
 pub use crate::fil::{
     Corps, Etat, GROS_MS, Invite, LIGNES_MAX, Ligne, Note, PETIT_MAX, Piece, Sondage, TAILLE_MAX,
-    Texte,
+    Tenue, Texte,
 };
 use crate::garde::{JOUR, PreuveCanal, Secret};
 use crate::preuve::{
@@ -1946,13 +1946,15 @@ impl Discussion {
         }
     }
 
-    /// Fin de mon épingle, les boîtes relues : son auteur ne l'a pas effacé avant. Le message quitte
-    /// la discussion, vers mes notes s'il est entier ici. Le mien, que personne n'a vu, attend encore.
+    /// Fin de mon épingle, les boîtes relues : son auteur ne l'a pas effacé avant. Le message entre dans
+    /// mes notes s'il est entier ici, et quitte la discussion si l'épingle l'emporte. Le mien, que
+    /// personne n'a vu, attend encore.
     fn finir_epingle(&mut self, id: &Id) {
         let Some(l) = self.fil.ligne(id).cloned() else {
             return;
         };
-        let (moi, geste, attend) = (l.moi, l.geste, l.moi && l.vu.is_none());
+        let (moi, geste) = (l.moi, l.geste);
+        let reste = l.moi && l.vu.is_none() || l.epingle.is_some_and(|e| !e.emporte);
         let entier = l.piece().is_none_or(|p| {
             let local =
                 matches!(&p.transfert, Transfert::Envoi { original, .. } if original.is_none());
@@ -1962,7 +1964,7 @@ impl Discussion {
             self.a_noter.push(l);
         }
         self.fil.epingler(true, None);
-        if attend {
+        if reste {
             return;
         }
         let a_finir = self.fil.a_finir.len();

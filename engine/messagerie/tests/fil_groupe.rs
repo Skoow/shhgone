@@ -191,13 +191,17 @@ impl Monde {
     }
 
     fn envoyer(&mut self, i: usize, quoi: Neuf) -> Result<Option<Id>, Refus> {
+        self.envoyer_pour(i, quoi, UNE_HEURE)
+    }
+
+    fn envoyer_pour(&mut self, i: usize, quoi: Neuf, minuteur: u8) -> Result<Option<Id>, Refus> {
         self.numero += 1;
         let demande = self.numero;
         let e = Evenement::Envoyer {
             demande,
             ik: G,
             quoi,
-            minuteur: UNE_HEURE,
+            minuteur,
         };
         self.dire(i, e);
         self.tels[i].reponses.remove(&demande).unwrap()
@@ -558,14 +562,12 @@ fn epingles() {
     .unwrap();
     m.avancer(JOUR);
     assert_eq!((mienne(&m, B), vue(&m, A)), (None, None));
-    // À la fin il entre dans les notes de B seul, avec son auteur, et quitte la discussion.
+    // À la fin il entre dans les notes de B seul, avec son auteur.
     let notes = |m: &Monde, i: usize| m.tels[i].m.fil(&NOTES).cloned().collect::<Vec<_>>();
     let l = notes(&m, B);
     assert_eq!((l.len(), l[0].id, l[0].auteur), (1, un, Some(ik(A))));
     assert_eq!(l[0].note.as_ref().unwrap().origine, G);
     assert!(notes(&m, A).is_empty() && notes(&m, C).is_empty());
-    assert!(m.ligne(B, &un).is_none());
-    let un = m.ecrire(A, "un");
     m.bloques.push((A, B));
     m.agir(
         B,
@@ -574,6 +576,57 @@ fn epingles() {
     )
     .unwrap();
     assert_eq!((vue(&m, A), vue(&m, C)), (None, Some(un)));
+}
+
+/// Épingler le message d'un autre ne le retire à personne : il reprend son heure. Posée par son auteur,
+/// l'épingle l'emporte chez tous.
+#[test]
+fn epingle_d_un_autre_ne_retire_rien() {
+    let mut m = Monde::a(3);
+    let epingler = || Acte::Epingler(Some(Zeroizing::new("Alice".to_owned())));
+    let la = |m: &Monde, id: &Id| [A, B, C].map(|i| m.ligne(i, id).is_some());
+    let notes = |m: &Monde, i: usize| m.tels[i].m.fil(&NOTES).count();
+    // Pas encore vu de tous à la fin de l'épingle : il reste à tous.
+    let un = m.ecrire(A, "un");
+    m.agir(B, un, epingler()).unwrap();
+    m.voir(B, &[un]);
+    m.avancer(JOUR);
+    assert_eq!((la(&m, &un), notes(&m, B)), ([true; 3], 1));
+    // Une app modifiée qui dit l'épingler encore, ou pour lui, n'y change rien.
+    m.hostile_conv(
+        C,
+        [1; 16],
+        MessageConv::Epingle {
+            cible: un,
+            pose: true,
+        },
+    );
+    m.avancer(JOUR);
+    assert_eq!(la(&m, &un), [true; 3]);
+    // Vu de tous : tenu jusqu'à la fin de l'épingle, puis son heure, déjà passée.
+    let deux = m.ecrire(A, "deux");
+    m.agir(B, deux, epingler()).unwrap();
+    m.voir(B, &[deux]);
+    m.voir(C, &[deux]);
+    m.avancer(JOUR - HEURE);
+    assert_eq!(la(&m, &deux), [true; 3]);
+    m.avancer(HEURE);
+    assert_eq!((la(&m, &deux), notes(&m, B)), ([false; 3], 2));
+    // Sept jours choisis : l'épingle d'un autre ne l'abrège pas, celle de son auteur si.
+    let quoi = || Neuf::Texte {
+        x: Zeroizing::new("long".to_owned()),
+        cite: None,
+    };
+    for (i, reste) in [(B, [true; 3]), (A, [false; 3])] {
+        let id = m.envoyer_pour(A, quoi(), SEPT_JOURS).unwrap().unwrap();
+        m.voir(B, &[id]);
+        m.voir(C, &[id]);
+        m.agir(i, id, epingler()).unwrap();
+        (0..3).for_each(|i| m.relancer(i));
+        m.avancer(JOUR);
+        assert_eq!(la(&m, &id), reste);
+    }
+    assert_eq!([A, B, C].map(|i| notes(&m, i)), [1, 3, 0]);
 }
 
 #[test]
