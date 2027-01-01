@@ -2915,7 +2915,10 @@ impl Discussions {
         }
         for (id, x) in l {
             let notes = &mut self.discussions.entry(NOTES).or_default().fil;
-            if notes.ligne(&id).is_some() {
+            // Le même texte épinglé de nouveau : rien dans une note ne dit de quel message elle vient.
+            let meme =
+                |l: &Ligne| !l.moi && matches!(&l.corps, Corps::Texte { x: y, .. } if *y == x);
+            if notes.ligne(&id).is_some() || notes.lignes.iter().any(|(_, l)| meme(l)) {
                 continue;
             }
             notes.ajouter(Ligne {

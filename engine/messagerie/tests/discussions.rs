@@ -1119,6 +1119,19 @@ fn note_une_seule_fois_malgre_une_coupure() {
     assert_eq!(notes(&m, B), [(false, "garde-moi")]);
 }
 
+/// Épinglé de nouveau une fois noté : toujours une seule note, sauf si elle a été supprimée.
+#[test]
+fn epingle_deja_notee() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "garde-moi", UNE_HEURE);
+    for _ in 0..2 {
+        m.agir(A, id, epingler()).unwrap();
+        m.avancer(JOUR);
+        assert_eq!(notes(&m, A), [(false, "garde-moi")]);
+        assert!(m.ligne(A, &id).is_some(), "pas encore lu");
+    }
+}
+
 /// Ce que j'écris moi-même : à droite, sans rien au réseau ; ni réaction, ni épingle, ni protégé.
 #[test]
 fn mes_notes() {
