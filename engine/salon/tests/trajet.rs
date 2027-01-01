@@ -1,5 +1,5 @@
-// Trajet des proches sur 72 h (décisions du 24 décembre 2026, §9 bis). Vecteurs communs :
-// engine/vectors/trajet-v1.json, PRODUIT PAR CE MOTEUR, à rejouer par les apps.
+// Trajet des proches sur 72 h. Vecteurs communs : engine/vectors/trajet-v1.json, PRODUIT PAR CE MOTEUR, à rejouer par
+// les apps.
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_TRAJET=1 cargo test -p shhdrop-salon --test trajet

@@ -278,7 +278,7 @@ fn renouvellement() {
     let e0 = r.meme_epoque();
     let k0 = r.salon(0).exporter_sframe().unwrap();
     let commit = r.salon(3).renouveler(&cles()).unwrap();
-    // Suite post-quantique (D42-48) : le Commit d'un groupe de 10 part en plusieurs morceaux.
+    // Suite post-quantique : le Commit d'un groupe de 10 part en plusieurs morceaux.
     assert!((2..=8).contains(&commit.len()), "{} trames", commit.len());
     assert!(commit.iter().all(|t| t.len() == TAILLE_TRAME));
     r.commit_accepte(3, &commit, vec![], vec![]);
@@ -288,8 +288,8 @@ fn renouvellement() {
     r.message(7, 2);
 }
 
-/// Review Focus 1 : deux Commits sur la même époque ; le premier dans l'ordre `seq` gagne chez
-/// tous, le perdant le sait (`CommitPerdu`) et rejoue ; personne ne reste sur une branche.
+/// Deux Commits sur la même époque : le premier dans l'ordre `seq` gagne chez tous, le perdant le sait (`CommitPerdu`)
+/// et rejoue ; personne ne reste sur une branche.
 #[test]
 fn commits_concurrents() {
     let mut r = groupe(10);
@@ -381,7 +381,7 @@ fn ajout_perdu_puis_rejoue() {
     r.message(0, 2);
 }
 
-/// Review Focus 2 : un message envoyé juste avant un Commit et rangé après reste lisible.
+/// Un message envoyé juste avant un Commit et rangé après reste lisible.
 #[test]
 fn message_epoque_precedente() {
     let mut r = groupe(10);
@@ -390,7 +390,7 @@ fn message_epoque_precedente() {
     let vieux = r.salon(4).envoyer(&cles(), &e).unwrap();
     let commit = r.salon(0).renouveler(&cles()).unwrap();
     r.commit_accepte(0, &commit, vec![], vec![]);
-    // L'événement dit l'époque du message (la précédente), pas celle du lecteur (F1).
+    // L'événement dit l'époque du message (la précédente), pas celle du lecteur.
     assert_eq!(r.meme_epoque(), epoque + 1);
     for (i, ev) in r.diffuser(4, &vieux) {
         if i == 4 {
@@ -409,7 +409,7 @@ fn message_epoque_precedente() {
     }
 }
 
-/// Review Focus 2 : deux époques plus tard, refus propre.
+/// Deux époques plus tard : refus propre.
 #[test]
 fn deux_epoques_trop_vieux() {
     let mut r = groupe(10);
@@ -424,8 +424,7 @@ fn deux_epoques_trop_vieux() {
     r.message(4, 8);
 }
 
-/// Review Focus 4 : retrait par un non-créateur, ajout sans siège annoncé → refus, l'état du
-/// groupe ne change pas.
+/// Retrait par un non-créateur, ajout sans siège annoncé : refusés, l'état du groupe ne change pas.
 #[test]
 fn politique_refuse() {
     let mut r = groupe(9);
@@ -596,8 +595,8 @@ fn politique_regles() {
     );
 }
 
-/// Review Focus 5 : le siège 3 revient avec une nouvelle identité ; un non-créateur retire
-/// l'ancienne feuille et ajoute la nouvelle dans le même Commit ; tous continuent.
+/// Le siège 3 revient avec une nouvelle identité ; un non-créateur retire l'ancienne feuille et ajoute la nouvelle dans
+/// le même Commit ; tous continuent.
 #[test]
 fn retour_nouvelle_feuille() {
     let mut r = groupe(10);
@@ -684,7 +683,7 @@ impl Alea {
     }
 }
 
-/// Review Focus 3 : octets MLS hostiles → erreur typée, jamais de panique ni d'événement.
+/// Octets MLS hostiles : erreur typée, jamais de panique ni d'événement.
 #[test]
 fn octets_aleatoires() {
     let mut r = groupe(10);
@@ -1077,8 +1076,8 @@ fn retrait_d_un_parti() {
     r.message(4, 2);
 }
 
-/// IMPORTANT 1 : un membre retiré qui ignore le Commit de son retrait et écrit encore à
-/// l'époque précédente est refusé par tous (il n'est plus une feuille de l'arbre courant).
+/// Un membre retiré qui ignore le Commit de son retrait et écrit encore à l'époque précédente est refusé par tous (il
+/// n'est plus une feuille de l'arbre courant).
 #[test]
 fn retire_qui_ecrit_encore() {
     let mut r = groupe(10);
@@ -1090,7 +1089,7 @@ fn retire_qui_ecrit_encore() {
     for (i, ev) in r.diffuser(9, &mls) {
         assert_eq!(ev, Err(Error::NonMembre), "membre {i}");
     }
-    // Un membre resté, à l'époque n-1, est toujours lu (Review Focus 2).
+    // Un membre resté, à l'époque n-1, est toujours lu.
     let vieux = r.salon(4).envoyer(&cles(), &env(2)).unwrap();
     let c = r.salon(0).renouveler(&cles()).unwrap();
     r.commit_accepte(0, &c, vec![], vec![]);
@@ -1104,8 +1103,8 @@ fn retire_qui_ecrit_encore() {
     }
 }
 
-/// IMPORTANT 2 : un membre fabrique un KeyPackage au (siège, nonce) public d'un arrivant et
-/// le fait entrer avant lui : refusé par tous, avant comme après la publication légitime.
+/// Un membre fabrique un KeyPackage au (siège, nonce) public d'un arrivant et le fait entrer avant lui : refusé par
+/// tous, avant comme après la publication légitime.
 #[test]
 fn kp_usurpe_par_un_membre() {
     let mut r = groupe(9);
@@ -1147,20 +1146,12 @@ fn kp_usurpe_par_un_membre() {
     }
 }
 
-/// IMPORTANT 2 : retour du créateur ; un membre tente de prendre son siège avec le nouveau
-/// nonce (public) avant lui : refusé ; le vrai retour passe.
+/// Retour du créateur : un membre tente de prendre son siège avec le nouveau nonce (public) avant lui : refusé ; le
+/// vrai retour passe.
 ///
-/// **Règle** : avant, le
-/// créateur revenu « gardait le droit de retirer » par son seul numéro de siège ; un fantôme
-/// annoncé par le serveur sur ce siège l'aurait eu aussi. Le rôle tient maintenant au siège
-/// **et** à la clé d'identité portée par l'identifiant du groupe : revenu avec une nouvelle
-/// clé, il ne retire plus un membre présent (refus local, sans divergence) ; il retire toujours
-/// un siège parti, comme tout membre. Le rôle revient quand le groupe est recréé.
-///
-/// le créateur de ce test a
-/// une identité tirée au hasard, il revient donc **sans son lien de gestion** : c'est toujours
-/// la règle (membre ordinaire). Avec `S_gestion`, il revient avec la même clé de rôle et retrouve
-/// ses droits dès son ajout (`role_*` de `tests/redteam.rs`).
+/// Le rôle tient au siège et à la clé d'identité portée par l'identifiant du groupe, sans quoi un fantôme annoncé sur
+/// ce siège l'aurait. Ici le créateur revient sans son lien de gestion, donc avec une autre clé : membre ordinaire
+/// (avec `S_gestion`, voir `role_*` dans `tests/redteam.rs`).
 #[test]
 fn retour_du_createur_detourne() {
     let mut r = groupe(10);
@@ -1206,7 +1197,7 @@ fn kp_brut(siege: u8, n: [u8; 16], vie: openmls::prelude::Lifetime) -> Vec<u8> {
     use openmls::prelude::tls_codec::Serialize as _;
     use openmls::prelude::*;
     use openmls_basic_credential::SignatureKeyPair;
-    // Suite du salon (D42-49) : le refus attendu vient de la durée de vie, pas de la suite.
+    // Suite du salon : le refus attendu vient de la durée de vie, pas de la suite.
     let suite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
     let f = shhdrop_salon::Fournisseur::default();
     let sig = SignatureKeyPair::new(suite.signature_algorithm()).unwrap();
@@ -1232,8 +1223,8 @@ fn kp_brut(siege: u8, n: [u8; 16], vie: openmls::prelude::Lifetime) -> Vec<u8> {
         .unwrap()
 }
 
-/// IMPORTANT 3 : aucune décision ne dépend de l'horloge. Nos KeyPackages valent (0, u64::MAX) ;
-/// tout autre durée de vie est refusée par tous, même valide à l'heure locale.
+/// Aucune décision ne dépend de l'horloge. Nos KeyPackages valent (0, u64::MAX) ; toute autre durée de vie est refusée
+/// par tous, même valide à l'heure locale.
 #[test]
 fn duree_de_vie_sans_horloge() {
     use openmls::prelude::tls_codec::Deserialize as _;
@@ -1273,8 +1264,8 @@ fn duree_de_vie_sans_horloge() {
     }
 }
 
-/// MINOR 5 : l'arrivant refuse un Welcome d'un faux groupe : autre siège de créateur, ou
-/// feuille d'un siège occupé avec un autre nonce que celui annoncé ; et rien sans liste.
+/// L'arrivant refuse un Welcome d'un faux groupe : autre siège de créateur, ou feuille d'un siège occupé avec un autre
+/// nonce que celui annoncé ; et rien sans liste.
 #[test]
 fn faux_groupe_refuse() {
     let mut r = groupe(6);
@@ -1351,7 +1342,7 @@ fn rejoindre_sans_liste() {
     r.entrer(&mut x, &w, 0).unwrap();
 }
 
-/// MINOR 4 : le perdant apprend ce qu'a changé le Commit gagnant.
+/// Le perdant apprend ce qu'a changé le Commit gagnant.
 #[test]
 fn commit_perdu_dit_ce_qui_a_change() {
     let mut r = groupe(10);
@@ -1371,7 +1362,7 @@ fn commit_perdu_dit_ce_qui_a_change() {
     }
 }
 
-/// MINOR 6 : un Commit jamais revenu (perdu à la reconnexion) s'abandonne ; on peut rejouer.
+/// Un Commit jamais revenu (perdu à la reconnexion) s'abandonne ; on peut rejouer.
 #[test]
 fn abandon_du_commit() {
     let mut r = groupe(4);
@@ -1432,9 +1423,9 @@ fn huit_en_tetes() -> Vec<EnTete> {
     v
 }
 
-/// I2 : l'en-tête de chaque trame est tiré de son contenu (`envoyer`), les huit combinaisons
-/// font l'aller-retour ; la même charge MLS rescellée sous un autre en-tête (par quiconque
-/// connaît `K_trame`) est refusée (`message_invalide`), sans rien consommer.
+/// L'en-tête de chaque trame est tiré de son contenu (`envoyer`), les huit combinaisons font l'aller-retour ; la même
+/// charge MLS rescellée sous un autre en-tête (par quiconque connaît `K_trame`) est refusée (`message_invalide`), sans
+/// rien consommer.
 #[test]
 fn en_tete_lie_au_contenu() {
     let mut r = groupe(3);
@@ -1545,9 +1536,9 @@ fn en_tete_lie_au_contenu() {
     r.message(3, 1);
 }
 
-/// I1 : l'arrivant est dans le réseau dès sa création. Entre le Commit qui l'ajoute et son
-/// Welcome, un membre écrit et un autre renouvelle ses clés : l'arrivant les garde, puis, entré,
-/// lit le message et suit le renouvellement (`Entree { rejoues }`, ordre `seq`).
+/// L'arrivant est dans le réseau dès sa création. Entre le Commit qui l'ajoute et son Welcome, un membre écrit et un
+/// autre renouvelle ses clés : l'arrivant les garde, puis, entré, lit le message et suit le renouvellement
+/// (`Entree { rejoues }`, ordre `seq`).
 #[test]
 fn arrivant_suit_le_groupe_avant_son_welcome() {
     let mut r = groupe(5);
@@ -1626,10 +1617,9 @@ fn arrivant_suit_le_groupe_avant_son_welcome() {
     r.message(3, 2);
 }
 
-/// I1 : une annonce arrivée entre le Commit qui ajoute l'arrivant et son Welcome (ici la reprise
-/// du siège 3) ne s'applique qu'après : le Welcome est vérifié avec les annonces au rang du
-/// Commit (avec celles d'après, la feuille du siège 3 aurait un autre nonce que l'annonce, et un
-/// vrai Welcome serait refusé), puis la file est rejouée dans l'ordre, annonces comprises.
+/// Une annonce arrivée entre le Commit qui ajoute l'arrivant et son Welcome (ici la reprise du siège 3) ne s'applique
+/// qu'après : le Welcome est vérifié avec les annonces au rang du Commit (avec celles d'après, un vrai Welcome serait
+/// refusé), puis la file est rejouée dans l'ordre, annonces comprises.
 #[test]
 fn annonce_entre_commit_et_welcome() {
     let mut r = groupe(5);
@@ -1670,8 +1660,8 @@ fn annonce_entre_commit_et_welcome() {
     r.message(3, 2);
 }
 
-/// I1 : la file d'attente est bornée (`ATTENTE_MAX` entrées, annonces comprises) : au-delà,
-/// `attente_pleine`, et le Welcome ne fait plus entrer (l'arrivant recommence).
+/// La file d'attente est bornée (`ATTENTE_MAX` entrées, annonces comprises) : au-delà, `attente_pleine`, et le Welcome
+/// ne fait plus entrer (l'arrivant recommence).
 #[test]
 fn attente_pleine() {
     let mut r = groupe(2);
@@ -1706,9 +1696,8 @@ fn attente_pleine() {
     assert_eq!(nouveau.epoque(), None);
 }
 
-/// N1 : un KeyPackage mis en file sous un autre en-tête que celui des trames de contrôle est
-/// refusé (`message_invalide`) et n'est jamais retenu, même au rejeu de la file : le vrai
-/// KeyPackage qui le suit reste celui que l'arrivant en attente vérifie dans son Welcome.
+/// Un KeyPackage mis en file sous un autre en-tête que celui des trames de contrôle est refusé (`message_invalide`) et
+/// n'est jamais retenu, même au rejeu : l'arrivant en attente vérifie toujours le vrai dans son Welcome.
 #[test]
 fn n1_kp_mal_etiquete_ignore() {
     let mut r = groupe(3);
@@ -1785,24 +1774,23 @@ fn n1_kp_mal_etiquete_ignore() {
     r.message(3, 2);
 }
 
-/// N2 : à l'époque E−1, un Commit refusé par tous (siège 2, non créateur, qui retire un
-/// présent) est rangé avant le vrai Commit du créateur ; entre les deux, le siège 4 fait une
-/// reprise (l'arrivant X, `nonce(4, 1)`) et le vrai Commit remplace sa feuille. Le Welcome de X,
-/// envoyé par le siège 0, est vérifié avec les annonces au rang du Commit **de ce siège**.
+/// À l'époque E−1, un Commit refusé par tous (siège 2, non créateur, qui retire un présent) est rangé avant le vrai
+/// Commit du créateur ; entre les deux, le siège 4 fait une reprise (l'arrivant X, `nonce(4, 1)`) et le vrai Commit
+/// remplace sa feuille. Le Welcome de X, envoyé par le siège 0, est vérifié avec les annonces au rang du Commit de ce
+/// siège.
 #[test]
 fn n2_commit_refuse_avant_le_vrai() {
     commit_refuse_puis_vrai(2);
 }
 
-/// N2, second candidat : le Commit refusé est remis à X sous le siège attesté 0 (celui du
-/// Welcome) : premier candidat, il ne vérifie pas le Welcome (siège 4 encore à `nonce(4, 0)`) ;
-/// le candidat suivant, le vrai Commit, le fait entrer.
+/// Le Commit refusé est remis à X sous le siège attesté 0 (celui du Welcome) : premier candidat, il ne vérifie pas le
+/// Welcome (siège 4 encore à `nonce(4, 0)`) ; le candidat suivant, le vrai Commit, le fait entrer.
 #[test]
 fn n2_second_candidat_du_meme_siege() {
     commit_refuse_puis_vrai(0);
 }
 
-/// Scénario des deux tests N2 ; `atteste_pour_x` : siège sous lequel X reçoit le Commit refusé.
+/// Scénario commun aux deux tests ci-dessus ; `atteste_pour_x` : siège sous lequel X reçoit le Commit refusé.
 fn commit_refuse_puis_vrai(atteste_pour_x: u8) {
     let mut r = groupe(5);
     // Ancienne instance du siège 4 et le siège 2 (qui va diverger) hors du réseau.
@@ -1863,9 +1851,8 @@ fn commit_refuse_puis_vrai(atteste_pour_x: u8) {
     r.message(1, 2);
 }
 
-/// N2 : le siège attesté du Welcome doit être celui d'une feuille de son arbre, autre que la
-/// nôtre ; sinon `mls_invalide` et la file est gardée : le même Welcome, remis ensuite avec le
-/// bon siège, fait entrer et rejoue la file.
+/// Le siège attesté du Welcome doit être celui d'une feuille de son arbre, autre que la nôtre ; sinon `mls_invalide` et
+/// la file est gardée : le même Welcome, remis avec le bon siège, fait entrer et rejoue la file.
 #[test]
 fn n2_welcome_hors_arbre_refuse() {
     let mut r = groupe(3);
@@ -1913,12 +1900,9 @@ fn n2_welcome_hors_arbre_refuse() {
     r.message(3, 1);
 }
 
-/// Renouvellement du salon (0x10, spec v3 §3.6.1) : le serveur efface
-/// tout, Commits, Welcomes et KeyPackages compris ; le groupe MLS est donc recréé. Chacun jette
-/// son état ; le créateur crée un nouveau groupe et ajoute chacun (KeyPackage publié, Commit,
-/// Welcome) comme à la création. Les membres gardent leur siège et leur `nonce_arrivee`
-/// (annonces inchangées). Rien d'avant n'est lisible par le nouveau groupe ; un message envoyé
-/// après est lu par tous.
+/// Renouvellement du salon (0x10, spec v3 §3.6.1) : le serveur efface tout, Commits, Welcomes et KeyPackages compris ;
+/// le groupe MLS est donc recréé par le créateur, qui ajoute de nouveau chacun. Sièges et `nonce_arrivee` restent.
+/// Rien d'avant n'est lisible par le nouveau groupe.
 #[test]
 fn renouvellement_du_salon_recree_le_groupe() {
     let mut r = groupe(3);
@@ -1973,9 +1957,9 @@ fn renouvellement_du_salon_recree_le_groupe() {
     r.message(1, 5);
 }
 
-/// D42-50 : quatre arrivants ajoutés par un seul Commit (et un seul Welcome, qui tient dans les
-/// morceaux d'un message de contrôle) ; chacun entre et lit le groupe. Cinq, une liste vide ou
-/// deux KeyPackages du même siège : refusés.
+/// Quatre arrivants ajoutés par un seul Commit (et un seul Welcome, qui tient dans les morceaux d'un message de
+/// contrôle) ; chacun entre et lit le groupe. Cinq, une liste vide ou deux KeyPackages du même siège : refusés
+/// (D42-50).
 #[test]
 fn quatre_arrivees_en_un_commit() {
     let mut r = groupe(6);
@@ -2201,7 +2185,7 @@ fn nom_a_la_creation_et_a_la_refondation() {
     );
 }
 
-// --- État gardé sur l'appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) ---
+// --- État gardé sur l'appareil ---
 
 /// Le membre au siège 2 garde son état ; les autres écrivent pendant qu'il est « parti »
 /// (rechargement) ; l'état relu (même identité, même époque) lit tout ce qui suit, sans rien
@@ -2295,7 +2279,7 @@ fn etat_garde_refus() {
             "{n}"
         );
     }
-    // Version 1 : état gardé avant le 24 décembre 2026 (OpenMLS 0.9, suite 0x004E), écarté.
+    // Version 1 : ancien format (OpenMLS 0.9, suite 0x004E), écarté.
     assert_eq!(etat[0], 2);
     for version in [1, 3, 0xFD] {
         let mut autre = etat.to_vec();
@@ -2343,7 +2327,7 @@ fn etat_garde_avec_morceaux_en_cours() {
     assert!(!x.renouvellement_requis());
 }
 
-// --- Carnet des profils (SALON-ACCES-5, proposition A) ---
+// --- Carnet des profils ---
 
 fn carnet(profils: Vec<shhdrop_salon::ProfilSigne>) -> Enveloppe {
     Enveloppe {

@@ -1,6 +1,6 @@
-//! Credential MLS de compte et conversation à deux (plan messagerie étape 1, tâche 2) : la
-//! credential d'une feuille est le certificat d'appareil (132 octets) signé par la clé d'identité
-//! du compte ; la clé de signature MLS est la clé d'appareil certifiée, jamais `IK`.
+//! Credential MLS de compte et conversation à deux : la credential d'une feuille est le certificat d'appareil
+//! (132 octets) signé par la clé d'identité du compte ; la clé de signature MLS est la clé d'appareil certifiée,
+//! jamais `IK`.
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
@@ -166,7 +166,7 @@ fn credential_certificat_faux_refuse() {
     assert!(creer_conversation(&a, &kp, &ik_b).is_ok());
 }
 
-/// Point d'attention 3 : certificat valide, mais d'une autre `IK` que celle attendue.
+/// Certificat valide, mais d'une autre `IK` que celle attendue.
 #[test]
 fn credential_autre_ik_refusee() {
     let (a, b) = (identite(1), identite(2));
@@ -233,8 +233,7 @@ fn kp_suite_0x0011_seulement() {
         creer_conversation(&identite(1), &kp, &cle(2).ik()).unwrap_err(),
         Error::SuiteRefusee
     );
-    // Ancien code de la même suite (0x004E, OpenMLS 0.9, retiré le 24 décembre 2026) : OpenMLS
-    // ne le connaît plus, le KeyPackage est refusé à la lecture, avant toute signature.
+    // Ancien code de la même suite (0x004E, OpenMLS 0.9) : refusé à la lecture, avant toute signature.
     let mut ancien = key_package_compte(&b).unwrap();
     ancien[7] = 0x4E;
     assert_eq!(
@@ -261,9 +260,8 @@ fn salon_existant_inchange() {
     assert!(Salon::creer(nouvelle_identite(0, [8; 16]).unwrap(), &cles, true).is_ok());
 }
 
-/// KeyPackage ordinaire (annuaire, tâche 6) : sans `last_resort`, même suite et même durée de vie ;
-/// il ouvre une conversation, puis ses clés privées sont effacées : un second Welcome fait pour
-/// lui est refusé.
+/// KeyPackage ordinaire (annuaire) : sans `last_resort`, même suite et même durée de vie ; il ouvre une conversation,
+/// puis ses clés privées sont effacées : un second Welcome fait pour lui est refusé.
 #[test]
 fn kp_ordinaire_usage_unique() {
     let b = identite(2);
@@ -301,9 +299,8 @@ fn kp_ordinaire_usage_unique() {
     assert!(rejoindre_conversation(&b, &w3, &cle(3).ik()).is_ok());
 }
 
-/// Renouvellement des KeyPackages (plan du transport, tâche 10) : seules les clés privées des
-/// KeyPackages gardés restent dans l'identité, exportée puis relue ; un Welcome fait pour un
-/// KeyPackage retiré (ordinaire ou de dernier recours) est refusé, ceux des gardés s'ouvrent.
+/// Renouvellement des KeyPackages : seules les clés privées des KeyPackages gardés restent dans l'identité, exportée
+/// puis relue ; un Welcome fait pour un KeyPackage retiré (ordinaire ou de dernier recours) est refusé.
 #[test]
 fn key_packages_elagues() {
     let b = identite(2);
@@ -337,7 +334,7 @@ fn key_packages_elagues() {
     assert!(rejoindre_conversation(&b, &w, &cle(3).ik()).is_ok());
 }
 
-// ------------------------------------------------- étape 2 : Commits et trames (tâche 3)
+// ------------------------------------------------- Commits et trames
 
 fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {
     let (a, b) = (identite(1), identite(2));

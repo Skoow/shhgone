@@ -63,7 +63,7 @@ fn h(label: &str, n: usize) -> String {
 
 /// Octets décrits dans le fichier : `{"hex"}`, `{"utf8"}`, `{"repeat": {unit (hex), n, then
 /// (hex, facultatif)}}` (unité répétée n fois, puis `then`) ou `{"xorshift32": {seed, len}}`
-/// (README de v2 : x ^= x << 13, x ^= x >> 17, x ^= x << 5 ; chaque état donne 4 octets
+/// (xorshift32 : x ^= x << 13, x ^= x >> 17, x ^= x << 5 ; chaque état donne 4 octets
 /// petit-boutistes ; le dernier groupe est tronqué).
 fn bytes(spec: &Value) -> Vec<u8> {
     if let Some(s) = spec["hex"].as_str() {
@@ -147,7 +147,7 @@ fn k_mdp(c: &Value) -> KMdp {
 fn cles_case(c: &Value) -> Value {
     let a = cle_acces(&k_lien(c));
     let s = cles_salon(&k_lien(c), &k_mdp(c));
-    // K_maître_s seule redonne les mêmes clés (membre qui la reçoit à une rotation, F4).
+    // K_maître_s seule redonne les mêmes clés (membre qui la reçoit à une rotation).
     let maitre = cle_maitre(&k_lien(c), &k_mdp(c));
     let m = cles_depuis_maitre(&maitre);
     assert_eq!(
@@ -766,7 +766,7 @@ fn env_vers(e: &Enveloppe) -> Value {
         Message::Rotation { n, cle } => {
             json!({ "k": "rotation", "n": n, "cle": hex(cle.as_bytes()) })
         }
-        // « x » écrit seulement s'il est là : les cas d'avant ne changent pas.
+        // « x » n'est écrit que s'il est présent.
         Message::Inconnu { sorte, x: None } => json!({ "k": "inconnu", "sorte": sorte }),
         Message::Inconnu { sorte, x: Some(x) } => json!({ "k": "inconnu", "sorte": sorte, "x": x }),
     };
@@ -1538,8 +1538,8 @@ fn texte() -> Value {
         ("emoji_875_donne_3500_octets", repeat("😀", 875)),
         ("emoji_876_donne_3504_octets", repeat("😀", 876)),
         ("drapeaux_regionaux_1000", repeat("🇫🇷", 1000)),
-        // Unicode 18 (unicode-segmentation 1.14.0) : un virama et la consonne qui suit se collent
-        // à ce qui précède, même sans consonne avant : 2 000 graphèmes (2 250 en Unicode 17).
+        // Unicode 18 (unicode-segmentation 1.14.0) : un virama et la consonne qui suit se collent à ce qui précède, même sans
+        // consonne avant : 2 000 graphèmes.
         (
             "graphemes_2000_virama_sans_consonne_unicode_18",
             json!({ "repeat": { "unit": hex("a\u{94D}\u{915}".as_bytes()), "n": 250, "then": hex("a".repeat(1750).as_bytes()) } }),
@@ -1593,7 +1593,7 @@ fn pseudo() -> Value {
         ("apostrophe_droite_refusee", "apostrophe", utf8("L'ami")),
         ("retrait_u202e", "", utf8("ab\u{202E}c")),
         ("retrait_zero_width", "", utf8("a\u{200B}b\u{FEFF}c")),
-        // « ábd » et « abd » : même clé dans un salon (accents retirés, n° 27 du 6 décembre).
+        // « ábd » et « abd » : même clé dans un salon (accents retirés).
         ("retrait_controle", "abd", utf8("a\u{0}bd")),
         (
             "espaces_regroupees_et_rognees",
@@ -1629,7 +1629,7 @@ fn pseudo() -> Value {
         ("alice_latin", "alice", utf8("Alice")),
         ("alice_espaces_refusees", "alice", utf8("a L i-c_e")),
         ("alice_pleine_chasse", "alice", utf8("Ａｌｉｃｅ")),
-        // Accents latins permis dans un salon, « Léa » = « Lea » (n° 27 du 6 décembre).
+        // Accents latins permis dans un salon, « Léa » = « Lea ».
         ("lea_avec_accent", "lea", utf8("Léa")),
         ("lea_sans_accent", "lea", utf8("Lea")),
         ("zero_et_o", "zero", utf8("l0l")),

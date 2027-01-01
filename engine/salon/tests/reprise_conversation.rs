@@ -1,5 +1,4 @@
-//! État exporté d'une conversation et d'une identité, point de reprise `SHP1` et retour par
-//! commit externe (plan de l'étape 2, tâche 4).
+//! État exporté d'une conversation et d'une identité, point de reprise `SHP1` et retour par commit externe.
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
@@ -191,7 +190,7 @@ fn export_recollage_en_cours() {
 fn etat_illisible() {
     let (_a, _b, ca, _cb) = deux();
     let e = ca.exporter().unwrap();
-    // Version 1 : état gardé avant le 24 décembre 2026 (OpenMLS 0.9, suite 0x004E), écarté.
+    // Version 1 : ancien format (OpenMLS 0.9, suite 0x004E), écarté.
     let (mut ancienne, mut future) = (e.to_vec(), e.to_vec());
     assert_eq!(e[0], 2);
     (ancienne[0], future[0]) = (1, 3);

@@ -1,7 +1,6 @@
-// Secrets de transport d'une conversation (conception messagerie 2026-12-14 §5 et §7, plan de
-// l'étape 2, décisions 3 et 4). Vecteurs communs : engine/vectors/transport-v1.json, PRODUIT PAR
-// CE MOTEUR, rejoué par le site, les apps et le serveur (qui recalcule `v` et `boite` à partir du
-// jeton d'écriture).
+// Secrets de transport d'une conversation (conception messagerie 2026-12-14 §5 et §7). Vecteurs communs :
+// engine/vectors/transport-v1.json, PRODUIT PAR CE MOTEUR, rejoué par le
+// site, les apps et le serveur (qui recalcule `v` et `boite` à partir du jeton d'écriture).
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --test transport

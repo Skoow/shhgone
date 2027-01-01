@@ -1,8 +1,6 @@
-// Robustesse : 100 000 entrées pseudo-aléatoires (xorshift32, graine fixe, donc rejouable) pour
-// chaque fonction qui lit des octets ou du texte venus de l'extérieur. Aucune ne doit paniquer
-// (`catch_unwind`) ; les erreurs, elles, sont attendues. Durée : quelques secondes en debug
-// (mesurée) : pas besoin de le réserver à la CI en release. Les lectures qui vérifient une signature
-// ou ouvrent un chiffrement à clé publique ont moins d'entrées (`N_LENT`).
+// Robustesse : 100 000 entrées pseudo-aléatoires (xorshift32, graine fixe, donc rejouable) pour chaque fonction qui lit
+// des octets ou du texte venus de l'extérieur. Aucune ne doit paniquer (`catch_unwind`) ; les erreurs sont attendues.
+// Les lectures qui vérifient une signature ou ouvrent un chiffrement à clé publique ont moins d'entrées (`N_LENT`).
 use openmls::prelude::BasicCredential;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{

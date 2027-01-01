@@ -4,7 +4,7 @@
 //! l'avance, ils sont produits ici en cours de test, échangés par fichiers JSON (hex) dans le
 //! dossier `SHH_CROISE_DIR` donné par le test Playwright, qui joue le serveur (numéros `seq`).
 //!
-//! Groupes v4 (salon à entrée libre, D42-113) : plus de KeyPackage ni de Welcome, l'arrivant
+//! Groupes v4 (salon à entrée libre) : plus de KeyPackage ni de Welcome, l'arrivant
 //! entre par la description déposée (GroupInfo scellé sous `K_desc`) et un external commit.
 //! Salon 1 : A (natif, créateur, siège 0) dépose sa description, B (wasm, siège 1) entre par elle.
 //! Salon 2 : C (wasm, créateur, siège 0) dépose la sienne, D (natif, siège 1) entre par elle.
@@ -45,8 +45,7 @@ fn champ(v: &Value, k: &str) -> Vec<u8> {
     unhex(v[k].as_str().unwrap_or_else(|| panic!("champ {k} absent")))
 }
 
-/// Trames d'un champ `t_…` : tableau de trames en hex (plusieurs pour un Commit découpé en
-/// morceaux, D42-48).
+/// Trames d'un champ `t_…` : tableau de trames en hex (plusieurs pour un Commit découpé).
 fn trames(v: &Value, k: &str) -> Vec<Vec<u8>> {
     v[k].as_array()
         .unwrap_or_else(|| panic!("champ {k} absent"))

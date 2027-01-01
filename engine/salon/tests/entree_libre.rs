@@ -848,10 +848,9 @@ fn description_vingt_membres() {
     assert_eq!(p.len(), 20);
 }
 
-/// Un arrivant ne lit jamais un message envoyé avant son arrivée (rappel du propriétaire du
-/// 9 décembre), même servi depuis `R_d` : la description ne porte que l'époque courante et les
-/// clés publiques de l'arbre ; l'external commit lui donne les secrets de l'époque suivante
-/// seulement. Les messages d'entre `R_d` et son entrée, rejoués, ne donnent aucun `Message`.
+/// Un arrivant ne lit jamais un message envoyé avant son arrivée, même servi depuis `R_d` : la description ne porte que
+/// l'époque courante et les clés publiques de l'arbre, et l'external commit ne lui donne que les secrets de l'époque
+/// suivante. Les messages d'entre `R_d` et son entrée, rejoués, ne donnent aucun `Message`.
 #[test]
 fn arrivant_ne_lit_pas_l_historique() {
     let mut sv = Serveur::creer();

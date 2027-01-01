@@ -1,9 +1,8 @@
-// Trame `SHC4` des boîtes de conversation (plan de l'étape 2, tâche 2 ; conception messagerie
-// 2026-12-14 §8). Vecteurs communs : engine/vectors/shc4-v1.json, écrits par le test unitaire
-// `trame4::tests::vecteurs_ecrits` (SHH_GEN_TRANSPORT=1 : la forme à nonce donné est interne).
-// Ici, chaque trame du fichier est refaite par une formule écrite à part (XChaCha20-Poly1305 de
-// RustCrypto appelé directement) et chaque refus est parcouru, couche comprise. Le minuteur est
-// scellé (décision du propriétaire du 15 décembre) : seul le bit volatil est en clair.
+// Trame `SHC4` des boîtes de conversation (conception messagerie 2026-12-14 §8). Vecteurs communs :
+// engine/vectors/shc4-v1.json, écrits par le test unitaire `trame4::tests::vecteurs_ecrits` (SHH_GEN_TRANSPORT=1 : la
+// forme à nonce donné est interne). Ici, chaque trame du fichier est refaite par une formule écrite à part
+// (XChaCha20-Poly1305 de RustCrypto) et chaque refus est parcouru, couche comprise. Le minuteur est scellé : seul le
+// bit volatil est en clair.
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use serde_json::Value;

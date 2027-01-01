@@ -1,7 +1,6 @@
-//! Non-régression du protocole d'exclusion :
-//! les scénarios d'attaque, joués avec le vrai moteur sans contourner son API, affirment
-//! maintenant le comportement corrigé (F1 à F4) ou la limite documentée (F5, H3). Les messages
-//! fabriqués hors de `Salon` (client modifié) sont dans les tests unitaires de `groupe.rs`.
+//! Scénarios d'attaque contre l'exclusion, joués avec le vrai moteur sans contourner son API : chacun affirme le
+//! comportement attendu ou la limite documentée. Les messages fabriqués hors de `Salon` (client modifié) sont dans les
+//! tests unitaires de `groupe.rs`.
 //!
 //! Sièges : 0 = créateur C, 1 = membre A, 2 = exclu X, 3 = Carole. « Invitation » n :
 //! `cles(n)`. X joue un client modifié : il ignore son retrait et garde l'état de l'époque n.
@@ -209,8 +208,8 @@ impl Net {
     }
 }
 
-/// F1, ordre sûr : retrait d'abord (Commit fusionné), puis la rotation à l'époque n+1. A la lit
-/// (l'événement dit son époque, la courante) ; X, resté à l'époque n, ne lit rien.
+/// Retrait d'abord (Commit fusionné), puis la rotation à l'époque n+1. A la lit (l'événement dit son époque, la
+/// courante) ; X, resté à l'époque n, ne lit rien.
 #[test]
 fn h1_ordre_sur_cle_apres_le_commit() {
     let mut n = trio();
@@ -227,7 +226,7 @@ fn h1_ordre_sur_cle_apres_le_commit() {
     assert_eq!(r[1].1, Err(Error::EpoquePerdue));
 }
 
-/// F1, ordre sûr, X honnête qui traite son retrait : groupe inactif, `non_membre`.
+/// Même ordre, X honnête qui traite son retrait : groupe inactif, `non_membre`.
 #[test]
 fn h1_ordre_sur_x_honnete() {
     let mut n = trio();
@@ -254,9 +253,8 @@ fn h1_ordre_sur_x_honnete() {
     );
 }
 
-/// F1 (était cassé) : « retirer puis envoyer la clé » d'un trait, sans attendre l'écho du
-/// Commit. Le moteur refuse tout envoi tant que le Commit est en attente : rien n'est chiffré à
-/// l'époque n, que X connaît. Après l'écho, l'envoi passe, à l'époque n+1.
+/// « Retirer puis envoyer la clé » sans attendre l'écho du Commit : tout envoi est refusé tant qu'il est en attente,
+/// rien n'est chiffré à l'époque n, que X connaît. Après l'écho, l'envoi passe à l'époque n+1.
 #[test]
 fn h1_cle_envoyee_commit_en_attente() {
     let mut n = trio();
@@ -292,9 +290,8 @@ fn h1_cle_envoyee_commit_en_attente() {
     assert!(!lit_le_secret(&r[1].1));
 }
 
-/// F1 (était inapplicable) : A écrit avant d'avoir vu le Commit de retrait, le serveur range
-/// son message après. Il reste lisible (une époque de retard, `max_past_epochs(1)`), mais
-/// l'événement dit maintenant **l'époque du message** : C voit qu'il date d'avant le retrait.
+/// A écrit avant d'avoir vu le Commit de retrait, le serveur range son message après : il reste lisible (une époque de
+/// retard, `max_past_epochs(1)`), mais l'événement dit l'époque du message, et C voit qu'il date d'avant le retrait.
 #[test]
 fn h1_course_message_epoque_n_apres_commit() {
     let mut n = trio();
@@ -313,11 +310,9 @@ fn h1_course_message_epoque_n_apres_commit() {
     );
 }
 
-/// F1 : une rotation chiffrée à l'époque n et rangée après un Commit (ici un renouvellement de
-/// A passé entre l'envoi et le rang) est refusée par tous (`rotation_refusee`) : à l'époque
-/// précédente, un membre retiré depuis l'aurait lue. Le créateur le voit (son époque a changé
-/// entre l'envoi et l'écho ; l'écho le dit :
-/// `RotationARenvoyer`) et la renvoie à l'époque courante.
+/// Une rotation chiffrée à l'époque n et rangée après un Commit est refusée par tous (`rotation_refusee`) : à l'époque
+/// précédente, un membre retiré depuis l'aurait lue. L'écho le dit au créateur (`RotationARenvoyer`), qui la renvoie à
+/// l'époque courante.
 #[test]
 fn rotation_d_une_epoque_passee_refusee() {
     let mut n = trio();
@@ -341,7 +336,7 @@ fn rotation_d_une_epoque_passee_refusee() {
     assert!(lit_la_rotation(&r[0].1, 3));
 }
 
-/// F1 : seul le créateur envoie une rotation (le moteur d'un autre membre refuse de la faire).
+/// Seul le créateur envoie une rotation (le moteur d'un autre membre refuse de la faire).
 #[test]
 fn rotation_reservee_au_createur() {
     let mut n = trio();
@@ -351,9 +346,9 @@ fn rotation_reservee_au_createur() {
     );
 }
 
-/// F5 (limite documentée, spec salon v3 §15 C-P1) : après un simple `retirer`, sans rotation, X
-/// garde `K_trame` et ouvre l'enveloppe de toute trame suivante (bit volatil, règle, taille de
-/// la charge) ; le contenu MLS reste fermé. Après la rotation, il n'ouvre plus rien.
+/// Limite documentée (spec salon v3 §15 C-P1) : après un simple `retirer`, sans rotation, X garde `K_trame` et ouvre
+/// l'enveloppe de toute trame suivante (bit volatil, règle, taille de la charge) ; le contenu MLS reste fermé. Après la
+/// rotation, il n'ouvre plus rien.
 #[test]
 fn p1_retirer_laisse_k_trame() {
     let mut n = trio();
@@ -373,9 +368,8 @@ fn p1_retirer_laisse_k_trame() {
     assert!(lire_en_tete(&t3).is_ok()); // l'en-tête en clair reste lisible par tous (serveur compris)
 }
 
-/// F3 (contrôle) : sans refondation, le groupe reste lié à l'étiquette de l'invitation
-/// d'origine ; le Welcome d'une arrivante munie de la nouvelle invitation est refusé. Le lien
-/// entre le groupe MLS et l'invitation est gardé : c'est la rotation qui refonde le groupe.
+/// Sans refondation, le groupe reste lié à l'étiquette de l'invitation d'origine : le Welcome d'une arrivante munie de
+/// la nouvelle invitation est refusé. C'est la rotation qui refonde le groupe.
 #[test]
 fn rotation_sans_refondation_refuse_l_arrivante() {
     let mut n = trio();
@@ -388,10 +382,9 @@ fn rotation_sans_refondation_refuse_l_arrivante() {
     assert_eq!(n.arrivee(3, 3), Err(Error::MlsInvalide));
 }
 
-/// F3 et F4, de bout en bout : exclusion (`0x09`) → retrait → rotation (`K_maître_s'` seule) →
-/// refondation du groupe sous la nouvelle invitation → Carole entre avec la nouvelle
-/// invitation ; X ne lit plus rien ; l'ancienne invitation ne marche plus ; les codes de
-/// vérification des membres restés ne changent pas.
+/// De bout en bout : exclusion (`0x09`), retrait, rotation (`K_maître_s'` seule), refondation du groupe sous la
+/// nouvelle invitation ; Carole entre avec elle ; X ne lit plus rien, l'ancienne invitation ne marche plus, les codes
+/// de vérification des membres restés ne changent pas.
 #[test]
 fn exclusion_rotation_nouvelle_arrivante() {
     let mut n = trio();
@@ -421,7 +414,7 @@ fn exclusion_rotation_nouvelle_arrivante() {
         panic!("{enveloppe:?}")
     };
     assert_eq!(*numero, 1);
-    // F4 : A tire les clés du salon de K_maître_s' seule, les mêmes que l'invitation 3.
+    // A tire les clés du salon de K_maître_s' seule, les mêmes que l'invitation 3.
     let cles_a = cles_depuis_maitre(cle.as_bytes());
     assert_eq!(cles_a.tag(), cles(3).tag());
     assert_eq!(cles_a.k_trame(), cles(3).k_trame());
@@ -549,9 +542,8 @@ fn exclu_ecrit_apres_retrait() {
     }
 }
 
-/// F2 (était cassé) : après le `0x09` et avant le Commit qui retire sa feuille, le moteur
-/// refuse d'envoyer (`retrait_en_attente`) : rien n'est chiffré pour X après son exclusion.
-/// Tout membre peut le retirer ; ensuite l'envoi passe et X ne le lit pas.
+/// Après le `0x09` et avant le Commit qui retire la feuille de X, le moteur refuse d'envoyer (`retrait_en_attente`).
+/// Tout membre peut la retirer ; ensuite l'envoi passe et X ne le lit pas.
 #[test]
 fn envoi_refuse_exclu_encore_dans_l_arbre() {
     let mut n = trio();
@@ -588,8 +580,8 @@ fn envoi_refuse_exclu_encore_dans_l_arbre() {
     assert_eq!(r[1].1, Err(Error::EpoquePerdue));
 }
 
-/// F2 (était cassé) : après le `0x09`, un Commit de X (renouvellement) relayé par un serveur
-/// complice est refusé par tous, avant fusion ; un message de X aussi. Le retrait passe ensuite.
+/// Après le `0x09`, un Commit ou un message de X relayé par un serveur complice est refusé par tous, avant fusion. Le
+/// retrait passe ensuite.
 #[test]
 fn commit_d_un_exclu_marque_parti() {
     let mut n = trio();
@@ -613,10 +605,9 @@ fn commit_d_un_exclu_marque_parti() {
     assert_eq!(n.s(1).membres(), vec![0, 1]);
 }
 
-/// H3 (limite documentée, spec salon v3 §15) : **avant** le `0x09`, X est un membre comme un
-/// autre ; son renouvellement rangé avant le retrait du créateur fait perdre ce retrait, qui
-/// est rejoué. D'où l'ordre imposé à l'appelant : `exclure` (`0x09`) d'abord, retrait ensuite.
-/// Une fois le `0x09` reçu, les Commits de X ne prennent plus l'époque (test ci-dessus).
+/// Limite documentée (spec salon v3 §15) : avant le `0x09`, X est un membre comme un autre ; son renouvellement rangé
+/// avant le retrait du créateur fait perdre ce retrait, qui est rejoué. L'appelant doit donc faire `exclure` (`0x09`)
+/// d'abord, le retrait ensuite.
 #[test]
 fn exclu_retarde_son_retrait_avant_le_0x09() {
     let mut n = trio();
@@ -646,16 +637,12 @@ fn exclu_retarde_son_retrait_avant_le_0x09() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Relecture du commit dcb6fa1 : sept invariants (hypothèses 1 à 7, confirmées à la
-// lecture du code d'origine ; ces tests utilisent l'interface corrigée et n'y ont pas été
-// rejoués) ; spec salon v3 §15.1, « Relecture des règles du 13 novembre ».
-// Les messages et Commits fabriqués hors de `Salon` sont dans les tests unitaires de `groupe.rs`.
+// Invariants de l'exclusion (spec salon v3 §15.1). Les messages et Commits fabriqués hors de `Salon` sont dans les
+// tests unitaires de `groupe.rs`.
 // ---------------------------------------------------------------------------------------------
 
-/// Point 1 : la marque « parti ou exclu » porte sur l'arrivée (siège, nonce) de la feuille. Une
-/// nouvelle annonce sur le même siège (fausse arrivée d'un serveur complice, ou vraie arrivée
-/// sur un siège libéré), la même arrivée annoncée de nouveau ou une liste complète qui remplace
-/// le siège ne lèvent rien tant que l'ancienne feuille est dans l'arbre.
+/// La marque « parti ou exclu » porte sur l'arrivée (siège, nonce) de la feuille : tant que celle-ci est dans l'arbre,
+/// ni nouvelle annonce sur le siège, ni même arrivée annoncée de nouveau, ni liste complète ne la lèvent.
 #[test]
 fn p1_nouvelle_annonce_ne_leve_pas_l_exclusion() {
     let mut n = trio();
@@ -699,11 +686,8 @@ fn p1_nouvelle_annonce_ne_leve_pas_l_exclusion() {
     assert!(!lit_le_secret(&r[1].1));
 }
 
-/// Point 1 : un message `rotation` exige que **chaque** feuille soit l'annonce courante de son
-/// siège. Pendant une reprise (0x0A : A revient après un rechargement, son ancienne feuille
-/// attend d'être remplacée), l'ancienne feuille est à retirer (même jugement que
-/// par la liste complète, `reprise_meme_jugement_par_le_flux_et_par_la_liste`) : ni message ni
-/// rotation ; le Commit qui ajoute A revenu (ou un retrait) la retire, puis la rotation passe.
+/// Un message `rotation` exige que chaque feuille soit l'annonce courante de son siège. Pendant une reprise (0x0A),
+/// l'ancienne feuille est à retirer : ni message ni rotation, jusqu'au Commit qui la retire.
 #[test]
 fn p1_rotation_exige_chaque_feuille_annoncee() {
     let mut n = trio();
@@ -728,10 +712,9 @@ fn p1_rotation_exige_chaque_feuille_annoncee() {
     assert!(lit_la_rotation(&r[1].1, 3));
 }
 
-/// Point 2 : le créateur apprend à l'écho si sa rotation a été acceptée. Un départ (0x03)
-/// annoncé entre l'envoi et l'écho la fait refuser chez les membres **sans changer l'époque** :
-/// l'écho rend `RotationARenvoyer` (avant : `Ignore`, et le créateur refondait seul). Le siège
-/// parti retiré, la rotation renvoyée est acceptée, et l'écho le dit.
+/// Le créateur apprend à l'écho si sa rotation a été acceptée. Un départ (0x03) annoncé entre l'envoi et l'écho la fait
+/// refuser sans changer l'époque : l'écho rend `RotationARenvoyer`, et la rotation renvoyée après le retrait du parti
+/// est acceptée.
 #[test]
 fn p2_echo_de_la_rotation() {
     let mut n = trio();
@@ -772,10 +755,9 @@ fn p2_echo_de_la_rotation() {
     );
 }
 
-/// Point 3 : après une refondation, un siège connu ne revient qu'avec la clé d'identité qu'il
-/// avait (même arrivée) : le KeyPackage d'une autre clé est ignoré, son ajout refusé. Un membre
-/// refondé n'entre que dans le groupe du créateur qu'il connaissait : le Welcome d'un faux
-/// groupe (autre clé au siège du créateur, serveur complice) est refusé ; le vrai passe ensuite.
+/// Après une refondation, un siège connu ne revient qu'avec la clé d'identité qu'il avait (même arrivée) : une autre
+/// clé est ignorée et son ajout refusé. Un membre refondé n'entre que dans le groupe du créateur qu'il connaissait : un
+/// faux groupe (serveur complice) est refusé ; le vrai passe ensuite.
 #[test]
 fn p3_refondation_garde_les_identites() {
     let mut n = trio();
@@ -839,13 +821,9 @@ fn p3_refondation_garde_les_identites() {
     }
 }
 
-/// Point 4 : le rôle de créateur ne suit pas le numéro de siège. Une reprise annoncée du siège 0
-/// (fantôme d'un serveur complice, ou vrai créateur revenu avec une nouvelle clé) entre dans le
-/// groupe sans les droits du créateur : son moteur le sait (l'identifiant du groupe porte la clé
-/// du créateur d'origine) et refuse de retirer un membre présent ou d'envoyer la rotation.
-/// (Le Commit et la rotation fabriqués par un client modifié : tests unitaires de `groupe.rs`.)
-/// la reprise de ce test a une identité tirée au hasard, donc sans `S_gestion`
-/// (fantôme, ou créateur revenu sans son lien de gestion) ; avec `S_gestion`, voir `role_*`.
+/// Le rôle de créateur ne suit pas le numéro de siège. Une reprise annoncée du siège 0 avec une autre clé (fantôme, ou
+/// créateur revenu sans son lien de gestion) entre sans les droits : l'identifiant du groupe porte la clé du créateur
+/// d'origine, donc ni retrait d'un présent ni rotation. Avec `S_gestion`, voir `role_*`.
 #[test]
 fn p4_reprise_du_siege_du_createur_sans_ses_droits() {
     let mut n = trio();
@@ -890,8 +868,8 @@ fn p4_reprise_du_siege_du_createur_sans_ses_droits() {
     assert!(f.retirer(&cles(1), 2).is_ok());
 }
 
-/// Point 5 : la clé des appels (`exporter_sframe`) suit les refus d'`envoyer` : pas de clé de
-/// l'époque qu'un Commit en attente ferme, ni tant qu'une feuille partie ou exclue la connaît.
+/// La clé des appels (`exporter_sframe`) suit les refus d'`envoyer` : pas de clé d'une époque qu'un Commit en attente
+/// ferme, ni tant qu'une feuille partie ou exclue la connaît.
 #[test]
 fn p5_cle_d_appel_memes_refus_que_l_envoi() {
     let mut n = trio();
@@ -917,11 +895,9 @@ fn p5_cle_d_appel_memes_refus_que_l_envoi() {
     assert_eq!(*k0, *n.s(1).exporter_sframe().unwrap());
 }
 
-/// Point 6 : le refus d'envoi ne se laisse pas prolonger sans fin. Un membre encore admis
-/// (client modifié : il ignore le 0x03) enchaîne des renouvellements rangés avant le retrait du
-/// siège parti. Avant : chacun prenait l'époque, le retrait perdait à chaque tour, tout envoi
-/// restait refusé. Maintenant : tant qu'une feuille est à retirer, un Commit qui ne la retire
-/// pas est refusé ; le retrait passe au premier tour.
+/// Le refus d'envoi ne se prolonge pas sans fin : un membre encore admis (client modifié qui ignore le 0x03) enchaîne
+/// des renouvellements, mais tant qu'une feuille est à retirer, un Commit qui ne la retire pas est refusé ; le retrait
+/// passe au premier tour.
 #[test]
 fn p6_retrait_prioritaire_pas_de_blocage() {
     let mut n = trio();
@@ -947,9 +923,8 @@ fn p6_retrait_prioritaire_pas_de_blocage() {
     }
 }
 
-/// Point 6, côté honnête : un renouvellement ou un ajout fait par le moteur pendant qu'une
-/// feuille est à retirer la retire dans le même Commit (il n'est donc jamais refusé pour cela) ;
-/// un Commit préparé avant le 0x03 et revenu après est abandonné à son écho (`CommitPerdu`).
+/// Côté honnête : un renouvellement ou un ajout fait pendant qu'une feuille est à retirer la retire dans le même
+/// Commit ; un Commit préparé avant le 0x03 et revenu après est abandonné à son écho (`CommitPerdu`).
 #[test]
 fn p6_tout_commit_retire_les_partis() {
     let mut n = trio();
@@ -981,10 +956,9 @@ fn p6_tout_commit_retire_les_partis() {
     assert_eq!(n.s(0).membres(), vec![0, 1]);
 }
 
-/// Point 7 : le numéro `n` de la rotation est celui de l'exclusion annoncée par le serveur
-/// (`r` du 0x09, donné par `marquer_exclu`). Sans 0x09, ou avec un autre numéro, le créateur ne
-/// l'envoie pas ; un membre qui n'a pas reçu ce 0x09 la refuse ; un numéro déjà servi ne
-/// resert pas.
+/// Le numéro `n` de la rotation est celui de l'exclusion annoncée par le serveur (`r` du 0x09, donné par
+/// `marquer_exclu`). Sans 0x09 ou avec un autre numéro, le créateur ne l'envoie pas ; un membre sans ce 0x09 la refuse ;
+/// un numéro servi ne resert pas.
 #[test]
 fn p7_numero_de_rotation_lie_a_l_exclusion() {
     let mut n = trio();

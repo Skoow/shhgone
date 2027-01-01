@@ -299,9 +299,8 @@ fn refus_cle_demandes() -> Value {
     };
     let mut hors_courbe = [0u8; 32];
     hors_courbe[0] = 2;
-    // Point neutre (petit ordre) et R = B, S = 1 : [S]B − [k]A = B pour tout message. Une
-    // vérification Ed25519 sans le contrôle de petit ordre (ed25519.Verify de Go) l'accepte ;
-    // verify_strict la refuse : le serveur doit la refuser aussi.
+    // Point neutre (petit ordre) et R = B, S = 1 : [S]B − [k]A = B pour tout message. Une vérification Ed25519 sans
+    // contrôle de petit ordre (ed25519.Verify de Go) l'accepte : le serveur doit le refuser comme verify_strict.
     let mut neutre = [0u8; 32];
     neutre[0] = 1;
     let mut sig_neutre = [0x66u8; 64];
@@ -310,7 +309,7 @@ fn refus_cle_demandes() -> Value {
     sig_neutre[32] = 1;
     let sk_a = SigningKey::from_bytes(&derive("graine/a"));
     let boite = boite_a();
-    // Certificats d'avant, sur la clé d'aujourd'hui : version 2 (sans jour), version 3 (sans boîte).
+    // Anciens formats sur la clé actuelle : version 2 (sans jour), version 3 (sans boîte).
     let sig_v2 = sk_a
         .sign(&[&b"shhgone/v2/cle-demandes"[..], &ca.cle].concat())
         .to_bytes();

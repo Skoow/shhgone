@@ -1,7 +1,5 @@
-//! Groupe de 200 membres, arbre plein (chacun a fait un Commit) : Welcome, Commits et point de
-//! reprise passent par les formats de la boîte, avec des retraits et des retours. Avant les
-//! morceaux de point et les 255 morceaux de trame, un groupe s'arrêtait à 64 Ko : 46 membres, ou
-//! environ 24 une fois que chacun avait écrit.
+//! Groupe de 200 membres, arbre plein (chacun a fait un Commit) : Welcome, Commits et point de reprise passent par les
+//! formats de la boîte, avec des retraits et des retours.
 use openmls::prelude::tls_codec::Deserialize as _;
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
