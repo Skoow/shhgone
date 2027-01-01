@@ -43,7 +43,9 @@ const anneau = (p) => `<svg class="${p < .15 ? "bout" : ""}" viewBox="0 0 52 52"
 // Identité jetable : le trait et son logo, de la même couleur. Chez l'autre, toujours entier : la date de fin n'est jamais dite.
 const jeton = (p = 1, reste) => anneau(p) + `<i class="jl ${reste ? "jr" : ""}" role="img" aria-label="Identité jetable">${reste || ic("clock-countdown")}</i>`;
 const directs = new Map([["sarah", 2], ["papa", 1]]); // position en direct : 1 = je partage la mienne, 2 = la personne partage la sienne, 3 = les deux
-const av = (k, c = "") => GROUPES[k] ? `<span class="av grp ${GROUPES[k].fin ? "vie" : ""} ${c}">${GROUPES[k].fin ? anneau(Math.max(0, Math.min(1, (GROUPES[k].fin - Date.now()) / (VIES[GROUPES[k].vie][1] * 864e5)))) : ""}<span class="ens">${[...GROUPES[k].m].sort((a, b) => (a === "moi") - (b === "moi")).slice(0, 2).map((m) => av(m)).join("")}</span></span>`
+// Dans un canal, un membre ne voit que les administrateurs (D42-256) ; le nombre de membres, lui, se voit.
+const seVoient = (g) => g.canal && !g.a.includes("moi") ? g.m.filter((k) => k === "moi" || g.a.includes(k)) : g.m;
+const av = (k, c = "") => GROUPES[k] ? `<span class="av grp ${GROUPES[k].fin ? "vie" : ""} ${c}">${GROUPES[k].fin ? anneau(Math.max(0, Math.min(1, (GROUPES[k].fin - Date.now()) / (VIES[GROUPES[k].vie][1] * 864e5)))) : ""}<span class="ens">${[...seVoient(GROUPES[k])].sort((a, b) => (a === "moi") - (b === "moi")).slice(0, 2).map((m) => av(m)).join("")}</span></span>`
   : k === "notes" ? `<span class="av note ${c}">${ic("notebook")}</span>` : `<span class="av ${directs.get(k) & 2 ? "direct" : ""} ${JETABLES.has(k) ? "jet" : ""} ${c}"><img src="${k === "moi" && photoMoi || trameDe(k, TEINTE[k])}" alt="">${k === "moi" && photoMoi ? "" : `<b>${NOMS[k][0]}</b>`}${JETABLES.has(k) ? jeton() : ""}</span>`;
 // Ma photo, une fois cadrée.
 let photoMoi = "";
@@ -223,7 +225,7 @@ const pileDem = () => `<span class="piled">${demandes.slice(0, 3).map((d) => av(
 // Une demande : accepter, refuser, bloquer. La même ligne dans la liste et quand elle arrive en direct.
 const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? "" : `<button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button>`}<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`;
 const choixDuree = (x) => `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Fonctionnement">i</button></p><div class="seg" style="--k:${x.durees[x.qui] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (x.durees[x.qui] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`;
-const communs = (q) => Object.keys(GROUPES).filter((k) => GROUPES[k].m.includes(q) && !partis.has(k) && rangees.some((l) => l[0] === k));
+const communs = (q) => Object.keys(GROUPES).filter((k) => seVoient(GROUPES[k]).includes(q) && !partis.has(k) && rangees.some((l) => l[0] === k));
 let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 3]];
 let themeApp = "minuit", dessins = true, enLigne = true, nomMoi = "Hugo", dou = "contacts";
 const nuitOn = () => racine.classList.contains("nuit");
