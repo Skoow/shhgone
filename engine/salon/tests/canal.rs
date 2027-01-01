@@ -7,10 +7,10 @@ use shhdrop_salon::{
     Avis, BLOC, Canal, Chaine, CleCanal, CleIdentite, Cles, DemandeCanal, ETAPES_MAX, Error, Fiche,
     IdentiteCompte, Minuteur, Recollage, Reponse, SecretAdministrateurs, TAILLE_CLE_REMISE,
     TAILLE_COLIS_ABONNE, TAILLE_COLIS_ADMINISTRATEUR, TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE,
-    TAILLE_REPONSES, cle_publication, cles_boite, jeton_lien_canal, lire_remise, ouvrir_accueil,
-    ouvrir_colis_canal, ouvrir_publication, ouvrir_reponses, publier, sceller_accueil,
-    sceller_colis_canal, sceller_reponses, secret_lien_canal, tirer_secret, trames_publication,
-    verifier_preuve_canal,
+    TAILLE_REPONSES, Total, cle_publication, cles_boite, ecrire_totaux, jeton_lien_canal,
+    lire_remise, lire_totaux, ouvrir_accueil, ouvrir_colis_canal, ouvrir_publication,
+    ouvrir_reponses, publier, sceller_accueil, sceller_colis_canal, sceller_reponses,
+    secret_lien_canal, tirer_secret, trames_publication, verifier_preuve_canal,
 };
 use zeroize::Zeroizing;
 
@@ -61,6 +61,8 @@ fn avis(c: &Canal, n: u64, administrateurs: &[&Compte], chaine: Chaine) -> Avis 
         cle_due: false,
         secret_du: false,
         minuteur: Minuteur::SeptJours,
+        lien: 2,
+        fin_lien: 500_000,
         nom: "Club de lecture".into(),
         photo: Some([&b"RIFF1234WEBP"[..], &[3; 7_000]].concat()),
         membres: 3,
@@ -469,6 +471,8 @@ fn attendu() -> Value {
         "signature": hex(&sig),
         "preuve": hex(&preuve),
         "tirage_lien": hex(&[3; 16]),
+        "tirage_lien_2": hex(&secret(0).tirage_lien(2)),
+        "totaux": hex(&ecrire_totaux(7, &totaux())),
         "secret_lien": hex(&sha(&[b"shhgone/v1/canal/lien", &[9; 32], &pk, &[3; 16]])[..16]),
     })
 }
@@ -545,6 +549,32 @@ fn vecteurs_canal() {
     );
     let l = a.empreinte_liste(&c, &[chef.fiche, m.fiche]);
     assert_eq!(hex(&l), s["liste"]);
+}
+
+fn totaux() -> Vec<Total> {
+    vec![
+        Total {
+            cible: [1; 16],
+            emojis: vec![("👍".into(), 999), ("🎉".into(), 1)],
+            choix: vec![0, 300],
+        },
+        Total::default(),
+    ]
+}
+
+#[test]
+fn totaux_des_reponses() {
+    let o = ecrire_totaux(7, &totaux());
+    assert_eq!(lire_totaux(&o).unwrap(), Some((7, totaux())));
+    assert_eq!(lire_totaux(b"{\"v\":1}").unwrap(), None);
+    for n in 13..o.len() - 18 {
+        refus(lire_totaux(&o[..n]));
+    }
+    let faux = Total {
+        emojis: vec![("insulte".into(), 1)],
+        ..Total::default()
+    };
+    refus(lire_totaux(&ecrire_totaux(7, &[faux])));
 }
 
 /// Octets au hasard, ou un message vrai abîmé : jamais de panique.

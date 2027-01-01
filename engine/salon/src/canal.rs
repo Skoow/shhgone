@@ -77,6 +77,7 @@ const REPONSE: &str = "shhgone/v1/canal/reponse";
 const ANCIEN: &str = "shhgone/v1/canal/ancien";
 const DEMANDE: &[u8] = b"shhgone/v1/canal/demande";
 const LIEN: &[u8] = b"shhgone/v1/canal/lien";
+const TIRAGE: &str = "shhgone/v1/canal/lien/tirage/";
 const JETON_LIEN: &str = "shhgone/v1/canal/lien/jeton";
 const ACCUEIL: &str = "shhgone/v1/canal/accueil";
 
@@ -278,6 +279,14 @@ impl SecretAdministrateurs {
     /// Clé HPKE des demandes et des réponses.
     pub fn cle_reponse(&self) -> Result<Vec<u8>> {
         Ok(paire(&self.alea())?.1)
+    }
+
+    /// Tirage du lien de numéro `n` : chaque administrateur le retrouve, et il change avec leur secret.
+    pub fn tirage_lien(&self, n: u16) -> [u8; 16] {
+        let h: Cle = hkdf(&*self.a, &format!("{TIRAGE}{n}"));
+        let mut t = [0; 16];
+        t.copy_from_slice(&h[..16]);
+        t
     }
 
     /// Le suivant, et de quoi retrouver celui-ci avec lui.
@@ -542,6 +551,9 @@ pub struct Avis {
     /// Un administrateur est parti : clé et secret des administrateurs neufs avant tout.
     pub secret_du: bool,
     pub minuteur: Minuteur,
+    /// Numéro du lien, 0 : aucun ([`SecretAdministrateurs::tirage_lien`]), et sa fin en heures depuis 1970, 0 : sans fin.
+    pub lien: u16,
+    pub fin_lien: u32,
     pub nom: String,
     /// À redessiner par l'app avant de la montrer.
     pub photo: Option<Vec<u8>>,
@@ -596,6 +608,8 @@ impl Avis {
         o.extend_from_slice(&self.jour_cle.to_be_bytes());
         o.push(u8::from(self.cle_due) | u8::from(self.secret_du) << 1);
         o.push(self.minuteur as u8);
+        o.extend_from_slice(&self.lien.to_be_bytes());
+        o.extend_from_slice(&self.fin_lien.to_be_bytes());
         o.extend_from_slice(&self.membres.to_be_bytes());
         o.extend_from_slice(&self.liste);
         champ(&mut o, &self.cle_reponse);
@@ -624,6 +638,8 @@ impl Avis {
         let jour_cle = u32::from_be_bytes(r.n()?);
         let drapeaux = r.octet()?;
         let minuteur = Minuteur::depuis(r.octet()?.into()).ok_or(REFUS)?;
+        let lien = u16::from_be_bytes(r.n()?);
+        let fin_lien = u32::from_be_bytes(r.n()?);
         let membres = u16::from_be_bytes(r.n()?);
         let liste = r.n()?;
         let cle_reponse = r.champ()?.to_vec();
@@ -660,6 +676,8 @@ impl Avis {
             cle_due: drapeaux & 1 != 0,
             secret_du: drapeaux & 2 != 0,
             minuteur,
+            lien,
+            fin_lien,
             nom: nom.to_owned(),
             photo: Some(photo.to_vec()).filter(|p| !p.is_empty()),
             membres,
@@ -998,6 +1016,66 @@ fn lire_reponses(
         });
     }
     r.0.is_empty().then_some((numero, reponses)).ok_or(REFUS)
+}
+
+/// Ce que tous voient des réponses à une publication : des nombres, jamais qui.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Total {
+    pub cible: [u8; 16],
+    pub emojis: Vec<(String, u16)>,
+    /// Voix de chaque rang d'un sondage.
+    pub choix: Vec<u16>,
+}
+
+/// Texte d'une publication qui porte des totaux : aucun message ne commence ainsi.
+const TOTAUX: &[u8; 4] = b"SHT1";
+
+/// `heure_ms` : les plus récents remplacent les autres, des anciens redits sont laissés.
+pub fn ecrire_totaux(heure_ms: u64, l: &[Total]) -> Vec<u8> {
+    let mut o = TOTAUX.to_vec();
+    o.extend_from_slice(&heure_ms.to_be_bytes());
+    for t in l {
+        o.extend_from_slice(&t.cible);
+        o.push(t.emojis.len() as u8);
+        for (e, n) in &t.emojis {
+            o.push(e.len() as u8);
+            o.extend_from_slice(e.as_bytes());
+            o.extend_from_slice(&n.to_be_bytes());
+        }
+        o.push(t.choix.len() as u8);
+        t.choix
+            .iter()
+            .for_each(|n| o.extend_from_slice(&n.to_be_bytes()));
+    }
+    o
+}
+
+/// `None` : un message.
+pub fn lire_totaux(texte: &[u8]) -> Result<Option<(u64, Vec<Total>)>> {
+    let Some(o) = texte.strip_prefix(TOTAUX) else {
+        return Ok(None);
+    };
+    let (mut r, mut l) = (Lu(o), Vec::new());
+    let heure_ms = r.u64()?;
+    while !r.0.is_empty() {
+        let cible = r.n()?;
+        let mut emojis = Vec::new();
+        for _ in 0..r.octet()? {
+            let n = r.octet()?;
+            let e = core::str::from_utf8(r.octets(n.into())?).map_err(|_| REFUS)?;
+            if !dans_la_liste(e) {
+                return Err(REFUS);
+            }
+            emojis.push((e.to_owned(), u16::from_be_bytes(r.n()?)));
+        }
+        let choix = (0..r.octet()?).map(|_| r.n().map(u16::from_be_bytes));
+        l.push(Total {
+            cible,
+            emojis,
+            choix: choix.collect::<Result<_>>()?,
+        });
+    }
+    Ok(Some((heure_ms, l)))
 }
 
 /// Ce que montre un lien avant la demande d'entrée.

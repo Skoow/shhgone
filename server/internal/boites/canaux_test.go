@@ -612,6 +612,32 @@ func TestCanalFins(t *testing.T) {
 	if n := c.b.compter(t, `SELECT (SELECT count(*) FROM lecteurs WHERE l=?1) + (SELECT count(*) FROM abonnes WHERE l=?1) + (SELECT count(*) FROM colis WHERE l=?1)`, l32(c.membre)); n != 0 {
 		t.Error("traces :", n)
 	}
+	// Sa fiche attend l'avis suivant, pour les seuls administrateurs.
+	partis := func(veut byte, n int) {
+		t.Helper()
+		o, err := c.lire(c.chef, LireCanal)
+		if err != nil || o[20] != veut || c.b.compter(t, `SELECT count(*) FROM partis`) != n {
+			t.Errorf("partis : %d, %v", o[20], err)
+		}
+	}
+	partis(3, 1)
+	c.compte(t)
+	if o, err := c.lire(c.chef, LireFiches, zero32...); err != nil || len(o) != 3*(33+tailleFicheCanal) {
+		t.Error("fiches :", len(o), err)
+	}
+	if err := c.changer(c.chef, false, [][32]byte{c.membre}); err != nil {
+		t.Fatal(err)
+	}
+	partis(1, 0)
+	if err := c.changer(c.chef, false, [][32]byte{c.membre}); !errors.Is(err, ErrRequete) {
+		t.Error("retiré deux fois :", err)
+	}
+	c.entrer(t, c.membre, false)
+	if err := s.QuitterCanal(c.au(c.membre)); err != nil {
+		t.Fatal(err)
+	}
+	c.entrer(t, c.membre, false) // revenu avant l'avis suivant
+	partis(1, 0)
 	c.compte(t)
 	d := nouveauCanalSur(t, c.b)
 	c.b.clk.Add((JoursVide + 1) * 24 * time.Hour)

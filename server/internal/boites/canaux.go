@@ -59,8 +59,8 @@ var pages = map[byte]struct {
 }{
 	LireManquants: {`SELECT l, administre, remise FROM abonnes JOIN lecteurs USING(boite, l)
 		WHERE boite=?1 AND l>?2 AND servi < (SELECT v FROM canaux WHERE boite=?1) ORDER BY l LIMIT ?3`, 48},
-	LireFiches: {`SELECT l, administre, fiche FROM abonnes JOIN lecteurs USING(boite, l)
-		WHERE boite=?1 AND l>?2 ORDER BY l LIMIT ?3`, 200},
+	LireFiches: {`SELECT l, administre, fiche FROM abonnes JOIN lecteurs USING(boite, l) WHERE boite=?1 AND l>?2
+		UNION ALL SELECT l, 2, fiche FROM partis WHERE boite=?1 AND l>?2 ORDER BY l LIMIT ?3`, 200},
 	LireDemandes: {`SELECT marque, l, demande FROM demandes_canal WHERE boite=?1 AND marque>?2 ORDER BY marque LIMIT ?3`, 5},
 	LireReponses: {`SELECT marque, l, reponses FROM abonnes WHERE boite=?1 AND marque>?2 AND reponses IS NOT NULL ORDER BY marque LIMIT ?3`, 15},
 	LireRemises: {`SELECT l, administre, remise FROM abonnes JOIN lecteurs USING(boite, l)
@@ -172,6 +172,7 @@ func ouvrirCanal(q ligne, a Acces, chef bool) (x etat, n, v uint64, err error) {
 func poidsCanaux(q ligne, cond string, args ...any) (o int64, err error) {
 	err = q.QueryRow(`SELECT (SELECT count(*) FROM canaux WHERE `+cond+`) * `+strconv.Itoa(poidsCanal)+`
 		+ (SELECT count(*) FROM abonnes WHERE `+cond+`) * `+strconv.Itoa(poidsAbonne)+`
+		+ (SELECT count(*) FROM partis WHERE `+cond+`) * `+strconv.Itoa(tailleFicheCanal)+`
 		+ (SELECT count(*) FROM colis WHERE `+cond+`) * `+strconv.Itoa(tailleColisAdmin)+`
 		+ (SELECT count(*) FROM demandes_canal WHERE `+cond+`) * `+strconv.Itoa(tailleDemandeCanal), args...).Scan(&o)
 	return o, err
@@ -275,6 +276,9 @@ func ajouterMembre(tx *store.Tx, x etat, p pose, servi uint64) error {
 	if err := touche(r, err, ErrRequete); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM partis WHERE boite=? AND l=?`, x.id[:], p.l[:]); err != nil {
+		return err
+	}
 	_, err = tx.Exec(`INSERT INTO abonnes(rowid, boite, l, numero, servi, remise, fiche) VALUES(random(),?,?,?,?,?,?)`,
 		x.id[:], p.l[:], numeroRemise(p.remise), servi, p.remise, p.fiche)
 	return err
@@ -294,6 +298,15 @@ func changerCanal(tx *store.Tx, a Acces, c changement) error {
 	moi := lecteur(*a.Membre)
 	perdu := false
 	for l := range c.retires {
+		r, err := tx.Exec(`DELETE FROM partis WHERE boite=? AND l=?`, x.id[:], l[:])
+		if err != nil {
+			return err
+		}
+		if parti, err := r.RowsAffected(); err != nil {
+			return err
+		} else if parti > 0 {
+			continue
+		}
 		administre, err := role(tx, x.id, l)
 		if err != nil {
 			return err
@@ -411,9 +424,9 @@ func (s *Service) RemettreCles(a Acces, corps []byte) error {
 }
 
 // LireCanal : quoi u8, puis pour une page l'empreinte ou la marque (u64) après laquelle reprendre.
-//   - LireCanal (tout membre) : n u64 ‖ v u64 ‖ numéro de remise u32 ‖ administre u8 ‖ longueur u16 ‖ avis ‖ ses colis :
+//   - LireCanal (tout membre) : n u64 ‖ v u64 ‖ numéro de remise u32 ‖ administre u8 (3 : et des membres sont partis depuis l'avis) ‖ longueur u16 ‖ avis ‖ ses colis :
 //     v u64 ‖ longueur u16 ‖ colis ;
-//   - LireManquants, LireFiches (administrateur) : empreinte 32 ‖ administre u8 ‖ clé de remise, ou fiche ;
+//   - LireManquants, LireFiches (administrateur) : empreinte 32 ‖ administre u8 (2 : parti, à retirer de la liste) ‖ clé de remise, ou fiche ;
 //   - LireRemises (administrateur) : de même, clés de remise des administrateurs et du membre de l'empreinte donnée : de quoi leur
 //     sceller la clé qui change, ou le secret à qui devient administrateur ;
 //   - LireDemandes, LireReponses (administrateur) : marque u64 ‖ empreinte 32 ‖ bloc.
@@ -477,6 +490,13 @@ func (s *Service) lireAvis(x etat, moi [32]byte, n, v uint64) ([]byte, error) {
 	administre := byte(0)
 	if x.administre {
 		administre = 1
+		var partis bool
+		if err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM partis WHERE boite=?)`, x.id[:]).Scan(&partis); err != nil {
+			return nil, err
+		}
+		if partis {
+			administre = 3
+		}
 	}
 	out = append(binary.BigEndian.AppendUint16(append(out, administre), uint16(len(avis))), avis...)
 	rows, err := s.lecture.Query(`SELECT v, colis FROM colis WHERE boite=? AND l=? ORDER BY v`, x.id[:], moi[:])
@@ -665,7 +685,7 @@ func (s *Service) RefuserDemande(a Acces, corps []byte) error {
 	})
 }
 
-// QuitterCanal : le membre s'efface, avec sa fiche, ses colis et ses réponses. Un administrateur part par ChangerCanal (ErrRequete).
+// QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis). Un administrateur part par ChangerCanal (ErrRequete).
 func (s *Service) QuitterCanal(a Acces) error {
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
@@ -677,6 +697,9 @@ func (s *Service) QuitterCanal(a Acces) error {
 			return ErrRequete
 		}
 		moi := lecteur(*a.Membre)
+		if _, err := tx.Exec(`INSERT INTO partis(rowid, boite, l, fiche) SELECT random(), boite, l, fiche FROM abonnes WHERE boite=? AND l=?`, x.id[:], moi[:]); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l=?`, x.id[:], moi[:])
 		return err
 	})

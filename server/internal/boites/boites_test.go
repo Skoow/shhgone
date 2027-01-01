@@ -823,6 +823,7 @@ func TestColonnesBoites(t *testing.T) {
 		"canaux":         {"boite", "n", "v", "marque", "avis", "lien", "fin", "accueil"},
 		"abonnes":        {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
 		"colis":          {"boite", "l", "v", "colis"},
+		"partis":         {"boite", "l", "fiche"},
 		"demandes_canal": {"boite", "l", "marque", "jour", "demande"},
 		"morceaux_point": {"boite", "epoque", "administre", "i", "point"},
 	} {
@@ -841,7 +842,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 11 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 12 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

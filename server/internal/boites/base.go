@@ -90,7 +90,8 @@ ALTER TABLE morceaux RENAME TO morceaux_point;`
 // avis scellé, marque (dernière donnée à une réponse ou à une demande), empreinte du jeton du lien, fin (heures
 // depuis 1970 UTC, 0 : sans fin) et accueil scellé. abonnes : d'un membre, numéro et clé publique de
 // remise, dernier numéro de clé remis (servi), fiche et réponses scellées, marque et jour des réponses. colis : clés scellées
-// pour lui, pas encore prises. rowid au hasard : rien ne dit l'ordre des entrées.
+// pour lui, pas encore prises. partis : fiche scellée de qui a quitté, jusqu'à l'avis suivant : sans elle, un administrateur ne
+// pourrait pas vérifier la liste. rowid au hasard : rien ne dit l'ordre des entrées.
 const schemaCanaux = `
 ALTER TABLE boites ADD COLUMN canal INTEGER NOT NULL DEFAULT 0 CHECK(canal IN (0, 1));
 CREATE TABLE canaux(
@@ -127,6 +128,11 @@ CREATE TABLE demandes_canal(
   marque INTEGER NOT NULL CHECK(typeof(marque)='integer' AND marque >= 1),
   jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
   demande BLOB NOT NULL CHECK(typeof(demande)='blob' AND length(demande)=12288),
+  PRIMARY KEY(boite, l));
+CREATE TABLE partis(
+  boite BLOB NOT NULL REFERENCES canaux(boite) ON DELETE CASCADE,
+  l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
+  fiche BLOB NOT NULL CHECK(typeof(fiche)='blob' AND length(fiche)=254),
   PRIMARY KEY(boite, l));
 CREATE INDEX abonnes_marque ON abonnes(boite, marque);
 CREATE INDEX demandes_canal_jour ON demandes_canal(jour);`
