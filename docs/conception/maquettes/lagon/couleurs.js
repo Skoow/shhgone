@@ -127,7 +127,7 @@ Object.assign(ACT, {
   police(x, b) { x.coche(b); essaie(x, { police: +b.dataset.i }); },
   hasard(x) { const k = Object.keys(AU_CHOIX), de = (n) => Math.floor(Math.random() * n); essaie(x, { fd: ["degrade", "dessins"][de(2)], h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)], g: de(4) }); versEtape(x, etape); },
   // Les épingles rangées restent ici jusqu'à la fin de leur temps ; en toucher une y ramène et la remet en haut.
-  epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}</span><small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${ic("caret-right")}</small></button>`).join("")}`); },
+  epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}<small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}</small></span>${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${b.dataset.epin ? dans(b.dataset.epin, 86400) : ""}</button>`).join("")}`); },
   remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
 });
 

@@ -40,7 +40,7 @@ Object.assign(ACT, {
   menudisc(x, l) {
     const k = l.dataset.q, g = GROUPES[k], ep = epingles.has(k), ve = verrous.has(k), cachee = caches.has(k), notes = k === "notes";
     x.appuiLong(l, [[ep ? "push-pin-slash" : "push-pin", ep ? "Retirer" : "Épingler", "epingledisc"], !notes && [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Son" : "Silence", "silence"], !notes && !cachee && ["tag", "Catégorie", "rangerdisc"]],
-      [[ve ? "lock-simple-open" : "lock-simple", ve ? "Retirer le verrou" : "Verrouiller", "verrou1"], cachee ? ["eye", "Ne plus cacher", "decache"] : ["eye-slash", "Cacher", "cache"], g ? ["sign-out", g.canal ? "Quitter le canal" : "Quitter le groupe", "quitterdisc", 1] : ["trash", "Supprimer", "supdisc", 1]], { d: `data-k="${k}"` }); x.disc = k;
+      [[ve ? "lock-simple-open" : "lock-simple", ve ? "Sans verrou" : "Verrouiller", "verrou1"], cachee ? ["eye", "Montrer", "decache"] : ["eye-slash", "Cacher", "cache"], g ? ["sign-out", "Quitter", "quitterdisc", 1] : ["trash", "Supprimer", "supdisc", 1]], { d: `data-k="${k}"` }); x.disc = k;
   },
   nettdisc(x, b) { x.qui = b.dataset.k; ACT.nettoyer(x); },
   epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },

@@ -50,9 +50,18 @@ const poseSur = (m, p, [x, y]) => { const e = Math.max(m.offsetWidth / 390, m.of
 const quiPartage = () => [...directs].filter(([k, d]) => d & 2 && !caches.has(k)).map(([k]) => k);
 // Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
 const boutonDirect = (q) => (vif2(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte"><i>${ic("map-pin!")}</i></button>` : "");
-const carteFiche = (q) => (vif2(q) & 2 ? `<div class="zvif"><b>En temps réel</b><button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">à ${deMoi(q)}<i>${ou(q)[2]}</i></span></button></div>` : "");
+const carteFiche = (q) => (vif2(q) & 2 ? `<div class="zvif"><b>En temps réel</b><button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte"><span class="suitc" data-k="${q}">${PLAN}${pins(q)}</span><span class="ou">${ou(q)[3]}<i>${ou(q)[2]}</i></span></button></div>` : "");
+// Dans la fiche, la carte suit la personne : elle reste au milieu, les rues défilent sous elle. Au bord du plan, la carte s'arrête.
+const SUITZ = 1.9, suitFiches = () => $$(".suitc").forEach((c) => {
+  const q = c.dataset.k, w = c.clientWidth, h = c.clientHeight; if (!w) return;
+  const r = c.route ||= fige() ? [ou(q)] : VOIES.route(VOIES.pres(ou(q)[0], ou(q)[1]), VOIES.pres(MOI[0], MOI[1])).slice(0, 26), N = r.length - 1; c.pas = (c.pas ?? -1) + 1;
+  const t = N ? c.pas % (2 * N) : 0, [x, y] = r[t > N ? 2 * N - t : t], e = Math.max(w / 390, h / 844) * SUITZ, bx = Math.max(0, (390 * e - w) / 2), X = Math.max(-bx, Math.min(bx, (195 - x) * e)), Y = (422 - y) * e;
+  $(".plan", c).style.transform = `translate(${X}px,${Y}px) scale(${SUITZ})`;
+  $$(".pin", c).forEach((p) => { const [a, b] = p.dataset.k === "moi" ? MOI : [x, y]; p.style.left = w / 2 + (a - 195) * e + X + "px"; p.style.top = h / 2 + (b - 422) * e + Y + "px"; });
+});
+setInterval(suitFiches, 600);
 const ligneDirect = (q) => `<button class="lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}">${ic("map-pin")}<span>Partager ma position</span><i class="int"></i></button>`;
-const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".posdir", x.el)?.remove(); $(".ctete .qui", x.el).insertAdjacentHTML("afterend", boutonDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".ficha .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
+const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".posdir", x.el)?.remove(); $(".ctete .qui", x.el).insertAdjacentHTML("afterend", boutonDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".ficha .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); suitFiches(); };
 // Pendant un rendez-vous sûr : qui veille sur moi, et ce qu'il voyait avant (remis à la fin).
 const VEILLEURS = new Map();
 const DUREESP = [["15 min", 15], ["1 h", 60], ["8 h", 480]];
@@ -83,7 +92,7 @@ Object.assign(ACT, {
     carte(x, `<svg class="trait" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice"><path class="bord"/><path/></svg>${pointeur(q, "vivant")}${moiIci}`, `<div class="piedtrajet verre prejoint"><div class="qrj">${av(q)}<span role="status"><b></b><small>On se rejoint</small></span></div>${tempo("Arrêter", "rejointfini", +l.dataset.fin, 3600)}</div>`); x.rejoint = l;
     const m = $(".monde", x.el), p = $(".prejoint", x.el), lui = $(`.pin[data-k="${q}"]`, m), moi = $(".pin.ici", m), z = r.length - 1; let i = 0, tour = 0; x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2 + 40);
     const tic = () => { if (!p.isConnected || l.dataset.e !== "vif") return; const j = z - i, d = (j - i) * L, a = r[i], s = r[Math.min(i + 3, z)]; poseSur(m, moi, a); poseSur(m, lui, r[j]); tour += ((Math.atan2(s[0] - a[0], a[1] - s[1]) * 180 / Math.PI - tour + 540) % 360) - 180; moi.style.setProperty("--cap", tour + "deg"); $$(".trait path", m).forEach((e) => e.setAttribute("d", trajetD(r.slice(i, j + 1))));
-      if (d <= 30) { finR(l, "Rencontre"); $(".trait", m).remove(); $("[role=status] b", p).textContent = "Ensemble"; $("small", p).textContent = "Partage arrêté"; $("button", p).textContent = "Fermer"; return; }
+      if (d <= 30) { finR(l, "Rencontre"); $(".trait", m).remove(); $("[role=status] b", p).textContent = "Ensemble"; $("small", p).textContent = "Partage arrêté"; $("button", p).outerHTML = `<button class="dansb" data-a="rejointfini">Fermer</button>`; return; }
       $("[role=status] b", p).textContent = `${NOMS[q]} à ${d >= 1000 ? (d / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(d / 10) * 10 + " m"}`; i++; setTimeout(tic, 420); }; tic();
   },
   rejointfini(x) { if (x.rejoint?.dataset.e === "vif") finR(x.rejoint, "Partage terminé"); ACT.fermevision(x); },

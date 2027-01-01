@@ -2005,8 +2005,34 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Espace** : 3, 5 et 10 Go, tout compté, sauf les messages écrits. Tenu par le serveur, pas par l'app : jetons anonymes de 50 Mo (`2027-01-01-gros-fichiers-et-espace-design.md` §3). Rien de codé.
   - **Gros fichier** : plus de 50 Mo, 3 Go au plus, un seul à la fois par compte, 6 h depuis la fin de l'envoi. « Renvoyer » est un envoi neuf, avec une clé neuve. Codé sur le serveur, sauf « un seul par compte » : un seul par
     conversation tant que le permis (§2) n'existe pas.
-  - **Identité jetable** : 1, 7 ou 30 jours au choix, sans prolongation. **Vidéo** : 5 min dans une discussion, 3 min pour un Moment.
+  - **Identité jetable** : 1, 7 ou 30 jours au choix, sans prolongation (*remplacé par D42-299 : 7 jours, prolongeable*). **Vidéo** : 5 min dans une discussion, 3 min pour un Moment.
   - **Contre la surcharge** (codé) : 30 Go de fichiers créés par jour et par connexion, 100 Go par adresse IPv4 ; 25 000 et 200 000 segments par jour ; dernier quart du disque sans gros fichiers ; dernier quart du relais
     d'appel pour les adresses qui n'y ont rien. Une app modifiée ne peut que se faire refuser. Limite : beaucoup d'adresses et de faux comptes remplissent encore le disque, d'où les jetons et l'attestation.
   - **Canal** : un fichier va jusqu'au palier de 50 Mo (800 morceaux). À 764, ceux de 26 à 50 Mo étaient refusés.
   - **En attente du propriétaire** : documents à 7 jours au lieu de 24 h ; session du téléphone à 13 mois au lieu de 90 jours ; gros fichiers dans un grand groupe (3 Go pour 200 personnes font sortir 600 Go).
+- **D42-299, tout s'écrit et se place pareil** (demande du propriétaire, 1er janvier 2027 ; dans la maquette, à porter dans l'app ; corrige D42-127, D42-297 et D42-298) :
+  - **Règle d'uniformité, pour chaque écran, présent et à venir** :
+    - une durée s'écrit « 42 s », « 12 min », « 5 h 42 », « 2 h », puis « 2 jours » à partir d'un jour ; jamais « 1 h 00 », « 36 h » ni une autre forme. Une seule fonction l'écrit (`rebours`) ;
+    - l'heure d'un message, d'un appel, d'un avis ou d'une notification est petite, grise, en bas à droite, toujours à la même distance du bord ;
+    - ce qui finit dans une bulle s'écrit « Encore 5 h 42 », petit, en bas à gauche, en face de l'heure (gros fichier, position en direct, On se rejoint, rendez-vous sûr, sondage). Un bouton garde son
+      mot seul au centre et un contour qui se vide, dessiné comme celui de l'heure. Dans une liste, la même durée tient dans une pastille à droite, avec le même contour (épinglé, s'efface) ;
+    - aucun texte posé brut : une information nouvelle prend une forme qui existe déjà, ou n'est pas ajoutée ;
+    - des captures envoyées au propriétaire, seulement ce qui a changé et qu'il n'a pas déjà validé.
+  - **Discussions** : recherche, « Tous » et photos sur le même bord gauche ; « Tous » a la hauteur des catégories, gris au repos, clair avec un contour quand il est choisi ; le bouton des notes touche la
+    recherche, qui ne cherche que dans Discussions. Ordre des onglets : Appels, Carte, Contacts, Discussions, Profil ; Carte toujours là.
+  - **Demandes** : dans Contacts, sur un bouton tout à droite, avec leur nombre, repris sur l'onglet. Le QR code est collé à la recherche.
+  - **Menu d'un message** et d'une discussion : une seule ligne droite de ronds avec leur nom.
+  - **Infos d'un message** : le message en haut, puis Envoyé, Reçu et Lu avec chacun son heure ; « Épinglé » et « S'efface » seulement quand il y a lieu, avec le temps qui reste.
+  - **Épingle** : un message épinglé ne s'efface pas avant la fin de l'épingle ; à la fin, le message et le bandeau partent ensemble. Épingle retirée avant : le message reprend son propre décompte.
+  - **Âge d'une identité** : le nombre d'années au centre d'un hexagone, une facette de plus tous les deux mois, une couleur par année. Choisi parmi six séries.
+  - **Carte de la fiche** : elle suit la personne ; distance et âge de la mesure en petit, en bas à droite.
+  - **Je rentre** : retiré. Plans, Google Maps et Waze ne laissent aucune autre app lire leur heure d'arrivée.
+  - **Lien d'un groupe** : sert plusieurs fois, valable 1, 7 (par défaut) ou 30 jours, ou toujours ; un administrateur accepte chaque entrée ; « Remplacer le lien » coupe l'ancien ; 50 demandes en
+    attente au plus, tenues par le serveur.
+  - **Photo** : « Prise à l'instant » et « Modifiée » côte à côte ; sans la mention si la photo est celle d'un écran ou d'un papier.
+  - **« i »** : fermés, sur un fond teinté, refermés seuls après 10 s.
+  - **Identité jetable** : 7 jours, « + 7 jours » trois fois au plus (28 jours), comme le montre l'écran retravaillé par le propriétaire ; remplace « sans prolongation » de D42-298.
+  - **Rendez-vous sûr** : rappels 5 minutes avant puis à l'heure, position envoyée 10 minutes après sans réponse. La maquette disait 1 minute ; la spécification fait foi.
+  - **Décidé sans nouvelle question, à sa demande** : gros fichier gardé 6 h ; document non reçu, 7 jours ; session du téléphone, 13 mois ; un envoi programmé part même après la fin de l'abonnement ; gros
+    fichiers à deux ou dans un groupe de 20 au plus ; attestation de l'app obligatoire à l'ouverture au public.
+  - **Corrigé au passage** : un message reçu pendant la sélection de discussions l'annulait.
