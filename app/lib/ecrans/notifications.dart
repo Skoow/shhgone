@@ -76,7 +76,7 @@ class _Exemple extends StatelessWidget {
                 children: [
                   Text(nom ? p.nom : 'Shhgone', style: style(16, 700, c.encre).copyWith(height: 1.4)),
                   Text(
-                    rang == 0 ? 'Tu arrives vers quelle heure ce soir\u202F?' : 'Nouveau message',
+                    rang == 0 ? 'On se voit vers quelle heure ce soir\u202F?' : 'Nouveau message',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: style(15, 400, c.gris, .1).copyWith(height: 1.4),

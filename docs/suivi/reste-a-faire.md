@@ -76,6 +76,20 @@ vrai serveur (`make test-hotes`, CI). Reste :
 - Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se
   retape plus à l'inscription.
 
+**Écrans de l'app** (1er janvier, `app/lib/ecrans`, essayés avec des données inventées). Faits : sélection de messages et de mots, document, position, rendez-vous sûr,
+photos d'un signalement, discussions cachées et verrouillées, mes identités, mes notes, photo de profil, création de thème, ma voix, canal, répondeur, demande à une
+personne hors contacts depuis un Moment. Reste :
+- Moyen, **public d'un Moment** : réduire le public d'un Moment déjà partagé ne protège rien tant que le moteur et le serveur ne retirent pas les clés déjà remises.
+- Moyen : tout cela est dans `Source` (fin de `app/lib/modele/source.dart`) avec un corps sans effet ; à brancher au moteur, ou à cacher, avant toute version d'essai.
+- Moyen, à faire respecter par le moteur, jamais par l'écran : une seule vue et pas de transfert d'un document à vue unique ; fin du partage de position ; qui écrit dans un
+  canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions et du code secret ; droit aux thèmes créés et à la voix (Confort).
+- Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas.
+- Moyen : effacement de la clé de récupération du presse-papiers après une minute ; code iPhone jamais compilé ; sur Android, il attend le retour de l'app au premier plan.
+- Faible : thèmes créés à garder dans le coffre ; réduire la photo de fond avant (elle est gardée telle que choisie).
+- Faible : pages d'un document (PDF) à rendre par le téléphone ; photo de profil rendue en PNG, à convertir avant l'envoi.
+- De la maquette, pas encore porté : discussions archivées, « Nettoyer », « Le même chez… » (thème partagé), appui long sur le bouton d'envoi (voix d'un seul vocal,
+  envoi programmé, message protégé), barre « Hors contacts » d'un membre de groupe (D42-256), qui a réagi, enregistrement d'un appel, Famille.
+
 **Inscription et clé du contenu (D42-251)** : faites dans le moteur le 31 décembre (README du moteur). Reste avec les apps :
 attestation jointe à la fin de l'inscription, passkey orpheline oubliée par le système.
 
