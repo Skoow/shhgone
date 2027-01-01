@@ -71,7 +71,7 @@ void main() {
     expect(s.messages('lina').last.repond, ('lina', 'Parfait, merci !'));
 
     await menu(t, 'Avec plaisir');
-    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Effacer'));
     await touche(t, find.text('Pour les deux'));
     await pose(t);
     await pose(t);
@@ -128,13 +128,13 @@ void main() {
     s.ecris('famille', const Texte('Le mien'));
     await pose(t);
     await menu(t, 'Le mien');
-    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Effacer'));
     expect(find.text('Effacé chez tous les membres'), findsOne);
     await t.tapAt(const Offset(200, 60));
     await pose(t);
     final autre = s.messages('famille').lastWhere((m) => m.de != 'moi' && m.contenu is Texte);
     await menu(t, enMots(autre.contenu));
-    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Effacer'));
     expect(find.text('Seulement pour vos propres messages'), findsOne);
     await touche(t, find.text('Pour tous'));
     expect(s.messages('famille').map((m) => m.id), contains(autre.id));
@@ -211,9 +211,9 @@ void main() {
 
   testWidgets('répondre aux demandes', (t) async {
     final s = await ouvre(t);
-    await touche(t, '3 demandes');
-    await touche(t, 'Refuser');
-    await touche(t, 'Accepter');
+    await ecrans['demandes']!(t);
+    await touche(t, 'Refuser Karim');
+    await touche(t, 'Accepter Inès');
     expect(s.demandes, hasLength(1));
   });
 

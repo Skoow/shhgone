@@ -9,7 +9,6 @@ import '../commun/composants.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
-import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
@@ -120,6 +119,7 @@ class _IdentitesState extends State<_Identites> {
                   s.choisisIdentite(i.personne.compte);
                 },
                 onCouleur: () => setState(() => _colore = _colore == i.personne.compte ? null : i.personne.compte),
+                onProlonge: i.prolongee < Identite.prolongations ? () => s.prolongeIdentite(i.personne.compte) : null,
               ),
             ),
           ),
@@ -198,11 +198,19 @@ class _Pastille extends StatelessWidget {
 }
 
 class _Carte extends StatelessWidget {
-  const _Carte(this.i, {required this.ici, required this.maintenant, required this.onTap, required this.onCouleur});
+  const _Carte(
+    this.i, {
+    required this.ici,
+    required this.maintenant,
+    required this.onTap,
+    required this.onCouleur,
+    required this.onProlonge,
+  });
   final Identite i;
   final bool ici;
   final DateTime maintenant;
   final VoidCallback onTap, onCouleur;
+  final VoidCallback? onProlonge;
 
   @override
   Widget build(BuildContext context) {
@@ -220,69 +228,156 @@ class _Carte extends StatelessWidget {
         border: Border.all(color: ici ? c.action : const Color(0x00000000), width: 2),
       ),
       padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
-      child: Row(
-        children: [
-          Expanded(
-            child: Touche(
-              nom: '${p.nom}, $mode',
-              choisi: ici,
-              retrait: .985,
-              onTap: onTap,
-              child: Row(
-                spacing: 12,
-                children: [
-                  Opacity(opacity: i.horsLigne ? .45 : 1, child: _Photo(i, fin)),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          spacing: 8,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                p.nom,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: style(16.5, 600, c.encre).copyWith(height: 1.3),
+      child: _avecVie(
+        c,
+        fin,
+        Row(
+          children: [
+            Expanded(
+              child: Touche(
+                nom: '${p.nom}, $mode',
+                choisi: ici,
+                retrait: .985,
+                onTap: onTap,
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    Opacity(opacity: i.horsLigne ? .45 : 1, child: _Photo(i, fin)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            spacing: 8,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  p.nom,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: style(16.5, 600, c.encre).copyWith(height: 1.3),
+                                ),
                               ),
-                            ),
-                            Container(
-                              width: 22,
-                              height: 22,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(color: ton ?? const Color(0x2E1D9A63), shape: BoxShape.circle),
-                              child: icone == null
-                                  ? const _Pastille(0xFF1D9A63, 8)
-                                  : Ic(icone, taille: 14, couleur: _blanc),
-                            ),
-                          ],
-                        ),
-                        Text('@${p.compte}', style: gris),
-                        Text(switch (i.silence) {
-                          null => i.horsLigne ? mode : i.etiquette,
-                          final t when t == Identite.toujours => mode,
-                          final t => "Silence jusqu'à ${hm(t)}",
-                        }, style: gris),
-                      ],
+                              Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: ton ?? const Color(0x2E1D9A63),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: icone == null
+                                    ? const _Pastille(0xFF1D9A63, 8)
+                                    : Ic(icone, taille: 14, couleur: _blanc),
+                              ),
+                            ],
+                          ),
+                          Text('@${p.compte}', style: gris),
+                          Text(switch (i.silence) {
+                            null => i.horsLigne ? mode : i.etiquette,
+                            final t when t == Identite.toujours => mode,
+                            final t => "Silence jusqu'à ${hm(t)}",
+                          }, style: gris),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          Touche(
-            nom:
-                '${i.nonLus > 0 ? '${i.nonLus} non lu${i.nonLus > 1 ? 's' : ''}. ' : ''}'
-                'Changer la couleur de ${p.nom}',
-            onTap: onCouleur,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: _Pastille(i.couleur, 30, nombre: i.horsLigne ? 0 : i.nonLus),
+            Touche(
+              nom:
+                  '${i.nonLus > 0 ? '${i.nonLus} non lu${i.nonLus > 1 ? 's' : ''}. ' : ''}'
+                  'Changer la couleur de ${p.nom}',
+              onTap: onCouleur,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: _Pastille(i.couleur, 30, nombre: i.horsLigne ? 0 : i.nonLus),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Jetable : ses semaines, le temps qui reste, et de quoi la prolonger.
+  Widget _avecVie(Couleurs c, Duration? fin, Widget ligne) {
+    if (fin == null) return ligne;
+    final semaine = Identite.semaine.inMinutes, passe = (i.prolongee + 1) * semaine - fin.inMinutes;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ligne,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 18, 0),
+          child: Semantics(
+            label: 'Prolongée ${i.prolongee} fois sur ${Identite.prolongations}',
+            child: Row(
+              spacing: 4,
+              children: [
+                for (var n = 0; n <= Identite.prolongations; n++)
+                  Expanded(
+                    child: Container(
+                      height: 6,
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: n > i.prolongee ? null : c.action.withValues(alpha: .2),
+                        border: n > i.prolongee ? Border.all(color: c.encre.withValues(alpha: .22), width: 1.5) : null,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: n > i.prolongee
+                          ? null
+                          : FractionallySizedBox(
+                              widthFactor: (((n + 1) * semaine - passe) / semaine).clamp(0.0, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(color: c.action, borderRadius: BorderRadius.circular(3)),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Encore ${rebours(fin)}${onProlonge == null ? ', puis supprimée' : ''}',
+                  style: style(14, 500, c.gris),
+                ),
+              ),
+              if (onProlonge != null)
+                Touche(
+                  nom: 'Prolonger de 7 jours',
+                  onTap: onProlonge,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.only(left: 10, right: 14),
+                      decoration: BoxDecoration(
+                        color: c.action.withValues(alpha: .13),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        spacing: 5,
+                        children: [
+                          Ic('plus', taille: 15, couleur: c.action),
+                          Text('7 jours', style: style(14, 600, c.action)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -314,19 +409,6 @@ class _Photo extends StatelessWidget {
             ),
           ),
           Avatar(i.personne, taille: 54, bouclier: false, jeton: false),
-          if (fin != null)
-            Positioned(
-              bottom: -5,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Color(i.couleur),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: Th.of(context).carte, width: 2),
-                ),
-                child: Text(reste(fin), textScaler: TextScaler.noScaling, style: style(11.5, 700, _blanc)),
-              ),
-            ),
         ],
       ),
     );
@@ -479,7 +561,7 @@ Future<void> _calme(BuildContext context) => feuille(
           style: style(15.5, 400, Th.of(f).gris).copyWith(height: 1.45),
         ),
         const SizedBox(height: 6),
-        for (final (t, h) in const [('1 heure', 1), ('8 heures', 8), ("Jusqu'à désactivation", 0)])
+        for (final (t, h) in const [('1 h', 1), ('8 h', 8), ("Jusqu'à désactivation", 0)])
           Geste(
             t,
             onTap: () {
@@ -500,9 +582,7 @@ class _Nouvelle extends StatefulWidget {
 }
 
 class _NouvelleState extends State<_Nouvelle> {
-  static const _vies = [1, 7, 30];
   final _nom = TextEditingController();
-  var _vie = 1;
 
   @override
   void dispose() {
@@ -512,7 +592,7 @@ class _NouvelleState extends State<_Nouvelle> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), nom = _nom.text.trim();
+    final nom = _nom.text.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -524,17 +604,14 @@ class _NouvelleState extends State<_Nouvelle> {
             onChanged: (_) => setState(() {}),
           ),
         ),
-        if (widget.jetable) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 18, 14, 8),
-            child: Text("Elle s'efface après", style: style(14.5, 500, c.gris)),
+        if (widget.jetable)
+          const Padding(
+            padding: EdgeInsets.only(top: 14),
+            child: Idees([
+              ('timer', '7 jours,', 'puis tout est supprimé'),
+              ('plus', 'Prolongeable', 'de 7 jours, trois fois au plus'),
+            ]),
           ),
-          Segments(
-            [for (final j in _vies) '$j jour${j > 1 ? 's' : ''}'],
-            choisi: _vie,
-            onChoix: (i) => setState(() => _vie = i),
-          ),
-        ],
         const SizedBox(height: 18),
         Gros(
           'Créer',
@@ -542,7 +619,7 @@ class _NouvelleState extends State<_Nouvelle> {
               ? null
               : () {
                   Navigator.of(context).pop();
-                  Donnees.lis(context).creeIdentite(nom, vie: widget.jetable ? Duration(days: _vies[_vie]) : null);
+                  Donnees.lis(context).creeIdentite(nom, vie: widget.jetable ? Identite.semaine : null);
                 },
         ),
       ],

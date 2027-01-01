@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../modele/reglages.dart' show Idee;
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/oklch.dart';
 import 'composants.dart';
 
 /// Une feuille qui monte du bas : on la ferme en la tirant, en touchant dehors ou par la croix, sauf si elle [retient].
@@ -187,20 +188,25 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
 
 /// Ce que dit un « i » : une idée par ligne.
 class Idees extends StatelessWidget {
-  const Idees(this.l, {super.key, this.nu = false});
+  const Idees(this.l, {super.key, this.teinte = false});
   final List<Idee> l;
 
-  /// Sous une ligne de réglage, sans cadre.
-  final bool nu;
+  /// Dépliée sous une ligne de réglage : son propre fond l'en détache.
+  final bool teinte;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
     return Container(
-      padding: nu ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-      decoration: nu ? null : BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
+      padding: teinte
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+          : const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+      decoration: BoxDecoration(
+        color: teinte ? melange(c.action, c.carte, .09) : c.creux,
+        borderRadius: BorderRadius.circular(teinte ? 16 : 20),
+      ),
       child: Column(
-        spacing: nu ? 8 : 10,
+        spacing: teinte ? 8 : 10,
         children: [
           for (final (icone, fort, suite) in l)
             Row(

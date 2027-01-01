@@ -4,11 +4,11 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../commun/anneau.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
+import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
@@ -32,6 +32,7 @@ import 'demande_mot.dart';
 import 'document.dart';
 import 'emojis.dart';
 import 'fiche.dart';
+import 'infos_message.dart';
 import 'lieu.dart';
 import 'pave.dart';
 import 'nouveau.dart';
@@ -295,7 +296,7 @@ class _ConversationState extends State<_Conversation> {
           ),
         ),
       ),
-      haut: [
+      gestes: [
         if (!protege) ...[
           if (ecrit) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
           if (ecrit)
@@ -311,8 +312,6 @@ class _ConversationState extends State<_Conversation> {
           if (x is Photo && !moi && !x.vueUnique && !x.gardee && x.image != null && _s.sait(Fonction.telechargePhoto))
             Entree('download-simple', 'Télécharger', () => _s.telechargePhoto(d.id, m.id)),
         ],
-      ],
-      bas: [
         if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id, m.id)),
         if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {
@@ -322,8 +321,8 @@ class _ConversationState extends State<_Conversation> {
             });
             _foyer.requestFocus();
           }),
-        if (moi && !protege && !d.notes) Entree('info', 'Infos', () => _infos(m)),
-        Entree('trash', 'Supprimer', () => _supprime([m], d), danger: true),
+        if (moi && !protege && !d.notes) Entree('info', 'Infos', () => infosMessage(context, d, m)),
+        Entree('trash', 'Effacer', () => _supprime([m], d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
@@ -397,35 +396,6 @@ class _ConversationState extends State<_Conversation> {
       ),
     );
   }
-
-  void _infos(Message m) => feuille(
-    context,
-    titre: 'Infos',
-    contenu: (f) {
-      final c = Th.of(f);
-      Widget ligne(String t, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Text(t, style: style(16, 400, c.gris)),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Text(v, textAlign: TextAlign.end, style: style(16, 400, c.encre)),
-            ),
-          ],
-        ),
-      );
-      return Column(
-        children: [
-          if (m.prevu case final q?) ligne('Partira', moment(q, _s.maintenant)) else ligne('Envoyé', hm(m.heure)),
-          ligne('État', const ["Pas encore envoyé", 'Envoyé', 'Reçu', 'Vu', 'Pas parti'][m.etat.index]),
-          if (m.duree case final d?) ligne('Effacement', '${dureeEnMots(d)} après lecture'),
-          if (m.epingle case (final q, _)?)
-            ligne('Épinglé', q == _s.moi.id ? 'Par vous, 24 h' : 'Par ${_s.personne(q)?.nom ?? ''}, 24 h'),
-        ],
-      );
-    },
-  );
 
   Future<void> _galerie(Discussion d) async {
     if (!_s.sait(Fonction.relecture)) return _s.joins(d.id, Piece.galerie);
@@ -877,7 +847,7 @@ class _Tete extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Th.of(context), s = Donnees.of(context), p = d.groupe || d.notes ? null : d.membres.first;
     final sous = d.part != null && d.finDans != null
-        ? 'Encore ${reste(d.finDans!)}'
+        ? 'Encore ${rebours(d.finDans!)}'
         : d.groupe
         ? '${d.membres.length} membres'
         : p == null
@@ -1050,7 +1020,7 @@ class _BarreEpingle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), fin = m.epingle!.$2, n = Donnees.of(context).maintenant, mots = fine(enMots(m.contenu));
+    final c = Th.of(context), mots = fine(enMots(m.contenu));
     return Touche(
       nom: 'Message épinglé : $mots',
       onTap: onTap,
@@ -1063,9 +1033,9 @@ class _BarreEpingle extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 52,
+                width: 78,
                 child: Align(
-                  alignment: const Alignment(-.6, 0),
+                  alignment: const Alignment(-.8, 0),
                   child: Ic('push-pin!', taille: 18, couleur: c.epingle),
                 ),
               ),
@@ -1081,17 +1051,11 @@ class _BarreEpingle extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               SizedBox(
-                width: 52,
+                width: 78,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: CustomPaint(
-                    foregroundPainter: ContourTemps(fin.difference(n).inMinutes / (24 * 60), c.gris),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
-                      child: Text(reste(fin.difference(n)), style: style(12, 500, c.gris, .1).copyWith(height: 1.5)),
-                    ),
-                  ),
+                  child: Reste(m.epingle!.$2, Message.dureeEpingle, taille: 12),
                 ),
               ),
             ],

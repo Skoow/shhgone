@@ -52,7 +52,7 @@ class SensDuree extends StatelessWidget {
                 ),
               ),
             ),
-            TextSpan(text: dureeAppel(a.duree), style: style(14.5, 450, c.gris)),
+            TextSpan(text: rebours(a.duree), style: style(14.5, 450, c.gris)),
           ],
         ],
       ),

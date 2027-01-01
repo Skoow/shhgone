@@ -3,33 +3,51 @@ import 'package:flutter/widgets.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
+import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-/// Les demandes reçues : refuser à gauche, accepter à droite.
-class EcranDemandes extends StatelessWidget {
-  const EcranDemandes({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), l = s.demandes;
-    return PageTitre(
-      titre: 'Demandes',
-      retour: true,
-      onglets: false,
-      enfants: [
-        if (l.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
-            child: Text('Aucune demande en attente.', textAlign: TextAlign.center, style: style(16, 400, c.gris)),
-          ),
-        for (final d in l) Groupe([_Demande(d)]),
-      ],
-    );
-  }
-}
+/// Les demandes reçues : celles que mes contacts proposent, puis celles des autres.
+Future<void> mesDemandes(BuildContext context) => feuille(
+  context,
+  titre: 'Demandes',
+  info: const [('shield-check', 'Ne donner', 'ni argent ni code')],
+  contenu: (f) {
+    final s = Donnees.of(f), c = Th.of(f), l = s.demandes, amis = {for (final p in s.contacts) p.id};
+    final connus = [
+      for (final d in l)
+        if (amis.contains(d.personne.id)) d,
+    ];
+    final autres = [
+      for (final d in l)
+        if (!amis.contains(d.personne.id)) d,
+    ];
+    return l.isEmpty
+        ? Column(
+            spacing: 8,
+            children: [
+              const SizedBox(height: 8),
+              Duo('user-plus', taille: 54, couleur: c.action),
+              Text('Aucune demande', style: style(18, 650, c.encre)),
+              Text(
+                'Les demandes de contact arrivent ici.',
+                textAlign: TextAlign.center,
+                style: style(15.5, 400, c.gris),
+              ),
+              const SizedBox(height: 8),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (t, l) in [('Des contacts', connus), ('Hors contacts', autres)])
+                if (l.isNotEmpty) Groupe(titre: t, marge: 0, [for (final d in l) _Demande(d)]),
+            ],
+          );
+  },
+);
 
 class _Demande extends StatelessWidget {
   const _Demande(this.d);
@@ -38,54 +56,56 @@ class _Demande extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.lis(context), c = Th.of(context), g = d.groupe, p = d.personne;
-    final dit = g != null ? '${p.nom} propose ce groupe' : d.mot;
+    // Avant d'entrer, personne ne dit qui est dans le groupe.
+    final dit = g != null ? 'Groupe proposé par ${p.nom}' : d.mot, nom = g?.nom ?? p.nom;
     return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Avatar(p),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(g?.nom ?? p.nom, style: style(17, 600, c.encre)),
-                    // Avant d'entrer, personne ne dit qui est dans le groupe.
-                    Text(
-                      g == null ? '@${p.compte}${p.jetable ? ', identité jetable' : ''}' : 'Groupe',
-                      style: style(14.5, 400, c.gris).copyWith(height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (dit.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(dit, style: style(15.5, 400, c.encre).copyWith(height: 1.4)),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 14),
-            child: Row(
+          Avatar(p, taille: 46),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 1,
               children: [
-                Ic('shield-check', taille: 17, couleur: c.gris),
-                const SizedBox(width: 6),
-                Expanded(child: Text('Ne donner ni argent ni code', style: style(14, 400, c.gris))),
+                Text(nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(16.5, 600, c.encre)),
+                if (g == null)
+                  Text(
+                    '@${p.compte}',
+                    // À l'écran, la pastille de l'avatar le dit.
+                    semanticsLabel: p.jetable ? '@${p.compte}, identité jetable' : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style(14, 400, c.gris),
+                  ),
+                if (dit.isNotEmpty)
+                  Text(
+                    dit,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: style(14.5, 400, g == null ? c.encre : c.gris).copyWith(height: 1.3),
+                  ),
               ],
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: Gros('Refuser', genre: Genre.doux, onTap: () => s.repondsDemande(d, accepte: false)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Gros('Accepter', onTap: () => s.repondsDemande(d, accepte: true))),
-            ],
+          const SizedBox(width: 8),
+          Rond(
+            'check',
+            nom: 'Accepter $nom',
+            fond: c.action,
+            couleur: c.sur,
+            verre: false,
+            onTap: () => s.repondsDemande(d, accepte: true),
+          ),
+          const SizedBox(width: 8),
+          Rond(
+            'x',
+            nom: 'Refuser $nom',
+            fond: c.creux,
+            couleur: c.encre,
+            verre: false,
+            onTap: () => s.repondsDemande(d, accepte: false),
           ),
         ],
       ),

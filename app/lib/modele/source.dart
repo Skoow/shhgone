@@ -498,6 +498,9 @@ abstract class Source extends ChangeNotifier {
 
   /// [vie] : jetable, s'efface à la fin. La nouvelle identité devient celle qu'on utilise.
   void creeIdentite(String nom, {Duration? vie}) {}
+
+  /// Sept jours de plus, [Identite.prolongations] fois au plus : le serveur compte.
+  void prolongeIdentite(String compte) {}
   void supprimeIdentite(String compte) {}
   void metsHorsLigne(String compte, bool oui) {}
 

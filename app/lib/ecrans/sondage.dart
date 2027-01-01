@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/anneau.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
-import '../commun/temps.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
@@ -60,29 +58,16 @@ class CarteSondage extends StatelessWidget {
                   onTap: fini || onVote == null ? null : () => onVote!(i),
                 ),
               ),
-            const SizedBox(height: 3),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: CustomPaint(
-                foregroundPainter: fini
-                    ? null
-                    : ContourTemps(
-                        s.fin.difference(n).inSeconds / s.fin.difference(s.ouvert).inSeconds,
-                        k,
-                        trait: 1.8,
-                        rayon: 13,
-                        change: false,
-                      ),
+            if (fini)
+              Align(
+                alignment: Alignment.centerLeft,
                 child: Container(
+                  margin: const EdgeInsets.only(top: 3),
                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                   decoration: BoxDecoration(color: k.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(14)),
-                  child: Text(
-                    fini ? 'Terminé' : '${s.cache ? 'Résultats' : 'Fin'} ${finLe(s.fin, n)}',
-                    style: style(13, 600, k, .1).copyWith(height: 1.35),
-                  ),
+                  child: Text('Terminé', style: style(13, 600, k, .1).copyWith(height: 1.35)),
                 ),
               ),
-            ),
           ],
         ),
       ),

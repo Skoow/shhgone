@@ -12,6 +12,7 @@ import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'conversation.dart';
+import 'demandes.dart';
 import 'moments.dart';
 import 'nom_compte.dart';
 import 'profil.dart';
@@ -60,16 +61,16 @@ class _EcranContactsState extends State<EcranContacts> {
         if (mot.isEmpty || nu(p.nom).contains(mot) || p.compte.contains(mot)) p,
     ];
     final favoris = mot.isEmpty ? l.where((p) => p.favori).toList() : const <Personne>[];
+    final demandes = s.demandes.length;
     void ouvre(Personne p) => ouvreDiscussion(context, p.id);
     return PageTitre(
       titre: 'Contacts',
       muet: true,
       sous: Recherche(
         texte: _cherche,
-        indice: 'Rechercher ou ajouter',
+        indice: 'Rechercher',
         fond: c.carte,
         fins: [
-          Rond('link', nom: 'Mon lien', fond: c.carte, couleur: c.encre, verre: false, onTap: () => monLien(context)),
           if (s.sait(Fonction.codeQr))
             Rond(
               'qr-code',
@@ -79,6 +80,35 @@ class _EcranContactsState extends State<EcranContacts> {
               verre: false,
               onTap: () => va<void>(context, (_) => const EcranProfil()),
             ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Rond(
+                'user-plus',
+                nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
+                fond: c.carte,
+                couleur: c.action,
+                verre: false,
+                onTap: () => mesDemandes(context),
+              ),
+              if (demandes > 0)
+                Positioned(
+                  right: -4,
+                  top: -4,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [BoxShadow(color: c.fond, spreadRadius: 2)],
+                        ),
+                        child: Nombre(demandes, haut: 20, corps: 12),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
         onChanged: (_) => setState(() {}),
       ),

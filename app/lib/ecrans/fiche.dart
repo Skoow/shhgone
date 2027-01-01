@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
+import '../commun/age.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
+import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/nom.dart';
@@ -262,21 +264,23 @@ class _EnDirect extends StatelessWidget {
                     children: [
                       MiniCarte(o.ou, qui: p, direct: true),
                       Positioned(
-                        left: 10,
-                        bottom: 10,
+                        right: 8,
+                        bottom: 8,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(14)),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (moi != null)
-                                Text(
-                                  'à ${distance(s.fond, moi.ou, o.ou)}',
-                                  style: style(14, 600, c.encre).copyWith(height: 1.3),
-                                ),
-                              Text(recue(s, o), style: style(13, 400, c.gris).copyWith(height: 1.3)),
-                            ],
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(11)),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (moi != null)
+                                  TextSpan(
+                                    text: 'à ${distance(s.fond, moi.ou, o.ou)}  ',
+                                    style: style(12.5, 600, c.encre),
+                                  ),
+                                TextSpan(text: recue(s, o)),
+                              ],
+                            ),
+                            style: style(12, 400, c.gris).copyWith(height: 1.35),
                           ),
                         ),
                       ),
@@ -357,7 +361,14 @@ class _Fiche extends StatelessWidget {
                 const SizedBox(height: 4),
                 Center(child: Cadre(d, taille: 78)),
                 const SizedBox(height: 10),
-                Nom(p, style: style(24, 600, c.encre, -.3).copyWith(height: 1.2)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (p.depuis != null) const SizedBox(width: 31),
+                    Flexible(child: Nom(p, style: style(24, 600, c.encre, -.3).copyWith(height: 1.2))),
+                    if (p.depuis case final x?) Age(x),
+                  ],
+                ),
                 const SizedBox(height: 2),
                 Text('@${p.compte}${p.jetable ? ', identité jetable' : ''}', style: style(14.5, 400, c.gris, .1)),
                 SizedBox(height: ici ? 24 : 12),
@@ -413,9 +424,14 @@ class _Fiche extends StatelessWidget {
               onTap: () => feuille<void>(
                 context,
                 titre: 'Épinglés',
-                contenu: (f) => Lignes(gauche: 0, [
+                contenu: (f) => Groupe(marge: 0, [
                   for (final m in epingles)
-                    Ligne(null, enMots(m.contenu), valeur: m.epingle!.$1 == s.moi.id ? 'Par moi' : 'Par ${p.nom}'),
+                    Ligne(
+                      null,
+                      enMots(m.contenu),
+                      valeur: m.epingle!.$1 == s.moi.id ? 'Par moi' : 'Par ${p.nom}',
+                      droite: Reste(m.epingle!.$2, Message.dureeEpingle),
+                    ),
                 ]),
               ),
             ),

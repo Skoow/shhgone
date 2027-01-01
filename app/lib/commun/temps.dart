@@ -60,42 +60,15 @@ String finLe(DateTime d, DateTime auj) => switch (-_ecart(d, auj)) {
   _ => '${d.day} ${_moisCourts[d.month - 1]} à ${hm(d)}',
 };
 
-/// « 3 min », « 1 h 05 », « 40 s ».
-String dureeAppel(Duration d) => d.inHours > 0
-    ? '${d.inHours} h ${_deux(d.inMinutes % 60)}'
-    : d.inMinutes > 0
-    ? '${d.inMinutes} min'
-    : '${d.inSeconds} s';
-
-/// Temps restant, arrondi vers le haut : « 5 j », « 17 h », « 4 min ».
-String reste(Duration d) {
-  int haut(int unite) => (d.inSeconds + unite - 1) ~/ unite;
-  return d.inSeconds > 47 * 3600
-      ? '${haut(86400)} j'
-      : d.inSeconds > 59 * 60
-      ? '${haut(3600)} h'
-      : '${haut(60)} min';
-}
-
-/// Une durée choisie : « 1 h », « 1 jour », « 7 jours », « dès la lecture ».
-String dureeEnMots(Duration d) => d.inDays > 0
-    ? '${d.inDays} jour${d.inDays > 1 ? 's' : ''}'
-    : d.inHours > 0
-    ? '${d.inHours} h'
-    : d.inMinutes > 0
-    ? '${d.inMinutes} min'
-    : '${d.inSeconds} s';
-
-/// « À l'instant », « il y a 5 min », « il y a 2 h », « il y a 3 j ».
+/// « À l'instant », « il y a 5 min », « il y a 2 h », « il y a 3 jours ».
 String ilYa(DateTime d, DateTime n) {
   final e = n.difference(d);
-  return e.inMinutes < 1
-      ? "À l'instant"
-      : e.inHours < 1
-      ? 'il y a ${e.inMinutes} min'
-      : e.inDays < 1
-      ? 'il y a ${e.inHours} h'
-      : 'il y a ${e.inDays} j';
+  final entier = e.inDays > 0
+      ? Duration(days: e.inDays)
+      : e.inHours > 0
+      ? Duration(hours: e.inHours)
+      : e;
+  return e.inMinutes < 1 ? "À l'instant" : 'il y a ${rebours(entier)}';
 }
 
 /// Position dans un vocal : « 5:01 ».
@@ -111,14 +84,16 @@ String enOctets(int n) {
   return '${(u == 'Mo' && v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceFirst('.', ',')} $u';
 }
 
-/// Ce qui reste avant la fin, écrit pareil partout : « 5 h 42 », « 59 min », « 45 s ».
+/// Toutes les durées de l'app, et elles seules : « 42 s », « 12 min », « 5 h 42 », « 2 h », « 2 jours » dès un jour.
 String rebours(Duration d) {
-  final s = max(0, d.inSeconds);
+  final s = max(0, (d.inMilliseconds / 1000).round()), m = s ~/ 60 % 60, j = (s / 86400).ceil();
   return s < 60
       ? '$s s'
       : s < 3600
-      ? '${s ~/ 60} min'
-      : '${s ~/ 3600} h ${_deux(s ~/ 60 % 60)}';
+      ? '$m min'
+      : s < 86400
+      ? '${s ~/ 3600} h${m > 0 ? ' ${_deux(m)}' : ''}'
+      : '$j jour${j > 1 ? 's' : ''}';
 }
 
 String moisCourt(DateTime d) => _moisCourts[d.month - 1];

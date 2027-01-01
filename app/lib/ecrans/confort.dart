@@ -272,7 +272,7 @@ class _Comparer extends StatelessWidget {
     ('Espace en ligne', ['$goGratuit Go', for (final o in Offre.values) '${o.go} Go']),
     ('Profils', ['1', '2', '2']),
     ('Identité jetable', [_non, _non, _oui]),
-    ('Moments', ['3 j', '7 j', '15 j']),
+    ('Moments', ['3 jours', '7 jours', '15 jours']),
     ('Nom de compte', ['3 / an', '1 / mois', '1 / mois']),
     ('Thèmes', ['3', 'Tous', 'Tous']),
     ('Créer ses thèmes', [_non, _non, _oui]),
@@ -419,7 +419,7 @@ class _Mienne extends StatelessWidget {
               for (final (n, t) in [
                 ('${o.go} Go', 'en ligne'),
                 ('2', 'profils'),
-                if (o == Offre.premium) ('1', 'jetable') else ('${o.joursMoment} j', 'Moments'),
+                if (o == Offre.premium) ('1', 'jetable') else ('${o.joursMoment} jours', 'Moments'),
               ])
                 Expanded(
                   child: MergeSemantics(

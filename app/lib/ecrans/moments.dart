@@ -364,7 +364,7 @@ class _PartageState extends State<_Partage> {
       pour: _pour.pour,
       public: _pour.public,
     );
-    dit(context, 'Partagé pour ${dureeEnMots(s.vieMoment)} : ${_qui(_pour)}', icone: 'check');
+    dit(context, 'Partagé pour ${rebours(s.vieMoment)} : ${_qui(_pour)}', icone: 'check');
     Navigator.of(context).pop();
   }
 
@@ -726,7 +726,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
   }
 }
 
-String _encore(Duration d) => 'Encore ${reste(d).replaceFirst(' j', ' jours')}';
+String _encore(Duration d) => 'Encore ${rebours(d)}';
 
 class _Puce extends StatelessWidget {
   const _Puce(this.icone, this.texte, {this.nom, this.onTap});

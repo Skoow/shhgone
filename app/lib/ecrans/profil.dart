@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../commun/age.dart';
 import '../commun/anneau.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
@@ -158,6 +159,7 @@ class _EcranProfilState extends State<EcranProfil> {
                             style: style(16, 400, c.gris),
                           ),
                         ),
+                        if (moi.depuis case final x?) Age(x, fond: c.carte),
                         Info(
                           onTap: () => feuille<void>(
                             context,

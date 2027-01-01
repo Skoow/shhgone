@@ -109,13 +109,7 @@ class LigneDiscussion extends StatelessWidget {
                       child: Nombre(d.nonLus, fond: ton, encre: d.systeme ? c.surSysteme : null, haut: 21, corps: 12.5),
                     )
                   : d.finDans != null
-                  ? Row(
-                      children: [
-                        Ic('hourglass-medium', taille: 14, couleur: c.gris),
-                        const SizedBox(width: 2),
-                        Text(reste(d.finDans!), style: style(13.5, 600, c.gris)),
-                      ],
-                    )
+                  ? Center(child: Text(rebours(d.finDans!), style: style(13.5, 600, c.gris)))
                   : null,
             ),
             const SizedBox(height: 4),

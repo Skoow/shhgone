@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../modele/reglages.dart' show Idee;
@@ -380,7 +383,30 @@ class Ligne extends StatefulWidget {
 }
 
 class _LigneState extends State<Ligne> {
-  var _dit = false;
+  /// Une seule explication à la fois ; elle se referme d'elle-même.
+  static _LigneState? _ouverte;
+  Timer? _fin;
+
+  void _ferme() {
+    _fin?.cancel();
+    _fin = null;
+    if (_ouverte == this) _ouverte = null;
+    if (mounted) setState(() {});
+  }
+
+  void _explique() {
+    if (_fin != null) return _ferme();
+    _ouverte?._ferme();
+    _ouverte = this;
+    setState(() => _fin = Timer(const Duration(seconds: 10), _ferme));
+  }
+
+  @override
+  void dispose() {
+    _fin?.cancel();
+    if (_ouverte == this) _ouverte = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +435,7 @@ class _LigneState extends State<Ligne> {
                         Row(
                           children: [
                             Flexible(child: Text(w.titre, style: style(16, 500, c.encre).copyWith(height: 1.28))),
-                            if (w.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
+                            if (w.info != null) Info(onTap: _explique),
                           ],
                         ),
                         if (w.valeur?.isNotEmpty ?? false)
@@ -438,8 +464,8 @@ class _LigneState extends State<Ligne> {
         ),
         if (w.info != null)
           Deplie(
-            ouvert: _dit,
-            child: Padding(padding: const EdgeInsets.fromLTRB(60, 0, 16, 14), child: Idees(w.info!, nu: true)),
+            ouvert: _fin != null,
+            child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: Idees(w.info!, teinte: true)),
           ),
       ],
     );

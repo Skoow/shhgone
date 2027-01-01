@@ -8,6 +8,7 @@ import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/coches.dart';
 import '../commun/composants.dart';
+import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/temps.dart';
@@ -62,6 +63,25 @@ class Bulle extends StatelessWidget {
     void memeReaction(String e) => s.reagis(d.id, m.id, e);
     void qui() => quiReagit(context, d, m);
     final pied = Pied(m, moi: moi, surPhoto: photo && x.mot.isEmpty);
+
+    final n = s.maintenant;
+    final reste = switch (x) {
+      Document(:final fin?, etat: EtatFichier.aTelecharger || EtatFichier.attente) => _encore(fin, k),
+      Lieu(:final fin?) when fin.isAfter(n) => _encore(fin, k),
+      Rejoint(:final quand?, etat: EtatRejoint.active) => _encore(quand, k),
+      // Passé l'heure, ce qui reste avant que la position parte.
+      RendezVous(:final fin, etat: EtatVeille.demandee || EtatVeille.active) => _encore(
+        fin.isAfter(n) ? fin : fin.add(sursis),
+        k,
+        presse: !n.isBefore(fin.subtract(const Duration(minutes: 5))),
+      ),
+      Sondage(:final fin, :final cache) when fin.isAfter(n) => _encore(
+        fin,
+        k,
+        mot: cache ? 'Résultats dans' : 'Encore',
+      ),
+      _ => null,
+    };
 
     Widget corps;
     if (photo) {
@@ -177,6 +197,7 @@ class Bulle extends StatelessWidget {
                   ),
                 ),
               _contenu(context, x, moi, fond, grand, enGroupe ? null : pied),
+              if (enGroupe && reste != null) Align(alignment: Alignment.centerLeft, child: reste),
               if (enGroupe)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -190,20 +211,21 @@ class Bulle extends StatelessWidget {
                     ),
                     const Spacer(),
                     Transform.translate(
-                      offset: const Offset(5, 0),
-                      child: Padding(padding: const EdgeInsets.only(bottom: 8), child: pied),
+                      offset: const Offset(7, 0),
+                      child: Padding(padding: const EdgeInsets.only(bottom: 5), child: pied),
                     ),
                   ],
                 )
               else if (!refuse && (x is! Vocal || x.ecouteUnique))
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Transform.translate(
-                    offset: Offset(aDeux && !moi ? 5 : (moi || m.fin != null ? 7 : 0), 0),
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 5, bottom: aDeux ? 3 : 0),
-                      child: pied,
-                    ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: reste),
+                      ),
+                      Transform.translate(offset: const Offset(7, 0), child: pied),
+                    ],
                   ),
                 ),
             ],
@@ -265,6 +287,16 @@ class Bulle extends StatelessWidget {
       ),
     );
   }
+
+  Widget _encore(DateTime fin, Color k, {String mot = 'Encore', bool presse = false}) => Padding(
+    padding: const EdgeInsets.only(left: 2, right: 12),
+    child: Encore(
+      fin,
+      mot: mot,
+      couleur: presse ? const Color(0xFFFFC247) : k.withValues(alpha: .85),
+      graisse: presse ? 650 : 500,
+    ),
+  );
 
   Widget _contenu(BuildContext context, Contenu x, bool moi, Color fond, bool grand, Widget? pied) => switch (x) {
     Texte(:final texte) =>
@@ -329,11 +361,11 @@ class Pied extends StatelessWidget {
     final fin = m.fin, n = Donnees.lis(context).maintenant, k = surPhoto ? _blanc : encreDe(context);
     final ecrit = style(12, 450, k, .12).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]);
     return Semantics(
-      label: fin == null ? null : 'Effacé dans ${reste(fin.difference(n))}',
+      label: fin == null ? null : 'Effacé dans ${rebours(fin.difference(n))}',
       child: CustomPaint(
         foregroundPainter: fin == null
             ? null
-            : ContourTemps(fin.difference(n).inMilliseconds / m.duree!.inMilliseconds, k),
+            : ContourTemps(fin.difference(n).inMilliseconds / m.tenue!.inMilliseconds, k),
         child: Container(
           padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto && m.prevu == null ? 3 : 8, 1),
           decoration: surPhoto

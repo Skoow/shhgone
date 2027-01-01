@@ -19,6 +19,7 @@ class Personne {
     this.favori = false,
     this.confort,
     this.jetable = false,
+    this.depuis,
   });
 
   final String id, nom, compte;
@@ -30,6 +31,9 @@ class Personne {
 
   /// Ses couleurs, s'il est abonné à Confort.
   final Confort? confort;
+
+  /// Création du compte ; rien si elle ne se sait pas, ou pour une identité jetable.
+  final DateTime? depuis;
 
   Personne avec({String? nom, String? compte, bool? favori, bool? verifiee, Uint8List? photo, Confort? confort}) =>
       Personne(
@@ -44,6 +48,7 @@ class Personne {
         favori: favori ?? this.favori,
         confort: confort ?? this.confort,
         jetable: jetable,
+        depuis: depuis,
       );
 }
 
@@ -457,6 +462,10 @@ class Message {
 
   /// Qui l'a épinglé, et jusqu'à quand (24 h).
   final (String par, DateTime fin)? epingle;
+  static const dureeEpingle = Duration(hours: 24);
+
+  /// Ce que mesure le contour de l'heure : épinglé, un message tient jusqu'à la fin de son épingle.
+  Duration? get tenue => epingle != null && fin == epingle!.$2 ? dureeEpingle : duree;
   final bool modifie;
 
   /// Le message auquel il répond : de qui, et ses premiers mots.
@@ -916,6 +925,7 @@ class Identite {
     this.nonLus = 0,
     this.fin,
     this.vie,
+    this.prolongee = 0,
     this.horsLigne = false,
     this.silence,
   });
@@ -927,12 +937,28 @@ class Identite {
   final DateTime? fin;
   final Duration? vie;
 
+  /// Combien de fois elle l'a été, de sept jours à chaque fois.
+  final int prolongee;
+  static const semaine = Duration(days: 7), prolongations = 3;
+
   /// Hors ligne : rien n'arrive. Jamais la première, qui a « Ne pas déranger ».
   final bool horsLigne;
 
   /// « Ne pas déranger » : jusqu'à quand, ou [toujours].
   final DateTime? silence;
   static final toujours = DateTime(9999);
+
+  Identite prolonge() => Identite(
+    personne,
+    etiquette,
+    couleur,
+    nonLus: nonLus,
+    fin: fin!.add(semaine),
+    vie: vie! + semaine,
+    prolongee: prolongee + 1,
+    horsLigne: horsLigne,
+    silence: silence,
+  );
 
   Identite avec({Personne? personne, int? couleur, int? nonLus, bool? horsLigne, DateTime? Function()? silence}) =>
       Identite(
@@ -942,6 +968,7 @@ class Identite {
         nonLus: nonLus ?? this.nonLus,
         fin: fin,
         vie: vie,
+        prolongee: prolongee,
         horsLigne: horsLigne ?? this.horsLigne,
         silence: silence == null ? this.silence : silence(),
       );

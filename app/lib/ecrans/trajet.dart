@@ -25,12 +25,6 @@ import 'chemin.dart';
 const _bleu = Color(0xFF4AA3FF), _gris = Color(0xFF8A94A6), _blanc = Color(0xFFFFFFFF);
 const _connue = Color(0xFF1E9E5A), _graves = [_bleu, Color(0xFFEE9A2E), Color(0xFFE4651C), Color(0xFFD8374A)];
 
-/// « 6 min », « 8 h 24 ».
-String _dure(Duration d) {
-  final m = (d.inSeconds / 60).round();
-  return m < 60 ? '$m min' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
-}
-
 void ouvreTrajet(BuildContext context, Trajet t, {bool garde = false}) => va<void>(context, (_) => _Vue(t, garde));
 
 class _Vue extends StatefulWidget {
@@ -561,7 +555,7 @@ class _Instant extends StatelessWidget {
     final suite = arrive
         ? jourCourt(h)
         : arret
-        ? '${jourCourt(h)} · immobile depuis ${_dure(h.difference(a.heure))}'
+        ? '${jourCourt(h)} · immobile depuis ${rebours(h.difference(a.heure))}'
         : '${jourCourt(h)} · ${a.allure.nom} · ${x.vitesse(i)} km/h';
     return Stack(
       children: [
@@ -910,18 +904,18 @@ class _Etape extends StatelessWidget {
                     if (arret) ...[
                       Text(q.connu ?? x.adresse(i), style: style(15.5, 600, q.connu != null ? c.enLigne : c.encre)),
                       Text(
-                        q.connu != null && q.connu != q.adresse ? '${q.adresse} · ${_dure(d)}' : _dure(d),
+                        q.connu != null && q.connu != q.adresse ? '${q.adresse} · ${rebours(d)}' : rebours(d),
                         style: grave ? petit.copyWith(color: melange(ton, c.encre, .72)) : petit,
                       ),
                     ] else
-                      Text('${q.allure.nom} · ${_dure(d)} · ${longueur(metres)}', style: petit),
+                      Text('${q.allure.nom} · ${rebours(d)} · ${longueur(metres)}', style: petit),
                     if (coupe != null)
                       Row(
                         spacing: 5,
                         children: [
                           Ic('wifi-slash', taille: 15, couleur: c.gris),
                           Flexible(
-                            child: Text('Sans réseau pendant ${_dure(coupe.$2.difference(coupe.$1))}', style: petit),
+                            child: Text('Sans réseau pendant ${rebours(coupe.$2.difference(coupe.$1))}', style: petit),
                           ),
                         ],
                       ),

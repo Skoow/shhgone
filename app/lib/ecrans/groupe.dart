@@ -116,7 +116,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
                 )
               else
                 Text(d.nom, textAlign: TextAlign.center, style: style(28, 600, c.encre)),
-              if (d.finDans != null) Text("S'efface dans ${reste(d.finDans!)}", style: style(15, 400, c.gris)),
+              if (d.finDans != null) Text("S'efface dans ${rebours(d.finDans!)}", style: style(15, 400, c.gris)),
             ],
           ),
         ),
@@ -131,7 +131,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
           Ligne(
             'timer',
             'Durée proposée aux membres',
-            valeur: durees.where((x) => x.$2 == d.dureeProposee).firstOrNull?.$1 ?? dureeEnMots(d.dureeProposee),
+            valeur: durees.where((x) => x.$2 == d.dureeProposee).firstOrNull?.$1 ?? rebours(d.dureeProposee),
             onTap: !admin
                 ? null
                 : () => feuille<void>(

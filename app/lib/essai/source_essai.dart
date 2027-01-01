@@ -43,12 +43,22 @@ class SourceEssai extends Source {
 
   @override
   Personne get moi => _moi;
-  var _moi = const Personne(id: 'moi', nom: 'Hugo', compte: 'hugom', teinte: 212);
-  static const _gens = [
-    Personne(id: 'awa', nom: 'Awa', compte: 'awa', teinte: 340),
-    Personne(id: 'lina', nom: 'Lina', compte: 'lina', teinte: 8, verifiee: true, enLigne: true, favori: true),
+  var _moi = Personne(id: 'moi', nom: 'Hugo', compte: 'hugom', teinte: 212, depuis: DateTime(2024, 9));
+  static final _gens = [
+    Personne(id: 'awa', depuis: DateTime(2023, 2), nom: 'Awa', compte: 'awa', teinte: 340),
+    Personne(
+      id: 'lina',
+      depuis: DateTime(2024, 3),
+      nom: 'Lina',
+      compte: 'lina',
+      teinte: 8,
+      verifiee: true,
+      enLigne: true,
+      favori: true,
+    ),
     Personne(
       id: 'max',
+      depuis: DateTime(2021, 12),
       nom: 'Max',
       compte: 'max34',
       teinte: 255,
@@ -56,10 +66,11 @@ class SourceEssai extends Source {
       favori: true,
       confort: Confort(genre: GenreNom.lettres, nom: [6, 3, 10]),
     ),
-    Personne(id: 'noe', nom: 'Noé', compte: 'noer', teinte: 165),
-    Personne(id: 'papa', nom: 'Papa', compte: 'papa_h', teinte: 140),
+    Personne(id: 'noe', depuis: DateTime(2026, 2), nom: 'Noé', compte: 'noer', teinte: 165),
+    Personne(id: 'papa', depuis: DateTime(2024, 11), nom: 'Papa', compte: 'papa_h', teinte: 140),
     Personne(
       id: 'sarah',
+      depuis: DateTime(2025),
       nom: 'Sarah',
       compte: 'sarahb',
       teinte: 312,
@@ -68,8 +79,8 @@ class SourceEssai extends Source {
       confort: Confort(pastille: 2, genre: GenreNom.degrade, nom: [2, 0]),
     ),
   ];
-  static const _ecartes = [
-    Personne(id: 'leo_v', nom: 'Léo', compte: 'leo_v', teinte: 60),
+  static final _ecartes = [
+    Personne(id: 'leo_v', depuis: DateTime(2025, 9), nom: 'Léo', compte: 'leo_v', teinte: 60),
     Personne(id: 'nadia', nom: 'Nadia', compte: 'nadia_k', teinte: 20),
   ];
   static const _ines = Personne(id: 'ines24', nom: 'Inès', compte: 'ines24', teinte: 195, jetable: true);
@@ -100,12 +111,12 @@ class SourceEssai extends Source {
     DateTime le(int jours, int h, int m) => j.subtract(Duration(days: jours)).add(Duration(hours: h, minutes: m));
     Personne p(String id) => _personnes[id]!;
 
-    const karim = Personne(id: 'karim7', nom: 'Karim', compte: 'karim7', teinte: 280);
+    final karim = Personne(id: 'karim7', depuis: DateTime(2026, 11), nom: 'Karim', compte: 'karim7', teinte: 280);
     final rando = Discussion(id: 'rando', nom: 'Rando', apercu: const Apercu(''), heure: n, groupe: true);
     _demandes = [
       Demande(p('lina'), '', groupe: rando),
       const Demande(_ines, "On s'est vus à l'expo dimanche."),
-      const Demande(karim, 'Je suis le voisin du dessus.'),
+      Demande(karim, 'Je suis le voisin du dessus.'),
     ];
 
     final liste = [
@@ -410,7 +421,15 @@ class SourceEssai extends Source {
   @override
   void choisisIdentite(String compte) {
     _identites[_active] = _identites[_active].avec(
-      personne: Personne(id: _moi.compte, nom: _moi.nom, compte: _moi.compte, teinte: _moi.teinte, photo: _moi.photo),
+      personne: Personne(
+        id: _moi.compte,
+        nom: _moi.nom,
+        compte: _moi.compte,
+        teinte: _moi.teinte,
+        photo: _moi.photo,
+        depuis: _moi.depuis,
+        jetable: _moi.jetable,
+      ),
       nonLus: 0,
     );
     _active = _rang(compte);
@@ -422,6 +441,7 @@ class SourceEssai extends Source {
       teinte: p.teinte,
       photo: p.photo,
       jetable: p.jetable,
+      depuis: p.depuis,
     );
     notifyListeners();
   }
@@ -445,6 +465,10 @@ class SourceEssai extends Source {
     _dAilleurs[compte] = {};
     choisisIdentite(compte);
   }
+
+  @override
+  void prolongeIdentite(String compte) =>
+      _changeIdentite(compte, (i) => i.prolongee < Identite.prolongations ? i.prolonge() : i);
 
   @override
   void supprimeIdentite(String compte) {
@@ -1216,11 +1240,23 @@ class SourceEssai extends Source {
 
   List<Message> _lus(String discussion) => [
     for (final m in _fils[discussion] ?? const <Message>[])
-      if (m.fin?.isAfter(maintenant) ?? true) m,
+      if (_finDe(m)?.isAfter(maintenant) ?? true) m,
   ];
+
+  /// Épinglé, un message ne s'efface pas avant la fin de l'épingle ; retirée, il reprend son propre décompte.
+  DateTime? _finDe(Message m) {
+    final pin = m.epingle?.$2;
+    return m.fin == null || pin == null || pin.isBefore(m.fin!) ? m.fin : pin;
+  }
+
   @override
   List<Message> messages(String discussion) =>
-      (_discussions[discussion]?.verrouillee ?? false) && _ouverte != discussion ? const [] : _lus(discussion);
+      (_discussions[discussion]?.verrouillee ?? false) && _ouverte != discussion
+      ? const []
+      : [
+          for (final m in _lus(discussion))
+            m.avec(fin: _finDe(m), epingle: () => m.epingle?.$2.isAfter(maintenant) ?? false ? m.epingle : null),
+        ];
 
   final _brouillons = <String, String>{};
   @override

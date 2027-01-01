@@ -17,14 +17,15 @@ import 'lieu.dart';
 const _bon = Color(0xFF5FE0A6), _rouge = Color(0xFFD42C47);
 
 /// L'alerte attend encore après l'heure dite, le temps que la personne confirme.
-const _sursis = Duration(minutes: 10);
+const sursis = Duration(minutes: 10);
 
 Future<void> nouveauRendezVous(BuildContext context, Discussion d) => feuille(
   context,
   titre: 'Rendez-vous sûr',
   info: const [
+    ('clock', "À l'heure choisie,", "l'app demande si tout va bien"),
     ('bell', 'Deux rappels,', "5 minutes avant, puis à l'heure"),
-    ('map-pin', 'Sans réponse après 10 minutes,', 'ma position part en direct'),
+    ('map-pin', 'Sans réponse,', 'ma position part 10 minutes après'),
     ('user', 'Moi seul', "peux l'arrêter"),
   ],
   contenu: (_) => _Nouveau(d),
@@ -54,17 +55,55 @@ class _NouveauState extends State<_Nouveau> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Case(
-          child: Champ(texte: _lieu, indice: 'Où, avec qui\u202F?', max: 120, onChanged: (_) => setState(() {})),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Text(
-            'Prévenir ${d.groupe ? 'le groupe' : d.nom} si je ne réponds pas dans',
-            style: style(15, 600, c.encre),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              Row(
+                spacing: 12,
+                children: [
+                  AvatarDiscussion(d, moi: s.moi.id, taille: 44, bouclier: false),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${d.groupe ? 'Le groupe' : d.nom} veille', style: style(17, 620, c.encre)),
+                        Text(
+                          'Reçoit ma position sans réponse de ma part',
+                          style: style(14, 400, c.gris).copyWith(height: 1.3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Container(height: 1, color: c.trait),
+              Column(
+                children: [
+                  Text('Réponse avant', style: style(14, 400, c.gris)),
+                  Text(
+                    hm(Donnees.of(context).maintenant.add(Duration(hours: _heures[_rang]))),
+                    style: style(
+                      52,
+                      640,
+                      c.encre,
+                      -1.8,
+                    ).copyWith(height: 1.05, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ],
+              ),
+              Segments([for (final h in _heures) '$h h'], choisi: _rang, onChoix: (i) => setState(() => _rang = i)),
+              Case(
+                icone: 'map-pin',
+                fond: melange(c.encre, c.carte, .06),
+                child: Champ(texte: _lieu, indice: 'Où, avec qui\u202F?', max: 120, onChanged: (_) => setState(() {})),
+              ),
+            ],
           ),
         ),
-        Segments([for (final h in _heures) '$h h'], choisi: _rang, onChoix: (i) => setState(() => _rang = i)),
         const SizedBox(height: 18),
         Gros(
           'Commencer',
@@ -214,9 +253,7 @@ class CarteRendezVous extends StatelessWidget {
           fin: x.fin,
           duree: x.fin.difference(message.heure),
           onTap: actif ? () => s.jeVaisBien(discussion, message.id) : null,
-          fond: k,
-          encre: fond,
-          contour: k,
+          couleur: k,
         ),
       ],
     ];
@@ -264,7 +301,7 @@ class CarteRendezVous extends StatelessWidget {
           children: [
             Text(
               'Confirmation demandée à ${hm(x.fin)} si tout va bien. Sans réponse, $qui reçoit cette alerte à '
-              '${hm(x.fin.add(_sursis))}\u202F:',
+              '${hm(x.fin.add(sursis))}\u202F:',
               style: style(15.5, 400, c.gris).copyWith(height: 1.45),
             ),
             const SizedBox(height: 14),

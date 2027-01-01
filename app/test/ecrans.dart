@@ -83,7 +83,19 @@ final Map<String, Chemin> ecrans = {
   },
   'discussions': (_) async {},
   'categories': (t) => touche(t, 'Tous. Toucher pour gérer les catégories'),
-  'demandes': (t) => touche(t, '3 demandes'),
+  'demandes': (t) async {
+    await onglet(t, 'Contacts');
+    await touche(t, 'Demandes de contact, 3');
+  },
+  'infos': (t) async {
+    await ecrans['menu']!(t);
+    await touche(t, 'Infos');
+  },
+  'epingles': (t) async {
+    await ecrans['conversation']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
+    await vers(t, find.text('Épinglés'));
+  },
   'appels': (t) => onglet(t, 'Appels'),
   'enregistres': (t) async {
     await onglet(t, 'Appels');
@@ -157,7 +169,7 @@ final Map<String, Chemin> ecrans = {
   'suppr': (t) async {
     await discussion(t, 'Lina');
     await menu(t, "Vers 20 h, je prends le dessert");
-    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Effacer'));
   },
   'autres': (t) async {
     await discussion(t, 'Lina');
@@ -245,6 +257,10 @@ final Map<String, Chemin> ecrans = {
   'rejointfini': (t) async {
     await ecrans['rejointvif']!(t);
     await touche(t, find.bySemanticsLabel(RegExp('^Arrêter le partage')).last);
+  },
+  'explication': (t) async {
+    await ecrans['confid']!(t);
+    await touche(t, find.bySemanticsLabel('En savoir plus').first);
   },
   'rdv': (t) async {
     await discussion(t, 'Lina');
@@ -538,7 +554,7 @@ final Map<String, Chemin> ecrans = {
     source(t)
       ..positionPartagee = false
       ..rangeCercles(const []);
-    await reglage(t, 'Famille');
+    await onglet(t, 'Carte');
   },
   'envoi': (t) => _ecrit(t, 'Lina', 'Le code : 5520'),
   'envoiquestion': (t) async {
@@ -824,8 +840,8 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
   },
   'monlien': (t) async {
-    await onglet(t, 'Contacts');
-    await touche(t, 'Mon lien');
+    await ecrans['trouvable']!(t);
+    await touche(t, find.text('Mon lien'));
   },
   'momlina': (t) async {
     await onglet(t, 'Contacts');

@@ -52,7 +52,7 @@ void main() {
     await touche(t, find.text('Partager en direct'));
     expect((s.messages('lina').last.contenu as Lieu).fin, heure.add(const Duration(hours: 8)));
     expect(s.partageVers('lina'), isFalse);
-    await touche(t, find.bySemanticsLabel(RegExp('^Arrêter le partage, encore 8 h 00')));
+    await touche(t, find.bySemanticsLabel('Arrêter le partage'));
     expect((s.messages('lina').last.contenu as Lieu).fin, heure);
     expect(find.text('Partage terminé'), findsOne);
   });

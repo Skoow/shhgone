@@ -18,15 +18,14 @@ class Entree {
   final bool danger;
 }
 
-/// Un appui long, partout le même : ce que l'on tient reste net et se soulève, ses gestes courants en cercles ([haut]), les
-/// autres en lignes ([bas]), ce qui efface à part. [onReagit] : les émojis rapides, au-dessus.
+/// Un appui long, partout le même : ce que l'on tient reste net et se soulève ; ses [gestes] tiennent sur une ligne, chaque
+/// icône au-dessus de son nom, ce qui efface en dernier. [onReagit] : les émojis rapides, au-dessus.
 Future<void> appuiLong(
   BuildContext context, {
   required Rect place,
   bool droite = false,
   required Widget objet,
-  List<Entree> haut = const [],
-  required List<Entree> bas,
+  required List<Entree> gestes,
   Set<String> miennes = const {},
   ValueChanged<String>? onReagit,
   VoidCallback? onAutres,
@@ -42,7 +41,7 @@ Future<void> appuiLong(
           droite: droite,
           objet: objet,
           emojis: onReagit == null ? null : _Emojis(miennes, onReagit, onAutres!),
-          panneau: _Panneau(haut, bas),
+          panneau: _Panneau(gestes),
         ),
       ),
     ),
@@ -176,16 +175,17 @@ class _Places extends MultiChildLayoutDelegate {
     final haut = bords.top + 12, bas = t.height - bords.bottom - 12;
     final e = emojis ? layoutChild(_Id.emojis, BoxConstraints.loose(t)) : Size.zero;
     final he = emojis ? e.height + 8 : 0.0;
+    final bord = t.width <= 350 ? 8.0 : 12.0, large = min(t.width - 2 * bord, 420.0);
     final p = layoutChild(
       _Id.panneau,
-      BoxConstraints(maxWidth: 276, maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
+      BoxConstraints.tightFor(width: large).copyWith(maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
     );
     final h = min(r.height, max(0.0, bas - haut - he - p.height - 10));
     final y = max(haut + he, min(r.top, bas - p.height - 10 - h));
     layoutChild(_Id.objet, BoxConstraints.tight(Size(r.width, h)));
     positionChild(_Id.objet, Offset(r.left, r.top + (y - r.top) * a.value));
-    double x(Size q) => droite ? t.width - 12 - q.width : max(12, r.left);
-    positionChild(_Id.panneau, Offset(x(p), y + h + 10));
+    double x(Size q) => droite ? t.width - bord - q.width : max(bord, r.left);
+    positionChild(_Id.panneau, Offset(x(p).clamp(bord, t.width - bord - p.width), y + h + 10));
     if (emojis) positionChild(_Id.emojis, Offset(x(e).clamp(0, max(0, t.width - 12 - e.width)), y - he));
   }
 
@@ -253,90 +253,58 @@ class _Emojis extends StatelessWidget {
 }
 
 class _Panneau extends StatelessWidget {
-  const _Panneau(this.haut, this.bas);
-  final List<Entree> haut, bas;
+  const _Panneau(this.gestes);
+  final List<Entree> gestes;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
-    Widget rond(String icone, double cote, double dessin, Color fond, Color encre) => Container(
-      width: cote,
-      height: cote,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
-      child: Duo(icone, taille: dessin, couleur: encre),
-    );
-    Widget ligne(Entree x) => Touche(
-      onTap: () => _puis(context, x.fait),
-      retrait: .985,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 46),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-        child: Row(
-          spacing: 13,
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350, n = gestes.length;
+    // Sept gestes ne tiennent pas de front sur un petit téléphone.
+    final parRang = etroit && n > 6 ? 4 : n;
+    final cote = etroit ? 36.0 : (n > 6 ? 38.0 : 40.0),
+        corps = parRang < n ? 11.5 : (etroit ? 10.0 : (n > 6 ? 10.5 : 11.5));
+    Widget geste(Entree x) {
+      final ton = x.danger ? c.danger : c.action;
+      return Touche(
+        nom: x.nom,
+        onTap: () => _puis(context, x.fait),
+        child: Column(
+          spacing: 6,
           children: [
-            x.danger
-                ? rond(x.icone, 32, 19, melange(c.danger, c.carte, .1), c.danger)
-                : rond(x.icone, 32, 19, melange(c.encre, c.carte, .06), melange(c.encre, c.carte, .78)),
-            Expanded(child: Text(x.nom, style: style(16, 500, x.danger ? c.danger : c.encre))),
+            Container(
+              width: cote,
+              height: cote,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: melange(ton, c.carte, .11), shape: BoxShape.circle),
+              child: Ic(x.icone, taille: 21, couleur: ton),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(x.nom, style: style(corps, 550, x.danger ? c.danger : c.encre).copyWith(height: 1.3)),
+              ),
+            ),
           ],
         ),
-      ),
-    );
-    final groupes = [
-      for (final danger in [false, true]) [...bas.where((x) => x.danger == danger)],
-    ].where((l) => l.isNotEmpty);
-    return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: _ombre),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Container(
-          width: haut.length > 3 ? 276 : 236,
-          color: c.carte,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+      );
+    }
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(etroit ? 3 : 6, 10, etroit ? 3 : 6, 9),
+      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26), boxShadow: _ombre),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          for (var i = 0; i < n; i += parRang)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (haut.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 13, 8, 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final x in haut)
-                          Expanded(
-                            child: Touche(
-                              nom: x.nom,
-                              onTap: () => _puis(context, x.fait),
-                              child: Column(
-                                spacing: 7,
-                                children: [
-                                  rond(x.icone, 44, 22, melange(c.action, c.carte, .11), c.action),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(x.nom, style: style(12.5, 560, c.encre).copyWith(height: 1.2)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                for (final (i, l) in groupes.indexed) ...[
-                  if (i > 0 || haut.isNotEmpty) Container(height: 1, color: c.trait),
-                  for (final (j, x) in l.indexed) ...[
-                    if (j > 0) Container(height: 1, margin: const EdgeInsets.only(left: 59), color: c.trait),
-                    Padding(
-                      padding: EdgeInsets.only(top: j == 0 ? 5 : 0, bottom: j == l.length - 1 ? 5 : 0),
-                      child: ligne(x),
-                    ),
-                  ],
-                ],
+                for (var j = i; j < i + parRang; j++) Expanded(child: j < n ? geste(gestes[j]) : const SizedBox()),
               ],
             ),
-          ),
-        ),
+        ],
       ),
     );
   }

@@ -20,16 +20,16 @@ import 'reglages.dart';
 
 enum Onglet {
   appels('phone', 'Appels'),
-  discussions('chat-circle-dots', 'Discussions'),
-  contacts('users', 'Contacts'),
   carte('map-trifold', 'Carte'),
+  contacts('users', 'Contacts'),
+  discussions('chat-circle-dots', 'Discussions'),
   reglages('gear-six', 'Réglages');
 
   const Onglet(this.icone, this.nom);
   final String icone, nom;
 }
 
-/// Les onglets et leur barre. La carte n'a le sien que si une position est partagée, les appels que s'ils marchent.
+/// Les onglets et leur barre. La carte et les appels n'ont le leur que s'ils marchent.
 class Coquille extends StatefulWidget {
   const Coquille({super.key});
   @override
@@ -92,7 +92,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
       for (final o in Onglet.values)
         if (switch (o) {
           Onglet.appels => s.sait(Fonction.appels),
-          Onglet.carte => s.sait(Fonction.carte) && s.positionPartagee,
+          Onglet.carte => s.sait(Fonction.carte),
           _ => true,
         })
           o,
@@ -234,6 +234,7 @@ class _Barre extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context);
     final manques = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque && !s.cachee(a.avec)).length;
+    final demandes = s.demandes.length;
     final autres = [
       for (final i in s.identites)
         if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
@@ -290,6 +291,8 @@ class _Barre extends StatelessWidget {
                               child: Touche(
                                 nom: switch (o) {
                                   Onglet.appels when manques > 0 => 'Appels, $manques manqué${manques > 1 ? 's' : ''}',
+                                  Onglet.contacts when demandes > 0 =>
+                                    'Contacts, $demandes demande${demandes > 1 ? 's' : ''}',
                                   Onglet.reglages when autres.isNotEmpty =>
                                     'Réglages, ${autres.fold(0, (n, i) => n + i.nonLus)} non lus sur les autres identités',
                                   _ => o.nom,
@@ -303,7 +306,16 @@ class _Barre extends StatelessWidget {
                                         autres,
                                         ici: o == ici,
                                       )
-                                    : _Onglet(o, ici: o == ici, nombre: o == Onglet.appels && o != ici ? manques : 0),
+                                    : _Onglet(
+                                        o,
+                                        ici: o == ici,
+                                        nombre: switch (o) {
+                                          _ when o == ici => 0,
+                                          Onglet.appels => manques,
+                                          Onglet.contacts => demandes,
+                                          _ => 0,
+                                        },
+                                      ),
                               ),
                             ),
                         ],
@@ -341,7 +353,12 @@ class _Onglet extends StatelessWidget {
               Positioned(
                 left: 19,
                 top: -5,
-                child: Nombre(nombre, fond: c.manque, encre: const Color(0xFFFFFFFF), haut: 19),
+                child: Nombre(
+                  nombre,
+                  fond: o == Onglet.appels ? c.manque : null,
+                  encre: o == Onglet.appels ? const Color(0xFFFFFFFF) : null,
+                  haut: 19,
+                ),
               ),
           ],
         ),

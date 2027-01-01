@@ -23,7 +23,7 @@ Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne)
     context,
     place: b.localToGlobal(Offset.zero) & b.size,
     objet: LigneDiscussion(d, moi: s.moi.id, maintenant: s.maintenant, onTap: () {}, tenue: true),
-    haut: [
+    gestes: [
       Entree(
         d.epinglee ? 'push-pin-slash' : 'push-pin',
         d.epinglee ? 'Retirer' : 'Épingler',
@@ -36,25 +36,18 @@ Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne)
           () => s.changeNotif(d.id, d.silence ? null : Discussion.muette),
         ),
       if (!d.cachee) Entree('tag', 'Catégorie', () => rangeDiscussion(context, d)),
-    ],
-    bas: [
       if (s.sait(Fonction.verrou))
         d.verrouillee
-            ? Entree('lock-simple-open', 'Retirer le verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
+            ? Entree('lock-simple-open', 'Sans verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
             : Entree('lock-simple', 'Verrouiller', () => _verrouille(context, d.id)),
       // Toujours là, code ou pas : rien ne trahit des discussions cachées.
       if (s.sait(Fonction.cachees))
         d.cachee
-            ? Entree('eye', 'Ne plus cacher', () => s.cacheDiscussion(d.id, false))
+            ? Entree('eye', 'Montrer', () => s.cacheDiscussion(d.id, false))
             : Entree('eye-slash', 'Cacher', () => _cache(context, d.id)),
       // Un groupe se quitte, il ne se supprime pas.
       if (d.groupe)
-        Entree(
-          'sign-out',
-          d.canal ? 'Quitter le canal' : 'Quitter le groupe',
-          danger: true,
-          () => quitteGroupe(context, d),
-        )
+        Entree('sign-out', 'Quitter', danger: true, () => quitteGroupe(context, d))
       else if (s.sait(Fonction.suppression))
         Entree('trash', 'Supprimer', danger: true, () => effaceDiscussion(context, d, supprime: true)),
     ],

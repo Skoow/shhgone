@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 
+import '../commun/temps.dart';
 import '../modele/carte.dart';
 
 /// Une pause montrée sur la carte, avec la place de sa bulle.
@@ -127,7 +128,7 @@ class Chemin {
     for (final i in parLieu.values) {
       final d = duree(i), g = gravite(i, d), o = points[i];
       if (g == 0) continue;
-      final mot = [?p[i].connu, _longue(d)].join(' '), w = mot.length * 2.35 + 7;
+      final mot = [?p[i].connu, rebours(d)].join(' '), w = mot.length * 2.35 + 7;
       var mieux = double.infinity;
       late Offset bulle, cote;
       for (final c in const [Offset(0, -1), Offset(0, 1), Offset(1, 0), Offset(-1, 0)]) {
@@ -162,10 +163,4 @@ class Chemin {
     }
     return l;
   }
-
-  static String _longue(Duration d) => d.inHours < 1
-      ? '${(d.inSeconds / 60).round()} min'
-      : d.inDays < 1
-      ? '${(d.inMinutes / 60).round()} h'
-      : '${(d.inHours / 24).round()} j';
 }

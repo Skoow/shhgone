@@ -73,7 +73,7 @@ class _EnvoiState extends State<_Envoi> {
               children: [
                 mots('navigation-arrow!', 'Position en direct', 'Suivie pendant la durée choisie'),
                 Segments(
-                  [for (final x in _durees) dureeEnMots(x)],
+                  [for (final x in _durees) rebours(x)],
                   choisi: _duree,
                   onChoix: (i) => setState(() => _duree = i),
                 ),
@@ -241,24 +241,17 @@ class CarteLieu extends StatelessWidget {
               ],
             ),
           ),
-          if (vif)
+          if (vif && moi)
             Padding(
               padding: const EdgeInsets.only(top: 7),
-              child: moi
-                  ? Decompte(
-                      'Arrêter',
-                      nom: 'Arrêter le partage',
-                      fin: x.fin!,
-                      duree: x.fin!.difference(message.heure),
-                      onTap: actif ? () => s.arreteSuivi(discussion, message.id) : null,
-                      fond: k,
-                      encre: fond,
-                      contour: k,
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.only(left: 2, bottom: 2),
-                      child: Text('Encore ${rebours(x.fin!.difference(n))}', style: style(14, 400, k)),
-                    ),
+              child: Decompte(
+                'Arrêter',
+                nom: 'Arrêter le partage',
+                fin: x.fin!,
+                duree: x.fin!.difference(message.heure),
+                onTap: actif ? () => s.arreteSuivi(discussion, message.id) : null,
+                couleur: k,
+              ),
             ),
         ],
       ),

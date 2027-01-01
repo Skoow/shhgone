@@ -194,7 +194,7 @@ class _CarteDocumentState extends State<CarteDocument> {
                   constraints: const BoxConstraints(minHeight: 44),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: k.withValues(alpha: .15), borderRadius: BorderRadius.circular(22)),
-                  child: Text('Annuler', style: style(15, 600, k)),
+                  child: Text("Annuler l'envoi", style: style(15, 600, k)),
                 ),
               ),
             )
@@ -202,15 +202,13 @@ class _CarteDocumentState extends State<CarteDocument> {
             Padding(
               padding: const EdgeInsets.only(top: 7),
               child: Decompte(
-                x.etat == EtatFichier.attente ? 'Annuler' : 'Télécharger',
+                x.etat == EtatFichier.attente ? "Annuler l'envoi" : 'Télécharger',
                 nom: '${x.etat == EtatFichier.attente ? "Annuler l'envoi de" : 'Télécharger'} ${x.nom}',
                 icone: x.etat == EtatFichier.attente ? null : 'download-simple',
                 fin: f,
                 duree: grosFichierGarde,
                 onTap: x.etat == EtatFichier.attente ? onArrete : onTelecharge,
-                fond: k,
-                encre: fond,
-                contour: k,
+                couleur: k,
               ),
             )
           else if (bouton case (final icone, final t))
@@ -246,15 +244,25 @@ class _Tete extends StatelessWidget {
   final Color encre, fond;
   final VoidCallback? onArrete;
 
-  String get _sous {
-    if (x.etat == EtatFichier.rate) return 'Pas téléchargé';
+  TextSpan get _sous {
+    if (x.etat == EtatFichier.rate) return const TextSpan(text: 'Pas téléchargé');
     final poids = enOctets(x.octets);
-    final deja = '${enOctets((x.octets * x.part).round())} sur $poids';
-    if (x.etat == EtatFichier.arrive) return deja;
-    if (x.etat == EtatFichier.envoi) return 'Envoi, $deja';
-    if (x.etat == EtatFichier.attente) return '$poids, en attente';
-    if (x.dossier.isNotEmpty) return '$poids · ${x.dossier}';
-    return poids;
+    if (x.etat == EtatFichier.arrive || x.etat == EtatFichier.envoi) {
+      final [deja, unite] = enOctets((x.octets * x.part).round()).split(' ');
+      return TextSpan(
+        children: [
+          TextSpan(text: deja, style: style(19, 680, encre, -.2)),
+          TextSpan(text: '${poids.endsWith(unite) ? '' : ' $unite'} sur ${poids.replaceFirst(' ', '\u00A0')}'),
+        ],
+      );
+    }
+    return TextSpan(
+      text: x.etat == EtatFichier.attente
+          ? 'Pas encore téléchargé'
+          : x.dossier.isNotEmpty
+          ? '$poids · ${x.dossier}'
+          : poids,
+    );
   }
 
   @override
@@ -273,7 +281,7 @@ class _Tete extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: style(16.5, 700, encre).copyWith(height: 1.3),
             ),
-            Text(
+            Text.rich(
               _sous,
               style: style(
                 14,

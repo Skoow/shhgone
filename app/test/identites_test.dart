@@ -32,7 +32,7 @@ void main() {
     await pose(t);
     expect(find.text('Supprimer').hitTestable(), findsNothing);
     await touche(t, 'Ne pas déranger');
-    await touche(t, find.text('8 heures'));
+    await touche(t, find.text('8 h'));
     expect(id(s, 'Hugo').silence, heure.add(const Duration(hours: 8)));
     expect(find.text("Silence jusqu'à 02:06"), findsOne);
   });
@@ -50,10 +50,23 @@ void main() {
     await touche(t, 'Nouvelle jetable');
     await t.enterText(find.byType(EditableText).last, 'Soirée');
     await pose(t);
-    await touche(t, find.text('1 jour'));
     await touche(t, 'Créer');
-    expect((s.moi.nom, s.moi.jetable, id(s, 'Soirée').vie), ('Soirée', true, const Duration(days: 1)));
+    expect((s.moi.nom, s.moi.jetable, id(s, 'Soirée').vie), ('Soirée', true, const Duration(days: 7)));
     expect(find.text('Aucune discussion'), findsOne);
+  });
+
+  testWidgets('une jetable se prolonge de sept jours, trois fois au plus', (t) async {
+    final s = await ouvre(t);
+    await ecrans['identites']!(t);
+    expect(find.text('Encore 6 jours'), findsOne);
+    for (var i = 1; i <= 3; i++) {
+      await touche(t, 'Prolonger de 7 jours');
+      expect(id(s, 'Vélo à vendre').prolongee, i);
+    }
+    expect(find.text('Encore 27 jours, puis supprimée'), findsOne);
+    expect(find.bySemanticsLabel('Prolonger de 7 jours'), findsNothing);
+    s.prolongeIdentite('velo_7k2');
+    expect(id(s, 'Vélo à vendre').vie, const Duration(days: 28));
   });
 
   testWidgets('deux identités ne portent jamais la même couleur', (t) async {

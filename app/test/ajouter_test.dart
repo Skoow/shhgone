@@ -45,6 +45,10 @@ void main() {
     expect(find.text('Copier le lien'), findsNothing);
     await t.tapAt(const Offset(180, 60));
     await pose(t);
+    for (var i = 0; i < 2; i++) {
+      await touche(t, 'Retour');
+    }
+    await onglet(t, 'Contacts');
     await touche(t, 'Mon QR code');
     expect(find.text('Pas de réseau'), findsOne);
     s.refuse = false;

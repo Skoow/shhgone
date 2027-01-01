@@ -9,43 +9,22 @@ import 'composants.dart';
 import 'donnees.dart';
 import 'temps.dart';
 
-/// Ce qui finit, partout pareil : le geste, le temps qui reste, et le contour qui se vide.
-/// Une seule place pour sa forme.
-class Decompte extends StatefulWidget {
-  const Decompte(
-    this.texte, {
-    super.key,
-    required this.fin,
-    required this.duree,
-    required this.onTap,
-    required this.fond,
-    required this.encre,
-    required this.contour,
-    this.nom,
-    this.icone,
-    this.haut = 44,
-  });
-  final String texte;
-
-  /// Dit au lecteur d'écran à la place du texte seul.
-  final String? nom, icone;
-  final DateTime fin;
-  final Duration duree;
-  final VoidCallback? onTap;
-  final Color fond, encre, contour;
-  final double haut;
+/// Se redessine chaque seconde, avec l'heure du serveur.
+class _Seconde extends StatefulWidget {
+  const _Seconde(this.dessin);
+  final Widget Function(DateTime n) dessin;
 
   @override
-  State<Decompte> createState() => _DecompteState();
+  State<_Seconde> createState() => _SecondeState();
 }
 
-class _DecompteState extends State<Decompte> {
-  late final _tic = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+class _SecondeState extends State<_Seconde> {
+  late final Timer _tic;
 
   @override
   void initState() {
     super.initState();
-    _tic;
+    _tic = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
   @override
@@ -55,58 +34,113 @@ class _DecompteState extends State<Decompte> {
   }
 
   @override
+  Widget build(BuildContext context) => widget.dessin(Donnees.of(context).maintenant);
+}
+
+double _part(DateTime fin, DateTime n, Duration duree) => fin.difference(n).inMilliseconds / duree.inMilliseconds;
+
+/// « Encore 5 h 42 » : ce qui reste, en bas à gauche d'une bulle, en face de l'heure.
+class Encore extends StatelessWidget {
+  const Encore(
+    this.fin, {
+    super.key,
+    required this.couleur,
+    this.mot = 'Encore',
+    this.taille = 12.5,
+    this.graisse = 500,
+  });
+  final DateTime fin;
+  final Color couleur;
+  final String mot;
+  final double taille, graisse;
+
+  @override
+  Widget build(BuildContext context) => _Seconde(
+    (n) => Text(
+      '$mot ${rebours(fin.difference(n))}',
+      maxLines: 1,
+      style: style(taille, graisse, couleur).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]),
+    ),
+  );
+}
+
+/// Dans une liste : ce qui reste, dans le contour de l'heure.
+class Reste extends StatelessWidget {
+  const Reste(this.fin, this.duree, {super.key, this.taille = 12.5});
+  final DateTime fin;
+  final Duration duree;
+  final double taille;
+
+  @override
   Widget build(BuildContext context) {
-    final Decompte(:texte, :fond, :encre, :icone, :haut) = widget;
-    final reste = widget.fin.difference(Donnees.of(context).maintenant), dit = rebours(reste);
-    final bouton = Padding(
-      padding: const EdgeInsets.all(3),
-      child: Touche(
-        nom: '${widget.nom ?? texte}, encore $dit',
-        onTap: widget.onTap,
-        child: CustomPaint(
-          foregroundPainter: _Autour(reste.inMilliseconds / widget.duree.inMilliseconds, widget.contour),
-          child: Container(
-            constraints: BoxConstraints(minHeight: haut),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(haut / 2)),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 7,
-              children: [
-                if (icone != null) Ic(icone, taille: 18, couleur: encre),
-                Flexible(child: Text(texte, style: style(15, 600, encre))),
-              ],
-            ),
+    final c = Th.of(context);
+    return _Seconde(
+      (n) => CustomPaint(
+        foregroundPainter: ContourTemps(_part(fin, n, duree), c.gris),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
+          child: Text(
+            rebours(fin.difference(n)),
+            maxLines: 1,
+            style: style(
+              taille,
+              500,
+              c.gris,
+              .1,
+            ).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ),
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 3, bottom: 5),
-            child: Text('Encore $dit', style: style(13.5, 500, widget.contour.withValues(alpha: .86))),
-          ),
-        ),
-        bouton,
-      ],
-    );
   }
 }
 
-/// Le contour, détaché du bouton.
-class _Autour extends ContourTemps {
-  _Autour(super.part, super.couleur) : super(trait: 2, rayon: 40);
+/// Le bouton de ce qui finit : son mot seul au centre, et le contour de l'heure qui se vide. Le temps s'écrit à côté,
+/// par [Encore].
+class Decompte extends StatelessWidget {
+  const Decompte(
+    this.texte, {
+    super.key,
+    required this.fin,
+    required this.duree,
+    required this.onTap,
+    required this.couleur,
+    this.nom,
+    this.icone,
+  });
+  final String texte;
+
+  /// Dit au lecteur d'écran à la place du texte seul.
+  final String? nom, icone;
+  final DateTime fin;
+  final Duration duree;
+  final VoidCallback? onTap;
+  final Color couleur;
 
   @override
-  void paint(Canvas z, Size t) {
-    z
-      ..save()
-      ..translate(-3, -3);
-    super.paint(z, Size(t.width + 6, t.height + 6));
-    z.restore();
-  }
+  Widget build(BuildContext context) => Touche(
+    nom: nom ?? texte,
+    onTap: onTap,
+    child: _Seconde(
+      (n) => CustomPaint(
+        foregroundPainter: ContourTemps(_part(fin, n, duree), couleur, trait: 1.6, rayon: 21),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: couleur.withValues(alpha: .15), borderRadius: BorderRadius.circular(22)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 7,
+            children: [
+              if (icone != null) Ic(icone!, taille: 18, couleur: couleur),
+              Flexible(
+                child: Text(texte, textAlign: TextAlign.center, style: style(15, 600, couleur)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

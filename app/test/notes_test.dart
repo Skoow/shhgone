@@ -24,7 +24,7 @@ void main() {
     expect((m.contenu as Texte).texte, 'Lait');
     expect((m.duree, m.etat), (null, EtatEnvoi.vu));
     await menu(t, 'Lait');
-    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Effacer'));
     expect(find.text('Pour les deux'), findsNothing);
   });
 

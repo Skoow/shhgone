@@ -1,13 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
-import '../commun/avatar.dart';
 import '../commun/categorie.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
-import '../commun/route.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -16,7 +14,6 @@ import '../theme/oklch.dart';
 import 'barre_choix.dart';
 import 'categories.dart';
 import 'conversation.dart';
-import 'demandes.dart';
 import 'effacer.dart';
 import 'ligne_discussion.dart';
 import 'liste_discussions.dart';
@@ -111,14 +108,14 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     final choisit = widget.choisit;
     final page = PageTitre(
       titre: 'Discussions',
-      droite: choisit || s.demandes.isEmpty ? null : _PastilleDemandes(s.demandes),
+      muet: true,
       sous: _Endormi(
         choisit,
         Column(
           children: [
-            const SizedBox(height: 4),
             Recherche(
               texte: _cherche,
+              marge: 20,
               indice: 'Rechercher',
               fins: [
                 if (s.sait(Fonction.notes))
@@ -255,55 +252,6 @@ class _Cachees extends StatelessWidget {
   }
 }
 
-/// Les demandes en attente, à droite du titre : deux visages au plus, et leur nombre.
-class _PastilleDemandes extends StatelessWidget {
-  const _PastilleDemandes(this.demandes);
-  final List<Demande> demandes;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), n = demandes.length, vues = demandes.take(2).toList();
-    final mot = 'demande${n > 1 ? 's' : ''}', seul = MediaQuery.sizeOf(context).width <= 350;
-    return Touche(
-      nom: '$n $mot',
-      onTap: () => va(context, (_) => const EcranDemandes()),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.only(left: 5, right: 14),
-        decoration: BoxDecoration(color: melange(c.action, c.carte, .11), borderRadius: BorderRadius.circular(20)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            SizedBox(
-              width: 32 + 20.0 * (vues.length - 1),
-              height: 32,
-              child: Stack(
-                children: [
-                  for (final (i, d) in vues.indexed)
-                    Positioned(
-                      left: 20.0 * i,
-                      child: Container(
-                        padding: const EdgeInsets.all(1.5),
-                        decoration: BoxDecoration(color: c.carte, shape: BoxShape.circle),
-                        child: Avatar(d.personne, taille: 29, rond: true, bouclier: false),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Text(
-              seul ? '$n' : '$n $mot',
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
-              style: style(15, 620, c.action),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Les catégories : un logo en couleur, la choisie en est remplie. Toutes se voient : si la place manque, le nom de la
 /// choisie s'efface. Toucher « Tous » déjà choisi ouvre leur gestion.
 class BarreCategories extends StatelessWidget {
@@ -323,19 +271,16 @@ class BarreCategories extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = categories;
     return Padding(
-      padding: const EdgeInsets.only(left: 16, top: 2, right: 14),
+      padding: const EdgeInsets.only(left: 20, top: 2, right: 14),
       child: LayoutBuilder(
         builder: (context, b) {
           double large(String t) => (TextPainter(
-            text: TextSpan(
-              text: t,
-              style: DefaultTextStyle.of(context).style.merge(style(choisie > 0 ? 16 : 14.5, 600)),
-            ),
+            text: TextSpan(text: t, style: DefaultTextStyle.of(context).style.merge(style(choisie > 0 ? 16 : 15, 600))),
             textDirection: TextDirection.ltr,
             textScaler: MediaQuery.textScalerOf(context),
           )..layout()).width;
           final petit = b.maxWidth < 320;
-          final pris = 6 + 12 + large('Tous') + 32 + (choisie == 0 ? 20 : 0) + l.length * (40 + 6) + 10;
+          final pris = large('Tous') + 39 + l.length * (40 + 6) + 10;
           final serre = pris + (choisie == 0 ? 0 : large(l[choisie - 1].nom) + 19) > b.maxWidth;
           Widget puce(int i) => _Puce(
             i == 0 ? null : l[i - 1],
@@ -401,7 +346,7 @@ class _Puce extends StatelessWidget {
     final c = Th.of(context), nom = k?.nom ?? 'Tous';
     final t = k == null ? null : tonsCategorie(k!.teinte, nuit: c.nuit);
     final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, seule = serre && k != null;
-    final haut = serre && petit ? (k == null ? 34.0 : 30.0) : (choisie ? 42.0 : 36.0);
+    final tous = k == null, haut = tous ? 36.0 : (serre && petit ? 30.0 : (choisie ? 42.0 : 36.0));
     return Touche(
       nom: k == null && choisie
           ? 'Tous. Toucher pour gérer les catégories'
@@ -417,19 +362,19 @@ class _Puce extends StatelessWidget {
             curve: vite,
             height: haut,
             constraints: BoxConstraints(minWidth: seule ? 0 : 40),
-            margin: EdgeInsets.symmetric(horizontal: choisie ? (serre ? 3 : 5) : 0, vertical: (42 - haut) / 2),
+            margin: EdgeInsets.symmetric(horizontal: choisie && !tous ? (serre ? 3 : 5) : 0, vertical: (42 - haut) / 2),
             padding: switch (k) {
               _ when seule => EdgeInsets.zero,
-              null => EdgeInsets.symmetric(horizontal: serre ? (petit ? 9 : 11) : (choisie ? 16 : 13)),
+              null => const EdgeInsets.only(left: 13, right: 9),
               _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : 10),
             },
             decoration: BoxDecoration(
-              color: choisie ? ton : c.creux,
+              color: !choisie ? c.creux : (tous ? melange(ton, c.fondListe, .13) : ton),
               borderRadius: BorderRadius.circular(21),
               boxShadow: choisie
                   ? [
-                      BoxShadow(color: melange(ton, c.fond, .62), spreadRadius: 4.5),
-                      BoxShadow(color: c.fond, spreadRadius: 2.5),
+                      BoxShadow(color: melange(ton, c.fondListe, tous ? .55 : .62), spreadRadius: tous ? 3.5 : 4.5),
+                      BoxShadow(color: c.fondListe, spreadRadius: tous ? 2 : 2.5),
                     ]
                   : null,
             ),
@@ -440,12 +385,15 @@ class _Puce extends StatelessWidget {
                 if (k != null)
                   Ic(k!.dessin, taille: serre && petit ? 18 : (choisie ? 23 : 20), couleur: choisie ? sur : ton),
                 if (choisie && k != null && !serre) const SizedBox(width: 8),
-                if (k == null || choisie && !serre)
-                  Text(nom, style: style(choisie ? 16 : 14.5, 600, choisie ? sur : c.gris).copyWith(height: 1.2)),
-                if (k == null && choisie)
+                if (tous || choisie && !serre)
+                  Text(
+                    nom,
+                    style: style(tous ? 15 : 16, 600, tous ? (choisie ? ton : c.gris) : sur).copyWith(height: 1.2),
+                  ),
+                if (tous)
                   Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Ic('caret-down', taille: 14, couleur: sur),
+                    padding: const EdgeInsets.only(left: 3),
+                    child: Ic('caret-down', taille: 14, couleur: choisie ? ton : c.gris),
                   ),
               ],
             ),

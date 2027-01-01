@@ -135,9 +135,7 @@ class CarteRejoint extends StatelessWidget {
                 fin: x.quand!,
                 duree: Rejoint.duree,
                 onTap: actif ? () => s.arreteRejoint(discussion, message.id) : null,
-                fond: k,
-                encre: fond,
-                contour: k,
+                couleur: k,
               ),
             )
           else if (x.etat == EtatRejoint.demandee)
@@ -247,18 +245,26 @@ class _EcranRejoint extends StatelessWidget {
                   ],
                 ),
                 if (vif)
-                  Decompte(
-                    'Arrêter',
-                    nom: 'Arrêter le partage',
-                    fin: x.quand!,
-                    duree: Rejoint.duree,
-                    onTap: () {
-                      s.arreteRejoint(discussion, message);
-                      Navigator.of(context).pop();
-                    },
-                    fond: c.action,
-                    encre: c.sur,
-                    contour: c.action,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      Decompte(
+                        'Arrêter',
+                        nom: 'Arrêter le partage',
+                        fin: x.quand!,
+                        duree: Rejoint.duree,
+                        onTap: () {
+                          s.arreteRejoint(discussion, message);
+                          Navigator.of(context).pop();
+                        },
+                        couleur: c.action,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Encore(x.quand!, couleur: c.gris, taille: 14),
+                      ),
+                    ],
                   )
                 else
                   Gros('Fermer', onTap: () => Navigator.of(context).pop()),
