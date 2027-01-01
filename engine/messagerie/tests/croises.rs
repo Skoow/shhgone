@@ -44,6 +44,7 @@ const PSEUDOS: [&str; 3] = ["alice", "bob", "carole"];
 const GESTES: u64 = 60;
 const MINUTE: u64 = 60_000;
 const BOITE_PLEINE: u8 = 2;
+const TRAME: u8 = 3;
 const SDP: &str = "v=0\r\na=fingerprint:sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
 
 /// Ce que la machine a répondu à une demande.
@@ -4251,6 +4252,31 @@ fn chaque_ecriture_coupee_les_deux_fils_restent_pareils() {
         }
     }
     assert!(ecarts.is_empty(), "{ecarts:#?}");
+}
+
+/// Refusé par le serveur : pas parti, dit ; « Renvoyer », même deux fois, ne le dit à l'autre qu'une fois.
+#[test]
+fn refuse_par_le_serveur_puis_renvoye_sans_doublon() {
+    let mut m = Monde::contacts_faits(2, 16);
+    m.texte(A, B, "zéro", 5);
+    m.calmer();
+    m.srv.depot_refuse = Some(TRAME);
+    m.texte(A, B, "un", 5);
+    m.calmer();
+    assert_eq!(m.fil(A, B)[1].etat, Suite::Echec);
+    assert_eq!(m.fil(B, A).len(), 1);
+    let ik = m.ik(B);
+    for _ in 0..2 {
+        m.dire(A, "renvoyer", |demande| D::Renvoyer { demande, ik });
+    }
+    m.calmer();
+    for l in [m.fil(A, B), m.fil(B, A)] {
+        assert_eq!(
+            l.into_iter().map(contenu).collect::<Vec<_>>(),
+            ["zéro", "un"]
+        );
+    }
+    assert!(matches!(m.fil(A, B)[1].etat, Suite::Confie(_)));
 }
 
 /// Boîte pleine pendant deux heures, l'autre reste actif : le message arrive, une seule fois.

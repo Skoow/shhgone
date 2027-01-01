@@ -82,9 +82,8 @@ fn etat(conv: Option<&Conversations>, l: &Ligne, vu: bool, maintenant: u64) -> &
         Etat::Confie(id) => id,
     };
     match conv.map(|c| c.remise(&id, maintenant)) {
-        None | Some(Remise::Envoi | Remise::PasEncoreRemis) => "attente",
         Some(Remise::Depose) => "envoye",
-        Some(_) => "echec",
+        _ => "attente",
     }
 }
 

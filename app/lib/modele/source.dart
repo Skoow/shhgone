@@ -138,6 +138,9 @@ abstract class Source extends ChangeNotifier {
   /// Demande le visage ou le code du téléphone. La source compte les essais et efface au dernier.
   Future<void> ouvreProtege(String discussion, String message) async {}
 
+  /// Ceux de mes messages qui ne sont pas partis, comme de nouveaux messages.
+  void renvoie(String discussion);
+
   /// Refusé (faux) si le message a déjà été lu.
   bool modifie(String discussion, String message, String texte);
   void efface(String discussion, String message, {required bool partout});

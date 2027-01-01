@@ -59,7 +59,7 @@ class Confort {
   final int? fond;
 }
 
-enum EtatEnvoi { attente, envoye, recu, vu }
+enum EtatEnvoi { attente, envoye, recu, vu, echec }
 
 /// Ce qu'un message contient.
 sealed class Contenu {

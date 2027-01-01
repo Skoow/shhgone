@@ -50,6 +50,7 @@ use crate::contacts::{self, Contacts};
 use crate::contrats::{self, Constat, Contrat, Coupe, Ecarts, Veilleur};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
+use crate::fil::{Etat, Ligne};
 use crate::garde::{Secret, liste, octets};
 use crate::hors_ligne::{ANCRE_MS, Ancre};
 use crate::preuve::ClePub;
@@ -1236,6 +1237,7 @@ impl App {
                 | D::Serveur { .. }
                 | D::Reseau
                 | D::GesteFini { .. }
+                | D::Refuse { .. }
                 | D::Heure
                 | D::ArrierePlan
                 | D::Oublier { .. }
@@ -1396,6 +1398,13 @@ impl App {
                     let perdu = m.fini(&envoi)?;
                     Some((*soi, discussions::Evenement::GesteFini { ik, envoi, perdu }))
                 }));
+                for ik in d.avec().filter(|ik| m.a_refuse(ik)) {
+                    let refusee = |l: &&Ligne| matches!(&l.etat, Etat::Confie(e) if m.refuse(e));
+                    finis.extend(d.fil(ik).filter(refusee).map(|l| {
+                        let (ik, id) = (*ik, l.id);
+                        (*soi, discussions::Evenement::Refuse { ik, id })
+                    }));
+                }
                 parties.extend(d.avec().filter(|ik| !m.gardee(ik)).map(|ik| (*soi, *ik)));
             }
         }

@@ -1375,6 +1375,18 @@ impl Conversations {
         Some(false)
     }
 
+    /// Le serveur a refusé un envoi à `ik`.
+    pub(crate) fn a_refuse(&self, ik: &Ik) -> bool {
+        let mut l = self.garde.convs.values();
+        l.any(|g| g.ik_autre == *ik && !g.refuses.is_empty())
+    }
+
+    /// Le serveur a refusé l'envoi `id` : il ne partira jamais.
+    pub(crate) fn refuse(&self, id: &Id) -> bool {
+        let mut l = self.garde.convs.values();
+        l.any(|g| g.refuses.iter().any(|r| r.id == g.actuel(id)))
+    }
+
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
         let ouverte = self.statut == Statut::Ouverte;

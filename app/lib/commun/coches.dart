@@ -4,7 +4,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/trace.dart';
 
-/// Envoyé : une coche. Reçu : deux. Vu : deux, vertes. Pas encore parti : une horloge.
+/// Envoyé : une coche. Reçu : deux. Vu : deux, vertes. Pas encore parti : une horloge. Pas parti : un point d'exclamation.
 class Coches extends StatelessWidget {
   const Coches(this.etat, {super.key, this.couleur, this.vu, this.taille = 1});
   final EtatEnvoi etat;
@@ -13,13 +13,15 @@ class Coches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), lu = etat == EtatEnvoi.vu;
+    final c = Th.of(context);
+    final couleur = switch (etat) {
+      EtatEnvoi.vu => vu ?? c.vu,
+      EtatEnvoi.echec => this.couleur == null ? c.danger : const Color(0xFFFFA3B0),
+      _ => this.couleur ?? c.gris,
+    };
     return Semantics(
-      label: const ['Pas encore envoyé', 'Envoyé', 'Reçu', 'Vu'][etat.index],
-      child: CustomPaint(
-        size: Size(etat == EtatEnvoi.envoye ? 11 : 20, 12) * taille,
-        painter: _Trait(etat, lu ? vu ?? c.vu : couleur ?? c.gris),
-      ),
+      label: const ['Pas encore envoyé', 'Envoyé', 'Reçu', 'Vu', 'Pas parti'][etat.index],
+      child: CustomPaint(size: Size(etat == EtatEnvoi.envoye ? 11 : 20, 12) * taille, painter: _Trait(etat, couleur)),
     );
   }
 }
@@ -45,6 +47,10 @@ class _Trait extends CustomPainter {
         z
           ..drawCircle(const Offset(9.5, 6), 5, p)
           ..drawPath(lisTrace('M9.5 3v3.2l2 1.2'), p);
+      case EtatEnvoi.echec:
+        z
+          ..drawCircle(const Offset(9.5, 6), 5, p)
+          ..drawPath(lisTrace('M9.5 3.2v3.4M9.5 8.8v.1'), p);
       case EtatEnvoi.envoye:
         z.drawPath(_coche(1.2), p);
       case EtatEnvoi.recu || EtatEnvoi.vu:

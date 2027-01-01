@@ -72,7 +72,8 @@ vrai serveur (`make test-hotes`, CI). Reste :
   scan en personne, « C'est bien toi ? ».
 - Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).
 - Moyen, écrans : `monLien()` et `monCode()` doivent devenir asynchrones (le premier lien s'affiche vide) ; saisir un nom pour ajouter quelqu'un ; saisir le code donné par
-  l'ancien téléphone ; état « pas parti » d'un message (`EtatEnvoi` ne l'a pas, l'horloge le remplace).
+  l'ancien téléphone.
+- Moyen : « N messages non vus ont été effacés · Renvoyer » (D42-117) : le moteur le tient, aucun écran ne le dit. « Renvoyer » un message pas parti les renvoie aussi.
 - Moyen : ménage app fermée (D42-227), notifications.
 - Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se
   retape plus à l'inscription.

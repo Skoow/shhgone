@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:shhgone/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:shhgone/commun/donnees.dart';
@@ -59,6 +60,14 @@ Future<void> vers(WidgetTester t, Finder f) async {
 
 /// Chaque écran, et comment on y va depuis Discussions.
 final Map<String, Chemin> ecrans = {
+  'pasparti': (t) async {
+    (t.widget<App>(find.byType(App)).source as SourceEssai).refuse = true;
+    await discussion(t, 'Lina');
+    await t.enterText(find.byType(EditableText), 'Je pars maintenant');
+    await pose(t);
+    await touche(t, 'Envoyer');
+    await menu(t, 'Je pars maintenant');
+  },
   'discussions': (_) async {},
   'categories': (t) => touche(t, 'Toutes les catégories'),
   'demandes': (t) => touche(t, '3 demandes reçues'),

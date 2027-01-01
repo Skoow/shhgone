@@ -212,6 +212,8 @@ pub enum Evenement {
     /// Le geste pris par les conversations sous `envoi` ([`Discussions::gestes`]) est déposé, ou
     /// `perdu` pour toujours.
     GesteFini { ik: Ik, envoi: Id, perdu: bool },
+    /// Mon message `id`, refusé par le serveur : pas parti, à renvoyer.
+    Refuse { ik: Ik, id: Id },
     /// Réponse à [`Action::Ranger`] et à [`Action::Effacer`].
     Range { ecriture: u64, ok: bool },
     /// L'heure d'un [`Action::Reveiller`] est passée ; aussi quand l'heure du serveur avance et au
@@ -2054,6 +2056,12 @@ impl Discussions {
                     if perdu {
                         d.defaire(g.cible, g.avant, i);
                     }
+                }
+            }
+            Evenement::Refuse { ik, id } => {
+                let d = self.discussions.get_mut(&ik);
+                if let Some(l) = d.and_then(|d| d.fil.changer(&id)) {
+                    l.etat = Etat::Echec;
                 }
             }
             Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),

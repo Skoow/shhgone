@@ -138,10 +138,10 @@ class SourceMoteur extends SansMoteur {
 
   static DateTime _date(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
-  /// Le modèle n'a pas d'état « pas parti » : l'horloge dit au moins que l'autre ne l'a pas.
   static EtatEnvoi _etat(Action l) => switch (l['etat']) {
     'vu' || 'recu' => EtatEnvoi.vu,
     'envoye' || 'non_vu' => EtatEnvoi.envoye,
+    'echec' => EtatEnvoi.echec,
     _ => EtatEnvoi.attente,
   };
 
@@ -373,6 +373,9 @@ class SourceMoteur extends SansMoteur {
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
   }
+
+  @override
+  void renvoie(String discussion) => _fais('renvoyer', {'ik': discussion});
 
   Action? _ligne(String discussion, String message) =>
       _lignes[discussion]?.where((l) => l['id'] == message).firstOrNull;

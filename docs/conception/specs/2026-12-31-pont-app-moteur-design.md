@@ -100,6 +100,8 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 - Vérification d'identité : « On s'est parlé » retient la clé du téléphone d'où l'autre a écrit en dernier ; rien écrit, rien à
   retenir, et l'écran le dit. La clé du visage, le scan en personne et « C'est bien toi ? » ne sont pas branchés. Une voix reconnue
   prouve la personne, pas la clé (D42-196).
+- Message pas parti : refusé par le serveur (ou avant lui), il porte un point d'exclamation et se renvoie. Tant qu'il peut encore partir
+  seul (réseau, boîte pleine, conversation à reprendre), c'est l'horloge, sans renvoi : il arriverait deux fois.
 - Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.

@@ -270,7 +270,8 @@ class _ConversationState extends State<_Conversation> {
       entrees: [
         if (d.ecrit(_s.moi.id)) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
         if (x is Texte) Entree('copy', 'Copier', () => Clipboard.setData(ClipboardData(text: x.texte))),
-        if (moi && x is Texte && m.etat != EtatEnvoi.vu)
+        if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id)),
+        if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {
             setState(() {
               _repond = null;
@@ -367,7 +368,7 @@ class _ConversationState extends State<_Conversation> {
       return Column(
         children: [
           if (m.prevu case final q?) ligne('Partira', moment(q, _s.maintenant)) else ligne('Envoyé', hm(m.heure)),
-          ligne('État', const ["Pas encore envoyé", 'Envoyé', 'Reçu', 'Vu'][m.etat.index]),
+          ligne('État', const ["Pas encore envoyé", 'Envoyé', 'Reçu', 'Vu', 'Pas parti'][m.etat.index]),
           if (m.duree case final d?) ligne('Effacement', '${dureeEnMots(d)} après lecture'),
           if (m.epingle case (final q, _)?)
             ligne('Épinglé', q == _s.moi.id ? 'Par vous, 24 h' : 'Par ${_s.personne(q)?.nom ?? ''}, 24 h'),

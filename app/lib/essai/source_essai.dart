@@ -1112,13 +1112,18 @@ class SourceEssai extends Source {
   @override
   void ecris(String discussion, Contenu c, {String? repond}) {
     final d = _discussions[discussion]!, id = _pose(discussion, c, repond: repond);
-    if (_fixe != null || d.notes) return;
+    if (_fixe != null || d.notes || refuse) return;
     _vit(discussion, id, d);
     if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
   }
 
   String _pose(String discussion, Contenu c, {String? repond, DateTime? prevu}) {
     final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}', seul = d.notes;
+    final etat = refuse
+        ? EtatEnvoi.echec
+        : seul
+        ? EtatEnvoi.vu
+        : EtatEnvoi.envoye;
     final a = _lus(discussion).where((m) => m.id == repond).firstOrNull;
     _fils[discussion] = [
       ..._lus(discussion),
@@ -1127,7 +1132,7 @@ class SourceEssai extends Source {
         de: moi.id,
         heure: n,
         contenu: c,
-        etat: seul ? EtatEnvoi.vu : EtatEnvoi.envoye,
+        etat: etat,
         duree: seul ? null : d.duree,
         repond: a == null ? null : (a.de, enMots(a.contenu)),
         prevu: prevu,
@@ -1137,10 +1142,25 @@ class SourceEssai extends Source {
       discussion,
       (d) => d.avec(
         heure: n,
-        apercu: Apercu(enMots(c), etat: prevu == null ? EtatEnvoi.envoye : null),
+        apercu: Apercu(enMots(c), etat: prevu == null ? etat : null),
       ),
     );
     return id;
+  }
+
+  @override
+  void renvoie(String discussion) {
+    final rates = [
+      for (final m in _lus(discussion))
+        if (m.etat == EtatEnvoi.echec) m,
+    ];
+    _fils[discussion] = [
+      for (final m in _lus(discussion))
+        if (m.etat != EtatEnvoi.echec) m,
+    ];
+    for (final m in rates) {
+      ecris(discussion, m.contenu);
+    }
   }
 
   /// Ce que ferait l'autre téléphone : recevoir, lire, puis répondre.
