@@ -24,9 +24,9 @@ void main() {
       }
       Future<SourceMoteur> ouvre(int i) =>
           SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: true);
-      final [a, b, c, d] = [for (var i = 0; i < 4; i++) await ouvre(i)];
+      var [a, b, c, d] = [for (var i = 0; i < 4; i++) await ouvre(i)];
+      addTearDown(() => [a, b, c, d].map((s) => s.ferme()).wait);
       for (final (s, nom) in [(a, 'alice_m'), (b, 'bruno_m'), (c, 'chloe_m'), (d, 'david_m')]) {
-        addTearDown(s.ferme);
         expect(await s.compteLibre(nom), isTrue);
         await s.creeCompte(nom);
         await s.clefGardee();
@@ -94,6 +94,15 @@ void main() {
       expect(dits(b, ia), [un]);
       expect(b.discussions.any((x) => x.id == ia), isTrue);
 
+      // Il reste après une app relancée, et attend toujours.
+      await b.ferme();
+      b = await ouvre(1);
+      expect(await b.entre(), Connexion.ouverte);
+      await attend(() => dits(b, ia).isNotEmpty, 'relancée');
+      expect(dits(b, ia), [un]);
+      expect(b.discussion(ia)!.debut, Debut.attente);
+      expect(b.discussions.any((x) => x.id == ia), isTrue);
+
       // Chez Alice : une discussion, pas une demande.
       a.releve();
       await attend(() => a.discussion(ib)?.debut == Debut.recue, 'reçu');
@@ -108,6 +117,17 @@ void main() {
       await b.ecris(ia, const Texte(trois));
       await attend(() => dits(a, ib).contains(trois), 'suite');
       expect([a.discussion(ib)!.debut, b.discussion(ia)!.debut], [null, null]);
+
+      // Ensuite il suit la durée de la discussion, des deux côtés, app relancée ou non.
+      await [a, b].map((s) => s.ferme()).wait;
+      a = await ouvre(0);
+      b = await ouvre(1);
+      for (final (s, ik) in [(a, ib), (b, ia)]) {
+        expect(await s.entre(), Connexion.ouverte);
+        await attend(() => dits(s, ik).length == 3, 'relancées');
+        final m = s.messages(ik).first;
+        expect((m.premier, enMots(m.contenu), m.fin!.isAfter(s.maintenant)), (true, un, true));
+      }
 
       // Personne n'est devenu contact ; « Ajouter » n'agit que chez soi.
       expect([a.contacts, b.contacts], everyElement(isEmpty));

@@ -31,7 +31,7 @@ void main() {
       ];
     l.favoris.add('a');
     l.minuteurs['a'] = 1;
-    l.premiers['b'] = 2;
+    l.premiers['b'] = (moi: true, heure: 2, texte: 'Salut', fin: 3, ouvert: false);
     l.brouillons['a'] = 'à finir';
     l.teintes['a'] = Teinte.ocean;
     final r = Local.lis(utf8.decode(l.enOctets()));

@@ -152,6 +152,7 @@ class SourceMoteur extends SansMoteur {
 
   Future<void> ferme() async {
     _garde();
+    _finPremier?.cancel();
     _vie.dispose();
     await _hote.ferme();
   }
@@ -219,6 +220,7 @@ class SourceMoteur extends SansMoteur {
       _arrivees = {};
       _ecrivent = {};
       _premiers.clear();
+      _finPremier?.cancel();
       _premiersLus.clear();
       _messages.clear();
       _demandees.clear();
@@ -285,6 +287,7 @@ class SourceMoteur extends SansMoteur {
       }
     }
     _gens[moi.id] = moi;
+    _rangePremiers();
     _messages.clear();
     _groupes = _essais ? tous : const {};
     _candidats = {};
@@ -315,12 +318,66 @@ class SourceMoteur extends SansMoteur {
     _discussions = [...ecrites.where((d) => d.epinglee), ...autres];
     // Commencées, pas encore ouvertes : le moteur ne les a pas, elles se rangent à leur heure.
     deja.addAll([for (final b in _liste(_compte['bloques'])) b['ik']]);
-    for (final ik in {..._ecrivent.keys, ..._premiers.keys, ..._local.premiers.keys}.difference(deja)) {
+    for (final ik in {..._ecrivent.keys, ..._premiers.keys}.difference(deja)) {
       final d = discussion(ik);
       if (d == null || d.debut == Debut.neuve && !_premiers.containsKey(ik)) continue;
       final i = _discussions.indexWhere((x) => !x.epinglee && x.heure.isBefore(d.heure));
       _discussions.insert(i < 0 ? _discussions.length : i, d);
     }
+  }
+
+  /// Une demande vit 30 jours ; son message aussi, tant que personne n'y a répondu.
+  static const _vieDemande = Duration(days: 30);
+  Timer? _finPremier;
+
+  /// La discussion ouverte, le premier message suit sa durée, comme les autres ; elle supprimée, il part aussi.
+  void _rangePremiers() {
+    final t = maintenant.millisecondsSinceEpoch, l = _local.premiers;
+    var change = false;
+    for (final MapEntry(key: ik, value: p) in l.entries.toList()) {
+      if (_ecrivent.containsKey(ik)) continue;
+      final ouvre = !p.ouvert && _gens.containsKey(ik);
+      final q = ouvre ? _ouvert(ik, p) : p, perime = q.fin <= t || q.ouvert && !_gens.containsKey(ik);
+      change |= ouvre || perime;
+      if (perime) {
+        l.remove(ik);
+        _premiers.remove(ik);
+        continue;
+      }
+      l[ik] = q;
+      _premiers[ik] = Message(
+        id: Message.idPremier,
+        de: q.moi ? moi.id : ik,
+        heure: _date(q.heure),
+        contenu: Texte(q.texte),
+        etat: q.moi && !q.ouvert ? EtatEnvoi.envoye : EtatEnvoi.vu,
+        fin: q.ouvert ? _date(q.fin) : null,
+        duree: q.ouvert ? _durees[_minuteur(ik)] : null,
+      );
+    }
+    if (change) _aGarder ??= Timer(const Duration(milliseconds: 400), _garde);
+    _finPremier?.cancel();
+    final fins = [for (final p in l.values) p.fin]..sort();
+    _finPremier = fins.isEmpty ? null : Timer(Duration(milliseconds: fins.first - t), _note);
+  }
+
+  Premier _ouvert(String ik, Premier p) => (
+    moi: p.moi,
+    heure: p.heure,
+    texte: p.texte,
+    fin: maintenant.add(_durees[_minuteur(ik)]!).millisecondsSinceEpoch,
+    ouvert: true,
+  );
+
+  Premier _aGarderDe(Message m) {
+    final h = m.heure.millisecondsSinceEpoch;
+    return (
+      moi: m.de == moi.id,
+      heure: h,
+      texte: enMots(m.contenu),
+      fin: h + _vieDemande.inMilliseconds,
+      ouvert: false,
+    );
   }
 
   var _groupes = <String, Action>{};
@@ -420,7 +477,7 @@ class SourceMoteur extends SansMoteur {
       id: ik,
       nom: p.nom,
       membres: [p],
-      heure: quand == 0 ? premier?.heure ?? _date(_local.premiers[ik] ?? 0) : _date(quand),
+      heure: quand == 0 ? premier?.heure ?? _date(0) : _date(quand),
       nonLus: debut == Debut.recue && !_premiersLus.contains(ik) ? 1 : f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
       apercu: l != null
@@ -1051,7 +1108,14 @@ class SourceMoteur extends SansMoteur {
   Future<bool> _commence(String ik, Debut debut, String texte) async {
     if (debut == Debut.attente) return false;
     if (debut == Debut.recue) {
-      if (await _fais('repondre_demande', {'depot': _ecrivent[ik]})) return true;
+      final recu = _premiers[ik];
+      if (await _fais('repondre_demande', {'depot': _ecrivent[ik]})) {
+        if (recu != null && _porte == Porte.ouverte) {
+          _local.premiers[ik] = _aGarderDe(recu);
+          _note();
+        }
+        return true;
+      }
       gardeBrouillon(ik, texte);
       return false;
     }
@@ -1061,6 +1125,7 @@ class SourceMoteur extends SansMoteur {
       _note();
     }
 
+    _local.premiers.remove(ik);
     pose(EtatEnvoi.attente);
     final partie = await _fais('ajouter_membre', {
       'groupe': _commun(ik),
@@ -1068,10 +1133,10 @@ class SourceMoteur extends SansMoteur {
       'message': texte.trim().replaceAll(RegExp(r'[\x00-\x1F]+'), ' '),
       'hors': true,
     });
-    if (partie) {
+    if (partie && _porte == Porte.ouverte) {
       _local.premiers
-        ..removeWhere((x, _) => !demandee(x))
-        ..[ik] = maintenant.millisecondsSinceEpoch;
+        ..removeWhere((x, p) => !p.ouvert && !demandee(x))
+        ..[ik] = _aGarderDe(_premiers[ik]!);
     }
     pose(partie ? EtatEnvoi.envoye : EtatEnvoi.echec);
     return false;
@@ -1586,6 +1651,8 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> effaceTout() async {
     _local.brouillons.clear();
+    _local.premiers.clear();
+    _premiers.clear();
     _note();
     final faits = await [
       for (final d in [_notes, ..._discussions]) _fais('nettoyer', {'ik': d.id, 'oui': true}),
