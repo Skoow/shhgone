@@ -90,8 +90,7 @@ vrai serveur (`make test-hotes`, CI). Reste :
   trois hôtes sur le vrai serveur ; **fermés dans l'app** par une seule bascule (`SourceMoteur.ouvre(groupes:)`), à ouvrir sur décision du propriétaire. Reste, moyen : bouton
   de la photo de groupe (code natif) ; lien du groupe et suite hors contacts (questions posées, D42-256) ; groupe à durée, noms de compte cachés, canaux (rien dans le moteur).
 - Moyen : ménage app fermée (D42-227), notifications.
-- Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se
-  retape plus à l'inscription.
+- Passkeys avant Android 14 : `androidx.credentials` branchée, jamais essayée sur un vrai téléphone (ni passkey, ni sortie PRF par les services de Google).
 
 **Écrans de l'app** (1er janvier, `app/lib/ecrans`, essayés avec des données inventées). Faits : sélection de messages et de mots, document, position, rendez-vous sûr,
 photos d'un signalement, discussions cachées et verrouillées, mes identités, mes notes, photo de profil, création de thème, ma voix, canal, répondeur, demande à une

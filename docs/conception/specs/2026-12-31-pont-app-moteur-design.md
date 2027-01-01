@@ -157,15 +157,14 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
 - Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.
-- La personne ne retape plus un groupe de sa clé de récupération à l'inscription : l'écran n'a que « Je l'ai gardée », le
-  pont répond à sa place à la vérification du moteur.
-
+- Clé de récupération : copiée ou notée, un groupe tiré au hasard se retape avant d'entrer (D42-280).
 - Une copie de tout l'ancien dossier remise à la place du nouveau n'est pas vue par le pont : MLS et les numéros des coffres le
   rattrapent en partie. Il faut déjà tenir le téléphone déverrouillé.
 - Le ménage app fermée (D42-227) demande une tâche de fond d'iOS et d'Android : à faire avec elles. D'ici là, ce qui est échu
   part à l'ouverture, avant de se montrer.
-- Passkey sur Android : interface du système (Android 14 et plus). En dessous, il faudrait la bibliothèque
-  `androidx.credentials` et les services de Google : question au propriétaire.
+- Passkey sur Android : gestionnaire du système depuis Android 14 ; avant, celui de Google par `androidx.credentials` (revue
+  `../revues/2027-01-01-revue-androidx-credentials.md`). Sans les services de Google, ou avec d'anciens, pas de passkey, ou une passkey qui
+  n'ouvre pas les données : la clé de récupération les ouvre.
 
 ## 9. Photos, vocaux, documents (1er janvier 2027)
 
