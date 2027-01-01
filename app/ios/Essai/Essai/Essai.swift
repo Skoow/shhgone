@@ -10,6 +10,9 @@ final class Essai: XCTestCase {
     touche(app.images.matching(NSPredicate(format: "label CONTAINS 'January 01'")).firstMatch, app)
     let systeme = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     touche(systeme.alerts.buttons["Allow"], systeme)
+    // Hors du dossier de l'app, pour un vrai accès donné par la personne.
+    touche(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'On My iPhone'")).firstMatch, app)
+    sleep(3)
     touche(app.buttons["Open"].firstMatch, app)
     sleep(5)
     if app.buttons["Open"].exists { XCTFail("dossier pas ouvert ;" + vu(app)) }

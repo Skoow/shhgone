@@ -180,6 +180,8 @@ final class Medias: NSObject {
   private func demandeDossier(_ nom: String, _ rend: @escaping FlutterResult) {
     let v = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
     v.delegate = self
+    // Ouvert sur « Récents », rien ne s'y choisit ; d'ici, Téléchargements est à un pas.
+    v.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     guard dossier == nil, montre(v) else { return rend(FlutterError(code: "refus", message: nil, details: nil)) }
     dossier = { d in
       hors(self.fil, rend) {
