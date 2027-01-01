@@ -447,6 +447,8 @@ class _EcranAppelState extends State<EcranAppel> {
                     'arrows-in-simple',
                     nom: "Réduire l'appel",
                     verre: !a.camera,
+                    glace: Glace.vitre,
+                    lisse: true,
                     fond: const Color(0x24FFFFFF),
                     couleur: encre,
                     onTap: () => Navigator.of(context).pop(),
@@ -455,33 +457,35 @@ class _EcranAppelState extends State<EcranAppel> {
                   child: Center(
                     child: temoin != null
                         ? _Temoin(temoin)
-                        : Container(
-                            constraints: const BoxConstraints(minHeight: 28),
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
-                            decoration: BoxDecoration(
-                              color: sombre ? const Color(0x17FFFFFF) : const Color(0x99FFFFFF),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 5,
-                              children: [
-                                Ic(calme.$1, taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      calme.$2,
-                                      style: style(
-                                        13.5,
-                                        560,
-                                        sombre ? const Color(0xD9FFFFFF) : c.gris,
-                                      ).copyWith(height: 1.3),
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Verre(
+                              rayon: 14,
+                              glace: Glace.vitre,
+                              lisse: true,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 5,
+                                  children: [
+                                    Ic(calme.$1, taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          calme.$2,
+                                          style: style(
+                                            13.5,
+                                            560,
+                                            sombre ? const Color(0xD9FFFFFF) : c.gris,
+                                          ).copyWith(height: 1.3),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                   ),
@@ -500,6 +504,8 @@ class _EcranAppelState extends State<EcranAppel> {
                           _ => "Enregistrer l'appel",
                         },
                         verre: !a.camera && a.enregistre != Enregistre.parMoi,
+                        glace: Glace.vitre,
+                        lisse: true,
                         fond: a.enregistre == Enregistre.parMoi ? _rouge : const Color(0x24FFFFFF),
                         couleur: switch (a.enregistre) {
                           Enregistre.parMoi => _blanc,
@@ -554,154 +560,161 @@ class _EcranAppelState extends State<EcranAppel> {
 
     // Sous une feuille, elle attend qu'on la voie.
     final demande = _vu?.enregistre == Enregistre.demande && ModalRoute.isCurrentOf(context) != false;
-    return AnnotatedRegion(
-      value: sombre ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: CustomPaint(
-        painter: _Fond(sombre ? c.appelSombre : c.appelClair, sombre ? .8 : .85),
-        child: Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(14, max(16, MediaQuery.paddingOf(context).top + 4), 14, 0),
-              child: Column(
-                children: [
-                  haut,
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: salle
-                              ? Padding(
-                                  padding: EdgeInsets.only(top: demande ? _DemandeEnreg.haut : 0),
-                                  child: _Salle(a, encre: encre, gris: sombre ? const Color(0xB3FFFFFF) : c.gris),
-                                )
-                              : LayoutBuilder(
-                                  builder: (_, b) {
-                                    final h = b.maxHeight;
-                                    var t = min(186.0, min(MediaQuery.sizeOf(context).height * .25, h * .9)), y = 0.0;
-                                    // La photo ne descend ou ne rétrécit que si la demande la toucherait.
-                                    if (demande && (h - t) / 2 < _DemandeEnreg.haut) {
-                                      y = _DemandeEnreg.haut;
-                                      t = min(t, (h - y) * .96);
-                                    }
-                                    return Padding(
-                                      padding: EdgeInsets.only(top: y),
-                                      child: Center(
-                                        child: Nappes(
-                                          taille: t,
-                                          sonne: a.etat != EtatDirect.enCours,
-                                          arret: fini,
-                                          force: () => s.voix(a.gens.first.id),
-                                          child: d?.groupe ?? false
-                                              ? AvatarGroupe(a.gens, taille: t, rond: true)
-                                              : Avatar(a.gens.first, taille: t, rond: true),
+    final (ton, lueurs) = Couleurs.appel(teinteDe(a.gens.first), nuit: c.nuit);
+    // L'appel fini, la page s'en va : ses boutons ne commandent plus rien.
+    return IgnorePointer(
+      ignoring: _vu == null,
+      child: AnnotatedRegion(
+        value: sombre ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: CustomPaint(
+          painter: a.camera
+              ? _Fond(c.appelSombre, .8)
+              : Lueurs(MediaQuery.highContrastOf(context) ? const [] : lueurs, fond: ton),
+          child: Stack(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(14, max(16, MediaQuery.paddingOf(context).top + 4), 14, 0),
+                child: Column(
+                  children: [
+                    haut,
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: salle
+                                ? Padding(
+                                    padding: EdgeInsets.only(top: demande ? _DemandeEnreg.haut : 0),
+                                    child: _Salle(a, encre: encre, gris: sombre ? const Color(0xB3FFFFFF) : c.gris),
+                                  )
+                                : LayoutBuilder(
+                                    builder: (_, b) {
+                                      final h = b.maxHeight;
+                                      var t = min(186.0, min(MediaQuery.sizeOf(context).height * .25, h * .9)), y = 0.0;
+                                      // La photo ne descend ou ne rétrécit que si la demande la toucherait.
+                                      if (demande && (h - t) / 2 < _DemandeEnreg.haut) {
+                                        y = _DemandeEnreg.haut;
+                                        t = min(t, (h - y) * .96);
+                                      }
+                                      return Padding(
+                                        padding: EdgeInsets.only(top: y),
+                                        child: Center(
+                                          child: Nappes(
+                                            taille: t,
+                                            sonne: a.etat != EtatDirect.enCours,
+                                            arret: fini,
+                                            force: () => s.voix(a.gens.first.id),
+                                            child: d?.groupe ?? false
+                                                ? AvatarGroupe(a.gens, taille: t, rond: true)
+                                                : Avatar(a.gens.first, taille: t, rond: true),
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                        if (demande)
-                          Positioned(top: 14, left: 0, right: 0, child: _DemandeEnreg(s.personne(a.qui!)?.nom ?? '')),
-                      ],
+                                      );
+                                    },
+                                  ),
+                          ),
+                          if (demande)
+                            Positioned(top: 14, left: 0, right: 0, child: _DemandeEnreg(s.personne(a.qui!)?.nom ?? '')),
+                        ],
+                      ),
                     ),
-                  ),
-                  _Panneau(
-                    sombre: a.camera,
-                    plie: _plie && a.etat != EtatDirect.entrant && !fini,
-                    onPlie: entrant || fini ? null : () => setState(() => _plie = !_plie),
-                    fin: entrant || fini ? null : s.raccroche,
-                    enfants: [
-                      if (entrant) ...[
-                        _Commande('phone!', 'Décrocher', s.decroche, fond: _vert, taille: 74),
-                        _Commande('phone-x!', 'Refuser', s.raccroche, fond: _rouge, taille: 74),
-                      ] else if (a.repondeur != null) ...[
-                        _Commande(
-                          'paper-plane-right!',
-                          'Envoyer',
-                          () => s.finitRepondeur(envoie: true),
-                          fond: _vert,
-                          taille: 74,
-                        ),
-                        _Commande(
-                          'trash',
-                          'Annuler',
-                          () => s.finitRepondeur(envoie: false),
-                          sombre: a.camera,
-                          taille: 74,
-                        ),
-                      ] else if (fini) ...[
-                        _Commande(
-                          'phone!',
-                          'Rappeler',
-                          () {
-                            s.raccroche();
-                            s.appelle(a.avec, video: a.video);
-                          },
-                          fond: _vert,
-                          taille: 66,
-                        ),
-                        if (s.sait(Fonction.repondeur))
+                    _Panneau(
+                      sombre: a.camera,
+                      plie: _plie && a.etat != EtatDirect.entrant && !fini,
+                      onPlie: entrant || fini ? null : () => setState(() => _plie = !_plie),
+                      fin: entrant || fini ? null : s.raccroche,
+                      enfants: [
+                        if (entrant) ...[
+                          _Commande('phone!', 'Décrocher', s.decroche, fond: _vert, taille: 74),
+                          _Commande('phone-x!', 'Refuser', s.raccroche, fond: _rouge, taille: 74),
+                        ] else if (a.repondeur != null) ...[
                           _Commande(
-                            'voicemail',
-                            'Répondeur',
-                            s.parleAuRepondeur,
-                            fond: const Color(0xFF1F6FD6),
+                            'paper-plane-right!',
+                            'Envoyer',
+                            () => s.finitRepondeur(envoie: true),
+                            fond: _vert,
+                            taille: 74,
+                          ),
+                          _Commande(
+                            'trash',
+                            'Annuler',
+                            () => s.finitRepondeur(envoie: false),
+                            sombre: a.camera,
+                            taille: 74,
+                          ),
+                        ] else if (fini) ...[
+                          _Commande(
+                            'phone!',
+                            'Rappeler',
+                            () {
+                              s.raccroche();
+                              s.appelle(a.avec, video: a.video);
+                            },
+                            fond: _vert,
                             taille: 66,
                           ),
-                        _Commande('x', 'Fermer', s.raccroche, fond: _rouge, taille: 66),
-                      ] else ...[
-                        _Commande(
-                          'speaker-high!',
-                          'Son',
-                          () => s.hautParleur(!a.hautParleur),
-                          allume: a.hautParleur,
-                          sombre: a.camera,
-                        ),
-                        _Commande(
-                          'microphone!',
-                          'Micro',
-                          () => s.coupeMicro(!a.coupe),
-                          allume: a.coupe,
-                          dit: a.coupe ? 'Rouvrir le micro' : 'Couper le micro',
-                          sombre: a.camera,
-                        ),
-                        _Commande(
-                          'video-camera!',
-                          'Caméra',
-                          () => s.camera(!a.camera),
-                          allume: a.camera,
-                          sombre: a.camera,
-                        ),
-                        if (s.sait(Fonction.voix))
+                          if (s.sait(Fonction.repondeur))
+                            _Commande(
+                              'voicemail',
+                              'Répondeur',
+                              s.parleAuRepondeur,
+                              fond: const Color(0xFF1F6FD6),
+                              taille: 66,
+                            ),
+                          _Commande('x', 'Fermer', s.raccroche, fond: _rouge, taille: 66),
+                        ] else ...[
                           _Commande(
-                            'user-sound',
-                            a.voix?.nom ?? 'Voix',
-                            () => maVoix(context, pourAppel: true),
-                            allume: a.voix != null,
-                            dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
+                            'speaker-high!',
+                            'Son',
+                            () => s.hautParleur(!a.hautParleur),
+                            allume: a.hautParleur,
                             sombre: a.camera,
                           ),
-                        _Commande('plus', 'Ajouter', _ajoute, sombre: a.camera),
+                          _Commande(
+                            'microphone!',
+                            'Micro',
+                            () => s.coupeMicro(!a.coupe),
+                            allume: a.coupe,
+                            dit: a.coupe ? 'Rouvrir le micro' : 'Couper le micro',
+                            sombre: a.camera,
+                          ),
+                          _Commande(
+                            'video-camera!',
+                            'Caméra',
+                            () => s.camera(!a.camera),
+                            allume: a.camera,
+                            sombre: a.camera,
+                          ),
+                          if (s.sait(Fonction.voix))
+                            _Commande(
+                              'user-sound',
+                              a.voix?.nom ?? 'Voix',
+                              () => maVoix(context, pourAppel: true),
+                              allume: a.voix != null,
+                              dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
+                              sombre: a.camera,
+                            ),
+                          _Commande('plus', 'Ajouter', _ajoute, sombre: a.camera),
+                        ],
                       ],
-                    ],
-                  ),
-                  SizedBox(height: max(18, MediaQuery.paddingOf(context).bottom - 4)),
-                ],
-              ),
-            ),
-            if (a.camera)
-              Positioned(
-                right: 16,
-                top: max(16, MediaQuery.paddingOf(context).top + 4) + 94,
-                child: Container(
-                  width: 98,
-                  height: 138,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFF26324A), borderRadius: BorderRadius.circular(26)),
-                  child: Avatar(s.moi, taille: 58, rond: true, bouclier: false),
+                    ),
+                    SizedBox(height: max(18, MediaQuery.paddingOf(context).bottom - 4)),
+                  ],
                 ),
               ),
-          ],
+              if (a.camera)
+                Positioned(
+                  right: 16,
+                  top: max(16, MediaQuery.paddingOf(context).top + 4) + 94,
+                  child: Container(
+                    width: 98,
+                    height: 138,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0xFF26324A), borderRadius: BorderRadius.circular(26)),
+                    child: Avatar(s.moi, taille: 58, rond: true, bouclier: false),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -749,7 +762,7 @@ class _DemandeEnregState extends State<_DemandeEnreg> {
             liveRegion: true,
             child: Verre(
               rayon: 31,
-              glace: Glace.feuille,
+              glace: Glace.vitre,
               child: Container(
                 height: 62,
                 padding: const EdgeInsets.only(left: 10, right: 9),
@@ -892,7 +905,7 @@ class _Panneau extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gris = sombre ? const Color(0x99FFFFFF) : Th.of(context).gris;
-    Widget pose(Widget e) => sombre ? e : Verre(rayon: 36, child: e);
+    Widget pose(Widget e) => sombre ? e : Verre(rayon: 36, glace: Glace.vitre, child: e);
     return AnimatedSize(
       duration: t3,
       curve: vite,

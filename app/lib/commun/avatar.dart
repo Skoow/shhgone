@@ -154,6 +154,19 @@ class _Bouclier extends CustomPainter {
   bool shouldRepaint(_Bouclier o) => o.perdu != perdu;
 }
 
+/// Un nombre entre 0 et 1, toujours le même pour ce compte.
+double _hasard(String id, int n) {
+  var graine = 7;
+  for (final u in id.codeUnits) {
+    graine = (graine * 31 + u) & 0xFFFFFFFF;
+  }
+  final x = sin(graine * .0001 + n * 91.7) * 43758.5;
+  return x - x.floorToDouble();
+}
+
+/// La teinte de son image.
+double teinteDe(Personne p) => p.teinte ?? _hasard(p.id, 1) * 360;
+
 /// L'image de quelqu'un sans photo : un aplat et des points, tirés de son compte.
 class _Trame extends CustomPainter {
   _Trame(this.id, this.teinte);
@@ -162,15 +175,7 @@ class _Trame extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
-    var graine = 7;
-    for (final u in id.codeUnits) {
-      graine = (graine * 31 + u) & 0xFFFFFFFF;
-    }
-    double g(int n) {
-      final x = sin(graine * .0001 + n * 91.7) * 43758.5;
-      return x - x.floorToDouble();
-    }
-
+    double g(int n) => _hasard(id, n);
     final h = teinte ?? g(1) * 360, a = g(2) * 6.28, creux = .35 + g(3) * .5, phase = g(4) * 6;
     const n = 11, pas = 200 / n;
     z

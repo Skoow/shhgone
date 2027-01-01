@@ -233,9 +233,12 @@ void main() {
     await pose(t);
     expect(s.liensGroupe('famille').single.nom, 'Voisins');
 
+    // Plus aucun lien : on revient à la création, d'où l'annulation se voit aussi.
     await touche(t, 'Supprimer le lien');
-    expect(find.text('Encore 30 jours'), findsNothing);
+    expect(find.text('Créer le lien'), findsOne);
+    expect(find.text('Liens créés'), findsNothing);
     await touche(t, find.text('Annuler'));
+    await touche(t, find.text('Liens créés'));
     expect(find.text('Encore 30 jours'), findsOne);
     await t.pump(const Duration(seconds: 6));
     expect(s.liensGroupe('famille'), hasLength(1));
@@ -244,6 +247,7 @@ void main() {
     await t.pump(const Duration(seconds: 6));
     await pose(t);
     expect(find.text('Lien non supprimé, à refaire'), findsOne);
+    await touche(t, find.text('Liens créés'));
     expect(find.text('Encore 30 jours'), findsOne);
     s.refuse = false;
     await touche(t, 'Supprimer le lien');
@@ -251,14 +255,13 @@ void main() {
     expect(s.liensGroupe('famille'), isEmpty);
   });
 
-  testWidgets('deux sortes de liens, une seule dépliée ; un lien pour une personne part une fois servi', (t) async {
+  testWidgets('deux sortes de liens, dans leur feuille ; un lien pour une personne part une fois servi', (t) async {
     final s = await ouvre(t);
     await ecrans['lienunique']!(t);
+    await touche(t, 'Nouveau lien');
     await touche(t, 'Plusieurs');
     await touche(t, 'Créer le lien');
-    expect(find.text('Encore 7 jours').hitTestable(), findsOne);
-    await touche(t, 'Une personne, 1 lien, déplier');
-    expect(find.text('Encore 7 jours').hitTestable(), findsOne);
+    expect(find.text('Encore 7 jours'), findsExactly(2));
     final l = s.liensGroupe('famille').singleWhere((l) => l.unique);
     s.arriveParLien('famille', l, const Personne(id: 'zoe', nom: 'Zoé', compte: 'zoe_m', teinte: 20));
     await pose(t);

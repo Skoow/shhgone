@@ -488,27 +488,40 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
     ('users', '100 demandes au plus', 'attendent à la fois'),
     ('pencil-simple', "Le nom d'un lien", "n'est visible que par vous"),
   ],
-  contenu: (_) => _Lien(d),
+  contenu: (_) => _Lien(d, context),
 );
 
-/// En haut, en créer un ; dessous, ceux qui servent encore, rangés par sorte.
+/// Ôtés de l'écran, le temps de pouvoir annuler, même la feuille fermée puis rouverte.
+final _otes = ValueNotifier(<String, Timer>{});
+void _remet(String lien) => _otes.value = {..._otes.value}..remove(lien);
+
+List<LienGroupe> _gardes(Source s, String groupe) => [
+  for (final l in s.liensGroupe(groupe))
+    if (!_otes.value.containsKey(l.lien)) l,
+];
+
+void _liensCrees(BuildContext page, Discussion d) =>
+    feuille<void>(page, titre: 'Liens créés', contenu: (_) => _LiensCrees(d, page));
+
+/// Créer un lien ; ceux qui servent encore ont leur feuille.
 class _Lien extends StatefulWidget {
-  const _Lien(this.d);
+  const _Lien(this.d, this.page);
   final Discussion d;
+
+  /// Ce qui est sous la feuille, pour en ouvrir une autre à sa place.
+  final BuildContext page;
   @override
   State<_Lien> createState() => _LienState();
 }
 
 class _LienState extends State<_Lien> {
   static const _durees = [Duration(days: 7), Duration(days: 30)];
-
-  /// Ôtés de l'écran, le temps de pouvoir annuler, même la feuille fermée puis rouverte.
-  static final _otes = <String, Timer>{};
-
   var _rang = 0, _unique = true, _attend = false;
 
-  /// La sorte dépliée : une personne, plusieurs, ou aucune.
-  bool? _ouvert;
+  void _voit() {
+    Navigator.of(context).pop();
+    _liensCrees(widget.page, widget.d);
+  }
 
   Future<void> _cree() async {
     setState(() => _attend = true);
@@ -521,41 +534,14 @@ class _LienState extends State<_Lien> {
       nom: 'Lien ${rangs.fold(0, max) + 1}',
     );
     if (!mounted) return;
-    setState(() {
-      _attend = false;
-      if (lien != null) _ouvert = _unique;
-    });
-    if (lien == null) dit(context, 'Lien non créé, à refaire', icone: 'x-circle');
-  }
-
-  void _supprime(LienGroupe l) {
-    final s = Donnees.lis(context), page = Navigator.of(context).context;
-    setState(() {
-      _otes[l.lien] = Timer(const Duration(seconds: 5), () async {
-        final oui = await s.supprimeLien(widget.d.id, l.lien);
-        _otes.remove(l.lien);
-        if (mounted) setState(() {});
-        if (!oui && page.mounted) dit(page, 'Lien non supprimé, à refaire', icone: 'x-circle');
-      });
-    });
-    dit(
-      context,
-      'Lien supprimé',
-      icone: 'trash',
-      annule: () {
-        _otes.remove(l.lien)?.cancel();
-        if (mounted) setState(() {});
-      },
-    );
+    if (lien != null) return _voit();
+    setState(() => _attend = false);
+    dit(context, 'Lien non créé, à refaire', icone: 'x-circle');
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), tous = s.liensGroupe(widget.d.id), n = s.liensMax;
-    final l = [
-      for (final x in tous)
-        if (!_otes.containsKey(x.lien)) x,
-    ];
+    final s = Donnees.of(context), c = Th.of(context), n = s.liensMax;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -591,80 +577,98 @@ class _LienState extends State<_Lien> {
           ],
         ),
         const SizedBox(height: 12),
-        tous.length < n
+        s.liensGroupe(widget.d.id).length < n
             ? Gros('Créer le lien', onTap: _attend ? null : _cree)
             : Gros('$n lien${n > 1 ? 's' : ''} au plus', onTap: null),
-        for (final unique in const [true, false])
-          if (l.where((x) => x.unique == unique).toList() case final m when m.isNotEmpty)
-            _Liens(
-              m,
-              groupe: widget.d.id,
-              ouvert: _ouvert == unique,
-              onOuvre: () => setState(() => _ouvert = _ouvert == unique ? null : unique),
-              onSupprime: _supprime,
+        ValueListenableBuilder(
+          valueListenable: _otes,
+          builder: (_, _, _) => switch (_gardes(s, widget.d.id).length) {
+            0 => const SizedBox.shrink(),
+            final combien => Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Groupe(marge: 0, [Ligne('link', 'Liens créés', nombre: '$combien', onTap: _voit)]),
             ),
+          },
+        ),
       ],
     );
   }
 }
 
-/// Les liens d'une sorte, sous un titre qui se déplie.
-class _Liens extends StatelessWidget {
-  const _Liens(this.l, {required this.groupe, required this.ouvert, required this.onOuvre, required this.onSupprime});
-  final List<LienGroupe> l;
-  final String groupe;
-  final bool ouvert;
-  final VoidCallback onOuvre;
-  final ValueChanged<LienGroupe> onSupprime;
+/// Les liens qui servent encore, rangés par sorte ; après le dernier, on revient à la création.
+class _LiensCrees extends StatelessWidget {
+  const _LiensCrees(this.d, this.page);
+  final Discussion d;
+  final BuildContext page;
+
+  void _nouveau(BuildContext context) {
+    final sous = page;
+    Navigator.of(context).pop();
+    _lien(sous, d);
+  }
+
+  void _supprime(BuildContext context, LienGroupe l) {
+    final s = Donnees.lis(context), sous = page;
+    _otes.value = {
+      ..._otes.value,
+      l.lien: Timer(const Duration(seconds: 5), () async {
+        final oui = await s.supprimeLien(d.id, l.lien);
+        _remet(l.lien);
+        if (!oui && sous.mounted) dit(sous, 'Lien non supprimé, à refaire', icone: 'x-circle');
+      }),
+    };
+    dit(
+      context,
+      'Lien supprimé',
+      icone: 'trash',
+      annule: () {
+        _otes.value[l.lien]?.cancel();
+        _remet(l.lien);
+      },
+    );
+    if (_gardes(s, d.id).isEmpty) _nouveau(context);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), unique = l.first.unique, t = unique ? 'Une personne' : 'Plusieurs';
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        children: [
-          Touche(
-            nom: '$t, ${l.length} lien${l.length > 1 ? 's' : ''}, ${ouvert ? 'replier' : 'déplier'}',
-            onTap: onOuvre,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 52),
-              padding: const EdgeInsets.only(left: 16, right: 14),
-              child: Row(
-                spacing: 12,
-                children: [
-                  Ic(unique ? 'user' : 'users', taille: 20, couleur: c.action),
-                  Expanded(
-                    child: Entier(t, cale: Alignment.centerLeft, style: style(16, 600, c.encre)),
-                  ),
-                  Text('${l.length}', style: style(15, 400, c.gris)),
-                  AnimatedRotation(
-                    turns: ouvert ? .25 : 0,
-                    duration: t2,
-                    child: Ic('caret-right', taille: 16, couleur: c.gris),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Deplie(
-            ouvert: ouvert,
-            child: ConstrainedBox(
-              // Trois lignes et le haut de la suivante : la suite se devine.
-              constraints: BoxConstraints(maxHeight: MediaQuery.textScalerOf(context).scale(204)),
+    final s = Donnees.of(context), haut = MediaQuery.sizeOf(context).height * .52;
+    return ValueListenableBuilder(
+      valueListenable: _otes,
+      builder: (_, _, _) {
+        final l = _gardes(s, d.id);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: min(haut, 430)),
               child: SingleChildScrollView(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final x in l)
-                      _UnLien(x, key: ValueKey(x.lien), groupe: groupe, onSupprime: () => onSupprime(x)),
+                    for (final (t, unique) in const [('Une personne', true), ('Plusieurs', false)])
+                      if (l.where((x) => x.unique == unique).toList() case final m when m.isNotEmpty)
+                        Groupe(titre: t, marge: 0, filet: 16, [
+                          for (final x in m)
+                            _UnLien(x, key: ValueKey(x.lien), groupe: d.id, onSupprime: () => _supprime(context, x)),
+                        ]),
+                    if (l.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Aucun lien',
+                          textAlign: TextAlign.center,
+                          style: style(16, 400, Th.of(context).gris),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: 12),
+            Gros('Nouveau lien', icone: 'plus', genre: Genre.doux, onTap: () => _nouveau(context)),
+          ],
+        );
+      },
     );
   }
 }
@@ -725,10 +729,15 @@ class _UnLienState extends State<_UnLien> {
     Widget bouton(String icone, String nom, VoidCallback onTap, {Color? couleur}) => Touche(
       nom: nom,
       onTap: onTap,
-      child: SizedBox(
-        width: 38,
-        height: 44,
-        child: Center(child: Ic(icone, taille: 20, couleur: couleur ?? c.action)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        child: Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: c.creuxGlace, shape: BoxShape.circle),
+          child: Ic(icone, taille: 19, couleur: couleur ?? c.action),
+        ),
       ),
     );
     void copie() {
@@ -739,9 +748,6 @@ class _UnLienState extends State<_UnLien> {
     return Container(
       constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.trait)),
-      ),
       child: Row(
         children: [
           Expanded(

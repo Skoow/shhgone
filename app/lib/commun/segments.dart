@@ -13,10 +13,12 @@ class Segments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    return Container(
+    // Sur une page, une vitre ; dans une feuille, une couleur.
+    final vitre = fond == null && !Verre.dessous(context);
+    final choix = Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: fond ?? c.carte, borderRadius: BorderRadius.circular(24)),
+      decoration: vitre ? null : BoxDecoration(color: fond ?? c.carte, borderRadius: BorderRadius.circular(24)),
       child: Row(
         children: [
           for (final (i, t) in l.indexed)
@@ -45,5 +47,6 @@ class Segments extends StatelessWidget {
         ],
       ),
     );
+    return vitre ? Verre(rayon: 24, glace: Glace.vitre, lisse: true, child: choix) : choix;
   }
 }

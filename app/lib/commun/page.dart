@@ -62,8 +62,7 @@ class PageTitre extends StatelessWidget {
   Widget build(BuildContext context) {
     final etroit = MediaQuery.sizeOf(context).width <= 350;
     final c = Th.of(context), bas = margeBas(context) + (onglets ? hautOnglets : 0);
-    return ColoredBox(
-      color: c.fond,
+    return FondPage(
       child: Stack(
         children: [
           Column(

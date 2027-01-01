@@ -92,21 +92,15 @@ class _EcranAppelsState extends State<EcranAppels> {
             child: Row(
               spacing: 8,
               children: [
-                Filtre('Tous', fond: c.carte, choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
+                Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
                 Filtre(
                   'Manqués',
-                  fond: c.carte,
                   choisi: _tri == _Tri.manques,
                   nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
                   fondNombre: const Color(0xFFCF2F4B),
                   onTap: () => trie(_Tri.manques),
                 ),
-                Filtre(
-                  'Enregistrés',
-                  fond: c.carte,
-                  choisi: _tri == _Tri.enregistres,
-                  onTap: () => trie(_Tri.enregistres),
-                ),
+                Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
               ],
             ),
           ),

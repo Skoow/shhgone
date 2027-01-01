@@ -71,15 +71,14 @@ class _EcranContactsState extends State<EcranContacts> {
       sous: Recherche(
         texte: _cherche,
         indice: 'Rechercher',
-        fond: c.carte,
         fins: [
           if (s.sait(Fonction.codeQr))
             Rond(
               'qr-code',
               nom: 'Mon QR code',
-              fond: c.carte,
+              glace: Glace.vitre,
+              lisse: true,
               couleur: c.encre,
-              verre: false,
               onTap: () => va<void>(context, (_) => const EcranProfil()),
             ),
           Stack(
@@ -88,9 +87,9 @@ class _EcranContactsState extends State<EcranContacts> {
               Rond(
                 'demande',
                 nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
-                fond: c.carte,
+                glace: Glace.vitre,
+                lisse: true,
                 couleur: c.action,
-                verre: false,
                 onTap: () => mesDemandes(context),
               ),
               if (demandes > 0)

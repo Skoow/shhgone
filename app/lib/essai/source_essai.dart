@@ -1152,7 +1152,9 @@ class SourceEssai extends Source {
   void parleAuRepondeur() => _metAppel(_direct?.change(repondeur: maintenant));
   @override
   void finitRepondeur({required bool envoie}) {
-    final a = _direct!, duree = maintenant.difference(a.repondeur!);
+    final a = _direct;
+    if (a?.repondeur == null) return;
+    final duree = maintenant.difference(a!.repondeur!);
     raccroche();
     if (!envoie) return;
     final secondes = duree < const Duration(seconds: 1) ? const Duration(seconds: 1) : duree;

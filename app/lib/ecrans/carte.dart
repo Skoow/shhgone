@@ -87,8 +87,7 @@ class _EcranCarteState extends State<EcranCarte> {
           child: Row(
             spacing: 8,
             children: [
-              for (final x in cercles)
-                Filtre(x.nom, choisi: x == z, fond: c.carte, onTap: () => setState(() => _choisi = x.id)),
+              for (final x in cercles) Filtre(x.nom, choisi: x == z, onTap: () => setState(() => _choisi = x.id)),
               if (cercles.length < Cercle.max)
                 Touche(
                   nom: 'Nouveau groupe sur la carte',
@@ -99,12 +98,15 @@ class _EcranCarteState extends State<EcranCarte> {
                   child: SizedBox.square(
                     dimension: 44,
                     child: Center(
-                      child: Container(
-                        width: 38,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(17)),
-                        child: Ic('plus', taille: 17, couleur: c.encre),
+                      child: Verre(
+                        rayon: 17,
+                        glace: Glace.vitre,
+                        lisse: true,
+                        child: SizedBox(
+                          width: 38,
+                          height: 34,
+                          child: Center(child: Ic('plus', taille: 17, couleur: c.encre)),
+                        ),
                       ),
                     ),
                   ),

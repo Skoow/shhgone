@@ -171,7 +171,6 @@ class Recherche extends StatelessWidget {
     super.key,
     required this.texte,
     required this.indice,
-    this.fond,
     this.fins = const [],
     this.marge = 16,
     this.onChanged,
@@ -179,7 +178,6 @@ class Recherche extends StatelessWidget {
   });
   final TextEditingController texte;
   final String indice;
-  final Color? fond;
 
   /// À droite du champ.
   final List<Widget> fins;
@@ -189,34 +187,38 @@ class Recherche extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    final champ = Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      decoration: BoxDecoration(color: fond ?? c.creux, borderRadius: BorderRadius.circular(22)),
-      child: Row(
-        children: [
-          Ic('magnifying-glass', taille: 20, couleur: c.gris),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
-          ),
-          ValueListenableBuilder(
-            valueListenable: texte,
-            builder: (_, v, _) => v.text.isEmpty
-                ? const SizedBox(width: 8)
-                : Touche(
-                    nom: 'Effacer la recherche',
-                    onTap: () {
-                      texte.clear();
-                      onChanged?.call('');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      child: Ic('x', taille: 17, couleur: c.gris),
+    final champ = Verre(
+      rayon: 22,
+      glace: Glace.vitre,
+      lisse: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Ic('magnifying-glass', taille: 20, couleur: c.gris),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
+            ),
+            ValueListenableBuilder(
+              valueListenable: texte,
+              builder: (_, v, _) => v.text.isEmpty
+                  ? const SizedBox(width: 8)
+                  : Touche(
+                      nom: 'Effacer la recherche',
+                      onTap: () {
+                        texte.clear();
+                        onChanged?.call('');
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        child: Ic('x', taille: 17, couleur: c.gris),
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
     return Padding(

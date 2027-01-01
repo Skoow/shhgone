@@ -379,11 +379,16 @@ final Map<String, Chemin> ecrans = {
     await ecrans['liengroupe']!(t);
     await touche(t, 'Créer le lien');
   },
+  'lienencore': (t) async {
+    await ecrans['lienunique']!(t);
+    await touche(t, 'Nouveau lien');
+  },
   'lienplusieurs': (t) async {
     await ecrans['liengroupe']!(t);
     await touche(t, 'Plusieurs');
     await touche(t, '1 mois');
     await touche(t, 'Créer le lien');
+    await touche(t, 'Nouveau lien');
     await touche(t, 'Créer le lien');
     await source(t).nommeLien('famille', source(t).liensGroupe('famille').first.lien, 'Voisins du rez-de-chaussée');
     await pose(t);

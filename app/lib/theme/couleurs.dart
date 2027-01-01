@@ -229,8 +229,40 @@ class Couleurs {
           _ => oklch(.21, c * .55, h + 8),
         };
 
-  /// Le fond d'un appel, du centre aux bords : clair de jour, sombre la nuit ou en vidéo.
-  (Color, Color) get appelClair => (oklch(.97, c * .12, h), oklch(.91, c * .3, h));
+  /// Les deux lueurs du fond d'une page.
+  List<({Color ton, double x, double y, double large, double haut})> get lueurs {
+    final (l, k, t) = versOklch(action);
+    return [
+      (ton: oklch(l, k, t + 48).withValues(alpha: nuit ? .17 : .09), x: 1.04, y: .06, large: .8, haut: .36),
+      (ton: action.withValues(alpha: nuit ? .26 : .13), x: .04, y: -.04, large: .95, haut: .4),
+    ];
+  }
+
+  /// Le fond d'un appel : la couleur de la personne, sa teinte [h], en quatre lueurs.
+  static (Color, List<({Color ton, double x, double y, double large, double haut})>) appel(
+    double h, {
+    required bool nuit,
+  }) => nuit
+      ? (
+          oklch(.11, .03, h),
+          [
+            (ton: oklch(.34, .11, h + 30).withValues(alpha: .5), x: .94, y: .22, large: .7, haut: .3),
+            (ton: oklch(.36, .11, h - 34).withValues(alpha: .6), x: .12, y: .08, large: .7, haut: .3),
+            (ton: oklch(.38, .14, h).withValues(alpha: .7), x: .08, y: .96, large: .75, haut: .38),
+            (ton: oklch(.42, .13, h + 42).withValues(alpha: .6), x: .88, y: .88, large: .7, haut: .34),
+          ],
+        )
+      : (
+          oklch(.95, .025, h),
+          [
+            (ton: oklch(.82, .1, h + 30).withValues(alpha: .45), x: .94, y: .22, large: .7, haut: .3),
+            (ton: oklch(.84, .1, h - 34).withValues(alpha: .6), x: .12, y: .08, large: .7, haut: .3),
+            (ton: oklch(.74, .14, h).withValues(alpha: .6), x: .08, y: .96, large: .75, haut: .38),
+            (ton: oklch(.78, .13, h + 42).withValues(alpha: .55), x: .88, y: .88, large: .7, haut: .34),
+          ],
+        );
+
+  /// Derrière une caméra éteinte ou un film.
   (Color, Color) get appelSombre => (nuit ? oklch(.19, c * .4, h) : oklch(.28, c * .47, h), voile);
 
   /// Ce qui ressort sur une bulle envoyée.

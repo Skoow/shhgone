@@ -112,4 +112,15 @@ void main() {
     await pose(t);
     expect(coups, 1);
   });
+
+  testWidgets('le message du répondeur ne part qu’une fois, même appuyé deux fois', (t) async {
+    final s = await ouvre(t);
+    await ecrans['repondeur']!(t);
+    final n = s.messages('noe').length, ou = t.getCenter(find.text('Envoyer'));
+    await t.tapAt(ou - const Offset(0, 40));
+    await t.pump(const Duration(milliseconds: 40));
+    await t.tapAt(ou - const Offset(0, 40));
+    await pose(t);
+    expect(s.messages('noe').length, n + 1);
+  });
 }

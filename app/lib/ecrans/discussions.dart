@@ -127,9 +127,9 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
                         nom:
                             'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
                         onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-                        fond: c.creux,
+                        glace: Glace.vitre,
+                        lisse: true,
                         couleur: c.gris,
-                        verre: false,
                       ),
                       if (neuves > 0) Positioned(right: -2, top: -2, child: IgnorePointer(child: Nombre(neuves))),
                     ],
@@ -348,6 +348,13 @@ class _Puce extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          if (!choisie)
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: (42 - haut) / 2),
+                child: const Verre(rayon: 21, glace: Glace.vitre, lisse: true, child: SizedBox.expand()),
+              ),
+            ),
           AnimatedContainer(
             duration: t2,
             curve: vite,
@@ -360,7 +367,7 @@ class _Puce extends StatelessWidget {
               _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : 10),
             },
             decoration: BoxDecoration(
-              color: !choisie ? c.creux : (tous ? melange(ton, c.fondListe, .13) : ton),
+              color: !choisie ? ton.withValues(alpha: 0) : (tous ? melange(ton, c.fondListe, .13) : ton),
               borderRadius: BorderRadius.circular(21),
               boxShadow: choisie
                   ? [

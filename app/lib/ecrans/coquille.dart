@@ -372,7 +372,8 @@ class _Onglet extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.visible,
-          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+          textScaler: MediaQuery.textScalerOf(context)
+              .clamp(maxScaleFactor: MediaQuery.sizeOf(context).width <= 350 ? 1 : 1.15),
           style: style(10.5, 600, encre).copyWith(height: 1.4),
         ),
       ],

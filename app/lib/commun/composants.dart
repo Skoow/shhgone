@@ -87,6 +87,7 @@ class Rond extends StatelessWidget {
     this.couleur,
     this.verre = true,
     this.glace = Glace.claire,
+    this.lisse = false,
   });
   final String icone, nom;
   final VoidCallback? onTap;
@@ -95,7 +96,7 @@ class Rond extends StatelessWidget {
 
   /// Sans [verre] : sa couleur, pleine.
   final Color? fond;
-  final bool verre;
+  final bool verre, lisse;
   final Glace glace;
 
   @override
@@ -111,7 +112,7 @@ class Rond extends StatelessWidget {
       child: Opacity(
         opacity: onTap == null ? .45 : 1,
         child: verre
-            ? Verre(rayon: taille / 2, glace: glace, child: i)
+            ? Verre(rayon: taille / 2, glace: glace, lisse: lisse, child: i)
             : DecoratedBox(
                 decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
                 child: i,
@@ -288,14 +289,29 @@ class Filtre extends StatelessWidget {
     this.fondNombre,
     this.annonce = false,
     this.haut = 34,
-    this.fond,
   });
   final String texte;
   final bool choisi, annonce;
   final VoidCallback onTap;
   final int nombre;
-  final Color? fondNombre, fond;
+  final Color? fondNombre;
   final double haut;
+
+  /// Choisi ou neuf : sa couleur, pleine. Sinon une vitre.
+  Widget _pose(Couleurs c, bool neuf, Widget mots) {
+    final boite = AnimatedContainer(
+      duration: t2,
+      height: haut,
+      padding: EdgeInsets.only(left: 13, right: nombre > 0 && !choisi ? 10 : 13),
+      decoration: BoxDecoration(
+        color: choisi ? c.action : c.action.withValues(alpha: neuf ? .12 : 0),
+        borderRadius: BorderRadius.circular(haut / 2),
+        border: neuf ? Border.all(color: c.action.withValues(alpha: .5)) : null,
+      ),
+      child: mots,
+    );
+    return choisi || neuf ? boite : Verre(rayon: haut / 2, glace: Glace.vitre, lisse: true, child: boite);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -303,20 +319,10 @@ class Filtre extends StatelessWidget {
     return Touche(
       onTap: onTap,
       choisi: choisi,
-      child: AnimatedContainer(
-        duration: t2,
-        height: haut,
-        padding: EdgeInsets.only(left: 13, right: nombre > 0 && !choisi ? 10 : 13),
-        decoration: BoxDecoration(
-          color: choisi
-              ? c.action
-              : neuf
-              ? c.action.withValues(alpha: .12)
-              : fond ?? c.creux,
-          borderRadius: BorderRadius.circular(haut / 2),
-          border: neuf ? Border.all(color: c.action.withValues(alpha: .5)) : null,
-        ),
-        child: Row(
+      child: _pose(
+        c,
+        neuf,
+        Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
