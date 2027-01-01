@@ -52,7 +52,14 @@ class SourceMoteur extends SansMoteur {
     Fonction.cachees,
     Fonction.notes,
     Fonction.gardeEpingle,
-    if (_essais) ...[Fonction.groupes, Fonction.sondages, Fonction.photos, Fonction.vocaux],
+    if (_essais) ...[
+      Fonction.groupes,
+      Fonction.lienGroupe,
+      Fonction.horsContacts,
+      Fonction.sondages,
+      Fonction.photos,
+      Fonction.vocaux,
+    ],
   };
 
   /// Prête quand l'app sait quelle porte montrer.
@@ -110,6 +117,16 @@ class SourceMoteur extends SansMoteur {
 
   /// Invitations dans un groupe, et candidats à l'entrée d'un groupe : la discussion et le message à qui répondre.
   var _invitations = <Demande, (String, String)>{}, _candidats = <Demande, (String, String)>{};
+
+  /// Arrivées par un lien : le groupe, et le numéro de la demande.
+  var _arrivees = <Demande, (String, String)>{};
+
+  /// Par membre d'un groupe commun qui m'écrit le premier : la demande à qui répondre.
+  var _ecrivent = <String, int>{};
+
+  /// Le premier message d'une discussion, des deux côtés : il voyage avec la demande, le moteur ne le garde pas.
+  /// Verrouillée, l'app l'oublie.
+  final _premiers = <String, Message>{};
   var _discussions = <Discussion>[];
 
   /// Par message, dans l'ordre : les derniers des discussions regardées.
@@ -194,6 +211,10 @@ class SourceMoteur extends SansMoteur {
       _membres = {};
       _invitations = {};
       _candidats = {};
+      _arrivees = {};
+      _ecrivent = {};
+      _premiers.clear();
+      _premiersLus.clear();
       _messages.clear();
       _demandees.clear();
       // Verrouillé, un téléchargement continue ; déconnecté, il n'en reste rien.
@@ -223,9 +244,17 @@ class SourceMoteur extends SansMoteur {
     );
     final fils = _liste(_compte['discussions']);
     final tous = {for (final g in _liste(_compte['groupes'])) g['ik']! as String: g};
+    // Sans un mot, ou d'un contact, c'est une demande ordinaire.
+    final connus = {for (final c in _liste(_compte['contacts'])) c['ik']};
+    bool ecrit(Action d) =>
+        _essais && (d['groupes']! as List).isNotEmpty && d['message'] != '' && !connus.contains(d['ik']);
+    _ecrivent = {
+      for (final d in _recues)
+        if (ecrit(d)) d['ik']! as String: d['n']! as int,
+    };
     _demandes = {
       for (final d in _recues)
-        Demande(gens(d, aRevoir: d['ik_change'] == true), d['message']! as String): d['n']! as int,
+        if (!ecrit(d)) Demande(gens(d, aRevoir: d['ik_change'] == true), d['message']! as String): d['n']! as int,
     };
     _gens = {
       for (final x in [...fils, ..._liste(_compte['bloques']), ..._liste(_compte['contacts'])])
@@ -234,10 +263,20 @@ class SourceMoteur extends SansMoteur {
     for (final d in _demandes.keys) {
       _gens.putIfAbsent(d.personne.id, () => d.personne);
     }
+    for (final d in _recues.where(ecrit)) {
+      final ik = d['ik']! as String;
+      _gens.putIfAbsent(ik, () => gens(d, aRevoir: d['ik_change'] == true));
+      final mot = d['message']! as String, deja = _premiers[ik];
+      if (deja?.de != ik || enMots(deja!.contenu) != mot) {
+        _premiers[ik] = _premier(ik, mot, EtatEnvoi.vu);
+        _premiersLus.remove(ik);
+      }
+    }
     _gens[moi.id] = moi;
     _messages.clear();
     _groupes = _essais ? tous : const {};
     _candidats = {};
+    _arrivees = {};
     _membres = {
       for (final g in _groupes.values)
         for (final m in [..._liste(g['membres']), ..._liste(g['candidats'])])
@@ -256,12 +295,20 @@ class SourceMoteur extends SansMoteur {
         else if (!tous.containsKey(f['ik']))
           _enDiscussion(f['ik']! as String, f),
     ];
-    _discussions = [
-      ...ecrites.where((d) => d.epinglee),
+    final autres = [
       for (final g in _groupes.values)
         if (!deja.contains(g['ik'])) _enGroupe(g),
       ...ecrites.where((d) => !d.epinglee),
     ];
+    _discussions = [...ecrites.where((d) => d.epinglee), ...autres];
+    // Commencées, pas encore ouvertes : le moteur ne les a pas, elles se rangent à leur heure.
+    deja.addAll([for (final b in _liste(_compte['bloques'])) b['ik']]);
+    for (final ik in {..._ecrivent.keys, ..._premiers.keys, ..._local.premiers.keys}.difference(deja)) {
+      final d = discussion(ik);
+      if (d == null || d.debut == Debut.neuve && !_premiers.containsKey(ik)) continue;
+      final i = _discussions.indexWhere((x) => !x.epinglee && x.heure.isBefore(d.heure));
+      _discussions.insert(i < 0 ? _discussions.length : i, d);
+    }
   }
 
   var _groupes = <String, Action>{};
@@ -294,6 +341,8 @@ class SourceMoteur extends SansMoteur {
         ),
     ];
     _candidats.addAll({for (final (d, id) in entrees) d: (ik, id)});
+    final arrivees = {for (final a in _liste(g['demandes'])) _arrivee(ik, a): (ik, a['qui']! as String)};
+    _arrivees.addAll(arrivees);
     return Discussion(
       id: ik,
       nom: g['nom']! as String,
@@ -308,7 +357,9 @@ class SourceMoteur extends SansMoteur {
           if (m['pseudo'] == null) ?_gens[m['ik']],
         for (final id in g['proposes']! as List) ?_gens[id],
       },
-      entrees: [for (final (d, _) in entrees) d],
+      entrees: [for (final (d, _) in entrees) d, ...arrivees.keys],
+      membresInvitent: g['membres_invitent'] == true,
+      accord: g['accord'] == true,
       photo: _photoGroupe(ik, g['photo'] as String?),
       dureeProposee: _durees[g['minuteur']] ?? _durees[3]!,
       heure: activite == 0 ? _apparus[ik] ??= maintenant : _date(activite),
@@ -322,10 +373,26 @@ class SourceMoteur extends SansMoteur {
     );
   }
 
-  Uint8List? _photoGroupe(String ik, String? empreinte) {
+  Demande _arrivee(String groupe, Action a) {
+    final ik = a['ik']! as String, compte = a['pseudo'] as String? ?? '';
+    final nom = compte.isEmpty ? 'Compte non confirmé' : compte;
+    return Demande(
+      _gens[ik] ??
+          Personne(
+            id: ik,
+            nom: nom,
+            compte: compte,
+            photo: _photoGroupe(groupe, a['photo'] as String?, a['qui']! as String),
+          ),
+      'Par le lien',
+    );
+  }
+
+  /// [qui] : celle de qui demande à y entrer.
+  Uint8List? _photoGroupe(String ik, String? empreinte, [String? qui]) {
     if (empreinte != null && !_photosGroupes.containsKey(empreinte)) {
       _photosGroupes[empreinte] = null;
-      _ouvrePhoto('photo_de_groupe', {'ik': ik}, _photosGroupes, empreinte);
+      _ouvrePhoto('photo_de_groupe', {'ik': ik, 'qui': ?qui}, _photosGroupes, empreinte);
     }
     return _photosGroupes[empreinte];
   }
@@ -335,21 +402,38 @@ class SourceMoteur extends SansMoteur {
       : Apercu(enMots(_contenu(ik, l)), etat: l['moi'] == true ? _etat(l) : null);
 
   Discussion _enDiscussion(String ik, [Action f = const {}]) {
-    final p = _gens[ik]!, l = f['dernier'] as Action?;
+    final p = personne(ik)!, l = f['dernier'] as Action?, premier = _premiers[ik], debut = _debut(ik);
+    final quand = f['activite'] as int? ?? 0, arrive = premier != null && premier.de == ik;
     return Discussion(
       id: ik,
       nom: p.nom,
       membres: [p],
-      heure: _date(f['activite'] as int? ?? 0),
-      nonLus: f['non_lus'] as int? ?? 0,
+      heure: quand == 0 ? premier?.heure ?? _date(_local.premiers[ik] ?? 0) : _date(quand),
+      nonLus: debut == Debut.recue && !_premiersLus.contains(ik) ? 1 : f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
-      apercu: l == null ? const Apercu('') : _apercu(ik, l),
+      apercu: l != null
+          ? _apercu(ik, l)
+          : premier != null
+          ? Apercu(enMots(premier.contenu), etat: arrive ? null : premier.etat)
+          : Apercu(debut == Debut.attente ? "En attente d'une réponse" : ''),
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
       cachee: _estCachee(ik),
+      debut: debut,
     );
   }
+
+  /// Un contact, même hors contacts, a déjà sa discussion ouverte.
+  Debut? _debut(String ik) {
+    if (_ecrivent.containsKey(ik)) return Debut.recue;
+    if (_gens.containsKey(ik)) return null;
+    return demandee(ik) || (_premiers[ik]?.etat ?? EtatEnvoi.echec) != EtatEnvoi.echec ? Debut.attente : Debut.neuve;
+  }
+
+  final _premiersLus = <String>{};
+  Message _premier(String de, String texte, EtatEnvoi etat) =>
+      Message(id: Message.idPremier, de: de, heure: maintenant, contenu: Texte(texte), etat: etat);
 
   static DateTime _date(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
@@ -621,7 +705,10 @@ class SourceMoteur extends SansMoteur {
   @override
   List<Identite> get identites => [Identite(moi, 'Principale', 0)];
   @override
-  List<Personne> get contacts => [for (final c in _liste(_compte['contacts'] ?? const [])) _gens[c['ik']]!];
+  List<Personne> get contacts => [
+    for (final c in _liste(_compte['contacts'] ?? const []))
+      if (c['hors'] != true) _gens[c['ik']]!,
+  ];
   @override
   Personne? personne(String id) => _gens[id] ?? _membres[id];
   @override
@@ -646,17 +733,28 @@ class SourceMoteur extends SansMoteur {
     _demandees.add(p.id);
     notifyListeners();
     // Un membre a dit son nom lui-même : c'est sa clé qu'on cherche, pas ce nom.
-    final commun = _membres.containsKey(p.id)
-        ? _discussions.where((d) => d.groupe && d.membres.any((m) => m.id == p.id)).firstOrNull
-        : null;
+    final commun = _gens.containsKey(p.id) ? null : _commun(p.id);
     final partie = commun == null
         ? _fais('ajouter', {'pseudo': p.compte})
-        : _fais('ajouter_membre', {'groupe': commun.id, 'ik': p.id});
+        : _fais('ajouter_membre', {'groupe': commun, 'ik': p.id});
     if (await partie) return true;
     _demandees.remove(p.id);
     notifyListeners();
     return false;
   }
+
+  /// Un groupe où cette personne est entrée comme moi.
+  String? _commun(String ik) => [
+    for (final g in _groupes.values)
+      if (_liste(g['membres']).any((m) => m['ik'] == ik && m['pseudo'] != null)) g['ik']! as String,
+  ].firstOrNull;
+
+  /// « Ajouter » ne change que ce téléphone : pour s'appeler, chacun doit avoir ajouté l'autre.
+  @override
+  Future<bool> adopte(String id) => switch (_ecrivent[id]) {
+    final n? => _fais('accepter', {'depot': n}),
+    _ => _fais('ajouter_contact', {'ik': id}),
+  };
 
   @override
   Future<Ajout> ajoute(String texte) async {
@@ -667,19 +765,25 @@ class SourceMoteur extends SansMoteur {
           : _hote.demande('ajouter_lien', {'texte': lien}));
       return Ajout.partie;
     } on Refus catch (e) {
-      return switch (e.mot) {
-        'absent' => Ajout.absent,
-        'deja' => Ajout.deja,
-        'reseau' => Ajout.horsLigne,
-        _ => Ajout.refusee,
-      };
+      return _refus(e);
     }
   }
+
+  static Ajout _refus(Refus e) => switch (e.mot) {
+    'absent' => Ajout.absent,
+    'deja' => Ajout.deja,
+    'limite' => Ajout.pleine,
+    'reseau' => Ajout.horsLigne,
+    _ => Ajout.refusee,
+  };
 
   @override
   bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
   @override
-  Future<bool> bloque(String id) => _fais('bloquer', {'ik': id});
+  Future<bool> bloque(String id) => switch (_ecrivent[id]) {
+    final n? => _fais('bloquer_demande', {'depot': n}),
+    _ => _fais('bloquer', {'ik': id}),
+  };
   @override
   Future<bool> verifie(String id) => _fais('reconnaitre', {'ik': id});
   @override
@@ -712,8 +816,54 @@ class SourceMoteur extends SansMoteur {
     'ids': [...personnes],
   });
   @override
-  void repondsEntree(String groupe, Demande d, {required bool accepte}) =>
-      _repondsLigne(_candidats[d], accepte ? 'admettre' : null);
+  void repondsEntree(String groupe, Demande d, {required bool accepte}) => switch (_arrivees[d]) {
+    (final ik, final qui) => _fais('repondre_groupe', {'ik': ik, 'qui': qui, 'oui': accepte}),
+    _ => _repondsLigne(_candidats[d], accepte ? 'admettre' : null),
+  };
+  @override
+  void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) {
+    if (membresInvitent != null) _fais('membres_invitent', {'ik': groupe, 'oui': membresInvitent});
+    if (accord != null) _fais('accord_groupe', {'ik': groupe, 'oui': accord});
+  }
+
+  @override
+  ({String lien, DateTime? fin})? lienGroupe(String groupe) {
+    final g = _groupes[groupe], l = g?['lien'] as String?, h = g?['fin_lien'] as int? ?? 0;
+    final fin = h == 0 ? null : _date(h * Duration.millisecondsPerHour);
+    if (l == null || fin != null && !fin.isAfter(maintenant)) return null;
+    return (lien: '${_site.authority}/g#$l', fin: fin);
+  }
+
+  @override
+  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) =>
+      _fais('lien_groupe', {'ik': groupe, 'jours': duree?.inDays ?? 0, 'neuf': neuf});
+  @override
+  Future<bool> coupeLienGroupe(String groupe) => _fais('couper_groupe', {'ik': groupe});
+
+  @override
+  Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async {
+    try {
+      final r = await _hote.demande('ouvrir_groupe', {'lien': code});
+      return (id: r['ik']! as String, nom: r['nom']! as String, refus: null);
+    } on Refus catch (e) {
+      return (id: '', nom: '', refus: _refus(e));
+    }
+  }
+
+  @override
+  Future<Ajout> demandeGroupe(String code) async {
+    try {
+      await _hote.demande('demander_groupe', {'lien': code});
+      return Ajout.partie;
+    } on Refus catch (e) {
+      return _refus(e);
+    }
+  }
+
+  @override
+  List<({String id, String nom})> get attentesGroupe => [
+    for (final e in _liste(_compte['entrees'] ?? const [])) (id: e['ik']! as String, nom: e['nom']! as String),
+  ];
   @override
   void renommeGroupe(String groupe, String nom) => _fais('renommer_groupe', {'ik': groupe, 'texte': nom});
   @override
@@ -779,12 +929,12 @@ class SourceMoteur extends SansMoteur {
     if (_cachees['montrees'] == true) _fais('recacher');
   }
 
-  /// Un contact sans message a déjà sa discussion, vide.
+  /// Un contact sans message a déjà sa discussion, vide ; un membre d'un groupe commun, de quoi la commencer.
   @override
   Discussion? discussion(String id) =>
       (id == Discussion.idNotes ? _notes : null) ??
       _discussions.where((d) => d.id == id).firstOrNull ??
-      (_gens.containsKey(id) && id != moi.id ? _enDiscussion(id) : null);
+      (id != moi.id && (_gens.containsKey(id) || _commun(id) != null) ? _enDiscussion(id) : null);
 
   /// Hors de la liste ; rien n'en part.
   Discussion get _notes => Discussion(
@@ -797,8 +947,11 @@ class SourceMoteur extends SansMoteur {
 
   @override
   List<Message> messages(String discussion) {
-    if (_regardees.add(discussion)) unawaited(_regarde(discussion));
-    return _messages[discussion] ??= _fil(discussion, _lignes[discussion]?.values ?? const []);
+    final premier = _premiers[discussion];
+    if (_gens.containsKey(discussion) || _groupes.containsKey(discussion) || discussion == Discussion.idNotes) {
+      if (!_ecrivent.containsKey(discussion) && _regardees.add(discussion)) unawaited(_regarde(discussion));
+    }
+    return _messages[discussion] ??= [?premier, ..._fil(discussion, _lignes[discussion]?.values ?? const [])];
   }
 
   final _regardees = <String>{};
@@ -837,6 +990,10 @@ class SourceMoteur extends SansMoteur {
 
   @override
   void marqueLue(String discussion) {
+    if (_ecrivent.containsKey(discussion) && _premiersLus.add(discussion)) {
+      _range();
+      notifyListeners();
+    }
     final ids = [
       for (final l in _lignes[discussion]?.values ?? const <Action>[])
         if (l['non_lu'] == true) l['id'],
@@ -864,8 +1021,41 @@ class SourceMoteur extends SansMoteur {
     if (c is Photo && c.image != null) await _joint(discussion, c.image!, 'photo.jpg', 'image/jpeg', 'image');
     if (c is Vocal) await _ecrisVocal(discussion, c);
     if (c is! Texte) return;
+    final debut = this.discussion(discussion)?.debut;
+    if (debut != null && !await _commence(discussion, debut, c.texte)) return;
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
+  }
+
+  /// Répondre ouvre la discussion, et la réponse part aussitôt. Écrire d'abord envoie une demande : rien d'autre ne part
+  /// avant la réponse. Ni l'un ni l'autre ne met quelqu'un dans les contacts.
+  Future<bool> _commence(String ik, Debut debut, String texte) async {
+    if (debut == Debut.attente) return false;
+    if (debut == Debut.recue) {
+      if (await _fais('repondre_demande', {'depot': _ecrivent[ik]})) return true;
+      gardeBrouillon(ik, texte);
+      return false;
+    }
+    void pose(EtatEnvoi e) {
+      if (_porte != Porte.ouverte) return;
+      _premiers[ik] = _premier(moi.id, texte, e);
+      _note();
+    }
+
+    pose(EtatEnvoi.attente);
+    final partie = await _fais('ajouter_membre', {
+      'groupe': _commun(ik),
+      'ik': ik,
+      'message': texte.trim().replaceAll(RegExp(r'[\x00-\x1F]+'), ' '),
+      'hors': true,
+    });
+    if (partie) {
+      _local.premiers
+        ..removeWhere((x, _) => !demandee(x))
+        ..[ik] = maintenant.millisecondsSinceEpoch;
+    }
+    pose(partie ? EtatEnvoi.envoye : EtatEnvoi.echec);
+    return false;
   }
 
   /// Le fichier [chemin] que la personne a choisi : copié ici, scellé, puis envoyé ; gros, lu à sa place pendant l'envoi. [sorte] : `image`,
@@ -1157,7 +1347,9 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  void renvoie(String discussion, [String? message]) => _fais('renvoyer', {'ik': discussion, 'id': ?message});
+  void renvoie(String discussion, [String? message]) => message == Message.idPremier
+      ? ecris(discussion, _premiers[discussion]!.contenu)
+      : _fais('renvoyer', {'ik': discussion, 'id': ?message});
 
   @override
   Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async {

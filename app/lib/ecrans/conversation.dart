@@ -82,7 +82,8 @@ class _EcranConversationState extends State<EcranConversation> {
 
 /// Dans un canal, à la place de la saisie.
 class _Lecture extends StatelessWidget {
-  const _Lecture();
+  const _Lecture(this.icone, this.dit);
+  final String icone, dit;
 
   @override
   Widget build(BuildContext context) {
@@ -98,8 +99,8 @@ class _Lecture extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 9,
             children: [
-              Ic('megaphone-simple', taille: 20, couleur: c.gris),
-              Flexible(child: Text('Seuls les administrateurs écrivent', style: style(15.5, 500, c.gris))),
+              Ic(icone, taille: 20, couleur: c.gris),
+              Flexible(child: Text(dit, style: style(15.5, 500, c.gris))),
             ],
           ),
         ),
@@ -308,7 +309,8 @@ class _ConversationState extends State<_Conversation> {
   void _menu(Message m, Discussion d) {
     final b = _cles[m.id]?.currentContext?.findRenderObject() as RenderBox?;
     if (b == null) return;
-    final moi = m.aDroite(_s.moi.id), x = m.contenu, ecrit = d.ecrit(_s.moi.id), epingle = m.epingle?.$1 == _s.moi.id;
+    final moi = m.aDroite(_s.moi.id), x = m.contenu, epingle = m.epingle?.$1 == _s.moi.id, seul = m.premier;
+    final ecrit = d.ecrit(_s.moi.id) && !seul;
     // Un message protégé ne se copie, ne s'épingle pas : on peut seulement le supprimer.
     final protege = x is Protege;
     final unique = switch (x) {
@@ -325,7 +327,7 @@ class _ConversationState extends State<_Conversation> {
       droite: moi,
       objet: Bulle(m, d: d, actif: false),
       miennes: m.reactions[_s.moi.id] ?? const {},
-      onReagit: d.notes ? null : (e) => _s.reagis(d.id, m.id, e),
+      onReagit: d.notes || seul ? null : (e) => _s.reagis(d.id, m.id, e),
       onAutres: () => feuille(
         context,
         contenu: (f) => SizedBox(
@@ -348,7 +350,7 @@ class _ConversationState extends State<_Conversation> {
                 dit(context, 'Dans mes notes après 24 h', icone: 'notebook');
               }
             }),
-          Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
+          if (!seul) Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
           if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
           if (x is Document && x.etat == EtatFichier.aTelecharger && !x.vueUnique)
             Entree('download-simple', 'Télécharger', () => telecharge(context, d.id, m.id, x.nom)),
@@ -356,7 +358,7 @@ class _ConversationState extends State<_Conversation> {
             Entree('download-simple', 'Télécharger', () => _s.telechargePhoto(d.id, m.id)),
         ],
         if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id, m.id)),
-        if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
+        if (moi && !seul && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {
             setState(() {
               _repond = null;
@@ -364,8 +366,8 @@ class _ConversationState extends State<_Conversation> {
             });
             _foyer.requestFocus();
           }),
-        if (moi && !protege && !d.notes) Entree('info', 'Infos', () => infosMessage(context, d, m)),
-        Entree('trash', d.notes ? 'Supprimer' : 'Effacer', () => _supprime([m], d), danger: true),
+        if (moi && !protege && !d.notes && !seul) Entree('info', 'Infos', () => infosMessage(context, d, m)),
+        if (!seul) Entree('trash', d.notes ? 'Supprimer' : 'Effacer', () => _supprime([m], d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
@@ -617,7 +619,7 @@ class _ConversationState extends State<_Conversation> {
                                 ),
                                 _ => _Tire(
                                   ote: d.notes,
-                                  onTire: parti || !d.ecrit(s.moi.id)
+                                  onTire: parti || x.premier || !d.ecrit(s.moi.id)
                                       ? null
                                       : () => d.notes ? _oteNotes([x]) : _repondre(x),
                                   child: Align(
@@ -659,7 +661,7 @@ class _ConversationState extends State<_Conversation> {
               top: haut,
               child: _Tete(d, onMontre: _montre),
             ),
-            if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d.membres.first)),
+            if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d)),
             if (_premierNonLu != null)
               Positioned(
                 top: haut + sousTete + 64,
@@ -702,7 +704,9 @@ class _ConversationState extends State<_Conversation> {
                 child: _coches != null
                     ? _barreChoix(d)
                     : !d.ecrit(s.moi.id)
-                    ? const _Lecture()
+                    ? const _Lecture('megaphone-simple', 'Seuls les administrateurs écrivent')
+                    : d.debut == Debut.attente
+                    ? const _Lecture('hourglass-medium', "En attente d'une réponse")
                     : Saisie(
                         d: d,
                         foyer: _foyer,
@@ -711,7 +715,7 @@ class _ConversationState extends State<_Conversation> {
                         onLaisse: () => setState(() => _repond = _edite = null),
                         onEnvoie: _envoie,
                         onCamera: () => _camera(d),
-                        onJoint: _jointes(d).isEmpty ? null : () => _joindre(d),
+                        onJoint: d.debut != null || _jointes(d).isEmpty ? null : () => _joindre(d),
                       ),
               ),
             ),
@@ -995,12 +999,12 @@ class _Tete extends StatelessWidget {
 
 /// Quelqu'un que je n'ai pas en contact : d'où je le connais, et quoi en faire.
 class _BarreHors extends StatelessWidget {
-  const _BarreHors(this.p);
-  final Personne p;
+  const _BarreHors(this.d);
+  final Discussion d;
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), demandee = s.demandee(p.id);
+    final s = Donnees.of(context), c = Th.of(context), p = d.membres.first;
     final g = s.discussions.where((g) => g.groupe && g.membres.any((m) => m.id == p.id)).firstOrNull;
     Widget bouton(String nom, VoidCallback? f, {bool fort = false}) => Touche(
       onTap: f,
@@ -1038,17 +1042,23 @@ class _BarreHors extends StatelessWidget {
                 ),
               ),
               bouton('Bloquer', () => bloque(context, p)),
-              bouton(
-                demandee ? 'Demande envoyée' : 'Ajouter',
-                demandee ? null : () => ecrisDemande(context, p),
-                fort: true,
-              ),
+              // Rien à faire de plus avant la réponse.
+              if (d.debut != Debut.attente) bouton('Ajouter', () => ajouteHors(context, d), fort: true),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// « Ajouter » : tout de suite s'il y a déjà une discussion, sinon par une demande.
+Future<void> ajouteHors(BuildContext context, Discussion d) async {
+  final p = d.membres.first;
+  if (d.debut == Debut.neuve) return ecrisDemande(context, p);
+  final fait = await Donnees.lis(context).adopte(p.id);
+  if (!context.mounted) return;
+  fait ? dit(context, 'Dans mes contacts', icone: 'user-plus') : dit(context, 'Contact non ajouté', icone: 'x-circle');
 }
 
 class _MonteNonLus extends StatelessWidget {

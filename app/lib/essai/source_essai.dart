@@ -512,7 +512,19 @@ class SourceEssai extends Source {
   List<Personne> get contacts => [
     for (final g in _gens)
       if (!_bloques.containsKey(g.id)) _personnes[g.id]!,
+    for (final id in _adoptes)
+      if (!_bloques.containsKey(id)) _personnes[id]!,
   ];
+  final _adoptes = <String>{};
+
+  @override
+  Future<bool> adopte(String id) async {
+    if (refuse) return false;
+    _adoptes.add(id);
+    _change(id, (d) => d.avec(debut: () => null));
+    return true;
+  }
+
   @override
   List<Demande> get demandes => _demandes;
   @override
@@ -526,6 +538,7 @@ class SourceEssai extends Source {
   Future<bool> demande(Personne p) async {
     if (refuse) return false;
     _demandees.add(p.id);
+    if (_discussions.containsKey(p.id)) _change(p.id, (d) => d.avec(debut: () => Debut.attente));
     notifyListeners();
     return true;
   }
@@ -552,7 +565,11 @@ class SourceEssai extends Source {
         : 2;
     return [
       for (final d in _discussions.values)
-        if (!d.cachee && !d.notes && !_archivees.contains(d.id) && (_dAilleurs[_moi.compte]?.contains(d.id) ?? true))
+        if (!d.cachee &&
+            !d.notes &&
+            d.debut != Debut.neuve &&
+            !_archivees.contains(d.id) &&
+            (_dAilleurs[_moi.compte]?.contains(d.id) ?? true))
           _ferme(d),
     ]..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
   }
@@ -753,8 +770,16 @@ class SourceEssai extends Source {
       membres: [p],
       heure: DateTime(0),
       apercu: const Apercu(''),
+      debut: Debut.neuve,
     );
     return true;
+  }
+
+  /// Un membre d'un groupe commun, hors contacts, m'écrit le premier.
+  void recoisPremier(String membre, String texte) {
+    commence(membre);
+    _fils[membre] = [Message(id: Message.idPremier, de: membre, heure: maintenant, contenu: Texte(texte))];
+    _change(membre, (d) => d.avec(debut: () => Debut.recue, nonLus: 1, heure: maintenant, apercu: Apercu(texte)));
   }
 
   @override
@@ -906,21 +931,53 @@ class SourceEssai extends Source {
   }
 
   @override
-  String lienGroupe(String groupe) => 'shhgone.com/g#${_liens[groupe] ?? 'ak9wtsuw7g948wx4rs2hdq'}';
-  final _liens = <String, String>{}, _dureesLien = <String, Duration?>{};
+  void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) =>
+      _change(groupe, (d) => d.avec(membresInvitent: membresInvitent, accord: accord));
+
   @override
-  Duration? dureeLien(String groupe) => _dureesLien.containsKey(groupe) ? _dureesLien[groupe] : super.dureeLien(groupe);
+  ({String lien, DateTime? fin})? lienGroupe(String groupe) => _liens[groupe];
+  late final _liens = <String, ({String lien, DateTime? fin})>{
+    'famille': (lien: 'shhgone.com/g#ak9wtsuw7g948wx4rs2hdq', fin: maintenant.add(const Duration(days: 7))),
+  };
   @override
-  void changeDureeLien(String groupe, Duration? d) {
-    _dureesLien[groupe] = d;
+  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) async {
+    if (refuse) return false;
+    final l = neuf ? null : _liens[groupe]?.lien, n = '${_suite++}';
+    _liens[groupe] = (
+      lien: l ?? 'shhgone.com/g#${'n$n'.padRight(22, 'k7x4rs2hdq8w')}'.substring(0, 36),
+      fin: duree == null ? null : maintenant.add(duree),
+    );
     notifyListeners();
+    return true;
   }
 
   @override
-  void remplaceLien(String groupe) {
-    _liens[groupe] = 'n${_suite++}k7x4rs2hdq8w';
+  Future<bool> coupeLienGroupe(String groupe) async {
+    if (refuse) return false;
+    _liens.remove(groupe);
     notifyListeners();
+    return true;
   }
+
+  /// Le seul lien d'un autre que cette source connaît.
+  static const lienConnu = 'shhgone.com/g#v8n3qk7x4rs2hdq8wak9wt';
+  @override
+  Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async => refuse
+      ? (id: '', nom: '', refus: Ajout.horsLigne)
+      : lienConnu.endsWith(code)
+      ? (id: 'voisins', nom: 'Voisins du 12', refus: null)
+      : (id: '', nom: '', refus: Ajout.absent);
+  @override
+  Future<Ajout> demandeGroupe(String code) async {
+    if (refuse) return Ajout.horsLigne;
+    _attentesGroupe = [..._attentesGroupe, (id: 'voisins', nom: 'Voisins du 12')];
+    notifyListeners();
+    return Ajout.partie;
+  }
+
+  var _attentesGroupe = const <({String id, String nom})>[];
+  @override
+  List<({String id, String nom})> get attentesGroupe => _attentesGroupe;
 
   late final _bloques = <String, DateTime>{'leo_v': DateTime(2026, 12, 12), 'nadia': DateTime(2026, 11, 3)};
   @override
@@ -1283,7 +1340,24 @@ class SourceEssai extends Source {
 
   @override
   void ecris(String discussion, Contenu c, {String? repond}) {
-    final d = _discussions[discussion]!, id = _pose(discussion, c, repond: repond);
+    final d = _discussions[discussion]!;
+    if (d.debut == Debut.neuve && c is Texte) {
+      _fils[discussion] = [
+        Message(
+          id: Message.idPremier,
+          de: moi.id,
+          heure: maintenant,
+          contenu: c,
+          etat: refuse ? EtatEnvoi.echec : EtatEnvoi.envoye,
+        ),
+      ];
+      return _change(
+        discussion,
+        (d) => d.avec(debut: refuse ? null : () => Debut.attente, heure: maintenant, apercu: Apercu(c.texte)),
+      );
+    }
+    if (d.debut != null) _discussions[discussion] = d.avec(debut: () => null);
+    final id = _pose(discussion, c, repond: repond);
     if (_fixe != null || d.notes || refuse) return;
     _vit(discussion, id, d);
     if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));

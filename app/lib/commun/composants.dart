@@ -390,7 +390,9 @@ class Titre extends StatelessWidget {
     padding: marge,
     child: Row(
       children: [
-        Semantics(header: true, child: Text(texte, style: style(14, 500, Th.of(context).gris, .11))),
+        Flexible(
+          child: Semantics(header: true, child: Text(texte, style: style(14, 500, Th.of(context).gris, .11))),
+        ),
         ?suite,
       ],
     ),

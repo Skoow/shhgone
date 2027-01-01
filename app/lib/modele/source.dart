@@ -102,6 +102,9 @@ abstract class Source extends ChangeNotifier {
   Future<bool> demande(Personne p);
   bool demandee(String id);
 
+  /// Garde dans mes contacts quelqu'un qui n'y était pas, d'une discussion déjà commencée ; chez moi seulement.
+  Future<bool> adopte(String id) async => false;
+
   List<Discussion> get discussions;
   List<Categorie> get categories;
   void rangeCategories(List<Categorie> l);
@@ -193,15 +196,23 @@ abstract class Source extends ChangeNotifier {
   void retire(String groupe, String personne);
   void quitte(String groupe);
 
-  /// Un lien d'entrée, qui sert plusieurs fois et ne donne qu'une demande à accepter.
-  String lienGroupe(String groupe);
+  void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) {}
 
-  /// Combien de temps il vaut ; rien : toujours.
-  Duration? dureeLien(String groupe) => const Duration(days: 7);
-  void changeDureeLien(String groupe, Duration? d) {}
+  /// Le lien d'entrée, et sa fin s'il en a une. Il sert plusieurs fois et ne donne qu'une demande à accepter.
+  /// Rien : aucun, ou je ne suis pas administrateur.
+  ({String lien, DateTime? fin})? lienGroupe(String groupe) => null;
 
-  /// Un nouveau lien : l'ancien ne donne plus rien.
-  void remplaceLien(String groupe) {}
+  /// Crée le lien ou change sa durée ; rien : toujours. [neuf] : nouvelle adresse, l'ancienne ne donne plus rien.
+  Future<bool> poseLien(String groupe, Duration? duree, {bool neuf = false}) async => false;
+  Future<bool> coupeLienGroupe(String groupe) async => false;
+
+  /// Le groupe au bout d'un lien, avant de demander ; ou ce qui empêche de l'ouvrir.
+  Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async =>
+      (id: '', nom: '', refus: Ajout.absent);
+  Future<Ajout> demandeGroupe(String code) async => Ajout.refusee;
+
+  /// Les groupes à qui j'ai demandé d'entrer, sans réponse encore.
+  List<({String id, String nom})> get attentesGroupe => const [];
 
   // --- personnes
   /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.

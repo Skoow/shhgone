@@ -197,13 +197,23 @@ void main() {
   testWidgets("le lien d'un groupe : sa durée, et le remplacer coupe l'ancien", (t) async {
     final s = await ouvre(t);
     await ecrans['liengroupe']!(t);
-    expect(s.dureeLien('famille'), const Duration(days: 7));
+    expect(find.text('encore 7 jours'), findsOne);
     await touche(t, 'Toujours');
-    expect(s.dureeLien('famille'), isNull);
-    final avant = s.lienGroupe('famille');
+    final avant = s.lienGroupe('famille')!.lien;
+    expect(s.lienGroupe('famille')!.fin, isNull);
     await touche(t, 'Remplacer le lien');
-    expect(s.lienGroupe('famille'), isNot(avant));
-    expect(find.text(s.lienGroupe('famille')), findsOne);
+    final neuf = s.lienGroupe('famille')!.lien;
+    expect(neuf, isNot(avant));
+    expect(find.text(neuf), findsOne);
+    s.refuse = true;
+    await touche(t, 'Couper le lien');
+    expect(find.text('Lien non changé'), findsOne);
+    s.refuse = false;
+    await touche(t, 'Couper le lien');
+    expect(s.lienGroupe('famille'), isNull);
+    await touche(t, 'Créer un lien');
+    expect(find.text('encore 7 jours'), findsOne);
+    await t.pump(const Duration(seconds: 6));
   });
 
   testWidgets('une explication se referme seule', (t) async {

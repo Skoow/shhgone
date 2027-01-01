@@ -21,6 +21,9 @@ class Local {
   final minuteurs = <String, int>{}, notifs = <String, int>{};
   final teintes = <String, Teinte>{};
 
+  /// Quand j'ai écrit le premier à un membre d'un groupe qui n'a pas encore répondu, en ms. Jamais ce que j'ai écrit.
+  final premiers = <String, int>{};
+
   /// Illisible ou d'une version à venir : ce qui ne se comprend pas reprend sa valeur par défaut.
   Local.lis(String json) {
     final Object? v;
@@ -67,6 +70,7 @@ class Local {
     brouillons.addAll(carte(v['brouillons']));
     minuteurs.addAll(carte(v['minuteurs']));
     notifs.addAll(carte(v['notifs']));
+    premiers.addAll(carte(v['premiers']));
     for (final MapEntry(:key, :value) in carte<String>(v['teintes']).entries) {
       if (nom(Teinte.values, value) case final t?) teintes[key] = t;
     }
@@ -96,6 +100,7 @@ class Local {
       'brouillons': brouillons,
       'minuteurs': minuteurs,
       'notifs': notifs,
+      'premiers': premiers,
       'teintes': {for (final e in teintes.entries) e.key: e.value.name},
     }),
   );

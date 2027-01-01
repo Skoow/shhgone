@@ -116,7 +116,8 @@ class Cadre extends StatelessWidget {
 
 /// Appeler, écrire, appeler en vidéo. [ferme] : la feuille d'où ça part se ferme d'abord.
 List<(String, String, VoidCallback?)> joindre(BuildContext context, String id, {bool ferme = false}) {
-  final appels = Donnees.of(context).sait(Fonction.appels);
+  final s = Donnees.of(context), d = s.discussion(id);
+  final appels = s.sait(Fonction.appels) && (d == null || !horsContacts(s, d));
   VoidCallback puis(void Function(BuildContext) f) => () {
     final nav = Navigator.of(context);
     if (ferme) nav.pop();
@@ -365,7 +366,7 @@ class _Fiche extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(id);
     if (d == null) return const SizedBox();
     final p = s.personne(id) ?? d.membres.first;
-    final msg = s.messages(id);
+    final msg = s.messages(id), hors = horsContacts(s, d);
     final photos = [
       for (final m in msg)
         if (m.contenu case final Photo x when !x.vueUnique && x.image != null) x,
@@ -416,7 +417,21 @@ class _Fiche extends StatelessWidget {
             ),
           ],
         ),
-        if (!ici) ...[Trio(joindre(context, id, ferme: true)), const SizedBox(height: 18)],
+        if (!ici || hors) ...[
+          Trio([
+            if (!ici) ...joindre(context, id, ferme: true),
+            if (hors && d.debut != Debut.attente)
+              (
+                'user-plus',
+                'Ajouter',
+                () {
+                  final nav = Navigator.of(context)..pop();
+                  ajouteHors(nav.context, d);
+                },
+              ),
+          ]),
+          const SizedBox(height: 18),
+        ],
         if (s.sait(Fonction.carte))
           if (s.position(id) case final o?) _EnDirect(o, p),
         ChoixDuree(d),
@@ -452,7 +467,7 @@ class _Fiche extends StatelessWidget {
               nombre: '${communs.length}',
               onTap: () => _communs(context, p, communs),
             ),
-          if (s.sait(Fonction.verification))
+          if (s.sait(Fonction.verification) && d.debut == null)
             Ligne(
               'shield-check',
               "C'est bien ${p.nom}\u202F?",

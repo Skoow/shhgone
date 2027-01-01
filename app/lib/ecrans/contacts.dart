@@ -16,6 +16,7 @@ import 'demandes.dart';
 import 'moments.dart';
 import 'nom_compte.dart';
 import 'profil.dart';
+import 'rejoindre.dart';
 
 class EcranContacts extends StatefulWidget {
   const EcranContacts({super.key});
@@ -44,6 +45,7 @@ class _EcranContactsState extends State<EcranContacts> {
       Ajout.partie => ('Demande envoyée', 'check'),
       Ajout.deja => ('Demande déjà envoyée ou reçue', 'info'),
       Ajout.absent => (lien ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
+      Ajout.pleine => ("Trop de demandes pour aujourd'hui", 'x'),
       Ajout.refusee => (lien ? 'Lien incorrect' : 'Demande refusée', 'x'),
       Ajout.horsLigne => ('Pas de réseau', 'x'),
     };
@@ -142,7 +144,12 @@ class _EcranContactsState extends State<EcranContacts> {
           ),
           const SizedBox(height: 6),
         ],
-        if (codeDeLien(tape) != null || inconnu)
+        if (codeDeGroupe(tape) case final code? when s.sait(Fonction.lienGroupe))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Gros('Ouvrir ce groupe', icone: 'users-three', onTap: () => rejoinsGroupe(context, code)),
+          )
+        else if (codeDeLien(tape) != null || inconnu)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Gros(

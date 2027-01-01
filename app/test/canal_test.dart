@@ -23,7 +23,7 @@ void main() {
     await enBas(t);
     expect(find.text('Sarah'), findsOne);
     expect(find.text('Max'), findsNothing);
-    expect(find.text('Quitter le canal'), findsOne);
+    expect(find.text('Quitter'), findsOne);
   });
 
   testWidgets('celui qui crée un canal y écrit ; les noms de compte y sont cachés par défaut', (t) async {

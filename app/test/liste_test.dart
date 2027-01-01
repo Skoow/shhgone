@@ -1,4 +1,5 @@
 import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/ecrans/liste_discussions.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -107,7 +108,9 @@ void main() {
     expect(find.bySemanticsLabel('Appeler'), findsNothing);
     await touche(t, 'Ajouter');
     await touche(t, find.text('Envoyer la demande'));
-    expect(find.text('Demande envoyée').hitTestable(), findsOneWidget);
+    expect(find.text('Ajouter').hitTestable(), findsNothing);
+    expect(find.text("En attente d'une réponse"), findsOne);
+    expect(find.byType(EditableText), findsNothing);
     await t.pump(const Duration(seconds: 6));
   });
 

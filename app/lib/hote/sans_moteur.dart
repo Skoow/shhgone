@@ -8,9 +8,6 @@ import '../modele/source.dart';
 /// Ce que le pont ne branche pas encore : rien à montrer, et les gestes ne font rien. Chaque fonction
 /// branchée quitte ce fichier pour [SourceMoteur] ; il disparaît avec la dernière.
 abstract class SansMoteur extends Source {
-  @override
-  String lienGroupe(String groupe) => '';
-
   // --- pièces
   @override
   void nomme(String discussion, String message, String nom) {}

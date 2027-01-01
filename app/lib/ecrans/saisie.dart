@@ -109,7 +109,7 @@ class _SaisieState extends State<Saisie> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), w = widget, edite = w.edite != null;
+    final c = Th.of(context), w = widget, edite = w.edite != null, debut = w.d.debut != null;
     final m = MediaQuery.of(context), libre = m.size.height - m.viewInsets.bottom;
     final lignes = ((libre * .3 - 28) / m.textScaler.scale(22)).floor().clamp(2, 9);
     Widget rond(String icone, String nom, VoidCallback onTap, {bool fort = false}) => Rond(
@@ -178,13 +178,14 @@ class _SaisieState extends State<Saisie> {
                   children: [
                     if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
                     Expanded(child: champ!),
-                    if (!edite && !plein && _s.sait(Fonction.camera)) rond('camera', 'Appareil photo', w.onCamera),
-                    if (plein && !edite)
+                    if (!edite && !plein && !debut && _s.sait(Fonction.camera))
+                      rond('camera', 'Appareil photo', w.onCamera),
+                    if (plein && !edite && !debut)
                       AppuiEnvoi(
                         attente: Attente(w.d, texte: v.text.trim(), prends: _prends, envoie: w.onEnvoie),
                         child: rond('paper-plane-right!', 'Envoyer', _envoie, fort: true),
                       )
-                    else if (edite || !_s.sait(Fonction.vocaux))
+                    else if (edite || debut || !_s.sait(Fonction.vocaux))
                       rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
                     else
                       rond('microphone!', 'Message vocal', _parle, fort: true),
@@ -228,6 +229,7 @@ class _SaisieState extends State<Saisie> {
                               indice: 'Message',
                               foyer: w.foyer,
                               lignes: lignes,
+                              max: w.d.debut == Debut.neuve ? Message.premierMax : null,
                               onChanged: (_) => _garde(),
                             ),
                           ),

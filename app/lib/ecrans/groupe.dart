@@ -81,6 +81,8 @@ class _EcranGroupeState extends State<EcranGroupe> {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(widget.id);
     if (d == null) return ColoredBox(color: c.fond);
     final admin = d.admins.contains(s.moi.id);
+    Ligne regle(String icone, String nom, String effet, bool oui, VoidCallback f) =>
+        Ligne(icone, nom, valeur: effet, coche: oui, tenue: !admin, onTap: admin ? f : null);
     return PageTitre(
       titre: d.canal ? 'Canal' : 'Groupe',
       retour: true,
@@ -92,36 +94,73 @@ class _EcranGroupeState extends State<EcranGroupe> {
           decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(34)),
           child: Column(
             children: [
-              AvatarDiscussion(d, moi: s.moi.id, taille: 108),
+              AvatarDiscussion(d, moi: s.moi.id, taille: 84),
               const SizedBox(height: 10),
               if (admin)
-                IntrinsicWidth(
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44, minWidth: 90),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: c.encre.withValues(alpha: .16), width: 2)),
-                    ),
-                    child: Center(
-                      child: Champ(
-                        texte: _nom,
-                        foyer: _foyer,
-                        indice: 'Nom du groupe',
-                        nom: 'Nom du groupe',
-                        taille: 28,
-                        graisse: 600,
-                        max: 40,
-                        centre: true,
-                        onValide: (_) => _foyer.unfocus(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 8,
+                  children: [
+                    const SizedBox(width: 18),
+                    Flexible(
+                      child: IntrinsicWidth(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44, minWidth: 60),
+                          child: Center(
+                            child: Champ(
+                              texte: _nom,
+                              foyer: _foyer,
+                              indice: 'Nom du groupe',
+                              nom: 'Nom du groupe',
+                              taille: 24,
+                              graisse: 600,
+                              max: 40,
+                              centre: true,
+                              onValide: (_) => _foyer.unfocus(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    Touche(
+                      nom: 'Renommer',
+                      onTap: _foyer.requestFocus,
+                      child: Ic('pencil-simple', taille: 18, couleur: c.gris),
+                    ),
+                  ],
                 )
               else
-                Text(d.nom, textAlign: TextAlign.center, style: style(28, 600, c.encre)),
-              if (d.finDans != null) Text("S'efface dans ${rebours(d.finDans!)}", style: style(15, 400, c.gris)),
+                Text(d.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre)),
+              Text(
+                '${d.membres.length} membre${d.membres.length > 1 ? 's' : ''}'
+                '${d.finDans == null ? '' : ', encore ${rebours(d.finDans!)}'}',
+                style: style(15, 400, c.gris),
+              ),
+              const SizedBox(height: 18),
+              Trio([
+                ('user-plus', 'Inviter', admin || d.membresInvitent ? () => _invite(context, d) : null),
+                if (admin && s.sait(Fonction.lienGroupe)) ('link', 'Lien', () => _lien(context, d)),
+                ('sign-out', 'Quitter', () => quitteGroupe(context, d)),
+              ]),
             ],
           ),
         ),
+        if (admin && d.entrees.isNotEmpty)
+          Groupe([
+            Ligne(
+              'user-circle-plus',
+              "Demandes d'entrée",
+              droite: Row(
+                spacing: 10,
+                children: [
+                  Nombre(d.entrees.length, haut: 22, corps: 13),
+                  Ic('caret-right', taille: 17, couleur: c.gris),
+                ],
+              ),
+              onTap: () => va<void>(context, (_) => EcranEntrees(d.id)),
+            ),
+          ]),
+        const SizedBox(height: 7),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ChoixDuree(d, enPage: true)),
         const SizedBox(height: 7),
         Groupe([
@@ -130,11 +169,12 @@ class _EcranGroupeState extends State<EcranGroupe> {
           Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d)),
         ]),
         if (lignesEpingles(context, d) case final l when l.isNotEmpty) Groupe(l),
-        Groupe(titre: 'Pour tout le ${d.canal ? 'canal' : 'groupe'}', [
+        Groupe(titre: admin ? 'Pour tout le ${d.canal ? 'canal' : 'groupe'}' : 'Choisi par les administrateurs', [
           Ligne(
             'timer',
             'Durée proposée aux membres',
             valeur: durees.where((x) => x.$2 == d.dureeProposee).firstOrNull?.$1 ?? rebours(d.dureeProposee),
+            tenue: !admin,
             onTap: !admin
                 ? null
                 : () => feuille<void>(
@@ -147,34 +187,22 @@ class _EcranGroupeState extends State<EcranGroupe> {
                     ),
                   ),
           ),
-        ]),
-        Groupe(titre: 'Inviter', [
-          Ligne('user-plus', 'Inviter mes contacts', onTap: () => _invite(context, d)),
-          if (s.sait(Fonction.lienGroupe)) Ligne('link', 'Lien', onTap: () => _lien(context, d)),
-        ]),
-        if (admin && d.entrees.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
-            child: Row(
-              children: [
-                Expanded(child: Text("Demandes d'entrée", style: style(14, 500, c.gris, .11))),
-                Touche(
-                  onTap: () {
-                    for (final e in d.entrees) {
-                      s.repondsEntree(d.id, e, accepte: true);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Tout accepter', style: style(14, 600, c.action)),
-                  ),
-                ),
-              ],
-            ),
+          regle(
+            'user-plus',
+            'Invitations par les membres',
+            d.membresInvitent ? 'Chaque membre peut inviter' : 'Les administrateurs seulement',
+            d.membresInvitent,
+            () => s.regleGroupe(d.id, membresInvitent: !d.membresInvitent),
           ),
-          Groupe([for (final e in d.entrees) _Entree(d.id, e)]),
-        ],
-        Groupe(titre: '${d.membres.length} membre${d.membres.length > 1 ? 's' : ''}', filet: 60, [
+          regle(
+            'check',
+            'Accepter chaque arrivée',
+            d.accord ? 'Un administrateur accepte chaque invité' : 'Un invité entre aussitôt',
+            d.accord,
+            () => s.regleGroupe(d.id, accord: !d.accord),
+          ),
+        ]),
+        Groupe(titre: 'Membres', filet: 76, [
           for (final p in d.membres)
             // Dans un canal, un membre ne voit que les administrateurs ; la source ne lui donne pas les autres noms.
             if (!d.canal || admin || p.id == s.moi.id || d.admins.contains(p.id))
@@ -186,14 +214,67 @@ class _EcranGroupeState extends State<EcranGroupe> {
               ),
           for (final p in d.invites) _Membre(p, nom: p.nom, sous: 'Invitation envoyée'),
         ]),
-        Groupe([
-          Ligne(
-            'sign-out',
-            d.canal ? 'Quitter le canal' : 'Quitter le groupe',
-            danger: true,
-            onTap: () => quitteGroupe(context, d),
+      ],
+    );
+  }
+}
+
+/// Qui demande à entrer, par le lien ou parce qu'un membre l'a proposé.
+class EcranEntrees extends StatelessWidget {
+  const EcranEntrees(this.id, {super.key});
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(id), l = d?.entrees ?? const [];
+    return PageTitre(
+      titre: 'Demandes',
+      retour: true,
+      onglets: false,
+      enfants: [
+        if (d != null && l.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  Expanded(child: Text(d.nom, style: style(14, 500, c.gris, .11))),
+                  if (l.length > 1)
+                    Touche(
+                      onTap: () {
+                        for (final e in l) {
+                          s.repondsEntree(id, e, accepte: true);
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Tout accepter', style: style(14, 600, c.action)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ]),
+          Groupe([for (final e in l) _Entree(id, e)]),
+        ] else if (d != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 90, 32, 0),
+            child: Column(
+              spacing: 8,
+              children: [
+                Duo('user-circle-plus', taille: 54, couleur: c.action),
+                Text('Aucune demande', style: style(18, 650, c.encre)),
+                Text(
+                  'Les personnes qui ouvrent le lien arrivent ici.',
+                  textAlign: TextAlign.center,
+                  style: style(15.5, 400, c.gris),
+                ),
+                const SizedBox(height: 8),
+                if (s.sait(Fonction.lienGroupe)) Gros('Partager le lien', onTap: () => _lien(context, d)),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -238,14 +319,14 @@ class _Entree extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(text: p.nom, style: style(16, 600, c.encre)),
-                      TextSpan(text: '  @${p.compte}', style: style(13.5, 400, c.gris)),
+                      if (p.compte.isNotEmpty) TextSpan(text: '  @${p.compte}', style: style(13.5, 400, c.gris)),
                     ],
                   ),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (e.mot.isNotEmpty)
-                  Text(e.mot, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
+                  Text(e.mot, maxLines: 2, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
               ],
             ),
           ),
@@ -275,13 +356,13 @@ class _Membre extends StatelessWidget {
         child: Row(
           spacing: 13,
           children: [
-            Avatar(p, taille: 52, bouclier: false),
+            Avatar(p, taille: 46),
             Expanded(child: Text(nom, style: style(16, 500, c.encre))),
             if (sous != null)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(sous!, textAlign: TextAlign.end, style: style(15, 400, c.gris)),
+              Flexible(
+                child: Entier(sous!, cale: Alignment.centerRight, style: style(15, 400, c.gris)),
               ),
+            if (onTap != null) Ic('caret-right', taille: 17, couleur: c.gris),
           ],
         ),
       ),
@@ -404,27 +485,47 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
   ],
   contenu: (f) {
     const durees = [Duration(days: 1), Duration(days: 7), Duration(days: 30), null];
-    final s = Donnees.of(f);
+    final s = Donnees.of(f), c = Th.of(f), l = s.lienGroupe(d.id), reste = l?.fin?.difference(s.maintenant);
+    final rang = reste == null ? (l == null ? 1 : 3) : durees.indexWhere((x) => x == null || x >= reste);
+    Future<void> change(Future<bool> fait, [String? dit_]) async {
+      if (!await fait) {
+        if (f.mounted) dit(f, 'Lien non changé', icone: 'x-circle');
+      } else if (dit_ != null && f.mounted) {
+        dit(f, dit_, icone: 'check');
+      }
+    }
+
+    if (l == null) {
+      return Gros('Créer un lien', icone: 'link', onTap: () => change(s.poseLien(d.id, durees[1])));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Valable', style: style(15, 600, Th.of(f).encre)),
+        Row(
+          children: [
+            Expanded(child: Text('Valable', style: style(15, 600, c.encre))),
+            if (reste != null) Text('encore ${rebours(reste)}', style: style(14, 400, c.gris)),
+          ],
+        ),
         const SizedBox(height: 8),
         Segments(
           [for (final x in durees) x == null ? 'Toujours' : rebours(x)],
-          choisi: durees.indexOf(s.dureeLien(d.id)),
-          onChoix: (i) => s.changeDureeLien(d.id, durees[i]),
+          choisi: rang,
+          onChoix: (i) => change(s.poseLien(d.id, durees[i])),
         ),
         const SizedBox(height: 14),
-        CaseLien(s.lienGroupe(d.id)),
+        CaseLien(l.lien),
         const SizedBox(height: 14),
         Gros(
           'Remplacer le lien',
           genre: Genre.doux,
-          onTap: () {
-            s.remplaceLien(d.id);
-            dit(f, "L'ancien ne marche plus", icone: 'check');
-          },
+          onTap: () => change(s.poseLien(d.id, durees[rang], neuf: true), "L'ancien ne marche plus"),
+        ),
+        const SizedBox(height: 10),
+        Gros(
+          'Couper le lien',
+          genre: Genre.danger,
+          onTap: () => change(s.coupeLienGroupe(d.id), 'Le lien ne marche plus'),
         ),
       ],
     );

@@ -134,7 +134,7 @@ invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
 8. Vote caché : avant la fin, le moteur ne rend que le nombre de votants et ma voix.
 9. Dernier administrateur parti : le moteur désigne son successeur, le même pour tous.
 
-Lien d'un groupe (1er janvier 2027, `2027-01-01-membres-et-lien-de-groupe-design.md`) : aucun écran ne s'en sert encore.
+Lien d'un groupe (1er janvier 2027, `2027-01-01-membres-et-lien-de-groupe-design.md`) : dans l'app, groupes encore fermés au public.
 
 1. `compte.groupes[]` : `membres_invitent` et `accord` ; aux administrateurs, `lien` (22 caractères, à mettre après `shhgone.com/g#`), `fin_lien`
    (heures depuis 1970, 0 : sans fin ; passée, le lien ne marche plus) et `demandes` (`qui`, `ik`, `pseudo` vide si l'annuaire ne l'a pas
@@ -144,7 +144,7 @@ Lien d'un groupe (1er janvier 2027, `2027-01-01-membres-et-lien-de-groupe-design
    `ouvrir_groupe { lien }` (rend `ik`, `nom`, avant de demander), `demander_groupe { lien }`, `membres_invitent { ik, oui }`, `accord_groupe { ik, oui }`.
    Erreurs : `absent` (ce lien ne marche plus), `limite` (groupe ou file pleins), `deja` (déjà membre), `reseau`. Le nouveau lien se lit dans la vue.
 
-Membre hors contacts (même conception, §1) : aucun écran ne s'en sert encore.
+Membre hors contacts (même conception, §1) : dans l'app, groupes encore fermés au public.
 
 1. Écrire : `ajouter_membre { groupe, ik, message, hors: true }`. Sans `hors`, c'est un ajout ordinaire.
 2. Reçue : `demandes[].groupes`, les groupes communs. Vide, c'est une demande ordinaire ; sinon, elle se montre en discussion.

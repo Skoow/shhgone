@@ -470,6 +470,10 @@ class Message {
   });
 
   final String id, de;
+
+  /// Parti ou arrivé avec une demande, avant que la discussion s'ouvre : il se lit, rien de plus.
+  static const idPremier = 'premier', premierMax = 200;
+  bool get premier => id == idPremier;
   final DateTime heure;
   final Contenu contenu;
   final EtatEnvoi etat;
@@ -531,6 +535,10 @@ class Apercu {
   final EtatEnvoi? etat;
 }
 
+/// Avec un membre d'un groupe commun, avant que la discussion s'ouvre : rien d'écrit encore, mon premier message sans
+/// réponse, ou le sien, à qui répondre. D'ici là, un seul message chacun, en texte.
+enum Debut { neuve, attente, recue }
+
 class Discussion {
   const Discussion({
     required this.id,
@@ -551,6 +559,9 @@ class Discussion {
     this.admins = const {},
     this.invites = const {},
     this.entrees = const [],
+    this.membresInvitent = true,
+    this.accord = true,
+    this.debut,
     this.photo,
     this.dureeProposee = const Duration(hours: 1),
     this.part,
@@ -604,6 +615,10 @@ class Discussion {
   final Set<String> admins;
   final List<Demande> entrees;
   final Set<Personne> invites;
+
+  /// Groupe : chaque membre peut inviter ; un administrateur accepte chaque invité. Par le lien, il accepte toujours.
+  final bool membresInvitent, accord;
+  final Debut? debut;
   final Uint8List? photo;
   final Duration dureeProposee;
 
@@ -624,6 +639,9 @@ class Discussion {
     Set<String>? admins,
     Set<Personne>? invites,
     List<Demande>? entrees,
+    bool? membresInvitent,
+    bool? accord,
+    Debut? Function()? debut,
     Duration? dureeProposee,
   }) => Discussion(
     id: id,
@@ -644,6 +662,9 @@ class Discussion {
     admins: admins ?? this.admins,
     invites: invites ?? this.invites,
     entrees: entrees ?? this.entrees,
+    membresInvitent: membresInvitent ?? this.membresInvitent,
+    accord: accord ?? this.accord,
+    debut: debut == null ? this.debut : debut(),
     photo: photo,
     dureeProposee: dureeProposee ?? this.dureeProposee,
     part: part,
@@ -919,12 +940,15 @@ enum Porte { bienvenue, verrouillee, ouverte }
 enum Connexion { ouverte, code, refusee, horsLigne }
 
 /// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
-enum Ajout { partie, deja, absent, refusee, horsLigne }
+enum Ajout { partie, deja, absent, refusee, pleine, horsLigne }
 
 final _lien = RegExp(r'/i#([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])');
 
 /// Les 22 caractères d'un lien de contact, où qu'il soit dans [texte].
 String? codeDeLien(String texte) => _lien.firstMatch(texte)?[1];
+
+final _lienGroupe = RegExp(r'/g#([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])');
+String? codeDeGroupe(String texte) => _lienGroupe.firstMatch(texte)?[1];
 
 /// Un QR code prêt à dessiner : `cote` × `cote` cases, ligne par ligne.
 /// Le logo couvre son milieu : le code doit porter la correction d'erreurs la plus forte (H).

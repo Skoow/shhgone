@@ -378,6 +378,27 @@ final Map<String, Chemin> ecrans = {
     await ecrans['fichegroupe']!(t);
     await vers(t, find.text('Lien'));
   },
+  'entrees': (t) async {
+    await ecrans['fichegroupe']!(t);
+    await touche(t, find.text("Demandes d'entrée"));
+  },
+  'rejoindre': (t) async {
+    await onglet(t, 'Contacts');
+    await t.enterText(find.byType(EditableText).first, 'https://${SourceEssai.lienConnu}');
+    await pose(t);
+    await touche(t, 'Ouvrir ce groupe');
+  },
+  'horsrecue': (t) async {
+    source(t).recoisPremier('ines24', 'Salut, tu prends ta voiture samedi\u202F?');
+    await pose(t);
+    await discussion(t, 'Inès');
+  },
+  'horsattente': (t) async {
+    await ecrans['horscontacts']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Salut, tu prends ta voiture samedi ?');
+    await pose(t);
+    await touche(t, 'Envoyer');
+  },
   'groupebas': (t) async {
     await ecrans['fichegroupe']!(t);
     await enBas(t);

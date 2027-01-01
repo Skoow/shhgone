@@ -24,7 +24,8 @@ Future<void> mesDemandes(BuildContext context) => feuille(
       for (final d in l)
         if (!amis.contains(d.personne.id)) d,
     ];
-    return l.isEmpty
+    final envoyees = s.attentesGroupe;
+    return l.isEmpty && envoyees.isEmpty
         ? Column(
             spacing: 8,
             children: [
@@ -44,6 +45,10 @@ Future<void> mesDemandes(BuildContext context) => feuille(
             children: [
               for (final (t, l) in [('Des contacts', connus), ('Hors contacts', autres)])
                 if (l.isNotEmpty) Groupe(titre: t, marge: 0, [for (final d in l) _Demande(d)]),
+              if (envoyees.isNotEmpty)
+                Groupe(titre: 'Envoyées', marge: 0, [
+                  for (final g in envoyees) Ligne('users-three', g.nom, valeur: "En attente d'une réponse"),
+                ]),
             ],
           );
   },

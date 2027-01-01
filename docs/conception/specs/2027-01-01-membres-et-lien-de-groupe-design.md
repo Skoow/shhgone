@@ -1,6 +1,6 @@
 # Écrire à un membre d'un groupe, et lien d'un groupe (D42-280)
 
-**Codé : le moteur, le serveur et le pont des trois parties. Reste l'app. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
+**Codé : le moteur, le serveur, le pont et l'app. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
 
 ## 1. Écrire à un membre hors contacts
 
@@ -99,4 +99,4 @@ Le serveur ne connaît pas ces réglages. Il tient l'essentiel : **personne n'en
 2. Moteur : les deux réglages. **Fait** (1er janvier 2027).
 3. Serveur : lien et demandes pour une boîte de groupe ; banc de temps. **Fait** (1er janvier 2027).
 4. Moteur : poser, ouvrir, accepter, couper. **Fait** (1er janvier 2027), essai face au vrai serveur compris.
-5. Pont : **fait**. App : à brancher.
+5. Pont et app : **fait** (1er janvier 2027).
