@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 adb=("${ANDROID_HOME:?}/platform-tools/adb" -s "$1")
+# Le stockage se monte après le démarrage.
+timeout 120 "${adb[@]}" shell 'until ls -d /sdcard/Pictures >/dev/null 2>&1; do sleep 1; done'
 "${adb[@]}" shell rm -f '/sdcard/Download/Essai*'
 "${adb[@]}" push outils/essai.jpg /sdcard/Pictures/essai.jpg
 "${adb[@]}" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/essai.jpg

@@ -64,7 +64,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
   jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le fichier à la
   compaction : à l'ouverture, en quittant l'app, et 5 s après le dernier effacement.
 - **Pièces jointes** : à part du journal, un dossier par pièce et un fichier scellé par segment de 4 Mio, liés à la pièce et à
-  leur place. Le fichier choisi est d'abord scellé en entier ici, puis envoyé d'ici : le changer ou l'effacer ensuite ne casse
+  leur place. Une photo ou un vocal passe de la mémoire de l'app au moteur, sans copie en clair sur le disque (§9). Le fichier choisi est d'abord scellé en entier ici, puis envoyé d'ici : le changer ou l'effacer ensuite ne casse
   rien. Les segments voyagent sur des connexions à part, sans session. Une pièce que plus aucun message ne nomme quitte le disque
   avec lui, et à l'ouverture si l'app a été tuée entre-temps.
 - **Gardé avant envoyé** : les actions sont faites dans l'ordre ; ce qui suit un rangement attend la réponse du moteur, que
@@ -81,7 +81,9 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Agir sans session, garder une session retirée | le serveur, à chaque requête |
 | Entrer dans un groupe sans y être admise, y rester après son retrait | le serveur : la boîte du groupe ne s'ouvre qu'avec `acces`, et se ferme au membre retiré (D42-276) ; la clé du groupe change à chaque retrait |
 | Administrer sans en avoir le droit | le serveur pour la liste des membres et la fermeture (D42-276) ; pour le nom, la photo, la durée et les rôles, le moteur de chaque autre membre, qui refuse le geste |
-| Ouvrir les groupes avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
+| Envoyer une photo avec son lieu, un faux son, un faux document | personne : redessiner protège qui envoie, pas qui reçoit. Chez l'autre, seuls les décodeurs du système lisent la photo (`montrable`) et le son ; un document s'écrit sans être ouvert |
+| Ouvrir le micro sans geste | le téléphone : permission demandée par le système, et son témoin à l'écran |
+| Ouvrir les groupes, les photos ou les vocaux avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
 | Se donner le nom d'un autre membre | personne : chacun dit son nom. L'écran ajoute « (hors contacts) » s'il est celui d'un contact ou le mien ; la demande de contact cherche la clé, pas le nom |
 | Envoyer des octets faux au pont | le pont : tout est relu ; au pire elle se ment à elle-même |
 
@@ -91,7 +93,9 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, la taille attendue pour un segment, 1 Mio par trame : un point de reprise en fait déjà 64 Kio passés), sans redirection ;
    la trame est refusée une fois reçue : `dart:io` ne sait pas la borner avant (un faux serveur peut épuiser la mémoire de l'app, rien de plus) ;
    lues par le moteur seulement. Une heure fausse est l'affaire du moteur (D42-218).
-3. **Entrées** : §2. Aucun nom de fichier ne vient d'un message : un seul fichier, à un nom fixe.
+3. **Entrées** : §2. Les fichiers de l'app ont des noms fixes ou dérivés. Seul un document écrit dans Téléchargements garde le nom du
+   message, que le moteur refuse s'il n'est pas déjà nettoyé (`nettoyer_nom` : ni `/`, ni `\`, ni inversion de sens) ; il n'écrase rien. Sa sorte
+   (`mime`), dite par l'autre, n'est pas donnée au système.
 4. **Droits** : session vérifiée par le serveur à chaque requête ; passkey redemandée pour la clé de récupération et le code
    d'un téléphone.
 5. **Répétition** : une cérémonie à la fois, journal compacté, réessais espacés.
@@ -103,7 +107,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 
 ## 7. Groupes (1er janvier 2027)
 
-Une seule bascule, `SourceMoteur.ouvre(groupes: true)`, fermée dans la vraie app, ouverte dans les essais. Fermée : ni groupe, ni
+Une seule bascule, `SourceMoteur.ouvre(essais: true)`, fermée dans la vraie app, ouverte dans les essais. Fermée : ni groupe, ni
 invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
 
 1. Une ligne `Corps::Invitation { nom, quoi }` est l'une de trois choses. `nom` est celui du groupe, ou du candidat pour `Candidat`.
@@ -128,15 +132,14 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
 
 ## 8. Limites
 
-- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : choix d'une pièce jointe, messages protégés,
+- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : messages protégés,
   appels, Moments, carte, identités ajoutées, signalement, changement de nom ; dans les groupes, lien d'invitation, groupe à durée, noms de
   compte cachés et canaux.
 - Groupes : le nom d'un membre parti n'est plus connu après son départ, ses messages restants sont signés « Ancien membre », sauf contact.
   Choisir une photo de groupe attend le code natif : le pont la pose, aucun bouton ne la propose.
-- Pièces jointes : envoi, réception et effacement marchent jusqu'au vrai serveur, et une photo reçue se montre. Aucun bouton ne
-  les propose : il manque le code natif (choisir une photo, prendre un son, écrire dans Téléchargements), et le serveur de
-  production les refuse (`SHH_FICHIERS=0`). Avant de brancher le choix d'une photo, elle doit être redessinée sur le téléphone :
-  telle quelle, elle porte le lieu et l'appareil. Une pièce de plus de 32 Mio ne s'ouvre pas dans l'app.
+- Pièces jointes : photo, vocal et document reçu marchent jusqu'au vrai serveur (§9), derrière la bascule des essais : le serveur de
+  production les refuse encore (`SHH_FICHIERS=0`). Manquent l'appareil photo, la vidéo, le choix d'un document à envoyer, la vue
+  unique. Une photo ou un son de plus de 32 Mio ne s'ouvre pas dans l'app ; un document n'a pas cette limite.
 - Vérification d'identité : « On s'est parlé » retient la clé du téléphone d'où l'autre a écrit en dernier ; rien écrit, rien à
   retenir, et l'écran le dit. La clé du visage, le scan en personne et « C'est bien toi ? » ne sont pas branchés. Une voix reconnue
   prouve la personne, pas la clé (D42-196).
@@ -157,3 +160,20 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
   part à l'ouverture, avant de se montrer.
 - Passkey sur Android : interface du système (Android 14 et plus). En dessous, il faudrait la bibliothèque
   `androidx.credentials` et les services de Google : question au propriétaire.
+
+## 9. Photos, vocaux, documents (1er janvier 2027)
+
+Code natif sans bibliothèque (`Medias.kt`, `Medias.swift`, interface `lib/hote/medias.dart`).
+
+- **Photo** : le sélecteur du système ne donne que celle qui est choisie ; aucune permission, aucun accès à la photothèque. Elle est
+  redessinée en JPEG de 2 048 points au plus, qualité 85 : ni lieu, ni date, ni appareil. Sur Android, le sélecteur est une autre app :
+  avec un verrou « Immédiat », la photo attend que la porte se rouvre, et ne part que du même compte.
+- **Vocal** : AAC mono, 24 kHz, 32 kbit/s, en trames ADTS (aucun en-tête, donc ni date ni version du système). Une pause ferme vraiment le
+  micro ; chaque reprise est un bout de plus, et deux bouts à la suite font un seul son. Quitter l'app met en pause. Sur Android, le son
+  n'a jamais de nom sur le disque ; sur iPhone, un fichier temporaire protégé, effacé à la pause. Il s'écoute depuis la mémoire.
+- **Document** (D42-257) : écrit segment par segment (4 Mio), visible une fois entier, effacé sinon. Android : Téléchargements ; avant
+  Android 10, la permission est demandée. iPhone : le système demande une fois un dossier, l'app garde l'autorisation ; refus : dossier
+  Shhgone de l'app Fichiers. Un iPhone ne laisse pas proposer Téléchargements d'avance : la personne doit y aller elle-même.
+- **Limites** : l'onde d'un vocal n'est pas dans le message, ses barres sont égales chez les deux (proposé : l'ajouter au format, 30
+  valeurs). L'app relancée ne sait plus qu'un document a été écrit et repropose « Télécharger » tant que son message est là. iPhone tué
+  pendant un vocal : le fichier temporaire reste, illisible téléphone verrouillé, jusqu'au vocal suivant.

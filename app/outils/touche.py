@@ -24,7 +24,9 @@ while True:
     for nom, b in noms:
         if QUOI.fullmatch(nom):
             g, h, d, k = map(int, re.findall(r"\d+", b))
-            print("touche", nom, flush=True)
+            if nom == "essai.jpg":  # Android 7 : sous l'image, le nom coche au lieu d'ouvrir.
+                h, k = h - 300, k - 300
+            print("touche", nom, b, flush=True)
             subprocess.run([*sys.argv[1:], "shell", "input", "tap", str((g + d) // 2), str((h + k) // 2)])
             time.sleep(2)
             break
