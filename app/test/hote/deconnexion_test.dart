@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/source_moteur.dart';
@@ -63,15 +61,14 @@ void main() {
     await sort(a, telA);
     expect([a.discussions, a.contacts, a.messages(ib)], everyElement(isEmpty));
     expect(a.connu, isNull);
-    final disque = File('${telA.dossier.path}/gardes');
-    expect(disque.lengthSync(), greaterThan(1000), reason: 'tout est encore là');
+    expect(surDisque(telA.dossier).length, greaterThan(1000), reason: 'tout est encore là');
     await b.ecris(ia, const Texte('pendant'));
 
     // L'app relancée ne dit pas ses clés perdues, et rouvre tout par la passkey.
     await a.ferme();
     expect(etiquettes(), hasLength(1), reason: 'ni session, ni nom du compte');
     for (final x in aiguilles('alice_d')) {
-      expect(contient(disque.readAsBytesSync(), x), isFalse, reason: 'nom du compte lisible');
+      expect(contient(surDisque(telA.dossier), x), isFalse, reason: 'nom du compte lisible');
     }
     a = await ouvre(telA);
     expect((a.porte, a.clesPerdues, a.connu), (Porte.bienvenue, false, null));

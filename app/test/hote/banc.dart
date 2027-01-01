@@ -344,3 +344,9 @@ Future<void> seme(TelephoneEssai t, String ami, Map<String, int> fils, int deja)
   if (!g.assure()) fail('disque');
   g.ferme();
 }
+
+/// Toutes les tranches du journal de ce téléphone, à la suite.
+Uint8List surDisque(Directory dossier) => Uint8List.fromList([
+  for (final f in dossier.listSync())
+    if (f is File && f.uri.pathSegments.last.startsWith('gardes-')) ...f.readAsBytesSync(),
+]);

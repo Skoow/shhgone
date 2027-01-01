@@ -61,9 +61,9 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
   de messages par personne. Le vrai nom est scellé dans l'enregistrement et lié à lui (données authentifiées) : un
   enregistrement déplacé, rejoué sous un autre nom ou venu d'un autre compte ne s'ouvre pas. Il commence par une étiquette dérivée de la clé :
   ce qui est à un compte s'efface sans elle.
-- **Fichier** : un journal d'écritures. Un lot est entier ou absent (longueur et somme de contrôle) : une coupure ne laisse
-  jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le fichier à la
-  compaction : en quittant l'app, et 5 s après un effacement (`2027-01-01-base-locale-design.md` §2).
+- **Fichiers** : un journal d'écritures, en tranches d'environ 1 Mio et leur liste (`2027-01-01-base-locale-design.md` §4). Une tranche absente, échangée, ancienne ou abîmée, et rien ne s'ouvre. Un lot est entier ou absent (longueur et somme de contrôle) : une coupure ne laisse
+  jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le disque en quittant
+  l'app, et 5 s après un effacement.
 - **Discussions cachées** (D42-285) : lesquelles, sel et empreinte Argon2id du code (4 à 6 chiffres, il sert peut-être ailleurs), codes faux de suite et fin
   de la pause. Un essai est rangé comme faux **avant** d'être jugé : tuer l'app ne le rend pas. Au 5e faux, 1 min de pause, puis 2, 4… 60 min au plus, à l'heure du
   serveur ; sans elle, aucun code ne s'essaie. Pendant la pause même le bon code ne montre rien, et la réponse du moteur est toujours la même.
@@ -160,7 +160,7 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
 - La personne ne retape plus un groupe de sa clé de récupération à l'inscription : l'écran n'a que « Je l'ai gardée », le
   pont répond à sa place à la vérification du moteur.
 
-- Une copie de l'ancien fichier remise à la place du nouveau n'est pas vue par le pont : MLS et les numéros des coffres le
+- Une copie de tout l'ancien dossier remise à la place du nouveau n'est pas vue par le pont : MLS et les numéros des coffres le
   rattrapent en partie. Il faut déjà tenir le téléphone déverrouillé.
 - Le ménage app fermée (D42-227) demande une tâche de fond d'iOS et d'Android : à faire avec elles. D'ici là, ce qui est échu
   part à l'ouverture, avant de se montrer.

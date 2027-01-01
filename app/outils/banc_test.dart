@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
 
@@ -50,9 +51,32 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 2));
     await a.ferme();
 
-    final fichier = File('${telA.dossier.path}/gardes');
-    var semes = 0, chezLui = 0;
     String ms(Stopwatch s) => '${(s.elapsedMicroseconds / 1000).toStringAsFixed(1)} ms';
+    int pese(Directory d) => d.listSync().whereType<File>().fold(0, (n, f) => n + f.lengthSync());
+    int octets() => pese(telA.dossier);
+
+    /// Sur une copie : effacer un message, puis l'ôter du disque.
+    String efface() {
+      final d = Directory.systemTemp.createTempSync('shh-banc-');
+      for (final f in telA.dossier.listSync().whereType<File>()) {
+        f.copySync('${d.path}/${f.uri.pathSegments.last}');
+      }
+      final avant = {for (final f in d.listSync()) f.path}, g = Gardes.ouvre(d);
+      final nom = g.tout.keys.elementAt(g.tout.length ~/ 2);
+      g
+        ..ecris([(nom, null)])
+        ..assure();
+      final s = Stopwatch()..start();
+      g.compacte();
+      final dit = ms(s);
+      final ecrits = d.listSync().whereType<File>().where((f) => !avant.contains(f.path));
+      final kio = ecrits.fold(0, (n, f) => n + f.lengthSync()) >> 10;
+      g.ferme();
+      d.deleteSync(recursive: true);
+      return 'effacé $dit, $kio Kio recopiés';
+    }
+
+    var semes = 0, chezLui = 0;
     for (final total in [0, 1000, 10000, 50000]) {
       // Dans la discussion regardée, le plus qu'elle garde d'un auteur, ou presque ; le reste partout.
       final l = total - semes,
@@ -62,7 +86,7 @@ void main() {
       semes = total;
       chezLui += ici;
 
-      final ligne = ['$total messages', '${fichier.lengthSync() >> 10} Kio'];
+      final ligne = ['$total messages', '${octets() >> 10} Kio'];
       final o = Stopwatch()..start();
       a = await ouvre(telA);
       ligne.add('porte ${ms(o)}');
@@ -74,7 +98,7 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 6));
 
       final recus = <int>[], envois = <int>[];
-      final avant = fichier.lengthSync();
+      final avant = octets();
       const tours = 10;
       for (var i = 0; i < tours; i++) {
         bool la(String t) => a.messages(ib).any((m) => m.contenu is Texte && (m.contenu as Texte).texte == t);
@@ -93,11 +117,11 @@ void main() {
       ligne
         ..add('reçu ${median(recus) / 1000} ms')
         ..add('envoyé ${median(envois) / 1000} ms')
-        ..add('${(fichier.lengthSync() - avant) ~/ (tours * 2) >> 10} Kio écrits par message')
+        ..add('${(octets() - avant) ~/ (tours * 2) >> 10} Kio écrits par message')
         ..add('mémoire ${ProcessInfo.currentRss >> 20} Mio');
-      // ignore: avoid_print
-      print('BANC : ${ligne.join(' ; ')}');
       await a.ferme();
+      // ignore: avoid_print
+      print('BANC : ${[...ligne, efface()].join(' ; ')}');
     }
   }, timeout: const Timeout(Duration(minutes: 20)));
 }

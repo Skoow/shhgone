@@ -285,7 +285,7 @@ void main() {
         expect((x.vue['porte'], x.vue['connu']), ('bienvenue', null));
         await x.attend(() => x.tel.trousseau.isEmpty);
         await x.h.ferme();
-        expect(File('${x.tel.dossier.path}/gardes').lengthSync(), x == a ? 13 : greaterThan(1000));
+        expect(surDisque(x.tel.dossier).length, x == a ? 9 : greaterThan(1000));
       }
       await b.h.ferme();
     },

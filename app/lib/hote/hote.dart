@@ -196,7 +196,7 @@ class _Poste {
         _ferme();
       case (final Action e, final List<Uint8List> o):
         _donne(e, o);
-        if (e['e'] == 'arriere') _compacte();
+        if (e['e'] == 'arriere') _compacte(tout: true);
         if (e['e'] case 'avant' || 'arriere') _retour = e['retour'];
         _devant();
       case ('cles', _, final List<Object?> l):
@@ -392,11 +392,11 @@ class _Poste {
     if (_gardes.mort) _menage ??= Timer(const Duration(seconds: 5), _compacte);
   }
 
-  void _compacte() {
+  void _compacte({bool tout = false}) {
     _menage?.cancel();
     _menage = null;
     try {
-      _gardes.compacte();
+      _gardes.compacte(tout: tout);
     } on FileSystemException {
       // Disque plein : au prochain effacement.
     }
@@ -408,7 +408,7 @@ class _Poste {
     _pret = false;
     _moteur.ferme();
     _reseau.ferme();
-    _compacte();
+    _compacte(tout: true);
     _gardes.ferme();
     _boite.close();
     Isolate.exit();

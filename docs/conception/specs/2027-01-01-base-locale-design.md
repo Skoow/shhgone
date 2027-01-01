@@ -40,20 +40,39 @@ encore lisibles à côté de lui. Dès qu'un message est effacé, ou que l'app e
 | Ouvrir : tout lire et tout déchiffrer | 45 ms | 106 ms | 535 ms |
 | Recopier le fichier après un effacement, hors du fil d'affichage, 5 s plus tard | 5 ms, 0,5 Mio | 29 ms, 5 Mio | 133 ms, 23 Mio |
 
-La deuxième ligne compte le plus : avec des messages de 30 s, chaque effacement recopie la base (usure et batterie).
+La deuxième ligne comptait le plus : avec des messages de 30 s, chaque effacement recopiait la base (usure et batterie). Réglé au §4.
 
-## 4. Proposition : le journal en tranches
+## 4. Le journal en tranches
 
-À valider avant de coder, c'est un nouveau format de fichier.
+Validé et codé le 1er janvier 2027 (`app/lib/hote/gardes.dart`).
 
-- Le fichier unique devient des tranches de 1 Mio au plus, numérotées. On n'écrit qu'à la fin de la dernière.
-- Effacer un enregistrement ne recopie que la tranche où il est : 1 Mio au plus, quel que soit le total.
-- Une liste des tranches, avec le numéro du dernier lot, est remplacée d'un bloc (renommage) : une tranche absente, en trop
-  ou d'un autre âge se voit, rien ne repart d'un état ancien. Même garantie qu'aujourd'hui, pas davantage : une copie
-  complète d'un ancien dossier, remise par quelqu'un qui tient le téléphone, n'est pas détectée par le fichier seul.
-- Aucune bibliothèque ; aucun changement dans le moteur ni dans ce qui est scellé.
+- Des tranches d'environ 1 Mio (`gardes-1`, `gardes-2`…), numérotées, et leur liste (`gardes`). On n'écrit qu'à la fin de la dernière ; un
+  numéro ne sert qu'une fois.
+- Effacer un enregistrement marque toutes les tranches où il a laissé un état. Cinq secondes plus tard, ce qu'elles ont d'utile, et la
+  dernière tranche avec, passe dans une tranche neuve : 2 Mio recopiés en général, quel que soit le total.
+- La liste est remplacée d'un bloc (renommage), une fois les tranches neuves assurées ; les anciennes ne s'effacent qu'une fois la liste
+  assurée.
+- **Refus** : une tranche absente, échangée, plus courte que la liste ne le dit (ancienne) ou abîmée, ou une liste abîmée, et rien ne
+  s'ouvre : le téléphone repart comme neuf, le compte est à reconnecter. Avant, un octet abîmé rendait un état ancien, et un ancien état de
+  chiffrement réutiliserait des clés. Un lot coupé à la fin de la dernière tranche reste seulement absent.
+- Même garantie qu'avant, pas davantage : un ancien dossier entier, ou la dernière tranche coupée à un lot plus tôt, remis par quelqu'un
+  qui tient le téléphone, ne se voit pas par les fichiers seuls.
+- Un ancien état remplacé quitte le disque au plus tard quand l'app passe en arrière-plan ; un effacé, 5 s après.
+- L'ancien fichier devient des tranches à la première ouverture, d'un bloc ; disque plein, il sert encore.
 
-**Lecture à la demande**, pour que l'ouverture soit constante : le moteur n'ouvrirait que la tête de chaque discussion, et les
+| Effacer, puis recopier | un fichier | en tranches |
+|---|---|---|
+| 1 000 enregistrements | 4 à 6 ms, 0,5 Mio | 5 à 6 ms, 0,5 Mio |
+| 10 000 | 28 à 30 ms, 5 Mio | 17 à 18 ms, 1,2 Mio |
+| 50 000 | 122 à 144 ms, 23 Mio | 18 à 40 ms, 2 Mio |
+
+Relevé sur la même machine, chargée, à la suite l'un de l'autre. Écrire un message ne change pas (moins de 1,5 ms) ; lire le journal à
+l'ouverture coûte environ 15 % de plus à 50 000 (20 ms).
+
+Essais (`gardes_test.dart`, `disque_plein_test.dart`) : l'app tuée à chaque geste du disque, l'un après l'autre, puis la même chose téléphone
+éteint (ce qui n'était pas assuré disparaît) ; chaque refus ; la migration, coupée puis refaite.
+
+**Lecture à la demande** (écartée pour l'instant, décision du 1er janvier 2027), pour que l'ouverture soit constante : le moteur n'ouvrirait que la tête de chaque discussion, et les
 messages quand on la regarde. Il faudrait garder à part les échéances, les non lus et les identifiants, donc deux vérités à tenir
 d'accord dans le moteur. Avis : ne pas le faire tant qu'un vrai téléphone n'ouvre pas en plus d'une demi-seconde avec
 10 000 messages. C'est le juste milieu (règles du projet) : des messages qui vivent 7 jours ne justifient pas ce risque.
