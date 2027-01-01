@@ -490,11 +490,17 @@ const (
 // PersonnesMax : lignes rendues au plus par Personnes.
 const PersonnesMax = 50
 
-// vues : chaque ligne n'est que dans une vue ; un compte déjà banni, dans aucune.
-var vues = map[Vue]string{
-	VueContestent: `conteste=1`,
-	VueADecider:   `conteste<>1 AND etat=1`,
-	VueEnCours:    `conteste<>1 AND etat IN (0,3) AND niveau>0 AND fin>?1`,
+// condition : en SQL (?1 : maintenant), chaque ligne dans une seule vue ; vide : vue inconnue.
+func (v Vue) condition() string {
+	switch v {
+	case VueContestent:
+		return `conteste=1`
+	case VueADecider:
+		return `conteste<>1 AND etat=1`
+	case VueEnCours:
+		return `conteste<>1 AND etat IN (0,3) AND niveau>0 AND fin>?1`
+	}
+	return ""
 }
 
 const nonBanni = ` AND NOT EXISTS (SELECT 1 FROM bannis WHERE bannis.h=blocages.id)`
@@ -502,14 +508,14 @@ const nonBanni = ` AND NOT EXISTS (SELECT 1 FROM bannis WHERE bannis.h=blocages.
 // Personnes : les PersonnesMax premières de la vue, celles qui finissent le plus tôt d'abord, et leur nombre en tout. nom : pour
 // VueNom seulement, jamais gardé. Refus : ErrRequete (vue inconnue, nom mal formé).
 func (s *Service) Personnes(v Vue, nom []byte) ([]Personne, int, error) {
-	ou, args := vues[v], []any{s.now().Unix()}
+	ou, args := v.condition(), []any{s.now().Unix()}
 	if v == VueNom {
 		px, err := s.cles.EmpreinteExacte(nom)
 		if err != nil {
 			return nil, 0, ErrRequete
 		}
 		ou = `id IN (SELECT h FROM comptes WHERE p_exact=?2 UNION ALL SELECT id FROM annuaire WHERE p_exact=?2)
-			AND (` + vues[VueContestent] + ` OR ` + vues[VueADecider] + ` OR ` + vues[VueEnCours] + `)`
+			AND (` + VueContestent.condition() + ` OR ` + VueADecider.condition() + ` OR ` + VueEnCours.condition() + `)`
 		args = append(args, px[:])
 	}
 	if ou == "" || v != VueNom && len(nom) > 0 {
@@ -647,8 +653,8 @@ type Moderation struct {
 
 // LireModeration : comptés dans la base.
 func (s *Service) LireModeration() (m Moderation, err error) {
-	err = s.lecture.QueryRow(`SELECT count(*) FILTER (WHERE `+vues[VueContestent]+`), count(*) FILTER (WHERE `+vues[VueADecider]+`),
-		count(*) FILTER (WHERE `+vues[VueEnCours]+`), count(*) FILTER (WHERE niveau=3 AND `+vues[VueEnCours]+`)
+	err = s.lecture.QueryRow(`SELECT count(*) FILTER (WHERE `+VueContestent.condition()+`), count(*) FILTER (WHERE `+VueADecider.condition()+`),
+		count(*) FILTER (WHERE `+VueEnCours.condition()+`), count(*) FILTER (WHERE niveau=3 AND `+VueEnCours.condition()+`)
 		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours, &m.Graves)
 	return m, err
 }

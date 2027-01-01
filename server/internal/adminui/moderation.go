@@ -16,8 +16,6 @@ type Moderation struct {
 	Decider   func(n int64, etat int) error
 }
 
-var decisions = map[string]int{"lever": annuaire.Leve, "garder": annuaire.Garde, "bannir": annuaire.Banni}
-
 // limites : { vue, pseudo? } → { gens, total } ; pseudo : nom exact, avec la vue « nom » seulement, effacé comme dans bannir.
 func (a *admin) limites(w http.ResponseWriter, r *http.Request) {
 	var q struct {
@@ -50,8 +48,18 @@ func (a *admin) limitesAction(w http.ResponseWriter, r *http.Request) {
 		Action string `json:"action"`
 	}
 	_, ok := lireJSON(r, &q)
-	etat, connue := decisions[q.Action]
-	if !ok || !connue {
+	var etat int
+	switch q.Action {
+	case "lever":
+		etat = annuaire.Leve
+	case "garder":
+		etat = annuaire.Garde
+	case "bannir":
+		etat = annuaire.Banni
+	default:
+		ok = false
+	}
+	if !ok {
 		requeteFausse(w)
 		return
 	}

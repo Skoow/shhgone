@@ -41,7 +41,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:insc48":       "conception du compte par passkey §7.2 comptes créés du jour par /48 (10), minuit à Paris",
 	"limits/limits.go:cnx48":        "connexion/debut de la minute par /48 (180)",
 	"limits/limits.go:cnx64":        "conception du compte par passkey §7.2 connexion/debut de la minute par connexion (60)",
-	"limits/limits.go:jetonsJour":   "§9.5 jetons anonymes de l'annuaire émis du jour par compte (100 de recherche, 150 de demande, 1 d'identité), HMAC du jour de h ; ajouts de passkey (5), attestations (10), codes de téléphone (20) et gestes graves demandés (3 par preuve) du jour par compte, HMAC du jour de h",
+	"limits/limits.go:jetonsJour":   "§9.5 jetons anonymes de l'annuaire émis du jour par compte (100 de recherche, 150 de demande, 1 d'identité, 3 de signalement), HMAC du jour de h ; ajouts de passkey (5), attestations (10), codes de téléphone (20) et gestes graves demandés (3 par preuve) du jour par compte, HMAC du jour de h",
 	"compte/service.go:codes":       "§9.5 codes en cours pour connecter un téléphone, un par compte, 2 min, empreinte seule",
 	"limits/limits.go:pseudo64":     "§9.5 demandes de changement de pseudo de l'heure par connexion, HMAC du jour",
 	"limits/limits.go:pseudo48":     "§9.5 demandes de changement de pseudo de l'heure par /48, HMAC du jour",
