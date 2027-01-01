@@ -20,6 +20,15 @@ Future<void> menu(WidgetTester t, String texte) async {
   await pose(t);
 }
 
+/// Fait défiler jusque-là, puis touche.
+Future<void> vers(WidgetTester t, Finder f) async {
+  for (var i = 0; i < 20 && f.hitTestable().evaluate().isEmpty; i++) {
+    await t.dragFrom(const Offset(180, 380), const Offset(0, -80));
+    await pose(t);
+  }
+  await touche(t, f.hitTestable());
+}
+
 /// Chaque écran, et comment on y va depuis Discussions.
 final Map<String, Chemin> ecrans = {
   'discussions': (_) async {},
@@ -32,6 +41,67 @@ final Map<String, Chemin> ecrans = {
   },
   'contacts': (t) => onglet(t, 'Contacts'),
   'carte': (t) => onglet(t, 'Carte'),
+  'cartegr': (t) async {
+    await onglet(t, 'Carte');
+    await touche(t, 'Agrandir la carte');
+  },
+  'proche': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.bySemanticsLabel('Fiche de Papa'));
+  },
+  'position': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.text('Ma position partagée'));
+  },
+  'posplus': (t) async {
+    await ecrans['position']!(t);
+    await touche(t, find.text('Ajouter'));
+  },
+  'urgences': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.text("Recherche d'urgence"));
+  },
+  'urgence': (t) async {
+    await ecrans['proche']!(t);
+    await touche(t, find.text("Recherche d'urgence").last);
+  },
+  'membres': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.text('Membres'));
+  },
+  'groupecarte': (t) async {
+    await onglet(t, 'Carte');
+    await touche(t, 'Nouveau groupe sur la carte');
+  },
+  'lieux': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.text("Dire quand j'arrive"));
+  },
+  'lieumod': (t) async {
+    await ecrans['lieux']!(t);
+    await touche(t, find.text('Maison').last);
+  },
+  'lieunv': (t) async {
+    await ecrans['lieux']!(t);
+    await touche(t, find.text('Ajouter un endroit'));
+  },
+  'lieucherche': (t) async {
+    await ecrans['lieunv']!(t);
+    await t.enterText(find.byType(EditableText).last, '14 rue');
+    await pose(t);
+  },
+  'trajet': (t) async {
+    await ecrans['proche']!(t);
+    await touche(t, find.text('Revoir son trajet'));
+  },
+  'etapes': (t) async {
+    await ecrans['trajet']!(t);
+    await touche(t, 'Étapes');
+  },
+  'trajetsgardes': (t) async {
+    await onglet(t, 'Carte');
+    await vers(t, find.text('Trajets enregistrés'));
+  },
   'reglages': (t) => onglet(t, 'Réglages'),
   'conversation': (t) => discussion(t, 'Lina'),
   'groupeconv': (t) => discussion(t, 'Famille'),

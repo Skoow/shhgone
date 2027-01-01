@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'carte.dart';
 import 'modele.dart';
 import 'reglages.dart';
 import '../theme/couleurs.dart';
@@ -161,6 +162,32 @@ abstract class Source extends ChangeNotifier {
   /// Un contact voit ma position en direct.
   bool partageVers(String id);
   void partage(String id, bool oui);
+
+  // --- carte : une position n'arrive que si la personne la partage.
+  Fond get fond;
+  Position? position(String personne);
+  List<Cercle> get cercles;
+
+  /// Un membre nouveau reçoit une demande, et n'entre que s'il l'accepte.
+  void rangeCercles(List<Cercle> l);
+  List<Endroit> get endroits;
+  void poseEndroit(Endroit e);
+  void retireEndroit(String id);
+
+  /// Chercher quelqu'un en cas de danger : rien ne vaut avant l'accord de l'autre.
+  Urgence urgence(String personne);
+  void accordeUrgence(String personne, bool oui);
+
+  /// L'appel à l'aide envoie ma position au premier groupe, jusqu'à la fin.
+  bool get aide;
+  void appelleAide();
+  void finitAide();
+  Trajet? trajet(String personne);
+  List<TrajetGarde> get trajetsGardes;
+
+  /// La personne en est informée.
+  void gardeTrajet(Trajet t);
+  void jetteTrajet(String id);
 
   /// Quelqu'un partage sa position, dans un sens ou dans l'autre.
   bool get positionPartagee;

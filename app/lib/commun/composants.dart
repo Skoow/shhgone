@@ -280,12 +280,13 @@ class Filtre extends StatelessWidget {
     this.fondNombre,
     this.annonce = false,
     this.haut = 34,
+    this.fond,
   });
   final String texte;
   final bool choisi, annonce;
   final VoidCallback onTap;
   final int nombre;
-  final Color? fondNombre;
+  final Color? fondNombre, fond;
   final double haut;
 
   @override
@@ -303,7 +304,7 @@ class Filtre extends StatelessWidget {
               ? c.action
               : neuf
               ? c.action.withValues(alpha: .12)
-              : c.creux,
+              : fond ?? c.creux,
           borderRadius: BorderRadius.circular(haut / 2),
           border: neuf ? Border.all(color: c.action.withValues(alpha: .5)) : null,
         ),

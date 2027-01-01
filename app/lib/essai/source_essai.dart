@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
+import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'code.dart';
+import 'fond.dart';
 import 'paysage.dart';
+import 'plan.dart' as plan;
 
 /// Une source en mémoire, avec des gens inventés : pour voir et essayer les écrans sans serveur.
 /// Jamais lancée par `main.dart`.
@@ -36,7 +40,7 @@ class SourceEssai extends Source {
       confort: Confort(genre: GenreNom.lettres, nom: [6, 3, 10]),
     ),
     Personne(id: 'noe', nom: 'Noé', compte: 'noer', teinte: 165),
-    Personne(id: 'papa', nom: 'Papa', compte: 'papa_g', teinte: 140),
+    Personne(id: 'papa', nom: 'Papa', compte: 'papa_h', teinte: 140),
     Personne(
       id: 'sarah',
       nom: 'Sarah',
@@ -987,4 +991,137 @@ class SourceEssai extends Source {
     duree: m.duree,
     repond: (de, texte),
   );
+
+  // --- carte
+  @override
+  final fond = FondEssai();
+
+  static Offset _place(String id) => Offset(plan.places[id]!.$1, plan.places[id]!.$2);
+  static const _adresses = {
+    'papa': ('27 avenue de la Gare', 2),
+    'sarah': ('14 rue du Pont', 0),
+    'awa': ('3 rue Voltaire', 74),
+    'lina': ('9 rue des Lilas', 0),
+    'moi': ("39 rue Jeanne-d'Arc", 0),
+  };
+
+  @override
+  Position? position(String personne) {
+    final a = _adresses[personne];
+    return a == null
+        ? null
+        : Position(
+            _place(personne),
+            a.$1,
+            maintenant.subtract(Duration(minutes: a.$2)),
+            batterie: personne == 'awa' ? 4 : null,
+          );
+  }
+
+  var _cercles = const [
+    Cercle('famille', 'Famille', ['papa', 'sarah', 'max'], endroits: {'e0'}),
+    Cercle('amis', 'Amis', ['lina', 'awa']),
+  ];
+  @override
+  List<Cercle> get cercles => _cercles;
+  @override
+  void rangeCercles(List<Cercle> l) {
+    _cercles = [...l.take(Cercle.max)];
+    notifyListeners();
+  }
+
+  var _endroits = const [Endroit('e0', 'Maison', '12 rue des Lilas', Offset(249, 289)), Endroit('e1', 'Travail')];
+  @override
+  List<Endroit> get endroits => _endroits;
+  @override
+  void poseEndroit(Endroit e) {
+    final i = _endroits.indexWhere((x) => x.id == e.id);
+    _endroits = i < 0 ? [..._endroits, e] : ([..._endroits]..[i] = e);
+    notifyListeners();
+  }
+
+  @override
+  void retireEndroit(String id) {
+    _endroits = [..._endroits.where((e) => e.id != id)];
+    _cercles = [
+      for (final c in _cercles) c.avec(endroits: c.endroits.difference({id})),
+    ];
+    notifyListeners();
+  }
+
+  final _urgences = <String, Urgence>{'papa': Urgence.oui};
+  @override
+  Urgence urgence(String personne) => _urgences[personne] ?? Urgence.non;
+  @override
+  void accordeUrgence(String personne, bool oui) {
+    _urgences[personne] = oui ? Urgence.attente : Urgence.non;
+    notifyListeners();
+    if (oui && _fixe == null) {
+      Timer(const Duration(seconds: 3), () {
+        if (urgence(personne) != Urgence.attente) return;
+        _urgences[personne] = Urgence.oui;
+        notifyListeners();
+      });
+    }
+  }
+
+  @override
+  bool aide = false;
+  @override
+  void appelleAide() {
+    aide = true;
+    notifyListeners();
+  }
+
+  @override
+  void finitAide() {
+    aide = false;
+    notifyListeners();
+  }
+
+  late final DateTime _lundi = () {
+    final n = maintenant;
+    return DateTime(n.year, n.month, n.day - 3);
+  }();
+  Trajet _chemin(String k, [int ilYA = 0]) {
+    DateTime a(num m) => _lundi.add(Duration(seconds: (m * 60).round() - ilYA * 86400));
+    return Trajet(
+      k,
+      [
+        for (final (x, y, m, al, adresse, connu) in plan.pas[k]!)
+          Pas(
+            Offset(x, y),
+            a(m),
+            al,
+            adresse: adresse,
+            connu: connu.isEmpty ? null : connu,
+            tour: adresse == 'Parc des Tilleuls' ? [for (final (x, y) in plan.tours) Offset(x, y)] : const [],
+          ),
+      ],
+      batterie: [for (final (m, n) in plan.batteries[k]!) (a(m), n)],
+      coupures: k == 'papa' ? [for (final (d, f) in plan.coupures) (a(d), a(f))] : const [],
+      reseaux: [
+        for (final (m, r) in plan.reseaux[k]!) (a(m), r, r == 'Wi-Fi' ? 4 : const {'3G': 1, '4G': 2, '5G': 3}[r]),
+      ],
+    );
+  }
+
+  late final _trajets = {for (final k in plan.pas.keys) k: _chemin(k)};
+  @override
+  Trajet? trajet(String personne) => _trajets[personne];
+
+  late var _gardes = [TrajetGarde('t0', _chemin('sarah', 9))];
+  @override
+  List<TrajetGarde> get trajetsGardes => _gardes;
+  @override
+  void gardeTrajet(Trajet t) {
+    _gardes = [TrajetGarde('t${_suite++}', t), ..._gardes];
+    notifyListeners();
+  }
+
+  @override
+  void jetteTrajet(String id) {
+    _gardes = [..._gardes.where((g) => g.id != id)];
+    notifyListeners();
+  }
 }

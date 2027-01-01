@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/champ.dart';
+import 'package:shhgone/commun/plan.dart';
 import 'package:shhgone/essai/paysage.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
@@ -18,7 +19,7 @@ void main() {
     expect(find.text('Enregistrés').hitTestable(), findsOne);
     expect(s.appels.where((a) => a.neuf), hasLength(1));
     await onglet(t, 'Contacts');
-    expect(find.text('@papa_g').hitTestable(), findsOne);
+    expect(find.text('@papa_h').hitTestable(), findsOne);
     expect(s.appels.where((a) => a.neuf), isEmpty);
     expect(find.bySemanticsLabel('Appels, 1 manqué'), findsNothing);
   });
@@ -420,5 +421,68 @@ void main() {
     await touche(t, find.text('Partager').last);
     expect(s.mesMoments.single.modifie, isTrue);
     expect(s.mesMoments.single.image, isNot(paysage));
+  });
+
+  testWidgets("l'appel à l'aide demande un geste entier", (t) async {
+    final s = await ouvre(t);
+    await onglet(t, 'Carte');
+    final depart = t.getTopLeft(find.bySemanticsLabel("Appel à l'aide à la famille")) + const Offset(44, 30);
+    await t.dragFrom(depart, const Offset(180, 0));
+    await pose(t);
+    expect(s.aide, isFalse);
+    await t.dragFrom(depart, const Offset(330, 0));
+    await pose(t);
+    expect(s.aide, isTrue);
+    await touche(t, find.text('Je vais bien'));
+    expect(s.aide, isFalse);
+  });
+
+  testWidgets('un endroit se cherche, et son repère se tire', (t) async {
+    final s = await ouvre(t);
+    await ecrans['lieunv']!(t);
+    await touche(t, find.text('École'));
+    await touche(t, 'Ajouter');
+    expect(s.endroits, hasLength(2), reason: "pas d'adresse, pas d'endroit");
+    await t.enterText(find.byType(EditableText).last, '14 rue li');
+    await pose(t);
+    await touche(t, find.text('14 rue des Lilas'));
+    final plan = t.getCenter(find.byType(Plan).last);
+    // Quelques pas : la même adresse, le repère à la bonne porte.
+    await t.dragFrom(plan - const Offset(0, 20), const Offset(8, 0));
+    await pose(t);
+    expect(find.text('14 rue des Lilas'), findsOneWidget);
+    await t.dragFrom(plan - const Offset(0, 20), const Offset(110, 0));
+    await pose(t);
+    expect(find.text('14 rue des Lilas'), findsNothing);
+    await touche(t, 'Ajouter');
+    expect(s.endroits.last.nom, 'École');
+    expect(s.cercles.first.endroits, contains(s.endroits.last.id));
+  });
+
+  testWidgets('tirer une ligne retire quelqu\'un de ma position, et cela se rattrape', (t) async {
+    final s = await ouvre(t);
+    await ecrans['position']!(t);
+    await t.drag(find.text('Papa').last, const Offset(-160, 0));
+    await pose(t);
+    expect(s.partageVers('papa'), isFalse);
+    await touche(t, find.text('Annuler'));
+    expect(s.partageVers('papa'), isTrue);
+  });
+
+  testWidgets('un trajet se rejoue seul, se parcourt au doigt et se garde', (t) async {
+    final s = await ouvre(t);
+    await ecrans['trajet']!(t);
+    expect(find.text('Arrivée à 17:34'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 600));
+    await pose(t);
+    expect(find.text('Arrivée à 17:34'), findsNothing);
+    await touche(t, 'Mettre en pause');
+    await touche(t, 'Étapes');
+    await touche(t, find.text('Gare du Nord'));
+    expect(find.text('08:26'), findsOneWidget);
+    await touche(t, find.text('72 h'));
+    await touche(t, 'Enregistrer');
+    await touche(t, 'Enregistrer');
+    expect(s.trajetsGardes, hasLength(2));
   });
 }

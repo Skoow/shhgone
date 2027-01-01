@@ -103,3 +103,11 @@ String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';
 String enGo(num octets) => '${(octets / 1e9).toStringAsFixed(1).replaceFirst('.', ',')} Go';
 
 String mois(DateTime d) => _mois[d.month - 1];
+
+/// « Jeu. ».
+String jourCourt(DateTime d) => '${jourSemaine(d).substring(0, 3)}.';
+String jourSemaine(DateTime d) => _jours[d.weekday - 1];
+
+/// « 21 au 24 décembre ».
+String dates(DateTime a, DateTime b) =>
+    a.month == b.month ? '${a.day} au ${b.day} ${mois(b)}' : '${a.day} ${mois(a)} au ${b.day} ${mois(b)}';
