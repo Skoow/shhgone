@@ -5,7 +5,7 @@
 //! questions) n'existe pas encore dans un groupe : ignoré s'il arrive.
 //!
 //! **Fichiers** : les mêmes qu'à deux ; le serveur les garde jusqu'à ce que chaque membre du moment l'ait
-//! reçu, 7 jours au plus (24 h pour un document). « A enregistré la photo » ne se montre qu'à son auteur.
+//! reçu, 7 jours au plus. « A enregistré la photo » ne se montre qu'à son auteur.
 //!
 //! **Effacement** (D42-207) : le minuteur part chez tous quand tous les membres présents à l'arrivée
 //! du message l'ont vu, 7 jours au plus. Un accusé vaut « vu jusque-là » : le dernier message vu de

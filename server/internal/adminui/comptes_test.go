@@ -212,7 +212,7 @@ func TestPageSansIdentite(t *testing.T) {
 	}
 	s := strings.ToLower(tout.String())
 	for _, interdit := range []string{"dupont", "4821", "e_canon",
-		"p_empreinte", "pseudo\":", "\"h\":", "cred_id", "chercher un compte", "recherche par adresse", "bannir par adresse",
+		"p_empreinte", "p_exact", "pseudo\":", "\"h\":", "cred_id", "chercher un compte", "recherche par adresse", "bannir par adresse",
 		"adresse e-mail", "e-mails envoyés", "totp", "double auth"} {
 		if strings.Contains(s, interdit) {
 			t.Errorf("réponse ou page contient %q", interdit)

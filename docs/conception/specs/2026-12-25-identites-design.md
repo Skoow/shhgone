@@ -115,16 +115,16 @@ calcule de `s_boite` : elle n'est pas répétée dans l'adresse (simplifié en c
 annuaire(
   id BLOB PRIMARY KEY,              -- 16 octets : h pour la première identité, au hasard pour une ajoutée
   h BLOB UNIQUE REFERENCES comptes(h) ON DELETE CASCADE CHECK(h IS NULL OR h = id),
-  p_empreinte BLOB UNIQUE,          -- ces quatre-là : identité ajoutée seulement, NULL sinon
-  p_exact BLOB, jetable INTEGER, fin_jour INTEGER,
+  p_exact BLOB UNIQUE,              -- ces trois-là : identité ajoutée seulement, NULL sinon
+  jetable INTEGER, fin_jour INTEGER,
   -- cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon : inchangées
-  CHECK((h IS NULL) = (p_empreinte IS NOT NULL) AND (h IS NULL) = (p_exact IS NOT NULL)
+  CHECK((h IS NULL) = (p_exact IS NOT NULL)
     AND (h IS NULL) = (jetable IS NOT NULL) AND (h IS NULL) = (fin_jour IS NOT NULL))
 ) WITHOUT ROWID;                    -- pas de rowid : l'ordre des lignes ne dit pas l'ordre des créations
 ```
 
 - `kp` et `kp_pris` désignent `annuaire(id)` ; `annuaire_cles.sorte` accepte 3 ; index partiel sur `fin_jour`.
-- **Unicité des noms** : `pseudoPrisTx` regarde aussi `annuaire.p_empreinte` ; la même vérification sert à l'inscription, au
+- **Unicité des noms** : `pseudoPrisTx` regarde aussi `annuaire.p_exact` ; la même vérification sert à l'inscription, au
   changement de pseudo et à la création d'une identité.
 - **Migration 18 → 19** : `annuaire`, `kp`, `kp_pris`, `demandes` et `annuaire_cles` recréées vides ; chaque appareil republie à
   son ouverture, comme aux versions 16 et 17. Comptes, passkeys, coffres et pseudos intacts. La version en ligne n'a pas
@@ -192,7 +192,7 @@ minuit UTC qui suit ou égale `fin`. Pour une fixe ajoutée : 430 jours après l
 boîtes, D42-148).
 
 **Serveur** : la passe quotidienne efface les identités à `fin_jour` (cascade : KeyPackages, demandes) et, dans la même
-transaction, met `p_empreinte` dans `pseudos_liberes` pour 30 jours pleins (D42-157, table existante). Recherche, clé et dépôt
+transaction, met `p_exact` dans `pseudos_liberes` pour 30 jours pleins (D42-157, table existante). Recherche, clé et dépôt
 refusent aussi une ligne échue, même si la passe a du retard. La file des effacés (`noter`)
 reçoit aussi l'`id`, et `restaurer.sh` le rejoue : une sauvegarde ancienne ne ressuscite pas une identité supprimée.
 

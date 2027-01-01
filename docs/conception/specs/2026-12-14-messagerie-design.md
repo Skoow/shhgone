@@ -110,7 +110,7 @@ longue que la rétention des trames, 7 jours depuis le 16 décembre : la feuille
 ## 6. Annuaire et contacts
 
 **Annuaire** (serveur) : pour chaque compte « trouvable » (réglage, **oui par défaut**, décision du 14 décembre),
-une entrée sous `p_empreinte` (déjà unique, EDL §3.2) : `IK`, l'identifiant de sa **boîte de demandes** et des
+une entrée sous `p_exact`, l'empreinte à clé du pseudo sans sa casse (unique, D42-183) : `IK`, l'identifiant de sa **boîte de demandes** et des
 KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutilisable). Un KeyPackage ordinaire donné
 n'est jamais redonné, même si l'appareil republie son lot tel quel (état écrit avant la fin de la publication,
 puis relu) : le serveur garde son empreinte (SHA-256, `kp_pris`) tant que le lot reposé le contient, et l'écarte

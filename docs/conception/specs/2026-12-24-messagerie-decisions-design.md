@@ -2040,13 +2040,13 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     attente au plus, tenues par le serveur.
   - **Photo** : « Prise à l'instant » et « Modifiée » côte à côte ; sans la mention si la photo est celle d'un écran ou d'un papier.
   - **« i »** : fermés, sur un fond teinté, refermés seuls après 10 s.
-  - **Identité jetable** : 7 jours, « + 7 jours » trois fois au plus (28 jours), comme le montre l'écran retravaillé par le propriétaire ; remplace « sans prolongation » de D42-298.
+  - **Identité jetable** : 7 jours, « + 7 jours » trois fois au plus (28 jours), comme le montre l'écran retravaillé par le propriétaire ; remplace « sans prolongation » de D42-298. *Remplacé par D42-303 : une seule fois, 14 jours au plus.*
   - **Rendez-vous sûr** : rappels 5 minutes avant puis à l'heure, position envoyée 10 minutes après sans réponse. La maquette disait 1 minute ; la spécification fait foi.
   - **Décidé sans nouvelle question, à sa demande** : gros fichier gardé 6 h ; document non reçu, 7 jours ; session du téléphone, 13 mois ; un envoi programmé part même après la fin de l'abonnement ; gros
     fichiers à deux ou dans un groupe de 20 au plus ; attestation de l'app obligatoire à l'ouverture au public.
   - **Corrigé au passage** : un message reçu pendant la sélection de discussions l'annulait.
   - **Codé, serveur et moteur** (1er janvier 2027) : document, 7 jours, imposés par le serveur, qui ne distingue plus un document d'une photo ; session du téléphone, 13 mois sans
-    l'ouvrir, sans autre plafond (celle du site ne change pas : 30 jours, 90 au plus) ; identité jetable, 7 jours et trois prolongations, comptées par le serveur ; gros fichier refusé au-delà
+    l'ouvrir, sans autre plafond (celle du site ne change pas : 30 jours, 90 au plus) ; identité jetable, 7 jours et trois prolongations (une seule depuis D42-303), comptées par le serveur ; gros fichier refusé au-delà
     de 20 membres, auteur et invités en attente compris.
   - **Codé, moteur et pont** (1er janvier 2027) :
     - **épingle** : un message vu et épinglé reste jusqu'à la fin de l'épingle, 24 h après l'heure où elle a été posée, la même des deux côtés. Retirée avant, il reprend son heure, et part aussitôt si elle est passée.
