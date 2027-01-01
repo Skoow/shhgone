@@ -147,6 +147,19 @@ void main() {
     await attend(() => a.porte == Porte.ouverte && note(a) == 'Code du garage', 'rouverte');
     await Future<void>.delayed(const Duration(seconds: 3));
     expect((a.porte, note(a)), (Porte.ouverte, 'Code du garage'), reason: 'elle reste ouverte');
+
+    // À chaque relance, un seul geste ; sans réseau aussi.
+    for (final coupe in [false, true]) {
+      await a.ferme();
+      if (coupe) await srv.tue();
+      a = await ouvre();
+      await attend(() => a.porte == Porte.verrouillee, 'relancée');
+      final gestes = tel.gestes;
+      expect(await a.entre(), Connexion.ouverte);
+      await attend(() => a.porte == Porte.ouverte && note(a) == 'Code du garage', 'rouverte');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect((a.porte, tel.gestes - gestes), (Porte.ouverte, 1));
+    }
     await a.ferme();
   }, timeout: const Timeout(Duration(minutes: 2)));
 

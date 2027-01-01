@@ -279,8 +279,8 @@ pub async fn finir(
 
 // ---------------------------------------------------------------- entrer
 
-async fn connexion(l: &Lien, r: &Reglage) -> Resultat<(Recue, Secret)> {
-    let c = recue(l.http(compte::connecter()).await)?;
+async fn connexion(l: &Lien, r: &Reglage, c: Option<Recue>) -> Resultat<(Recue, Secret)> {
+    let c = recue(c)?;
     let c = compte::lire_ceremonie(&c.lue()).map_err(|e| mot(&e))?;
     let cred = l.passkey("obtenir", &avec_prf(&c.options)?).await;
     let cred = cred.ok_or("abandon")?;
@@ -291,16 +291,21 @@ async fn connexion(l: &Lien, r: &Reglage) -> Resultat<(Recue, Secret)> {
 }
 
 async fn connecter(l: &Lien, r: &Reglage) -> Resultat<(Box<Ouverte>, Secret)> {
-    let (e, cred) = connexion(l, r).await?;
+    let (e, cred) = connexion(l, r, l.http(compte::connecter()).await).await?;
     match compte::lire_entree(&e.lue()).map_err(|e| mot(&e))? {
         Entree::Ouverte(o) => Ok((o, cred)),
         Entree::Code { .. } => Err("code"),
     }
 }
 
-/// Par la passkey, avec le serveur ; `ici` : le compte de ce téléphone.
+/// Par la passkey, avec le serveur ; `ici` : le compte de ce téléphone, qui s'ouvre aussi sans réseau.
 pub async fn par_passkey(l: Lien, r: Reglage, ici: Option<Gardee>) -> Resultat<Passage> {
-    let (e, cred) = connexion(&l, &r).await?;
+    let c = l.http(compte::connecter()).await;
+    if let (None, Some((h, passkey))) = (&c, &ici) {
+        let k = deverrouiller(l, r, *h, passkey.clone()).await;
+        return k.map(Passage::Ici);
+    }
+    let (e, cred) = connexion(&l, &r, c).await?;
     let e = match compte::lire_entree(&e.lue()) {
         Err(Erreur::Serveur { code, .. }) if matches!(&*code, "identifiants" | "banni") => {
             let k = ici.and_then(|(h, (_, enveloppes))| compte::rouvrir(&h, &cred, &enveloppes));

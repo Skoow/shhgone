@@ -427,8 +427,8 @@ impl Tete {
         self.joint = veille.is_some();
         self.veille = veille.map(|o| Veille::lire(&o)).unwrap_or_default();
         self.ancre = ancre;
-        self.verrouille = compte.verrou.actif;
         self.session_finie = session.is_none();
+        self.verrouille = compte.verrou.actif || self.session_finie;
         self.lien.prendre().session = session;
         self.compte = Some(compte);
         self.a_verifier = Some(t);
@@ -1751,6 +1751,8 @@ impl Tete {
             Ordre::Verrouiller => self.verrouiller(),
             Ordre::Reconnecter => {
                 self.session_finie = true;
+                self.lien.prendre().session = None;
+                self.garder_compte();
                 self.a_ouvrir = None;
                 self.verrouiller();
             }
