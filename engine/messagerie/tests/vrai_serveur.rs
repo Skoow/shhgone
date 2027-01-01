@@ -339,10 +339,10 @@ impl Monde {
             sorte: SortePiece::Fichier,
             duree_ms: None,
         };
+        let avant = self.srv.trames.borrow().len();
         let id = self.dire(v, w, quoi, SEPT_JOURS);
         self.attendre("un segment parti", |m| m.tels[v.tel].passent == Some(0));
         self.tuer_app(v.tel);
-        assert!(self.ligne(w, v, id).is_none(), "message avant son fichier");
         self.attendre("message du fichier reçu", |m| m.ligne(w, v, id).is_some());
 
         let Corps::Piece(p) = &self.ligne(v, w, id).unwrap().corps else {
@@ -366,6 +366,13 @@ impl Monde {
         let envois: Vec<_> = envois.collect();
         let chemins: BTreeSet<_> = envois.iter().map(|e| &e.chemin).collect();
         assert_eq!((envois.len(), chemins.len()), (3, 3), "un segment reparti");
+        let dernier = vus.iter().rposition(|e| e.chemin == envois[2].chemin);
+        let trames = self.srv.trames.borrow();
+        let depot = trames[avant..].iter().find(|t| t.octets[0] == 0x02);
+        assert!(
+            depot.unwrap().requetes > dernier.unwrap(),
+            "message avant son fichier"
+        );
         let o = &envois[1].octets;
         let extrait = Aiguille::octets("chiffré du fichier", &o[o.len() / 2..][..64]);
         (id, extrait, secrets)
