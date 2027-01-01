@@ -1,7 +1,7 @@
 [package]
 name = "shhdrop-salon"
 version = "0.1.0"
-description = "Moteur du salon Shhdrop : clés, enveloppe de taille fixe, groupe MLS, formats des messages"
+description = "Conversations Shhgone : groupes MLS, trames de taille fixe, formats des messages"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -26,14 +26,8 @@ openmls = "=0.10.0"
 openmls_rust_crypto = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 openmls_basic_credential = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 openmls_traits = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
-# Clé de rôle du créateur (spec salon v3 §15.2) : paire Ed25519 tirée d'une graine
-# (HKDF de S_gestion). Aucune crate nouvelle : ed25519-dalek 3.0.0 est déjà dans l'arbre et
-# compilée (openmls_basic_credential signe avec elle) ; seule l'arête directe est ajoutée au
-# Cargo.lock. Utilisée seulement pour `SigningKey::from_bytes` → clé publique (la signature reste
-# celle d'OpenMLS, `SignatureKeyPair::from_raw`).
-# Depuis le 14 décembre aussi : clé d'identité du compte et certificat d'appareil (identite.rs),
-# signature `sign` et vérification `verify_strict` ; `zeroize` (déjà active dans l'arbre par
-# openmls_basic_credential) est demandée ici pour ne pas en dépendre.
+# Clé d'identité du compte et certificat d'appareil (identite.rs) : `sign` et `verify_strict`. Déjà compilée par
+# openmls_basic_credential, dont on ne dépend pas pour `zeroize`.
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["zeroize"] }
 # SHA-512 du code de sécurité (identite.rs, NumericFingerprint de Signal). Aucune crate nouvelle :
 # sha2 0.11.3 est déjà compilée (shhdrop-core, hpke-rs-rust-crypto) ; seule l'arête directe est

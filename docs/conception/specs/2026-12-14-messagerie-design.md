@@ -497,7 +497,7 @@ lot de corrections du 16 décembre.
 - Le créateur est administrateur et peut en nommer d'autres. Seuls les administrateurs ajoutent, retirent,
   règlent le minuteur par défaut, le nom et la photo, et ferment le groupe. Tout membre peut quitter.
 - Rôles dans une extension du contexte de groupe (chiffrée par MLS), vérifiée par chaque membre : un Commit
-  d'ajout ou de retrait signé par un non-administrateur est refusé (`politique.rs`).
+  d'ajout ou de retrait signé par un non-administrateur est refusé (`groupe_conv.rs`).
 - **Tailles** (29 décembre 2026) : à 200 membres, arbre plein, l'accueil et le point de reprise font 557 Ko. Un message
   de contrôle est découpé en 255 trames au plus, déposées par 16 ; d'autres trames peuvent passer entre deux
   dépôts. Un point qui dépasse 65 480 octets est scellé en 2 à 16 morceaux `SHP2` de 65 536 octets ; le serveur
@@ -512,7 +512,7 @@ lot de corrections du 16 décembre.
   le serveur ne sait pas qui est membre) ; « Refuser et bloquer » : plus de demande de ce compte pour ce groupe.
 - **Dernier administrateur qui part** (décision du propriétaire du 20 décembre) : le membre présent depuis le plus
   longtemps devient administrateur, sans geste de personne, et une ligne du fil le dit (« X est maintenant
-  administrateur »). Règle vérifiée par chaque membre (`politique.rs`) : l'extension des rôles garde l'époque
+  administrateur »). Règle vérifiée par chaque membre (`groupe_conv.rs`) : l'extension des rôles garde l'époque
   d'entrée de chaque membre ; le Commit qui retire le dernier administrateur doit nommer le plus ancien des
   membres restants (même époque : le plus petit indice de feuille), sinon il est refusé. Groupe vidé : fermé.
   **Limite** : un administrateur qui ne part pas (appareil perdu, compte abandonné) reste administrateur ; les

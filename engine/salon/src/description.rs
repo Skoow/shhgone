@@ -25,7 +25,6 @@ use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::crypto::OpenMlsCrypto;
-use openmls_traits::signatures::Signer;
 use openmls_traits::types::{Ciphersuite, HpkeCiphertext, SignatureScheme};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -184,7 +183,7 @@ pub fn encoder_carnet(profils: &[ProfilSigne]) -> Result<Vec<u8>> {
 }
 
 /// Lit un carnet binaire ; format faux : `description_invalide`. Les signatures ne sont pas
-/// vérifiées ici (`Salon`, contre les feuilles du groupe).
+/// vérifiées ici.
 pub fn decoder_carnet(c: &[u8]) -> Result<Vec<ProfilSigne>> {
     let refus = Err(Error::DescriptionInvalide);
     let Some((&n, mut reste)) = c.split_first() else {
@@ -278,48 +277,6 @@ fn enonce_colis(cle_role: &[u8; 32], siege: u8, n: u32, enc_chiffre: &[u8]) -> V
     e
 }
 
-/// Colis de rotation pour le siège `siege` (clé de retour `cle` déjà vérifiée par l'appelant),
-/// signé par la clé de rôle (`signataire`, dont la clé publique est `cle_role`).
-pub(crate) fn sceller_colis(
-    signataire: &impl Signer,
-    cle_role: &[u8; 32],
-    siege: u8,
-    n: u32,
-    cle: &[u8],
-    k_maitre: &[u8; 32],
-) -> Result<Vec<u8>> {
-    if cle.len() != TAILLE_CLE_RETOUR {
-        return Err(Error::ColisInvalide);
-    }
-    let mut clair = Zeroizing::new([0u8; TAILLE_CLAIR_COLIS]);
-    clair[..4].copy_from_slice(&n.to_be_bytes());
-    clair[4..].copy_from_slice(k_maitre);
-    let ct = RustCrypto::default()
-        .hpke_seal(
-            SUITE.hpke_config(),
-            cle,
-            &info_colis(cle_role, siege, n),
-            &[],
-            &*clair,
-        )
-        .map_err(|_| Error::MlsInterne)?;
-    let (enc, chiffre) = (ct.kem_output.as_slice(), ct.ciphertext.as_slice());
-    if enc.len() != TAILLE_ENC || chiffre.len() != TAILLE_CHIFFRE_COLIS {
-        return Err(Error::MlsInterne);
-    }
-    let mut colis = Vec::with_capacity(TAILLE_COLIS);
-    colis.extend_from_slice(enc);
-    colis.extend_from_slice(chiffre);
-    let sig = signataire
-        .sign(&enonce_colis(cle_role, siege, n, &colis))
-        .map_err(|_| Error::MlsInterne)?;
-    if sig.len() != TAILLE_SIGNATURE {
-        return Err(Error::MlsInterne);
-    }
-    colis.extend_from_slice(&sig);
-    Ok(colis)
-}
-
 /// Ouvre le colis du siège `siege`, numéro `n` attendu : signature de la clé de rôle, HPKE avec
 /// la clé de retour refaite depuis la graine, `n` du clair égal à `n`. Rend `K_maître_s'`.
 /// Sinon `colis_invalide`.
@@ -364,7 +321,6 @@ pub fn ouvrir_colis(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openmls_basic_credential::SignatureKeyPair;
 
     const K: [u8; 32] = [7; 32];
     const TAG: [u8; 16] = [9; 16];
@@ -494,39 +450,5 @@ mod tests {
         assert!(decoder_carnet(&long).is_err());
         assert!(decoder_carnet(&[]).is_err());
         assert_eq!(decoder_carnet(&[0]).unwrap(), vec![]);
-    }
-
-    #[test]
-    fn colis_aller_retour_et_refus() {
-        let role = SignatureKeyPair::new(SignatureScheme::ED25519).unwrap();
-        let cle_role: [u8; 32] = role.public().try_into().unwrap();
-        let graine = [4u8; 32];
-        let pk = cle_retour(&graine).unwrap();
-        assert_eq!(pk.len(), TAILLE_CLE_RETOUR);
-        assert_eq!(pk, cle_retour(&graine).unwrap(), "déterministe");
-        assert_ne!(pk, cle_retour(&[5; 32]).unwrap());
-        let km = [0x5A; 32];
-        let c = sceller_colis(&role, &cle_role, 3, 7, &pk, &km).unwrap();
-        assert_eq!(c.len(), TAILLE_COLIS);
-        assert_eq!(*ouvrir_colis(&graine, &cle_role, 3, 7, &c).unwrap(), km);
-        let refus = Some(Error::ColisInvalide);
-        // Autre siège, autre n, autre graine, autre clé de rôle, octet changé, signature fausse.
-        assert_eq!(ouvrir_colis(&graine, &cle_role, 4, 7, &c).err(), refus);
-        assert_eq!(ouvrir_colis(&graine, &cle_role, 3, 8, &c).err(), refus);
-        assert_eq!(ouvrir_colis(&[5; 32], &cle_role, 3, 7, &c).err(), refus);
-        assert_eq!(ouvrir_colis(&graine, &[1; 32], 3, 7, &c).err(), refus);
-        for i in [0, 1119, 1120, 1171, 1172, 1235] {
-            let mut x = c.clone();
-            x[i] ^= 1;
-            assert_eq!(
-                ouvrir_colis(&graine, &cle_role, 3, 7, &x).err(),
-                refus,
-                "octet {i}"
-            );
-        }
-        // Signé par une autre clé que la clé de rôle.
-        let autre = SignatureKeyPair::new(SignatureScheme::ED25519).unwrap();
-        let faux = sceller_colis(&autre, &cle_role, 3, 7, &pk, &km).unwrap();
-        assert_eq!(ouvrir_colis(&graine, &cle_role, 3, 7, &faux).err(), refus);
     }
 }

@@ -1,4 +1,4 @@
-//! Erreurs du salon : une variante par cause, `Display` en `snake_case` français.
+//! Erreurs des conversations : une variante par cause, `Display` en `snake_case` français.
 use core::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub enum Error {
     EpoquePerdue,
     /// Commit contraire à la politique d'adhésion : refusé avant fusion, l'état ne change pas.
     CommitRefuse,
-    /// Ce salon n'est pas (ou plus) membre du groupe MLS.
+    /// Cet appareil n'est pas (ou plus) membre du groupe MLS.
     NonMembre,
     /// Octets MLS illisibles, mal formés, d'un autre groupe ou d'une forme refusée
     /// (GroupInfo, message en clair, external commit ou proposition externe).
@@ -33,43 +33,18 @@ pub enum Error {
     /// (un message chiffré maintenant le serait à l'époque que ce Commit ferme, lisible par un
     /// membre qu'il retire).
     CommitEnCours,
-    /// Envoi refusé : un siège que le serveur a dit parti (0x03) ou exclu (0x09) a encore une
-    /// feuille dans l'arbre et lirait le message. Le retirer d'abord (`a_retirer`, `retirer`),
-    /// puis renvoyer.
-    RetraitEnAttente,
-    /// Message `rotation` refusé : il ne vient pas du créateur, n'est pas de l'époque courante,
-    /// ou un siège parti ou exclu est encore dans l'arbre (il aurait pu lire la nouvelle clé).
-    /// La clé qu'il porte ne doit pas servir ; le créateur renvoie la rotation.
-    RotationRefusee,
-    /// Déjà membre du groupe (rejoindre ou KeyPackage demandés deux fois).
-    DejaMembre,
-    /// Aucun membre du groupe n'occupe ce siège.
-    SiegeInconnu,
     /// Erreur interne (OpenMLS, aléa du système, stockage) : jamais causée par une entrée.
     MlsInterne,
-    /// En attente d'entrer, la file des trames et annonces gardées (2 000 au plus) est pleine :
-    /// l'arrivant ne pourra pas suivre le groupe et doit recommencer comme nouvel arrivant.
-    AttentePleine,
-    /// Nom du salon vide après nettoyage ou trop long (`nettoyer_nom_salon`), ou extension de
-    /// nom du contexte du groupe mal formée.
+    /// Nom vide après nettoyage ou trop long (`nettoyer_nom_salon`).
     NomSalonInvalide,
-    /// Renommage refusé avant tout envoi : une feuille qui restera dans le groupe n'annonce pas la capacité du nom
-    /// (`EXTENSION_NOM`) ; le Commit serait refusé par tous. Possible après le renouvellement du salon.
-    NomVersionAncienne,
-    /// État gardé sur l'appareil (`Salon::exporter`) illisible, abîmé, d'une autre version, d'un
-    /// autre salon (clés après une rotation) ou incohérent (feuille, identité, groupe) : repartir
-    /// comme une reprise (nouvelle identité). Aucun détail sur la cause.
+    /// État gardé sur l'appareil illisible, abîmé, d'une autre version ou incohérent. Aucun détail sur la cause.
     EtatIllisible,
-    /// Description du groupe (conception salon à entrée libre §6) illisible : autre salon,
-    /// `R_d` changé, taille ou format faux, GroupInfo d'une autre suite, d'un autre groupe ou
-    /// contraire aux annonces du serveur. Aucun détail sur la cause.
+    /// Description ou carnet (`description.rs`) refusé : clé, rang, taille ou format. Aucun détail sur la cause.
     DescriptionInvalide,
-    /// Colis de rotation (§7.6) refusé : signature de rôle fausse, autre siège, numéro `n`
-    /// ancien ou rejoué, clé de retour qui ne l'ouvre pas.
+    /// Colis (`ouvrir_colis`) refusé : signature, siège, numéro ou clé de retour.
     ColisInvalide,
-    /// L'entrée par external commit a perdu : un autre Commit de la même époque est passé avant
-    /// (ordre `seq`), ou la politique la refuse à son écho. Relire la description et recommencer.
-    /// Conversation : le retour par le point (`revenir`) a perdu de même ; relire le point.
+    /// Retour par le point (`revenir`) : un autre Commit de la même époque est passé avant, ou il est refusé à son écho.
+    /// Relire le point et recommencer.
     EntreePerdue,
     /// Certificat d'appareil (`lire_certificat`) refusé : taille fausse, clé d'identité qui
     /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
@@ -130,14 +105,8 @@ impl fmt::Display for Error {
             Error::NonMembre => "non_membre",
             Error::MlsInvalide => "mls_invalide",
             Error::CommitEnCours => "commit_en_cours",
-            Error::RetraitEnAttente => "retrait_en_attente",
-            Error::RotationRefusee => "rotation_refusee",
-            Error::DejaMembre => "deja_membre",
-            Error::SiegeInconnu => "siege_inconnu",
             Error::MlsInterne => "mls_interne",
-            Error::AttentePleine => "attente_pleine",
             Error::NomSalonInvalide => "nom_salon_invalide",
-            Error::NomVersionAncienne => "nom_ancienne_version",
             Error::EtatIllisible => "etat_illisible",
             Error::DescriptionInvalide => "description_invalide",
             Error::ColisInvalide => "colis_invalide",
@@ -179,17 +148,8 @@ mod tests {
         assert_eq!(Error::NonMembre.to_string(), "non_membre");
         assert_eq!(Error::MlsInvalide.to_string(), "mls_invalide");
         assert_eq!(Error::CommitEnCours.to_string(), "commit_en_cours");
-        assert_eq!(Error::RetraitEnAttente.to_string(), "retrait_en_attente");
-        assert_eq!(Error::RotationRefusee.to_string(), "rotation_refusee");
-        assert_eq!(Error::DejaMembre.to_string(), "deja_membre");
-        assert_eq!(Error::SiegeInconnu.to_string(), "siege_inconnu");
         assert_eq!(Error::MlsInterne.to_string(), "mls_interne");
-        assert_eq!(Error::AttentePleine.to_string(), "attente_pleine");
         assert_eq!(Error::NomSalonInvalide.to_string(), "nom_salon_invalide");
-        assert_eq!(
-            Error::NomVersionAncienne.to_string(),
-            "nom_ancienne_version"
-        );
         assert_eq!(Error::EtatIllisible.to_string(), "etat_illisible");
         assert_eq!(
             Error::DescriptionInvalide.to_string(),

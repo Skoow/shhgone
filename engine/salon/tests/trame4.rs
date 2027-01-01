@@ -9,8 +9,8 @@ use serde_json::Value;
 use shhdrop_core::kdf::sha256;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    ClesBoite, EN_TETE_CONTROLE, EN_TETE4_CONTROLE, EnTete4, MAX_MLS, Minuteur, cles_boite,
-    cles_salon, lire_en_tete4, ouvrir4, sceller, sceller_controle4, sceller4, taille4,
+    ClesBoite, EN_TETE_CONTROLE, EN_TETE4_CONTROLE, EnTete4, Minuteur, cles_boite, cles_salon,
+    lire_en_tete4, ouvrir4, sceller, sceller_controle4, sceller4, taille4,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/shc4-v1.json");
@@ -222,7 +222,7 @@ fn commit_16_morceaux() {
     let ts = sceller_controle4(&c, &mls(4093)).unwrap();
     assert_eq!(ts.len(), 1);
     assert_eq!(&*ouvrir4(&c, &ts[0]).unwrap().1, &mls(4093));
-    let ts = sceller_controle4(&c, &mls(MAX_MLS)).unwrap();
+    let ts = sceller_controle4(&c, &mls(16 * 4082)).unwrap();
     assert_eq!(ts.len(), 16);
     for (i, t) in ts.iter().enumerate() {
         let (e, o) = ouvrir4(&c, t).unwrap();
@@ -232,7 +232,7 @@ fn commit_16_morceaux() {
 }
 
 #[test]
-fn morceaux_17_trop_grand() {
+fn morceaux_256_trop_grand() {
     let e = sceller_controle4(&cles("a"), &mls(255 * 4082 + 1)).unwrap_err();
     assert_eq!(e.to_string(), "trop_grand");
 }

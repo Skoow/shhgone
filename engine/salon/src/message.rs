@@ -144,9 +144,7 @@ fn signal_valide(x: &str) -> bool {
 pub const CARNET_MAX: usize = 8;
 
 /// Profil d'un siège relayé par un `carnet` : pseudonyme et couleur, avec la signature Ed25519
-/// que ce siège en a faite lui-même (`Salon::signer_profil`, clé de sa feuille MLS). Le moteur
-/// de qui le reçoit ne garde que les profils dont la signature se vérifie avec la feuille
-/// actuelle de ce siège (`groupe.rs`) : celui qui relaie ne peut rien inventer.
+/// que ce siège en a faite lui-même (clé de sa feuille MLS).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfilSigne {
     pub siege: u8,

@@ -4,14 +4,11 @@
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
-use shhdrop_core::KLien;
-use shhdrop_core::KMdp;
 use shhdrop_salon::{
     CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Error, Fournisseur, IdentiteCompte,
-    MAX_CHARGE, Minuteur, Recu, Salon, TAILLE_CERTIFICAT, certifier, cles_boite, cles_salon,
-    creer_conversation, jeton_lecture, key_package_compte, key_package_compte_ordinaire,
-    lire_credential_compte, nouvelle_identite, ouvrir4, rejoindre_conversation, sceller_controle4,
-    sceller4,
+    MAX_CHARGE, Minuteur, Recu, TAILLE_CERTIFICAT, certifier, cles_boite, creer_conversation,
+    jeton_lecture, key_package_compte, key_package_compte_ordinaire, lire_credential_compte,
+    ouvrir4, rejoindre_conversation, sceller_controle4, sceller4,
 };
 
 const JOUR: u32 = 20_436;
@@ -249,15 +246,6 @@ fn kp_suite_0x0011_seulement() {
         rejoindre_conversation(&b, &[0; 8], &cle(1).ik()).unwrap_err(),
         Error::MlsInvalide
     );
-}
-
-/// Les salons gardent leur identité (siège ‖ nonce) : création et KeyPackage inchangés.
-#[test]
-fn salon_existant_inchange() {
-    let cles = cles_salon(&KLien::from_bytes([1; 32]), &KMdp::from_bytes([2; 32]));
-    let mut s = Salon::creer(nouvelle_identite(3, [7; 16]).unwrap(), &cles, false).unwrap();
-    assert!(s.key_package(&cles).is_ok());
-    assert!(Salon::creer(nouvelle_identite(0, [8; 16]).unwrap(), &cles, true).is_ok());
 }
 
 /// KeyPackage ordinaire (annuaire) : sans `last_resort`, même suite et même durée de vie ; il ouvre une conversation,

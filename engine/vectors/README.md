@@ -65,8 +65,8 @@ comment le lire.
 `scelles`, les textes scellés et le KeyPackage de `retrogradation-v1.json` ont été tirés une fois, puis gardés. Un rejeu les ouvre ; il
 ne scelle jamais pour comparer.
 
-**MLS n'a pas de vecteurs** : la même version d'OpenMLS des deux côtés garantit l'identité, et `engine/salon/tests/redteam.rs`
-prouve les règles d'envoi et de réception.
+**MLS n'a pas de vecteurs** : la même version d'OpenMLS des deux côtés garantit l'identité, et `engine/salon/tests/compte_mls.rs`,
+`engine/salon/tests/reprise_conversation.rs` et `engine/salon/src/groupe_conv.rs` prouvent les règles d'envoi et de réception.
 
 ## Lire `salon-v4.json`
 

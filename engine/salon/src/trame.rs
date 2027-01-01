@@ -141,7 +141,6 @@ fn sceller_o(
 
 /// Scelle `charge` (au plus 4 093 octets) dans une trame de 4 140 octets, sous un nonce de 24
 /// octets tiré ici (getrandom : aléa du système ; `crypto.getRandomValues` dans le navigateur).
-/// Les trames du groupe se font par `Salon` (`envoyer`, `ajouter`…), qui fixe l'en-tête.
 pub fn sceller(cles: &ClesSalon, en_tete: EnTete, charge: &[u8]) -> Result<[u8; TAILLE_TRAME]> {
     let mut nonce = [0u8; 24];
     getrandom::fill(&mut nonce).map_err(|_| Error::MlsInterne)?;
@@ -190,33 +189,17 @@ pub fn ouvrir(cles: &ClesSalon, trame: &[u8]) -> Result<(EnTete, Zeroizing<Vec<u
     Ok((en_tete, Zeroizing::new(o[2..2 + len].to_vec())))
 }
 
-// ---------------------------------------------------------------- morceaux (D42-48)
+// ---------------------------------------------------------------- morceaux
 //
-// Un message MLS de contrôle (Commit, Welcome) plus grand qu'une charge (4 093 octets : la suite
-// post-quantique le dépasse dès deux membres, jusqu'à environ 20 Ko à dix, 40 à 60 Ko à vingt)
-// part en plusieurs trames de même taille, consécutives dans la file de l'expéditeur. Charge
-// d'un morceau : `0xF5` ‖ identifiant (8 octets aléatoires) ‖ numéro (1) ‖ nombre de morceaux
-// (1) ‖ données. Un message MLS entier commence toujours par sa version (`0x00 0x01`) : jamais
-// par `0xF5`. Forme unique : 2 à 16 morceaux (8 avant les salons de 20 places, D42-102), chacun
-// plein (4 082 octets) sauf le dernier (1 à 4 082) ; un
-// message qui tient dans une charge n'est jamais découpé. En-tête de contrôle seulement
-// (non volatil, « désactivé ») : les messages des gens tiennent toujours dans une trame.
-// Le serveur ne voit rien de plus : des trames de 4 140 octets, comme toutes les autres.
+// Un message MLS plus grand qu'une charge (4 093 octets) part en trames consécutives. Morceau : `0xF5` ‖ identifiant (8
+// octets aléatoires) ‖ numéro (1) ‖ nombre (1) ‖ données ; un message MLS entier commence toujours par `0x00 0x01`. Forme
+// unique : chaque morceau est plein (4 082 octets) sauf le dernier, et un message qui tient dans une charge n'est jamais
+// découpé.
 
 pub(crate) const MARQUE_MORCEAU: u8 = 0xF5;
 pub(crate) const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
 /// Données d'un morceau plein.
 pub const DONNEES_MORCEAU: usize = MAX_CHARGE - EN_TETE_MORCEAU;
-/// Morceaux d'un message, au plus (D42-102). Au pire (arbre plein, 20 feuilles et 19 nœuds parents à clé ML-KEM-768 +
-/// X25519 de 1 216 octets), le Welcome d'un ajout de 4 arrivants (`AJOUTS_MAX`) fait environ 59 Ko et le Commit environ
-/// 38 Ko.
-pub const MAX_MORCEAUX: usize = 16;
-/// Message MLS de contrôle, au plus (16 morceaux pleins : 65 312 octets).
-pub const MAX_MLS: usize = DONNEES_MORCEAU * MAX_MORCEAUX;
-/// Expéditeurs dont un message est en cours de recollage, au plus (au-delà, le plus ancien est
-/// oublié) : un par siège d'un salon de 20 places (16 avant D42-102) ; la mémoire reste bornée
-/// (20 × 65 312 octets, environ 1,3 Mo) quoi qu'envoie un membre malveillant.
-const MAX_EN_COURS: usize = 20;
 
 /// Charges des trames d'un message MLS `mls` : une seule s'il tient (le message lui-même), sinon
 /// ses morceaux sous l'identifiant `id`. Plus de `max` morceaux : `trop_grand`.
@@ -243,18 +226,6 @@ pub(crate) fn decouper(mls: &[u8], id: [u8; 8], max: usize) -> Result<Vec<Zeroiz
         .collect())
 }
 
-/// Trames scellées (en-tête de contrôle) d'un message MLS de contrôle, découpé s'il le faut ;
-/// identifiant des morceaux tiré ici (getrandom). Les trames du groupe se font par `Salon`
-/// (`ajouter`, `retirer`, `renouveler`) ; publique comme `sceller`, pour les tests.
-pub fn sceller_controle(cles: &ClesSalon, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
-    let mut id = [0u8; 8];
-    getrandom::fill(&mut id).map_err(|_| Error::MlsInterne)?;
-    decouper(mls, id, MAX_MORCEAUX)?
-        .iter()
-        .map(|c| sceller(cles, EN_TETE_CONTROLE, c).map(|t| t.to_vec()))
-        .collect()
-}
-
 /// Morceau (charge qui commence par `MARQUE_MORCEAU`) → identifiant, numéro, nombre, données ;
 /// `None` s'il est mal formé : 2 à `max` morceaux, numéro inférieur au nombre, chacun plein sauf le
 /// dernier (1 à `DONNEES_MORCEAU` octets).
@@ -273,133 +244,6 @@ pub(crate) fn lire_morceau(c: &[u8], max: usize) -> Option<([u8; 8], u8, u8, &[u
         d.len() <= DONNEES_MORCEAU
     };
     plein.then_some((id, i, n, d))
-}
-
-struct EnCours {
-    siege: u8,
-    id: [u8; 8],
-    total: u8,
-    suivant: u8,
-    octets: Zeroizing<Vec<u8>>,
-}
-
-/// Recollage des morceaux, par siège attesté de l'expéditeur (ses morceaux se suivent dans
-/// l'ordre du serveur, d'autres trames pouvant s'intercaler entre eux).
-#[derive(Default)]
-pub(crate) struct Recollage {
-    en_cours: Vec<EnCours>,
-}
-
-/// Morceau en cours tel que gardé : siège, identifiant, total, suivant attendu, octets reçus.
-pub(crate) type EnCoursBrut<'a> = (u8, [u8; 8], u8, u8, &'a [u8]);
-
-impl Recollage {
-    /// Messages en cours de recollage, pour l'état gardé sur l'appareil (`Salon::exporter`).
-    pub(crate) fn brut(&self) -> Vec<EnCoursBrut<'_>> {
-        self.en_cours
-            .iter()
-            .map(|e| (e.siege, e.id, e.total, e.suivant, e.octets.as_slice()))
-            .collect()
-    }
-
-    /// Recollage refait depuis `brut` (`Salon::importer`) ; `None` si une entrée est incohérente.
-    pub(crate) fn depuis_brut(l: &[EnCoursBrut<'_>]) -> Option<Recollage> {
-        if l.len() > MAX_EN_COURS {
-            return None;
-        }
-        let mut en_cours = Vec::with_capacity(l.len());
-        for &(siege, id, total, suivant, octets) in l {
-            let n = usize::from(total);
-            if !(2..=MAX_MORCEAUX).contains(&n)
-                || suivant == 0
-                || suivant >= total
-                || octets.len() != usize::from(suivant) * DONNEES_MORCEAU
-                || en_cours.iter().any(|e: &EnCours| e.siege == siege)
-            {
-                return None;
-            }
-            let mut o = Zeroizing::new(Vec::with_capacity(n * DONNEES_MORCEAU));
-            o.extend_from_slice(octets);
-            en_cours.push(EnCours {
-                siege,
-                id,
-                total,
-                suivant,
-                octets: o,
-            });
-        }
-        Some(Recollage { en_cours })
-    }
-
-    /// Charge ouverte d'une trame du siège `siege`. Rend le message MLS entier : la charge
-    /// elle-même si ce n'est pas un morceau, le message recollé à son dernier morceau ; `None`
-    /// tant qu'il manque des morceaux, ou pour un morceau sans début connu (suite commencée
-    /// avant notre arrivée, ou interrompue : ignorée, sans erreur). Morceau mal formé ou sous un
-    /// autre en-tête que celui de contrôle : `message_invalide` (et son message est oublié).
-    pub(crate) fn recevoir(
-        &mut self,
-        siege: u8,
-        en_tete: EnTete,
-        charge: Zeroizing<Vec<u8>>,
-    ) -> Result<Option<Zeroizing<Vec<u8>>>> {
-        if charge.first() != Some(&MARQUE_MORCEAU) {
-            return Ok(Some(charge));
-        }
-        let pos = self.en_cours.iter().position(|e| e.siege == siege);
-        let forme = if en_tete == EN_TETE_CONTROLE {
-            lire_morceau(&charge, MAX_MORCEAUX)
-        } else {
-            None
-        };
-        let Some((id, i, n, d)) = forme else {
-            if let Some(p) = pos {
-                self.en_cours.remove(p);
-            }
-            return Err(Error::MessageInvalide);
-        };
-        if i == 0 {
-            if let Some(p) = pos {
-                self.en_cours.remove(p);
-            }
-            if self.en_cours.len() >= MAX_EN_COURS {
-                self.en_cours.remove(0);
-            }
-            let mut octets = Zeroizing::new(Vec::with_capacity(usize::from(n) * DONNEES_MORCEAU));
-            octets.extend_from_slice(d);
-            self.en_cours.push(EnCours {
-                siege,
-                id,
-                total: n,
-                suivant: 1,
-                octets,
-            });
-            return Ok(None);
-        }
-        let Some(p) = pos else {
-            return Ok(None);
-        };
-        let e = &mut self.en_cours[p];
-        // Morceau déjà reçu (le client renvoie les mêmes octets après une coupure, le serveur le
-        // range une seconde fois) : sans effet, le message continue.
-        if e.id == id && e.total == n && i < e.suivant {
-            return Ok(None);
-        }
-        if e.id != id || e.total != n || e.suivant != i {
-            self.en_cours.remove(p);
-            return Ok(None);
-        }
-        e.octets.extend_from_slice(d);
-        e.suivant += 1;
-        if e.suivant < e.total {
-            return Ok(None);
-        }
-        let octets = self.en_cours.remove(p).octets;
-        // Forme unique : un message qui tient dans une charge n'est jamais découpé.
-        if octets.len() <= MAX_CHARGE {
-            return Err(Error::MessageInvalide);
-        }
-        Ok(Some(octets))
-    }
 }
 
 #[cfg(test)]
@@ -665,7 +509,7 @@ mod tests {
         assert_ne!(a[DEBUT_CHIFFRE..], b[DEBUT_CHIFFRE..]);
     }
 
-    // ------------------------------------------------------------ morceaux (D42-48)
+    // ------------------------------------------------------------ morceaux
 
     fn mls(n: usize) -> Vec<u8> {
         let mut v: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
@@ -673,134 +517,30 @@ mod tests {
         v
     }
 
-    fn recoller(r: &mut Recollage, siege: u8, c: &[u8]) -> Result<Option<Vec<u8>>> {
-        r.recevoir(siege, EN_TETE_CONTROLE, Zeroizing::new(c.to_vec()))
-            .map(|o| o.map(|v| v.to_vec()))
-    }
-
     #[test]
     fn morceaux_forme_unique() {
+        let max = 16;
         assert_eq!(DONNEES_MORCEAU, 4082);
-        assert_eq!(MAX_MLS, 65312);
         // Tient dans une charge : jamais découpé.
         for n in [1, 4093] {
-            let c = decouper(&mls(n), [7; 8], MAX_MORCEAUX).unwrap();
+            let c = decouper(&mls(n), [7; 8], max).unwrap();
             assert_eq!(c.len(), 1);
             assert_eq!(&c[0][..], &mls(n)[..]);
         }
-        let c = decouper(&mls(4094), [7; 8], MAX_MORCEAUX).unwrap();
+        let c = decouper(&mls(4094), [7; 8], max).unwrap();
         assert_eq!(c.len(), 2);
         assert_eq!(c[0].len(), MAX_CHARGE);
         assert_eq!(&c[0][..11], &[0xF5, 7, 7, 7, 7, 7, 7, 7, 7, 0, 2]);
         assert_eq!(c[1].len(), 11 + 12);
         assert_eq!(
-            decouper(&mls(MAX_MLS), [1; 8], MAX_MORCEAUX).unwrap().len(),
+            decouper(&mls(max * DONNEES_MORCEAU), [1; 8], max)
+                .unwrap()
+                .len(),
             16
         );
         assert_eq!(
-            decouper(&mls(MAX_MLS + 1), [1; 8], MAX_MORCEAUX).unwrap_err(),
+            decouper(&mls(max * DONNEES_MORCEAU + 1), [1; 8], max).unwrap_err(),
             Error::TropGrand
         );
-    }
-
-    #[test]
-    fn morceaux_recolles_entre_d_autres_trames() {
-        let m = mls(20_408);
-        let c = decouper(&m, [3; 8], MAX_MORCEAUX).unwrap();
-        assert_eq!(c.len(), 5);
-        let mut r = Recollage::default();
-        for (k, x) in c.iter().enumerate() {
-            // Une trame d'un autre siège et un message entier du même siège s'intercalent.
-            assert_eq!(recoller(&mut r, 2, &mls(50)).unwrap(), Some(mls(50)));
-            assert_eq!(recoller(&mut r, 1, &mls(60)).unwrap(), Some(mls(60)));
-            let o = recoller(&mut r, 1, x).unwrap();
-            assert_eq!(o.is_some(), k == 4);
-            if k == 4 {
-                assert_eq!(o.unwrap(), m);
-            }
-        }
-        assert!(r.en_cours.is_empty());
-    }
-
-    #[test]
-    fn morceaux_desordre_ou_suite_tronquee_ignores() {
-        let c = decouper(&mls(9_000), [3; 8], MAX_MORCEAUX).unwrap();
-        let d = decouper(&mls(9_000), [4; 8], MAX_MORCEAUX).unwrap();
-        let mut r = Recollage::default();
-        // Suite commencée avant notre arrivée : ignorée.
-        assert_eq!(recoller(&mut r, 1, &c[1]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), None);
-        // Morceau sauté : le message est oublié.
-        assert_eq!(recoller(&mut r, 1, &c[0]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), None);
-        assert!(r.en_cours.is_empty());
-        // Nouvelle suite (autre identifiant) : remplace l'ancienne.
-        assert_eq!(recoller(&mut r, 1, &c[0]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &d[0]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &c[1]).unwrap(), None);
-        assert!(r.en_cours.is_empty());
-        // Morceaux d'un autre siège : jamais mêlés.
-        assert_eq!(recoller(&mut r, 1, &c[0]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 2, &c[1]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &c[1]).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), Some(mls(9_000)));
-    }
-
-    #[test]
-    fn morceau_en_double_sans_effet() {
-        // Coupure avant l'accusé : le client renvoie le même morceau, rangé deux fois.
-        let m = mls(12_000);
-        let c = decouper(&m, [5; 8], MAX_MORCEAUX).unwrap();
-        assert_eq!(c.len(), 3);
-        let mut r = Recollage::default();
-        for k in [0, 1, 1, 0, 1] {
-            assert_eq!(recoller(&mut r, 1, &c[k]).unwrap(), None);
-        }
-        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), Some(m));
-        // Le dernier en double, après le message : sans début connu, ignoré.
-        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), None);
-    }
-
-    #[test]
-    fn morceaux_d_un_message_qui_tient_refuses() {
-        // 2 morceaux pour 4 083 octets : forme non unique, refusée au recollage.
-        let mut a = vec![0xF5, 9, 9, 9, 9, 9, 9, 9, 9, 0, 2];
-        a.extend_from_slice(&[0; DONNEES_MORCEAU]);
-        let b = vec![0xF5, 9, 9, 9, 9, 9, 9, 9, 9, 1, 2, 7];
-        let mut r = Recollage::default();
-        assert_eq!(recoller(&mut r, 1, &a).unwrap(), None);
-        assert_eq!(recoller(&mut r, 1, &b).unwrap_err(), Error::MessageInvalide);
-    }
-
-    #[test]
-    fn morceaux_mal_formes_refuses() {
-        let c = decouper(&mls(9_000), [3; 8], MAX_MORCEAUX).unwrap();
-        let mut r = Recollage::default();
-        let mut faux = |f: &dyn Fn(&mut Vec<u8>)| {
-            let mut x = c[0].to_vec();
-            f(&mut x);
-            recoller(&mut r, 1, &x).unwrap_err()
-        };
-        assert_eq!(faux(&|x| x[10] = 1), Error::MessageInvalide); // un seul morceau
-        assert_eq!(faux(&|x| x[10] = 17), Error::MessageInvalide); // plus de MAX_MORCEAUX (16)
-        assert_eq!(faux(&|x| x[9] = 3), Error::MessageInvalide); // numéro hors de la suite
-        assert_eq!(faux(&|x| x[9] = 255), Error::MessageInvalide); // numéro maximal
-        assert_eq!(faux(&|x| x.truncate(100)), Error::MessageInvalide); // pas plein
-        assert_eq!(faux(&|x| x.truncate(11)), Error::MessageInvalide); // vide
-        // En-tête autre que celui de contrôle.
-        let et = EnTete {
-            volatile: true,
-            regle: Regle::Desactive,
-        };
-        assert_eq!(
-            r.recevoir(1, et, Zeroizing::new(c[0].to_vec()))
-                .unwrap_err(),
-            Error::MessageInvalide
-        );
-        // Mémoire bornée : 20 expéditeurs en cours au plus (un par siège).
-        for s in 0..40u8 {
-            assert_eq!(recoller(&mut r, s, &c[0]).unwrap(), None);
-        }
-        assert_eq!(r.en_cours.len(), MAX_EN_COURS);
     }
 }

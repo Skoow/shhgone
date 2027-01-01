@@ -243,7 +243,9 @@ développement seulement : regarder avant d'effacer.
    `TestPointEnMorceaux`.
    Moteur fait le 31 décembre 2026 (créer, inviter, accepter, écrire, gérer, quitter, retour, contenu, sondages ; `engine/messagerie/README.md`, huitième
    tranche) ; boîte fermée aux membres retirés (D42-276, `2026-12-31-boites-de-groupe-design.md`). Membres qui proposent un contact
-   et succession du dernier administrateur, fichiers, épingle et photo du groupe : faits le 1er janvier 2027. Reste : messages protégés dans un groupe, puis les anciennes parties de `groupe.rs` et `politique.rs` qui ne servent plus.
+   et succession du dernier administrateur, fichiers, épingle et photo du groupe : faits le 1er janvier 2027. Reste : messages protégés dans un groupe ;
+   retirer `cles.rs`, `description.rs`, `effacement.rs`, la trame SHC3 et les calculs de nom, de rôle et de code de `groupe.rs`, gardés par le seul
+   `salon-v4.json`, dont le serveur ne lit que `pseudo` : à faire avec un nouveau fichier de vecteurs.
    Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
    lu par tous fait sortir ≈ 1,3 Mo à 50 membres et ≈ 21 Mo à 200, tous téléphones réunis (calcul : membres² × 0,53 Ko, paquets de
    512 octets ; 10 et 166 Mo avant). « Vu » gardé partout (décision du propriétaire, 29 décembre 2026).

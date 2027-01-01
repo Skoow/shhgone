@@ -16,7 +16,7 @@
 //! **Pseudonyme** (`verifier_pseudo`, spec §39.4 point 4) et sa clé d'unicité (`cle_unicite`) : règle de
 //! `shhdrop_core::texte` (`pseudo_salon_valide`, `pseudo_salon_canon`) : celle du compte (une seule copie), plus les
 //! lettres latines accentuées, et « Chloé » = « Chloe » pour l'unicité ; ses trois erreurs deviennent ici
-//! `pseudo_invalide`. Noms réservés : `pseudo_reserve_salon`. « Marque » = caractère qui se lie au précédent dans la
+//! `pseudo_invalide`. « Marque » = caractère qui se lie au précédent dans la
 //! segmentation en graphèmes (UAX #29 : Extend, SpacingMark, ZWJ ; dont les modificateurs de teinte de peau, qui ne
 //! comptent donc pas seuls comme caractère visible) : `shhdrop_core::texte::se_lie`.
 //!
@@ -118,29 +118,6 @@ pub fn cle_recherche(s: &str) -> String {
 /// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`, accents latins permis).
 pub fn verifier_pseudo(s: &str) -> Result<String> {
     pseudo_salon_valide(s).map_err(|_| Error::PseudoInvalide)
-}
-
-/// Noms propres au salon, réservés en plus de ceux du compte : rôle du créateur et lignes système. « Participant »
-/// suivi de chiffres seulement (nom donné à un siège sans pseudonyme) est réservé à part.
-const RESERVES_SALON: [&str; 5] = ["createur", "creatrice", "creator", "system", "participant"];
-
-/// Vrai si la clé d'unicité `cle` (`cle_unicite`) est celle d'un nom réservé : liste du compte
-/// (`shhdrop_core::compte::pseudo_reserve` : shhgone, admin, support…), plus « Createur », « Creator », « System »,
-/// « Participant » et « ParticipantN ». Même canonisation que l'unicité : casse, accents et sosies confondus.
-pub fn pseudo_reserve_salon(cle: &str) -> bool {
-    if shhdrop_core::compte::pseudo_reserve(cle) {
-        return true;
-    }
-    if RESERVES_SALON.iter().any(|w| pseudo_salon_canon(w) == cle) {
-        return true;
-    }
-    // « participant » suivi de chiffres : dans la clé, 0 devient o et 1 devient l.
-    let p = pseudo_salon_canon("participant");
-    cle.strip_prefix(p.as_str()).is_some_and(|r| {
-        !r.is_empty()
-            && r.chars()
-                .all(|c| c.is_ascii_digit() || c == 'o' || c == 'l')
-    })
 }
 
 /// Nom du salon nettoyé (voir l'en-tête du module) ou `nom_salon_invalide` (vide après
@@ -496,38 +473,6 @@ mod tests {
         // ASCII : même clé que le compte (`p_canon`, `CanonPseudo` du serveur).
         for p in ["Alice", "Jean_Luc", "Rn0b1", "Zoe42"] {
             assert_eq!(cle_unicite(p), shhdrop_core::texte::pseudo_canon(p), "{p}");
-        }
-    }
-
-    /// Noms réservés, casse, accents et sosies confondus.
-    #[test]
-    fn pseudo_noms_reserves() {
-        for p in [
-            "Shhgone",
-            "ADMlN",
-            "admin",
-            "Createur",
-            "Créateur",
-            "CREATOR",
-            "Creatrice",
-            "System",
-            "Participant",
-            "Participant3",
-            "participant10",
-            "Partlclpant2",
-        ] {
-            let v = verifier_pseudo(p).unwrap();
-            assert!(pseudo_reserve_salon(&cle_unicite(&v)), "{p}");
-        }
-        for p in [
-            "Alice",
-            "Participants",
-            "Createurs",
-            "Participant3x",
-            "Systeme2",
-        ] {
-            let v = verifier_pseudo(p).unwrap();
-            assert!(!pseudo_reserve_salon(&cle_unicite(&v)), "{p}");
         }
     }
 

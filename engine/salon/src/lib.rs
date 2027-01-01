@@ -1,6 +1,5 @@
-//! Moteur du salon Shhdrop : commun au site (WebAssembly) et aux futures apps. Comme
-//! `shhdrop-core`, il n'a aucune dépendance au navigateur, à l'horloge, aux fichiers ni au
-//! réseau : l'aléa vient de la plateforme (getrandom).
+//! Conversations des apps : MLS, trames, messages, canaux. Comme `shhdrop-core`, aucune dépendance au navigateur, à
+//! l'horloge, aux fichiers ni au réseau : l'aléa vient de la plateforme (getrandom).
 #![forbid(unsafe_code)]
 
 mod canal;
@@ -20,7 +19,6 @@ mod messages_conv;
 #[cfg(test)]
 mod moment;
 mod point;
-pub mod politique;
 mod signalement;
 mod stockage;
 mod texte;
@@ -57,17 +55,13 @@ pub use demande::{
     verifier_cle_jetons, verifier_demande, verifier_preuve_qr, vignette_valide,
 };
 pub use description::{
-    DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,
-    TAILLE_SIGNATURE, cle_retour, decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis,
-    ouvrir_description, sceller_description,
+    DescriptionOuverte, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION, cle_retour,
+    decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis, ouvrir_description,
+    sceller_description,
 };
 pub use effacement::{Etat, delai_ms, etat};
 pub use error::{Error, Result};
-pub use groupe::{
-    AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, EXTENSION_V4, Evenement, Identite, Rejoue, Salon,
-    cle_publique_role, code_verification, extensions_nom, extensions_v4, identite_createur,
-    nouvelle_identite,
-};
+pub use groupe::{cle_publique_role, code_verification, extensions_nom, extensions_v4};
 pub use groupe_conv::{
     FicheGroupe, GesteGroupe, LIENS_MAX, LienPose, MEMBRES_MAX, Membre, creer_groupe,
     entrer_groupe, id_groupe,
@@ -82,9 +76,9 @@ pub use lien_groupe::{
     sceller_reponse_groupe,
 };
 pub use message::{
-    Activite, CARNET_MAX, Enregistrement, Enveloppe, Graine, IdMessage, JSON_MAX, Message,
-    PALIER_MAX, ProfilSigne, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal,
-    decoder, effacer as effacer_json, encoder, est_volatile, nouvel_id,
+    Activite, Enregistrement, Enveloppe, Graine, IdMessage, JSON_MAX, Message, PALIER_MAX,
+    ProfilSigne, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder,
+    effacer as effacer_json, encoder, nouvel_id,
 };
 pub use messages_conv::{
     AFFICHAGE_MS, Capture, Coche, Coffre, Contenu, ETIQUETTE_PROTEGE, EnveloppeConv, Genre, Geste,
@@ -105,12 +99,12 @@ pub use signalement::{
 };
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
-    NOM_SALON_MAX, cle_recherche, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte,
-    preparer_texte, pseudo_reserve_salon, verifier_pseudo,
+    cle_recherche, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte, preparer_texte,
+    verifier_pseudo,
 };
 pub use trame::{
-    DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,
-    TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
+    DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, Regle, TAILLE_O, TAILLE_TRAME,
+    en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller,
 };
 pub use trame4::{
     EN_TETE4_CONTROLE, EnTete4, MAX_MORCEAUX4, Minuteur, TAILLES4, lire_en_tete4, ouvrir4,

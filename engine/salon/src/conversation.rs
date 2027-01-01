@@ -1,6 +1,4 @@
-//! Credential MLS de compte et conversation à deux (conception messagerie 2026-12-14 §5, §10). À part de `groupe.rs`
-//! (salons : identité siège ‖ nonce, trames, politique), dont seules les briques communes sont reprises (suite, durée
-//! de vie sans horloge, lecture des KeyPackages et des messages MLS).
+//! Credential MLS de compte et conversation à deux (conception messagerie 2026-12-14 §5, §10).
 //!
 //! **Credential** : `BasicCredential` dont l'identité est le certificat d'appareil (132 octets, `identite.rs`), et dont
 //! la clé de signature MLS est la clé d'appareil certifiée, tirée au hasard pour chaque `IdentiteCompte`. La clé
@@ -83,8 +81,7 @@ fn illisible<E>(_: E) -> Error {
 }
 
 /// Capacités des feuilles de compte : la suite 0x0011 seulement, et `extensions` (dernier recours
-/// pour le KeyPackage). Aucune extension des salons (nom, v4) : un groupe de conversation n'est
-/// jamais un salon.
+/// pour le KeyPackage).
 fn capacites_compte(extensions: &[ExtensionType]) -> Capabilities {
     Capabilities::new(
         None,
@@ -240,7 +237,7 @@ fn certificat_attendu(
     Ok(c)
 }
 
-/// KeyPackage de dernier recours (comme `Salon::key_package`) : OpenMLS ne l'efface pas au
+/// KeyPackage de dernier recours : OpenMLS ne l'efface pas au
 /// premier Welcome lu, il sert à plusieurs demandes et un faux Welcome ne le grille pas. Ses clés
 /// privées restent dans `id`. Octets MLS (`MLSMessage`), suite 0x0011, durée de vie sans horloge.
 pub fn key_package_compte(id: &IdentiteCompte) -> Result<Vec<u8>> {

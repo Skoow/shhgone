@@ -1,7 +1,7 @@
 # Espace de travail du moteur Shhdrop (spécification 2026-11-10-moteur-rust-1-chiffrement).
 # shhdrop-core : moteur sans navigateur, horloge, fichiers ni réseau. shhdrop-wasm : liaison
 # WebAssembly du site (wasm-bindgen), pour « Mon compte » : clés et pseudo. shhdrop-salon :
-# conversations (MLS, trames, messages) et code de groupe.
+# conversations (MLS, trames, messages).
 # shhdrop-messagerie : logique du client de la messagerie pour les apps (machine à états pure :
 # événements, actions ; engine/messagerie/README.md), sans liaison WebAssembly : le site ne s'en sert pas.
 [workspace]
