@@ -275,6 +275,9 @@ développement seulement : regarder avant d'effacer.
   App faite (hors logo). Supprimer un lien ou une note avec « Annuler » : la suppression est notée dans l'état chiffré dès l'appui, finie au
   retour dans l'app ou du réseau. Reste : l'offre du moment, sa fin et le passage en attente, à donner par le serveur d'après les magasins
   (`Abonnement.suite` ; différé chez Google, à la fin de la période chez Apple) ; aucun code de magasin n'existe.
+- **D42-306** (1er janvier 2027), remplace D42-305 sur deux points : l'âge d'une identité est dans le coin en haut à gauche de la fiche, pas sur la
+  photo ; une fois abonné, seule mon offre s'affiche, l'autre s'ouvre par « Passer à… » et ne dit que ce qu'elle donne. Tableau des offres en
+  escalier : gratuit, puis ce qu'ajoute Confort, puis Premium. Nom de compte en gratuit : 1 changement par an (avant : 3), à faire tenir par le serveur.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
