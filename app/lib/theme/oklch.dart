@@ -19,8 +19,8 @@ Color oklch(double l, double c, double h, [double alpha = 1]) {
 /// `part` de [a] dans [b].
 Color melange(Color a, Color b, double part) => Color.lerp(b, a, part)!;
 
-/// La même couleur, plus claire ou plus sombre de [d].
-Color eclaire(Color x, double d) {
+/// Clarté, chroma et teinte d'une couleur sRGB.
+(double, double, double) versOklch(Color x) {
   double lin(double v) => v <= .04045 ? v / 12.92 : pow((v + .055) / 1.055, 2.4).toDouble();
   double racine(double v) => pow(v, 1 / 3).toDouble();
   final r = lin(x.r), g = lin(x.g), b = lin(x.b);
@@ -29,8 +29,17 @@ Color eclaire(Color x, double d) {
   final s = racine(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   final a = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s;
   final e = .0259040371 * l + .7827717662 * m - .808675766 * s;
-  final clarte = .2104542553 * l + .793617785 * m - .0040720468 * s;
-  return oklch((clarte + d).clamp(0, 1), sqrt(a * a + e * e), atan2(e, a) * 180 / pi);
+  return (
+    .2104542553 * l + .793617785 * m - .0040720468 * s,
+    sqrt(a * a + e * e),
+    (atan2(e, a) * 180 / pi + 360) % 360,
+  );
+}
+
+/// La même couleur, plus claire ou plus sombre de [d].
+Color eclaire(Color x, double d) {
+  final (l, c, h) = versOklch(x);
+  return oklch((l + d).clamp(0, 1), c, h);
 }
 
 double contraste(Color a, Color b) {

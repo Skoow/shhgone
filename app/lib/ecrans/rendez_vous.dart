@@ -13,7 +13,7 @@ import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'lieu.dart';
 
-const _blanc = Color(0xFFFFFFFF), _bon = Color(0xFF5FE0A6), _rouge = Color(0xFFD42C47);
+const _bon = Color(0xFF5FE0A6), _rouge = Color(0xFFD42C47);
 
 /// L'alerte attend encore après l'heure dite, le temps que la personne confirme.
 const _sursis = Duration(minutes: 10);
@@ -117,6 +117,7 @@ class CarteRendezVous extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final s = Donnees.of(context), moi = de == s.moi.id;
     return SizedBox(
       width: 250,
@@ -126,37 +127,33 @@ class CarteRendezVous extends StatelessWidget {
           Row(
             spacing: 7,
             children: [
-              const Ic('shield-check', taille: 20, couleur: _blanc),
-              Flexible(child: Text('Rendez-vous sûr', style: style(16.5, 700, _blanc))),
+              Ic('shield-check', taille: 20, couleur: k),
+              Flexible(child: Text('Rendez-vous sûr', style: style(16.5, 700, k))),
             ],
           ),
-          ...moi ? _mien(context) : _recu(context),
+          ...moi ? _mien(context, k) : _recu(context, k),
         ],
       ),
     );
   }
 
-  List<Widget> _mien(BuildContext context) {
+  List<Widget> _mien(BuildContext context, Color k) {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(discussion);
     final v = x.veilleur == null ? null : s.personne(x.veilleur!), fini = x.etat == EtatVeille.finie;
-    final grand = style(36, 640, _blanc, -1).copyWith(height: 1.1, fontFeatures: const [FontFeature.tabularFigures()]);
+    final grand = style(36, 640, k, -1).copyWith(height: 1.1, fontFeatures: const [FontFeature.tabularFigures()]);
     return [
       const SizedBox(height: 12),
-      Text(fini ? 'Réponse envoyée à' : 'Réponse avant', style: style(14, 400, _blanc.withValues(alpha: .8))),
+      Text(fini ? 'Réponse envoyée à' : 'Réponse avant', style: style(14, 400, k.withValues(alpha: .8))),
       Text(hm(x.reponse ?? x.fin), style: grand),
       if (!fini)
         Text(
           rebours(x.fin.difference(s.maintenant)),
-          style: style(
-            16,
-            600,
-            _blanc.withValues(alpha: .85),
-          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          style: style(16, 600, k.withValues(alpha: .85)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(color: _blanc.withValues(alpha: .13), borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: k.withValues(alpha: .13), borderRadius: BorderRadius.circular(16)),
         child: Row(
           spacing: 10,
           children: [
@@ -168,13 +165,13 @@ class CarteRendezVous extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(v?.nom ?? d?.nom ?? '', style: style(16, 620, _blanc).copyWith(height: 1.25)),
+                  Text(v?.nom ?? d?.nom ?? '', style: style(16, 620, k).copyWith(height: 1.25)),
                   Text(switch (x.etat) {
                     EtatVeille.demandee => 'Demande envoyée',
                     EtatVeille.active => 'Position visible, recherche possible',
                     EtatVeille.refusee => 'Veille refusée',
                     EtatVeille.finie => 'Prévenu : tout va bien',
-                  }, style: style(13.5, 450, _blanc.withValues(alpha: .85)).copyWith(height: 1.25)),
+                  }, style: style(13.5, 450, k.withValues(alpha: .85)).copyWith(height: 1.25)),
                 ],
               ),
             ),
@@ -189,10 +186,8 @@ class CarteRendezVous extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(11, 13, 11, 13),
             child: Row(
               children: [
-                Expanded(
-                  child: Text('Si je ne réponds pas\u202F?', style: style(14.5, 520, _blanc.withValues(alpha: .9))),
-                ),
-                Ic('caret-right', taille: 14, couleur: _blanc.withValues(alpha: .85)),
+                Expanded(child: Text('Si je ne réponds pas\u202F?', style: style(14.5, 520, k.withValues(alpha: .9)))),
+                Ic('caret-right', taille: 14, couleur: k.withValues(alpha: .85)),
               ],
             ),
           ),
@@ -204,7 +199,7 @@ class CarteRendezVous extends StatelessWidget {
             _bouton(
               '+ 30 min',
               () => s.prolonge(discussion, message, const Duration(minutes: 30)),
-              fond: _blanc,
+              fond: k,
               encre: fond,
             ),
           ],
@@ -214,7 +209,7 @@ class CarteRendezVous extends StatelessWidget {
     ];
   }
 
-  List<Widget> _recu(BuildContext context) {
+  List<Widget> _recu(BuildContext context, Color k) {
     final s = Donnees.of(context), h = hm(x.fin);
     return [
       const SizedBox(height: 3),
@@ -223,24 +218,19 @@ class CarteRendezVous extends StatelessWidget {
         EtatVeille.active => "Veille active jusqu'à $h",
         EtatVeille.refusee => 'Veille refusée',
         EtatVeille.finie => 'Tout va bien',
-      }, style: style(15, 400, _blanc.withValues(alpha: .9)).copyWith(height: 1.35)),
+      }, style: style(15, 400, k.withValues(alpha: .9)).copyWith(height: 1.35)),
       if (x.etat == EtatVeille.demandee)
         Padding(
           padding: const EdgeInsets.only(top: 9, bottom: 3),
           child: Row(
             spacing: 7,
             children: [
-              _bouton(
-                'Je veille',
-                () => s.repondsVeille(discussion, message, accepte: true),
-                fond: _blanc,
-                encre: fond,
-              ),
+              _bouton('Je veille', () => s.repondsVeille(discussion, message, accepte: true), fond: k, encre: fond),
               _bouton(
                 'Je ne peux pas',
                 () => s.repondsVeille(discussion, message, accepte: false),
-                fond: _blanc.withValues(alpha: .15),
-                encre: _blanc,
+                fond: k.withValues(alpha: .15),
+                encre: k,
               ),
             ],
           ),

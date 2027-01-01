@@ -25,6 +25,7 @@ class PageTitre extends StatelessWidget {
     required this.titre,
     required this.enfants,
     this.retour = false,
+    this.onRetour,
     this.droite,
     this.sous,
     this.onglets = true,
@@ -33,6 +34,9 @@ class PageTitre extends StatelessWidget {
   });
   final String titre;
   final bool retour;
+
+  /// Sans rien, « Retour » quitte la page.
+  final VoidCallback? onRetour;
   final Widget? droite;
 
   /// Sous le titre, sans défiler : recherche, filtres.
@@ -63,7 +67,7 @@ class PageTitre extends StatelessWidget {
                     if (retour)
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
-                        child: Rond('caret-left', nom: 'Retour', onTap: () => Navigator.of(context).pop()),
+                        child: Rond('caret-left', nom: 'Retour', onTap: onRetour ?? () => Navigator.of(context).pop()),
                       ),
                     Expanded(
                       child: Semantics(

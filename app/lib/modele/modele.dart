@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import '../theme/couleurs.dart';
+import '../theme/theme_cree.dart';
 
 /// Une personne : moi, un contact, un membre hors contacts, quelqu'un qui demande.
 class Personne {
@@ -294,6 +295,7 @@ class Discussion {
     this.systeme = false,
     this.notif,
     this.teinte,
+    this.theme,
     this.admins = const {},
     this.invites = const {},
     this.entrees = const [],
@@ -338,6 +340,8 @@ class Discussion {
 
   /// Son propre thème ; rien : celui de l'app.
   final Teinte? teinte;
+  final ThemeCree? theme;
+  String get nomTheme => theme?.nom ?? teinte?.nom ?? "Celui de l'app";
 
   /// Groupe : ses administrateurs, les invités qui n'ont pas répondu, ceux qui demandent à entrer.
   final Set<String> admins;
@@ -354,6 +358,7 @@ class Discussion {
     bool? cachee,
     int? Function()? notif,
     Teinte? Function()? teinte,
+    ThemeCree? Function()? theme,
     Duration? duree,
     bool? systeme,
     String? nom,
@@ -376,6 +381,7 @@ class Discussion {
     systeme: systeme ?? this.systeme,
     notif: notif == null ? this.notif : notif(),
     teinte: teinte == null ? this.teinte : teinte(),
+    theme: theme == null ? this.theme : theme(),
     admins: admins ?? this.admins,
     invites: invites ?? this.invites,
     entrees: entrees ?? this.entrees,

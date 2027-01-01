@@ -121,7 +121,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
         const SizedBox(height: 7),
         Groupe([
           Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
-          Ligne('palette', 'Thème', valeur: d.teinte?.nom ?? "Celui de l'app", onTap: () => choisisTheme(context, d)),
+          Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d)),
         ]),
         Groupe(titre: 'Pour tout le groupe', [
           Ligne(

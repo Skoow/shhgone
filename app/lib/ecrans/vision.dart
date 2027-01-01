@@ -17,7 +17,7 @@ Future<void> voisDocument(BuildContext context, Future<List<Uint8List>> pages, S
 
 /// Un écran sombre par-dessus le reste, aux couleurs de la nuit.
 Future<T?> vision<T>(BuildContext context, WidgetBuilder page) {
-  final c = Couleurs(Donnees.lis(context).reglages.teinte, nuit: true);
+  final c = Donnees.lis(context).reglages.couleurs(nuit: true);
   return Navigator.of(context).push(_Vision<T>((x) => Th(c: c, child: page(x))));
 }
 

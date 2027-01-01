@@ -5,9 +5,11 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/couleurs.dart';
 import '../theme/dessins.dart';
+import '../theme/oklch.dart';
+import '../theme/theme_cree.dart';
 import '../theme/trace.dart';
 
-const _large = 420.0, _haut = 630.0;
+const _large = 420.0, _haut = 630.0, _noir = Color(0xFF000000);
 
 class _Pose {
   _Pose(this.x, this.y, this.r);
@@ -21,10 +23,10 @@ class _Pose {
 }
 
 /// Les dessins serrés sans se toucher, sur un carreau qui se répète. Le même tirage que la maquette.
-List<_Pose> _semis(Teinte t) {
+List<_Pose> _semis(String nom) {
   var g = 11;
   double alea() => (g = g * 16807 % 2147483647) / 2147483647;
-  final poses = <_Pose>[], propres = univers[t.name]!.split(' ');
+  final poses = <_Pose>[], propres = univers[nom]!.split(' ');
   _Pose? place(double r, int essais) {
     for (var i = 0; i < essais; i++) {
       final x = alea() * _large, y = alea() * _haut;
@@ -95,11 +97,12 @@ void _peins(Canvas z, String dessin, double trait, Color c) {
   }
 }
 
-final _carreaux = <(Teinte, bool), ui.Picture>{};
+/// En noir ; la couleur est posée au moment de peindre.
+final _carreaux = <String, ui.Picture>{};
 
-ui.Picture _carreau(Couleurs c) => _carreaux[(c.teinte, c.nuit)] ??= () {
+ui.Picture _carreau(String nom) => _carreaux[nom] ??= () {
   final f = ui.PictureRecorder(), z = Canvas(f);
-  for (final o in _semis(c.teinte)) {
+  for (final o in _semis(nom)) {
     final t = o.r * 1.72;
     for (final dx in const [-_large, 0.0, _large]) {
       for (final dy in const [-_haut, 0.0, _haut]) {
@@ -112,7 +115,7 @@ ui.Picture _carreau(Couleurs c) => _carreaux[(c.teinte, c.nuit)] ??= () {
           ..rotate(o.angle)
           ..scale(t / 100)
           ..translate(-50, -50);
-        _peins(z, o.dessin, (o.r < 5 ? 1.2 : (o.r < 20 ? 1.35 : 1.65)) * 100 / t, c.dessin);
+        _peins(z, o.dessin, (o.r < 5 ? 1.2 : (o.r < 20 ? 1.35 : 1.65)) * 100 / t, _noir);
         z.restore();
       }
     }
@@ -120,36 +123,147 @@ ui.Picture _carreau(Couleurs c) => _carreaux[(c.teinte, c.nuit)] ??= () {
   return f.endRecording();
 }();
 
-/// Le fond d'une conversation : les dessins du thème.
+/// Le fond d'une conversation : les dessins du thème, ou ce qu'un thème créé a choisi.
 class Semis extends StatelessWidget {
   const Semis({super.key});
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(size: Size.infinite, painter: _Fond(Th.of(context)), isComplex: true),
-  );
+  Widget build(BuildContext context) {
+    final c = Th.of(context), t = c.theme;
+    return RepaintBoundary(
+      child: switch (t?.fond) {
+        null || FondTheme.dessins => CustomPaint(
+          size: Size.infinite,
+          painter: _Fond(t?.dessins ?? c.teinte!.name, c),
+          isComplex: true,
+        ),
+        FondTheme.uni => ColoredBox(color: c.fondConversation, child: const SizedBox.expand()),
+        FondTheme.degrade => Degrade(t!.degrade),
+        FondTheme.photo => Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(image: imageFond(t!), fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true),
+            // La nuit, le voile ne part jamais tout à fait : les dates posées dessus doivent se lire.
+            ColoredBox(
+              color: c.nuit
+                  ? const Color(0xFF08090C).withValues(alpha: .2 + t.voile * .75)
+                  : const Color(0xFFF2F3F8).withValues(alpha: t.voile),
+            ),
+          ],
+        ),
+      },
+    );
+  }
+}
+
+ImageProvider imageFond(ThemeCree t) =>
+    ResizeImage(t.photo == null ? AssetImage('soies/${t.soie}.webp') : MemoryImage(t.photo!), width: 1080);
+
+/// Un dégradé accordé à la teinte du thème.
+class Degrade extends StatelessWidget {
+  const Degrade(this.rang, {super.key});
+  final int rang;
+  static const noms = ['Doux', 'Diagonale', 'Aurore', 'Soir'];
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.infinite, painter: _Degrade(rang, Th.of(context)));
+}
+
+class _Degrade extends CustomPainter {
+  _Degrade(this.rang, this.c);
+  final int rang;
+  final Couleurs c;
+
+  Color _ton(double decale, {bool clair = false}) =>
+      c.nuit ? oklch(clair ? .25 : .13, c.c * .5, c.h + decale) : oklch(clair ? .95 : .85, c.c * .6, c.h + decale);
+
+  @override
+  void paint(Canvas z, Size t) {
+    final r = Offset.zero & t;
+    void ligne(Offset a, Offset b, List<Color> l, [List<double>? ou]) =>
+        z.drawRect(r, Paint()..shader = ui.Gradient.linear(a, b, l, ou));
+    void lueur(Offset ou, Color k) => z.drawRect(
+      r,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          1,
+          [k, k.withValues(alpha: 0)],
+          null,
+          TileMode.clamp,
+          (Matrix4.translationValues(ou.dx, ou.dy, 0)..scaleByDouble(t.width * 1.2, t.height * .7, 1, 1)).storage,
+        ),
+    );
+    switch (rang) {
+      case 0:
+        ligne(r.topCenter, r.bottomCenter, [_ton(0, clair: true), _ton(0)]);
+      case 1:
+        // 155° en CSS.
+        const a = 155 * pi / 180;
+        final d = Offset(sin(a), -cos(a)) * ((t.width * sin(a)).abs() + (t.height * cos(a)).abs()) / 2;
+        ligne(r.center - d, r.center + d, [_ton(-25, clair: true), _ton(50)]);
+      case 2:
+        z.drawRect(r, Paint()..color = _ton(0, clair: true));
+        lueur(r.bottomRight, _ton(-60));
+        lueur(r.topLeft, _ton(60));
+      default:
+        ligne(r.topCenter, r.bottomCenter, [_ton(0), _ton(-70, clair: true), _ton(-110)], const [0, .55, 1]);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Degrade o) => o.rang != rang || !o.c.pareil(c);
+}
+
+/// Le premier dessin d'un univers, seul.
+class Embleme extends StatelessWidget {
+  const Embleme(this.univers, {super.key});
+  final String univers;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: const Size.square(44), painter: _Embleme(univers, Th.of(context).action));
+}
+
+class _Embleme extends CustomPainter {
+  _Embleme(this.nom, this.couleur);
+  final String nom;
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) {
+    z.scale(t.width / 110);
+    z.translate(5, 5);
+    _peins(z, dessins[univers[nom]!.split(' ').first]!, 3.8, couleur);
+  }
+
+  @override
+  bool shouldRepaint(_Embleme o) => o.nom != nom || o.couleur != couleur;
 }
 
 class _Fond extends CustomPainter {
-  _Fond(this.c);
+  _Fond(this.nom, this.c);
+  final String nom;
   final Couleurs c;
 
   @override
   void paint(Canvas z, Size t) {
     z
       ..clipRect(Offset.zero & t)
-      ..drawColor(c.fondConversation, BlendMode.src);
+      ..drawColor(c.fondConversation, BlendMode.src)
+      ..saveLayer(null, Paint()..colorFilter = ColorFilter.mode(c.dessin, BlendMode.srcIn));
     for (var y = 0.0; y < t.height; y += _haut) {
       for (var x = 0.0; x < t.width; x += _large) {
         z
           ..save()
           ..translate(x, y)
-          ..drawPicture(_carreau(c))
+          ..drawPicture(_carreau(nom))
           ..restore();
       }
     }
+    z.restore();
   }
 
   @override
-  bool shouldRepaint(_Fond o) => o.c.teinte != c.teinte || o.c.nuit != c.nuit;
+  bool shouldRepaint(_Fond o) => o.nom != nom || !o.c.pareil(c);
 }

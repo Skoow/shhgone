@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/champ.dart';
 import '../commun/composants.dart';
+import '../commun/glissiere.dart';
 import '../commun/page.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
@@ -502,7 +503,20 @@ class _EcranRetoucheState extends State<EcranRetouche> {
           const SizedBox(width: 8),
           _lettre('A', 13, _blanc),
           const SizedBox(width: 8),
-          Expanded(child: _Taille(_taille, (t) => _regle(() => _taille = t))),
+          Expanded(
+            // De 4 à 18 % de la largeur.
+            child: Glissiere(
+              _taille,
+              nom: 'Taille du texte',
+              min: .04,
+              max: .18,
+              pas: .01,
+              haut: 6,
+              rond: 26,
+              piste: const BoxDecoration(color: Color(0x4DFFFFFF)),
+              onChange: (t) => _regle(() => _taille = t),
+            ),
+          ),
           const SizedBox(width: 8),
           _lettre('A', 21, _blanc),
         ],
@@ -744,59 +758,4 @@ class _Rogne extends CustomPainter {
 
   @override
   bool shouldRepaint(_Rogne o) => o.cadre != cadre;
-}
-
-/// La taille du texte, de 4 à 18 % de la largeur.
-class _Taille extends StatelessWidget {
-  const _Taille(this.v, this.onChange);
-  static const _min = .04, _max = .18;
-  final double v;
-  final ValueChanged<double> onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    String dit(double x) => '${(x.clamp(_min, _max) * 100).round()}';
-    void vers(double x) => onChange(x.clamp(_min, _max));
-    return Semantics(
-      container: true,
-      slider: true,
-      label: 'Taille du texte',
-      value: dit(v),
-      increasedValue: dit(v + .01),
-      decreasedValue: dit(v - .01),
-      onIncrease: () => vers(v + .01),
-      onDecrease: () => vers(v - .01),
-      child: LayoutBuilder(
-        builder: (_, b) {
-          final l = b.maxWidth - 26;
-          void ici(Offset o) => vers(_min + (o.dx - 13) / l * (_max - _min));
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTapDown: (d) => ici(d.localPosition),
-            onHorizontalDragUpdate: (d) => ici(d.localPosition),
-            child: SizedBox(
-              height: 44,
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  Container(
-                    height: 6,
-                    decoration: BoxDecoration(color: const Color(0x4DFFFFFF), borderRadius: BorderRadius.circular(3)),
-                  ),
-                  Positioned(
-                    left: l * (v - _min) / (_max - _min),
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(color: _blanc, shape: BoxShape.circle),
-                      child: SizedBox.square(dimension: 26),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }

@@ -4,6 +4,7 @@ import 'carte.dart';
 import 'modele.dart';
 import 'reglages.dart';
 import '../theme/couleurs.dart';
+import '../theme/theme_cree.dart';
 
 enum Piece { photo, galerie, vocal }
 
@@ -253,6 +254,19 @@ abstract class Source extends ChangeNotifier {
 
   /// Une image de 512 sur 512, déjà cadrée et sans donnée cachée.
   void changePhoto(Uint8List image) {}
+
+  /// Vient avec Confort ; c'est la source qui le dit, jamais l'écran.
+  bool get peutCreerTheme => moi.confort != null;
+
+  /// Les thèmes créés par la personne, gardés dans son coffre.
+  List<ThemeCree> get themes => const [];
+
+  /// Garde un thème, nouveau ou modifié, et le met : à une discussion, ou à toute l'app.
+  void gardeTheme(ThemeCree t, {String? discussion}) {}
+  void metsTheme(String discussion, ThemeCree t) {}
+
+  /// Le thème quitte aussi l'app et les discussions qui le portaient. Rend de quoi revenir en arrière.
+  VoidCallback supprimeTheme(ThemeCree t) => () {};
 
   /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
   void videDiscussion(String discussion) {}

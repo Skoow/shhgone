@@ -102,7 +102,7 @@ class EcranReglages extends StatelessWidget {
               coche: c.nuit,
               onTap: () => s.regle(r.avec(jour: c.nuit ? Jour.jour : Jour.nuit)),
             ),
-          Ligne('palette', 'Couleurs', valeur: r.teinte.nom, onTap: () => vers(const EcranThemes())),
+          Ligne('palette', 'Couleurs', valeur: r.nomTheme, onTap: () => vers(const EcranThemes())),
         ]),
         Groupe(titre: 'Compte', [
           Ligne(

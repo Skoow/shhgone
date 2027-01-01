@@ -18,6 +18,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets: [soies/]
   fonts:
     - family: Onest
       fonts: [{ asset: polices/onest.ttf }]

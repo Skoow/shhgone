@@ -114,6 +114,7 @@ class _CarteDocumentState extends State<CarteDocument> {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final CarteDocument(:x, :fond, :onTelecharge, :onArrete, :onOuvre) = widget;
     final bouton = switch (x.etat) {
       EtatFichier.rate => ('arrow-clockwise', 'Réessayer'),
@@ -123,7 +124,7 @@ class _CarteDocumentState extends State<CarteDocument> {
     };
     final tete = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: _Tete(x, _blanc, fond, onArrete: onArrete),
+      child: _Tete(x, k, fond, onArrete: onArrete),
     );
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 216),
@@ -142,7 +143,7 @@ class _CarteDocumentState extends State<CarteDocument> {
                 onTap: onTelecharge,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 42),
-                  decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(16)),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: 8,

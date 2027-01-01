@@ -58,7 +58,7 @@ Object.assign(ACT, {
 });
 
 // Le vrai rendu d'une discussion, en petit : tout réglage d'apparence s'y voit tout de suite.
-const apercu = () => `<div class="apercu" inert>${bulle(0, "Tu arrives quand ?", "18:01")}${bulle(1, "Dans dix minutes", "18:02")}<div class="saisie"><span class="champ">Message</span><button class="rond fort">${ic("microphone!")}</button></div></div>`;
+const apercu = () => `<div class="apercu" inert>${bulle(0, "On se voit quand ?", "18:01")}${bulle(1, "Dans dix minutes", "18:02")}<div class="saisie"><span class="champ">Message</span><button class="rond fort">${ic("microphone!")}</button></div></div>`;
 // Les polices sont dans l'app : aucune n'est téléchargée, et iPhone et Android affichent exactement les mêmes.
 const POLICES = [["Shhgone", "Texte"], ["Nette", "Nette"], ["Moderne", "Moderne"], ["Ronde", "Ronde"], ["Très lisible", "Lisible"]];
 

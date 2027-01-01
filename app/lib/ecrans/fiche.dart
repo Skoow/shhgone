@@ -34,7 +34,7 @@ void ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) => d.grou
     : feuille<void>(context, contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici));
 
 Ligne _ligneTheme(BuildContext context, Discussion d) =>
-    Ligne('palette', 'Thème', valeur: d.teinte?.nom ?? "Celui de l'app", onTap: () => choisisTheme(context, d));
+    Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d));
 
 class _FicheNotes extends StatelessWidget {
   const _FicheNotes();

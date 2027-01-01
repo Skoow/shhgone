@@ -1,4 +1,5 @@
 import '../theme/couleurs.dart';
+import '../theme/theme_cree.dart';
 
 enum Jour { auto, jour, nuit }
 
@@ -6,6 +7,7 @@ enum Jour { auto, jour, nuit }
 class Reglages {
   const Reglages({
     this.teinte = Teinte.minuit,
+    this.theme,
     this.jour = Jour.auto,
     this.police = 'Onest',
     this.bascules = const {},
@@ -14,6 +16,13 @@ class Reglages {
   });
 
   final Teinte teinte;
+
+  /// Un thème créé passe devant [teinte].
+  final ThemeCree? theme;
+  String get nomTheme => theme?.nom ?? teinte.nom;
+  String get ecriture => theme?.police ?? police;
+  Couleurs couleurs({required bool nuit}) =>
+      theme == null ? Couleurs(teinte, nuit: nuit) : Couleurs.cree(theme!, nuit: nuit);
   final Jour jour;
   final String police;
 
@@ -37,6 +46,7 @@ class Reglages {
 
   Reglages avec({
     Teinte? teinte,
+    ThemeCree? theme,
     Jour? jour,
     String? police,
     Map<Cle, bool>? bascules,
@@ -44,6 +54,7 @@ class Reglages {
     (int, int)? calme,
   }) => Reglages(
     teinte: teinte ?? this.teinte,
+    theme: theme ?? (teinte == null ? this.theme : null),
     jour: jour ?? this.jour,
     police: police ?? this.police,
     bascules: bascules ?? this.bascules,

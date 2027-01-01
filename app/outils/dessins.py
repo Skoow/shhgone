@@ -5,14 +5,16 @@ M, T = R / "docs/conception/maquettes/lagon", R / "app/lib/theme"
 TETE = "// Écrit par outils/dessins.py : ne pas modifier à la main.\n"
 JS = """const fs=require("fs"),m=process.argv[1]+"/",lis=f=>fs.readFileSync(m+f,"utf8"),app=lis("app.js");global.window={};
 eval(lis("emojis.js"));const ligne=n=>app.split("\\n").find(l=>l.startsWith("const "+n+" ="));
-const [D,U,S,N,C]=new Function(lis("dessins.js").split("// Peint un dessin")[0]+lis("dessins.js").match(/const UNIVERS = {[^}]*};/)[0]+lis("dessins.js").match(/const CARREAU.*/)[0]+ligne("NOMSEMO")+ligne("CASES")+app.split("\\n").find(l=>l.startsWith("for (const [t, l] of CASES)"))+"return [Object.assign({},...Object.values(DESSINS)),UNIVERS,SIGNE,NOMSEMO,CASES]")();
-console.log(JSON.stringify([D,U,S,N,C,window.DESSINS_EMO]))"""
-D, U, SIGNE, NOMS, CASES, EMO = json.loads(subprocess.check_output(["node", "-e", JS, str(M)]))
+const [D,U,A,S,N,C]=new Function(lis("dessins.js").split("// Peint un dessin")[0]+lis("dessins.js").match(/const UNIVERS = {[^}]*};/)[0]+lis("dessins.js").match(/const CARREAU.*/)[0]+lis("dessins.js").match(/const AU_CHOIX.*/)[0]+ligne("NOMSEMO")+ligne("CASES")+app.split("\\n").find(l=>l.startsWith("for (const [t, l] of CASES)"))+"return [Object.assign({},...Object.values(DESSINS)),UNIVERS,AU_CHOIX,SIGNE,NOMSEMO,CASES]")();
+console.log(JSON.stringify([D,U,A,S,N,C,window.DESSINS_EMO]))"""
+D, U, CHOIX, SIGNE, NOMS, CASES, EMO = json.loads(subprocess.check_output(["node", "-e", JS, str(M)]))
 dart = lambda s: json.dumps(s, ensure_ascii=False).replace("$", "\\$") if "'" in s else f"'{s}'"
 
-themes = [t for t in U if t in re.findall(r"^  (\w+)\('", (T / "couleurs.dart").read_text(), re.M)]
+teintes = re.findall(r"^  (\w+)\('", (T / "couleurs.dart").read_text(), re.M)
+themes = [t for t in U if t in teintes or t in CHOIX]
 utiles = dict.fromkeys(n for t in themes for n in U[t].split())
 (T / "dessins.dart").write_text(TETE + "const univers = <String, String>{\n" + "".join(f"  '{t}': '{U[t]}',\n" for t in themes)
+    + "};\n\n/// Les fonds proposés à qui crée son thème.\nconst auChoix = <String, String>{\n" + "".join(f"  '{k}': '{n}',\n" for k, n in CHOIX.items())
     + f"}};\n\nconst signe = '{SIGNE}';\n\nconst dessins = <String, String>{{\n" + "".join(f"  '{n}':\n      '{D[n]}',\n" for n in utiles) + "};\n")
 
 def fois(a, b):

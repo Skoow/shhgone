@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' show Offset;
+
+import 'package:flutter/foundation.dart';
 
 import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
+import '../theme/theme_cree.dart';
 import 'code.dart';
 import 'feuillet.dart';
 import 'fond.dart';
@@ -626,7 +628,54 @@ class SourceEssai extends Source {
   @override
   void changeNotif(String discussion, int? rang) => _change(discussion, (d) => d.avec(notif: () => rang));
   @override
-  void changeTeinte(String discussion, Teinte? t) => _change(discussion, (d) => d.avec(teinte: () => t));
+  void changeTeinte(String discussion, Teinte? t) =>
+      _change(discussion, (d) => d.avec(teinte: () => t, theme: () => null));
+
+  @override
+  bool get peutCreerTheme => true;
+
+  @override
+  List<ThemeCree> themes = const [];
+
+  @override
+  void gardeTheme(ThemeCree t, {String? discussion}) {
+    final neuf = !themes.any((x) => x.id == t.id);
+    themes = [if (neuf) t, for (final x in themes) x.id == t.id ? t : x];
+    if (!neuf) {
+      for (final d in _discussions.values.where((d) => d.theme?.id == t.id).toList()) {
+        _discussions[d.id] = d.avec(theme: () => t);
+      }
+    }
+    discussion != null ? metsTheme(discussion, t) : regle(_reglages.avec(theme: t));
+  }
+
+  @override
+  void metsTheme(String discussion, ThemeCree t) =>
+      _change(discussion, (d) => d.avec(teinte: () => null, theme: () => t));
+
+  @override
+  VoidCallback supprimeTheme(ThemeCree t) {
+    final avant = themes, reglages = _reglages;
+    final portent = [
+      for (final d in _discussions.values)
+        if (d.theme?.id == t.id) d.id,
+    ];
+    themes = [
+      for (final x in themes)
+        if (x.id != t.id) x,
+    ];
+    for (final d in portent) {
+      changeTeinte(d, null);
+    }
+    regle(reglages.theme?.id == t.id ? reglages.avec(teinte: reglages.teinte) : reglages);
+    return () {
+      themes = avant;
+      for (final d in portent) {
+        metsTheme(d, t);
+      }
+      regle(reglages);
+    };
+  }
 
   @override
   String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) {

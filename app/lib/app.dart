@@ -80,7 +80,7 @@ class _CadreState extends State<_Cadre> {
         Jour.jour => false,
         Jour.nuit => true,
       };
-      final c = Couleurs(reglages.teinte, nuit: nuit);
+      final c = reglages.couleurs(nuit: nuit);
       return AnnotatedRegion(
         value: (nuit ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
           statusBarColor: const Color(0x00000000),
@@ -89,12 +89,12 @@ class _CadreState extends State<_Cadre> {
         ),
         child: Th(
           c: c,
-          police: reglages.police,
+          police: reglages.ecriture,
           child: ScrollConfiguration(
             behavior: const _Defilement(),
             child: DefaultTextStyle(
               style: TextStyle(
-                fontFamily: reglages.police,
+                fontFamily: reglages.ecriture,
                 fontSize: 16,
                 height: 1.4,
                 color: c.encre,

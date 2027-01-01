@@ -10,8 +10,6 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-const _blanc = Color(0xFFFFFFFF);
-
 /// Deux envois différents, dits avant et après : ma position en direct, ou le lieu de maintenant, qui ne bouge plus.
 Future<void> envoieLieu(BuildContext context, Discussion d) {
   final s = Donnees.lis(context), ici = s.position(s.moi.id);
@@ -110,6 +108,7 @@ class CarteLieu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final s = Donnees.of(context), moi = de == s.moi.id, qui = s.personne(de);
     final vif = x.direct && (moi ? s.partageVers(discussion) : s.position(de) != null);
     final ou = vif ? s.position(de)?.ou ?? x.ou : x.ou;
@@ -166,10 +165,10 @@ class CarteLieu extends StatelessWidget {
                               height: 9,
                               decoration: const BoxDecoration(color: Color(0xFF35C98A), shape: BoxShape.circle),
                             ),
-                          Flexible(child: Text(titre, style: style(16, 700, _blanc).copyWith(height: 1.3))),
+                          Flexible(child: Text(titre, style: style(16, 700, k).copyWith(height: 1.3))),
                         ],
                       ),
-                      if (sous != null) Text(sous, style: style(14, 400, _blanc).copyWith(height: 1.3)),
+                      if (sous != null) Text(sous, style: style(14, 400, k).copyWith(height: 1.3)),
                     ],
                   ),
                 ),
@@ -181,10 +180,10 @@ class CarteLieu extends StatelessWidget {
                       constraints: const BoxConstraints(minHeight: 38),
                       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
                       decoration: BoxDecoration(
-                        color: const Color(0x26FFFFFF),
+                        color: k.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(19),
                       ),
-                      child: Text('Arrêter', style: style(14, 600, _blanc)),
+                      child: Text('Arrêter', style: style(14, 600, k)),
                     ),
                   ),
               ],

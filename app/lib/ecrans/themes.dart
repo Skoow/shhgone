@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -10,8 +11,10 @@ import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/theme_cree.dart';
 import 'bulle.dart';
 import 'confort.dart';
+import 'mon_theme.dart';
 
 /// Le thème d'une seule discussion.
 Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
@@ -19,27 +22,52 @@ Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
   titre: 'Thème de cette discussion',
   contenu: (f) {
     final s = Donnees.of(f), ici = s.discussion(d.id)!;
-    return _Vignettes(
-      marge: 0,
-      propre: s.reglages.teinte,
-      choisie: ici.teinte,
-      onChoix: (t) => s.changeTeinte(d.id, t),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Vignettes(
+          marge: 0,
+          propre: s.reglages.theme ?? s.reglages.teinte,
+          choisie: ici.theme ?? ici.teinte,
+          onChoix: (t) => t is ThemeCree ? s.metsTheme(d.id, t) : s.changeTeinte(d.id, t as Teinte?),
+        ),
+        Ligne(
+          null,
+          'Créer un thème',
+          onTap: () {
+            Navigator.of(f).pop();
+            _cree(context, discussion: d.id);
+          },
+        ),
+      ],
     );
   },
 );
 
+void _cree(BuildContext context, {String? discussion}) => Donnees.lis(context).peutCreerTheme
+    ? creeTheme(context, discussion: discussion)
+    : va(context, (_) => const EcranConfort());
+
 /// Les thèmes en vignettes : ceux de Confort mènent à l'offre tant qu'elle n'est pas prise.
 class _Vignettes extends StatelessWidget {
   const _Vignettes({required this.choisie, required this.onChoix, this.propre, this.marge = 14});
-  final Teinte? choisie, propre;
-  final ValueChanged<Teinte?> onChoix;
+
+  /// Un thème : une [Teinte], ou un [ThemeCree].
+  final Object? choisie, propre;
+  final ValueChanged<Object?> onChoix;
   final double marge;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), confort = Donnees.of(context).moi.confort != null;
-    Widget une(Teinte? t) {
-      final ferme = t != null && !t.libre && !confort, oui = t == choisie, d = Couleurs(t ?? propre!, nuit: c.nuit);
+    Widget une(Object? t) {
+      final ferme = t is Teinte && !t.libre && !confort;
+      final oui = t is ThemeCree && choisie is ThemeCree ? t.id == (choisie! as ThemeCree).id : t == choisie;
+      final (nom, d) = switch (t ?? propre!) {
+        final ThemeCree x => (x.nom, Couleurs.cree(x, nuit: c.nuit)),
+        final Object x => ((x as Teinte).nom, Couleurs(x, nuit: c.nuit)),
+      };
+      final titre = t == null ? "Celui de l'app" : nom;
       Widget trait(double gauche, double large, double haut, Color k) => Positioned(
         left: gauche,
         top: haut,
@@ -51,7 +79,7 @@ class _Vignettes extends StatelessWidget {
       );
       return Touche(
         choisi: oui,
-        nom: "${t?.nom ?? "Celui de l'app"}${ferme ? ', avec Confort' : ''}",
+        nom: "$titre${ferme ? ', avec Confort' : ''}",
         onTap: () => ferme ? va(context, (_) => const EcranConfort()) : onChoix(t),
         child: SizedBox(
           width: t == null ? 86 : 74,
@@ -92,12 +120,7 @@ class _Vignettes extends StatelessWidget {
                   ],
                 ),
               ),
-              Text(
-                t?.nom ?? "Celui de l'app",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style(13, 600, c.encre),
-              ),
+              Text(titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(13, 600, c.encre)),
             ],
           ),
         ),
@@ -107,7 +130,14 @@ class _Vignettes extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: EdgeInsets.fromLTRB(marge, 4, marge, 10),
-      child: Row(spacing: 12, children: [if (propre != null) une(null), for (final t in Teinte.values) une(t)]),
+      child: Row(
+        spacing: 12,
+        children: [
+          if (propre != null) une(null),
+          for (final t in Donnees.of(context).themes) une(t),
+          for (final t in Teinte.values) une(t),
+        ],
+      ),
     );
   }
 }
@@ -118,81 +148,111 @@ class EcranThemes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), r = s.reglages, c = Th.of(context);
-    final lina = Discussion(id: 'exemple', nom: '', apercu: const Apercu(''), heure: s.maintenant);
-    Message dit(String de, String t, int m) =>
-        Message(id: '', de: de, heure: DateTime(2026, 1, 1, 18, m), contenu: Texte(t));
+    final s = Donnees.of(context), r = s.reglages;
     return PageTitre(
       titre: 'Thème',
       retour: true,
       onglets: false,
       enfants: [
-        ExcludeSemantics(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(14, 2, 14, 10),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: c.fondConversation,
-              borderRadius: BorderRadius.circular(26),
-              border: c.nuit ? Border.all(color: c.trait) : null,
-            ),
-            child: Stack(
-              children: [
-                if (r.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Bulle(dit('', 'Tu arrives quand\u202F?', 1), d: lina, actif: false),
-                      ),
-                      const SizedBox(height: 6),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Bulle(dit(s.moi.id, 'Dans dix minutes', 2), d: lina, actif: false),
-                      ),
-                      const SizedBox(height: 18),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Expanded(
-                              child: Container(
-                                constraints: const BoxConstraints(minHeight: 48),
-                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                alignment: Alignment.centerLeft,
-                                decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
-                                child: Text('Message', style: style(16, 400, c.gris)),
-                              ),
-                            ),
-                            Container(
-                              width: 50,
-                              height: 50,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
-                              child: Ic('microphone!', couleur: c.sur),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const ApercuTheme(),
         _Vignettes(
-          choisie: r.teinte,
-          onChoix: (t) => s.regle(r.avec(teinte: t)),
+          choisie: r.theme ?? r.teinte,
+          onChoix: (t) => s.regle(t is ThemeCree ? r.avec(theme: t) : r.avec(teinte: t! as Teinte)),
         ),
         Groupe(marge: 14, [
-          Ligne('image', Cle.dessins.titre, coche: r.actif(Cle.dessins), onTap: () => s.regle(r.bascule(Cle.dessins))),
+          Ligne('plus', 'Créer un thème', onTap: () => _cree(context)),
+          if (r.theme case final t?) ...[
+            Ligne(
+              'pencil-simple',
+              'Modifier « ${t.nom} »',
+              onTap: () => va(context, (_) => EcranMonTheme(t, modifie: true)),
+            ),
+            Ligne(
+              'trash',
+              'Supprimer « ${t.nom} »',
+              danger: true,
+              onTap: () => dit(context, '« ${t.nom} » supprimé', icone: 'trash', annule: s.supprimeTheme(t)),
+            ),
+          ] else
+            Ligne(
+              'image',
+              Cle.dessins.titre,
+              coche: r.actif(Cle.dessins),
+              onTap: () => s.regle(r.bascule(Cle.dessins)),
+            ),
         ]),
       ],
+    );
+  }
+}
+
+/// Le vrai rendu d'une discussion, en petit : tout réglage d'apparence s'y voit tout de suite.
+class ApercuTheme extends StatelessWidget {
+  const ApercuTheme({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context);
+    final lina = Discussion(id: 'exemple', nom: '', apercu: const Apercu(''), heure: s.maintenant);
+    Message dit(String de, String t, int m, [EtatEnvoi etat = EtatEnvoi.envoye]) =>
+        Message(id: '', de: de, heure: DateTime(2026, 1, 1, 18, m), contenu: Texte(t), etat: etat);
+    return ExcludeSemantics(
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: c.fondConversation,
+          borderRadius: BorderRadius.circular(26),
+          border: c.nuit ? Border.all(color: c.trait) : null,
+        ),
+        child: Stack(
+          children: [
+            if (c.theme != null || s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Bulle(dit('', 'On se voit quand\u202F?', 1), d: lina, actif: false),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Bulle(dit(s.moi.id, 'Dans dix minutes', 2, EtatEnvoi.vu), d: lina, actif: false),
+                  ),
+                  const SizedBox(height: 18),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+                            child: Text('Message', style: style(16, 400, c.gris)),
+                          ),
+                        ),
+                        Container(
+                          width: 50,
+                          height: 50,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
+                          child: Ic('microphone!', couleur: c.sur),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -12,8 +12,6 @@ import '../commun/textes.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-const _blanc = Color(0xFFFFFFFF);
-
 /// Le texte d'un message. Deux touchers choisissent un mot, dont on tire les deux bouts ; trois, tout le message.
 /// Un seul bouton, Copier ; toucher ailleurs annule.
 class MotsAChoisir extends StatefulWidget {
@@ -192,7 +190,7 @@ class _MotsAChoisirState extends State<MotsAChoisir> {
                         height: 23,
                         padding: const EdgeInsets.only(left: 7, right: 9),
                         decoration: BoxDecoration(
-                          color: _blanc,
+                          color: encreDe(context),
                           borderRadius: BorderRadius.only(
                             topLeft: Radius.circular(serre ? 12 : 0),
                             topRight: Radius.circular(serre ? 0 : 12),
@@ -235,7 +233,7 @@ class _MotsAChoisirState extends State<MotsAChoisir> {
           excludeFromSemantics: true,
           onTapUp: _touche,
           child: CustomPaint(
-            painter: _choix == null ? null : _Fond(() => _boites(_choix!.$1, _choix!.$2), _choix!),
+            painter: _choix == null ? null : _Fond(() => _boites(_choix!.$1, _choix!.$2), _choix!, encreDe(context)),
             child: Text.rich(key: _para, _span()),
           ),
         ),
@@ -245,14 +243,15 @@ class _MotsAChoisirState extends State<MotsAChoisir> {
 }
 
 class _Fond extends CustomPainter {
-  _Fond(this.boites, this.choix);
+  _Fond(this.boites, this.choix, this.couleur);
   final List<TextBox> Function() boites;
   final (int, int) choix;
+  final Color couleur;
 
   @override
   void paint(Canvas z, Size t) {
     for (final b in boites()) {
-      z.drawRect(b.toRect(), Paint()..color = _blanc);
+      z.drawRect(b.toRect(), Paint()..color = couleur);
     }
   }
 
@@ -279,7 +278,7 @@ class _Bout extends StatelessWidget {
           top: 18,
           bottom: 18,
           width: 2.5,
-          child: const ColoredBox(color: _blanc),
+          child: ColoredBox(color: encreDe(context)),
         ),
         if (debut)
           Positioned(
@@ -289,7 +288,7 @@ class _Bout extends StatelessWidget {
               width: 17,
               height: 17,
               decoration: BoxDecoration(
-                color: _blanc,
+                color: encreDe(context),
                 shape: BoxShape.circle,
                 border: Border.all(color: fond, width: 2.5),
               ),

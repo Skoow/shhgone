@@ -38,6 +38,7 @@ class Bulle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), s = Donnees.of(context), moi = m.de == s.moi.id, x = m.contenu;
+    final k = moi ? c.surEnvoyee : c.surRecue, fin = moi ? c.envoyeeFin : c.recueFin;
     final photo = x is Photo && !x.vueUnique;
     final fond = moi ? c.envoyee : c.recue, epingle = m.epingle != null;
     final rayon = BorderRadius.only(
@@ -108,10 +109,12 @@ class Bulle extends StatelessWidget {
                   style: style(
                     13.5,
                     700,
-                    melange(oklch(.86, .1, auteur.teinte ?? 260), _blanc, .75),
+                    k == _blanc
+                        ? melange(oklch(.86, .1, auteur.teinte ?? 260), _blanc, .75)
+                        : oklch(.36, .1, auteur.teinte ?? 260),
                   ).copyWith(height: 1.35),
                 ),
-              if (m.repond case final r?) Citation(r, couleur: _blanc, action: moi ? c.clair : _blanc),
+              if (m.repond case final r?) Citation(r, couleur: k, action: moi ? c.clair : k),
               _contenu(context, x, moi, fond, grand, enGroupe ? null : pied),
               if (enGroupe)
                 Row(
@@ -154,10 +157,15 @@ class Bulle extends StatelessWidget {
         constraints: BoxConstraints(minWidth: epingle ? 112 : 0),
         child: ClipRRect(
           borderRadius: rayon,
-          child: ColoredBox(
-            color: fond,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fond,
+              gradient: fin == null
+                  ? null
+                  : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [fond, fin]),
+            ),
             child: DefaultTextStyle.merge(
-              style: style(16.5, 400, _blanc).copyWith(height: 1.35),
+              style: style(16.5, 400, k).copyWith(height: 1.35),
               child: Stack(
                 children: [
                   corps,
@@ -168,7 +176,7 @@ class Bulle extends StatelessWidget {
                         double_: deux && m.reactions.values.toSet().length == 1,
                         moi: moi,
                         fond: !photo
-                            ? melange(_blanc, fond, .19)
+                            ? melange(k, fond, .19)
                             : moi
                             ? fond.withValues(alpha: .6)
                             : c.carte,
@@ -193,13 +201,13 @@ class Bulle extends StatelessWidget {
           : Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
     Vocal() => _Vocal(x, moi: moi, fond: fond, vif: actif, pied: pied),
     FicheContact(:final personne) => _Contact(personne, moi: moi, fond: fond),
-    Sondage() => CarteSondage(x, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),
-    Photo() => const Row(
+    Sondage() => CarteSondage(x, fond: fond, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),
+    Photo() => Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 9,
       children: [
-        Ic('camera', taille: 22, couleur: _blanc),
-        Text('Photo à vue unique'),
+        Ic('camera', taille: 22, couleur: encreDe(context)),
+        const Text('Photo à vue unique'),
       ],
     ),
     Document() => CarteDocument(
@@ -231,13 +239,14 @@ class Pied extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fin = m.fin, n = Donnees.lis(context).maintenant;
+    final fin = m.fin, n = Donnees.lis(context).maintenant, k = surPhoto ? _blanc : encreDe(context);
+    final ecrit = style(12, 450, k, .12).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]);
     return Semantics(
       label: fin == null ? null : 'Effacé dans ${reste(fin.difference(n))}',
       child: CustomPaint(
         foregroundPainter: fin == null
             ? null
-            : ContourTemps(fin.difference(n).inMilliseconds / m.duree!.inMilliseconds, _blanc),
+            : ContourTemps(fin.difference(n).inMilliseconds / m.duree!.inMilliseconds, k),
         child: Container(
           padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto ? 3 : 8, 1),
           decoration: surPhoto
@@ -251,15 +260,15 @@ class Pied extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 5,
             children: [
-              if (m.modifie) Text('modifié', style: _style),
-              Text(hm(m.heure), style: _style),
+              if (m.modifie) Text('modifié', style: ecrit),
+              Text(hm(m.heure), style: ecrit),
               if (moi)
                 Container(
                   padding: surPhoto ? null : const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   decoration: surPhoto
                       ? null
                       : BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(9)),
-                  child: Coches(m.etat, taille: .85, couleur: const Color(0x9EFFFFFF), vu: const Color(0xFF74F0A0)),
+                  child: Coches(m.etat, taille: .85, couleur: k.withValues(alpha: .62), vu: Th.of(context).vuBulle),
                 ),
             ],
           ),
@@ -267,13 +276,6 @@ class Pied extends StatelessWidget {
       ),
     );
   }
-
-  static final _style = style(
-    12,
-    450,
-    _blanc,
-    .12,
-  ).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]);
 }
 
 /// Le message auquel on répond.
@@ -388,7 +390,7 @@ class _Vague extends StatelessWidget {
       final large = (photo ? 15.0 : 9.0), t = photo ? 21.0 : 20.0;
       final images = [
         for (final e in l) Emoji(e, taille: t),
-        if (double_) Text('2', textScaler: TextScaler.noScaling, style: style(12, 700, _blanc)),
+        if (double_) Text('2', textScaler: TextScaler.noScaling, style: style(12, 700, encreDe(context))),
       ];
       return Align(
         alignment: moi ? Alignment.centerLeft : Alignment.centerRight,
@@ -418,13 +420,14 @@ class _Reactions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final c = Th.of(context), moi = Donnees.lis(context).moi.id, nb = <String, int>{};
     for (final e in m.reactions.values) {
       nb[e] = (nb[e] ?? 0) + 1;
     }
     final (oui, sur) = c.nuit ? (const Color(0xFF1553BD), _blanc) : (const Color(0xFFDCE8FF), const Color(0xFF1553BD));
     return CustomPaint(
-      painter: _Languette(melange(_blanc, fond, .19)),
+      painter: _Languette(melange(k, fond, .19)),
       child: Container(
         height: 38,
         constraints: const BoxConstraints(minWidth: 92),
@@ -453,7 +456,7 @@ class _Reactions extends StatelessWidget {
                       Text(
                         '$n',
                         textScaler: TextScaler.noScaling,
-                        style: style(13.5, 600, m.reactions[moi] == e ? sur : _blanc),
+                        style: style(13.5, 600, m.reactions[moi] == e ? sur : k),
                       ),
                     ],
                   ),
@@ -496,6 +499,7 @@ class _Contact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final s = Donnees.of(context), connu = s.contacts.any((x) => x.id == p.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -528,7 +532,7 @@ class _Contact extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 42),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(16)),
                 child: Text(s.demandee(p.id) ? 'Demande envoyée' : 'Ajouter', style: style(15, 600, fond)),
               ),
             ),
@@ -597,6 +601,7 @@ class _VocalState extends State<_Vocal> {
 
   @override
   Widget build(BuildContext context) {
+    final k = encreDe(context);
     final w = widget, joue = _temps != null, ouvert = joue || _place > Duration.zero;
     return SizedBox(
       width: 236,
@@ -615,11 +620,11 @@ class _VocalState extends State<_Vocal> {
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: w.moi ? const Color(0x2EFFFFFF) : _blanc,
-                    border: w.moi ? Border.all(color: const Color(0xD0FFFFFF), width: 1.5) : null,
+                    color: w.moi ? k.withValues(alpha: 0.18) : k,
+                    border: w.moi ? Border.all(color: k.withValues(alpha: 0.82), width: 1.5) : null,
                     shape: BoxShape.circle,
                   ),
-                  child: Ic(joue ? 'pause!' : 'play!', taille: 21, couleur: w.moi ? _blanc : w.fond),
+                  child: Ic(joue ? 'pause!' : 'play!', taille: 21, couleur: w.moi ? k : w.fond),
                 ),
               ),
               const SizedBox(width: 11),
@@ -627,8 +632,8 @@ class _VocalState extends State<_Vocal> {
                 child: Onde(
                   w.v.onde,
                   part: _place.inMilliseconds / max(1, w.v.duree.inMilliseconds),
-                  plein: _blanc,
-                  vide: const Color(0x47FFFFFF),
+                  plein: k,
+                  vide: k.withValues(alpha: 0.28),
                   onVa: w.vif ? (p) => _va(w.v.duree * p) : null,
                 ),
               ),
@@ -641,7 +646,10 @@ class _VocalState extends State<_Vocal> {
                     width: 42,
                     height: 26,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(10)),
+                    decoration: BoxDecoration(
+                      color: k.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     child: Text(
                       '${_vitesse == 1.5 ? '1,5' : _vitesse.round()}×',
                       textScaler: TextScaler.noScaling,
@@ -671,7 +679,7 @@ class _VocalState extends State<_Vocal> {
                         height: 22,
                         padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
-                          color: const Color(0x29FFFFFF),
+                          color: k.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: Row(
@@ -683,7 +691,7 @@ class _VocalState extends State<_Vocal> {
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: oui ? _blanc : null,
+                                  color: oui ? k : null,
                                   borderRadius: BorderRadius.circular(9),
                                 ),
                                 child: Text(
@@ -692,7 +700,7 @@ class _VocalState extends State<_Vocal> {
                                   style: style(
                                     11.5,
                                     oui ? 700 : 600,
-                                    oui ? w.fond : const Color(0xCCFFFFFF),
+                                    oui ? w.fond : k.withValues(alpha: 0.80),
                                     .115,
                                   ).copyWith(height: 1),
                                 ),

@@ -312,6 +312,54 @@ final Map<String, Chemin> ecrans = {
     await ecrans['notes']!(t);
     await touche(t, 'Notes pour moi, voir la fiche');
   },
+  'theme1': (t) async {
+    await reglage(t, 'Couleurs');
+    await touche(t, 'Créer un thème');
+    await touche(t, 'Dessins');
+  },
+  'theme1b': (t) async {
+    await reglage(t, 'Couleurs');
+    await touche(t, 'Créer un thème');
+    await touche(t, 'Photo');
+    await calcule(t);
+  },
+  'theme2': (t) async {
+    await ecrans['theme1']!(t);
+    await touche(t, 'Dégradé');
+    await touche(t, find.bySemanticsLabel('Aurore'));
+    await touche(t, 'Continuer');
+  },
+  'theme3': (t) async {
+    await ecrans['theme2']!(t);
+    await touche(t, 'Continuer');
+    await touche(t, find.bySemanticsLabel('Jaune'));
+    await vers(t, find.text('Dégradé'));
+    await touche(t, 'Dégradé');
+  },
+  'theme3b': (t) async {
+    await ecrans['theme2']!(t);
+    await touche(t, 'Continuer');
+    await touche(t, find.bySemanticsLabel('Choisir une autre couleur'));
+  },
+  'theme4': (t) async {
+    await ecrans['theme3']!(t);
+    await touche(t, 'Continuer');
+    await touche(t, 'Ronde');
+  },
+  'theme5': (t) async {
+    await ecrans['theme4']!(t);
+    await touche(t, 'Continuer');
+  },
+  'themepropre': (t) async {
+    await ecrans['theme5']!(t);
+    await touche(t, 'Enregistrer');
+  },
+  'themeconv': (t) async {
+    await ecrans['themepropre']!(t);
+    await touche(t, 'Retour');
+    await onglet(t, 'Discussions');
+    await ecrans['noeconv']!(t);
+  },
   'cadrer': (t) async {
     await ecrans['profil']!(t);
     await touche(t, 'Changer ma photo');

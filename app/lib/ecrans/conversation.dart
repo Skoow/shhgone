@@ -49,9 +49,21 @@ class EcranConversation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
-    final t = Donnees.of(context).discussion(id)?.teinte;
-    final c = t == null ? th.c : Couleurs(t, nuit: th.c.nuit);
-    return Th(c: c.enConversation, police: th.police, child: _Conversation(id));
+    final d = Donnees.of(context).discussion(id), cree = d?.theme, nuit = th.c.nuit;
+    final c = cree != null
+        ? Couleurs.cree(cree, nuit: nuit)
+        : d?.teinte != null
+        ? Couleurs(d!.teinte!, nuit: nuit)
+        : th.c;
+    final police = cree?.police ?? th.police;
+    return Th(
+      c: c.enConversation,
+      police: police,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontFamily: police),
+        child: _Conversation(id),
+      ),
+    );
   }
 }
 
@@ -417,7 +429,7 @@ class _ConversationState extends State<_Conversation> {
       color: c.fondConversation,
       child: Stack(
         children: [
-          if (_s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
+          if (c.theme != null || _s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
           Positioned.fill(
             child: ShaderMask(
               blendMode: BlendMode.dstIn,
