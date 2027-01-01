@@ -154,6 +154,16 @@ impl Serveur {
         s
     }
 
+    /// Tout ferme, comme le fait le panneau (D42-267).
+    pub fn fermer(&self, texte: &str, retour: u64) {
+        let f = serde_json::json!({ "texte": texte, "retour": retour });
+        std::fs::write(self.donnees.join("ferme"), f.to_string()).unwrap();
+    }
+
+    pub fn ouvrir(&self) {
+        std::fs::remove_file(self.donnees.join("ferme")).unwrap();
+    }
+
     /// Même dossier, même port.
     pub fn relancer(&mut self) {
         assert!(self.proc.is_none());
@@ -282,6 +292,9 @@ impl Serveur {
         while !tete.ends_with(b"\r\n\r\n") {
             flux.read_exact(&mut b).ok()?;
             tete.push(b[0]);
+        }
+        if tete.starts_with(b"HTTP/1.1 503 ") {
+            return None;
         }
         assert!(tete.starts_with(b"HTTP/1.1 101 "), "WebSocket refusé");
         let date = date_ms(&tete);

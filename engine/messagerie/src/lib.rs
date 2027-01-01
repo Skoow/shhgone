@@ -19,6 +19,7 @@ mod fil;
 mod garde;
 pub mod hors_ligne;
 pub mod inscription;
+pub mod maintenance;
 mod passes;
 pub mod preuve;
 pub mod profil;

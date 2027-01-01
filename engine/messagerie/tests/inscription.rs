@@ -314,8 +314,8 @@ fn reponse_finale_perdue() {
         let avant = corps(&finir(&i));
         let r = perdue.as_ref().map(lue);
         assert!(matches!(i.lire_fin(r.as_ref()), Fin::Perdue));
-        // Occupé, pseudo pris : rien n'est créé, on ne sait toujours pas pour la première.
-        for (statut, code) in [(503, "busy"), (409, "pseudo_pris")] {
+        // Occupé, fermé, pseudo pris : rien n'est créé, on ne sait toujours pas pour la première.
+        for (statut, code) in [(503, "busy"), (503, "closed"), (409, "pseudo_pris")] {
             let r = rep(statut, &json!({ "error": code }));
             let r = i.lire_fin(Some(&lue(&r)));
             assert!(matches!(r, Fin::Refusee(e) if e == refus(statut, code)));

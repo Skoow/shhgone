@@ -1116,6 +1116,14 @@ reprise d'une ouverture ratée, niveau gardé au coffre, réveil unique, vie de 
 machine, appel du bloqué pendant le blocage, conversation terminée pendant un appel, « Se déconnecter »,
 compte jamais écrit, réveil périmé.
 
+### Serveur fermé (`src/maintenance.rs`, D42-267)
+
+L'app donne à `Maintenance` chaque réponse du serveur (`recue`) et chaque connexion des boîtes refusée ou coupée (`coupee`) ;
+elle envoie `lire()` quand la machine le demande, et rend la réponse à `etat`, même absente. `Fermee` porte le texte et
+l'heure à montrer, `Rouverte` demande l'événement `ReseauRevenu` de la machine de tête : connexions et fichiers repartent
+aussitôt. Aucun message n'y passe : chaque machine garde les siens, comme après une coupure. Tests :
+`tests/maintenance.rs`, et `maintenance_face_au_serveur` contre le vrai serveur.
+
 ## Septième tranche : le contenu des discussions à deux
 
 `src/discussions.rs` (événements, actions, règles : son en-tête les dit toutes) et `src/fil.rs` (un fil et son

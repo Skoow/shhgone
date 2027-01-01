@@ -33,6 +33,7 @@ use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf};
 use shhdrop_messagerie::fichiers::Transfert;
+use shhdrop_messagerie::maintenance;
 use shhdrop_messagerie::suppression::annoncee;
 use shhdrop_salon::{
     GesteGroupe, IdentiteCompte, Motif, SortePiece, TAILLE_TEXTE_SCELLE, TAILLES4, boite_demandes,
@@ -146,6 +147,7 @@ impl Monde {
                 fait = true;
                 self.ev(i, e);
             }
+            self.tels[i].surveiller(&self.srv, t);
             if constat {
                 let e = self.tels[i].constat();
                 self.ev(i, e);
@@ -1083,6 +1085,73 @@ fn signalement_face_au_serveur() {
     assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
     m.saut += 10 * 60_000;
     m.attendre("signalé", |m| m.srv.sql("comptes.db", n) == [[4]]);
+}
+
+/// Tout fermé par l'exploitant, puis rouvert (D42-267) : dit à la personne, sans relance ; un message
+/// écrit pendant arrive une fois ; le serveur n'est pas martelé.
+#[test]
+fn maintenance_face_au_serveur() {
+    use maintenance::{Action as M, Fermeture};
+    let Some(mut m) = Monde::lancer() else {
+        return;
+    };
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    m.lier(a, b, PSEUDOS[1]);
+    m.echanger(a, b, "avant");
+
+    let retour = m.heure(a) / 1000 + 3600;
+    m.srv.fermer("De retour à 9 h.", retour);
+    m.attendre("fermé, dit aux deux", |m| {
+        let dit = |v: Voix| !m.tels[v.tel].montre.is_empty();
+        dit(a) && dit(b)
+    });
+    let f = M::Fermee(Fermeture {
+        texte: "De retour à 9 h.".into(),
+        retour: Some(retour * 1000),
+    });
+    assert_eq!(m.tels[a.tel].montre, [f]);
+
+    // Écrit pendant : gardé. Une recherche est refusée, sans rien casser.
+    m.ecrire(a, b, "pendant", SEPT_JOURS);
+    let r = m.demande(z.tel, "recherche", |demande| {
+        Evenement::Contacts(C::Chercher {
+            demande,
+            pseudo: PSEUDOS[0].into(),
+        })
+    });
+    assert!(matches!(r, Rendu::Fait(Err(_))));
+    // Dix minutes, seconde par seconde.
+    let n = m.srv.http.borrow().len();
+    for _ in 0..600 {
+        m.saut += 1000;
+        while m.pas() {}
+    }
+    let vues = m.srv.http.borrow();
+    let status = |e: &&serveur::Echange| e.chemin == "/api/status";
+    let (lectures, n) = (vues[n..].iter().filter(status).count(), vues.len() - n);
+    eprintln!(
+        "dix minutes fermé, trois téléphones : {n} requêtes, dont {lectures} lectures de l'état"
+    );
+    assert!((45..=93).contains(&lectures) && n < 150, "{n}, {lectures}");
+    drop(vues);
+    assert!(!m.lus(b, a, false).contains(&"pendant"));
+
+    m.srv.ouvrir();
+    m.saut += 60_000;
+    m.attendre("rouvert", |m| {
+        m.tels.iter().all(|t| t.montre.last() == Some(&M::Rouverte))
+    });
+    m.attendre("écrit pendant, reçu", |m| {
+        m.lus(b, a, false).contains(&"pendant")
+    });
+    m.echanger(b, a, "après");
+    for v in [(b, a, false), (a, b, true)] {
+        let l = m.lus(v.0, v.1, v.2).into_iter();
+        assert_eq!(l.filter(|x| *x == "pendant").count(), 1);
+    }
+    for t in &m.tels {
+        assert_eq!(t.montre.len(), 2, "une fois fermé, une fois rouvert");
+    }
 }
 
 /// Identité bloquée : son blocage lu, contesté une fois ; personne d'autre ne le lit ni ne le conteste.

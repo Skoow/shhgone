@@ -60,8 +60,8 @@ pub enum Fin {
     /// Étape disparue après une réponse perdue : entrer par la passkey ([`crate::compte::connecter`]),
     /// puis [`Inscription::rejointe`] ; 403 `identifiants` : pas de compte, tout recommencer.
     Connecter,
-    /// `pseudo_pris` : en changer, passkey et clé restent ; `busy` ou une limite : plus tard ; le
-    /// reste : tout recommencer.
+    /// `pseudo_pris` : en changer, passkey et clé restent ; `busy`, `closed` ou une limite : plus
+    /// tard, la même étape ; le reste : tout recommencer.
     Refusee(annuaire::Erreur),
 }
 

@@ -16,6 +16,7 @@ use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
 use shhdrop_messagerie::fichiers::{Quoi, Reponse};
+use shhdrop_messagerie::maintenance::{self, Maintenance};
 use shhdrop_messagerie::profil;
 use shhdrop_messagerie::suppression::{self, Gardee, Suppression};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -116,6 +117,10 @@ pub struct Tel {
     pub creations: Vec<[Vec<String>; 2]>,
     bail: Option<u64>,
     son: Option<Son>,
+    pub maintenance: Maintenance,
+    pub montre: Vec<maintenance::Action>,
+    refus: Vec<contacts::Recue>,
+    coupee: bool,
     /// Compte supprimé : la machine qui prend la place de `m` ; `parti` : elle a fini.
     suppression: Option<Suppression>,
     pub parti: bool,
@@ -171,6 +176,10 @@ impl Tel {
             creations: Vec::new(),
             bail: None,
             son: None,
+            maintenance: Maintenance::default(),
+            montre: Vec::new(),
+            refus: Vec::new(),
+            coupee: false,
             suppression: None,
             parti: false,
         }
@@ -228,6 +237,29 @@ impl Tel {
         }
     }
 
+    /// Ce que l'app fait de [`Maintenance`], après chaque pas.
+    pub fn surveiller(&mut self, srv: &Serveur, t: u64) {
+        use maintenance::Action as M;
+        let refus = std::mem::take(&mut self.refus).into_iter();
+        let mut l: Vec<_> = refus
+            .filter_map(|r| self.maintenance.recue(t, &reponse(&r)))
+            .collect();
+        if std::mem::take(&mut self.coupee) {
+            l.extend(self.maintenance.coupee(t));
+        }
+        l.extend(self.maintenance.heure(t));
+        assert!(l.len() <= 1, "deux lectures à la fois");
+        if l.contains(&M::Lire) {
+            let r = self.requete(srv, &maintenance::lire());
+            let (r, alea) = (r.as_ref().map(reponse), u16::from_be_bytes(alea()));
+            let a = self.maintenance.etat(t, alea, r.as_ref());
+            if a == Some(M::Rouverte) {
+                self.file.push_back(Evenement::ReseauRevenu);
+            }
+            self.montre.extend(a);
+        }
+    }
+
     /// Message d'une connexion, ou sa fin. Faux : elle n'est pas à ce téléphone.
     pub fn arrivee(&mut self, ws: u64, m: &Result<Vec<u8>, u16>) -> bool {
         let est = |g: &Garde| g.lien.as_ref().is_some_and(|(_, w)| w.numero == ws);
@@ -242,6 +274,7 @@ impl Tel {
             }
             Err(code) => {
                 g.lien = None;
+                self.coupee = true;
                 let code = *code;
                 V::Fermee { connexion, code }
             }
@@ -467,6 +500,10 @@ impl Tel {
         if let Some(avant) = avant {
             self.creations.push([avant, self.lignes_du_compte(srv)]);
         }
+        if r.statut == 503 {
+            let (statut, corps) = (r.statut, r.corps.clone());
+            self.refus.push(contacts::Recue { statut, corps });
+        }
         let mut corps = r.corps;
         if let Some(kp) = self.kp_force.as_ref().filter(|_| q.route.ends_with("/key")) {
             let mut v: serde_json::Value = serde_json::from_slice(&corps).unwrap();
@@ -547,7 +584,8 @@ impl Tel {
                 return None;
             }
             Q::Trouve { demande, resultat } => {
-                self.finir(demande, Rendu::Trouve(resultat.unwrap()));
+                let r = resultat.map_or_else(|e| Rendu::Fait(Err(format!("{e:?}"))), Rendu::Trouve);
+                self.finir(demande, r);
                 return None;
             }
             Q::Suggestions { demande, resultat } => {
@@ -588,10 +626,11 @@ impl Tel {
                         g.lien = Some((connexion, ws));
                         V::Ouverte { connexion }
                     }
-                    None => V::Fermee {
-                        connexion,
-                        code: 1006,
-                    },
+                    None => {
+                        self.coupee |= reseau;
+                        let code = 1006;
+                        V::Fermee { connexion, code }
+                    }
                 }
             }
             Q::Fermer { connexion } => {
@@ -848,6 +887,14 @@ pub fn du_fil(soi: Soi, evenement: D) -> Evenement {
     match soi {
         None => Evenement::Discussions(evenement),
         Some(id) => Evenement::DiscussionsDe { id, evenement },
+    }
+}
+
+fn reponse(r: &contacts::Recue) -> annuaire::Reponse<'_> {
+    annuaire::Reponse {
+        statut: r.statut,
+        date_ms: None,
+        corps: &r.corps,
     }
 }
 
