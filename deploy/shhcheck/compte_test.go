@@ -356,7 +356,7 @@ func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 		BlobPrive  string   `json:"blob_prive"`
 		GenProfil  uint64   `json:"gen_profil"`
 	}
-	// Preuve anti-robot exigée par la connexion (décision du 26 novembre), après le geste.
+	// Preuve anti-robot exigée par la connexion, après le geste.
 	preuve, shownAt := preuveAltcha(t, url)
 	if st := appel(t, url, "/api/account/signin/finish", map[string]any{"etape": d.Etape, "credential": reponse,
 		"persistante": false, "altcha": preuve, "hp": "", "shown_at": shownAt,

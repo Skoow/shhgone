@@ -1,18 +1,11 @@
 module github.com/skoow/shhdrop/deploy/caddy
 
-// Caddy v2.11.9 (dernière version, publiée le 4 novembre 2026), compilé par nous pour monter les
-// modules à failles connues que l'image officielle embarque (govulncheck, jobs go de ci.yml et
-// caddy de securite.yml). Montées relevées le 21 et le 22 décembre 2026 : golang.org/x/net
-// (GO-2026-7051), go.opentelemetry.io/otel, otel/sdk, otel/trace et otel/sdk/log v1.47.0
-// (GO-2026-6974, 6975), github.com/klauspost/compress v1.20.2 (GO-2026-6865),
-// github.com/go-chi/chi/v5 v5.5.0 (GO-2026-6824), github.com/smallstep/certificates v0.31.0
-// (retire go-jose/v3, GO-2026-6810 à 6813) ; les autres montées sont celles qu'elles exigent
-// (go get, go mod tidy). Règle des 7 jours (spec §24) levée par le propriétaire le 22 décembre
-// pour certificates v0.31.0 (16 décembre), smallstep/scep v0.2.0 et smallstep/pkcs7 v0.3.0
-// (15 décembre) : écarts relus (revue docs/conception/revues/2026-12-22-montee-caddy.md) ;
-// golang.org/x/crypto v0.62.0 le 25 décembre, comme le serveur. Même
-// chaîne d'outils que server/go.mod. Une nouvelle version de Caddy : changer la ligne require,
-// retirer les montées devenues inutiles, go mod tidy, puis deploy/test-proxy.sh avec ce binaire.
+// Caddy v2.11.9, compilé par nous pour monter les modules à failles connues que l'image officielle
+// embarque (govulncheck, jobs de ci.yml et securite.yml) : les lignes « require » montées et celles
+// qu'elles exigent. La règle des 7 jours (spec §24) a été levée pour certaines, écarts relus dans
+// docs/conception/revues/2026-12-22-montee-caddy.md. Nouvelle version de Caddy : changer la ligne
+// require, retirer les montées devenues inutiles, go mod tidy, puis deploy/test-proxy.sh. Même
+// chaîne d'outils que server/go.mod.
 
 go 1.26.0
 

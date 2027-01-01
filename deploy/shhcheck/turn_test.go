@@ -285,8 +285,8 @@ func TestRelaisDeBoutEnBout(t *testing.T) {
 		t.Fatal("troisième allocation :", err)
 	}
 	defer r3.Close()
-	// Audit du 5 décembre : une autre allocation du relais (même adresse, donc même permission)
-	// n'atteint pas B tant que B ne lui a pas écrit ; A, si.
+	// Une autre allocation du relais (même adresse, donc même permission) n'atteint pas B tant que
+	// B ne lui a pas écrit ; A, si.
 	if _, err := r3.WriteTo([]byte("intrus"), rb.LocalAddr()); err != nil {
 		t.Fatal(err)
 	}
@@ -380,8 +380,8 @@ func TestPlafondParNom(t *testing.T) {
 		r.Close()
 		t.Fatal("troisième allocation du même identifiant acceptée")
 	}
-	// Audit du 5 décembre : un nouvel identifiant du MÊME appareil (même étiquette, autre aléa)
-	// partage le quota ; celui d'un autre appareil a le sien.
+	// Un nouvel identifiant du MÊME appareil (même étiquette, autre aléa) partage le quota ; celui
+	// d'un autre appareil a le sien.
 	meme, mdpM := identifiantsAvec(secretTest, time.Now().Add(2*time.Hour), "0011223344556677ffeeddccbbaa9988")
 	if r, err := client(t, adresse, meme, mdpM).Allocate(); err == nil {
 		r.Close()
@@ -395,7 +395,7 @@ func TestPlafondParNom(t *testing.T) {
 	r.Close()
 }
 
-// Débit de tout le relais (audit du 5 décembre) : partagé entre les allocations.
+// Débit de tout le relais : partagé entre les allocations.
 func TestDebitTotal(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	total := &seau{octetsSecond: 1500, jetons: 1500}
