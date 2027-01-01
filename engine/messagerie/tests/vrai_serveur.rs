@@ -952,6 +952,7 @@ impl Monde {
                 ik,
                 motif: Motif::Arnaque,
                 texte,
+                puis: None,
             };
             de(v.soi, e)
         };
@@ -1023,6 +1024,33 @@ fn signalement_face_au_serveur() {
     }
     assert_eq!(refaite("motif", 2.into()), (403, "jeton".into()), "rejouée");
     assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
+
+    // D'un seul geste : bloqué tout de suite, signalé plus tard, l'app fermée entre les deux.
+    m.lier(z, b, PSEUDOS[1]);
+    let (ik, texte) = (b.ik, Box::new([0xA5; TAILLE_TEXTE_SCELLE]));
+    m.faire(z.tel, "signaler et bloquer", |demande| {
+        let puis = Some(contacts::Geste::Bloquer {
+            nom: PSEUDOS[1].to_owned(),
+        });
+        let motif = Motif::Harcelement;
+        Evenement::Contacts(C::Signaler {
+            demande,
+            ik,
+            motif,
+            texte,
+            puis,
+        })
+    });
+    m.attendre("bloqué", |m| {
+        !m.lies(z, b) && m.jeu(b).bloque_par.contains(&z.ik)
+    });
+    m.tels[z.tel].couper();
+    m.tels[z.tel].relancer();
+    m.tels[z.tel].reseau = true;
+    m.ouvrir(z.tel);
+    assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
+    m.saut += 10 * 60_000;
+    m.attendre("signalé", |m| m.srv.sql("comptes.db", n) == [[4]]);
 }
 
 /// Identité bloquée : son blocage lu, contesté une fois ; personne d'autre ne le lit ni ne le conteste.

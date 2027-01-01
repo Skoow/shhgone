@@ -46,7 +46,7 @@ use crate::appels::{self, Appels, Qui, Vue};
 use crate::coffres::{
     self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil, Telephone,
 };
-use crate::contacts::{self, Contacts};
+use crate::contacts::{self, Contacts, Geste};
 use crate::contrats::{self, Constat, Contrat, Coupe, Ecarts, Veilleur};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
@@ -582,7 +582,13 @@ impl App {
                     }
                 } else if permis(&e) {
                     // Bloquer : l'appel avec lui s'arrête tout de suite, rien n'en reste.
-                    if let C::Conversations(V::Bloquer { ik, .. }) = &e {
+                    if let C::Conversations(V::Bloquer { ik, .. })
+                    | C::Signaler {
+                        ik,
+                        puis: Some(Geste::Bloquer { .. }),
+                        ..
+                    } = &e
+                    {
                         let qui = Qui {
                             identite: soi,
                             ik: *ik,

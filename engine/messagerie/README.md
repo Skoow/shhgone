@@ -604,6 +604,8 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
 - `Signaler { ik, motif, texte }` : fin par `Action::Demandee`, comme `Demander`. `texte` : 16 384 octets déjà scellés. `JamaisParle` : rien
   signé par cette personne ; `SansJeton` : serveur fermé aux signalements, ou trois déjà partis aujourd'hui. À faire avant de bloquer, de refuser
   ou de quitter. Règles et limites : `docs/conception/specs/2026-12-31-blocages-design.md` §1 ter.
+- `Signaler { …, puis: Some(Geste::Bloquer { nom } | Geste::Refuser) }` : d'un seul geste. Fin par celle du geste (`Tranchee`, ou `Reponse` des
+  conversations), par `Demandee` si rien n'a commencé. Gardé sur l'appareil, envoyé quelques minutes plus tard, 7 jours au plus.
 - `LireLimite`, `Contester { texte }` : son propre blocage après signalements ; fin par `Action::Demandee`, puis `Contacts::limite(id)`. Un à la fois.
 - Une tâche à la fois, dans l'ordre (le site les mène de front) : des recherches simultanées ne font qu'un
   remplissage et qu'une fenêtre. `Fermer` : tout ce qui attend reçoit `Ferme`, jetons et fenêtre lâchés.

@@ -1435,6 +1435,25 @@ fn evenements_reserves_a_la_machine_refuses() {
     assert!(m.tels[B].m.appel(&qui(ika), m.t).is_some());
 }
 
+/// Signaler et bloquer d'un seul geste raccroche comme bloquer.
+#[test]
+fn signaler_et_bloquer_raccroche() {
+    let mut m = Monde::contacts_faits();
+    let ikb = m.tels[B].ik();
+    assert_eq!(m.appeler(A, B), Ok(()));
+    m.decrocher(B, A);
+    let nom = "Nom affiché".to_owned();
+    let e = contacts::Evenement::Signaler {
+        demande: m.numero(A),
+        ik: ikb,
+        motif: shhdrop_salon::Motif::Harcelement,
+        texte: Box::new([0; shhdrop_salon::TAILLE_TEXTE_SCELLE]),
+        puis: Some(contacts::Geste::Bloquer { nom }),
+    };
+    m.brut(A, Evenement::Contacts(e));
+    assert!(m.tels[A].m.appel(&qui(ikb), m.t).is_none());
+}
+
 /// Blocage en cours (l'enregistrement de l'appareil pas encore écrit) : un appel du bloqué qui
 /// arrive à ce moment ne sonne pas.
 #[test]

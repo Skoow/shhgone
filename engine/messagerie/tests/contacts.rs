@@ -10,7 +10,7 @@ use shhdrop_messagerie::coffres::{
     self, Bloque, Bouclier, Conversation, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
 };
 use shhdrop_messagerie::contacts::{
-    Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Resultat,
+    Action, Contacts, DemandeRecue, Erreur, Evenement, Geste, Ouverture, Resultat,
 };
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::preuve::{self, Reconnue};
@@ -561,7 +561,7 @@ impl App {
             Action::Appareil { ecriture, octets } => {
                 srv.journal.push("etat".into());
                 if let Some(n) = &mut self.etat_au_rang {
-                    *n -= 1;
+                    *n = n.wrapping_sub(1);
                     self.etat_rate = u32::from(*n == 0);
                 }
                 let ok = self.etat_rate == 0;
@@ -6135,6 +6135,7 @@ fn signaler(srv: &mut Serveur, x: &mut App, ik: Ik) -> Result<(), Erreur> {
         ik,
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+        puis: None,
     };
     let actions = x.envoyer(e);
     x.derouler(srv, actions);
@@ -6272,6 +6273,7 @@ fn signaler_au_nom_d_une_identite_ajoutee() {
         ik: b.ik(),
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+        puis: None,
     };
     for (pour, attendu) in [(None, Err(Erreur::JamaisParle)), (Some(id), Ok(()))] {
         let actions = a.envoyer(match pour {
@@ -6386,4 +6388,209 @@ fn blocage_un_a_la_fois_et_ferme_en_route() {
     let actions = a.envoyer(Evenement::Fermer);
     a.derouler(&mut srv, actions);
     assert_eq!(a.demandees.remove(&901), Some(Err(Erreur::Ferme)));
+}
+
+fn bloquer_geste() -> Geste {
+    let nom = "Nom affiché".into();
+    Geste::Bloquer { nom }
+}
+
+fn signaler_et(x: &mut App, ik: Ik, geste: Geste) -> (u64, Vec<Action>) {
+    x.demande += 1;
+    let e = Evenement::Signaler {
+        demande: x.demande,
+        ik,
+        motif: Motif::Harcelement,
+        texte: Box::new([x.demande as u8; TAILLE_TEXTE_SCELLE]),
+        puis: Some(geste),
+    };
+    (x.demande, x.envoyer(e))
+}
+
+/// Assez pour l'envoi d'un signalement gardé.
+fn patienter(srv: &mut Serveur, x: &mut App) {
+    sonner(srv, x, 60_000, 12);
+}
+
+fn sonner(srv: &mut Serveur, x: &mut App, ms: u64, n: usize) {
+    for _ in 0..n {
+        x.heure(srv, ms);
+    }
+}
+
+fn mes_bloques(x: &App) -> Vec<Ik> {
+    x.coffre().bloques
+}
+
+/// Alice, qui a accepté la demande de Bob, ou l'a seulement reçue.
+fn ennuyee(accepte: bool) -> (Serveur, App, Ik) {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut b = App::compte(&mut srv, "bob");
+    srv.jetons_signalement = 0;
+    let mut a = App::compte(&mut srv, "alice");
+    if accepte {
+        lier(&mut srv, &mut b, &mut a);
+    } else {
+        demander_a(&mut srv, &mut b, "alice", &mut a);
+    }
+    (srv, a, b.ik())
+}
+
+/// L'app tuée après chacune de ses actions : bloqué ou refusé, donc signalé ; pour un contact, jamais l'un
+/// sans l'autre.
+#[test]
+fn signaler_puis_agir_tuee_n_importe_ou_la_preuve_reste() {
+    for (accepte, geste) in [
+        (true, bloquer_geste()),
+        (false, bloquer_geste()),
+        (false, Geste::Refuser),
+    ] {
+        for n in 0.. {
+            let (mut srv, mut a, ik) = ennuyee(accepte);
+            let (_, actions) = signaler_et(&mut a, ik, geste.clone());
+            a.arret = Some(n);
+            a.derouler(&mut srv, actions);
+            let entier = a.arret != Some(0);
+            assert!(srv.signales.is_empty(), "parti en même temps que le geste");
+            let mut a = a.recharger_inscrit(&mut srv);
+            patienter(&mut srv, &mut a);
+            let fait = match geste {
+                Geste::Bloquer { .. } => mes_bloques(&a) == [ik],
+                Geste::Refuser => a.coffre().premiere.refuses == [ik],
+            };
+            let signale = srv.signales.len() == 1;
+            assert!(signale || !fait, "{accepte} {n} : fait sans être signalé");
+            assert!(!accepte || signale == fait, "{n} : l'un sans l'autre");
+            assert!(!entier || fait && signale, "{accepte} {n}");
+            assert!(a.etat().get("signalements").is_none(), "{n} : pas oublié");
+            // Rien n'est à refaire.
+            let mut a = a.recharger_inscrit(&mut srv);
+            patienter(&mut srv, &mut a);
+            assert_eq!(srv.signales.len(), usize::from(signale));
+            if entier {
+                assert!(n > 2, "{n}");
+                break;
+            }
+        }
+    }
+}
+
+/// Sans réseau, puis avec ; serveur fermé aux signalements : oublié au bout de sept jours.
+#[test]
+fn signalement_garde_attend_le_reseau_sept_jours_au_plus() {
+    let (mut srv, mut a, ik) = ennuyee(true);
+    let (d, actions) = signaler_et(&mut a, ik, bloquer_geste());
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.conv_reponses.remove(&d), Some(Ok(())));
+    srv.coupee = Some("POST reports");
+    patienter(&mut srv, &mut a);
+    assert!(srv.signales.is_empty());
+    srv.coupee = None;
+    sonner(&mut srv, &mut a, 3_600_000, 2);
+    assert_eq!(srv.signales.len(), 1);
+
+    let (mut srv, mut a, ik) = ennuyee(true);
+    srv.signalements = false;
+    a.jetons = None;
+    let mut a = a.recharger_inscrit(&mut srv);
+    let (_, actions) = signaler_et(&mut a, ik, bloquer_geste());
+    a.derouler(&mut srv, actions);
+    patienter(&mut srv, &mut a);
+    assert!(a.etat().get("signalements").is_some());
+    srv.maintenant += 8 * JOUR_MS;
+    a.t = srv.maintenant;
+    sonner(&mut srv, &mut a, 3_600_000, 2);
+    assert!(a.etat().get("signalements").is_none() && srv.signales.is_empty());
+    assert_eq!(mes_bloques(&a), [ik]);
+}
+
+/// Écriture de l'appareil ratée : rien n'est fait, le geste est à refaire ; un seul signalement part. Sans
+/// preuve ou sans demande : refusé d'emblée, rien ne part.
+#[test]
+fn signaler_puis_agir_rate_refait_un_seul_signalement() {
+    for (accepte, geste) in [(true, bloquer_geste()), (false, Geste::Refuser)] {
+        let (mut srv, mut a, ik) = ennuyee(accepte);
+        let (d, actions) = signaler_et(&mut a, ik, geste.clone());
+        a.derouler_avec_etat_rate(&mut srv, actions, 1);
+        let rate = match accepte {
+            true => a.conv_reponses.remove(&d) == Some(Err(conversations::Erreur::Rangement)),
+            false => a.tranchees.remove(&d) == Some(Err(Erreur::Rangement)),
+        };
+        assert!(rate);
+        patienter(&mut srv, &mut a);
+        assert!(srv.signales.is_empty() && mes_bloques(&a).is_empty());
+        assert!(a.coffre().premiere.refuses.is_empty());
+        let (_, actions) = signaler_et(&mut a, ik, geste);
+        a.derouler(&mut srv, actions);
+        patienter(&mut srv, &mut a);
+        assert_eq!(srv.signales.len(), 1);
+        assert!(mes_bloques(&a) == [ik] || a.coffre().premiere.refuses == [ik]);
+    }
+    let (mut srv, mut a, ik) = ennuyee(true);
+    for (ik, geste, e) in [
+        ([9; 32], bloquer_geste(), Erreur::JamaisParle),
+        (ik, Geste::Refuser, Erreur::DemandeInconnue),
+    ] {
+        let (d, actions) = signaler_et(&mut a, ik, geste);
+        a.derouler(&mut srv, actions);
+        assert_eq!(a.demandees.remove(&d), Some(Err(e)));
+    }
+    patienter(&mut srv, &mut a);
+    assert!(mes_bloques(&a).is_empty() && srv.signales.is_empty());
+}
+
+/// Coffre injoignable : le blocage est rejoué à l'ouverture suivante, son signalement n'est pas perdu.
+#[test]
+fn signaler_et_bloquer_coffre_rate_rejoue_et_signale() {
+    let (mut srv, mut a, ik) = ennuyee(true);
+    a.coffre_coupe = Some(Echec::Autre);
+    let (d, actions) = signaler_et(&mut a, ik, bloquer_geste());
+    a.derouler(&mut srv, actions);
+    assert!(a.conv_reponses.remove(&d).unwrap().is_err() && mes_bloques(&a).is_empty());
+    a.coffre_coupe = None;
+    let mut a = a.recharger_inscrit(&mut srv);
+    patienter(&mut srv, &mut a);
+    assert_eq!(mes_bloques(&a), [ik]);
+    assert_eq!(srv.signales.len(), 1);
+}
+
+/// Dix en attente : le onzième est refusé d'emblée, avec son geste.
+#[test]
+fn dix_signalements_gardes_au_plus() {
+    let (mut srv, mut a, ik) = ennuyee(true);
+    let mut v = a.etat();
+    let (_, actions) = signaler_et(&mut a, ik, bloquer_geste());
+    a.derouler(&mut srv, actions);
+    let un = a.etat()["signalements"][0].clone();
+    let l = (0..10u8).map(|i| {
+        let mut s = un.clone();
+        s["ik"] = hex(&[i; 32]).into();
+        s
+    });
+    v["signalements"] = l.collect();
+    let (mut srv, mut a, ik) = ennuyee(true);
+    let mut e = a.etat();
+    e["signalements"] = v["signalements"].clone();
+    a.etat = Some(serde_json::to_vec(&e).unwrap());
+    let mut a = a.recharger_inscrit(&mut srv);
+    let (d, actions) = signaler_et(&mut a, ik, bloquer_geste());
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.demandees.remove(&d), Some(Err(Erreur::SansJeton)));
+    assert!(mes_bloques(&a).is_empty());
+}
+
+/// Fermée avant la réponse : le geste a sa fin, et plus rien ne s'écrit.
+#[test]
+fn fermer_pendant_signaler_et_refuser() {
+    let (mut srv, mut a, ik) = ennuyee(false);
+    let (d, actions) = signaler_et(&mut a, ik, Geste::Refuser);
+    assert!(matches!(actions[..], [Action::Appareil { .. }]));
+    let fin = a.envoyer(Evenement::Fermer);
+    a.derouler(&mut srv, fin);
+    assert_eq!(a.tranchees.remove(&d), Some(Err(Erreur::Ferme)));
+    let ecrits = srv.journal.iter().filter(|j| *j == "etat").count();
+    a.derouler(&mut srv, actions);
+    let apres = srv.journal.iter().filter(|j| *j == "etat").count();
+    assert_eq!(apres, ecrits + 1, "seulement celle déjà demandée");
 }

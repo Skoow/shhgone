@@ -51,6 +51,18 @@ Vecteurs communs au moteur et au serveur : `engine/vectors/signalement-v1.json`.
 Essai face au vrai serveur : `signalement_face_au_serveur` (`engine/messagerie/tests/vrai_serveur.rs`), routes ouvertes pour lui seul ; l'essai
 principal vérifie qu'elles sont fermées par défaut.
 
+**Signaler et bloquer, signaler et refuser** : un seul évènement (`Signaler` avec `puis`), pour que la preuve ne parte pas avec le contact.
+
+- Le signalement est gardé sur l'appareil, chiffré comme le reste, avant que rien ne s'efface : pour un contact, dans l'écriture même qui
+  commence le blocage (app tuée : les deux, ou aucun) ; pour une demande reçue, dans une écriture faite avant la décision (app tuée entre
+  les deux : le signalement part, la demande reste à trancher).
+- Sans preuve, ou dix signalements déjà en attente : refusé d'emblée, rien n'est fait.
+- Il part entre 1 et 5 min 22 s plus tard, au hasard : envoyé aussitôt, il tomberait au moment où la boîte se ferme, et le serveur relierait cette
+  boîte aux deux identités. Réseau coupé, plus de jeton, serveur fermé : réessayé chaque heure, oublié après 7 jours.
+- Geste raté : à refaire ; le signalement demandé part quand même, une seule fois.
+- Limites : « Se déconnecter », ou supprimer l'identité, efface ce qui attend ; 22 Ko de plus dans l'enregistrement de l'appareil par signalement
+  en attente ; `Signaler` seul part tout de suite, et se voit donc à côté d'un blocage fait juste après.
+
 **Son propre blocage** : `LireLimite` et `Contester`, pour chaque identité, prouvés par sa clé, sans session. Le serveur garde une seule contestation
 par blocage ; la clé d'une autre identité ne lit ni ne conteste rien. L'app lit quand une demande est refusée (403 `limited`) et à l'ouverture de
 la page qui le montre : le moteur ne lit jamais seul. Le texte contesté doit être scellé comme celui d'un signalement (§9). Essai :

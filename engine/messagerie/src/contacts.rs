@@ -38,7 +38,7 @@ use crate::coffres::{
     Jeu, Lu, Prive,
 };
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
-use crate::garde::{Appareil, Blocage, Secret};
+use crate::garde::{Appareil, Blocage, Secret, Signale};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
@@ -138,6 +138,15 @@ pub struct Resultat {
     pub pseudo: Option<String>,
     pub secret_qr: Option<Zeroizing<[u8; 16]>>,
     pub lien: bool,
+}
+
+/// Ce qui suit un signalement, d'un même geste.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Geste {
+    /// `nom` : nom affiché, pour la page « Personnes bloquées ».
+    Bloquer { nom: String },
+    /// Refuser sa demande.
+    Refuser,
 }
 
 /// Écriture du coffre privé, rejouée telle quelle sur le coffre du serveur après un conflit.
@@ -527,11 +536,18 @@ pub enum Evenement {
     /// refuser ou de le quitter : la preuve qu'il nous a parlé part avec eux. `texte` : déjà scellé vers la
     /// clé du propriétaire. Pas de réponse : à redemander, un second ne compte pas deux fois. Fin :
     /// [`Action::Demandee`].
+    ///
+    /// Avec `puis`, la preuve et le texte sont d'abord gardés sur l'appareil, puis le geste est fait. Fin :
+    /// celle du geste ([`Action::Tranchee`] pour une demande reçue, `Reponse` des conversations pour un
+    /// contact), ou [`Action::Demandee`] si rien n'a commencé. Le signalement part quelques minutes plus
+    /// tard, même après un arrêt de l'app, pendant 7 jours au plus ; son envoi ne se dit pas. Geste raté :
+    /// à refaire, le signalement part quand même, une fois.
     Signaler {
         demande: u64,
         ik: Ik,
         motif: Motif,
         texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+        puis: Option<Geste>,
     },
     /// Dernier blocage de cette identité après signalements, lu au serveur ; fin : [`Action::Demandee`],
     /// puis [`Contacts::limite`]. Un à la fois avec `Contester` (`EnCours`).
@@ -782,13 +798,11 @@ enum Tache {
         pseudo: String,
     },
     /// Demande scellée déposée dans la boîte de demandes.
-    Depot { boite: [u8; 16], demande: Vec<u8> },
-    Signaler {
-        ik: Ik,
-        parle: Parle,
-        motif: Motif,
-        texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+    Depot {
+        boite: [u8; 16],
+        demande: Vec<u8>,
     },
+    Signaler(Signale),
 }
 
 impl Tache {
@@ -796,7 +810,7 @@ impl Tache {
     fn sorte(&self) -> Sorte {
         match self {
             Tache::Chercher { .. } | Tache::Suggerer(_) => Sorte::Recherche,
-            Tache::Signaler { .. } => Sorte::Signalement,
+            Tache::Signaler(_) => Sorte::Signalement,
             _ => Sorte::Demande,
         }
     }
@@ -843,6 +857,8 @@ enum Mutation {
     Garder(Secret, Vec<Vec<u8>>),
     KpsPublies,
     Blocages(Vec<Blocage>),
+    /// Liste des signalements à envoyer (jointe à toute écriture).
+    Signalements,
     /// Décision prise : empreinte gardée, une décision de plus ; identité réécrite s'il ne reste
     /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier.
     Decision {
@@ -859,6 +875,13 @@ enum Suite {
     Decision,
     /// KeyPackages renouvelés publiés.
     KpsDecision,
+    /// Signalement gardé : la demande `n` est tranchée.
+    Trancher {
+        demande: u64,
+        n: u64,
+        choix: demandes::Choix,
+    },
+    Rien,
 }
 
 enum Etape {
@@ -902,6 +925,13 @@ struct Inscription {
 
 const INTERDITS_MAX: usize = 500;
 const RELEVE_MS: u64 = 10_000;
+/// Signalements gardés en attendant leur envoi, et pour combien de jours.
+const SIGNALES_MAX: usize = 10;
+const SIGNALE_JOURS: u32 = 7;
+/// Attente avant d'envoyer un signalement, plus jusqu'à 4 min 22 s tirées au hasard : le serveur ne le voit
+/// pas au moment où la boîte de la même personne se ferme. Puis entre deux essais.
+const SIGNALER_MS: u64 = 60_000;
+const RESIGNALER_MS: u64 = 3_600_000;
 
 /// Contacts du compte : ce que ses identités partagent, et ses identités.
 pub struct Contacts {
@@ -962,6 +992,10 @@ struct Identite {
     limite: Option<Limite>,
     /// Lecture ou contestation du blocage : requête, demande, contestation.
     sur_limite: Option<(u64, u64, bool)>,
+    /// À envoyer ; joints à toute écriture de l'appareil.
+    signalements: Vec<Signale>,
+    /// Heure (monotone) du prochain envoi.
+    signaler_a: Option<u64>,
 }
 
 /// Début de pseudo que le serveur accepte : 3 à 24 caractères permis, en minuscules.
@@ -1802,11 +1836,14 @@ impl Identite {
             effacer_json(&mut v);
             a
         };
+        let appareil = appareil.and_then(lu).unwrap_or_default();
         Self {
             soi,
             jeton: None,
             version,
-            appareil: appareil.and_then(lu).unwrap_or_default(),
+            signalements: appareil.signalements.clone(),
+            signaler_a: None,
+            appareil,
             pseudo,
             compte,
             enregistrements,
@@ -1871,6 +1908,7 @@ impl Identite {
                 ik,
                 motif,
                 texte,
+                puis,
             } => {
                 let l = commun.jeu(self.soi).map(|j| &j.contacts);
                 let c = l.into_iter().flatten().find(|c| *c.ik() == ik);
@@ -1879,13 +1917,17 @@ impl Identite {
                     let resultat = Err(Erreur::JamaisParle);
                     return out.push(Action::Demandee { demande, resultat });
                 };
-                let tache = Tache::Signaler {
+                let s = Signale {
                     ik,
                     parle,
                     motif,
                     texte,
+                    jour: commun.jour,
                 };
-                self.file(commun, cx, demande, tache, out);
+                match puis {
+                    None => self.file(commun, cx, demande, Tache::Signaler(s), out),
+                    Some(g) => self.signaler_et(commun, cx, demande, s, g, out),
+                }
             }
             Evenement::LireLimite { demande } => self.sur_limite(commun, demande, None, out),
             Evenement::Contester { demande, texte } => {
@@ -2022,6 +2064,9 @@ impl Identite {
         if let Some((demande, debut, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
             self.file(commun, cx, demande, Tache::Suggerer(debut), out);
         }
+        if self.signaler_a.take_if(|a| *a <= cx.t).is_some() {
+            self.envoyer_signalement(commun, cx, out);
+        }
     }
 
     fn fermer(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
@@ -2033,9 +2078,104 @@ impl Identite {
         self.rater(Erreur::Ferme, out);
         self.fermer_recherches(commun, cx, out);
         self.fermer_demandes(out);
+        let file = self.mutations.iter_mut().map(|m| &mut m.1);
+        for s in file.chain(self.ecriture.iter_mut().map(|e| &mut e.2)) {
+            if let Suite::Trancher { demande, .. } = *s {
+                *s = Suite::Rien;
+                let resultat = Err(Erreur::Ferme);
+                out.push(Action::Tranchee { demande, resultat });
+            }
+        }
         if let Some((_, demande, _)) = self.sur_limite.take() {
             let resultat = Err(Erreur::Ferme);
             out.push(Action::Demandee { demande, resultat });
+        }
+    }
+
+    // ------------------------------------------------------------ signaler, puis bloquer ou refuser
+
+    /// Bloquer un contact écrit l'appareil avant d'effacer quoi que ce soit : le signalement est dans la même
+    /// écriture. Une demande est tranchée au coffre d'abord : il est gardé avant.
+    fn signaler_et(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        demande: u64,
+        s: Signale,
+        geste: Geste,
+        out: &mut Vec<Action>,
+    ) {
+        let (ik, n) = (s.ik, self.demandes.numero(&s.ik));
+        let autres = self.signalements.iter().filter(|x| x.ik != ik).count();
+        let refus = match &geste {
+            _ if self.ferme => Some(Erreur::Ferme),
+            _ if self.conversations.is_none() => Some(Erreur::IdentiteAbsente),
+            _ if autres >= SIGNALES_MAX => Some(Erreur::SansJeton),
+            Geste::Refuser if n.is_none() => Some(Erreur::DemandeInconnue),
+            _ => None,
+        };
+        if let Some(e) = refus {
+            let resultat = Err(e);
+            return out.push(Action::Demandee { demande, resultat });
+        }
+        self.signalements.retain(|x| x.ik != ik);
+        self.signalements.push(s);
+        match (geste, n) {
+            (Geste::Bloquer { nom }, None) => {
+                let e = conversations::Evenement::Bloquer { demande, ik, nom };
+                self.vers_conversations(commun, cx, e, out);
+            }
+            (geste, n) => {
+                let choix = match geste {
+                    Geste::Bloquer { .. } => demandes::Choix::Bloquer,
+                    Geste::Refuser => demandes::Choix::Refuser,
+                };
+                let n = n.unwrap_or_default();
+                let suite = Suite::Trancher { demande, n, choix };
+                self.ranger(commun, Mutation::Signalements, suite, out);
+            }
+        }
+    }
+
+    fn signaler_dans(&mut self, cx: &Cx, ms: u64, out: &mut Vec<Action>) {
+        let a = cx.t + ms + u64::from(cx.alea) * 4;
+        self.signaler_a = Some(a);
+        out.push(Action::Reveiller { a });
+    }
+
+    fn envoyer_signalement(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+        let avant = self.signalements.len();
+        let recent = |s: &Signale| commun.jour <= s.jour.saturating_add(SIGNALE_JOURS);
+        self.signalements.retain(recent);
+        if self.signalements.len() < avant {
+            self.ranger(commun, Mutation::Signalements, Suite::Rien, out);
+        }
+        if let Some(s) = self.signalements.first() {
+            let (n, tache) = (INTERNE | commun.suivant(), Tache::Signaler(s.clone()));
+            self.file(commun, cx, n, tache, out);
+        }
+    }
+
+    /// Reçu, ou refusé pour de bon : oublié. Sinon, plus tard.
+    fn signalement_parti(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        s: &Signale,
+        r: Result<Issue, Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        use annuaire::Erreur::Serveur;
+        match r {
+            Ok(_) | Err(Erreur::Annuaire(Serveur { statut: 400, .. })) => {
+                self.signalements.retain(|x| x != s);
+                self.ranger(commun, Mutation::Signalements, Suite::Rien, out);
+                if !self.signalements.is_empty() {
+                    self.signaler_dans(cx, SIGNALER_MS, out);
+                }
+            }
+            Err(Erreur::Ferme) => {}
+            Err(_) => self.signaler_dans(cx, RESIGNALER_MS, out),
         }
     }
 
@@ -2237,6 +2377,7 @@ impl Identite {
             return;
         };
         let mut a = self.appareil.clone();
+        a.signalements = self.signalements.clone();
         match m {
             Mutation::Garder(identite, kps) => {
                 a.identite = Some(identite);
@@ -2246,6 +2387,7 @@ impl Identite {
             }
             Mutation::KpsPublies => a.kps = Vec::new(),
             Mutation::Blocages(l) => a.blocages = l,
+            Mutation::Signalements => {}
             Mutation::Decision {
                 empreinte,
                 identite,
@@ -2294,6 +2436,17 @@ impl Identite {
             Suite::Inscription => self.rater(Erreur::Rangement, out),
             Suite::Decision => self.decision_rangee(commun, cx, ok, out),
             Suite::KpsDecision => self.apres_publication(commun, cx, out),
+            Suite::Trancher { demande, n, choix } if ok => {
+                self.trancher(commun, demande, n, choix, out)
+            }
+            Suite::Trancher { demande, .. } => {
+                let resultat = Err(Erreur::Rangement);
+                out.push(Action::Tranchee { demande, resultat });
+            }
+            Suite::Rien => {}
+        }
+        if self.signaler_a.is_none() && !self.appareil.signalements.is_empty() {
+            self.signaler_dans(cx, SIGNALER_MS, out);
         }
         self.ranger_suivante(commun, out);
     }
@@ -2758,6 +2911,9 @@ impl Identite {
             self.conversations = Some(m);
             self.des_conversations(commun, cx, actions, out);
             self.montrer_photo(commun, cx, out);
+            if !self.signalements.is_empty() {
+                self.signaler_dans(cx, SIGNALER_MS, out);
+            }
         }
         self.inscription = None;
         out.push(Action::Reponse {
@@ -2929,17 +3085,12 @@ impl Identite {
                 let quoi = annuaire::deposer(boite, demande, &jeton);
                 self.attendre(commun, quoi, Attente::Requete, out);
             }
-            Some(Tache::Signaler {
-                ik,
-                parle,
-                motif,
-                texte,
-            }) => {
+            Some(Tache::Signaler(s)) => {
                 let s = Signalement {
-                    vise: ik,
-                    parle,
-                    motif: *motif,
-                    texte,
+                    vise: &s.ik,
+                    parle: &s.parle,
+                    motif: s.motif,
+                    texte: &s.texte,
                 };
                 let quoi = ma_cle(commun, self.soi)
                     .map(|cle| annuaire::signaler(&s, &cle, commun.jour, &jeton));
@@ -3062,7 +3213,7 @@ impl Identite {
                         Some(f) if f.ik != *ik => return Err(Erreur::IkDifferente),
                         Some(f) => Issue::Kp(f.kp.unwrap_or_default()),
                     },
-                    Tache::Depot { .. } | Tache::Signaler { .. } => {
+                    Tache::Depot { .. } | Tache::Signaler(_) => {
                         annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
                         Issue::Rien
                     }
@@ -3132,7 +3283,10 @@ impl Identite {
                 let e = conversations::Evenement::Jeton { demande, jeton };
                 self.vers_conversations(commun, cx, e, out);
             }
-            (Tache::Signaler { .. }, r) => {
+            (Tache::Signaler(s), r) if demande >= INTERNE => {
+                self.signalement_parti(commun, cx, s, r, out)
+            }
+            (Tache::Signaler(_), r) => {
                 let resultat = r.map(|_| ());
                 out.push(Action::Demandee { demande, resultat });
             }

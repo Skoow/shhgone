@@ -184,6 +184,12 @@ impl Etat {
         })
     }
 
+    /// Numéro de sa demande, si elle attend une décision.
+    pub(super) fn numero(&self, ik: &Ik) -> Option<u64> {
+        let mut l = self.attente.values().filter(|x| !x.en_cours);
+        l.find(|x| x.recue.ik == *ik).map(|x| x.recue.n)
+    }
+
     pub(super) fn parle(&self, ik: &Ik) -> Option<&Parle> {
         let x = self.attente.values().find(|x| x.recue.ik == *ik)?;
         Some(&x.parle)

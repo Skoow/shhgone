@@ -328,7 +328,8 @@ Essais sur de vrais téléphones
   achats en pause (avec les achats), historique de 5 ans (à lire dans les totaux par mois, déjà
   gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
-- Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation et envoi faits. Reste (§8) :
+- Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation, envoi,
+  « signaler et bloquer » d'un seul geste, lecture et contestation de son blocage faits. Reste (§8) :
   écrans, texte scellé (proposition au §9, à valider), clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
   blocage, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
