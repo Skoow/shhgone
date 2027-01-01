@@ -180,6 +180,7 @@ class _Poste {
   void _commence() {
     _boite.listen(_recois);
     _d.versMoi.send(_boite.sendPort);
+    _nettoie();
     _demandeCles();
   }
 
@@ -289,9 +290,7 @@ class _Poste {
         scheduleMicrotask(() => _donne({'e': 'range', 'n': n, 'ok': gardes}));
       }
       lots.clear();
-      if (_gardes.mort) {
-        _menage ??= Timer(const Duration(seconds: 5), _compacte);
-      }
+      _nettoie();
     }
 
     for (final a in actions) {
@@ -374,6 +373,10 @@ class _Poste {
     } on FileSystemException {
       // Au prochain passage.
     }
+  }
+
+  void _nettoie() {
+    if (_gardes.mort) _menage ??= Timer(const Duration(seconds: 5), _compacte);
   }
 
   void _compacte() {

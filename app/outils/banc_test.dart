@@ -38,6 +38,7 @@ void main() {
     b.commence(ia);
     await b.ecris(ia, const Texte('premier'));
     await attend(() => a.messages(ib).isNotEmpty, 'premier');
+    a.marqueLue(ib);
     final groupes = <String>[];
     for (var rates = 0; groupes.length < conversations - 1 && rates < 5;) {
       if (await a.creeGroupe('Groupe ${groupes.length}', {}) case final g?) {
@@ -57,7 +58,9 @@ void main() {
     String ms(Stopwatch s) => '${(s.elapsedMicroseconds / 1000).toStringAsFixed(1)} ms';
     for (final total in [0, 1000, 10000, 50000]) {
       // Dans la discussion regardée, le plus qu'elle garde d'un auteur, ou presque ; le reste partout.
-      final l = total - semes, ici = min(l ~/ 4, 4900 - chezLui), ailleurs = groupes.isEmpty ? 0 : (l - ici) ~/ groupes.length;
+      final l = total - semes,
+          ici = min(l ~/ 4, 4900 - chezLui),
+          ailleurs = groupes.isEmpty ? 0 : (l - ici) ~/ groupes.length;
       if (l > 0) await _seme(semer!, telA, ib, {ib: ici, for (final g in groupes) g: ailleurs}, semes);
       semes = total;
       chezLui += ici;
@@ -69,24 +72,25 @@ void main() {
       await a.entre();
       await attend(() => a.porte == Porte.ouverte && a.discussions.length > groupes.length, 'rouverte');
       ligne.add('ouverte ${ms(o)}');
-      await attend(() => a.messages(ib).length > chezLui, 'fil');
+      await attend(() => a.messages(ib).isNotEmpty, 'fil');
+      ligne.add('discussion ${ms(o)}');
       await Future<void>.delayed(const Duration(seconds: 6));
 
       final recus = <int>[], envois = <int>[];
       final avant = fichier.lengthSync();
       const tours = 10;
       for (var i = 0; i < tours; i++) {
-        var n = a.messages(ib).length;
+        bool la(String t) => a.messages(ib).any((m) => m.contenu is Texte && (m.contenu as Texte).texte == t);
         final r = Stopwatch()..start();
-        await b.ecris(ia, Texte('reçu $i'));
-        await _jusque(() => a.messages(ib).length > n);
+        await b.ecris(ia, Texte('reçu $total $i'));
+        await _jusque(() => la('reçu $total $i'));
         recus.add(r.elapsedMicroseconds);
-        n++;
         final e = Stopwatch()..start();
-        await a.ecris(ib, Texte('envoyé $i'));
-        await _jusque(() => a.messages(ib).length > n);
+        await a.ecris(ib, Texte('envoyé $total $i'));
+        await _jusque(() => la('envoyé $total $i'));
+        a.marqueLue(ib);
         envois.add(e.elapsedMicroseconds);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(seconds: 2));
       }
       int median(List<int> l) => (l..sort())[l.length ~/ 2];
       ligne

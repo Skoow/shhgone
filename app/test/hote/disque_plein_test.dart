@@ -147,8 +147,10 @@ void main() {
 
   test("un ménage raté laisse l'ancien fichier, qui sert encore", () {
     sur((g) {
-      garde(g, 'a', 1);
       garde(g, 'a', 2);
+      garde(g, 'c', 1);
+      g.ecris([('c', null)]);
+      expect(g.assure(), isTrue);
       disque.plein = true;
       expect(g.compacte, throwsA(isA<FileSystemException>()));
       disque.plein = false;

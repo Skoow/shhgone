@@ -92,4 +92,18 @@ void main() {
     expect(h.tout.keys, ['b']);
     h.ferme();
   });
+
+  test('ce qui est seulement remplacé ne fait pas recopier le fichier à chaque message', () {
+    final g = Gardes.ouvre(d)
+      ..ecris([for (var i = 0; i < 300; i++) ('n$i', Uint8List(10000))])
+      ..assure();
+    var ecrit = 0;
+    for (; !g.mort; ecrit += 10000) {
+      g.ecris([('n0', Uint8List(10000))]);
+    }
+    expect(ecrit, inInclusiveRange(3 << 20, 5 << 20));
+    g.compacte();
+    expect((g.mort, f().lengthSync() < 3100000), (false, true));
+    g.ferme();
+  });
 }

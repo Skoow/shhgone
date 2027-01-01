@@ -29,6 +29,9 @@ class Gardes {
   final _l = <String, Uint8List>{};
   var _mort = false;
 
+  /// Octets de [_l].
+  var _vif = 0;
+
   static const _tete = [0x53, 0x48, 0x48, 0x4A, 1];
   static const _nom = 'gardes', _neuf = 'gardes.neuf';
 
@@ -40,22 +43,24 @@ class Gardes {
     final f = File('${dossier.path}/$_nom');
     if (f.existsSync()) g._sure = g._relis(f.readAsBytesSync());
     try {
-      g._recopie();
-    } on FileSystemException {
-      // Disque plein : l'ancien fichier sert, sans sa fin coupée.
-      g._mort = true;
+      // Sans la fin d'un lot coupé ; ce qui est effacé s'en va à la prochaine [compacte].
       if (g._sure > 0) {
         g._f = f.openSync(mode: FileMode.append);
         g._coupe();
+      } else {
+        g._recopie();
       }
+    } on FileSystemException {
+      // Disque plein : rien ne s'ajoute encore.
     }
     return g;
   }
 
   Map<String, Uint8List> get tout => Map.unmodifiable(_l);
 
-  /// Vrai si des octets remplacés ou effacés sont encore dans le fichier.
-  bool get mort => _mort;
+  /// Vrai si des octets effacés sont encore dans le fichier, ou s'il est surtout fait d'octets remplacés : le recopier
+  /// à chaque message coûterait toute la base.
+  bool get mort => _mort || _fin > 2 * _vif + (1 << 20);
 
   /// Rend la longueur de ce qui est entier.
   int _relis(Uint8List o) {
@@ -99,12 +104,14 @@ class Gardes {
   void _pose(List<Ecriture> l, {required bool vide}) {
     if (vide && _l.isNotEmpty) {
       _l.clear();
+      _vif = 0;
       _mort = true;
     }
     for (final (nom, o) in l) {
       final avant = o == null ? _l.remove(nom) : _l[nom];
-      _mort |= avant != null;
+      _mort |= o == null && avant != null;
       if (o != null) _l[nom] = o;
+      _vif += (o?.length ?? 0) - (avant?.length ?? 0);
     }
   }
 
@@ -162,6 +169,7 @@ class Gardes {
   void _reviens() {
     final o = File('${_dossier.path}/$_nom');
     _l.clear();
+    _vif = 0;
     if (o.existsSync()) _relis(Uint8List.sublistView(o.readAsBytesSync(), 0, _sure));
     _mort = true;
     _coupe();
@@ -182,7 +190,7 @@ class Gardes {
 
   /// Réécrit le fichier sans ce qui a été effacé. Lève [FileSystemException], et l'ancien sert encore.
   void compacte() {
-    if (_mort) _recopie();
+    if (mort) _recopie();
   }
 
   void _recopie() {
@@ -216,4 +224,11 @@ final _table = Uint32List.fromList([
 ]);
 
 /// CRC-32 : écarte un lot coupé. Ce sont les sceaux du moteur qui écartent un lot falsifié.
-int crc32(Uint8List o) => o.fold(0xFFFFFFFF, (c, x) => _table[(c ^ x) & 0xFF] ^ (c >> 8)) ^ 0xFFFFFFFF;
+int crc32(Uint8List o) {
+  final t = _table;
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < o.length; i++) {
+    c = t[(c ^ o[i]) & 0xFF] ^ (c >> 8);
+  }
+  return c ^ 0xFFFFFFFF;
+}
