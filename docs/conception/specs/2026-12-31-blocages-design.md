@@ -165,7 +165,7 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 
 - App : écrans.
 - Clé du propriétaire, et sa partie publique dans l'app (§9).
-- Photos, réponse écrite à la personne, réponse à qui signale.
+- Réponse écrite à la personne, réponse à qui signale.
 - Groupes, canaux et Moments publics : ce que l'échelle y retire (§3).
 - Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.
 
@@ -207,9 +207,17 @@ vient du serveur, qui pourrait alors prendre la clé.
 **Changer de clé** : une version de l'app porte la nouvelle ; le programme essaie la nouvelle puis demande l'ancienne, gardée 90 jours après la dernière
 version qui s'en sert. Clé volée : en changer aussitôt ; les textes encore gardés se lisent alors avec elle, d'où leur effacement à 90 jours.
 
-**Photos, pas encore codées** : chacune chiffrée comme un fichier, sous une clé tirée au hasard et écrite dans le clair du texte. Trois au plus pour un signalement,
-choisies par la personne ; pour un Moment public signalé, sa photo, jointe par l'app de qui signale. Il faut une route de dépôt contre le même jeton, une taille fixe
-et l'effacement avec le signalement. À faire avec le serveur des Moments.
+**Photos** : trois au plus par signalement, choisies par la personne. Jamais pour une contestation. Pour un Moment public, aucune : le dossier a celle du
+serveur, signée par l'auteur (D42-292).
+
+- L'app redessine chaque photo en JPEG de 960 Kio au plus (ni lieu, ni date, ni nom), puis la chiffre au format des fichiers, palier 16 : toujours 1 048 880 octets.
+- Les clés sont dans le clair du texte scellé, après le texte : nombre (u8), puis `r` (32) ‖ taille (u32) par photo. Sans photo, l'octet est zéro : les vecteurs déjà écrits restent
+  valables. Le serveur n'a aucune clé et ne sait pas lire les photos.
+- `POST /api/reports` dit le nombre de photos ; la réponse porte un jeton d'envoi, valable 2 heures, pour `PUT /api/reports/photos/{n}`. Signalement déjà fait ou identité inconnue : même
+  réponse, et les octets sont jetés.
+- Gardées hors de la base (dossier `signalements/`), jamais sauvegardées, effacées avec leur signalement, à la minute. Un seizième de `SHH_STORAGE_MAX` au plus ; plein ou fichiers en pause : le
+  signalement est pris sans ses photos, et l'app le dit.
+- Lues seulement par l'interface du propriétaire (`2027-01-01-panneau-local-design.md`).
 
 | Attaque | Réponse |
 |---|---|
