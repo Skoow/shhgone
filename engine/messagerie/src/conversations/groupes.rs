@@ -231,6 +231,9 @@ impl Conversations {
             })
             .collect();
         if propose {
+            if !self.proposition_permise(&boite, self.nous()) {
+                return Err(Erreur::NonAdministrateur);
+            }
             return Ok(self.proposer_tous(boite, g, invites));
         }
         let (x, mut pas) = match self.gerer(cx, boite, &g, &gestes)? {
@@ -258,6 +261,26 @@ impl Conversations {
             }
         }
         Lance::Ranger(Box::new(g), None, pas)
+    }
+
+    /// « Les membres peuvent inviter », ou `auteur` est administrateur.
+    pub(super) fn proposition_permise(&self, boite: &IdBoite, auteur: &Ik) -> bool {
+        let f = self.fiche_de(boite);
+        let chef = |m: &shhdrop_salon::Membre| m.ik == *auteur && m.administrateur;
+        f.is_some_and(|f| f.membres_invitent || f.membres.iter().any(chef))
+    }
+
+    /// Accord de notre app à la proposition de `par`, si nous administrons et que le groupe ne demande pas celui
+    /// d'une personne.
+    pub(super) fn accepter_seule(
+        &self,
+        boite: &IdBoite,
+        par: Ik,
+        (ik, acces): (Ik, Jeton),
+    ) -> Option<GesteGroupe> {
+        let f = self.fiche_de(boite).filter(|f| !f.accord)?;
+        let la = f.membres.iter().any(|m| m.ik == ik);
+        (!la && self.administrons(boite)).then_some(GesteGroupe::Admettre { ik, acces, par })
     }
 
     /// Boîte du groupe où nous avons proposé à `ik` d'entrer.

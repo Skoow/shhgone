@@ -267,6 +267,79 @@ fn accord_sans_proposition() {
     assert_eq!(accord(&mut m, 2), 1);
 }
 
+/// Groupe de A, membre, et B, administrateur ; C, que seul A connaît, dit son accord.
+fn proposer(reglages: Vec<GesteGroupe>) -> (Monde, Ik) {
+    let mut m = Monde::etoile(3);
+    let (groupe, _) = m.creer_groupe("Vacances");
+    m.inviter_et_entrer(groupe, &[B]);
+    let nommer = |n, administrateur| GesteGroupe::Nommer {
+        ik: ik(n),
+        administrateur,
+    };
+    m.gerer(A, groupe, vec![nommer(2, true), nommer(1, false)])
+        .unwrap();
+    m.gerer(A, groupe, vec![GesteGroupe::Inviter(ik(3))])
+        .unwrap();
+    m.gerer(B, groupe, reglages).unwrap();
+    let donnees = encoder_conv(&EnveloppeConv {
+        id: [1; 16],
+        heure_ms: T0 + m.t,
+        regle: Regle::Desactive,
+        message: MessageConv::GroupeAccord { groupe },
+    });
+    m.ev(C, |demande| Evenement::Ecrire {
+        demande,
+        ik: ik(1),
+        donnees: donnees.unwrap(),
+        minuteur: 5,
+        retire: None,
+    });
+    (m, groupe)
+}
+
+fn candidats(m: &Monde, i: usize) -> usize {
+    let l = m.apps[i].recus.iter();
+    l.filter(|(d, _)| {
+        let e = decoder_conv(d).unwrap();
+        matches!(e, Some(e) if matches!(e.message, MessageConv::GroupeCandidat { .. }))
+    })
+    .count()
+}
+
+/// Par défaut, un administrateur accepte ; sans ce réglage, son app le fait, et elle seule.
+#[test]
+fn accord_de_l_app() {
+    let (mut m, g) = proposer(vec![]);
+    assert_eq!((candidats(&m, B), m.membres(B, g).len()), (1, 2));
+    assert!(m.invitation(C).is_none());
+    // Changé après coup : les propositions d'avant attendent encore une personne.
+    m.gerer(B, g, vec![GesteGroupe::Accord(false)]).unwrap();
+    assert_eq!(m.membres(B, g).len(), 2);
+
+    let (mut m, g) = proposer(vec![GesteGroupe::Accord(false)]);
+    assert_eq!(m.membres(B, g).len(), 3);
+    m.entrer(C);
+    m.dire_a(C, g, &[A, B], "entré sans attendre");
+}
+
+/// Membres qui n'invitent pas : leur app refuse, et celle des autres ignore une app modifiée.
+#[test]
+fn membres_sans_invitation() {
+    for accord in [true, false] {
+        let reglages = vec![
+            GesteGroupe::MembresInvitent(false),
+            GesteGroupe::Accord(accord),
+        ];
+        let (mut m, g) = proposer(reglages);
+        assert_eq!((candidats(&m, B), m.membres(B, g).len()), (0, 2));
+        let inviter = vec![GesteGroupe::Inviter(ik(3))];
+        assert_eq!(m.gerer(A, g, inviter), Err(Erreur::NonAdministrateur));
+        let ouvrir = vec![GesteGroupe::MembresInvitent(true)];
+        assert!(m.gerer(A, g, ouvrir).is_err());
+        m.dire_a(A, g, &[B], "toujours là");
+    }
+}
+
 #[test]
 fn nom_et_administrateurs() {
     let (mut m, g, _) = Monde::trio();

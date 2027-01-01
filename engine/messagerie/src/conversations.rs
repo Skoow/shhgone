@@ -1146,6 +1146,14 @@ fn accord(donnees: &[u8]) -> Option<Ik> {
     }
 }
 
+/// Compte proposé au groupe, et l'empreinte de son jeton d'accès.
+fn candidat(donnees: &[u8]) -> Option<(Ik, Jeton)> {
+    match decoder_conv(donnees).ok()??.message {
+        MessageConv::GroupeCandidat { ik, acces, .. } => Some((ik, acces)),
+        _ => None,
+    }
+}
+
 /// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications ;
 /// ses réactions restent s'il est remplacé.
 fn oublier(e: &mut Envoi, ids: &[Id], par: Option<&Secret>) -> bool {
@@ -2813,6 +2821,18 @@ impl Conversations {
                     }
                     Some((id, _)) => {
                         noter_vu(&mut x, id);
+                        let proposition = candidat(&donnees);
+                        if proposition.is_some() && !self.proposition_permise(&boite, &auteur) {
+                            return Ok(seul(x));
+                        }
+                        if let (Some(c), Some(y)) = (proposition, &mut x.groupe)
+                            && let Some(geste) = self.accepter_seule(&boite, auteur, c)
+                        {
+                            y.gestes.push(geste);
+                            if self.transport.pret(&boite) {
+                                pas.push_back(Pas::Gerer);
+                            }
+                        }
                         let minuteur = minuteur.map_or(0, |m| m as u8);
                         avant = Some(Avant::Message(g.ik_autre, Some(auteur), donnees, minuteur));
                     }
