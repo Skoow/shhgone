@@ -516,6 +516,20 @@ func (s *Service) Personnes(v Vue, nom []byte) ([]Personne, int, error) {
 	if err := s.lecture.QueryRow(`SELECT count(*) FROM blocages WHERE `+ou+nonBanni, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	out, err := s.personnes(ou+nonBanni+` ORDER BY fin, n LIMIT `+strconv.Itoa(PersonnesMax), args...)
+	return out, total, err
+}
+
+// DuCompte : le dernier blocage ou la dernière alerte du compte h, même banni, et ceux d'avant ; nil : jamais signalé, ou oublié.
+func (s *Service) DuCompte(h [16]byte) (*Personne, error) {
+	l, err := s.personnes(`id=? ORDER BY rang DESC LIMIT 1`, h[:])
+	if err != nil || len(l) == 0 {
+		return nil, err
+	}
+	return &l[0], nil
+}
+
+func (s *Service) personnes(ou string, args ...any) ([]Personne, error) {
 	out := []Personne{}
 	err := lignes(s.lecture, func(r *sql.Rows) error {
 		p := Personne{Avant: []Avant{}, Motifs: []ParMotif{}}
@@ -523,16 +537,16 @@ func (s *Service) Personnes(v Vue, nom []byte) ([]Personne, int, error) {
 		out = append(out, p)
 		return err
 	}, `SELECT n, coalesce((SELECT pseudo_affiche FROM annuaire WHERE annuaire.id=blocages.id), ''), EXISTS (SELECT 1 FROM comptes WHERE h=id),
-		niveau, motif, etat, conteste, debut_jour, fin FROM blocages WHERE `+ou+nonBanni+` ORDER BY fin, n LIMIT `+strconv.Itoa(PersonnesMax), args...)
+		niveau, motif, etat, conteste, debut_jour, fin FROM blocages WHERE `+ou, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	for i := range out {
 		if err := s.detail(&out[i]); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 	}
-	return out, total, nil
+	return out, nil
 }
 
 func (s *Service) detail(p *Personne) error {

@@ -619,6 +619,24 @@ func TestPersonnes(t *testing.T) {
 	}
 }
 
+// Le dossier d'un compte banni (numéro « B-… » cherché) : son dernier blocage, même décidé, absent des trois vues.
+func TestDuCompte(t *testing.T) {
+	b := bancSignale(t)
+	x := b.personne(t, "xavier", 40)
+	if p, err := b.a.DuCompte(x.h); err != nil || p != nil {
+		t.Fatal("jamais signalé", p, err)
+	}
+	b.foule(t, x.id, 5, 3, 1)
+	b.finir(t, x.id)
+	b.foule(t, x.id, 5, 3, 2)
+	if _, err := b.db.Exec(`UPDATE blocages SET etat=? WHERE rang=2`, Banni); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := b.a.DuCompte(x.h); err != nil || p == nil || p.Niveau != 2 || p.Gens != 5 || len(p.Avant) != 1 || p.Etat != Banni {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
 // Colonnes des trois tables : ni nom, ni clé d'identité de qui signale, ni attestation, ni heure ; la base ne porte aucun des
 // octets qui les donneraient.
 func TestBlocagesSansSecret(t *testing.T) {

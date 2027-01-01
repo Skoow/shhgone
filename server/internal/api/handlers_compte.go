@@ -125,8 +125,8 @@ func failCompte(w http.ResponseWriter, err error) {
 	case errors.Is(err, compte.ErrIdentifiants):
 		writeErr(w, http.StatusForbidden, "identifiants")
 	case errors.As(err, &ban):
-		// Signature ou clé de récupération vérifiée (D42-61) : de quoi contester (D42-167), et le
-		// jeton de ban/phone si le bannissement du téléphone est réglé (D42-208).
+		// Signature ou clé de récupération vérifiée (D42-61) : de quoi contester (D42-167), le jeton de ban/phone si le
+		// bannissement du téléphone est réglé (D42-208), et pour l'app de quoi lire le nom du compte (ErrBanni).
 		var jeton string
 		if ban.Jeton != ([32]byte{}) {
 			jeton = b64.EncodeToString(ban.Jeton[:])
@@ -137,7 +137,8 @@ func failCompte(w http.ResponseWriter, err error) {
 			Motif  uint8  `json:"motif"`
 			Efface string `json:"efface,omitempty"`
 			Jeton  string `json:"jeton,omitempty"`
-		}{"banni", ban.ID, ban.Motif, ban.Efface, jeton})
+			*coffreJSON
+		}{"banni", ban.ID, ban.Motif, ban.Efface, jeton, coffreDe(ban.Coffre)})
 	case errors.Is(err, compte.ErrRecent):
 		writeErr(w, http.StatusForbidden, "recent")
 	case errors.Is(err, compte.ErrEtape):

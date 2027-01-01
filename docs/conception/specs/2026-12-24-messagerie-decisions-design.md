@@ -1869,3 +1869,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     un Moment, 3 min proposées dans une discussion), Fermer toujours là. Glisser la barre du bas vers le haut ouvre la caméra d'un Moment.
   - **Adresses et carte** : liste de la France et carte téléchargées sur le téléphone si c'est simple à faire, comme une langue à traduire ; Google reste en
     attendant pour la carte affichée.
+- **D42-286, du numéro « B-… » à la fiche du compte banni** (demande du propriétaire, 1er janvier 2027 ; codé le même jour : serveur, panneau, moteur) :
+  - **Panneau** : « Chercher un nom » et « Comptes bannis » acceptent le numéro, tapé ou collé, avec ou sans « B- », en minuscules, avec des espaces ou des
+    tirets d'un e-mail. Il ouvre la fiche : date, motif, jour de l'effacement, signalements par motif, blocages d'avant, « Lever ». Sans « B- », un nom de 13
+    signes peut avoir l'allure d'un numéro : il n'est pris pour un numéro que s'il en existe un.
+  - **Seul un bannissement a un numéro.** Un blocage temporaire se conteste dans l'app et se retrouve par le nom de compte.
+  - **Le panneau ne montre pas le nom** : l'entrée publique est effacée au bannissement, le serveur n'en garde qu'une empreinte à clé. L'app l'écrit
+    dans l'e-mail ; la personne peut le retirer.
+  - **L'app montre le nom et la photo** : après une passkey ou une clé de récupération prouvée, la réponse « banni » rend aussi le coffre de profil
+    scellé et de quoi l'ouvrir, sans session, ni coffre privé. Le serveur ne peut pas le lire. Compte effacé (7 jours) : il n'y a plus de coffre, l'app ne peut montrer
+    que ce que le téléphone a encore.
+  - **Qui le reçoit** : qui a la preuve, et personne d'autre ; signature fausse, même réponse qu'un compte inconnu. Aucun code n'est demandé à un
+    téléphone jamais vu, comme pour le site, qui reçoit ce coffre à la connexion. Au site, rien de plus qu'avant.
+  - **App modifiée** : elle peut taire le bannissement ; sans session, elle ne lit ni n'envoie rien.
+  - **Essais** : `TestIDBan`, `TestBanniSansSession`, `TestCroisesBannirLever`, `TestDuCompte`, `compte_banni_*` du moteur, face au vrai serveur aussi,
+    `admin-moderation.spec.ts`.

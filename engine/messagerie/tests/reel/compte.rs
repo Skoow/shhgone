@@ -340,12 +340,35 @@ impl Compte {
     }
 
     pub fn par_cle(&self, srv: &Serveur) -> Entree {
+        lire_entree(&lue(&self.par_cle_brut(srv))).unwrap()
+    }
+
+    /// Numéro du compte banni, et son nom lu par cette preuve.
+    pub fn banni(&self, r: &Reponse) -> (String, Option<String>) {
+        let b = compte::lire_banni(&lue(r)).unwrap();
+        let nom = b.coffre.map(|c| {
+            let k = match &c.par {
+                Ouvre::Passkey {
+                    cred_id,
+                    enveloppes,
+                } => compte_par_prf(&c.h, cred_id, &self.passkey.prf, enveloppes),
+                Ouvre::Cle { enveloppe } => {
+                    let recup = CleRecup::new(Zeroizing::new(self.recup));
+                    compte_par_recup(&c.h, &recup, enveloppe)
+                }
+            };
+            c.profil(&k.unwrap()).unwrap().pseudo
+        });
+        (b.numero, nom)
+    }
+
+    pub fn par_cle_brut(&self, srv: &Serveur) -> Reponse {
         let p = preuve(srv);
         let p = champs(&p);
         let a = self.appareil(&compte::defi_recup(p.altcha));
         let a_r = CleRecup::new(Zeroizing::new(self.recup)).acces();
         let q = compte::recuperer(&a_r, &p, &a);
-        lire_entree(&lue(&self.demander(srv, &q))).unwrap()
+        self.demander(srv, &q)
     }
 
     /// Entré : la clé du compte se rouvre.

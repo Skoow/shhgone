@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
@@ -94,8 +95,8 @@ func requeteFausse(w http.ResponseWriter) {
 	write(w, http.StatusBadRequest, []byte(`{"error":"bad_request"}`))
 }
 
-// bannisListe : { page }, ou { id } pour un seul numéro (dans le corps : aucun paramètre d'URL n'est
-// accepté).
+// bannisListe : { page }, ou { id } pour un seul numéro, avec son dossier de signalements s'il y en a un (dans le corps : aucun
+// paramètre d'URL n'est accepté).
 func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Page int    `json:"page"`
@@ -109,10 +110,14 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	}
 	var l []compte.BanVue
 	var tot int
+	var dossier *annuaire.Personne
 	var err error
 	if q.ID != "" {
 		l, tot = make([]compte.BanVue, 1), 1
 		l[0], err = a.c.Comptes.Trouver(q.ID)
+		if err == nil && a.c.Moderation != nil {
+			dossier, err = a.c.Moderation.DuBan(q.ID)
+		}
 	} else {
 		l, tot, err = a.c.Comptes.Liste(q.Page)
 	}
@@ -121,11 +126,12 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, struct {
-		Bannis  []compte.BanVue `json:"bannis"`
-		Total   int             `json:"total"`
-		Page    int             `json:"page"`
-		ParPage int             `json:"par_page"`
-	}{l, tot, q.Page, 50})
+		Bannis  []compte.BanVue    `json:"bannis"`
+		Total   int                `json:"total"`
+		Page    int                `json:"page"`
+		ParPage int                `json:"par_page"`
+		Dossier *annuaire.Personne `json:"dossier,omitempty"`
+	}{l, tot, q.Page, 50, dossier})
 }
 
 // bannisAction : { id, action: "lever" } (seule action, D42-60) ; rend

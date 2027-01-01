@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Bannissement (décisions du propriétaire : D42-60 et D42-61, 2 décembre 2026 ; D42-167,
@@ -30,10 +31,12 @@ import (
 const BlocageJours = 7
 
 // ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé. Jeton
-// (nul : bannissement du téléphone éteint) : pour marquer ce téléphone (MarquerTelephone).
+// (nul : bannissement du téléphone éteint) : pour marquer ce téléphone (MarquerTelephone). Coffre : pour l'app seule et tant que
+// le compte existe, de quoi lire le nom du compte dans le coffre de profil ; le serveur, lui, ne l'a pas.
 type ErrBanni struct {
 	BanVue
-	Jeton [32]byte
+	Jeton  [32]byte
+	Coffre *Ouverture
 }
 
 func (ErrBanni) Error() string { return "banni" }
@@ -64,19 +67,24 @@ func idBan(k [8]byte) string {
 	return "B-" + e[:4] + "-" + e[4:8] + "-" + e[8:]
 }
 
-// lireIDBan : forme exacte de idBan (minuscules acceptées) ; canonique (réencodé à l'identique).
+// lireIDBan : idBan, tapé ou collé : avec ou sans « B- », casse, espaces et tirets ignorés.
 func lireIDBan(s string) ([8]byte, bool) {
 	var k [8]byte
-	s = strings.ToUpper(s)
-	if len(s) != 17 || s[:2] != "B-" || s[6] != '-' || s[11] != '-' {
-		return k, false
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.Is(unicode.Pd, r) {
+			return -1
+		}
+		return unicode.ToUpper(r)
+	}, s)
+	if len(s) == 14 && s[0] == 'B' {
+		s = s[1:]
 	}
-	b, err := crockford.DecodeString(s[2:6] + s[7:11] + s[12:])
-	if err != nil || len(b) != 8 {
+	b, err := crockford.DecodeString(s)
+	if err != nil || len(s) != 13 {
 		return k, false
 	}
 	copy(k[:], b)
-	return k, idBan(k) == s
+	return k, crockford.EncodeToString(b) == s
 }
 
 func motifOK(m uint8) bool { return m >= 1 && m <= 10 }
@@ -322,6 +330,16 @@ func (s *Service) Ban(id string) (BanVue, error) {
 		return BanVue{}, err
 	}
 	return l.vue(), nil
+}
+
+// CompteDuBan : le compte du bannissement id ; effacé, inconnu ou mal écrit : ErrEtape.
+func (s *Service) CompteDuBan(id string) (h [16]byte, err error) {
+	k, _ := lireIDBan(id)
+	err = s.lecture.QueryRow(`SELECT h FROM bannis WHERE id=? AND h IS NOT NULL`, k[:]).Scan((*octets16)(&h))
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrEtape
+	}
+	return h, err
 }
 
 // ListeBans : bannissements, du plus récent au plus ancien, 50 par page ; rend aussi le nombre

@@ -239,6 +239,28 @@ func ecrireOuverture(w http.ResponseWriter, ov compte.Ouverture) {
 		b64.EncodeToString(ov.BlobProfil), ov.GenProfil, b64.EncodeToString(ov.BlobPrive), ov.GenPrive})
 }
 
+// coffreJSON : coffre de profil d'un compte bloqué et ce qui l'ouvre, comme dans ecrireOuverture.
+type coffreJSON struct {
+	H          string    `json:"h"`
+	CredID     string    `json:"cred_id,omitempty"`
+	Enveloppes *[]string `json:"enveloppes,omitempty"`
+	EnvR       string    `json:"env_r,omitempty"`
+	BlobProfil string    `json:"blob_profil"`
+	GenProfil  uint64    `json:"gen_profil"`
+}
+
+func coffreDe(o *compte.Ouverture) *coffreJSON {
+	if o == nil {
+		return nil
+	}
+	c := &coffreJSON{H: b64.EncodeToString(o.H[:]), EnvR: b64.EncodeToString(o.EnvR), BlobProfil: b64.EncodeToString(o.BlobProfil), GenProfil: o.GenProfil}
+	if o.CredID != nil {
+		es := enveloppesJSON(o.Enveloppes)
+		c.CredID, c.Enveloppes = b64.EncodeToString(o.CredID), &es
+	}
+	return c
+}
+
 // enveloppesJSON : enveloppes en base64url ([] si aucune, jamais null).
 func enveloppesJSON(es [][]byte) []string {
 	out := make([]string, 0, len(es))

@@ -211,6 +211,15 @@ func TestBanniSansSession(t *testing.T) {
 		if _, err := f(); !errors.As(err, &ban) || ban.BanVue != r {
 			t.Fatal(i, "clé de récupération d'un compte bloqué :", err)
 		}
+		// L'app, et elle seule, reçoit de quoi lire le nom du compte ; jamais de quoi ouvrir le reste.
+		if c := ban.Coffre; i == 2 && c != nil || i < 2 && (c == nil || c.H != h || c.EnvR == nil || c.BlobProfil == nil || c.GenProfil != 1 ||
+			c.BlobPrive != nil || c.Jeton != [32]byte{}) {
+			t.Fatalf("%d : %+v", i, c)
+		}
+	}
+	// Une passkey qui n'est plus celle du compte ne donne rien, pas même le bannissement.
+	if _, err := b.s.ouvrir(h, entree{cred: []byte("autre"), e: A.e()}, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
+		t.Fatal("passkey d'un autre :", err)
 	}
 	if b.nSessions(t) != 0 {
 		t.Fatal("session d'un compte bloqué")
@@ -456,7 +465,7 @@ func TestListeBans(t *testing.T) {
 }
 
 // Identifiant montré : les 8 octets en base32 de Crockford, « B-XXXX-XXXX-XXXXX » ; relu
-// exactement (minuscules acceptées), rien d'autre.
+// avec ou sans « B- », majuscules ou non, espaces et tirets ignorés (collé d'un e-mail) ; rien d'autre.
 func TestIDBan(t *testing.T) {
 	re := regexp.MustCompile(`^B-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{5}$`)
 	for range 200 {
@@ -469,12 +478,15 @@ func TestIDBan(t *testing.T) {
 		if got, ok := lireIDBan(s); !ok || got != k {
 			t.Fatal(s, got)
 		}
-		if got, ok := lireIDBan(strings.ToLower(s)); !ok || got != k {
-			t.Fatal("minuscules :", s, got)
+		for _, x := range []string{strings.ToLower(s), s[2:], " " + s + "\r\n", strings.ReplaceAll(s, "-", ""), strings.ReplaceAll(s[2:], "-", " "),
+			strings.ReplaceAll(s, "-", "\u00a0-\u2011"), "b " + s[2:]} {
+			if got, ok := lireIDBan(x); !ok || got != k {
+				t.Fatalf("%q : %x", x, got)
+			}
 		}
 	}
-	for _, non := range []string{"", "B-", "B-0000-0000-0000", "B-0000-0000-000000", "X-0000-0000-00000", "B-0000-0000-0000U",
-		"B00000000000000", "B-0000-0000-0000Z"} {
+	for _, non := range []string{"", "B-", "B-0000-0000-000", "B-0000-0000-000000", "X-0000-0000-00000", "B-0000-0000-0000U",
+		"BB0000000000000", "B-0000-0000-0000Z", "B-0000-0000-00000-0", "B.0000.0000.00000"} {
 		if _, ok := lireIDBan(non); ok {
 			t.Errorf("%q accepté", non)
 		}

@@ -7,12 +7,15 @@
 //! récupération ne partent jamais : la première est retirée ici de la réponse du système. Réponse à une
 //! requête de session : [`crate::session::refusee`] d'abord. Compte neuf : [`crate::inscription`].
 use crate::annuaire::{
-    Erreur, INVALIDE, Methode, Reponse, Requete, dec, effacer, entier, objet, requete, tab,
+    Erreur, INVALIDE, Methode, Reponse, Requete, dec, effacer, entier, jour_iso, objet, requete,
+    tab,
 };
+use crate::coffres::{self, Profil, Sorte};
 use p256::ecdsa::Signature;
 use serde_json::{Map, Value, json};
+use shhdrop_core::aes::CleAes;
 use shhdrop_core::cles::compte_par_prf;
-use shhdrop_core::compte::{CRED_ID_MAX, Cle};
+use shhdrop_core::compte::{CRED_ID_MAX, Cle, cle_profil};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::sha256;
 use zeroize::Zeroizing;
@@ -200,27 +203,93 @@ pub fn lire_entree(r: &Reponse) -> Resultat<Entree> {
         });
     }
     let session = tab::<32>(o.get("session")).map(|x| Zeroizing::new(b64u(&x)))?;
-    let par = if o.contains_key("env_r") {
-        Ouvre::Cle {
-            enveloppe: tab(o.get("env_r"))?,
-        }
-    } else {
-        let cred_id = dec(o.get("cred_id"))?;
-        if !(1..=CRED_ID_MAX).contains(&cred_id.len()) {
-            return Err(INVALIDE);
-        }
-        Ouvre::Passkey {
-            cred_id,
-            enveloppes: enveloppes(&o)?,
-        }
-    };
     Ok(Entree::Ouverte(Box::new(Ouverte {
         session,
         h: tab(o.get("h"))?,
-        par,
+        par: ouvre(&o)?,
         profil: (dec(o.get("blob_profil"))?, entier(o.get("gen_profil"))?),
         prive: (dec(o.get("blob_prive"))?, entier(o.get("gen_prive"))?),
     })))
+}
+
+fn ouvre(o: &Map<String, Value>) -> Resultat<Ouvre> {
+    if o.contains_key("env_r") {
+        return Ok(Ouvre::Cle {
+            enveloppe: tab(o.get("env_r"))?,
+        });
+    }
+    let cred_id = dec(o.get("cred_id"))?;
+    if !(1..=CRED_ID_MAX).contains(&cred_id.len()) {
+        return Err(INVALIDE);
+    }
+    Ok(Ouvre::Passkey {
+        cred_id,
+        enveloppes: enveloppes(o)?,
+    })
+}
+
+/// Compte banni, dit après la preuve (passkey ou clé de récupération) : de quoi contester.
+pub struct Banni {
+    /// « B-… », à mettre dans l'e-mail.
+    pub numero: String,
+    /// Catégorie, de 1 à 10 (conception du compte §21.10.1).
+    pub motif: u8,
+    /// Jour de l'effacement, « AAAA-MM-JJ » ; `None` : déjà effacé.
+    pub efface: Option<String>,
+    /// Tant que le compte existe.
+    pub coffre: Option<CoffreBanni>,
+}
+
+/// Ce qui montre à la personne quel compte est banni ; rien n'en est gardé.
+pub struct CoffreBanni {
+    pub h: [u8; 16],
+    pub par: Ouvre,
+    profil: (Vec<u8>, u64),
+}
+
+impl CoffreBanni {
+    /// Nom, photo et nom affiché ; `cle` : [`rouvrir`] ou `compte_par_recup`, comme pour une connexion.
+    pub fn profil(&self, cle: &Cle) -> Option<Profil> {
+        let (blob, gen_) = &self.profil;
+        let (nonce, chiffre) = coffres::decouper(Sorte::Profil, blob, *gen_).ok()?;
+        let ad = coffres::donnees_authentifiees(Sorte::Profil, &self.h, *gen_).ok()?;
+        let mut clair = Zeroizing::new(Vec::with_capacity(chiffre.len()));
+        let aes = CleAes::new(&cle_profil(cle));
+        aes.ouvrir(&nonce, &ad, chiffre, &mut clair).ok()?;
+        Profil::de_json(&coffres::json_du_clair(&clair).ok()?).ok()
+    }
+}
+
+/// Réponse à [`connecter_fin`], [`recuperer`] ou [`entrer_par_code`], avant [`lire_entree`]. `None` : pas un bannissement.
+/// Un coffre illisible se tait : le numéro compte plus.
+pub fn lire_banni(r: &Reponse) -> Option<Banni> {
+    let o: Map<String, Value> = serde_json::from_slice(r.corps).ok()?;
+    if r.statut != 403 || o.get("error")? != "banni" {
+        return None;
+    }
+    let numero = o.get("id")?.as_str()?;
+    let ecrit = |b: u8| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'-';
+    let motif = u8::try_from(entier(o.get("motif")).ok()?).ok()?;
+    if numero.len() != 17 || !numero.bytes().all(ecrit) || !(1..=10).contains(&motif) {
+        return None;
+    }
+    let coffre = || {
+        Some(CoffreBanni {
+            h: tab(o.get("h")).ok()?,
+            par: ouvre(&o).ok()?,
+            profil: (
+                dec(o.get("blob_profil")).ok()?,
+                entier(o.get("gen_profil")).ok()?,
+            ),
+        })
+    };
+    let efface = o.get("efface").and_then(Value::as_str);
+    Some(Banni {
+        numero: numero.to_owned(),
+        motif,
+        efface: efface.filter(|j| jour_iso(j).is_some()).map(str::to_owned),
+        coffre: coffre(),
+    })
 }
 
 /// Échéance (secondes depuis 1970), telle que le serveur la dit.

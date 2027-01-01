@@ -103,7 +103,17 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	}
 	if a := d.annuaire; a != nil && a.SignalementsOuverts() {
 		c.Moderation = &adminui.Moderation{Compter: a.LireModeration, Personnes: a.Personnes,
-			Decider: func(n int64, etat int) error { return decider(a, d.cpt, n, etat) }}
+			Decider: func(n int64, etat int) error { return decider(a, d.cpt, n, etat) },
+			DuBan: func(id string) (*annuaire.Personne, error) {
+				h, err := d.cpt.CompteDuBan(id)
+				if errors.Is(err, compte.ErrEtape) {
+					return nil, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				return a.DuCompte(h)
+			}}
 	}
 	if d.hist != nil {
 		c.Historique = func() (x adminui.Historique, err error) {

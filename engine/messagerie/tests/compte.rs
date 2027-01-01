@@ -2,10 +2,14 @@
 //! `web/src/account/api.test.ts` et de `server/internal/api`).
 use p256::ecdsa::{Signature, SigningKey, signature::Signer, signature::Verifier};
 use serde_json::{Value, json};
+use shhdrop_core::aes::CleAes;
+use shhdrop_core::compte::cle_profil;
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::annuaire::{Corps, Erreur, Methode, Reponse, Requete};
+use shhdrop_messagerie::coffres::{self, Langue, Profil, Sorte};
 use shhdrop_messagerie::compte::{self, Appareil, Entree, Geste, Ouvre, Preuve};
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
+use zeroize::Zeroizing;
 
 const JOUR: u64 = 86_400_000;
 const FIN: u64 = 1_798_700_040;
@@ -95,6 +99,56 @@ fn ouvrir_une_session_par_passkey_cle_ou_code() {
     let attendu = json!({ "jeton": b64u(&[3; 32]), "code": "01234567" });
     let q = compte::entrer_par_code(&[3; 32], "01234567");
     poste(&q, "/signin/code", false, attendu);
+}
+
+/// Compte banni : le numéro toujours, le nom seulement avec la clé du compte, et rien d'inventé.
+#[test]
+fn compte_banni_dit_son_numero_et_son_nom() {
+    let (cle, h) = ([3; 32], [4; 16]);
+    let profil = Profil::nouveau("Lea_4821".to_owned(), Langue::Fr);
+    let clair = coffres::clair(&profil.en_json().unwrap()).unwrap();
+    let ad = coffres::donnees_authentifiees(Sorte::Profil, &h, 7).unwrap();
+    let mut c = Vec::with_capacity(clair.len() + 16);
+    let aes = CleAes::new(&cle_profil(&cle));
+    aes.sceller(&[1; 12], &ad, &clair, &mut c).unwrap();
+    let blob = coffres::sceller(Sorte::Profil, 7, &[1; 12], &c).unwrap();
+    let base =
+        json!({ "error": "banni", "id": "B-7KQ2-M9XA-4C1FZ", "motif": 6, "efface": "2027-01-09" });
+    let avec = |extra: Value| {
+        let mut v = base.clone();
+        let o = v.as_object_mut().unwrap();
+        o.extend(extra.as_object().unwrap().clone());
+        v.to_string().into_bytes()
+    };
+    let coffre = json!({ "h": b64u(&h), "cred_id": "AAE", "enveloppes": [b64u(&[6; 60])],
+        "blob_profil": b64u(&blob), "gen_profil": 7 });
+    let corps = avec(coffre.clone());
+    let b = compte::lire_banni(&rep(403, &corps)).unwrap();
+    assert_eq!(
+        (&*b.numero, b.motif, b.efface.as_deref()),
+        ("B-7KQ2-M9XA-4C1FZ", 6, Some("2027-01-09"))
+    );
+    let x = b.coffre.unwrap();
+    assert!(
+        x.h == h && matches!(&x.par, Ouvre::Passkey { enveloppes, .. } if enveloppes.len() == 1)
+    );
+    let cle = Zeroizing::new(cle);
+    assert_eq!(x.profil(&cle).unwrap().pseudo, "Lea_4821");
+    assert!(x.profil(&Zeroizing::new([5; 32])).is_none());
+    // Compte effacé, ou coffre abîmé : le numéro reste.
+    for extra in [json!({}), json!({ "h": "AA" })] {
+        let corps = avec(extra);
+        assert!(compte::lire_banni(&rep(403, &corps)).is_some_and(|b| b.coffre.is_none()));
+    }
+    for (statut, extra) in [
+        (200, json!({})),
+        (403, json!({ "error": "identifiants" })),
+        (403, json!({ "id": "B-7KQ2-M9XA" })),
+        (403, json!({ "id": "B-7KQ2-M9XA-<b>12" })),
+        (403, json!({ "motif": 11 })),
+    ] {
+        assert!(compte::lire_banni(&rep(statut, &avec(extra))).is_none());
+    }
 }
 
 #[test]

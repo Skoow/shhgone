@@ -628,7 +628,7 @@ async function chargerBannis() {
     setTimeout(() => { bannisVus = ''; }, 2000);
     return;
   }
-  const { bannis, total, par_page: parPage } = r.json;
+  const { bannis, total, par_page: parPage, dossier } = r.json;
   if (page > 0 && bannis.length === 0) { page--; return chargerBannis(); }
   const debut = page * parPage;
   dire(numero ? '' : total === 0 ? 'Personne' : total > parPage ? (debut + 1) + ' à ' + (debut + bannis.length) + ' sur ' + nombre.format(total) : nombre.format(total));
@@ -637,19 +637,26 @@ async function chargerBannis() {
   $('page-apres').disabled = debut + bannis.length >= total;
   // Une ligne déjà là est reprise telle quelle : le focus et la sélection restent.
   const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
-  const lignes = bannis.map((b) => la.get(b.id + b.efface) || ligneBanni(b));
+  const lignes = bannis.map((b) => la.get(cleBanni(b, dossier)) || ligneBanni(b, dossier));
   if (leve) lignes.splice(Math.min(leve.rang, lignes.length), 0, leve.li);
   box.replaceChildren(...lignes);
   if (box.contains(focus)) focus.focus({ preventScroll: true });
   majBoutons();
 }
 
-function ligneBanni(b) {
+const cleBanni = (b, dossier) => b.id + b.efface + (dossier ? JSON.stringify(dossier) : '');
+
+// ligneBanni : dossier : ses signalements, pour un seul numéro cherché.
+function ligneBanni(b, dossier) {
   const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete');
-  li.cle = b.id + b.efface;
+  li.cle = cleBanni(b, dossier);
   tete.append(el('span', b.id, 'code'), pastille(b.efface ? 'attention' : 'neutre', b.efface ? 'Bloqué' : 'Effacé'));
   texte.append(tete, el('p', 'Banni le ' + dateFr(b.debut) + ' pour ' + motifBan(b)
     + (b.efface ? '. Sera effacé le ' + dateFr(b.efface) + '.' : '. Compte effacé.'), 'meta'));
+  if (dossier) {
+    texte.append(el('p', 'Signalé par ' + pluriel(dossier.gens, 'personne', 'personnes') + ' : '
+      + dossier.motifs.map((m) => MOTIFS[m.motif - 1] + ' (' + m.total + ')').join(', '), 'meta'), ...avantDe(dossier));
+  } else if (numero && b.efface && signalementsActifs) texte.append(el('p', 'Aucun signalement gardé : banni par son nom.', 'meta'));
   const lever = el('button', 'Lever', 'discret serveur'), resultat = el('p', '', 'resultat');
   lever.type = 'button';
   resultat.setAttribute('role', 'status');
@@ -684,11 +691,14 @@ $('page-avant').addEventListener('click', () => voirPage(page - 1));
 $('page-apres').addEventListener('click', () => voirPage(page + 1));
 $('ban-numero').addEventListener('submit', (ev) => {
   ev.preventDefault();
-  numero = $('ban-id').value.trim();
+  chercherBan($('ban-id').value.trim());
+});
+function chercherBan(n) {
+  numero = n;
   page = 0;
   leve = null;
   chargerBannis();
-});
+}
 $('ban-tous').addEventListener('click', () => {
   $('ban-numero').reset();
   numero = '';
@@ -766,11 +776,30 @@ async function chargerGens(p, pseudo) {
   majBoutons();
 }
 
-$('chercher').addEventListener('submit', (ev) => {
+// Un nom, ou le numéro « B-… » reçu par e-mail, qui ouvre la fiche du compte banni. Sans « B- », un nom de 13 signes peut
+// ressembler à un numéro : il n'est pris pour un numéro que s'il en existe un.
+$('chercher').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   $('gens-nom').replaceChildren();
-  chargerGens('nom', $('chercher-nom').value.trim());
+  $('gens-nom-etat').textContent = '';
+  const tape = $('chercher-nom').value.trim(), serre = tape.replace(/[\s\p{Pd}]/gu, '');
+  if (/^(B?[0-9A-HJKMNP-TV-Z]{13})$/i.test(serre)) {
+    const r = await envoyer('POST', '/api/banned', { id: tape });
+    if (!r) return;
+    if (r.ok && r.json && r.json.total === 1 || /^b\s*\p{Pd}/iu.test(tape) && serre.length === 14) {
+      $('chercher').reset();
+      $('ban-id').value = tape;
+      location.hash = '#moderation/bannis';
+      chercherBan(tape);
+      return;
+    }
+  }
+  chargerGens('nom', tape);
 });
+
+// avantDe : les blocages d'avant, un par ligne.
+const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau]
+  + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', gardé' : ''), 'meta'));
 
 function lignePersonne(g) {
   const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
@@ -792,9 +821,7 @@ function lignePersonne(g) {
     });
     texte.append(ol);
   }
-  for (const a of g.avant) {
-    texte.append(el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau] + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', gardé' : ''), 'meta'));
-  }
+  texte.append(...avantDe(g));
   // bouton : deux appuis, puis la ligne dit ce qui a été décidé.
   const bouton = (nom, action, confirme, dit) => {
     const b = el('button', nom, (action === 'bannir' ? 'detruire' : 'discret') + ' serveur');

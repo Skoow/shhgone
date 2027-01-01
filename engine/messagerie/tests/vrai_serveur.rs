@@ -649,6 +649,24 @@ fn nouveau_telephone_demande_du_site_et_passkey_recreee() {
 }
 
 /// App modifiée : l'entrée publique de `a` recopiée sous le pseudo de `z`, dans une boîte à lui.
+/// Banni : chaque preuve juste rend le numéro et de quoi lire le nom du compte, même d'un téléphone jamais vu.
+#[test]
+fn compte_banni_reconnu() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let a = m.inscrire(PSEUDOS[0], &Prive::default());
+    let numero = m.srv.bannir(PSEUDOS[0]);
+    let (c, srv) = (&m.tels[a.tel].compte, &m.srv);
+    let neuf = c.ailleurs();
+    let nom = Some(PSEUDOS[0].to_owned());
+    for (c, r) in [
+        (c, c.par_passkey_brut(srv)),
+        (c, c.par_cle_brut(srv)),
+        (&neuf, neuf.par_passkey_brut(srv)),
+    ] {
+        assert_eq!(c.banni(&r), (numero.clone(), nom.clone()));
+    }
+}
+
 #[test]
 fn entree_recopiee_refusee() {
     let Some(mut m) = Monde::lancer() else { return };

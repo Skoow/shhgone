@@ -1,13 +1,18 @@
 package api
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,7 +133,9 @@ func TestCroisesBannirLever(t *testing.T) {
 		t.Fatal("introuvable avant le bannissement")
 	}
 	id := bannir()
-	connexion := func(in inscrit) *httptest.ResponseRecorder {
+	autre, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	// depuis : connexion depuis ce téléphone ; nil : depuis le site.
+	depuis := func(in inscrit, tel *ecdsa.PrivateKey, signee bool) *httptest.ResponseRecorder {
 		t.Helper()
 		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remoteA, body: []byte(`{}`)})
 		etape, opts := etapeOptions(t, w.Body.Bytes())
@@ -136,9 +143,22 @@ func TestCroisesBannirLever(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: mustJSON(e.preuve(t, remoteA,
-			map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false}))})
+		if !signee {
+			cred = regexp.MustCompile(`"signature":"(.{20})`).ReplaceAll(cred, []byte(`"signature":"AAAAAAAAAAAAAAAAAAAA`))
+		}
+		m := map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false}
+		var hdr map[string]string
+		if tel != nil {
+			appareil(tel, m)
+		}
+		e.preuve(t, remoteA, m)
+		if tel == nil {
+			hdr = map[string]string{"Origin": origineCompte}
+			delete(m, "appareil")
+		}
+		return e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, hdr: hdr, body: mustJSON(m)})
 	}
+	connexion := func(in inscrit) *httptest.ResponseRecorder { t.Helper(); return depuis(in, appTest, true) }
 	cle := func() *httptest.ResponseRecorder {
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
 			body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": lea.aR, "persistante": false}))})
@@ -159,6 +179,17 @@ func TestCroisesBannirLever(t *testing.T) {
 	}
 	bannie("passkey", connexion(lea))
 	bannie("clé", cle())
+	// L'app lit le nom du compte dans son coffre de profil, sur preuve seulement.
+	w := depuis(lea, autre, true)
+	bannie("app", w)
+	m := jsonOf(t, w)
+	if m["h"] == nil || m["cred_id"] == nil || m["enveloppes"] == nil || m["blob_profil"] == nil || m["gen_profil"] == nil || m["session"] != nil || m["blob_prive"] != nil {
+		t.Fatal(w.Body)
+	}
+	if s := depuis(lea, nil, true).Body.String(); !strings.Contains(s, "banni") || strings.Contains(s, "blob_profil") || strings.Contains(s, `"h"`) {
+		t.Fatal("coffre donné au site", s)
+	}
+	expect(t, depuis(lea, autre, false), 403, `{"error":"identifiants"}`)
 	if trouvee() {
 		t.Fatal("bannie encore dans l'annuaire")
 	}
@@ -176,7 +207,7 @@ func TestCroisesBannirLever(t *testing.T) {
 
 	// Levé pendant le blocage : le compte revient.
 	e.lever(t, id)
-	w := connexion(lea)
+	w = connexion(lea)
 	expect(t, w, 200, "")
 	lea.session = jsonOf(t, w)["session"].(string)
 	e.publier(t, lea.session, "lea", "trouvable")
@@ -193,6 +224,9 @@ func TestCroisesBannirLever(t *testing.T) {
 		t.Fatal("compte gardé", err)
 	}
 	bannie("passkey, compte effacé", connexion(lea))
+	if w := depuis(lea, autre, true); jsonOf(t, w)["error"] != "banni" || strings.Contains(w.Body.String(), "blob_profil") {
+		t.Fatal("compte effacé", w.Body)
+	}
 	if libre() {
 		t.Fatal("pseudo d'un compte banni et effacé offert")
 	}

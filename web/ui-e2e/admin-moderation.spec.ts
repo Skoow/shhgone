@@ -128,6 +128,37 @@ test("chercher un nom exact ; un nom inconnu ou mal écrit le dit", async ({ pag
   await expect(page.locator("#gens-nom-etat")).toHaveText("Ce n’est pas un nom de compte.");
 });
 
+test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des espaces ouvre la fiche du compte banni", async ({ page }) => {
+  const banni = personne({ nom: "", niveau: 2, motif: 4, etat: 1, avant: [[1, 2, 45]] });
+  await ouvrir(page, "moderation/decider");
+  await decider(page, page.locator("#gens-decider > li"), "Bannir");
+  await expect.poll(() => ligneDe(banni).etat).toBe(4);
+  await page.goto(`${srv.adminOrigin}/#moderation/bannis`);
+  const numero = (await page.locator("#bannis .code").textContent())!;
+  const fiche = page.locator("#bannis > li");
+  const chercher = async (texte: string) => {
+    await page.goto(`${srv.adminOrigin}/#moderation/nom`);
+    await page.fill("#chercher-nom", texte);
+    await page.press("#chercher-nom", "Enter");
+  };
+  for (const texte of [numero, ` ${numero.toLowerCase()} `, numero.slice(2), numero.replaceAll("-", " ")]) {
+    await chercher(texte);
+    await expect(page).toHaveURL(/#moderation\/bannis$/);
+    await expect(fiche).toHaveCount(1);
+    await expect(fiche).toContainText(numero);
+    await expect(fiche).toContainText("Signalé par 5 personnes : Contenu sexuel non voulu (5)");
+    await expect(fiche).toContainText("Arnaque, 24 heures");
+    await expect(fiche.getByRole("button", { name: "Lever" })).toBeVisible();
+  }
+  await chercher("B-0000-0000-00000");
+  await expect(page.locator("#bannis-total")).toHaveText("Aucun bannissement avec ce numéro.");
+  // Un nom de 13 signes reste un nom.
+  await chercher("martin_482100");
+  await expect(page.locator("#gens-nom-etat")).toContainText("Aucun signalement en attente");
+  await chercher("martin4821000");
+  await expect(page.locator("#gens-nom-etat")).toContainText("Aucun signalement en attente");
+});
+
 test("identité ajoutée : aucun bouton « Bannir » ; rien en attente : les pages le disent", async ({ page }) => {
   personne({ nom: "velo", compte: false, niveau: 1, motif: 6 });
   await ouvrir(page, "moderation/cours");

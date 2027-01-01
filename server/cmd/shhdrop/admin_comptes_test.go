@@ -234,6 +234,15 @@ func TestTableauDeBordModeration(t *testing.T) {
 	if err := f.cpt.db.QueryRow(`SELECT motif FROM bannis WHERE h=?`, h[:]).Scan(&motif); err != nil || motif != 3 {
 		t.Fatal(motif, err)
 	}
+	// Le numéro reçu par e-mail, tapé à la main, ouvre le dossier.
+	l, _, err := f.cpt.svc.ListeBans(0)
+	if err != nil || len(l) != 1 {
+		t.Fatal(l, err)
+	}
+	if _, c := f.req(t, "POST", "/api/banned", `{"id":" `+strings.ToLower(strings.ReplaceAll(l[0].ID[2:], "-", " "))+`"}`); !strings.Contains(c, l[0].ID) ||
+		!strings.Contains(c, `"dossier":{"n":9,"nom":"","compte":true`) {
+		t.Fatal(c)
+	}
 	if _, c := f.req(t, "POST", "/api/limited/action", `{"n":9,"action":"bannir"}`); c != `{"introuvable":true}` {
 		t.Fatal("banni deux fois", c)
 	}

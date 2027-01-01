@@ -164,6 +164,32 @@ impl Serveur {
         std::fs::remove_file(self.donnees.join("ferme")).unwrap();
     }
 
+    /// Le propriétaire bannit ce compte à la ligne de commande ; son numéro.
+    pub fn bannir(&self, pseudo: &str) -> String {
+        let mut p = Command::new(&self.binaire)
+            .args(["admin", "bannir", "-", "--motif", "6"])
+            .env_clear()
+            .env("SHH_DATA_DIR", &self.donnees)
+            .env("SHH_ORIGIN", self.origine())
+            .env("SHH_COMPTES", "1")
+            .env("SHH_COMPTES_CLE_FILE", self.secrets.join("cle"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        p.stdin
+            .take()
+            .unwrap()
+            .write_all(pseudo.as_bytes())
+            .unwrap();
+        let r = p.wait_with_output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let s = String::from_utf8(r.stdout).unwrap();
+        let debut = s.find("B-").unwrap();
+        s[debut..debut + 17].to_owned()
+    }
+
     /// Même dossier, même port.
     pub fn relancer(&mut self) {
         assert!(self.proc.is_none());

@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -94,17 +95,22 @@ func (en entree) vautTx(tx *sql.Tx, h [16]byte) error {
 	return err
 }
 
-// ouvrir, dans une transaction : compte bloqué refusé (ErrBanni), preuve encore bonne (vautTx), téléphone
+// ouvrir, dans une transaction : preuve encore bonne (vautTx), compte bloqué refusé (ErrBanni, avec son coffre de profil pour
+// l'app, que la même preuve donne déjà au site sans code quand le compte n'est pas bloqué), téléphone
 // connu ou porteur d'un code, puis session créée à la place de la précédente de sa sorte, vu_mois (une fois par
 // mois) et coffres. Autre téléphone sans code : ErrCodeDemande, rien n'est écrit.
 func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error) {
 	ov := Ouverture{H: h, CredID: en.cred}
 	inconnu := false
+	var ban ErrBanni
 	err := s.tx(func(tx *sql.Tx) error {
-		if err := bloqueTx(tx, h); err != nil {
+		if err := en.vautTx(tx, h); err != nil {
 			return err
 		}
-		if err := en.vautTx(tx, h); err != nil {
+		if err := bloqueTx(tx, h); err != nil {
+			if errors.As(err, &ban) && !en.o.Site {
+				return cmp.Or(tx.QueryRow(`SELECT env_r, blob_profil, gen_profil FROM comptes WHERE h=?`, h[:]).Scan(&ov.EnvR, &ov.BlobProfil, &ov.GenProfil), err)
+			}
 			return err
 		}
 		if !en.o.Site {
@@ -158,6 +164,16 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 		}
 		return entrerTx(tx, h, en.e, now)
 	})
+	if errors.As(err, &ban) && !en.o.Site {
+		if en.cred != nil {
+			ov.EnvR = nil
+			if ov.Enveloppes, err = s.enveloppesDe(en.cred); err != nil {
+				return Ouverture{}, err
+			}
+		}
+		ban.Coffre = &ov
+		return Ouverture{}, ban
+	}
 	if err != nil {
 		return Ouverture{}, err
 	}

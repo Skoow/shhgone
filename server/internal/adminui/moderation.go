@@ -14,6 +14,8 @@ type Moderation struct {
 	Compter   func() (annuaire.Moderation, error)
 	Personnes func(v annuaire.Vue, nom []byte) ([]annuaire.Personne, int, error)
 	Decider   func(n int64, etat int) error
+	// DuBan : les signalements du compte de ce numéro « B-… » ; nil : aucun, ou compte déjà effacé.
+	DuBan func(id string) (*annuaire.Personne, error)
 }
 
 // limites : { vue, pseudo? } → { gens, total } ; pseudo : nom exact, avec la vue « nom » seulement, effacé comme dans bannir.

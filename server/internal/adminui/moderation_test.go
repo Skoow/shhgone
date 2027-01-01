@@ -28,6 +28,16 @@ func TestModeration(t *testing.T) {
 			return []annuaire.Personne{{N: 7, Nom: "lea"}}, 1, refus
 		},
 		Decider: func(n int64, etat int) error { vus = append(vus, fmt.Sprint(n, etat)); return refus },
+		DuBan: func(id string) (*annuaire.Personne, error) {
+			if id == "B-1" {
+				return nil, refus
+			}
+			return &annuaire.Personne{N: 9}, refus
+		},
+	}, Comptes: &Comptes{
+		Agregats: func() (compte.AgregatsComptes, error) { return compte.AgregatsComptes{}, nil },
+		Liste:    func(int) ([]compte.BanVue, int, error) { return []compte.BanVue{}, 0, nil },
+		Trouver:  func(id string) (compte.BanVue, error) { return compte.BanVue{ID: id}, nil },
 	}}
 	b.h = New(c)
 	if w := b.faire(req{method: "POST", path: "/api/limited", corps: `{"vue":"contestent"}`}); w.Code != ref.Code || len(vus) != 0 {
@@ -46,6 +56,9 @@ func TestModeration(t *testing.T) {
 		{"/api/limited/action", `{"n":7,"action":"bannir"}`, `{"ok":true}`, 200},
 		{"/api/limited/action", `{"n":7,"action":"effacer"}`, `{"error":"bad_request"}`, 400},
 		{"/api/limited/action", `{"n":"7","action":"lever"}`, `{"error":"bad_request"}`, 400},
+		{"/api/banned", `{"id":"B-2"}`, `{"bannis":[{"id":"B-2","debut":"","motif":0}],"total":1,"page":0,"par_page":50,"dossier":{"n":9,`, 200},
+		{"/api/banned", `{"id":"B-1"}`, `{"bannis":[{"id":"B-1","debut":"","motif":0}],"total":1,"page":0,"par_page":50}`, 200},
+		{"/api/banned", `{"page":0}`, `{"bannis":[],"total":0,"page":0,"par_page":50}`, 200},
 	} {
 		if code, corps := b.post(x.path, x.corps); code != x.code || !strings.HasPrefix(corps, x.voulu) {
 			t.Errorf("%s %s : %d %s", x.path, x.corps, code, corps)
