@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -210,6 +211,17 @@ func TestPageSansIdentite(t *testing.T) {
 		"adresse e-mail", "e-mails envoyés", "totp", "double auth"} {
 		if strings.Contains(s, interdit) {
 			t.Errorf("réponse ou page contient %q", interdit)
+		}
+	}
+}
+
+// Le panneau ne tutoie pas (D42-273).
+func TestPageSansTu(t *testing.T) {
+	b := nouveauBanc()
+	tu := regexp.MustCompile(`(?i)[^\n]*(?:^|[^\p{L}])(?:tu|ton|ta|tes|toi|t’\p{L}+)(?:[^\p{L}][^\n]*|\n)`)
+	for _, f := range []string{"/", "/admin.js"} {
+		for _, l := range tu.FindAllString(b.faire(req{method: "GET", path: f}).Body.String(), -1) {
+			t.Error(f, strings.TrimSpace(l))
 		}
 	}
 }

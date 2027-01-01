@@ -86,7 +86,7 @@ export const fr = {
   "err.rate": "Trop de requêtes depuis ta connexion. Réessaie dans {duration}.",
   // Tout fermé par l'exploitant (D42-267) ; son message remplace `ferme.defaut`.
   "ferme.title": "Maintenance en cours",
-  "ferme.defaut": "Nous revenons vite. Tes messages sont gardés.",
+  "ferme.defaut": "Nous revenons vite. Les messages sont gardés.",
   "ferme.retour": "Retour prévu vers {heure}.",
   // Maintenance programmée (deploy/maintenance.sh, D42-32) : heure locale du visiteur.
   "maintenance.fermeture": "Les nouveaux comptes seront fermés à partir de {heure}.",

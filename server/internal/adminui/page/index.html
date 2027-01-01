@@ -39,7 +39,7 @@
 <form id="entree" class="entree" autocomplete="off">
   <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone</p>
   <h1>Poste de pilotage</h1>
-  <p class="note">Ton jeton n’est enregistré nulle part : la page le redemande à chaque ouverture.</p>
+  <p class="note">Le jeton n’est enregistré nulle part : la page le redemande à chaque ouverture.</p>
   <label for="jeton">Jeton d’administration</label>
   <input id="jeton" type="password" autocomplete="off" spellcheck="false" required>
   <button class="agir" type="submit">Ouvrir</button>
@@ -58,7 +58,7 @@
 
   <main class="contenu">
     <div class="bandeaux">
-      <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Vérifie que la fenêtre du tunnel SSH est ouverte. La page reprend toute seule.</p>
+      <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Le tunnel SSH est peut-être fermé. La page reprend toute seule.</p>
       <p class="bandeau" id="ferme-bandeau" role="status" hidden>App et site fermés pour tout le monde. <a href="#commandes/maintenance">Rouvrir</a></p>
     </div>
 
@@ -148,7 +148,7 @@
             <div class="bulle-info" id="i-moderation-bannir" popover>
             <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Lever » le rend tel quel. Après, il est perdu : « Lever » libère seulement le pseudo et les passkeys.</p>
             <p>À la connexion, la personne lit le motif, son numéro B-…, la date d’effacement et l’adresse pour contester.</p>
-            <p>Le pseudo que tu tapes n’est ni gardé ni réaffiché.</p>
+            <p>Le pseudo tapé n’est ni gardé ni réaffiché.</p>
           </div>
           </div>
           <div class="actes">
@@ -186,7 +186,7 @@
             <div class="courbes" id="courbes"></div>
             <div class="bulle-info" id="i-activite-jours" popover>
             <p>Seulement des totaux : rien ne dit qui a fait quoi. Les jours sont gardés 400 jours, les mois sans limite.</p>
-            <p>Une journée commence à minuit UTC, donc à <span id="minuit"></span> chez toi. Survole une courbe pour lire un jour.</p>
+            <p>Une journée commence à minuit UTC, donc à <span id="minuit"></span> ici. Survoler une courbe donne la valeur d’un jour.</p>
           </div>
           </div>
         </article>
@@ -264,7 +264,7 @@
           <tbody id="erreurs-table"></tbody>
           </table>
             <div class="bulle-info" id="i-sante-erreurs" popover>
-            <p>Une ligne rouge : un problème aujourd’hui. Donne son nom, le nombre et l’heure à la conversation de développement.</p>
+            <p>Une ligne rouge : un problème aujourd’hui. Son nom, le nombre et l’heure sont à donner à la conversation de développement.</p>
             <p>Une ligne orange : le serveur a refusé des demandes trop rapides pour se protéger. Rien à faire, sauf si le nombre grimpe.</p>
             <p>La dernière fois est donnée à l’heure près, depuis le démarrage du serveur.</p>
           </div>
@@ -284,7 +284,7 @@
             <dl class="faits" id="ent-sauvegarde"></dl>
             <div class="bulle-info" id="i-sante-sauvegarde" popover>
               <p>La machine sauvegarde chaque nuit les comptes et les totaux, chiffrés avant de partir. L’état passe en orange après 26 h sans sauvegarde, en rouge après 50 h.</p>
-              <p>Le serveur ne peut pas ouvrir une sauvegarde : seule ta clé, gardée hors ligne, le peut.</p>
+              <p>Le serveur ne peut pas ouvrir une sauvegarde : seule la clé, gardée hors ligne, le peut.</p>
             </div>
           </div>
           <div class="actes">
@@ -297,7 +297,7 @@
             <dl class="faits" id="ent-machine"></dl>
             <div class="bulle-info" id="i-sante-systeme" popover>
               <p>La machine relève ces points toutes les 15 minutes.</p>
-              <p>Un redémarrage coupe le service quelques minutes et demande ta clé du volume : il se fait par SSH, jamais d’ici.</p>
+              <p>Un redémarrage coupe le service quelques minutes et demande la clé du volume : il se fait par SSH, jamais d’ici.</p>
             </div>
           </div>
           <div class="actes">
@@ -318,7 +318,7 @@
             <div class="bulle-info" id="i-sante-failles" popover>
             <p>Le service utilise des bibliothèques écrites par d’autres. La machine demande chaque jour à une base publique (OSV) si l’une d’elles a une faille connue. Seuls leurs noms et leurs versions partent.</p>
             <p>« Acceptée » : on a vérifié que la faille ne nous touche pas, jusqu’à la date écrite.</p>
-            <p>Une faille à traiter se corrige dans le code : donne sa ligne à la conversation de développement.</p>
+            <p>Une faille à traiter se corrige dans le code : sa ligne est à donner à la conversation de développement.</p>
           </div>
           </div>
         </article>
@@ -329,7 +329,7 @@
             <dl class="faits" id="sante"></dl>
             <dl class="faits" id="versions-faits"></dl>
             <div class="bulle-info" id="i-sante-version" popover>
-            <p>L’empreinte désigne exactement le code qui tourne, pour le serveur et pour le site. Donne-la si on te demande quelle version est en ligne.</p>
+            <p>L’empreinte désigne exactement le code qui tourne, pour le serveur et pour le site. Elle répond à la question « quelle version est en ligne ? ».</p>
           </div>
           </div>
           <div class="actes">
@@ -350,7 +350,7 @@
             <p class="phrase">Ferme l’app et le site pour tout le monde. Les messages déjà partis attendent sur le serveur, rien n’est perdu.</p>
             <form id="fermer" class="saisie si-ouvert" autocomplete="off">
               <label for="ferme-texte">Message affiché (facultatif)</label>
-              <input id="ferme-texte" type="text" maxlength="120" placeholder="Nous revenons vite. Tes messages sont gardés.">
+              <input id="ferme-texte" type="text" maxlength="120" placeholder="Nous revenons vite. Les messages sont gardés.">
               <label for="ferme-retour">Retour prévu (facultatif)</label>
               <input id="ferme-retour" type="time">
             </form>
@@ -359,7 +359,7 @@
               <div class="apercu"><svg class="dessin" aria-hidden="true"><use href="#d-temps"/></svg><b>Maintenance en cours</b><span id="apercu-texte"></span><span id="apercu-retour"></span></div>
             </div>
             <div class="bulle-info" id="i-commandes-maintenance" popover>
-              <p>L’app et le site se ferment en quelques secondes. L’appel à l’aide ne marche plus non plus : fais court. Un appel en cours peut continuer.</p>
+              <p>L’app et le site se ferment en quelques secondes. L’appel à l’aide ne marche plus non plus : mieux vaut faire court. Un appel en cours peut continuer.</p>
               <p>Les pages légales du site et ce panneau restent ouverts.</p>
               <p>Rien ne rouvre tout seul, même après l’heure annoncée. Sans le panneau : <code>sudo deploy/deploy.sh admin ouvrir</code>.</p>
             </div>
@@ -374,7 +374,7 @@
             <p class="phrase">Une copie chiffrée des comptes et des totaux part tout de suite chez l’hébergeur des sauvegardes, en plus de celle de chaque nuit.</p>
             <dl class="faits" id="act-sauvegarde"></dl>
             <div class="bulle-info" id="i-commandes-sauvegarder" popover>
-              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+              <p>La machine prend la demande dans la minute, puis envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
             </div>
           </div>
           <div class="actes">
@@ -387,26 +387,26 @@
             <p class="phrase">Remet les comptes comme ils étaient le jour de la copie. Ceux supprimés depuis ne reviennent pas. Tout le monde devra se reconnecter.</p>
             <ol class="pas">
               <li id="pas-envoi">
-                <b>Envoie ta sauvegarde</b>
+                <b>Envoyer la sauvegarde</b>
                 <p id="recue-etat"></p>
                 <label class="bouton serveur" id="recue-choisir"><span id="recue-choisir-texte">Choisir le fichier</span><input type="file" id="recue-fichier" accept=".age"></label>
               </li>
               <li id="pas-fermer">
-                <b>Ferme l’app et le site</b>
+                <b>Fermer l’app et le site</b>
                 <p id="pas-fermer-etat"></p>
                 <a class="bouton" href="#commandes/maintenance" id="pas-fermer-aller">Ouvrir « Maintenance »</a>
               </li>
               <li id="pas-commande">
-                <b>Colle cette commande dans ta fenêtre SSH</b>
-                <p>Elle vérifie la copie, demande ta clé sans l’afficher, garde la base actuelle de côté, puis relance le serveur.</p>
+                <b>Coller cette commande dans la fenêtre SSH</b>
+                <p>Elle vérifie la copie, demande la clé sans l’afficher, garde la base actuelle de côté, puis relance le serveur.</p>
                 <code class="commande" id="recue-commande"></code>
                 <button class="discret" type="button" id="recue-copier">Copier la commande</button>
               </li>
             </ol>
             <div class="bulle-info" id="i-commandes-restaurer" popover>
-              <p>Pas de simple bouton : ta clé ouvre toutes les sauvegardes. Tapée ici, un pirate du panneau pourrait la prendre.</p>
+              <p>Pas de simple bouton : la clé ouvre toutes les sauvegardes. Tapée ici, un pirate du panneau pourrait la prendre.</p>
               <p>Le fichier reste chiffré et s’efface tout seul au bout d’un jour. La commande porte son empreinte : un autre fichier mis à sa place serait refusé.</p>
-              <p>Après une intrusion, prends une copie d’avant, et suis deploy/README.md, « Restauration ».</p>
+              <p>Après une intrusion, il faut une copie d’avant : voir deploy/README.md, « Restauration ».</p>
             </div>
           </div>
         </article>
@@ -526,7 +526,7 @@
             <p class="phrase">Installe les mises à jour du système de la machine. Aucun redémarrage : s’il en faut un, Santé le dit.</p>
             <dl class="faits" id="act-systeme"></dl>
             <div class="bulle-info" id="i-commandes-maj" popover>
-              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+              <p>La machine prend la demande dans la minute, puis envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
             </div>
           </div>
           <div class="actes">
@@ -539,7 +539,7 @@
             <p class="phrase">Vérifie la signature de la dernière version publiée. L’installation se fait par SSH : l’e-mail donne la commande.</p>
             <dl class="faits" id="act-site"></dl>
             <div class="bulle-info" id="i-commandes-nouvelle" popover>
-              <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
+              <p>La machine prend la demande dans la minute, puis envoie un e-mail avec le résultat. Une fois par quart d’heure au plus.</p>
             </div>
           </div>
           <div class="actes">

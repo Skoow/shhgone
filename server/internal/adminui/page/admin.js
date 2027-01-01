@@ -339,7 +339,7 @@ async function lirePage() {
 }
 let maPage = '';
 lirePage().then((t) => { maPage = t; }, () => {});
-const AUTRE_PAGE = 'Cette page n’est plus la même que celle du serveur (mise à jour, ou autre programme à cette adresse). Le jeton a été oublié : recharge la page.';
+const AUTRE_PAGE = 'Cette page n’est plus la même que celle du serveur (mise à jour, ou autre programme à cette adresse). Le jeton a été oublié : la page est à recharger.';
 
 // relire : ce qui a changé depuis la dernière lecture de chemin, fondu dans ce qu'on a. change : vrai si
 // quelque chose a bougé.
@@ -400,7 +400,7 @@ async function suivre(s) {
     const r = await rafraichir();
     if (session !== s) return;
     if (r === 'refus') {
-      fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : saisis-le de nouveau.');
+      fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : il faut le saisir de nouveau.');
       return;
     }
     if (r === 'injoignable') { coupe = true; fraicheur(); await reprendre(s); continue; }
@@ -425,7 +425,7 @@ async function reprendre(s) {
     if (t === maPage) { finisVieux = true; oublierVersions(); return; }
     if (t !== null) { fermer(AUTRE_PAGE); return; }
     if (Date.now() - debut > GRACE) {
-      fermer('Plus de nouvelles du serveur depuis 5 minutes. Le jeton a été oublié : rouvre le tunnel SSH, puis saisis-le de nouveau.');
+      fermer('Plus de nouvelles du serveur depuis 5 minutes. Le jeton a été oublié : il faut rouvrir le tunnel SSH, puis le saisir de nouveau.');
       return;
     }
   }
@@ -442,7 +442,7 @@ $('entree').addEventListener('submit', async (ev) => {
   const r = t === null ? 'injoignable' : t !== maPage ? 'autre' : await rafraichir();
   if (session !== s) return;
   if (r !== 'ok') {
-    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : vérifie que la fenêtre du tunnel SSH est ouverte.' }[r]);
+    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : la fenêtre du tunnel SSH est-elle ouverte ?' }[r]);
     $('jeton').focus();
     return;
   }
@@ -576,7 +576,7 @@ function desarmer(b) {
   b.classList.remove('arme');
 }
 
-const PAS_SUR = 'Pas de réponse claire du serveur : regarde l’état avant de recommencer.';
+const PAS_SUR = 'Pas de réponse claire du serveur : mieux vaut lire l’état avant de recommencer.';
 
 // envoyer : corps JSON, ou texte tel quel (jamais dans l'URL). Refus du jeton (404) : session fermée. Rend la
 // réponse, ou null si la session vient d'être fermée. Rien ne part pendant une coupure : ce port peut être
@@ -586,14 +586,14 @@ async function envoyer(methode, chemin, objet) {
   const r = await appel(methode, chemin, typeof objet === 'object' && !(objet instanceof File) ? JSON.stringify(objet) : objet)
     .catch(() => ({ ok: false, statut: 0, json: null }));
   if (r.statut === 404) {
-    fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : saisis-le de nouveau.');
+    fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : il faut le saisir de nouveau.');
     return null;
   }
   return session ? r : null;
 }
 
 function messageErreur(r) {
-  if (r.statut === 429) return 'Refusé : 20 bannissements ou levées par heure au plus, pour limiter les dégâts si ton jeton est volé. Réessaie plus tard.';
+  if (r.statut === 429) return 'Refusé : 20 bannissements ou levées par heure au plus, pour limiter les dégâts si le jeton est volé. À refaire plus tard.';
   return PAS_SUR;
 }
 
@@ -999,7 +999,7 @@ const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter',
 const feu = (nom, niveau, detail, ancre, faire = '') => ({ nom, niveau, detail, ancre, faire });
 let points = [];
 
-const CONSEILS = { Processeur: 'Si ça dure, prends une machine plus forte.', Mémoire: 'Si ça dure, relance le service.', Disque: 'Fais du ménage ou agrandis le disque.' };
+const CONSEILS = { Processeur: 'Si ça dure, il faut une machine plus forte.', Mémoire: 'Si ça dure, relancer le service.', Disque: 'Faire du ménage ou agrandir le disque.' };
 
 // feuMachine : une phrase par ressource qui manque ; les nombres sont dans les jauges, juste dessous.
 function feuMachine(e) {
@@ -1038,7 +1038,7 @@ function feuErreurs(e) {
 // feuMaintenance : seulement quand tout est fermé, ou qu'une maintenance est annoncée (ADMIN-4).
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
-  if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés par toi', '#commandes/maintenance');
+  if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés', '#commandes/maintenance');
   if (m === 'imminente') return feu('Maintenance', 'attention', 'Imminente : nouveaux comptes refusés', '#commandes/comptes');
   if (m === 'annoncee') return feu('Maintenance', 'attention', 'Annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#commandes/comptes');
   return null;
@@ -1528,7 +1528,7 @@ function autreBuild(c) {
 const ETATS_ENTRETIEN = {
   sauvegarde: { inconnu: 'Inconnue', reussie: 'Réussie', ancienne: 'Trop ancienne', echec: 'Ratée', aucune: 'Jamais réussie' },
   deploiement: {
-    inconnu: 'Inconnue', reussi: 'Réussie', retour_arriere: 'Ancienne version remise par toi',
+    inconnu: 'Inconnue', reussi: 'Réussie', retour_arriere: 'Ancienne version remise exprès',
     echec_retour_fait: 'Ratée, ancienne version remise', echec: 'Ratée : vérifie le site',
   },
   systeme: { inconnu: 'Inconnu', a_jour: 'À jour', en_attente: 'À installer' },
@@ -1545,7 +1545,7 @@ const NOMS_ENTRETIEN = {
   redemarrage: 'Redémarrage', horloge: 'Horloge', service: 'Nouvelle version', dependances: 'Failles connues',
 };
 const FICHIER_ENTRETIEN = {
-  absent: 'La machine n’a pas encore donné de nouvelles. Elle en écrit toutes les 15 minutes ; si rien ne vient, regarde sur le serveur : systemctl status shhdrop-alerte.timer.',
+  absent: 'La machine n’a pas encore donné de nouvelles. Elle en écrit toutes les 15 minutes ; si rien ne vient, à lancer sur le serveur : systemctl status shhdrop-alerte.timer.',
   invalide: 'Les nouvelles de la machine sont illisibles : rien n’en est repris. Marche à suivre : deploy/README.md, « Section Entretien ».',
   non_configure: 'Les nouvelles de la machine ne sont pas branchées (SHH_ENTRETIEN_FILE vide dans deploy/compose.yaml).',
 };
@@ -1580,13 +1580,13 @@ function autreCode(c) {
 
 // Quoi faire, par point et par état ; rien : rien à faire.
 const QUOI = {
-  sauvegarde: 'Relance-la d’ici. Si elle rate encore, l’e-mail et deploy/README.md, « Sauvegarde quotidienne », disent pourquoi.',
-  deploiement: 'Ouvre le site pour vérifier, puis suis deploy/README.md, « Mise à jour et retour arrière ».',
-  systeme: 'Installe-les d’ici, sans redémarrage.',
-  redemarrage: 'Ferme l’app, puis suis deploy/README.md, « Redémarrer la machine ».',
-  horloge: 'Regarde sur le serveur, par SSH : timedatectl.',
-  service: 'Vérifie-la d’ici, puis installe-la par SSH avec la commande de l’e-mail.',
-  dependances: 'Donne les lignes à traiter à la conversation de développement.',
+  sauvegarde: 'À relancer d’ici. Si elle rate encore, l’e-mail et deploy/README.md, « Sauvegarde quotidienne », disent pourquoi.',
+  deploiement: 'Ouvrir le site pour vérifier, puis voir deploy/README.md, « Mise à jour et retour arrière ».',
+  systeme: 'À installer d’ici, sans redémarrage.',
+  redemarrage: 'Fermer l’app, puis voir deploy/README.md, « Redémarrer la machine ».',
+  horloge: 'À voir sur le serveur, par SSH : timedatectl.',
+  service: 'À vérifier d’ici, puis à installer par SSH avec la commande de l’e-mail.',
+  dependances: 'Les lignes à traiter sont à donner à la conversation de développement.',
 };
 const PAGE_ENTRETIEN = {
   sauvegarde: 'sauvegarde', deploiement: 'version', systeme: 'systeme', redemarrage: 'systeme', horloge: 'systeme', service: 'version', dependances: 'failles',
@@ -1685,8 +1685,8 @@ function afficherEntretien(x) {
 
 const ETATS_ACTION = {
   aucune: ['neutre', 'Jamais demandé d’ici'], en_cours: ['attention', 'En cours'], interrompue: ['attention', 'Coupé en route, à relancer'],
-  reussie: ['ok', 'Réussi'], echec: ['grave', 'Raté : lis l’e-mail'], a_jour: ['ok', 'Déjà la plus récente'],
-  pret: ['attention', 'Prête : lis l’e-mail pour l’installer'],
+  reussie: ['ok', 'Réussi'], echec: ['grave', 'Raté : voir l’e-mail'], a_jour: ['ok', 'Déjà la plus récente'],
+  pret: ['attention', 'Prête : voir l’e-mail pour l’installer'],
 };
 const FREQUENCE_ACTION = 15 * 60;
 let actionsPossibles = false;
@@ -1716,7 +1716,7 @@ for (const b of document.querySelectorAll('button[data-action]')) {
   confirmer(b, () => [{ sauvegarde: 'sauvegarder', systeme: 'installer', site: 'vérifier' }[nom], async () => {
     const r = await envoyer('POST', '/api/entretien/action', nom);
     if (!r) return;
-    $('act-' + nom + '-resultat').textContent = r.statut === 202 ? 'C’est demandé. Un e-mail te dira le résultat.'
+    $('act-' + nom + '-resultat').textContent = r.statut === 202 ? 'C’est demandé. Le résultat arrivera par e-mail.'
       : r.statut === 409 ? 'Déjà demandé : la machine s’en occupe dans la minute.' : PAS_SUR;
     chargerEntretien();
   }]);
@@ -1769,7 +1769,7 @@ function etatRestauration() {
   $('pas-commande').classList.toggle('attend', !copie || !ferme);
   if ($('recue-choisir').enVol || $('recue-etat').dataset.dit) return;
   direRecue(copie ? copie.nom + ' est arrivée. Elle reste chiffrée : le serveur ne peut pas l’ouvrir.'
-    : la ? 'Une sauvegarde attend déjà sur le serveur. Choisis de nouveau ton fichier pour avoir la commande.'
+    : la ? 'Une sauvegarde attend déjà sur le serveur. Choisir de nouveau le fichier donne la commande.'
       : 'Le fichier « comptes-….db.age », pris chez l’hébergeur des sauvegardes.');
 }
 
@@ -1783,7 +1783,7 @@ $('recue-fichier').addEventListener('change', async () => {
   majBoutons();
   try {
     if (await f.slice(0, DEBUT_AGE.length).text() !== DEBUT_AGE) return dire('Ce n’est pas une de nos sauvegardes chiffrées (.age). Rien n’est parti.');
-    if (f.size > RECUE_MAX) return dire('Plus de 1 Go : copie-la par SSH, deploy/README.md, « Restauration ».');
+    if (f.size > RECUE_MAX) return dire('Plus de 1 Go : à copier par SSH, voir deploy/README.md, « Restauration ».');
     dire('Envoi de ' + octets(f.size) + '…');
     const empreinte = hexa(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
     const r = await envoyer('POST', '/api/restauration', f);
@@ -1792,7 +1792,7 @@ $('recue-fichier').addEventListener('change', async () => {
       copie = { nom: f.name, empreinte };
       delete $('recue-etat').dataset.dit;
       if (dernierEntretien) dernierEntretien.recue.octets = f.size;
-    } else dire(r.ok ? 'Le fichier est arrivé abîmé : envoie-le de nouveau.' : r.statut === 507 ? 'Pas assez de place sur le disque du serveur.'
+    } else dire(r.ok ? 'Le fichier est arrivé abîmé : il faut l’envoyer de nouveau.' : r.statut === 507 ? 'Pas assez de place sur le disque du serveur.'
       : r.statut === 409 ? 'Un autre envoi est en cours.' : PAS_SUR);
   } catch {
     dire('Fichier illisible sur cet ordinateur.');
@@ -1805,7 +1805,7 @@ $('recue-fichier').addEventListener('change', async () => {
 $('recue-copier').addEventListener('click', async () => {
   const b = $('recue-copier');
   const ok = await navigator.clipboard.writeText($('recue-commande').textContent).then(() => true, () => false);
-  b.textContent = ok ? 'Copiée' : 'Sélectionne-la à la main';
+  b.textContent = ok ? 'Copiée' : 'À sélectionner à la main';
   setTimeout(() => { b.textContent = 'Copier la commande'; }, 2000);
 });
 

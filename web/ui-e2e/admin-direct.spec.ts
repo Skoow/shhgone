@@ -96,8 +96,11 @@ test("pauses, message à tous et version minimale : dits par le serveur à l'app
   await ouvrir(page);
   const etat = async () => (await (await fetch(srv.origin + "/api/status")).json()) as Record<string, unknown>;
   const confirmer = async (id: string) => {
-    await page.click(id);
-    await expect(page.locator(id)).toContainText("Confirmer");
+    // Une lecture ratée désarme le bouton : on l'arme de nouveau.
+    await expect(async () => {
+      await page.click(id);
+      await expect(page.locator(id)).toContainText("Confirmer", { timeout: 500 });
+    }).toPass();
     await page.waitForTimeout(450);
     await page.click(id);
   };
@@ -179,7 +182,7 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
   etat = (e) => (e.machine.processeur.utilise = 7600);
   await page.locator("#feux a").click();
   await expect(page.locator("#t-sante-machine")).toBeFocused();
-  await expect(page.locator("#p-sante-machine .faire")).toContainText("prends une machine plus forte");
+  await expect(page.locator("#p-sante-machine .faire")).toContainText("il faut une machine plus forte");
   etat = () => {};
   await expect(page.locator("#p-sante-machine .faire")).toBeHidden();
   await aller(page, "accueil");
@@ -347,7 +350,7 @@ test("après une coupure, un autre programme sur ce port n'a jamais le jeton", a
     jeton ||= !!r.request().headers()["authorization"];
     return r.fulfill({ body: "autre" });
   });
-  await expect(page.locator("#entree-erreur")).toContainText("recharge la page");
+  await expect(page.locator("#entree-erreur")).toContainText("la page est à recharger");
   expect(jeton).toBe(false);
 });
 
