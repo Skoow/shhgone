@@ -83,6 +83,7 @@ class Rond extends StatelessWidget {
     required this.nom,
     required this.onTap,
     this.taille = 44,
+    this.dessin = 24,
     this.fond,
     this.couleur,
     this.verre = true,
@@ -91,7 +92,7 @@ class Rond extends StatelessWidget {
   });
   final String icone, nom;
   final VoidCallback? onTap;
-  final double taille;
+  final double taille, dessin;
   final Color? couleur;
 
   /// Sans [verre] : sa couleur, pleine.
@@ -103,7 +104,9 @@ class Rond extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = SizedBox.square(
       dimension: taille,
-      child: Center(child: Ic(icone, couleur: couleur)),
+      child: Center(
+        child: Ic(icone, taille: dessin, couleur: couleur),
+      ),
     );
     return Touche(
       nom: nom,

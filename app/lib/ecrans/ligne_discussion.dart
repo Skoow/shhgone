@@ -10,7 +10,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 
-/// Une discussion dans la liste. Non lue : un contour ; nouvelle de l'app : le même, en jaune.
+/// Une discussion dans la liste. Non lue : nom en gras, message en encre et pastille, jaune pour une nouvelle de l'app.
 class LigneDiscussion extends StatelessWidget {
   const LigneDiscussion(
     this.d, {
@@ -29,7 +29,7 @@ class LigneDiscussion extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onMenu;
 
-  /// Un filet au-dessus, entre deux lignes ordinaires.
+  /// Un filet au-dessus, entre deux lignes.
   final bool filet;
 
   /// Soulevée par un appui long.
@@ -59,7 +59,7 @@ class LigneDiscussion extends StatelessWidget {
                       d.nom,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: style(17, 600, c.encre).copyWith(height: 1.3),
+                      style: style(17, neuf ? 700 : 600, c.encre).copyWith(height: 1.3),
                     ),
                   ),
                   if (d.epinglee)
@@ -147,17 +147,6 @@ class LigneDiscussion extends StatelessWidget {
                 border: coche!
                     ? Border.all(color: c.action, width: 2, strokeAlign: BorderSide.strokeAlignCenter)
                     : null,
-              ),
-              child: ligne,
-            )
-          : neuf
-          ? Container(
-              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-              padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 6.5),
-              decoration: BoxDecoration(
-                color: melange(ton, c.fondListe, d.systeme ? .06 : .04),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: ton.withValues(alpha: d.systeme ? .34 : .5), width: 1.5),
               ),
               child: ligne,
             )

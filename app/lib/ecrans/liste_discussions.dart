@@ -19,7 +19,7 @@ import 'menu_discussion.dart';
 
 /// Des discussions l'une sous l'autre. Glisser vers la gauche : nettoyer, archiver, supprimer. Tenir : le menu.
 List<Widget> lignesDiscussions(List<Discussion> l, ValueNotifier<String?> ouverte) => [
-  for (final (i, d) in l.indexed) LigneGlissee(d, ouverte, key: ValueKey(d.id), filet: i > 0 && l[i - 1].nonLus == 0),
+  for (final (i, d) in l.indexed) LigneGlissee(d, ouverte, key: ValueKey(d.id), filet: i > 0),
 ];
 
 class LigneGlissee extends StatefulWidget {

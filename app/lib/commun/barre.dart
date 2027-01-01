@@ -1,11 +1,13 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'composants.dart';
 import 'donnees.dart';
-import 'verre.dart';
 
-const _enLigne = Color(0xFF1FAF73), _coupe = Color(0xFFE5484D);
+const _vert = Color(0xFF1FAF73), _rouge = Color(0xFFE5484D);
 
 /// La barre de verre en tête des quatre pages : le logo, un trait fin, puis la recherche ou les filtres.
 class BarreLogo extends StatelessWidget {
@@ -16,8 +18,7 @@ class BarreLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), coupe = Donnees.of(context).horsReseau;
-    final etroit = MediaQuery.sizeOf(context).width <= 350;
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Verre(
@@ -29,18 +30,7 @@ class BarreLogo extends StatelessWidget {
           padding: const EdgeInsets.all(4),
           child: Row(
             children: [
-              Semantics(
-                container: true,
-                image: true,
-                label: 'Shhgone, ${coupe ? 'hors réseau' : 'en ligne'}',
-                child: SizedBox(
-                  width: etroit ? 37 : 45,
-                  height: 44,
-                  child: Center(
-                    child: Logo(taille: 27, trait: 14, rayon: 9.5, couleur: c.action, point: coupe ? _coupe : _enLigne),
-                  ),
-                ),
-              ),
+              _LogoReseau(large: etroit ? 37 : 45),
               Container(
                 width: 1,
                 height: 24,
@@ -54,6 +44,64 @@ class BarreLogo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Son point : vert en ligne, rouge hors réseau. Quand le réseau revient, il se redessine une fois.
+class _LogoReseau extends StatefulWidget {
+  const _LogoReseau({required this.large});
+  final double large;
+  @override
+  State<_LogoReseau> createState() => _LogoReseauState();
+}
+
+class _LogoReseauState extends State<_LogoReseau> with SingleTickerProviderStateMixin {
+  late final _revient = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300), value: 1);
+  static const _trait = Interval(0, .77, curve: vite), _point = Interval(.62, 1, curve: vite);
+  var _coupe = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final coupe = Donnees.of(context).horsReseau;
+    if (coupe) _revient.value = 1;
+    if (_coupe && !coupe && TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context)) {
+      _revient.forward(from: 0);
+    }
+    _coupe = coupe;
+  }
+
+  @override
+  void dispose() {
+    _revient.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    image: true,
+    label: 'Shhgone, ${_coupe ? 'hors réseau' : 'en ligne'}',
+    child: SizedBox(
+      width: widget.large,
+      height: 44,
+      child: Center(
+        child: AnimatedBuilder(
+          animation: _revient,
+          builder: (context, _) {
+            final p = _point.transform(_revient.value);
+            return Logo(
+              taille: 27,
+              trait: 14,
+              rayon: 9.5 * (1 + .35 * sin(pi * p)),
+              part: _trait.transform(_revient.value),
+              couleur: Th.of(context).action,
+              point: _coupe ? _rouge : Color.lerp(_rouge, _vert, p)!,
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 /// Des filtres dans la barre ; trop larges, ils défilent.
@@ -94,23 +142,5 @@ class HorsReseau extends StatelessWidget {
               ),
             ),
           );
-  }
-}
-
-/// Le grand logo en points, derrière la page ; il ne défile pas.
-class FondLogo extends StatelessWidget {
-  const FondLogo({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), large = MediaQuery.sizeOf(context).width * .82;
-    return Center(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.square(large > 340 ? 340 : large),
-          painter: LogoPoints(c.action.withValues(alpha: c.nuit ? .2 : .13)),
-        ),
-      ),
-    );
   }
 }

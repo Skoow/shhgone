@@ -70,7 +70,6 @@ class PageTitre extends StatelessWidget {
     return FondPage(
       child: Stack(
         children: [
-          if (barre != null) const Positioned.fill(child: FondLogo()),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

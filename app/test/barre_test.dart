@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/barre.dart';
 import 'package:shhgone/commun/composants.dart';
+import 'package:shhgone/ecrans/ligne_discussion.dart';
+import 'package:shhgone/theme/icones.dart';
 
 import 'ecrans.dart';
 import 'outils.dart';
@@ -44,12 +46,36 @@ void main() {
     expect(find.text('Pas de réseau'), findsNothing);
   });
 
-  testWidgets('le grand logo reste au centre quand la page défile', (t) async {
+  testWidgets('quand le réseau revient, le logo se redessine une fois ; en mouvement réduit, rien', (t) async {
+    Logo logo() => t.widget(find.descendant(of: find.byType(BarreLogo), matching: find.byType(Logo)));
+    const vert = Color(0xFF1FAF73), rouge = Color(0xFFE5484D);
+    for (final reduit in [false, true]) {
+      if (reduit) {
+        t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      final s = await ouvre(t);
+      expect((logo().part, logo().point), (1, vert));
+      s.coupeReseau(true);
+      await pose(t);
+      expect((logo().part, logo().point), (1, rouge));
+      s.coupeReseau(false);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(logo().part, reduit ? 1 : inExclusiveRange(0, 1));
+      expect(logo().point, reduit ? vert : rouge);
+      await t.pump(const Duration(milliseconds: 1300));
+      expect((logo().part, logo().point), (1, vert));
+    }
+  });
+
+  testWidgets('non lue ou lue, une discussion prend la même place', (t) async {
     await ouvre(t);
-    final l = find.byType(FondLogo), avant = t.getCenter(l);
-    await t.dragFrom(const Offset(195, 600), const Offset(0, -200));
-    await pose(t);
-    expect(t.getCenter(l), avant);
-    expect(avant, Offset(moyen.width / 2, moyen.height / 2));
+    final l = find.byType(LigneDiscussion);
+    final lignes = {for (final e in l.evaluate()) (e.widget as LigneDiscussion).d.nonLus > 0: e.size};
+    expect(lignes.keys, unorderedEquals([true, false]));
+    expect(lignes[true], lignes[false]);
+    double poids(Finder f) => t.widget<Text>(f).style!.fontVariations!.first.value;
+    expect(poids(find.text('Lina').first), greaterThan(poids(find.text('Noé').first)));
   });
 }

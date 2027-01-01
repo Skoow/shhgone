@@ -124,6 +124,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
                     nom: 'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
                     onTap: () => ouvreDiscussion(context, Discussion.idNotes),
                     verre: false,
+                    dessin: 29,
                     couleur: c.gris,
                   ),
                   if (neuves > 0) Positioned(right: 3, top: 2, child: IgnorePointer(child: Nombre(neuves))),
@@ -175,7 +176,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
               key: ValueKey(d.id),
               moi: s.moi.id,
               maintenant: s.maintenant,
-              filet: i > 0 && liste[i - 1].nonLus == 0,
+              filet: i > 0,
               coche: _choisies.contains(d.id),
               onTap: () => setState(() => _choisies.remove(d.id) || _choisies.add(d.id)),
             )
