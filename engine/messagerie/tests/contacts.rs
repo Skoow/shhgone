@@ -18,8 +18,8 @@ use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, IdentiteCompte, Motif, Parle, TAILLE_TEXTE_SCELLE,
-    Trousseau, boite_demandes, lire_certificat, lire_invitation_lien, lire_invitation_qr,
-    rejoindre_conversation, sceller_demande, verifier_demande, verifier_preuve_qr,
+    Trousseau, boite_demandes, lire_certificat, lire_invitation_qr, rejoindre_conversation,
+    sceller_demande, verifier_demande, verifier_preuve_qr,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -3716,7 +3716,7 @@ fn contact_par_lien_une_seule_fois_jamais_verifie() {
     let mut c = App::compte(&mut srv, "chloe");
     b.afficher(&mut srv).unwrap();
     let lien = b.creer_lien(&mut srv).unwrap();
-    assert!(lien.starts_with("shl1:"));
+    assert_eq!(lien.len(), 22);
     // Ni un QR pour un lien, ni un lien pour un QR ; rien n'est perdu.
     let refus = Some(Erreur::Moteur(shhdrop_salon::Error::InvitationInvalide));
     assert_eq!(a.chercher_qr(&mut srv, &lien).err(), refus);
@@ -3729,9 +3729,8 @@ fn contact_par_lien_une_seule_fois_jamais_verifie() {
         (b.ik(), true, None)
     );
     assert!(c.ouvrir_lien(&mut srv, &lien).unwrap().is_none());
-    let secret = lire_invitation_lien(&lien).unwrap().secret;
     for corps in &srv.corps {
-        assert!(!contient(corps, b64u(&secret).as_bytes()));
+        assert!(!contient(corps, lien.as_bytes()));
     }
 
     assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
@@ -3747,6 +3746,38 @@ fn contact_par_lien_une_seule_fois_jamais_verifie() {
         (b.contacts()[0].1.as_str(), b.contacts()[0].2),
         ("alice", false)
     );
+}
+
+/// Le lien dit qui l'a fait : ni un bloc changé, ni une autre personne rendue par le serveur, ni un lien reposé par qui
+/// l'a lu ne passe.
+#[test]
+fn lien_ne_mene_qu_a_son_auteur() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let mut x = App::compte(&mut srv, "xavier");
+    let refus = Some(Erreur::Moteur(shhdrop_salon::Error::InvitationInvalide));
+
+    let lien = b.creer_lien(&mut srv).unwrap();
+    srv.liens[0].bloc[3] ^= 1;
+    assert_eq!(a.ouvrir_lien(&mut srv, &lien).err(), refus);
+
+    let lien = b.creer_lien(&mut srv).unwrap();
+    srv.substitut = Some("xavier");
+    let r = a.ouvrir_lien(&mut srv, &lien);
+    assert_eq!(r.err(), Some(Erreur::IkDifferente));
+    srv.substitut = None;
+
+    let lien = b.creer_lien(&mut srv).unwrap();
+    let pris = srv.liens[0].clone();
+    assert!(x.ouvrir_lien(&mut srv, &lien).unwrap().is_some());
+    x.creer_lien(&mut srv).unwrap();
+    srv.liens[0].jeton = pris.jeton;
+    assert_eq!(a.ouvrir_lien(&mut srv, &lien).err(), refus);
+
+    let lien = b.creer_lien(&mut srv).unwrap();
+    srv.coupee = Some(OUVRIR);
+    assert_eq!(a.ouvrir_lien(&mut srv, &lien).err(), Some(Erreur::Reseau));
 }
 
 /// Lien pas posé (réseau, panne), deux demandés à la fois, ou échu : rien à partager, rien d'ouvert.

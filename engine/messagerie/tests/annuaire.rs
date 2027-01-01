@@ -5,6 +5,8 @@ use shhdrop_messagerie::annuaire::{
     self, CleJetons, Corps, Depot, Ecriture, Erreur, Fiche, Invitation, Methode, Niveau, Reponse,
     Requete, Sorte,
 };
+use shhdrop_salon::LienNeuf;
+use zeroize::Zeroizing;
 
 /// 5 janvier 1970, 12 h.
 const DATE: u64 = 4 * 86_400_000 + 43_200_000;
@@ -129,7 +131,6 @@ fn requetes_sans_session() {
 
     for (par, champ, valeur) in [
         (Invitation::Qr(&[15; 32]), "qr", b(15, 32)),
-        (Invitation::Lien(&[16; 32]), "lien", b(16, 32)),
         (Invitation::Nom("bob"), "pseudo", "bob".into()),
     ] {
         let r = annuaire::cle_par_boite(&boite, &par, &[12; 6]);
@@ -142,10 +143,18 @@ fn requetes_sans_session() {
     let attendu = json!({ "s_boite": b(9, 32), "qr": b(15, 32), "garde": true });
     assert_eq!(json_de(&r), attendu);
 
-    let r = annuaire::poser_lien(&boite, &s_boite, &[16; 32]);
+    let l = LienNeuf {
+        secret: Zeroizing::new([18; 16]),
+        jeton: [16; 32],
+        bloc: [17; 80],
+    };
+    let r = annuaire::poser_lien(&boite, &s_boite, &l);
     sans_session(&r, Methode::Post, &route("/link"));
-    let attendu = json!({ "s_boite": b(9, 32), "lien": b(16, 32) });
+    let attendu = json!({ "s_boite": b(9, 32), "lien": b(16, 32), "bloc": b(17, 80) });
     assert_eq!(json_de(&r), attendu);
+    let r = annuaire::ouvrir_lien(&[16; 32], &[12; 6]);
+    sans_session(&r, Methode::Post, "links");
+    assert_eq!(json_de(&r), json!({ "jeton": b(12, 6), "lien": b(16, 32) }));
 
     // Dépôt : octets bruts, jeton dans l'en-tête.
     let r = annuaire::deposer(&boite, &[13; 40], &[14; 6]);

@@ -205,11 +205,11 @@ func TestEchelle(t *testing.T) {
 		if _, err := b.emettre(t, x.h, Recherche, 1); err != nil {
 			t.Fatal(err)
 		}
-		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}); !errors.As(err, &e) {
+		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, [TailleBloc]byte{}); !errors.As(err, &e) {
 			t.Fatal("lien posé pendant un blocage", err)
 		}
 		b.finir(t, x.id)
-		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}); err != nil {
+		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, [TailleBloc]byte{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := b.emettre(t, x.h, Demande, 1); err != nil {
@@ -233,7 +233,7 @@ func TestIdentiteAjouteeBloqueeJetonsDuCompte(t *testing.T) {
 	if l := b.limite(t, id); l == nil || l.Niveau != 1 {
 		t.Fatalf("identité ajoutée pas bloquée : %+v", l)
 	}
-	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1}); !errors.As(err, new(ErrBloque)) {
+	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1}, [TailleBloc]byte{}); !errors.As(err, new(ErrBloque)) {
 		t.Fatal("lien posé pendant un blocage", err)
 	}
 	if err := b.a.PoserQR(Boite(e.SBoite), e.SBoite, [32]byte{1}, false); !errors.As(err, new(ErrBloque)) {

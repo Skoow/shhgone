@@ -26,6 +26,7 @@ type Fiche struct {
 	Boite       [16]byte
 	Jetable     bool
 	KP          []byte
+	Bloc        []byte // celui du lien ouvert (OuvrirLien)
 }
 
 // SuggestionsMax : pseudos rendus au plus par Suggerer.
@@ -76,49 +77,55 @@ func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
 }
 
 // CleParBoite : fiche du compte de la boîte de demandes boite, sur invitation (son QR affiché à
-// l'instant ou un lien pas encore ouvert, quel que soit son niveau, ou le nom d'une identité trouvable), et son premier
+// l'instant, quel que soit son niveau, ou le nom d'une identité trouvable), et son premier
 // KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans kp_pris :
 // poserKeyPackagesTx), sinon celui de dernier recours ; nil sans entrée, invitation sans valeur,
 // identité échue, sans KeyPackage ou si la clé de demandes est trop vieille (sqlFiche) ; jeton de
 // demande, dépensé dans tous les cas, avec le reste ou pas du tout (écriture ratée).
 func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fiche, error) {
-	if err := s.jetons.verifier(Demande, jeton); err != nil {
-		return nil, err
-	}
 	var cr any
 	var invite bool
-	switch {
-	case i.QR != nil:
+	if i.QR != nil {
 		invite = s.qrs.vaut(boite, *i.QR, s.now())
-	case i.Lien != nil:
-		invite = true // jugé dans la transaction
-	default:
+	} else {
 		x, err := s.cles.EmpreinteRecherche(i.Pseudo)
 		cr, invite = x[:], err == nil
 	}
+	return s.donnerCle(jeton, cr, func(*sql.Tx) ([]byte, error) {
+		if !invite {
+			return nil, nil
+		}
+		return boite[:], nil
+	})
+}
+
+// donnerCle : la fiche de la boîte que rend invite, ou nil si elle n'en rend pas ; cr : clé de recherche exigée, ou nil.
+func (s *Service) donnerCle(jeton []byte, cr any, invite func(*sql.Tx) ([]byte, error)) (*Fiche, error) {
+	if err := s.jetons.verifier(Demande, jeton); err != nil {
+		return nil, err
+	}
 	var f *Fiche
 	err := s.tx(func(tx *sql.Tx) error {
-		if err := s.jetons.marquer(tx, jeton); err != nil || !invite {
+		if err := s.jetons.marquer(tx, jeton); err != nil {
+			return err
+		}
+		boite, err := invite(tx)
+		if err != nil || boite == nil {
 			return err
 		}
 		var x Fiche
 		var id, ik, cert, b []byte
 		var n, dernier int
-		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0), k.n, k.kp, k.dernier_recours
+		err = tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0), k.n, k.kp, k.dernier_recours
 			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=?1 AND a.jour_cle >= ?2
 			AND (a.fin_jour IS NULL OR a.fin_jour > ?3) AND (?4 IS NULL OR a.cle_recherche = ?4) ORDER BY k.dernier_recours, k.n LIMIT 1`,
-			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS, cr).
+			boite, s.jourCleMin(), s.now().Unix()/jourS*jourS, cr).
 			Scan(&id, &ik, &x.CleDemandes, &x.JourCle, &cert, &b, &x.Jetable, &n, &x.KP, &dernier)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
-		}
-		if i.Lien != nil {
-			if ok, err := s.ouvrirLienTx(tx, boite, *i.Lien); err != nil || !ok {
-				return err
-			}
 		}
 		x.IK, x.CertCle, x.Boite = [32]byte(ik), [64]byte(cert), [16]byte(b)
 		f = &x

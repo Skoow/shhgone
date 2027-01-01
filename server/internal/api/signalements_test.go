@@ -127,7 +127,11 @@ func TestSignalementEtBlocage(t *testing.T) {
 	sb, _ := enc.DecodeString(x.sBoite)
 	b := annuaire.Boite([32]byte(sb))
 	for _, r := range []string{"/link", "/qr"} {
-		w := e.poster("/api/requests/"+enc.EncodeToString(b[:])+r, map[string]any{"s_boite": x.sBoite, map[string]string{"/link": "lien", "/qr": "qr"}[r]: enc.EncodeToString(rnd(32))})
+		corps := map[string]any{"s_boite": x.sBoite, "qr": enc.EncodeToString(rnd(32))}
+		if r == "/link" {
+			corps = map[string]any{"s_boite": x.sBoite, "lien": enc.EncodeToString(rnd(32)), "bloc": enc.EncodeToString(rnd(80))}
+		}
+		w := e.poster("/api/requests/"+enc.EncodeToString(b[:])+r, corps)
 		if w.Code != 403 || jsonOf(t, w)["error"] != "limited" {
 			t.Fatal(r, w.Code, w.Body.String())
 		}

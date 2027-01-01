@@ -9,11 +9,11 @@ use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
 use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Conversations, Cx};
 use crate::regles::{Decision, Ik, Regles, decider};
+use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
-    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, Parle, boite_demandes,
-    invitation_lien, invitation_qr, jeton_lien, jeton_qr, key_package_compte,
-    key_package_compte_ordinaire, nouvel_id, rejoindre_conversation, verifier_demande,
-    verifier_preuve_qr,
+    Conversation, EntreeSignee, IdentiteCompte, Parle, boite_demandes, invitation_qr, jeton_qr,
+    key_package_compte, key_package_compte_ordinaire, nouvel_id, rejoindre_conversation,
+    sceller_lien, verifier_demande, verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -263,9 +263,7 @@ impl Identite {
         let Some(x) = (self.demandes.affichage.as_ref()).filter(|x| x.attend == Err(n)) else {
             return false;
         };
-        let texte = r
-            .clone()
-            .and_then(|()| self.texte(commun, invitation_qr, &x.neuf));
+        let texte = r.clone().and_then(|()| self.texte(commun, &x.neuf));
         if texte.is_ok() {
             let t = commun.maintenant;
             let l = &mut self.demandes.affiches;
@@ -296,14 +294,15 @@ impl Identite {
             () if self.ferme => Err(Erreur::Ferme),
             () if self.demandes.lien.is_some() => Err(Erreur::EnCours),
             () => boite(commun, self.soi).and_then(|b| {
-                let secret = nouvel_id().map_err(Erreur::Moteur)?;
-                Ok((b, Zeroizing::new(secret)))
+                let alea = Zeroizing::new(nouvel_id().map_err(Erreur::Moteur)?);
+                let l = sceller_lien(&ma_cle(commun, self.soi)?, &b.1, &alea);
+                Ok((b, l.map_err(Erreur::Moteur)?))
             }),
         };
         match pret {
-            Ok(((s, boite), secret)) => {
-                let quoi = annuaire::poser_lien(&boite, &s, &jeton_lien(&secret));
-                self.demandes.lien = Some((demande, commun.demander(quoi, out), secret));
+            Ok(((s, boite), l)) => {
+                let quoi = annuaire::poser_lien(&boite, &s, &l);
+                self.demandes.lien = Some((demande, commun.demander(quoi, out), l.secret));
             }
             Err(e) => {
                 let resultat = Err(e);
@@ -315,7 +314,6 @@ impl Identite {
     /// Réponse à la requête `n` : le lien à partager.
     pub(super) fn lien_pose(
         &mut self,
-        commun: &Commun,
         cx: &Cx,
         n: u64,
         r: Option<&Recue>,
@@ -328,21 +326,16 @@ impl Identite {
             None => Err(Erreur::Reseau),
             Some(r) => annuaire::lire_rien(&r.http(cx)).map_err(Erreur::Annuaire),
         };
-        let resultat = pose.and_then(|()| self.texte(commun, invitation_lien, &secret));
+        let resultat = pose.map(|()| Zeroizing::new(b64u(&*secret)));
         out.push(Action::Lien { demande, resultat });
         true
     }
 
     /// Invitation de cette identité, écrite par `forme`.
-    fn texte(
-        &self,
-        commun: &Commun,
-        forme: fn(&CleIdentite, &[u8; 16], &[u8; 16]) -> String,
-        secret: &[u8; 16],
-    ) -> Result<Zeroizing<String>, Erreur> {
+    fn texte(&self, commun: &Commun, secret: &[u8; 16]) -> Result<Zeroizing<String>, Erreur> {
         let (_, boite) = boite(commun, self.soi)?;
         let cle = ma_cle(commun, self.soi)?;
-        Ok(Zeroizing::new(forme(&cle, &boite, secret)))
+        Ok(Zeroizing::new(invitation_qr(&cle, &boite, secret)))
     }
 
     // ------------------------------------------------------------ relève

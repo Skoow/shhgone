@@ -203,6 +203,20 @@
     "serveur_cle": "01a68d0ade5d81537e82b52273621a4dcc196796bf80bdedf6f312e31a38af8f",
     "serveur_graine": "9cb03ce7f9bc2d4109c661a8096e59cd420d57f23acf229f6caafa1d9c540d54"
   },
+  "lien": {
+    "bloc": "025b8138890881e968bbc4bf1c394fce19c92a7814d905377acb126e83e24e577f8c439b5780eb192153229bec55eb9c98655fb9e17f518c0adffafd7d5170915dd058329c374d20bb547dd46bf8d44d",
+    "boite": "51c92ae6185129ed848e13ebe1362495",
+    "graine": "6e8dbb83b4eee9b1259b1dd3904aaedb099ab3292d3fedc3d5fb3adb1bce6fcd",
+    "jeton": "ff14cf33152ddd412c8bc5150942d490a4ef3748e67b86f03cd03a75303428c9",
+    "lien": "G5FJTjmerJGA-fI4F55Q3w",
+    "refus_bloc": {
+      "altere": "035b8138890881e968bbc4bf1c394fce19c92a7814d905377acb126e83e24e577f8c439b5780eb192153229bec55eb9c98655fb9e17f518c0adffafd7d5170915dd058329c374d20bb547dd46bf8d44d",
+      "autre_lien": "025cdd5fae429a374453f616fb5868b9b8b727cd0de7ef5a67f8218c19eabdc93ac63c2162a2f28255e251fe9c891da40d57cee7695a6f06319a342be08909c8b84ba6d046805d9bf9a1e4ba4ce677e0",
+      "court": "5b8138890881e968bbc4bf1c394fce19c92a7814d905377acb126e83e24e577f8c439b5780eb192153229bec55eb9c98655fb9e17f518c0adffafd7d5170915dd058329c374d20bb547dd46bf8d44d",
+      "long": "025b8138890881e968bbc4bf1c394fce19c92a7814d905377acb126e83e24e577f8c439b5780eb192153229bec55eb9c98655fb9e17f518c0adffafd7d5170915dd058329c374d20bb547dd46bf8d44d00"
+    },
+    "tirage": "5f0e52136432ab1218fd669c8ff77fe2"
+  },
   "messages": [
     {
       "in_hex": "",
@@ -411,20 +425,16 @@
     {
       "boite": "51c92ae6185129ed848e13ebe1362495",
       "graine": "6e8dbb83b4eee9b1259b1dd3904aaedb099ab3292d3fedc3d5fb3adb1bce6fcd",
-      "jeton_lien": "9c627c75b9ae92b773b65bff5cbb283d5de695e3b0f63cef0d467332b0d7ea74",
       "jeton_qr": "cb42d62f811bb38aef62455f65709009e12027a353ba2a5283d4d5da880854e7",
       "label": "a",
-      "lien": "shl1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGFEp7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA",
       "qr": "shg1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGFEp7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA",
       "secret": "fdef18e28cb844526a4d48d66268383c"
     },
     {
       "boite": "cc7cc735ddb9426c6acbae47810c703c",
       "graine": "c8b8ec57bdcd7a4c3acf71ddfe303a65daa2243d76f5123759b15304a2f52344",
-      "jeton_lien": "9bed3de4cb8f357b4807e03daebd14d9a992887b57d58339271f39ff86a4d540",
       "jeton_qr": "13db6fb0eb0a409e462a5e303a6963c3ccee7e975ea7ab53538567a540acc6f1",
       "label": "b",
-      "lien": "shl1:yBYRbx01c8j3ZZWIA3KWWbadlOZxhK1CDs8UxxJkyXXMfMc13blCbGrLrkeBDHA8MFj_QKB-dyp4ddt4QXsW9Q",
       "qr": "shg1:yBYRbx01c8j3ZZWIA3KWWbadlOZxhK1CDs8UxxJkyXXMfMc13blCbGrLrkeBDHA8MFj_QKB-dyp4ddt4QXsW9Q",
       "secret": "3058ff40a07e772a7875db78417b16f5"
     }

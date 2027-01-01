@@ -45,11 +45,11 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv, Motif,
-    Parle, TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite, creer_conversation,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Motif, Parle,
+    TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite, creer_conversation,
     effacer_json, graine_identite_neuve, id_groupe, jeton_lien, jeton_qr, key_package_compte,
-    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
-    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
+    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr, lire_lien, nouvel_id,
+    ouvrir_lien, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -508,7 +508,7 @@ pub enum Evenement {
     AfficherQr { demande: u64 },
     /// Lien d'invitation neuf (D42-264) : 24 h, une seule personne. Un à la fois. Fin : [`Action::Lien`].
     CreerLien { demande: u64 },
-    /// Fiche du compte d'un lien reçu (`texte` : SECRET, « shl1: »), qui ne vaut plus ensuite, même sans demande envoyée.
+    /// Fiche du compte d'un lien reçu (`texte` : SECRET, les 22 caractères après le « # »), qui ne vaut plus ensuite, même sans demande envoyée.
     /// Fin : [`Action::Trouve`] (`None` : déjà ouvert ou échu).
     ChercherLien {
         demande: u64,
@@ -728,7 +728,7 @@ pub enum Action {
         demande: u64,
         resultat: Result<Zeroizing<String>, Erreur>,
     },
-    /// Fin d'un [`Evenement::CreerLien`] : invitation « shl1: », SECRET.
+    /// Fin d'un [`Evenement::CreerLien`] : les 22 caractères à mettre après le « # » de l'adresse, SECRET.
     Lien {
         demande: u64,
         resultat: Result<Zeroizing<String>, Erreur>,
@@ -794,8 +794,9 @@ enum Tache {
         ik: Ik,
         boite: [u8; 16],
         secret: Zeroizing<[u8; 16]>,
-        lien: bool,
     },
+    /// Secret d'un lien reçu.
+    Lien(Zeroizing<[u8; 16]>),
     /// Jeton `demande` attendu par les conversations (création d'une boîte).
     Jeton,
     /// KeyPackage du compte d'une fiche, pris par sa boîte ; même `ik` exigée.
@@ -1944,10 +1945,15 @@ impl Identite {
                 self.sur_limite(commun, demande, Some(&texte), out)
             }
             Evenement::ChercherQr { demande, texte } => {
-                self.invitation(commun, cx, demande, lire_invitation_qr(&texte), false, out)
+                let tache = lire_invitation_qr(&texte).map(|q| Tache::Invitation {
+                    ik: q.ik,
+                    boite: q.boite,
+                    secret: Zeroizing::new(q.secret),
+                });
+                self.invitation(commun, cx, demande, tache, out)
             }
             Evenement::ChercherLien { demande, texte } => {
-                self.invitation(commun, cx, demande, lire_invitation_lien(&texte), true, out)
+                self.invitation(commun, cx, demande, lire_lien(&texte).map(Tache::Lien), out)
             }
             Evenement::Demander {
                 demande,
@@ -2723,7 +2729,7 @@ impl Identite {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Entree(n) | Etape::Cle(n, ..) | Etape::Kps(n) if n == requete);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
             if self.qr_pose(commun, cx, requete, r.as_ref(), out)
-                || self.lien_pose(commun, cx, requete, r.as_ref(), out)
+                || self.lien_pose(cx, requete, r.as_ref(), out)
                 || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
                 || self.limite_repondue(cx, requete, r.as_ref(), out)
             {
@@ -2980,20 +2986,11 @@ impl Identite {
         commun: &mut Commun,
         cx: &Cx,
         demande: u64,
-        lue: shhdrop_salon::Result<InvitationLue>,
-        lien: bool,
+        tache: shhdrop_salon::Result<Tache>,
         out: &mut Vec<Action>,
     ) {
-        let e = match lue {
-            Ok(q) => {
-                let tache = Tache::Invitation {
-                    ik: q.ik,
-                    boite: q.boite,
-                    secret: Zeroizing::new(q.secret),
-                    lien,
-                };
-                return self.file(commun, cx, demande, tache, out);
-            }
+        let e = match tache {
+            Ok(tache) => return self.file(commun, cx, demande, tache, out),
             Err(_) if self.ferme => Erreur::Ferme,
             Err(e) => Erreur::Moteur(e),
         };
@@ -3075,17 +3072,13 @@ impl Identite {
 
     fn presenter(&mut self, commun: &mut Commun, cx: &Cx, jeton: Vec<u8>, out: &mut Vec<Action>) {
         match self.recherche.as_ref().map(|r| &r.tache) {
-            Some(Tache::Invitation {
-                boite,
-                secret,
-                lien,
-                ..
-            }) => {
-                let par = match lien {
-                    true => Invitation::Lien(&jeton_lien(secret)),
-                    false => Invitation::Qr(&jeton_qr(secret)),
-                };
+            Some(Tache::Invitation { boite, secret, .. }) => {
+                let par = Invitation::Qr(&jeton_qr(secret));
                 let quoi = annuaire::cle_par_boite(boite, &par, &jeton);
+                self.attendre(commun, quoi, Attente::Requete, out);
+            }
+            Some(Tache::Lien(secret)) => {
+                let quoi = annuaire::ouvrir_lien(&jeton_lien(secret), &jeton);
                 self.attendre(commun, quoi, Attente::Requete, out);
             }
             Some(Tache::Kp { boite, pseudo, .. }) => {
@@ -3204,12 +3197,7 @@ impl Identite {
                     Tache::Suggerer(_) => {
                         Issue::Suggestions(annuaire::lire_suggestions(r).map_err(Erreur::Annuaire)?)
                     }
-                    Tache::Invitation {
-                        ik,
-                        boite,
-                        secret,
-                        lien,
-                    } => match fiche(true)? {
+                    Tache::Invitation { ik, boite, secret } => match fiche(true)? {
                         Some(f) if f.ik != *ik || f.boite != *boite => {
                             return Err(Erreur::IkDifferente);
                         }
@@ -3217,9 +3205,24 @@ impl Identite {
                             fiche,
                             pseudo: None,
                             secret_qr: Some(secret.clone()),
-                            lien: *lien,
+                            lien: false,
                         })),
                     },
+                    Tache::Lien(secret) => {
+                        let l = annuaire::lire_lien(r).map_err(Erreur::Annuaire)?;
+                        if let Some((f, bloc)) = &l {
+                            let i = ouvrir_lien(secret, bloc).map_err(Erreur::Moteur)?;
+                            if (f.ik, f.boite) != (i.ik, i.boite) {
+                                return Err(Erreur::IkDifferente);
+                            }
+                        }
+                        Issue::Trouve(l.map(|(fiche, _)| Resultat {
+                            fiche,
+                            pseudo: None,
+                            secret_qr: Some(secret.clone()),
+                            lien: true,
+                        }))
+                    }
                     Tache::Kp { ik, .. } => match fiche(true)? {
                         None => return Err(Erreur::Absent),
                         Some(f) if f.ik != *ik => return Err(Erreur::IkDifferente),

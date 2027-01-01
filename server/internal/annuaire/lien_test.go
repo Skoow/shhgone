@@ -1,6 +1,7 @@
 package annuaire
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -9,9 +10,15 @@ import (
 
 func (b *banc) poserLien(t testing.TB, e Ecriture, n byte) {
 	t.Helper()
-	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{n}); err != nil {
+	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{n}, blocDe(e, n)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Bloc scellé d'un lien, reconnaissable : le serveur n'en lit rien.
+func blocDe(e Ecriture, n byte) (b [TailleBloc]byte) {
+	b[0], b[1], b[TailleBloc-1] = e.SBoite[0], e.SBoite[1], n
+	return b
 }
 
 // Un lien ouvre une boîte introuvable une seule fois, 24 h au moins et 25 h au plus ; le même refus ensuite, jeton
@@ -23,9 +30,12 @@ func TestLien(t *testing.T) {
 	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 20)
 	ouvre := func(quoi string, e Ecriture, n byte, attendu bool) {
 		t.Helper()
-		f, err := b.a.CleParBoite(Boite(e.SBoite), Invitation{Lien: &[32]byte{n}}, j[0])
+		f, err := b.a.OuvrirLien([32]byte{n}, j[0])
 		if err != nil || (f != nil) != attendu {
 			t.Fatal(quoi, f, err)
+		}
+		if bloc := blocDe(e, n); attendu && (f.Boite != Boite(e.SBoite) || !bytes.Equal(f.Bloc, bloc[:]) || f.KP == nil) {
+			t.Fatal(quoi, "bloc, boîte ou clé d'un autre")
 		}
 		j = j[1:]
 	}
@@ -36,7 +46,8 @@ func TestLien(t *testing.T) {
 		b.compter(t, `SELECT count(*) FROM annuaire_liens WHERE hex(e) LIKE '01000000%'`) != 0 {
 		t.Fatal("jeton gardé tel quel")
 	}
-	ouvre("boîte d'un autre", lea, 1, false)
+	// Le même jeton posé par une autre boîte ne change rien au lien.
+	b.poserLien(t, lea, 1)
 	ouvre("première personne", bob, 1, true)
 	ouvre("deuxième personne", bob, 1, false)
 	b.clk.Add(24*time.Hour - time.Second)
@@ -47,7 +58,7 @@ func TestLien(t *testing.T) {
 	b.jetonsNeufs(t, &j)
 	ouvre("après 25 h", bob, 3, false)
 
-	if err := b.a.PoserLien(Boite(bob.SBoite), lea.SBoite, [32]byte{4}); !errors.Is(err, ErrPreuve) {
+	if err := b.a.PoserLien(Boite(bob.SBoite), lea.SBoite, [32]byte{4}, blocDe(lea, 4)); !errors.Is(err, ErrPreuve) {
 		t.Fatal("secret d'une autre boîte :", err)
 	}
 	b.poserLien(t, Ecriture{SBoite: [32]byte{9}}, 4)
@@ -79,7 +90,7 @@ func TestLiensBornes(t *testing.T) {
 	}
 	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 2)
 	for n, attendu := range []bool{false, true} {
-		if f, err := b.a.CleParBoite(Boite(bob.SBoite), Invitation{Lien: &[32]byte{byte(n)}}, j[n]); err != nil || (f != nil) != attendu {
+		if f, err := b.a.OuvrirLien([32]byte{byte(n)}, j[n]); err != nil || (f != nil) != attendu {
 			t.Fatal(n, f, err)
 		}
 	}
@@ -92,7 +103,7 @@ func TestLienRenduSiEcritureRatee(t *testing.T) {
 	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)
 	b.poserLien(t, bob, 1)
 	ouvre := func() (*Fiche, error) {
-		return b.a.CleParBoite(Boite(bob.SBoite), Invitation{Lien: &[32]byte{1}}, j[0])
+		return b.a.OuvrirLien([32]byte{1}, j[0])
 	}
 	if _, err := b.db.Exec(`CREATE TRIGGER panne BEFORE INSERT ON kp_pris BEGIN SELECT RAISE(ABORT, 'panne'); END`); err != nil {
 		t.Fatal(err)
@@ -133,8 +144,28 @@ func BenchmarkPoserLien(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for i := range bm.N {
-		if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1, byte(i), byte(i >> 8), byte(i >> 16)}); err != nil {
+		if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1, byte(i), byte(i >> 8), byte(i >> 16)}, blocDe(e, 1)); err != nil {
 			bm.Fatal(err)
 		}
+	}
+}
+
+// BenchmarkOuvrirLien : POST /api/links sans la pile HTTP, KeyPackage de dernier recours.
+func BenchmarkOuvrirLien(bm *testing.B) {
+	b := nouveauBanc(bm)
+	_, e, _ := b.inscrit(bm, "lea", Introuvable, 1)
+	j := b.jetonsDe(bm, b.compte(bm, "moi"), Demande, 20)
+	n := 0
+	for bm.Loop() {
+		bm.StopTimer()
+		b.poserLien(bm, e, byte(n))
+		if _, err := b.db.Exec(`DELETE FROM annuaire_depenses`); err != nil {
+			bm.Fatal(err)
+		}
+		bm.StartTimer()
+		if f, err := b.a.OuvrirLien([32]byte{byte(n)}, j[n%len(j)]); err != nil || f == nil {
+			bm.Fatal(f, err)
+		}
+		n++
 	}
 }

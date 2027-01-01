@@ -33,6 +33,7 @@ pub const SUGGESTION: &str = "POST directory/suggest";
 pub const KP: &str = "POST requests/B/key";
 pub const QR: &str = "POST requests/B/qr";
 pub const LIEN: &str = "POST requests/B/link";
+pub const OUVRIR: &str = "POST links";
 pub const LIRE: &str = "POST requests/B/read";
 pub const ACCUSE: &str = "POST requests/B/ack";
 pub const DEPOT: &str = "POST requests/B";
@@ -77,6 +78,14 @@ pub struct Fiche {
     pub niveau: String,
     pub kps: Vec<Vec<u8>>,
     pub dernier: u64,
+}
+
+#[derive(Clone)]
+pub struct Lien {
+    pub boite: [u8; 16],
+    pub jeton: Vec<u8>,
+    pub bloc: Vec<u8>,
+    pub fin: u64,
 }
 
 pub struct Serveur {
@@ -140,8 +149,8 @@ pub struct Serveur {
     pub substitut: Option<&'static str>,
     /// Jeton du QR affiché, par boîte, et sa fin.
     pub qrs: BTreeMap<[u8; 16], Vec<(Vec<u8>, u64)>>,
-    /// Liens d'invitation pas encore ouverts : boîte, jeton, fin.
-    pub liens: Vec<([u8; 16], Vec<u8>, u64)>,
+    /// Liens d'invitation pas encore ouverts.
+    pub liens: Vec<Lien>,
     /// Demandes déposées, par boîte : demande scellée, jour du dépôt.
     pub depots: BTreeMap<[u8; 16], Vec<Depot>>,
     /// Numéro du prochain dépôt.
@@ -525,20 +534,28 @@ impl Serveur {
                 });
                 json!({ "pseudos": l.map(|(p, _)| p.clone()).collect::<Vec<_>>() })
             }
-            (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/key") => {
+            (Methode::Post, route)
+                if route == "links"
+                    || route.starts_with("requests/") && route.ends_with("/key") =>
+            {
                 assert!(!r.session);
                 if !self.depenser(&oct("jeton")) {
                     return Some(rendre(403, json!({ "error": "jeton" })));
                 }
-                let boite = unb64u(&route[9..route.len() - 4]).unwrap();
-                let lien = j.get("lien").map(|_| {
-                    let (l, avant) = (oct("lien"), self.liens.len());
+                let lien = (route == "links").then(|| {
+                    let l = oct("lien");
+                    let vaut = |x: &Lien| x.jeton == l && maintenant < x.fin;
                     self.liens
-                        .retain(|x| x.0[..] != boite[..] || x.1 != l || maintenant >= x.2);
-                    self.liens.len() < avant
+                        .iter()
+                        .position(vaut)
+                        .map(|i| self.liens.remove(i))
                 });
+                let boite = match &lien {
+                    Some(l) => l.as_ref().map_or(Vec::new(), |l| l.boite.to_vec()),
+                    None => unb64u(&route[9..route.len() - 4]).unwrap(),
+                };
                 let invite = |p: &String, f: &Fiche| match j.get("qr") {
-                    None if lien.is_some() => lien == Some(true),
+                    None if lien.is_some() => true,
                     None => {
                         let nom = j["pseudo"].as_str().unwrap().to_lowercase();
                         f.niveau == "trouvable" && nom == p.to_lowercase()
@@ -566,6 +583,9 @@ impl Serveur {
                         };
                         let mut v = fiche_json(f);
                         v["kp"] = b64u(&kp).into();
+                        if let Some(Some(l)) = lien {
+                            v["bloc"] = b64u(&l.bloc).into();
+                        }
                         v
                     }
                 }
@@ -588,8 +608,12 @@ impl Serveur {
                 let boite = unb64u(&route[9..route.len() - 5]).unwrap();
                 let boite: [u8; 16] = boite.try_into().unwrap();
                 assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
-                self.liens
-                    .push((boite, oct("lien"), maintenant + 24 * 3_600_000));
+                self.liens.push(Lien {
+                    boite,
+                    jeton: oct("lien"),
+                    bloc: oct("bloc"),
+                    fin: maintenant + 24 * 3_600_000,
+                });
                 json!({})
             }
             (Methode::Post, route)

@@ -387,23 +387,34 @@ func TestCleParBoite(t *testing.T) {
 func TestCleParLien(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	boite, sb := e.publierBoite(t, e.inscrire(t, remoteA, "bob").session, "bob", "introuvable")
-	jd := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "demande", 3)
+	jd := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "demande", 4)
 	post := func(chemin string, corps map[string]any) *httptest.ResponseRecorder {
 		return e.do(req{method: "POST", path: "/api/requests/" + chemin, body: mustJSON(corps)})
 	}
-	lien := enc.EncodeToString(rnd(32))
-	poser := map[string]any{"s_boite": sb, "lien": lien}
-	expect(t, post(boite+"/link", poser), 200, `{}`)
-	expect(t, post(boite+"/link", map[string]any{"s_boite": sb, "lien": "AA"}), 400, badRequest)
-	expect(t, post(enc.EncodeToString(rnd(16))+"/link", poser), 403, `{"error":"preuve"}`)
-	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "lien": "AA"}), 400, badRequest)
-	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "lien": lien, "pseudo": "bob"}), 400, badRequest)
-	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "qr": lien}), 200, `{"trouve":false}`)
-	w := post(boite+"/key", map[string]any{"jeton": jd[1], "lien": lien})
-	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 7 || d["kp"] == nil {
+	ouvrir := func(j, lien string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/links", body: mustJSON(map[string]any{"jeton": j, "lien": lien})})
+	}
+	lien, bloc := enc.EncodeToString(rnd(32)), enc.EncodeToString(rnd(80))
+	poser := func(l, b any) map[string]any { return map[string]any{"s_boite": sb, "lien": l, "bloc": b} }
+	expect(t, ouvrir(jd[0], lien), 200, `{"trouve":false}`)
+	expect(t, post(boite+"/link", poser(lien, bloc)), 200, `{}`)
+	for _, c := range []map[string]any{
+		poser("AA", bloc), poser(lien, "AA"), poser(lien, ""), poser(lien, enc.EncodeToString(rnd(79))),
+		poser(lien, enc.EncodeToString(rnd(81))), {"s_boite": sb, "lien": lien},
+	} {
+		expect(t, post(boite+"/link", c), 400, badRequest)
+	}
+	expect(t, post(enc.EncodeToString(rnd(16))+"/link", poser(lien, bloc)), 403, `{"error":"preuve"}`)
+	// Mal formé : jeton gardé. Un lien n'est ni un QR ni une invitation de l'autre route.
+	expect(t, ouvrir(jd[1], "AA"), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[1], "lien": lien}), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[1], "qr": lien}), 200, `{"trouve":false}`)
+	w := ouvrir(jd[2], lien)
+	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || d["bloc"] != bloc || len(d) != 8 || d["kp"] == nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	expect(t, post(boite+"/key", map[string]any{"jeton": jd[2], "lien": lien}), 200, `{"trouve":false}`)
+	expect(t, ouvrir(jd[2], lien), 403, `{"error":"jeton"}`)
+	expect(t, ouvrir(jd[3], lien), 200, `{"trouve":false}`)
 }
 
 // Les routes sans session ne lisent jamais X-Shh-Session : même réponse avec ou sans, et

@@ -4,7 +4,7 @@ use super::*;
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Decision;
 use shhdrop_messagerie::coffres::{Ecrit, Lu};
-use shhdrop_salon::lire_invitation_lien;
+use shhdrop_salon::lire_lien;
 
 const PSEUDOS: [&str; 5] = [
     "AlexaQzRep7",
@@ -229,6 +229,12 @@ fn demandes_suggestions_qr_et_suite() {
         matches!(r, Rendu::Trouve(Some(_)))
     };
     assert_eq!([ouvre(&mut m, a.tel), ouvre(&mut m, c.tel)], [true, false]);
+    assert_eq!(lien.len(), 22);
+    assert!(
+        m.srv
+            .sql("comptes.db", "SELECT e FROM annuaire_liens")
+            .is_empty()
+    );
     m.etape("lien d'invitation");
 
     // KeyPackage d'une suite plus faible, au bon certificat : refusé avant toute boîte.
@@ -245,6 +251,12 @@ fn demandes_suggestions_qr_et_suite() {
     m.etape("autre suite refusée");
 
     // Les écrits, et les listes que seul le coffre a le droit de tenir.
+    let r = m.demande(d.tel, "lien", |demande| de(None, C::CreerLien { demande }));
+    let Rendu::Qr(attend) = r else { unreachable!() };
+    let garde = m
+        .srv
+        .sql("comptes.db", "SELECT length(bloc) FROM annuaire_liens");
+    assert_eq!(garde, [[serde_json::json!(80)]]);
     let mut l: Vec<Aiguille> = m.textes.iter().map(|x| Aiguille::texte(&**x, x)).collect();
     l.push(Aiguille::octets(
         "secret du QR",
@@ -252,8 +264,13 @@ fn demandes_suggestions_qr_et_suite() {
     ));
     l.push(Aiguille::octets(
         "secret du lien",
-        &lire_invitation_lien(&lien).unwrap().secret,
+        &*lire_lien(&lien).unwrap(),
     ));
+    l.push(Aiguille::octets(
+        "secret d'un lien qui attend",
+        &*lire_lien(&attend).unwrap(),
+    ));
+    l.push(Aiguille::texte("lien qui attend", &attend));
     for v in [a, b, c, d, e] {
         l.extend(m.secrets(v));
         listes.extend(m.listes(v));
@@ -272,7 +289,7 @@ fn demandes_suggestions_qr_et_suite() {
     let l = m.srv.http.borrow();
     let vues: BTreeSet<&str> = l.iter().map(|e| famille(&e.chemin)).collect();
     for x in [
-        "window", "search", "suggest", "/", "/qr", "/link", "/key", "/read", "/ack",
+        "window", "search", "suggest", "/", "/qr", "/link", "links", "/key", "/read", "/ack",
     ] {
         assert!(vues.contains(x), "témoin : {x} dans {vues:?}");
     }
@@ -284,6 +301,9 @@ fn demandes_suggestions_qr_et_suite() {
 fn famille(chemin: &str) -> &str {
     if let Some(x) = chemin.strip_prefix("/api/directory/") {
         return x;
+    }
+    if chemin == "/api/links" {
+        return "links";
     }
     let Some(x) = chemin.strip_prefix("/api/requests/") else {
         return "";

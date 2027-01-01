@@ -53,6 +53,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
 	mux.HandleFunc("POST /api/requests/{boite}/qr", a.poserQR)
 	mux.HandleFunc("POST /api/requests/{boite}/link", a.poserLien)
+	mux.HandleFunc("POST /api/links", a.ouvrirLien)
 	mux.HandleFunc("POST /api/requests/{boite}", a.deposer)
 	mux.HandleFunc("POST /api/requests/{boite}/read", a.relever)
 	mux.HandleFunc("POST /api/requests/{boite}/ack", a.acquitter)
@@ -367,8 +368,9 @@ func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 		Boite       string `json:"boite"`
 		Jetable     bool   `json:"jetable,omitempty"`
 		KP          string `json:"kp,omitempty"`
+		Bloc        string `json:"bloc,omitempty"`
 	}{true, b64.EncodeToString(f.IK[:]), b64.EncodeToString(f.CleDemandes), f.JourCle, b64.EncodeToString(f.CertCle[:]),
-		b64.EncodeToString(f.Boite[:]), f.Jetable, b64.EncodeToString(f.KP)})
+		b64.EncodeToString(f.Boite[:]), f.Jetable, b64.EncodeToString(f.KP), b64.EncodeToString(f.Bloc)})
 }
 
 // ouvrirFenetre (sans session) : { jeton } (jeton de recherche) → { fenetre } (16 octets, pour
@@ -445,9 +447,9 @@ func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
 	}{p})
 }
 
-// cleParBoite (sans session ; QR, ou KeyPackage au moment d'envoyer une demande) : { jeton, qr },
-// { jeton, lien } ou { jeton, pseudo } (jeton de demande) → la fiche et son KeyPackage ; boîte inconnue, QR qui n'est
-// plus affiché, lien déjà ouvert ou échu, autre nom : { trouve: false }, comme un pseudo absent.
+// cleParBoite (sans session ; QR, ou KeyPackage au moment d'envoyer une demande) : { jeton, qr }
+// ou { jeton, pseudo } (jeton de demande) → la fiche et son KeyPackage ; boîte inconnue, QR qui n'est
+// plus affiché, autre nom : { trouve: false }, comme un pseudo absent.
 func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
@@ -455,7 +457,6 @@ func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Jeton  string  `json:"jeton"`
 		QR     *string `json:"qr"`
-		Lien   *string `json:"lien"`
 		Pseudo *string `json:"pseudo"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
@@ -464,36 +465,45 @@ func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	}
 	boite, err1 := secret(r.PathValue("boite"), 16)
 	j, err2 := b64.DecodeString(b.Jeton)
-	qr, err3 := jeton32(b.QR)
-	lien, err4 := jeton32(b.Lien)
-	n := 0
-	for _, x := range []*string{b.QR, b.Lien, b.Pseudo} {
-		if x != nil {
-			n++
-		}
-	}
-	if errors.Join(err1, err2, err3, err4) != nil || n != 1 {
+	if errors.Join(err1, err2) != nil || (b.QR == nil) == (b.Pseudo == nil) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	i := annuaire.Invitation{QR: qr, Lien: lien}
-	if b.Pseudo != nil {
+	var i annuaire.Invitation
+	if b.QR == nil {
 		i.Pseudo = []byte(*b.Pseudo)
+	} else if q, err := secret(*b.QR, 32); err == nil {
+		i.QR = (*[32]byte)(q)
+	} else {
+		failAnnuaire(w, err)
+		return
 	}
 	f, err := a.a.CleParBoite([16]byte(boite), i, j)
 	repondreFiche(w, f, err)
 }
 
-// jeton32 : 32 octets en base64url ; nil si absent.
-func jeton32(x *string) (*[32]byte, error) {
-	if x == nil {
-		return nil, nil
+// ouvrirLien (sans session) : { jeton, lien } (jeton de demande) → la fiche, son KeyPackage et le bloc scellé du lien, une
+// seule fois ; déjà ouvert, échu ou inconnu : { trouve: false }.
+func (a annuaireAPI) ouvrirLien(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
 	}
-	b, err := secret(*x, 32)
-	if err != nil {
-		return nil, err
+	var b struct {
+		Jeton string `json:"jeton"`
+		Lien  string `json:"lien"`
 	}
-	return (*[32]byte)(b), nil
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	j, err1 := b64.DecodeString(b.Jeton)
+	l, err2 := secret(b.Lien, 32)
+	if errors.Join(err1, err2) != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	f, err := a.a.OuvrirLien([32]byte(l), j)
+	repondreFiche(w, f, err)
 }
 
 // poserQR (sans session) : { s_boite, qr, garde } → {} ; le QR que la personne affiche ; garde : le
@@ -524,8 +534,8 @@ func (a annuaireAPI) poserQR(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// poserLien (sans session) : { s_boite, lien } → {} ; un lien d'invitation de 24 h (annuaire.PoserLien) ; s_boite d'une
-// autre boîte : 403 preuve.
+// poserLien (sans session) : { s_boite, lien, bloc } → {} ; un lien d'invitation de 24 h et son bloc scellé, de taille
+// fixe (annuaire.PoserLien) ; s_boite d'une autre boîte : 403 preuve.
 func (a annuaireAPI) poserLien(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
@@ -533,6 +543,7 @@ func (a annuaireAPI) poserLien(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		SBoite string `json:"s_boite"`
 		Lien   string `json:"lien"`
+		Bloc   string `json:"bloc"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failAnnuaire(w, err)
@@ -540,11 +551,12 @@ func (a annuaireAPI) poserLien(w http.ResponseWriter, r *http.Request) {
 	}
 	boite, sb, err1 := preuveBoite(r, b.SBoite)
 	l, err2 := secret(b.Lien, 32)
-	if errors.Join(err1, err2) != nil {
+	bloc, err3 := secret(b.Bloc, annuaire.TailleBloc)
+	if errors.Join(err1, err2, err3) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	if err := a.a.PoserLien(boite, sb, [32]byte(l)); err != nil {
+	if err := a.a.PoserLien(boite, sb, [32]byte(l), [annuaire.TailleBloc]byte(bloc)); err != nil {
 		failAnnuaire(w, err)
 		return
 	}

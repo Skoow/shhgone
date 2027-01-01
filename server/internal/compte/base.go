@@ -179,8 +179,8 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // et par sorte (1 recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
-// annuaire_liens (D42-264) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, et son échéance à l'heure
-// ronde ; effacé dès qu'il a servi. Ni qui l'a reçu, ni qui l'a ouvert.
+// annuaire_liens (D42-264, D42-282) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, son bloc scellé
+// (TailleBlocLien octets, que le serveur ne sait pas ouvrir) et son échéance à l'heure ronde ; effacé dès qu'il a servi. Ni qui l'a reçu, ni qui l'a ouvert.
 // demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
 // telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
 // hasard (n, 53 bits aléatoires, moins de 2^53 : entier exact en JSON ; unique par le hasard, la
@@ -238,9 +238,10 @@ CREATE TABLE annuaire_depenses(
 CREATE INDEX annuaire_depenses_jour ON annuaire_depenses(jour);
 CREATE TABLE annuaire_liens(
   boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
-  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
-  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 3600 = 0),
-  PRIMARY KEY(boite, e)) WITHOUT ROWID;
+  e BLOB PRIMARY KEY CHECK(` + blobN("e", 32) + `),
+  bloc BLOB NOT NULL CHECK(` + blobN("bloc", TailleBlocLien) + `),
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 3600 = 0)) WITHOUT ROWID;
+CREATE INDEX annuaire_liens_boite ON annuaire_liens(boite);
 CREATE INDEX annuaire_liens_fin ON annuaire_liens(fin);
 CREATE TABLE demandes(
   boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -319,6 +320,8 @@ const (
 	TailleDemande    = 16384
 	DemandesParBoite = 200
 	DemandesJours    = 30
+	// TailleBlocLien : IK, boîte de demandes et tirage, scellés (TAILLE_BLOC_LIEN d'engine/salon/src/demande.rs).
+	TailleBlocLien = 80
 )
 
 func blobN(col string, n int) string {

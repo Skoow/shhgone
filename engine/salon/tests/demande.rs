@@ -20,14 +20,15 @@ use openmls_traits::crypto::OpenMlsCrypto;
 use openmls_traits::types::Ciphersuite;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use shhdrop_core::aes::CleAes;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::kdf::sha256;
+use shhdrop_core::kdf::{hkdf, sha256};
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, GARDE_CLE_JOURS, INFO_DEMANDE, MESSAGE_DEMANDE_MAX,
     PREFIXE_QR, PSEUDO_ENTREE_MAX, Parle, ROTATION_CLE_JOURS, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
-    TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_lien, invitation_qr,
-    jeton_lien, jeton_qr, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
-    message_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
+    TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_qr, jeton_lien,
+    jeton_qr, lire_entree_signee, lire_invitation_qr, lire_lien, message_demande, ouvrir_lien,
+    preuve_qr, sceller_demande, sceller_lien, verifier_cle_demandes, verifier_cle_jetons,
     verifier_demande, verifier_preuve_qr,
 };
 
@@ -1086,12 +1087,34 @@ fn qr() -> Value {
                     "secret": hex(&secret),
                     "qr": invitation_qr(&CleIdentite::depuis_graine(&graine), &boite, &secret),
                     "jeton_qr": hex(&jeton_qr(&secret)),
-                    "lien": invitation_lien(&CleIdentite::depuis_graine(&graine), &boite, &secret),
-                    "jeton_lien": hex(&jeton_lien(&secret)),
                 })
             })
             .collect(),
     )
+}
+
+/// `bloc` : 80 octets rendus par le serveur ; ceux des refus gardent le même lien.
+fn liens() -> Value {
+    let (c, sb) = (cle("graine/a"), derive("boite/a"));
+    let (boite, alea) = (boite_demandes(&sb), seize("lien/a"));
+    let l = sceller_lien(&c, &boite, &alea).unwrap();
+    let autre = sceller_lien(&c, &boite, &seize("lien/b")).unwrap();
+    let mut altere = l.bloc;
+    altere[0] ^= 1;
+    json!({
+        "graine": hex(&derive("graine/a")),
+        "boite": hex(&boite),
+        "tirage": hex(&alea),
+        "lien": b64u(&*l.secret),
+        "jeton": hex(&l.jeton),
+        "bloc": hex(&l.bloc),
+        "refus_bloc": {
+            "altere": hex(&altere),
+            "autre_lien": hex(&autre.bloc),
+            "court": hex(&l.bloc[1..]),
+            "long": hex(&[&l.bloc[..], &[0]].concat()),
+        },
+    })
 }
 
 fn refus_qr() -> Value {
@@ -1189,6 +1212,7 @@ Les demandes scellées (ouvertures, et format_version_2 de refus_ouverture) sont
     m.insert("refus_scellement".into(), refus_scellement());
     m.insert("qr".into(), qr());
     m.insert("refus_qr".into(), refus_qr());
+    m.insert("lien".into(), liens());
     Value::Object(m)
 }
 
@@ -1457,18 +1481,39 @@ fn vecteurs_demande() {
         assert_eq!(invitation_qr(&k, &boite, &secret), s(&c["qr"]));
         let i = lire_invitation_qr(s(&c["qr"])).unwrap();
         assert_eq!((i.ik, i.boite, i.secret), (k.ik(), boite, secret));
-        assert_eq!(invitation_lien(&k, &boite, &secret), s(&c["lien"]));
-        assert_eq!(lire_invitation_lien(s(&c["lien"])).unwrap(), i);
         // Forme écrite à part : préfixe, puis base64url de ik ‖ boîte ‖ secret.
         let o = [&k.ik()[..], &boite, &secret].concat();
         assert_eq!(s(&c["qr"]), format!("shg1:{}", b64u(&o)));
-        assert_eq!(s(&c["lien"]), format!("shl1:{}", b64u(&o)));
         assert_eq!(jeton_qr(&secret), arr(&c["jeton_qr"]));
-        assert_eq!(jeton_lien(&secret), arr(&c["jeton_lien"]));
     }
     for c in v["refus_qr"].as_array().unwrap() {
         let e = lire_invitation_qr(s(&c["qr"])).unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
+    }
+
+    let c = &v["lien"];
+    let (boite, tirage): ([u8; 16], [u8; 16]) = (arr(&c["boite"]), arr(&c["tirage"]));
+    let k = CleIdentite::depuis_graine(&arr(&c["graine"]));
+    // Calcul écrit à part : le lien engage son contenu, puis jeton et clé du bloc en sont tirés.
+    let clair = [&k.ik()[..], &boite, &tirage].concat();
+    let h = sha256(&[&b"shhgone/v1/lien/secret"[..], &clair].concat());
+    assert_eq!(s(&c["lien"]), b64u(&h[..16]));
+    let secret = lire_lien(s(&c["lien"])).unwrap();
+    assert_eq!(
+        *hkdf::<32>(&h[..16], "shhgone/v1/lien/jeton"),
+        arr(&c["jeton"])
+    );
+    assert_eq!(jeton_lien(&secret), arr(&c["jeton"]));
+    let mut bloc = Vec::with_capacity(80);
+    CleAes::new(&hkdf(&h[..16], "shhgone/v1/lien/cle"))
+        .sceller(&[0; 12], &[], &clair, &mut bloc)
+        .unwrap();
+    assert_eq!(s(&c["bloc"]), hex(&bloc));
+    let i = ouvrir_lien(&secret, &bloc).unwrap();
+    assert_eq!((i.ik, i.boite, i.secret), (k.ik(), boite, *secret));
+    for (nom, b) in c["refus_bloc"].as_object().unwrap() {
+        let e = ouvrir_lien(&secret, &unhex(s(b))).unwrap_err();
+        assert_eq!(e.to_string(), "invitation_invalide", "{nom}");
     }
 }
 

@@ -583,8 +583,9 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   (`Suggestions` avec `None`).
 - `AfficherQr` : jeton d'un secret neuf posé chez le serveur, le secret au coffre, puis `Action::Qr` : invitation
   « shg1: » (secrète), valable deux minutes, à redemander chaque minute. Un QR remplacé ou trop vieux : `Trouve` avec `None`.
-- `CreerLien` : `Action::Lien`, invitation « shl1: » (secrète) à mettre après le « # » d'une adresse, 24 h et une seule personne ; rien au coffre.
-  `ChercherLien { texte }` : `Trouve`, avec `lien` à vrai (jamais « vérifié ») ; `None` : déjà ouvert ou échu. L'ouvrir l'use : l'app ne le fait qu'après
+- `CreerLien` : `Action::Lien`, 22 caractères (secrets) à mettre après « https://<site>/i# », 24 h et une seule personne ; rien au coffre.
+  `ChercherLien { texte }` (ces 22 caractères seuls) : `Trouve`, avec `lien` à vrai (jamais « vérifié ») ; `None` : déjà ouvert ou échu ;
+  `Moteur(InvitationInvalide)` : lien mal recopié, ou contenu qui n'est pas celui de son auteur. L'ouvrir l'use : l'app ne le fait qu'après
   un geste de la personne.
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve par sorte (2 de
   recherche, 6 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire, émetteur

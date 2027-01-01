@@ -1512,7 +1512,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     (serveur et moteur).
   - **Lien** : 24 h, une seule personne, jamais « vérifié » (un lien se transfère). Codé le 31 décembre (serveur et moteur). Il sert à se faire ajouter par
     quelqu'un qui n'est pas à côté. Le serveur ne garde que l'empreinte d'un jeton, avec la boîte et l'heure de fin arrondie à l'heure suivante (24 à 25 h) ; dix liens en attente par boîte, le plus
-    ancien cède la place. L'app met l'invitation « shl1: » après le « # » de l'adresse `/i` du site : le navigateur ne l'envoie pas au serveur.
+    ancien cède la place. Forme du lien : D42-282.
   - **Limites du lien** : il est usé dès qu'il est ouvert, même si la demande n'est jamais envoyée ou si la réponse se perd (il faut en redemander un) ; envoyé, il ne s'annule pas, il expire ; qui
     l'intercepte avant la bonne personne peut demander un contact à sa place, que la personne reste libre de refuser.
   - Ils marchent même introuvable et en mode strict : c'est la personne qui choisit à qui les donner.
@@ -1823,3 +1823,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Panneau, fiche d'une personne bloquée** : l'échelle tient en une barre ; chaque signalement a sa carte avec motif, texte et photos ; sur téléphone,
     « Signalements » et « Sa réponse » se choisissent d'un toucher. Les personnes qui signalent restent « Personne 1, 2… » : le serveur ne garde pas leur nom.
   - **Discussions** : le bouton Notes quitte la rangée des catégories et passe à droite de Rechercher.
+- **D42-282, lien de contact court** (demande du propriétaire, 1er janvier 2027 ; change la forme de D42-264, pas ses règles ; codé le même jour, serveur et moteur) :
+  - **Forme** : `https://<site>/i#` puis 22 caractères (16 octets), au lieu de 91. Rien après le « # » n'est envoyé au serveur par le navigateur. Le QR ne change pas.
+  - **Calcul** : secret = 16 premiers octets de SHA-256(étiquette ‖ clé d'identité ‖ boîte ‖ tirage de 16 octets). Du secret, HKDF-SHA-256 tire deux
+    valeurs séparées : le jeton, présenté au serveur, et la clé AES-256-GCM qui scelle clé d'identité, boîte et tirage, 80 octets toujours. Une clé
+    ne scelle qu'un bloc. Bibliothèques déjà présentes.
+  - **Le lien engage son contenu** : ajout à la demande. Avec un secret seulement tiré au hasard, qui lit le lien en chemin pouvait l'ouvrir, puis le reposer à
+    son propre nom : la bonne personne aurait ajouté l'intrus en croyant ajouter l'auteur. L'app refait le calcul après ouverture : un
+    autre contenu donne un autre lien, et elle refuse. Le serveur n'y peut rien non plus. Coût : 16 octets et une empreinte.
+  - **Serveur** : `POST /api/requests/{boite}/link` garde l'empreinte du jeton, le bloc et l'heure de fin ; `POST /api/links` (jeton anonyme de
+    demande) rend une fois le bloc et la fiche, et efface la ligne dans la même transaction. Il sait, comme avant, à quelle boîte un lien mène et
+    quand il est ouvert ; jamais par qui, ni le lien lui-même. Un jeton déjà posé, même pour une autre boîte, ne change rien.
+  - **App modifiée** : bloc d'une autre taille refusé (400) ; lien deviné, 2 puissance 128 essais, chacun payé d'un jeton ; lien posé sans tenir la boîte,
+    refusé (403) ; bloc plein de n'importe quoi, il ne trompe que qui ouvre ce lien-là, et l'app le refuse.
+  - **Limites** : celles de D42-264. Ouvrir son propre lien l'use aussi : l'app ne sait à qui il mène qu'après l'avoir ouvert.
+  - **Essais** : `lien_test.go`, `TestCleParLien`, `lien_*` du moteur, vecteur `lien` de `demande-v3.json`, secret d'un lien en attente cherché sans succès
+    dans tout ce que le vrai serveur reçoit et garde.
+  - **Temps, avant puis après** : poser un lien 0,36 puis 0,29 ms ; obtenir la clé, 0,41 ms par la voie d'avant (mesurée avec un QR), 0,44 ms par le lien, bloc compris.

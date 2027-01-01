@@ -17,7 +17,7 @@
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::{
-    CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
+    CleIdentite, LienNeuf, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
     signer_signalement,
 };
 use zeroize::Zeroizing;
@@ -349,10 +349,9 @@ pub fn suggerer(debut: &str, fenetre: &[u8; 16]) -> Requete {
     )
 }
 
-/// Ce qui donne le droit d'écrire à une boîte : le jeton de son QR affiché, celui d'un lien, ou le nom.
+/// Ce qui donne le droit d'écrire à une boîte : le jeton de son QR affiché, ou le nom.
 pub enum Invitation<'a> {
     Qr(&'a [u8; 32]),
-    Lien(&'a [u8; 32]),
     Nom(&'a str),
 }
 
@@ -362,7 +361,6 @@ pub fn cle_par_boite(boite: &[u8; 16], par: &Invitation, jeton: &[u8]) -> Requet
     let mut corps = json!({ "jeton": b64u(jeton) });
     match par {
         Invitation::Qr(q) => corps["qr"] = b64u(*q).into(),
-        Invitation::Lien(l) => corps["lien"] = b64u(*l).into(),
         Invitation::Nom(nom) => corps["pseudo"] = (*nom).into(),
     }
     let route = format!("requests/{}/key", b64u(boite));
@@ -377,11 +375,17 @@ pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32], garde: b
     requete(Methode::Post, route, false, Some(corps))
 }
 
-/// Lien d'invitation : son jeton ouvre la boîte une fois, pendant 24 h ; preuve `s_boite` ; [`lire_rien`].
-pub fn poser_lien(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32]) -> Requete {
-    let corps = json!({ "s_boite": b64u(s_boite), "lien": b64u(jeton) });
+/// Lien d'invitation : son jeton rend le bloc scellé et la fiche une fois, pendant 24 h ; preuve `s_boite` ; [`lire_rien`].
+pub fn poser_lien(boite: &[u8; 16], s_boite: &[u8; 32], l: &LienNeuf) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "lien": b64u(&l.jeton), "bloc": b64u(&l.bloc) });
     let route = format!("requests/{}/link", b64u(boite));
     requete(Methode::Post, route, false, Some(corps))
+}
+
+/// Ouvre un lien, qui ne vaut plus ensuite (jeton de demande) ; [`lire_lien`].
+pub fn ouvrir_lien(lien: &[u8; 32], jeton: &[u8]) -> Requete {
+    let corps = json!({ "jeton": b64u(jeton), "lien": b64u(lien) });
+    requete(Methode::Post, "links".into(), false, Some(corps))
 }
 
 /// Dépôt d'une demande scellée (jeton de demande, dans l'en-tête) ; [`lire_rien`].
@@ -686,6 +690,14 @@ pub fn lire_fiche(r: &Reponse, kp: bool) -> Resultat<Option<Fiche>> {
         },
         kp: if kp { Some(dec(o.get("kp"))?) } else { None },
     }))
+}
+
+/// Fiche et bloc scellé d'un lien ouvert ; `None` : déjà ouvert ou échu.
+pub fn lire_lien(r: &Reponse) -> Resultat<Option<(Fiche, Vec<u8>)>> {
+    let Some(f) = lire_fiche(r, true)? else {
+        return Ok(None);
+    };
+    Ok(Some((f, dec(objet(r)?.get("bloc"))?)))
 }
 
 pub fn lire_suggestions(r: &Reponse) -> Resultat<Vec<String>> {

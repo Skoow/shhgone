@@ -12,10 +12,9 @@ import (
 // ValiditeQR, en mémoire seulement : la photo d'un ancien QR n'ouvre rien, même à une app modifiée.
 const ValiditeQR = 2 * time.Minute
 
-// Invitation : ce qui donne le droit d'écrire à une boîte, le jeton de son QR, celui d'un lien ou, sans eux, le nom.
+// Invitation : ce qui donne le droit d'écrire à une boîte, le jeton de son QR ou, sans lui, le nom.
 type Invitation struct {
 	QR     *[32]byte
-	Lien   *[32]byte
 	Pseudo []byte
 }
 

@@ -49,7 +49,7 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_boite,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:annuaire_liens,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%'
 		AND tbl_name NOT IN ('blocages', 'contestations', 'signalements') AND type<>'trigger' ORDER BY 1`), ","); got != wantMaster {
@@ -85,7 +85,7 @@ func TestSchemaComptes(t *testing.T) {
 		"kp_pris":           "id:BLOB,e:BLOB",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
 		"annuaire_depenses": "h:BLOB,jour:INTEGER",
-		"annuaire_liens":    "boite:BLOB,e:BLOB,fin:INTEGER",
+		"annuaire_liens":    "boite:BLOB,e:BLOB,bloc:BLOB,fin:INTEGER",
 		"demandes":          "boite:BLOB,n:INTEGER,jour:INTEGER,blob:BLOB",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
@@ -481,7 +481,7 @@ func insIdentite(t *testing.T, db *sql.DB, id [16]byte, px []byte, jetable int, 
 			VALUES(?1, ?2, ?3, ?4, ?5, CAST(?1 || ?1 AS BLOB), zeroblob(1216), zeroblob(64), ?6, 0);
 		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, zeroblob(2432), 1);
 		INSERT INTO kp_pris(id, e) VALUES(?1, zeroblob(32));
-		INSERT INTO annuaire_liens(boite, e, fin) VALUES(?6, zeroblob(32), ?7);
+		INSERT INTO annuaire_liens(boite, e, bloc, fin) VALUES(?6, CAST(?1 || ?1 AS BLOB), zeroblob(80), ?7);
 		INSERT INTO demandes(boite, n, jour, blob) VALUES(?6, 1, ?7, zeroblob(16384))`, id[:], h, px, j, f, boite[:16],
 		// demande jamais échue pour l'horloge des tests
 		int64(jour)*2); err != nil {
