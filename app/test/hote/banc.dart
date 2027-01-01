@@ -68,6 +68,7 @@ class Serveur {
         'SHH_TURN_URLS': 'turn:127.0.0.1:9?transport=udp',
         'SHH_TURN_SECRET_FILE': '$s/turn',
         'SHH_FICHIERS': '1',
+        'SHH_CANAUX': '1',
         'SHH_STORAGE_MAX': '268435456',
       },
     );
@@ -297,8 +298,8 @@ class MediasEssai implements Medias {
   }
 }
 
-Future<void> attend(bool Function() f, String quoi) async {
-  final fin = DateTime.now().add(const Duration(seconds: 40));
+Future<void> attend(bool Function() f, String quoi, [int secondes = 40]) async {
+  final fin = DateTime.now().add(Duration(seconds: secondes));
   while (!f()) {
     if (DateTime.now().isAfter(fin)) fail('attente vaine : $quoi');
     await Future<void>.delayed(const Duration(milliseconds: 50));

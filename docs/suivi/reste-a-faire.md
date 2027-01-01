@@ -87,7 +87,7 @@ vrai serveur (`make test-hotes`, CI). Reste :
   suite ; l'écran compte trois visages non reconnus, le moteur seulement les codes faux ; et « visage ou code du téléphone » demande du code natif. D42-193 est encore « proposé ».
 - Groupes et sondages (1er janvier 2027) : branchés (créer, inviter, proposer, admettre, administrer, retirer, quitter, écrire, réagir, épingler, sonder, photo), essayés entre
   trois hôtes sur le vrai serveur ; **fermés dans l'app** par une seule bascule (`SourceMoteur.ouvre(groupes:)`), à ouvrir sur décision du propriétaire. Reste, moyen : bouton
-  de la photo de groupe (code natif) ; lien du groupe et suite hors contacts (questions posées, D42-256) ; groupe à durée, noms de compte cachés, canaux (rien dans le moteur).
+  de la photo de groupe (code natif) ; lien du groupe et suite hors contacts (questions posées, D42-256) ; groupe à durée, noms de compte cachés.
 - Moyen : ménage app fermée (D42-227), notifications.
 - Passkeys avant Android 14 : `androidx.credentials` branchée, jamais essayée sur un vrai téléphone (ni passkey, ni sortie PRF par les services de Google).
 
@@ -114,8 +114,10 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Moyen, à faire respecter par le moteur, jamais par l'écran : une seule vue et pas de transfert d'un document à vue unique ; fin du partage de position ; qui écrit dans un
   canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions verrouillées (celui des cachées l'est) ; message protégé (seulement pour une personne vérifiée ou après une réponse acceptée, trois essais, ouvert
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
-- Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
-  permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canaux-design.md`.
+- Moyen, **canaux** (D42-289, `docs/conception/specs/2027-01-01-canaux-design.md`) : moteur, serveur (fermé, `SHH_CANAUX` vide) et pont faits, essayés entre trois hôtes sur le vrai
+  serveur. Reste : les écrans. Un abonné ne voit plus aucun administrateur : `groupe.dart` montre encore leurs noms, à retirer ; « suspendu » et « alerte » à dire ; aucun texte
+  ne promet que le serveur ne peut jamais savoir qui publie. Reste aussi : signaler une publication depuis l'app (attend la clé du propriétaire, comme tout signalement), un essai à
+  1 000 abonnés sur le vrai serveur, et l'avis de l'avocat avant l'ouverture.
 - Faible : la clé de récupération copiée reste dans le presse-papiers, où une autre app affichée peut la lire (D42-280, choix du propriétaire). Elle est cachée dans
   l'aperçu d'Android et ne part pas vers un autre appareil Apple.
 - Moyen, **discussion cachée** : la personne quitte aussi Contacts, Appels, les Moments et le choix d'un contact. Elle se voit encore dans la carte, les catégories, les

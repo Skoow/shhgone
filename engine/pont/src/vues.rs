@@ -21,8 +21,8 @@ pub fn demande(d: &DemandeRecue) -> Value {
         "jetable": d.jetable, "ik_change": d.ik_change })
 }
 
-/// Contacts, demandes envoyées, bloqués, discussions.
-pub fn compte(app: &App, groupes: &Groupes, maintenant: u64) -> Value {
+/// Contacts, demandes envoyées, bloqués, discussions. `membres` : le canal dont l'écran montre les membres.
+pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64) -> Value {
     let contacts = app.contacts();
     let prive = contacts.and_then(|c| c.prive());
     let conv = contacts.and_then(|c| c.conversations());
@@ -49,6 +49,7 @@ pub fn compte(app: &App, groupes: &Groupes, maintenant: u64) -> Value {
             "activite": r.activite, "pseudo": app.nom_garde(&r.ik),
             "dernier": r.dernier.and_then(|l| ligne(d?, conv, groupes, &r.ik, l, maintenant)) })
     });
+    let canaux = conv.into_iter().flat_map(|c| c.canaux().canaux());
     let verrou = app.profil().map(|p| p.verrou.unwrap_or(Verrou::DEFAUT));
     json!({
         "verrou": verrou.map(|v| json!([v.actif, v.delai])),
@@ -61,6 +62,7 @@ pub fn compte(app: &App, groupes: &Groupes, maintenant: u64) -> Value {
         "bloques": bloques.collect::<Vec<_>>(),
         "discussions": fils.collect::<Vec<_>>(),
         "groupes": groupes.iter().map(|(ik, f)| groupe(app, ik, f)).collect::<Vec<_>>(),
+        "canaux": canaux.map(|ik| canal(app, ik, membres == Some(ik), maintenant)).collect::<Vec<_>>(),
         "invitations": invitations(app),
         "statut": conv.map(|c| format!("{:?}", c.statut()).to_lowercase()),
     })
@@ -97,6 +99,41 @@ fn groupe(app: &App, ik: &Ik, f: &FicheGroupe) -> Value {
         "proposes": proposes.filter(|x| !la(x)).map(|x| b64u(x)).collect::<Vec<_>>(),
         "candidats": candidats.collect::<Vec<_>>(),
     })
+}
+
+/// Un abonné n'apprend que des nombres ; `demandes`, `liste` et `lien` ne sont qu'aux administrateurs.
+fn canal(app: &App, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
+    let contacts = app.contacts()?;
+    let c = contacts.conversations()?.canaux();
+    let f = c.fiche(ik, maintenant)?;
+    let empreinte = |o: &[u8]| b64u(&sha256(o));
+    let demandes = contacts.demandes_canal(None, ik);
+    let demandes = demandes.iter().map(|d| {
+        json!({ "qui": b64u(&d.l), "ik": b64u(&d.ik), "pseudo": d.pseudo, "photo": d.vignette.map(empreinte) })
+    });
+    let liste = c.membres(ik).filter(|_| liste).map(|l| {
+        let un = l.iter().map(|m| {
+            json!({ "qui": b64u(&m.l), "ik": b64u(&m.ik), "pseudo": m.pseudo, "admin": m.administre,
+                "cle": m.administre.then(|| b64u(&m.cle)) })
+        });
+        un.collect::<Vec<_>>()
+    });
+    Some(json!({
+        "ik": b64u(ik), "nom": f.nom, "minuteur": f.minuteur, "photo": f.photo.as_deref().map(empreinte),
+        "membres": f.membres, "entre": f.entre, "admin": f.administre, "suspendu": f.suspendu,
+        "alerte": f.alerte, "en_cours": c.en_cours(ik), "lien": f.lien.map(|(s, _)| b64u(&*s)),
+        "demandes": demandes.collect::<Vec<_>>(), "liste": liste,
+    }))
+}
+
+/// Photo du canal, ou de qui demande à y entrer.
+pub fn photo_de_canal(app: &App, ik: &Ik, qui: Option<&[u8; 32]>) -> Option<Vec<u8>> {
+    let contacts = app.contacts()?;
+    let Some(qui) = qui else {
+        return contacts.conversations()?.canaux().fiche(ik, 0)?.photo;
+    };
+    let l = contacts.demandes_canal(None, ik);
+    l.iter().find(|d| d.l == *qui)?.vignette.map(<[u8]>::to_vec)
 }
 
 /// Toutes les lignes d'invitation reçues, avec leur discussion et leur groupe.
@@ -265,6 +302,23 @@ fn piece(d: &Discussions, ik: &Ik, l: &Ligne, p: &Piece) -> Value {
         "faits": faits, "sur": sur })
 }
 
+/// Ma voix, et celles de tous en nombres.
+fn vote_de_canal(s: &Sondage, moi: &Ik, voix: Option<&[u16]>, maintenant: u64) -> Value {
+    let cache = s.resultats(maintenant).is_none();
+    // Les totaux s'arrêtent à la dernière réponse choisie.
+    let voix = voix.filter(|_| !cache);
+    let voix = voix.map(|v| {
+        (0..s.reponses.len())
+            .map(|i| v.get(i).unwrap_or(&0))
+            .collect::<Vec<_>>()
+    });
+    json!({
+        "reponses": s.reponses.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
+        "plusieurs": s.plusieurs, "cache": cache, "fin": s.fin,
+        "choix": [json!([b64u(moi), s.choix(moi)])], "voix": voix,
+    })
+}
+
 /// Qui a voté quoi, parmi les membres présents ; avant la fin d'un vote caché, seulement ma voix.
 fn vote(s: &Sondage, l: &Ligne, f: &FicheGroupe, conv: &Conversations, maintenant: u64) -> Value {
     let moi = conv.identite().certificat().ik();
@@ -314,7 +368,10 @@ fn ligne(
         let l = f.membres.iter().filter(|m| m.pseudo.is_some());
         l.count() - 1
     });
+    let en_canal = conv.map(Conversations::canaux).filter(|c| c.avec(ik));
     let (vu, fin) = match presents {
+        // Aucun accusé : la durée part de la publication.
+        None if en_canal.is_some() => (None, l.vu),
         Some(n) => {
             let vu =
                 l.vu.filter(|_| d.vu_par(ik, &l.id).len() + usize::from(!l.moi) >= n);
@@ -330,15 +387,24 @@ fn ligne(
         _ => None,
     };
     let sondage = match &l.corps {
-        Corps::Sondage(s) => Some(vote(s, l, groupes.get(ik)?, conv?, maintenant)),
+        Corps::Sondage(s) => Some(match en_canal {
+            Some(c) => {
+                let moi = conv?.identite().certificat().ik();
+                let t = c.totaux(ik, &l.id).map(|t| &t.choix[..]);
+                vote_de_canal(s, moi, t, maintenant)
+            }
+            None => vote(s, l, groupes.get(ik)?, conv?, maintenant),
+        }),
         _ => None,
     };
+    let totaux = en_canal.and_then(|c| c.totaux(ik, &l.id));
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": l.minuteur, "etat": etat(conv, l, vu.is_some(), maintenant),
         "fin": fin.map(|_| l.fin()),
         "auteur": l.auteur.map(|a| b64u(&a)),
         "reactions": l.reactions.iter().map(|(k, e)| json!([b64u(k), e])).collect::<Vec<_>>(),
+        "totaux": totaux.map(|t| &t.emojis),
         "sondage": sondage,
         "epingle_de": d.epingle_de(ik).filter(|_| epingles[1]).map(|a| b64u(&a)),
         "modifie": l.modifie, "non_lu": l.non_lu, "ma": l.ma_reaction, "sa": l.sa_reaction,

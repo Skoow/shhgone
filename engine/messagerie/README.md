@@ -1291,7 +1291,7 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
   reste. Dans les deux cas, personne n'administre plus : chacun peut écrire et partir, refaire un groupe règle le reste.
 - **Moyenne.** L'auteur d'un Commit coupé avant d'avoir posé le point : qui revient ou entre attend le Commit suivant.
 - **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
-  seul appareil par compte ; pas d'appel, de photo de groupe, de lien d'invitation ni de canal.
+  seul appareil par compte ; pas d'appel ni de lien d'invitation. Les canaux sont à part (`canaux.rs`, `docs/conception/specs/2027-01-01-canaux-design.md`).
 
 Essais : `tests/conversations/groupes.rs`, 33 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
 passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ ; `tests/vrai_serveur.rs`, le

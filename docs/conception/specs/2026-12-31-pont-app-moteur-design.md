@@ -46,7 +46,7 @@ générateur de code, une dizaine de crates et un paquet Dart : refusé, la surf
 ## 3. Erreurs
 
 Une demande de l'écran finit toujours, par un résultat ou par un mot court : `reseau`, `refuse`, `pris`, `absent`,
-`deja`, `abandon`, `limite`, `code`, `stockage`, `interne`. Ni texte du serveur, ni contenu, ni identifiant : ces mots
+`deja`, `abandon`, `limite`, `dernier`, `code`, `stockage`, `interne`. Ni texte du serveur, ni contenu, ni identifiant : ces mots
 peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 
 ## 4. Ce qui est gardé
@@ -90,6 +90,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Envoyer une photo avec son lieu, un faux son, un faux document | personne : redessiner protège qui envoie, pas qui reçoit. Chez l'autre, seuls les décodeurs du système lisent la photo (`montrable`) et le son ; un document s'écrit sans être ouvert |
 | Ouvrir le micro sans geste | le téléphone : permission demandée par le système, et son témoin à l'écran |
 | Ouvrir les groupes, les photos ou les vocaux avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
+| Administrer un canal, y lire sans y être admise, apprendre qui l'administre | le serveur pour les droits ; le moteur de chaque abonné, qui refuse une publication ou un avis sans clé d'administrateur ; pour les noms, rien à trouver : elle ne les reçoit pas (`2027-01-01-canaux-design.md` §4) |
 | Se donner le nom d'un autre membre | personne : chacun dit son nom. L'écran ajoute « (hors contacts) » à tout membre qui n'est pas un contact ; la demande de contact cherche la clé, pas le nom |
 | Envoyer des octets faux au pont | le pont : tout est relu ; au pire elle se ment à elle-même |
 
@@ -133,14 +134,26 @@ invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
 8. Vote caché : avant la fin, le moteur ne rend que le nombre de votants et ma voix.
 9. Dernier administrateur parti : le moteur désigne son successeur, le même pour tous.
 
+Canaux (1er janvier 2027, `2027-01-01-canaux-design.md`) : le pont les connaît, aucun écran ne s'en sert encore.
+
+1. `compte.canaux` : nom, photo (empreinte), durée, nombre de membres, `entre`, `suspendu`, `alerte`. Aux administrateurs seulement : `lien`,
+   `demandes`, et `liste` pour le seul canal demandé par `membres_canal` (sans `ik` : l'écran est quitté).
+2. Demandes : `creer_canal`, `lien_canal`, `ouvrir_canal` (le nom, avant de demander), `entrer_canal`, `admettre_canal`, `membres_canal`,
+   `fermer_canal`. `retirer`, `nommer`, `renommer_groupe`, `minuteur_groupe`, `photo_groupe`, `quitter` et tout ce qui écrit dans une
+   discussion servent aussi aux canaux ; `qui` y est le numéro du membre dans le canal, jamais son compte.
+3. Ligne : `auteur` est la clé d'un administrateur, propre au canal. Seul un administrateur la relie à un nom, par `cle` dans `liste`.
+   `totaux` et `sondage.voix` : des nombres. Jamais « vu ».
+4. `dernier` : le dernier administrateur nomme quelqu'un avant de partir, ou ferme le canal.
+5. Aucun texte ne promet que le serveur ne peut jamais savoir qui publie : ce serait faux (conception des canaux §5).
+
 Identités ajoutées, pas branchées (D42-199) : `Action::DiscussionsDe { id, Signer }` demande une clé de puce propre à `id`, jamais envoyée au
 serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité retirée, ou toutes à « Se déconnecter »).
 
 ## 8. Limites
 
 - Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : messages protégés,
-  appels, Moments, carte, identités ajoutées, signalement, changement de nom ; dans les groupes, lien d'invitation, groupe à durée, noms de
-  compte cachés et canaux.
+  appels, Moments, carte, identités ajoutées, signalement (celui d'une publication de canal compris), changement de nom, écrans des canaux ;
+  dans les groupes, lien d'invitation, groupe à durée, noms de compte cachés.
 - Groupes : le nom d'un membre parti n'est plus connu après son départ, ses messages restants sont signés « Ancien membre », sauf contact.
   Choisir une photo de groupe attend le code natif : le pont la pose, aucun bouton ne la propose.
 - Pièces jointes : photo, vocal et document reçu marchent jusqu'au vrai serveur (§9), derrière la bascule des essais : le serveur de
