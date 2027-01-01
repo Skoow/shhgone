@@ -380,6 +380,15 @@ class _Poste {
           _reveil?.cancel();
           final t = a['t'] as int?;
           _reveil = t == null ? null : Timer(Duration(milliseconds: t - horloge()), () => _donne({'e': 'heure'}));
+        case 'media':
+          _d.versMoi.send((
+            {
+              ...a,
+              for (final k in const ['passe', 'cle'])
+                if (a[k] case final int rang) k: octets[rang],
+            },
+            null,
+          ));
         case 'relire':
           for (final (e, o) in _relus) {
             scheduleMicrotask(() => _donne(e, o));

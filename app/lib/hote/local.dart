@@ -5,6 +5,7 @@ import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
+import 'appels.dart' show LigneAppel;
 
 /// Le moteur ne garde pas un message parti ou reçu avec une demande. Heures en ms ; [fin] : effacement ; [ouvert] : une réponse l'a suivi.
 typedef Premier = ({bool moi, int heure, String texte, int fin, bool ouvert});
@@ -27,6 +28,7 @@ class Local {
 
   /// Par membre hors contacts : le message qui a ouvert ou demande à ouvrir la discussion.
   final premiers = <String, Premier>{};
+  List<LigneAppel> appels = const [];
 
   /// Supprimés à l'écran, pas encore pour de bon.
   final retraits = <Retrait>{};
@@ -87,6 +89,21 @@ class Local {
         if (x case [final String ou, final String quoi]) retraits.add((ou: ou, quoi: quoi));
       }
     }
+    if (v['appels'] case final List l) {
+      final sens = SensAppel.values.asNameMap();
+      appels = [
+        for (final x in l)
+          if (x case [
+            final String ik,
+            final Object s,
+            final int heure,
+            final int duree,
+            final bool video,
+            final bool neuf,
+          ])
+            if (sens[s] case final sens?) (ik: ik, sens: sens, heure: heure, duree: duree, video: video, neuf: neuf),
+      ];
+    }
     for (final MapEntry(:key, :value) in carte<String>(v['teintes']).entries) {
       if (nom(Teinte.values, value) case final t?) teintes[key] = t;
     }
@@ -121,6 +138,9 @@ class Local {
       },
       'retraits': [
         for (final r in retraits) [r.ou, r.quoi],
+      ],
+      'appels': [
+        for (final a in appels) [a.ik, a.sens.name, a.heure, a.duree, a.video, a.neuf],
       ],
       'teintes': {for (final e in teintes.entries) e.key: e.value.name},
     }),

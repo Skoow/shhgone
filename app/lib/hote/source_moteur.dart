@@ -12,6 +12,7 @@ import '../modele/reglages.dart';
 import '../modele/source.dart' show Fonction, Piece;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
+import 'appels.dart';
 import 'hote.dart';
 import 'local.dart';
 import 'medias.dart';
@@ -39,12 +40,15 @@ Future<bool> montrable(Uint8List photo, {bool vignette = false}) async {
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
-  SourceMoteur._(this._site, this._medias, this._essais);
+  SourceMoteur._(this._site, this._medias, this._essais, this._media);
   final Uri _site;
   final Medias _medias;
 
   /// Ce qui marche mais reste fermé au public : seuls les essais l'ouvrent.
   final bool _essais;
+
+  /// Rien : pas d'appel sur ce téléphone, ni à l'écran ni au micro.
+  final MediaAppel? _media;
 
   @override
   late final Set<Fonction> branchees = {
@@ -63,6 +67,7 @@ class SourceMoteur extends SansMoteur {
       Fonction.photos,
       Fonction.vocaux,
       Fonction.documents,
+      if (_media != null) Fonction.appels,
     ],
   };
 
@@ -72,9 +77,10 @@ class SourceMoteur extends SansMoteur {
     required Plateforme plateforme,
     String? bibliotheque,
     Medias medias = const MediasNatifs(),
+    MediaAppel? appels,
     bool essais = false,
   }) async {
-    final s = SourceMoteur._(site, medias, essais);
+    final s = SourceMoteur._(site, medias, essais, essais ? appels : null);
     s._hote = await Hote.lance(
       site: site,
       plateforme: plateforme,
@@ -83,6 +89,7 @@ class SourceMoteur extends SansMoteur {
       telecharge: s._recoisGros,
       lis: medias.lis,
     );
+    s._media?.entend = s._dit;
     await s._prete.future;
     s._vie = AppLifecycleListener(
       onHide: () {
@@ -180,6 +187,14 @@ class SourceMoteur extends SansMoteur {
         horsReseau = a['oui'] == false;
       case 'heure':
         _ecart = a['ecart']! as int;
+      case 'media':
+        _ordres = _ordres.then((_) => _media?.fais(a)).then((_) {}, onError: (_) {});
+        return;
+      case 'manques' when _media != null:
+        for (final x in _liste(a['l'])) {
+          _carnet.manque(x['ik']! as String, _date(x['heure']! as int), maintenant, video: x['video'] == true);
+        }
+        _noteAppels();
       case 'fil':
         final ik = a['ik']! as String;
         final l = a['tout'] == true ? _lignes[ik] = {} : _lignes[ik] ??= {};
@@ -232,6 +247,7 @@ class SourceMoteur extends SansMoteur {
       _premiers.clear();
       _finPremier?.cancel();
       _premiersLus.clear();
+      _carnet = Carnet();
       _messages.clear();
       _demandees.clear();
       // Verrouillé, un téléchargement continue ; déconnecté, il n'en reste rien.
@@ -248,6 +264,8 @@ class SourceMoteur extends SansMoteur {
     _cachees = v['cachees']! as Action;
     _recues = _liste(v['demandes']);
     _range();
+    if (avant != Porte.ouverte) _carnet.lignes = _local.appels;
+    if (_media != null) _lisAppels(_liste(v['appels']));
   }
 
   /// Demandes reçues, telles que le moteur les dit.
@@ -924,6 +942,94 @@ class SourceMoteur extends SansMoteur {
     for (final b in _liste(_compte['bloques'] ?? const []))
       (_gens[b['ik']]!, _date((b['jour'] as int? ?? 0) * Duration.millisecondsPerDay)),
   ];
+
+  // ------------------------------------------------------------ appels
+
+  var _carnet = Carnet();
+  var _hautParleur = false, _voix = .0;
+
+  /// Un ordre après l'autre.
+  var _ordres = Future<void>.value();
+
+  void _dit(Action a) {
+    a['quoi'] == 'voix' ? _voix = a['force']! as double : _hote.dis('media', a);
+  }
+
+  void _lisAppels(List<Action> vues) {
+    final bloques = {for (final b in _liste(_compte['bloques'])) b['ik']};
+    final change = _carnet.lis(vues, maintenant, (t) => _date(t + (_ecart ?? 0)));
+    if (_carnet.oublie(bloques.contains) || change) _noteAppels();
+    if (_carnet.vif != null) return;
+    _hautParleur = false;
+    _voix = 0;
+  }
+
+  void _noteAppels() {
+    _local.appels = _carnet.lignes;
+    _aGarder ??= Timer(const Duration(milliseconds: 400), _garde);
+    notifyListeners();
+  }
+
+  @override
+  AppelDirect? get appel => _carnet.ecran(personne, hautParleur: _hautParleur);
+
+  Action _avec(String ik, bool video) => {'ik': ik, 'video': video, 'direct': !reglages.actif(Cle.ip)};
+  @override
+  void appelle(String discussion, {bool video = false}) {
+    _carnet.enVideo = video;
+    _fais('appeler', _avec(discussion, video));
+  }
+
+  @override
+  void decroche() {
+    if (_carnet.vif case final v? when v.sonne) _fais('decrocher', _avec(v.ik, v.video));
+  }
+
+  @override
+  void raccroche() {
+    if (_carnet.quitte()) return notifyListeners();
+    final v = _carnet.vif;
+    if (v == null) return;
+    _fais(v.sonne ? 'refuser' : 'raccrocher', {'ik': v.ik});
+    if (!v.sonne) return;
+    _carnet.refuse(maintenant);
+    _noteAppels();
+  }
+
+  @override
+  void hautParleur(bool oui) {
+    if (_carnet.vif == null) return;
+    _hautParleur = oui;
+    unawaited(_media!.hautParleur(oui).then((_) {}, onError: (_) {}));
+    notifyListeners();
+  }
+
+  @override
+  void coupeMicro(bool oui) {
+    if (_carnet.vif case final v?) _fais('micro', {'ik': v.ik, 'oui': !oui});
+  }
+
+  @override
+  void camera(bool oui) {
+    if (_carnet.vif case final v?) _fais('camera', {'ik': v.ik, 'oui': oui});
+  }
+
+  @override
+  double voix(String personne) => _voix;
+  @override
+  List<Appel> get appels => _carnet.historique(maintenant);
+  @override
+  void appelsVus() {
+    if (_carnet.lignes.every((l) => !l.neuf)) return;
+    _carnet.vus();
+    _noteAppels();
+  }
+
+  @override
+  void effaceAppels(Set<String> ids) {
+    _carnet.efface(ids);
+    _noteAppels();
+  }
 
   // ------------------------------------------------------------ groupes
 

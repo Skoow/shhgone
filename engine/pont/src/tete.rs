@@ -2,6 +2,7 @@
 //!
 //! Un événement entre ([`Tete::traiter`]), les actions sortent, à faire dans l'ordre. Ce qui suit un
 //! rangement attend sa réponse : le moteur ne la reçoit qu'une fois les octets sur le disque.
+use crate::appels::{self, Appels};
 use crate::cachees::{self, Cachees};
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
@@ -16,12 +17,14 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
+use shhdrop_messagerie::appels as appels_moteur;
 use shhdrop_messagerie::canaux::{Evenement as K, Geste};
 use shhdrop_messagerie::coffres::{
     self, Coffre, Echec, Ecrit, Lu, NomLien, Sorte, Telephone, Verrou, clair, decouper,
     donnees_authentifiees, json_du_clair, mois_de,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
+use shhdrop_messagerie::contrats::Micro;
 use shhdrop_messagerie::conversations::liens::Evenement as L;
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{
@@ -223,6 +226,7 @@ pub struct Tete {
     fins: Vec<Value>,
     local: Option<Secret>,
     cachees: Cachees,
+    appels: Appels,
 
     reveil_app: Option<u64>,
     a_ouvrir: Option<u64>,
@@ -376,6 +380,7 @@ impl Tete {
             fins: Vec::new(),
             local: None,
             cachees: Cachees::default(),
+            appels: Appels::default(),
             reveil_app: None,
             a_ouvrir: None,
             essais: 0,
@@ -518,6 +523,10 @@ impl Tete {
                 let (connexion, code) = (r.entier("c")?, code.unwrap_or(1006));
                 self.conversation(V::Fermee { connexion, code });
             }
+            "media" => {
+                let e = appels::media(r)?;
+                self.file.push_back(e);
+            }
             "reseau" => {
                 self.maintenant();
                 self.file.push_back(Evenement::ReseauRevenu);
@@ -526,7 +535,9 @@ impl Tete {
                 let verrou = self.compte.as_ref().map(|c| c.verrou);
                 let loin = self.partie.take().zip(verrou);
                 let t = self.t();
-                if loin.is_some_and(|(de, v)| v.actif && t >= de + u64::from(v.delai)) {
+                let appel = (self.app.as_ref()).is_some_and(|a| a.permis().micro != Micro::Ferme);
+                let du = loin.is_some_and(|(de, v)| v.actif && t >= de + u64::from(v.delai));
+                if du && !appel {
                     self.verrouiller();
                 }
                 self.maintenant();
@@ -714,6 +725,9 @@ impl Tete {
                 return Some(Ok(()));
             }
             "joindre" => return self.joindre(n, r),
+            "appeler" | "decrocher" | "refuser" | "raccrocher" | "micro" | "camera" => {
+                return self.appeler(n, quoi, r);
+            }
             "renvoyer_gros" => return self.renvoyer_gros(n, r),
             "demander_groupe" => {
                 let Ok(lien) = lire_lien(r.mot("lien")?) else {
@@ -1139,6 +1153,26 @@ impl Tete {
             self.retenus.push_back(e);
             self.a_ouvrir = self.a_ouvrir.map(|_| self.t());
         }
+        Some(Ok(()))
+    }
+
+    /// Appeler demande que l'autre soit un contact ajouté ici ; lui vérifie de son côté que nous le sommes.
+    fn appeler(&mut self, n: u64, quoi: &str, r: &Recu) -> Option<Result<(), Mot>> {
+        let demande = self.lien.prendre().numero();
+        let e = appels::geste(demande, quoi, r)?;
+        let ik: Ik = octets(r.mot("ik"))?;
+        let prive = self.app.as_ref().and_then(App::contacts);
+        let prive = prive.and_then(|c| c.prive());
+        let mut l = prive.iter().flat_map(|p| &p.premiere.contacts);
+        if !l.any(|c| *c.ik() == ik && !c.hors()) {
+            return Some(Err("refuse"));
+        }
+        if quoi == "appeler" {
+            self.demandes.insert(demande, Demande::Ecran(n));
+        } else {
+            self.reussir(n, json!({}));
+        }
+        self.file.push_back(Evenement::Appels(e));
         Some(Ok(()))
     }
 
@@ -1814,6 +1848,7 @@ impl Tete {
         self.recues.clear();
         self.local = None;
         self.cachees = Cachees::default();
+        self.appels = Appels::default();
         self.a_montrer.clear();
         self.en_route.clear();
         self.regardes.clear();
@@ -2037,8 +2072,16 @@ impl Tete {
                 self.garder_ferme(ANCRE, &octets);
                 self.ancre = Some(octets);
             }
-            // Les appels et les identités ajoutées ne passent pas par le pont : aucun micro n'est pris.
-            Action::Appels(_) | Action::DiscussionsDe { .. } | Action::Couper(_) => {}
+            Action::Appels(appels_moteur::Action::Appele { demande, resultat }) => {
+                self.rendu(demande, resultat.map_err(|_| "deja"));
+            }
+            Action::Appels(a) => {
+                let heure = self.heure().unwrap_or(0);
+                let mut p = self.lien.prendre();
+                self.appels.faire(&mut p.sortie, a, heure);
+            }
+            Action::Couper(c) => appels::couper(&mut self.lien.prendre().sortie, c),
+            Action::DiscussionsDe { .. } => {}
         }
     }
 
@@ -2654,12 +2697,18 @@ impl Tete {
             v["local"] = json!(local.and_then(|o| str::from_utf8(o).ok()));
             let c = &self.cachees;
             let qui: Vec<_> = c.qui.iter().map(|ik| b64u(ik)).collect();
+            v["appels"] = json!(self.appels.vues(app, t));
             v["cachees"] = json!({ "qui": qui, "code": c.chiffres(), "montrees": c.montrees });
         }
         let empreinte = sha256(v.to_string().as_bytes());
         if empreinte != self.montre {
             self.montre = empreinte;
             self.dire(v);
+        }
+        if porte == "ouverte"
+            && let Some(m) = self.appels.manques()
+        {
+            self.dire(m);
         }
         // À part : elle change à chaque réponse du serveur.
         if let Some(h) = heure {
