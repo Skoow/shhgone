@@ -278,8 +278,8 @@ RequiresMountsFor=/run/shhdrop-audit
 ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.prev" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "auditd.service.d/shhdrop.conf : écriture impossible" ;; esac
 	if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
-		# Taille changée, tmpfs monté : « reload » le remonte sans le démonter, sinon la taille ne
-		# changerait qu'au redémarrage.
+	# Taille changée, tmpfs monté : « reload » le remonte sans le démonter, sinon la taille ne
+	# changerait qu'au redémarrage.
 	if [ "$montage_change" = 1 ] && "$mountpoint_" -q "$r/run/shhdrop-audit" >/dev/null 2>&1; then
 		"$systemctl_" reload 'run-shhdrop\x2daudit.mount' >/dev/null 2>&1 ||
 			pb "journal d'audit : tmpfs non agrandi (systemctl reload 'run-shhdrop\\x2daudit.mount')"
@@ -289,9 +289,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 	[ -L "$r/etc/systemd/system/systemd-journald-audit.socket" ] ||
 		"$systemctl_" mask --now systemd-journald-audit.socket >/dev/null 2>&1 || pb "systemd-journald-audit.socket : masquage impossible"
 
-		# Règles voulues : les pièges avant les fichiers sensibles (la première qui correspond
-		# l'emporte), puis l'authorized_keys de chaque compte, sans doublon (auditctl s'arrête sur
-		# « Rule exists »). Un chemin de piège refusé est signalé par son numéro.
+	# Règles voulues : les pièges avant les fichiers sensibles (la première qui correspond
+	# l'emporte), puis l'authorized_keys de chaque compte, sans doublon (auditctl s'arrête sur
+	# « Rule exists »). Un chemin de piège refusé est signalé par son numéro.
 	audit_pieges=()
 	audit_cles=()
 	if [ -f "$r/etc/shhdrop/pieges" ]; then
@@ -329,7 +329,7 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				p=1
 				for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done
 			fi
-						# Exclusion d'un programme de sshd absent retirée : auditctl la refuserait.
+			# Exclusion d'un programme de sshd absent retirée : auditctl la refuserait.
 			if [[ $l =~ -F\ exe=(/usr/sbin/sshd|/usr/lib/openssh/[a-z-]+)\  ]] && [ ! -e "$r${BASH_REMATCH[1]}" ]; then continue; fi
 			printf '%s\n' "$l"
 		done <"$here/audit.rules"
@@ -349,9 +349,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 		c=2
 	fi
 	[ "$c" != 2 ] || pb "$volume_regles : écriture impossible (deploy/audit-volume.rules lisible ?)"
-		# canon : règles (fichier ou « auditctl -l ») ramenées à une forme comparable, triées : options
-		# de contrôle retirées, -w et dir=/path= → chemin=, -p → perm=, -k → key=, auid non posé →
-		# auid=unset.
+	# canon : règles (fichier ou « auditctl -l ») ramenées à une forme comparable, triées : options
+	# de contrôle retirées, -w et dir=/path= → chemin=, -p → perm=, -k → key=, auid non posé →
+	# auid=unset.
 	canon() {
 		awk '
 		/^[[:space:]]*(#|$)/ || $0 == "No rules" {next}
@@ -372,7 +372,7 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				} else t[++n] = o
 			}
 			# Surveillance d une liste de chemins : « -a always,exit » est implicite pour -w.
-						# Tri par insertion (mawk sans asort), sans processus par règle.
+			# Tri par insertion (mawk sans asort), sans processus par règle.
 			m = 0; split("", u)
 			for (j = 1; j <= n; j++) if (t[j] != "" && !(ch && t[j] == "a=always,exit")) {
 				x = t[j]; k = ++m
@@ -396,8 +396,8 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 		fi
 		read -r a_enabled a_pid < <(audit_etat)
 	elif [ "$audit_change" = 1 ] && [ "$log_avant" != "log_file = /run/shhdrop-audit/audit.log" ]; then
-				# Journal ailleurs : « reload » ne change pas de fichier et « restart » est refusé
-				# (RefuseManualStop) : arrêt par signal, puis lancement.
+		# Journal ailleurs : « reload » ne change pas de fichier et « restart » est refusé
+		# (RefuseManualStop) : arrêt par signal, puis lancement.
 		"$systemctl_" kill --signal=TERM auditd.service >/dev/null 2>&1 || pb "auditd : arrêt impossible"
 		for _ in 1 2 3 4 5 6 7 8 9 10; do
 			"$systemctl_" is-active --quiet auditd.service 2>/dev/null || break
@@ -415,9 +415,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 	# Volume monté : règles voulues = démarrage + volume (et verrou) ; sinon démarrage seulement.
 	volume_monte=0
 	if "$mountpoint_" -q "$donnees_audit" >/dev/null 2>&1; then volume_monte=1; fi
-		# verrouiller : règles du volume puis -e 2 ; 0 si verrouillées. Avec -c une règle refusée
-		# n'arrête pas : chaque surveillance du volume est vérifiée dans « auditctl -l », sinon marque
-		# de ce démarrage pour l'URGENT d'alerte.sh.
+	# verrouiller : règles du volume puis -e 2 ; 0 si verrouillées. Avec -c une règle refusée
+	# n'arrête pas : chaque surveillance du volume est vérifiée dans « auditctl -l », sinon marque
+	# de ce démarrage pour l'URGENT d'alerte.sh.
 	sans_volume=$r/var/lib/shhdrop-audit/sans-volume
 	verrouiller() {
 		local rc=0 w sans=0 l

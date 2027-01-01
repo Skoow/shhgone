@@ -1,28 +1,20 @@
 #!/usr/bin/env bash
-# Après un redémarrage de la machine : déverrouille le volume chiffré, le monte avec les bonnes
-# options, remet la version en service, puis affiche l'état (README §5 ; décision du propriétaire
-# du 6 décembre, campagne d'essais, n° 36 ; ADMIN-16).
+# Après un redémarrage : déverrouille le volume chiffré, le monte avec les bonnes options, remet la
+# version en service et affiche l'état (README §5).
 #
 #   sudo deploy/deverrouiller.sh [--force]
 #
-# Verrou de compromission (conception 2026-12-08, A3), avant d'ouvrir le volume : compromission
-# présumée notée (urgence.sh integrite) ou piège ouvert (drapeaux piege, piege-ouvertures) :
-# refus, code 2, suite « urgence.sh integrite » ; --force passe outre, avec un avertissement
-# (seulement sur une machine neuve, réinstallée). Alerte « enregistrement des commandes arrêté »
-# en cours (auditd toujours arrêté) : avertissement (Ctrl-C pour ne pas ouvrir ; aucune autre
-# saisie que la phrase : test-outils.sh l'exige). Le site reste coupé pour tous ces signaux
-# (urgence.sh remettre, qui a son propre verrou et sa question « oui »).
+# Verrou de compromission (conception 2026-12-08), avant d'ouvrir le volume : compromission notée ou
+# piège ouvert : refus, code 2, suite « urgence.sh integrite » ; --force passe avec un avertissement
+# (machine réinstallée seulement). Alerte audit-muet en cours : avertissement, sans saisie en plus
+# (test-outils.sh l'exige). Le site reste coupé pour tous ces signaux (urgence.sh remettre).
 #
-# À lancer dans TA propre fenêtre SSH, jamais dans une session partagée ni par un outil :
-# la phrase de passe du volume est demandée par cryptsetup lui-même, au clavier, en saisie
-# masquée. Ce script ne la lit pas, ne l'affiche pas, ne l'écrit nulle part et ne la passe à
-# aucune commande. Sans terminal (tuyau, tâche planifiée), il refuse.
+# À lancer dans TA fenêtre SSH, jamais dans une session partagée ni par un outil : cryptsetup demande
+# lui-même la phrase, en saisie masquée ; ce script ne la lit ni ne la passe à personne. Sans
+# terminal, il refuse.
 #
-# Le volume est retrouvé par son UUID (un nom comme /dev/sdb peut changer d'un démarrage à
-# l'autre) : SHH_VOLUME_UUID dans deploy/.env, sinon le seul volume LUKS de la machine (l'UUID
-# trouvé est affiché, à recopier dans deploy/.env). Options de montage fixes :
-# noatime,nodev,nosuid,noexec (une faute de frappe ne peut plus en oublier une).
-# Idempotent : volume déjà ouvert ou déjà monté, l'étape est sautée.
+# Volume retrouvé par son UUID (/dev/sdb peut changer) : SHH_VOLUME_UUID, sinon le seul volume LUKS
+# (UUID affiché, à noter dans deploy/.env). Montage : noatime,nodev,nosuid,noexec. Idempotent.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -49,9 +41,8 @@ lire_env deploy/.env 0 || die "deploy/.env refusé (voir ci-dessus)"
 racine=${SHH_DATA_ROOT:-/srv/shhdrop}
 nom=shhdrop
 
-# audit_muet_note : alerte audit-muet en cours (date d'envoi ou début audit-muet-depuis), dans
-# l'état d'alerte.sh ou dans son dossier de secours en mémoire (SHH_ALERTE_ETAT_SECOURS, disque
-# plein, A6).
+# audit_muet_note : alerte audit-muet en cours, dans l'état d'alerte.sh ou son dossier de secours
+# (disque plein).
 audit_muet_note() {
 	local d
 	for d in "${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}" "${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}"; do
@@ -59,17 +50,13 @@ audit_muet_note() {
 	done
 	return 1
 }
-# auditd_tourne : 0 si auditd tourne (pid non nul) : une alerte audit-muet qui attendait ce
-# redémarrage est alors périmée (alerte.sh la réévalue à son passage).
+# auditd_tourne : 0 si auditd tourne : une alerte audit-muet en attente de redémarrage est périmée.
 auditd_tourne() { auditctl -s 2>/dev/null | awk '$1 == "pid" && $2 ~ /^[1-9][0-9]*$/ {ok = 1} END {exit !ok}'; }
-# verrou_signaux : une ligne « dur <raison> » (compromission notée, piège ouvert) ou « doux
-# <raison> » (audit-muet avec auditd arrêté ; drapeau d'envoi ou début audit-muet-depuis, écrit
-# par alerte.sh même si l'e-mail n'est pas parti, I6) par signal en cours (A3).
+# verrou_signaux : « dur <raison> » (compromission, piège) ou « doux <raison> » (audit-muet avec
+# auditd arrêté) par signal en cours.
 verrou_signaux() {
 	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
-	# Le drapeau du disque système ($etat_alerte/compromission, écrit par urgence.sh à chaque
-	# compromission notée) fait le verrou : ici, avant le montage, $racine/urgence/compromission
-	# (sur le volume chiffré) n'est lisible que si le volume est déjà ouvert (M7).
+	# Le drapeau du disque système fait le verrou : $racine/urgence n'est lisible que volume ouvert.
 	if [ -f "$etat_alerte/compromission" ] || [ -f "$racine/urgence/compromission" ]; then
 		echo "dur compromission présumée notée (urgence.sh integrite)"
 	fi
@@ -78,9 +65,8 @@ verrou_signaux() {
 	return 0
 }
 
-# 0. Verrou de compromission, avant d'ouvrir quoi que ce soit. (Aucune saisie ici : la seule
-#    saisie de ce script est la phrase, tapée dans cryptsetup ; taper la phrase vaut « oui » pour
-#    une alerte en cours, le site restant coupé.)
+# 0. Verrou de compromission, avant d'ouvrir. La seule saisie du script est la phrase, qui vaut
+#    « oui » pour une alerte en cours, le site restant coupé.
 signaux=$(verrou_signaux)
 durs=$(printf '%s\n' "$signaux" | sed -n 's/^dur //p')
 doux=$(printf '%s\n' "$signaux" | sed -n 's/^doux //p')
@@ -129,13 +115,9 @@ else
 	echo "2. $racine monté (noatime,nodev,nosuid,noexec)."
 fi
 
-# 2 bis. Enregistrement des commandes (auditd, conception 2026-12-08 §8 bis) : maintenant que le
-#        volume est monté, surveillance de ses secrets puis verrou des règles (-e 2), depuis
-#        /etc/audit/shhdrop-volume.rules (posé par installer-surveillance.sh). Déjà verrouillées :
-#        rien. Échec : dit, sans arrêter la remise en service (alerte.sh envoie l'URGENT).
-#        auditctl en échec (une règle refusée, « -c » continue) : chaque surveillance du volume est
-#        cherchée dans « auditctl -l » ; absente : dit, et marque de ce démarrage (boot_id) pour
-#        l'URGENT d'alerte.sh. Jamais d'arrêt du script (set -e) : la remise en service suit.
+# 2 bis. auditd (conception 2026-12-08 §8 bis) : surveillance des secrets du volume puis verrou des
+#        règles (-e 2), depuis shhdrop-volume.rules. Échec ou surveillance absente de « auditctl -l » :
+#        dit, marque du démarrage (boot_id) pour l'URGENT d'alerte.sh, sans arrêter le script.
 audit_volume=/etc/audit/shhdrop-volume.rules
 audit_marque=/var/lib/shhdrop-audit/sans-volume
 boot_id_fichier=/proc/sys/kernel/random/boot_id
@@ -170,26 +152,22 @@ verrouiller_audit() {
 }
 verrouiller_audit
 
-# site_garde_coupe : 0 si le site doit rester coupé : coupé volontairement (urgence.sh couper),
-# compromission présumée notée (urgence.sh integrite), piège ouvert, alerte audit-muet en
-# cours, auditd arrêté (même après un « oui » ou --force : le volume s'ouvre pour l'enquête, le
-# site ne repart que par urgence.sh remettre, qui a son propre verrou).
+# site_garde_coupe : 0 si le site doit rester coupé : coupé exprès, compromission notée, piège
+# ouvert, audit-muet ou auditd arrêté (même après « oui » ou --force : seul urgence.sh remettre
+# relance).
 site_garde_coupe() {
 	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte} f
 	for f in couper-volontaire compromission piege piege-ouvertures; do
 		[ ! -f "$etat_alerte/$f" ] || return 0
 	done
-	# audit-muet : périmé si auditd tourne de nouveau (ce redémarrage l'a relancé).
+	# audit-muet : périmé si auditd tourne de nouveau.
 	if audit_muet_note && ! auditd_tourne; then return 0; fi
 	[ -f "$racine/urgence/compromission" ]
 }
 
-# copie_en_avance <dépôt> <fichier du commit installé> : code 0, et « <HEAD> <installé> », si la
-# copie du dépôt n'est pas sur le commit installé (verrou V2 ; à défaut deploy/.release.commit).
-# Remettre alors en service relancerait l'image installée avec la configuration (compose.yaml,
-# deploy.sh, droits des secrets) d'une autre version : le 8 décembre, la copie avancée à la 1.0.4
-# par un maj.sh arrêté a relancé l'image 1.0.2 en boucle, site coupé. Commit installé inconnu ou
-# HEAD illisible : code 1, deploy.sh tranche (ses verrous).
+# copie_en_avance <dépôt> <fichier du commit installé> : 0 et « <HEAD> <installé> » si la copie n'est
+# pas sur le commit installé : remettre en service lancerait l'image installée avec la configuration
+# d'une autre version (boucle de redémarrage). Commit inconnu : 1, deploy.sh tranche.
 copie_en_avance() {
 	local depot=$1 f=$2 inst head
 	inst=$(cat -- "$f" 2>/dev/null || true)
@@ -200,8 +178,7 @@ copie_en_avance() {
 	printf '%s %s\n' "$head" "$inst"
 }
 
-# 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh), sauf site
-#    coupé exprès, compromission présumée notée ou alerte en cours.
+# 3. Remettre en service (deploy.sh revérifie), sauf si le site doit rester coupé.
 if site_garde_coupe; then
 	echo "3. Site NON remis en service : il a été coupé volontairement, ou une compromission présumée ou une alerte est notée (urgence.sh)."
 	echo "   Pour le remettre, quand tu le décides : sudo $PWD/deploy/urgence.sh remettre"

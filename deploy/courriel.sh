@@ -87,7 +87,7 @@ _courriel_envoyer_brut() {
 	[ -n "$objet" ] || objet="Shhgone $niveau : $cle"
 	# Objet sur une seule ligne (aucun en-tête ajouté par un texte venu d'ailleurs).
 	objet=${objet//[$'\r\n']/ }
-		# État du serveur, lu une fois avant de composer ; aucun pour une connexion SSH.
+	# État du serveur, lu une fois avant de composer ; aucun pour une connexion SSH.
 	_COURRIEL_ETAT_SRV=""
 	[ "$niveau" = Connexion ] || _COURRIEL_ETAT_SRV=$(courriel_etat_serveur)
 	_courriel_message() {
@@ -98,8 +98,8 @@ _courriel_envoyer_brut() {
 		printf 'alerte : envoi de « %s » impossible (SMTP), nouvel essai au prochain passage\n' "$cle" >&2
 		return 1
 	fi
-		# Mot de passe sur le disque système, lisible après un redémarrage quand le volume est encore
-		# verrouillé. Illisible : nouvel essai plus tard.
+	# Mot de passe sur le disque système, lisible après un redémarrage quand le volume est encore
+	# verrouillé. Illisible : nouvel essai plus tard.
 	mdp=${SHH_ALERTE_MDP_FICHIER:-/etc/shhdrop/alerte_smtp_mdp}
 	if [ ! -r "$mdp" ]; then
 		printf 'alerte : aucun mot de passe SMTP lisible (/etc/shhdrop/alerte_smtp_mdp absent) : « %s » non envoyée\n' "$cle" >&2
@@ -373,7 +373,7 @@ _courriel_analyser() {
 			continue
 		fi
 		if [ "$bilan" = 1 ] && [ "$bloc" = 0 ]; then
-						# Introduction du bilan, sans la légende des verdicts.
+			# Introduction du bilan, sans la légende des verdicts.
 			t=${_cx/ ✅ bon, ⚠️ à voir, ❌ à traiter./}
 			_DS+=("$sec") _DT+=(P) _DE+=("") _DV+=("${t% ✅ bon, ⚠️ à voir, ❌ à traiter.}") _DD+=("")
 			continue
@@ -625,7 +625,7 @@ FIN
 	printf '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n'
 	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:%s;">\n' "$_COURRIEL_POLICE"
 
-		# La phrase de reconnaissance est vue d'abord : elle prouve que l'e-mail vient du serveur.
+	# La phrase de reconnaissance est vue d'abord : elle prouve que l'e-mail vient du serveur.
 	printf '<tr><td style="padding:0 4px 12px 4px;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="marque" style="font-size:14px;line-height:20px;font-weight:700;color:%s;"><span style="color:#2fbf8f;">&#9679;</span> Shhgone</td>' "$_COURRIEL_TEXTE"
 	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
 		_courriel_e "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
@@ -676,7 +676,7 @@ FIN
 		while read -r k l; do
 			[ -n "$l" ] || continue
 			_courriel_symbole "$k"
-						# Sur une ligne : un élément bon ne dit que son nom, un problème garde tout son texte.
+			# Sur une ligne : un élément bon ne dit que son nom, un problème garde tout son texte.
 			if [ "$k" = ok ]; then
 				case $l in "Site en ligne") l=Site ;; "Appels OK") l=Appels ;; "Volume chiffré ouvert") l=Volume ;; esac
 			fi
@@ -742,7 +742,7 @@ FIN
 				printf '<td class="texte filet" valign="top" style="padding:7px 0;border-top:1px solid %s;font-size:13px;color:%s;word-break:break-word;">%s</td></tr>\n' "$_COURRIEL_FILET" "$_COURRIEL_TEXTE" "$_ce"
 				;;
 			S)
-								# Une famille du bilan : nom, état ; les contrôles bons comptés, jamais détaillés.
+				# Une famille du bilan : nom, état ; les contrôles bons comptés, jamais détaillés.
 				_courriel_famille "$j"
 				printf '<div class="famille" style="margin-top:10px;background:#f6f7f9;border-radius:12px;padding:10px 12px;">'
 				fam=1
@@ -754,7 +754,7 @@ FIN
 					printf '<td align="right" style="font-size:13px;font-weight:600;color:%s;white-space:nowrap;padding-left:8px;">%s</td>' "$_sc" "$_ce"
 				fi
 				printf '</tr></table>\n'
-								# Problèmes restés là, à traiter d'abord.
+				# Problèmes restés là, à traiter d'abord.
 				for e in ko av; do
 					for ((k = j + 1; k < n; k++)); do
 						[ "${_DT[k]}" != S ] || break
@@ -769,7 +769,7 @@ FIN
 				printf '<div class="doux" style="padding:2px 0;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"
 				;;
 			*)
-								# Bilan : la pastille et le titre disent déjà l'introduction et « Rien à signaler ».
+				# Bilan : la pastille et le titre disent déjà l'introduction et « Rien à signaler ».
 				if [ "$1" = Bilan ] && [[ ${_DV[j]} == "Bilan du lundi de la machine"* || ${_DV[j]} == "Rien à signaler"* ]]; then continue; fi
 				_courriel_e "${_DV[j]}"
 				printf '<div class="doux" style="padding:6px 0 2px;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"

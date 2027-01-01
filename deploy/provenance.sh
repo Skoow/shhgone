@@ -190,7 +190,7 @@ verifier_provenance() {
 	}
 	dir=$cache/$version
 	tmp=$(mktemp -d)
-		# Absents du cache : téléchargés à part, mis en cache seulement une fois vérifiés.
+	# Absents du cache : téléchargés à part, mis en cache seulement une fois vérifiés.
 	if [ ! -f "$dir/release.json" ] || [ ! -f "$dir/release.json.sigstore.json" ]; then
 		if telecharger "$curl" "$(url_release "$version" release.json)" "$tmp/release.json" &&
 			telecharger "$curl" "$(url_release "$version" release.json.sigstore.json)" "$tmp/release.json.sigstore.json"; then

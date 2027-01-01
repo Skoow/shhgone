@@ -2,14 +2,12 @@ package main
 
 // Gardes du relais TURN autour de la bibliothèque :
 //
-//   - écoute TCP bornée (ecouteBornee) : pion arrête pour toujours son écoute TCP à la première
-//     erreur d'Accept (EMFILE après une inondation de connexions muettes) et n'a ni plafond de
-//     connexions ni délai d'inactivité. Ici : Accept réessaie, au plus `max` connexions et
-//     `parIP` par adresse, une connexion muette 60 s est fermée ;
-//   - filtre des messages (garde) : une liaison de canal (ChannelBind) vers un port hors de la
-//     plage relayée est jetée (pion en accepte 16 383 par allocation, environ 550 octets chacune :
-//     418 Mo mesurés avec un seul identifiant) ; une demande EVEN-PORT ou RESERVATION-TOKEN
-//     aussi (pion ouvre jusqu'à 128 prises avant le contrôle de quota). Le reste passe tel quel.
+//   - écoute TCP bornée (ecouteBornee) : pion arrête son écoute à la première erreur d'Accept (EMFILE
+//     après une inondation) et n'a ni plafond ni délai d'inactivité. Ici Accept réessaie, connexions
+//     plafonnées en tout et par adresse, fermées après 60 s de silence ;
+//   - filtre des messages (garde) : ChannelBind hors de la plage relayée jeté (pion en accepte 16 383
+//     par allocation, environ 550 octets chacune), EVEN-PORT et RESERVATION-TOKEN aussi (pion ouvre
+//     jusqu'à 128 prises avant le contrôle de quota). Le reste passe.
 
 import (
 	"encoding/binary"
@@ -150,10 +148,8 @@ func (g *connGardee) Close() error {
 	return g.Conn.Close()
 }
 
-// parNom : allocations vivantes par SIÈGE, RFC 5766 §6.2 étape 7 : un membre ne prend pas tout le
-// relais, même depuis plusieurs adresses (le nonce de la bibliothèque n'est pas lié à l'adresse).
-// Depuis l'audit du 5 décembre, la clé est l'étiquette de siège du nom (etiquetteNom) et non le
-// nom entier : redemander des identifiants (20 par heure) ne multiplie plus le quota.
+// parNom : allocations vivantes par appareil (RFC 5766 §6.2), même depuis plusieurs adresses. La clé
+// est l'étiquette du nom : redemander des identifiants ne multiplie pas le quota.
 type parNom struct {
 	mu sync.Mutex
 	n  map[string]int
@@ -174,10 +170,8 @@ func (p *parNom) ajouter(nom string, d int) {
 	}
 }
 
-// etiquetteNom : étiquette d'appareil d'un nom « <échéance>:<32 chiffres hex> », ses 16 premiers
-// chiffres (8 octets tirés par le serveur de HMAC(secret, lecteur de la boîte) ; les 8 suivants sont
-// aléatoires). Le relais ne peut pas en retrouver la boîte ni l'appareil. Nom d'une autre forme :
-// le nom entier (quota par identifiant, comme avant).
+// etiquetteNom : les 16 premiers chiffres de l'aléa (tirés par le serveur de HMAC(secret, boîte), sans
+// que le relais puisse la retrouver). Autre forme : le nom entier.
 func etiquetteNom(nom string) string {
 	_, a, ok := strings.Cut(nom, ":")
 	if !ok || len(a) != 32 {

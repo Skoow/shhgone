@@ -188,7 +188,7 @@ attendu_ecrire() {
 poser() {
 	local c d n g p base reel depot_reel voulu i code=0 sortie
 	[ -n "$racine" ] || [ "$(id -u)" = 0 ] || die "à lancer en root"
-		# Contrôle AVANT tout changement : différence ou contrôle impossible, rien n'est posé.
+	# Contrôle AVANT tout changement : différence ou contrôle impossible, rien n'est posé.
 	code=0
 	sortie=$("$integrite_" verifier --sans-courriel </dev/null 2>&1) || code=$?
 	if [ "$code" != 0 ] || ! grep -q '^intégrité : rien de changé' <<<"$sortie"; then
@@ -207,7 +207,7 @@ poser() {
 			if connu "$p"; then anciens+=("$p"); fi
 		done <"$liste"
 	fi
-		# 3 à 5 pièges au hasard, jamais sur un fichier existant (sauf un ancien piège, retiré avant).
+	# 3 à 5 pièges au hasard, jamais sur un fichier existant (sauf un ancien piège, retiré avant).
 	voulu=$((3 + $(od -An -N1 -tu1 /dev/urandom | tr -d ' ') % 3))
 	while IFS= read -r c; do
 		[ "${#nouveaux[@]}" -lt "$voulu" ] || break
@@ -223,29 +223,29 @@ poser() {
 		nouveaux+=("$p|$g")
 	done < <(printf '%s\n' "${CANDIDATS[@]}" | shuf --random-source=/dev/urandom)
 	[ "${#nouveaux[@]}" -ge 3 ] || die "moins de 3 emplacements possibles (dossiers absents ?) : rien n'est posé"
-		# Pose en cours : alerte.sh ne conclut rien (15 min au plus) ; poser_fin retire le drapeau même
-		# en cas d'erreur.
+	# Pose en cours : alerte.sh ne conclut rien (15 min au plus) ; poser_fin retire le drapeau même
+	# en cas d'erreur.
 	trap poser_fin EXIT
 	{ mkdir -p "$etat_alerte" && chmod 0700 "$etat_alerte"; } 2>/dev/null || true
 	date +%s >"$etat_alerte/pieges-pose" 2>/dev/null || true
-		# Surveillance arrêtée d'abord (retirer les anciens pièges alerterait).
+	# Surveillance arrêtée d'abord (retirer les anciens pièges alerterait).
 	if [ "${#anciens[@]}" -gt 0 ]; then
 		"$systemctl_" stop "$service" >/dev/null 2>&1 || true
 		for p in "${anciens[@]}"; do rm -f -- "$p"; done
 		dire "${#anciens[@]} ancien(s) piège(s) retiré(s)"
 	fi
 	tmp=$(mktemp -d)
-		# Pose interrompue : poser_fin retire les pièges déjà écrits et leurs dossiers (aucun piège hors
-		# de la liste).
+	# Pose interrompue : poser_fin retire les pièges déjà écrits et leurs dossiers (aucun piège hors
+	# de la liste).
 	for i in "${!nouveaux[@]}"; do
 		p=${nouveaux[$i]%|*} g=${nouveaux[$i]##*|}
 		nouveaux[i]=$p
-				# Les erreurs du système citent le chemin : remplacées par un message sans chemin.
+		# Les erreurs du système citent le chemin : remplacées par un message sans chemin.
 		if [ ! -d "${p%/*}" ]; then
 			mkdir -m 0700 -- "${p%/*}" 2>/dev/null || die "piège n°$((i + 1)) : dossier impossible à créer, rien n'est posé"
 			crees+=("${p%/*}")
 		fi
-				# set -C (O_EXCL) : jamais un fichier existant écrasé.
+		# set -C (O_EXCL) : jamais un fichier existant écrasé.
 		(
 			set -C
 			: >"$p"
@@ -259,9 +259,9 @@ poser() {
 	chmod 0600 "$liste.neuf"
 	mv -f -- "$liste.neuf" "$liste"
 	fini=1
-		# Ouverture déjà signalée : ajoutée à piege.ancien (sans chemin), puis drapeau effacé.
+	# Ouverture déjà signalée : ajoutée à piege.ancien (sans chemin), puis drapeau effacé.
 	if [ -f "$etat_alerte/piege" ]; then
-				# 0600 dès la création.
+		# 0600 dès la création.
 		(
 			umask 077
 			cat -- "$etat_alerte/piege" >>"$etat_alerte/piege.ancien"
@@ -278,14 +278,14 @@ poser() {
 		rm -f -- "$etat_alerte/piege-ouvertures"
 	fi
 	dire "${#nouveaux[@]} piège(s) posé(s) : piège n°1 à n°${#nouveaux[@]} (liste : $liste, 0600)."
-		# Surveillance relancée AVANT la nouvelle base : jamais de pièges sans surveillance.
+	# Surveillance relancée AVANT la nouvelle base : jamais de pièges sans surveillance.
 	if "$systemctl_" enable "$service" >/dev/null 2>&1 && "$systemctl_" restart "$service" >/dev/null 2>&1; then
 		dire "surveillance relancée ($service)."
 	else
 		dire "surveillance NON relancée : systemctl restart $service"
 		code=1
 	fi
-		# Règles d'audit des pièges écrites avant la base, sinon le contrôle de la nuit les signalerait.
+	# Règles d'audit des pièges écrites avant la base, sinon le contrôle de la nuit les signalerait.
 	local c2=0
 	"$surv_" </dev/null >"$tmp/surv.out" 2>&1 || c2=$?
 	masquer <"$tmp/surv.out" | tail -n 20
@@ -295,7 +295,7 @@ poser() {
 		dire "règles d'audit des pièges NON écrites (installer-surveillance.sh, code $c2) : relance sudo $depot/deploy/installer-surveillance.sh, puis un redémarrage et le déverrouillage du volume (l'alerte des pièges, elle, marche déjà)."
 		code=1
 	fi
-		# Base limitée à ce que la pose change : toute autre différence fait tout refuser.
+	# Base limitée à ce que la pose change : toute autre différence fait tout refuser.
 	attendu_ecrire >"$tmp/attendu"
 	local c3=0
 	sortie=$("$integrite_" refaire --attendu "$tmp/attendu" "pièges posés" </dev/null 2>&1) || c3=$?
@@ -318,7 +318,7 @@ lister() {
 	n=$(grep -c . "$liste" || true)
 	dire "$n piège(s) dans la liste ($liste)."
 	if [ "$n" = 0 ]; then ko=1; fi
-		# stat seulement : rien n'est ouvert. Rang = numéro de ligne, ligne vide comprise.
+	# stat seulement : rien n'est ouvert. Rang = numéro de ligne, ligne vide comprise.
 	while IFS= read -r p || [ -n "$p" ]; do
 		k=$((k + 1))
 		[ -n "$p" ] || continue
@@ -362,7 +362,7 @@ lister() {
 integrite_en_cours() {
 	local c=0
 	[ -f "$integ_etat/integrite-en-cours" ] && [ -f "$integ_etat/verrou" ] || return 1
-		# Drapeau de plus de 30 min (contrôle bloqué, ou posé pour faire taire) : plus ignoré.
+	# Drapeau de plus de 30 min (contrôle bloqué, ou posé pour faire taire) : plus ignoré.
 	[ -n "$(find "$integ_etat/integrite-en-cours" -maxdepth 0 -mmin -30 2>/dev/null)" ] || return 1
 	flock -n -E 75 "$integ_etat/verrou" true 2>/dev/null || c=$?
 	[ "$c" = 75 ]
@@ -376,8 +376,8 @@ ecrire_etat() {
 alerter() { # <n°>
 	local k=$1 t prec_t="" heure texte code=0 envoi nb=0 nums="" der="" prem=""
 	t=$(date +%s)
-		# Comptées avant tout envoi. La première ouverture est gardée (4e champ, début de la fenêtre de
-		# l'enquête) ; à 3 champs, la dernière sert de première.
+	# Comptées avant tout envoi. La première ouverture est gardée (4e champ, début de la fenêtre de
+	# l'enquête) ; à 3 champs, la dernière sert de première.
 	if [ -f "$etat_alerte/piege-ouvertures" ]; then read -r nb nums der prem _ <"$etat_alerte/piege-ouvertures" || true; fi
 	[[ $nb =~ ^[0-9]{1,9}$ ]] || nb=0
 	[[ $nums =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]] || nums=""
@@ -386,8 +386,8 @@ alerter() { # <n°>
 	nb=$((nb + 1))
 	case ",$nums," in *",$k,"*) ;; *) nums=${nums:+$nums,}$k ;; esac
 	ecrire_etat piege-ouvertures "$nb $nums $t $prem" || dire "piège n°$k : ouverture non notée (disque plein ?)"
-		# Un e-mail par 10 min au plus (quota) ; l'heure du drapeau est celle du dernier essai, périmée
-		# si à plus de 5 min dans le futur.
+	# Un e-mail par 10 min au plus (quota) ; l'heure du drapeau est celle du dernier essai, périmée
+	# si à plus de 5 min dans le futur.
 	if [ -f "$etat_alerte/piege" ]; then read -r _ _ prec_t <"$etat_alerte/piege" || true; fi
 	if [[ $prec_t =~ ^[0-9]+$ ]] && [ "$prec_t" -le $((t + 300)) ] && [ $((t - prec_t)) -lt 600 ]; then
 		dire "piège n°$k : ouverture notée ($nb en tout depuis la pose ; un e-mail au plus par 10 min, le suivant dira tout)"

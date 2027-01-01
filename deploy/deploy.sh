@@ -116,14 +116,14 @@ install_version() {
 	pare_feu_relais
 	pare_feu_debit
 	# Image (README §3.2), avant tout téléchargement : image.json et release.json signés par
-		# release.json et image.json signés par release.yml, et l'image signée dans le registre par la
-		# même identité (README §3.2).
+	# release.json et image.json signés par release.yml, et l'image signée dans le registre par la
+	# même identité (README §3.2).
 	verifier_image "$cosign" curl "$new" "$new_v" "$here/.provenance" ||
 		die "installation refusée : $new n'est pas l'image signée de la Release web-v$new_v (README §3.2)"
 	# Image absente : téléchargée par empreinte (le contenu est donc vérifié par Docker).
 	docker image inspect "$SHH_IMAGE_REPO@$new" >/dev/null 2>&1 || docker pull "$SHH_IMAGE_REPO@$new"
-		# Avant tout démarrage : rien de l'image ne tourne tant que son site n'est pas celui du
-		# manifeste signé.
+	# Avant tout démarrage : rien de l'image ne tourne tant que son site n'est pas celui du
+	# manifeste signé.
 	verifier_provenance "$cosign" docker curl "$SHH_IMAGE_REPO@$new" "$new_v" "$here/.provenance" ||
 		die "installation refusée : le site de $new n'est pas prouvé conforme à la Release web-v$new_v (README §3)"
 	# V3 : le commit confirmé par le propriétaire est celui du manifeste signé.
@@ -173,9 +173,9 @@ status)
 	if etat_valide "$cur"; then dc "$cur" ps -a; fi
 	;;
 admin)
-		# Dans le conteneur en marche ; le code de sortie est celui de la commande. « bannir - » tapé
-		# dans un terminal demande le pseudo ici, en saisie masquée : il ne passe ni en argument ni sur
-		# le disque. Par un tuyau, l'entrée est transmise telle quelle.
+	# Dans le conteneur en marche ; le code de sortie est celui de la commande. « bannir - » tapé
+	# dans un terminal demande le pseudo ici, en saisie masquée : il ne passe ni en argument ni sur
+	# le disque. Par un tuyau, l'entrée est transmise telle quelle.
 	[ $# -ge 2 ] || usage
 	need_current
 	shift
@@ -193,14 +193,14 @@ admin)
 	dc "$cur" exec -T shhdrop /shhdrop admin "$@"
 	;;
 health)
-		# Santé (JSON de /healthz, sans donnée d'utilisateur), lue par alerte.sh.
+	# Santé (JSON de /healthz, sans donnée d'utilisateur), lue par alerte.sh.
 	[ $# -eq 1 ] || usage
 	need_current
 	dc "$cur" exec -T shhdrop /shhcheck health
 	;;
 diagnose)
-		# Aucun journal de conteneur : ici le serveur est lancé au premier plan (Ctrl-C), puis à
-		# réinstaller.
+	# Aucun journal de conteneur : ici le serveur est lancé au premier plan (Ctrl-C), puis à
+	# réinstaller.
 	[ $# -eq 1 ] || usage
 	need_current
 	dc "$cur" stop shhdrop

@@ -159,7 +159,7 @@ sauver() {
 	[ -f "$db" ] && [ ! -L "$db" ] && [ "$(findmnt -no TARGET -T "$db")" = "$cible" ] ||
 		die "$db : fichier ordinaire sur le volume chiffré attendu"
 
-		# Sous le compte propriétaire : les fichiers -wal et -shm créés restent lisibles par le serveur.
+	# Sous le compte propriétaire : les fichiers -wal et -shm créés restent lisibles par le serveur.
 	local owner_uid owner_gid as_owner
 	owner_uid=$(stat -c %u "$db")
 	owner_gid=$(stat -c %g "$db")
@@ -177,8 +177,8 @@ sauver() {
 	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
 		die "copie de $base.db impossible"
 
-		# 2. Intégrité et bonne base ; stats.db n'a que ses deux tables de nombres entiers (même contrôle
-		# dans restaurer.sh).
+	# 2. Intégrité et bonne base ; stats.db n'a que ses deux tables de nombres entiers (même contrôle
+	# dans restaurer.sh).
 	integre=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || integre=
 	[ "$integre" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
 	if [ "$base" = stats ]; then
@@ -190,10 +190,10 @@ sauver() {
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "$tables") || n=
 	[ "$n" = 1 ] || die "copie de $base.db sans les tables attendues : rien n'est envoyé"
 
-		# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
-		# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
-		# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
-		# Tables absentes d'une base ancienne : sautées.
+	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
+	# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
+	# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
+	# Tables absentes d'une base ancienne : sautées.
 	for t in annuaire_cles demandes attentes signalements contestations moments signalements_moments; do
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
 			retirer_table "$t"
@@ -244,7 +244,7 @@ envoyer_supprimes() {
 	printf '%s\n' "${noms[@]^^}" | sed "s/^/$stamp /" >"$sup/envoi" || die "liste des comptes supprimés : écriture impossible"
 	age -r "$dest" -o "$sup/envoi.age" "$sup/envoi" || die "chiffrement de la liste des comptes supprimés impossible"
 	envoyer "$sup/envoi.age" "supprimes-$stamp.txt.age" 600
-		# Écrite à part puis renommée : une ligne coupée ferait refuser toute restauration.
+	# Écrite à part puis renommée : une ligne coupée ferait refuser toute restauration.
 	[ -f "$sup/liste" ] || : >"$sup/liste"
 	if ! cat -- "$sup/liste" "$sup/envoi" >"$sup/liste.nouvelle" || ! sync -- "$sup/liste.nouvelle" ||
 		! mv -f -- "$sup/liste.nouvelle" "$sup/liste"; then

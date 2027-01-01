@@ -154,9 +154,9 @@ export SHH_TURN_URLS SHH_TURN_SECRET_FILE
 secrets_auto() {
 	local cle=$secrets/shh_comptes_cle
 	if [ "$comptes" = 1 ]; then
-				# Clé du serveur du compte (README §12.2) : tirée seulement sans aucun compte. Une base
-				# sans sa clé est une restauration incomplète : en tirer une autre perdrait l'unicité des
-				# pseudos sans rien dire.
+		# Clé du serveur du compte (README §12.2) : tirée seulement sans aucun compte. Une base
+		# sans sa clé est une restauration incomplète : en tirer une autre perdrait l'unicité des
+		# pseudos sans rien dire.
 		if [ ! -e "$cle" ] && [ ! -L "$cle" ] && [ -e "$SHH_DATA_ROOT/data/comptes.db" ]; then
 			die "$cle absente, mais $SHH_DATA_ROOT/data/comptes.db existe : remettre la clé depuis sa copie hors ligne (base64 -d, README §12.2), jamais en tirer une autre"
 		fi
@@ -167,8 +167,8 @@ secrets_auto() {
 		fi
 	fi
 	if [ "$appels" = 1 ]; then
-				# Lu par le serveur (65532) et par le relais (65533, groupe 65532) : 0440. Un fichier en
-				# 0400 est ouvert au groupe sans toucher à sa valeur.
+		# Lu par le serveur (65532) et par le relais (65533, groupe 65532) : 0440. Un fichier en
+		# 0400 est ouvert au groupe sans toucher à sa valeur.
 		if [ -f "$secrets/shh_turn_secret" ] && [ ! -L "$secrets/shh_turn_secret" ] &&
 			[ "$(stat -c '%u:%g %a' -- "$secrets/shh_turn_secret")" = "65532:65532 400" ]; then
 			chmod 0440 -- "$secrets/shh_turn_secret" || die "$secrets/shh_turn_secret : chmod 0440 impossible"
@@ -226,8 +226,8 @@ adresse_relais() {
 ports_turn() {
 	[ "$appels" = 1 ] || return 0
 	local r res
-		# Plage relayée réservée (gardée par /etc/sysctl.d) : sinon Linux y prendrait des ports
-		# éphémères et le relais ne pourrait pas les allouer.
+	# Plage relayée réservée (gardée par /etc/sysctl.d) : sinon Linux y prendrait des ports
+	# éphémères et le relais ne pourrait pas les allouer.
 	res=$(sysctl -n net.ipv4.ip_local_reserved_ports 2>/dev/null) || res=
 	if [[ ",$res," != *,49160-49999,* ]]; then
 		r=49160-49999
@@ -366,8 +366,8 @@ heure_exigee() {
 preflight() {
 	local opts src
 	docker compose version >/dev/null 2>&1 || die "docker compose introuvable"
-		# Copie des bases avant une mise à jour (bases.sh) : sqlite3 et setpriv, exigés avant
-		# d'arrêter quoi que ce soit.
+	# Copie des bases avant une mise à jour (bases.sh) : sqlite3 et setpriv, exigés avant
+	# d'arrêter quoi que ce soit.
 	if ! command -v sqlite3 >/dev/null 2>&1 || ! command -v setpriv >/dev/null 2>&1; then
 		die "sqlite3 et setpriv exigés (copie des bases avant une mise à jour) : apt install sqlite3 util-linux (README §1)"
 	fi
@@ -378,7 +378,7 @@ preflight() {
 		die "$SHH_DATA_ROOT n'est pas monté avec noatime (options : $opts)"
 	[ -d "$SHH_DATA_ROOT/data" ] && [ -d "$SHH_DATA_ROOT/caddy" ] ||
 		die "$SHH_DATA_ROOT doit contenir data/ et caddy/ (compte 65532) : voir le README"
-		# Caddy non root : son dossier lui appartient et la machine le laisse écouter sur 80 et 443.
+	# Caddy non root : son dossier lui appartient et la machine le laisse écouter sur 80 et 443.
 	[ "$(stat -c '%u:%g %a' "$SHH_DATA_ROOT/caddy")" = "65532:65532 700" ] ||
 		die "$SHH_DATA_ROOT/caddy doit appartenir à 65532:65532, mode 0700 (Caddy non root) : chown -R 65532:65532 $SHH_DATA_ROOT/caddy && chmod 0700 $SHH_DATA_ROOT/caddy"
 	port=$(sysctl -n net.ipv4.ip_unprivileged_port_start 2>/dev/null || echo 1024)
@@ -396,22 +396,22 @@ preflight() {
 	if [[ $rmem =~ ^[0-9]+$ ]] && [ "$rmem" -lt 7500000 ]; then
 		printf 'attention : net.core.rmem_max vaut %s : HTTP/3 bridé ; poser net.core.rmem_max et net.core.wmem_max à 7500000 (README §1)\n' "$rmem" >&2
 	fi
-		# Secrets du compte (README §12) : dossier exigé même compte désactivé, jamais créé par Docker.
+	# Secrets du compte (README §12) : dossier exigé même compte désactivé, jamais créé par Docker.
 	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||
 		die "$secrets absent ou mal réglé : install -d -o root -g 65532 -m 0750 $secrets (README §12)"
 	secrets_auto
-		# deploy/.env avec la phrase, lisible par d'autres : remis en 0600 ici, après le contrôle
-		# d'intégrité des verrous ; la base refaite à la fin prend ce changement.
+	# deploy/.env avec la phrase, lisible par d'autres : remis en 0600 ici, après le contrôle
+	# d'intégrité des verrous ; la base refaite à la fin prend ce changement.
 	if [ "${env_phrase_lisible:-0}" = 1 ]; then
 		chmod go-rwx .env && echo "deploy/.env remis en 0600 (il contient la phrase de reconnaissance)"
 	fi
-		# Dossier de l'état d'entretien (D42-71), monté en lecture seule : créé ici, pas par Docker.
+	# Dossier de l'état d'entretien (D42-71), monté en lecture seule : créé ici, pas par Docker.
 	local ent=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}
 	if [ -L "$ent" ] || ! install -d -o root -g root -m 0755 "$ent"; then
 		die "$ent : dossier impossible (install -d -o root -g root -m 0755 $ent)"
 	fi
-		# Demandes des boutons du tableau de bord (D42-72) : dossier du volume chiffré, monté en
-		# écriture ; entretien-action.sh n'en lit que les noms. Lien ou autre propriétaire : refus.
+	# Demandes des boutons du tableau de bord (D42-72) : dossier du volume chiffré, monté en
+	# écriture ; entretien-action.sh n'en lit que les noms. Lien ou autre propriétaire : refus.
 	local dem=$SHH_DATA_ROOT/demandes
 	if [ -L "$dem" ] || ! install -d -o root -g 65532 -m 0770 "$dem"; then
 		die "$dem : dossier impossible (install -d -o root -g 65532 -m 0770 $dem)"
@@ -423,12 +423,12 @@ preflight() {
 		[ "$(stat -c %s "$secrets/shh_comptes_cle")" = 32 ] ||
 			die "$secrets/shh_comptes_cle : 32 octets attendus (README §12)"
 	fi
-		# Surveillance de la machine (README, « Intégrité du serveur »), avant le contrôle des journaux
-		# qui exige le minuteur de purge. Un échec est dit sans bloquer l'installation.
+	# Surveillance de la machine (README, « Intégrité du serveur »), avant le contrôle des journaux
+	# qui exige le minuteur de purge. Un échec est dit sans bloquer l'installation.
 	"$here/installer-surveillance.sh" ||
 		echo "AVERTISSEMENT : surveillance incomplète (ci-dessus) ; l'intégrité de la nuit et le bilan du lundi le diront." >&2
-		# Journaux de la machine (README §1, journaux.sh) : rien sur le disque, journald en mémoire une
-		# heure au plus, registres de connexions vers /dev/null. Bloquant.
+	# Journaux de la machine (README §1, journaux.sh) : rien sur le disque, journald en mémoire une
+	# heure au plus, registres de connexions vers /dev/null. Bloquant.
 	local sshd_t=absent pbs
 	if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then
 		sshd_t=$(PATH=$PATH:/usr/sbin sshd -T 2>/dev/null) || sshd_t=
@@ -436,7 +436,7 @@ preflight() {
 	pbs=$(controle_journaux "" "$sshd_t") ||
 		die "journaux de la machine (adresses IP), à corriger avant d'installer (README §1) :
 $pbs"
-		# Simple avertissement : seul dm-crypt (LUKS) est reconnu.
+	# Simple avertissement : seul dm-crypt (LUKS) est reconnu.
 	src=$(findmnt -no SOURCE -T "$SHH_DATA_ROOT")
 	if ! grep -qx crypt <<<"$(lsblk -s -n -o TYPE "$src" 2>/dev/null)"; then
 		printf 'AVERTISSEMENT : %s (%s) ne semble pas être sur un volume LUKS (spec §22).\n' "$SHH_DATA_ROOT" "$src" >&2
@@ -476,8 +476,8 @@ check() {
 	local i code node image manifeste sortie
 	cause_controle=""
 	image=$(ref_image "$1") || return 1
-		# 1. Santé du serveur et de Caddy (/healthz via shhcheck). Eux seuls décident : un relais des
-		#    appels en panne ne coupe jamais le site.
+	# 1. Santé du serveur et de Caddy (/healthz via shhcheck). Eux seuls décident : un relais des
+	#    appels en panne ne coupe jamais le site.
 	dc "$1" up -d --wait --wait-timeout 120 shhdrop caddy >/dev/null 2>&1 || {
 		refus_controle "conteneurs shhdrop et caddy pas en bonne santé (attente : 120 s au plus)"
 		return 1
@@ -487,9 +487,9 @@ check() {
 		[ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' shhdrop-relais-turn-1 2>/dev/null)" != "true false" ]; then
 		echo "AVERTISSEMENT : relais-turn ne tourne pas (le site reste en service ; sa cause : deploy/deploy.sh diagnose)." >&2
 	fi
-		# 2. De bout en bout à travers Caddy, sans DNS : /api ne répond 200 que si Caddy pose
-		#    X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min, le temps du premier
-		#    certificat.
+	# 2. De bout en bout à travers Caddy, sans DNS : /api ne répond 200 que si Caddy pose
+	#    X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min, le temps du premier
+	#    certificat.
 	code=000
 	for i in $(seq 1 40); do
 		code=$(site -o /dev/null -w '%{http_code}' "https://$SHH_DOMAIN/api/captcha" 2>/dev/null) || true
@@ -505,7 +505,7 @@ check() {
 		refus_controle "page d'accueil sans Strict-Transport-Security"
 		return 1
 	}
-		# 3 bis. Préproduction : sans le jeton, l'accueil et l'API ne rendent que la maintenance (503).
+	# 3 bis. Préproduction : sans le jeton, l'accueil et l'API ne rendent que la maintenance (503).
 	if [ "$preprod" = 1 ]; then
 		for i in / /api/captcha; do
 			grep -qix 'x-shhdrop-etat: maintenance' <<<"$(curl -sS --noproxy '*' --max-time 10 --cacert "$ca" \
@@ -522,8 +522,8 @@ check() {
 		refus_controle "pas d'échange de clés X25519MLKEM768 en TLS 1.3"
 		return 1
 	}
-		# 5. Appels : le relais TURN répond à une requête STUN sur l'adresse de la machine. Simple
-		#    avertissement.
+	# 5. Appels : le relais TURN répond à une requête STUN sur l'adresse de la machine. Simple
+	#    avertissement.
 	if [ "$appels" = 1 ]; then
 		local ip_relais
 		ip_relais=$(adresse_relais)
@@ -533,12 +533,12 @@ check() {
 			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
 			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
 		fi
-				# Le site doit aussi annoncer les appels ouverts (/api/status).
+		# Le site doit aussi annoncer les appels ouverts (/api/status).
 		site "https://$SHH_DOMAIN/api/status" 2>/dev/null | grep -q '"appels":"ok"' ||
 			echo "AVERTISSEMENT : le site annonce les appels fermés (/api/status) alors que SHH_APPELS=1 : les appels ne marcheront pas." >&2
 	fi
-		# 6. Le site servi par Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses variantes
-		#    compressées et le repli monopage (verify-site.mjs, Node épinglé du Dockerfile).
+	# 6. Le site servi par Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses variantes
+	#    compressées et le repli monopage (verify-site.mjs, Node épinglé du Dockerfile).
 	if ! manifeste=$(manifeste_etat "$1" "$2") || [ ! -f "$manifeste" ]; then
 		refus_controle "aucun manifeste vérifié pour « $1 » (version « $2 » ; installée avant la vérification de provenance ?)"
 		return 1
@@ -566,8 +566,8 @@ verrous() {
 	installe=$(lire_commit_installe "$VERROUS_COMMIT_INSTALLE" 0) || die "installation refusée : commit installé illisible (V2, README §3.5)"
 	verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||
 		die "installation refusée : commit $c non vérifié (README §3.5)"
-		# Base d'intégrité jamais refaite en aveugle : contrôle AVANT tout changement. Après la relance
-		# en mode « suite », le contrôle du premier passage est repris.
+	# Base d'intégrité jamais refaite en aveugle : contrôle AVANT tout changement. Après la relance
+	# en mode « suite », le contrôle du premier passage est repris.
 	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"
 	if [ "$mode" = retour ]; then
 		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
@@ -583,8 +583,8 @@ verrous() {
 		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
 		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
 		exec 9>&-
-				# Sans SHH_PREPROD_JETON : le script relancé la croirait venue de deploy/.env et
-				# refuserait.
+		# Sans SHH_PREPROD_JETON : le script relancé la croirait venue de deploy/.env et
+		# refuserait.
 		exec env -u SHH_PREPROD_JETON "$here/$relance" "${args[@]}"
 	fi
 	resume_changements "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c"
@@ -613,7 +613,7 @@ integrite_permis() {
 	reel=$(cd "$depot" && pwd -P)
 	while IFS= read -r l; do
 		meta=${l%%$'\t'*} p=${l#*$'\t'}
-				# Nom cité par git (caractère spécial) : jamais accepté, le contrôle s'arrête.
+		# Nom cité par git (caractère spécial) : jamais accepté, le contrôle s'arrête.
 		[[ $p != \"* ]] && [ -n "$p" ] && [ "$p" != "$l" ] || continue
 		read -r m1 m2 _ <<<"${meta#:}"
 		printf 'changé : %s/%s\najouté : %s/%s\nretiré : %s/%s\n' "$reel" "$p" "$reel" "$p" "$reel" "$p"
@@ -753,8 +753,8 @@ integrite_refaire() {
 		return 0
 	fi
 	printf '%s\n' "$sortie" | tail -n 5 | sed 's/^/intégrité : /' >&2
-		# La liste acceptée avant est gardée (root, 0600, jamais /tmp) pour « refaire --attendu », qui
-		# refuse toute autre différence.
+	# La liste acceptée avant est gardée (root, 0600, jamais /tmp) pour « refaire --attendu », qui
+	# refuse toute autre différence.
 	local f="$integrite_etat/attendu-installation" t
 	if t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") &&
 		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; integrite_ecrits_deploy; } | sed '/^$/d' | sort -u >"$t" &&
@@ -874,7 +874,7 @@ mettre_en_service() {
 	fi
 	echo "installation de $new"
 	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
-		# Appels coupés : un ancien relais hors profil n'est pas un « orphelin » pour --remove-orphans.
+	# Appels coupés : un ancien relais hors profil n'est pas un « orphelin » pour --remove-orphans.
 	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
 	if check "$new" "$new_v"; then
 		if [ "$new" != "$cur" ]; then
@@ -884,10 +884,10 @@ mettre_en_service() {
 				if commit_valide "$cur_c"; then etats+=(.prev.commit "$cur_c"); else rm -f .release.prev.commit; fi
 			fi
 		fi
-				# Avant d'effacer la copie des bases : inutile une fois cet état écrit sur le disque.
+		# Avant d'effacer la copie des bases : inutile une fois cet état écrit sur le disque.
 		noter_release "${etats[@]}" ||
 			die "en service, mais son état (deploy/.release*) n'a pas pu être écrit (disque plein ?) : libère de la place, puis relance la même commande"
-				# V2 : le commit installé n'avance qu'après une réussite, jamais en arrière.
+		# V2 : le commit installé n'avance qu'après une réussite, jamais en arrière.
 		if [ "$mode" = suite ]; then
 			ecrire_commit_installe "$VERROUS_COMMIT_INSTALLE" "$new_c" ||
 				die "en service, mais $VERROUS_COMMIT_INSTALLE n'a pas pu être écrit : le corriger avant la prochaine installation (README §3.5)"

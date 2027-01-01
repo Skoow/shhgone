@@ -168,8 +168,8 @@ conf_systeme() {
 		tmpfiles.d update-motd.d audit alternatives; do
 		arbre "/etc/$d" Contenu
 	done
-		# augenrules réécrit audit.rules et .prev depuis rules.d, qui reste contrôlé : sinon fausse
-		# différence au premier redémarrage après de nouvelles règles.
+	# augenrules réécrit audit.rules et .prev depuis rules.d, qui reste contrôlé : sinon fausse
+	# différence au premier redémarrage après de nouvelles règles.
 	printf '!/etc/audit/audit\\.rules$\n!/etc/audit/audit\\.rules\\.prev$\n'
 	for f in sudoers sudo.conf crontab anacrontab passwd shadow group gshadow subuid subgid \
 		ld.so.preload ld.so.conf profile bash.bashrc environment sysctl.conf modules hosts \
@@ -189,8 +189,8 @@ conf_systeme() {
 	echo "# Hors paquets : contenu complet."
 	arbre /usr/local Contenu
 	arbre /opt Contenu
-		# Les objets et références de git changent à chaque « git fetch » et sont couverts par les
-		# commits signés : restent contrôlés les fichiers suivis, .git/config, .git/hooks, .git/HEAD.
+	# Les objets et références de git changent à chaque « git fetch » et sont couverts par les
+	# commits signés : restent contrôlés les fichiers suivis, .git/config, .git/hooks, .git/HEAD.
 	d=$(re "$depot")
 	printf '!%s/\\.git/(objects|refs|logs|FETCH_HEAD|ORIG_HEAD|packed-refs|index|COMMIT_EDITMSG|AUTO_MERGE|shallow|lost-found|gc\\.log|gc\\.pid)\n' "$d"
 	printf '!%s/deploy/\\.deploy\\.lock$\n' "$d"
@@ -266,8 +266,8 @@ preparer_paquets() {
 		awk '/^Conffiles:/{c=1; next} /^[^ ]/{c=0} c && $1 ~ /^\// {sub(/^\//, "", $1); print $2 "  " $1}' \
 			"$r/var/lib/dpkg/status" 2>/dev/null || true
 	} | usrmerge >"$tmp/sommes"
-		# Paquets installés ou mis à jour depuis la base (dpkg.log en heure locale). Si l'heure a changé
-		# depuis, une heure de marge : celle du passage à l'heure d'hiver est écrite deux fois.
+	# Paquets installés ou mis à jour depuis la base (dpkg.log en heure locale). Si l'heure a changé
+	# depuis, une heure de marge : celle du passage à l'heure d'hiver est écrite deux fois.
 	local base
 	base=$(tail -n 1 "$etat/journal-base" 2>/dev/null | grep -oE '^[0-9]+' || echo 0)
 	if [ "$base" -ge 3600 ] && [ "$(date -d "@$base" +%z)" != "$(date -d "@$now" +%z)" ]; then base=$((base - 3600)); fi
@@ -290,8 +290,8 @@ lien_recent() {
 # officiel <ajouté|changé|retiré> <chemin> : 0 si le changement vient d'un paquet officiel.
 officiel() {
 	local quoi=$1 p=$2 f=$r$2 m
-		# Droits, propriétaire ou capacités changés, fichier ajouté setuid, setgid ou avec des
-		# capacités : jamais officiel (seul le contenu est comparé aux paquets).
+	# Droits, propriétaire ou capacités changés, fichier ajouté setuid, setgid ou avec des
+	# capacités : jamais officiel (seul le contenu est comparé aux paquets).
 	[ "$quoi" != changé-droits ] || return 1
 	if [ "$quoi" = ajouté ] && { [ -u "$f" ] || [ -g "$f" ] || [ -n "$(getcap "$f" 2>/dev/null)" ]; }; then return 1; fi
 	if [ "$quoi" = retiré ]; then
@@ -372,8 +372,8 @@ controle_bases() { # écrit un problème par ligne
 	done
 }
 controle_ecrivains() {
-		# Un seul « find » pour tous les descripteurs : une commande par descripteur remplirait le
-		# journal d'audit en mémoire. readlink seulement pour ceux ouverts sur une base.
+	# Un seul « find » pour tous les descripteurs : une commande par descripteur remplirait le
+	# journal d'audit en mémoire. readlink seulement pour ceux ouverts sur une base.
 	local proc=${SHH_INTEGRITE_PROC:-$r/proc} d=${donnees#"$r"}/data fd pid cible exe flags l vus=""
 	while IFS= read -r fd; do
 		pid=${fd%/fd/*}
@@ -451,8 +451,8 @@ empreinte() {
 	local f
 	for f in "$etat/systeme.db" "$etat/volume.db" "$confdir/integrite-systeme.conf" "$confdir/integrite-volume.conf" \
 		"$etat/dpkg-acceptes" "$etat/dpkg-empreintes" "$etat/paquets-avant"; do
-				# « if » et non « && » : un dernier fichier absent rendrait 1 et arrêterait verifier (set -e)
-				# avant l'URGENT.
+		# « if » et non « && » : un dernier fichier absent rendrait 1 et arrêterait verifier (set -e)
+		# avant l'URGENT.
 		if [ -f "$f" ]; then sha256sum <"$f" | cut -d' ' -f1; fi
 	done | sha256sum | cut -c1-16 | sed -E 's/(....)(....)(....)(....)/\1-\2-\3-\4/'
 }
@@ -465,8 +465,8 @@ ecrire_etat() {
 		if [ "${3:-}" = --sans-courriel ]; then printf 'courriel=non\n'; fi
 	} >"$etat/etat.neuf"
 	mv -f "$etat/etat.neuf" "$etat/etat"
-		# Dernier contrôle propre (début de la fenêtre de « urgence.sh enquete »), gardé quand un
-		# contrôle suivant trouve des différences.
+	# Dernier contrôle propre (début de la fenêtre de « urgence.sh enquete »), gardé quand un
+	# contrôle suivant trouve des différences.
 	if [ "$1" = ok ]; then printf '%s\n' "$now" >"$etat/dernier-ok"; fi
 }
 journal_base() { # <ancienne> <nouvelle> <raison>
@@ -500,8 +500,8 @@ refaire() { # <fichier attendu ou vide> [raison]
 	local attendu=$1 raison=${2:-mise à jour} avant apres volume=vérifié liste="" n=0 p tout="" hors=""
 	command -v "$aide_bin" >/dev/null 2>&1 || die "AIDE absent (apt-get install aide ; deploy.sh l'installe)"
 	avant=$(installee && empreinte || echo aucune)
-		# Différences avec l'ancienne base, chemins seulement. Liste illisible (erreur d'AIDE, entrées
-		# annoncées mais non lues) : arrêt avant d'écrire quoi que ce soit.
+	# Différences avec l'ancienne base, chemins seulement. Liste illisible (erreur d'AIDE, entrées
+	# annoncées mais non lues) : arrêt avant d'écrire quoi que ce soit.
 	if installee; then
 		lister_refaire systeme || die "liste des changements illisible (base du système, AIDE code $aide_code) : rien n'est accepté, la base reste la même"
 		if volume_monte && [ -f "$etat/volume.db" ]; then
@@ -511,8 +511,8 @@ refaire() { # <fichier attendu ou vide> [raison]
 	dpkg_ecarts >"$tmp/dpkg"
 	dpkg_empreintes <"$tmp/dpkg" >"$tmp/dpkg-empreintes"
 	preparer_paquets
-		# Liste attendue : une différence apparue depuis, ni attendue ni officielle, fait tout refuser
-		# avant d'écrire.
+	# Liste attendue : une différence apparue depuis, ni attendue ni officielle, fait tout refuser
+	# avant d'écrire.
 	if [ -n "$attendu" ]; then
 		[ -f "$attendu" ] || die "liste attendue $attendu absente : rien n'est accepté"
 		local base_ q2 p2
@@ -566,8 +566,8 @@ Changements acceptés par cette base depuis la précédente (chemins seulement) 
 	fi
 	texte+="
 Si tu n'as lancé ni mise à jour ni commande ces dernières minutes : README, « Que faire si une alerte d'intégrité arrive »."
-		# Aucun e-mail : la liste s'affiche ici et le bilan du lundi dit chaque base refaite
-		# (journal-base). Un intrus root passe par SSH, qui envoie son propre e-mail.
+	# Aucun e-mail : la liste s'affiche ici et le bilan du lundi dit chaque base refaite
+	# (journal-base). Un intrus root passe par SSH, qui envoie son propre e-mail.
 	printf '%s\n' "$(masquer_pieges "$texte")"
 }
 
@@ -647,8 +647,8 @@ Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]}
 NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
-		# E-mail : 200 lignes au plus. Sans e-mail : liste entière, sinon les lignes non listées ne
-		# pourraient jamais être acceptées comme attendues.
+	# E-mail : 200 lignes au plus. Sans e-mail : liste entière, sinon les lignes non listées ne
+	# pourraient jamais être acceptées comme attendues.
 	local max=200
 	if [ "$sans_courriel" = --sans-courriel ]; then max=${#pbs[@]}; fi
 	for l in "${pbs[@]:0:max}"; do texte+=$'\n'"- $l"; done

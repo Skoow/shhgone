@@ -37,20 +37,20 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-        # Pas de vidage mémoire (spec §22) : il contiendrait des adresses et des jetons.
+    # Pas de vidage mémoire (spec §22) : il contiendrait des adresses et des jetons.
     ulimits:
       core: 0
-            # Descripteurs explicites : les places calculées (au plus nofile / 8 par catégorie, 3/16 pour
-            # les téléphones, config/capacity.go) ne dépendent pas des réglages de Docker.
+      # Descripteurs explicites : les places calculées (au plus nofile / 8 par catégorie, 3/16 pour
+      # les téléphones, config/capacity.go) ne dépendent pas des réglages de Docker.
       nofile: 262144
-        # Go crée un fil par appel système bloquant : 256 peuvent être atteints sous un disque lent et le
-        # processus s'arrête net. Les appels de fichiers sont bornés (SHH_DISK_OPS_MAX) et le serveur
-        # refuse de démarrer si ces fils dépassent la moitié de cette limite (README §11).
+    # Go crée un fil par appel système bloquant : 256 peuvent être atteints sous un disque lent et le
+    # processus s'arrête net. Les appels de fichiers sont bornés (SHH_DISK_OPS_MAX) et le serveur
+    # refuse de démarrer si ces fils dépassent la moitié de cette limite (README §11).
     pids_limit: 1024
-        # Ressources adaptées à la machine (D42-51, ressources_machine de commun.sh) : mémoire = un quart
-        # de la machine (1 à 16 Gio), GOMEMLIMIT = 90 %, tous les processeurs sauf un ; le serveur en
-        # déduit ses places (README §11). Au-delà de la limite : arrêt brutal et redémarrage (envois en
-        # cours perdus). Les valeurs par défaut ne servent que hors de commun.sh.
+    # Ressources adaptées à la machine (D42-51, ressources_machine de commun.sh) : mémoire = un quart
+    # de la machine (1 à 16 Gio), GOMEMLIMIT = 90 %, tous les processeurs sauf un ; le serveur en
+    # déduit ses places (README §11). Au-delà de la limite : arrêt brutal et redémarrage (envois en
+    # cours perdus). Les valeurs par défaut ne servent que hors de commun.sh.
     mem_limit: ${SHH_SERVEUR_MEM:-4096m}
     memswap_limit: ${SHH_SERVEUR_MEM:-4096m}
     cpus: ${SHH_SERVEUR_CPUS:-4}
@@ -58,19 +58,19 @@ services:
       GOMEMLIMIT: ${SHH_SERVEUR_GOMEM:-3686MiB}
       SHH_DATA_DIR: /data
       SHH_STATIC_DIR: /site
-            # Toutes les interfaces du conteneur (réseau interne et boucle locale) ; accepté par le
-            # serveur grâce aux deux lignes suivantes.
+      # Toutes les interfaces du conteneur (réseau interne et boucle locale) ; accepté par le
+      # serveur grâce aux deux lignes suivantes.
       SHH_LISTEN: 0.0.0.0:8080
       # Échec fermé : sans X-Shh-Client-IP valide posé par Caddy, /api répond 500.
       SHH_BEHIND_PROXY: "1"
-            # Seul pair de confiance : la passerelle du réseau interne, où Caddy écoute (/32).
+      # Seul pair de confiance : la passerelle du réseau interne, où Caddy écoute (/32).
       SHH_TRUSTED_PROXY: 172.30.53.1/32
       SHH_STORAGE_MAX: ${SHH_STORAGE_MAX:-214748364800}
-            # Origine du site, comparée à l'en-tête Origin du WebSocket et copiée dans la CSP. Une valeur
-            # refusée (majuscules) empêche le serveur de démarrer ET « shhdrop admin » de tourner.
+      # Origine du site, comparée à l'en-tête Origin du WebSocket et copiée dans la CSP. Une valeur
+      # refusée (majuscules) empêche le serveur de démarrer ET « shhdrop admin » de tourner.
       SHH_ORIGIN: https://${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
-            # Appels (README §14), posés par deploy.sh ; vides = pas d'appels. Le serveur ne parle jamais
-            # au relais : il calcule des identifiants temporaires avec le secret partagé.
+      # Appels (README §14), posés par deploy.sh ; vides = pas d'appels. Le serveur ne parle jamais
+      # au relais : il calcule des identifiants temporaires avec le secret partagé.
       SHH_TURN_URLS: ${SHH_TURN_URLS:-}
       SHH_TURN_SECRET_FILE: ${SHH_TURN_SECRET_FILE:-}
       # Capacité (README §11) : vide = calculée au démarrage d'après GOMEMLIMIT et nofile.
@@ -79,10 +79,10 @@ services:
       SHH_DISK_OPS_MAX: ${SHH_DISK_OPS_MAX:-}
       # Limite anti-abus par personne, réglable : segments par minute et par connexion (1 500).
       SHH_SEGMENTS_PER_MIN: ${SHH_SEGMENTS_PER_MIN:-}
-            # Compte par passkey (conception 2026-11-22-compte-passkey-design.md, README §12), avec
-            # l'annuaire et la messagerie, ouvert au public. Risque assumé : sans passage manuel sur
-            # appareils réels (§14) ni avis juridique (LCEN, spec §37). L'hôte de SHH_ORIGIN est le rp.id
-            # des passkeys, définitif. Aucune sortie réseau. Le couper : "0" ici (fichier commité).
+      # Compte par passkey (conception 2026-11-22-compte-passkey-design.md, README §12), avec
+      # l'annuaire et la messagerie, ouvert au public. Risque assumé : sans passage manuel sur
+      # appareils réels (§14) ni avis juridique (LCEN, spec §37). L'hôte de SHH_ORIGIN est le rp.id
+      # des passkeys, définitif. Aucune sortie réseau. Le couper : "0" ici (fichier commité).
       SHH_COMPTES: "1"
       SHH_COMPTES_JOUR: ${SHH_COMPTES_JOUR:-}
       SHH_COMPTES_CLE_FILE: /run/secrets/shh_comptes_cle
@@ -92,22 +92,22 @@ services:
       SHH_ANDROID_APP_PACKAGE: ${SHH_ANDROID_APP_PACKAGE:-}
       SHH_ANDROID_APP_SHA256: ${SHH_ANDROID_APP_SHA256:-}
       SHH_APP_VERSION_MIN: ${SHH_APP_VERSION_MIN:-}
-            # Fichiers de la messagerie (1) et attestation de l'app (mesure ou exigee, D42-155) : vides =
-            # fermés. SHH_DEVICECHECK_* et SHH_PLAY_COMPTE_FILE ne sont pas transmis : ils exigent une
-            # sortie que ce réseau n'a pas, et chaque inscription échouerait (D42-208).
+      # Fichiers de la messagerie (1) et attestation de l'app (mesure ou exigee, D42-155) : vides =
+      # fermés. SHH_DEVICECHECK_* et SHH_PLAY_COMPTE_FILE ne sont pas transmis : ils exigent une
+      # sortie que ce réseau n'a pas, et chaque inscription échouerait (D42-208).
       SHH_FICHIERS: ${SHH_FICHIERS:-}
-            # Signalements et blocages (1 = ouverts, D42-208) : vide = fermés.
+      # Signalements et blocages (1 = ouverts, D42-208) : vide = fermés.
       SHH_SIGNALEMENTS: ${SHH_SIGNALEMENTS:-}
-            # Canaux (1 = ouverts, D42-289) : vide = fermés.
+      # Canaux (1 = ouverts, D42-289) : vide = fermés.
       SHH_CANAUX: ${SHH_CANAUX:-}
       # Moments publics (1 = ouverts, D42-292 ; exige SHH_SIGNALEMENTS=1) : vide = fermés.
       SHH_MOMENTS_PUBLICS: ${SHH_MOMENTS_PUBLICS:-}
       SHH_ATTESTATION: ${SHH_ATTESTATION:-}
       SHH_PLAY_CLE_FILE: ${SHH_PLAY_CLE_FILE:-}
       SHH_PLAY_CLE_PUBLIQUE: ${SHH_PLAY_CLE_PUBLIQUE:-}
-            # Tableau de bord d'administration (README §4) : vide = absent. Écouteur à part, sans port
-            # publié, joint par tunnel SSH ; Caddy ne relaie que vers :8080. Entrée par un lien
-            # (admin-lien.sh).
+      # Tableau de bord d'administration (README §4) : vide = absent. Écouteur à part, sans port
+      # publié, joint par tunnel SSH ; Caddy ne relaie que vers :8080. Entrée par un lien
+      # (admin-lien.sh).
       SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}
       # Section « Entretien » du tableau de bord (D42-71) : état écrit par les scripts de la
       # machine (deploy/entretien.sh), lu seulement si SHH_ADMIN_LISTEN est posé.
@@ -118,33 +118,33 @@ services:
       interne:
         ipv4_address: 172.30.53.2
     volumes:
-            # Sous-dossier du volume chiffré, jamais créé par Docker : volume non monté, le conteneur ne
-            # démarre pas au lieu d'écrire en clair sur le disque système (spec §22).
+      # Sous-dossier du volume chiffré, jamais créé par Docker : volume non monté, le conteneur ne
+      # démarre pas au lieu d'écrire en clair sur le disque système (spec §22).
       - type: bind
         source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant (point de montage du volume chiffré)}/data
         target: /data
         bind:
           create_host_path: false
-            # Secrets du volume chiffré, hors de /data : root:65532 0750, fichiers 0400, sauf
-            # shh_turn_secret 0440 (README §12, §14). Exigé même compte désactivé, jamais créé par Docker.
+      # Secrets du volume chiffré, hors de /data : root:65532 0750, fichiers 0400, sauf
+      # shh_turn_secret 0440 (README §12, §14). Exigé même compte désactivé, jamais créé par Docker.
       - type: bind
         source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/secrets
         target: /run/secrets
         read_only: true
         bind:
           create_host_path: false
-            # État d'entretien (D42-71), écrit par les scripts de la machine, lecture seule ici : dates,
-            # nombres, versions et noms publics, rien de secret.
+      # État d'entretien (D42-71), écrit par les scripts de la machine, lecture seule ici : dates,
+      # nombres, versions et noms publics, rien de secret.
       - type: bind
         source: /var/lib/shhdrop-entretien
         target: /run/entretien
         read_only: true
         bind:
           create_host_path: false
-            # Demandes d'action du tableau de bord (D42-72) : le serveur n'écrit qu'un fichier nommé
-            # d'après une action de la liste fermée ; entretien-action.sh ne regarde que ces noms et efface
-            # le reste. Sur le volume chiffré (le conteneur ne peut pas remplir le disque système),
-            # root:65532 0770, créé par deploy.sh, jamais par Docker.
+      # Demandes d'action du tableau de bord (D42-72) : le serveur n'écrit qu'un fichier nommé
+      # d'après une action de la liste fermée ; entretien-action.sh ne regarde que ces noms et efface
+      # le reste. Sur le volume chiffré (le conteneur ne peut pas remplir le disque système),
+      # root:65532 0770, créé par deploy.sh, jamais par Docker.
       - type: bind
         source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/demandes
         target: /run/demandes
@@ -153,11 +153,11 @@ services:
     # Fichiers temporaires éventuels : en mémoire, jamais sur disque.
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
-        # Aucun journal de conteneur sur disque (spec §36). Pour lire un message de démarrage :
-        # « deploy.sh diagnose ».
+    # Aucun journal de conteneur sur disque (spec §36). Pour lire un message de démarrage :
+    # « deploy.sh diagnose ».
     logging:
       driver: none
-        # Le serveur laisse 30 s aux transferts en cours et 5 s aux WebSocket avant de s'arrêter.
+    # Le serveur laisse 30 s aux transferts en cours et 5 s aux WebSocket avant de s'arrêter.
     stop_grace_period: 60s
     healthcheck:
       # /healthz ne répond qu'à la boucle locale du conteneur, sans passer par Caddy (spec §8).
@@ -168,10 +168,10 @@ services:
       start_period: 30s
       start_interval: 2s
 
-    # Relais TURN des appels (profil « appels », README §14), même image (/shhcheck). Réseau de la
-    # machine : il reçoit sur l'adresse publique, port 3478 et plage 49160-49999 (UDP), que Docker
-    # publierait lentement. Il ne voit que des paquets chiffrés, ne relaie vers aucune adresse privée
-    # ni autre port de la machine, et n'écrit aucun journal.
+  # Relais TURN des appels (profil « appels », README §14), même image (/shhcheck). Réseau de la
+  # machine : il reçoit sur l'adresse publique, port 3478 et plage 49160-49999 (UDP), que Docker
+  # publierait lentement. Il ne voit que des paquets chiffrés, ne relaie vers aucune adresse privée
+  # ni autre port de la machine, et n'écrit aucun journal.
   relais-turn:
     image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
     profiles: ["appels"]
@@ -179,8 +179,8 @@ services:
     entrypoint: ["/shhcheck"]
     command: ["turn"]
     network_mode: host
-        # Compte à lui (65533), pas celui de Caddy : relais-pare-feu.nft lui interdit la boucle locale et
-        # les réseaux de Docker. Groupe 65532 : seulement pour lire son secret (0440).
+    # Compte à lui (65533), pas celui de Caddy : relais-pare-feu.nft lui interdit la boucle locale et
+    # les réseaux de Docker. Groupe 65532 : seulement pour lire son secret (0440).
     user: "65533:65532"
     read_only: true
     cap_drop: [ALL]
@@ -195,8 +195,8 @@ services:
     environment:
       GOMEMLIMIT: 200MiB
       SHH_TURN_SECRET_FILE: /run/secrets/shh_turn_secret
-            # Adresse publique : vide = celle de la route par défaut ; derrière un routeur, la poser dans
-            # deploy/.env.
+      # Adresse publique : vide = celle de la route par défaut ; derrière un routeur, la poser dans
+      # deploy/.env.
       SHH_TURN_IP: ${SHH_TURN_IP:-}
       SHH_TURN_ALLOCATIONS: ${SHH_TURN_ALLOCATIONS:-}
       SHH_TURN_PAR_IP: ${SHH_TURN_PAR_IP:-}
@@ -204,7 +204,7 @@ services:
       SHH_TURN_KBPS: ${SHH_TURN_KBPS:-}
       SHH_TURN_KBPS_TOTAL: ${SHH_TURN_KBPS_TOTAL:-}
     volumes:
-            # Son seul secret : exposé à Internet, il ne voit pas la clé des comptes, rangée à côté.
+      # Son seul secret : exposé à Internet, il ne voit pas la clé des comptes, rangée à côté.
       - type: bind
         source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/secrets/shh_turn_secret
         target: /run/secrets/shh_turn_secret
@@ -215,46 +215,46 @@ services:
       driver: none
 
   caddy:
-        # Caddy compilé dans l'image du serveur (/caddy, deploy/caddy ; 2.10 au minimum pour
-        # x25519mlkem768), donc signé et vérifié avec elle. Changer de version : deploy/caddy/go.mod,
-        # puis deploy/test-proxy.sh avec ce binaire.
+    # Caddy compilé dans l'image du serveur (/caddy, deploy/caddy ; 2.10 au minimum pour
+    # x25519mlkem768), donc signé et vérifié avec elle. Changer de version : deploy/caddy/go.mod,
+    # puis deploy/test-proxy.sh avec ce binaire.
     image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
     restart: unless-stopped
     entrypoint: ["/caddy"]
     command: ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
-        # Réseau de la machine : Caddy écoute sur 80/tcp, 443/tcp et 443/udp (HTTP/3). Pas de « ports: »,
-        # ignoré par Docker en mode host. Le pare-feu doit laisser passer 443/udp (README §1).
+    # Réseau de la machine : Caddy écoute sur 80/tcp, 443/tcp et 443/udp (HTTP/3). Pas de « ports: »,
+    # ignoré par Docker en mode host. Le pare-feu doit laisser passer 443/udp (README §1).
     network_mode: host
     read_only: true
-        # Non root, aucune capacité : 80 et 443 viennent du réglage
-        # net.ipv4.ip_unprivileged_port_start=80 (README §1, vérifié par deploy.sh).
+    # Non root, aucune capacité : 80 et 443 viennent du réglage
+    # net.ipv4.ip_unprivileged_port_start=80 (README §1, vérifié par deploy.sh).
     user: "65532:65532"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ulimits:
       core: 0
     pids_limit: 256
-        # Caddy relaie les corps sans les garder en entier. Ressources adaptées à la machine (D42-51) :
-        # de quoi porter tous les téléphones du serveur (768 Mio à 3 Gio), la moitié des processeurs
-        # (HTTP/3 et X25519MLKEM768 coûtent plus que TCP).
+    # Caddy relaie les corps sans les garder en entier. Ressources adaptées à la machine (D42-51) :
+    # de quoi porter tous les téléphones du serveur (768 Mio à 3 Gio), la moitié des processeurs
+    # (HTTP/3 et X25519MLKEM768 coûtent plus que TCP).
     mem_limit: ${SHH_CADDY_MEM:-512m}
     memswap_limit: ${SHH_CADDY_MEM:-512m}
     cpus: ${SHH_CADDY_CPUS:-2}
     environment:
-            # Dossiers de Caddy : certificats sur /data, réglages sur le tmpfs /config.
+      # Dossiers de Caddy : certificats sur /data, réglages sur le tmpfs /config.
       XDG_CONFIG_HOME: /config
       XDG_DATA_HOME: /data
       SHH_DOMAIN: ${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       SHH_UPSTREAM: 172.30.53.2:8080
-            # WebSocket jamais multiplexé sur HTTP/2 (RFC 8441), sinon celui des boîtes partagerait la
-            # connexion de la session. Défaut de Go, écrit pour qu'un autre Go ne le change pas.
+      # WebSocket jamais multiplexé sur HTTP/2 (RFC 8441), sinon celui des boîtes partagerait la
+      # connexion de la session. Défaut de Go, écrit pour qu'un autre Go ne le change pas.
       GODEBUG: http2xconnect=0
-            # Barrière de préproduction (Caddyfile, README §15), posée par deploy.sh et preprod.sh. « 0 » :
-            # aucune.
+      # Barrière de préproduction (Caddyfile, README §15), posée par deploy.sh et preprod.sh. « 0 » :
+      # aucune.
       SHH_PREPROD: "${SHH_PREPROD:-0}"
       SHH_PREPROD_JETON: ${SHH_PREPROD_JETON:-}
-        # Empreinte du Caddyfile et de la page de maintenance : si l'un change, le conteneur est recréé
-        # (pas de « caddy reload », l'API d'administration est coupée).
+    # Empreinte du Caddyfile et de la page de maintenance : si l'un change, le conteneur est recréé
+    # (pas de « caddy reload », l'API d'administration est coupée).
     labels:
       app.shhdrop.caddyfile: ${SHH_CADDYFILE_SHA256:-}
     volumes:
@@ -276,7 +276,7 @@ services:
 
 networks:
   interne:
-        # Aucune sortie vers Internet. /29 : .1 passerelle (Caddy), .2 serveur.
+    # Aucune sortie vers Internet. /29 : .1 passerelle (Caddy), .2 serveur.
     internal: true
     ipam:
       config:

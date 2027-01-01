@@ -113,8 +113,8 @@ copie_bases() {
 	fi
 	[ -d "$dest" ] && [ ! -L "$dest" ] && [ "$(stat -c '%u:%g %a' "$dest")" = "$uid:$gid 700" ] ||
 		{ echo "copie des bases : $dest doit être un dossier $uid:$gid 0700" >&2 && return 1; }
-		# Même système de fichiers : le clair ne quitte pas le volume chiffré et la remise est un
-		# renommage.
+	# Même système de fichiers : le clair ne quitte pas le volume chiffré et la remise est un
+	# renommage.
 	[ "$(stat -c %d "$dest")" = "$(stat -c %d "$data")" ] ||
 		{ echo "copie des bases : $dest n'est pas sur le volume des données : refus" >&2 && return 1; }
 	if copie_a_garder "$data" "$dest" "$image"; then
@@ -137,8 +137,8 @@ copie_bases() {
 		fi
 		printf '%s %s\n' "$b" "$v" >>"$dest/versions.tmp"
 	done
-		# Sur le disque avant que la nouvelle image ne touche aux bases : un « versions » vide après une
-		# coupure ferait refaire, donc perdre, la seule bonne copie.
+	# Sur le disque avant que la nouvelle image ne touche aux bases : un « versions » vide après une
+	# coupure ferait refaire, donc perdre, la seule bonne copie.
 	printf '%s\n' "$image" >"$dest/image" && sync -- "$dest/image" "$dest/versions.tmp" &&
 		mv -f -- "$dest/versions.tmp" "$dest/versions" && sync -- "$dest" || return 1
 	sed 's/^/  copie : /; s/ \([0-9]*\)$/.db (schéma \1)/' "$dest/versions"
@@ -208,9 +208,9 @@ restaurer_bases() {
 			err=1
 			continue
 		fi
-				# Notée d'abord : sans son WAL, la base peut se dire à l'ancien schéma. Puis journaux
-				# effacés, copie mise à sa place par un seul renommage (-T : un lien posé par le serveur est
-				# remplacé, jamais suivi), ancienne base effacée.
+		# Notée d'abord : sans son WAL, la base peut se dire à l'ancien schéma. Puis journaux
+		# effacés, copie mise à sa place par un seul renommage (-T : un lien posé par le serveur est
+		# remplacé, jamais suivi), ancienne base effacée.
 		if printf '%s\n' "$b" >>"$dest/remise" && sync -- "$dest/remise" "$dest" &&
 			_effacer "$db.ancienne" "$db-wal" "$db-shm" "$db-journal" &&
 			{ [ ! -f "$db" ] || [ -L "$db" ] || ln -T -- "$db" "$db.ancienne"; } &&
@@ -262,7 +262,7 @@ ecarter_107() {
 	local d=$1/data r=$1/remise-107 uid gid f
 	uid=$(stat -c %u "$d") && gid=$(stat -c %g "$d") &&
 		install -d -o "$uid" -g "$gid" -m 0700 "$r" "$r/neuf" && printf '%s\n' "$2" >"$r/image" || return 1
-		# Le gel de la 1.0.7 (frozen) valait pour tout : il devient les deux gels.
+	# Le gel de la 1.0.7 (frozen) valait pour tout : il devient les deux gels.
 	for f in frozen:gel-comptes frozen:gel-fichiers maintenance:maintenance; do
 		if [ -f "$d/${f%:*}" ] && [ ! -L "$d/${f%:*}" ]; then cp -p -- "$d/${f%:*}" "$r/neuf/${f#*:}" || return 1; fi
 	done

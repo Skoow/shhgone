@@ -1,8 +1,7 @@
 package main
 
-// Relais TURN des appels audio et vidéo de la messagerie (conception des appels,
-// docs/conception/specs/2026-11-20-appels-design.md) : dans notre image, lancé par compose.yaml
-// à chaque installation, sans rien à installer sur la machine ni chez les utilisateurs.
+// Relais TURN des appels (conception docs/conception/specs/2026-11-20-appels-design.md), dans notre
+// image, lancé par compose.yaml.
 //
 //	shhcheck turn
 //
@@ -19,20 +18,14 @@ package main
 //	SHH_TURN_KBPS         débit relayé au plus par allocation, en kbit/s (2500)
 //	SHH_TURN_KBPS_TOTAL   débit relayé au plus pour tout le relais, en kbit/s (150000)
 //
-// Bibliothèque : github.com/pion/turn/v4 (version épinglée par go.mod et go.sum). Identifiants
-// temporaires vérifiés par son LongTermTURNRESTAuthHandler : nom « <échéance>:<aléa> », mot de
-// passe base64(HMAC-SHA1(secret, nom)), calculés par le serveur Go (internal/api/turn.go).
+// Identifiants temporaires calculés par le serveur Go (internal/api/turn.go) : nom
+// « <échéance>:<aléa> », mot de passe base64(HMAC-SHA1(secret, nom)).
 //
-// Échéance (D42-66) : une allocation est fermée à l'échéance de l'identifiant qui l'a créée,
-// même si la bibliothèque l'aurait laissée vivre jusqu'à sa durée de vie TURN (10 min,
-// renouvelable) : un appel est coupé à 4 h au plus, quoi que fasse l'app.
+// Une allocation est fermée à l'échéance de son identifiant, même si la bibliothèque la laisserait
+// vivre (D42-66) : un appel dure 4 h au plus.
 //
-// Ce qu'il ne fait jamais : écrire quoi que ce soit (aucun journal : le journaliseur de la
-// bibliothèque est coupé), ni relayer vers autre chose que ses propres allocations. Tous les
-// participants d'un appel passent par ce relais (politique « relais seulement » du site) : le
-// correspondant d'une allocation est toujours une autre allocation, sur l'adresse du relais et
-// dans sa plage. Le relais n'est donc ni un mandataire ouvert vers Internet, ni un rebond vers
-// les services de la machine ou un réseau interne.
+// Il n'écrit rien et ne relaie que vers ses propres allocations (le site impose « relais
+// seulement ») : ni mandataire ouvert vers Internet, ni rebond vers la machine ou un réseau interne.
 
 import (
 	"errors"
@@ -109,8 +102,7 @@ func lireSecretTurn(chemin string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("SHH_TURN_SECRET_FILE illisible : %s", chemin)
 	}
-	// Lecture pour le groupe permise (0440, posé par deploy.sh : le relais, compte 65533, le
-	// lit par le groupe 65532) ; écriture du groupe et tout droit des autres refusés.
+	// Lecture du groupe permise (0440 : le compte 65533 lit par le groupe 65532), rien d'autre.
 	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o037 != 0 {
 		return "", fmt.Errorf("SHH_TURN_SECRET_FILE doit être un fichier ordinaire en 0400, 0440, 0600 ou 0640 : %s", chemin)
 	}
@@ -178,9 +170,8 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 		if c.ip, err = defaut(); err != nil {
 			return c, fmt.Errorf("adresse publique introuvable (route par défaut) : poser SHH_TURN_IP : %w", err)
 		}
-		// Détectée et privée : machine derrière un routeur, les participants ne la joindraient
-		// pas. Donnée explicitement (SHH_TURN_IP), elle est prise telle quelle (réseau privé
-		// voulu, banc d'essai).
+		// Adresse détectée privée : machine derrière un routeur. Donnée par SHH_TURN_IP, elle est
+		// prise telle quelle.
 		if !publique(c.ip) {
 			return c, fmt.Errorf("adresse %s : pas une adresse publique ; machine derrière un routeur ? poser SHH_TURN_IP (adresse publique) et rediriger les ports", c.ip)
 		}
@@ -204,7 +195,7 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 	if c.parIP, err = entierEnv("SHH_TURN_PAR_IP", 24, 1, 2000); err != nil {
 		return c, err
 	}
-	// Par siège : 5 correspondants (appel à 6) en UDP et en TCP.
+	// Par appareil : 5 correspondants (appel à 6) en UDP et en TCP.
 	if c.parNom, err = entierEnv("SHH_TURN_PAR_NOM", 10, 1, 2000); err != nil {
 		return c, err
 	}
@@ -213,9 +204,7 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 		return c, err
 	}
 	c.octetsSecond = kbps * 1000 / 8
-	// Débit de tout le relais (audit du 5 décembre) : plus d'allocations qu'avant (200 au lieu de
-	// 60 : un seul appel à 6 relayé en prenait jusqu'à 60), mais le même débit total au plus
-	// (150 Mbit/s, l'ancien 60 × 2,5 Mbit/s).
+	// Débit total plafonné : le nombre d'allocations ne l'augmente pas.
 	total, err := entierEnv("SHH_TURN_KBPS_TOTAL", 150000, 1000, 10000000)
 	if err != nil {
 		return c, err
@@ -226,8 +215,8 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 
 // --- Relais : connexion bridée et bornée ------------------------------------------------------------
 
-// connBridee : prise relayée d'une allocation. Paquets vers une destination interdite ou au-delà
-// du débit : jetés sans bruit (UDP). Débit : seau de jetons en octets, rempli au fil du temps.
+// connBridee : prise relayée d'une allocation. Destination interdite ou débit dépassé (seau à
+// jetons) : paquet jeté sans bruit.
 type connBridee struct {
 	net.PacketConn
 	c        *confTurn
@@ -241,15 +230,13 @@ type connBridee struct {
 	adresse string
 	ech     *echeances
 	fin     *time.Timer
-	// ecrits : ports (de la plage, sur l'adresse du relais) vers lesquels cette allocation a déjà
-	// écrit. Seuls ceux-là peuvent lui écrire (ReadFrom) : la permission TURN ne vaut que par
-	// adresse, et toutes les allocations partagent celle du relais (audit du 5 décembre).
+	// ecrits : ports vers lesquels cette allocation a écrit ; seuls ceux-là peuvent lui écrire, car
+	// la permission TURN vaut par adresse et toutes les allocations partagent celle du relais.
 	ecrits map[uint16]struct{}
 }
 
-// ecritsMax : correspondants retenus par allocation (une paire d'appel en a un ou deux, UDP et
-// TCP ; marge pour les reprises ICE). Au-delà, les plus anciens ne sont pas oubliés : les
-// nouveaux sont refusés, ce qu'ICE voit comme une paire morte.
+// ecritsMax : correspondants retenus par allocation (un ou deux en pratique, marge pour ICE). Au-delà,
+// les nouveaux sont refusés.
 const ecritsMax = 16
 
 // echeances : prises relayées vivantes par adresse relayée, pour fermer chacune à l'échéance de
@@ -276,8 +263,7 @@ func (e *echeances) retirer(b *connBridee) {
 	}
 }
 
-// echeanceNom : échéance d'un identifiant temporaire « <échéance Unix>:<aléa> » (déjà vérifié
-// par le gestionnaire d'authentification) ; faux si illisible.
+// echeanceNom : échéance d'un nom « <échéance Unix>:<aléa> » déjà authentifié ; faux si illisible.
 func echeanceNom(nom string) (time.Time, bool) {
 	t, _, ok := strings.Cut(nom, ":")
 	if !ok {
@@ -290,8 +276,7 @@ func echeanceNom(nom string) (time.Time, bool) {
 	return time.Unix(n, 0), true
 }
 
-// armer : la prise de l'adresse relayée est fermée à exp (aussitôt si exp est passée ; la
-// bibliothèque efface alors l'allocation). Identifiant illisible : fermée aussitôt.
+// armer : ferme la prise à exp (tout de suite si exp est passée ou le nom illisible).
 func (e *echeances) armer(adresse, nom string, now time.Time) {
 	exp, ok := echeanceNom(nom)
 	e.mu.Lock()
@@ -311,8 +296,8 @@ func (c *confTurn) permis(a netip.AddrPort) bool {
 	return a.Addr().Unmap() == c.ip && int(a.Port()) >= c.min && int(a.Port()) <= c.max
 }
 
-// placeLibre : une allocation de plus, prises en tout et siennes pour cette adresse. Le dernier quart ne va qu'à une adresse qui n'en
-// tient aucune : quelques adresses ne ferment pas les appels à tous.
+// placeLibre : une allocation de plus. Le dernier quart ne va qu'à une adresse qui n'en tient
+// aucune : quelques adresses ne ferment pas les appels à tous.
 func (c *confTurn) placeLibre(prises int64, siennes int) bool {
 	total := int64(c.allocations)
 	return prises < total-total/4 || prises < total && siennes == 0
@@ -389,10 +374,9 @@ func (b *connBridee) WriteTo(p []byte, addr net.Addr) (int, error) {
 	return b.PacketConn.WriteTo(p, addr)
 }
 
-// ReadFrom : seuls les paquets d'une allocation de ce relais à laquelle celle-ci a déjà écrit
-// passent ; les autres sont jetés sans réponse (un tiers ne peut ni inonder une allocation ni
-// repérer les appels en cours en balayant la plage). ICE refait ses vérifications : le premier
-// paquet d'un correspondant arrivé avant le nôtre est simplement redemandé.
+// ReadFrom : seuls les paquets d'une allocation à laquelle celle-ci a écrit passent ; un tiers ne
+// peut ni l'inonder ni repérer les appels en balayant la plage. ICE redemande un paquet arrivé trop
+// tôt.
 func (b *connBridee) ReadFrom(p []byte) (int, net.Addr, error) {
 	for {
 		n, addr, err := b.PacketConn.ReadFrom(p)
@@ -422,8 +406,8 @@ type generateur struct {
 
 var errPlein = errors.New("relais plein")
 
-// AllocatePacketConn : refus au-delà du plafond de la machine (compté ici, et non par la
-// bibliothèque : son AllocationCount n'est pas sûr entre fils d'exécution).
+// AllocatePacketConn : plafond de la machine compté ici, AllocationCount de la bibliothèque n'étant
+// pas sûr entre fils d'exécution.
 func (g *generateur) AllocatePacketConn(network string, requestedPort int) (net.PacketConn, net.Addr, error) {
 	if g.compte.Add(1) > int64(g.c.allocations) {
 		g.compte.Add(-1)
@@ -508,8 +492,7 @@ func turnMain() error {
 	if err != nil {
 		return err
 	}
-	// Écoute sur toutes les adresses de la machine (réseau de l'hôte) : une machine louée a
-	// parfois son adresse publique sur une interface et une adresse privée sur une autre.
+	// Toutes les adresses : l'adresse publique peut être sur une autre interface qu'une privée.
 	srv, err := serveurTurn(c, "0.0.0.0")
 	if err != nil {
 		return err

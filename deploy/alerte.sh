@@ -310,24 +310,24 @@ envoyer() {
 	moderation) niveau="À décider" ;;
 	*) niveau="URGENT" ;;
 	esac
-		# Site coupé volontairement : les contrôles du certificat se taisent.
+	# Site coupé volontairement : les contrôles du certificat se taisent.
 	if [ "$couper" = 1 ]; then case $cle in certificat | certificat-bientot) return 0 ;; esac; fi
-		# Début du signal, lu par urgence.sh et deverrouiller.sh : écrit avant l'envoi (même raté) et
-		# jamais déplacé par un rappel.
+	# Début du signal, lu par urgence.sh et deverrouiller.sh : écrit avant l'envoi (même raté) et
+	# jamais déplacé par un rappel.
 	case $cle in audit-muet | pieges-muets) etat_existe "$cle-depuis" || etat_ecrire "$cle-depuis" "$now" || true ;; esac
 	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>raison ».
 	case $niveau in Bilan) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$raison") ;; esac
-		# Une urgence part quand elle commence puis au plus une fois par <période> ; « À prévoir » va
-		# dans le bilan. Un redémarrage ou une connexion SSH non signalée sont des évènements nouveaux.
+	# Une urgence part quand elle commence puis au plus une fois par <période> ; « À prévoir » va
+	# dans le bilan. Un redémarrage ou une connexion SSH non signalée sont des évènements nouveaux.
 	rm -f -- "$etat/$cle-absente" "$secours/$cle-absente" 2>/dev/null || true
-		# État : date du dernier envoi en premier mot ; le reste de la ligne est gardé (« piege » :
-		# « <envoi> <n°> <heure de l'ouverture> »).
+	# État : date du dernier envoi en premier mot ; le reste de la ligne est gardé (« piege » :
+	# « <envoi> <n°> <heure de l'ouverture> »).
 	local reste="" lu="" lu2="" reste2="" f
 	f=$(etat_fichier "$cle")
 	if [ -f "$f" ]; then read -r last reste <"$f" || true; fi
 	lu=$last
 	[[ $last =~ ^[0-9]+$ ]] || last=0
-		# Date dans le futur (horloge corrigée) : périmée, sinon elle ferait taire l'alerte.
+	# Date dans le futur (horloge corrigée) : périmée, sinon elle ferait taire l'alerte.
 	if [ "$last" -gt $((now + 300)) ]; then last=0; fi
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
 	printf 'ALERTE %s %s : %s%s\n' "$niveau" "$cle" "$raison" "${explication:+ $explication}"
@@ -344,14 +344,14 @@ envoyer() {
 		cas=$(cas_de "$cle")
 		[ -z "$cas" ] || texte+=$'\n\nÀ faire :\n  $ sudo '"$depot/deploy/urgence.sh $cas"
 	fi
-		# Envoi raté : la date n'est pas écrite, l'essai reprend au passage suivant. Sans SHH_ALERTE_A :
-		# constat sur la sortie seulement.
+	# Envoi raté : la date n'est pas écrite, l'essai reprend au passage suivant. Sans SHH_ALERTE_A :
+	# constat sur la sortie seulement.
 	local code=0
 	courriel_envoyer "$niveau" "$cle" "$texte" "$objet" || code=$?
 	case $code in
 	0 | 2)
-				# Drapeau « piege » relu juste avant : changé pendant l'envoi (nouvelle ouverture) ou effacé,
-				# il est gardé tel quel.
+		# Drapeau « piege » relu juste avant : changé pendant l'envoi (nouvelle ouverture) ou effacé,
+		# il est gardé tel quel.
 		if [ -n "$reste" ]; then
 			f=$(etat_fichier "$cle")
 			if [ -f "$f" ]; then read -r lu2 reste2 <"$f" || true; fi
@@ -486,7 +486,7 @@ if etat_existe piege; then
 	read -r _ piege_n piege_t <"$(etat_fichier piege)" || true
 	[[ ${piege_n:-} =~ ^[0-9]+$ ]] || piege_n="?"
 	piege_h=$(date -u -d "@${piege_t:-x}" '+%Y-%m-%d %H:%M UTC' 2>/dev/null) || piege_h="?"
-		# Toutes les ouvertures depuis la pose (piege-ouvertures de pieges.sh).
+	# Toutes les ouvertures depuis la pose (piege-ouvertures de pieges.sh).
 	piege_tout=""
 	read -r po_nb po_nums _ <<<"$(etat_lire piege-ouvertures)" || true
 	if [[ ${po_nb:-} =~ ^[0-9]{1,9}$ ]] && [[ ${po_nums:-} =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]]; then
@@ -637,8 +637,8 @@ panne=""
 if ! grep -q '"ok":true' <<<"$sante"; then
 	panne="Le serveur ne répond plus à son contrôle de santé."
 elif [ -n "${SHH_DOMAIN:-}" ]; then
-		# La santé est lue dans le conteneur du serveur : Caddy arrêté ne s'y voit pas. -k : le
-		# certificat expiré a sa propre alerte.
+	# La santé est lue dans le conteneur du serveur : Caddy arrêté ne s'y voit pas. -k : le
+	# certificat expiré a sa propre alerte.
 	code_caddy=$(lire SHH_ALERTE_CADDY timeout 60 curl -sk -o /dev/null --noproxy '*' --max-time 10 --retry 2 --retry-delay 5 --retry-all-errors \
 		--resolve "$SHH_DOMAIN:443:127.0.0.1" -w '%{http_code}' "https://$SHH_DOMAIN/")
 	[[ $code_caddy =~ ^[1-5][0-9][0-9]$ ]] || panne="Caddy ne répond plus en HTTPS (le serveur, lui, répond)."
@@ -652,10 +652,10 @@ else
 	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
 fi
 if grep -q '"ok":true' <<<"$sante"; then
-		# refus_debit (limite par adresse) et refus_capacite (« serveur plein », maintenance et gel
-		# compris) de /healthz, cumulés depuis le démarrage : une hausse de 10 000 ou 1 000 depuis le
-		# passage précédent (moins de 30 min) signale une attaque. Compteur plus petit : serveur
-		# redémarré.
+	# refus_debit (limite par adresse) et refus_capacite (« serveur plein », maintenance et gel
+	# compris) de /healthz, cumulés depuis le démarrage : une hausse de 10 000 ou 1 000 depuis le
+	# passage précédent (moins de 30 min) signale une attaque. Compteur plus petit : serveur
+	# redémarré.
 	sature=""
 	for c in "debit 10000 par la limite de débit" "capacite 1000 faute de place"; do
 		read -r c_nom c_seuil c_texte <<<"$c"
@@ -673,7 +673,7 @@ if grep -q '"ok":true' <<<"$sante"; then
 	else
 		fini saturation
 	fi
-		# Signalements en attente d'une décision (D42-208) : un nombre, jamais qui.
+	# Signalements en attente d'une décision (D42-208) : un nombre, jamais qui.
 	v=$(grep -o '"moderation":[0-9]\{1,9\}' <<<"$sante" | cut -d: -f2) || v=0
 	if [ "${v:-0}" -gt 0 ]; then
 		envoyer moderation $JOUR "$v dossier(s) à juger : contestation, 4e blocage ou danger pour un enfant." "Shhgone : signalements à voir" \
@@ -729,7 +729,7 @@ for d in "$root" /; do
 		envoyer "disque-$nom-inodes" $JOUR "Inodes du disque $nom à $ipct %." "Shhgone URGENT : disque presque plein ($ipct %)" \
 			"Il ne reste presque plus de numéros de fichiers (inodes) sur le disque $nom : supprime des fichiers inutiles."
 	fi
-		# Un échantillon par jour ; plein (90 %) dans moins de 14 jours : à prévoir.
+	# Un échantillon par jour ; plein (90 %) dans moins de 14 jours : à prévoir.
 	ech=$(etat_fichier "echantillon-$nom")
 	if [ -f "$ech" ]; then
 		read -r t0 p0 <"$ech" || true
@@ -789,8 +789,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	serie_servie=${SHH_ALERTE_CERT_SERIE:-$(printf '%s\n' "$cert_servi" | sed -n 's/^serial=//p')}
 	# Émetteur (bilan du lundi) : organisation de l'autorité, sinon son nom commun.
 	emetteur=${SHH_ALERTE_CERT_EMETTEUR:-$(printf '%s\n' "$cert_servi" | sed -n 's/^issuer=//p' | sed -nE 's/(^|.*, )O ?= ?([^,]+).*/\2/p; t; s/(^|.*, )CN ?= ?([^,]+).*/\2/p')}
-		# www.<nom> (redirection 308) a son propre certificat, même compte ACME ; lu sur la même adresse,
-		# aucun enregistrement www n'est nécessaire.
+	# www.<nom> (redirection 308) a son propre certificat, même compte ACME ; lu sur la même adresse,
+	# aucun enregistrement www n'est nécessaire.
 	# shellcheck disable=SC2016 # $1 est développé par le bash -c, pas ici
 	serie_www=$(lire SHH_ALERTE_CERT_WWW bash -c 'timeout 15 openssl s_client -connect "$1:443" -servername "www.$1" </dev/null 2>/dev/null |
 		openssl x509 -noout -serial' _ "$SHH_DOMAIN" | sed -n 's/^serial=//p')
@@ -799,8 +799,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		jours_cert=$(jours_jusqua "$fin_cert")
 		t_fin=$(date -u -d "$fin_cert" +%s 2>/dev/null || true)
 		[ -n "$t_fin" ] && heures_cert=$(((t_fin - now) / HEURE))
-				# Certificat de 6 jours (« shortlived ») renouvelé vers 2 jours restants : sous 36 h, le
-				# renouvellement échoue.
+		# Certificat de 6 jours (« shortlived ») renouvelé vers 2 jours restants : sous 36 h, le
+		# renouvellement échoue.
 		t_debut=""
 		# Date vide : « date -d "" » rendrait minuit du jour, jamais l'utiliser.
 		if [ -n "${debut_cert:-}" ]; then t_debut=$(date -u -d "$debut_cert" +%s 2>/dev/null || true); fi
@@ -833,15 +833,15 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		fin_dom=$(printf '%s' "$rdap" | tr '{' '\n' | tr '}' '\n' | grep '"eventAction" *: *"expiration"' |
 			sed -n 's/.*"eventDate" *: *"\([^"]*\)".*/\1/p' | sed -n 1p || true)
 		if [ -n "$fin_dom" ]; then etat_ecrire domaine-echeance "$fin_dom" || true; fi
-				# Verrou de transfert chez le registraire (« client transfer prohibited ») : oui, non, ou
-				# rien si RDAP n'a pas répondu.
+		# Verrou de transfert chez le registraire (« client transfer prohibited ») : oui, non, ou
+		# rien si RDAP n'a pas répondu.
 		if [ -n "$rdap" ]; then
 			if grep -qi '"client transfer prohibited"' <<<"$rdap"; then dom_v=oui; else dom_v=non; fi
 			etat_ecrire domaine-verrou "$dom_v" || true
 		fi
 	fi
 	dom_verrou=$(etat_lire domaine-verrou)
-		# RDAP muet : la plus tardive de la dernière date lue et de la date notée.
+	# RDAP muet : la plus tardive de la dernière date lue et de la date notée.
 	[ -n "$fin_dom" ] || fin_dom=$(printf '%s\n' "$(etat_lire domaine-echeance)" "${SHH_DOMAINE_ECHEANCE:-}" | sort | tail -n 1)
 	jours_dom=""
 	if [ -n "$fin_dom" ]; then jours_dom=$(jours_jusqua "$fin_dom"); fi
@@ -855,14 +855,14 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	fi
 	if [ -n "$jours_dom" ] && [ "$jours_dom" -ge 7 ]; then fini domaine; fi
 
-		# Certificate Transparency (crt.sh, une fois par jour) : un certificat récent que Caddy ne sert
-		# pas est suspect (DNS détourné, autorité trompée, clé volée). Un renouvellement raté puis
-		# relancé le même jour peut aussi le déclencher.
+	# Certificate Transparency (crt.sh, une fois par jour) : un certificat récent que Caddy ne sert
+	# pas est suspect (DNS détourné, autorité trompée, clé volée). Un renouvellement raté puis
+	# relancé le même jour peut aussi le déclencher.
 	ct_cache=$(etat_fichier ct)
 	if etat_frais ct && [ -z "${SHH_ALERTE_CT:-}" ]; then
 		ct=$(cat "$ct_cache" 2>/dev/null || true)
 	else
-				# crt.sh ne rend que les certificats du nom exact demandé.
+		# crt.sh ne rend que les certificats du nom exact demandé.
 		ct=$(lire SHH_ALERTE_CT curl -sS --fail --max-time 60 --proto '=https' \
 			"https://crt.sh/?q=$SHH_DOMAIN&output=json&exclude=expired")
 		ct=$ct$(lire SHH_ALERTE_CT_WWW curl -sS --fail --max-time 60 --proto '=https' \
@@ -871,8 +871,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	fi
 	norm() { tr 'A-F' 'a-f' | tr -d ':' | sed 's/^0*//'; }
 	serie_ok=$(printf '%s' "$serie_servie" | norm)
-		# Séries servies ces 10 derniers jours : avec des certificats de 6 jours, plusieurs légitimes
-		# tombent dans la fenêtre. En mémoire : le disque plein ne les fait pas oublier.
+	# Séries servies ces 10 derniers jours : avec des certificats de 6 jours, plusieurs légitimes
+	# tombent dans la fenêtre. En mémoire : le disque plein ne les fait pas oublier.
 	series=$(etat_lire series-servies)
 	for vue in "$serie_ok" "$(printf '%s' "$serie_www" | norm)"; do
 		if [ -n "$vue" ] && ! grep -q " $vue\$" <<<"$series"; then series+=$'\n'"$now $vue"; fi
@@ -1000,7 +1000,7 @@ fi
 # GitHub est lue avec un jeton en LECTURE SEULE (/etc/shhdrop/alerte_github_jeton,
 # deploy/secret.sh) ; sans lui : « non configuré ».
 v() { # <ok|av|ko> <texte> [<clé d'alerte>] : une ligne et son verdict (comptés ensuite dans le texte) ;
-		# Un point à voir ou à traiter, avec une clé, est suivi de sa commande « urgence.sh <cas> ».
+	# Un point à voir ou à traiter, avec une clé, est suivi de sa commande « urgence.sh <cas> ».
 	local cas=""
 	case $1 in
 	ok) printf '✅ %s\n' "$2" ;;
@@ -1036,7 +1036,7 @@ deplacer() {
 		esac
 	done <<<"$_sec"
 	_vider
-		# Rouge si la section a perdu un point ❌, orange sinon.
+	# Rouge si la section a perdu un point ❌, orange sinon.
 	if [ "$_n" -gt 0 ]; then
 		if [ "$_rouge" = 1 ]; then reste+="${reste:+$'\n'}   $_n à traiter, voir en haut"; else reste+="${reste:+$'\n'}   $_n à voir, voir en haut"; fi
 	fi
@@ -1080,7 +1080,7 @@ bilan_dernier=$(etat_lire bilan)
 if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * JOUR)) ]; then
 	# 1. Intégrité.
 	s1=$(
-				# Muet avant « non installé » : un état effacé n'est pas une machine neuve (vu-integrite).
+		# Muet avant « non installé » : un état effacé n'est pas une machine neuve (vu-integrite).
 		if [ "$integ_muette" = 1 ]; then
 			v ko "Empreinte du serveur : contrôle muet depuis plus de 36 h, ou état effacé (coupé ?)" integrite-muette
 		elif [ -z "$integ_resultat" ]; then
@@ -1112,11 +1112,11 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		if [ "$audit_attente" = 1 ]; then
 			v av "Enregistrement des commandes : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées)"
 		fi
-				# Durée couverte par le journal d'audit ; trop courte : constat en section 5.
+		# Durée couverte par le journal d'audit ; trop courte : constat en section 5.
 		if [ -n "$audit_couvre" ] && ! { [[ ${aj_n:-} =~ ^[0-9]+$ ]] && [ "$aj_n" -gt 1 ] && [ "$audit_couvre" -lt 6 ]; }; then
 			v ok "Journal d'audit : couvre les $audit_couvre dernières heures"
 		fi
-				# Défenses absentes : « à voir », jamais « Tout est OK » ; arrêtées : section 5.
+		# Défenses absentes : « à voir », jamais « Tout est OK » ; arrêtées : section 5.
 		case $pieges_etat in
 		ok) v ok "Pièges : $pieges_n posé(s), surveillance active" ;;
 		pose) v av "Pièges : pose en cours (pieges.sh poser)" ;;
@@ -1127,13 +1127,13 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		else
 			v av "Phrase de reconnaissance : non posée (sans elle, un faux e-mail d'alerte ne se reconnaît pas)" phrase-absente
 		fi
-				# deploy/.env avec la phrase, lisible par d'autres : tout compte pourrait imiter une alerte.
+		# deploy/.env avec la phrase, lisible par d'autres : tout compte pourrait imiter une alerte.
 		env_mode=$(stat -c %a -- "$env_file" 2>/dev/null || echo 0)
 		if [[ $env_mode =~ ^[0-7]+$ ]] && (((8#$env_mode & 8#044) != 0)) && grep -q '^SHH_ALERTE_PHRASE=.' "$env_file" 2>/dev/null; then
 			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600 et refait la base d'intégrité avec cette seule différence ; un simple chmod serait signalé la nuit)"
 		fi
-				# Traces d'incident encore sur le serveur (D42-107) : à copier ailleurs puis effacer ; jamais
-				# plus de 6 mois ici.
+		# Traces d'incident encore sur le serveur (D42-107) : à copier ailleurs puis effacer ; jamais
+		# plus de 6 mois ici.
 		for td in "$root"/urgence/* "${SHH_URGENCE_RACINE:-/root/urgence}"/traces-*; do
 			[ -d "$td" ] && [ ! -L "$td" ] || continue
 			tn=${td##*/}
@@ -1144,7 +1144,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			if [ "$tj" -ge 183 ]; then v ko "$tx (DÉPASSÉ)" traces; else v av "$tx" traces; fi
 		done
 		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de ta dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
-				# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh) : date, base, raison.
+		# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh) : date, base, raison.
 		jb=${integ_etat%/*}/journal-base
 		if [ -r "$jb" ]; then
 			tail -n 200 -- "$jb" | while read -r t _ nb r; do
@@ -1292,8 +1292,8 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 				v ko "Site : https://$SHH_DOMAIN/ ne répond pas normalement (${code_site:-aucune réponse})" serveur
 			fi
 		fi
-				# Site en ligne = une Release signée (verifier-site.yml) : contrôle de moins de 3 h ; un échec
-				# seul peut être passager (⚠️), 3 de suite : ❌ ; sans jeton, jamais ✅.
+		# Site en ligne = une Release signée (verifier-site.yml) : contrôle de moins de 3 h ; un échec
+		# seul peut être passager (⚠️), 3 de suite : ❌ ; sans jeton, jamais ✅.
 		if [ "$couper" != 1 ] && gh_pret; then
 			vs=$(github "/actions/workflows/verifier-site.yml/runs?per_page=3&status=completed" 2>/dev/null |
 				jq -r '.workflow_runs[:3][] | "\(.conclusion) \(.created_at)"' 2>/dev/null | net) || vs=
@@ -1365,7 +1365,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			done
 		fi
 	)
-		# 5. Seulement les constats que les sections 1 à 3 ne disent pas déjà (D42-72).
+	# 5. Seulement les constats que les sections 1 à 3 ne disent pas déjà (D42-72).
 	s5=$(
 		for c in "${constats[@]}"; do
 			IFS=$'\t' read -r c_niv c_cle c_txt <<<"$c"
@@ -1379,7 +1379,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 	)
 	n_ko=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^❌' || true)
 	n_av=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^⚠️' || true)
-		# Chaque point ❌ puis ⚠️ avec sa commande, sous l'intro, retiré de sa section (D42-72).
+	# Chaque point ❌ puis ⚠️ avec sa commande, sous l'intro, retiré de sa section (D42-72).
 	haut=""
 	if [ "$n_ko" != 0 ] || [ "$n_av" != 0 ]; then
 		deplacer s1

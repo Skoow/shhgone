@@ -1,47 +1,36 @@
 #!/usr/bin/env bash
-# Restauration de comptes.db ou de stats.db (totaux du tableau de bord) depuis une sauvegarde chiffrée
-# par deploy/sauvegarder.sh (conception du compte §21.13), reconnue à ses tables. Une version
-# plus ancienne se restaure : le serveur la migre à son démarrage ; pas celles d'avant la remise à zéro
-# (schéma 24, D42-221), qu'il refuse d'ouvrir.
+# Restauration de comptes.db ou stats.db (reconnue à ses tables) depuis une sauvegarde chiffrée par
+# sauvegarder.sh (conception du compte §21.13). Le serveur migre une version plus ancienne, sauf
+# celles d'avant la remise à zéro (schéma 24, D42-221).
 # Linux, outils : age, sqlite3, coreutils.
 #
 #   restaurer.sh verifier <sauvegarde.age> <identité age>
-#       Essai mensuel : déchiffre en mémoire (/dev/shm), vérifie l'intégrité et les tables,
-#       affiche la version du schéma et le nombre de comptes (ou de jours et de mois), efface le clair. Ne touche à
-#       aucune base.
+#       Essai mensuel : déchiffre en mémoire (/dev/shm), vérifie intégrité et tables, affiche la
+#       version du schéma et des nombres, efface le clair. Ne touche à aucune base.
 #
 #   restaurer.sh installer [--remplacer] [--sans-liste] <sauvegarde.age> <identité age>
 #                          <dossier de données> [supprimes-….txt.age …]
-#       Sur la machine, SERVEUR ARRÊTÉ : déchiffre dans le dossier de données lui-même (le clair
-#       ne quitte pas le volume chiffré), vérifie, efface de nouveau les comptes supprimés depuis
-#       la copie : ceux de la liste <dossier>/../comptes-supprimes/liste (tenue par
-#       sauvegarder.sh), ceux des objets supprimes-*.txt.age du stockage donnés à la suite
-#       (déchiffrés par la même identité ; volume perdu ou compromission, README §12.5) et ceux
-#       encore dans la file du serveur (<dossier>/supprimes, pas encore envoyés). Ni liste ni
-#       objet : refus, sauf --sans-liste (les comptes supprimés depuis la copie reviennent alors).
-#       Efface les sessions de la copie (chacun se reconnecte : une session fermée
-#       depuis la sauvegarde ne revient pas), puis installe <dossier>/comptes.db
-#       (propriétaire du dossier, 0600). Refus si un processus a encore la base ouverte. Une
-#       base présente n'est remplacée qu'avec --remplacer : elle est alors gardée à côté
-#       (comptes.db.avant-restauration, avec son -wal et son -shm), à effacer une fois le
-#       compte de contrôle reconnecté. Un -wal ou un -shm orphelin est mis de côté aussi :
-#       SQLite l'appliquerait à la base restaurée. stats.db s'installe de même, sans liste ni
-#       session : elle n'a rien d'un compte.
+#       SERVEUR ARRÊTÉ. Déchiffre dans le dossier de données (le clair reste sur le volume chiffré),
+#       vérifie, efface de nouveau les comptes supprimés depuis la copie : liste locale
+#       <dossier>/../comptes-supprimes/liste, objets supprimes-*.txt.age donnés (volume perdu ou
+#       compromission, README §12.5) et file du serveur. Ni liste ni objet : refus, sauf
+#       --sans-liste (ces comptes reviennent alors). Efface les sessions, puis installe comptes.db
+#       (0600). Refus si un processus a la base ouverte. Une base présente n'est remplacée qu'avec
+#       --remplacer, gardée à côté (.avant-restauration, -wal et -shm), à effacer après contrôle. Un
+#       -wal ou -shm orphelin est mis de côté : SQLite l'appliquerait. stats.db : ni liste ni
+#       session.
 #
 #   restaurer.sh recue <empreinte> [<identité age>]
-#       Sur la machine, en root : installe la sauvegarde envoyée depuis le tableau de bord
-#       (SHH_DATA_ROOT/data/recue.age, gardée chiffrée). La commande entière est donnée par la page : <empreinte> est le
-#       SHA-256 calculé par le navigateur sur le fichier du propriétaire, un fichier remplacé depuis est refusé.
-#       L'app et le site doivent être fermés (« Maintenance »). Sans <identité>, la clé AGE-SECRET-KEY-… est demandée en
-#       saisie masquée et ne reste qu'en mémoire. Vérifie la copie, arrête le serveur, installe comme
-#       « installer --remplacer », relance le serveur, efface la copie reçue. Rien ne rouvre tout seul.
+#       En root : installe la sauvegarde envoyée depuis le tableau de bord (data/recue.age).
+#       <empreinte> : SHA-256 calculé par le navigateur, un fichier remplacé depuis est refusé. App
+#       et site en maintenance. Sans <identité>, la clé est demandée en saisie masquée et reste en
+#       mémoire. Vérifie, arrête le serveur, installe comme « --remplacer », relance, efface la
+#       copie reçue. Rien ne rouvre tout seul.
 #
-# Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; ni elle ni une plus
-# ancienne (après une compromission) ne fait revenir un compte supprimé depuis, grâce à la liste
-# des comptes supprimés (sur le volume, et au stockage : D42-114) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
-# utilisables mais l'unicité des pseudos est perdue (README §12.2). L'identité age peut être
-# protégée par une phrase (age la demande une seule fois : l'identité est déchiffrée en mémoire,
-# /dev/shm, effacée à la fin).
+# Règles (README §12) : la sauvegarde la PLUS RÉCENTE de préférence ; aucune ne fait revenir un
+# compte supprimé depuis (D42-114). Sans la même K_serveur, les comptes restent utilisables mais
+# l'unicité des pseudos est perdue (§12.2). Une identité protégée par phrase est déchiffrée en
+# mémoire (/dev/shm) et effacée à la fin.
 #
 # Codes de sortie : 0 réussite, 1 échec, 2 erreur d'usage.
 set -euo pipefail
@@ -63,8 +52,7 @@ for c in age sqlite3; do
 	command -v "$c" >/dev/null || die "$c introuvable"
 done
 
-# verifier_copie <clair> : intégrité, tables, version ; affiche le résumé (aucune donnée) ; pose $base
-# (comptes ou stats).
+# verifier_copie <clair> : intégrité, tables, version ; résumé sans donnée ; pose $base.
 verifier_copie() {
 	local f=$1 ok v nb
 	ok=$(sqlite3 -bail "$f" "PRAGMA integrity_check;" 2>/dev/null) || ok=
@@ -93,9 +81,9 @@ dechiffrer() {
 	age -d -i "$2" -o "$3" "$1" || die "déchiffrement impossible (mauvaise identité, ou fichier abîmé)"
 }
 
-# liste_supprimes <identité> <dossier de données> <sans-liste 0|1> <objets…> : liste des comptes
-# supprimés (« date h ») assemblée dans $w/supprimes depuis la liste locale (root 0600), les
-# objets du stockage déchiffrés et la file du serveur ; refus sans liste ni objet (sauf sans-liste).
+# liste_supprimes <identité> <données> <sans-liste 0|1> <objets…> : assemble dans $w/supprimes les
+# comptes supprimés (« date h ») : liste locale (root 0600), objets déchiffrés et file du serveur ;
+# refus sans liste ni objet (sauf sans-liste).
 liste_supprimes() {
 	local id=$1 dir=$2 sans=$3 l u m o f n sources=0
 	shift 3
@@ -126,10 +114,9 @@ liste_supprimes() {
 	done
 }
 
-# rejouer_supprimes <clair> <liste> : les comptes de la liste (liste_supprimes) encore présents
-# dans la copie sont effacés, avec leurs passkeys, enveloppes et sessions (clés
-# étrangères en cascade, pages écrasées) ; les identités ajoutées de la liste aussi. Les h sont tirés au hasard et jamais réutilisés : toute
-# la liste est rejouée. Une ligne mal formée arrête tout, avant toute requête.
+# rejouer_supprimes <clair> <liste> : efface de la copie ces comptes (cascade, pages écrasées) et les
+# identités ajoutées. Identifiants jamais réutilisés : toute la liste est rejouée. Une ligne mal
+# formée arrête tout avant toute requête.
 rejouer_supprimes() {
 	local f=$1 l=$2 n avant apres
 	n=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z [0-9A-F]{32}$' -- "$l" || true)
@@ -149,8 +136,8 @@ rejouer_supprimes() {
 	printf 'comptes supprimés depuis la sauvegarde, effacés de nouveau : %s\n' "$((avant - apres))"
 }
 
-# ouverte <fichier> : un processus de la machine (conteneurs compris) a ce fichier ouvert.
-# Comparaison par périphérique et inode : le chemin vu dans un conteneur n'est pas celui-ci.
+# ouverte <fichier> : un processus (conteneurs compris) a ce fichier ouvert. Comparaison par
+# périphérique et inode : le chemin vu dans un conteneur diffère.
 ouverte() {
 	local id fd
 	[ -e "$1" ] || return 1
@@ -190,8 +177,7 @@ installer)
 	[ -d "$dir" ] && [ ! -L "$dir" ] || die "$dir : dossier de données absent"
 	w=$(mktemp -d "$dir/.restauration.XXXXXX")
 	trap 'rm -rf -- "$w"' EXIT
-	# Identité protégée par une phrase : déchiffrée une fois (la copie et chaque objet du
-	# stockage), en mémoire seulement.
+	# Identité protégée par une phrase : déchiffrée une fois, en mémoire seulement.
 	if [ -f "$id" ] && [ "$(head -c 22 "$id")" = "age-encryption.org/v1" ]; then
 		[ -d /dev/shm ] || die "/dev/shm absent : l'identité ne se déchiffre qu'en mémoire"
 		clair_id=$(mktemp /dev/shm/shh-identite.XXXXXX)
@@ -212,8 +198,7 @@ installer)
 		[ ! -e "$f.avant-restauration" ] || die "$f.avant-restauration existe déjà (restauration précédente) : l'effacer d'abord"
 	done
 	if [ "$base" = comptes ]; then
-		# Demandes de contact : jamais dans une sauvegarde ; une copie d'avant leur retrait les
-		# perd ici (avant la vérification des liens de rejouer_supprimes).
+		# Demandes de contact d'une ancienne copie : retirées avant la vérification des liens.
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 			die "effacement des demandes de contact de la copie impossible"
 		# Geste demandé avant la sauvegarde, peut-être refusé depuis : il s'exécuterait au démarrage.
@@ -221,8 +206,7 @@ installer)
 			die "effacement des gestes demandés de la copie impossible"
 		liste_supprimes "$id" "$dir" "$sans" "$@"
 		rejouer_supprimes "$w/copie.db" "$w/supprimes"
-		# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
-		# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).
+		# Sessions effacées : une session fermée après la sauvegarde ne doit pas revenir (§12.5).
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 			die "effacement des sessions de la copie impossible"
 		[ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sessions;")" = 0 ] || die "sessions encore présentes"
@@ -265,7 +249,8 @@ recue)
 	}
 	trap fin EXIT
 	trap 'exit 1' HUP INT TERM
-	# Copie à root d'abord : le conteneur, qui peut écrire dans le dossier de données, ne la change plus après le contrôle.
+	# Copie à root d'abord : le conteneur, qui écrit dans le dossier de données, ne la change plus
+	# après le contrôle.
 	cp -- "$recue" "$w/sauvegarde.age"
 	[ "$(sha256sum <"$w/sauvegarde.age" | cut -c1-64)" = "$1" ] ||
 		die "la sauvegarde reçue n'est pas celle de ton ordinateur (empreinte différente) : l'envoyer de nouveau"

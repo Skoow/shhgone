@@ -156,8 +156,8 @@ verifier_site() {
 	cosign=$(command -v cosign || true)
 	controle_cosign "$cosign" "$COSIGN_SHA256" || return 1
 	tmp=$(mktemp -d) || return 1
-		# L'empreinte n'est prise dans image.json qu'une fois sa signature vérifiée ; verifier_image
-		# refait toute la chaîne avec elle.
+	# L'empreinte n'est prise dans image.json qu'une fois sa signature vérifiée ; verifier_image
+	# refait toute la chaîne avec elle.
 	if telecharger curl "$(url_release "$v" image.json)" "$tmp/image.json" &&
 		telecharger curl "$(url_release "$v" image.json.sigstore.json)" "$tmp/image.json.sigstore.json" &&
 		verifier_signature "$cosign" "$v" "$tmp/image.json" "$tmp/image.json.sigstore.json"; then
@@ -190,7 +190,7 @@ action_site() {
 		r_texte="❌ Dernière version du site : étiquettes web-v* illisibles (GitHub injoignable ?)"
 		return
 	fi
-		# Seulement une version strictement plus récente.
+	# Seulement une version strictement plus récente.
 	if [ "$dern" = "$cur" ] || [ "$(printf '%s\n%s\n' "$cur" "$dern" | sort -V | tail -n 1)" = "$cur" ]; then
 		r_etat=a_jour
 		r_json=",\"version\":\"$cur\""
