@@ -113,6 +113,26 @@ InlineSpan avecEmojis(String t, {required double taille, bool grand = false}) {
   return TextSpan(children: l);
 }
 
+/// Un texte signe par signe : un émoji dessiné, ou un caractère tel qu'il se voit.
+List<String> enSignes(String t) {
+  final l = <String>[];
+  t.splitMapJoin(
+    _signes,
+    onMatch: (m) {
+      l.add(m[0]!);
+      return '';
+    },
+    onNonMatch: (s) {
+      l.addAll(s.characters);
+      return '';
+    },
+  );
+  return l;
+}
+
+/// Un signe rendu par [enSignes] : dessiné par nous, ou laissé au système.
+bool estDessine(String signe) => _signes.hasMatch(signe);
+
 /// Un à trois émojis, et rien d'autre.
 bool queDesEmojis(String t) =>
     t.isNotEmpty && t.replaceAll(_signes, '').trim().isEmpty && _signes.allMatches(t).length <= 3;

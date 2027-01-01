@@ -128,6 +128,19 @@ final Map<String, Chemin> ecrans = {
     await t.enterText(find.byType(EditableText), 'Bonjour,\nje suis là dans dix minutes');
     await pose(t);
   },
+  'mots': (t) async {
+    await discussion(t, 'Lina');
+    await tape(t, mot(t, 'Le code de la porte\u202f: 4817', '4817'), 2);
+  },
+  'tri': (t) async {
+    await discussion(t, 'Lina');
+    await menu(t, 'Parfait, merci\u202f!');
+    await touche(t, find.text('Sélectionner'));
+  },
+  'transfere': (t) async {
+    await ecrans['tri']!(t);
+    await touche(t, 'Transférer');
+  },
   'joindre': (t) async {
     await discussion(t, 'Famille');
     await touche(t, 'Joindre');

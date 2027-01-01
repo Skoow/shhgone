@@ -17,6 +17,7 @@ import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import '../theme/trace.dart';
 import 'lecteur.dart';
+import 'mots.dart';
 import 'sondage.dart';
 
 const _blanc = Color(0xFFFFFFFF);
@@ -182,7 +183,10 @@ class Bulle extends StatelessWidget {
   }
 
   Widget _contenu(BuildContext context, Contenu x, bool moi, Color fond, bool grand, Widget? pied) => switch (x) {
-    Texte(:final texte) => Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
+    Texte(:final texte) =>
+      actif
+          ? MotsAChoisir(texte, fond: fond, grand: grand)
+          : Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
     Vocal() => _Vocal(x, moi: moi, fond: fond, vif: actif, pied: pied),
     FicheContact(:final personne) => _Contact(personne, moi: moi, fond: fond),
     Sondage() => CarteSondage(x, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),

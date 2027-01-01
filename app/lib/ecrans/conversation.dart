@@ -11,6 +11,7 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
+import '../commun/route.dart';
 import '../commun/semis.dart';
 import '../commun/temps.dart';
 import '../commun/textes.dart';
@@ -20,10 +21,12 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
+import 'barre_choix.dart';
 import 'bulle.dart';
 import 'emojis.dart';
 import 'fiche.dart';
 import 'menu_message.dart';
+import 'nouveau.dart';
 import 'nouveau_sondage.dart';
 import 'saisie.dart';
 
@@ -59,6 +62,9 @@ class _ConversationState extends State<_Conversation> {
   Message? _repond, _edite;
   String? _premierNonLu;
   String? _choisi;
+
+  /// Les messages cochés ; rien : on ne choisit pas.
+  Set<String>? _coches;
   var _nonLus = 0, _loin = false, _hautBas = 70.0;
 
   @override
@@ -111,6 +117,7 @@ class _ConversationState extends State<_Conversation> {
     }
     if (_edite != null && !ici.contains(_edite!.id)) _edite = null;
     if (_repond != null && !ici.contains(_repond!.id)) _repond = null;
+    _coches = _coches?.intersection(ici);
     _vus = suite;
   }
 
@@ -212,11 +219,42 @@ class _ConversationState extends State<_Conversation> {
           m.epingle?.$1 == _s.moi.id ? "Retirer l'épingle" : 'Épingler 24 h',
           () => _s.epingle(d.id, m.id, m.epingle?.$1 != _s.moi.id),
         ),
+        Entree('check', 'Sélectionner', () => setState(() => _coches = {m.id})),
         Entree('trash', 'Supprimer', () => _supprime(m, d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
     });
+  }
+
+  void _transfere(Discussion d, List<Contenu> l) => choisisContact(context, 'Transférer à', (p) {
+    for (final x in l) {
+      // Le nom d'un vocal n'est que pour moi.
+      _s.ecris(p.id, x is Vocal ? x.nomme('') : x);
+    }
+    Navigator.of(context).pushReplacement(PageGlisse<void>((_) => EcranConversation(p.id)));
+  }, sauf: d.id);
+
+  Widget _barreChoix(Discussion d) {
+    final l = [
+      for (final m in _vus)
+        if (_coches!.contains(m.id)) m,
+    ];
+    return BarreChoix(
+      l.length,
+      onAnnule: () => setState(() => _coches = null),
+      onTransfere: l.isEmpty || !l.every((m) => seTransfere(m.contenu))
+          ? null
+          : () => _transfere(d, [for (final m in l) m.contenu]),
+      onSupprime: l.isEmpty
+          ? null
+          : () {
+              setState(() => _coches = null);
+              for (final m in l) {
+                _s.efface(d.id, m.id, partout: m.de == _s.moi.id);
+              }
+            },
+    );
   }
 
   void _supprime(Message m, Discussion d) => feuille(
@@ -414,6 +452,16 @@ class _ConversationState extends State<_Conversation> {
                               final Avis a => Center(
                                 child: BulleAvis(a, onEfface: () => s.efface(d.id, x.id, partout: false)),
                               ),
+                              _ when _coches != null && !parti => LigneACocher(
+                                nom: enMots(x.contenu),
+                                moi: moi,
+                                coche: _coches!.contains(x.id),
+                                onTap: () => setState(() => _coches!.remove(x.id) || _coches!.add(x.id)),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
+                                  child: Bulle(x, d: d),
+                                ),
+                              ),
                               _ => _Tire(
                                 onRepond: parti ? null : () => _repondre(x),
                                 child: Align(
@@ -494,15 +542,17 @@ class _ConversationState extends State<_Conversation> {
             bottom: bas,
             child: KeyedSubtree(
               key: _bas,
-              child: Saisie(
-                d: d,
-                foyer: _foyer,
-                repond: _repond,
-                edite: _edite,
-                onLaisse: () => setState(() => _repond = _edite = null),
-                onEnvoie: _envoie,
-                onJoint: () => _joindre(d),
-              ),
+              child: _coches != null
+                  ? _barreChoix(d)
+                  : Saisie(
+                      d: d,
+                      foyer: _foyer,
+                      repond: _repond,
+                      edite: _edite,
+                      onLaisse: () => setState(() => _repond = _edite = null),
+                      onEnvoie: _envoie,
+                      onJoint: () => _joindre(d),
+                    ),
             ),
           ),
         ],

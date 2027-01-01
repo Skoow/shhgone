@@ -68,6 +68,24 @@ Future<void> touche(WidgetTester t, Object quoi) async {
 
 Future<void> onglet(WidgetTester t, String nom) => touche(t, find.bySemanticsLabel(RegExp('^$nom')).hitTestable().last);
 
+/// Le milieu d'un mot à l'écran.
+Offset mot(WidgetTester t, String texte, String quoi) {
+  final p = t.renderObject<RenderParagraph>(
+    find.descendant(of: find.text(texte, findRichText: true).first, matching: find.byType(RichText), matchRoot: true),
+  );
+  final i = texte.indexOf(quoi);
+  final b = p.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + quoi.length)).first.toRect();
+  return p.localToGlobal(b.center);
+}
+
+Future<void> tape(WidgetTester t, Offset ou, int fois) async {
+  for (var i = 0; i < fois; i++) {
+    await t.tapAt(ou);
+    await t.pump(const Duration(milliseconds: 80));
+  }
+  await pose(t);
+}
+
 Future<void> capture(WidgetTester t, String chemin) async {
   // Les photos se lisent hors du temps des essais.
   for (final e in find.byType(Image).evaluate()) {

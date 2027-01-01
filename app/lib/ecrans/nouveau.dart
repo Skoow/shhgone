@@ -58,39 +58,41 @@ Future<void> nouvelleDiscussion(BuildContext context) => feuille(
 );
 
 /// Un contact à choisir dans la liste.
-Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Personne> onChoix) => feuille(
-  context,
-  titre: titre,
-  contenu: (f) => Column(
-    children: [
-      for (final p in Donnees.of(f).contacts)
-        Touche(
-          onTap: () {
-            Navigator.of(f).pop();
-            onChoix(p);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Avatar(p),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Personne> onChoix, {String? sauf}) =>
+    feuille(
+      context,
+      titre: titre,
+      contenu: (f) => Column(
+        children: [
+          for (final p in Donnees.of(f).contacts)
+            if (p.id != sauf)
+              Touche(
+                onTap: () {
+                  Navigator.of(f).pop();
+                  onChoix(p);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
                     children: [
-                      Text(p.nom, style: style(17, 600, Th.of(f).encre).copyWith(height: 1.3)),
-                      Text('@${p.compte}', style: style(15.5, 400, Th.of(f).gris).copyWith(height: 1.4)),
+                      Avatar(p),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.nom, style: style(17, 600, Th.of(f).encre).copyWith(height: 1.3)),
+                            Text('@${p.compte}', style: style(15.5, 400, Th.of(f).gris).copyWith(height: 1.4)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-    ],
-  ),
-);
+              ),
+        ],
+      ),
+    );
 
 /// Deux bulles, ou trois personnes, en petits points comme nos photos.
 class _Points extends CustomPainter {

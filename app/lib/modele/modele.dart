@@ -139,6 +139,13 @@ String enMots(Contenu c) => switch (c) {
   Avis(:final texte) => texte,
 };
 
+/// Peut partir vers une autre discussion. Ce qui ne se lit qu'une fois ne se transfère pas ; un sondage, non plus.
+bool seTransfere(Contenu c) => switch (c) {
+  Photo(:final vueUnique) => !vueUnique,
+  Texte() || Vocal() || FicheContact() => true,
+  Sondage() || Avis() => false,
+};
+
 class Message {
   const Message({
     required this.id,
