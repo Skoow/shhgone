@@ -259,14 +259,9 @@ class _Poste {
     Uint8List? de(Action a) => a['o'] == null ? null : octets[a['o']! as int];
     // Les lots de suite partent au disque d'un coup ; rien d'autre ne se fait avant qu'ils y soient.
     final lots = <int>[];
-    var gardes = true;
     void assure() {
       if (lots.isEmpty) return;
-      try {
-        _gardes.assure();
-      } on FileSystemException {
-        gardes = false;
-      }
+      final gardes = _gardes.assure();
       for (final n in lots) {
         scheduleMicrotask(() => _donne({'e': 'range', 'n': n, 'ok': gardes}));
       }
@@ -278,14 +273,10 @@ class _Poste {
 
     for (final a in actions) {
       if (a['a'] == 'ranger') {
-        try {
-          _gardes.ecris([
-            for (final x in (a['l']! as List).cast<List>()) (x[0] as String, x[1] == null ? null : octets[x[1] as int]),
-          ], vide: a['vider']! as bool);
-          if (a['vider'] == true) _balaie(const {});
-        } on FileSystemException {
-          gardes = false;
-        }
+        _gardes.ecris([
+          for (final x in (a['l']! as List).cast<List>()) (x[0] as String, x[1] == null ? null : octets[x[1] as int]),
+        ], vide: a['vider']! as bool);
+        if (a['vider'] == true) _balaie(const {});
         lots.add(a['n']! as int);
         continue;
       }
@@ -378,9 +369,8 @@ class _Poste {
     _pret = false;
     _moteur.ferme();
     _reseau.ferme();
-    _gardes
-      ..compacte()
-      ..ferme();
+    _compacte();
+    _gardes.ferme();
     _boite.close();
     Isolate.exit();
   }

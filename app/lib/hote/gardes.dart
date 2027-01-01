@@ -17,7 +17,15 @@ class Gardes {
 
   final Directory _dossier;
   final RandomAccessFile _verrou;
-  late RandomAccessFile _f;
+
+  /// Rien : le fichier est à recopier avant d'y ajouter quoi que ce soit.
+  RandomAccessFile? _f;
+
+  /// Où finit le fichier, et ce qui en est assuré.
+  var _fin = 0, _sure = 0;
+
+  /// Un lot refusé depuis le dernier [assure] ; le nom du fichier assuré, et pas seulement ses octets.
+  var _rate = false, _nomme = true;
   final _l = <String, Uint8List>{};
   var _mort = false;
 
@@ -30,8 +38,17 @@ class Gardes {
     final verrou = File('${dossier.path}/verrou').openSync(mode: FileMode.write)..lockSync();
     final g = Gardes._(dossier, verrou);
     final f = File('${dossier.path}/$_nom');
-    if (f.existsSync()) g._relis(f.readAsBytesSync());
-    g._recopie();
+    if (f.existsSync()) g._sure = g._relis(f.readAsBytesSync());
+    try {
+      g._recopie();
+    } on FileSystemException {
+      // Disque plein : l'ancien fichier sert, sans sa fin coupée.
+      g._mort = true;
+      if (g._sure > 0) {
+        g._f = f.openSync(mode: FileMode.append);
+        g._coupe();
+      }
+    }
     return g;
   }
 
@@ -40,19 +57,21 @@ class Gardes {
   /// Vrai si des octets remplacés ou effacés sont encore dans le fichier.
   bool get mort => _mort;
 
-  void _relis(Uint8List o) {
+  /// Rend la longueur de ce qui est entier.
+  int _relis(Uint8List o) {
     if (o.length < _tete.length || Iterable.generate(_tete.length).any((i) => o[i] != _tete[i])) {
-      return;
+      return 0;
     }
     final vue = ByteData.sublistView(o);
     var i = _tete.length;
     while (o.length - i >= 8) {
       final n = vue.getUint32(i), somme = vue.getUint32(i + 4);
-      if (n > o.length - i - 8) return;
+      if (n > o.length - i - 8) break;
       final lot = Uint8List.sublistView(o, i + 8, i + 8 + n);
-      if (crc32(lot) != somme || !_applique(lot)) return;
+      if (crc32(lot) != somme || !_applique(lot)) break;
       i += 8 + n;
     }
+    return i;
   }
 
   bool _applique(Uint8List lot) {
@@ -103,37 +122,91 @@ class Gardes {
 
   static Uint8List _u32(int n) => Uint8List(4)..buffer.asByteData().setUint32(0, n);
 
-  /// Écrit un lot à la suite, sans l'assurer : [assure] avant de dire qu'il est gardé.
+  /// Écrit un lot à la suite ; gardé seulement quand [assure] l'a dit.
   void ecris(List<Ecriture> l, {bool vide = false}) {
-    final lot = _lot(l, vide: vide);
-    _f.writeFromSync([..._u32(lot.length), ..._u32(crc32(lot)), ...lot]);
-    _pose(l, vide: vide);
+    if (_rate) return;
+    try {
+      if (_f == null) _recopie();
+      final lot = _lot(l, vide: vide), tete = [..._u32(lot.length), ..._u32(crc32(lot))];
+      _f!
+        ..writeFromSync(tete)
+        ..writeFromSync(lot);
+      _fin += tete.length + lot.length;
+      _pose(l, vide: vide);
+    } on FileSystemException {
+      _rate = true;
+    }
   }
 
-  void assure() => _f.flushSync();
+  /// Vrai : tout ce qui est écrit depuis la dernière fois est gardé. Faux : rien ne l'est, comme si rien n'avait été
+  /// écrit.
+  bool assure() {
+    try {
+      if (!_rate) {
+        _f?.flushSync();
+        if (!_nomme) _nomme = assureDossier(_dossier.path);
+        if (_nomme) {
+          _sure = _fin;
+          return true;
+        }
+      }
+    } on FileSystemException {
+      // Comme une écriture refusée.
+    }
+    _reviens();
+    _rate = false;
+    return false;
+  }
 
-  /// Réécrit le fichier sans ce qui a été effacé.
+  /// À ce qui est assuré.
+  void _reviens() {
+    final o = File('${_dossier.path}/$_nom');
+    _l.clear();
+    if (o.existsSync()) _relis(Uint8List.sublistView(o.readAsBytesSync(), 0, _sure));
+    _mort = true;
+    _coupe();
+  }
+
+  /// Ôte ce qui suit le dernier lot assuré. Impossible : plus rien ne s'y ajoute avant une recopie.
+  void _coupe() {
+    try {
+      _f
+        ?..truncateSync(_sure)
+        ..setPositionSync(_sure);
+      _fin = _sure;
+    } on FileSystemException {
+      _f?.closeSync();
+      _f = null;
+    }
+  }
+
+  /// Réécrit le fichier sans ce qui a été effacé. Lève [FileSystemException], et l'ancien sert encore.
   void compacte() {
-    if (!_mort) return;
-    _f.closeSync();
-    _recopie();
+    if (_mort) _recopie();
   }
 
   void _recopie() {
     final neuf = File('${_dossier.path}/$_neuf'), lot = _lot(_l.entries.map((e) => (e.key, e.value)), vide: false);
-    neuf.openSync(mode: FileMode.write)
-      ..writeFromSync([..._tete, ..._u32(lot.length), ..._u32(crc32(lot))])
-      ..writeFromSync(lot)
-      ..flushSync()
-      ..closeSync();
-    neuf.renameSync('${_dossier.path}/$_nom');
-    if (!assureDossier(_dossier.path)) throw FileSystemException('dossier', _dossier.path);
-    _f = File('${_dossier.path}/$_nom').openSync(mode: FileMode.append);
+    final tete = [..._tete, ..._u32(lot.length), ..._u32(crc32(lot))], f = neuf.openSync(mode: FileMode.write);
+    try {
+      f
+        ..writeFromSync(tete)
+        ..writeFromSync(lot)
+        ..flushSync();
+      neuf.renameSync('${_dossier.path}/$_nom');
+    } on FileSystemException {
+      f.closeSync();
+      rethrow;
+    }
+    _f?.closeSync();
+    _f = f;
+    _fin = _sure = tete.length + lot.length;
     _mort = false;
+    _nomme = assureDossier(_dossier.path);
   }
 
   void ferme() {
-    _f.closeSync();
+    _f?.closeSync();
     _verrou.closeSync();
   }
 }
