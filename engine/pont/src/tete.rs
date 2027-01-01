@@ -310,6 +310,7 @@ fn mot_conversation(e: conversations::Erreur) -> Mot {
         E::Reseau | E::RetourEnCours => "reseau",
         E::CoffrePlein | E::Jeton | E::CanalPlein => "limite",
         E::TropDeDemandes => "trop_demandes",
+        E::TropDeLiens => "trop_liens",
         E::ConversationInconnue | E::LienInconnu => "absent",
         E::DejaMembre => "deja",
         E::DernierAdministrateur => "dernier",
@@ -939,21 +940,18 @@ impl Tete {
             "photo_groupe" => gerer(vec![GesteGroupe::Photo(photo)]),
             "membres_invitent" => gerer(vec![GesteGroupe::MembresInvitent(r.vrai("oui")?)]),
             "accord_groupe" => gerer(vec![GesteGroupe::Accord(r.vrai("oui")?)]),
-            // `jours` : 7 ou 30 ; `unique` : pour une personne, 7 seulement ; `neuf` : l'adresse change.
+            // `jours` : 7 ou 30 ; `unique` : pour une personne, 7 seulement.
             "lien_groupe" => de_lien(L::Poser {
                 demande,
                 ik: ik()?,
-                jours: Some(r.entier("jours")?.try_into().ok()?),
+                jours: r.entier("jours")?.try_into().ok()?,
                 seul: r.vrai("unique")?,
-                neuf: r.vrai("neuf")?,
             }),
-            "couper_groupe" => de_lien(L::Poser {
-                demande,
-                ik: ik()?,
-                jours: None,
-                seul: false,
-                neuf: false,
-            }),
+            "couper_groupe" => {
+                let ik = ik()?;
+                let lien = vues::lien_montre(self.groupes.get(&ik)?)?.lien.clone();
+                de_lien(L::Couper { demande, ik, lien })
+            }
             "repondre_groupe" => de_lien(L::Repondre {
                 demande,
                 ik: ik()?,
@@ -2253,6 +2251,13 @@ impl Tete {
                 let r = resultat.map_err(mot_conversation);
                 self.rendre(n, r, |(ik, nom)| json!({ "ik": b64u(&ik), "nom": nom }));
             }
+            Q::LienGroupe { demande, resultat } => {
+                let Some(Demande::Ecran(n)) = self.demandes.remove(&demande) else {
+                    return;
+                };
+                let r = resultat.map_err(mot_conversation);
+                self.rendre(n, r, |l| json!({ "lien": b64u(&*l) }));
+            }
             Q::Groupe { ik } => {
                 self.groupes.remove(&ik);
                 self.a_montrer.insert(ik);
@@ -2284,7 +2289,7 @@ impl Tete {
             if !self.groupes.contains_key(&ik)
                 && let Some(f) = c.fiche(&ik)
             {
-                self.groupes.insert(ik, (f, c.lien_groupe(&ik)));
+                self.groupes.insert(ik, (f, c.liens_groupe(&ik)));
             }
         }
     }

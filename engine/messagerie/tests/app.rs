@@ -561,6 +561,7 @@ impl Tel {
             V::Signaler(_) | V::Statut(_) | V::Groupe { .. } => return None,
             V::Fichier { .. } => panic!("fichier tenu par la machine"),
             V::AccueilCanal { .. } => panic!("aucun lien de canal ouvert"),
+            V::LienGroupe { .. } => panic!("aucun lien de groupe créé"),
         })
     }
 

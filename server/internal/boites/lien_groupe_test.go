@@ -13,7 +13,17 @@ import (
 
 func corpsLien(lien [32]byte, fin int64, seul byte) []byte {
 	h := empreinteLien(lien)
-	return append(append(binary.BigEndian.AppendUint32(h[:], uint32(fin)), seul), bloc(tailleBlocCanal)...)
+	return append(append(binary.BigEndian.AppendUint32(append([]byte{1}, h[:]...), uint32(fin)), seul), bloc(tailleBlocCanal)...)
+}
+
+// garder : les seuls liens qui restent.
+func (g *groupe) garder(j [32]byte, liens ...[32]byte) error {
+	corps := []byte{0}
+	for _, l := range liens {
+		h := empreinteLien(l)
+		corps = append(corps, h[:]...)
+	}
+	return g.b.s.poserLienGroupe(g.au(j), corps)
 }
 
 // poserLien : pour plusieurs, 7 jours.
@@ -59,6 +69,7 @@ func TestLienGroupe(t *testing.T) {
 	lien, a := alea32(), alea32()
 	for nom, j := range map[string][32]byte{"membre": g.membre, "retiré": g.retiree, "inconnu": alea32()} {
 		attendre(t, nom+" pose", g.poserLien(j, lien), ErrBoite)
+		attendre(t, nom+" supprime", g.garder(j), ErrBoite)
 	}
 	attendre(t, "lien absent", g.demander(lien, a), ErrBoite)
 	attendre(t, "pose", g.poserLien(g.chef, lien), nil)
@@ -109,13 +120,63 @@ func TestLienGroupe(t *testing.T) {
 	attendre(t, "demande", g.demander(lien, b), nil)
 	attendre(t, "refus", g.b.s.repondreDemande(g.au(g.chef), lb[:]), nil)
 	lire(b, 0, ErrBoite)
-	// Remplacer coupe l'ancien ; retirer, le nouveau.
-	autre := alea32()
-	attendre(t, "remplace", g.poserLien(g.chef, autre), nil)
-	attendre(t, "ancien", g.demander(lien, b), ErrBoite)
-	attendre(t, "nouveau", g.accueil(autre), nil)
-	attendre(t, "retire", g.b.s.poserLienGroupe(g.au(g.chef), nil), nil)
-	attendre(t, "retiré", g.accueil(autre), ErrBoite)
+}
+
+// Plusieurs liens à la fois, chacun supprimé seul ; 20 au plus ; 100 demandes en tout, par n'importe lequel.
+func TestLiensGroupe(t *testing.T) {
+	g := nouveauGroupe(t)
+	l := make([][32]byte, LiensGroupe)
+	for i := range l {
+		l[i] = alea32()
+		attendre(t, "pose", g.poserFin(g.chef, l[i], g.b.s.heure()+24*int64(1+i%2), byte(i%2)), nil)
+	}
+	attendre(t, "21e", g.poserLien(g.chef, alea32()), ErrRequete)
+	attendre(t, "accueil refait", g.poserLien(g.chef, l[0]), nil)
+	if o := g.b.s.octets.Load(); o != LiensGroupe*poidsLien {
+		t.Error("octets", o)
+	}
+	attendre(t, "demande", g.demander(l[1], alea32()), nil)
+	attendre(t, "place d'un lien servi", g.poserLien(g.chef, alea32()), nil)
+	attendre(t, "liste de travers", g.b.s.poserLienGroupe(g.au(g.chef), make([]byte, 32)), ErrRequete)
+	attendre(t, "trop longue", g.garder(g.chef, append(l, alea32())...), ErrRequete)
+	attendre(t, "vide", g.b.s.poserLienGroupe(g.au(g.chef), nil), ErrRequete)
+	for range 2 {
+		attendre(t, "garde deux", g.garder(g.chef, l[0], l[2], alea32()), nil)
+	}
+	for i, j := range l {
+		voulu := ErrBoite
+		if i == 0 || i == 2 {
+			voulu = nil
+		}
+		attendre(t, "accueil", g.accueil(j), voulu)
+	}
+	attendre(t, "servi, hors de la liste, reposé", g.poserLien(g.chef, l[1]), nil)
+	attendre(t, "toujours mort", g.accueil(l[1]), ErrBoite)
+	for i := range DemandesGroupe - 1 {
+		attendre(t, "demande", g.demander(l[i%2*2], alea32()), nil)
+	}
+	attendre(t, "101e", g.demander(l[2], alea32()), ErrDemandes)
+	attendre(t, "aucun", g.garder(g.chef), nil)
+	attendre(t, "supprimé", g.accueil(l[0]), ErrBoite)
+	if n := g.b.compter(t, `SELECT count(*) FROM demandes_groupe`); n != DemandesGroupe {
+		t.Error("demandes perdues avec les liens", n)
+	}
+}
+
+// Une base d'avant garde son lien, et la marque des demandes.
+func TestLiensPosesRepris(t *testing.T) {
+	g := nouveauGroupe(t)
+	lien, a := alea32(), alea32()
+	attendre(t, "pose", g.poserLien(g.chef, lien), nil)
+	attendre(t, "demande", g.demander(lien, a), nil)
+	if _, err := g.b.db.Exec(`UPDATE liens_groupe SET (lien, fin, seul, accueil)=(SELECT lien, fin, seul, accueil FROM liens_poses); DROP TABLE liens_poses;` + schemaLiensPoses); err != nil {
+		t.Fatal(err)
+	}
+	attendre(t, "accueil", g.accueil(lien), nil)
+	attendre(t, "refaite", g.demander(lien, a), nil)
+	if o, err := g.demandes(g.chef, 1); err != nil || len(o) != 40+tailleDemandeCanal {
+		t.Error(len(o), err)
+	}
 }
 
 func TestLienGroupeDuree(t *testing.T) {
@@ -132,11 +193,12 @@ func TestLienGroupeDuree(t *testing.T) {
 	attendre(t, "1 jour", g.poserFin(g.chef, lien, h+24, 0), nil)
 	attendre(t, "demande", g.demander(lien, alea32()), nil)
 	g.b.clk.Add(25 * time.Hour)
+	avant := g.b.s.octets.Load()
 	attendre(t, "fini", g.demander(lien, alea32()), ErrBoite)
 	if err := g.b.s.Purger(g.b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if n := g.b.compter(t, `SELECT count(*) FROM liens_groupe WHERE lien IS NOT NULL`); n != 0 {
+	if n := g.b.compter(t, `SELECT count(*) FROM liens_poses`); n != 0 || g.b.s.octets.Load() != avant-poidsLien {
 		t.Error("lien fini gardé")
 	}
 	if n := g.b.compter(t, `SELECT count(*) FROM demandes_groupe`); n != 1 {
@@ -319,13 +381,15 @@ func BenchmarkLienGroupe(bm *testing.B) {
 		}
 	})
 	if err := g.b.s.tx(func(tx *store.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO liens_groupe(boite, marque) VALUES(?,?)`, g.id[:], DemandesGroupe); err != nil {
+			return err
+		}
 		for i := range DemandesGroupe - 1 {
 			if _, err := tx.Exec(`INSERT INTO demandes_groupe(boite, l, marque, jour, demande) VALUES(?,?,?,?,?)`, g.id[:], bloc(32), i+1, g.b.s.jour(), bloc(tailleDemandeCanal)); err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec(`UPDATE liens_groupe SET marque=?`, DemandesGroupe)
-		return err
+		return nil
 	}); err != nil {
 		bm.Fatal(err)
 	}

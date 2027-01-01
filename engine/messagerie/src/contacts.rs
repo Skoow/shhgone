@@ -525,6 +525,8 @@ pub struct DemandeCanal<'a> {
     pub ik: Ik,
     pub pseudo: String,
     pub vignette: Option<&'a [u8]>,
+    /// Secret du lien de groupe qui l'amène ; `None` : d'un canal.
+    pub lien: Option<&'a [u8; 16]>,
 }
 
 pub struct Ouverture {
@@ -1191,6 +1193,7 @@ impl Contacts {
             ik: d.fiche.ik,
             pseudo: vue(d).unwrap_or_default(),
             vignette: d.vignette.as_deref(),
+            lien: None,
         });
         l.collect()
     }
@@ -1203,11 +1206,12 @@ impl Contacts {
             nom_de_l_entree(self.commun.maintenant, &d.entree_signee, &cle, &d.ik)
         };
         let l = m.into_iter().flat_map(|m| m.demandes_groupe(ik));
-        let l = l.map(|(l, d)| DemandeCanal {
+        let l = l.map(|(l, (d, lien))| DemandeCanal {
             l: *l,
             ik: d.ik,
             pseudo: nom(d).unwrap_or_default(),
             vignette: d.vignette.as_deref(),
+            lien: Some(&**lien),
         });
         l.collect()
     }

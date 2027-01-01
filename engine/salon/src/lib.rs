@@ -69,7 +69,8 @@ pub use groupe::{
     nouvelle_identite,
 };
 pub use groupe_conv::{
-    FicheGroupe, GesteGroupe, LienPose, MEMBRES_MAX, Membre, creer_groupe, entrer_groupe, id_groupe,
+    FicheGroupe, GesteGroupe, LIENS_MAX, LienPose, MEMBRES_MAX, Membre, creer_groupe,
+    entrer_groupe, id_groupe,
 };
 pub use identite::{
     CODE_SECURITE_CHIFFRES, Certificat, CleIdentite, ETIQUETTE_CERTIFICAT, TAILLE_CERTIFICAT,

@@ -8,6 +8,7 @@ use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::App;
 use shhdrop_messagerie::coffres::{Bouclier, Verrou};
 use shhdrop_messagerie::contacts::{DemandeCanal, DemandeRecue};
+use shhdrop_messagerie::conversations::liens::LienVu;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{
     Corps, Discussions, Etat, Invite, Ligne, NOTES, Piece, Sondage,
@@ -15,10 +16,9 @@ use shhdrop_messagerie::discussions::{
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
 use std::collections::{BTreeMap, BTreeSet};
-use zeroize::Zeroizing;
 
-/// La fiche, et le lien (secret, fin, pour une personne) aux administrateurs.
-pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32, bool)>);
+/// La fiche, et les liens aux administrateurs.
+pub type Groupe = (FicheGroupe, Vec<LienVu>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
 
 /// « 2027-01 », d'un nombre de mois depuis janvier 1970.
@@ -100,7 +100,13 @@ pub fn invitation(l: &Ligne) -> Option<&Invite> {
     }
 }
 
-fn groupe(app: &App, ik: &Ik, (f, lien): &Groupe) -> Value {
+/// Lien montré par l'écran : celui qui dure le plus longtemps.
+pub fn lien_montre((_, liens): &Groupe) -> Option<&LienVu> {
+    liens.iter().max_by_key(|l| l.fin)
+}
+
+fn groupe(app: &App, ik: &Ik, g: &Groupe) -> Value {
+    let (f, lien) = (&g.0, lien_montre(g));
     let conv = app.contacts().and_then(|c| c.conversations());
     let la = |x: &Ik| f.membres.iter().any(|m| m.ik == *x);
     let proposes = conv.map_or(&[][..], |c| c.proposes(ik)).iter();
@@ -122,8 +128,8 @@ fn groupe(app: &App, ik: &Ik, (f, lien): &Groupe) -> Value {
     json!({
         "ik": b64u(ik), "nom": f.nom, "minuteur": f.minuteur as u8,
         "membres_invitent": f.membres_invitent, "accord": f.accord,
-        "lien": lien.as_ref().map(|l| b64u(&*l.0)), "fin_lien": lien.as_ref().map(|l| l.1),
-        "unique": lien.as_ref().is_some_and(|l| l.2),
+        "lien": lien.map(|l| b64u(&*l.lien)), "fin_lien": lien.map(|l| l.fin),
+        "unique": lien.is_some_and(|l| l.seul),
         "demandes": demandes.map(arrivee).collect::<Vec<_>>(),
         "photo": f.photo.as_ref().map(|o| b64u(&sha256(o))),
         "membres": membres.collect::<Vec<_>>(),

@@ -146,6 +146,8 @@ pub enum Erreur {
     CanalPlein,
     /// Trop de demandes attendent dans ce groupe : réessayer plus tard.
     TropDeDemandes,
+    /// [`shhdrop_salon::LIENS_MAX`] liens de groupe déjà posés.
+    TropDeLiens,
     DejaMembre,
     /// Geste réservé aux administrateurs.
     NonAdministrateur,
@@ -553,6 +555,11 @@ pub enum Action {
         demande: u64,
         resultat: Result<(Ik, String), Erreur>,
     },
+    /// Réponse à [`liens::Evenement::Poser`] : le secret du lien.
+    LienGroupe {
+        demande: u64,
+        resultat: Result<Zeroizing<[u8; 16]>, Erreur>,
+    },
     Signaler(Signal),
     /// La conversation avec `ik` est effacée parce que sa boîte n'existe plus, sans annonce de
     /// fermeture, ou que l'autre identité a pris fin : « Conversation terminée », rien ne dit s'il
@@ -660,6 +667,8 @@ enum Fin {
     Bloquer(u64),
     /// Entrés par un lien : notre demande s'efface.
     Entree(IdBoite),
+    /// Lien de groupe créé, à rendre à l'app.
+    Lien(u64),
 }
 
 struct Op {
@@ -2063,11 +2072,13 @@ impl Conversations {
             .flatten()
             .map(|o| o.fin);
         for fin in en_cours.chain(en_file).collect::<Vec<_>>() {
-            if let Fin::Reponse(demande) | Fin::Bloquer(demande) = fin {
-                out.push(Action::Reponse {
+            match fin {
+                Fin::Reponse(demande) | Fin::Bloquer(demande) => out.push(Action::Reponse {
                     demande,
                     resultat: Err(Erreur::Arretee(s)),
-                });
+                }),
+                Fin::Lien(d) => out.push(liens::rate(d, Erreur::Arretee(s))),
+                _ => {}
             }
         }
         self.convs.clear();
@@ -3444,6 +3455,7 @@ impl Conversations {
             Fin::Etape(etape) => self.fait(cx, etape, Issue::Ok, out),
             Fin::Creation(d) => self.demander_jeton(d, out),
             Fin::Entree(demande) => self.effacer_entree(demande, out),
+            Fin::Lien(demande) => self.rendre_lien(demande, Ok(()), out),
             Fin::Bloquer(demande) => out.push(Action::Reponse {
                 demande,
                 resultat: Ok(None),
@@ -3481,6 +3493,7 @@ impl Conversations {
                 }),
                 Fin::Etape(etape) => self.fait(cx, etape, Issue::Echec, out),
                 Fin::Creation(d) => self.rater_creation(cx, d, e, true, out),
+                Fin::Lien(demande) => self.rendre_lien(demande, Err(e), out),
             }
         }
     }
@@ -4340,7 +4353,7 @@ impl Conversations {
         if resultat.is_ok()
             && let Some(g) = self.garde.convs.get_mut(&boite)
         {
-            // Le lien a disparu avec l'ancienne base.
+            // Les liens ont disparu avec l'ancienne base.
             if let Some(y) = &mut g.groupe {
                 y.lien_du = true;
             }

@@ -17,12 +17,8 @@ impl Monde {
         self.tels[v.tel].conversations(v.soi).unwrap()
     }
 
-    fn poser_lien(&mut self, v: Voix, ik: Ik, jours: Option<u16>, neuf: bool) {
-        self.poser_pour(v, ik, jours, false, neuf);
-    }
-
-    fn poser_pour(&mut self, v: Voix, ik: Ik, jours: Option<u16>, seul: bool, neuf: bool) {
-        self.faire(v.tel, "lien changé", |demande| {
+    fn poser_lien(&mut self, v: Voix, ik: Ik, jours: u16, seul: bool) {
+        self.faire(v.tel, "lien créé", |demande| {
             de_lien(
                 v,
                 E::Poser {
@@ -30,10 +26,20 @@ impl Monde {
                     ik,
                     jours,
                     seul,
-                    neuf,
                 },
             )
         });
+    }
+
+    fn couper_lien(&mut self, v: Voix, ik: Ik, lien: &Lien) {
+        let lien = lien.clone();
+        let e = |demande| de_lien(v, E::Couper { demande, ik, lien });
+        self.faire(v.tel, "lien supprimé", e);
+    }
+
+    fn liens(&self, v: Voix, ik: Ik) -> Vec<Lien> {
+        let l = self.conv(v).liens_groupe(&ik);
+        l.into_iter().map(|l| l.lien).collect()
     }
 
     fn ouvrir_groupe(&mut self, v: Voix, lien: &Lien) -> Result<String, String> {
@@ -45,12 +51,11 @@ impl Monde {
         }
     }
 
-    /// Lien en service autre que `avant`, une fois au serveur.
+    /// Le lien le plus récent, autre que `avant`, une fois au serveur.
     fn lien_pose(&mut self, v: Voix, ik: Ik, avant: &Lien) -> Lien {
         let mut lien = None;
         self.attendre("lien posé", |m| {
-            let l = m.conv(v).lien_groupe(&ik).map(|l| l.0);
-            lien = l.filter(|l| l != avant);
+            lien = m.liens(v, ik).pop().filter(|l| l != avant);
             (lien.clone()).is_some_and(|l| m.ouvrir_groupe(v, &l).is_ok())
         });
         lien.unwrap()
@@ -124,7 +129,7 @@ fn lien_de_groupe_face_au_serveur() {
     });
     let ik = *m.conv(a).groupes().next().unwrap();
     let g = |v: Voix| Voix { ik, ..v };
-    m.poser_lien(a, ik, Some(7), false);
+    m.poser_lien(a, ik, 7, false);
     let lien = m.lien_pose(a, ik, &Lien::default());
     assert_eq!(m.ouvrir_groupe(b, &lien), Ok(NOM.into()));
     assert!(m.ouvrir_groupe(b, &Lien::new([9; 16])).is_err());
@@ -173,16 +178,21 @@ fn lien_de_groupe_face_au_serveur() {
     }
     m.etape("hors contacts");
 
-    // Remplacé : l'ancien ne mène plus nulle part, la demande déjà là se lit encore.
+    // Un second lien ; le premier supprimé ne mène plus nulle part, la demande déjà là se lit encore.
     m.demander_au_lien(z, &lien);
     let demandes = |m: &Monde| {
         let q = "SELECT length(demande) FROM demandes_groupe";
         m.srv.sql("messagerie.db", q)
     };
     assert_eq!(demandes(&m), [[12_288]]);
-    m.poser_lien(a, ik, Some(30), true);
+    m.poser_lien(a, ik, 30, false);
     let neuf = m.lien_pose(a, ik, &lien);
-    assert!(m.ouvrir_groupe(z, &lien).is_err());
+    assert!(m.ouvrir_groupe(z, &lien).is_ok());
+    m.couper_lien(a, ik, &lien);
+    m.attendre("premier lien supprimé", |m| {
+        m.ouvrir_groupe(z, &lien).is_err()
+    });
+    assert!(m.ouvrir_groupe(z, &neuf).is_ok());
     let l = m.demande_vue(a, ik, z);
 
     // App modifiée de B, membre sans droit : ni le lien, ni les demandes, ni une réponse.
@@ -196,13 +206,13 @@ fn lien_de_groupe_face_au_serveur() {
     let cles = cles_boite(&s);
     let e = cles.ecriture();
     let fin = u32::try_from(m.t() / 3_600_000).unwrap() + 24;
-    let pose = [&[1; 32][..], &fin.to_be_bytes(), &[0], &[2; 4096]].concat();
+    let pose = [&[1; 33][..], &fin.to_be_bytes(), &[0], &[2; 4096]].concat();
     let accepte = [&l[..], &[3; 512]].concat();
     let lire = [&[3][..], &[0; 8]].concat();
     for (sorte, corps) in [
         (0x14, &lire[..]),
         (0x17, &pose),
-        (0x17, &[]),
+        (0x17, &[0]),
         (0x18, &l),
         (0x18, &accepte),
     ] {
@@ -213,7 +223,7 @@ fn lien_de_groupe_face_au_serveur() {
     let heure = u32::try_from(m.t() / 3_600_000).unwrap();
     let lien_de = |jours: u32, seul: u8| {
         let fin = if jours == 0 { 0 } else { heure + jours * 24 };
-        [&[1; 32][..], &fin.to_be_bytes(), &[seul], &[2; 4096]].concat()
+        [&[1; 33][..], &fin.to_be_bytes(), &[seul], &[2; 4096]].concat()
     };
     let (long, sans_fin, unique) = (lien_de(60, 0), lien_de(0, 0), lien_de(30, 1));
     for (sorte, corps) in [
@@ -222,6 +232,7 @@ fn lien_de_groupe_face_au_serveur() {
         (0x17, &sans_fin),
         (0x17, &unique),
         (0x17, &pose[..100]),
+        (0x17, &[0; 1 + 21 * 32]),
     ] {
         let r = fichier::demander(&m.voie(a), Some(&ja), sorte, &[e, corps]);
         assert!(r.is_err(), "{sorte:#x}");
@@ -250,7 +261,7 @@ fn lien_de_groupe_face_au_serveur() {
     assert!(empreinte_lecteur(&jeton(&m, z)) != l, "jeton changé");
 
     // Pour une personne : preuve fausse ou déjà servie refusée sans l'user ; la première demande le tue.
-    m.poser_pour(a, ik, Some(7), true, false);
+    m.poser_lien(a, ik, 7, true);
     let seul = m.lien_pose(a, ik, &neuf);
     let w = m.inscrire("wilma", &Prive::default());
     let p = compte::preuve(&m.srv);
@@ -260,18 +271,15 @@ fn lien_de_groupe_face_au_serveur() {
     assert_eq!(m.demander_avec(w, &seul, &p), Ok(()));
     assert!(m.ouvrir_groupe(b, &seul).is_err());
     let l = m.demande_vue(a, ik, w);
-    m.attendre("lien servi retiré", |m| {
-        m.conv(a).lien_groupe(&ik).is_none()
-    });
+    m.attendre("lien servi retiré", |m| m.liens(a, ik) == [neuf.clone()]);
     m.juger(a, ik, l, false);
-    m.poser_lien(a, ik, Some(7), true);
-    let neuf = m.lien_pose(a, ik, &seul);
+    assert!(m.ouvrir_groupe(b, &neuf).is_ok(), "l'autre lien reste");
     assert!(m.demander_avec(w, &neuf, &p).is_err(), "preuve rejouée");
     m.etape("lien pour une personne");
 
-    m.poser_lien(a, ik, None, false);
+    m.couper_lien(a, ik, &neuf);
     m.attendre("lien coupé", |m| m.ouvrir_groupe(b, &neuf).is_err());
-    let q = "SELECT count(*) FROM liens_groupe WHERE lien IS NOT NULL OR accueil IS NOT NULL";
+    let q = "SELECT count(*) FROM liens_poses WHERE accueil IS NOT NULL";
     assert_eq!(m.srv.sql("messagerie.db", q), [[0]]);
     m.etape("lien coupé");
 

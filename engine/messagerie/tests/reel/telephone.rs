@@ -709,6 +709,11 @@ impl Tel {
                 self.finir(demande, Rendu::Fait(r));
                 return None;
             }
+            Q::LienGroupe { demande, resultat } => {
+                let r = resultat.map(drop).map_err(|e| format!("{e:?}"));
+                self.finir(demande, Rendu::Fait(r));
+                return None;
+            }
             Q::AccueilCanal { demande, resultat } => {
                 let r = resultat.map(|x| x.1).map_err(|e| format!("{e:?}"));
                 self.finir(demande, Rendu::Accueil(r));

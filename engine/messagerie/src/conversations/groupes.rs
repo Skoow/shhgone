@@ -340,9 +340,7 @@ impl Conversations {
         if let Some(y) = &mut x.groupe {
             if de_nous {
                 x.retenus = None;
-                use GesteGroupe::{
-                    Admettre, FinLien, Inviter, Lien, LienServi, Nommer, Renommer, Retirer,
-                };
+                use GesteGroupe::{Admettre, CouperLien, Inviter, Lien, Nommer, Renommer, Retirer};
                 let c = self.convs.get(&x.boite);
                 let a_un_lien = c.is_some_and(|c| c.a_un_lien(self.nous()));
                 for g in y.gestes.drain(..y.en_vol.min(y.gestes.len())) {
@@ -350,7 +348,7 @@ impl Conversations {
                         Inviter(_) | Admettre { .. } | Retirer(_) | Nommer { .. } => {
                             y.lecteurs_dus = true;
                         }
-                        Lien(_) | LienServi(_) | FinLien(_) | Renommer(_) => y.lien_du |= a_un_lien,
+                        Lien(_) | CouperLien(_) | Renommer(_) => y.lien_du |= a_un_lien,
                         _ => {}
                     }
                 }

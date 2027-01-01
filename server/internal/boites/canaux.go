@@ -192,7 +192,7 @@ func poidsCanaux(q ligne, cond string, args ...any) (o int64, err error) {
 		+ (SELECT count(*) FROM partis WHERE `+cond+`) * `+strconv.Itoa(tailleFicheCanal)+`
 		+ (SELECT count(*) FROM signales_canal WHERE texte IS NOT NULL AND `+cond+`) * `+strconv.Itoa(tailleTexte)+`
 		+ (SELECT count(*) FROM colis WHERE `+cond+`) * `+strconv.Itoa(tailleColisAdmin)+`
-		+ (SELECT count(*) FROM liens_groupe WHERE `+cond+`) * `+strconv.Itoa(poidsLien)+`
+		+ (SELECT count(*) FROM liens_poses WHERE `+cond+`) * `+strconv.Itoa(poidsLien)+`
 		+ ((SELECT count(*) FROM demandes_canal WHERE `+cond+`) + (SELECT count(*) FROM demandes_groupe WHERE `+cond+`)) * `+strconv.Itoa(tailleDemandeCanal), args...).Scan(&o)
 	return o, err
 }
@@ -780,13 +780,13 @@ func (s *Service) QuitterCanal(a Acces, corps []byte) error {
 	})
 }
 
-// fermerCanal : tout ce que la boîte fermée gardait comme canal, ou pour le lien d'un groupe ; rend les octets comptés. Les lecteurs restent (Fermer).
+// fermerCanal : tout ce que la boîte fermée gardait comme canal, ou pour les liens d'un groupe ; rend les octets comptés. Les lecteurs restent (Fermer).
 func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 	o, err := poidsCanaux(tx, `boite=?1`, id[:])
 	if err != nil || o == 0 {
 		return 0, err
 	}
-	for _, t := range []string{"abonnes", "canaux", "liens_groupe"} { // colis et demandes suivent
+	for _, t := range []string{"abonnes", "canaux", "liens_poses", "liens_groupe"} { // colis et demandes suivent
 		if _, err := tx.Exec(`DELETE FROM `+t+` WHERE boite=?`, id[:]); err != nil {
 			return 0, err
 		}

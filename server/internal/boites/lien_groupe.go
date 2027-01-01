@@ -8,14 +8,16 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Lien d'un groupe (conception docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md §2) : mêmes
-// messages et mêmes corps que le lien d'un canal (canaux.go). Le lien ne donne aucun droit sur la boîte : il laisse une demande,
+// Liens d'un groupe (conception docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md §2) : mêmes
+// messages que le lien d'un canal (canaux.go). Un lien ne donne aucun droit sur la boîte : il laisse une demande,
 // que seuls les administrateurs lisent ; personne n'entre sans la liste de l'un d'eux (Lister).
 // Le secret du groupe n'est pas dans l'accueil : un administrateur le donne dans sa réponse, scellée pour qui a demandé.
 
 const (
 	// DemandesGroupe : demandes d'entrée en attente au plus ; JoursLien : durée au plus d'un lien, JoursLienUnique : pour une personne.
+	// LiensGroupe : liens en cours au plus, des deux sortes.
 	DemandesGroupe  = 100
+	LiensGroupe     = 20
 	JoursLien       = 30
 	JoursLienUnique = 7
 	// demandesPage : demandes rendues à la fois, comme pour un canal (64 Kio).
@@ -48,6 +50,20 @@ CREATE TABLE demandes_groupe(
   PRIMARY KEY(boite, l));
 CREATE UNIQUE INDEX demandes_groupe_l ON demandes_groupe(l);
 CREATE INDEX demandes_groupe_jour ON demandes_groupe(jour);`
+
+// schemaLiensPoses : liens en cours d'un groupe, plusieurs à la fois ; mêmes champs que dans liens_groupe, qui ne garde plus que la
+// marque des demandes. Les colonnes vides de liens_groupe restent : deploy/bases.sh revient en arrière tant qu'aucune n'est retirée.
+const schemaLiensPoses = `
+CREATE TABLE liens_poses(
+  lien BLOB PRIMARY KEY CHECK(typeof(lien)='blob' AND length(lien)=32),
+  boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 1),
+  seul INTEGER NOT NULL CHECK(seul IN (0, 1)),
+  accueil BLOB CHECK(accueil IS NULL OR (typeof(accueil)='blob' AND length(accueil) BETWEEN 1 AND 32768))) WITHOUT ROWID;
+CREATE INDEX liens_poses_boite ON liens_poses(boite);
+CREATE INDEX liens_poses_fin ON liens_poses(fin);
+INSERT INTO liens_poses(lien, boite, fin, seul, accueil) SELECT lien, boite, fin, seul, accueil FROM liens_groupe WHERE lien IS NOT NULL AND fin >= 1;
+UPDATE liens_groupe SET lien=NULL, fin=0, seul=0, accueil=NULL;`
 
 // ouvrirGroupe : groupe de a, qui l'administre, sinon ErrBoite.
 func ouvrirGroupe(q ligne, a Acces) (etat, error) {
@@ -83,54 +99,63 @@ func (s *Service) lienDeGroupe(d Demande, humain func([]byte) bool) ([]byte, err
 	return nil, ErrBoite
 }
 
-// poserLienGroupe : empreinte du jeton du lien 32 ‖ fin u32 ‖ seul u8 (1 : pour une personne) ‖ accueil ; rien : lien retiré. Un seul
-// lien : le nouveau coupe l'ancien ; les demandes déjà là restent. Un lien qui a servi, reposé (nom du groupe changé), reste mort.
+// poserLienGroupe : 0 ‖ empreintes des liens gardés 32 × n : les autres sont supprimés ; ou 1 ‖ empreinte du jeton du lien 32 ‖ fin u32 ‖
+// seul u8 (1 : pour une personne) ‖ accueil : lien posé, ou son accueil refait. Un lien qui a servi reste mort, retiré de la liste et
+// reposé compris. Les demandes déjà là restent. Refus : ErrRequete (LiensGroupe autres liens en cours compris).
 func (s *Service) poserLienGroupe(a Acces, corps []byte) error {
-	var lien, accueil []byte
-	var fin, seul int64
-	var forme error // rendue après la vérification du droit : ce corps est peut-être celui d'un canal
-	if len(corps) > 0 {
-		c := champs{b: corps}
-		lien, fin, seul, accueil = c.pris(32), c.u32(), int64(c.u8()), c.b
-		jours := int64(JoursLien)
-		if seul == 1 {
-			jours = JoursLienUnique
-		}
-		if h := s.heure(); c.court || seul > 1 || !blocs(accueil) || fin <= h || fin > h+jours*24+1 {
-			forme = ErrRequete
-		}
+	c := champs{b: corps}
+	faire := s.poserUnLien
+	if c.u8() == 0 {
+		faire = s.garderLiens
 	}
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
 		if _, err := ouvrirGroupe(tx, a); err != nil {
 			return err
 		}
-		if forme != nil {
-			return forme
-		}
-		if lien == nil {
-			_, err := tx.Exec(`UPDATE liens_groupe SET lien=NULL, fin=0, seul=0, accueil=NULL WHERE boite=?`, id[:])
-			return err
-		}
-		var pris bool
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM liens_groupe WHERE lien=?1 AND boite<>?2) OR EXISTS(SELECT 1 FROM canaux WHERE lien=?1)`,
-			lien, id[:]).Scan(&pris); err != nil {
-			return err
-		}
-		if pris {
+		// Après la vérification du droit : ce corps est peut-être celui d'un canal.
+		if c.court {
 			return ErrRequete
 		}
-		_, err := tx.Exec(`INSERT INTO liens_groupe(rowid, boite, lien, fin, seul, accueil) VALUES(random(),?,?,?,?,?)
-			ON CONFLICT(boite) DO UPDATE SET lien=excluded.lien, fin=excluded.fin, seul=excluded.seul, accueil=excluded.accueil
-			WHERE lien IS NOT excluded.lien OR accueil IS NOT NULL`, id[:], lien, fin, seul, accueil)
-		return err
+		return faire(tx, id, c)
 	})
+}
+
+func (s *Service) garderLiens(tx *store.Tx, id [16]byte, c champs) error {
+	if len(c.b)%32 != 0 || len(c.b) > LiensGroupe*32 {
+		return ErrRequete
+	}
+	_, err := tx.Exec(`DELETE FROM liens_poses WHERE boite=?1 AND accueil IS NOT NULL
+		AND lien NOT IN (WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<?3) SELECT coalesce(substr(?2, i*32+1, 32), x'') FROM n)`, id[:], c.b, LiensGroupe)
+	return err
+}
+
+func (s *Service) poserUnLien(tx *store.Tx, id [16]byte, c champs) error {
+	lien, fin, seul := c.pris(32), c.u32(), int64(c.u8())
+	accueil, h, jours := c.b, s.heure(), int64(JoursLien)
+	if seul == 1 {
+		jours = JoursLienUnique
+	}
+	if c.court || seul > 1 || !blocs(accueil) || fin <= h || fin > h+jours*24+1 {
+		return ErrRequete
+	}
+	var refus bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM liens_poses WHERE lien=?1 AND boite<>?2) OR EXISTS(SELECT 1 FROM canaux WHERE lien=?1)
+		OR (SELECT count(*) FROM liens_poses WHERE boite=?2 AND lien<>?1 AND fin>?3 AND accueil IS NOT NULL)>=?4`, lien, id[:], h, LiensGroupe).Scan(&refus); err != nil {
+		return err
+	}
+	if refus {
+		return ErrRequete
+	}
+	_, err := tx.Exec(`INSERT INTO liens_poses(lien, boite, fin, seul, accueil) VALUES(?,?,?,?,?)
+		ON CONFLICT(lien) DO UPDATE SET fin=excluded.fin, seul=excluded.seul, accueil=excluded.accueil WHERE accueil IS NOT NULL`, lien, id[:], fin, seul, accueil)
+	return err
 }
 
 // groupeParLien : groupe d'un lien en cours.
 func (s *Service) groupeParLien(q ligne, jeton [32]byte) (id, accueil []byte, err error) {
 	h := empreinteLien(jeton)
-	err = q.QueryRow(`SELECT boite, accueil FROM liens_groupe WHERE lien=? AND fin>? AND accueil IS NOT NULL`, h[:], s.heure()).Scan(&id, &accueil)
+	err = q.QueryRow(`SELECT boite, accueil FROM liens_poses WHERE lien=? AND fin>? AND accueil IS NOT NULL`, h[:], s.heure()).Scan(&id, &accueil)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrBoite
 	}
@@ -184,7 +209,12 @@ func (s *Service) demanderGroupe(corps []byte, humain func([]byte) bool) error {
 			return err
 		}
 		var m int64
-		if err := tx.QueryRow(`UPDATE liens_groupe SET marque=marque+1, accueil=iif(seul, NULL, accueil) WHERE boite=? RETURNING marque`, id).Scan(&m); err != nil {
+		if err := tx.QueryRow(`INSERT INTO liens_groupe(rowid, boite, marque) VALUES(random(),?,1)
+			ON CONFLICT(boite) DO UPDATE SET marque=marque+1 RETURNING marque`, id).Scan(&m); err != nil {
+			return err
+		}
+		h := empreinteLien(lien)
+		if _, err := tx.Exec(`UPDATE liens_poses SET accueil=NULL WHERE lien=? AND seul=1`, h[:]); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO demandes_groupe(rowid, boite, l, marque, jour, demande) VALUES(random(),?,?,?,?,?)
@@ -274,6 +304,10 @@ func purgerLiensGroupe(tx *store.Tx, jour, heure int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(`UPDATE liens_groupe SET lien=NULL, fin=0, seul=0, accueil=NULL WHERE fin BETWEEN 1 AND ?`, heure)
-	return n * tailleDemandeCanal, err
+	r, err = tx.Exec(`DELETE FROM liens_poses WHERE fin<=?`, heure)
+	if err != nil {
+		return 0, err
+	}
+	liens, err := r.RowsAffected()
+	return n*tailleDemandeCanal + liens*poidsLien, err
 }

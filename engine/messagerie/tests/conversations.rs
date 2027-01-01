@@ -356,6 +356,8 @@ struct Part4 {
     auteurs: Vec<(Ik, Option<Ik>)>,
     /// Où mènent les liens de groupe ouverts.
     accueils: BTreeMap<u64, Result<(Ik, String), Erreur>>,
+    /// Liens de groupe créés.
+    liens: BTreeMap<u64, Result<Zeroizing<[u8; 16]>, Erreur>>,
 }
 
 struct Monde {
@@ -703,6 +705,9 @@ impl Monde {
             match a {
                 Action::AccueilCanal { demande, resultat } => {
                     self.apps[i].p4.accueils.insert(demande, resultat);
+                }
+                Action::LienGroupe { demande, resultat } => {
+                    self.apps[i].p4.liens.insert(demande, resultat);
                 }
                 Action::Connecter { connexion } => {
                     self.apps[i].connexions += 1;

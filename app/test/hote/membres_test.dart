@@ -147,15 +147,16 @@ void main() {
       expect(await c.bloque(ib), isTrue);
       await attend(() => c.discussions.every((x) => x.id != ib), 'bloqué avant la réponse');
 
-      // Les deux réglages arrivent chez les membres ; un lien remplacé, puis coupé, ne mène plus nulle part.
+      // Les deux réglages arrivent chez les membres ; chaque lien se supprime seul, et ne mène plus nulle part.
       a.regleGroupe(g, membresInvitent: false, accord: false);
       await attend(() => !b.discussion(g)!.membresInvitent && !b.discussion(g)!.accord, 'réglages');
       expect(await a.creeLien(g, const Duration(days: 30)), isNot(false));
-      await attend(() => ![null, l.lien].contains(a.liensGroupe(g).firstOrNull?.lien), 'remplacé');
+      await attend(() => ![null, l.lien].contains(a.liensGroupe(g).firstOrNull?.lien), 'second lien');
       expect(a.liensGroupe(g).single.fin.difference(a.maintenant).inDays, 29);
-      await attend(() => a.liensGroupe(g).isNotEmpty, 'posé');
       expect(await a.supprimeLien(g, a.liensGroupe(g).single.lien), isTrue);
-      await attend(() => a.liensGroupe(g).isEmpty, 'coupé');
+      await attend(() => a.liensGroupe(g).firstOrNull?.lien == l.lien, 'le premier reste');
+      expect(await a.supprimeLien(g, l.lien), isTrue);
+      await attend(() => a.liensGroupe(g).isEmpty, 'supprimé');
       await Future<void>.delayed(const Duration(seconds: 2));
       expect((await d.ouvreGroupe(code)).refus, Ajout.absent);
     },

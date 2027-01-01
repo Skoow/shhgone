@@ -51,13 +51,15 @@ pub(crate) const EPOQUES_GROUPE: usize = 4;
 const EXTENSION_GROUPE: ExtensionType = ExtensionType::Unknown(0xF5A3);
 /// Empreinte du jeton du membre (32 octets) puis pseudo, dits par le membre lui-même.
 const EXTENSION_MEMBRE: ExtensionType = ExtensionType::Unknown(0xF5A4);
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 const ID_GROUPE: &[u8] = b"shhgone/v1/groupe/id";
 
 const JETON_MEMBRE: &str = "shhgone/v1/groupe/membre";
 const JETON_ACCES: &str = "shhgone/v1/groupe/acces";
 /// Liens finis gardés dans le contexte ; les demandes faites par un plus ancien ne s'ouvrent plus.
 const LIENS_ANCIENS: usize = 20;
+/// Liens posés à la fois dans un groupe, des deux sortes.
+pub const LIENS_MAX: usize = 20;
 const JETON_LIEN: &str = "shhgone/v1/groupe/lien/acces";
 
 type Ik = [u8; 32];
@@ -134,12 +136,10 @@ pub enum GesteGroupe {
     Photo(Option<Vec<u8>>),
     /// Minuteur proposé pour les envois.
     Minuteur(Minuteur),
-    /// Lien neuf ; `None` : coupé.
-    Lien(Option<LienPose>),
-    /// Le lien pour une personne de cette graine a servi : coupé, sauf si un autre l'a remplacé.
-    LienServi(Graine),
-    /// Autre fin du même lien, pour plusieurs personnes.
-    FinLien(u32),
+    /// Lien neuf ; sans effet au-delà de [`LIENS_MAX`].
+    Lien(LienPose),
+    /// Le lien de cette graine est supprimé ; ses demandes s'ouvrent encore.
+    CouperLien(Graine),
     /// Les membres proposent des invités.
     MembresInvitent(bool),
     /// Un administrateur accepte lui-même chaque proposition d'un membre ; sinon son app le fait.
@@ -171,8 +171,6 @@ pub struct FicheGroupe {
     pub minuteur: Minuteur,
     pub membres_invitent: bool,
     pub accord: bool,
-    /// Fin du lien, en heures depuis 1970.
-    pub lien: Option<u32>,
     /// Du plus ancien au plus récent.
     pub membres: Vec<Membre>,
 }
@@ -184,7 +182,8 @@ struct Contexte {
     minuteur: Minuteur,
     membres_invitent: bool,
     accord: bool,
-    lien: Option<LienPose>,
+    /// Du plus ancien au plus récent.
+    liens: Vec<LienPose>,
     /// Liens finis, du plus récent au plus ancien : leurs demandes en attente s'ouvrent encore.
     anciens: Vec<Graine>,
     admis: Vec<Admis>,
@@ -192,11 +191,19 @@ struct Contexte {
 
 impl Contexte {
     fn octets(&self) -> Result<Vec<u8>> {
-        let lien = (self.lien.as_ref()).map(|l| (l.graine.as_bytes(), l.fin, l.seul));
+        let liens = (self.liens.iter()).map(|l| (l.graine.as_bytes(), l.fin, l.seul));
+        let liens: Vec<_> = liens.collect();
         let anciens: Vec<_> = self.anciens.iter().map(Graine::as_bytes).collect();
-        let lien = (lien, anciens);
+        let liens = (liens, anciens);
         let reglages = (self.minuteur as u8, self.membres_invitent, self.accord);
-        let t = (VERSION, &self.nom, &self.photo, reglages, lien, &self.admis);
+        let t = (
+            VERSION,
+            &self.nom,
+            &self.photo,
+            reglages,
+            liens,
+            &self.admis,
+        );
         postcard::to_allocvec(&t).map_err(|_| Error::MlsInterne)
     }
 
@@ -223,10 +230,10 @@ impl Contexte {
             String,
             Option<Vec<u8>>,
             (u8, bool, bool),
-            (Option<(Ik, u32, bool)>, Vec<Ik>),
+            (Vec<(Ik, u32, bool)>, Vec<Ik>),
             Vec<Admis>,
         );
-        let (version, nom, photo, reglages, lien, admis): Lu = postcard::from_bytes(u).ok()?;
+        let (version, nom, photo, reglages, liens, admis): Lu = postcard::from_bytes(u).ok()?;
         let (minuteur, membres_invitent, accord) = reglages;
         let c = Contexte {
             nom,
@@ -234,18 +241,21 @@ impl Contexte {
             minuteur: Minuteur::depuis(u16::from(minuteur))?,
             membres_invitent,
             accord,
-            lien: lien.0.map(|(g, fin, seul)| LienPose {
-                graine: Graine::new(g),
-                fin,
-                seul,
-            }),
-            anciens: lien.1.into_iter().map(Graine::new).collect(),
+            liens: (liens.0.into_iter())
+                .map(|(g, fin, seul)| LienPose {
+                    graine: Graine::new(g),
+                    fin,
+                    seul,
+                })
+                .collect(),
+            anciens: liens.1.into_iter().map(Graine::new).collect(),
             admis,
         };
         let mut iks: Vec<_> = c.admis.iter().map(|x| x.0).collect();
         iks.sort_unstable();
         let valide = version == VERSION
             && c.minuteur_permis()
+            && c.liens.len() <= LIENS_MAX
             && c.anciens.len() <= LIENS_ANCIENS
             && c.photo.as_deref().is_none_or(vignette_valide)
             && nettoyer_nom_salon(&c.nom).as_deref() == Ok(&c.nom)
@@ -301,22 +311,13 @@ impl Contexte {
             GesteGroupe::Renommer(nom) => self.nom.clone_from(nom),
             GesteGroupe::Photo(p) => self.photo.clone_from(p),
             GesteGroupe::Minuteur(m) => self.minuteur = *m,
-            GesteGroupe::Lien(l) => {
-                let avant = std::mem::replace(&mut self.lien, l.clone()).map(|x| x.graine);
-                let change = |g: &Graine| l.as_ref().is_none_or(|l| l.graine != *g);
-                if let Some(g) = avant.filter(change) {
-                    self.anciens.insert(0, g);
+            GesteGroupe::Lien(l) if self.liens.len() < LIENS_MAX => self.liens.push(l.clone()),
+            GesteGroupe::Lien(_) => {}
+            GesteGroupe::CouperLien(g) => {
+                if let Some(i) = self.liens.iter().position(|l| l.graine == *g) {
+                    self.anciens.insert(0, self.liens.remove(i).graine);
                     self.anciens.truncate(LIENS_ANCIENS);
                 }
-            }
-            GesteGroupe::LienServi(g) => {
-                if self.lien.as_ref().is_some_and(|l| l.seul && l.graine == *g) {
-                    self.faire(&GesteGroupe::Lien(None), nous, acces);
-                }
-            }
-            GesteGroupe::FinLien(fin) => {
-                let l = self.lien.iter_mut().filter(|l| !l.seul);
-                l.for_each(|l| l.fin = *fin);
             }
             GesteGroupe::MembresInvitent(oui) => self.membres_invitent = *oui,
             GesteGroupe::Accord(oui) => self.accord = *oui,
@@ -411,7 +412,7 @@ pub fn creer_groupe(id: &IdentiteCompte, pseudo: &str, nom: &str) -> Result<Conv
         minuteur: Minuteur::UneHeure,
         membres_invitent: true,
         accord: true,
-        lien: None,
+        liens: Vec::new(),
         anciens: Vec::new(),
         admis: vec![(*id.certificat().ik(), true, None)],
     };
@@ -582,15 +583,12 @@ impl Conversation {
             minuteur: c.minuteur,
             membres_invitent: c.membres_invitent,
             accord: c.accord,
-            lien: c.lien.map(|l| l.fin),
         })
     }
 
-    /// Lien du groupe, pour un administrateur : tous le lisent dans le contexte, l'app ne le montre qu'à eux.
-    pub fn lien(&self, nous: &Ik) -> Option<(LienGroupe, LienPose)> {
-        let l = self.administre_par(nous)?.lien?;
-        let lien = LienGroupe::nouveau(*self.ik_autre(), &l.graine).ok()?;
-        Some((lien, l))
+    /// Liens du groupe, pour un administrateur : tous les lisent dans le contexte, l'app ne les montre qu'à eux.
+    pub fn liens(&self, nous: &Ik) -> Vec<LienPose> {
+        self.administre_par(nous).map_or(Vec::new(), |c| c.liens)
     }
 
     fn administre_par(&self, nous: &Ik) -> Option<Contexte> {
@@ -599,26 +597,21 @@ impl Conversation {
 
     /// Des demandes d'entrée ont pu arriver, et nous administrons.
     pub fn a_un_lien(&self, nous: &Ik) -> bool {
-        (self.administre_par(nous)).is_some_and(|c| c.lien.is_some() || !c.anciens.is_empty())
+        (self.administre_par(nous)).is_some_and(|c| !(c.liens.is_empty() && c.anciens.is_empty()))
     }
 
-    /// Demande `o` de la ligne `l`, et la graine de son lien, en cours ou fini.
+    /// Demande `o` de la ligne `l`, et son lien, en cours ou fini.
     pub fn ouvrir_demande(
         &self,
         nous: &Ik,
         l: &[u8; 32],
         o: &[u8],
-    ) -> Option<(DemandeGroupe, Graine)> {
+    ) -> Option<(DemandeGroupe, LienGroupe)> {
         let c = self.administre_par(nous)?;
-        let graines = (c.lien.into_iter().map(|x| x.graine)).chain(c.anciens);
+        let graines = (c.liens.into_iter().map(|x| x.graine)).chain(c.anciens);
         let lire = |g| {
-            Some((
-                LienGroupe::nouveau(*self.ik_autre(), &g)
-                    .ok()?
-                    .ouvrir(l, o)
-                    .ok()?,
-                g,
-            ))
+            let lien = LienGroupe::nouveau(*self.ik_autre(), &g).ok()?;
+            Some((lien.ouvrir(l, o).ok()?, lien))
         };
         graines.into_iter().find_map(lire)
     }
@@ -992,7 +985,7 @@ mod tests {
             (&photo, "photo"),
             (&role, "rôle"),
             (&invite, "invitation"),
-            (&change(&|c| c.lien = Some(pose(3, 1, false))), "lien"),
+            (&change(&|c| c.liens.push(pose(3, 1, false))), "lien"),
             (&change(&|c| c.membres_invitent = false), "qui invite"),
             (&change(&|c| c.accord = false), "accord"),
         ] {
@@ -1034,6 +1027,10 @@ mod tests {
                 "invitation d'un absent",
             ),
             (change(&|c| c.nom = " x ".into()), "nom"),
+            (
+                change(&|c| c.liens = (0..21).map(|n| pose(n, 1, false)).collect()),
+                "plus de 20 liens",
+            ),
             (change(&|c| c.photo = Some(b"GIF89a".to_vec())), "photo"),
             (change(&|c| c.photo = Some(image(7_501))), "grande photo"),
             (change(&|c| c.nom = "x".repeat(41)), "nom long"),
@@ -1060,56 +1057,65 @@ mod tests {
         LienPose { graine, fin, seul }
     }
 
-    /// Le lien et les deux réglages : les mêmes pour tous ; le secret du lien, pour les administrateurs seuls.
+    /// Les liens et les deux réglages : les mêmes pour tous ; le secret des liens, pour les administrateurs seuls.
     #[test]
-    fn lien_et_reglages() {
+    fn liens_et_reglages() {
         let mut l = groupe(2);
         let f = l[1].fiche();
-        assert!(f.membres_invitent && f.accord && f.lien.is_none());
-        let graine = Graine::new([3; 32]);
+        assert!(f.membres_invitent && f.accord);
         let commit = l[0].gerer(&[
-            GesteGroupe::Lien(Some(pose(3, 500_000, false))),
+            GesteGroupe::Lien(pose(3, 500_000, false)),
+            GesteGroupe::Lien(pose(4, 9, true)),
             GesteGroupe::MembresInvitent(false),
             GesteGroupe::Accord(false),
         ]);
         tous(&mut l, &commit);
         for x in &l {
             let f = x.fiche();
-            assert!(!f.membres_invitent && !f.accord && f.lien == Some(500_000));
+            assert!(!f.membres_invitent && !f.accord);
         }
-        let secret = |x: &Compte| x.c.lien(&x.ik()).map(|(y, l)| (*y.secret(), l.fin));
-        let attendu = LienGroupe::nouveau(*l[0].c.ik_autre(), &graine).unwrap();
-        assert_eq!(secret(&l[0]), Some((*attendu.secret(), 500_000)));
-        assert_eq!(secret(&l[1]), None);
-        // Autre durée : même adresse. Coupé : plus de fin à changer.
-        let commit = l[0].gerer(&[GesteGroupe::FinLien(8)]);
+        let poses = |x: &Compte| x.c.liens(&x.ik());
+        assert_eq!(poses(&l[0]), [pose(3, 500_000, false), pose(4, 9, true)]);
+        assert!(poses(&l[1]).is_empty());
+        // Chacun se supprime seul, une fois.
+        let couper = |n| GesteGroupe::CouperLien(Graine::new([n; 32]));
+        let commit = l[0].gerer(&[couper(3)]);
         tous(&mut l, &commit);
-        assert_eq!(secret(&l[0]), Some((*attendu.secret(), 8)));
-        let commit = l[0].gerer(&[GesteGroupe::Lien(None)]);
-        tous(&mut l, &commit);
+        assert_eq!(poses(&l[0]), [pose(4, 9, true)]);
         let Compte { id, c } = &mut l[0];
-        assert_eq!(c.gerer(id, &[GesteGroupe::FinLien(7)]), Ok(None));
-        // Une demande faite par le lien d'avant s'ouvre encore, chez un administrateur seulement.
-        let a = crate::ouvrir_accueil_groupe(&attendu.secret(), &attendu.accueil("x").unwrap());
+        assert_eq!(c.gerer(id, &[couper(3)]), Ok(None));
+        // Une demande faite par un lien supprimé s'ouvre encore, chez un administrateur seulement, et dit son lien.
+        let graine = Graine::new([3; 32]);
+        let lien = LienGroupe::nouveau(*l[0].c.ik_autre(), &graine).unwrap();
+        let a = crate::ouvrir_accueil_groupe(&lien.secret(), &lien.accueil("x").unwrap());
         let o = a
             .unwrap()
             .demander(&identite(7), &[5; 32], &graine, &[], None);
         let (o, (un, deux)) = (o.unwrap(), (ik(1), ik(2)));
-        let lue = |x: &Compte, nous| x.c.ouvrir_demande(nous, &[5; 32], &o).map(|d| d.0.ik);
-        assert_eq!((lue(&l[0], &un), lue(&l[1], &deux)), (Some(ik(7)), None));
-        // Un lien pour une personne qui a servi est coupé, pas celui qui l'a remplacé.
-        let commit = l[0].gerer(&[GesteGroupe::Lien(Some(pose(4, 9, true)))]);
+        let lue = |x: &Compte, nous| {
+            let d = x.c.ouvrir_demande(nous, &[5; 32], &o)?;
+            Some((d.0.ik, *d.1.secret()))
+        };
+        assert_eq!(lue(&l[0], &un), Some((ik(7), *lien.secret())));
+        assert_eq!(lue(&l[1], &deux), None);
+        // 20 au plus.
+        let neufs: Vec<_> = (100..100 + LIENS_MAX as u8)
+            .map(|n| GesteGroupe::Lien(pose(n, 9, false)))
+            .collect();
+        let commit = l[0].gerer(&neufs);
         tous(&mut l, &commit);
-        let servi = |n| GesteGroupe::LienServi(Graine::new([n; 32]));
+        assert_eq!(poses(&l[0]).len(), LIENS_MAX);
         let Compte { id, c } = &mut l[0];
-        assert_eq!(c.gerer(id, &[servi(3)]), Ok(None));
-        let commit = l[0].gerer(&[servi(4)]);
-        tous(&mut l, &commit);
-        assert_eq!(secret(&l[0]), None);
-        // Le premier s'ouvre encore tant qu'il est dans la liste des liens finis.
-        for n in 1..=LIENS_ANCIENS as u8 {
+        assert_eq!(
+            c.gerer(id, &[GesteGroupe::Lien(pose(50, 9, false))]),
+            Ok(None)
+        );
+        // La demande s'ouvre tant que son lien est parmi les derniers finis.
+        let finis: Vec<u8> = [4].into_iter().chain(100..119).collect();
+        assert_eq!(finis.len(), LIENS_ANCIENS);
+        for n in finis {
             assert!(lue(&l[0], &un).is_some(), "{n}");
-            let commit = l[0].gerer(&[GesteGroupe::Lien(Some(pose(100 + n, 9, false)))]);
+            let commit = l[0].gerer(&[couper(n)]);
             tous(&mut l, &commit);
         }
         assert!(lue(&l[0], &un).is_none());

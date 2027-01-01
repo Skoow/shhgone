@@ -811,7 +811,7 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	}
 }
 
-// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin, canaux.fin et liens_groupe.fin), aucun compte, aucune IP.
+// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin, canaux.fin et la fin d'un lien de groupe), aucun compte, aucune IP.
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
@@ -821,6 +821,7 @@ func TestColonnesBoites(t *testing.T) {
 		"fichiers":        {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":        {"fichier", "l"},
 		"liens_groupe":    {"boite", "marque", "lien", "fin", "seul", "accueil"},
+		"liens_poses":     {"lien", "boite", "fin", "seul", "accueil"},
 		"demandes_groupe": {"boite", "l", "marque", "jour", "demande"},
 		"canaux":          {"boite", "n", "v", "marque", "avis", "lien", "fin", "suspendu", "accueil"},
 		"abonnes":         {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
@@ -848,7 +849,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 18 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 19 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

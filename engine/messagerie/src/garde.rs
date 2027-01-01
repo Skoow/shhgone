@@ -94,7 +94,7 @@ pub struct Groupe {
     pub acces: Option<Jeton>,
     /// Comptes que nous avons proposés sans administrer, jusqu'à leur invitation.
     pub proposes: Vec<[u8; 32]>,
-    /// Lien ou nom changé par notre Commit, à dire au serveur.
+    /// Liens ou nom changés par notre Commit, à dire au serveur.
     pub lien_du: bool,
     /// Réponses aux demandes acceptées, sous leur ligne, jusqu'à ce que le serveur les ait prises.
     pub reponses: Vec<(Jeton, Vec<u8>)>,
@@ -114,15 +114,8 @@ impl Groupe {
             GesteGroupe::Renommer(nom) => json!(["renommer", nom]),
             GesteGroupe::Photo(p) => json!(["photo", p.as_ref().map(|p| b64u(p))]),
             GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
-            GesteGroupe::Lien(l) => {
-                let l = l
-                    .as_ref()
-                    .map(|l| (b64u(l.graine.as_bytes()), l.fin, l.seul));
-                let (graine, fin, seul) = l.unwrap_or_default();
-                json!(["lien", graine, fin, seul])
-            }
-            GesteGroupe::LienServi(g) => json!(["lien_servi", b64u(g.as_bytes())]),
-            GesteGroupe::FinLien(fin) => json!(["fin_lien", fin]),
+            GesteGroupe::Lien(l) => json!(["lien", b64u(l.graine.as_bytes()), l.fin, l.seul]),
+            GesteGroupe::CouperLien(g) => json!(["couper_lien", b64u(g.as_bytes())]),
             GesteGroupe::MembresInvitent(oui) => json!(["membres_invitent", oui]),
             GesteGroupe::Accord(oui) => json!(["accord", oui]),
         };
@@ -170,17 +163,12 @@ impl Groupe {
                 "renommer" => GesteGroupe::Renommer(x.as_str()?.to_owned()),
                 "photo" => GesteGroupe::Photo(if x.is_null() { None } else { Some(octets(x)?) }),
                 "minuteur" => GesteGroupe::Minuteur(Minuteur::depuis(entier(x)?.try_into().ok()?)?),
-                "lien" if x == "" => GesteGroupe::Lien(None),
-                "lien" => {
-                    let fin = entier(v.get(2)?)?.try_into().ok()?;
-                    GesteGroupe::Lien(Some(LienPose {
-                        graine: Graine::new(tab(x)?),
-                        fin,
-                        seul: v.get(3)?.as_bool()?,
-                    }))
-                }
-                "lien_servi" => GesteGroupe::LienServi(Graine::new(tab(x)?)),
-                "fin_lien" => GesteGroupe::FinLien(entier(x)?.try_into().ok()?),
+                "lien" => GesteGroupe::Lien(LienPose {
+                    graine: Graine::new(tab(x)?),
+                    fin: entier(v.get(2)?)?.try_into().ok()?,
+                    seul: v.get(3)?.as_bool()?,
+                }),
+                "couper_lien" => GesteGroupe::CouperLien(Graine::new(tab(x)?)),
                 "membres_invitent" => GesteGroupe::MembresInvitent(x.as_bool()?),
                 "accord" => GesteGroupe::Accord(x.as_bool()?),
                 _ => return None,
