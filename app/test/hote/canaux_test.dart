@@ -217,7 +217,7 @@ void main() {
 
       const nom = 'Randonnée du lundi';
       final ik = (await a.fais('creer_groupe', {'texte': nom}))['ik']! as String;
-      await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'neuf': false});
+      await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'unique': false, 'neuf': false});
       await attend(() => a.groupe(ik)?['lien'] != null, 'lien posé');
       final lien = a.groupe(ik)!['lien']! as String;
       final heure = DateTime.now().millisecondsSinceEpoch ~/ 3600000;
@@ -268,7 +268,7 @@ void main() {
       final chezB = b.groupe(ik)!;
       expect((chezB['lien'], chezB['fin_lien']), (null, null));
       expect(chezB['demandes'], isEmpty);
-      await b.refuse('lien_groupe', {'ik': ik, 'jours': 0, 'neuf': true});
+      await b.refuse('lien_groupe', {'ik': ik, 'jours': 7, 'unique': false, 'neuf': true});
       await b.refuse('accord_groupe', {'ik': ik, 'oui': false});
 
       await a.fais('membres_invitent', {'ik': ik, 'oui': false});
@@ -281,10 +281,10 @@ void main() {
             '[false, false]',
         'réglages reçus',
       );
-      await a.fais('lien_groupe', {'ik': ik, 'jours': 0, 'neuf': true});
+      await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'unique': true, 'neuf': true});
       await attend(() => ![null, lien].contains(a.groupe(ik)!['lien']), 'lien remplacé');
       final neuf = a.groupe(ik)!['lien']! as String;
-      expect(a.groupe(ik)!['fin_lien'], 0);
+      expect(a.groupe(ik)!['unique'], isTrue);
       Future<String> ouvre(String l) async {
         await Future<void>.delayed(const Duration(milliseconds: 500));
         return c.refuse('ouvrir_groupe', {'lien': l});
