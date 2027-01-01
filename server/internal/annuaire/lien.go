@@ -41,6 +41,20 @@ func (s *Service) PoserLien(boite [16]byte, sb, jeton [32]byte, bloc [TailleBloc
 	})
 }
 
+// EtatLien : fin (secondes) du dernier lien encore valable ; 0 : aucun, ou boîte inconnue. couper : ils s'effacent tous d'abord.
+// Refus : sb faux (ErrPreuve).
+func (s *Service) EtatLien(boite [16]byte, sb [32]byte, couper bool) (fin int64, err error) {
+	if err := prouver(boite, sb); err != nil {
+		return 0, err
+	}
+	if couper {
+		_, err = s.db.Exec(`DELETE FROM annuaire_liens WHERE boite=?`, boite[:])
+		return 0, err
+	}
+	err = s.db.QueryRow(`SELECT coalesce(max(fin), 0) FROM annuaire_liens WHERE boite=? AND fin>?`, boite[:], s.now().Unix()).Scan(&fin)
+	return fin, err
+}
+
 // OuvrirLien : la fiche de son auteur, comme CleParBoite, avec le bloc scellé ; le lien s'efface dans la même
 // transaction. Nil : déjà ouvert, échu, ou auteur sans clé.
 func (s *Service) OuvrirLien(lien [32]byte, jeton []byte) (*Fiche, error) {

@@ -96,6 +96,49 @@ func TestLiensBornes(t *testing.T) {
 	}
 }
 
+// La fin du dernier lien encore valable, et de celui-là seul ; coupés, aucun ne s'ouvre plus. Ceux d'une autre boîte restent.
+func TestEtatLien(t *testing.T) {
+	b := nouveauBanc(t)
+	_, bob, _ := b.inscrit(t, "bob", Introuvable, 9)
+	_, lea, _ := b.inscrit(t, "lea", Introuvable, 9)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 4)
+	etat := func(e Ecriture, couper, attendu bool) {
+		t.Helper()
+		fin, err := b.a.EtatLien(Boite(e.SBoite), e.SBoite, couper)
+		reste := fin - b.clk.Now().Unix()
+		if err != nil || (fin != 0) != attendu || attendu && (reste < 24*3600 || reste >= 25*3600) {
+			t.Fatal(fin, reste, err)
+		}
+	}
+	ouvre := func(n byte, attendu bool) {
+		t.Helper()
+		f, err := b.a.OuvrirLien([32]byte{n}, j[0])
+		if j = j[1:]; err != nil || (f != nil) != attendu {
+			t.Fatal(n, f, err)
+		}
+	}
+	etat(bob, false, false)
+	b.poserLien(t, bob, 1)
+	b.poserLien(t, lea, 2)
+	etat(bob, false, true)
+	ouvre(1, true)
+	etat(bob, false, false)
+	b.poserLien(t, bob, 3)
+	b.poserLien(t, bob, 4)
+	if _, err := b.a.EtatLien(Boite(bob.SBoite), lea.SBoite, true); !errors.Is(err, ErrPreuve) {
+		t.Fatal("secret d'une autre boîte :", err)
+	}
+	etat(bob, false, true)
+	etat(bob, true, false)
+	etat(Ecriture{SBoite: [32]byte{9}}, true, false)
+	ouvre(3, false)
+	ouvre(4, false)
+	ouvre(2, true)
+	b.poserLien(t, bob, 5)
+	b.clk.Add(25 * time.Hour)
+	etat(bob, false, false)
+}
+
 // Écriture ratée à l'ouverture : le lien et le jeton valent encore.
 func TestLienRenduSiEcritureRatee(t *testing.T) {
 	b := nouveauBanc(t)
@@ -132,6 +175,20 @@ func TestLiensEffaces(t *testing.T) {
 	}
 	if p := plan(t, b.db, sqlLiensEchus, 0); !strings.Contains(p, "annuaire_liens_fin (fin<?)") {
 		t.Fatal(p)
+	}
+}
+
+// BenchmarkEtatLien : POST /api/requests/{boite}/links sans la pile HTTP, boîte à LiensParBoite.
+func BenchmarkEtatLien(bm *testing.B) {
+	b := nouveauBanc(bm)
+	_, e, _ := b.inscrit(bm, "lea", Introuvable, 1)
+	for n := range byte(LiensParBoite) {
+		b.poserLien(bm, e, n)
+	}
+	for bm.Loop() {
+		if fin, err := b.a.EtatLien(Boite(e.SBoite), e.SBoite, false); err != nil || fin == 0 {
+			bm.Fatal(fin, err)
+		}
 	}
 }
 

@@ -414,6 +414,17 @@ func TestCleParLien(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	expect(t, ouvrir(jd[2], lien), 403, `{"error":"jeton"}`)
+	expect(t, post(boite+"/links", map[string]any{"s_boite": sb}), 200, `{"fin":0}`)
+	autre := enc.EncodeToString(rnd(32))
+	expect(t, post(boite+"/link", poser(autre, bloc)), 200, `{}`)
+	w = post(boite+"/links", map[string]any{"s_boite": sb})
+	if d := jsonOf(t, w); w.Code != 200 || len(d) != 1 || d["fin"].(float64) <= 0 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	expect(t, post(boite+"/links", map[string]any{"s_boite": enc.EncodeToString(rnd(32)), "couper": true}), 403, `{"error":"preuve"}`)
+	expect(t, post(boite+"/links", map[string]any{"s_boite": "AA"}), 400, badRequest)
+	expect(t, post(boite+"/links", map[string]any{"s_boite": sb, "couper": true}), 200, `{"fin":0}`)
+	expect(t, post(boite+"/links", map[string]any{"s_boite": sb}), 200, `{"fin":0}`)
 	expect(t, ouvrir(jd[3], lien), 200, `{"trouve":false}`)
 }
 
@@ -501,7 +512,7 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	boite := "/api/requests/" + enc.EncodeToString(rnd(16))
-	for _, p := range []string{boite + "/key", boite + "/qr", boite + "/link", boite, boite + "/read", boite + "/ack"} {
+	for _, p := range []string{boite + "/key", boite + "/qr", boite + "/link", boite + "/links", boite, boite + "/read", boite + "/ack"} {
 		if w := e.do(req{method: "POST", path: p, remote: r.remote, body: []byte(`{}`)}); w.Code != 429 {
 			t.Fatal(p, w.Code, w.Body.String())
 		}

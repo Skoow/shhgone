@@ -53,6 +53,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
 	mux.HandleFunc("POST /api/requests/{boite}/qr", a.poserQR)
 	mux.HandleFunc("POST /api/requests/{boite}/link", a.poserLien)
+	mux.HandleFunc("POST /api/requests/{boite}/links", a.etatLien)
 	mux.HandleFunc("POST /api/links", a.ouvrirLien)
 	mux.HandleFunc("POST /api/requests/{boite}", a.deposer)
 	mux.HandleFunc("POST /api/requests/{boite}/read", a.relever)
@@ -590,6 +591,32 @@ func (a annuaireAPI) poserLien(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// etatLien (sans session) : { s_boite, couper? } → { fin } : annuaire.EtatLien ; s_boite d'une autre boîte : 403 preuve.
+func (a annuaireAPI) etatLien(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	var b struct {
+		SBoite string `json:"s_boite"`
+		Couper bool   `json:"couper"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	boite, sb, err := preuveBoite(r, b.SBoite)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	fin, err := a.a.EtatLien(boite, sb, b.Couper)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"fin": fin})
 }
 
 // deposer (sans session) : corps de compte.TailleDemande octets pile (la demande scellée),
