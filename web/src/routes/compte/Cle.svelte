@@ -50,7 +50,7 @@
     }
   }
   let texte = $state("");
-  /** Groupe à retaper, tiré une fois par clé (COMPTE-19). */
+  /** Groupe à retaper, tiré une fois par clé. */
   const groupe = $derived(texte ? groupeAVerifier() : undefined);
   /** Clé copiée ou téléchargée (CleRecup) : « Revoir la clé » ne le perd pas. */
   let sauvee = $state(false);

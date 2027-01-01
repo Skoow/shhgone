@@ -1,6 +1,6 @@
 // Page Sécurité, « Vérifier cette version » d'un site construit avec un numéro publié
 // (SHH_VERSION, Release) : la page cite le numéro et le commit, et ses commandes vérifient
-// ce numéro-là (demande du 4 décembre). Sans numéro : content.test.ts (« dev »).
+// ce numéro-là. Sans numéro : content.test.ts (« dev »).
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("../../app/build", () => ({ BUILD_ID: "abcdef0", VERSION: "1.0.1", SHOWN: "1.0.1" }));

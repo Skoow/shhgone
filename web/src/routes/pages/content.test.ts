@@ -33,7 +33,7 @@ describe("règles de rédaction, sur toutes les pages et tous les textes affich�
     }
   });
 
-  // Retrait de l'ancien service (30 décembre 2026) : partages, discussions du site, offres, vente.
+  // Ancien service retiré : partages, discussions du site, offres, vente.
   test("aucune page ne décrit l'ancien service, ne vend ni ne promet rien", () => {
     const ancien = /\bpartages?\b|\bdiscussions?\b|\bsalons?\b|\boffres?\b|\babonnement|remboursement|rétractation|paiement|\bTVA\b|\bshares?\b|\bchats?\b|\brooms?\b|\bplans?\b|subscription|refund|payment|\bVAT\b/iu;
     for (const nom of PAGES)
@@ -46,8 +46,7 @@ describe("règles de rédaction, sur toutes les pages et tous les textes affich�
       }
   });
 
-  // Décision du propriétaire du 9 décembre : Sécurité et Confidentialité au minimum légal, sans
-  // réglage du chiffrement ni mécanisme interne.
+  // Sécurité et Confidentialité au minimum légal : ni réglage du chiffrement ni mécanisme interne.
   test("Sécurité et Confidentialité : aucun détail technique de sécurité ; la vérification seule en bas de page", () => {
     for (const l of LANGS) {
       for (const nom of ["securite", "confidentialite"] as const)
@@ -138,8 +137,7 @@ describe("Conditions et Sécurité", () => {
   });
 });
 
-// « Vérifier cette version » (spec §28.4, §28.8 C1 et C7) : section de la page Sécurité (25
-// novembre, demande du propriétaire), même contenu que l'ancienne page « /verify ».
+// « Vérifier cette version » (spec §28.4, §28.8 C1 et C7) : section de la page Sécurité.
 describe("section « Vérifier cette version » de la page Sécurité", () => {
   const section = (lang: "fr" | "en") => infoPage("securite", lang).blocks.find((b) => b.id === "verifier")!;
   const sub = (lang: "fr" | "en", id: string) => section(lang).sub!.find((s) => s.id === id)!;
@@ -266,8 +264,7 @@ describe("Mentions légales et Contact", () => {
   });
 });
 
-// Emplacements à compléter : retirés de toutes les pages et de tout texte affiché (décision du
-// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante.
+// Aucun emplacement à compléter : les phrases se passent de l'information manquante.
 describe("emplacements à compléter : aucun dans les pages ni les textes affichés", () => {
   // Toute forme entre crochets, quelle que soit la casse : « [À COMPLÉTER », « [a completer »,
   // « [TO BE COMPLETED », « [to be appointed », « [à désigner », « [à vérifier », « [to be checked »…

@@ -1,15 +1,10 @@
 <script lang="ts">
-  // Clé de récupération montrée une fois (conception du compte par passkey §3.1, écran 3 ; §3.5,
-  // nouvelle clé). Huit groupes en chasse fixe, « Copier »,
-  // « Télécharger (.txt) » (fichier fait sur l'appareil : la clé, une phrase, le pseudo et le jour
-  // depuis le 6 décembre, COMPTE-8 ; ni adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici. Demande du propriétaire
-  // (25 novembre) : « Je l'ai notée » reste grisé (aria-disabled, focalisable) tant que ni
-  // « Copier » ni « Télécharger » n'a servi ; cliqué quand même, une phrase courte dit pourquoi
-  // (annoncée) et le focus va sur « Copier ». 8 décembre (propriétaire) : la carte ne change pas
-  // de taille au clic sur « Copier ». 16 décembre (audit visuel B3) : un seul paragraphe court,
-  // le reste dans le composant « i » ; « Copier » et « Télécharger (.txt) » côte à côte, même
-  // style, sous la clé ; le rappel prend la place de la ligne d'attente, sous les deux boutons
-  // (rien ne bouge). Mêmes fichier et contenu qu'avant.
+  // Clé de récupération montrée une fois (conception du compte par passkey §3.1, §3.5) : huit
+  // groupes, « Copier », « Télécharger (.txt) » (fichier fait sur l'appareil : la clé, une phrase, le
+  // pseudo et le jour ; pas l'adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici.
+  // « Je l'ai notée » reste grisé (aria-disabled, focalisable) tant que ni « Copier » ni
+  // « Télécharger » n'a servi ; pressé quand même, une phrase annoncée dit pourquoi et le focus va
+  // sur « Copier ». Rien ne bouge ni ne change de taille au clic.
   import { tick } from "svelte";
   import { fichierTexte, jourLocal, nomFichierCle } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
@@ -21,8 +16,8 @@
   import GrilleCle from "./GrilleCle.svelte";
 
   /** `sauvee` : « Copier » ou « Télécharger » a servi (gardé par l'écran : « Revoir la clé » ne le perd pas). */
-  // `pseudo` (COMPTE-8, 6 décembre) : dans le fichier et dans son nom, avec le jour ; le pseudo
-  // n'est pas secret et le fichier ne quitte pas l'appareil.
+  // `pseudo` : dans le fichier et dans son nom, avec le jour ; il n'est pas secret et le fichier ne
+  // quitte pas l'appareil.
   type Props = { texte: string; onnotee: () => void; avertissement?: string; sauvee?: boolean; pseudo?: string };
   let { texte, onnotee, avertissement, sauvee = $bindable(false), pseudo }: Props = $props();
 

@@ -353,7 +353,7 @@ export function coffreLu<T>(o: {
   valeur: T;
   gen: number;
   /**
-  /**
+     /**
    * Gen d'un coffre déchiffré, plus grand que le plus grand vu : la session le retient sur
    * l'appareil avant que la valeur serve (D42-43).
    */

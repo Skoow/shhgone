@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Coffre plus ancien que celui déjà vu sur cet appareil (D42-43 ; décision du propriétaire du
-  // 6 décembre, campagne d'essais, n° 12) : rien n'est ouvert, modifié ni effacé ; l'explication et
-  // la seule sortie, « Se déconnecter » (avec confirmation, COMPTE-15), qui oublie aussi les gen vus.
+  // Coffre plus ancien que celui déjà vu sur cet appareil (D42-43) : rien n'est ouvert, modifié ni
+  // effacé ; l'explication et la seule sortie, « Se déconnecter » (avec confirmation), qui oublie
+  // aussi les gen vus.
   import { account, seDeconnecter } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";

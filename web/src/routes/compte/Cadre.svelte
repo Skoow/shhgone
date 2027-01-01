@@ -1,14 +1,12 @@
 <script lang="ts">
   // Cadre des pages du compte (conception compte §12, §21.15) : titre de l'écran (focus à
   // l'arrivée), sous-titre, contenu. Trois formes :
-  // - « panneaux » (connexion, récupération ; audit design, direction A) : deux
-  //   panneaux sur toute la largeur de la fenêtre. À droite le formulaire (colonne de 30 rem) ; à
-  //   gauche la promesse, un schéma sobre (appareil, chiffré, serveur) et trois points forts, sans
-  //   terme technique et sans rien promettre de faux (le serveur garde l'empreinte du pseudo, des
-  //   données chiffrées et quelques dates : jamais « rien n'est gardé »). Téléphone et tablette
-  //   (demande du 25 novembre) : le formulaire d'abord, centré et visible en entier dès l'arrivée ;
-  //   la scène passe dessous, réduite aux trois points forts (ni surtitre ni promesse, qui
-  //   redisent le premier point), et chaque idée n'est dite qu'une fois.
+  // - « panneaux » (connexion, récupération) : deux panneaux sur toute la largeur de la fenêtre. À
+  //   droite le formulaire (colonne de 30 rem) ; à gauche la promesse, un schéma (appareil,
+  //   chiffré, serveur) et trois points forts, sans terme technique ni promesse fausse (le serveur
+  //   garde l'empreinte du pseudo, des données chiffrées et quelques dates : jamais « rien n'est
+  //   gardé »). Téléphone et tablette : le formulaire d'abord, visible en entier dès l'arrivée ; la
+  //   scène passe dessous, réduite aux trois points forts.
   //   Dans le DOM, la scène vient APRÈS le formulaire (le titre, qui prend
   //   le focus, se lit en premier) ; seule la grille la place à gauche ou en haut.
   // - « large » (page Compte) : titre lu mais pas montré (la carte du profil ouvre la page).
@@ -49,7 +47,7 @@
       </div>
     </section>
     <aside class="scene" aria-labelledby="scene-promesse" data-scene>
-      <!-- Plus de surtitre « Compte par passkey » (retour du propriétaire, 1er décembre). -->
+      <!-- Pas de surtitre. -->
       <p class="promesse" id="scene-promesse">{t("account.scene.promise")}</p>
       <!-- Schéma : appareil (passkey), chiffré, serveur ; décor, dit par les points forts dessous. -->
       <div class="flux" aria-hidden="true">
@@ -151,9 +149,8 @@
     align-content: center;
     justify-items: center;
     padding: var(--sp-8) clamp(24px, 4vw, 56px);
-    /* Plus d'aplat gris ni de trait de séparation (retour du propriétaire, 1er décembre) : le
-       fond est celui de .deux, continu sous les deux moitiés ; le formulaire est dans une carte
-       en relief (.col). */
+    /* Le fond est celui de .deux, continu sous les deux moitiés ; le formulaire est dans une carte en
+       relief (.col). */
   }
   .col {
     display: grid;
@@ -161,10 +158,8 @@
     width: min(100%, 30rem);
     min-width: 0;
   }
-  /* Grand écran : le fond va d'un bord à l'autre, mais le contenu s'aligne sur les bords de la
-     barre du haut (logo à gauche, « Se connecter » à droite : même calcul que .wrap d'AppShell,
-     1 520 px au plus, marges de 20 puis 40 px). Avant, scène et carte débordaient de la barre
-     (retour du propriétaire, 1er décembre). */
+  /* Grand écran : le fond va d'un bord à l'autre, mais le contenu s'aligne sur les bords de la barre
+     du haut (même calcul que .wrap d'AppShell : 1 520 px au plus, marges de 20 puis 40 px). */
   @media (min-width: 900px) {
     .deux {
       --bord: calc(max(0px, (100cqw - 1520px) / 2) + var(--sp-5));
@@ -277,9 +272,8 @@
       0 0 0 6px rgb(var(--accent-rgb) / 0.06),
       0 16px 32px -16px rgb(var(--shadow-rgb));
   }
-  /* Fil en pointillé et UNE seule enveloppe, qui part de l'appareil, allume « Chiffré » en y
-     arrivant, repart, puis allume le serveur (retour du propriétaire, 1er décembre : il y avait
-     deux enveloppes à la fois et rien ne s'allumait). Boucle de 7 s ; arrêtée sous mouvement réduit. */
+  /* Fil en pointillé et une seule enveloppe, qui part de l'appareil, allume « Chiffré » en y
+     arrivant, repart, puis allume le serveur. Boucle de 7 s ; arrêtée sous mouvement réduit. */
   .fil {
     position: relative;
     align-self: center;
@@ -299,7 +293,7 @@
     background: var(--surface-3);
     box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.5);
     opacity: 0;
-    /* Deux passages puis arrêt (TRANS-20, WCAG 2.2.2) : plus de mouvement sans fin pendant la saisie. */
+    /* Deux passages puis arrêt (WCAG 2.2.2) : pas de mouvement sans fin pendant la saisie. */
     animation: passe-1 7s var(--ease-in-out) 2;
   }
   .fil b::after {
@@ -471,8 +465,8 @@
       /* Collée au pied de page, comme sur ordinateur (aucune bande vide entre les deux). */
     }
     .scene {
-      /* Même colonne que le formulaire au-dessus (30 rem au plus, centrée) : les points forts
-         commencent au même bord que le titre (décalés de 40 px en tablette avant). */
+      /* Même colonne que le formulaire au-dessus (30 rem au plus, centrée) : les points forts commencent
+         au même bord que le titre. */
       grid-template-columns: minmax(0, 30rem);
       align-content: start;
       gap: var(--sp-3);
@@ -504,9 +498,8 @@
       padding: 0;
       font-size: var(--fs-small);
     }
-    /* Point B (9 décembre) : le formulaire commence à la même hauteur que les fenêtres et les
-       cartes de message (--haut-carte, tokens.css ; 60 px d'en-tête au-dessus), plus centré
-       dans la hauteur de l'écran. */
+    /* Le formulaire commence à la même hauteur que les fenêtres et les cartes de message
+       (--haut-carte, tokens.css ; 60 px d'en-tête au-dessus). */
     .panneau {
       align-content: start;
       padding: calc(var(--haut-carte) - 60px) var(--sp-4) var(--sp-6);

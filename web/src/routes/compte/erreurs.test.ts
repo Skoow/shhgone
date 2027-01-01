@@ -7,7 +7,7 @@ const longueur = new Error("cle_recup_longueur");
 
 beforeEach(() => setLang("fr"));
 
-// Campagne d'essais du 6 décembre (COMPTE-18) : vide, trop court, puis « mal recopiée ».
+// Vide, trop court, puis « mal recopiée ».
 describe("clé de récupération : message selon la saisie", () => {
   it("vide, trop courte, contrôle faux", () => {
     expect(erreur(longueur, "cle", "  - ")).toEqual({ champ: "cle", texte: "Tape ta clé de récupération (32 caractères)." });
@@ -18,8 +18,8 @@ describe("clé de récupération : message selon la saisie", () => {
   });
 });
 
-// Décision du 7 décembre : la limite générale des requêtes (429 « rate ») a son texte, jamais
-// « Trop de tentatives » ; chaque autre 429 dit ce qui bloque et quand ça repart.
+// La limite générale des requêtes (429 « rate ») a son texte, jamais « Trop de tentatives » ; chaque
+// autre 429 dit ce qui bloque et quand ça repart.
 describe("refus 429 du compte", () => {
   it("rate : trop de requêtes depuis la connexion, FR et EN", () => {
     const rate = new CompteError(429, "rate", { retryAfterS: 60 });

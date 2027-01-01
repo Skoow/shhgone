@@ -1,5 +1,5 @@
-// Preuve anti-robot de connexion/fin (après le geste) et de recup (décision du 26 novembre ;
-// conception du compte par passkey §6.4). Le défi est lu et résolu en tâche de fond dès l'ouverture
+// Preuve anti-robot de connexion/fin (après le geste) et de recup (conception du compte par passkey
+// §6.4). Le défi est lu et résolu en tâche de fond dès l'ouverture
 // de l'écran (preparerPreuve), dans le Worker de captcha/pow ; il est renouvelé sans bruit avant son
 // échéance tant que l'écran reste ouvert. Un défi sert une fois. Rien ne se passe ici entre un geste
 // et navigator.credentials.

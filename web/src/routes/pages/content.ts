@@ -1,12 +1,11 @@
 // Pages d'information : Sécurité, Confidentialité, Conditions d'utilisation, Mentions légales,
 // Signaler un abus, Contact. Elles décrivent le site et le compte, seuls. Règles : jamais « 100 % »,
 // aucune allégation d'audit, aucune identité d'éditeur ni d'hébergeur inventée, aucun emplacement
-// entre crochets à compléter (décision du propriétaire, 2 décembre 2026), aucune adresse e-mail
-// hors des pages Contact et Mentions légales (CONTACT_EMAIL).
-// Sécurité et Confidentialité au minimum légal (décision du propriétaire, 9 décembre 2026) :
-// phrases courtes et générales. « tu » comme dans l'app, « vous » dans les textes juridiques
-// (Confidentialité, Conditions, Mentions légales). Confidentialité : RGPD art. 13. Éditeur : LCEN art. 1-1, I ;
-// C. com. R526-26 ; CGI art. 293 B. Tous ces textes sont à relire par le juriste.
+// entre crochets à compléter, aucune adresse e-mail hors des pages Contact et Mentions légales
+// (CONTACT_EMAIL). Sécurité et Confidentialité au minimum légal : phrases courtes et générales.
+// « tu » comme dans l'app, « vous » dans les textes juridiques (Confidentialité, Conditions,
+// Mentions légales). Confidentialité : RGPD art. 13. Éditeur : LCEN art. 1-1, I ; C. com. R526-26 ;
+// CGI art. 293 B. Tous ces textes sont à relire par le juriste.
 import { BUILD_ID, VERSION } from "../../app/build";
 import type { Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";

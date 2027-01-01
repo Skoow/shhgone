@@ -37,8 +37,8 @@ const CLE_LEN = 32;
 
 /**
  * `saisie` : la clé tapée, pour dire « vide » ou « il manque n caractères » plutôt que « mal
- * recopiée » (campagne d'essais du 6 décembre, COMPTE-18) ; même comptage que le moteur
- * (blancs et tirets retirés). Rien de la saisie n'est gardé ni affiché.
+ * recopiée » ; même comptage que le moteur (blancs et tirets retirés). Rien de la saisie n'est
+ * gardé ni affiché.
  */
 export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
   const code = codeDe(e);
@@ -65,14 +65,13 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "not_found":
     case "aucune_etape":
       return { texte: t("account.err.etape") };
-    // Limite générale des requêtes de la connexion (429 « rate », 7 décembre) : jamais « Trop de tentatives ».
+    // Limite générale des requêtes de la connexion (429 « rate ») : jamais « Trop de tentatives ».
     case "rate":
       return { texte: t("err.rate", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
     case "limit":
     case "limite":
-      // Connexion (décision du propriétaire du 15 décembre) : 20 échecs par heure ; au-delà, l'heure
-      // du prochain essai, arrondie à la minute au-dessus ; clé de récupération : les essais ;
-      // paramètres : les modifications du compte (7 décembre : chaque refus dit ce qui bloque).
+      // Connexion : 20 échecs par heure ; au-delà, l'heure du prochain essai, arrondie à la minute
+      // au-dessus. Clé de récupération : les essais. Paramètres : les modifications du compte.
       if (moment === "connexion")
         return { texte: t("account.err.limit.connexion", { heure: formatClock(Math.ceil((Date.now() + (x.retryAfterS ?? 60) * 1000) / 60_000) * 60_000, getLang()) }) };
       return { texte: t(moment === "cle" || moment === "confirmer" ? "account.err.limit.cle" : "account.err.limit", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
@@ -110,7 +109,7 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "preuve_invalide":
       return { texte: t("err.captcha") };
   }
-  // Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12).
+  // Coffre plus ancien que celui déjà vu ici.
   if (code === "coffre_recule") return { texte: t("account.err.recule") };
   if (ILLISIBLE.has(code)) return { texte: t("account.err.coffre") };
   return { texte: t("account.err.autre") };

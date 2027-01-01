@@ -8,9 +8,8 @@
   import Button from "../../ui/Button.svelte";
   import GrilleCle from "./GrilleCle.svelte";
 
-  // `groupe` : tiré par la page une fois par clé (campagne d'essais du 6 décembre, COMPTE-19) :
-  // « Revoir la clé » puis « Je l'ai notée » redemande le même groupe (sinon on relisait la clé à
-  // l'écran juste avant de taper un autre groupe).
+  // `groupe` : tiré une fois par clé. « Revoir la clé » puis « Je l'ai notée » redemande le même
+  // groupe, sinon on relirait la clé juste avant d'en taper un autre.
   type Props = { texte: string; bouton: string; onjuste: () => void | Promise<void>; onrevoir: () => void; groupe: number };
   let { texte, bouton, onjuste, onrevoir, groupe }: Props = $props();
   let saisie = $state("");

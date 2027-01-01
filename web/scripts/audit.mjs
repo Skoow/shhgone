@@ -15,7 +15,7 @@ let out;
 try {
   out = execFileSync("npm", ["audit", "--json"], { cwd: dir, encoding: "utf8" });
 } catch (e) {
-  out = e.stdout;  // npm audit sort en erreur dès qu'il trouve un avis
+  out = e.stdout; // npm audit sort en erreur dès qu'il trouve un avis
 }
 const report = JSON.parse(out);
 if (report.error || typeof report.vulnerabilities !== "object") {

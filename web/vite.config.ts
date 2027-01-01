@@ -140,11 +140,11 @@ export function powWorker(): Plugin {
 }
 
 /**
-  * Une seule langue au démarrage : ./en-source, importé par src/i18n/, est remplacé en production
-  * par en-source.verified.ts. Le dictionnaire anglais est écrit en JSON sous
-  * assets/locale-en-EMPREINTE.js (.js : cache immuable et compression du serveur Go) ; son adresse
-  * et son empreinte SHA-384 vont dans le script, jamais ses textes. Contrôle : check-dist.mjs.
-  */
+ * Une seule langue au démarrage : ./en-source, importé par src/i18n/, est remplacé en production
+ * par en-source.verified.ts. Le dictionnaire anglais est écrit en JSON sous
+ * assets/locale-en-EMPREINTE.js (.js : cache immuable et compression du serveur Go) ; son adresse
+ * et son empreinte SHA-384 vont dans le script, jamais ses textes. Contrôle : check-dist.mjs.
+ */
 export function langAsset(): Plugin {
   const VIRTUAL = "virtual:shh-lang";
   const here = fileURLToPath(new URL(".", import.meta.url));

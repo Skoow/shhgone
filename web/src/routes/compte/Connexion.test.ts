@@ -86,7 +86,7 @@ describe("connexion par passkey", () => {
     expect(texte()).not.toMatch(/Mot de passe|Adresse e-mail/);
     await presser("Se connecter avec une passkey");
     expect(C.seConnecter).toHaveBeenCalledWith("defaut", expect.any(Function));
-    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite
   });
 
   it("connexion réussie (4 décembre) : coche, puis « Mon compte » en 1,5 s ; déjà connecté : redirection directe", async () => {
@@ -119,8 +119,8 @@ describe("connexion par passkey", () => {
     expect(texte()).toContain("Cette passkey n'est liée à aucun compte.");
   });
 
-  // Décision du propriétaire du 15 décembre : 20 échecs par heure gardés ; sous la limite, un
-  // nouvel essai part tout de suite ; au-delà, l'écran dit l'heure du prochain essai.
+  // 20 échecs par heure au plus ; sous la limite, un nouvel essai part tout de suite ; au-delà,
+  // l'écran dit l'heure du prochain.
   it("echec_connexion_sous_la_limite_reessai_immediat : passkey refusée, le bouton reste actif et un second clic repart aussitôt", async () => {
     C.seConnecter.mockRejectedValueOnce(new CompteError(403, "identifiants"));
     await monter(Connexion);
@@ -193,7 +193,7 @@ describe("connexion par passkey", () => {
     expect(erreurDe("Clé de récupération")).toBe("Cette clé ouvre un autre compte que celui de la passkey.");
     await presser("Ouvrir");
     expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("abcd", expect.any(Function));
-    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite
   });
 
   it("session fermée pendant que la clé est demandée (401) : retour à « Se connecter avec une passkey », pas d'écran bloqué sur la clé", async () => {
@@ -261,7 +261,7 @@ describe("connexion par passkey", () => {
     expect(texte()).not.toMatch(/B-|banni/);
   });
 
-  // Campagne d'essais du 6 décembre (COMPTE-7, 22) : session fermée par le serveur, dite ici.
+  // Session fermée par le serveur, dite ici.
   it("session fermée par le serveur (401) : bandeau sur la page de connexion", async () => {
     account.sessionFermee = "session";
     await monter(Connexion);
@@ -324,14 +324,14 @@ describe("récupération par la clé", () => {
     await monter(Recuperation);
     saisir("Clé de récupération", "x");
     await presser("Ouvrir");
-    expect(erreurDe("Clé de récupération")).toBe("Il manque 31\u202fcaractères."); // COMPTE-18
+    expect(erreurDe("Clé de récupération")).toBe("Il manque 31\u202fcaractères.");
     await presser("Ouvrir");
     await presser("Plus tard");
     expect(C.ajouterPasskey).not.toHaveBeenCalled();
     expect(bouton("Continuer")).toBeTruthy();
   });
 
-  // D42-59 (2 décembre) : sur ordinateur, la passkey est créée sur le téléphone (QR), jamais sur l'ordinateur.
+  // Sur ordinateur, la passkey est créée sur le téléphone (QR), jamais sur l'ordinateur (D42-59).
   it("sur ordinateur : « Crée une passkey sur ton téléphone », QR et Bluetooth expliqués, parcours hybride ; sans PRF : message honnête", async () => {
     appareil("ordinateur");
     C.ajouterPasskey.mockResolvedValue("sans_prf");
@@ -340,8 +340,8 @@ describe("récupération par la clé", () => {
     await presser("Ouvrir");
     expect(texte()).toContain("Crée une passkey sur ton téléphone");
     expect(texte()).not.toContain("Crée une passkey sur cet appareil");
-    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
-    expect(document.querySelector("[data-indice-titre]")).toBeNull(); // plus de titre (audit visuel B2)
+    // Encadré court (D42-65) : deux étapes numérotées (liste ordonnée), note Bluetooth.
+    expect(document.querySelector("[data-indice-titre]")).toBeNull();
     expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scanne le QR code qui va s'afficher", "2Confirme sur ton téléphone"]);
     expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
@@ -351,15 +351,15 @@ describe("récupération par la clé", () => {
   });
 });
 
-// Décision du 25 novembre (conception §18) : sur ordinateur, le téléphone d'abord (QR), puis cet
+// Conception §18 : sur ordinateur, le téléphone d'abord (QR), puis cet
 // ordinateur (passkeys d'ordinateur déjà existantes : toujours utilisables, D42-59).
 describe("connexion sur ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
   it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; plus de passkey de cet ordinateur", async () => {
     await monter(Connexion);
-    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
-    expect(document.querySelector("[data-indice-titre]")).toBeNull(); // plus de titre (audit visuel B2)
+    // Encadré court (D42-65) : deux étapes numérotées (liste ordonnée), note Bluetooth.
+    expect(document.querySelector("[data-indice-titre]")).toBeNull();
     expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scanne le QR code qui va s'afficher", "2Confirme sur ton téléphone"]);
     expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
     expect(() => bouton("Se connecter avec une passkey")).toThrow();
@@ -370,7 +370,7 @@ describe("connexion sur ordinateur", () => {
   });
 });
 
-// Depuis le 2 décembre (décision du propriétaire) : sur ordinateur, toujours par le téléphone ;
+// Sur ordinateur, toujours par le téléphone ;
 // aucun bouton « cet ordinateur ».
 describe("connexion sur ordinateur : plus de passkey de cet ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
@@ -398,7 +398,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     await presser("Se connecter avec une passkey");
     expect(PV.obtenirPreuve).toHaveBeenCalledTimes(1);
     expect(texte()).not.toContain("Vérification en cours");
-    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite
   });
 
   it("calcul pas fini après la cérémonie : « Vérification en cours… » (annoncé), puis plus rien", async () => {
@@ -423,7 +423,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     await fin;
     await attendre();
     expect(texte()).not.toContain("Vérification en cours");
-    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite
   });
 
   it("récupération : preuve calculée à l'ouverture, passée à ouvrirAvecCle ; calcul impossible : message", async () => {

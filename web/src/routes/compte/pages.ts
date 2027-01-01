@@ -8,11 +8,11 @@ export { ecouterAutresOnglets, restaurer, seDeconnecter, verifierAuRetour } from
 export const connecte = (): boolean => account.etat === "ouvert";
 /** Pseudo du profil ouvert (menu du compte de la barre du haut), ou null. */
 export const pseudoCompte = (): string | null => (account.etat === "ouvert" ? (account.profil?.pseudo ?? null) : null);
-/** Photo du profil (menu du compte de la barre du haut, retour du 10 décembre). */
+/** Photo du profil (menu du compte de la barre du haut). */
 export const photoCompte = (): Uint8Array | null => (account.etat === "ouvert" ? (account.profil?.photo ?? null) : null);
 /** Compte supprimé depuis cette page : l'écran de fin de la page Compte reste affiché sans session. */
 export const supprime = (): boolean => account.supprime;
-/** Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12) : bloqué. */
+/** Coffre plus ancien que celui déjà vu ici : bloqué. */
 export const coffreRecule = (): boolean => account.erreur === "coffre_recule";
-/** Session fermée par le serveur pendant la visite (COMPTE-7, 22) : dit sur toutes les pages. */
+/** Session fermée par le serveur pendant la visite : dit sur toutes les pages. */
 export const sessionFermee = () => account.etat !== "ouvert" && account.sessionFermee;

@@ -5,11 +5,11 @@
   //    seul A_r part (route recup) : jamais la clé.
   // 2. « Créez une passkey sur cet appareil » : la cérémonie d'ajout est chargée dès la session
   //    ouverte (récente), le clic appelle navigator.credentials.create sans requête avant.
-  //    Sur ordinateur (D42-59, 2 décembre) : « Créez une passkey sur votre téléphone », par le QR
-  //    du navigateur (parcours « hybride »), jamais sur l'ordinateur lui-même.
-  //    « Plus tard » reste possible (la personne a peut-être ses passkeys sur un autre appareil).
-  // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
-  // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
+  //    Sur ordinateur (D42-59) : « Créez une passkey sur votre téléphone », par le QR du
+  //    navigateur (parcours « hybride »), jamais sur l'ordinateur lui-même.
+  //    « Plus tard » reste possible (ses passkeys sont peut-être sur un autre appareil).
+  // La preuve anti-robot est calculée dès l'ouverture et jointe à recup ; « Vérification en
+  // cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
   import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, sessionRecente } from "../../account/session.svelte";
   import type { Preuve as AntiRobot } from "../../account/api";
@@ -30,7 +30,7 @@
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
 
-  // Déjà connecté (décision du propriétaire du 6 décembre, n° 15) : « cle » avec DejaConnecte.
+  // Déjà connecté : « cle » avec DejaConnecte.
   let vue = $state<"cle" | "passkey" | "second" | "fini">("cle");
   let cle = $state("");
   let errCle = $state("");

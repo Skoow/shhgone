@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Clé de récupération alors qu'un compte est déjà ouvert sur cet appareil
-  // (décision du propriétaire du 6 décembre, campagne d'essais, n° 15 ; COMPTE-6) : le compte
-  // ouvert n'est jamais remplacé sans le dire ; on propose de se déconnecter d'abord (confirmé,
-  // COMPTE-15), ou de revenir à son compte. Après « Se déconnecter », la page montre le formulaire.
+  // Clé de récupération alors qu'un compte est déjà ouvert sur cet appareil : il n'est jamais
+  // remplacé sans le dire ; on propose de se déconnecter d'abord (confirmé) ou de revenir à son
+  // compte. Après « Se déconnecter », la page montre le formulaire.
   import { account, seDeconnecter } from "../../account/session.svelte";
   import { followLink, href } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";

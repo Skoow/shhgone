@@ -1,4 +1,4 @@
-// Typographie des pages d'information (TEXTES-15, campagne d'essais du 6 décembre) : appliquée
+// Typographie des pages d'information : appliquée
 // au rendu (InfoPage.svelte), sur tout le texte lu, jamais sur les lignes de commande à recopier
 // (`code`), les liens ni l'adresse. Les textes de content.ts restent écrits avec des espaces
 // ordinaires ; ce qui s'affiche suit les règles du reste du site (fr.ts, test de i18n.test.ts) :

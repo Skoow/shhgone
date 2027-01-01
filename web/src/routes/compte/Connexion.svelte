@@ -8,13 +8,11 @@
   // (jamais de repli silencieux) ; l'enveloppe de la passkey est alors réparée.
   // Compte banni : sa passkey reçoit « banni » après vérification de sa signature (D42-61) : motif,
   // numéro et adresse pour contester (D42-167, erreurs.ts).
-  // Sur ordinateur, toujours par le téléphone (QR du navigateur, parcours « hybride » ; décision du
-  // propriétaire du 2 décembre) ; le navigateur propose quand même une passkey synchronisée sur
-  // l'ordinateur s'il en a une.
-  // Anti-robot (décision du 26 novembre) : la preuve est calculée en tâche de fond dès l'ouverture
-  // de la page (preparerPreuve) et ne part qu'avec connexion/fin, APRÈS la cérémonie ; rien ne
-  // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
-  // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
+  // Sur ordinateur, toujours par le téléphone (QR du navigateur, parcours « hybride ») ; le
+  // navigateur propose quand même une passkey synchronisée sur l'ordinateur s'il en a une.
+  // La preuve anti-robot est calculée dès l'ouverture de la page (preparerPreuve) et ne part qu'avec
+  // connexion/fin, après la cérémonie : rien entre le clic et navigator.credentials.get. Invisible,
+  // sauf si le calcul n'est pas fini quand la passkey répond : « Vérification en cours… ».
   import { tick, untrack } from "svelte";
   import { account, annulerCle, cleRequise, CompteError, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter } from "../../account/session.svelte";
   import type { Preuve } from "../../account/api";
@@ -158,8 +156,8 @@
 </script>
 
 {#if vue === "connecte"}
-  <!-- Connexion réussie (4 décembre) : carte de message commune (point 24), sans la scène de
-       gauche ni « Continuer » ; annoncée par ouvert(). -->
+  <!-- Connexion réussie : carte de message commune, sans la scène de gauche ni « Continuer » ;
+       annoncée par ouvert(). -->
   <CarteMessage data-connecte titre={t("account.login.success")} annonce={false}>
     {#snippet visuel()}<Coche />{/snippet}
     {#if account.cleLocale}<p data-cle-locale>{t("account.localKey")}</p>{/if}

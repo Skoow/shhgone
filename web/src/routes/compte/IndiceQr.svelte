@@ -1,10 +1,8 @@
 <script lang="ts">
-  // Sur ordinateur (décision du 25 novembre, conception du compte §19 ; passkey toujours sur le
-  // téléphone, D42-59) : ce qui va se passer quand le navigateur montre son QR « utiliser un
-  // téléphone ». Encadré court (2 décembre, D42-65) : deux étapes numérotées (liste ordonnée) et
-  // une note dans le composant « i » (Bluetooth). Plus de
-  // titre (16 décembre, audit visuel B2 : il redisait le bouton). Les numéros des pastilles sont
-  // un décor (la liste ordonnée porte l'ordre).
+  // Sur ordinateur (conception du compte §19 ; passkey toujours sur le téléphone, D42-59) : ce qui
+  // va se passer quand le navigateur montre son QR « utiliser un téléphone ». Deux étapes (liste
+  // ordonnée) et une note « i » sur le Bluetooth. Les numéros des pastilles sont un décor : la liste
+  // ordonnée porte l'ordre.
   import { t } from "../../i18n/i18n.svelte";
 
   const etapes = $derived([t("account.qr.etape1"), t("account.qr.etape2")]);

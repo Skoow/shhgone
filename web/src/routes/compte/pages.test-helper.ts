@@ -7,7 +7,7 @@ export async function monter(C: unknown, props: Record<string, unknown> = {}): P
   app = mount(C as never, { target: document.body, props }) as Record<string, unknown>;
   await attendre();
 }
-/** Page Compte (4 décembre) : une section à la fois ; ouvre celle-ci par son bouton du menu. */
+/** Page Compte : une section à la fois ; ouvre celle-ci par son bouton du menu. */
 export async function section(id: string): Promise<void> {
   const b = document.querySelector<HTMLButtonElement>(`[data-onglet="${id}"]`);
   if (!b) throw new Error(`section « ${id} » absente du menu`);
@@ -67,7 +67,7 @@ export async function noterCle(): Promise<void> {
 
 /**
  * Sorte d'appareil vue par estMobile (account/device.ts) : pointeur grossier pour un téléphone,
- * fin pour un ordinateur (décision du 25 novembre, conception du compte §19). Avant monter().
+ * fin pour un ordinateur (conception du compte §19). Avant monter().
  */
 export function appareil(sorte: "telephone" | "ordinateur"): void {
   const coarse = sorte === "telephone";

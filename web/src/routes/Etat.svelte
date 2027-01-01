@@ -1,5 +1,5 @@
 <script lang="ts">
-  // État du service (page à part, 28 novembre) : ce que le serveur dit de lui-même par
+  // État du service : ce que le serveur dit de lui-même par
   // GET /api/status (aucune donnée envoyée, aucune gardée) : maintenance annoncée, puis un
   // voyant par service. Relu chaque minute tant que l'onglet est visible. Au build, la page est
   // écrite sans état (« Lecture de l'état… ») : le navigateur le lit au chargement.

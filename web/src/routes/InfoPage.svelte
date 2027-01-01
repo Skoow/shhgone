@@ -1,12 +1,9 @@
 <script lang="ts">
   // Page d'information (Sécurité, avec sa section « Vérifier cette version », Confidentialité,
-  // Conditions, Mentions légales, Signaler un abus, Contact) : lecture d'abord, colonne de texte de 70 à 80 signes par ligne, titres
-  // ancrés par id (sans « # » dans l'adresse : le « # » est réservé aux clés). Bandeau « En cours de rédaction »
-  // pour les pages juridiques que doit compléter.
-  // Refonte (« ancien, trop serré, pavé ») : plus de carte ni de
-  // cadre ; un grand en-tête sur le fond du site, fermé par une couture en demi-teinte ; sur
-  // ordinateur, le sommaire reste à gauche pendant la lecture et suit la section lue ; sur
-  // téléphone, il devient une rangée de pastilles. Sections espacées, texte plus grand.
+  // Conditions, Mentions légales, Signaler un abus, Contact) : lecture d'abord, colonne de texte de
+  // 70 à 80 signes par ligne, titres ancrés par id (sans « # » dans l'adresse : le « # » est réservé
+  // aux clés). Sur ordinateur, le sommaire reste à gauche et suit la section lue ; sur téléphone,
+  // c'est une rangée de pastilles.
   import { followLink, href } from "../app/router.svelte";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
@@ -18,7 +15,7 @@
 
   /** `section` : id d'une section ouverte au chargement (« /verify » : la section de Sécurité). */
   let { name, section }: { name: InfoName; section?: string } = $props();
-  // TEXTES-15 : espaces insécables appliquées à l'affichage (pages/typo.ts), jamais aux commandes.
+  // Espaces insécables appliquées à l'affichage (pages/typo.ts), jamais aux commandes.
   const page = $derived(typoPage(infoPage(name, getLang()), getLang()));
   const idOf = (b: { id?: string }, i: number) => b.id ?? `info-b-${i}`;
   let current = $state("");
@@ -190,7 +187,7 @@
   }
   .toc-h {
     margin: 0;
-    /* Casse de phrase (audit du 25 novembre : plus de capitales espacées). */
+    /* Casse de phrase. */
     color: var(--text-3);
     font-size: var(--fs-small);
     font-weight: 600;
@@ -474,7 +471,7 @@
     cursor: pointer;
     border-radius: var(--r-xl);
   }
-  /* Téléphone : « $ Détails techniques (pour les experts) » sur une ligne à 390 px (point 8). */
+  /* Téléphone : « $ Détails techniques (pour les experts) » sur une ligne à 390 px. */
   @media (max-width: 479px) {
     .tech summary {
       padding-inline: var(--sp-4);
