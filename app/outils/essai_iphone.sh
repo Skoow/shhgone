@@ -13,6 +13,6 @@ xcodebuild test -project ios/Essai/Essai.xcodeproj -scheme Essai -destination "i
 [ "$ok" = 0 ] || sed -n '/Test Case/,$p' "$journal" | grep . | grep -vE 't = .*(Check|Capturing)' | head -400
 d=$(xcrun simctl get_app_container "$1" com.shhgone.app data)
 cat "$d/Library/Application Support/essai"
-find "$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Containers" -name 'Essai*' -exec ls -l {} + || true
+find "$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Containers" -name 'Essai*.pdf' -exec shasum -a 256 {} + || true
 grep -q 'ESSAI : premier écran' "$d/Library/Application Support/essai"
 exit "$ok"

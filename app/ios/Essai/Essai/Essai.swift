@@ -11,11 +11,18 @@ final class Essai: XCTestCase {
     let systeme = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     touche(systeme.alerts.buttons["Allow"], systeme)
     touche(app.buttons["Open"].firstMatch, app)
+    sleep(5)
+    if app.buttons["Open"].exists { XCTFail("dossier pas ouvert ;" + vu(app)) }
     _ = app.buttons["Créer un compte"].waitForExistence(timeout: 60)
   }
 
+  private func vu(_ ou: XCUIApplication) -> String {
+    let l = ou.debugDescription.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    return " à l'écran :\n" + l.filter { !$0.hasPrefix("Other") || $0.contains("label:") }.joined(separator: "\n")
+  }
+
   private func touche(_ e: XCUIElement, _ ou: XCUIApplication) {
-    guard e.waitForExistence(timeout: 60) else { return XCTFail("absent ; à l'écran :\n\(ou.debugDescription)") }
+    guard e.waitForExistence(timeout: 60) else { return XCTFail("absent ;" + vu(ou)) }
     // Les images du sélecteur, dessinées par un autre programme, ne se disent pas touchables.
     e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }

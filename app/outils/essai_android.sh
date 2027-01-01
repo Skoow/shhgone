@@ -26,7 +26,6 @@ cat "$sortie"
 [ "$("${adb[@]}" shell 'ls /sdcard/Download' | grep -c '^Essai.*\.pdf')" = 2 ]
 [ "$("${adb[@]}" shell 'ls /sdcard/Download' | wc -l)" = 2 ]
 attendu=$(python3 -c 'import hashlib; print(hashlib.sha256(bytes(i * 7 & 255 for i in range(1 << 20)) * 2).hexdigest())')
-"${adb[@]}" shell 'cd /sdcard/Download; for f in *; do cat "$f" | wc -c; done; md5sum *'
 for f in 'Essai.pdf' "$("${adb[@]}" shell 'ls /sdcard/Download' | tr -d '\r' | grep '(')"; do
 	"${adb[@]}" exec-out "cat '/sdcard/Download/$f'" | sha256sum | tee /dev/stderr | grep -q "$attendu"
 done
