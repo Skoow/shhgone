@@ -3,16 +3,17 @@
 
 use super::{
     Action, Commun, Ecriture, Erreur, INTERNE, INVALIDE, Identite, KP_ORDINAIRES, Mutation, Recue,
-    Suite, autre_ik, secrets,
+    Suite, autre_ik, ma_cle, mon_ik, secrets,
 };
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
 use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Conversations, Cx};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
-    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, boite_demandes, invitation_lien,
-    invitation_qr, jeton_lien, jeton_qr, key_package_compte, key_package_compte_ordinaire,
-    nouvel_id, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
+    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, Parle, boite_demandes,
+    invitation_lien, invitation_qr, jeton_lien, jeton_qr, key_package_compte,
+    key_package_compte_ordinaire, nouvel_id, rejoindre_conversation, verifier_demande,
+    verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -57,6 +58,7 @@ impl std::fmt::Debug for DemandeRecue {
 struct EnAttente {
     recue: DemandeRecue,
     /// Welcome de la demande : rejoué sur une copie de l'identité gardée, à la décision.
+    parle: Parle,
     welcome: Vec<u8>,
     conversation: Conversation,
     preuve: Option<[u8; 32]>,
@@ -328,9 +330,7 @@ impl Identite {
         secret: &[u8; 16],
     ) -> Result<Zeroizing<String>, Erreur> {
         let (_, boite) = boite(commun, self.soi)?;
-        let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
-        let g = j.identite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
-        let cle = CleIdentite::depuis_graine(g);
+        let cle = ma_cle(commun, self.soi)?;
         Ok(Zeroizing::new(forme(&cle, &boite, secret)))
     }
 
@@ -494,6 +494,7 @@ impl Identite {
         let (_, _, trousseau) = secrets(commun, self.soi)?;
         let (s, boite) = boite(commun, self.soi)?;
         let cle_serveur = commun.cle_serveur.ok_or(INVALIDE)?;
+        let nous = mon_ik(commun, self.soi)?;
         let Some(m) = &self.conversations else {
             return Err(Erreur::IdentiteAbsente);
         };
@@ -537,7 +538,9 @@ impl Identite {
                 d.vues.insert(empreinte);
                 vues.push(empreinte.to_vec());
             };
-            if matches!(sorte, Decision::Ignoree | Decision::DejaVue) {
+            // Sans sa preuve signée de nous avoir parlé, il ne serait pas signalable.
+            let parle = dem.parle.vaut(&dem.ik, &nous, jour);
+            if matches!(sorte, Decision::Ignoree | Decision::DejaVue) || !parle {
                 vue();
                 jeter.push(n);
                 continue;
@@ -581,6 +584,7 @@ impl Identite {
             };
             let x = EnAttente {
                 recue,
+                parle: dem.parle.clone(),
                 welcome: dem.welcome.clone(),
                 conversation,
                 preuve: dem.preuve_qr,
@@ -741,6 +745,7 @@ impl Identite {
                 verifie: x.recue.qr,
                 depuis: commun.jour,
                 s_conv: Zeroizing::new(*x.conversation.s_conv()),
+                parle: x.parle.clone(),
             },
         };
         self.demandes.decision = Some(EnDecision {

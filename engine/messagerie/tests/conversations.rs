@@ -14,8 +14,8 @@ use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
     CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
-    IdentiteCompte, Message, MessageConv, Minuteur, Regle, TAILLE_TRAME, boite_de, cles_boite,
-    creer_conversation, decoder, empreinte_lecteur, encoder, encoder_conv, id_groupe,
+    IdentiteCompte, Message, MessageConv, Minuteur, Parle, Regle, TAILLE_TRAME, boite_de,
+    cles_boite, creer_conversation, decoder, empreinte_lecteur, encoder, encoder_conv, id_groupe,
     key_package_compte, rejoindre_conversation, taille4,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -26,6 +26,7 @@ mod groupes;
 
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
+const AUJOURD_HUI: u32 = (T0 / 86_400_000) as u32;
 const MINUTE: u64 = 60_000;
 const HEURE: u64 = 60 * MINUTE;
 const RETOUR_MAX: u64 = 7 * 24 * HEURE;
@@ -286,6 +287,7 @@ impl App {
 
 struct App {
     m: Option<Conversations>,
+    graine: u8,
     identite: Vec<u8>,
     ik_autre: Ik,
     /// Conversations du coffre privé : `IK`, `S_conv`, contact.
@@ -418,6 +420,7 @@ impl Monde {
         let cb = rejoindre_conversation(&b, &w, &ik(1)).unwrap();
         let app = |id: &IdentiteCompte, autre: u8| App {
             m: None,
+            graine: 3 - autre,
             identite: id.exporter().unwrap().to_vec(),
             ik_autre: ik(autre),
             coffre: vec![],
@@ -559,6 +562,7 @@ impl Monde {
         });
         let o = Ouverture {
             identite: IdentiteCompte::importer(&a.identite).unwrap(),
+            cle: Some(CleIdentite::depuis_graine(&[a.graine; 32])),
             pseudo: "moi".into(),
             compte: COMPTE.into(),
             enregistrements: enregistrements.collect(),
@@ -594,6 +598,7 @@ impl Monde {
         let a = &self.apps[i];
         let neuf = App {
             m: None,
+            graine: a.graine,
             identite: a.identite.clone(),
             ik_autre: a.ik_autre,
             coffre: a.coffre.clone(),
@@ -766,7 +771,9 @@ impl Monde {
                             jetable: _,
                             verifie,
                             s_conv,
+                            parle,
                         } => {
+                            assert!(parle.vaut(&ik, &self::ik(app.graine), u32::MAX));
                             app.coffre.retain(|x| x.0 != ik);
                             app.coffre.push((ik, *s_conv, true));
                             app.contacts.push((ik, pseudo, verifie));
@@ -1689,6 +1696,7 @@ fn autre_compte_refuse_a_l_ouverture() {
     let (m, boite) = Monde::nouveau();
     let o = Ouverture {
         identite: IdentiteCompte::importer(&m.apps[A].identite).unwrap(),
+        cle: None,
         pseudo: "moi".into(),
         compte: "un-autre".into(),
         enregistrements: vec![Enregistrement {
@@ -2603,25 +2611,55 @@ fn qr_verifie() {
     assert_eq!(m.apps[A].contacts, [(ik(2), String::new(), true)]);
 }
 
-/// Avant l'acceptation, un message qui n'est pas le profil n'est ni remis ni pris pour une
-/// acceptation.
+/// Avant l'acceptation, rien d'autre n'est remis ni pris pour elle : un message, l'ancien profil,
+/// une preuve signée par un autre, pour un autre, ou d'un jour à venir.
 #[test]
-fn avant_acceptation_rien_que_le_profil() {
+fn avant_acceptation_rien_que_sa_preuve_signee() {
     let (mut m, boite, mut cb) = Monde::demande(false, "bob");
     let b = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
-    let mls = cb.envoyer(&b, &enveloppe("pas un profil")).unwrap();
-    let e = EnTete4 {
-        volatile: false,
-        minuteur: Minuteur::SeptJours,
+    let profil = Enveloppe {
+        id: [8; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: Message::Profil {
+            pseudo: "bob".into(),
+            couleur: 0,
+            avatar: None,
+        },
     };
-    for t in cb.sceller(e, &mls).unwrap() {
-        let rang = m.injecter(boite, t);
-        m.pousser(boite, rang, None);
+    let cle = |n| CleIdentite::depuis_graine(&[n; 32]);
+    let preuve = |de, pour, jour| {
+        let parle = Parle::signer(&cle(de), jour, &ik(pour));
+        conv(MessageConv::Parle(parle))
+    };
+    let faux = [
+        enveloppe("pas un profil"),
+        encoder(&profil).unwrap().to_vec(),
+        preuve(3, 1, AUJOURD_HUI),
+        preuve(2, 3, AUJOURD_HUI),
+        preuve(2, 1, AUJOURD_HUI + 2),
+    ];
+    let mut deposer = |m: &mut Monde, clair: &[u8]| {
+        let mls = cb.envoyer(&b, clair).unwrap();
+        let e = EnTete4 {
+            volatile: false,
+            minuteur: Minuteur::SeptJours,
+        };
+        for t in cb.sceller(e, &mls).unwrap() {
+            let rang = m.injecter(boite, t);
+            m.pousser(boite, rang, None);
+        }
+        m.vider();
+    };
+    for clair in faux {
+        deposer(&mut m, &clair);
+        assert!(m.textes(A).is_empty());
+        assert_eq!(m.disque(A, &boite)["accepte"], false);
+        assert!(m.apps[A].contacts.is_empty());
     }
-    m.vider();
-    assert!(m.textes(A).is_empty());
-    assert_eq!(m.disque(A, &boite)["accepte"], false);
-    assert!(m.apps[A].contacts.is_empty());
+    deposer(&mut m, &preuve(2, 1, AUJOURD_HUI));
+    assert_eq!(m.disque(A, &boite)["accepte"], true);
+    assert_eq!(m.apps[A].contacts.len(), 1);
 }
 
 /// Écriture du coffre ratée à l'acceptation : rien n'est gardé, la trame reste au serveur et
@@ -3342,24 +3380,22 @@ fn blocage_coffre_pas_ecrit_rejoue_a_l_ouverture() {
     assert!(m.apps[A].p4.blocages.is_empty());
 }
 
-fn fin() -> Vec<u8> {
+fn conv(message: MessageConv) -> Vec<u8> {
     let e = EnveloppeConv {
         id: [9; 16],
         heure_ms: T0,
         regle: Regle::Desactive,
-        message: MessageConv::Fin,
+        message,
     };
     encoder_conv(&e).unwrap().to_vec()
 }
 
+fn fin() -> Vec<u8> {
+    conv(MessageConv::Fin)
+}
+
 fn adieu() -> Vec<u8> {
-    let e = EnveloppeConv {
-        id: [9; 16],
-        heure_ms: T0,
-        regle: Regle::Desactive,
-        message: MessageConv::Adieu,
-    };
-    encoder_conv(&e).unwrap().to_vec()
+    conv(MessageConv::Adieu)
 }
 
 /// Message `adieu` (compte de l'autre supprimé) ou `fin` (identité supprimée, D42-249) : remis à la discussion, puis

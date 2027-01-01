@@ -20,6 +20,7 @@ impl Monde {
         assert_eq!(self.ajouter_app(B), i);
         let n = i as u8 + 1;
         let id = identite(n);
+        self.apps[i].graine = n;
         let kp = key_package_compte(&id).unwrap();
         let a = IdentiteCompte::importer(&self.apps[A].identite).unwrap();
         let (ca, w) = creer_conversation(&a, &kp, &ik(n)).unwrap();

@@ -17,6 +17,7 @@ mod message;
 mod messages_conv;
 mod point;
 pub mod politique;
+mod signalement;
 mod stockage;
 mod texte;
 pub mod trajet;
@@ -74,6 +75,10 @@ pub use messages_conv::{
 pub use point::{
     MAX_MORCEAUX_POINT, TAILLE_POINT, ouvrir_point, ouvrir_point_groupe, sceller_point,
     sceller_point_groupe,
+};
+pub use signalement::{
+    ETIQUETTE_PARLE, ETIQUETTE_SIGNALEMENT, Motif, Parle, TAILLE_PARLE, TAILLE_TEXTE_SCELLE,
+    signer_signalement,
 };
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{

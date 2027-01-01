@@ -40,10 +40,10 @@ use crate::transport::{
 use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
-    Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error, GesteGroupe,
-    IdentiteCompte, Message, MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv,
-    effacer_json, encoder, encoder_conv, entrer_groupe, id_groupe, lire_entree_signee, nouvel_id,
-    revenir,
+    CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error,
+    GesteGroupe, IdentiteCompte, Message, MessageConv, Minuteur, Parle, Recu, Regle, cles_boite,
+    decoder, decoder_conv, effacer_json, encoder, encoder_conv, entrer_groupe, id_groupe,
+    lire_entree_signee, nouvel_id, revenir,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -157,7 +157,9 @@ pub struct Enregistrement {
 pub struct Ouverture {
     /// Identité d'appareil (celle de nos feuilles).
     pub identite: IdentiteCompte,
-    /// Pseudo du compte, porté par le profil.
+    /// Signe « on s'est parlé » à qui nous acceptons ; aucune : compte en cours de suppression.
+    pub cle: Option<CleIdentite>,
+    /// Pseudo du compte, dit dans les groupes.
     pub pseudo: String,
     /// Empreinte du compte, écrite dans chaque enregistrement (`c`).
     pub compte: String,
@@ -189,6 +191,8 @@ pub enum Coffre {
         jetable: bool,
         verifie: bool,
         s_conv: Zeroizing<[u8; 32]>,
+        /// Signée par lui, vérifiée : de quoi le signaler.
+        parle: Parle,
     },
     /// L'autre a fermé la boîte : mention « Tu as été bloqué » à garder pour `ik`, et ce `S_conv`
     /// retiré s'il y est encore.
@@ -760,6 +764,7 @@ struct Cours {
 pub struct Conversations {
     transport: Transport,
     identite: IdentiteCompte,
+    cle: Option<CleIdentite>,
     pseudo: String,
     /// Photo du profil en petit ; `None` : pas encore dite.
     vignette: Option<Option<Vec<u8>>>,
@@ -1015,10 +1020,20 @@ fn dernier_mot(donnees: &[u8]) -> Option<Message> {
     Some(e.message).filter(est_dernier_mot)
 }
 
-/// Enveloppe du salon lue : profil ou non, et son `id`.
-fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
-    let e = decoder(donnees).ok()?;
-    Some((matches!(e.message, Message::Profil { .. }), e.id))
+fn jour(cx: &Cx) -> u32 {
+    (cx.maintenant / JOUR) as u32
+}
+
+/// `id` d'un message du salon.
+fn id_de(donnees: &[u8]) -> Option<Id> {
+    decoder(donnees).ok().map(|e| e.id)
+}
+
+fn parle(donnees: &[u8]) -> Option<Parle> {
+    match decoder_conv(donnees).ok()??.message {
+        MessageConv::Parle(p) => Some(p),
+        _ => None,
+    }
 }
 
 /// Un nom quitté revient à tous après ce délai (serveur, `pseudos_liberes`).
@@ -1096,6 +1111,7 @@ impl Conversations {
         let mut m = Self {
             transport: Transport::new(),
             identite: o.identite,
+            cle: o.cle,
             pseudo: o.pseudo,
             vignette: None,
             compte: o.compte,
@@ -1321,7 +1337,7 @@ impl Conversations {
     pub(crate) fn attend(&self, ik: &Ik, id: &Id) -> bool {
         let est = |e: &Envoi| {
             let clair = e.clair.as_ref();
-            clair.and_then(|c| enveloppe(c)).is_some_and(|x| x.1 == *id)
+            clair.and_then(|c| id_de(c)) == Some(*id)
         };
         let l = self.garde.convs.values().filter(|g| g.ik_autre == *ik);
         l.flat_map(|g| &g.envois).any(est)
@@ -2284,8 +2300,7 @@ impl Conversations {
         })
     }
 
-    /// Profil dû mis en boîte (le premier message de B, qui porte l'acceptation), puis mise à
-    /// jour.
+    /// Acceptation due mise en boîte (le premier message de B), puis mise à jour.
     fn profil(
         &mut self,
         cx: &Cx,
@@ -2300,7 +2315,7 @@ impl Conversations {
         if let Some(signee) = x.entree.take() {
             envois.push(self.envoi_conv(cx, boite, MessageConv::Entree { signee })?);
         }
-        envois.push(self.envoi_profil(cx, boite)?);
+        envois.extend(self.acceptation(cx, boite, &g.ik_autre)?);
         if let Some(Some(v)) = self.vignette.clone() {
             x.vignette = Some(sha256(&v));
             let image = Some(v);
@@ -2355,20 +2370,12 @@ impl Conversations {
         }
     }
 
-    fn envoi_profil(&mut self, cx: &Cx, boite: IdBoite) -> Result<Envoi, Erreur> {
-        let message = Message::Profil {
-            pseudo: self.pseudo.clone(),
-            couleur: 0,
-            avatar: None,
+    fn acceptation(&mut self, cx: &Cx, boite: IdBoite, ik: &Ik) -> Result<Option<Envoi>, Erreur> {
+        let Some(cle) = &self.cle else {
+            return Ok(None);
         };
-        let e = Enveloppe {
-            id: nouvel_id().map_err(Erreur::Moteur)?,
-            heure_ms: cx.maintenant,
-            regle: Regle::Desactive,
-            message,
-        };
-        let clair = encoder(&e).map_err(Erreur::Moteur)?;
-        self.envoi_presentation(cx, boite, clair)
+        let message = MessageConv::Parle(Parle::signer(cle, jour(cx), ik));
+        self.envoi_conv(cx, boite, message).map(Some)
     }
 
     /// Message de présentation ou de service, jamais montré.
@@ -2548,23 +2555,28 @@ impl Conversations {
         match r {
             Recu::Message { donnees, minuteur } => {
                 x.actif = true;
-                let env = enveloppe(&donnees);
-                let doublon = env.is_some_and(|(_, id)| g.vus.contains(&id));
-                if let Some((_, id)) = env.filter(|_| !doublon) {
+                let id = id_de(&donnees);
+                let doublon = id.is_some_and(|id| g.vus.contains(&id));
+                if let Some(id) = id.filter(|_| !doublon) {
                     noter_vu(&mut x, id);
                 }
-                let profil = env.is_some_and(|(profil, _)| profil);
+                let parle = parle(&donnees);
+                // Sans elle, il ne serait pas signalable : l'acceptation ne compte pas.
+                let accepte = (parle.clone().filter(|_| !g.accepte)).filter(|p| {
+                    let nous = self.cle.as_ref().map(CleIdentite::ik);
+                    nous.is_some_and(|nous| p.vaut(&g.ik_autre, &nous, jour(cx)))
+                });
                 if let Some(cle) = g.annuaire
                     && let Some(nom) = nom_signe(cx, &donnees, &cle, &g.ik_autre)
                 {
                     x.pseudo = nom;
                 }
-                if profil && !g.accepte {
-                    x.accepte = true;
-                }
+                x.accepte |= accepte.is_some();
                 if self.en_double(&boite, &g).is_some() && est(&donnees, &MessageConv::Fin) {
                     x.quittee_par_lui = true;
-                } else if profil && !g.accepte && self.en_double(&boite, &x).is_none() {
+                } else if let Some(parle) = accepte
+                    && self.en_double(&boite, &x).is_none()
+                {
                     // Acceptation : contact et `S_conv` au coffre avant l'état.
                     avant = Some(Avant::Coffre(Coffre::Contact {
                         ik: g.ik_autre,
@@ -2572,6 +2584,7 @@ impl Conversations {
                         jetable: g.jetable,
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
+                        parle,
                     }));
                 } else if !doublon
                     && g.accepte
@@ -2601,7 +2614,7 @@ impl Conversations {
                         self.contacts.contains(&g.ik_autre) && !self.bloquees.contains(&boite);
                     let groupe = self.a_propose(&groupe, &g.ik_autre).filter(|_| sur);
                     pas.extend(groupe.filter(|_| !doublon).map(Pas::Presenter));
-                } else if !doublon && !profil && g.accepte {
+                } else if !doublon && parle.is_none() && g.accepte {
                     let minuteur = minuteur.map_or(0, |m| m as u8);
                     avant = Some(Avant::Message(g.ik_autre, None, donnees, minuteur));
                 }
@@ -3630,7 +3643,7 @@ impl Conversations {
             if let Some(signee) = g.entree.clone() {
                 refaits.push(self.envoi_conv(cx, boite, MessageConv::Entree { signee })?);
             }
-            refaits.push(self.envoi_profil(cx, boite)?);
+            refaits.extend(self.acceptation(cx, boite, &g.ik_autre)?);
         }
         let externe = self.sceller(cx, boite, commit)?;
         let c = self.conv(boite)?;

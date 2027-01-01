@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -65,6 +67,43 @@ func signer(r *Signalement, y identite) {
 	m = append(append(append(m, r.Vise[:]...), r.Auteur[:]...), r.Motif)
 	t := sha256.Sum256(r.Texte)
 	r.Sig = [64]byte(ed25519.Sign(y.priv, append(m, t[:]...)))
+}
+
+// Énoncés et signatures du moteur des apps (engine/vectors/signalement-v1.json).
+func TestVecteursSignalement(t *testing.T) {
+	o, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "signalement-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		IkX        string `json:"ik_x"`
+		IkY        string `json:"ik_y"`
+		Jour       uint32 `json:"jour"`
+		Enonce     string `json:"enonce_signalement"`
+		EnonceP    string `json:"enonce_parle"`
+		Parle      string `json:"parle"`
+		Sig        string `json:"signalement"`
+		Motif      uint8  `json:"motif"`
+		OctetTexte string `json:"octet_texte"`
+		Taille     int    `json:"taille_texte"`
+	}
+	if err := json.Unmarshal(o, &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.Taille != compte.TailleTexte {
+		t.Fatalf("taille du texte : %d", v.Taille)
+	}
+	r := Signalement{
+		Vise: [32]byte(unhex(t, v.IkX)), Auteur: [32]byte(unhex(t, v.IkY)), JourParle: v.Jour, Jour: v.Jour,
+		Parle: [64]byte(unhex(t, v.Parle)), Sig: [64]byte(unhex(t, v.Sig)), Motif: v.Motif,
+		Texte: bytes.Repeat(unhex(t, v.OctetTexte), v.Taille),
+	}
+	if p := enonceParle(r.Vise, r.Auteur, r.JourParle); !bytes.Equal(p, unhex(t, v.EnonceP)) || !signe(r.Vise[:], p, r.Parle[:]) {
+		t.Error("attestation du moteur refusée")
+	}
+	if e := r.enonce(); !bytes.Equal(e, unhex(t, v.Enonce)) || !signe(r.Auteur[:], e, r.Sig[:]) {
+		t.Error("signalement du moteur refusé")
+	}
 }
 
 // jetonSignalement : un jeton d'un compte jetable du banc.

@@ -24,7 +24,7 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, GARDE_CLE_JOURS, INFO_DEMANDE, MESSAGE_DEMANDE_MAX,
-    PREFIXE_QR, PSEUDO_ENTREE_MAX, ROTATION_CLE_JOURS, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
+    PREFIXE_QR, PSEUDO_ENTREE_MAX, Parle, ROTATION_CLE_JOURS, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
     TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_lien, invitation_qr,
     jeton_lien, jeton_qr, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
     message_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
@@ -36,7 +36,7 @@ const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v3.j
 /// Clair : 16 384 − 1 120 (enc X-Wing) − 16 (étiquette AES-256-GCM).
 const TAILLE_CLAIR: usize = 15_248;
 /// Octets fixes du clair : version (1) ‖ ik (32) ‖ présence (1) ‖ preuve QR (32) ‖ 3 × u16.
-const EN_TETE_CLAIR: usize = 72;
+const EN_TETE_CLAIR: usize = 140;
 /// 2026-12-14 en jours depuis le 1er janvier 1970.
 const JOUR: u32 = 20_801;
 
@@ -225,7 +225,7 @@ fn constants() -> Value {
         "taille_qr_octets": 64,
         "tolerance_jours": TOLERANCE_JOURS,
         "validite_cle_jours": VALIDITE_CLE_JOURS,
-        "version_clair": 1,
+        "version_clair": 2,
         "version_trousseau": 1,
     })
 }
@@ -658,6 +658,7 @@ fn messages() -> Value {
 fn demande_json(d: &Demande) -> Value {
     let mut o = json!({
         "ik": hex(&d.ik),
+        "parle": hex(&d.parle.octets()),
         "entree_signee": hex(&d.entree_signee),
         "welcome": hex(&d.welcome),
         "message_hex": hex(d.message.as_bytes()),
@@ -672,6 +673,7 @@ fn demande_json(d: &Demande) -> Value {
 fn demande_de(v: &Value) -> Demande {
     Demande {
         ik: arr(&v["ik"]),
+        parle: Parle::lire(&unhex(s(&v["parle"])).try_into().unwrap()),
         entree_signee: unhex(s(&v["entree_signee"])),
         welcome: unhex(s(&v["welcome"])),
         message: String::from_utf8(unhex(s(&v["message_hex"]))).unwrap(),
@@ -683,8 +685,10 @@ fn demande_de(v: &Value) -> Demande {
 /// Demandes à sceller (pour la clé de demandes de « graine/b »).
 fn demandes() -> Vec<(&'static str, Demande)> {
     let ik_a = cle("graine/a").ik();
+    let parle = Parle::signer(&cle("graine/a"), JOUR, &cle("graine/b").ik());
     let simple = Demande {
         ik: ik_a,
+        parle: parle.clone(),
         entree_signee: entree("Chloé".as_bytes(), &ik_a, JOUR),
         welcome: octets("welcome/a", 3_000),
         message: "Salut, c'est Chloé 👋".into(),
@@ -693,6 +697,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
     };
     let qr = Demande {
         ik: ik_a,
+        parle: parle.clone(),
         entree_signee: entree("Chloé".as_bytes(), &ik_a, JOUR),
         welcome: octets("welcome/q", 2_500),
         message: "vu au café".into(),
@@ -701,6 +706,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
     };
     let sans = Demande {
         ik: ik_a,
+        parle: parle.clone(),
         entree_signee: vec![],
         welcome: octets("welcome/b", 1),
         message: String::new(),
@@ -712,6 +718,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
     let entree_c = entree("b".repeat(64).as_bytes(), &ik_a, JOUR);
     let pleine = Demande {
         ik: ik_a,
+        parle,
         welcome: octets(
             "welcome/c",
             TAILLE_CLAIR - EN_TETE_CLAIR - entree_c.len() - message.len(),

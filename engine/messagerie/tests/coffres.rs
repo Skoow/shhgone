@@ -12,7 +12,7 @@ use shhdrop_messagerie::coffres::{
     donnees_authentifiees, json_du_clair, mois_de, sceller,
 };
 use shhdrop_messagerie::preuve::{self, Reconnue};
-use shhdrop_salon::VIGNETTE_MAX;
+use shhdrop_salon::{Parle, VIGNETTE_MAX};
 use zeroize::Zeroizing;
 
 const FICHIER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/compte-v3.json");
@@ -1525,4 +1525,22 @@ fn rappel_de_la_cle_six_mois_apres_le_mois_de_la_derniere_preuve() {
     assert!(avec("2026-07").cle_a_verifier(jour(20_819)));
     assert!(avec("2026-06").cle_a_verifier(jour(20_818)));
     assert!(!lea().cle_a_verifier(jour(20_819)));
+}
+
+/// Ce qu'un contact a signé pour nous suit le coffre ; une forme fausse rend le coffre illisible, comme
+/// tout champ connu.
+#[test]
+fn preuve_de_parler_gardee_avec_le_contact() {
+    let p = Parle::lire(&[7; 68]);
+    let c = Contact::nouveau(ik(1), "a".into(), false, 1).avec_parle(p.clone());
+    let j = jeu(Jeu {
+        contacts: vec![c],
+        ..Jeu::default()
+    });
+    let json = j.en_json().unwrap();
+    let relu = Prive::de_json(&json).unwrap();
+    assert_eq!(relu.premiere.contacts[0].parle(), Some(&p));
+    let court = texte(&json).replace("\"parle\":\"Bw", "\"parle\":\"");
+    assert_ne!(court.as_bytes(), &json[..]);
+    assert!(Prive::de_json(court.as_bytes()).is_err());
 }

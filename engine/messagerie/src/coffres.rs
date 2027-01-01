@@ -31,7 +31,7 @@ use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_salon::vignette_valide;
+use shhdrop_salon::{Parle, vignette_valide};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -363,14 +363,16 @@ pub struct Contact {
     depuis: u32,
     jetable: bool,
     bouclier: Option<Bouclier>,
+    parle: Option<Parle>,
     /// Écrits en dernier.
     inconnus: Inconnus,
 }
 
 impl Contact {
-    const CHAMPS: [&str; 8] = [
+    const CHAMPS: [&str; 9] = [
         "ik",
         "pseudo",
+        "parle",
         "verifie",
         "depuis",
         "jetable",
@@ -387,8 +389,19 @@ impl Contact {
             depuis,
             jetable: false,
             bouclier: None,
+            parle: None,
             inconnus: Inconnus::default(),
         }
+    }
+
+    pub fn avec_parle(self, parle: Parle) -> Self {
+        let parle = Some(parle);
+        Contact { parle, ..self }
+    }
+
+    /// Ce qu'il a signé pour nous ; aucune : contact d'avant cette preuve, il ne se signale pas.
+    pub fn parle(&self) -> Option<&Parle> {
+        self.parle.as_ref()
     }
 
     /// Identité jetable ou non (D42-170).
@@ -435,6 +448,11 @@ impl Contact {
         let (telephone, visage) = (o.get("telephone"), o.get("visage"));
         let perdu = o.get("perdu");
         let ik = *fixe(o.get("ik")?)?;
+        let parle = o.get("parle").map(|v| {
+            let p = unb64u(texte(v)?).ok()?;
+            Some(Parle::lire(&p.try_into().ok()?))
+        });
+        let parle = parle.map_or(Some(None), |p| p.map(Some))?;
         let bouclier = match (telephone, visage, perdu) {
             (None, None, None) => None,
             (Some(t), v, None) => {
@@ -452,6 +470,7 @@ impl Contact {
             depuis: depuis as u32,
             jetable: jetable.map_or(Some(false), |v| booleen(v))?,
             bouclier,
+            parle,
             inconnus: Inconnus::de(&o, &Self::CHAMPS),
         })
     }
@@ -481,6 +500,10 @@ impl Contact {
                     j.hex(v);
                 }
             }
+        }
+        if let Some(p) = &self.parle {
+            j.brut(",\"parle\":");
+            j.texte(&b64u(&p.octets()));
         }
         self.inconnus.ecrire(j);
         j.brut("}");

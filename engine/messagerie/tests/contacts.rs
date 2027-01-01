@@ -16,9 +16,9 @@ use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
-    CleIdentite, Demande, IdentiteCompte, Trousseau, boite_demandes, lire_certificat,
-    lire_invitation_lien, lire_invitation_qr, rejoindre_conversation, verifier_demande,
-    verifier_preuve_qr,
+    CleDemandes, CleIdentite, Demande, IdentiteCompte, Parle, Trousseau, boite_demandes,
+    lire_certificat, lire_invitation_lien, lire_invitation_qr, rejoindre_conversation,
+    sceller_demande, verifier_demande, verifier_preuve_qr,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2791,6 +2791,54 @@ fn numeros(srv: &Serveur, a: &App) -> Vec<u64> {
     srv.depots
         .get(&a.boite())
         .map_or(Vec::new(), |l| l.iter().map(|d| d.0).collect())
+}
+
+/// App modifiée qui ne veut pas être signalable : sa demande est jetée sans rien montrer. Honnête :
+/// chacun garde au coffre ce que l'autre a signé.
+#[test]
+fn demande_sans_preuve_valable_jetee_gardee_au_coffre_des_deux() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, "Salut"), Ok(()));
+    let fiche = srv.fiches["bob"].clone();
+    let cle = CleDemandes {
+        cle: fiche.cle,
+        jour: fiche.jour_cle as u32,
+        cert: fiche.cert.try_into().unwrap(),
+    };
+    let moi = CleIdentite::depuis_graine(a.coffre().premiere.identite.as_ref().unwrap());
+    let autre = CleIdentite::depuis_graine(&[9; 32]);
+    let (bonne, _) = b.ouvrir_depot(&srv, 0);
+    for parle in [
+        Parle::lire(&[0; 68]),
+        Parle::signer(&autre, JOUR, &b.ik()),
+        Parle::signer(&moi, JOUR, &autre.ik()),
+        Parle::signer(&moi, JOUR + 2, &b.ik()),
+    ] {
+        let d = Demande {
+            parle,
+            ..bonne.clone()
+        };
+        let scellee = sceller_demande(&d, &b.ik(), &cle, &b.boite(), JOUR).unwrap();
+        srv.depots
+            .insert(b.boite(), vec![(srv.n, scellee.to_vec(), JOUR)]);
+        srv.n += 1;
+        assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
+        assert_eq!(depots(&srv, &b), 0);
+    }
+    let scellee = sceller_demande(&bonne, &b.ik(), &cle, &b.boite(), JOUR).unwrap();
+    srv.depots
+        .insert(b.boite(), vec![(srv.n, scellee.to_vec(), JOUR)]);
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+    for (x, autre) in [(&a, &b), (&b, &a)] {
+        let c = x.coffre();
+        let p = c.premiere.contacts[0].parle().unwrap();
+        assert!(p.vaut(&autre.ik(), &x.ik(), JOUR));
+    }
 }
 
 /// Le dernier dépôt de la boîte de `a`, copié par le serveur sous un autre numéro.

@@ -581,6 +581,16 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ("preuve_visage_change", env("preuve_change", preuve(None))),
         ("telephone", env("telephone", telephone(71))),
         ("entree", env("entree", entree(102 + 3))),
+        (
+            "parle",
+            env(
+                "parle",
+                MessageConv::Parle(Parle {
+                    jour: 20_819,
+                    sig: [0x5A; 64],
+                }),
+            ),
+        ),
         ("vignette", env("vignette", vignette(Some(jpeg(2_000))))),
         ("vignette_retiree", env("vignette_retiree", vignette(None))),
         ("groupe", env("groupe", invitation("Vacances 🌊"))),

@@ -25,6 +25,19 @@ Routes, sans session (`server/internal/api/handlers_signalements.go`) :
 Le texte fait toujours 16 384 octets, scellés par l'app vers la clé du propriétaire : le serveur n'en vérifie que la taille. Motifs : 1 harcèlement ou
 menaces, 2 arnaque, 3 se fait passer pour quelqu'un, 4 contenu sexuel non voulu, 5 danger pour un enfant, 6 autre.
 
+## 1 bis. Remettre l'attestation (moteur, 1er janvier 2027)
+
+- **Qui demande** la joint à sa demande scellée (clair en version 2). Qui reçoit la vérifie avec sa propre `ik` : absente ou fausse, la demande est
+  jetée sans rien montrer. Une demande pas encore acceptée se signale donc aussi.
+- **Qui accepte** la remet dans son premier message, qui **est** l'acceptation : sans elle, l'app de l'autre ne la compte pas. Ce message
+  (`parle`) remplace l'ancien message de profil, dont le nom n'était lu par personne.
+- Gardée avec le contact dans le coffre privé, elle suit la personne sur un nouveau téléphone et part avec le contact. Un signalement se fait
+  donc **avant** de bloquer ou de quitter.
+- Ce qu'elle prouve à qui la montre : X a signé, ce jour-là, qu'il parle à Y. Jamais ce qu'il a dit. L'IK signait déjà le certificat d'appareil que Y possède.
+- Un membre d'un groupe qui n'est pas un contact n'en remet pas : il ne se signale pas (limite).
+
+Vecteurs communs au moteur et au serveur : `engine/vectors/signalement-v1.json`.
+
 ## 2. Ce qui compte
 
 Un signalement compte si : l'attestation est bonne ; `ik Y` est la **première identité** d'un compte de 30 jours ou plus ; c'est le premier de ce couple ;
@@ -60,7 +73,7 @@ interdit de couper. Les jetons déjà tirés le jour même restent valables jusq
 | signaler deux fois, ou au nom d'un autre | serveur : un seul par couple ; signature de la clé d'identité |
 | signaler en masse | serveur : 3 jetons par jour, 10 comptés en 30 jours, limite par connexion |
 | compter avec un compte neuf ou des identités ajoutées | serveur : ils ne comptent pas |
-| ne jamais remettre d'attestation pour ne pas être signalée | app de l'autre : elle refuse ses messages (à faire, §8) |
+| ne jamais remettre d'attestation pour ne pas être signalée | app de l'autre : sa demande est jetée, son acceptation ne compte pas (§1 bis) |
 | ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir |
 | y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage |
 | changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |

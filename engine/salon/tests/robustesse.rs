@@ -7,7 +7,7 @@ use openmls::prelude::BasicCredential;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     Activite, CleIdentite, ClesSalon, Demande, EN_TETE4_CONTROLE, EnTete, Enveloppe, Graine,
-    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, Trousseau,
+    Message, Parle, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, Trousseau,
     boite_demandes, certifier, cle_recherche, cles_boite, cles_salon, decoder, decoder_carnet,
     encoder, encoder_carnet, invitation_qr, lire_certificat, lire_credential_compte, lire_en_tete,
     lire_en_tete4, lire_entree_signee, lire_invitation_qr, nettoyer_nom, nettoyer_nom_salon,
@@ -402,6 +402,7 @@ fn colis_demande_et_identite_sans_panique() {
     let demande = sceller_demande(
         &Demande {
             ik: cle.ik(),
+            parle: Parle::signer(&cle, 20_000, &cle.ik()),
             preuve_qr: Some([1; 32]),
             vignette: None,
             entree_signee: vec![2; 110],

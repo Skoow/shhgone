@@ -42,7 +42,7 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv, Parle,
     Trousseau, code_securite, creer_conversation, effacer_json, graine_identite_neuve, id_groupe,
     jeton_lien, jeton_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
     lire_invitation_lien, lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande,
@@ -164,6 +164,7 @@ enum Ecriture {
         verifie: bool,
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
+        parle: Parle,
     },
     /// QR neuf affiché.
     Qr(Zeroizing<[u8; 16]>),
@@ -338,9 +339,11 @@ impl Ecriture {
                 verifie,
                 depuis,
                 s_conv,
+                parle,
             } => {
                 let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
-                poser_contact(j, c.marquer(*jetable), s_conv);
+                let c = c.marquer(*jetable).avec_parle(parle.clone());
+                poser_contact(j, c, s_conv);
                 poser_conversation(j, *ik, s_conv);
                 j.scannes.retain(|i| i != ik);
                 j.bloque_par.retain(|i| i != ik);
@@ -386,9 +389,11 @@ impl Ecriture {
                         jetable,
                         verifie,
                         s_conv,
+                        parle,
                     } => {
                         let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
-                        poser_contact(j, c.marquer(*jetable), s_conv);
+                        let c = c.marquer(*jetable).avec_parle(parle.clone());
+                        poser_contact(j, c, s_conv);
                         poser_conversation(j, *ik, s_conv);
                         j.bloque_par.retain(|i| i != ik);
                     }
@@ -1716,10 +1721,15 @@ fn interdit(c: &Prive, id: Option<IdIdentite>, ik: &Ik) -> Result<(), Erreur> {
     }
 }
 
-fn mon_ik(commun: &Commun, id: Option<IdIdentite>) -> Result<Ik, Erreur> {
+fn ma_cle(commun: &Commun, id: Option<IdIdentite>) -> Result<CleIdentite, Erreur> {
     let g = commun.jeu(id).and_then(|c| c.identite.as_ref());
-    let g = g.ok_or(Erreur::IdentiteAbsente)?;
-    Ok(CleIdentite::depuis_graine(g).ik())
+    Ok(CleIdentite::depuis_graine(
+        g.ok_or(Erreur::IdentiteAbsente)?,
+    ))
+}
+
+fn mon_ik(commun: &Commun, id: Option<IdIdentite>) -> Result<Ik, Erreur> {
+    ma_cle(commun, id).map(|c| c.ik())
 }
 
 /// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
@@ -1919,6 +1929,7 @@ impl Identite {
     fn ouverture(&mut self, commun: &Commun, identite: IdentiteCompte) -> conversations::Ouverture {
         conversations::Ouverture {
             identite,
+            cle: ma_cle(commun, self.soi).ok(),
             pseudo: self.pseudo.clone(),
             compte: self.compte.clone(),
             enregistrements: std::mem::take(&mut self.enregistrements),
@@ -3151,7 +3162,8 @@ impl Identite {
         kp: Vec<u8>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
-        let ik = mon_ik(commun, self.soi)?;
+        let moi = ma_cle(commun, self.soi)?;
+        let ik = moi.ik();
         let (Some(e), Some(m)) = (&mut self.envoi, &self.conversations) else {
             return Ok(());
         };
@@ -3163,6 +3175,7 @@ impl Identite {
             creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;
         let d = Demande {
             ik,
+            parle: Parle::signer(&moi, commun.jour, &f.ik),
             entree_signee,
             welcome,
             message: e.message.clone(),

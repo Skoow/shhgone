@@ -219,7 +219,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   coupures, la demande est montrée `PasEnvoyee` et se refait (la nouvelle la remplace) ; arrivée quand même, son acceptation compte. App tuée
   entre la confirmation et le rangement : `PasEnvoyee` à tort, sans autre effet.
 - **Avant l'acceptation** (part 3) : rien n'est déposé, `Ecrire` : `Erreur::NonAcceptee` ; pas de retour par le
-  point (ni état illisible, ni trou) ; seul le profil de l'autre vaut acceptation : contact (pseudo de la
+  point (ni état illisible, ni trou) ; seule sa preuve signée de nous parler (`MessageConv::Parle`, `2026-12-31-blocages-design.md` §1 bis) vaut acceptation : contact (pseudo de la
   recherche, vérifié si QR scanné) et `S_conv` au coffre, puis état rangé. Notre profil ne part pas : la demande portait déjà notre entrée signée. Un autre message
   n'est ni remis ni pris pour une acceptation. Une demande remplacée par une nouvelle au même compte reste
   écoutée : acceptée, son `S_conv` reprend la place au coffre.

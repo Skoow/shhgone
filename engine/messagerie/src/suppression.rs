@@ -165,6 +165,7 @@ impl Suppression {
             let Some(identite) = identite else { continue };
             let o = conversations::Ouverture {
                 identite,
+                cle: None,
                 pseudo: String::new(),
                 compte: compte.to_owned(),
                 enregistrements: g.enregistrements,

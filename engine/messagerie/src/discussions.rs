@@ -1579,7 +1579,10 @@ impl Discussion {
                 self.fil.tete_touchee = true;
             }
             // Traités par les conversations et par `recevoir`.
-            MessageConv::Fin | MessageConv::Telephone { .. } | MessageConv::Entree { .. } => {}
+            MessageConv::Fin
+            | MessageConv::Telephone { .. }
+            | MessageConv::Entree { .. }
+            | MessageConv::Parle(_) => {}
             MessageConv::PreuveDemande { nonce } => {
                 let connue = self.fil.par_id.contains_key(&e.id) || self.fil.passes.contains(&e.id);
                 if connue {

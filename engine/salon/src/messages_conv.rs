@@ -44,6 +44,7 @@
 //! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
 //!   permises, résultats cachés jusqu'à la fin `f` (ms, 7 jours au plus après l'heure du message).
 //! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote d'avant ; vide : retiré.
+//! - `parle` : `"j":<u32>,"s":<b64u 86>` : demande acceptée, et preuve signée de s'être parlé ([`Parle`]).
 //! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
@@ -56,6 +57,7 @@ use crate::message::{
     effacer, entier, entier_borne, graine, id, ids, invalide, liste_ids, mime_valide,
     palier_valide, prendre, propre, regle_depuis, sans_reste, texte, u32_de,
 };
+use crate::signalement::Parle;
 use crate::texte::{nettoyer_nom_salon, nettoyer_texte, verifier_pseudo};
 use crate::trame::{MAX_CHARGE, Regle};
 use chacha20poly1305::XChaCha20Poly1305;
@@ -297,6 +299,8 @@ pub enum MessageConv {
         cible: IdMessage,
         choix: Vec<u8>,
     },
+    /// Demande acceptée ; l'autre vérifie ([`Parle::vaut`]) avant de la dire acceptée.
+    Parle(Parle),
     /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
     Vignette {
         image: Option<Vec<u8>>,
@@ -402,6 +406,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
         | MessageConv::GroupeAccord { .. }
+        | MessageConv::Parle(_)
         | MessageConv::Capture(_)
         | MessageConv::Fin
         | MessageConv::Adieu
@@ -617,6 +622,10 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             cle_id(w, "a", acces)?;
             cle_texte(w, "x", nom)?;
         }
+        MessageConv::Parle(p) => {
+            k(w, "parle")?;
+            write!(w, ",\"j\":{},\"s\":\"{}\"", p.jour, b64u(&p.sig))?;
+        }
         MessageConv::Vignette { image } => {
             k(w, "vignette")?;
             match image {
@@ -810,6 +819,10 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
             groupe: *graine(o, "g")?.as_bytes(),
             nom: texte(o, "x")?,
         },
+        "parle" => MessageConv::Parle(Parle {
+            jour: u32_de(o, "j")?,
+            sig: octets(o, "s")?,
+        }),
         "groupe_accord" => MessageConv::GroupeAccord {
             groupe: *graine(o, "g")?.as_bytes(),
         },

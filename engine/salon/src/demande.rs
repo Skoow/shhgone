@@ -33,7 +33,8 @@
 //!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Sans cela, un compte qui
 //!   publie l'`ik`, la clé de demandes et le certificat d'un autre sous son propre pseudo
 //!   pourrait faire suivre à ce dernier les demandes faites pour lui : l'expéditeur parlerait à
-//!   l'un en croyant parler à l'autre. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
+//!   l'un en croyant parler à l'autre. Clair (15 248 octets) : version (1, = 2) ‖ `ik` (32) ‖ preuve
+//!   « on s'est parlé » ([`Parle`], jour (4) ‖ signature (64)) ‖ présence de la preuve QR
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
 //!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
 //!   (u16) ‖ message (UTF-8) ‖ vignette du profil s'il y en a une (longueur (u16) ‖ image ; D42-253)
@@ -61,7 +62,8 @@
 //!   navigateur ne l'envoie pas au serveur.
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
-//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien », « cle-jetons » ; et
+//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien », « cle-jetons »,
+//! « parle », « signalement » ; et
 //! `shhgone/v3/…` « cle-demandes », « demande/scellee ». Ces deux-là portent la **version de la clé
 //! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
 //! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante. Une
@@ -70,6 +72,7 @@
 //! une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
+use crate::signalement::{Parle, TAILLE_PARLE};
 use crate::texte::preparer_texte;
 use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use hmac::{Hmac, KeyInit, Mac};
@@ -129,9 +132,9 @@ const TAILLE_TAG: usize = 16;
 /// Clair d'une demande : 16 384 − 1 120 − 16.
 const TAILLE_CLAIR: usize = TAILLE_DEMANDE - TAILLE_ENC - TAILLE_TAG;
 /// Version du clair.
-const VERSION: u8 = 1;
-/// Octets fixes du clair : version, `ik`, présence et preuve QR, trois longueurs.
-const EN_TETE_CLAIR: usize = 1 + 32 + 1 + 32 + 3 * 2;
+const VERSION: u8 = 2;
+/// Octets fixes du clair : version, `ik`, [`Parle`], présence et preuve QR, trois longueurs.
+const EN_TETE_CLAIR: usize = 1 + 32 + TAILLE_PARLE + 1 + 32 + 3 * 2;
 /// Octets du QR après le préfixe : `ik` ‖ boîte ‖ secret.
 const TAILLE_QR: usize = 32 + 16 + 16;
 
@@ -150,6 +153,8 @@ const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_
 pub struct Demande {
     /// `IK` annoncée par l'expéditeur (non authentifiée seule, voir plus haut).
     pub ik: [u8; 32],
+    /// De lui à nous, à vérifier ([`Parle::vaut`]) : une demande sans elle se jette.
+    pub parle: Parle,
     /// Entrée d'annuaire de l'expéditeur signée par le serveur ; vide : pseudo « non vérifié ».
     pub entree_signee: Vec<u8>,
     /// Welcome MLS de la conversation à deux.
@@ -596,6 +601,7 @@ pub fn sceller_demande(
     let mut clair = Zeroizing::new(Vec::with_capacity(TAILLE_CLAIR));
     clair.push(VERSION);
     clair.extend_from_slice(&d.ik);
+    clair.extend_from_slice(&d.parle.octets());
     clair.push(u8::from(d.preuve_qr.is_some()));
     clair.extend_from_slice(&d.preuve_qr.unwrap_or([0; 32]));
     for c in champs {
@@ -639,6 +645,7 @@ fn champ(o: &[u8]) -> Option<(&[u8], &[u8])> {
 fn lire_clair(c: &[u8]) -> Option<Demande> {
     let (&version, reste) = c.split_first()?;
     let (ik, reste) = reste.split_first_chunk::<32>()?;
+    let (parle, reste) = reste.split_first_chunk::<TAILLE_PARLE>()?;
     let (&presence, reste) = reste.split_first()?;
     let (preuve, reste) = reste.split_first_chunk::<32>()?;
     let preuve_qr = match presence {
@@ -655,6 +662,7 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
     (version == VERSION && !welcome.is_empty() && conforme && bourrage.iter().all(|&b| b == 0))
         .then(|| Demande {
             ik: *ik,
+            parle: Parle::lire(parle),
             entree_signee: entree_signee.to_vec(),
             welcome: welcome.to_vec(),
             message: message.to_owned(),
@@ -765,6 +773,7 @@ mod tests {
     fn demande(message: &str) -> Demande {
         Demande {
             ik: cle(1).ik(),
+            parle: Parle::signer(&cle(1), JOUR, &cle(2).ik()),
             entree_signee: entree("Chloé", &cle(1).ik(), JOUR, &serveur()),
             welcome: vec![0x57; 4_000],
             message: message.to_owned(),
@@ -796,7 +805,7 @@ mod tests {
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 9] = [
+        let e: [&[u8]; 11] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
             ETIQUETTE_CLE_DEMANDES,
             ETIQUETTE_BOITE,
@@ -806,6 +815,8 @@ mod tests {
             ETIQUETTE_JETON_QR,
             ETIQUETTE_JETON_LIEN,
             ETIQUETTE_CLE_JETONS,
+            crate::signalement::ETIQUETTE_PARLE,
+            crate::signalement::ETIQUETTE_SIGNALEMENT,
         ];
         for (i, a) in e.iter().enumerate() {
             assert!(a.starts_with(b"shhgone/v1/") || a.starts_with(b"shhgone/v3/"));
@@ -1091,19 +1102,19 @@ mod tests {
         );
         let mut cas: Vec<Vec<u8>> = Vec::new();
         let mut c = bon.clone();
-        c[0] = 2; // version
+        c[0] = 1; // version
         cas.push(c);
         let mut c = bon.clone();
-        c[33] = 2; // présence de la preuve ni 0 ni 1
+        c[101] = 2; // présence de la preuve ni 0 ni 1
         cas.push(c);
         let mut c = bon.clone();
-        c[40] = 1; // preuve absente mais non nulle
+        c[108] = 1; // preuve absente mais non nulle
         cas.push(c);
         let mut c = bon.clone();
         *c.last_mut().unwrap() = 1; // bourrage non nul
         cas.push(c);
         let mut c = bon.clone();
-        c[66..68].copy_from_slice(&u16::MAX.to_be_bytes()); // longueur hors du clair
+        c[134..136].copy_from_slice(&u16::MAX.to_be_bytes()); // longueur hors du clair
         cas.push(c);
         cas.push(clair(&Demande {
             welcome: vec![],
@@ -1128,6 +1139,7 @@ mod tests {
     fn clair(d: &Demande) -> Vec<u8> {
         let mut c = vec![VERSION];
         c.extend_from_slice(&d.ik);
+        c.extend_from_slice(&d.parle.octets());
         c.push(u8::from(d.preuve_qr.is_some()));
         c.extend_from_slice(&d.preuve_qr.unwrap_or([0; 32]));
         for champ in [&d.entree_signee[..], &d.welcome, d.message.as_bytes()] {
