@@ -75,8 +75,8 @@ vrai serveur (`make test-hotes`, CI). Reste :
   (`Plateforme.swift`, `Plateforme.kt`) et à la passer par le pont.
 - Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
   du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
-- Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur n'a ni le
-  jeton « signalement », ni la preuve « l'autre m'a parlé », ni le texte scellé (conception `2026-12-31-blocages-design.md` §8) ; les photos d'un signalement n'ont pas de route.
+- Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur sait
+  signaler (`Evenement::Signaler`, 1er janvier 2027) mais pas encore sceller le texte (conception `2026-12-31-blocages-design.md` §8) ; les photos d'un signalement n'ont pas de route.
 - Nom : le nom de compte ne change pas dans l'app (décision du propriétaire du 25 décembre : pas pour maintenant ; le moteur ne le porte pas). Le nom affiché n'existe
   ni dans le moteur ni chez les contacts : les deux champs restent cachés.
 - Pièces jointes : le pont sait les sceller, envoyer, recevoir et effacer (photo de 5 Mo essayée entre deux hôtes, vrai serveur) ; une photo reçue se montre. Reste, moyen :
@@ -326,8 +326,8 @@ Essais sur de vrais téléphones
   achats en pause (avec les achats), historique de 5 ans (à lire dans les totaux par mois, déjà
   gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
-- Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Reste (§8) : moteur et
-  app (attestation, écrans), clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
+- Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation et envoi faits. Reste (§8) :
+  écrans, texte scellé, clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
   blocage, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).

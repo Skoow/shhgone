@@ -88,7 +88,7 @@ fn requetes_avec_session_seulement_pour_entree_keypackages_et_jetons() {
         json!({ "kps": [b(5, 3), b(6, 2)], "dernier_recours": 0 })
     );
 
-    let r = annuaire::emettre_jetons(&[vec![vec![7; 4]], vec![], vec![]]);
+    let r = annuaire::emettre_jetons(&[vec![vec![7; 4]], vec![], vec![], vec![]]);
     assert!((r.methode, r.route.as_str(), r.session) == (Methode::Post, "directory/tokens", true));
     assert_eq!(
         json_de(&r),
@@ -305,12 +305,17 @@ fn cles_de_jetons() {
 fn jetons_emis_dans_l_ordre_et_en_nombre() {
     let corps = json!({ "recherche": [b(1, 4), b(2, 4)], "demande": [b(3, 4)] });
     assert_eq!(
-        lire(corps.clone(), |r| annuaire::lire_jetons(r, [2, 1, 0])),
-        Ok([vec![vec![1; 4], vec![2; 4]], vec![vec![3; 4]], vec![]])
+        lire(corps.clone(), |r| annuaire::lire_jetons(r, [2, 1, 0, 0])),
+        Ok([
+            vec![vec![1; 4], vec![2; 4]],
+            vec![vec![3; 4]],
+            vec![],
+            vec![]
+        ])
     );
     for (recherche, demande) in [(1, 1), (2, 0), (3, 1)] {
         let r = lire(corps.clone(), |r| {
-            annuaire::lire_jetons(r, [recherche, demande, 0])
+            annuaire::lire_jetons(r, [recherche, demande, 0, 0])
         });
         assert_eq!(r, Err(INVALIDE));
     }
@@ -320,7 +325,7 @@ fn jetons_emis_dans_l_ordre_et_en_nombre() {
         avec(corps.clone(), "demande", json!([1])),
     ] {
         assert_eq!(
-            lire(faux, |r| annuaire::lire_jetons(r, [2, 1, 0])),
+            lire(faux, |r| annuaire::lire_jetons(r, [2, 1, 0, 0])),
             Err(INVALIDE)
         );
     }

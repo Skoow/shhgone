@@ -1,7 +1,8 @@
 # Signalements et échelle des blocages : serveur et panneau
 
 31 décembre 2026, d'après D42-167, D42-182 et D42-208. Codé côté serveur et dans le panneau, **fermé** : `SHH_SIGNALEMENTS=1` l'ouvre ;
-sans lui, les routes répondent comme des routes inconnues et le panneau n'en parle pas. L'app et le moteur restent à faire (§8).
+sans lui, les routes répondent comme des routes inconnues et le panneau n'en parle pas. Le moteur sait signaler (§1 bis, §1 ter) ; l'app et le texte
+scellé restent à faire (§8).
 
 ## 1. Ce qui passe sur le réseau
 
@@ -37,6 +38,18 @@ menaces, 2 arnaque, 3 se fait passer pour quelqu'un, 4 contenu sexuel non voulu,
 - Un membre d'un groupe qui n'est pas un contact n'en remet pas : il ne se signale pas (limite).
 
 Vecteurs communs au moteur et au serveur : `engine/vectors/signalement-v1.json`.
+
+## 1 ter. Signaler (moteur, 1er janvier 2027)
+
+- **Qui** : un contact, ou une demande reçue pas encore acceptée, au nom de l'identité qui lui a parlé. Sans attestation : `JamaisParle`, rien ne part.
+- **Jetons** : les trois du jour sont pris d'avance avec les autres, qu'ils servent ou non : l'émission, qui montre le compte,
+  ne dit donc pas quel compte est derrière une identité ajoutée qui signale (le signalement, lui, montre l'identité, §6). Ils sont à un seul appareil : un second appareil du compte n'en a pas ce jour-là (limite).
+- **Envoi** : sans session ni compte. Serveur fermé, ou trois déjà partis : `SansJeton`. Aucune réponse : à refaire avec un autre jeton ; le
+  serveur ne garde qu'un signalement par couple.
+- **Identité bloquée** (403 `limited`) : le moteur redemande ce qui reste permis, chercher et signaler.
+
+Essai face au vrai serveur : `signalement_face_au_serveur` (`engine/messagerie/tests/vrai_serveur.rs`), routes ouvertes pour lui seul ; l'essai
+principal vérifie qu'elles sont fermées par défaut.
 
 ## 2. Ce qui compte
 
@@ -108,7 +121,7 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 
 ## 8. Reste à faire avant d'ouvrir
 
-- Moteur et app : remettre et vérifier l'attestation, écrans, scellement des textes. Sur 403 `limited`, redemander les seuls jetons de recherche. Aucun vecteur commun n'existe encore.
+- App : écrans. Moteur : scellement des textes ; lire et contester son blocage (`/api/limited/…`).
 - Clé du propriétaire : format de chiffrement à choisir (HPKE, RFC 9180, proposé) et lecture dans le panneau.
 - Photos, réponse écrite à la personne, réponse à qui signale.
 - « Ne plus écrire ni appeler » au deuxième blocage (§3).

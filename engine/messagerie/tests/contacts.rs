@@ -16,9 +16,9 @@ use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, IdentiteCompte, Parle, Trousseau, boite_demandes,
-    lire_certificat, lire_invitation_lien, lire_invitation_qr, rejoindre_conversation,
-    sceller_demande, verifier_demande, verifier_preuve_qr,
+    CleDemandes, CleIdentite, Demande, IdentiteCompte, Motif, Parle, TAILLE_TEXTE_SCELLE,
+    Trousseau, boite_demandes, lire_certificat, lire_invitation_lien, lire_invitation_qr,
+    rejoindre_conversation, sceller_demande, verifier_demande, verifier_preuve_qr,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -6125,4 +6125,164 @@ fn laissez_passer_oublies_a_la_deconnexion() {
     let (lots, gardes) = (srv.lots.len(), a.gardes);
     passer(&mut srv, &mut a, 3_600_000);
     assert_eq!((srv.lots.len(), a.gardes), (lots, gardes));
+}
+
+fn signaler(srv: &mut Serveur, x: &mut App, ik: Ik) -> Result<(), Erreur> {
+    x.demande += 1;
+    let demande = x.demande;
+    let e = Evenement::Signaler {
+        demande,
+        ik,
+        motif: Motif::Arnaque,
+        texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+    };
+    let actions = x.envoyer(e);
+    x.derouler(srv, actions);
+    x.demandees.remove(&demande).expect("signalement sans fin")
+}
+
+/// Une demande reçue, un contact que l'on a accepté, un contact qui nous a accepté : chacun se signale ;
+/// personne d'autre.
+#[test]
+fn signaler_qui_nous_a_parle() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    srv.jetons_signalement = 0;
+    let mut b = App::compte(&mut srv, "bob");
+    let inconnu = [9; 32];
+    assert_eq!(signaler(&mut srv, &mut b, a.ik()), Err(Erreur::JamaisParle));
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    // L'autre n'a encore rien signé pour nous.
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Err(Erreur::JamaisParle));
+    assert_eq!(signaler(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+    assert_eq!(signaler(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Ok(()));
+    assert_eq!(
+        signaler(&mut srv, &mut a, inconnu),
+        Err(Erreur::JamaisParle)
+    );
+    assert_eq!(srv.signales.len(), 3);
+    for (s, vise, auteur) in [(1, a.ik(), b.ik()), (2, b.ik(), a.ik())] {
+        let s = &srv.signales[s];
+        let oct = |k: &str| unb64u(s[k].as_str().unwrap()).unwrap();
+        assert_eq!(
+            (oct("vise"), oct("auteur")),
+            (vise.to_vec(), auteur.to_vec())
+        );
+        let parle = Parle {
+            jour: s["jour_parle"].as_u64().unwrap() as u32,
+            sig: oct("parle").try_into().unwrap(),
+        };
+        assert!(parle.vaut(&vise, &auteur, JOUR));
+        assert_eq!((&s["motif"], &s["jour"]), (&json!(2), &json!(JOUR)));
+    }
+    // Pris d'avance, en une fois : aucune émission ne suit un signalement.
+    assert_eq!(srv.jetons_signalement, 3);
+}
+
+/// Serveur fermé aux signalements : rien ne lui en est demandé, tout le reste marche.
+#[test]
+fn signalements_fermes_rien_ne_part() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Err(Erreur::SansJeton));
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert!(srv.signales.is_empty());
+}
+
+/// Trois dans la journée, puis plus : les recherches continuent, même app relancée.
+#[test]
+fn trois_signalements_par_jour() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    srv.jetons_signalement = 0;
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    for attendu in [Ok(()), Ok(()), Ok(()), Err(Erreur::SansJeton)] {
+        assert_eq!(signaler(&mut srv, &mut a, b.ik()), attendu);
+    }
+    let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Err(Erreur::SansJeton));
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+}
+
+/// Un autre appareil a pris ceux du jour : le reste de la réserve vient sans eux.
+#[test]
+fn signalements_du_jour_pris_ailleurs() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    srv.jetons_signalement = 3;
+    let mut a = App::compte(&mut srv, "alice");
+    srv.jetons_signalement = 0;
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Err(Erreur::SansJeton));
+    assert_eq!(signaler(&mut srv, &mut b, a.ik()), Ok(()));
+}
+
+/// Identité bloquée après signalements : plus de demande, mais chercher et signaler restent.
+#[test]
+fn bloquee_cherche_et_signale_encore() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    srv.jetons_signalement = 0;
+    let mut b = App::compte(&mut srv, "bob");
+    srv.jetons_signalement = 0;
+    let _c = App::compte(&mut srv, "carole");
+    lier(&mut srv, &mut a, &mut b);
+    srv.jetons_signalement = 0;
+    srv.limite = true;
+    a.jetons = None;
+    let mut a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(gardes(&a).map(|l| l.len()), [2, 0]);
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Ok(()));
+    let f = a.fiche(&mut srv, "carole");
+    assert_eq!(a.demander(&mut srv, &f, "x"), Err(refus(403, "limited")));
+    // Levé : la même demande passe.
+    srv.limite = false;
+    assert_eq!(a.demander(&mut srv, &f, "x"), Ok(()));
+}
+
+/// Au nom d'une identité ajoutée : sa clé, pas celle de la première ; sa fin n'est pas celle d'une création.
+#[test]
+fn signaler_au_nom_d_une_identite_ajoutee() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut b = App::compte(&mut srv, "bob");
+    srv.jetons_signalement = 0;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "vente_velo", 0).unwrap();
+    assert_eq!(demander_au_nom(&mut srv, &mut a, id, "bob"), Ok(()));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    a.derouler(&mut srv, Vec::new());
+    a.demande += 1;
+    let demande = a.demande;
+    let e = || Evenement::Signaler {
+        demande,
+        ik: b.ik(),
+        motif: Motif::Arnaque,
+        texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+    };
+    for (pour, attendu) in [(None, Err(Erreur::JamaisParle)), (Some(id), Ok(()))] {
+        let actions = a.envoyer(match pour {
+            None => e(),
+            Some(id) => de(id, e()),
+        });
+        a.derouler(&mut srv, actions);
+        assert_eq!(a.demandees.remove(&demande), Some(attendu));
+    }
+    assert!(a.identites.is_empty());
+    let auteur = unb64u(srv.signales[0]["auteur"].as_str().unwrap()).unwrap();
+    assert!(auteur != a.ik());
+    assert_eq!(auteur, srv.fiches["vente_velo"].ik);
 }

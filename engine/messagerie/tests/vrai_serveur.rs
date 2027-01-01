@@ -20,8 +20,10 @@ mod sessions;
 mod telephone;
 
 use compte::Compte;
+use serde_json::Value;
 use serveur::{Aiguille, ENTETES, Fouille, Serveur, hex};
 use shhdrop_core::compte::pseudo_canon;
+use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::hkdf;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::Evenement;
@@ -33,8 +35,8 @@ use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, 
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::suppression::annoncee;
 use shhdrop_salon::{
-    GesteGroupe, IdentiteCompte, SortePiece, TAILLES4, boite_demandes, cles_boite,
-    empreinte_lecteur, taille4,
+    GesteGroupe, IdentiteCompte, Motif, SortePiece, TAILLE_TEXTE_SCELLE, TAILLES4, boite_demandes,
+    cles_boite, empreinte_lecteur, taille4,
 };
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
@@ -78,6 +80,10 @@ struct Monde {
 impl Monde {
     /// Serveur et relais lancés ; rien : pas de binaires, l'essai est sauté.
     fn lancer() -> Option<Self> {
+        Self::lancer_avec(false)
+    }
+
+    fn lancer_avec(signalements: bool) -> Option<Self> {
         let l = ["SHH_SERVEUR", "SHH_RELAIS"].map(std::env::var_os);
         let [Some(serveur), Some(relais)] = l else {
             let ci = std::env::var_os("CI").is_some();
@@ -86,7 +92,7 @@ impl Monde {
             return None;
         };
         Some(Monde {
-            srv: Serveur::lancer(serveur.as_ref(), relais.as_ref()),
+            srv: Serveur::lancer(serveur.as_ref(), relais.as_ref(), signalements),
             tels: Vec::new(),
             debut: Instant::now(),
             saut: 0,
@@ -651,6 +657,7 @@ fn moteur_et_serveur() {
     m.lier(a, b, PSEUDOS[1]);
     m.echanger(a, b, "texte-repere-premier");
     m.etape("contacts et messages");
+    signalements_fermes(&mut m, a, b);
 
     // Réaction, modification, suppression pour les deux.
     let id = m.ecrire(a, b, "texte-repere-avant", SEPT_JOURS);
@@ -936,6 +943,86 @@ fn moteur_et_serveur() {
 
 /// A crée un groupe, B y entre et y écrit, A le retire. Une app modifiée qui a tout gardé (`S_conv`, son
 /// jeton, les clés publiques) n'y peut plus rien.
+impl Monde {
+    fn signaler(&mut self, v: Voix, w: Voix) -> Result<(), String> {
+        let (ik, texte) = (w.ik, Box::new([0xA5; TAILLE_TEXTE_SCELLE]));
+        let e = |demande| {
+            let e = C::Signaler {
+                demande,
+                ik,
+                motif: Motif::Arnaque,
+                texte,
+            };
+            de(v.soi, e)
+        };
+        let Rendu::Fait(r) = self.demande(v.tel, "signalement", e) else {
+            unreachable!()
+        };
+        r
+    }
+}
+
+/// Par défaut : rien ne part, aucune clé publiée, la route n'existe pas.
+fn signalements_fermes(m: &mut Monde, a: Voix, b: Voix) {
+    assert_eq!(m.signaler(a, b), Err("SansJeton".into()));
+    let cles = m.srv.requete("GET", "/api/directory/token-keys", &[], None);
+    assert!(!String::from_utf8_lossy(&cles.unwrap().corps).contains("signalement"));
+    let poster = |route| {
+        let r = m
+            .srv
+            .requete("POST", route, &[], Some(("application/json", b"{}")));
+        r.map(|r| (r.statut, r.corps)).unwrap()
+    };
+    assert_eq!(poster("/api/reports"), poster("/api/inconnue"));
+}
+
+/// Les routes ne sont ouvertes que pour cet essai.
+#[test]
+fn signalement_face_au_serveur() {
+    let Some(mut m) = Monde::lancer_avec(true) else {
+        return;
+    };
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    // Une demande reçue, pas encore acceptée, suffit.
+    let f = m.chercher(z, PSEUDOS[0]).unwrap();
+    m.demander(z, f, "").unwrap();
+    assert_eq!(m.relever(a).len(), 1);
+    assert_eq!(m.signaler(a, z), Ok(()));
+    m.lier(a, b, PSEUDOS[1]);
+    for (v, w) in [(a, b), (b, a), (a, b)] {
+        assert_eq!(m.signaler(v, w), Ok(()));
+    }
+    assert_eq!(m.signaler(b, z), Err("JamaisParle".into()));
+    // Le second de `a` contre `b` n'ajoute rien.
+    let n = "SELECT count(*) FROM signalements";
+    assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
+
+    // App modifiée : la requête de `a` refaite avec autre chose que ce que `b` a signé.
+    let http = m.srv.http.borrow();
+    let l: Vec<_> = http.iter().filter(|e| e.chemin == "/api/reports").collect();
+    assert!(l.len() == 4 && l.iter().all(|e| !e.session));
+    let corps: Value = serde_json::from_slice(l[1].corps()).unwrap();
+    drop(http);
+    let refaite = |champ: &str, valeur: Value| {
+        let mut c = corps.clone();
+        c[champ] = valeur;
+        let c = serde_json::to_vec(&c).unwrap();
+        let r = (m.srv).requete("POST", "/api/reports", &[], Some(("application/json", &c)));
+        r.map(|r| (r.statut, r.json()["error"].clone())).unwrap()
+    };
+    for (champ, valeur) in [
+        ("parle", corps["sig"].clone()),
+        ("vise", b64u(&z.ik).into()),
+        ("auteur", b64u(&z.ik).into()),
+        ("motif", 5.into()),
+        ("jour_parle", 1.into()),
+    ] {
+        assert_eq!(refaite(champ, valeur).0, 400, "{champ}");
+    }
+    assert_eq!(refaite("motif", 2.into()), (403, "jeton".into()), "rejouée");
+    assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
+}
+
 fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
     let conv = |m: &mut Monde, v: Voix, quoi: &str, e: &dyn Fn(u64) -> V| {
         m.faire(v.tel, quoi, |demande| {

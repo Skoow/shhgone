@@ -589,7 +589,7 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve par sorte (2 de
   recherche, 6 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire, émetteur
   épinglé à l'hôte du site (`Ouverture::hote`). **Gardée sur l'appareil** : `Action::Jetons { ecriture, octets }`
-  (JSON `{ jour, recherche, demande, identite?, passes }`, à chiffrer par l'app comme l'enregistrement de l'appareil, à effacer à
+  (JSON `{ jour, recherche, demande, identite?, signalement?, passes }`, à chiffrer par l'app comme l'enregistrement de l'appareil, à effacer à
   « Se déconnecter »), réponse `Evenement::JetonsRanges`, relue par `Ouverture::jetons` (absente ou illisible :
   vide). **Remplie d'avance** : à la fin de l'inscription, de ce qui manque seulement (rien si elle est pleine),
   puis 1 min (plus jusqu'à 4 min 22 s tirées de `Cx::alea`) après une dépense, les deux sortes dans la même
@@ -601,6 +601,9 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   que la création vienne de l'app ou d'un `Demander`.
 - Fenêtre de recherche partagée par la frappe et la recherche ; perdue à la moindre erreur ; échue ou épuisée
   (`fenetre`) : rouverte une seule fois pour la requête en cours.
+- `Signaler { ik, motif, texte }` : fin par `Action::Demandee`, comme `Demander`. `texte` : 16 384 octets déjà scellés. `JamaisParle` : rien
+  signé par cette personne ; `SansJeton` : serveur fermé aux signalements, ou trois déjà partis aujourd'hui. À faire avant de bloquer, de refuser
+  ou de quitter. Règles et limites : `docs/conception/specs/2026-12-31-blocages-design.md` §1 ter.
 - Une tâche à la fois, dans l'ordre (le site les mène de front) : des recherches simultanées ne font qu'un
   remplissage et qu'une fenêtre. `Fermer` : tout ce qui attend reçoit `Ferme`, jetons et fenêtre lâchés.
 - Limites : conception du 14 décembre, §11 (quotas du serveur, repli au dernier moment, jetons de la veille

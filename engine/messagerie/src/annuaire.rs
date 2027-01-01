@@ -16,6 +16,7 @@
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_salon::{CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_signalement};
 use zeroize::Zeroizing;
 
 /// Dépôts rendus au plus par relevé (`annuaire.LotDemandes`) ; lot plein : relever après son
@@ -82,6 +83,22 @@ pub enum Sorte {
     Demande,
     /// Création d'une identité ajoutée.
     Identite,
+    /// Un signalement ; absente tant que le serveur n'en reçoit pas.
+    Signalement,
+}
+
+impl Sorte {
+    pub const TOUTES: [Sorte; 4] = [
+        Sorte::Recherche,
+        Sorte::Demande,
+        Sorte::Identite,
+        Sorte::Signalement,
+    ];
+
+    /// Son numéro dans l'énoncé que signe le serveur (4 : les laissez-passer).
+    pub(crate) fn numero(self) -> u8 {
+        [1, 2, 3, 5][self as usize]
+    }
 }
 
 /// De quoi trouver la clé et sceller une demande pour un compte (`jour_cle` : jour de création de
@@ -240,10 +257,13 @@ pub fn cles_jetons() -> Requete {
 }
 
 /// Signatures aveugles (session) des demandes de jetons : [`lire_jetons`].
-pub fn emettre_jetons([recherche, demande, identite]: &[Vec<Vec<u8>>; 3]) -> Requete {
+pub fn emettre_jetons([recherche, demande, identite, signalement]: &[Vec<Vec<u8>>; 4]) -> Requete {
     let mut corps = json!({ "recherche": liste(recherche), "demande": liste(demande) });
     if !identite.is_empty() {
         corps["identite"] = liste(identite).into();
+    }
+    if !signalement.is_empty() {
+        corps["signalement"] = liste(signalement).into();
     }
     requete(Methode::Post, "directory/tokens".into(), true, Some(corps))
 }
@@ -253,6 +273,32 @@ pub fn emettre_jetons([recherche, demande, identite]: &[Vec<Vec<u8>>; 3]) -> Req
 pub(crate) fn emettre_passes(periode: u64, requetes: &[Vec<u8>]) -> Requete {
     let corps = json!({ "periode": periode, "requetes": liste(requetes) });
     requete(Methode::Post, "directory/passes".into(), true, Some(corps))
+}
+
+/// Signalement de `vise`, à qui `parle` a donné de quoi le signaler.
+pub struct Signalement<'a> {
+    pub vise: &'a [u8; 32],
+    pub parle: &'a Parle,
+    pub motif: Motif,
+    /// Scellé vers la clé du propriétaire.
+    pub texte: &'a [u8; TAILLE_TEXTE_SCELLE],
+}
+
+/// Signale (jeton « signalement »), signé par `cle` au jour `jour` ; [`lire_rien`]. Un second pour la même
+/// personne : même réponse, rien ne change.
+pub fn signaler(s: &Signalement, cle: &CleIdentite, jour: u32, jeton: &[u8]) -> Requete {
+    let corps = json!({
+        "jeton": b64u(jeton),
+        "vise": b64u(s.vise),
+        "auteur": b64u(&cle.ik()),
+        "jour_parle": s.parle.jour,
+        "parle": b64u(&s.parle.sig),
+        "jour": jour,
+        "motif": s.motif as u8,
+        "texte": b64u(s.texte),
+        "sig": b64u(&signer_signalement(cle, jour, s.vise, s.motif, s.texte)),
+    });
+    requete(Methode::Post, "reports".into(), false, Some(corps))
 }
 
 /// Fenêtre de recherche (jeton de recherche) : 2 min de suggestions et de recherches ;
@@ -477,6 +523,7 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
                 "recherche" => Sorte::Recherche,
                 "demande" => Sorte::Demande,
                 "identite" => Sorte::Identite,
+                "signalement" => Sorte::Signalement,
                 _ => return Ok(None),
             },
             jour: jour_iso(texte("jour")?).ok_or(INVALIDE)?,
@@ -488,19 +535,19 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
     Ok((emetteur.to_owned(), cles?))
 }
 
-/// Signatures aveugles des demandes de jetons, dans l'ordre : `n` de recherche, de demande et
-/// d'identité.
-pub fn lire_jetons(r: &Reponse, n: [usize; 3]) -> Resultat<[Signatures; 3]> {
+/// Signatures aveugles des demandes de jetons, dans l'ordre : `n` de chaque [`Sorte`].
+pub fn lire_jetons(r: &Reponse, n: [usize; 4]) -> Resultat<[Signatures; 4]> {
     let o = objet(r)?;
     let lire = |cle: &str, n: usize| match o.get(cle).and_then(Value::as_array) {
         Some(l) if l.len() == n => l.iter().map(|v| dec(Some(v))).collect(),
-        None if n == 0 && cle == "identite" => Ok(Vec::new()),
+        None if n == 0 && ["identite", "signalement"].contains(&cle) => Ok(Vec::new()),
         _ => Err(INVALIDE),
     };
     Ok([
         lire("recherche", n[0])?,
         lire("demande", n[1])?,
         lire("identite", n[2])?,
+        lire("signalement", n[3])?,
     ])
 }
 

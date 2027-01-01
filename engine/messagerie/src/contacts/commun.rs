@@ -16,9 +16,10 @@ use zeroize::Zeroizing;
 
 /// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, 2 demandes entières
 /// (KeyPackage, boîte, dépôt). Gardée sur l'appareil : une ouverture ne demande que ce qui manque
-/// (le serveur en émet 100 et 150 par compte et par jour). Puis un jeton « identité » par jour, pris
-/// qu'il serve ou non : la demande ne dit pas qui crée une identité.
-const PLEIN: [usize; 3] = [2, 6, 1];
+/// (le serveur en émet 100 et 150 par compte et par jour). Puis ceux du jour, pris d'un coup qu'ils
+/// servent ou non, pour que la demande ne dise pas qui crée une identité ou signale : un « identité »
+/// et trois « signalement », tout ce que le serveur donne.
+const PLEIN: [usize; 4] = [2, 6, 1, 3];
 /// Attente avant de regarnir la réserve après une dépense : 1 min, plus jusqu'à 4 min 22 s tirées
 /// au hasard, pour que l'émission ne suive pas la dépense.
 const REGARNIR_MS: u64 = 60_000;
@@ -50,8 +51,8 @@ enum Attente {
 /// Demandes de jetons parties : de quoi finir les jetons à la réponse.
 struct Lot {
     emetteur: String,
-    /// Recherche, demande, identité.
-    sortes: [Demandes; 3],
+    /// Par [`Sorte`].
+    sortes: [Demandes; 4],
 }
 
 /// Clé du jour d'une sorte de jetons, et états des demandes faites sous elle.
@@ -59,12 +60,12 @@ type Demandes = (Vec<u8>, Vec<Zeroizing<Vec<u8>>>);
 
 #[derive(Default)]
 struct Reserve {
-    /// Recherche, demande, identité.
-    jetons: [Vec<Vec<u8>>; 3],
+    /// Par [`Sorte`].
+    jetons: [Vec<Vec<u8>>; 4],
     /// Jour (du serveur) des clés qui les ont signés.
     jour: u32,
-    /// Jeton « identité » de ce jour déjà pris, ici ou par un autre appareil du compte.
-    identite_prise: bool,
+    /// Jetons « identité » et « signalement » de ce jour déjà pris, ici ou par un autre appareil du compte.
+    du_jour_pris: bool,
 }
 
 pub(super) struct Commun {
@@ -78,8 +79,10 @@ pub(super) struct Commun {
     pub finis: VecDeque<Fini>,
     hote: String,
     reserve: Reserve,
-    /// Limite du jour atteinte avec un jeton « identité » : le lot est redemandé sans lui.
-    sans_identite: bool,
+    /// Limite du jour atteinte avec les jetons du jour : le lot est redemandé sans eux.
+    sans_du_jour: bool,
+    /// Identité bloquée après signalements (403 `limited`) : le lot est redemandé sans « demande » ni « identité ».
+    limite: bool,
     /// La réserve gardée n'est plus celle-ci.
     a_garder: bool,
     /// Échéance du prochain remplissage de la réserve.
@@ -105,7 +108,8 @@ impl Commun {
             finis: VecDeque::new(),
             hote,
             reserve: reserve.unwrap_or_default(),
-            sans_identite: false,
+            sans_du_jour: false,
+            limite: false,
             a_garder: false,
             regarnir: None,
             besoins: VecDeque::new(),
@@ -221,7 +225,7 @@ impl Commun {
     /// Jeton « identité » d'aujourd'hui déjà dépensé.
     pub fn sans_identite(&self) -> bool {
         let r = &self.reserve;
-        r.jour >= self.jour && r.identite_prise && r.jetons[2].is_empty()
+        r.jour >= self.jour && r.du_jour_pris && r.jetons[2].is_empty()
     }
 
     /// Jeton « identité » que le serveur n'a pas dépensé (création refusée).
@@ -235,12 +239,18 @@ impl Commun {
     }
 
     /// Jetons à demander, par sorte.
-    fn manque(&self) -> [usize; 3] {
-        let mut n = [0, 1, 2].map(|i| PLEIN[i].saturating_sub(self.reserve.jetons[i].len()));
-        if self.reserve.identite_prise || self.sans_identite {
-            n[2] = 0;
-        }
-        n
+    fn manque(&self) -> [usize; 4] {
+        let pris = self.reserve.du_jour_pris || self.sans_du_jour;
+        Sorte::TOUTES.map(|s| {
+            let sans = match s {
+                Sorte::Recherche => false,
+                Sorte::Demande => self.limite,
+                Sorte::Identite => self.limite || pris,
+                Sorte::Signalement => pris,
+            };
+            let i = s as usize;
+            (PLEIN[i].saturating_sub(self.reserve.jetons[i].len())) * usize::from(!sans)
+        })
     }
 
     /// `requete` est à la réserve commune, pas à une identité.
@@ -263,7 +273,7 @@ impl Commun {
     }
 
     fn finir(&mut self, cx: &Cx, r: Result<Vec<u8>, Erreur>, out: &mut Vec<Action>) {
-        self.sans_identite = false;
+        (self.sans_du_jour, self.limite) = (false, false);
         if let Some((Besoin::Jeton(n, _), _)) = self.en_cours.take() {
             self.finis.push_back(Fini::Jeton(n, r));
         }
@@ -296,13 +306,13 @@ impl Commun {
         }
         let sorte = match besoin {
             Besoin::Jeton(_, s) => s,
-            Besoin::Regarnir if self.manque() != [0; 3] => return self.remplir(out),
+            Besoin::Regarnir if self.manque() != [0; 4] => return self.remplir(out),
             Besoin::Regarnir if self.a_garder => return self.garder_jetons(None, out),
             Besoin::Regarnir => return self.finir(cx, Ok(Vec::new()), out),
         };
         // Réserve vide : repli, des jetons émis juste avant la dépense.
         if self.de_sorte(sorte).is_empty() {
-            if self.manque()[sorte as usize] == 0 && !self.sans_identite {
+            if self.manque()[sorte as usize] == 0 && !self.sans_du_jour {
                 return self.finir(cx, Err(Erreur::SansJeton), out);
             }
             return self.remplir(out);
@@ -325,10 +335,11 @@ impl Commun {
 
     fn ranger(&mut self, out: &mut Vec<Action>) -> u64 {
         let b64 = |l: &Vec<Vec<u8>>| l.iter().map(|j| b64u(j)).collect::<Vec<_>>();
-        let [r, d, i] = &self.reserve.jetons;
+        let [r, d, i, s] = &self.reserve.jetons;
         let mut v = json!({ "jour": self.reserve.jour, "recherche": b64(r), "demande": b64(d) });
-        if self.reserve.identite_prise {
+        if self.reserve.du_jour_pris {
             v["identite"] = b64(i).into();
+            v["signalement"] = b64(s).into();
         }
         v["passes"] = self.passes.en_json();
         let ecriture = self.suivant();
@@ -424,7 +435,7 @@ impl Commun {
         self.finir(cx, r, out);
     }
 
-    /// Réserve regarnie jusqu'à [`PLEIN`], les deux sortes d'un coup, sous les clés du jour du
+    /// Réserve regarnie jusqu'à [`PLEIN`], toutes les sortes d'un coup, sous les clés du jour du
     /// serveur signées par la clé de l'annuaire.
     fn remplir(&mut self, out: &mut Vec<Action>) {
         let a = if self.cle_serveur.is_none() {
@@ -451,17 +462,9 @@ impl Commun {
             return false;
         }
         let attente = std::mem::replace(a, Attente::Rien);
-        // Limite du jour (429 `limit`, pas `rate`, un débit) : le jeton « identité » est pris par un
-        // autre appareil si le reste du lot passe sans lui.
         if let (Attente::Emission(_, lot), Some(r)) = (&attente, r)
-            && !lot.sortes[2].1.is_empty()
-            && let Err(annuaire::Erreur::Serveur { statut: 429, code }) =
-                annuaire::lire_jetons(&r.http(cx), [0; 3])
-            && code == "limit"
+            && self.reduire(lot, &r.http(cx))
         {
-            let seul = lot.sortes[..2].iter().all(|s| s.1.is_empty());
-            self.reserve.identite_prise = seul;
-            self.sans_identite = !seul;
             self.avancer(cx, out);
             return true;
         }
@@ -473,6 +476,35 @@ impl Commun {
             self.finir(cx, Err(e), out);
         }
         true
+    }
+
+    /// Lot refusé à refaire plus petit : limite du jour (429 `limit`, pas `rate`, un débit), ses jetons du
+    /// jour sont pris par un autre appareil si le reste passe sans eux ; identité bloquée (403
+    /// `limited`), il reste de quoi chercher et signaler.
+    fn reduire(&mut self, lot: &Lot, r: &ReponseHttp) -> bool {
+        let Err(annuaire::Erreur::Serveur { statut, code }) = annuaire::lire_jetons(r, [0; 4])
+        else {
+            return false;
+        };
+        let vide = |l: &[Demandes]| l.iter().all(|s| s.1.is_empty());
+        match (statut, code.as_str()) {
+            (429, "limit") if !vide(&lot.sortes[2..]) => {
+                let seuls = vide(&lot.sortes[..2]);
+                self.reserve.du_jour_pris = seuls;
+                self.sans_du_jour = !seuls;
+                true
+            }
+            (403, "limited") if !vide(&lot.sortes[1..3]) => {
+                let besoin = self.en_cours.as_ref().map(|x| &x.0);
+                let coupe = matches!(
+                    besoin,
+                    Some(Besoin::Jeton(_, Sorte::Demande | Sorte::Identite))
+                );
+                self.limite = !coupe;
+                !coupe
+            }
+            _ => false,
+        }
     }
 
     fn recue(
@@ -504,20 +536,20 @@ impl Commun {
                 if auj != self.reserve.jour {
                     self.tourner(auj);
                 }
-                let mut requetes = [const { Vec::new() }; 3];
-                let mut sortes: [Demandes; 3] = Default::default();
+                let mut requetes = [const { Vec::new() }; 4];
+                let mut sortes: [Demandes; 4] = Default::default();
                 let manque = self.manque();
-                for (i, s) in [Sorte::Recherche, Sorte::Demande, Sorte::Identite]
-                    .into_iter()
-                    .enumerate()
-                {
+                for (i, s) in Sorte::TOUTES.into_iter().enumerate() {
                     let n = manque[i];
                     if n == 0 {
                         continue;
                     }
                     let du_jour = |c: &&annuaire::CleJetons| c.sorte == s && c.jour == auj;
-                    let c = cles.iter().find(du_jour).ok_or(INVALIDE)?;
-                    verifier_cle_jetons(&cle_serveur, i as u8 + 1, c.jour, &c.spki, &c.sig)
+                    let c = match cles.iter().find(du_jour) {
+                        None if s == Sorte::Signalement => continue,
+                        c => c.ok_or(INVALIDE)?,
+                    };
+                    verifier_cle_jetons(&cle_serveur, s.numero(), c.jour, &c.spki, &c.sig)
                         .map_err(Erreur::Moteur)?;
                     for _ in 0..n {
                         let d = jetons::preparer(&c.spki, &emetteur).map_err(|_| Erreur::Jeton)?;
@@ -526,15 +558,22 @@ impl Commun {
                     }
                     sortes[i].0 = c.spki.clone();
                 }
+                // Il ne manquait que des « signalement », que ce serveur ne donne pas.
+                if requetes.iter().all(Vec::is_empty) {
+                    self.reserve.du_jour_pris = true;
+                    self.sans_du_jour = false;
+                    self.avancer(cx, out);
+                    return Ok(());
+                }
                 let quoi = annuaire::emettre_jetons(&requetes);
                 let lot = Lot { emetteur, sortes };
                 let n = self.demander(quoi, out);
                 self.attendre(Attente::Emission(n, lot));
             }
             Attente::Emission(_, lot) => {
-                let n = [0, 1, 2].map(|i| lot.sortes[i].1.len());
+                let n = [0, 1, 2, 3].map(|i| lot.sortes[i].1.len());
                 let lus = annuaire::lire_jetons(r, n).map_err(Erreur::Annuaire)?;
-                let mut finis = [const { Vec::new() }; 3];
+                let mut finis = [const { Vec::new() }; 4];
                 for (i, signatures) in lus.iter().enumerate() {
                     let (spki, etats) = &lot.sortes[i];
                     for (etat, sig) in etats.iter().zip(signatures) {
@@ -545,7 +584,8 @@ impl Commun {
                 for (i, l) in finis.into_iter().enumerate() {
                     self.reserve.jetons[i].extend(l);
                 }
-                self.reserve.identite_prise |= n[2] > 0 || std::mem::take(&mut self.sans_identite);
+                self.reserve.du_jour_pris |=
+                    n[2] + n[3] > 0 || std::mem::take(&mut self.sans_du_jour);
                 self.a_garder = true;
                 self.avancer(cx, out);
             }
@@ -566,8 +606,8 @@ fn vers_l_app(s: Sortie) -> Action {
     }
 }
 
-/// Réserve gardée : `{ jour, recherche, demande, identite?, passes? }`, jetons en base64url
-/// (`identite` : celui du jour est pris, vide s'il a servi ; `passes` : [`Passes::en_json`]) ; autre
+/// Réserve gardée : `{ jour, recherche, demande, identite?, signalement?, passes? }`, jetons en base64url
+/// (`identite` : ceux du jour sont pris, vide s'il a servi ; `passes` : [`Passes::en_json`]) ; autre
 /// forme : rien.
 fn lire_reserve(octets: Secret) -> Option<(Reserve, Option<Value>)> {
     let mut v = serde_json::from_slice::<Value>(&octets).ok()?;
@@ -587,9 +627,10 @@ fn lire_reserve(octets: Secret) -> Option<(Reserve, Option<Value>)> {
             liste(v.get("recherche")?)?,
             liste(v.get("demande")?)?,
             identite.map_or(Some(Vec::new()), liste)?,
+            v.get("signalement").map_or(Some(Vec::new()), liste)?,
         ],
         jour: u32::try_from(v.get("jour")?.as_u64()?).ok()?,
-        identite_prise: identite.is_some(),
+        du_jour_pris: identite.is_some(),
     };
     Some((reserve, passes))
 }

@@ -183,6 +183,11 @@ impl Etat {
             false => Erreur::DejaRecue { n: x.recue.n },
         })
     }
+
+    pub(super) fn parle(&self, ik: &Ik) -> Option<&Parle> {
+        let x = self.attente.values().find(|x| x.recue.ik == *ik)?;
+        Some(&x.parle)
+    }
 }
 
 impl Identite {

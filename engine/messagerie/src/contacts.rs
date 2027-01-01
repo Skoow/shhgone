@@ -29,7 +29,9 @@
 //! gardé en est. Secrets : la graine d'identité, le trousseau et le secret du QR ne quittent
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
-use crate::annuaire::{self, Fiche, Invitation, Niveau, Reponse as ReponseHttp, Requete, Sorte};
+use crate::annuaire::{
+    self, Fiche, Invitation, Niveau, Reponse as ReponseHttp, Requete, Signalement, Sorte,
+};
 use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus,
     Jeu, Lu, Prive,
@@ -42,11 +44,11 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv, Parle,
-    Trousseau, code_securite, creer_conversation, effacer_json, graine_identite_neuve, id_groupe,
-    jeton_lien, jeton_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
-    lire_invitation_lien, lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande,
-    verifier_cle_demandes,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv, Motif,
+    Parle, TAILLE_TEXTE_SCELLE, Trousseau, code_securite, creer_conversation, effacer_json,
+    graine_identite_neuve, id_groupe, jeton_lien, jeton_qr, key_package_compte,
+    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
+    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -119,8 +121,11 @@ pub enum Erreur {
     IdentiteRefusee,
     /// Identité jetable arrivée à sa fin.
     Finie,
-    /// Plus de jeton de cette sorte aujourd'hui (une identité créée par jour).
+    /// Plus de jeton de cette sorte aujourd'hui (une identité créée, trois signalements), ou le serveur ne
+    /// reçoit pas de signalement.
     SansJeton,
+    /// Ni contact ni demande reçue de lui : rien ne prouve qu'il nous a parlé, il ne se signale pas.
+    JamaisParle,
     Ferme,
 }
 
@@ -517,6 +522,16 @@ pub enum Evenement {
     Refuser { demande: u64, n: u64 },
     /// Ses demandes suivantes sont jetées sans réponse.
     Bloquer { demande: u64, n: u64 },
+    /// Signale un contact, ou l'auteur d'une demande reçue pas encore tranchée ; avant de le bloquer, de le
+    /// refuser ou de le quitter : la preuve qu'il nous a parlé part avec eux. `texte` : déjà scellé vers la
+    /// clé du propriétaire. Pas de réponse : à redemander, un second ne compte pas deux fois. Fin :
+    /// [`Action::Demandee`].
+    Signaler {
+        demande: u64,
+        ik: Ik,
+        motif: Motif,
+        texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+    },
     /// Photos du profil en petit, toutes ; sans clé : la première identité (D42-253). Avant
     /// l'ouverture des conversations, puis à chaque changement.
     Vignettes(Vignettes),
@@ -700,7 +715,7 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
-    /// Fin d'un [`Evenement::Demander`].
+    /// Fin d'un [`Evenement::Demander`] ou d'un [`Evenement::Signaler`].
     Demandee {
         demande: u64,
         resultat: Result<(), Erreur>,
@@ -757,6 +772,12 @@ enum Tache {
     },
     /// Demande scellée déposée dans la boîte de demandes.
     Depot { boite: [u8; 16], demande: Vec<u8> },
+    Signaler {
+        ik: Ik,
+        parle: Parle,
+        motif: Motif,
+        texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+    },
 }
 
 impl Tache {
@@ -764,6 +785,7 @@ impl Tache {
     fn sorte(&self) -> Sorte {
         match self {
             Tache::Chercher { .. } | Tache::Suggerer(_) => Sorte::Recherche,
+            Tache::Signaler { .. } => Sorte::Signalement,
             _ => Sorte::Demande,
         }
     }
@@ -1822,6 +1844,27 @@ impl Identite {
                 self.file(commun, cx, demande, Tache::Chercher { pseudo, membre }, out);
             }
             Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, out),
+            Evenement::Signaler {
+                demande,
+                ik,
+                motif,
+                texte,
+            } => {
+                let l = commun.jeu(self.soi).map(|j| &j.contacts);
+                let c = l.into_iter().flatten().find(|c| *c.ik() == ik);
+                let parle = c.and_then(Contact::parle).or(self.demandes.parle(&ik));
+                let Some(parle) = parle.cloned() else {
+                    let resultat = Err(Erreur::JamaisParle);
+                    return out.push(Action::Demandee { demande, resultat });
+                };
+                let tache = Tache::Signaler {
+                    ik,
+                    parle,
+                    motif,
+                    texte,
+                };
+                self.file(commun, cx, demande, tache, out);
+            }
             Evenement::ChercherQr { demande, texte } => {
                 self.invitation(commun, cx, demande, lire_invitation_qr(&texte), false, out)
             }
@@ -2801,6 +2844,25 @@ impl Identite {
                 let quoi = annuaire::deposer(boite, demande, &jeton);
                 self.attendre(commun, quoi, Attente::Requete, out);
             }
+            Some(Tache::Signaler {
+                ik,
+                parle,
+                motif,
+                texte,
+            }) => {
+                let s = Signalement {
+                    vise: ik,
+                    parle,
+                    motif: *motif,
+                    texte,
+                };
+                let quoi = ma_cle(commun, self.soi)
+                    .map(|cle| annuaire::signaler(&s, &cle, commun.jour, &jeton));
+                match quoi {
+                    Ok(quoi) => self.attendre(commun, quoi, Attente::Requete, out),
+                    Err(e) => self.finir(commun, cx, Err(e), out),
+                }
+            }
             Some(Tache::Jeton) => self.finir(commun, cx, Ok(Issue::Jeton(jeton)), out),
             _ => self.attendre(
                 commun,
@@ -2915,7 +2977,7 @@ impl Identite {
                         Some(f) if f.ik != *ik => return Err(Erreur::IkDifferente),
                         Some(f) => Issue::Kp(f.kp.unwrap_or_default()),
                     },
-                    Tache::Depot { .. } => {
+                    Tache::Depot { .. } | Tache::Signaler { .. } => {
                         annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
                         Issue::Rien
                     }
@@ -2984,6 +3046,10 @@ impl Identite {
                 };
                 let e = conversations::Evenement::Jeton { demande, jeton };
                 self.vers_conversations(commun, cx, e, out);
+            }
+            (Tache::Signaler { .. }, r) => {
+                let resultat = r.map(|_| ());
+                out.push(Action::Demandee { demande, resultat });
             }
             (Tache::Suggerer(_), r) => {
                 let resultat = r.map(|i| match i {

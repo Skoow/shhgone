@@ -92,6 +92,8 @@ pub struct Serveur {
     secrets: PathBuf,
     proc: Option<Child>,
     port_relais: u16,
+    /// Signalements ouverts : pour leur essai seulement.
+    signalements: bool,
     _relais: Turn,
     /// `Date` de sa dernière réponse, WebSocket compris.
     pub date_ms: Cell<Option<u64>>,
@@ -107,7 +109,7 @@ pub struct Serveur {
 }
 
 impl Serveur {
-    pub fn lancer(binaire: &Path, relais: &Path) -> Self {
+    pub fn lancer(binaire: &Path, relais: &Path, signalements: bool) -> Self {
         let dossier = std::env::temp_dir().join(format!("shh-reel-{}", hex(&alea::<8>())));
         let (donnees, secrets) = (dossier.join("donnees"), dossier.join("secrets"));
         for d in [&donnees, &secrets] {
@@ -137,6 +139,7 @@ impl Serveur {
             secrets,
             proc: None,
             port_relais,
+            signalements,
             _relais: turn,
             date_ms: Cell::new(None),
             sorties: Arc::default(),
@@ -154,9 +157,12 @@ impl Serveur {
     /// Même dossier, même port.
     pub fn relancer(&mut self) {
         assert!(self.proc.is_none());
-        let mut p = Command::new(&self.binaire)
-            .arg("serve")
-            .env_clear()
+        let mut p = Command::new(&self.binaire);
+        p.arg("serve").env_clear();
+        if self.signalements {
+            p.env("SHH_SIGNALEMENTS", "1");
+        }
+        let mut p = p
             .env("SHH_DATA_DIR", &self.donnees)
             .env("SHH_LISTEN", format!("127.0.0.1:{}", self.port))
             .env("SHH_ORIGIN", self.origine())

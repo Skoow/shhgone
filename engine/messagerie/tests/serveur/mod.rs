@@ -114,6 +114,12 @@ pub struct Serveur {
     pub identite_unique: bool,
     /// Prochaines émissions de jetons refusées (429) avec ces codes.
     pub jetons_refuses: Vec<&'static str>,
+    /// Il reçoit les signalements (fermés par défaut) ; ceux reçus, et les jetons « signalement » donnés.
+    pub signalements: bool,
+    pub signales: Vec<Value>,
+    pub jetons_signalement: usize,
+    /// Identités bloquées après signalements : 403 `limited` à un lot qui porte « demande » ou « identité ».
+    pub limite: bool,
     /// Code du refus du prochain dépôt dans une boîte de conversation.
     pub depot_refuse: Option<u8>,
     /// Jours ajoutés à la fin rendue d'une jetable.
@@ -206,6 +212,10 @@ impl Serveur {
             depenses: BTreeSet::new(),
             emis: [0; 2],
             identite_unique: false,
+            signalements: false,
+            signales: Vec::new(),
+            jetons_signalement: 0,
+            limite: false,
             jetons_refuses: Vec::new(),
             depot_refuse: None,
             fin_menteuse: 0,
@@ -356,7 +366,14 @@ impl Serveur {
                 let mut cles = Vec::new();
                 // Clé du jour (la bonne), et celle du lendemain, inutilisable.
                 for (j, spki) in [(jour + 1, vec![1, 2, 3]), (jour, self.spki.clone())] {
-                    for (sorte, numero) in [("recherche", 1u8), ("demande", 2), ("identite", 3)] {
+                    let sortes = [
+                        ("recherche", 1u8),
+                        ("demande", 2),
+                        ("identite", 3),
+                        ("signalement", 5),
+                    ];
+                    let n = 3 + usize::from(self.signalements);
+                    for (sorte, numero) in sortes.into_iter().take(n) {
                         let m = [
                             b"shhgone/v1/cle-jetons",
                             &[numero][..],
@@ -378,6 +395,15 @@ impl Serveur {
                 if let Some(code) = self.jetons_refuses.pop() {
                     return Some(rendre(429, json!({ "error": code })));
                 }
+                let plein = |cle: &str| j[cle].as_array().is_some_and(|l| !l.is_empty());
+                assert!(self.signalements || j.get("signalement").is_none());
+                if self.limite && (plein("demande") || plein("identite")) {
+                    return Some(rendre(403, json!({ "error": "limited" })));
+                }
+                let n = j["signalement"].as_array().map_or(0, Vec::len);
+                if self.jetons_signalement + n > 3 {
+                    return Some(rendre(429, json!({ "error": "limit" })));
+                }
                 let identite = j["identite"].as_array().map_or(0, Vec::len);
                 let prise = identite > 0 && !self.identites_emises.insert(pseudo.to_owned());
                 if prise && self.identite_unique {
@@ -395,11 +421,16 @@ impl Serveur {
                     };
                     l.iter().map(une).collect()
                 };
-                json!({
+                let mut signes = json!({
                     "recherche": signer("recherche", &mut self.emis[0]),
                     "demande": signer("demande", &mut self.emis[1]),
                     "identite": signer("identite", &mut 0),
-                })
+                });
+                if n > 0 {
+                    signes["signalement"] =
+                        signer("signalement", &mut self.jetons_signalement).into();
+                }
+                signes
             }
             (Methode::Post, "directory/passes") => {
                 assert!(r.session);
@@ -418,6 +449,14 @@ impl Serveur {
                 let reste = ((p + 2) * PERIODE_MS - self.maintenant) / 1000;
                 let cle = b64u(&self.spki);
                 json!({ "periode": p, "reste_s": reste, "cles": [cle, cle], "signatures": l })
+            }
+            (Methode::Post, "reports") => {
+                assert!(!r.session && self.signalements);
+                if !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                self.signales.push(j.clone());
+                json!({})
             }
             (Methode::Post, "directory/window") => {
                 assert!(!r.session);
