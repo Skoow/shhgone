@@ -1191,7 +1191,7 @@ mod scenario {
             id: ids[3],
             ecriture: ECRITURE,
         });
-        b.recoit(en_refus(&ids[3], 11));
+        b.recoit(en_refus(&ids[3], 12));
         assert_eq!(b.reponse(&ids[3]).unwrap()["erreur"], "reponse_invalide");
         b.ev(Evenement::Creer {
             id: ids[4],
