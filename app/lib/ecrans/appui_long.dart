@@ -109,11 +109,11 @@ class _Pose extends StatelessWidget {
             child: AnimatedBuilder(
               animation: a,
               builder: (_, _) => BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18 * a.value, sigmaY: 18 * a.value),
+                filter: ImageFilter.blur(sigmaX: 3 * a.value, sigmaY: 3 * a.value),
                 child: ColoredBox(
                   color: c.nuit
-                      ? Color.fromRGBO(0, 0, 0, .65 * a.value)
-                      : melange(c.fond, const Color(0xFF8D97AB), .83).withValues(alpha: .72 * a.value),
+                      ? Color.fromRGBO(0, 0, 0, .42 * a.value)
+                      : melange(c.fond, const Color(0xFF3B475C), .6).withValues(alpha: .36 * a.value),
                 ),
               ),
             ),
@@ -193,11 +193,6 @@ class _Places extends MultiChildLayoutDelegate {
   bool shouldRelayout(_Places o) => o.r != r || o.bords != bords || o.emojis != emojis;
 }
 
-const _ombre = [
-  BoxShadow(color: Color(0x1F0B1A33), blurRadius: 2, offset: Offset(0, 1)),
-  BoxShadow(color: Color(0x400B1A33), blurRadius: 48, offset: Offset(0, 18)),
-];
-
 class _Emojis extends StatelessWidget {
   const _Emojis(this.miennes, this.onReagit, this.onAutres);
   final Set<String> miennes;
@@ -226,27 +221,24 @@ class _Emojis extends StatelessWidget {
         ),
       ),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(28), boxShadow: _ombre),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final e in rapides)
-            un(
-              'Réagir : ${tousEmojis[e]!.$1}',
-              () => onReagit(e),
-              Emoji(e, taille: 30),
-              choisi: miennes.contains(e),
-              fond: miennes.contains(e) ? melange(c.action, c.carte, .18) : null,
-            ),
-          un(
-            'Réagir avec un autre émoji',
-            onAutres,
-            Ic('plus', taille: 18, couleur: c.action),
-            fond: melange(c.action, c.carte, .11),
-          ),
-        ],
+    return Verre(
+      rayon: 28,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final e in rapides)
+              un(
+                'Réagir : ${tousEmojis[e]!.$1}',
+                () => onReagit(e),
+                Emoji(e, taille: 30),
+                choisi: miennes.contains(e),
+                fond: miennes.contains(e) ? melange(c.action, c.carte, .18) : null,
+              ),
+            un('Réagir avec un autre émoji', onAutres, Ic('plus', taille: 18, couleur: c.action), fond: c.creuxGlace),
+          ],
+        ),
       ),
     );
   }
@@ -256,34 +248,24 @@ class _Panneau extends StatelessWidget {
   const _Panneau(this.gestes);
   final List<Entree> gestes;
 
+  static const _haut = 40.0, _corps = 15.5, _dessin = 20.0, _rayon = 24.0;
+
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    final c = Th.of(context);
     Widget geste(Entree x) {
-      final ton = x.danger ? c.danger : c.action;
+      final ton = x.danger ? melange(c.danger, c.encre, .86) : c.encre;
       return Touche(
         nom: x.nom,
         onTap: () => _puis(context, x.fait),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.fromLTRB(6, 4, 18, 4),
+          constraints: const BoxConstraints(minHeight: _haut),
+          padding: const EdgeInsets.only(left: 12, right: 18),
           child: Row(
-            spacing: etroit ? 9 : 11,
+            spacing: 12,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: melange(ton, c.carte, .11), shape: BoxShape.circle),
-                child: Ic(x.icone, taille: 20, couleur: ton),
-              ),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(x.nom, style: style(etroit ? 15 : 15.5, 540, x.danger ? c.danger : c.encre)),
-                ),
-              ),
+              Ic(x.icone, taille: _dessin, couleur: ton),
+              Flexible(child: Text(x.nom, style: style(_corps, 530, ton))),
             ],
           ),
         ),
@@ -291,12 +273,25 @@ class _Panneau extends StatelessWidget {
     }
 
     return Verre(
-      rayon: 26,
-      fond: c.carte.withValues(alpha: c.nuit ? .62 : .7),
+      rayon: _rayon,
+      glace: Glace.menu,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(6),
         child: IntrinsicWidth(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final x in gestes) geste(x)]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, x) in gestes.indexed) ...[
+                if (x.danger && i > 0)
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                    color: c.creuxGlace,
+                  ),
+                geste(x),
+              ],
+            ],
+          ),
         ),
       ),
     );

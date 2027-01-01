@@ -277,7 +277,7 @@ class EcranLieu extends StatelessWidget {
         Positioned(
           right: 16,
           top: margeHaut(context),
-          child: Rond('x', nom: 'Fermer', fond: c.carte, couleur: c.encre, onTap: () => Navigator.of(context).pop()),
+          child: Rond('x', nom: 'Fermer', couleur: c.encre, onTap: () => Navigator.of(context).pop()),
         ),
         Positioned(
           left: 16,

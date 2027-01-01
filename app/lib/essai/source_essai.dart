@@ -1683,11 +1683,22 @@ class SourceEssai extends Source {
   });
 
   @override
-  void epingle(String discussion, String message, bool oui) => _message(
-    discussion,
-    message,
-    (m) => m.avec(epingle: () => oui ? (moi.id, maintenant.add(Message.dureeEpingle)) : null),
-  );
+  void epingle(String discussion, String message, bool oui) {
+    // Une nouvelle épingle remplace la mienne.
+    final avant = [
+      if (oui)
+        for (final m in _fils[discussion]!)
+          if (m.epingle?.$1 == moi.id && m.id != message) m.id,
+    ];
+    for (final id in avant) {
+      _message(discussion, id, (m) => m.avec(epingle: () => null));
+    }
+    _message(
+      discussion,
+      message,
+      (m) => m.avec(epingle: () => oui ? (moi.id, maintenant.add(Message.dureeEpingle)) : null),
+    );
+  }
 
   /// Ce qui se passe au bout des 24 h : il quitte la discussion, et entre dans mes notes si l'épingle est à moi.
   void finEpingle(String discussion, String message) {

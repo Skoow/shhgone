@@ -612,7 +612,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                     Rond(
                       'x',
                       nom: 'Fermer',
-                      fond: const Color(0x59000000),
+                      glace: Glace.photo,
                       couleur: _blanc,
                       onTap: () => Navigator.of(context).pop(),
                     ),
@@ -699,24 +699,23 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                       ),
                     ],
                   )
-                : Container(
-                    constraints: const BoxConstraints(minHeight: 50),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    alignment: Alignment.centerLeft,
-                    decoration: BoxDecoration(
-                      color: const Color(0x77000000),
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(color: const Color(0x55FFFFFF)),
-                    ),
-                    child: Champ(
-                      texte: _champ,
-                      foyer: _foyer,
-                      indice: 'Répondre à ${p.nom}',
-                      taille: 16,
-                      couleur: _blanc,
-                      couleurIndice: const Color(0xCCFFFFFF),
-                      envoie: true,
-                      onValide: _repond,
+                : Verre(
+                    rayon: 25,
+                    glace: Glace.photo,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 50),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      alignment: Alignment.centerLeft,
+                      child: Champ(
+                        texte: _champ,
+                        foyer: _foyer,
+                        indice: 'Répondre à ${p.nom}',
+                        taille: 16,
+                        couleur: _blanc,
+                        couleurIndice: const Color(0xCCFFFFFF),
+                        envoie: true,
+                        onValide: _repond,
+                      ),
                     ),
                   ),
           ),

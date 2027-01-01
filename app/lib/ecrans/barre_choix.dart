@@ -19,43 +19,43 @@ class BarreChoix extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), ton = melange(c.action, c.carte, .11);
-    return Container(
-      height: 60,
-      margin: const EdgeInsets.symmetric(horizontal: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: c.carte,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: const [BoxShadow(color: Color(0x260B1A33), blurRadius: 24, offset: Offset(0, 6))],
-      ),
-      child: Row(
-        spacing: 6,
-        children: [
-          Rond('x', nom: 'Terminer', onTap: onFini, couleur: c.encre, verre: false),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(texte, style: style(16, 600, c.encre)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Verre(
+        rayon: 30,
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            spacing: 6,
+            children: [
+              Rond('x', nom: 'Terminer', onTap: onFini, couleur: c.encre, verre: false),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(texte, style: style(16, 600, c.encre)),
+                  ),
+                ),
               ),
-            ),
+              for (final g in gestes)
+                Opacity(
+                  opacity: g.fait == null ? .35 : 1,
+                  child: Rond(
+                    g.icone,
+                    nom: g.nom,
+                    onTap: g.fait,
+                    taille: 46,
+                    fond: g.danger ? melange(c.danger, c.carte, .13) : ton,
+                    couleur: g.danger ? c.danger : c.action,
+                    verre: false,
+                  ),
+                ),
+            ],
           ),
-          for (final g in gestes)
-            Opacity(
-              opacity: g.fait == null ? .35 : 1,
-              child: Rond(
-                g.icone,
-                nom: g.nom,
-                onTap: g.fait,
-                taille: 46,
-                fond: g.danger ? melange(c.danger, c.carte, .13) : ton,
-                couleur: g.danger ? c.danger : c.action,
-                verre: false,
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

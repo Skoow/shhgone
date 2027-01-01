@@ -77,32 +77,31 @@ class _AnnonceState extends State<_Annonce> with SingleTickerProviderStateMixin 
           ).drive(Tween(begin: const Offset(0, -1.4), end: Offset.zero)),
           child: FadeTransition(
             opacity: _la,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 50),
-              padding: EdgeInsets.fromLTRB(16, 6, a == null ? 18 : 4, 6),
-              decoration: BoxDecoration(
-                color: c.carte,
-                borderRadius: BorderRadius.circular(25),
-                boxShadow: const [BoxShadow(color: Color(0x2E000000), blurRadius: 24, offset: Offset(0, 6))],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Ic(widget.icone, taille: 20, couleur: c.action),
-                  const SizedBox(width: 10),
-                  Flexible(child: Text(widget.texte, style: style(15, 600, c.encre).copyWith(height: 1.2))),
-                  if (a != null)
-                    Touche(
-                      onTap: () {
-                        a();
-                        _part();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        child: Text('Annuler', style: style(15, 700, c.action).copyWith(height: 1.2)),
+            child: Verre(
+              rayon: 25,
+              glace: Glace.menu,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50),
+                padding: EdgeInsets.fromLTRB(16, 6, a == null ? 18 : 4, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Ic(widget.icone, taille: 20, couleur: c.action),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(widget.texte, style: style(15, 600, c.encre).copyWith(height: 1.2))),
+                    if (a != null)
+                      Touche(
+                        onTap: () {
+                          a();
+                          _part();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          child: Text('Annuler', style: style(15, 700, c.action).copyWith(height: 1.2)),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

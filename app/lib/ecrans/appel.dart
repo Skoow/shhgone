@@ -443,8 +443,8 @@ class _EcranAppelState extends State<EcranAppel> {
                   Rond(
                     'arrows-in-simple',
                     nom: "Réduire l'appel",
-                    verre: false,
-                    fond: sombre ? const Color(0x24FFFFFF) : _blanc,
+                    verre: !sombre,
+                    fond: const Color(0x24FFFFFF),
                     couleur: encre,
                     onTap: () => Navigator.of(context).pop(),
                   ),
@@ -494,10 +494,8 @@ class _EcranAppelState extends State<EcranAppel> {
                           Enregistre.refuse => 'Enregistrement refusé pour cet appel',
                           _ => "Enregistrer l'appel",
                         },
-                        verre: false,
-                        fond: a.enregistre == Enregistre.parMoi
-                            ? _rouge
-                            : (sombre ? const Color(0x24FFFFFF) : encre.withValues(alpha: .08)),
+                        verre: !sombre && a.enregistre != Enregistre.parMoi,
+                        fond: a.enregistre == Enregistre.parMoi ? _rouge : const Color(0x24FFFFFF),
                         couleur: a.enregistre == Enregistre.parMoi ? _blanc : encre,
                         onTap: _enregistre,
                       ),
@@ -762,65 +760,68 @@ class _Panneau extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gris = sombre ? const Color(0x99FFFFFF) : Th.of(context).gris;
+    Widget pose(Widget e) => sombre ? e : Verre(rayon: 36, child: e);
     return AnimatedSize(
       duration: t3,
       curve: vite,
       alignment: Alignment.bottomCenter,
-      child: Container(
-        width: plie ? 98 : double.infinity,
-        constraints: const BoxConstraints(maxWidth: 440),
-        padding: EdgeInsets.fromLTRB(12, onPlie == null ? 20 : 0, 12, plie ? 0 : 16),
-        decoration: BoxDecoration(
-          color: sombre ? const Color(0x1FFFFFFF) : const Color(0xB8FFFFFF),
-          borderRadius: BorderRadius.circular(36),
-          border: sombre ? Border.all(color: const Color(0x24FFFFFF)) : null,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (onPlie != null)
-              Touche(
-                nom: plie ? 'Montrer les boutons' : 'Réduire les boutons',
-                onTap: onPlie,
-                child: SizedBox(
-                  height: plie ? 44 : 42,
-                  child: Align(
-                    alignment: Alignment(0, plie ? 0 : -.25),
-                    child: Container(
-                      width: plie ? 46 : 38,
-                      height: 4,
-                      decoration: BoxDecoration(color: gris, borderRadius: BorderRadius.circular(2)),
-                    ),
-                  ),
-                ),
-              ),
-            if (!plie) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [for (final e in enfants) Expanded(child: e)],
-              ),
-              if (fin != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-                  child: Touche(
-                    nom: 'Raccrocher',
-                    onTap: fin,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 58),
-                      decoration: BoxDecoration(color: _rouge, borderRadius: BorderRadius.circular(29)),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        spacing: 10,
-                        children: [
-                          const Ic('phone-x!', taille: 27, couleur: _blanc),
-                          Text('Raccrocher', style: style(17, 600, _blanc)),
-                        ],
+      child: pose(
+        Container(
+          width: plie ? 98 : double.infinity,
+          constraints: const BoxConstraints(maxWidth: 440),
+          padding: EdgeInsets.fromLTRB(12, onPlie == null ? 20 : 0, 12, plie ? 0 : 16),
+          decoration: BoxDecoration(
+            color: sombre ? const Color(0x1FFFFFFF) : null,
+            borderRadius: BorderRadius.circular(36),
+            border: sombre ? Border.all(color: const Color(0x24FFFFFF)) : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onPlie != null)
+                Touche(
+                  nom: plie ? 'Montrer les boutons' : 'Réduire les boutons',
+                  onTap: onPlie,
+                  child: SizedBox(
+                    height: plie ? 44 : 42,
+                    child: Align(
+                      alignment: Alignment(0, plie ? 0 : -.25),
+                      child: Container(
+                        width: plie ? 46 : 38,
+                        height: 4,
+                        decoration: BoxDecoration(color: gris, borderRadius: BorderRadius.circular(2)),
                       ),
                     ),
                   ),
                 ),
+              if (!plie) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (final e in enfants) Expanded(child: e)],
+                ),
+                if (fin != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+                    child: Touche(
+                      nom: 'Raccrocher',
+                      onTap: fin,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 58),
+                        decoration: BoxDecoration(color: _rouge, borderRadius: BorderRadius.circular(29)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 10,
+                          children: [
+                            const Ic('phone-x!', taille: 27, couleur: _blanc),
+                            Text('Raccrocher', style: style(17, 600, _blanc)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -852,7 +853,9 @@ class _Commande extends StatelessWidget {
         ? (fond!, _blanc)
         : allume
         ? (sombre ? _blanc : c.action, sombre ? const Color(0xFF0A1128) : _blanc)
-        : (const Color(0x1AFFFFFF), sombre ? _blanc : c.encre);
+        : sombre
+        ? (const Color(0x1AFFFFFF), _blanc)
+        : (c.creuxGlace, c.encre);
     return Touche(
       nom: dit ?? nom,
       choisi: fond == null ? allume : null,

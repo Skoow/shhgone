@@ -249,8 +249,6 @@ class _Barre extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 520),
         child: Verre(
           rayon: 34,
-          fond: c.nuit ? null : c.carte.withValues(alpha: .8),
-          ombre: const BoxShadow(color: Color(0x1F000000), blurRadius: 24, offset: Offset(0, 4)),
           child: SizedBox(
             height: hautOnglets,
             child: LayoutBuilder(
@@ -282,7 +280,7 @@ class _Barre extends StatelessWidget {
                         duration: t2,
                         opacity: ici == Onglet.reglages ? 0 : 1,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(30)),
+                          decoration: BoxDecoration(color: c.creuxGlace, borderRadius: BorderRadius.circular(30)),
                         ),
                       ),
                     ),

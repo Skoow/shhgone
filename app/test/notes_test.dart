@@ -24,8 +24,11 @@ void main() {
     expect((m.contenu as Texte).texte, 'Lait');
     expect((m.duree, m.etat), (null, EtatEnvoi.vu));
     await menu(t, 'Lait');
-    await touche(t, find.text('Effacer'));
-    expect(find.text('Pour les deux'), findsNothing);
+    await touche(t, find.text('Supprimer'));
+    expect(find.text('Note supprimée'), findsOne);
+    await t.pump(const Duration(seconds: 6));
+    await pose(t);
+    expect(s.messages(Discussion.idNotes).any((x) => x.id == m.id), isFalse);
   });
 
   testWidgets('tout effacer demande confirmation', (t) async {

@@ -271,7 +271,7 @@ class _VueState extends State<_Vue> with TickerProviderStateMixin {
                 ),
               ),
               const SizedBox(width: 8),
-              Rond('x', nom: 'Fermer', fond: c.carte, couleur: c.encre, onTap: () => Navigator.of(context).pop()),
+              Rond('x', nom: 'Fermer', couleur: c.encre, onTap: () => Navigator.of(context).pop()),
             ],
           ),
         ),

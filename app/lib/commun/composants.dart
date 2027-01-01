@@ -1,11 +1,12 @@
-import 'dart:ui';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import 'verre.dart';
+
+export 'verre.dart';
 
 const vite = Cubic(.22, 1, .36, 1);
 const t2 = Duration(milliseconds: 200), t3 = Duration(milliseconds: 300);
@@ -75,59 +76,6 @@ class _ToucheState extends State<Touche> {
   );
 }
 
-/// Le verre des barres et des boutons qui flottent.
-class Verre extends StatelessWidget {
-  const Verre({super.key, required this.rayon, required this.child, this.fond, this.ombre = _ombre});
-  final double rayon;
-  final Widget child;
-  final Color? fond;
-  final BoxShadow ombre;
-
-  static const _ombre = BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 1));
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), r = BorderRadius.circular(rayon);
-    return CustomPaint(
-      painter: c.nuit ? null : _Ombre(r, ombre),
-      child: ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fond ?? c.verre,
-              borderRadius: r,
-              border: Border.all(color: Color(c.nuit ? 0x24FFFFFF : 0x0F000000), width: .5),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Une ombre dehors seulement : dessous, elle salirait le verre.
-class _Ombre extends CustomPainter {
-  _Ombre(this.rayon, this.ombre);
-  final BorderRadius rayon;
-  final BoxShadow ombre;
-
-  @override
-  void paint(Canvas z, Size t) {
-    final r = rayon.toRRect(Offset.zero & t);
-    z
-      ..save()
-      ..clipPath(Path.combine(PathOperation.difference, Path()..addRect(r.outerRect.inflate(60)), Path()..addRRect(r)))
-      ..drawRRect(r.shift(ombre.offset), ombre.toPaint())
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_Ombre o) => o.rayon != rayon || o.ombre != ombre;
-}
-
 class Rond extends StatelessWidget {
   const Rond(
     this.icone, {
@@ -138,12 +86,17 @@ class Rond extends StatelessWidget {
     this.fond,
     this.couleur,
     this.verre = true,
+    this.glace = Glace.claire,
   });
   final String icone, nom;
   final VoidCallback? onTap;
   final double taille;
-  final Color? fond, couleur;
+  final Color? couleur;
+
+  /// Sans [verre] : sa couleur, pleine.
+  final Color? fond;
   final bool verre;
+  final Glace glace;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +109,7 @@ class Rond extends StatelessWidget {
       onTap: onTap,
       retrait: .92,
       child: verre
-          ? Verre(rayon: taille / 2, fond: fond, child: i)
+          ? Verre(rayon: taille / 2, glace: glace, child: i)
           : DecoratedBox(
               decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
               child: i,
@@ -178,16 +131,13 @@ class Plus extends StatelessWidget {
       nom: nom,
       onTap: onTap,
       retrait: .92,
-      child: Container(
-        width: 58,
-        height: 58,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: c.action,
-          shape: BoxShape.circle,
-          boxShadow: const [BoxShadow(color: Color(0x2E000000), blurRadius: 18, offset: Offset(0, 6))],
+      child: Verre(
+        rayon: 29,
+        glace: Glace.teintee,
+        child: SizedBox.square(
+          dimension: 58,
+          child: Center(child: Ic(icone, taille: 27, couleur: c.sur)),
         ),
-        child: Ic(icone, taille: 27, couleur: c.sur),
       ),
     );
   }

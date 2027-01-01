@@ -107,9 +107,11 @@ final Map<String, Chemin> ecrans = {
     await ecrans['notes']!(t);
     await touche(t, find.textContaining('rue du Lac', findRichText: true));
   },
-  'effacenote': (t) async {
-    await ecrans['menunote']!(t);
-    await touche(t, find.text('Supprimer'));
+  'appelssupprime': (t) async {
+    await ecrans['appelschoix']!(t);
+    await t.tapAt(const Offset(60, 120));
+    await pose(t);
+    await touche(t, 'Supprimer');
   },
   'enregistres': (t) async {
     await onglet(t, 'Appels');

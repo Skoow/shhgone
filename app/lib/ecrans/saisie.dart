@@ -109,7 +109,7 @@ class _SaisieState extends State<Saisie> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), w = widget, fond = c.nuit ? c.creux : c.carte, edite = w.edite != null;
+    final c = Th.of(context), w = widget, edite = w.edite != null;
     final m = MediaQuery.of(context), libre = m.size.height - m.viewInsets.bottom;
     final lignes = ((libre * .3 - 28) / m.textScaler.scale(22)).floor().clamp(2, 9);
     Widget rond(String icone, String nom, VoidCallback onTap, {bool fort = false}) => Rond(
@@ -117,39 +117,50 @@ class _SaisieState extends State<Saisie> {
       nom: nom,
       onTap: onTap,
       taille: 50,
-      verre: false,
-      fond: fort ? c.action : fond,
+      glace: fort ? Glace.teintee : Glace.claire,
       couleur: fort ? c.sur : c.encre,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (w.repond case final r?)
-          Container(
-            margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-            padding: const EdgeInsets.fromLTRB(20, 7, 6, 7),
-            decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(20)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        r.de == _s.moi.id ? 'Vous' : _s.personne(r.de)?.nom ?? '',
-                        style: style(14.5, 700, c.action).copyWith(height: 1.3),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+            child: Verre(
+              rayon: 20,
+              glace: Glace.menu,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 7, 6, 7),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.de == _s.moi.id ? 'Vous' : _s.personne(r.de)?.nom ?? '',
+                            style: style(14.5, 700, c.action).copyWith(height: 1.3),
+                          ),
+                          Text.rich(
+                            avecEmojis(fine(enMots(r.contenu)), taille: 14.5),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style(14.5, 400, c.encre).copyWith(height: 1.3),
+                          ),
+                        ],
                       ),
-                      Text.rich(
-                        avecEmojis(fine(enMots(r.contenu)), taille: 14.5),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: style(14.5, 400, c.encre).copyWith(height: 1.3),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Rond(
+                      'x',
+                      nom: 'Annuler la réponse',
+                      onTap: w.onLaisse,
+                      verre: false,
+                      fond: c.creuxGlace,
+                      couleur: c.encre,
+                    ),
+                  ],
                 ),
-                Rond('x', nom: 'Annuler la réponse', onTap: w.onLaisse, verre: false, fond: c.trait, couleur: c.encre),
-              ],
+              ),
             ),
           ),
         ValueListenableBuilder(
@@ -181,61 +192,63 @@ class _SaisieState extends State<Saisie> {
                 ),
               );
             },
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 50),
-              padding: const EdgeInsets.only(left: 16),
-              decoration: BoxDecoration(
-                color: fond,
-                borderRadius: BorderRadius.circular(25),
-                border: edite ? Border.all(color: c.action, width: 2) : null,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (edite)
+            child: Verre(
+              rayon: 25,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50),
+                padding: const EdgeInsets.only(left: 16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(25),
+                  border: edite ? Border.all(color: c.action, width: 2) : null,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (edite)
+                      Row(
+                        children: [
+                          Expanded(child: Text('Modifier le message', style: style(13.5, 600, c.action))),
+                          Touche(
+                            onTap: w.onLaisse,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 10, 16, 6),
+                              child: Text('Annuler', style: style(13.5, 600, c.gris)),
+                            ),
+                          ),
+                        ],
+                      ),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Expanded(child: Text('Modifier le message', style: style(13.5, 600, c.action))),
-                        Touche(
-                          onTap: w.onLaisse,
+                        Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 10, 16, 6),
-                            child: Text('Annuler', style: style(13.5, 600, c.gris)),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            child: Champ(
+                              texte: _texte,
+                              indice: 'Message',
+                              foyer: w.foyer,
+                              lignes: lignes,
+                              onChanged: (_) => _garde(),
+                            ),
+                          ),
+                        ),
+                        Touche(
+                          nom: 'Émojis',
+                          choisi: _emojis,
+                          onTap: () {
+                            setState(() => _emojis = !_emojis);
+                            _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
+                          },
+                          child: SizedBox(
+                            width: 50,
+                            height: 50,
+                            child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
                           ),
                         ),
                       ],
                     ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          child: Champ(
-                            texte: _texte,
-                            indice: 'Message',
-                            foyer: w.foyer,
-                            lignes: lignes,
-                            onChanged: (_) => _garde(),
-                          ),
-                        ),
-                      ),
-                      Touche(
-                        nom: 'Émojis',
-                        choisi: _emojis,
-                        onTap: () {
-                          setState(() => _emojis = !_emojis);
-                          _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
-                        },
-                        child: SizedBox(
-                          width: 50,
-                          height: 50,
-                          child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -247,11 +260,13 @@ class _SaisieState extends State<Saisie> {
             height: _emojis ? 290 : 0,
             width: double.infinity,
             child: _emojis
-                ? Container(
-                    margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(25)),
-                    child: GrilleEmojis(onChoix: _ajoute, marge: const EdgeInsets.all(10)),
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    child: Verre(
+                      rayon: 25,
+                      glace: Glace.feuille,
+                      child: GrilleEmojis(onChoix: _ajoute, marge: const EdgeInsets.all(10)),
+                    ),
                   )
                 : null,
           ),

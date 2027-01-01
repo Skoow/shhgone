@@ -19,7 +19,9 @@ Future<T?> feuille<T>(
   return Navigator.of(context).push(
     _Feuille<T>(
       // Une feuille ouverte depuis une autre n'assombrit pas deux fois.
-      th.c.voile.withValues(alpha: context.findAncestorWidgetOfExactType<_Corps>() == null ? .46 : 0),
+      context.findAncestorWidgetOfExactType<_Corps>() == null
+          ? Color(th.c.nuit ? 0x8C000000 : 0x380B1A33)
+          : const Color(0x00000000),
       (x) => Th(
         c: th.c,
         police: th.police,
@@ -112,73 +114,81 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
         child: Container(
           margin: EdgeInsets.fromLTRB(8, m.padding.top + 8, 8, 8 + m.viewInsets.bottom),
           constraints: const BoxConstraints(maxWidth: 520),
-          decoration: BoxDecoration(color: c.fond, borderRadius: BorderRadius.circular(34)),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(34),
-            border: c.nuit ? Border.all(color: const Color(0x1FFFFFFF)) : null,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + (m.padding.bottom - 20).clamp(0, 20)),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: widget.retient ? null : c.trait,
-                          borderRadius: BorderRadius.circular(3),
+          child: Verre(
+            rayon: 34,
+            glace: Glace.feuille,
+            child: Stack(
+              children: [
+                SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + (m.padding.bottom - 20).clamp(0, 20)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: widget.retient ? null : c.trait,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                         ),
                       ),
-                    ),
-                    if (widget.titre != null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 44, bottom: 14),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Semantics(
-                                header: true,
-                                child: Text(widget.titre!, style: style(23, 600, c.encre, -.3)),
+                      if (widget.titre != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 44, bottom: 14),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(widget.titre!, style: style(23, 600, c.encre, -.3)),
+                                ),
                               ),
-                            ),
-                            if (widget.suite != null)
-                              Padding(padding: const EdgeInsets.only(left: 10), child: widget.suite),
-                            if (widget.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
-                          ],
+                              if (widget.suite != null)
+                                Padding(padding: const EdgeInsets.only(left: 10), child: widget.suite),
+                              if (widget.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
+                            ],
+                          ),
+                        ),
+                      Deplie(
+                        ouvert: _dit,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Idees(widget.info ?? const []),
                         ),
                       ),
-                    Deplie(
-                      ouvert: _dit,
-                      child: Padding(padding: const EdgeInsets.only(bottom: 14), child: Idees(widget.info ?? const [])),
-                    ),
-                    widget.contenu(context),
-                  ],
-                ),
-              ),
-              if (widget.titre != null && !widget.retient)
-                Positioned(
-                  right: 16,
-                  top: 20,
-                  child: Touche(
-                    nom: 'Fermer',
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
-                      child: Ic('x', taille: 17, couleur: c.encre),
-                    ),
+                      if (MediaQuery.highContrastOf(context))
+                        widget.contenu(context)
+                      else
+                        Th(
+                          c: c.surGlace,
+                          police: Th.policeDe(context),
+                          child: Builder(builder: widget.contenu),
+                        ),
+                    ],
                   ),
                 ),
-            ],
+                if (widget.titre != null && !widget.retient)
+                  Positioned(
+                    right: 16,
+                    top: 20,
+                    child: Touche(
+                      nom: 'Fermer',
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: c.creuxGlace, shape: BoxShape.circle),
+                        child: Ic('x', taille: 17, couleur: c.encre),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

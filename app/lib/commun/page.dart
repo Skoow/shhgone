@@ -364,6 +364,7 @@ class Ligne extends StatefulWidget {
     this.onTap,
     this.danger = false,
     this.tenue = false,
+    this.serre = false,
     this.tete,
     this.droite,
     this.marge = 16,
@@ -378,6 +379,9 @@ class Ligne extends StatefulWidget {
   final String? nombre;
   final VoidCallback? onTap;
   final bool danger, tenue;
+
+  /// Son titre sur une seule ligne, coupé s'il le faut.
+  final bool serre;
   final Widget? tete, droite;
 
   /// À gauche et à droite ; aucune, à même une feuille.
@@ -439,7 +443,14 @@ class _LigneState extends State<Ligne> {
                       children: [
                         Row(
                           children: [
-                            Flexible(child: Text(w.titre, style: style(16, 500, c.encre).copyWith(height: 1.28))),
+                            Flexible(
+                              child: Text(
+                                w.titre,
+                                maxLines: w.serre ? 1 : null,
+                                overflow: w.serre ? TextOverflow.ellipsis : null,
+                                style: style(16, 500, c.encre).copyWith(height: 1.28),
+                              ),
+                            ),
                             if (w.info != null) Info(onTap: _explique),
                           ],
                         ),

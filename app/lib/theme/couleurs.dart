@@ -121,6 +121,7 @@ class Couleurs {
     this.vuBulle = const Color(0xFF74F0A0),
     this.vuChoisi,
     this._fond,
+    this._glace = false,
   });
 
   static (double, double, double) _moi(double h, double c, bool nuit) => nuit ? (.46, c, h - 8) : (.5, c * 1.05, h - 8);
@@ -161,12 +162,16 @@ class Couleurs {
   final Color? vuChoisi;
 
   final Color? _fond;
+  final bool _glace;
 
   /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation, ou d'une liste.
   Couleurs get enConversation => _sur(fondConversation);
   Couleurs get enListe => _sur(fondListe);
 
-  Couleurs _sur(Color f) => Couleurs._(
+  /// Dans une feuille de glace, ce qui est posé dessus laisse passer un peu de lumière.
+  Couleurs get surGlace => _sur(_fond, glace: true);
+
+  Couleurs _sur(Color? f, {bool glace = false}) => Couleurs._(
     teinte: teinte,
     theme: theme,
     nuit: nuit,
@@ -185,16 +190,22 @@ class Couleurs {
     vuBulle: vuBulle,
     vuChoisi: vuChoisi,
     fond: f,
+    glace: glace,
   );
 
-  bool pareil(Couleurs o) => teinte == o.teinte && identical(theme, o.theme) && nuit == o.nuit && _fond == o._fond;
+  bool pareil(Couleurs o) =>
+      teinte == o.teinte && identical(theme, o.theme) && nuit == o.nuit && _fond == o._fond && _glace == o._glace;
 
   Color _jn(int jour, int nuit_) => Color(nuit ? nuit_ : jour);
 
   Color get fond => _fond ?? _jn(0xFFF2F2F6, 0xFF000000);
   Color get fondListe => _jn(0xFFFFFFFF, 0xFF000000);
-  Color get carte => _jn(0xFFFFFFFF, 0xFF1B1B1E);
-  Color get creux => _fond == fondConversation && !nuit ? const Color(0xFFFFFFFF) : _jn(0xFFE9E9EE, 0xFF2A2A2E);
+  Color get carte => _glace ? _jn(0xB8FFFFFF, 0x14FFFFFF) : _jn(0xFFFFFFFF, 0xFF1B1B1E);
+  Color get creux => _glace
+      ? _jn(0x120F1A30, 0x1AFFFFFF)
+      : _fond == fondConversation && !nuit
+      ? const Color(0xFFFFFFFF)
+      : _jn(0xFFE9E9EE, 0xFF2A2A2E);
   Color get encre => _jn(0xFF111216, 0xFFF5F5F7);
   Color get gris => _jn(0xFF6A6C74, 0xFF9C9CA5);
   Color get trait => _jn(0xFFE2E2E7, 0xFF2D2D31);
@@ -221,7 +232,9 @@ class Couleurs {
 
   /// Ce qui ressort sur une bulle envoyée.
   Color get clair => theme?.nuances[Cible.envoyees] != null ? surEnvoyee : oklch(.88, c * .5, h);
-  Color get verre => nuit ? const Color(0xE626262A) : carte.withValues(alpha: .82);
+
+  /// Ce qui se détache sur de la glace, sans en être.
+  Color get creuxGlace => encre.withValues(alpha: nuit ? .11 : .07);
   Color get bouclier => const Color(0xFF1557C0);
   Color get bouclierPerdu => const Color(0xFFCF2F4B);
   Color get systeme => _jn(0xFFF2B705, 0xFFF7C62F);
@@ -236,6 +249,8 @@ class Th extends InheritedWidget {
   final String police;
 
   static Couleurs of(BuildContext x) => x.dependOnInheritedWidgetOfExactType<Th>()!.c;
+
+  static String policeDe(BuildContext x) => x.dependOnInheritedWidgetOfExactType<Th>()!.police;
 
   /// Une seule lecture, sans suivre les changements.
   static Couleurs lis(BuildContext x) => x.getInheritedWidgetOfExactType<Th>()!.c;

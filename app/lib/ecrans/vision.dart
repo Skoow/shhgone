@@ -86,7 +86,7 @@ class _Sortie extends StatelessWidget {
       child: Rond(
         avant ? 'caret-left' : 'x',
         nom: avant ? 'Précédent' : 'Fermer',
-        fond: avant ? c.carte : const Color(0x2EFFFFFF),
+        glace: avant ? Glace.claire : Glace.photo,
         couleur: avant ? c.encre : _blanc,
         onTap: () => Navigator.of(context).pop(),
       ),

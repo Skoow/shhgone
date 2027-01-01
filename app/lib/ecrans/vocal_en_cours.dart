@@ -8,7 +8,6 @@ import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
-import '../theme/oklch.dart';
 import 'envoi.dart';
 import 'lecteur.dart';
 
@@ -30,9 +29,9 @@ class VocalEnCours extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.lis(context), c = Th.of(context), fond = c.nuit ? c.creux : c.carte;
+    final s = Donnees.lis(context), c = Th.of(context);
     Widget rond(String i, String nom, VoidCallback f, {double t = 41, Color? sur, Color? encre}) =>
-        Rond(i, nom: nom, onTap: f, taille: t, verre: false, fond: sur ?? fond, couleur: encre ?? c.encre);
+        Rond(i, nom: nom, onTap: f, taille: t, verre: sur == null, fond: sur, couleur: encre ?? c.encre);
     final pilule = p.enPause ? c.encre : c.action, encre = p.enPause ? c.carte : c.sur;
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 11, 6, 0),
@@ -49,47 +48,50 @@ class VocalEnCours extends StatelessWidget {
               clipBehavior: Clip.none,
               alignment: Alignment.topCenter,
               children: [
-                AnimatedContainer(
-                  duration: t2,
-                  height: 50,
-                  padding: EdgeInsets.only(left: 14, right: s.sait(Fonction.vueUnique) ? 7 : 14),
-                  decoration: BoxDecoration(
-                    color: p.enPause ? melange(c.encre, c.creux, .15) : fond,
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  child: Row(
-                    spacing: 7,
-                    children: [
-                      Expanded(
-                        child: ExcludeSemantics(child: Onde(_onde, part: 0, haut: 32, vide: c.action)),
-                      ),
-                      if (s.sait(Fonction.vueUnique))
-                        Touche(
-                          nom: 'Une seule écoute',
-                          coche: p.ecouteUnique,
-                          onTap: () => s.uneEcoute(!p.ecouteUnique),
-                          child: SizedBox(
-                            width: 40,
-                            height: 50,
-                            child: Center(
-                              child: AnimatedContainer(
-                                duration: t2,
-                                width: 36,
-                                height: 36,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: p.ecouteUnique ? c.action : null,
-                                  border: p.ecouteUnique
-                                      ? null
-                                      : Border.all(color: c.encre.withValues(alpha: .3), width: 1.6),
+                Verre(
+                  rayon: 25,
+                  child: AnimatedContainer(
+                    duration: t2,
+                    height: 50,
+                    padding: EdgeInsets.only(left: 14, right: s.sait(Fonction.vueUnique) ? 7 : 14),
+                    decoration: BoxDecoration(
+                      color: p.enPause ? c.creuxGlace : c.creuxGlace.withValues(alpha: 0),
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                    child: Row(
+                      spacing: 7,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(child: Onde(_onde, part: 0, haut: 32, vide: c.action)),
+                        ),
+                        if (s.sait(Fonction.vueUnique))
+                          Touche(
+                            nom: 'Une seule écoute',
+                            coche: p.ecouteUnique,
+                            onTap: () => s.uneEcoute(!p.ecouteUnique),
+                            child: SizedBox(
+                              width: 40,
+                              height: 50,
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: t2,
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: p.ecouteUnique ? c.action : null,
+                                    border: p.ecouteUnique
+                                        ? null
+                                        : Border.all(color: c.encre.withValues(alpha: .3), width: 1.6),
+                                  ),
+                                  child: Oeil1(taille: 23, couleur: p.ecouteUnique ? c.sur : c.encre),
                                 ),
-                                child: Oeil1(taille: 23, couleur: p.ecouteUnique ? c.sur : c.encre),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 Positioned(

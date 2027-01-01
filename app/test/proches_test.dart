@@ -107,6 +107,8 @@ void main() {
     s.finEpingle('lina', sienne.id);
     expect(notes().length, n);
     final m = l.firstWhere((m) => m.de == 'lina' && m.contenu is Texte && m.epingle == null);
+    // Une seule épingle par personne : la dernière.
+    s.epingle('lina', l.firstWhere((x) => x.de == 'moi' && x.epingle == null).id, true);
     s
       ..epingle('lina', m.id, true)
       ..finEpingle('lina', m.id);
@@ -119,9 +121,7 @@ void main() {
     expect(find.text('Lina').hitTestable(), findsOne);
   });
 
-  testWidgets('une note : un toucher ouvre son menu, sans réaction ni épingle ; une seule façon de la supprimer', (
-    t,
-  ) async {
+  testWidgets('une note : un toucher ouvre son menu, sans réaction ni épingle ; elle part sans question', (t) async {
     final s = await ouvre(t);
     await ecrans['menunote']!(t);
     expect(find.text('Copier'), findsOne);
@@ -130,9 +130,9 @@ void main() {
     final n = s.messages(Discussion.idNotes).length;
     expect(find.text('Répondre'), findsNothing);
     await touche(t, find.text('Supprimer'));
-    expect(find.text('Supprimer cette note\u202F?'), findsOne);
-    expect(find.text('Pour moi'), findsNothing);
-    await touche(t, find.text('Supprimer'));
+    expect(find.text('Note supprimée'), findsOne);
+    await t.pump(const Duration(seconds: 6));
+    await pose(t);
     expect(s.messages(Discussion.idNotes).length, n - 1);
   });
 
@@ -188,7 +188,7 @@ void main() {
     }
     expect(find.text('${avec + 1} choisi${avec > 0 ? 's' : ''}'), findsOne);
     await touche(t, 'Supprimer');
-    expect(find.text('${avec + 1} appel${avec > 0 ? 's' : ''}, 1 enregistré'), findsOne);
+    expect(find.text('Sur ce téléphone, avec 1 enregistrement'), findsOne);
     await touche(t, find.text('Supprimer'));
     expect(s.appels.length, n - avec - 1);
     expect(find.text('Choisir'), findsNothing);

@@ -51,9 +51,10 @@ List<Ligne> lignesEpingles(BuildContext context, Discussion d) {
         Ligne(
           'push-pin',
           enMots(m.contenu),
+          serre: true,
           valeur: s.sait(Fonction.gardeEpingle) && seGarde(m.contenu)
               ? 'Ensuite, dans ${par == s.moi.id ? 'mes' : 'ses'} notes'
-              : 'Par ${par == s.moi.id ? 'moi' : s.personne(par)?.nom ?? ''}',
+              : 'Épinglé par ${par == s.moi.id ? 'moi' : s.personne(par)?.nom ?? ''}',
           droite: Reste(fin, Message.dureeEpingle),
           onTap: () => Navigator.of(context).pop(m.id),
         ),
@@ -420,6 +421,8 @@ class _Fiche extends StatelessWidget {
           if (s.position(id) case final o?) _EnDirect(o, p),
         ChoixDuree(d),
         const SizedBox(height: 8),
+        if (ici)
+          if (lignesEpingles(context, d) case final l when l.isNotEmpty) Groupe(marge: 0, l),
         Groupe(marge: 0, [
           if (s.sait(Fonction.notifications))
             Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
@@ -435,7 +438,6 @@ class _Fiche extends StatelessWidget {
           ?ligneThemeDeux(context, d),
         ]),
         Groupe(marge: 0, [
-          if (ici) ...lignesEpingles(context, d),
           if (s.sait(Fonction.photos))
             Ligne(
               'image',

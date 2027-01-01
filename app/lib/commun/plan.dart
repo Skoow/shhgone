@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
-import '../theme/oklch.dart';
 import 'avatar.dart';
 import 'composants.dart';
 
@@ -266,7 +265,7 @@ class _PointeurState extends State<Pointeur> with SingleTickerProviderStateMixin
   }
 }
 
-/// Un panneau posé sur une carte : opaque, bordé, il se détache du plan.
+/// Un panneau de glace posé sur une carte.
 class Panneau extends StatelessWidget {
   const Panneau({super.key, required this.child, this.rayon = 26, this.marge = const EdgeInsets.all(16)});
   final Widget child;
@@ -274,22 +273,11 @@ class Panneau extends StatelessWidget {
   final EdgeInsets marge;
 
   @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Container(
-      padding: marge,
-      decoration: BoxDecoration(
-        color: c.carte,
-        borderRadius: BorderRadius.circular(rayon),
-        border: Border.all(color: melange(c.encre, c.carte, .11)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x400B1A33), blurRadius: 34, offset: Offset(0, 10)),
-          BoxShadow(color: Color(0x220B1A33), blurRadius: 6, offset: Offset(0, 2)),
-        ],
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => Verre(
+    rayon: rayon,
+    glace: Glace.menu,
+    child: Padding(padding: marge, child: child),
+  );
 }
 
 /// « 340 m », « 2,4 km ».

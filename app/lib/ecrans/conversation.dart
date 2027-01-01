@@ -173,27 +173,33 @@ class _ConversationState extends State<_Conversation> {
       if (!_otees.containsKey(m.id)) m,
   ];
 
-  void _oteNote(Message m) {
+  void _oteNotes(List<Message> l) {
     final s = _s;
     setState(() {
-      _otees[m.id] = Timer(const Duration(seconds: 5), () {
-        s.efface(Discussion.idNotes, m.id, partout: false);
-        _otees.remove(m.id);
-      });
+      for (final m in l) {
+        _otees[m.id] = Timer(const Duration(seconds: 5), () {
+          s.efface(Discussion.idNotes, m.id, partout: false);
+          _otees.remove(m.id);
+        });
+      }
+      _coches = null;
       _relit();
     });
     dit(
       context,
-      'Note supprimée',
+      l.length > 1 ? '${l.length} notes supprimées' : 'Note supprimée',
       icone: 'trash',
       annule: () {
-        final t = _otees[m.id];
-        if (t == null) return;
-        t.cancel();
-        _otees.remove(m.id);
+        final ids = [
+          for (final m in l)
+            if (_otees.containsKey(m.id)) m.id,
+        ];
+        for (final id in ids) {
+          _otees.remove(id)!.cancel();
+        }
         if (!mounted) return;
         setState(() {
-          _partis.remove(m.id);
+          _partis.removeAll(ids);
           _relit();
         });
       },
@@ -380,6 +386,7 @@ class _ConversationState extends State<_Conversation> {
 
   /// Ce qui va partir se revoit en petit, puis deux choix : chez soi, ou partout si la règle le permet.
   void _supprime(List<Message> l, Discussion d) {
+    if (d.notes) return _oteNotes(l);
     final moi = _s.moi.id, partout = !d.groupe || l.every((m) => m.de == moi);
     void efface(BuildContext f, {required bool partout}) {
       Navigator.of(f).pop();
@@ -391,27 +398,22 @@ class _ConversationState extends State<_Conversation> {
 
     feuille(
       context,
-      titre: d.notes
-          ? 'Supprimer ${l.length > 1 ? '${l.length} notes' : 'cette note'}\u202F?'
-          : 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
+      titre: 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
       contenu: (f) => Column(
         children: [
-          EnPetit([for (final m in l) (m.contenu, m.aDroite(moi))]),
+          EnPetit([for (final m in l) (m.contenu, m.de == moi)]),
           const SizedBox(height: 14),
-          if (d.notes)
-            Gros('Supprimer', genre: Genre.danger, onTap: () => efface(f, partout: false))
-          else
-            OuEffacer(
-              groupe: d.groupe,
-              ici: d.groupe ? 'Toujours visible par les autres' : 'Toujours visible par ${d.nom}',
-              ailleurs: !partout
-                  ? 'Seulement pour vos propres messages'
-                  : d.groupe
-                  ? 'Effacé chez tous les membres'
-                  : 'Effacé aussi chez ${d.nom}',
-              onIci: () => efface(f, partout: false),
-              onPartout: partout ? () => efface(f, partout: true) : null,
-            ),
+          OuEffacer(
+            groupe: d.groupe,
+            ici: d.groupe ? 'Toujours visible par les autres' : 'Toujours visible par ${d.nom}',
+            ailleurs: !partout
+                ? 'Seulement pour vos propres messages'
+                : d.groupe
+                ? 'Effacé chez tous les membres'
+                : 'Effacé aussi chez ${d.nom}',
+            onIci: () => efface(f, partout: false),
+            onPartout: partout ? () => efface(f, partout: true) : null,
+          ),
         ],
       ),
     );
@@ -527,189 +529,194 @@ class _ConversationState extends State<_Conversation> {
     _mesure();
     return ColoredBox(
       color: c.fondConversation,
-      child: Stack(
-        children: [
-          if (c.theme != null || _s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
-          Positioned.fill(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (r) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                stops: [0, 1 - (bas + _hautBas + 10) / r.height, 1 - (bas + _hautBas - 26) / r.height],
-              ).createShader(r),
-              child: ListView.builder(
-                controller: _defile,
-                reverse: true,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(12, haut + sousTete + 68, 12, bas + _hautBas + 28),
-                itemCount: n,
-                findChildIndexCallback: (k) {
-                  final i = _vus.indexWhere((x) => ValueKey(x.id) == k);
-                  return i < 0 ? null : n - 1 - i;
-                },
-                itemBuilder: (_, k) {
-                  final i = n - 1 - k, x = _vus[i], avant = i == 0 ? null : _vus[i - 1];
-                  final j = jour(x.heure, s.maintenant), neuf = avant == null || jour(avant.heure, s.maintenant) != j;
-                  final parti = _partis.contains(x.id), moi = x.aDroite(s.moi.id);
-                  return AnimatedOpacity(
-                    key: ValueKey(x.id),
-                    duration: _choisi == x.id ? Duration.zero : t2,
-                    opacity: _choisi == null ? 1 : 0,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (neuf)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(0, 9, 0, 14),
-                            child: Semantics(
-                              header: true,
-                              child: Text(j, textAlign: TextAlign.center, style: style(13, 600, c.gris)),
+      // Tous les verres flottent au-dessus du fil sans se recouvrir : un seul flou pour tous.
+      child: BackdropGroup(
+        child: Stack(
+          children: [
+            if (c.theme != null || _s.reglages.actif(Cle.dessins)) const Positioned.fill(child: Semis()),
+            Positioned.fill(
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                  stops: [0, 1 - (bas + _hautBas + 10) / r.height, 1 - (bas + _hautBas - 26) / r.height],
+                ).createShader(r),
+                child: ListView.builder(
+                  controller: _defile,
+                  reverse: true,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(12, haut + sousTete + 68, 12, bas + _hautBas + 28),
+                  itemCount: n,
+                  findChildIndexCallback: (k) {
+                    final i = _vus.indexWhere((x) => ValueKey(x.id) == k);
+                    return i < 0 ? null : n - 1 - i;
+                  },
+                  itemBuilder: (_, k) {
+                    final i = n - 1 - k, x = _vus[i], avant = i == 0 ? null : _vus[i - 1];
+                    final j = jour(x.heure, s.maintenant), neuf = avant == null || jour(avant.heure, s.maintenant) != j;
+                    final parti = _partis.contains(x.id), moi = x.aDroite(s.moi.id);
+                    return AnimatedOpacity(
+                      key: ValueKey(x.id),
+                      duration: _choisi == x.id ? Duration.zero : t2,
+                      opacity: _choisi == null ? 1 : 0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (neuf)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(0, 9, 0, 14),
+                              child: Semantics(
+                                header: true,
+                                child: Text(j, textAlign: TextAlign.center, style: style(13, 600, c.gris)),
+                              ),
                             ),
-                          ),
-                        _Part(
-                          parti: parti,
-                          moi: moi,
-                          neuf: _arrives.contains(x.id),
-                          fini: () => setState(() {
-                            _vus = [..._vus.where((y) => y.id != x.id)];
-                            _partis.remove(x.id);
-                            _cles.remove(x.id);
-                          }),
-                          child: Padding(
-                            padding: EdgeInsets.only(bottom: k == 0 ? 0 : 6),
-                            child: switch (x.contenu) {
-                              final Avis a => Center(
-                                child: BulleAvis(
-                                  a,
-                                  heure: x.heure,
-                                  onGeste: () =>
-                                      a.fichier ? renvoieGros(context, d.id, x.id, a.texte) : s.renvoie(d.id),
-                                  onEfface: () => s.efface(d.id, x.id, partout: false),
+                          _Part(
+                            parti: parti,
+                            moi: moi,
+                            neuf: _arrives.contains(x.id),
+                            fini: () => setState(() {
+                              _vus = [..._vus.where((y) => y.id != x.id)];
+                              _partis.remove(x.id);
+                              _cles.remove(x.id);
+                            }),
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: k == 0 ? 0 : 6),
+                              child: switch (x.contenu) {
+                                final Avis a => Center(
+                                  child: BulleAvis(
+                                    a,
+                                    heure: x.heure,
+                                    onGeste: () =>
+                                        a.fichier ? renvoieGros(context, d.id, x.id, a.texte) : s.renvoie(d.id),
+                                    onEfface: () => s.efface(d.id, x.id, partout: false),
+                                  ),
                                 ),
-                              ),
-                              ThemePropose(:final theme) => Center(
-                                child: CarteTheme(
-                                  theme,
-                                  nom: d.nom,
-                                  essaie: widget.essai == theme,
-                                  onEssai: () => widget.onEssai(theme),
-                                  onRepond: (oui) {
-                                    widget.onEssai(null);
-                                    s.repondsTheme(d.id, x.id, accepte: oui);
-                                  },
+                                ThemePropose(:final theme) => Center(
+                                  child: CarteTheme(
+                                    theme,
+                                    nom: d.nom,
+                                    essaie: widget.essai == theme,
+                                    onEssai: () => widget.onEssai(theme),
+                                    onRepond: (oui) {
+                                      widget.onEssai(null);
+                                      s.repondsTheme(d.id, x.id, accepte: oui);
+                                    },
+                                  ),
                                 ),
-                              ),
-                              _ when _coches != null && !parti => LigneACocher(
-                                nom: enMots(x.contenu),
-                                moi: moi,
-                                coche: _coches!.contains(x.id),
-                                onTap: () => setState(() => _coches!.remove(x.id) || _coches!.add(x.id)),
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
-                                  child: Bulle(x, d: d),
+                                _ when _coches != null && !parti => LigneACocher(
+                                  nom: enMots(x.contenu),
+                                  moi: moi,
+                                  coche: _coches!.contains(x.id),
+                                  onTap: () => setState(() => _coches!.remove(x.id) || _coches!.add(x.id)),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
+                                    child: Bulle(x, d: d),
+                                  ),
                                 ),
-                              ),
-                              _ => _Tire(
-                                ote: d.notes,
-                                onTire: parti || !d.ecrit(s.moi.id) ? null : () => d.notes ? _oteNote(x) : _repondre(x),
-                                child: Align(
-                                  alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
-                                  child: Opacity(
-                                    opacity: _edite == null || _edite!.id == x.id ? 1 : .22,
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
-                                      child: Semantics(
-                                        onLongPress: parti ? null : () => _menu(x, d),
-                                        onTap: d.notes && !parti ? () => _menu(x, d) : null,
-                                        child: GestureDetector(
-                                          excludeFromSemantics: true,
-                                          onTap: d.notes && !parti ? () => _menu(x, d) : null,
+                                _ => _Tire(
+                                  ote: d.notes,
+                                  onTire: parti || !d.ecrit(s.moi.id)
+                                      ? null
+                                      : () => d.notes ? _oteNotes([x]) : _repondre(x),
+                                  child: Align(
+                                    alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
+                                    child: Opacity(
+                                      opacity: _edite == null || _edite!.id == x.id ? 1 : .22,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
+                                        child: Semantics(
                                           onLongPress: parti ? null : () => _menu(x, d),
-                                          child: KeyedSubtree(
-                                            key: _cles[x.id] ??= GlobalKey(),
-                                            child: RepaintBoundary(child: Bulle(x, d: d)),
+                                          onTap: d.notes && !parti ? () => _menu(x, d) : null,
+                                          child: GestureDetector(
+                                            excludeFromSemantics: true,
+                                            onTap: d.notes && !parti ? () => _menu(x, d) : null,
+                                            onLongPress: parti ? null : () => _menu(x, d),
+                                            child: KeyedSubtree(
+                                              key: _cles[x.id] ??= GlobalKey(),
+                                              child: RepaintBoundary(child: Bulle(x, d: d)),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            },
+                              },
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          Positioned(
-            left: 10,
-            right: 10,
-            top: haut,
-            child: _Tete(d, onMontre: _montre),
-          ),
-          if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d.membres.first)),
-          if (_premierNonLu != null)
-            Positioned(
-              top: haut + sousTete + 64,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: _MonteNonLus(
-                  _nonLus,
-                  onTap: () {
-                    _montre(_premierNonLu!);
-                    setState(() => _premierNonLu = null);
+                        ],
+                      ),
+                    );
                   },
                 ),
               ),
             ),
-          Positioned(
-            right: 12,
-            bottom: bas + _hautBas + 10,
-            child: IgnorePointer(
-              ignoring: !_loin,
-              child: AnimatedOpacity(
-                opacity: _loin ? 1 : 0,
-                duration: t2,
-                child: ExcludeSemantics(
-                  excluding: !_loin,
-                  child: RotatedBox(
-                    quarterTurns: 3,
-                    child: Rond('caret-left', nom: 'Aller en bas', couleur: c.action, onTap: _enBas),
+            Positioned(
+              left: 10,
+              right: 10,
+              top: haut,
+              child: _Tete(d, onMontre: _montre),
+            ),
+            if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d.membres.first)),
+            if (_premierNonLu != null)
+              Positioned(
+                top: haut + sousTete + 64,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: _MonteNonLus(
+                    _nonLus,
+                    onTap: () {
+                      _montre(_premierNonLu!);
+                      setState(() => _premierNonLu = null);
+                    },
+                  ),
+                ),
+              ),
+            Positioned(
+              right: 12,
+              bottom: bas + _hautBas + 10,
+              child: IgnorePointer(
+                ignoring: !_loin,
+                child: AnimatedOpacity(
+                  opacity: _loin ? 1 : 0,
+                  duration: t2,
+                  child: ExcludeSemantics(
+                    excluding: !_loin,
+                    child: RotatedBox(
+                      quarterTurns: 3,
+                      child: Rond('caret-left', nom: 'Aller en bas', couleur: c.action, onTap: _enBas),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bas,
-            child: KeyedSubtree(
-              key: _bas,
-              child: _coches != null
-                  ? _barreChoix(d)
-                  : !d.ecrit(s.moi.id)
-                  ? const _Lecture()
-                  : Saisie(
-                      d: d,
-                      foyer: _foyer,
-                      repond: _repond,
-                      edite: _edite,
-                      onLaisse: () => setState(() => _repond = _edite = null),
-                      onEnvoie: _envoie,
-                      onCamera: () => _camera(d),
-                      onJoint: _jointes(d).isEmpty ? null : () => _joindre(d),
-                    ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bas,
+              child: KeyedSubtree(
+                key: _bas,
+                child: _coches != null
+                    ? _barreChoix(d)
+                    : !d.ecrit(s.moi.id)
+                    ? const _Lecture()
+                    : Saisie(
+                        d: d,
+                        foyer: _foyer,
+                        repond: _repond,
+                        edite: _edite,
+                        onLaisse: () => setState(() => _repond = _edite = null),
+                        onEnvoie: _envoie,
+                        onCamera: () => _camera(d),
+                        onJoint: _jointes(d).isEmpty ? null : () => _joindre(d),
+                      ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1012,7 +1019,7 @@ class _BarreHors extends StatelessWidget {
     Text ligne(String t, TextStyle x) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: x);
     return Verre(
       rayon: 16,
-      fond: c.carte.withValues(alpha: .94),
+      glace: Glace.menu,
       child: Container(
         height: 44,
         padding: const EdgeInsets.only(left: 14, right: 6),
@@ -1057,21 +1064,20 @@ class _MonteNonLus extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 38),
-          padding: const EdgeInsets.fromLTRB(12, 6, 16, 6),
-          decoration: BoxDecoration(
-            color: c.nuit ? const Color(0xFF2C2C31) : c.carte,
-            borderRadius: BorderRadius.circular(19),
-            boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 14, offset: Offset(0, 3))],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 7,
-            children: [
-              Ic('arrow-up', taille: 17, couleur: c.action),
-              Text('$n message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}', style: style(14.5, 600, c.action)),
-            ],
+        child: Verre(
+          rayon: 19,
+          glace: Glace.menu,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.fromLTRB(12, 6, 16, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 7,
+              children: [
+                Ic('arrow-up', taille: 17, couleur: c.action),
+                Text('$n message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}', style: style(14.5, 600, c.action)),
+              ],
+            ),
           ),
         ),
       ),

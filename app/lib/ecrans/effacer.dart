@@ -8,69 +8,41 @@ import '../commun/page.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
-import '../theme/oklch.dart';
 
-/// Ce qui va se passer, en un dessin et deux lignes.
-class EnImage extends StatelessWidget {
-  const EnImage(this.icone, {super.key, this.titre, required this.texte});
-  final String icone, texte;
-  final String? titre;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-      decoration: BoxDecoration(color: melange(c.action, c.carte, .07), borderRadius: BorderRadius.circular(24)),
-      child: Column(
-        children: [
-          Duo(icone, taille: 58, couleur: c.action),
-          const SizedBox(height: 10),
-          if (titre != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(titre!, textAlign: TextAlign.center, style: style(18, 620, c.encre)),
-            ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(texte, textAlign: TextAlign.center, style: style(16, 400, c.gris).copyWith(height: 1.4)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Redit ce qui part, et d'où, avant un geste qui ne se rattrape pas.
+/// Redit ce qui part, et d'où, avant un geste qui ne se rattrape pas : un titre, une ligne, deux boutons.
 Future<bool> confirmeEffacer(
   BuildContext context, {
   required String titre,
-  required String icone,
-  required String quoi,
   required String ou,
   required String oui,
 }) async =>
     await feuille<bool>(
       context,
-      titre: titre,
-      contenu: (f) => Column(
-        spacing: 20,
-        children: [
-          EnImage(icone, titre: quoi, texte: ou),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: Gros('Annuler', petit: true, genre: Genre.doux, onTap: () => Navigator.of(f).pop(false)),
-              ),
-              Expanded(
-                child: Gros(oui, petit: true, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
-              ),
-            ],
-          ),
-        ],
-      ),
+      contenu: (f) {
+        final c = Th.of(f);
+        return Column(
+          children: [
+            Semantics(
+              header: true,
+              child: Text(titre, textAlign: TextAlign.center, style: style(17, 640, c.encre).copyWith(height: 1.3)),
+            ),
+            const SizedBox(height: 2),
+            Text(ou, textAlign: TextAlign.center, style: style(14, 400, c.gris).copyWith(height: 1.35)),
+            const SizedBox(height: 14),
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Gros('Annuler', petit: true, genre: Genre.doux, onTap: () => Navigator.of(f).pop(false)),
+                ),
+                Expanded(
+                  child: Gros(oui, petit: true, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     ) ??
     false;
 
@@ -79,16 +51,12 @@ class OuEffacer extends StatelessWidget {
   const OuEffacer({
     super.key,
     required this.groupe,
-    this.seul = false,
     required this.ici,
     required this.ailleurs,
     required this.onIci,
     required this.onPartout,
   });
   final bool groupe;
-
-  /// Personne en face : rien à effacer ailleurs.
-  final bool seul;
   final String ici, ailleurs;
   final VoidCallback onIci;
   final VoidCallback? onPartout;
@@ -131,7 +99,7 @@ class OuEffacer extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Lignes([
         ligne('user', 'Pour moi', ici, onIci),
-        if (!seul) ligne('users', groupe ? 'Pour tous' : 'Pour les deux', ailleurs, onPartout),
+        ligne('users', groupe ? 'Pour tous' : 'Pour les deux', ailleurs, onPartout),
       ], gauche: 64),
     );
   }
@@ -161,8 +129,6 @@ Future<void> effaceDiscussion(BuildContext context, Discussion d, {required bool
         : d.notes
         ? 'Nettoyer les notes\u202F?'
         : 'Tout effacer\u202F?',
-    icone: supprime ? 'trash' : 'broom',
-    quoi: d.nom,
     ou: d.notes
         ? 'Sur ce téléphone'
         : !partout
@@ -182,11 +148,7 @@ Future<bool> supprimeDiscussions(BuildContext context, List<Discussion> l) async
   final s = Donnees.lis(context), n = l.length;
   final oui = await confirmeEffacer(
     context,
-    titre: 'Supprimer ${n > 1 ? '$n discussions' : 'la discussion'}\u202F?',
-    icone: 'trash',
-    quoi: n > 2
-        ? '${l[0].nom}, ${l[1].nom} et ${n - 2} autre${n > 3 ? 's' : ''}'
-        : [for (final d in l) d.nom].join(' et '),
+    titre: 'Supprimer ${n > 1 ? '$n discussions' : 'la discussion ${l.single.nom}'}\u202F?',
     ou: 'Sur ce téléphone seulement',
     oui: 'Supprimer',
   );
@@ -201,13 +163,10 @@ Future<bool> supprimeDiscussions(BuildContext context, List<Discussion> l) async
 /// Plusieurs appels d'un coup ; leurs enregistrements partent avec eux, et se comptent.
 Future<bool> supprimeAppels(BuildContext context, List<Appel> l) async {
   final s = Donnees.lis(context), n = l.length, e = l.where((a) => a.enregistrement != null).length;
-  final nombre = '$n appel${n > 1 ? 's' : ''}';
   final oui = await confirmeEffacer(
     context,
-    titre: 'Supprimer ${n > 1 ? nombre : 'cet appel'}\u202F?',
-    icone: 'trash',
-    quoi: '$nombre${e > 0 ? ', $e enregistré${e > 1 ? 's' : ''}' : ''}',
-    ou: 'Sur ce téléphone seulement',
+    titre: 'Supprimer ${n > 1 ? '$n appels' : 'cet appel'}\u202F?',
+    ou: e > 0 ? 'Sur ce téléphone, avec $e enregistrement${e > 1 ? 's' : ''}' : 'Sur ce téléphone seulement',
     oui: 'Supprimer',
   );
   if (oui) s.effaceAppels({for (final a in l) a.id});

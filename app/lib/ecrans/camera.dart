@@ -162,7 +162,9 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
       icone,
       nom: nom,
       taille: 52,
-      fond: fort ? const Color(0xFFFFD04A) : const Color(0x38FFFFFF),
+      verre: !fort,
+      fond: fort ? const Color(0xFFFFD04A) : null,
+      glace: Glace.photo,
       couleur: fort ? const Color(0xFF15171C) : _blanc,
       onTap: f,
     );

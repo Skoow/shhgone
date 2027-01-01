@@ -125,7 +125,7 @@ class _CadrerState extends State<_Cadrer> {
           Positioned(
             right: 14,
             top: margeHaut(context),
-            child: Rond('x', nom: 'Fermer', fond: c.carte, couleur: c.encre, onTap: () => Navigator.of(context).pop()),
+            child: Rond('x', nom: 'Fermer', couleur: c.encre, onTap: () => Navigator.of(context).pop()),
           ),
         ],
       ),
