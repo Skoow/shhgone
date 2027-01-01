@@ -121,7 +121,11 @@ impl<T: Contenu> Appareil<T> {
         (self.demande, self.m.traiter(e))
     }
 
-    fn ecrire(&mut self, srv: &mut Serveur, f: impl Fn(&mut T) + 'static) -> Result<(), Erreur> {
+    fn ecrire(
+        &mut self,
+        srv: &mut Serveur,
+        f: impl Fn(&mut T) + Send + 'static,
+    ) -> Result<(), Erreur> {
         let (d, actions) = self.lancer(f);
         self.derouler(srv, actions);
         self.faits.remove(&d).unwrap()
