@@ -79,4 +79,35 @@ void main() {
     await fin.future.timeout(const Duration(seconds: 10));
     expect(tailles, [66343]);
   });
+
+  test('la connexion des boîtes ne reprend jamais une connexion de la session, ni l\'inverse', () async {
+    final ports = <(String, int)>[];
+    s.listen((q) async {
+      ports.add((q.uri.path, q.connectionInfo!.remotePort));
+      // Refusée une fois : une connexion rendue pourrait resservir.
+      if (q.uri.path == '/api/boxes/ws' && ports.where((p) => p.$1 == q.uri.path).length > 1) {
+        await WebSocketTransformer.upgrade(q);
+      } else {
+        await q.response.close();
+      }
+    });
+    Future<void> boites(int c) async {
+      final fini = Completer<void>();
+      await r.ouvre(c, ouverte: fini.complete, recu: (_) {}, ferme: (_) => fini.isCompleted ? null : fini.complete());
+      await fini.future;
+    }
+
+    Future<void> session() async => expect(await r.demande('GET', '/session', {}, null), isNotNull);
+    await session();
+    await boites(1);
+    await session();
+    await boites(2);
+    await session();
+    Set<int> de(String chemin) => {
+      for (final (c, p) in ports)
+        if (c == chemin) p,
+    };
+    expect(ports, hasLength(5));
+    expect(de('/session').intersection(de('/api/boxes/ws')), isEmpty);
+  });
 }

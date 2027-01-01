@@ -8,7 +8,7 @@ typedef Recue = ({int statut, int? date, Uint8List corps});
 /// Ce que le moteur demande au réseau, tel quel : un essai, sans redirection, sans cache ni cookie, sans
 /// `Origin`, sans rien qui décrive le téléphone.
 class Reseau {
-  Reseau(this.site, this._app) : _http = _client(), _fichiers = _client();
+  Reseau(this.site, this._app) : _http = _client(), _boites = _client(), _fichiers = _client();
 
   static HttpClient _client() => HttpClient()
     ..userAgent = null
@@ -19,7 +19,9 @@ class Reseau {
 
   /// `https://…`, sans chemin.
   final Uri site;
-  final HttpClient _http, _fichiers;
+
+  /// Les boîtes et les fichiers ne se relient pas au compte : jamais sur une connexion de la session.
+  final HttpClient _http, _boites, _fichiers;
 
   /// Le serveur refuse une app trop ancienne.
   final String _app;
@@ -110,7 +112,7 @@ class Reseau {
         site.replace(scheme: site.scheme == 'https' ? 'wss' : 'ws', path: '/api/boxes/ws').toString(),
         headers: {_version: _app},
         compression: CompressionOptions.compressionOff,
-        customClient: _http,
+        customClient: _boites,
       ).timeout(_patience);
     } on Exception {
       return finie(1006);
@@ -138,6 +140,7 @@ class Reseau {
   void ferme() {
     _voulues.toList().forEach(quitte);
     _http.close(force: true);
+    _boites.close(force: true);
     _fichiers.close(force: true);
   }
 }
