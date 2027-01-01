@@ -84,7 +84,7 @@ Object.assign(ACT, {
       if (!c.isConnected) return; let t = i + 1; while (t < n - 3 && Math.abs(ecart(t, t + 4)) < 45) t++; const vire = t < n - 3, dr = vire && ecart(t, t + 4) > 0, z = r[Math.min(t + 5, n)];
       l.forEach((e) => e.setAttribute("d", trajetD(r.slice(i)))); while (lc.length && +lc[0].dataset.l < lr[i] + 12) lc.shift().remove(); poseSur(m, moi, r[i]); tour += ((cap(i) - tour + 540) % 360) - 180; moi.style.setProperty("--cap", tour + "deg");
       $(".fleche .ic", c).style.transform = vire ? (dr ? "scaleX(-1)" : "none") : "rotate(90deg)"; $("b", c).textContent = i >= n ? "Arrivé" : dit(((vire ? t : n) - i) * metres);
-      $("small", c).textContent = i >= n ? ADR[k] || "" : vire ? `${dr ? "À droite" : "À gauche"}, ${rueA(z[0], z[1]).replace(/^\d+ /, "")}` : `Tout droit, ${ADR[k] || "jusqu'à la personne"}`;
+      $("small", c).textContent = i >= n ? ADR[k] || "" : vire ? `${dr ? "À droite" : "À gauche"}, ${rueA(z[0], z[1]).replace(/^\d+ /, "")}` : "Tout droit";
       if (i % 9 === 0) x.vers(r[i][0], r[i][1] - 20); if (i < n) { i++; setTimeout(tic, 420); } else if (x.cherche) setTimeout(() => ACT.toutpres(x, k), 900);
     }; tic();
   },
