@@ -323,6 +323,7 @@ envoyer() {
 	case $cle in
 	*-bientot | maj-* | redemarrage | unites | charge | domaine-illisible) ;;
 	bilan) niveau="Bilan" ;;
+	moderation) niveau="À décider" ;;
 	*) niveau="URGENT" ;;
 	esac
 	# Site coupé volontairement : les contrôles du certificat le verraient, ils se taisent.
@@ -711,6 +712,14 @@ if grep -q '"ok":true' <<<"$sante"; then
 			"Le serveur refuse beaucoup de requêtes : une attaque, un afflux de visiteurs, ou une maintenance annoncée. Le tableau de bord montre les refus et les places prises ; si le site ne répond plus, la protection contre les attaques de l'hébergeur s'active depuis sa console."
 	else
 		fini saturation
+	fi
+	# Personnes signalées qui attendent une décision (D42-208) : un nombre, jamais qui.
+	v=$(grep -o '"moderation":[0-9]\{1,9\}' <<<"$sante" | cut -d: -f2) || v=0
+	if [ "${v:-0}" -gt 0 ]; then
+		envoyer moderation $JOUR "$v personne(s) signalée(s) à juger, ou au troisième blocage." "Shhgone : signalements à voir" \
+			"Le tableau de bord, rubrique « Modération », montre qui conteste, qui est à décider et quels blocages sont en cours."
+	else
+		fini moderation
 	fi
 fi
 # (Deux filtres de noms différents dans un même « docker ps » se cumulent : un appel chacun.)

@@ -109,13 +109,18 @@ func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
 // le point neutre). Vecteurs : cles_demandes et refus_cle_demandes de demande-v3.json (dont
 // ik_petit_ordre, certificat_version_2).
 func CleDemandesCertifiee(ik, cle []byte, jour uint32, cert []byte) bool {
-	if len(ik) != ed25519.PublicKeySize || len(cert) != ed25519.SignatureSize || len(cle) != TailleCleDemandes ||
-		petitOrdre(ik) || petitOrdre(cert[:32]) {
+	if len(cle) != TailleCleDemandes {
 		return false
 	}
 	m := make([]byte, 0, len(EtiquetteCleDemandes)+4+len(cle))
 	m = binary.BigEndian.AppendUint32(append(m, EtiquetteCleDemandes...), jour)
-	return ed25519.Verify(ik, append(m, cle...), cert)
+	return signe(ik, append(m, cle...), cert)
+}
+
+// signe : sig est la signature de m par ik, au sens de CleDemandesCertifiee.
+func signe(ik, m, sig []byte) bool {
+	return len(ik) == ed25519.PublicKeySize && len(sig) == ed25519.SignatureSize &&
+		!petitOrdre(ik) && !petitOrdre(sig[:32]) && ed25519.Verify(ik, m, sig)
 }
 
 // petitsOrdres : écritures (y, bit de signe à zéro) des points de petit ordre d'Ed25519, y

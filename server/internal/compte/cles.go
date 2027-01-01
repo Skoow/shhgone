@@ -22,6 +22,8 @@ import (
 type Cles struct {
 	Pseudo   [32]byte // p_exact
 	Annuaire [32]byte // graine Ed25519 de l'annuaire
+	// Signalements : empreintes de qui signale (annuaire/signalements.go).
+	Signalements [32]byte
 }
 
 // LireSecret : fichier ordinaire de 32 octets exactement, droits 0400 ou 0600, désigné par le réglage
@@ -73,7 +75,8 @@ func LireCles(chemin string) (Cles, error) {
 	for _, sk := range []struct {
 		dst       *[32]byte
 		etiquette string
-	}{{&c.Pseudo, "shhdrop/v2/serveur/compte/pseudo"}, {&c.Annuaire, "shhgone/v1/serveur/annuaire"}} {
+	}{{&c.Pseudo, "shhdrop/v2/serveur/compte/pseudo"}, {&c.Annuaire, "shhgone/v1/serveur/annuaire"},
+		{&c.Signalements, "shhgone/v1/serveur/signalements"}} {
 		d, err := hkdf.Key(sha256.New, k, nil, sk.etiquette, 32)
 		if err != nil {
 			return Cles{}, err

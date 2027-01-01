@@ -32,6 +32,16 @@ func comptesFromEnv(c *Config) error {
 	default:
 		return fmt.Errorf("SHH_FICHIERS invalide (0 ou 1): %q", v)
 	}
+	switch v := os.Getenv("SHH_SIGNALEMENTS"); v {
+	case "", "0":
+	case "1":
+		if !c.Comptes {
+			return errors.New("SHH_SIGNALEMENTS=1 exige SHH_COMPTES=1")
+		}
+		c.Signalements = true
+	default:
+		return fmt.Errorf("SHH_SIGNALEMENTS invalide (0 ou 1): %q", v)
+	}
 	if v := os.Getenv("SHH_COMPTES_JOUR"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 100000 {

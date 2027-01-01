@@ -49,13 +49,20 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_jour_cle,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:annuaire_liens,table:demandes,table:kp,table:kp_pris"
-	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
+	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%'
+		AND tbl_name NOT IN ('blocages', 'contestations', 'signalements') AND type<>'trigger' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name LIKE 'annuaire%' OR name LIKE 'kp%' OR name LIKE 'demandes%' ORDER BY 1`), ","); got != wantAnnuaire {
 		t.Fatalf("sqlite_master (annuaire) = %s\nattendu %s", got, wantAnnuaire)
+	}
+	// Signalements et blocages (D42-208) : annuaire.TestBlocagesSansSecret.
+	const wantBlocages = "blocages,blocages_compte,blocages_fin,blocages_id,blocages_identite,blocages_ouverts,contestations," +
+		"signalements,signalements_auteur,signalements_blocage,signalements_id,signalements_jour,sqlite_autoindex_signalements_1"
+	if got := strings.Join(lignes(t, db, `SELECT name FROM sqlite_master WHERE tbl_name IN ('blocages', 'contestations', 'signalements') OR type='trigger' ORDER BY 1`), ","); got != wantBlocages {
+		t.Fatalf("sqlite_master (blocages) = %s\nattendu %s", got, wantBlocages)
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +

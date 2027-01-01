@@ -33,15 +33,24 @@ const (
 	Demande Sorte = 2
 	// Identite : création d'une identité ajoutée (CreerIdentite).
 	Identite Sorte = 3
+	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 : laissez-passer.
+	SorteSignalement Sorte = 5
 )
 
-// sortes : dans l'ordre de Cles et de Lots.
-var sortes = [...]Sorte{Recherche, Demande, Identite}
+// sortes : dans l'ordre de Cles et de Lots ; la dernière seulement si les signalements sont ouverts.
+var sortes = [...]Sorte{Recherche, Demande, Identite, SorteSignalement}
 
-// Lots : demandes de jetons, ou leurs signatures, par sorte (rang : Sorte - 1).
+func (s *Service) sortes() []Sorte {
+	if s.signalements {
+		return sortes[:]
+	}
+	return sortes[:3]
+}
+
+// Lots : demandes de jetons, ou leurs signatures, par sorte (rang : celui de sortes).
 type Lots [len(sortes)][][]byte
 
-// String : nom de la sorte dans l'API (« recherche », « demande », « identite ») ; autre sorte : vide.
+// String : nom de la sorte dans l'API (« recherche », « demande », « identite », « signalement ») ; autre sorte : vide.
 func (s Sorte) String() string {
 	switch s {
 	case Recherche:
@@ -50,6 +59,8 @@ func (s Sorte) String() string {
 		return "demande"
 	case Identite:
 		return "identite"
+	case SorteSignalement:
+		return "signalement"
 	}
 	return ""
 }
@@ -118,7 +129,7 @@ const purgeLot = 1000
 
 const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
 
-// Purger (janitor.Cles, à chaque passage) : liens d'invitation échus, clés et jetons dépensés d'avant la veille, qui ne
+// Purger (janitor.Cles, à chaque passage) : liens d'invitation et blocages échus, clés et jetons dépensés d'avant la veille, qui ne
 // servent plus.
 func (s *Service) Purger() error {
 	j := s.jetons
@@ -127,6 +138,9 @@ func (s *Service) Purger() error {
 		return err
 	}
 	if _, err := j.db.Exec(sqlLiensEchus, j.now().Unix()); err != nil {
+		return err
+	}
+	if err := s.purgerBlocages(); err != nil {
 		return err
 	}
 	for n := int64(purgeLot); n == purgeLot; {
@@ -157,9 +171,9 @@ type CleDuJour struct {
 // janitor.Cles ; ctx annulé : arrêt après la clé en cours), par jour croissant puis par sorte.
 func (s *Service) Cles(ctx context.Context) ([]CleDuJour, error) {
 	auj := paris.Etiquette(s.now())
-	out := make([]CleDuJour, 0, len(sortes)*(JoursAvance+1))
+	out := make([]CleDuJour, 0, len(s.sortes())*(JoursAvance+1))
 	for d := int64(0); d <= JoursAvance; d++ {
-		for _, so := range sortes {
+		for _, so := range s.sortes() {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -179,14 +193,14 @@ func (s *Service) Emetteur() string { return s.jetons.emetteur }
 // EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés
 // du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
 // signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; file des signatures pleine ou demande abandonnée (privacypass.ErrOccupe, rien
-// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
+// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; compte bloqué, pour les sortes demande et identité (ErrBloque) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
 func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lots) (sigs Lots, err error) {
-	if len(reqs[0])+len(reqs[1])+len(reqs[2]) == 0 {
+	if len(reqs[0])+len(reqs[1])+len(reqs[2])+len(reqs[3]) == 0 || !s.signalements && len(reqs[3]) > 0 {
 		return Lots{}, ErrRequete
 	}
 	auj := paris.Etiquette(s.now())
 	var cles [len(sortes)]cleJeton
-	for i, so := range sortes {
+	for i, so := range s.sortes() {
 		if cles[i], err = s.jetons.cle(auj, so, true); err != nil {
 			return Lots{}, err
 		}
@@ -204,10 +218,16 @@ func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lot
 	if err := compte.SessionOuverte(s.lecture, c); err != nil {
 		return Lots{}, err
 	}
-	if !s.lim.AllowJetonsAnnuaire(c.H, len(reqs[0]), len(reqs[1]), len(reqs[2])) {
+	// Bloqué : plus de nouvelle personne, ni d'identité neuve pour y échapper.
+	if len(reqs[1])+len(reqs[2]) > 0 {
+		if err := s.bloque(s.lecture, c.H); err != nil {
+			return Lots{}, err
+		}
+	}
+	if !s.lim.AllowJetonsAnnuaire(c.H, len(reqs[0]), len(reqs[1]), len(reqs[2]), len(reqs[3])) {
 		return Lots{}, compte.ErrLimit{Retry: s.lim.JourRetry()}
 	}
-	for i, cle := range cles {
+	for i, cle := range cles[:len(s.sortes())] {
 		if sigs[i], err = cle.Signer(reqs[i]); err != nil {
 			return Lots{}, err
 		}

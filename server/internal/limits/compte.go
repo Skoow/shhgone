@@ -54,6 +54,8 @@ const (
 	JetonsDemandeParJour   = 150
 	// JetonsIdentiteParJour : une identité ajoutée par compte et par jour (D42-140).
 	JetonsIdentiteParJour = 1
+	// JetonsSignalementParJour : signalements par compte et par jour (D42-208).
+	JetonsSignalementParJour = 3
 	// RecherchesPer64, RecherchesPer48 : fenêtres de recherche ouvertes, clés par boîte et boîtes
 	// de demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et
 	// par /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures
@@ -222,16 +224,18 @@ func (l *Limiter) AllowPasses(h [16]byte) bool {
 	return allowUnLocked(l.coffreCpt, l.cleLocked("passe", h[:]), PassesParHeure)
 }
 
-// AllowJetonsAnnuaire : nr jetons de recherche, nd de demande et ni d'identité émis pour le compte h,
-// tout ou rien, dans les bornes du jour de Paris (JetonsRechercheParJour, JetonsDemandeParJour, JetonsIdentiteParJour) ;
+// AllowJetonsAnnuaire : nr jetons de recherche, nd de demande, ni d'identité et ns de signalement émis pour le compte h,
+// tout ou rien, dans les bornes du jour de Paris (JetonsRechercheParJour, JetonsDemandeParJour, JetonsIdentiteParJour,
+// JetonsSignalementParJour) ;
 // un refus ne compte rien. Clés HMAC du jour de h (cleLocked), jamais h en clair.
-func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd, ni int) bool {
+func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd, ni, ns int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	kr, kd, ki := l.cleLocked("jetons-recherche", h[:]), l.cleLocked("jetons-demande", h[:]), l.cleLocked("jetons-identite", h[:])
+	ks := l.cleLocked("jetons-signalement", h[:])
 	if l.jetonsJour[kr]+nr > JetonsRechercheParJour || l.jetonsJour[kd]+nd > JetonsDemandeParJour ||
-		l.jetonsJour[ki]+ni > JetonsIdentiteParJour {
+		l.jetonsJour[ki]+ni > JetonsIdentiteParJour || l.jetonsJour[ks]+ns > JetonsSignalementParJour {
 		return false
 	}
 	if nr > 0 {
@@ -242,6 +246,9 @@ func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd, ni int) bool {
 	}
 	if ni > 0 {
 		l.jetonsJour[ki] += ni
+	}
+	if ns > 0 {
+		l.jetonsJour[ks] += ns
 	}
 	return true
 }

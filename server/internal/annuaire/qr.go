@@ -31,13 +31,16 @@ type qrs struct {
 }
 
 // PoserQR : jeton du QR que l'appareil de la boîte affiche, à la place des précédents, sauf le dernier si garde. Boîte
-// inconnue : rien n'est gardé, même réponse. Refus : sb faux (ErrPreuve).
+// inconnue : rien n'est gardé, même réponse. Refus : sb faux (ErrPreuve) ; identité bloquée (ErrBloque).
 func (s *Service) PoserQR(boite [16]byte, sb, jeton [32]byte, garde bool) error {
 	if err := prouver(boite, sb); err != nil {
 		return err
 	}
 	var connue bool
 	if err := s.lecture.QueryRow(`SELECT EXISTS (SELECT 1 FROM annuaire WHERE boite=?)`, boite[:]).Scan(&connue); err != nil || !connue {
+		return err
+	}
+	if err := s.boiteBloquee(s.lecture, boite); err != nil {
 		return err
 	}
 	now := s.now()

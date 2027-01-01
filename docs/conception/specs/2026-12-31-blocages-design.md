@@ -1,0 +1,102 @@
+# Signalements et échelle des blocages : serveur et panneau
+
+31 décembre 2026, d'après D42-167, D42-182 et D42-208. Codé côté serveur et dans le panneau, **fermé** : `SHH_SIGNALEMENTS=1` l'ouvre ;
+sans lui, les routes répondent comme des routes inconnues et le panneau n'en parle pas. L'app et le moteur restent à faire (§8).
+
+## 1. Ce qui passe sur le réseau
+
+Étiquettes et signatures Ed25519 par la clé d'identité (`ik`), entiers gros-boutistes, jours depuis 1970 UTC. Vérification stricte : clé et
+point `R` de petit ordre refusés, comme pour la clé de demandes.
+
+| Énoncé | Octets signés |
+|---|---|
+| Attestation « on s'est parlé », signée par X, remise à Y | `shhgone/v1/parle` ‖ jour (u32) ‖ ik X ‖ ik Y |
+| Signalement de X par Y | `shhgone/v1/signalement` ‖ jour ‖ ik X ‖ ik Y ‖ motif (u8) ‖ SHA-256(texte) |
+| Lire son blocage | `shhgone/v1/limite` ‖ jour ‖ ik |
+| Contester | `shhgone/v1/contestation` ‖ jour ‖ ik ‖ SHA-256(texte) |
+
+Routes, sans session (`server/internal/api/handlers_signalements.go`) :
+
+- `POST /api/reports` `{ jeton, vise, auteur, jour_parle, parle, jour, motif, texte, sig }` → `{}`. Jeton « signalement » (sorte 5), demandé avec
+  les autres par `POST /api/directory/tokens`, 3 par jour.
+- `POST /api/limited/read` `{ ik, jour, sig }` → `{}`, ou `{ niveau, motif, debut, fin, etat, contestation }`.
+- `POST /api/limited/contest` `{ ik, jour, texte, sig }` → `{}` ; une fois par blocage (409 `deja_contestee`).
+
+Le texte fait toujours 16 384 octets, scellés par l'app vers la clé du propriétaire : le serveur n'en vérifie que la taille. Motifs : 1 harcèlement ou
+menaces, 2 arnaque, 3 se fait passer pour quelqu'un, 4 contenu sexuel non voulu, 5 danger pour un enfant, 6 autre.
+
+## 2. Ce qui compte
+
+Un signalement compte si : l'attestation est bonne ; `ik Y` est la **première identité** d'un compte de 30 jours ou plus ; c'est le premier de ce couple ;
+ce compte en a moins de 10 comptés en 30 jours (au-delà : 429 `signalements`, jeton gardé). Sinon il est gardé, montré, jamais compté.
+
+Écart à D42-208, pris par prudence : la décision faisait compter tout jeton d'un compte de 30 jours, par couple d'identités. Une seule
+personne avec cinq identités ajoutées aurait alors compté cinq fois, et la limite de 10 en 30 jours ne peut pas se tenir avec des jetons du jour, anonymes.
+
+## 3. L'échelle
+
+| Cinq personnes en 7 jours | Durée | Effet sur le serveur | Ensuite |
+|---|---|---|---|
+| 1re fois | 24 heures | ni demande de contact, ni identité neuve, ni QR, ni lien | finit tout seul |
+| 2e | 3 jours | le même | finit tout seul |
+| 3e | 7 jours | le même | mail au propriétaire |
+| 4e et suivantes | 7 jours | le même | « À décider » |
+
+- Cinq le même jour, ou un « Danger pour un enfant » : aucune mesure, « À décider » et mail.
+- Jamais de bannissement automatique. « Lever » remet l'échelle à zéro ; « Garder » laisse finir, ou commence le blocage d'une alerte ; « Bannir » est le
+  bannissement de toujours (D42-167), et compte dans ses 20 par heure.
+- Pendant un blocage, les nouveaux signalements s'ajoutent sans le rallonger ; ils comptent pour le suivant s'ils sont encore de la semaine.
+- 90 jours après la fin du dernier : niveau zéro, tout est effacé.
+
+**Ce que le serveur ne tient pas encore.** D42-208 veut qu'au deuxième blocage la personne ne puisse plus écrire ni appeler. Les boîtes sont
+anonymes : le serveur ne sait pas qui écrit. Un refus couperait aussi « Appeler à l'aide », qu'il ne distingue pas d'un message, et que D42-208
+interdit de couper. Les jetons déjà tirés le jour même restent valables jusqu'au soir.
+
+## 4. Ce que peut faire une app modifiée
+
+| Elle essaie de | Qui l'arrête |
+|---|---|
+| signaler quelqu'un à qui elle n'a jamais parlé | serveur : attestation signée par la personne visée |
+| signaler deux fois, ou au nom d'un autre | serveur : un seul par couple ; signature de la clé d'identité |
+| signaler en masse | serveur : 3 jetons par jour, 10 comptés en 30 jours, limite par connexion |
+| compter avec un compte neuf ou des identités ajoutées | serveur : ils ne comptent pas |
+| ne jamais remettre d'attestation pour ne pas être signalée | app de l'autre : elle refuse ses messages (à faire, §8) |
+| ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir |
+| y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage |
+| changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |
+| lire le blocage d'un autre, ou savoir qui l'a signalée | serveur : signature exigée ; jamais dit, ni combien |
+| envoyer autre chose qu'un texte | rien ne l'ouvre : le panneau ne lit pas encore les textes |
+
+## 5. Liste d'attaques (`docs/suivi/2026-12-26-audit-securite.md` §6)
+
+1. **App modifiée** : §4.
+2. **Serveur malveillant** : il peut cacher ou inventer un blocage. Il ne lit pas les textes.
+3. **Entrées** : JSON strict, longueurs exactes, corps de 32 Kio au plus sous la borne commune des gros corps (`TestSignalementFormes`, `TestSignalementRefuse`).
+4. **Droits au moment d'écrire** : jeton, couple, limite de 30 jours, niveau et décision dans une seule transaction.
+5. **Répétition** : jeton dépensé une fois ; jour signé, un jour d'écart au plus ; une contestation par blocage ; une décision par état.
+6. **Affichage** : le panneau n'écrit que du texte ; le nom n'y paraît que s'il est déjà public.
+7. **Traces** : rien dans les journaux ; en base, des jours, sauf la fin d'un blocage à l'heure ronde (`TestBlocagesSansSecret`, `TestSignalementRienDePlusGarde`).
+8. **Fin** : tout part avec le compte ou l'identité (déclencheurs), et 90 jours après la fin du dernier blocage.
+9. **Un essai par réponse** : `server/internal/annuaire/signalements_test.go`, `server/internal/api/signalements_test.go`, `web/ui-e2e/admin-moderation.spec.ts`.
+
+## 6. Ce qui est gardé
+
+`blocages` : identité visée, rang, niveau, motif, jour, fin, état. `contestations` : texte scellé, 30 jours après la décision. `signalements` : empreinte à clé
+du couple et de qui signale, motif, jour, texte scellé, 90 jours. Ni l'attestation ni les signatures ne sont gardées.
+
+À l'arrivée d'un signalement, le serveur apprend que ces deux identités se sont parlé. Il n'en garde qu'une empreinte à clé. Une base volée seule
+n'apprend rien ; qui a aussi la clé du serveur peut refaire ces empreintes pour chaque compte et retrouver qui a signalé. Les sauvegardes n'emportent ni signalements ni
+contestations.
+
+## 7. Temps de réponse
+
+Dans la base, sur la machine de développement partagée : signaler 1,4 ms, lire son blocage 0,06 ms, liste du panneau (20 personnes) 0,7 ms. Par la route : signaler 9 ms,
+lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
+
+## 8. Reste à faire avant d'ouvrir
+
+- Moteur et app : remettre et vérifier l'attestation, écrans, scellement des textes. Sur 403 `limited`, redemander les seuls jetons de recherche. Aucun vecteur commun n'existe encore.
+- Clé du propriétaire : format de chiffrement à choisir (HPKE, RFC 9180, proposé) et lecture dans le panneau.
+- Photos, réponse écrite à la personne, réponse à qui signale.
+- « Ne plus écrire ni appeler » au deuxième blocage (§3).
+- Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.

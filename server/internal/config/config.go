@@ -64,6 +64,9 @@ type Config struct {
 	// par défaut tant que rien ne tient les 5 Go en attente par compte (conception de la
 	// messagerie §9) ; fermés, ceux déjà gardés s'effacent à leur heure.
 	Fichiers bool
+	// Signalements (SHH_SIGNALEMENTS=1) : signalements et blocages (D42-208), avec SHH_COMPTES=1. Fermés par défaut tant que l'app
+	// ne les montre pas et que leurs textes ne se lisent pas dans le tableau de bord.
+	Signalements bool
 	// ComptesCleFile (SHH_COMPTES_CLE_FILE) : fichier de K_serveur (32 octets, 0400 ou 0600),
 	// chemin absolu hors de SHH_DATA_DIR. Obligatoire avec SHH_COMPTES=1.
 	ComptesCleFile string

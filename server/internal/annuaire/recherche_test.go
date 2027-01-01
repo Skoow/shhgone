@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,14 +73,29 @@ func (b *banc) aveugler(t testing.TB, spki []byte, n int) ([][]byte, func([][]by
 // jetonsDe : n jetons de la sorte so obtenus par le compte h.
 func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	t.Helper()
-	reqs, finir := b.requetesJetons(t, so, n)
-	var l Lots
-	l[so-1] = reqs
-	sigs, err := b.a.EmettreJetons(context.Background(), b.courante(h), l)
+	js, err := b.emettre(t, h, so, n)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return finir(sigs[so-1])
+	return js
+}
+
+// emettre : jetonsDe, avec l'erreur du service.
+func (b *banc) emettre(t testing.TB, h [16]byte, so Sorte, n int) ([][]byte, error) {
+	t.Helper()
+	cle := so
+	if !b.a.signalements && so == SorteSignalement {
+		cle = Recherche
+	}
+	reqs, finir := b.requetesJetons(t, cle, n)
+	r := slices.Index(sortes[:], so)
+	var l Lots
+	l[r] = reqs
+	sigs, err := b.a.EmettreJetons(context.Background(), b.courante(h), l)
+	if err != nil {
+		return nil, err
+	}
+	return finir(sigs[r]), nil
 }
 
 // inscrit : compte de pseudo p, entrée au niveau n nk KeyPackages (le

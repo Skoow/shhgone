@@ -1,7 +1,7 @@
 // Package adminui : tableau de bord d'administration (conception
 // docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
-// agrégats : aucun identifiant, aucune adresse, aucun contenu ; il n'écrit rien sur disque hors du
+// agrégats : aucun identifiant, aucune adresse, aucun contenu (sauf le nom déjà public d'une personne signalée, moderation.go) ; il n'écrit rien sur disque hors du
 // fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72), d'une
 // sauvegarde chiffrée reçue (recue.go) et des bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
 // de quelques nombres (lent.go). L'historique quotidien (stats.db, D42-57) est tenu par
@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
@@ -50,6 +51,8 @@ type Config struct {
 	Now func() time.Time
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
 	Comptes *Comptes
+	// Moderation : signalements et blocages (SHH_SIGNALEMENTS=1 ; nil sinon).
+	Moderation *Moderation
 	// Historique : les historique.MaxJours derniers jours finis et tous les mois finis de stats.db (D42-57) ; nil :
 	// historique indisponible, route refusée comme inconnue.
 	Historique func() (Historique, error)
@@ -104,6 +107,7 @@ type admin struct {
 	frein    frein
 	appels   appels
 	agregats Repos[compte.AgregatsComptes]
+	moderes  Repos[annuaire.Moderation]
 	// reception : une seule sauvegarde reçue à la fois.
 	reception sync.Mutex
 }
@@ -189,6 +193,8 @@ type file struct {
 //	POST /api/banned                { page } (liste) ou { id } (un numéro) ; jamais de paramètre d'URL
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
+//	POST /api/limited               { vue, pseudo? } : personnes signalées (moderation.go)
+//	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
 // longueur, route inconnue, mauvaise méthode, pair hors boucle locale, requête relayée, hôte
@@ -312,6 +318,11 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				st.Comptes = &ag
 			}
 		}
+		if a.c.Moderation != nil {
+			if m, err := a.moderes.Lire(0, a.c.Moderation.Compter); err == nil {
+				st.Moderation = &m
+			}
+		}
 		repondreSuite(w, r, st)
 	case "GET /api/history":
 		if a.c.Historique == nil {
@@ -363,6 +374,15 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.bannisAction(w, r)
 		default:
 			a.bannir(w, r)
+		}
+	case "POST /api/limited", "POST /api/limited/action":
+		switch {
+		case a.c.Moderation == nil:
+			refuse(w)
+		case r.URL.Path == "/api/limited":
+			a.limites(w, r)
+		default:
+			a.limitesAction(w, r)
 		}
 	default:
 		refuse(w)

@@ -90,6 +90,49 @@
         <ul class="lignes" id="lignes-moderation"></ul>
       </div>
       <div class="details">
+        <article class="page" id="p-moderation-contestent" hidden>
+          <div class="lecture">
+            <p class="note" id="gens-contestent-etat" role="status"></p>
+            <ul class="liste gens" id="gens-contestent"></ul>
+            <div class="bulle-info" id="i-moderation-contestent" popover>
+              <p>La personne bloquée peut s’expliquer une fois par blocage. « Lever » efface le blocage et remet son échelle à zéro ; « Garder » le laisse finir.</p>
+              <p>Son texte est chiffré pour la clé du propriétaire, comme ceux des signalements. Le serveur ne peut pas les lire, et cette page ne sait pas encore les ouvrir.</p>
+            </div>
+          </div>
+        </article>
+        <article class="page" id="p-moderation-decider" hidden>
+          <div class="lecture">
+            <p class="note" id="gens-decider-etat" role="status"></p>
+            <ul class="liste gens" id="gens-decider"></ul>
+            <div class="bulle-info" id="i-moderation-decider" popover>
+              <p>Arrivent ici : le quatrième blocage, cinq signalements le même jour (peut-être un groupe qui s’entend, donc aucun blocage automatique) et tout « Danger pour un enfant ».</p>
+              <p>Le serveur ne bannit jamais tout seul. « Nom non public » : la personne a choisi de ne pas être trouvable, le serveur ne garde pas son nom.</p>
+            </div>
+          </div>
+        </article>
+        <article class="page" id="p-moderation-cours" hidden>
+          <div class="lecture">
+            <p class="note" id="gens-cours-etat" role="status"></p>
+            <ul class="liste gens" id="gens-cours"></ul>
+            <div class="bulle-info" id="i-moderation-cours" popover>
+              <p>Cinq personnes différentes en 7 jours bloquent 24 heures, puis 3 jours, puis 7 jours. Ces blocages finissent tout seuls ; 90 jours après le dernier, tout est oublié.</p>
+              <p>Un signalement compte si les deux se sont parlé et si le compte qui signale a au moins 30 jours.</p>
+            </div>
+          </div>
+        </article>
+        <article class="page" id="p-moderation-nom" hidden>
+          <div class="lecture">
+            <form id="chercher" class="outils" role="search" autocomplete="off">
+              <input id="chercher-nom" type="text" aria-label="Nom de compte exact" placeholder="Nom exact" autocapitalize="off" spellcheck="false" maxlength="64" required>
+              <button class="discret serveur" type="submit">Chercher</button>
+            </form>
+            <p class="note" id="gens-nom-etat" role="status"></p>
+            <ul class="liste gens" id="gens-nom"></ul>
+            <div class="bulle-info" id="i-moderation-nom" popover>
+              <p>Trouve aussi une personne qui a choisi de ne pas être trouvable : le serveur compare une empreinte. Le nom cherché n’est pas gardé.</p>
+            </div>
+          </div>
+        </article>
         <article class="page" id="p-moderation-bannir" hidden>
           <div class="lecture">
             <form id="bannir" class="saisie" autocomplete="off">

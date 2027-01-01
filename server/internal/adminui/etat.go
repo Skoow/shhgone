@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"runtime/debug"
 
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/usage"
@@ -22,6 +23,8 @@ type State struct {
 	Usage Usage `json:"usage"`
 	// Comptes : agrégats des comptes (SHH_COMPTES=1) ; nil : comptes éteints, ou base illisible.
 	Comptes *compte.AgregatsComptes `json:"comptes"`
+	// Moderation : signalements et blocages ; nil : fermés, ou base illisible.
+	Moderation *annuaire.Moderation `json:"moderation"`
 	// API : temps de réponse de l'API sur la dernière heure, en mémoire (D42-57).
 	API usage.Latence `json:"api"`
 	// Historique : aujourd'hui et le mois en cours à l'instant, hier, 7 jours, jours de disque
@@ -90,9 +93,11 @@ type Sante struct {
 	FichiersActif bool `json:"fichiers_actif"`
 	// RelaisTurn : relais des appels configuré (SHH_TURN_URLS) ; AppelsOfferts : relais et comptes.
 	// Le serveur ne parle jamais au relais : son état réel se lit sur la machine (deploy/deploy.sh status).
-	RelaisTurn    bool   `json:"relais_turn"`
-	AppelsOfferts bool   `json:"appels_offerts"`
-	Origine       string `json:"origine"`
+	RelaisTurn    bool `json:"relais_turn"`
+	AppelsOfferts bool `json:"appels_offerts"`
+	// SignalementsActif : SHH_SIGNALEMENTS=1 (sans lui, la page ne parle pas de signalements).
+	SignalementsActif bool   `json:"signalements_actif"`
+	Origine           string `json:"origine"`
 	// Maintenance : « aucune », « annoncee » ou « imminente » (créations refusées), et les
 	// heures annoncées (secondes Unix) : comme /api/status (ADMIN-4).
 	Maintenance      string `json:"maintenance"`

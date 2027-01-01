@@ -282,7 +282,7 @@ function fermer(message) {
   copie = null; actionsPossibles = false; points = [];
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   oublierVersions();
-  bannisVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
+  bannisVus = ''; gensVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
@@ -397,6 +397,7 @@ async function suivre(s) {
     if (r === 'injoignable') { coupe = true; fraicheur(); await reprendre(s); continue; }
     suivreHistorique();
     suivreBannis();
+    suivreGens();
     if (tour % 10 === 0) {
       chargerEntretien();
       if (!versionsLues) chargerVersions();
@@ -488,6 +489,7 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
 
 let comptesActifs = false;
 let fichiersActifs = false;
+let signalementsActifs = false;
 let page = 0;
 let bannisVus = ''; // nombre de bannis et jour de la liste affichée
 let numero = ''; // « B-… » cherché ; vide : toute la liste
@@ -506,6 +508,7 @@ function dateFr(d) {
 function sections(s) {
   comptesActifs = !!s.comptes_actif;
   fichiersActifs = !!s.fichiers_actif;
+  signalementsActifs = !!s.signalements_actif;
   montrerVue();
 }
 
@@ -692,6 +695,104 @@ confirmer($('bannir-bouton'), () => {
   }];
 });
 $('bannir').addEventListener('submit', (ev) => { ev.preventDefault(); $('bannir-bouton').click(); });
+
+// ----- Signalements et blocages (D42-208) -----
+
+const MOTIFS = ['Harcèlement ou menaces', 'Arnaque', 'Se fait passer pour quelqu’un', 'Contenu sexuel non voulu', 'Danger pour un enfant', 'Autre'];
+const DUREES = ['', '24 heures', '3 jours', '7 jours', '7 jours'];
+const VUES = { contestent: 'contestent', decider: 'a_decider', cours: 'en_cours' };
+const ETAT_LEVE = 2, ETAT_GARDE = 3;
+const PERSONNE = { contestent: 'Personne ne conteste.', decider: 'Personne à juger.', cours: 'Aucun blocage en cours.', nom: 'Aucun signalement en attente ni blocage en cours pour ce nom.' };
+const combien = (e, champ) => (!e.moderation ? 'Base illisible' : e.moderation[champ] ? pluriel(e.moderation[champ], 'personne', 'personnes') : 'Personne');
+
+let gensVus = ''; // page, nombres et minute de la liste affichée
+let listesGens = 0;
+
+// suivreGens : la liste de la page ouverte, relue quand un nombre change et chaque minute, jamais pendant une confirmation.
+function suivreGens() {
+  const { r, p } = ici(), m = dernierEtat && dernierEtat.moderation;
+  if (r !== 'moderation' || !VUES[p] || !m) return;
+  const cle = [p, ...Object.values(m), Math.floor(heureServeur() / 60)].join(' ');
+  if (cle === gensVus || document.querySelector('#gens-' + p + ' .arme')) return;
+  gensVus = cle;
+  chargerGens(p);
+}
+
+async function chargerGens(p, pseudo) {
+  const n = ++listesGens, r = await envoyer('POST', '/api/limited', p === 'nom' ? { vue: 'nom', pseudo } : { vue: VUES[p] });
+  if (!r || n !== listesGens) return;
+  const box = $('gens-' + p), etat = $('gens-' + p + '-etat');
+  if (p === 'nom' && !r.ok) { box.replaceChildren(); etat.textContent = r.statut === 400 ? 'Ce n’est pas un nom de compte.' : PAS_SUR; return; }
+  if (!r.ok || !r.json) {
+    etat.textContent = 'Lecture impossible, nouvel essai en cours.';
+    setTimeout(() => { gensVus = ''; }, 2000);
+    return;
+  }
+  const { gens, total } = r.json;
+  etat.textContent = total === 0 ? PERSONNE[p] : total > gens.length ? 'Les ' + gens.length + ' premières sur ' + nombre.format(total) + '.' : '';
+  // Une ligne déjà là est reprise telle quelle ; une ligne décidée reste jusqu'au changement de page.
+  const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
+  const lignes = gens.map((g) => la.get(JSON.stringify(g)) || lignePersonne(g));
+  [...box.children].forEach((li, i) => { if (li.decidee && li.isConnected) lignes.splice(Math.min(i, lignes.length), 0, li); });
+  box.replaceChildren(...lignes);
+  if (box.contains(focus)) focus.focus({ preventScroll: true });
+  majBoutons();
+}
+
+$('chercher').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  $('gens-nom').replaceChildren();
+  chargerGens('nom', $('chercher-nom').value.trim());
+});
+
+function lignePersonne(g) {
+  const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
+  li.cle = JSON.stringify(g);
+  resultat.setAttribute('role', 'status');
+  const qui = g.nom || (g.compte ? 'Nom non public' : 'Identité sans nom public');
+  tete.append(el('span', qui));
+  if (g.niveau === 0) tete.append(pastille('attention', 'Aucun blocage'));
+  texte.append(tete, el('p', MOTIFS[g.motif - 1] + ' · signalé par ' + pluriel(g.gens, 'personne', 'personnes')
+    + (g.niveau ? ' · bloqué jusqu’au ' + heureFr(g.fin) : ''), 'meta'));
+  const autres = g.motifs.filter((m) => m.motif !== g.motif);
+  if (autres.length) texte.append(el('p', 'Aussi signalé : ' + autres.map((m) => MOTIFS[m.motif - 1] + ' (' + m.total + ')').join(', '), 'meta'));
+  if (g.niveau) {
+    const ol = el('ol', undefined, 'echelle');
+    DUREES.slice(1).forEach((d, i) => {
+      const x = el('li', d, i < g.niveau ? 'passe' : '');
+      if (i === g.niveau - 1) x.setAttribute('aria-current', 'step');
+      ol.append(x);
+    });
+    texte.append(ol);
+  }
+  for (const a of g.avant) {
+    texte.append(el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau] + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', gardé' : ''), 'meta'));
+  }
+  // bouton : deux appuis, puis la ligne dit ce qui a été décidé.
+  const bouton = (nom, action, confirme, dit) => {
+    const b = el('button', nom, (action === 'bannir' ? 'detruire' : 'discret') + ' serveur');
+    b.type = 'button';
+    confirmer(b, () => [confirme, async () => {
+      const r = await envoyer('POST', '/api/limited/action', { n: g.n, action });
+      if (!r) return;
+      if (!r.ok || !r.json) { resultat.textContent = messageErreur(r); return; }
+      li.className = 'leve';
+      li.cle = '';
+      li.decidee = true;
+      li.tabIndex = -1;
+      li.replaceChildren(el('p', qui + ' : ' + (r.json.introuvable ? 'déjà décidé, ou blocage fini.' : dit)));
+      li.focus({ preventScroll: true });
+      reveiller();
+    }]);
+    boutons.append(b);
+  };
+  const aJuger = g.etat === 1 || g.conteste === 1;
+  bouton(g.niveau ? 'Lever' : 'Écarter', 'lever', g.niveau ? 'lever le blocage' : 'ne rien faire', g.niveau ? 'Blocage levé, échelle remise à zéro.' : 'Écarté, aucun blocage.');
+  if (aJuger) bouton(g.niveau ? 'Garder' : 'Bloquer', 'garder', g.niveau ? 'garder le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage gardé.' : 'Bloqué.');
+  if (g.compte) bouton('Bannir', 'bannir', 'bannir ce compte', 'Banni. Le compte sera effacé dans 7 jours ; « Comptes bannis » permet de le rendre.');
+  li.append(texte, boutons, resultat);
+  return li;
+}
 
 // ----- Comptes -----
 
@@ -916,8 +1017,21 @@ function feuMaintenance(e) {
   return null;
 }
 
+// compter : un point qui vaut n personnes sur sa rubrique.
+const compter = (n, ...x) => ({ ...feu(...x), n });
+
+function feuxModeration(e) {
+  const m = e.moderation;
+  if (!e.sante.signalements_actif) return [];
+  if (!m) return [feu('Signalements', 'inconnu', 'Base illisible', '#moderation/decider')];
+  return [
+    m.contestent > 0 && compter(m.contestent, 'Modération', 'attention', m.contestent === 1 ? '1 personne conteste son blocage' : nombre.format(m.contestent) + ' personnes contestent leur blocage', '#moderation/contestent'),
+    m.a_decider > 0 && compter(m.a_decider, 'Modération', 'grave', pluriel(m.a_decider, 'personne', 'personnes') + ' à juger', '#moderation/decider'),
+  ];
+}
+
 function lesPoints(e) {
-  return [feuMachine(e), feuComptes(e), feuErreurs(e), ...feuxEntretien(), feuMaintenance(e),
+  return [feuMachine(e), feuComptes(e), feuErreurs(e), ...feuxEntretien(), feuMaintenance(e), ...feuxModeration(e),
     ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi', '#commandes/' + q))].filter(Boolean);
 }
 
@@ -1681,8 +1795,12 @@ const RUBRIQUES = [
 
 const PAGES = {
   moderation: [
-    { id: 'bannir', nom: 'Bannir un compte', icone: 'moderation', sous: () => 'Bloqué tout de suite, effacé dans 7 jours' },
-    { id: 'bannis', nom: 'Comptes bannis', icone: 'compteur', sous: (e) => (!e.comptes ? 'Base illisible' : e.comptes.bannis ? nombre.format(e.comptes.bannis) : 'Personne') },
+    { id: 'contestent', nom: 'Contestent', icone: 'moderation', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'contestent') },
+    { id: 'decider', nom: 'À décider', icone: 'faute', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'a_decider') },
+    { id: 'cours', nom: 'En cours', icone: 'temps', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'en_cours') },
+    { id: 'nom', nom: 'Chercher un nom', icone: 'compteur', g: 'Signalements', si: () => signalementsActifs, sous: () => 'Signalé, bloqué ou en attente' },
+    { id: 'bannir', nom: 'Bannir un compte', icone: 'moderation', g: 'Bannissements', sous: () => 'Bloqué tout de suite, effacé dans 7 jours' },
+    { id: 'bannis', nom: 'Comptes bannis', icone: 'compteur', g: 'Bannissements', sous: (e) => (!e.comptes ? 'Base illisible' : e.comptes.bannis ? nombre.format(e.comptes.bannis) : 'Personne') },
   ],
   activite: [
     { id: 'jours', nom: 'Jour par jour', icone: 'activite', sous: () => 'Des totaux seulement, jamais une personne' },
@@ -1827,8 +1945,8 @@ function dessinerNav() {
     if (x.id === ou) a.setAttribute('aria-current', 'page');
     a.append(dessin(x.icone), el('span', x.nom));
     if (voir.length) {
-      const p = el('span', nombre.format(voir.length), 'compte ' + teinte(pire(voir)));
-      p.setAttribute('aria-label', voir.length + ' à voir');
+      const total = somme(voir.map((f) => f.n || 1)), p = el('span', nombre.format(total), 'compte ' + teinte(pire(voir)));
+      p.setAttribute('aria-label', total + ' à voir');
       a.append(p);
     }
     n.append(a);
@@ -1850,6 +1968,8 @@ function montrerVue() {
 
 addEventListener('hashchange', () => {
   montrerVue();
+  for (const li of document.querySelectorAll('.gens > li')) if (li.decidee) li.remove();
+  gensVus = '';
   majPoints();
   const { r, p, choisie } = ici(), h = choisie ? $('t-' + r + '-' + p) : $('s-' + r).querySelector('h2');
   if (choisie) $('p-' + r + '-' + p).querySelector('.lecture').scrollTop = 0;

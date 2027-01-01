@@ -49,13 +49,18 @@ const jourEnv = 20761
 
 // corpsEntree : corps d'un PUT de l'entrée, avec une clé de demandes du jour de l'environnement.
 func corpsEntree(pseudo, niveau string) (map[string]any, ed25519.PublicKey) {
+	b, priv := corpsEntreePriv(pseudo, niveau)
+	return b, priv.Public().(ed25519.PublicKey)
+}
+
+func corpsEntreePriv(pseudo, niveau string) (map[string]any, ed25519.PrivateKey) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cle := rnd(annuaire.TailleCleDemandes)
 	m := binary.BigEndian.AppendUint32([]byte(annuaire.EtiquetteCleDemandes), jourEnv)
 	cert := ed25519.Sign(priv, append(m, cle...))
 	b := map[string]any{"pseudo": pseudo, "ik": enc.EncodeToString(pub), "cle_demandes": enc.EncodeToString(cle),
 		"jour_cle": jourEnv, "cert_cle": enc.EncodeToString(cert), "s_boite": enc.EncodeToString(rnd(32)), "niveau": niveau}
-	return b, pub
+	return b, priv
 }
 
 // Routes de l'annuaire (session) : PUT de l'entrée → entrée signée vérifiable par la clé de
@@ -174,7 +179,7 @@ func TestAnnuaireAbsent(t *testing.T) {
 }
 
 // jetonsAnnuaire : n jetons de la sorte (« recherche » ou « demande ») du compte de session.
-func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []string {
+func (e envCompte) jetonsAnnuaire(t testing.TB, session, sorte string, n int) []string {
 	t.Helper()
 	w := e.do(req{method: "GET", path: "/api/directory/token-keys"})
 	var cl struct {
@@ -182,12 +187,16 @@ func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []
 		Emetteur string
 		Cles     []struct{ Jour, Sorte, SPKI, Sig string }
 	}
+	sortes := 3
+	if sorte == "signalement" {
+		sortes = 4
+	}
 	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.V != 1 || cl.Emetteur != "shhgone.test" ||
-		len(cl.Cles) != 3*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" || cl.Cles[2].Sorte != "identite" ||
+		len(cl.Cles) < sortes*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" || cl.Cles[2].Sorte != "identite" ||
 		cl.Cles[0].Jour != e.clk.Now().In(paris.Lieu).Format("2006-01-02") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"recherche": 0, "demande": 1, "identite": 2}[sorte]].SPKI)
+	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"recherche": 0, "demande": 1, "identite": 2, "signalement": 3}[sorte]].SPKI)
 	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +216,7 @@ func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []
 	w = e.do(req{method: "POST", path: "/api/directory/tokens", hdr: map[string]string{"X-Shh-Session": session},
 		body: mustJSON(map[string]any{sorte: reqs})})
 	var rep map[string][]string
-	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || len(rep[sorte]) != n || len(rep) != 3 {
+	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || len(rep[sorte]) != n || len(rep) != sortes {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	out := make([]string, n)

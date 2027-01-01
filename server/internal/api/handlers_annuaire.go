@@ -55,11 +55,26 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{boite}", a.deposer)
 	mux.HandleFunc("POST /api/requests/{boite}/read", a.relever)
 	mux.HandleFunc("POST /api/requests/{boite}/ack", a.acquitter)
+	if a.a.SignalementsOuverts() {
+		mux.HandleFunc("POST /api/reports", a.signaler)
+		mux.HandleFunc("POST /api/limited/read", a.lireLimite)
+		mux.HandleFunc("POST /api/limited/contest", a.contester)
+	}
 }
 
 // failAnnuaire : erreurs propres à l'annuaire, puis celles du compte (failCompte).
 func failAnnuaire(w http.ResponseWriter, err error) {
+	var bloque annuaire.ErrBloque
 	switch {
+	case errors.As(err, &bloque):
+		writeJSON(w, http.StatusForbidden, struct {
+			Error string `json:"error"`
+			Fin   int64  `json:"fin"`
+		}{"limited", bloque.Fin})
+	case errors.Is(err, annuaire.ErrSignalements):
+		writeErr(w, http.StatusTooManyRequests, "signalements")
+	case errors.Is(err, annuaire.ErrDejaContestee):
+		writeErr(w, http.StatusConflict, "deja_contestee")
 	case errors.Is(err, compte.ErrPseudoAutre):
 		// Le pseudo envoyé n'est pas (ou plus) celui du compte : l'appareil relit son pseudo.
 		writeErr(w, http.StatusConflict, "pseudo")
@@ -224,18 +239,20 @@ func (a annuaireAPI) clesJetons(w http.ResponseWriter, r *http.Request) {
 	}{1, a.a.Emetteur(), out})
 }
 
-// maxJetonsJSON : 100 + 150 + 1 demandes de 259 octets (348 caractères base64url, 351 avec
+// maxJetonsJSON : 100 + 150 + 1 + 3 demandes de 259 octets (348 caractères base64url, 351 avec
 // guillemets et virgule) et l'enveloppe.
 const maxJetonsJSON = 96 << 10
 
-// jetons : { recherche?: [TokenRequest], demande?: […], identite?: […] } → { recherche, demande, identite }
-// (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande et 1 d'identité par compte et
-// par jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
+// jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande, identite, signalement? }
+// (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité et 3 de signalement par compte et
+// par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué, demande ou identité demandées : 403 limited et fin ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Recherche []string `json:"recherche"`
 		Demande   []string `json:"demande"`
 		Identite  []string `json:"identite"`
+		// Signalement : refusée si les signalements sont fermés.
+		Signalement []string `json:"signalement"`
 	}
 	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxJetonsJSON) })
 	if err == nil {
@@ -248,20 +265,22 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	rr, err1 := decoderTous(b.Recherche)
 	rd, err2 := decoderTous(b.Demande)
 	ri, err3 := decoderTous(b.Identite)
-	if errors.Join(err1, err2, err3) != nil {
+	rs, err4 := decoderTous(b.Signalement)
+	if errors.Join(err1, err2, err3, err4) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	s, err := a.a.EmettreJetons(r.Context(), c, annuaire.Lots{rr, rd, ri})
+	s, err := a.a.EmettreJetons(r.Context(), c, annuaire.Lots{rr, rd, ri, rs})
 	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Recherche []string `json:"recherche"`
-		Demande   []string `json:"demande"`
-		Identite  []string `json:"identite"`
-	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2])})
+		Recherche   []string `json:"recherche"`
+		Demande     []string `json:"demande"`
+		Identite    []string `json:"identite"`
+		Signalement []string `json:"signalement,omitempty"`
+	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2]), encoderTous(s[3])})
 }
 
 // passes : { periode, requetes: [0 ou annuaire.LotPasses TokenRequest] } → { periode, reste_s, cles: [spki de la

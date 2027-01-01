@@ -77,3 +77,45 @@ func BenchmarkRoutePage(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkRouteSignaler(b *testing.B) {
+	e, _ := envSignalements(b)
+	x, y := e.gens(b, remoteN(0), "bob"), e.gens(b, remoteN(1), "lea")
+	e.vieux(b)
+	corps := mustJSON(corpsSignalement(x, y, 1, e.jetonsAnnuaire(b, y.session, "signalement", 1)[0]))
+	for i := range b.N {
+		b.StopTimer()
+		if _, err := e.cdb.Exec(`DELETE FROM annuaire_depenses; DELETE FROM signalements`); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if w := e.do(req{method: "POST", path: "/api/reports", remote: remoteN(i % 5000), body: corps}); w.Code != 200 {
+			b.Fatal(i, w.Code, w.Body.String())
+		}
+	}
+}
+
+func BenchmarkRouteBlocage(b *testing.B) {
+	e, _ := envSignalements(b)
+	x, y := e.gens(b, remoteN(0), "bob"), e.gens(b, remoteN(1), "lea")
+	if w := e.poster("/api/reports", corpsSignalement(x, y, 5, e.jetonsAnnuaire(b, y.session, "signalement", 1)[0])); w.Code != 200 {
+		b.Fatal(w.Body.String())
+	}
+	if _, err := e.cdb.Exec(`UPDATE blocages SET niveau=1, fin=?`, (jourEnv+3)*86400); err != nil {
+		b.Fatal(err)
+	}
+	for nom, corps := range map[string][]byte{"read": mustJSON(corpsLimite(x)), "contest": mustJSON(corpsContestation(x))} {
+		b.Run(nom, func(b *testing.B) {
+			for i := range b.N {
+				b.StopTimer()
+				if _, err := e.cdb.Exec(`DELETE FROM contestations; UPDATE blocages SET conteste=0`); err != nil {
+					b.Fatal(err)
+				}
+				b.StartTimer()
+				if w := e.do(req{method: "POST", path: "/api/limited/" + nom, remote: remoteN(i % 5000), body: corps}); w.Code != 200 {
+					b.Fatal(i, w.Code, w.Body.String())
+				}
+			}
+		})
+	}
+}

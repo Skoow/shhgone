@@ -231,6 +231,8 @@ type server struct {
 	// now : horloge. gelComptes, gelFichiers : fichiers de gel (Reglages).
 	now                     func() time.Time
 	gelComptes, gelFichiers string
+	// annuaire : compté par healthz ; nil : comptes désactivés.
+	annuaire *annuaire.Service
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
 	maint *maintenance.Suivi
 	// porte : tout fermé, app et site (D42-267).
@@ -330,7 +332,7 @@ type Reglages struct {
 func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 	api := http.NewServeMux()
 	s.maint, s.porte, s.versionMin = reg.Maintenance, reg.Porte, reg.AppVersionMin
-	s.gelComptes, s.gelFichiers = reg.GelComptes, reg.GelFichiers
+	s.gelComptes, s.gelFichiers, s.annuaire = reg.GelComptes, reg.GelFichiers, reg.Annuaire
 	if reg.Now != nil {
 		s.now, s.latences.Now = reg.Now, reg.Now
 	}
@@ -575,18 +577,27 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // relayée par Caddy (porteuse de X-Shh-Client-IP) ou distante reçoit 404. Non limité.
 // refus_debit, refus_capacite : requêtes
 // refusées par une limite par adresse et réponses 503 depuis le démarrage (usage.Snapshot ;
-// deploy/alerte.sh alerte quand ils montent vite). Aucun identifiant, aucun contenu.
+// deploy/alerte.sh alerte quand ils montent vite) ; moderation : personnes qui attendent le propriétaire (D42-208), si les
+// signalements sont ouverts. Aucun identifiant, aucun contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
 	u := s.usage.Snapshot()
-	writeJSON(w, http.StatusOK, struct {
-		OK       bool  `json:"ok"`
-		Debit    int64 `json:"refus_debit"`
-		Capacite int64 `json:"refus_capacite"`
-	}{true, u.RefusDebit, u.RefusCapacite})
+	sante := struct {
+		OK         bool  `json:"ok"`
+		Debit      int64 `json:"refus_debit"`
+		Capacite   int64 `json:"refus_capacite"`
+		Moderation *int  `json:"moderation,omitempty"`
+	}{OK: true, Debit: u.RefusDebit, Capacite: u.RefusCapacite}
+	if s.annuaire != nil && s.annuaire.SignalementsOuverts() {
+		if m, err := s.annuaire.LireModeration(); err == nil {
+			n := m.Contestent + m.ADecider + m.Graves
+			sante.Moderation = &n
+		}
+	}
+	writeJSON(w, http.StatusOK, sante)
 }
 
 // sentWriter retient si l'en-tête de réponse est déjà parti.

@@ -1,0 +1,64 @@
+package adminui
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/compte"
+)
+
+// Signalements : rien sans jeton ni sans SHH_SIGNALEMENTS ; formes strictes ; l'état en dit le nombre.
+func TestModeration(t *testing.T) {
+	b := nouveauBancComptes(true)
+	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
+	for _, p := range []string{"/api/limited", "/api/limited/action"} {
+		if w := b.faire(req{method: "POST", path: p, corps: `{}`, hdr: [][2]string{bon()}}); w.Code != ref.Code || w.Body.String() != ref.Body.String() {
+			t.Error(p, "ouverte sans signalements", w.Code)
+		}
+	}
+	var vus []string
+	var refus error
+	c := Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil }, Moderation: &Moderation{
+		Compter: func() (annuaire.Moderation, error) { return annuaire.Moderation{Contestent: 2, ADecider: 1}, nil },
+		Personnes: func(v annuaire.Vue, nom []byte) ([]annuaire.Personne, int, error) {
+			vus = append(vus, string(v)+string(nom))
+			return []annuaire.Personne{{N: 7, Nom: "lea"}}, 1, refus
+		},
+		Decider: func(n int64, etat int) error { vus = append(vus, fmt.Sprint(n, etat)); return refus },
+	}}
+	b.h = New(c)
+	if w := b.faire(req{method: "POST", path: "/api/limited", corps: `{"vue":"contestent"}`}); w.Code != ref.Code || len(vus) != 0 {
+		t.Fatal("sans jeton", w.Code)
+	}
+	for _, x := range []struct {
+		path, corps, voulu string
+		code               int
+	}{
+		{"/api/limited", `{"vue":"contestent"}`, `{"gens":[{"n":7,"nom":"lea",`, 200},
+		{"/api/limited", `{"vue":1}`, `{"error":"bad_request"}`, 400},
+		{"/api/limited", `{"vue":"nom","pseudo":"lea"}`, `{"gens":[{"n":7,`, 200},
+		{"/api/limited", `{"vue":"nom","pseudo":["lea"]}`, `{"error":"bad_request"}`, 400},
+		{"/api/limited/action", `{"n":7,"action":"lever"}`, `{"ok":true}`, 200},
+		{"/api/limited/action", `{"n":7,"action":"garder"}`, `{"ok":true}`, 200},
+		{"/api/limited/action", `{"n":7,"action":"bannir"}`, `{"ok":true}`, 200},
+		{"/api/limited/action", `{"n":7,"action":"effacer"}`, `{"error":"bad_request"}`, 400},
+		{"/api/limited/action", `{"n":"7","action":"lever"}`, `{"error":"bad_request"}`, 400},
+	} {
+		if code, corps := b.post(x.path, x.corps); code != x.code || !strings.HasPrefix(corps, x.voulu) {
+			t.Errorf("%s %s : %d %s", x.path, x.corps, code, corps)
+		}
+	}
+	if got := strings.Join(vus, ","); got != fmt.Sprintf("contestent,nomlea,7 %d,7 %d,7 %d", annuaire.Leve, annuaire.Garde, annuaire.Banni) {
+		t.Fatal(got)
+	}
+	refus = compte.ErrEtape
+	if code, corps := b.post("/api/limited/action", `{"n":7,"action":"lever"}`); code != 200 || corps != `{"introuvable":true}` {
+		t.Fatal(code, corps)
+	}
+	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"moderation":{"contestent":2,"a_decider":1,"en_cours":0,"graves":0}`) {
+		t.Fatal(code, corps)
+	}
+}

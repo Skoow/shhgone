@@ -64,6 +64,8 @@ type Config struct {
 	Now      func() time.Time
 	Emetteur string
 	File     *privacypass.File
+	// Signalements : signalements et blocages ouverts (SHH_SIGNALEMENTS=1).
+	Signalements bool
 }
 
 // Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
@@ -78,6 +80,8 @@ type Service struct {
 	jetons   *jetons
 	fenetres fenetres
 	qrs      qrs
+
+	signalements bool
 }
 
 // lectures : store.Lecture.
@@ -92,7 +96,8 @@ func (s *Service) Close() error { return s.lecture.Close() }
 
 // NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
 func NewService(c Config) (*Service, error) {
-	if c.DB == nil || c.Limites == nil || c.Cles.Annuaire == [32]byte{} || c.Emetteur == "" {
+	if c.DB == nil || c.Limites == nil || c.Cles.Annuaire == [32]byte{} || c.Emetteur == "" ||
+		c.Signalements && c.Cles.Signalements == [32]byte{} {
 		return nil, errors.New("annuaire : configuration incomplète")
 	}
 	if c.Now == nil {
@@ -106,7 +111,7 @@ func NewService(c Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
+	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now, signalements: c.Signalements,
 		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File, passes: privacypass.NouvelleFile()},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte][]qrActif{}}}, nil
 }

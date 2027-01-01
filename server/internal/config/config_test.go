@@ -170,6 +170,22 @@ func TestFichiersMessagerie(t *testing.T) {
 	}
 }
 
+// Signalements et blocages : fermés par défaut, ouverts seulement avec SHH_COMPTES=1.
+func TestSignalementsConfig(t *testing.T) {
+	for v, voulu := range map[string]bool{"": false, "0": false, "1": true} {
+		env(t, avec(comptesOK(), "SHH_SIGNALEMENTS", v))
+		if c, err := FromEnv(); err != nil || c.Signalements != voulu {
+			t.Errorf("SHH_SIGNALEMENTS=%q : %v %v", v, c.Signalements, err)
+		}
+	}
+	for _, m := range []map[string]string{avec(comptesOK(), "SHH_SIGNALEMENTS", "oui"), {"SHH_SIGNALEMENTS": "1"}} {
+		env(t, m)
+		if _, err := FromEnv(); err == nil {
+			t.Error("accepté :", m["SHH_SIGNALEMENTS"])
+		}
+	}
+}
+
 func TestComptesConfigValide(t *testing.T) {
 	env(t, comptesOK())
 	c, err := FromEnv()

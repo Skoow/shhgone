@@ -11,7 +11,7 @@ import (
 // Schéma de comptes.db (conception du compte par passkey §6.3 ; règles de la
 // conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID sauf comptes, 0600). Seulement des
 // BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
-// au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande (attentes). Cette base survit aux redémarrages et
+// au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande (attentes) et la fin d'un blocage (blocages, à l'heure ronde). Cette base survit aux redémarrages et
 // est sauvegardée (§21.13).
 //
 // comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_exact (empreinte à clé du
@@ -176,7 +176,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
 // oublié au premier lot qui ne les contient plus, ou avec l'entrée.
 // annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
-// et par sorte (1 recherche, 2 demande, 3 identité ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
+// et par sorte (1 recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
 // annuaire_liens (D42-264) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, et son échéance à l'heure
@@ -215,6 +215,7 @@ CREATE INDEX annuaire_canon ON annuaire(canon);
 CREATE INDEX annuaire_suggestions ON annuaire(substr(canon, 1, 3), length(pseudo_affiche), lower(pseudo_affiche), canon, pseudo_affiche)
   WHERE canon IS NOT NULL;
 CREATE UNIQUE INDEX annuaire_boite ON annuaire(boite);
+CREATE INDEX annuaire_ik ON annuaire(ik);
 CREATE TABLE kp(
   id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(KPMax-1) + `),
@@ -228,7 +229,7 @@ CREATE TABLE kp_pris(
   PRIMARY KEY(id, e)) WITHOUT ROWID;
 CREATE TABLE annuaire_cles(
   jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % iif(sorte=4, 1800, 86400) = 0),
-  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3,4)),
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3,4,5)),
   sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
   PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
 CREATE TABLE annuaire_depenses(
@@ -247,7 +248,59 @@ CREATE TABLE demandes(
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
   blob BLOB NOT NULL CHECK(` + blobN("blob", TailleDemande) + `),
   PRIMARY KEY(boite, jour, n)) WITHOUT ROWID;
-CREATE INDEX demandes_jour ON demandes(jour)`
+CREATE INDEX demandes_jour ON demandes(jour);
+` + ddlBlocages
+
+// ddlBlocages (D42-208 ; conception docs/conception/specs/2026-12-31-blocages-design.md ; accès par
+// internal/annuaire) : id est celui de l'identité visée (annuaire.id, ou comptes.h pour la première) ; les
+// déclencheurs effacent tout avec elle.
+// blocages : une ligne par blocage ou par alerte (niveau 0) ; rang (ordre pour cette identité), fin (à l'heure ronde),
+// etat (0 en cours ou fini, 1 à décider, 2 levé, 3 gardé, 4 banni), conteste (0 non, 1 attend, 2 répondu).
+// contestations : le texte chiffré vers la clé du propriétaire, que le serveur ne sait pas ouvrir ; à part, pour que les
+// sauvegardes ne l'emportent pas, comme signalements.
+// signalements : lien (empreinte à clé de la personne qui signale et de l'identité visée : un seul par couple), auteur
+// (empreinte à clé de son compte, pour la limite de 30 jours ; NULL : ne compte pas), blocage (celui qu'il a déclenché).
+// Ni qui a signalé, ni l'attestation, ni l'heure.
+var ddlBlocages = `CREATE TABLE blocages(
+  n INTEGER PRIMARY KEY CHECK(n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
+  id BLOB NOT NULL CHECK(` + blobN("id", 16) + `),
+  rang INTEGER NOT NULL CHECK(rang >= 1),
+  niveau INTEGER NOT NULL CHECK(niveau BETWEEN 0 AND 4),
+  motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 6),
+  debut_jour INTEGER NOT NULL CHECK(` + jourCheck("debut_jour") + `),
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 3600 = 0),
+  etat INTEGER NOT NULL CHECK(etat BETWEEN 0 AND 4),
+  conteste INTEGER NOT NULL DEFAULT 0 CHECK(conteste BETWEEN 0 AND 2),
+  decide_jour INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("decide_jour") + `));
+CREATE UNIQUE INDEX blocages_id ON blocages(id, rang);
+CREATE INDEX blocages_ouverts ON blocages(n) WHERE etat=1 OR conteste=1;
+CREATE INDEX blocages_fin ON blocages(fin);
+CREATE TABLE contestations(
+  n INTEGER PRIMARY KEY REFERENCES blocages(n) ON DELETE CASCADE,
+  texte BLOB NOT NULL CHECK(` + blobN("texte", TailleTexte) + `));
+CREATE TABLE signalements(
+  lien BLOB PRIMARY KEY CHECK(` + blobN("lien", 32) + `),
+  id BLOB NOT NULL CHECK(` + blobN("id", 16) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 6),
+  auteur BLOB CHECK(auteur IS NULL OR (` + blobN("auteur", 32) + `)),
+  blocage INTEGER REFERENCES blocages(n) ON DELETE CASCADE,
+  texte BLOB NOT NULL CHECK(` + blobN("texte", TailleTexte) + `));
+CREATE INDEX signalements_id ON signalements(id, blocage, jour);
+CREATE INDEX signalements_auteur ON signalements(auteur, jour) WHERE auteur IS NOT NULL;
+CREATE INDEX signalements_blocage ON signalements(blocage);
+CREATE INDEX signalements_jour ON signalements(jour);
+CREATE TRIGGER blocages_compte AFTER DELETE ON comptes BEGIN
+  DELETE FROM signalements WHERE id=OLD.h;
+  DELETE FROM blocages WHERE id=OLD.h;
+END;
+CREATE TRIGGER blocages_identite AFTER DELETE ON annuaire WHEN OLD.h IS NULL BEGIN
+  DELETE FROM signalements WHERE id=OLD.id;
+  DELETE FROM blocages WHERE id=OLD.id;
+END`
+
+// TailleTexte : texte scellé d'un signalement ou d'une contestation, toujours cette taille.
+const TailleTexte = 16384
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
 // 0x0011 (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et

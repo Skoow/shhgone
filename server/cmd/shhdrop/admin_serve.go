@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -27,6 +28,8 @@ type adminDeps struct {
 	start  time.Time  // démarrage du processus, en mémoire seulement
 	// Service du compte (SHH_COMPTES=1 ; nil sinon).
 	cpt *compte.Service
+	// annuaire : signalements et blocages (SHH_COMPTES=1 ; nil sinon).
+	annuaire *annuaire.Service
 	// boites : place prise sous SHH_STORAGE_MAX (SHH_COMPTES=1 ; nil sinon) ; vidages : ceux du WAL
 	// de comptes.db et de messagerie.db.
 	boites  *boites.Service
@@ -90,6 +93,10 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Trouver: d.cpt.Ban, Lever: d.cpt.LeverBan,
 			Bannir: func(pseudo []byte, motif uint8) (compte.BanVue, error) { return bannirPseudo(d.cpt, pseudo, motif) }}
 	}
+	if a := d.annuaire; a != nil && a.SignalementsOuverts() {
+		c.Moderation = &adminui.Moderation{Compter: a.LireModeration, Personnes: a.Personnes,
+			Decider: func(n int64, etat int) error { return decider(a, d.cpt, n, etat) }}
+	}
 	if d.hist != nil {
 		c.Historique = func() (x adminui.Historique, err error) {
 			if x.Jours, err = d.hist.Jours(); err == nil {
@@ -117,6 +124,20 @@ func bannirPseudo(s *compte.Service, pseudo []byte, motif uint8) (compte.BanVue,
 		return compte.BanVue{}, err
 	}
 	return s.Bannir(h, motif)
+}
+
+// decider : la réponse du propriétaire au blocage n ; bannir passe par le bannissement de toujours (compte.Bannir).
+func decider(a *annuaire.Service, s *compte.Service, n int64, etat int) error {
+	if etat == annuaire.Banni {
+		h, categorie, err := a.ABannir(n)
+		if err != nil {
+			return err
+		}
+		if _, err := s.Bannir(h, categorie); err != nil {
+			return err
+		}
+	}
+	return a.Decider(n, etat)
 }
 
 // fermer : tout est fermé, app et site (D42-267). Dates à l'epoch, comme un gel.
@@ -147,7 +168,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	if depuis > time.Minute {
 		depuis = depuis.Truncate(time.Minute)
 	}
-	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers,
+	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers, SignalementsActif: cfg.Signalements,
 		ComptesGeles:  maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelComptes)),
 		FichiersGeles: maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelFichiers)), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}

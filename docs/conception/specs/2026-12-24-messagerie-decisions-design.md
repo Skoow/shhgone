@@ -1075,7 +1075,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       chaque identité, sans rien reprendre d'une autre, pour ne pas les relier. À voir dans les apps : écritures liées (arabe), où une
       couleur par lettre casse les liaisons.
 - **D42-208, signalement automatique et faux signalements** (principe validé par le propriétaire, 29 décembre 2026 ; complète D42-182).
-  **Conçu, pas codé.**
+  **Codé le 31 décembre 2026 sur le serveur et dans le panneau, fermé (`SHH_SIGNALEMENTS`) ; moteur et app à faire.** Détail, écarts et
+  limites : `2026-12-31-blocages-design.md`.
   - **Preuve qu'ils se sont parlé.** Le serveur ne sait pas qui parle à qui et ne doit pas l'apprendre. À la première réponse, chaque app
     remet à l'autre une attestation signée par son identité : « j'ai parlé avec telle identité, tel jour ». Elle reste sur le téléphone ;
     seul un signalement la montre au serveur, pour cette personne-là. L'app refuse les messages d'un contact qui ne l'a pas remise ou

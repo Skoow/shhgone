@@ -86,9 +86,12 @@ func cleCompteTest(t *testing.T) string {
 	return p
 }
 
-func nouvelleFixture(t *testing.T) *fixtureComptes {
+func nouvelleFixture(t *testing.T) *fixtureComptes { return fixtureAvec(t, func(*config.Config) {}) }
+
+func fixtureAvec(t *testing.T, regler func(*config.Config)) *fixtureComptes {
 	t.Helper()
 	cfg := adminSetup(t)
+	regler(&cfg)
 	cfg.AdminTokenHash = sha256.Sum256([]byte(jetonAdmin))
 	cpt, err := setupComptes(cfg)
 	if err != nil {
@@ -99,7 +102,7 @@ func nouvelleFixture(t *testing.T) *fixtureComptes {
 		t.Fatal(err)
 	}
 	f := &fixtureComptes{cfg: cfg, cpt: cpt, d: adminDeps{presents: &adminui.Repos[compte.Presents]{}, machine: &adminui.Mesures{}, probes: sondesVides(), start: time.Now(),
-		cpt: cpt.svc, boites: cpt.boites, vidages: []*store.Vidage{cpt.vidageComptes, cpt.vidage}}}
+		cpt: cpt.svc, annuaire: cpt.annuaire, boites: cpt.boites, vidages: []*store.Vidage{cpt.vidageComptes, cpt.vidage}}}
 	f.h = adminui.New(adminConfig(cfg, f.d))
 	return f
 }
@@ -206,6 +209,36 @@ func TestTableauDeBordComptes(t *testing.T) {
 		if strings.Contains(tout, x) {
 			t.Errorf("une réponse contient %q", x)
 		}
+	}
+}
+
+// Signalements, vrais services : bannir depuis la modération bannit le compte, catégorie du motif, et vide la liste ; fermés
+// (par défaut), les routes n'existent pas.
+func TestTableauDeBordModeration(t *testing.T) {
+	if code, _ := nouvelleFixture(t).req(t, "POST", "/api/limited", `{"vue":"a_decider"}`); code != 404 {
+		t.Fatal("ouverts par défaut", code)
+	}
+	f := fixtureAvec(t, func(c *config.Config) { c.Signalements = true })
+	h := inscrireTest(t, f.cpt.db, f.cpt.cles, "zorglubien")
+	jour := time.Now().Unix() / 86400 * 86400
+	if _, err := f.cpt.db.Exec(`INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat) VALUES(9, ?, 1, 0, 4, ?, 0, 1)`, h[:], jour); err != nil {
+		t.Fatal(err)
+	}
+	if _, c := f.req(t, "POST", "/api/limited", `{"vue":"a_decider"}`); !strings.Contains(c, `"n":9,"nom":"","compte":true`) || !strings.Contains(c, `"total":1`) {
+		t.Fatal(c)
+	}
+	if code, c := f.req(t, "POST", "/api/limited/action", `{"n":9,"action":"bannir"}`); code != 200 || c != `{"ok":true}` {
+		t.Fatal(code, c)
+	}
+	var motif int
+	if err := f.cpt.db.QueryRow(`SELECT motif FROM bannis WHERE h=?`, h[:]).Scan(&motif); err != nil || motif != 3 {
+		t.Fatal(motif, err)
+	}
+	if _, c := f.req(t, "POST", "/api/limited/action", `{"n":9,"action":"bannir"}`); c != `{"introuvable":true}` {
+		t.Fatal("banni deux fois", c)
+	}
+	if _, c := f.req(t, "POST", "/api/limited", `{"vue":"a_decider"}`); c != `{"gens":[],"total":0}` {
+		t.Fatal(c)
 	}
 }
 

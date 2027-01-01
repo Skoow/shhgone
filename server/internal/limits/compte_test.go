@@ -491,39 +491,44 @@ func TestAllowJetonsAnnuaire(t *testing.T) {
 	if JetonsRechercheParJour != 100 || JetonsDemandeParJour != 150 {
 		t.Fatal("bornes : 100 jetons de recherche et 150 de demande par jour")
 	}
-	if !l.AllowJetonsAnnuaire(h, 95, 0, 0) || !l.AllowJetonsAnnuaire(h, 0, 150, 0) {
+	if !l.AllowJetonsAnnuaire(h, 95, 0, 0, 0) || !l.AllowJetonsAnnuaire(h, 0, 150, 0, 0) {
 		t.Fatal("premiers lots refusés")
 	}
 	// 6 de recherche dépasseraient 100 : refus, et rien n'est compté (ni les 0 de demande).
-	if l.AllowJetonsAnnuaire(h, 6, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 1, 0) {
+	if l.AllowJetonsAnnuaire(h, 6, 0, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 1, 0, 0) {
 		t.Fatal("lot au-delà de la borne accepté")
 	}
-	if !l.AllowJetonsAnnuaire(h, 5, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 0, 0) || l.AllowJetonsAnnuaire(h, 0, 1, 0) {
+	if !l.AllowJetonsAnnuaire(h, 5, 0, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 0, 0, 0) || l.AllowJetonsAnnuaire(h, 0, 1, 0, 0) {
 		t.Fatal("tout ou rien faux")
 	}
-	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 100, 150, 0) {
+	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 100, 150, 0, 0) {
 		t.Fatal("autre compte refusé")
 	}
 	for _, n := range [][2]int{{101, 0}, {0, 151}} {
-		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1], 0) {
+		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1], 0, 0) {
 			t.Fatalf("lot %v accepté", n)
 		}
 	}
 	// Un jeton d'identité par jour (D42-140) ; refusé, il refuse tout le lot.
-	if l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 2) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 1) ||
-		l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 1) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 0) {
+	if l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 2, 0) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 1, 0) ||
+		l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 1, 0) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 0, 0) {
 		t.Fatal("jeton d'identité")
+	}
+	// Trois signalements par jour (D42-208).
+	if l.AllowJetonsAnnuaire(hDe("compte-d"), 0, 0, 0, 4) || !l.AllowJetonsAnnuaire(hDe("compte-d"), 0, 0, 0, 3) ||
+		l.AllowJetonsAnnuaire(hDe("compte-d"), 1, 0, 0, 1) {
+		t.Fatal("jetons de signalement")
 	}
 	// Remis à zéro à minuit à Paris, pas à l'heure suivante.
 	now = t0.Add(time.Hour)
-	if l.AllowJetonsAnnuaire(h, 1, 0, 0) {
+	if l.AllowJetonsAnnuaire(h, 1, 0, 0, 0) {
 		t.Fatal("compteur oublié à l'heure suivante")
 	}
 	if l.JourRetry() <= 0 || l.JourRetry() > 24*time.Hour {
 		t.Fatal("délai jusqu'à minuit", l.JourRetry())
 	}
 	now = paris.ProchainMinuit(now)
-	if !l.AllowJetonsAnnuaire(h, 100, 150, 0) {
+	if !l.AllowJetonsAnnuaire(h, 100, 150, 0, 0) {
 		t.Fatal("compteurs non remis à zéro à minuit à Paris")
 	}
 }

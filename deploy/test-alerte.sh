@@ -867,6 +867,17 @@ echo "$((NOW - 7200)) 1" >"$work/etat-refus-vieux/refus-debit"
 lance refus-vieux
 attendu refus-vieux "Bilan bilan"
 
+# Signalements (D42-208) : un e-mail quand quelqu'un attend une décision, rappelé une fois par jour ; rien à 0.
+sain
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"refus_debit\":0,\"refus_capacite\":0,\"moderation\":0}"'
+lance moderation
+attendu moderation "Bilan bilan"
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"refus_debit\":0,\"refus_capacite\":0,\"moderation\":3}"'
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance moderation
+grep -q "^ALERTE À décider moderation : 3 personne(s)" "$work/moderation.out2" || ko "moderation : muette ($(cat "$work/moderation.out2"))"
+SHH_ALERTE_MAINTENANT=$((NOW + 1800)) relance moderation
+[ "$(nb_alertes "$work/moderation.out2")" = 0 ] || ko "moderation : rappel avant un jour"
+
 # 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
 sain
 export SHH_ALERTE_UNITES='echo "x.service failed"'

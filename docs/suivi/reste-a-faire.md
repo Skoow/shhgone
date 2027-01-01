@@ -40,7 +40,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
 - **Moments publics et signalements** (D42-275) : maquettes de l'app et du panneau faites. Conception du serveur écrite
   (`docs/conception/specs/2026-12-31-moments-publics-design.md`) : huit questions à trancher (§11), dont conservation et transmission aux autorités
-  avec l'avocat, puis à coder. L'échelle des blocages (D42-208) passe avant. Public fermé d'ici là.
+  avec l'avocat, puis à coder. L'échelle des blocages (D42-208), sa condition, est faite sur le serveur, fermée. Public fermé d'ici là.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
 - **Deux offres** (D42-275) : prix et contenu de Plus à confirmer par le propriétaire.
 - **Site** : les trois propositions du 31 décembre sont refusées ; nouvelle direction à trouver avec le propriétaire.
@@ -283,9 +283,9 @@ Essais sur de vrais téléphones
   interrupteurs (messages, appels, position, contacts, achats), message à tous, version minimale, historique de 5 ans (à lire dans les totaux par mois, déjà
   gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
-- Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
-  carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver
-  comment limiter une identité alors que les demandes arrivent sans expéditeur.
+- Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Reste (§8) : moteur et
+  app (attestation, écrans), clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
+  blocage, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir

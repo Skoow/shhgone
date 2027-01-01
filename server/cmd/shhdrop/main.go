@@ -411,7 +411,7 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter) error
 		}
 		cpt.svc = svc
 		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
-			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin)}); err != nil {
+			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements}); err != nil {
 			return err
 		}
 	}
@@ -540,7 +540,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// s'ouvre pas, le serveur public tourne quand même.
 	ad := adminDeps{probes: probes, start: start, presents: &adminui.Repos[compte.Presents]{}, machine: &adminui.Mesures{}}
 	if cpt != nil {
-		ad.cpt, ad.boites, ad.vidages = cpt.svc, cpt.boites, []*store.Vidage{cpt.vidageComptes, cpt.vidage}
+		ad.cpt, ad.annuaire, ad.boites, ad.vidages = cpt.svc, cpt.annuaire, cpt.boites, []*store.Vidage{cpt.vidageComptes, cpt.vidage}
 	}
 	// Historique quotidien du tableau de bord (stats.db, D42-57) : seulement avec
 	// SHH_ADMIN_LISTEN ; fermé après l'arrêt de son relevé (defer posé avant celui de jcancel).

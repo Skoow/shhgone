@@ -209,8 +209,9 @@ sauver() {
 
 	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volée, elle ne doit pas
 	# permettre de signer des jetons), demandes de contact scellées (une demande effacée par
-	# l'appareil n'y survit pas ; perdues à la restauration, README §12.5) et gestes demandés depuis le site. Tables absentes d'une base plus ancienne : sautées.
-	for t in annuaire_cles demandes attentes; do
+	# l'appareil n'y survit pas ; perdues à la restauration, README §12.5), gestes demandés depuis le site, signalements et
+	# contestations (les blocages restent). Tables absentes d'une base plus ancienne : sautées.
+	for t in annuaire_cles demandes attentes signalements contestations; do
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
 			retirer_table "$t"
 		fi

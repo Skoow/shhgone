@@ -191,7 +191,7 @@ func TestRoutesBannissements(t *testing.T) {
 	}
 }
 
-// Toutes les réponses des comptes et la page : jamais le pseudo tapé.
+// Toutes les réponses des comptes et la page : jamais le pseudo tapé. La seule recherche est celle des signalements (D42-208).
 func TestPageSansIdentite(t *testing.T) {
 	b := nouveauBancComptes(true)
 	var tout strings.Builder
@@ -206,7 +206,7 @@ func TestPageSansIdentite(t *testing.T) {
 	}
 	s := strings.ToLower(tout.String())
 	for _, interdit := range []string{"dupont", "4821", "e_canon",
-		"p_empreinte", "pseudo\":", "\"h\":", "cred_id", "chercher", "recherche par adresse", "bannir par adresse",
+		"p_empreinte", "pseudo\":", "\"h\":", "cred_id", "chercher un compte", "recherche par adresse", "bannir par adresse",
 		"adresse e-mail", "e-mails envoyés", "totp", "double auth"} {
 		if strings.Contains(s, interdit) {
 			t.Errorf("réponse ou page contient %q", interdit)

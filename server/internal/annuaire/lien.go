@@ -15,7 +15,7 @@ const (
 const sqlLiensEchus = `DELETE FROM annuaire_liens WHERE fin <= ?`
 
 // PoserLien : au-delà de LiensParBoite, le plus ancien s'efface. Boîte inconnue : rien n'est gardé, même réponse.
-// Refus : sb faux (ErrPreuve).
+// Refus : sb faux (ErrPreuve) ; identité bloquée (ErrBloque).
 func (s *Service) PoserLien(boite [16]byte, sb, jeton [32]byte) error {
 	if err := prouver(boite, sb); err != nil {
 		return err
@@ -23,6 +23,9 @@ func (s *Service) PoserLien(boite [16]byte, sb, jeton [32]byte) error {
 	e := sha256.Sum256(jeton[:])
 	fin := (s.now().Unix() + validiteLienS + 3599) / 3600 * 3600
 	return s.tx(func(tx *sql.Tx) error {
+		if err := s.boiteBloquee(tx, boite); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO annuaire_liens(boite, e, fin) SELECT boite, ?, ? FROM annuaire WHERE boite=?`,
 			e[:], fin, boite[:]); err != nil {
 			return err

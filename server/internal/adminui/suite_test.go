@@ -33,7 +33,7 @@ func TestSeulementCeQuiChange(t *testing.T) {
 		return s, noms
 	}
 	vu, tout := lire("POST", "")
-	if len(tout) != 9 || vu == "" {
+	if len(tout) != 10 || vu == "" {
 		t.Fatalf("première lecture : %q, %v", vu, tout)
 	}
 	if w := b.faire(req{method: "POST", path: "/api/state", corps: vu, hdr: [][2]string{bon()}}); w.Body.String() != "{}" {
@@ -55,11 +55,11 @@ func TestSeulementCeQuiChange(t *testing.T) {
 		t.Fatalf("historique perdu : %v", noms)
 	}
 	for _, s := range []string{"x", strings.Repeat("0", len(vu)), strings.Repeat("é", 5000)} {
-		if _, noms := lire("POST", s); len(noms) != 9 {
+		if _, noms := lire("POST", s); len(noms) != 10 {
 			t.Errorf("%.10q : %v", s, noms)
 		}
 	}
-	if _, noms := lire("GET", ""); len(noms) != 9 {
+	if _, noms := lire("GET", ""); len(noms) != 10 {
 		t.Errorf("GET : %v", noms)
 	}
 }
