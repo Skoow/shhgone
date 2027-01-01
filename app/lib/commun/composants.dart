@@ -50,6 +50,7 @@ class _ToucheState extends State<Touche> {
     selected: widget.choisi,
     toggled: widget.coche,
     onTap: widget.onTap,
+    onLongPress: widget.onLongPress,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,

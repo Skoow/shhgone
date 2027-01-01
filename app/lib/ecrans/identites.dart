@@ -403,42 +403,50 @@ class _DevoileState extends State<Devoile> with SingleTickerProviderStateMixin {
                     bottom: widget.marge / 4,
                     child: AnimatedBuilder(
                       animation: _x,
-                      builder: (_, l) => Transform.translate(offset: Offset(_tout * (1 - _x.value), 0), child: l),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (icone, nom, fond, f) in widget.actes)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Touche(
-                                nom: nom,
-                                onTap: () {
-                                  widget.onOuvre(false);
-                                  f();
-                                },
-                                child: Container(
-                                  width: _large - 6,
-                                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                                  decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(18)),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    spacing: 5,
-                                    children: [
-                                      Ic(icone, taille: 20, couleur: _blanc),
-                                      Text(
-                                        nom,
-                                        maxLines: 2,
-                                        textAlign: TextAlign.center,
-                                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
-                                        style: style(12.5, 600, _blanc).copyWith(height: 1.15),
+                      // Fermée, la ligne n'a pas de boutons : ni à construire, ni à trouver.
+                      builder: (_, _) => _x.value == 0
+                          ? const SizedBox()
+                          : Transform.translate(
+                              offset: Offset(_tout * (1 - _x.value), 0),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final (icone, nom, fond, f) in widget.actes)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Touche(
+                                        nom: nom,
+                                        onTap: () {
+                                          widget.onOuvre(false);
+                                          f();
+                                        },
+                                        child: Container(
+                                          width: _large - 6,
+                                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                                          decoration: BoxDecoration(
+                                            color: fond,
+                                            borderRadius: BorderRadius.circular(18),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            spacing: 5,
+                                            children: [
+                                              Ic(icone, taille: 20, couleur: _blanc),
+                                              Text(
+                                                nom,
+                                                maxLines: 2,
+                                                textAlign: TextAlign.center,
+                                                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
+                                                style: style(12.5, 600, _blanc).copyWith(height: 1.15),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                    ),
+                                ],
                               ),
                             ),
-                        ],
-                      ),
                     ),
                   ),
                   AnimatedBuilder(

@@ -151,6 +151,8 @@ class _ConversationState extends State<_Conversation> {
     _temps.cancel();
     _defile.dispose();
     _foyer.dispose();
+    // Le micro ne reste pas ouvert derrière un autre écran.
+    if (_s.prise.value?.discussion == widget.id) _s.jetteVocal();
     _s.refermeVerrou(widget.id);
     super.dispose();
   }
@@ -215,15 +217,21 @@ class _ConversationState extends State<_Conversation> {
     if (mounted && _defile.hasClients) _defile.animateTo(0, duration: t3, curve: vite);
   });
 
-  void _envoie(String t) {
-    final e = _edite;
-    if (e != null) {
-      if (!_s.modifie(widget.id, e.id, t)) {
+  void _envoie(Contenu c, {DateTime? quand, String? question}) {
+    final e = _edite, repond = _repond?.id;
+    if (e != null && c is Texte) {
+      if (!_s.modifie(widget.id, e.id, c.texte)) {
         dit(context, 'Message déjà lu : il ne peut plus être modifié', icone: 'pencil-simple');
       }
       return setState(() => _edite = null);
     }
-    _s.ecris(widget.id, Texte(t), repond: _repond?.id);
+    if (quand != null) {
+      _s.programme(widget.id, c, quand, repond: repond);
+    } else if (question != null) {
+      _s.protege(widget.id, c, question: question, repond: repond);
+    } else {
+      _s.ecris(widget.id, c, repond: repond);
+    }
     setState(() => _repond = null);
     _enBas();
   }
@@ -358,7 +366,7 @@ class _ConversationState extends State<_Conversation> {
       );
       return Column(
         children: [
-          ligne('Envoyé', hm(m.heure)),
+          if (m.prevu case final q?) ligne('Partira', moment(q, _s.maintenant)) else ligne('Envoyé', hm(m.heure)),
           ligne('État', const ["Pas encore envoyé", 'Envoyé', 'Reçu', 'Vu'][m.etat.index]),
           if (m.duree case final d?) ligne('Effacement', '${dureeEnMots(d)} après lecture'),
           if (m.epingle case (final q, _)?)

@@ -124,3 +124,14 @@ String jourSemaine(DateTime d) => _jours[d.weekday - 1];
 /// « 21 au 24 décembre ».
 String dates(DateTime a, DateTime b) =>
     a.month == b.month ? '${a.day} au ${b.day} ${mois(b)}' : '${a.day} ${mois(a)} au ${b.day} ${mois(b)}';
+
+/// Un moment à venir : « ce soir à 20:00 », « demain à 9:00 », « le 31 décembre à minuit ».
+String moment(DateTime d, DateTime n) {
+  final minuit = d.hour == 0 && d.minute == 0, j = minuit ? d.subtract(const Duration(hours: 1)) : d;
+  final h = minuit ? 'minuit' : '${d.hour}:${_deux(d.minute)}';
+  return switch (-_ecart(j, n)) {
+    0 => "${j.hour < 18 ? "aujourd'hui" : 'ce soir'} à $h",
+    1 => 'demain à $h',
+    _ => 'le ${j.day} ${_mois[j.month - 1]} à $h',
+  };
+}

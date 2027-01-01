@@ -46,6 +46,41 @@ class _Pinceau extends CustomPainter {
   bool shouldRepaint(_Pinceau o) => o.nom != nom || o.couleur != couleur;
 }
 
+/// Un œil dont la pupille est un 1 : à voir ou à écouter une seule fois.
+class Oeil1 extends StatelessWidget {
+  const Oeil1({super.key, this.taille = 24, required this.couleur});
+  final double taille;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(taille), painter: _Oeil1(couleur));
+}
+
+final _oeil = lisTrace('M1.5 12C4 7.2 7.7 4.8 12 4.8S20 7.2 22.5 12C20 16.8 16.3 19.2 12 19.2S4 16.8 1.5 12Z');
+final _un = lisTrace('M10.2 10L12.6 8.3V15.7');
+
+class _Oeil1 extends CustomPainter {
+  _Oeil1(this.couleur);
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) {
+    Paint trait(double l) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = l
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = couleur;
+    z
+      ..scale(t.width / 24)
+      ..drawPath(_oeil, trait(1.9))
+      ..drawPath(_un, trait(2.5));
+  }
+
+  @override
+  bool shouldRepaint(_Oeil1 o) => o.couleur != couleur;
+}
+
 final _s = lisTrace('M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47');
 
 /// Le logo : un S et son point.

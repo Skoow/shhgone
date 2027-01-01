@@ -27,6 +27,17 @@ void maVoix(BuildContext context, {bool pourAppel = false}) {
   );
 }
 
+/// La voix d'un seul vocal, prêt à partir : rend celle choisie.
+Future<Voix?> voixDuVocal(BuildContext context) {
+  if (!Donnees.lis(context).peutChangerVoix) return va<Voix>(context, (_) => const EcranConfort());
+  return feuille<Voix>(
+    context,
+    titre: 'Ma voix',
+    info: "La voix est modifiée sur le téléphone, avant le chiffrement. L'autre personne voit « Voix modifiée ».",
+    contenu: (f) => _Liste(null, onChoix: (v) => Navigator.of(f).pop(v)),
+  );
+}
+
 class _Voix extends StatefulWidget {
   const _Voix(this.pourAppel);
   final bool pourAppel;
@@ -40,7 +51,7 @@ class _VoixState extends State<_Voix> {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), r = s.reglages;
+    final s = Donnees.of(context), r = s.reglages;
     final voix = widget.pourAppel ? s.appel?.voix : r.voix;
     void pose(Voix? v) {
       if (v != null) _gardee = v;
@@ -63,55 +74,62 @@ class _VoixState extends State<_Voix> {
           duration: t3,
           curve: vite,
           alignment: Alignment.topCenter,
-          child: voix == null
-              ? const SizedBox(width: double.infinity)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (titre, utile) in const [('Utiles', true), ('Rigolotes', false)]) ...[
-                      Titre(titre, marge: const EdgeInsets.fromLTRB(4, 10, 4, 8)),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final v in Voix.values.where((v) => v.utile == utile))
-                            Touche(
-                              choisi: v == voix,
-                              onTap: () => pose(v),
-                              child: Container(
-                                constraints: const BoxConstraints(minHeight: 40),
-                                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-                                decoration: BoxDecoration(
-                                  color: v == voix ? c.action : c.creux,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  v.nom,
-                                  style: style(14.5, 600, v == voix ? c.sur : c.encre).copyWith(height: 1.4),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Touche(
-                      onTap: () {
-                        s.ecouteVoix(voix);
-                        dit(context, 'Parlez pour écouter cette voix', icone: 'user-sound');
-                      },
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 52),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text("M'écouter avant", style: style(16.5, 500, c.encre))),
-                            Ic('play!', couleur: c.encre),
-                          ],
-                        ),
-                      ),
+          child: voix == null ? const SizedBox(width: double.infinity) : _Liste(voix, onChoix: pose),
+        ),
+      ],
+    );
+  }
+}
+
+class _Liste extends StatelessWidget {
+  const _Liste(this.voix, {required this.onChoix});
+  final Voix? voix;
+  final ValueChanged<Voix> onChoix;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (titre, utile) in const [('Utiles', true), ('Rigolotes', false)]) ...[
+          Titre(titre, marge: const EdgeInsets.fromLTRB(4, 10, 4, 8)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final v in Voix.values.where((v) => v.utile == utile))
+                Touche(
+                  choisi: v == voix,
+                  onTap: () => onChoix(v),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: v == voix ? c.action : c.creux,
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                  ],
+                    child: Text(v.nom, style: style(14.5, 600, v == voix ? c.sur : c.encre).copyWith(height: 1.4)),
+                  ),
                 ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10),
+        Touche(
+          onTap: () {
+            Donnees.lis(context).ecouteVoix(voix ?? _VoixState._gardee);
+            dit(context, 'Parlez pour écouter cette voix', icone: 'user-sound');
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Row(
+              children: [
+                Expanded(child: Text("M'écouter avant", style: style(16.5, 500, c.encre))),
+                Ic('play!', couleur: c.encre),
+              ],
+            ),
+          ),
         ),
       ],
     );

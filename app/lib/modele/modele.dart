@@ -79,7 +79,16 @@ class Photo extends Contenu {
 }
 
 class Vocal extends Contenu {
-  const Vocal(this.duree, this.onde, {this.texte = '', this.nom = '', this.change = false, this.repondeur = false});
+  const Vocal(
+    this.duree,
+    this.onde, {
+    this.ref = '',
+    this.texte = '',
+    this.nom = '',
+    this.change = false,
+    this.repondeur = false,
+    this.ecouteUnique = false,
+  });
   final Duration duree;
 
   /// Hauteurs de l'onde, de 0 à 1.
@@ -88,10 +97,89 @@ class Vocal extends Contenu {
   /// Écrit sur l'appareil, s'il sait le faire ; nom donné par moi, visible par moi seul.
   final String texte, nom;
 
-  /// La voix a été changée avant l'envoi ; laissé sur le répondeur.
-  final bool change, repondeur;
+  /// Ce qui désigne le son pour la source ; les écrans n'en font rien.
+  final String ref;
 
-  Vocal nomme(String n) => Vocal(duree, onde, texte: texte, nom: n, change: change, repondeur: repondeur);
+  /// La voix a été changée avant l'envoi ; laissé sur le répondeur ; effacé après une écoute.
+  final bool change, repondeur, ecouteUnique;
+
+  Vocal nomme(String n) => Vocal(
+    duree,
+    onde,
+    ref: ref,
+    texte: texte,
+    nom: n,
+    change: change,
+    repondeur: repondeur,
+    ecouteUnique: ecouteUnique,
+  );
+}
+
+/// Le vocal qu'on enregistre, pas encore envoyé.
+class Prise {
+  const Prise(this.discussion, this.duree, this.onde, {this.enPause = false, this.ecouteUnique = false});
+  final String discussion;
+  final Duration duree;
+
+  /// Hauteurs de la voix depuis le début, de 0 à 1.
+  final List<double> onde;
+  final bool enPause, ecouteUnique;
+
+  Prise avec({Duration? duree, List<double>? onde, bool? enPause, bool? ecouteUnique}) => Prise(
+    discussion,
+    duree ?? this.duree,
+    onde ?? this.onde,
+    enPause: enPause ?? this.enPause,
+    ecouteUnique: ecouteUnique ?? this.ecouteUnique,
+  );
+}
+
+enum EtatProtege {
+  /// Chez moi : parti, ou retenu tant que je n'ai pas jugé la réponse à ma question.
+  envoye,
+  retenu,
+
+  /// Chez l'autre : une question d'abord, puis fermé, ouvert une fois, ou refusé et effacé.
+  question,
+  ferme,
+  ouvert,
+  refuse,
+}
+
+/// Ce qu'on devine d'un message fermé.
+enum Forme { texte, photo, vocal }
+
+/// Un message qui ne s'ouvre qu'une fois, par la bonne personne.
+class Protege extends Contenu {
+  const Protege(
+    this.etat, {
+    this.contenu,
+    this.forme = Forme.texte,
+    this.question = '',
+    this.reponse = '',
+    this.essais = 0,
+  });
+  final EtatProtege etat;
+
+  /// Inconnu de l'écran tant que le message reçu n'est pas ouvert.
+  final Contenu? contenu;
+  final Forme forme;
+
+  /// La question de l'expéditeur, et la réponse à juger.
+  final String question, reponse;
+
+  /// Visages non reconnus, sur [max].
+  final int essais;
+  static const max = 3;
+
+  Protege avec({EtatProtege? etat, Contenu? contenu, String? question, String? reponse, int? essais}) => Protege(
+    etat ?? this.etat,
+    contenu: contenu ?? this.contenu,
+    forme: forme,
+    question: question ?? this.question,
+    reponse: reponse ?? this.reponse,
+    essais: essais ?? this.essais,
+  );
 }
 
 class FicheContact extends Contenu {
@@ -202,7 +290,15 @@ class Avis extends Contenu {
 String enMots(Contenu c) => switch (c) {
   Texte(:final texte) => texte,
   Photo(:final vueUnique) => vueUnique ? 'Photo à vue unique' : 'Photo',
-  Vocal(:final nom, :final repondeur) => nom.isNotEmpty ? nom : (repondeur ? 'Répondeur' : 'Message vocal'),
+  Vocal(:final nom, :final repondeur, :final ecouteUnique) =>
+    nom.isNotEmpty
+        ? nom
+        : repondeur
+        ? 'Répondeur'
+        : ecouteUnique
+        ? 'Vocal à écoute unique'
+        : 'Message vocal',
+  Protege() => 'Message protégé',
   FicheContact(:final personne) => 'Contact : ${personne.nom}',
   Sondage(:final question) => question,
   Document(:final nom) => nom,
@@ -216,8 +312,9 @@ bool seTransfere(Contenu c) => switch (c) {
   Photo(:final vueUnique) => !vueUnique,
   Document(:final vueUnique, :final etat) => !vueUnique && etat == EtatFichier.ici,
   Lieu(:final direct) => !direct,
-  Texte() || Vocal() || FicheContact() => true,
-  Sondage() || RendezVous() || Avis() => false,
+  Vocal(:final ecouteUnique) => !ecouteUnique,
+  Texte() || FicheContact() => true,
+  Protege() || Sondage() || RendezVous() || Avis() => false,
 };
 
 class Message {
@@ -233,6 +330,7 @@ class Message {
     this.epingle,
     this.modifie = false,
     this.repond,
+    this.prevu,
   });
 
   final String id, de;
@@ -254,6 +352,9 @@ class Message {
   /// Le message auquel il répond : de qui, et ses premiers mots.
   final (String de, String texte)? repond;
 
+  /// Il attend encore ici, et partira à cette heure.
+  final DateTime? prevu;
+
   Message avec({
     Contenu? contenu,
     EtatEnvoi? etat,
@@ -273,6 +374,7 @@ class Message {
     epingle: epingle == null ? this.epingle : epingle(),
     modifie: modifie ?? this.modifie,
     repond: repond,
+    prevu: prevu,
   );
 }
 

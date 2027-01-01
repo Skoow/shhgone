@@ -6,7 +6,7 @@ import 'reglages.dart';
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
 
-enum Piece { photo, galerie, vocal }
+enum Piece { photo, galerie }
 
 /// Montre de quoi taper un code et rend vrai dès que [bon] l'accepte.
 typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) bon);
@@ -21,10 +21,13 @@ enum Fonction {
   fiches,
   sondages,
   rendezVous,
+  programme,
+  protege,
   // groupes et personnes
   groupes,
   canaux,
   demandeMot,
+  horsContacts,
   signalement,
   verification,
   // la liste des discussions
@@ -85,6 +88,9 @@ abstract class Source extends ChangeNotifier {
   List<Categorie> get categories;
   void rangeCategories(List<Categorie> l);
   Discussion? discussion(String id);
+
+  /// Prépare une discussion avec quelqu'un d'un groupe commun, même hors contacts ; faux si elle est refusée.
+  bool commence(String membre) => discussion(membre) != null;
   Personne? personne(String id);
   void marqueLue(String discussion);
   void epingleDiscussion(String discussion, bool oui);
@@ -101,8 +107,34 @@ abstract class Source extends ChangeNotifier {
   void gardeBrouillon(String discussion, String texte);
   void ecris(String discussion, Contenu c, {String? repond});
 
-  /// Ouvre l'appareil photo, la galerie ou le micro du téléphone ; ce qui est choisi part dans la discussion.
+  /// Ouvre l'appareil photo ou la galerie du téléphone ; ce qui est choisi part dans la discussion.
   void joins(String discussion, Piece p);
+
+  /// Le micro n'est ouvert que de [prendsVocal] à la pause, à l'envoi ou à l'abandon.
+  ValueListenable<Prise?> get prise => _sansPrise;
+  static final _sansPrise = ValueNotifier<Prise?>(null);
+  void prendsVocal(String discussion) {}
+  void pauseVocal(bool oui) {}
+  void uneEcoute(bool oui) {}
+
+  /// Abandonné, il peut encore revenir, en pause, tant qu'on n'en prend pas un autre.
+  void jetteVocal() {}
+  void remetsVocal() {}
+
+  /// Ferme le micro et rend ce qui a été dit, avec [voix] ou, sinon, la voix des réglages.
+  Vocal finisVocal({Voix? voix}) => const Vocal(Duration.zero, []);
+
+  /// Reste sur ce téléphone et part à [quand] ; l'autre reçoit un message ordinaire.
+  void programme(String discussion, Contenu c, DateTime quand, {String? repond}) {}
+
+  /// Ouvert une seule fois. Sans [question], la source n'accepte que pour une personne vérifiée ; avec, [c] ne
+  /// quitte ce téléphone qu'une fois la réponse acceptée par [jugeReponse].
+  void protege(String discussion, Contenu c, {String question = '', String? repond}) {}
+  void jugeReponse(String discussion, String message, {required bool accepte}) {}
+  void reponds(String discussion, String message, String reponse) {}
+
+  /// Demande le visage ou le code du téléphone. La source compte les essais et efface au dernier.
+  Future<void> ouvreProtege(String discussion, String message) async {}
 
   /// Refusé (faux) si le message a déjà été lu.
   bool modifie(String discussion, String message, String texte);

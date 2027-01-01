@@ -19,6 +19,9 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.signalement: (ecrans['fiche']!, () => find.text('Signaler')),
   Fonction.verification: (ecrans['fiche']!, () => find.textContaining("C'est bien Lina")),
   Fonction.notes: (ecrans['discussions']!, () => _nom('Mes notes, pour moi seul')),
+  Fonction.programme: (ecrans['envoi']!, () => _nom('Envoi programmé')),
+  Fonction.protege: (ecrans['envoi']!, () => find.bySemanticsLabel(RegExp('^Protégé'))),
+  Fonction.horsContacts: (_ines, () => find.text('Envoyer un message')),
   Fonction.archives: (ecrans['glisse']!, () => _nom('Archiver')),
   Fonction.nettoyage: (ecrans['glisse']!, () => _nom('Nettoyer')),
   Fonction.demandeMot: (_ajoute, () => find.text('Envoyer la demande')),
@@ -50,6 +53,13 @@ Finder _nom(String n) => find.bySemanticsLabel(n);
 Future<void> _profil(WidgetTester t) async {
   await onglet(t, 'Réglages');
   await touche(t, find.text('@hugom'));
+}
+
+Future<void> _ines(WidgetTester t) async {
+  await discussion(t, 'Week-end au lac');
+  await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
+  await enBas(t);
+  await touche(t, find.text('Inès').hitTestable());
 }
 
 Future<void> _ajoute(WidgetTester t) async {

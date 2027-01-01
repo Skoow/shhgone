@@ -6,10 +6,13 @@ import '../commun/donnees.dart';
 import '../commun/emoji.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
+import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'emojis.dart';
+import 'envoi.dart';
+import 'vocal_en_cours.dart';
 
 /// En bas d'une conversation : joindre, écrire, photographier, parler. Une réponse ou une modification s'y prépare.
 class Saisie extends StatefulWidget {
@@ -32,7 +35,7 @@ class Saisie extends StatefulWidget {
 
   /// Rien : on ne peut rien joindre.
   final VoidCallback? onJoint;
-  final ValueChanged<String> onEnvoie;
+  final Envoie onEnvoie;
 
   @override
   State<Saisie> createState() => _SaisieState();
@@ -74,12 +77,21 @@ class _SaisieState extends State<Saisie> {
     if (widget.edite == null) _s.gardeBrouillon(widget.d.id, _texte.text);
   }
 
-  void _envoie() {
+  Texte _prends({Voix? voix}) {
     final t = _texte.text.trim();
-    if (t.isEmpty) return;
     _texte.clear();
     _garde();
-    widget.onEnvoie(t);
+    return Texte(t);
+  }
+
+  void _envoie() {
+    if (_texte.text.trim().isNotEmpty) widget.onEnvoie(_prends());
+  }
+
+  void _parle() {
+    widget.foyer.unfocus();
+    setState(() => _emojis = false);
+    _s.prendsVocal(widget.d.id);
   }
 
   void _ajoute(String e) {
@@ -137,82 +149,91 @@ class _SaisieState extends State<Saisie> {
             ),
           ),
         ValueListenableBuilder(
-          valueListenable: _texte,
-          builder: (_, v, champ) {
-            final plein = v.text.trim().isNotEmpty;
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 7,
-                children: [
-                  if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
-                  Expanded(child: champ!),
-                  if (!edite && !plein && _s.sait(Fonction.photos))
-                    rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
-                  if (edite || plein || !_s.sait(Fonction.vocaux))
-                    rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
-                  else
-                    rond('microphone!', 'Message vocal', () => _s.joins(w.d.id, Piece.vocal), fort: true),
-                ],
+          valueListenable: _s.prise,
+          builder: (_, p, saisie) => p?.discussion == w.d.id ? VocalEnCours(p!, d: w.d, envoie: w.onEnvoie) : saisie!,
+          child: ValueListenableBuilder(
+            valueListenable: _texte,
+            builder: (_, v, champ) {
+              final plein = v.text.trim().isNotEmpty;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 7,
+                  children: [
+                    if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
+                    Expanded(child: champ!),
+                    if (!edite && !plein && _s.sait(Fonction.photos))
+                      rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
+                    if (plein && !edite)
+                      AppuiEnvoi(
+                        attente: Attente(w.d, texte: v.text.trim(), prends: _prends, envoie: w.onEnvoie),
+                        child: rond('paper-plane-right!', 'Envoyer', _envoie, fort: true),
+                      )
+                    else if (edite || !_s.sait(Fonction.vocaux))
+                      rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
+                    else
+                      rond('microphone!', 'Message vocal', _parle, fort: true),
+                  ],
+                ),
+              );
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 50),
+              padding: const EdgeInsets.only(left: 16),
+              decoration: BoxDecoration(
+                color: fond,
+                borderRadius: BorderRadius.circular(25),
+                border: edite ? Border.all(color: c.action, width: 2) : null,
               ),
-            );
-          },
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 50),
-            padding: const EdgeInsets.only(left: 16),
-            decoration: BoxDecoration(
-              color: fond,
-              borderRadius: BorderRadius.circular(25),
-              border: edite ? Border.all(color: c.action, width: 2) : null,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (edite)
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (edite)
+                    Row(
+                      children: [
+                        Expanded(child: Text('Modifier le message', style: style(13.5, 600, c.action))),
+                        Touche(
+                          onTap: w.onLaisse,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 16, 6),
+                            child: Text('Annuler', style: style(13.5, 600, c.gris)),
+                          ),
+                        ),
+                      ],
+                    ),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Expanded(child: Text('Modifier le message', style: style(13.5, 600, c.action))),
-                      Touche(
-                        onTap: w.onLaisse,
+                      Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 10, 16, 6),
-                          child: Text('Annuler', style: style(13.5, 600, c.gris)),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          child: Champ(
+                            texte: _texte,
+                            indice: 'Message',
+                            foyer: w.foyer,
+                            lignes: lignes,
+                            onChanged: (_) => _garde(),
+                          ),
+                        ),
+                      ),
+                      Touche(
+                        nom: 'Émojis',
+                        choisi: _emojis,
+                        onTap: () {
+                          setState(() => _emojis = !_emojis);
+                          _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
+                        },
+                        child: SizedBox(
+                          width: 50,
+                          height: 50,
+                          child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
                         ),
                       ),
                     ],
                   ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: Champ(
-                          texte: _texte,
-                          indice: 'Message',
-                          foyer: w.foyer,
-                          lignes: lignes,
-                          onChanged: (_) => _garde(),
-                        ),
-                      ),
-                    ),
-                    Touche(
-                      nom: 'Émojis',
-                      choisi: _emojis,
-                      onTap: () {
-                        setState(() => _emojis = !_emojis);
-                        _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
-                      },
-                      child: SizedBox(
-                        width: 50,
-                        height: 50,
-                        child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

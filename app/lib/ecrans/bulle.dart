@@ -20,6 +20,7 @@ import 'document.dart';
 import 'lecteur.dart';
 import 'lieu.dart';
 import 'mots.dart';
+import 'protege.dart';
 import 'reactions.dart';
 import 'rendez_vous.dart';
 import 'sondage.dart';
@@ -39,9 +40,10 @@ class Bulle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), s = Donnees.of(context), moi = m.de == s.moi.id, x = m.contenu;
-    final k = moi ? c.surEnvoyee : c.surRecue, fin = moi ? c.envoyeeFin : c.recueFin;
+    final refuse = x is Protege && x.etat == EtatProtege.refuse;
+    final k = refuse ? _blanc : (moi ? c.surEnvoyee : c.surRecue), fin = moi ? c.envoyeeFin : c.recueFin;
     final photo = x is Photo && !x.vueUnique;
-    final fond = moi ? c.envoyee : c.recue, epingle = m.epingle != null;
+    final fond = refuse ? const Color(0xFFA8343F) : (moi ? c.envoyee : c.recue), epingle = m.epingle != null;
     final rayon = BorderRadius.only(
       topLeft: const Radius.circular(21),
       topRight: const Radius.circular(21),
@@ -117,6 +119,17 @@ class Bulle extends StatelessWidget {
                   ).copyWith(height: 1.35),
                 ),
               if (m.repond case final r?) Citation(r, couleur: k, action: moi ? c.clair : k),
+              if (m.prevu case final q?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1, bottom: 5),
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      const Ic('clock-countdown', taille: 16),
+                      Flexible(child: Text('Partira ${moment(q, s.maintenant)}', style: style(13, 600))),
+                    ],
+                  ),
+                ),
               _contenu(context, x, moi, fond, grand, enGroupe ? null : pied),
               if (enGroupe)
                 Row(
@@ -136,7 +149,7 @@ class Bulle extends StatelessWidget {
                     ),
                   ],
                 )
-              else if (x is! Vocal)
+              else if (!refuse && (x is! Vocal || x.ecouteUnique))
                 Align(
                   alignment: Alignment.centerRight,
                   child: Transform.translate(
@@ -162,7 +175,7 @@ class Bulle extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: fond,
-              gradient: fin == null
+              gradient: fin == null || refuse
                   ? null
                   : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [fond, fin]),
             ),
@@ -186,6 +199,17 @@ class Bulle extends StatelessWidget {
                         onTap: m.reactions[s.moi.id] == null && !moi ? null : () => s.reagis(d.id, m.id, null),
                       ),
                     ),
+                  if (x is Protege && !refuse)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: rayon,
+                            border: Border.all(color: k.withValues(alpha: .38), width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (epingle) const Positioned(top: 0, left: 0, right: 0, child: Center(child: _Epingle())),
                 ],
               ),
@@ -201,16 +225,19 @@ class Bulle extends StatelessWidget {
       actif
           ? MotsAChoisir(texte, fond: fond, grand: grand)
           : Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
+    Vocal(ecouteUnique: true) => const _Unique('microphone', 'Vocal', 'À écouter une seule fois'),
     Vocal() => _Vocal(x, moi: moi, fond: fond, vif: actif, pied: pied),
     FicheContact(:final personne) => _Contact(personne, moi: moi, fond: fond),
     Sondage() => CarteSondage(x, fond: fond, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),
-    Photo() => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 9,
-      children: [
-        Ic('camera', taille: 22, couleur: encreDe(context)),
-        const Text('Photo à vue unique'),
-      ],
+    Photo() => const _Unique('camera', 'Photo', 'À voir une seule fois'),
+    Protege() => CarteProtege(
+      x,
+      discussion: d.id,
+      message: m.id,
+      nom: d.nom,
+      fond: fond,
+      actif: actif,
+      contenu: (y) => _contenu(context, y, moi, fond, grand, null),
     ),
     Document() => CarteDocument(
       x,
@@ -250,7 +277,7 @@ class Pied extends StatelessWidget {
             ? null
             : ContourTemps(fin.difference(n).inMilliseconds / m.duree!.inMilliseconds, k),
         child: Container(
-          padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto ? 3 : 8, 1),
+          padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto && m.prevu == null ? 3 : 8, 1),
           decoration: surPhoto
               ? BoxDecoration(
                   color: const Color(0x7A0B1D2A),
@@ -264,7 +291,7 @@ class Pied extends StatelessWidget {
             children: [
               if (m.modifie) Text('modifié', style: ecrit),
               Text(hm(m.heure), style: ecrit),
-              if (moi)
+              if (moi && m.prevu == null)
                 Container(
                   padding: surPhoto ? null : const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   decoration: surPhoto
@@ -508,6 +535,64 @@ class _Languette extends CustomPainter {
 
   @override
   bool shouldRepaint(_Languette o) => o.couleur != couleur;
+}
+
+/// Ce qui ne se voit ou ne s'écoute qu'une fois.
+class _Unique extends StatelessWidget {
+  const _Unique(this.icone, this.nom, this.detail);
+  final String icone, nom, detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = encreDe(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 190),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 13,
+        children: [
+          SizedBox.square(
+            dimension: 56,
+            child: Stack(
+              children: [
+                ClipPath(
+                  clipper: const _Mordu(),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: k.withValues(alpha: .15), shape: BoxShape.circle),
+                    child: Ic(icone, taille: 27),
+                  ),
+                ),
+                Positioned(right: -2, bottom: -2, child: Oeil1(taille: 22, couleur: k)),
+              ],
+            ),
+          ),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(nom, style: style(16.5, 700).copyWith(height: 1.3)),
+                Text(detail, style: style(14.5, 400, k.withValues(alpha: .82)).copyWith(height: 1.3)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La place de l'œil, prise sur le rond.
+class _Mordu extends CustomClipper<Path> {
+  const _Mordu();
+  @override
+  Path getClip(Size t) => Path.combine(
+    PathOperation.difference,
+    Path()..addRect(Offset.zero & t),
+    Path()..addOval(Rect.fromCircle(center: const Offset(47, 47), radius: 12.8)),
+  );
+  @override
+  bool shouldReclip(_Mordu o) => false;
 }
 
 class _Contact extends StatelessWidget {

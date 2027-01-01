@@ -102,7 +102,7 @@ void main() {
   testWidgets('une photo à vue unique se supprime, mais ne se transfère pas', (t) async {
     await ouvre(t);
     await discussion(t, 'Awa');
-    await t.longPress(find.text('Photo à vue unique').last);
+    await t.longPress(find.text('À voir une seule fois').last);
     await pose(t);
     await touche(t, find.text('Sélectionner'));
     await touche(t, 'Transférer');

@@ -5,7 +5,6 @@ import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
-import 'package:shhgone/modele/source.dart';
 
 import 'outils.dart';
 
@@ -32,6 +31,20 @@ Future<void> tiens(WidgetTester t, String nom) async {
 /// Découvre les boutons d'une discussion de la liste.
 Future<void> glisse(WidgetTester t, String nom) async {
   await t.drag(find.text(nom).hitTestable().first, const Offset(-160, 0));
+  await pose(t);
+}
+
+Future<void> _ecrit(WidgetTester t, String nom, String texte) async {
+  await discussion(t, nom);
+  await t.enterText(find.byType(EditableText).last, texte);
+  await pose(t);
+  await t.longPress(find.bySemanticsLabel('Envoyer'));
+  await pose(t);
+}
+
+Future<void> _recoit(WidgetTester t, Contenu c, {String question = ''}) async {
+  await discussion(t, 'Noé');
+  source(t).arriveProtege('noe', c, question: question);
   await pose(t);
 }
 
@@ -383,8 +396,8 @@ final Map<String, Chemin> ecrans = {
   'sarahconv': (t) async {
     source(t).regle(source(t).reglages.avec(voix: () => Voix.robot));
     await discussion(t, 'Sarah');
-    source(t).joins('sarah', Piece.vocal);
-    await pose(t);
+    await touche(t, 'Message vocal');
+    await touche(t, 'Envoyer');
   },
   'nouveaucanal': (t) async {
     await touche(t, 'Nouvelle discussion');
@@ -457,6 +470,76 @@ final Map<String, Chemin> ecrans = {
       ..positionPartagee = false
       ..rangeCercles(const []);
     await reglage(t, 'Famille');
+  },
+  'envoi': (t) => _ecrit(t, 'Lina', 'Le code : 5520'),
+  'envoiquestion': (t) async {
+    await _ecrit(t, 'Awa', 'Le code : 5520');
+    await touche(t, find.bySemanticsLabel(RegExp('^Protégé')));
+  },
+  'plustard': (t) async {
+    await ecrans['envoi']!(t);
+    await touche(t, 'Envoi programmé');
+  },
+  'programme': (t) async {
+    await ecrans['plustard']!(t);
+    await touche(t, find.text('Ce soir à 20:00'));
+  },
+  'protege': (t) async {
+    await ecrans['envoi']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^Protégé')));
+  },
+  'retenu': (t) async {
+    await ecrans['envoiquestion']!(t);
+    await t.enterText(find.byType(EditableText).last, "Où s'est-on rencontrés ?");
+    await pose(t);
+    await touche(t, 'Envoyer la question');
+  },
+  'jugement': (t) async {
+    await ecrans['retenu']!(t);
+    source(t).arriveReponse('awa', source(t).messages('awa').last.id, "Au lac d'Annecy");
+    await pose(t);
+  },
+  'recuferme': (t) => _recoit(t, const Texte('Le code : 5520')),
+  'recuouvert': (t) async {
+    await ecrans['recuferme']!(t);
+    await touche(t, 'Message protégé, toucher pour ouvrir');
+  },
+  'recuvisage': (t) async {
+    source(t).visage = false;
+    await ecrans['recuouvert']!(t);
+  },
+  'recuquestion': (t) => _recoit(t, const Texte('Le code : 5520'), question: "Où s'est-on rencontrés ?"),
+  'recurepondu': (t) async {
+    await ecrans['recuquestion']!(t);
+    await t.enterText(find.byType(EditableText).first, 'Au lac');
+    await touche(t, 'Envoyer la réponse');
+  },
+  'recurefuse': (t) async {
+    await ecrans['recurepondu']!(t);
+    source(t).arriveJugement('noe', source(t).messages('noe').last.id, accepte: false);
+    await pose(t);
+  },
+  'vocal': (t) async {
+    await discussion(t, 'Lina');
+    await touche(t, 'Message vocal');
+  },
+  'vocalpause': (t) async {
+    await ecrans['vocal']!(t);
+    await touche(t, 'Une seule écoute');
+    await touche(t, 'Pause');
+  },
+  'vocalenvoi': (t) async {
+    await ecrans['vocal']!(t);
+    await t.longPress(find.bySemanticsLabel('Envoyer'));
+    await pose(t);
+  },
+  'vocalvoix': (t) async {
+    await ecrans['vocalenvoi']!(t);
+    await touche(t, 'Changer ma voix');
+  },
+  'vocalunique': (t) async {
+    await ecrans['vocalpause']!(t);
+    await touche(t, 'Envoyer');
   },
   'menudisc': (t) => tiens(t, 'Famille'),
   'coderequis': (t) async {

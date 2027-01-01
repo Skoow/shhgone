@@ -666,19 +666,22 @@ class SourceEssai extends Source {
   }
 
   @override
-  Discussion? discussion(String id) => _discussions[id] ?? _horsContacts(id);
+  Discussion? discussion(String id) => _discussions[id];
 
-  /// Quelqu'un d'un groupe commun : une discussion vide, prête.
-  Discussion? _horsContacts(String id) {
-    if (!_discussions.values.any((d) => d.groupe && d.membres.any((m) => m.id == id && id != moi.id))) return null;
-    final p = _personnes[id]!;
-    return _discussions[id] = Discussion(
-      id: id,
+  @override
+  bool commence(String membre) {
+    if (_discussions.containsKey(membre)) return true;
+    if (_bloques.containsKey(membre)) return false;
+    if (!_discussions.values.any((d) => d.groupe && !d.canal && d.membres.any((m) => m.id == membre))) return false;
+    final p = _personnes[membre]!;
+    _discussions[membre] = Discussion(
+      id: membre,
       nom: p.nom,
       membres: [p],
       heure: DateTime(0),
       apercu: const Apercu(''),
     );
+    return true;
   }
 
   @override
@@ -850,8 +853,10 @@ class SourceEssai extends Source {
   void signale(String id, String motif, String texte) {}
 
   @override
-  void verifie(String id) {
-    final p = _personnes[id] = _personnes[id]!.avec(verifiee: true);
+  void verifie(String id) => _marqueVerifiee(id, true);
+
+  void _marqueVerifiee(String id, bool oui) {
+    final p = _personnes[id] = _personnes[id]!.avec(verifiee: oui);
     _discussions.updateAll(
       (_, d) => d.avec(
         membres: [
@@ -1092,6 +1097,13 @@ class SourceEssai extends Source {
 
   @override
   void ecris(String discussion, Contenu c, {String? repond}) {
+    final d = _discussions[discussion]!, id = _pose(discussion, c, repond: repond);
+    if (_fixe != null || d.notes) return;
+    _vit(discussion, id, d);
+    if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
+  }
+
+  String _pose(String discussion, Contenu c, {String? repond, DateTime? prevu}) {
     final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}', seul = d.notes;
     final a = _lus(discussion).where((m) => m.id == repond).firstOrNull;
     _fils[discussion] = [
@@ -1104,18 +1116,17 @@ class SourceEssai extends Source {
         etat: seul ? EtatEnvoi.vu : EtatEnvoi.envoye,
         duree: seul ? null : d.duree,
         repond: a == null ? null : (a.de, enMots(a.contenu)),
+        prevu: prevu,
       ),
     ];
     _change(
       discussion,
       (d) => d.avec(
         heure: n,
-        apercu: Apercu(enMots(c), etat: EtatEnvoi.envoye),
+        apercu: Apercu(enMots(c), etat: prevu == null ? EtatEnvoi.envoye : null),
       ),
     );
-    if (_fixe != null || seul) return;
-    _vit(discussion, id, d);
-    if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
+    return id;
   }
 
   /// Ce que ferait l'autre téléphone : recevoir, lire, puis répondre.
@@ -1141,10 +1152,156 @@ class SourceEssai extends Source {
   }
 
   @override
-  void joins(String discussion, Piece p) => ecris(
+  void joins(String discussion, Piece p) => ecris(discussion, Photo(paysage));
+
+  final _prise = ValueNotifier<Prise?>(null);
+  Prise? _jetee;
+  Timer? _micro;
+  @override
+  ValueListenable<Prise?> get prise => _prise;
+  @override
+  void prendsVocal(String discussion) {
+    _jetee = null;
+    final d = Prise(discussion, Duration.zero, const []);
+    _prise.value = _fixe == null ? d : d.avec(duree: const Duration(seconds: 7), onde: _onde(30, 3));
+    _ecoute();
+  }
+
+  void _ecoute() {
+    _micro?.cancel();
+    if (_fixe != null) return;
+    const pas = Duration(milliseconds: 80);
+    _micro = Timer.periodic(pas, (_) {
+      final p = _prise.value!;
+      _prise.value = p.avec(duree: p.duree + pas, onde: [...p.onde, .1 + .8 * _hasard.nextDouble()]);
+    });
+  }
+
+  @override
+  void pauseVocal(bool oui) {
+    _prise.value = _prise.value?.avec(enPause: oui);
+    oui ? _micro?.cancel() : _ecoute();
+  }
+
+  @override
+  void uneEcoute(bool oui) => _prise.value = _prise.value?.avec(ecouteUnique: oui);
+  @override
+  void jetteVocal() {
+    _micro?.cancel();
+    _jetee = _prise.value;
+    _prise.value = null;
+  }
+
+  @override
+  void remetsVocal() => _prise.value ??= _jetee?.avec(enPause: true);
+  @override
+  Vocal finisVocal({Voix? voix}) {
+    final p = _prise.value!, o = p.onde;
+    jetteVocal();
+    _jetee = null;
+    return Vocal(
+      p.duree,
+      o.isEmpty ? _onde(30, 3) : [for (var i = 0; i < 30; i++) o[i * o.length ~/ 30]],
+      change: (voix ?? _reglages.voix) != null,
+      ecouteUnique: p.ecouteUnique,
+    );
+  }
+
+  @override
+  void programme(String discussion, Contenu c, DateTime quand, {String? repond}) =>
+      _pose(discussion, c, prevu: quand, repond: repond);
+
+  @override
+  void protege(String discussion, Contenu c, {String question = '', String? repond}) {
+    final forme = _forme(c);
+    if (question.isEmpty) {
+      if (!_personnes[discussion]!.verifiee) return;
+      return ecris(
+        discussion,
+        Protege(EtatProtege.envoye, contenu: c, forme: forme),
+        repond: repond,
+      );
+    }
+    final id = _pose(
+      discussion,
+      Protege(EtatProtege.retenu, contenu: c, forme: forme, question: question),
+      repond: repond,
+    );
+    if (_fixe != null) return;
+    Timer(const Duration(milliseconds: 2600), () => arriveReponse(discussion, id, "Au lac d'Annecy"));
+  }
+
+  static Forme _forme(Contenu c) => switch (c) {
+    Photo() => Forme.photo,
+    Vocal() => Forme.vocal,
+    _ => Forme.texte,
+  };
+
+  void _protege(String discussion, String message, Protege Function(Protege) f) =>
+      _message(discussion, message, (m) => m.avec(contenu: f(m.contenu as Protege)));
+
+  /// L'autre a répondu à ma question.
+  void arriveReponse(String discussion, String message, String reponse) =>
+      _protege(discussion, message, (p) => p.avec(reponse: reponse));
+
+  @override
+  void jugeReponse(String discussion, String message, {required bool accepte}) {
+    final p = _fils[discussion]!.firstWhere((m) => m.id == message).contenu as Protege;
+    efface(discussion, message, partout: true);
+    if (accepte) return ecris(discussion, Protege(EtatProtege.envoye, contenu: p.contenu, forme: p.forme));
+    _marqueVerifiee(discussion, false);
+    final nom = _personnes[discussion]!.nom;
+    _pose(discussion, Avis('shield-warning', "$nom n'est pas confirmé", 'Réponse refusée. Message non envoyé.'));
+  }
+
+  /// Ce que contiennent les messages reçus fermés.
+  final _scelles = <String, Contenu>{};
+
+  /// Un message protégé arrive de l'autre.
+  void arriveProtege(String discussion, Contenu c, {String question = ''}) {
+    _scelles['m$_suite'] = c;
+    arriveMessage(
+      discussion,
+      Protege(question.isEmpty ? EtatProtege.ferme : EtatProtege.question, forme: _forme(c), question: question),
+    );
+  }
+
+  @override
+  void reponds(String discussion, String message, String reponse) {
+    _protege(discussion, message, (p) => p.avec(reponse: reponse));
+    if (_fixe != null) return;
+    final juste = reponse.toLowerCase() != 'faux';
+    Timer(const Duration(milliseconds: 2200), () => arriveJugement(discussion, message, accepte: juste));
+  }
+
+  void arriveJugement(String discussion, String message, {required bool accepte}) => _protege(
     discussion,
-    p == Piece.vocal ? Vocal(const Duration(seconds: 7), _onde(30, 3), change: _reglages.voix != null) : Photo(paysage),
+    message,
+    (p) => accepte ? p.avec(etat: EtatProtege.ferme, question: '', reponse: '') : p.avec(etat: EtatProtege.refuse),
   );
+
+  /// Le visage devant le téléphone est le bon.
+  var visage = true;
+  @override
+  Future<void> ouvreProtege(String discussion, String message) async {
+    if (!visage) {
+      return _protege(discussion, message, (p) {
+        final n = p.essais + 1;
+        return p.avec(essais: n, etat: n < Protege.max ? null : EtatProtege.refuse);
+      });
+    }
+    _message(discussion, message, (m) {
+      final p = m.contenu as Protege;
+      return Message(
+        id: m.id,
+        de: m.de,
+        heure: m.heure,
+        duree: const Duration(seconds: 30),
+        fin: maintenant.add(const Duration(seconds: 30)),
+        contenu: p.avec(etat: EtatProtege.ouvert, contenu: _scelles.remove(message)),
+      );
+    });
+  }
 
   @override
   Future<Document?> choisisDocument() async => const Document('Programme.pdf', 820000, ref: 'programme');

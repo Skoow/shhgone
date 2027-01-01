@@ -309,10 +309,11 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
           Text(p.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre, -.3)),
           Text('@${p.compte}', textAlign: TextAlign.center, style: style(14.5, 400, c.gris)),
           const SizedBox(height: 10),
-          if (contact || s.discussion(p.id) != null)
+          if (contact || s.sait(Fonction.horsContacts))
             Geste(
               'Envoyer un message',
               onTap: () {
+                if (!s.commence(p.id)) return;
                 nav.popUntil((r) => r.isFirst);
                 ouvreDiscussion(context, p.id);
               },
