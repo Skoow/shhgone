@@ -144,23 +144,36 @@ class _PisteEnregistrementState extends State<PisteEnregistrement> {
     dit(context, 'Enregistrement supprimé', icone: 'trash', annule: () => s.remetsEnregistrement(id, v));
   }
 
+  void _nomme() {
+    final s = Donnees.lis(context), id = widget.a.id;
+    feuille<void>(
+      context,
+      titre: "Nommer l'enregistrement",
+      contenu: (_) => _Nommer(_son.nom, (n) => s.nommeEnregistrement(id, n)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), w = widget, joue = _temps != null, d = w.de, nom = _son.nom;
     final n = Donnees.lis(context).maintenant, date = '${jour(w.a.heure, n)}, ${hm(w.a.heure)}';
     final petit = style(13, 500, c.gris);
-    final titre = Text(
-      d?.nom ?? (nom.isEmpty ? date : nom),
+    final lu = [?d?.nom, if (nom.isNotEmpty) nom else if (d == null) date].join(', ');
+    final titre = Text.rich(
+      TextSpan(
+        text: d?.nom ?? (nom.isEmpty ? date : nom),
+        children: [if (d != null && nom.isNotEmpty) TextSpan(text: '  –  $nom', style: style(16, 450, c.gris))],
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style(16, 600, c.encre).copyWith(height: 1.4),
     );
-    Widget bouton(List<Widget> e, VoidCallback onTap, {String? nom, int flex = 2}) => Expanded(
-      flex: flex,
+    Widget bouton(List<Widget> e, VoidCallback onTap, {required String nom}) => Flexible(
       child: Touche(
         nom: nom,
         onTap: onTap,
         child: Container(
+          width: 66,
           height: 36,
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -184,30 +197,27 @@ class _PisteEnregistrementState extends State<PisteEnregistrement> {
                 children: [
                   Row(
                     children: [
-                      if (d != null && nom.isNotEmpty) ...[
-                        Flexible(child: titre),
-                        Container(
-                          width: 9,
-                          height: 1.5,
-                          margin: const EdgeInsets.symmetric(horizontal: 7),
-                          color: c.gris.withValues(alpha: .7),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            nom,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style(16, 450, c.gris).copyWith(height: 1.4),
+                      Expanded(
+                        child: Touche(
+                          nom: '$lu. ${nom.isEmpty ? 'Nommer' : 'Renommer'}',
+                          retrait: 1,
+                          onTap: _nomme,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Flexible(child: titre),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  child: Ic('pencil-simple', taille: 17, couleur: c.gris),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ] else
-                        Expanded(child: titre),
+                      ),
                       if (d != null || nom.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text(d != null ? hm(w.a.heure) : date, style: style(13, 400, c.gris)),
-                        ),
+                        Text(d != null ? hm(w.a.heure) : date, style: style(13, 400, c.gris)),
                     ],
                   ),
                   Row(
@@ -259,6 +269,7 @@ class _PisteEnregistrementState extends State<PisteEnregistrement> {
         Deplie(
           ouvert: w.ouvert,
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             spacing: 7,
             children: [
               bouton(nom: 'Reculer de 15 secondes', [
@@ -272,14 +283,6 @@ class _PisteEnregistrementState extends State<PisteEnregistrement> {
                 mot('15'),
                 Ic('arrow-clockwise', taille: 19, couleur: c.encre),
               ], () => _va(_place + const Duration(seconds: 15))),
-              bouton(flex: 3, [mot(nom.isEmpty ? 'Nommer' : 'Renommer', c.action)], () {
-                final s = Donnees.lis(context);
-                feuille<void>(
-                  context,
-                  titre: "Nommer l'enregistrement",
-                  contenu: (_) => _Nommer(nom, (n) => s.nommeEnregistrement(w.a.id, n)),
-                );
-              }),
               bouton(nom: "Supprimer l'enregistrement", [Ic('trash', taille: 19, couleur: c.danger)], _supprime),
             ],
           ),

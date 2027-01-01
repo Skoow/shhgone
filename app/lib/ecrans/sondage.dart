@@ -31,9 +31,19 @@ class CarteSondage extends StatelessWidget {
           children: [
             const SizedBox(height: 4),
             Text(fine(s.question), style: style(17, 700).copyWith(height: 1.3)),
-            Text(
-              s.plusieurs ? 'Plusieurs réponses possibles' : 'Une seule réponse',
-              style: style(13.5, 400, const Color(0xCCFFFFFF), .1).copyWith(height: 1.5),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 10,
+              children: [
+                Text(
+                  s.plusieurs ? 'Plusieurs réponses' : 'Une seule réponse',
+                  style: style(13.5, 400, const Color(0xCCFFFFFF), .1).copyWith(height: 1.5),
+                ),
+                Text(
+                  '$total votant${total > 1 ? 's' : ''} sur ${s.inscrits}',
+                  style: style(13.5, 600, const Color(0xE6FFFFFF)).copyWith(height: 1.5),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             for (final (i, r) in s.reponses.indexed)
@@ -50,35 +60,27 @@ class CarteSondage extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 3),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 4,
-              children: [
-                CustomPaint(
-                  foregroundPainter: fini
-                      ? null
-                      : ContourTemps(
-                          s.fin.difference(n).inSeconds / s.fin.difference(s.ouvert).inSeconds,
-                          _blanc,
-                          trait: 1.8,
-                          rayon: 13,
-                          change: false,
-                        ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
-                    decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(14)),
-                    child: Text(
-                      fini ? 'Terminé' : '${s.cache ? 'Résultats' : 'Fin'} ${finLe(s.fin, n)}',
-                      style: style(13, 600, _blanc, .1).copyWith(height: 1.35),
-                    ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: CustomPaint(
+                foregroundPainter: fini
+                    ? null
+                    : ContourTemps(
+                        s.fin.difference(n).inSeconds / s.fin.difference(s.ouvert).inSeconds,
+                        _blanc,
+                        trait: 1.8,
+                        rayon: 13,
+                        change: false,
+                      ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                  decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(14)),
+                  child: Text(
+                    fini ? 'Terminé' : '${s.cache ? 'Résultats' : 'Fin'} ${finLe(s.fin, n)}',
+                    style: style(13, 600, _blanc, .1).copyWith(height: 1.35),
                   ),
                 ),
-                Text(
-                  '$total sur ${s.inscrits} ${total > 1 ? 'ont' : 'a'} voté',
-                  style: style(13, 400, const Color(0xD9FFFFFF)).copyWith(height: 1.35),
-                ),
-              ],
+              ),
             ),
           ],
         ),

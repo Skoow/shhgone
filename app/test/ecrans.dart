@@ -165,7 +165,7 @@ final Map<String, Chemin> ecrans = {
   },
   'nomme': (t) async {
     await ecrans['enrlit']!(t);
-    await touche(t, find.text('Nommer'));
+    await touche(t, find.bySemanticsLabel(RegExp(r'\. Nommer$')));
   },
   'histo': (t) async {
     await onglet(t, 'Appels');

@@ -9,6 +9,7 @@ import '../commun/route.dart';
 import '../commun/temps.dart';
 import '../modele/reglages.dart';
 import '../theme/couleurs.dart';
+import 'carte.dart' show maPosition;
 import '../theme/icones.dart';
 
 class EcranConfidentialite extends StatelessWidget {
@@ -40,7 +41,7 @@ class EcranConfidentialite extends StatelessWidget {
             'map-pin',
             'Ma position partagée',
             valeur: voient.isEmpty ? 'Non partagée' : 'Partagée avec ${voient.join(', ')}',
-            onTap: () => va(context, (_) => const _MaPosition()),
+            onTap: () => maPosition(context),
           ),
         ]),
         const Groupe(titre: 'Liens et appels', [LigneCle(Cle.apercu), LigneCle(Cle.ip)]),
@@ -138,50 +139,6 @@ class _VueDeMoi extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Qui voit ma position en direct ; chacun se retire d'un geste.
-class _MaPosition extends StatelessWidget {
-  const _MaPosition();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Donnees.of(context), l = s.contacts.where((p) => s.partageVers(p.id)).toList(), c = Th.of(context);
-    return PageTitre(
-      titre: 'Ma position',
-      retour: true,
-      onglets: false,
-      enfants: [
-        if (l.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(32, 30, 32, 12),
-            child: Text('Personne ne la voit.', textAlign: TextAlign.center, style: style(16, 400, c.gris)),
-          )
-        else
-          Groupe(filet: 0, [
-            for (final p in l)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 9, 12, 9),
-                child: Row(
-                  children: [
-                    Avatar(p),
-                    const SizedBox(width: 13),
-                    Expanded(child: Text(p.nom, style: style(17, 600, c.encre))),
-                    _Petit('Retirer', nom: 'Retirer ${p.nom}', onTap: () => s.partage(p.id, false)),
-                  ],
-                ),
-              ),
-          ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
-          child: Text(
-            "Un contact la voit en direct, jusqu'à son retrait. Elle se partage depuis sa fiche.",
-            style: style(14.5, 400, c.gris).copyWith(height: 1.4),
-          ),
-        ),
-      ],
     );
   }
 }

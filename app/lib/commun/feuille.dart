@@ -137,9 +137,9 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                                 child: Text(widget.titre!, style: style(23, 600, c.encre, -.3)),
                               ),
                             ),
-                            if (widget.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
                             if (widget.suite != null)
                               Padding(padding: const EdgeInsets.only(left: 10), child: widget.suite),
+                            if (widget.info != null) Info(onTap: () => setState(() => _dit = !_dit)),
                           ],
                         ),
                       ),

@@ -157,7 +157,7 @@ class _EcranCarteState extends State<EcranCarte> {
             'map-pin',
             'Ma position partagée',
             valeur: partages.isEmpty ? 'Personne ne la voit' : 'Avec ${enumere(partages)}',
-            onTap: () => _maPosition(context),
+            onTap: () => maPosition(context),
           ),
         ]),
         Groupe(titre: 'Pour ${z.nom}', [
@@ -689,7 +689,7 @@ Widget _retirable(
   );
 }
 
-Future<void> _maPosition(BuildContext context) => feuille(
+Future<void> maPosition(BuildContext context) => feuille(
   context,
   titre: 'Ma position partagée',
   info:

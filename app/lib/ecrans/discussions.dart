@@ -27,6 +27,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
 
   /// 0 : toutes ; sinon le rang de la catégorie, plus un.
   var _rang = 0;
+  List<Categorie>? _avant;
 
   @override
   void dispose() {
@@ -37,7 +38,8 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), cats = s.categories, mot = nu(_cherche.text.trim());
-    if (_rang > cats.length) _rang = 0;
+    if (_avant != null && !identical(_avant, cats)) _rang = suisCategorie(_avant!, cats, _rang);
+    _avant = cats;
     final liste = [
       for (final d in s.discussions)
         if ((_rang == 0 || cats[_rang - 1].contient(d)) && (mot.isEmpty || nu(d.nom).contains(mot))) d,

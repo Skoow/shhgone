@@ -177,7 +177,7 @@ void main() {
     await ecrans['nomme']!(t);
     await t.enterText(find.byType(EditableText).last, 'Devis');
     await touche(t, find.text('Terminé'));
-    expect(find.text('Devis'), findsOne);
+    expect(find.textContaining('Devis'), findsOne);
     await touche(t, "Supprimer l'enregistrement");
     expect(s.appels.first.enregistrement, isNull);
     await touche(t, find.text('Annuler'));
@@ -484,5 +484,32 @@ void main() {
     await touche(t, 'Enregistrer');
     await touche(t, 'Enregistrer');
     expect(s.trajetsGardes, hasLength(2));
+  });
+
+  testWidgets('une catégorie tenue se déplace, tirée elle se supprime, et la vue la suit', (t) async {
+    final s = await ouvre(t);
+    await ecrans['categories']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^Amis,')));
+    await touche(t, 'Toutes les catégories');
+    List<String> noms() => [for (final k in s.categories) k.parts.$2];
+    final d = await t.startGesture(t.getCenter(find.text('Amis').last));
+    await t.pump(const Duration(milliseconds: 420));
+    await d.moveBy(const Offset(0, -60));
+    await t.pump();
+    await d.moveBy(const Offset(0, -56));
+    await pose(t);
+    await d.up();
+    await pose(t);
+    expect(noms(), ['Conversations', 'Amis', 'Groupes', 'Travail']);
+    await t.drag(find.text('Groupes').last, const Offset(200, 0));
+    await pose(t);
+    expect(noms(), ['Conversations', 'Amis', 'Travail']);
+    await touche(t, find.text('Annuler'));
+    await touche(t, 'Modifier');
+    await t.drag(find.bySemanticsLabel('Déplacer Conversations'), const Offset(0, 62));
+    await pose(t);
+    expect(noms(), ['Amis', 'Conversations', 'Groupes', 'Travail']);
+    await touche(t, 'Fermer');
+    expect(find.text('Papa').hitTestable(), findsNothing);
   });
 }
