@@ -37,7 +37,7 @@ use shhdrop_messagerie::maintenance;
 use shhdrop_messagerie::suppression::annoncee;
 use shhdrop_salon::{
     GesteGroupe, IdentiteCompte, Motif, SortePiece, TAILLE_TEXTE_SCELLE, TAILLES4, boite_demandes,
-    cles_boite, empreinte_lecteur, taille4,
+    cles_boite, empreinte_lecteur, sceller_photo, taille4,
 };
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
@@ -1004,6 +1004,7 @@ impl Monde {
                 ik,
                 motif: Motif::Arnaque,
                 texte,
+                photos: 0,
                 puis: None,
             };
             de(v.soi, e)
@@ -1080,6 +1081,8 @@ fn signalement_face_au_serveur() {
     // D'un seul geste : bloqué tout de suite, signalé plus tard, l'app fermée entre les deux.
     m.lier(z, b, PSEUDOS[1]);
     let (ik, texte) = (b.ik, Box::new([0xA5; TAILLE_TEXTE_SCELLE]));
+    let scellees = [&b"premiere"[..], b"seconde"].map(|o| sceller_photo(o).unwrap().1);
+    m.tels[z.tel].photos.insert(ik, scellees.to_vec());
     m.faire(z.tel, "signaler et bloquer", |demande| {
         let puis = Some(contacts::Geste::Bloquer {
             nom: PSEUDOS[1].to_owned(),
@@ -1090,6 +1093,7 @@ fn signalement_face_au_serveur() {
             ik,
             motif,
             texte,
+            photos: 2,
             puis,
         })
     });
@@ -1103,6 +1107,20 @@ fn signalement_face_au_serveur() {
     assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
     m.saut += 10 * 60_000;
     m.attendre("signalé", |m| m.srv.sql("comptes.db", n) == [[4]]);
+    let photos = "SELECT nb_photos, recues FROM signalements WHERE nb_photos > 0";
+    m.attendre("photos reçues", |m| {
+        m.srv.sql("comptes.db", photos) == [[2, 3]]
+    });
+    assert_eq!(m.tels[z.tel].photos_parties, [Some(204); 2]);
+    // Sans session, et telles que scellées.
+    let http = m.srv.http.borrow();
+    let l = http
+        .iter()
+        .filter(|e| e.chemin.starts_with("/api/reports/photos/"));
+    assert!(
+        l.map(|e| (e.session, e.corps()))
+            .eq(scellees.iter().map(|o| (false, &o[..])))
+    );
 }
 
 /// Tout fermé par l'exploitant, puis rouvert (D42-267) : dit à la personne, sans relance ; un message
@@ -1536,6 +1554,15 @@ fn base_des_boites(srv: &Serveur) {
     assert_eq!(
         serde_json::Value::from(colonnes),
         serde_json::json!([
+            "abonnes.boite",
+            "abonnes.l",
+            "abonnes.numero",
+            "abonnes.servi",
+            "abonnes.marque",
+            "abonnes.jour",
+            "abonnes.remise",
+            "abonnes.fiche",
+            "abonnes.reponses",
             "base.id",
             "boites.boite",
             "boites.v",
@@ -1548,6 +1575,24 @@ fn base_des_boites(srv: &Serveur) {
             "boites.fermee",
             "boites.groupe",
             "boites.point_administre",
+            "boites.canal",
+            "canaux.boite",
+            "canaux.n",
+            "canaux.v",
+            "canaux.marque",
+            "canaux.avis",
+            "canaux.lien",
+            "canaux.fin",
+            "canaux.accueil",
+            "colis.boite",
+            "colis.l",
+            "colis.v",
+            "colis.colis",
+            "demandes_canal.boite",
+            "demandes_canal.l",
+            "demandes_canal.marque",
+            "demandes_canal.jour",
+            "demandes_canal.demande",
             "lecteurs.boite",
             "lecteurs.l",
             "lecteurs.curseur",

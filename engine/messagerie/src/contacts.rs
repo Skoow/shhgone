@@ -45,11 +45,11 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Motif, Parle,
-    TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite, creer_conversation,
-    effacer_json, graine_identite_neuve, id_groupe, jeton_lien, jeton_qr, key_package_compte,
-    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr, lire_lien, nouvel_id,
-    ouvrir_lien, preuve_qr, sceller_demande, verifier_cle_demandes,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Motif,
+    PHOTOS_SIGNALEMENT, Parle, TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite,
+    creer_conversation, effacer_json, graine_identite_neuve, id_groupe, jeton_lien, jeton_qr,
+    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
+    lire_lien, nouvel_id, ouvrir_lien, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -546,11 +546,15 @@ pub enum Evenement {
     /// contact), ou [`Action::Demandee`] si rien n'a commencé. Le signalement part quelques minutes plus
     /// tard, même après un arrêt de l'app, pendant 7 jours au plus ; son envoi ne se dit pas. Geste raté :
     /// à refaire, le signalement part quand même, une fois.
+    ///
+    /// `photos` : combien l'app en garde, scellées par `sceller_photo` (trois au plus) ; la suite :
+    /// [`Action::Photos`].
     Signaler {
         demande: u64,
         ik: Ik,
         motif: Motif,
         texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+        photos: u8,
         puis: Option<Geste>,
     },
     /// Dernier blocage de cette identité après signalements, lu au serveur ; fin : [`Action::Demandee`],
@@ -754,6 +758,13 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
+    /// Photos gardées pour le signalement de `ik` : les envoyer, puis les effacer, même sans réponse.
+    /// `PUT /api/reports/photos/<0, 1, 2>`, `Authorization: Bearer jeton`, `application/octet-stream`, sur
+    /// une connexion à part, sans session ni cookie. Sans jeton : les effacer.
+    Photos {
+        ik: Ik,
+        jeton: Option<String>,
+    },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; en plus du réveil des
     /// conversations, sans le remplacer.
     Reveiller {
@@ -845,7 +856,20 @@ enum Issue {
     Suggestions(Vec<String>),
     Jeton(Vec<u8>),
     Kp(Vec<u8>),
+    /// Jeton d'envoi des photos.
+    Signale(Option<String>),
     Rien,
+}
+
+/// Que faire des photos de ce signalement, parti ou oublié.
+fn photos(s: &Signale, parti: Option<Issue>, out: &mut Vec<Action>) {
+    if s.photos > 0 {
+        let jeton = match parti {
+            Some(Issue::Signale(j)) => j,
+            _ => None,
+        };
+        out.push(Action::Photos { ik: s.ik, jeton });
+    }
 }
 
 /// Demande de contact en cours d'envoi.
@@ -1919,6 +1943,7 @@ impl Identite {
                 ik,
                 motif,
                 texte,
+                photos,
                 puis,
             } => {
                 let l = commun.jeu(self.soi).map(|j| &j.contacts);
@@ -1934,6 +1959,7 @@ impl Identite {
                     motif,
                     texte,
                     jour: commun.jour,
+                    photos: photos.min(PHOTOS_SIGNALEMENT as u8),
                 };
                 match puis {
                     None => self.file(commun, cx, demande, Tache::Signaler(s), out),
@@ -2161,8 +2187,13 @@ impl Identite {
 
     fn envoyer_signalement(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let avant = self.signalements.len();
-        let recent = |s: &Signale| commun.jour <= s.jour.saturating_add(SIGNALE_JOURS);
-        self.signalements.retain(recent);
+        self.signalements.retain(|s| {
+            let recent = commun.jour <= s.jour.saturating_add(SIGNALE_JOURS);
+            if !recent {
+                photos(s, None, out);
+            }
+            recent
+        });
         if self.signalements.len() < avant {
             self.ranger(commun, Mutation::Signalements, Suite::Rien, out);
         }
@@ -2184,6 +2215,7 @@ impl Identite {
         use annuaire::Erreur::Serveur;
         match r {
             Ok(_) | Err(Erreur::Annuaire(Serveur { statut: 400, .. })) => {
+                photos(s, r.ok(), out);
                 self.signalements.retain(|x| x != s);
                 self.ranger(commun, Mutation::Signalements, Suite::Rien, out);
                 if !self.signalements.is_empty() {
@@ -3096,6 +3128,7 @@ impl Identite {
                     parle: &s.parle,
                     motif: s.motif,
                     texte: &s.texte,
+                    photos: s.photos,
                 };
                 let quoi = ma_cle(commun, self.soi)
                     .map(|cle| annuaire::signaler(&s, &cle, commun.jour, &jeton));
@@ -3228,7 +3261,10 @@ impl Identite {
                         Some(f) if f.ik != *ik => return Err(Erreur::IkDifferente),
                         Some(f) => Issue::Kp(f.kp.unwrap_or_default()),
                     },
-                    Tache::Depot { .. } | Tache::Signaler(_) => {
+                    Tache::Signaler(_) => {
+                        Issue::Signale(annuaire::lire_signale(r).map_err(Erreur::Annuaire)?)
+                    }
+                    Tache::Depot { .. } => {
                         annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
                         Issue::Rien
                     }
@@ -3301,8 +3337,8 @@ impl Identite {
             (Tache::Signaler(s), r) if demande >= INTERNE => {
                 self.signalement_parti(commun, cx, s, r, out)
             }
-            (Tache::Signaler(_), r) => {
-                let resultat = r.map(|_| ());
+            (Tache::Signaler(s), r) => {
+                let resultat = r.map(|i| photos(s, Some(i), out));
                 out.push(Action::Demandee { demande, resultat });
             }
             (Tache::Suggerer(_), r) => {

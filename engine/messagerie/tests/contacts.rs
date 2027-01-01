@@ -146,6 +146,7 @@ struct App {
     boite_refusee: Option<u8>,
     /// Fins des demandes de contact.
     demandees: BTreeMap<u64, Result<(), Erreur>>,
+    photos: Vec<(Ik, Option<String>)>,
     trouves: BTreeMap<u64, Result<Option<Resultat>, Erreur>>,
     qrs: BTreeMap<u64, Result<Zeroizing<String>, Erreur>>,
     suggestions: BTreeMap<u64, Result<Option<Vec<String>>, Erreur>>,
@@ -227,6 +228,7 @@ impl App {
             conv_reveil: None,
             boite_refusee: None,
             demandees: BTreeMap::new(),
+            photos: Vec::new(),
             trouves: BTreeMap::new(),
             qrs: BTreeMap::new(),
             suggestions: BTreeMap::new(),
@@ -616,6 +618,10 @@ impl App {
                 return None;
             }
             Action::Vignette { .. } => return None,
+            Action::Photos { ik, jeton } => {
+                self.photos.push((ik, jeton));
+                return None;
+            }
             Action::Demandee { demande, resultat } => {
                 assert!(self.demandees.insert(demande, resultat).is_none());
                 return None;
@@ -6467,6 +6473,10 @@ fn laissez_passer_oublies_a_la_deconnexion() {
 }
 
 fn signaler(srv: &mut Serveur, x: &mut App, ik: Ik) -> Result<(), Erreur> {
+    signaler_avec(srv, x, ik, 0)
+}
+
+fn signaler_avec(srv: &mut Serveur, x: &mut App, ik: Ik, photos: u8) -> Result<(), Erreur> {
     x.demande += 1;
     let demande = x.demande;
     let e = Evenement::Signaler {
@@ -6474,6 +6484,7 @@ fn signaler(srv: &mut Serveur, x: &mut App, ik: Ik) -> Result<(), Erreur> {
         ik,
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+        photos,
         puis: None,
     };
     let actions = x.envoyer(e);
@@ -6627,6 +6638,7 @@ fn signaler_au_nom_d_une_identite_ajoutee() {
         ik: b.ik(),
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+        photos: 0,
         puis: None,
     };
     for (pour, attendu) in [(None, Err(Erreur::JamaisParle)), (Some(id), Ok(()))] {
@@ -6837,15 +6849,54 @@ fn bloquer_geste() -> Geste {
 }
 
 fn signaler_et(x: &mut App, ik: Ik, geste: Geste) -> (u64, Vec<Action>) {
+    signaler_photos(x, ik, geste, 0)
+}
+
+fn signaler_photos(x: &mut App, ik: Ik, geste: Geste, photos: u8) -> (u64, Vec<Action>) {
     x.demande += 1;
     let e = Evenement::Signaler {
         demande: x.demande,
         ik,
         motif: Motif::Harcelement,
         texte: Box::new([x.demande as u8; TAILLE_TEXTE_SCELLE]),
+        photos,
         puis: Some(geste),
     };
     (x.demande, x.envoyer(e))
+}
+
+/// Le jeton des photos vient après le signalement reçu, même relancé entre-temps ; sans lui, elles sont à effacer.
+#[test]
+fn photos_d_un_signalement_envoyees_ou_effacees() {
+    let (mut srv, mut a, ik) = ennuyee(true);
+    assert_eq!(signaler(&mut srv, &mut a, ik), Ok(()));
+    assert!(a.photos.is_empty(), "rien à envoyer, rien à effacer");
+    assert_eq!(signaler_avec(&mut srv, &mut a, ik, 200), Ok(()));
+    assert_eq!(srv.signales[1]["photos"], 3, "trois au plus");
+    assert_eq!(a.photos, [(ik, Some("photos-2".into()))]);
+    srv.coupee = Some("POST reports");
+    a.photos.clear();
+    assert!(signaler_avec(&mut srv, &mut a, ik, 1).is_err());
+    assert!(a.photos.is_empty(), "à refaire : encore utiles");
+
+    // Gardé, puis parti après un arrêt de l'app ; ou oublié au bout de sept jours.
+    for tard in [false, true] {
+        let (mut srv, mut a, ik) = ennuyee(true);
+        let (_, actions) = signaler_photos(&mut a, ik, bloquer_geste(), 2);
+        a.derouler(&mut srv, actions);
+        let mut a = a.recharger_inscrit(&mut srv);
+        assert!(a.photos.is_empty());
+        if tard {
+            srv.maintenant += 8 * JOUR_MS;
+            a.t = srv.maintenant;
+            sonner(&mut srv, &mut a, 3_600_000, 2);
+            assert_eq!((&a.photos[..], srv.signales.len()), (&[(ik, None)][..], 0));
+        } else {
+            patienter(&mut srv, &mut a);
+            assert_eq!(a.photos, [(ik, Some("photos-1".into()))]);
+            assert_eq!(srv.signales[0]["photos"], 2);
+        }
+    }
 }
 
 /// Assez pour l'envoi d'un signalement gardé.

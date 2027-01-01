@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -16,6 +17,8 @@ type vecteurs struct {
 	Jour              uint32 `json:"jour"`
 	Motif             uint8  `json:"motif"`
 	TexteSignalement  string `json:"texte_signalement"`
+	PhotoR            string `json:"photo_r"`
+	PhotoTaille       uint32 `json:"photo_taille"`
 	Signalement       string `json:"signalement"`
 	TexteContestation string `json:"texte_contestation"`
 	Contestation      string `json:"contestation"`
@@ -47,10 +50,10 @@ func TestVecteurs(t *testing.T) {
 		t.Fatal("clé publique", err)
 	}
 	sig, con := Texte{Motif: v.Motif, Scelle: o(v.Signalement)}, Texte{Scelle: o(v.Contestation)}
-	if c, err := cle.Ouvrir(sig); err != nil || c != (Clair{[32]byte(o(v.IK)), v.Motif, v.Jour, v.TexteSignalement}) {
+	if c, err := cle.Ouvrir(sig); err != nil || !reflect.DeepEqual(c, Clair{[32]byte(o(v.IK)), v.Motif, v.Jour, v.TexteSignalement, []Photo{{[32]byte(o(v.PhotoR)), v.PhotoTaille}}}) {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if c, err := cle.Ouvrir(con); err != nil || c != (Clair{[32]byte(o(v.IK)), 0, v.Jour, v.TexteContestation}) {
+	if c, err := cle.Ouvrir(con); err != nil || !reflect.DeepEqual(c, Clair{[32]byte(o(v.IK)), 0, v.Jour, v.TexteContestation, nil}) {
 		t.Fatalf("%+v %v", c, err)
 	}
 	abime := append([]byte{}, sig.Scelle...)

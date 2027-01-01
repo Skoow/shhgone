@@ -98,6 +98,9 @@ pub struct Tel {
     /// Segments qui passent encore avant que le réseau se taise ; jetons présentés avec eux.
     pub passent: Option<u32>,
     pub jetons_segments: BTreeSet<String>,
+    /// Photos d'un signalement, scellées ; réponses du serveur à leur envoi.
+    pub photos: BTreeMap<Ik, Vec<Vec<u8>>>,
+    pub photos_parties: Vec<Option<u16>>,
     /// Contacts dont la conversation est « terminée ».
     pub terminees: Vec<Ik>,
     pub micros: BTreeSet<u64>,
@@ -161,6 +164,8 @@ impl Tel {
             rendus: BTreeMap::new(),
             passent: None,
             jetons_segments: BTreeSet::new(),
+            photos: BTreeMap::new(),
+            photos_parties: Vec::new(),
             terminees: Vec::new(),
             micros: BTreeSet::new(),
             manques: 0,
@@ -575,6 +580,19 @@ impl Tel {
                 return None;
             }
             Q::Vignette { .. } => unreachable!("passée aux discussions"),
+            Q::Photos { ik, jeton } => {
+                let l = self.photos.remove(&ik).unwrap();
+                for (i, o) in l.iter().enumerate() {
+                    let jeton = jeton.clone().expect("photos refusées");
+                    let chemin = format!("/api/reports/photos/{i}");
+                    let r = self.segment(srv, "PUT", &chemin, jeton, Some(o));
+                    let Reponse::Http { statut, .. } = r else {
+                        unreachable!()
+                    };
+                    self.photos_parties.push(statut);
+                }
+                return None;
+            }
             Q::Demandee { demande, resultat } => {
                 self.finir(demande, dit(resultat.map(drop)));
                 return None;

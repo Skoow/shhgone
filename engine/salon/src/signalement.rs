@@ -12,7 +12,7 @@
 //! - **Texte scellé** vers la clé du propriétaire, seul à le lire : HPKE mode base de la suite des demandes de contact, `info` =
 //!   « shhgone/v1/texte/signalement » ou « shhgone/v1/texte/contestation », AAD vide : `enc` (1 120) ‖ chiffré (15 248 + 16). Clair :
 //!   version (1) ‖ `ik` visée, ou de qui conteste (32) ‖ motif (u8 ; 0 : contestation) ‖ jour (u32) ‖ longueur (u16) ‖ texte UTF-8 ‖
-//!   zéros. Vecteurs `engine/vectors/texte-scelle-v1.json`, ouverts par `server/internal/lecture`.
+//!   nombre de photos (u8) ‖ graine (32) ‖ taille (u32) de chacune ‖ zéros. Vecteurs `engine/vectors/texte-scelle-v1.json`, ouverts par `server/internal/lecture`.
 use crate::demande::{SUITE, TAILLE_CLAIR, TAILLE_CLE_DEMANDES, TAILLE_ENC};
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
@@ -20,6 +20,8 @@ use crate::texte::preparer_texte;
 use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::crypto::OpenMlsCrypto;
+use shhdrop_core::aes::Alea;
+use shhdrop_core::fichier::Fichier;
 use shhdrop_core::kdf::sha256;
 use unicode_segmentation::UnicodeSegmentation;
 use zeroize::Zeroizing;
@@ -34,6 +36,9 @@ pub const INFO_TEXTE_SIGNALEMENT: &[u8] = b"shhgone/v1/texte/signalement";
 pub const INFO_TEXTE_CONTESTATION: &[u8] = b"shhgone/v1/texte/contestation";
 /// Graphèmes d'un texte au plus.
 pub const TEXTE_SIGNALEMENT_MAX: usize = 1_000;
+/// Photos d'un signalement, et octets d'une photo (JPEG) au plus.
+pub const PHOTOS_SIGNALEMENT: usize = 3;
+pub const PHOTO_SIGNALEMENT_MAX: usize = 15 * 65_536;
 /// Jour ‖ signature.
 pub const TAILLE_PARLE: usize = 68;
 
@@ -131,15 +136,50 @@ pub fn signer_contestation(cle: &CleIdentite, jour: u32, texte: &[u8]) -> [u8; 6
     cle.signataire().sign(&m).to_bytes()
 }
 
-/// Texte d'un signalement de `vise`, vide permis, pour `cle`, la clé publique du propriétaire.
+/// Ce qui ouvre une photo envoyée ; part dans le texte scellé, nulle part ailleurs.
+pub struct PhotoSignalee {
+    graine: Zeroizing<[u8; 32]>,
+    taille: u32,
+}
+
+/// Photo jointe à un signalement, prête à envoyer : un fichier de conversation d'un segment, sans nom, toujours de la même
+/// taille. L'appareil ne sait plus l'ouvrir, une fois [`PhotoSignalee`] effacée.
+pub fn sceller_photo(jpeg: &[u8]) -> Result<(PhotoSignalee, Vec<u8>)> {
+    if jpeg.is_empty() || jpeg.len() > PHOTO_SIGNALEMENT_MAX {
+        return Err(Error::TropGrand);
+    }
+    let taille = jpeg.len() as u32;
+    let alea = Alea::new(Box::new(|o| {
+        getrandom::fill(o).map_err(|_| shhdrop_core::Error::AleatoireIndisponible)
+    }));
+    let (mut graine, mut k) = (Zeroizing::new([0; 32]), Zeroizing::new([0; 32]));
+    let tirage = alea.remplir(&mut *graine).and(alea.remplir(&mut *k));
+    tirage.map_err(|_| Error::MlsInterne)?;
+    let f = Fichier {
+        r: &graine,
+        k: &k,
+        nom: "",
+        mime: "image/jpeg",
+        taille: taille.into(),
+    };
+    let (o, _) = f
+        .sceller(&alea, 0, jpeg, None)
+        .map_err(|_| Error::MlsInterne)?;
+    Ok((PhotoSignalee { graine, taille }, o))
+}
+
+/// Texte d'un signalement de `vise`, vide permis, et de quoi ouvrir ses `photos` (dans l'ordre de leur envoi), pour `cle`, la
+/// clé publique du propriétaire.
 pub fn sceller_signalement(
     cle: &[u8; TAILLE_CLE_DEMANDES],
     vise: &[u8; 32],
     motif: Motif,
     jour: u32,
     texte: &str,
+    photos: &[PhotoSignalee],
 ) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
-    sceller(cle, INFO_TEXTE_SIGNALEMENT, vise, motif as u8, jour, texte)
+    let (info, motif) = (INFO_TEXTE_SIGNALEMENT, motif as u8);
+    sceller(cle, info, vise, motif, jour, texte, photos)
 }
 
 /// Texte de la contestation de son propre blocage par `ik`, pour `cle`, la clé publique du propriétaire.
@@ -149,7 +189,7 @@ pub fn sceller_contestation(
     jour: u32,
     texte: &str,
 ) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
-    sceller(cle, INFO_TEXTE_CONTESTATION, ik, 0, jour, texte)
+    sceller(cle, INFO_TEXTE_CONTESTATION, ik, 0, jour, texte, &[])
 }
 
 fn sceller(
@@ -159,6 +199,7 @@ fn sceller(
     motif: u8,
     jour: u32,
     texte: &str,
+    photos: &[PhotoSignalee],
 ) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
     let texte = match texte {
         "" => String::new(),
@@ -175,6 +216,14 @@ fn sceller(
     clair.extend_from_slice(&jour.to_be_bytes());
     clair.extend_from_slice(&longueur.to_be_bytes());
     clair.extend_from_slice(texte.as_bytes());
+    clair.push(photos.len() as u8);
+    for p in photos {
+        clair.extend_from_slice(&*p.graine);
+        clair.extend_from_slice(&p.taille.to_be_bytes());
+    }
+    if photos.len() > PHOTOS_SIGNALEMENT || clair.len() > TAILLE_CLAIR {
+        return Err(Error::TexteTropLong);
+    }
     clair.resize(TAILLE_CLAIR, 0);
     let ct = RustCrypto::default()
         .hpke_seal(SUITE.hpke_config(), cle, info, &[], &clair)

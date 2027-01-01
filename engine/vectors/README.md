@@ -116,7 +116,7 @@ Attestation « on s'est parlé » et signalement (conception `docs/conception/sp
 
 # Texte scellé pour le propriétaire (`texte-scelle-v1.json`)
 
-Un signalement et une contestation scellés par le moteur (`engine/salon/tests/texte_scelle.rs`), ouverts aussi par `server/internal/lecture` et `shhlire`. L'encapsulation est
+Un signalement (avec une photo : `photo_r`, sa graine, `photo_taille`) et une contestation scellés par le moteur (`engine/salon/tests/texte_scelle.rs`), ouverts aussi par `server/internal/lecture` et `shhlire`. L'encapsulation est
 tirée au hasard : `SHH_GEN_TEXTE=1` change les octets scellés, jamais ce qu'ils contiennent. La clé est celle des essais, jamais celle du propriétaire.
 
 # Demande de contact et invitation QR (`demande-v3.json`)

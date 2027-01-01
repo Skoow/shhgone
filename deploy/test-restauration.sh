@@ -235,15 +235,17 @@ check "tableau de bord : refus noté (échec, jamais réussie)" \
 # copie (sqlite3 sans clés étrangères : la demande n'a pas besoin d'une entrée d'annuaire).
 demande=$(printf 'c6%.0s' $(seq 1 16384))
 signale=$(printf 'c8%.0s' $(seq 1 16384))
-setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comptes.db" ".timeout 10000" \
-	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');
-	 INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);
-	 INSERT INTO attentes(h, geste, fin, par_cle) SELECT h, 4, 4102444800, 1 FROM comptes;
-	 INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat, conteste) SELECT 1, h, 1, 1, 1, 86400, 4102444800, 0, 1 FROM comptes LIMIT 1;
-	 INSERT INTO contestations(n, texte) VALUES(1, x'$signale');
-	 INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(32), h, 86400, 1, 1, x'$signale' FROM comptes LIMIT 1;
-	 INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, dossier, texte) SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 9999999, 1, x'$signale' FROM comptes LIMIT 1;
-	 INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(zeroblob(32), zeroblob(16), 5, 1);"
+# Par l'entrée standard : un argument ne dépasse pas 128 Kio.
+setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail -cmd ".timeout 10000" "$racine/data/comptes.db" <<FIN
+INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');
+INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);
+INSERT INTO attentes(h, geste, fin, par_cle) SELECT h, 4, 4102444800, 1 FROM comptes;
+INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat, conteste) SELECT 1, h, 1, 1, 1, 86400, 4102444800, 0, 1 FROM comptes LIMIT 1;
+INSERT INTO contestations(n, texte) VALUES(1, x'$signale');
+INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(32), h, 86400, 1, 1, x'$signale' FROM comptes LIMIT 1;
+INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, dossier, texte) SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 9999999, 1, x'$signale' FROM comptes LIMIT 1;
+INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(zeroblob(32), zeroblob(16), 5, 1);
+FIN
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
 check "envoi bloqué : coupé au bout d'une minute" \
 	grep -qF -- '--connect-timeout 15 --speed-limit 1 --speed-time 60' "$here/sauvegarder.sh"

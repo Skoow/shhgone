@@ -285,9 +285,11 @@ pub struct Signalement<'a> {
     pub motif: Motif,
     /// Scellé vers la clé du propriétaire.
     pub texte: &'a [u8; TAILLE_TEXTE_SCELLE],
+    /// Nombre de photos à envoyer ensuite.
+    pub photos: u8,
 }
 
-/// Signale (jeton « signalement »), signé par `cle` au jour `jour` ; [`lire_rien`]. Un second pour la même
+/// Signale (jeton « signalement »), signé par `cle` au jour `jour` ; [`lire_signale`]. Un second pour la même
 /// personne : même réponse, rien ne change.
 pub fn signaler(s: &Signalement, cle: &CleIdentite, jour: u32, jeton: &[u8]) -> Requete {
     let corps = json!({
@@ -299,9 +301,19 @@ pub fn signaler(s: &Signalement, cle: &CleIdentite, jour: u32, jeton: &[u8]) -> 
         "jour": jour,
         "motif": s.motif as u8,
         "texte": b64u(s.texte),
+        "photos": s.photos,
         "sig": b64u(&signer_signalement(cle, jour, s.vise, s.motif, s.texte)),
     });
     requete(Methode::Post, "reports".into(), false, Some(corps))
+}
+
+/// Jeton d'envoi des photos, si le serveur les prend.
+pub fn lire_signale(r: &Reponse) -> Resultat<Option<String>> {
+    match objet(r)?.get("envoi") {
+        None => Ok(None),
+        Some(Value::String(s)) if !s.is_empty() && s.len() <= 512 => Ok(Some(s.clone())),
+        Some(_) => Err(Erreur::ReponseInvalide),
+    }
 }
 
 /// Le dernier blocage de l'identité de `cle`, qui le prouve ; [`lire_limite`].

@@ -1972,3 +1972,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     **Proposé, à confirmer** : 12 h (le propriétaire hésite entre 6 et 12 h ; 6 h ne couvrent pas une nuit), 2 Go au plus (il hésite avec 3 Go ou plus), et « gros » à partir de 100 Mo.
     Dans un groupe, effacé quand tous l'ont reçu, ou à l'échéance. Disque trop plein : l'envoi est refusé avant de commencer. « Renvoyer » demande que le fichier soit encore sur le téléphone.
   - **Calcul du disque** : 400 Go utilisables sur 500 font 200 fichiers de 2 Go en attente en même temps, 133 de 3 Go, 80 de 5 Go.
+- **D42-295, photos d'un signalement** (1er janvier 2027 ; serveur et moteur faits, fermés avec les signalements) : trois au plus, chiffrées vers le propriétaire seul (`2026-12-31-blocages-design.md` §9).
+  - L'app les scelle (`sceller_photo`), garde les copies chiffrées, et les envoie quand le moteur le dit (`contacts::Action::Photos`), même après un arrêt, pendant 7 jours au plus.
+  - **Limites** : une photo jointe n'est pas une preuve, une app modifiée envoie l'image qu'elle veut ; photo perdue en route : le dossier dit combien sont arrivées, aucune reprise.
+  - **Essais** : vrai serveur (signaler et bloquer, arrêt, deux photos reçues), vecteurs communs ouverts en Go, neuf mutations. Temps : recevoir une photo de 1 Mio 2,3 ms.
+  - **Gros fichiers et espace de 3, 10 et 20 Go** : conception écrite, rien de codé (`2027-01-01-gros-fichiers-et-espace-design.md`). « Un seul à la fois » peut être tenu sans relier un compte à ses
+    boîtes. Espace : compte tenu par l'app recommandé, à confirmer, car c'est un écart à « le serveur décide ».
+  - Serveur : durée d'un Moment ramenée à 15 jours avec Premium (D42-294).

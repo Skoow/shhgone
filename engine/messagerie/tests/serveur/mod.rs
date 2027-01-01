@@ -472,7 +472,10 @@ impl Serveur {
                     return Some(rendre(403, json!({ "error": "jeton" })));
                 }
                 self.signales.push(j.clone());
-                json!({})
+                match j["photos"].as_u64() {
+                    Some(0) => json!({}),
+                    _ => json!({ "envoi": format!("photos-{}", self.signales.len()) }),
+                }
             }
             (Methode::Post, "limited/read" | "limited/contest") if !self.signalements => {
                 return Some(rendre(404, json!({ "error": "not_found" })));

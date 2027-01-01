@@ -215,8 +215,9 @@ serveur, signée par l'auteur (D42-292).
   valables. Le serveur n'a aucune clé et ne sait pas lire les photos.
 - `POST /api/reports` dit le nombre de photos ; la réponse porte un jeton d'envoi, valable 6 heures, pour `PUT /api/reports/photos/{n}`. Signalement déjà fait ou identité inconnue : même
   réponse, et les octets sont jetés.
-- Gardées hors de la base (dossier `signalements/`), jamais sauvegardées, effacées avec leur signalement, à la minute. Un seizième de `SHH_STORAGE_MAX` au plus ; place rendue le surlendemain si rien n'arrive ; plein ou fichiers en pause : le
-  signalement est pris sans ses photos, et l'app le dit.
+- Gardées hors de la base (dossier `signalements/`), jamais sauvegardées, effacées avec leur signalement, à la minute. Un seizième de `SHH_STORAGE_MAX` au plus.
+  Place rendue le surlendemain si rien n'arrive. Plein, ou fichiers en pause : le signalement est pris sans ses photos.
+- Sur le téléphone : copies chiffrées seulement, que l'appareil ne sait plus ouvrir, effacées dès l'envoi essayé (`contacts::Action::Photos`), ou au bout de 7 jours.
 - Lues seulement par l'interface du propriétaire (`2027-01-01-panneau-local-design.md`).
 
 | Attaque | Réponse |

@@ -77,7 +77,7 @@ vrai serveur (`make test-hotes`, CI). Reste :
 - Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
   du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
 - Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur sait
-  signaler (`Evenement::Signaler`) et sceller le texte (`sceller_signalement`, conception `2026-12-31-blocages-design.md` §9) ; les photos d'un signalement n'ont pas de route.
+  signaler (`Evenement::Signaler`) et sceller le texte (`sceller_signalement`, conception `2026-12-31-blocages-design.md` §9), et trois photos (`sceller_photo`, `Action::Photos`).
 - Nom : le nom de compte ne change pas dans l'app (décision du propriétaire du 25 décembre : pas pour maintenant ; le moteur ne le porte pas). Le nom affiché n'existe
   ni dans le moteur ni chez les contacts : les deux champs restent cachés.
 - Pièces jointes : le pont sait les sceller, envoyer, recevoir et effacer (photo de 5 Mo essayée entre deux hôtes, vrai serveur) ; une photo reçue se montre. Reste, moyen :
@@ -230,7 +230,7 @@ développement seulement : regarder avant d'effacer.
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 - **D42-291** (1er janvier 2027), à porter dans l'app et le serveur : message protégé ouvert une seule fois ; Carte réservée aux groupes ; six catégories ; Moment public par défaut ; poignée de la barre ; marque « Téléchargée » ; Confort offert par Premium (avec les achats) ; lien d'accès au panneau par SSH. À décider : envoi direct (`docs/conception/etudes/2027-01-01-envoi-direct.md`).
-- **D42-294** (1er janvier 2027), à porter dans l'app, le moteur et le serveur : Moments 3, 7 ou 15 jours, privés par défaut, plusieurs catégories ; code de 4 ou 6 chiffres ; Confort offert définitif ; gros fichiers (un à la fois, avis et « Renvoyer »). À confirmer par le propriétaire : 12 h et 2 Go.
+- **D42-294** (1er janvier 2027), à porter dans l'app et le moteur : Moments 3, 7 ou 15 jours (serveur fait), privés par défaut, plusieurs catégories ; code de 4 ou 6 chiffres ; Confort offert définitif ; gros fichiers (un à la fois, avis et « Renvoyer »), conception `2027-01-01-gros-fichiers-et-espace-design.md`. À confirmer par le propriétaire : 12 h, 2 Go, 100 Mo, et l'espace compté par l'app (D42-295).
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte (10 Go avec Confort), par
    jetons anonymes (`2026-12-31-espace-en-ligne-design.md`, à trancher ; condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
    écrans du parcours « Télécharger ? » ; test « le serveur ne voit rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
@@ -334,7 +334,7 @@ Essais sur de vrais téléphones
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208, D42-287, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation, envoi,
   « signaler et bloquer » d'un seul geste, lecture et contestation de son blocage faits. Reste (§8) :
-  écrans, clé du propriétaire à créer (`shhlire cle`) et sa partie publique dans l'app, photos d'une conversation signalée, réponses écrites, ce que l'échelle retire dans les groupes et canaux, avocat.
+  écrans, clé du propriétaire à créer (`shhlire cle`) et sa partie publique dans l'app, photos redessinées par l'app et lues dans le panneau local, réponses écrites, ce que l'échelle retire dans les groupes et canaux, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir

@@ -478,6 +478,7 @@ impl Tel {
                 return None;
             }
             C::Vignette { .. } => unreachable!("passée aux discussions"),
+            C::Photos { .. } => unreachable!("aucune photo"),
             C::Trouve { demande, resultat } => {
                 self.trouves.insert(demande, resultat.expect("recherche"));
                 return None;
@@ -1448,6 +1449,7 @@ fn signaler_et_bloquer_raccroche() {
         ik: ikb,
         motif: shhdrop_salon::Motif::Harcelement,
         texte: Box::new([0; shhdrop_salon::TAILLE_TEXTE_SCELLE]),
+        photos: 0,
         puis: Some(contacts::Geste::Bloquer { nom }),
     };
     m.brut(A, Evenement::Contacts(e));

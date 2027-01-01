@@ -445,6 +445,8 @@ pub struct Signale {
     pub texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
     /// Jour (depuis 1970) du geste.
     pub jour: u32,
+    /// Photos scellées, gardées par l'app : à envoyer une fois le signalement reçu.
+    pub photos: u8,
 }
 
 /// Boîte à fermer, avec notre jeton de lecture (la conversation, elle, est déjà effacée).
@@ -486,6 +488,7 @@ impl Appareil {
                     "motif": s.motif as u8,
                     "texte": b64u(&s.texte[..]),
                     "jour": s.jour,
+                    "photos": s.photos,
                 })
             });
             v["signalements"] = l.collect();
@@ -521,6 +524,10 @@ impl Appareil {
                     motif: Motif::lire(entier(v.get("motif")?)?)?,
                     texte: octets(v.get("texte")?)?.try_into().ok()?,
                     jour: entier(v.get("jour")?)?.try_into().ok()?,
+                    photos: match v.get("photos") {
+                        Some(n) => entier(n)?.try_into().ok()?,
+                        None => 0,
+                    },
                 })
             })?,
         })

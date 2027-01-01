@@ -651,6 +651,7 @@ impl Tel {
                 self.rendre(demande, Rendu::Fin);
                 return None;
             }
+            Q::Photos { .. } => unreachable!("aucun signalement"),
             Q::Trouve { demande, resultat } => {
                 self.rendre(demande, Rendu::Trouve(resultat.ok().flatten()));
                 return None;

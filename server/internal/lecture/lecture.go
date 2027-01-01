@@ -85,12 +85,13 @@ func Lire(s []byte) (Cle, error) {
 	return NouvelleCle([32]byte(o[:32]))
 }
 
-// Clair : ce que l'app a scellé. Jour : celui du téléphone.
+// Clair : ce que l'app a scellé. Jour : celui du téléphone. Photos : dans l'ordre de leur envoi.
 type Clair struct {
-	IK    [32]byte
-	Motif uint8
-	Jour  uint32
-	Texte string
+	IK     [32]byte
+	Motif  uint8
+	Jour   uint32
+	Texte  string
+	Photos []Photo
 }
 
 // Ouvrir : le texte t. Refus : ErrIllisible.
@@ -104,8 +105,12 @@ func (c Cle) Ouvrir(t Texte) (Clair, error) {
 		return Clair{}, ErrIllisible
 	}
 	n := enTete + int(binary.BigEndian.Uint16(o[38:]))
-	if n > len(o) || !utf8.Valid(o[enTete:n]) || len(bytes.Trim(o[n:], "\x00")) > 0 {
+	if n > len(o) || !utf8.Valid(o[enTete:n]) {
 		return Clair{}, ErrIllisible
 	}
-	return Clair{[32]byte(o[1:33]), o[33], binary.BigEndian.Uint32(o[34:]), string(o[enTete:n])}, nil
+	photos, ok := lirePhotos(o[n:])
+	if !ok || t.Motif == 0 && photos != nil {
+		return Clair{}, ErrIllisible
+	}
+	return Clair{[32]byte(o[1:33]), o[33], binary.BigEndian.Uint32(o[34:]), string(o[enTete:n]), photos}, nil
 }

@@ -89,8 +89,9 @@ pub use point::{
 };
 pub use signalement::{
     ETIQUETTE_CONTESTATION, ETIQUETTE_LIMITE, ETIQUETTE_PARLE, ETIQUETTE_SIGNALEMENT,
-    INFO_TEXTE_CONTESTATION, INFO_TEXTE_SIGNALEMENT, Motif, Parle, TAILLE_PARLE,
-    TAILLE_TEXTE_SCELLE, TEXTE_SIGNALEMENT_MAX, sceller_contestation, sceller_signalement,
+    INFO_TEXTE_CONTESTATION, INFO_TEXTE_SIGNALEMENT, Motif, PHOTO_SIGNALEMENT_MAX,
+    PHOTOS_SIGNALEMENT, Parle, PhotoSignalee, TAILLE_PARLE, TAILLE_TEXTE_SCELLE,
+    TEXTE_SIGNALEMENT_MAX, sceller_contestation, sceller_photo, sceller_signalement,
     signer_contestation, signer_limite, signer_signalement,
 };
 pub use stockage::{Fournisseur, Stockage};
