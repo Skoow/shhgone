@@ -281,6 +281,9 @@ abstract class Source extends ChangeNotifier {
   void parleAuRepondeur() {}
   void finitRepondeur({required bool envoie}) {}
 
+  /// Une demande de contact avec un mot, pour une personne hors contacts. Faux : rien n'est parti.
+  Future<bool> ecrisDemande(Personne p, String mot) async => false;
+
   /// Comme [creeGroupe], où je suis seul à écrire. Rien : pas créé.
   String? creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) => null;
 

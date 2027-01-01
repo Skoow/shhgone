@@ -370,6 +370,9 @@ void main() {
     s.vuPar(const Personne(id: 'ines24', nom: 'Inès', compte: 'ines24'));
     await pose(t);
     await touche(t, 'Vu par 3');
+    // La ligne montre ses deux gestes, une fois.
+    await t.pump(const Duration(seconds: 3));
+    await pose(t);
     // Un contact ne s'ajoute pas : la ligne résiste.
     await t.drag(find.text('Awa'), const Offset(150, 0));
     await pose(t);

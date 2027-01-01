@@ -390,6 +390,17 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
     await enBas(t);
   },
+  'momprofil': (t) async {
+    await ecrans['mommien']!(t);
+    source(t).vuPar(const Personne(id: 'ines24', nom: 'Inès', compte: 'ines24', teinte: 195, jetable: true));
+    await pose(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^Vu par')));
+    await touche(t, find.bySemanticsLabel(RegExp('^Profil de Inès')));
+  },
+  'momecrire': (t) async {
+    await ecrans['momprofil']!(t);
+    await touche(t, 'Écrire');
+  },
   'cadrer': (t) async {
     await ecrans['profil']!(t);
     await touche(t, 'Changer ma photo');

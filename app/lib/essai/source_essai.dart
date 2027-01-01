@@ -485,6 +485,12 @@ class SourceEssai extends Source {
   }
 
   @override
+  Future<bool> ecrisDemande(Personne p, String mot) async {
+    demande(p);
+    return true;
+  }
+
+  @override
   bool demandee(String id) => _demandees.contains(id);
 
   @override
