@@ -390,6 +390,7 @@ impl Discussion {
                 reactions: Vec::new(),
                 geste: false,
                 preuve: None,
+                epingle: None,
             },
         );
     }
@@ -494,7 +495,7 @@ impl Discussion {
                 self.arrivee_de(cx, de, e.id, e.heure_ms, corps, minuteur);
             }
             MessageConv::Epingle { cible, pose } if !de.bloque && !self.connue(&e.id) => {
-                self.epingle_recue(cx, Some(de.ik), cible, pose);
+                self.epingle_recue(cx, Some(de.ik), e.heure_ms, cible, pose);
                 self.fil.passe(e.id);
             }
             MessageConv::Nettoyage => {

@@ -771,6 +771,7 @@ impl Discussion {
             reactions: Vec::new(),
             geste: false,
             preuve: None,
+            epingle: None,
         });
         if let Some(donnees) = donnees {
             self.sortir_message(id, donnees, minuteur);
@@ -964,7 +965,8 @@ impl Discussion {
                     return Ok(());
                 }
                 let g = geste(cx, MessageConv::Epingle { cible: id, pose })?;
-                self.fil.epingle = pose.then(|| (id, t.saturating_add(JOUR)));
+                self.fil
+                    .epingler(true, pose.then(|| (id, t.saturating_add(JOUR))));
                 // Part même si ce message est supprimé avant : elle remplace la précédente.
                 self.fil.sortir(None, g);
             }
@@ -1276,8 +1278,7 @@ impl Discussion {
                 }
             }
         }
-        self.fil.epingle_autre = None;
-        self.fil.tete_touchee = true;
+        self.fil.epingler(false, None);
     }
 
     fn a_envoyer(&self, id: Id, t: u64, p: Piece) -> Result<Corps, Refus> {
@@ -1400,6 +1401,7 @@ impl Discussion {
             reactions: Vec::new(),
             geste: false,
             preuve: None,
+            epingle: None,
         };
         self.arrive(cx, l);
     }
@@ -1545,20 +1547,20 @@ impl Discussion {
         }
     }
 
-    /// `de` : membre du groupe ; il ne retire que la sienne.
-    fn epingle_recue(&mut self, cx: &Cx, de: Option<Ik>, cible: Id, pose: bool) {
-        if pose {
-            // Message déjà effacé ici : l'autre n'épingle plus l'ancien pour autant.
-            let fin = cx.maintenant.saturating_add(JOUR);
-            let la = self.ordinaire(&cible).is_ok();
-            if la || self.fil.epingle_de == de {
-                self.fil.epingle_autre = la.then_some((cible, fin));
-                self.fil.epingle_de = de;
-            }
-        } else if self.fil.epingle_de == de {
-            self.fil.epingle_autre.take_if(|(i, _)| *i == cible);
+    /// `de` : membre du groupe ; il ne retire que la sienne. `heure` : celle où il l'a posée, pour que
+    /// le message parte en même temps des deux côtés.
+    fn epingle_recue(&mut self, cx: &Cx, de: Option<Ik>, heure: u64, cible: Id, pose: bool) {
+        // Message déjà effacé ici, ou épingle finie : l'autre n'épingle plus l'ancien pour autant.
+        let fin = heure.min(cx.maintenant).saturating_add(JOUR);
+        let la = pose && self.ordinaire(&cible).is_ok() && fin > cx.maintenant;
+        if la {
+            self.fil.epingle_de = de;
+        } else if self.fil.epingle_de != de
+            || !pose && self.fil.epingle_autre.is_none_or(|(i, _)| i != cible)
+        {
+            return;
         }
-        self.fil.tete_touchee = true;
+        self.fil.epingler(false, la.then_some((cible, fin)));
     }
 
     fn recevoir_conv(&mut self, cx: &Cx, e: EnveloppeConv, donnees: Secret, minuteur: u8) {
@@ -1647,7 +1649,9 @@ impl Discussion {
                     self.retirer(&cible);
                 }
             }
-            MessageConv::Epingle { cible, pose } => self.epingle_recue(cx, None, cible, pose),
+            MessageConv::Epingle { cible, pose } => {
+                self.epingle_recue(cx, None, e.heure_ms, cible, pose)
+            }
             MessageConv::Nettoyage => self.nettoyer_pour_lui(cx),
             MessageConv::Adieu => self.adieu(),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
@@ -1907,12 +1911,10 @@ impl Discussion {
         let fini =
             |f: &Fil, e: Option<(Id, u64)>| e.is_some_and(|(i, fin)| t >= fin || !ordinaire(f, &i));
         if fini(&self.fil, self.fil.epingle) {
-            self.fil.epingle = None;
-            self.fil.tete_touchee = true;
+            self.fil.epingler(true, None);
         }
         if fini(&self.fil, self.fil.epingle_autre) {
-            self.fil.epingle_autre = None;
-            self.fil.tete_touchee = true;
+            self.fil.epingler(false, None);
         }
     }
 

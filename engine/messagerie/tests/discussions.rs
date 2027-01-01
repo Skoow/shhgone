@@ -983,12 +983,61 @@ fn epingler_un_jour_sans_prolonger() {
     assert_eq!(epingles(&m), (Some(deux), Some(deux)));
     m.avancer(1);
     assert_eq!(epingles(&m), (None, None));
-    // Épinglé puis lu : il s'efface à son heure.
-    m.agir(B, deux, Acte::Epingler(true)).unwrap();
+}
+
+/// D42-299 : épinglé, le message reste, puis part avec l'épingle ; retirée, il reprend son heure.
+#[test]
+fn epingle_tient_le_message() {
+    let mut m = Monde::nouveau();
+    let [un, deux, sept] = [("un", UNE_HEURE), ("deux", UNE_HEURE), ("sept", SEPT_JOURS)]
+        .map(|(x, d)| m.dire(A, x, d));
+    m.vus(B, &[un]);
+    m.avancer(MIN);
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    let fin = m.ligne(A, &un).unwrap().heure + MIN + JOUR;
+    m.avancer(2 * HEURE);
+    // L'heure gardée n'est pas celle du redémarrage.
+    (m.relancer(A), m.relancer(B));
+    m.avancer(0);
+    for i in [A, B] {
+        assert_eq!(m.ligne(i, &un).unwrap().fin(), fin);
+    }
+    m.avancer(JOUR - 2 * HEURE - 1);
+    assert!(m.ligne(A, &un).is_some() && m.ligne(B, &un).is_some());
+    m.avancer(1);
+    assert!(m.ligne(A, &un).is_none() && m.ligne(B, &un).is_none());
+    // Retirée à temps : son heure à lui ; déjà passée : aussitôt.
     m.vus(B, &[deux]);
+    m.agir(A, deux, Acte::Epingler(true)).unwrap();
+    m.avancer(HEURE / 2);
+    m.agir(A, deux, Acte::Epingler(false)).unwrap();
+    m.avancer(HEURE / 2 - 1);
+    assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
+    m.agir(A, deux, Acte::Epingler(true)).unwrap();
     m.avancer(HEURE);
-    assert!(m.ligne(B, &deux).is_none() && m.ligne(A, &deux).is_none());
-    assert_eq!(epingles(&m), (None, None));
+    assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
+    m.agir(A, deux, Acte::Epingler(false)).unwrap();
+    m.avancer(0);
+    assert!(m.ligne(A, &deux).is_none() && m.ligne(B, &deux).is_none());
+    // Plus longue que l'épingle, la durée du message ne change pas.
+    m.vus(B, &[sept]);
+    m.agir(B, sept, Acte::Epingler(true)).unwrap();
+    m.avancer(JOUR);
+    assert!(m.tels[B].m.epingle(&ik(A)).is_none() && m.ligne(A, &sept).is_some());
+}
+
+/// Une app modifiée épingle sans fin, ou ment sur l'heure : le message de l'autre part quand même.
+#[test]
+fn epingle_hostile_bornee() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "à moi", UNE_HEURE);
+    let debut = m.t;
+    m.vus(B, &[id]);
+    while m.ligne(A, &id).is_some() {
+        m.agir(B, id, Acte::Epingler(true)).unwrap();
+        m.avancer(JOUR / 2);
+    }
+    assert_eq!(m.t, debut + 8 * JOUR);
 }
 
 /// L'autre ne touche que ce qu'il a le droit de toucher ; un identifiant déjà vu, une cible

@@ -344,10 +344,13 @@ pub struct Ligne {
     pub(crate) geste: bool,
     /// Publication d'un canal : de quoi la signaler.
     pub preuve: Option<PreuveCanal>,
+    /// Fin de l'épingle qui le tient ([`Fil::epingler`]).
+    pub epingle: Option<u64>,
 }
 
 impl Ligne {
-    /// Heure de l'effacement si rien ne change (heure du serveur).
+    /// Heure de l'effacement si rien ne change (heure du serveur). Vu et épinglé, il reste jusqu'à la
+    /// fin de l'épingle, un jour de plus que les 7 au plus (D42-299).
     pub fn fin(&self) -> u64 {
         let debut = match &self.corps {
             Corps::Sondage(s) => s.fin,
@@ -367,7 +370,9 @@ impl Ligne {
                 },
             ) => max,
             (Some(vu), _) if self.moi && protege => max.min(vu.saturating_add(AFFICHAGE_MS)),
-            (Some(vu), _) => max.min(fin_minuteur(self.minuteur, vu)),
+            (Some(vu), _) => max
+                .min(fin_minuteur(self.minuteur, vu))
+                .max(self.epingle.map_or(0, |e| e.min(max.saturating_add(JOUR)))),
         }
     }
 
@@ -543,6 +548,9 @@ impl Ligne {
         if let Some(p) = &self.preuve {
             v["preuve"] = json!(b64u(&p[..]));
         }
+        if let Some(fin) = self.epingle {
+            v["epingle"] = json!(fin);
+        }
         Some(v)
     }
 
@@ -684,6 +692,7 @@ impl Ligne {
                 Some(x) => Some(octets(x)?.try_into().ok()?),
                 None => None,
             },
+            epingle: j.get("epingle").and_then(entier),
         })
     }
 }
@@ -998,6 +1007,24 @@ impl Fil {
             && let Some(id) = self.lignes.values().find(memes).map(|l| l.id)
         {
             self.retirer(&id);
+        }
+    }
+
+    /// Mon épingle, ou celle de l'autre, et le message qu'elle tient.
+    pub fn epingler(&mut self, moi: bool, epingle: Option<(Id, u64)>) {
+        let place = if moi {
+            &mut self.epingle
+        } else {
+            &mut self.epingle_autre
+        };
+        let avant = std::mem::replace(place, epingle);
+        self.tete_touchee = true;
+        for (id, _) in avant.into_iter().chain(epingle) {
+            let deux = [self.epingle, self.epingle_autre].into_iter().flatten();
+            let fin = deux.filter(|e| e.0 == id).map(|e| e.1).max();
+            if let Some(l) = self.changer(&id) {
+                l.epingle = fin;
+            }
         }
     }
 
