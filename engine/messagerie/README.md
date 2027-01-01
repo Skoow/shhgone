@@ -1201,9 +1201,10 @@ sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner u
 
 - **Créer** (`CreerGroupe`) : comme une demande, sans dépôt à l'annuaire ; boîte contre un jeton `demande`.
 - **Inviter** (`Gerer`, geste `Inviter`) : le compte est ajouté à la liste des admis, puis reçoit `S_conv` et le nom dans
-  notre discussion à deux (message `groupe`), qui doit exister. Tant qu'il n'a pas accepté, il n'a aucune clé du groupe et
-  n'est pas lecteur de la boîte. Il ne lira jamais ce qui précède son entrée. Redemandé pour un invité : l'invitation repart.
-- **Accepter** (`EntrerGroupe`, `S_conv` du message) : point lu, Commit d'entrée ; `Rentre` quand c'est fait, `Terminee` si
+  notre discussion à deux (message `groupe`), qui doit exister, avec un jeton d'accès à la boîte. Tant qu'il n'a pas accepté, il
+  n'a aucune clé du groupe. Il ne lira jamais ce qui précède son entrée. Redemandé pour un invité : l'invitation repart.
+- **Accepter** (`EntrerGroupe`, `S_conv` et `acces` du message) : jeton d'accès échangé contre le sien, point lu, Commit d'entrée ;
+  `Rentre` quand c'est fait, `Terminee` si
   l'invitation a été retirée (trois lectures du point qui ne nous admettent pas). Refuser : ne rien faire.
 - **Écrire, recevoir** : `Ecrire { ik }` ; `Message` porte l'`auteur`, prouvé par MLS. Changement de membres, de rôle, de nom ou de
   minuteur : `Action::Groupe { ik }`, à relire par `fiche(ik)`.
@@ -1215,7 +1216,10 @@ sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner u
   présent est nommé d'abord. Seul présent : la boîte est fermée. Compte ou identité supprimés : `depart` aussi.
 - **Point** : morceaux « SHP2 » posés à la suite par l'auteur du Commit seulement (ceux de deux auteurs ne se recollent pas) ;
   relus depuis le premier si le point change en route.
-- **Lecteurs** : reposés par qui entre ou retire. Un membre écarté des lecteurs par erreur ou par malveillance revient par le point.
+- **Droits sur la boîte** (D42-276, `docs/conception/specs/2026-12-31-boites-de-groupe-design.md`) : `S_conv` n'en donne aucun. Chaque
+  membre a un jeton connu de lui seul, tiré de sa clé d'appareil ; le groupe et le serveur n'en ont que l'empreinte. L'auteur d'un Commit
+  qui invite, retire ou nomme envoie au serveur la liste des empreintes et des rôles, avec l'époque ; refaite après une coupure, et
+  avant de quitter le groupe.
 - **Renouvellement de clé** : une fois par jour et par membre (une fois par heure à deux).
 
 Ce que peut faire une app modifiée, et qui l'en empêche :
@@ -1227,26 +1231,32 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 | Écrire au nom d'un autre | Signature MLS |
 | Faire entrer quelqu'un sans son accord | Personne n'a les clés d'un autre ; l'app n'entre que sur `EntrerGroupe` |
 | Lire après son retrait | Clés changées par le retrait ; le serveur ne lui remet plus rien |
+| Déposer, poser un point, changer la liste ou fermer la boîte après son retrait, ou après avoir refusé | Serveur : il n'est plus sur la liste |
+| Changer la liste ou fermer la boîte sans être administrateur | Serveur |
+| Lire ou acquitter à la place d'un autre | Serveur : le jeton d'un membre ne se calcule pas |
+| Garder une invitation faite par un administrateur retiré | Chaque membre : Commit refusé ; elle part avec lui |
 | Débuts de messages, époques inventées | Sans effet : passés, le groupe continue |
 | Partir en gardant ce qu'il a reçu | Rien : comme dans toute messagerie |
 
-**Limites, à traiter avant l'ouverture des groupes :**
+**Limites :**
 
-- **Élevée. `S_conv` ne change jamais.** Un membre retiré, ou un invité qui a refusé, garde le droit d'écrire dans la boîte : il ne
-  lit rien, mais peut y déposer du bruit, remplacer les lecteurs, poser un faux point d'une époque haute (le retour des
-  autres échoue) et, tant qu'il est lecteur, fermer la boîte. Le serveur ne le voit pas. Correction proposée, côté serveur, sans
-  rien lui apprendre de plus : pour une boîte de groupe, dépôt et point réservés à un lecteur inscrit, lecteurs et
-  fermeture à un lecteur « administrateur », 60 dépôts par minute et par lecteur plutôt que par boîte.
-- **Élevée. Point ancien ou inventé.** Qui revient par le point croit l'état signé par un membre de cet état : un ancien membre
-  peut servir un groupe où il est encore, et celui qui revient y écrirait. La même correction le ferme.
+- **Moyenne.** Point inventé par un membre en place : qui revient par le point croit l'état signé par un membre de cet état. Un ancien
+  membre ne peut plus en poser.
+- **Moyenne.** Un administrateur en place peut fermer la boîte, ou bloquer la liste par une époque énorme : il pouvait déjà vider le
+  groupe.
+- **Moyenne.** Base du serveur perdue : la boîte revient par un administrateur ; un membre retiré qui la recrée avant lui la prend, et le
+  groupe est à refaire.
+- **Faible.** Entre le Commit d'un retrait et la liste, une requête s'écoule ; app de l'administrateur tuée là, la liste part à son
+  retour.
 - **Moyenne.** Un départ attend un administrateur en ligne pour changer les clés ; d'ici là, l'app partie a tout effacé, une app
   modifiée lit encore. Si le compte du dernier administrateur est supprimé, le groupe n'en a plus.
 - **Moyenne.** L'auteur d'un Commit coupé avant d'avoir posé le point : qui revient ou entre attend le Commit suivant.
 - **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
   seul appareil par compte ; pas d'appel, de photo de groupe, de lien d'invitation ni de canal.
 
-Essais : `tests/conversations/groupes.rs`, 20 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
-passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ.
+Essais : `tests/conversations/groupes.rs`, 28 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
+passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ ; `tests/vrai_serveur.rs`, le
+même groupe face au vrai serveur, où l'app du membre retiré tente chaque demande.
 
 ### Contenu d'un groupe
 
@@ -1260,7 +1270,7 @@ membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `
   Un accusé donne le dernier message vu de chaque auteur et vaut pour ce qui précède : un accusé par lecture, pas par
   message. Un membre parti ne compte plus. « Vu » coupé : compté, jamais nommé (`vu_par`).
 - **Bloqué dans le même groupe** (D42-151) : ses messages, réactions et votes ne se montrent pas ; ce qu'il a vu compte.
-- **Invitation** : `Corps::Invitation` dans la discussion à deux ; l'app donne son `s_conv` à `EntrerGroupe`.
+- **Invitation** : `Corps::Invitation` dans la discussion à deux ; l'app donne son `s_conv` et son `acces` à `EntrerGroupe`.
 - **Sondage** (D42-273) : 2 à 6 réponses (60 caractères, question 120), une ou plusieurs, 7 jours au plus. Jamais effacé avant la fin ;
   ensuite, le minuteur part quand tous, l'auteur compris, ont vu le résultat, 7 jours après la fin au plus. Un vote écrit avant
   la fin et livré après compte.

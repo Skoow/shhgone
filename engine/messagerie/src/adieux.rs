@@ -45,7 +45,8 @@ impl Adieux {
     pub fn en_json(&self) -> Value {
         let adieu = |a: &Adieu| {
             let trames: Vec<String> = a.trames.iter().map(|t| b64u(t)).collect();
-            json!({ "id": b64u(&a.id), "ecriture": b64u(&a.ecriture), "trames": trames })
+            let membre = a.membre.map(|m| b64u(&m));
+            json!({ "id": b64u(&a.id), "ecriture": b64u(&a.ecriture), "membre": membre, "trames": trames })
         };
         self.l.iter().map(adieu).collect()
     }
@@ -56,6 +57,10 @@ impl Adieux {
             Some(Adieu {
                 id: champ(&v["id"])?.try_into().ok()?,
                 ecriture: champ(&v["ecriture"])?.try_into().ok()?,
+                membre: match v.get("membre") {
+                    None | Some(Value::Null) => None,
+                    Some(m) => Some(champ(m)?.try_into().ok()?),
+                },
                 trames: trames.collect::<Option<_>>()?,
             })
         };
@@ -77,6 +82,7 @@ impl Adieux {
             let e = transport::Evenement::Deposer {
                 id: a.id,
                 ecriture: a.ecriture,
+                membre: a.membre,
                 trames: a.trames.clone(),
             };
             self.en_vol = true;

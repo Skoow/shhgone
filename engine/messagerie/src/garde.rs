@@ -85,8 +85,11 @@ pub struct Groupe {
     pub gestes: Vec<GesteGroupe>,
     pub en_vol: usize,
     pub depart: Depart,
-    /// Liste des lecteurs à remplacer au serveur : notre Commit l'a changée.
+    /// Liste des membres à dire au serveur : notre Commit l'a changée.
     pub lecteurs_dus: bool,
+    /// Jeton d'accès reçu avec l'invitation, à échanger contre le nôtre ; gardé : une liste partie avant
+    /// notre entrée le remet en place.
+    pub acces: Option<Jeton>,
 }
 
 impl Groupe {
@@ -100,7 +103,7 @@ impl Groupe {
             GesteGroupe::Renommer(nom) => json!(["renommer", nom]),
             GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
         };
-        json!({
+        let mut j = json!({
             "gestes": self.gestes.iter().map(geste).collect::<Vec<_>>(),
             "en_vol": self.en_vol,
             "depart": match self.depart {
@@ -109,7 +112,11 @@ impl Groupe {
                 Depart::Dit(id) => json!(hex(&id)),
             },
             "lecteurs_dus": self.lecteurs_dus,
-        })
+        });
+        if let Some(a) = &self.acces {
+            j["acces"] = b64u(a).into();
+        }
+        j
     }
 
     fn de_json(j: &Value) -> Option<Self> {
@@ -136,6 +143,10 @@ impl Groupe {
                 v => Depart::Dit(id(v)?),
             },
             lecteurs_dus: j.get("lecteurs_dus")?.as_bool()?,
+            acces: match j.get("acces") {
+                Some(a) => Some(tab(a)?),
+                None => None,
+            },
         })
     }
 }
@@ -207,6 +218,11 @@ pub struct Conv {
 }
 
 impl Conv {
+    /// Notre jeton dans la boîte d'un groupe ; `None` : à deux, l'écriture seule suffit.
+    pub fn membre(&self) -> Option<Jeton> {
+        self.groupe.as_ref().map(|_| self.lecture)
+    }
+
     /// Identifiant d'aujourd'hui de l'envoi rendu sous `id`.
     pub(crate) fn actuel(&self, id: &Id) -> Id {
         let refait = self.refaits.iter().find(|(connu, _)| connu == id);

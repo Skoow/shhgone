@@ -53,6 +53,7 @@ impl Verification {
         let e = transport::Evenement::LirePoint {
             id: requete,
             ecriture,
+            membre: None,
         };
         v.transport(cx, e, out);
         out.push(Action::Reveiller { a: v.limite });

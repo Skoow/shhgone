@@ -134,6 +134,20 @@ fn octets_du_client() {
         protocole::relais(&x.t("id"), &x.t("boite"), &x.t("lecture")),
         x.m
     );
+    let x = c("déposer au nom d'un membre");
+    let trames: Vec<Vec<u8>> = (0..x.n("k")).map(|i| x.o(&format!("trame_{i}"))).collect();
+    let m = protocole::deposer(&x.t("id"), &x.t("ecriture"), &trames, None);
+    assert_eq!(protocole::au_nom(Some(&x.t("membre")), m), x.m);
+    let x = c("liste d'un groupe");
+    let membres: Vec<(Jeton, bool)> = (0..x.n("n"))
+        .map(|i| (x.t(&format!("l_{i}")), x.n(&format!("administre_{i}")) == 1))
+        .collect();
+    let (id, ecriture) = (x.t("id"), x.t("ecriture"));
+    let m = protocole::lister(&id, &ecriture, x.u64("epoque"), &membres, &x.o("jeton"));
+    assert_eq!(protocole::au_nom(Some(&x.t("membre")), m.unwrap()), x.m);
+    let x = c("prendre sa place");
+    let m = protocole::prendre_place(&x.t("id"), &x.t("ecriture"), &x.t("l"));
+    assert_eq!(protocole::au_nom(Some(&x.t("membre")), m), x.m);
     let x = c("fermer");
     assert_eq!(
         protocole::fermer(&x.t("id"), &x.t("boite"), &x.t("lecture")),
@@ -141,7 +155,7 @@ fn octets_du_client() {
     );
     let x = c("laissez-passer");
     assert_eq!(protocole::passe(&x.o("jeton")), x.m);
-    assert_eq!(v["client"].as_array().unwrap().len(), 12);
+    assert_eq!(v["client"].as_array().unwrap().len(), 15);
 }
 
 /// Chaque message du serveur lu par le codec : mêmes champs que le fichier.
@@ -268,6 +282,7 @@ fn creer_remplacer_poser_lire_le_point() {
     b.recoit(rc.m);
     assert_eq!(b.reponses.len(), 2);
     b.ev(Evenement::PoserPoint {
+        membre: None,
         id,
         ecriture: po.t("ecriture"),
         point: po.o("point"),
@@ -277,6 +292,7 @@ fn creer_remplacer_poser_lire_le_point() {
     assert_eq!(b.reponses[2]["resultat"], "point_pose");
     let lire = |b: &mut Banc| {
         b.ev(Evenement::LirePoint {
+            membre: None,
             id,
             ecriture: li.t("ecriture"),
         })

@@ -294,6 +294,8 @@ pub enum Evenement {
     EntrerGroupe {
         demande: u64,
         s_conv: Zeroizing<[u8; 32]>,
+        /// Jeton d'accès de l'invitation.
+        acces: Jeton,
     },
     /// Gestes d'administrateur, d'un seul Commit ; gardés et refaits jusqu'à ce qu'il passe. Un
     /// compte invité reçoit l'invitation dans notre discussion à deux, qui doit exister (redite
@@ -509,6 +511,8 @@ pub enum Action {
 pub struct Adieu {
     pub id: Id,
     pub ecriture: Jeton,
+    /// Notre jeton dans un groupe.
+    pub membre: Option<Jeton>,
     pub trames: Vec<Vec<u8>>,
 }
 
@@ -689,7 +693,8 @@ struct Retour {
     ik: Ik,
     s_conv: Zeroizing<[u8; 32]>,
     ecriture: Jeton,
-    groupe: bool,
+    /// Notre jeton dans un groupe ; `None` : à deux.
+    membre: Option<Jeton>,
     /// Morceaux du point déjà lus.
     morceaux: Vec<Vec<u8>>,
     apres: Option<u64>,
@@ -896,8 +901,39 @@ fn noter(x: &mut Conv, devenus: Devenus) {
 impl Retour {
     fn neuve(&self, cx: &Cx, boite: IdBoite) -> Conv {
         let g = minimale(cx, self.ik, boite, self.ecriture);
-        if self.groupe { groupes::vierge(g) } else { g }
+        if self.membre.is_some() {
+            groupes::vierge(g)
+        } else {
+            g
+        }
     }
+}
+
+/// Demande d'une boîte neuve pour `c`, ses lecteurs ou, au nom de `membre`, la liste du groupe.
+fn boite_neuve(
+    c: &Conversation,
+    ecriture: Jeton,
+    membre: Option<Jeton>,
+    jeton: Vec<u8>,
+) -> Option<(Id, transport::Evenement)> {
+    let id = nouvel_id().ok()?;
+    let e = match membre {
+        None => transport::Evenement::Creer {
+            id,
+            ecriture,
+            lecteurs: c.lecteurs(),
+            jeton,
+        },
+        Some(membre) => transport::Evenement::Lister {
+            id,
+            ecriture,
+            membre,
+            epoque: c.epoque(),
+            membres: c.places().ok()?,
+            jeton,
+        },
+    };
+    Some((id, e))
 }
 
 /// Conversation acceptée sans état ici : les seules clés de sa boîte (`mls` vide) ; notre profil
@@ -1373,8 +1409,12 @@ impl Conversations {
                 self.creer_un_groupe(cx, demande, &nom, &mut out);
                 None
             }
-            Evenement::EntrerGroupe { demande, s_conv } => {
-                self.entrer(cx, demande, s_conv, &mut out);
+            Evenement::EntrerGroupe {
+                demande,
+                s_conv,
+                acces,
+            } => {
+                self.entrer(cx, demande, s_conv, acces, &mut out);
                 None
             }
             Evenement::Gerer {
@@ -1622,7 +1662,7 @@ impl Conversations {
         let du = |x: &(u64, Recreation)| matches!(x.1, Recreation::Sommeil(a) if a <= cx.t);
         let l = self.recreations.iter().filter(|(_, x)| du(x));
         for (boite, attente) in l.map(|(b, x)| (*b, x.0)).collect::<Vec<_>>() {
-            self.recreer(boite, (attente * 2).min(ATTENTE_RETOUR), out);
+            self.recreer(cx, boite, (attente * 2).min(ATTENTE_RETOUR), out);
         }
     }
 
@@ -1672,11 +1712,11 @@ impl Conversations {
             Etape::Trou => Sorte::Trou,
             Etape::Refus if self.deplacee(&boite) => {
                 if !self.recreations.contains_key(&boite) {
-                    self.recreer(boite, ATTENTE_MIN, out);
+                    self.recreer(cx, boite, ATTENTE_MIN, out);
                 }
                 return self.fait(cx, etape, Issue::Ok, out);
             }
-            // Lecteurs remplacés par un membre qui ne nous y a pas mis : le point dit si nous en sommes.
+            // Retirés, ou entrés pendant qu'une liste partait sans nous : le point le dit.
             Etape::Refus if self.est_groupe(&boite) => {
                 Sorte::Retour(self.garde.convs[&boite].ik_autre)
             }
@@ -2548,9 +2588,9 @@ impl Conversations {
             Recu::Commit {
                 de_nous,
                 notre_abandonne,
-                externe,
+                ..
             } if g.groupe.is_some() => {
-                pas = self.commit_groupe(&mut x, de_nous, notre_abandonne, externe);
+                pas = self.commit_groupe(&mut x, de_nous, notre_abandonne);
                 // Pendant le rattrapage : une seule fois, à la fin (`a_jour`).
                 if self.transport.pret(&boite) {
                     let en_vol = self.transport.en_vol(&boite);
@@ -2620,9 +2660,9 @@ impl Conversations {
         let l = self.garde.convs.iter().filter(|(b, g)| {
             g.accepte && !g.perdue && g.retenus.is_none() && !self.bloquees.contains(*b)
         });
-        let l: Vec<_> = (l.map(|(b, g)| (*b, g.ecriture, g.groupe.is_some()))).collect();
-        let adieu = |(boite, ecriture, groupe): (IdBoite, Jeton, bool)| {
-            let clair = if groupe {
+        let l: Vec<_> = (l.map(|(b, g)| (*b, g.ecriture, g.membre()))).collect();
+        let adieu = |(boite, ecriture, membre): (IdBoite, Jeton, Option<Jeton>)| {
+            let clair = if membre.is_some() {
                 depart(cx)
             } else {
                 encoder_conv(&EnveloppeConv {
@@ -2639,6 +2679,7 @@ impl Conversations {
             Some(Adieu {
                 id: e.id,
                 ecriture,
+                membre,
                 trames: e.trames,
             })
         };
@@ -3135,9 +3176,9 @@ impl Conversations {
         if g.groupe.is_some() && !g.point_du {
             return;
         }
-        let ecriture = g.ecriture;
+        let cles = (g.ecriture, g.membre());
         if let Ok(point) = c.point(&self.identite) {
-            self.poser_morceau(cx, boite, attente, ecriture, point.into(), out);
+            self.poser_morceau(cx, boite, attente, cles, point.into(), out);
         }
     }
 
@@ -3146,7 +3187,7 @@ impl Conversations {
         cx: &Cx,
         boite: IdBoite,
         attente: u64,
-        ecriture: Jeton,
+        (ecriture, membre): (Jeton, Option<Jeton>),
         mut morceaux: VecDeque<Vec<u8>>,
         out: &mut Vec<Action>,
     ) {
@@ -3158,6 +3199,7 @@ impl Conversations {
         let e = transport::Evenement::PoserPoint {
             id,
             ecriture,
+            membre,
             point,
         };
         self.transport(cx, e, out);
@@ -3172,7 +3214,8 @@ impl Conversations {
                 && let Some(g) = self.garde.convs.get(&boite)
             {
                 let (attente, suite) = (*attente, std::mem::take(suite));
-                return self.poser_morceau(cx, boite, attente, g.ecriture, suite, out);
+                let cles = (g.ecriture, g.membre());
+                return self.poser_morceau(cx, boite, attente, cles, suite, out);
             }
             match self.points.get_mut(&boite) {
                 Some(p) if resultat.is_err_and(passagere) => p.1 = Pose::Sommeil(cx.t + p.0),
@@ -3273,11 +3316,19 @@ impl Conversations {
                 _ => self.finir(cx, fin, None, out),
             };
         };
+        let membre = match id_groupe(s_conv) == ik {
+            true => self.identite.jeton_membre(s_conv).map(|j| Some(*j)),
+            false => Ok(None),
+        };
+        let membre = match membre {
+            Ok(m) => m,
+            Err(e) => return self.echouer(cx, boite, fin, false, Erreur::Moteur(e), out),
+        };
         let r = Retour {
             ik,
             s_conv: s_conv.clone(),
             ecriture: *cles.ecriture(),
-            groupe: id_groupe(s_conv) == ik,
+            membre,
             morceaux: Vec::new(),
             apres,
             curseur,
@@ -3299,11 +3350,21 @@ impl Conversations {
         match nouvel_id() {
             Ok(id) => {
                 r.phase = Phase::Lecture(id);
-                let ecriture = r.ecriture;
+                let (ecriture, membre) = (r.ecriture, r.membre);
                 let e = match r.morceaux.len() as u8 {
-                    0 => transport::Evenement::LirePoint { id, ecriture },
-                    n => transport::Evenement::LireMorceau { id, ecriture, n },
+                    0 => transport::Evenement::LirePoint {
+                        id,
+                        ecriture,
+                        membre,
+                    },
+                    n => transport::Evenement::LireMorceau {
+                        id,
+                        ecriture,
+                        membre,
+                        n,
+                    },
                 };
+                self.prendre_place(cx, boite, ecriture, membre, out);
                 self.transport(cx, e, out);
             }
             Err(e) => self.rater_retour(cx, boite, Erreur::Moteur(e), out),
@@ -3328,7 +3389,7 @@ impl Conversations {
             // Base neuve : l'autre n'a pas encore recréé la boîte.
             Phase::Lu(Ok(Resultat::PointInconnu)) if ailleurs => {}
             Phase::Lu(Ok(Resultat::PointInconnu)) => r.inconnues += 1,
-            Phase::Lu(Ok(Resultat::Point { epoque, point })) if r.groupe => {
+            Phase::Lu(Ok(Resultat::Point { epoque, point })) if r.membre.is_some() => {
                 let menti = r.apres.is_some_and(|a| epoque <= a);
                 // Trame d'une époque que personne n'a atteinte (membre malveillant), ou point de son Commit
                 // pas encore posé : passée, sans quitter le groupe.
@@ -3356,7 +3417,7 @@ impl Conversations {
                     }
                     let point = std::mem::take(&mut r.morceaux);
                     match entrer_groupe(&self.identite, &self.pseudo, &r.s_conv, &point) {
-                        Ok((c, commit)) => return self.reposer(cx, boite, c, commit, out),
+                        Ok((c, commit)) => return self.revenu(cx, boite, c, &commit, out),
                         // Retirés, ou le point qui nous admet n'est pas encore là.
                         Err(Error::NonMembre) => r.inconnues += 1,
                         Err(Error::PointInvalide | Error::SuiteRefusee) => r.apres = Some(epoque),
@@ -3450,7 +3511,7 @@ impl Conversations {
         let depuis = cx
             .maintenant
             .saturating_sub(r.debut.unwrap_or(cx.maintenant));
-        if r.inconnues >= INCONNUES && r.groupe {
+        if r.inconnues >= INCONNUES && r.membre.is_some() {
             self.finies.insert(boite, Par::Purge);
         }
         if r.inconnues >= INCONNUES || depuis >= RETOUR_MAX {
@@ -3461,7 +3522,7 @@ impl Conversations {
         None
     }
 
-    /// Lecteurs reposés : gardés d'un bloc, la conversation, notre commit externe, puis nos
+    /// Lecteurs reposés (à deux ; ceux d'un groupe sont déjà en place) : gardés d'un bloc, la conversation, notre commit externe, puis nos
     /// messages en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte, puis
     /// notre profil s'il était dû ; puis abonnée, et déposés dans cet ordre.
     fn revenu(
@@ -3495,7 +3556,7 @@ impl Conversations {
         // Un groupe lit encore plusieurs époques passées : rien à redire.
         let remis = |e: &&Envoi| {
             let garde = g.envois.iter().any(|v| v.id == e.id);
-            r.curseur.is_some() && !r.groupe && !garde
+            r.curseur.is_some() && r.membre.is_none() && !garde
         };
         let l = g.recents.iter().filter(remis).chain(&g.envois);
         let attente: Vec<Envoi> = l.chain(g.retenus.iter().flatten()).cloned().collect();
@@ -3511,7 +3572,10 @@ impl Conversations {
         let groupe = g.groupe.clone().map(|y| Groupe { en_vol: 0, ..y });
         let mut x = Conv {
             groupe,
-            lecture: c.lecture().map_err(Erreur::Moteur)?,
+            lecture: r
+                .membre
+                .map_or_else(|| c.lecture(), Ok)
+                .map_err(Erreur::Moteur)?,
             mls: c.exporter().map_err(Erreur::Moteur)?,
             curseur: r.curseur.unwrap_or(g.curseur),
             actif: g.actif || !refaits.is_empty(),
@@ -3710,16 +3774,12 @@ impl Conversations {
         else {
             return;
         };
-        let (Some(jeton), Ok(id)) = (jeton, nouvel_id()) else {
+        let membre = c.c.est_groupe().then_some(c.lecture);
+        let e = jeton.and_then(|j| boite_neuve(&c.c, c.ecriture, membre, j));
+        let Some((id, e)) = e else {
             return self.rater_creation(cx, d, Erreur::Refuse, true, out);
         };
         c.etat = Etat::Boite(id);
-        let e = transport::Evenement::Creer {
-            id,
-            ecriture: c.ecriture,
-            lecteurs: c.c.lecteurs(),
-            jeton,
-        };
         self.transport(cx, e, out);
     }
 
@@ -3872,8 +3932,20 @@ impl Conversations {
     }
 
     /// Boîte recréée contre un jeton, celle de l'autre s'il l'a fait avant : le serveur ne remplace alors
-    /// que les lecteurs, les mêmes.
-    fn recreer(&mut self, boite: IdBoite, attente: u64, out: &mut Vec<Action>) {
+    /// que les lecteurs, les mêmes. Celle d'un groupe revient par un administrateur : les autres se
+    /// réabonnent.
+    fn recreer(&mut self, cx: &Cx, boite: IdBoite, attente: u64, out: &mut Vec<Action>) {
+        if self.est_groupe(&boite) && !self.administrons(&boite) {
+            let a = Recreation::Sommeil(cx.t + attente);
+            self.recreations.insert(boite, (attente, a));
+            let g = &self.garde.convs[&boite];
+            let e = transport::Evenement::Abonner {
+                boite,
+                lecture: g.lecture,
+                depuis: g.curseur,
+            };
+            return self.transport(cx, e, out);
+        }
         self.numero += 1;
         let demande = u64::MAX - self.numero;
         (self.recreations).insert(boite, (attente, Recreation::Jeton(demande)));
@@ -3896,17 +3968,12 @@ impl Conversations {
             self.recreations.remove(&boite);
             return;
         };
-        let (Some(jeton), Ok(id)) = (jeton, nouvel_id()) else {
+        let e = jeton.and_then(|j| boite_neuve(c, g.ecriture, g.membre(), j));
+        let Some((id, e)) = e else {
             x.1 = Recreation::Sommeil(cx.t + x.0);
             return;
         };
         x.1 = Recreation::Boite(id);
-        let e = transport::Evenement::Creer {
-            id,
-            ecriture: g.ecriture,
-            lecteurs: c.lecteurs(),
-            jeton,
-        };
         self.transport(cx, e, out);
     }
 
@@ -4117,7 +4184,11 @@ impl Conversations {
         let cles = b.and_then(|b| Some((b.ecriture?, b.lecture)));
         match (resultat, cles) {
             (Err(Refus(Code::BoiteInconnue)), Some((ecriture, _))) => {
-                let e = |id| transport::Evenement::LirePoint { id, ecriture };
+                let e = |id| transport::Evenement::LirePoint {
+                    id,
+                    ecriture,
+                    membre: None,
+                };
                 self.demander_fermeture(cx, boite, attente, e, out);
             }
             (Ok(Resultat::Point { .. } | Resultat::PointAbsent), Some((ecriture, lecture))) => {
@@ -4185,7 +4256,12 @@ impl Conversations {
         if let (Some(g), false, Ok(id)) = (g, deja, nouvel_id()) {
             let ecriture = g.ecriture;
             self.verifs.insert(id, boite);
-            self.transport(cx, transport::Evenement::LirePoint { id, ecriture }, out);
+            let e = transport::Evenement::LirePoint {
+                id,
+                ecriture,
+                membre: g.membre(),
+            };
+            self.transport(cx, e, out);
         }
     }
 

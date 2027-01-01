@@ -1041,6 +1041,7 @@ mod scenario {
         );
         let point = cat(&[b"SHP1", &9u64.to_be_bytes(), &vec![0x50; 65536 - 12]]);
         b.ev(Evenement::PoserPoint {
+            membre: None,
             id: ids[1],
             ecriture: ECRITURE,
             point: point.clone(),
@@ -1053,6 +1054,7 @@ mod scenario {
         assert_eq!(b.reponse(&ids[1]).unwrap()["resultat"], "point_pose");
         let lire = |b: &mut Banc, id: Id| {
             b.ev(Evenement::LirePoint {
+                membre: None,
                 id,
                 ecriture: ECRITURE,
             })
@@ -1071,6 +1073,7 @@ mod scenario {
         b.recoit(en_refus(&ids[4], 1));
         assert_eq!(b.reponse(&ids[4]).unwrap()["resultat"], "point_inconnu");
         b.ev(Evenement::PoserPoint {
+            membre: None,
             id: ids[5],
             ecriture: ECRITURE,
             point,
@@ -1087,6 +1090,7 @@ mod scenario {
         let (id1, id2) = ([1; 16], [2; 16]);
         let mut b = Banc::new(vec![]);
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: id1,
             ecriture: ECRITURE,
         });
@@ -1095,6 +1099,7 @@ mod scenario {
         b.ev(Evenement::ReseauRevenu);
         assert_eq!(b.reponse(&id1).unwrap()["erreur"], "reseau");
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: id2,
             ecriture: ECRITURE,
         });
@@ -1114,6 +1119,7 @@ mod scenario {
         let ids: Vec<Id> = (1..=3).map(|x| [x; 16]).collect();
         let deposer = |b: &mut Banc, id: Id| {
             b.ev(Evenement::Deposer {
+                membre: None,
                 id,
                 ecriture: ECRITURE,
                 trames: vec![t1(), t2()],
@@ -1155,6 +1161,7 @@ mod scenario {
         let ids: Vec<Id> = (1..=5).map(|x| [x; 16]).collect();
         let mut b = Banc::new(vec![]);
         b.ev(Evenement::PoserPoint {
+            membre: None,
             id: ids[0],
             ecriture: ECRITURE,
             point: vec![0; 65536],
@@ -1171,6 +1178,7 @@ mod scenario {
         b.recoit(en_refus(&ids[1], 5));
         assert_eq!(b.reponse(&ids[1]).unwrap()["erreur"], "jeton");
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: ids[2],
             ecriture: ECRITURE,
         });
@@ -1178,6 +1186,7 @@ mod scenario {
         assert_eq!(b.reponse(&ids[2]).unwrap()["erreur"], "reponse_invalide");
         // Code hors de la table, et création impossible à écrire (plus de 255 lecteurs).
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: ids[3],
             ecriture: ECRITURE,
         });
@@ -1192,6 +1201,7 @@ mod scenario {
         assert_eq!(b.reponse(&ids[4]).unwrap()["erreur"], "requete");
         b.ev(Evenement::Fermer);
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: ids[3],
             ecriture: ECRITURE,
         });
@@ -1336,6 +1346,7 @@ mod scenario {
         b.abonner(boite, LECTURE, 0);
         b.ouvrir();
         b.ev(Evenement::PoserPoint {
+            membre: None,
             id: ids[0],
             ecriture: ECRITURE,
             point: vec![0; 65536],
@@ -1346,6 +1357,7 @@ mod scenario {
         b.recoit(en_boite(0x85, &boite));
         assert!(b.ws[0].de(0x02).is_empty() && b.a_jour.is_empty());
         b.ev(Evenement::LirePoint {
+            membre: None,
             id: ids[1],
             ecriture: ECRITURE,
         });

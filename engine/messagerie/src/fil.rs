@@ -108,10 +108,11 @@ pub enum Corps {
     /// L'autre est revenu dans la discussion, peut-être depuis un autre téléphone (D42-209) :
     /// écrite par ma propre app, bouclier ou non.
     Retour,
-    /// Invitation dans un groupe : `s_conv` est à donner à
+    /// Invitation dans un groupe : `s_conv` et `acces` sont à donner à
     /// [`crate::conversations::Evenement::EntrerGroupe`] si la personne accepte.
     Invitation {
         s_conv: Graine,
+        acces: Graine,
         nom: Texte,
     },
     Sondage(Box<Sondage>),
@@ -402,9 +403,10 @@ impl Ligne {
                 }
             },
             Corps::Retour => json!({ "k": "retour" }),
-            Corps::Invitation { s_conv, nom } => json!({
+            Corps::Invitation { s_conv, acces, nom } => json!({
                 "k": "invitation",
                 "s": b64u(s_conv.as_bytes()),
+                "a": b64u(acces.as_bytes()),
                 "x": nom.as_str(),
             }),
             Corps::Sondage(s) => s.en_json(),
@@ -539,6 +541,7 @@ impl Ligne {
             "retour" => Corps::Retour,
             "invitation" => Corps::Invitation {
                 s_conv: Graine::new(fixe(c.get("s")?)?),
+                acces: Graine::new(fixe(c.get("a")?)?),
                 nom: texte(c.get("x")?)?,
             },
             "sondage" => Corps::Sondage(Box::new(Sondage::de_json(c)?)),

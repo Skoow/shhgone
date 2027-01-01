@@ -100,26 +100,46 @@ pub enum Evenement {
         lecteurs: Vec<Jeton>,
         jeton: Vec<u8>,
     },
+    /// Membres d'un groupe et leur rôle, au nom de l'un d'eux ([`protocole::lister`]) ; réponse comme `Creer`.
+    Lister {
+        id: Id,
+        ecriture: Jeton,
+        membre: Jeton,
+        epoque: u64,
+        membres: Vec<(Jeton, bool)>,
+        jeton: Vec<u8>,
+    },
+    /// Échange le jeton d'accès `acces` contre celui dont `l` est l'empreinte ; réponse comme `Creer`.
+    PrendrePlace {
+        id: Id,
+        ecriture: Jeton,
+        acces: Jeton,
+        l: Jeton,
+    },
     /// Dépôt sans abonnement ni envoi gardé : l'appelant le refait s'il se perd (même `id` :
-    /// reconnu par le serveur).
+    /// reconnu par le serveur). `membre`, ici et après : notre jeton dans un groupe, `None` à deux.
     Deposer {
         id: Id,
         ecriture: Jeton,
+        membre: Option<Jeton>,
         trames: Vec<Vec<u8>>,
     },
     PoserPoint {
         id: Id,
         ecriture: Jeton,
+        membre: Option<Jeton>,
         point: Vec<u8>,
     },
     LireMorceau {
         id: Id,
         ecriture: Jeton,
+        membre: Option<Jeton>,
         n: u8,
     },
     LirePoint {
         id: Id,
         ecriture: Jeton,
+        membre: Option<Jeton>,
     },
     Relais {
         id: Id,
@@ -527,7 +547,8 @@ impl Transport {
             Evenement::Relire { boites } => self.relire(cx, &boites, &mut out),
             Evenement::Volatil { boite, trame } => match cx.garde.convs.get(&boite) {
                 Some(c) if self.pret(&boite) => {
-                    self.envoyer(protocole::volatil(&c.ecriture, &trame), &mut out)
+                    let m = protocole::volatil(&c.ecriture, &trame);
+                    self.envoyer(protocole::au_nom(c.membre().as_ref(), m), &mut out)
                 }
                 _ => out.push(Action::VolatilPerdu { boite }),
             },
@@ -538,33 +559,72 @@ impl Transport {
                 jeton,
             } => match protocole::creer(&id, &ecriture, &lecteurs, &jeton) {
                 Some(m) => self.demander(cx, id, Sorte::Creer, boite_de(&ecriture), m, &mut out),
-                None => out.push(Action::Reponse {
-                    id,
-                    resultat: Err(self.fin.map_or(Erreur::Refus(Code::Requete), Fin::erreur)),
-                }),
+                None => out.push(self.trop_grande(id)),
             },
+            Evenement::Lister {
+                id,
+                ecriture,
+                membre,
+                epoque,
+                membres,
+                jeton,
+            } => match protocole::lister(&id, &ecriture, epoque, &membres, &jeton) {
+                Some(m) => {
+                    let m = protocole::au_nom(Some(&membre), m);
+                    self.demander(cx, id, Sorte::Creer, boite_de(&ecriture), m, &mut out);
+                }
+                None => out.push(self.trop_grande(id)),
+            },
+            Evenement::PrendrePlace {
+                id,
+                ecriture,
+                acces,
+                l,
+            } => {
+                let m = protocole::prendre_place(&id, &ecriture, &l);
+                let m = protocole::au_nom(Some(&acces), m);
+                self.demander(cx, id, Sorte::Creer, boite_de(&ecriture), m, &mut out);
+            }
             Evenement::Deposer {
                 id,
                 ecriture,
+                membre,
                 trames,
             } => {
-                let m = protocole::deposer(&id, &ecriture, &trames, None);
+                let m = protocole::au_nom(
+                    membre.as_ref(),
+                    protocole::deposer(&id, &ecriture, &trames, None),
+                );
                 self.demander(cx, id, Sorte::Deposer, boite_de(&ecriture), m, &mut out);
             }
             Evenement::PoserPoint {
                 id,
                 ecriture,
+                membre,
                 point,
             } => {
-                let m = protocole::poser_point(&id, &ecriture, &point);
+                let m = protocole::au_nom(
+                    membre.as_ref(),
+                    protocole::poser_point(&id, &ecriture, &point),
+                );
                 self.demander(cx, id, Sorte::PoserPoint, boite_de(&ecriture), m, &mut out);
             }
-            Evenement::LireMorceau { id, ecriture, n } => {
-                let m = protocole::lire_morceau(&id, &ecriture, n);
+            Evenement::LireMorceau {
+                id,
+                ecriture,
+                membre,
+                n,
+            } => {
+                let m =
+                    protocole::au_nom(membre.as_ref(), protocole::lire_morceau(&id, &ecriture, n));
                 self.demander(cx, id, Sorte::LirePoint, boite_de(&ecriture), m, &mut out);
             }
-            Evenement::LirePoint { id, ecriture } => {
-                let m = protocole::lire_point(&id, &ecriture);
+            Evenement::LirePoint {
+                id,
+                ecriture,
+                membre,
+            } => {
+                let m = protocole::au_nom(membre.as_ref(), protocole::lire_point(&id, &ecriture));
                 self.demander(cx, id, Sorte::LirePoint, boite_de(&ecriture), m, &mut out);
             }
             Evenement::Relais { id, boite } => match self.vivante(&boite) {
@@ -986,6 +1046,13 @@ impl Transport {
             .position(|r| r.id == *id && r.conn == self.conn)
     }
 
+    fn trop_grande(&self, id: Id) -> Action {
+        Action::Reponse {
+            id,
+            resultat: Err(self.fin.map_or(Erreur::Refus(Code::Requete), Fin::erreur)),
+        }
+    }
+
     /// Réponse à une requête : données de `0x87`, ou code de `0x83`.
     fn repondre(&mut self, id: Id, r: Result<&[u8], u8>, out: &mut Vec<Action>) {
         let Some(i) = self.partie(&id) else { return };
@@ -1302,10 +1369,8 @@ impl Transport {
         }
         self.jetons -= 100;
         self.en_vol.insert(e.id, b.id);
-        self.envoyer(
-            protocole::deposer(&e.id, &c.ecriture, &e.trames, e.retire.as_ref()),
-            out,
-        );
+        let m = protocole::deposer(&e.id, &c.ecriture, &e.trames, e.retire.as_ref());
+        self.envoyer(protocole::au_nom(c.membre().as_ref(), m), out);
         if let Some(b) = self.boites.get_mut(&n) {
             b.en_vol = Some(e.id);
         }

@@ -17,10 +17,15 @@
 //! l'ancienne feuille du même compte.
 //!
 //! **App modifiée** : un membre ordinaire qui change le contexte, retire ou ajoute quelqu'un est
-//! refusé par tous ; un exclu qui revient, un inconnu qui a `S_conv`, aussi. Ce que ces règles
-//! n'empêchent pas : qui a `S_conv` écrit dans la boîte (README du moteur, « Groupes »).
+//! refusé par tous ; un exclu qui revient, un inconnu qui a `S_conv`, aussi.
+//!
+//! **Boîte** : `S_conv` n'y donne aucun droit (conception `2026-12-31-boites-de-groupe-design.md`). Chaque
+//! membre a son jeton, connu de lui seul ([`IdentiteCompte::jeton_membre`]) ; sa feuille en porte
+//! l'empreinte. Un invité en reçoit un de l'administrateur qui l'invite, dont l'empreinte est dans le
+//! contexte ; ses invitations partent avec cet administrateur. [`Conversation::places`] en tire la liste
+//! que garde le serveur.
 use crate::conversation::{
-    Avec, Conversation, IdentiteCompte, TAILLE_ID_CONVERSATION, lire_credential_compte,
+    Avec, Conversation, IdentiteCompte, TAILLE_ID_CONVERSATION, en_postcard, lire_credential_compte,
 };
 use crate::error::{Error, Result};
 use crate::groupe::{SUITE, cles_en_retard, lire_group_info, serialiser, vie_sans_horloge};
@@ -28,9 +33,9 @@ use crate::point::ouvrir_point_groupe;
 use crate::stockage::Fournisseur;
 use crate::texte::{nettoyer_nom_salon, verifier_pseudo};
 use crate::trame4::Minuteur;
-use crate::transport::cles_boite;
+use crate::transport::{cles_boite, empreinte_lecteur};
 use openmls::prelude::*;
-use shhdrop_core::kdf::sha256;
+use shhdrop_core::kdf::{hkdf, sha256};
 use zeroize::Zeroizing;
 
 /// Comptes d'un groupe, invités compris.
@@ -41,12 +46,44 @@ pub const MEMBRES_MAX: usize = 200;
 pub(crate) const EPOQUES_GROUPE: usize = 4;
 
 const EXTENSION_GROUPE: ExtensionType = ExtensionType::Unknown(0xF5A3);
-/// Pseudo de la feuille, dit par le membre lui-même.
-const EXTENSION_PSEUDO: ExtensionType = ExtensionType::Unknown(0xF5A4);
+/// Empreinte du jeton du membre (32 octets) puis pseudo, dits par le membre lui-même.
+const EXTENSION_MEMBRE: ExtensionType = ExtensionType::Unknown(0xF5A4);
 const VERSION: u8 = 1;
 const ID_GROUPE: &[u8] = b"shhgone/v1/groupe/id";
 
+const JETON_MEMBRE: &str = "shhgone/v1/groupe/membre";
+const JETON_ACCES: &str = "shhgone/v1/groupe/acces";
+
 type Ik = [u8; 32];
+type Empreinte = [u8; 32];
+/// Compte, administrateur, et tant qu'il n'est pas entré : empreinte de son jeton d'accès et
+/// administrateur qui l'invite.
+type Admis = (Ik, bool, Option<(Empreinte, Ik)>);
+
+fn deriver(cle: &[u8; 32], pour: &[u8; 32], info: &str) -> Zeroizing<[u8; 32]> {
+    let mut ikm = Zeroizing::new([0u8; 64]);
+    ikm[..32].copy_from_slice(cle);
+    ikm[32..].copy_from_slice(pour);
+    hkdf(&*ikm, info)
+}
+
+impl IdentiteCompte {
+    /// Notre jeton dans la boîte du groupe `s_conv`, que personne d'autre ne sait calculer ; le même tant
+    /// que dure la clé d'appareil, gardée au coffre. SECRET.
+    pub fn jeton_membre(&self, s_conv: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>> {
+        // Premier champ de la paire telle que l'identité est gardée : la clé privée Ed25519.
+        let paire = en_postcard(&self.signataire)?;
+        let (cle, _): (&[u8], _) =
+            postcard::take_from_bytes(&paire).map_err(|_| Error::MlsInterne)?;
+        let cle = cle.try_into().map_err(|_| Error::MlsInterne)?;
+        Ok(deriver(cle, s_conv, JETON_MEMBRE))
+    }
+
+    /// Jeton d'accès à la boîte du groupe `s_conv` pour `ik`, que nous invitons. SECRET.
+    pub fn jeton_acces(&self, s_conv: &[u8; 32], ik: &Ik) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(deriver(&*self.jeton_membre(s_conv)?, ik, JETON_ACCES))
+    }
+}
 
 /// Identifiant du groupe de secret `s_conv`.
 pub fn id_groupe(s_conv: &[u8; 32]) -> Ik {
@@ -88,7 +125,7 @@ pub struct FicheGroupe {
 struct Contexte {
     nom: String,
     minuteur: Minuteur,
-    admis: Vec<(Ik, bool)>,
+    admis: Vec<Admis>,
 }
 
 impl Contexte {
@@ -100,7 +137,7 @@ impl Contexte {
     fn extensions(&self) -> Result<Extensions<GroupContext>> {
         Extensions::from_vec(vec![
             Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(
-                &[EXTENSION_GROUPE, EXTENSION_PSEUDO],
+                &[EXTENSION_GROUPE, EXTENSION_MEMBRE],
                 &[],
                 &[],
             )),
@@ -115,7 +152,7 @@ impl Contexte {
             Extension::Unknown(..) => contenu(x, EXTENSION_GROUPE),
             _ => None,
         })?;
-        let (version, nom, minuteur, admis): (u8, String, u8, Vec<(Ik, bool)>) =
+        let (version, nom, minuteur, admis): (u8, String, u8, Vec<Admis>) =
             postcard::from_bytes(u).ok()?;
         let c = Contexte {
             nom,
@@ -129,6 +166,7 @@ impl Contexte {
             && nettoyer_nom_salon(&c.nom).as_deref() == Ok(&c.nom)
             && (1..=MEMBRES_MAX).contains(&iks.len())
             && iks.windows(2).all(|x| x[0] != x[1])
+            && (c.admis.iter()).all(|x| x.2.is_none_or(|(_, par)| c.admis(&par)))
             && c.extensions().ok()? == *e;
         valide.then_some(c)
     }
@@ -143,14 +181,24 @@ impl Contexte {
     }
 
     fn administre(&self, ik: &Ik) -> bool {
-        self.admis.contains(&(*ik, true))
+        self.admis.iter().any(|x| x.0 == *ik && x.1)
     }
 
-    fn faire(&mut self, g: &GesteGroupe) {
+    /// `nous` fait `g` ; `acces` : empreinte du jeton que nous donnons à un invité.
+    fn faire(&mut self, g: &GesteGroupe, nous: &Ik, acces: Empreinte) {
+        let invitation = Some((acces, *nous));
         match g {
-            GesteGroupe::Inviter(ik) if !self.admis(ik) => self.admis.push((*ik, false)),
-            GesteGroupe::Inviter(_) => {}
-            GesteGroupe::Retirer(ik) => self.admis.retain(|x| x.0 != *ik),
+            GesteGroupe::Inviter(ik) => match self.admis.iter_mut().find(|x| x.0 == *ik) {
+                None => self.admis.push((*ik, false, invitation)),
+                // Invité par un autre : la dernière invitation est la bonne.
+                Some(x) if x.2.is_some() => x.2 = invitation,
+                Some(_) => {}
+            },
+            // Les invitations qu'il a faites partent avec lui.
+            GesteGroupe::Retirer(ik) => {
+                let garde = |x: &Admis| x.0 != *ik && x.2.is_none_or(|(_, par)| par != *ik);
+                self.admis.retain(garde);
+            }
             GesteGroupe::Nommer { ik, administrateur } => {
                 for x in self.admis.iter_mut().filter(|x| x.0 == *ik) {
                     x.1 = *administrateur;
@@ -180,49 +228,63 @@ fn capacites() -> Capabilities {
     Capabilities::new(
         None,
         Some(&[SUITE]),
-        Some(&[EXTENSION_GROUPE, EXTENSION_PSEUDO]),
+        Some(&[EXTENSION_GROUPE, EXTENSION_MEMBRE]),
         None,
         Some(&[CredentialType::Basic]),
     )
 }
 
-fn extensions_feuille(pseudo: &str) -> Result<Extensions<LeafNode>> {
+fn extensions_feuille(l: &Empreinte, pseudo: &str) -> Result<Extensions<LeafNode>> {
     if verifier_pseudo(pseudo).as_deref() != Ok(pseudo) {
         return Err(Error::PseudoInvalide);
     }
-    Extensions::from_vec(vec![inconnue(EXTENSION_PSEUDO, pseudo.into())])
-        .map_err(|_| Error::MlsInterne)
+    Extensions::from_vec(vec![inconnue(
+        EXTENSION_MEMBRE,
+        [l, pseudo.as_bytes()].concat(),
+    )])
+    .map_err(|_| Error::MlsInterne)
 }
 
-/// Compte et pseudo d'une feuille : certificat valide, pseudo sous sa forme unique.
-fn lire_feuille(f: &LeafNode) -> Result<(Ik, String)> {
+/// Ce que dit une feuille : compte, pseudo, empreinte de son jeton.
+struct Feuille {
+    ik: Ik,
+    pseudo: String,
+    l: Empreinte,
+}
+
+/// Certificat valide, pseudo sous sa forme unique.
+fn lire_feuille(f: &LeafNode) -> Result<Feuille> {
     let c = lire_credential_compte(f.credential(), f.signature_key().as_slice())?;
-    let pseudo = (f.extensions().iter())
-        .find_map(|e| contenu(e, EXTENSION_PSEUDO))
-        .and_then(|p| core::str::from_utf8(p).ok())
+    let (l, pseudo) = (f.extensions().iter())
+        .find_map(|e| contenu(e, EXTENSION_MEMBRE))
+        .and_then(|p| p.split_first_chunk::<32>())
+        .and_then(|(l, p)| Some((*l, core::str::from_utf8(p).ok()?.to_owned())))
         .ok_or(Error::CommitRefuse)?;
-    if *f.extensions() != extensions_feuille(pseudo).map_err(|_| Error::CommitRefuse)? {
+    if *f.extensions() != extensions_feuille(&l, &pseudo).map_err(|_| Error::CommitRefuse)? {
         return Err(Error::CommitRefuse);
     }
-    Ok((*c.ik(), pseudo.to_owned()))
+    let ik = *c.ik();
+    Ok(Feuille { ik, pseudo, l })
 }
 
-/// Une feuille par compte, toutes admises, un administrateur présent.
+/// Une feuille par compte, toutes admises, un administrateur présent ; un invité a son invitation.
 fn coherent(c: &Contexte, feuilles: &[Ik]) -> bool {
     let mut l = feuilles.to_vec();
     l.sort_unstable();
     l.windows(2).all(|x| x[0] != x[1])
         && l.iter().all(|ik| c.admis(ik))
         && l.iter().any(|ik| c.administre(ik))
+        && (c.admis.iter()).all(|x| x.2.is_some() || l.contains(&x.0))
 }
 
-/// Ordre d'admission gardé, nouveaux venus à la fin et sans rôle : l'ancienneté ne se falsifie pas.
-fn suit(avant: &Contexte, apres: &Contexte) -> bool {
-    let garde: Vec<Ik> = (avant.admis.iter().map(|x| x.0))
-        .filter(|ik| apres.admis(ik))
-        .collect();
+/// Ordre d'admission gardé, nouveaux venus à la fin et sans rôle : l'ancienneté ne se falsifie pas. Une
+/// invitation neuve est au nom de l'`auteur` : elle ne lui survivra pas.
+fn suit(avant: &Contexte, apres: &Contexte, auteur: Option<&Ik>) -> bool {
+    let garde: Vec<&Admis> = (avant.admis.iter()).filter(|x| apres.admis(&x.0)).collect();
     let (memes, neufs) = apres.admis.split_at(garde.len());
-    memes.iter().map(|x| x.0).eq(garde) && neufs.iter().all(|x| !x.1)
+    let de_lui = |x: &Admis| x.2.is_none_or(|(_, par)| Some(&par) == auteur);
+    (memes.iter().zip(garde)).all(|(x, y)| x.0 == y.0 && (x.2 == y.2 || de_lui(x)))
+        && neufs.iter().all(|x| !x.1 && de_lui(x))
 }
 
 /// Crée un groupe dont nous sommes le seul membre et l'administrateur.
@@ -232,13 +294,14 @@ pub fn creer_groupe(id: &IdentiteCompte, pseudo: &str, nom: &str) -> Result<Conv
     let contexte = Contexte {
         nom: nettoyer_nom_salon(nom)?,
         minuteur: Minuteur::UneHeure,
-        admis: vec![(*id.certificat().ik(), true)],
+        admis: vec![(*id.certificat().ik(), true, None)],
     };
+    let l = empreinte_lecteur(&*id.jeton_membre(&s_conv)?);
     let config = MlsGroupCreateConfig::builder()
         .lifetime(vie_sans_horloge())
         .ciphersuite(SUITE)
         .capabilities(capacites())
-        .with_leaf_node_extensions(extensions_feuille(pseudo)?)
+        .with_leaf_node_extensions(extensions_feuille(&l, pseudo)?)
         .map_err(|_| Error::MlsInterne)?
         .with_group_context_extensions(contexte.extensions()?)
         .use_ratchet_tree_extension(true)
@@ -309,6 +372,7 @@ pub fn entrer_groupe(
         iks.push(ik);
     }
     let invalide = |_| Error::PointInvalide;
+    let l = empreinte_lecteur(&*id.jeton_membre(s_conv)?);
     let constructeur = MlsGroup::external_commit_builder()
         .with_config(config)
         .build_group(&fournisseur, vgi, id.credential())
@@ -317,7 +381,7 @@ pub fn entrer_groupe(
         .leaf_node_parameters(
             LeafNodeParameters::builder()
                 .with_capabilities(capacites())
-                .with_extensions(extensions_feuille(pseudo)?)
+                .with_extensions(extensions_feuille(&l, pseudo)?)
                 .build(),
         )
         .load_psks(fournisseur.storage())
@@ -352,13 +416,12 @@ impl Conversation {
         Contexte::lire(self.groupe.extensions()).ok_or(Error::MlsInterne)
     }
 
-    /// Compte et pseudo de chaque feuille, par indice.
-    fn feuilles(&self) -> Result<Vec<(LeafNodeIndex, Ik, String)>> {
+    fn feuilles(&self) -> Result<Vec<(LeafNodeIndex, Feuille)>> {
         let g = self.groupe.public_group();
         (self.groupe.members())
             .map(|m| {
-                let (ik, pseudo) = lire_feuille(g.leaf(m.index).ok_or(Error::MlsInterne)?)?;
-                Ok((m.index, ik, pseudo))
+                let f = lire_feuille(g.leaf(m.index).ok_or(Error::MlsInterne)?)?;
+                Ok((m.index, f))
             })
             .collect()
     }
@@ -367,14 +430,28 @@ impl Conversation {
         matches!(self.avec, Avec::Groupe)
     }
 
+    /// Liste des membres pour le serveur : empreinte de chacun, présent ou invité, et s'il administre. La
+    /// même pour tous à une époque donnée.
+    pub fn places(&self) -> Result<Vec<([u8; 32], bool)>> {
+        let feuilles = self.feuilles()?;
+        let l = |x: &Admis| {
+            let f = feuilles.iter().find(|f| f.1.ik == x.0);
+            f.map(|f| f.1.l).or(x.2.map(|(l, _)| l))
+        };
+        let c = self.contexte()?;
+        Ok((c.admis.iter())
+            .filter_map(|x| Some((l(x)?, x.1)))
+            .collect())
+    }
+
     /// `None` : discussion à deux.
     pub fn fiche(&self) -> Option<FicheGroupe> {
         if !self.est_groupe() {
             return None;
         }
         let (c, feuilles) = (self.contexte().ok()?, self.feuilles().ok()?);
-        let pseudo = |ik| (feuilles.iter().find(|f| f.1 == ik)).map(|f| f.2.clone());
-        let membres = c.admis.iter().map(|&(ik, administrateur)| Membre {
+        let pseudo = |ik| (feuilles.iter().find(|f| f.1.ik == ik)).map(|f| f.1.pseudo.clone());
+        let membres = c.admis.iter().map(|&(ik, administrateur, _)| Membre {
             ik,
             administrateur,
             pseudo: pseudo(ik),
@@ -402,17 +479,27 @@ impl Conversation {
         gestes: &[GesteGroupe],
     ) -> Result<Option<Vec<u8>>> {
         self.notre_feuille(id)?;
-        let avant = self.contexte()?;
+        let nous = id.certificat().ik();
+        let feuilles = self.feuilles()?;
+        let mut avant = self.contexte()?;
+        // Qui est entré n'a plus d'invitation.
+        for x in &mut avant.admis {
+            x.2 = x.2.filter(|_| !feuilles.iter().any(|f| f.1.ik == x.0));
+        }
         let mut apres = avant.clone();
-        gestes.iter().for_each(|g| apres.faire(g));
+        for g in gestes {
+            let acces = match g {
+                GesteGroupe::Inviter(ik) => empreinte_lecteur(&*id.jeton_acces(self.s_conv(), ik)?),
+                _ => Empreinte::default(),
+            };
+            apres.faire(g, nous, acces);
+        }
         if apres == avant {
             return Ok(None);
         }
-        let feuilles = self.feuilles()?;
         let (restent, partent): (Vec<_>, Vec<_>) =
-            feuilles.into_iter().partition(|f| apres.admis(&f.1));
-        let restent: Vec<Ik> = restent.into_iter().map(|f| f.1).collect();
-        let nous = id.certificat().ik();
+            feuilles.into_iter().partition(|f| apres.admis(&f.1.ik));
+        let restent: Vec<Ik> = restent.into_iter().map(|f| f.1.ik).collect();
         let e = apres.extensions()?;
         if !avant.administre(nous)
             || !restent.contains(nous)
@@ -454,27 +541,29 @@ impl Conversation {
         }
         let (partent, restent): (Vec<_>, Vec<_>) =
             (self.feuilles()?.into_iter()).partition(|f| retires.contains(&f.0));
-        let mut restent: Vec<Ik> = restent.into_iter().map(|f| f.1).collect();
+        let mut restent: Vec<Ik> = restent.into_iter().map(|f| f.1.ik).collect();
+        let mut commettant = None;
         let feuille = sc.update_path_leaf_node().map(lire_feuille).transpose()?;
         match (auteur, feuille) {
             (Some(i), feuille) => {
                 let ik = self.ik_de(i)?;
-                if feuille.is_some_and(|f| f.0 != ik)
+                commettant = Some(ik);
+                if feuille.is_some_and(|f| f.ik != ik)
                     || (regle || !retires.is_empty()) && !avant.administre(&ik)
-                    || partent.iter().any(|f| apres.admis(&f.1))
+                    || partent.iter().any(|f| apres.admis(&f.1.ik))
                 {
                     return refus;
                 }
             }
-            (None, Some((ik, _))) => {
-                if partent.iter().any(|f| f.1 != ik) {
+            (None, Some(Feuille { ik, .. })) => {
+                if partent.iter().any(|f| f.1.ik != ik) {
                     return refus;
                 }
                 restent.push(ik);
             }
             (None, None) => return refus,
         }
-        if !suit(&avant, &apres) || !coherent(&apres, &restent) {
+        if !suit(&avant, &apres, commettant.as_ref()) || !coherent(&apres, &restent) {
             return refus;
         }
         let nous_retire = retires.contains(&self.groupe.own_leaf_index());
@@ -529,7 +618,7 @@ mod tests {
         /// Commit d'une app modifiée : `quoi` sans les règles de [`Conversation::gerer`].
         fn force(&mut self, retires: &[Ik], contexte: Option<&Contexte>) -> Vec<u8> {
             let feuilles = self.c.feuilles().unwrap();
-            let l: Vec<_> = (feuilles.iter().filter(|f| retires.contains(&f.1)))
+            let l: Vec<_> = (feuilles.iter().filter(|f| retires.contains(&f.1.ik)))
                 .map(|f| f.0)
                 .collect();
             let e = contexte.map(|c| c.extensions().unwrap());
@@ -593,7 +682,13 @@ mod tests {
         let f = l[0].fiche();
         assert_eq!(f.membres.len(), 3);
         assert_eq!(f.membres[1].pseudo, None);
-        assert_eq!(l[0].c.lecteurs().len(), 1);
+        // Inscrit au serveur sous le jeton que nous lui donnons.
+        let s = *l[0].c.s_conv();
+        let acces = l[0].id.jeton_acces(&s, &ik(2)).unwrap();
+        assert_eq!(
+            l[0].c.places().unwrap()[1],
+            (empreinte_lecteur(&acces), false)
+        );
         entrer(&mut l, 2).unwrap();
         let f = l[1].fiche();
         assert_eq!(f, l[0].fiche());
@@ -603,11 +698,14 @@ mod tests {
         );
         assert!(f.membres[0].administrateur && !f.membres[1].administrateur);
         assert_eq!(f.membres[1].pseudo.as_deref(), Some("pseudo"));
-        let mut lecteurs = [l[0].c.lecteurs(), l[1].c.lecteurs()];
-        assert_eq!(lecteurs[0][0], l[0].c.lecture().unwrap());
-        assert_eq!(lecteurs[1][0], l[1].c.lecture().unwrap());
-        lecteurs.iter_mut().for_each(|x| x.sort_unstable());
-        assert_eq!(lecteurs[0], lecteurs[1]);
+        // Entré : le sien, que nous ne savons pas calculer ; même liste pour tous.
+        let places = l[0].c.places().unwrap();
+        assert_eq!(places, l[1].c.places().unwrap());
+        for (i, x) in l.iter().enumerate() {
+            let sien = x.id.jeton_membre(&s).unwrap();
+            assert_eq!(places[i], (empreinte_lecteur(&sien), i == 0));
+        }
+        assert_ne!(places[0].0, places[1].0);
 
         let (a, b) = l.split_at_mut(1);
         let m = b[0].ecrire(b"salut");
@@ -706,7 +804,7 @@ mod tests {
         // Membre ordinaire : renommer, se nommer, inviter, retirer.
         let nom = change(&|c| c.nom = "Pris".into());
         let role = change(&|c| c.admis[1].1 = true);
-        let invite = change(&|c| c.admis.push((ik(9), false)));
+        let invite = change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2))))));
         let sans = change(&|c| c.admis.retain(|x| x.0 != ik(3)));
         for (c, quoi) in [(&nom, "nom"), (&role, "rôle"), (&invite, "invitation")] {
             let m = l[1].force(&[], Some(c));
@@ -726,16 +824,32 @@ mod tests {
             (change(&|c| c.admis[0].1 = false), "aucun administrateur"),
             (change(&|c| c.admis.swap(1, 2)), "ordre"),
             (
-                change(&|c| c.admis.push((ik(9), true))),
+                change(&|c| c.admis.push((ik(9), true, Some(([9; 32], ik(1)))))),
                 "invité administrateur",
             ),
-            (change(&|c| c.admis.push((ik(2), false))), "doublon"),
+            (change(&|c| c.admis.push((ik(2), false, None))), "doublon"),
+            (
+                change(&|c| c.admis.push((ik(9), false, None))),
+                "admis sans invitation",
+            ),
+            (
+                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2)))))),
+                "invitation au nom d'un autre",
+            ),
+            (
+                change(&|c| c.admis[2].2 = Some(([9; 32], ik(2)))),
+                "invitation d'un membre au nom d'un autre",
+            ),
+            (
+                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(8)))))),
+                "invitation d'un absent",
+            ),
             (change(&|c| c.nom = " x ".into()), "nom"),
             (change(&|c| c.nom = "x".repeat(41)), "nom long"),
             (change(&|c| c.minuteur = Minuteur::CinqMinutes), "minuteur"),
             (
                 change(&|c| {
-                    let neufs = (0..198u8).map(|i| ([i; 32], false));
+                    let neufs = (0..198u8).map(|i| ([i; 32], false, Some(([i; 32], ik(1)))));
                     c.admis.extend(neufs);
                 }),
                 "plus de 200",
@@ -748,6 +862,54 @@ mod tests {
         let commit = l[0].gerer(&[GesteGroupe::Retirer(ik(3))]);
         assert_eq!(l[2].c.recevoir(&commit), Ok(Recu::Exclu));
         assert!(l[1].c.recevoir(&commit).is_ok());
+    }
+
+    /// Un administrateur retiré connaît les jetons qu'il a donnés : ses invitations en attente partent avec
+    /// lui, et un Commit qui en garde une est refusé. Un autre peut inviter de nouveau.
+    #[test]
+    fn invitations_d_un_administrateur_retire() {
+        let mut l = groupe(3);
+        let nommer = GesteGroupe::Nommer {
+            ik: ik(2),
+            administrateur: true,
+        };
+        let commit = l[0].gerer(&[nommer]);
+        tous(&mut l, &commit);
+        let commit = l[1].gerer(&[GesteGroupe::Inviter(ik(4))]);
+        tous(&mut l, &commit);
+        let s = *l[0].c.s_conv();
+        let donne = empreinte_lecteur(&l[1].id.jeton_acces(&s, &ik(4)).unwrap());
+        let inscrit = |x: &Compte| x.c.places().unwrap().iter().any(|p| p.0 == donne);
+        assert!(inscrit(&l[0]) && inscrit(&l[2]));
+        let mut garde = l[0].c.contexte().unwrap();
+        garde.admis.retain(|x| x.0 != ik(2));
+        let m = l[0].force(&[ik(2)], Some(&garde));
+        assert_eq!(l[2].c.recevoir(&m), Err(Error::CommitRefuse));
+        l[0].oublier();
+        let commit = l[0].gerer(&[GesteGroupe::Retirer(ik(2))]);
+        tous(&mut l, &commit);
+        assert!(!inscrit(&l[0]) && !inscrit(&l[2]));
+        assert_eq!(l[0].fiche().membres.len(), 2);
+        let commit = l[0].gerer(&[GesteGroupe::Inviter(ik(4))]);
+        tous(&mut l, &commit);
+        assert!(!inscrit(&l[0]) && l[0].c.places().unwrap().len() == 3);
+    }
+
+    /// Le jeton vient de la clé privée de l'appareil : relue du coffre, la même ; il ne se tire ni de
+    /// `S_conv` ni de ce que la feuille montre.
+    #[test]
+    fn jeton_propre_au_membre() {
+        let id = identite(1);
+        let j = *id.jeton_membre(&[7; 32]).unwrap();
+        let relue = IdentiteCompte::importer(&id.exporter().unwrap()).unwrap();
+        assert_eq!(*relue.jeton_membre(&[7; 32]).unwrap(), j);
+        assert_ne!(*id.jeton_membre(&[8; 32]).unwrap(), j);
+        assert_ne!(*identite(1).jeton_membre(&[7; 32]).unwrap(), j);
+        let paire = en_postcard(&id.signataire).unwrap();
+        let (cle, _): (&[u8], _) = postcard::take_from_bytes(&paire).unwrap();
+        let cle = ed25519_dalek::SigningKey::from_bytes(cle.try_into().unwrap());
+        assert_eq!(cle.verifying_key().as_bytes(), id.signataire.public());
+        assert_eq!(*deriver(cle.as_bytes(), &[7; 32], JETON_MEMBRE), j);
     }
 
     /// Un inconnu qui a `S_conv` et le point n'entre pas : son app refuse, et une app modifiée est
@@ -766,7 +928,7 @@ mod tests {
             .leaf_node_parameters(
                 LeafNodeParameters::builder()
                     .with_capabilities(capacites())
-                    .with_extensions(extensions_feuille("neuf").unwrap())
+                    .with_extensions(extensions_feuille(&[9; 32], "neuf").unwrap())
                     .build(),
             )
             .load_psks(f.storage())

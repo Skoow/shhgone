@@ -635,7 +635,7 @@ impl Tel {
                 self.terminees.push(ik);
                 return None;
             }
-            Q::Signaler(_) => return None,
+            Q::Signaler(_) | Q::Groupe { .. } | Q::Rentre { .. } => return None,
             _ => panic!("action de la machine rendue à l'app"),
         })
     }

@@ -15,10 +15,10 @@ use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
     CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
     IdentiteCompte, Message, MessageConv, Minuteur, Regle, TAILLE_TRAME, boite_de, cles_boite,
-    creer_conversation, decoder, encoder, encoder_conv, id_groupe, key_package_compte,
-    rejoindre_conversation, taille4,
+    creer_conversation, decoder, empreinte_lecteur, encoder, encoder_conv, id_groupe,
+    key_package_compte, rejoindre_conversation, taille4,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
 #[path = "conversations/groupes.rs"]
@@ -33,6 +33,8 @@ const COMPTE: &str = "empreinte-du-compte";
 const A: usize = 0;
 const B: usize = 1;
 const CREER: u8 = 0x05;
+const LISTER: u8 = 0x10;
+const PLACE: u8 = 0x11;
 const POSER_POINT: u8 = 0x06;
 const LIRE_POINT: u8 = 0x07;
 const RELAIS: u8 = 0x08;
@@ -58,6 +60,36 @@ struct Boite {
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Id, u64>,
     fermee: bool,
+    /// Époque de la dernière liste d'un groupe ; ses `lecteurs` sont alors des empreintes de jeton.
+    groupe: Option<u64>,
+    administrateurs: BTreeSet<[u8; 32]>,
+}
+
+impl Boite {
+    fn cle(&self, jeton: &[u8; 32]) -> [u8; 32] {
+        self.groupe.map_or(*jeton, |_| empreinte_lecteur(jeton))
+    }
+
+    fn lit(&self, jeton: &[u8; 32]) -> bool {
+        self.lecteurs.contains_key(&self.cle(jeton))
+    }
+
+    /// Droit d'écrire, de poser et de lire le point : à deux, sans jeton ; un groupe, avec celui d'un membre.
+    fn ouverte_a(&self, membre: Option<[u8; 32]>) -> bool {
+        self.groupe.is_some() == membre.is_some() && membre.is_none_or(|j| self.lit(&j))
+    }
+
+    fn administre(&self, jeton: &[u8; 32]) -> bool {
+        self.administrateurs.contains(&self.cle(jeton))
+    }
+}
+
+/// Message sous `0x0F`, et le jeton du membre.
+fn au_nom(m: &[u8]) -> (Option<[u8; 32]>, &[u8]) {
+    match m[0] {
+        0x0F => (Some(m[1..33].try_into().unwrap()), &m[33..]),
+        _ => (None, m),
+    }
 }
 
 /// Sort d'une requête `0x05` à `0x07` retenue : réponse différée, connexion coupée (1006),
@@ -118,8 +150,15 @@ impl Serveur {
         }
     }
 
+    /// Plus d'abonnement pour qui n'est plus lecteur.
+    fn ecarter(&mut self, boite: &IdBoite) {
+        let x = &self.boites[boite];
+        self.abonnes.retain(|a| a.1 != *boite || x.lit(&a.3));
+    }
+
     /// Réponse à une requête `0x05` à `0x07` : `0x87` (données) ou `0x83` (code).
     fn repondre(&mut self, m: &[u8]) -> Vec<u8> {
+        let (membre, m) = au_nom(m);
         let id = &m[1..17];
         let res = |d: &[u8]| [&[0x87][..], id, d].concat();
         let refus = |code: u8| [&[0x83][..], id, &[code]].concat();
@@ -132,13 +171,64 @@ impl Serveur {
             self.creees += 1;
             self.boites.insert(boite, Boite::default());
         }
-        let Some(x) = self.boites.get_mut(&boite) else {
+        if m[0] == LISTER && !self.boites.contains_key(&boite) {
+            if m.len() == 60 + usize::from(m[57]) * 33 {
+                return refus(5);
+            }
+            self.creees += 1;
+            let lui = empreinte_lecteur(&membre.unwrap());
+            let x = Boite {
+                groupe: Some(0),
+                lecteurs: [(lui, 0)].into(),
+                administrateurs: [lui].into(),
+                ..Boite::default()
+            };
+            self.boites.insert(boite, x);
+        }
+        let ouverte = |x: &&mut Boite| x.ouverte_a(membre);
+        let Some(x) = self.boites.get_mut(&boite).filter(ouverte) else {
             return refus(1);
         };
         if x.fermee {
             return refus(9);
         }
         match m[0] {
+            LISTER => {
+                let epoque = u64::from_be_bytes(m[49..57].try_into().unwrap());
+                if !x.administre(&membre.unwrap()) {
+                    return refus(1);
+                }
+                if x.groupe.is_some_and(|e| epoque < e) {
+                    return refus(6);
+                }
+                x.groupe = Some(epoque);
+                let l = m[58..].as_chunks::<33>().0;
+                let l = &l[..usize::from(m[57])];
+                let (rang, avant) = (x.rang, std::mem::take(&mut x.lecteurs));
+                x.administrateurs.clear();
+                for e in l {
+                    let j: [u8; 32] = e[..32].try_into().unwrap();
+                    let curseur = avant.get(&j).copied().unwrap_or(rang);
+                    x.lecteurs.insert(j, curseur);
+                    if e[32] == 1 {
+                        x.administrateurs.insert(j);
+                    }
+                }
+                self.effacer_lus(&boite);
+                self.ecarter(&boite);
+                res(&boite)
+            }
+            PLACE => {
+                let avant = empreinte_lecteur(&membre.unwrap());
+                let l: [u8; 32] = m[49..81].try_into().unwrap();
+                x.lecteurs.remove(&avant);
+                x.lecteurs.insert(l, x.rang);
+                if x.administrateurs.remove(&avant) {
+                    x.administrateurs.insert(l);
+                }
+                self.ecarter(&boite);
+                res(&boite)
+            }
             CREER => {
                 let n = usize::from(m[49]);
                 let l: Vec<[u8; 32]> = (0..n)
@@ -149,9 +239,8 @@ impl Serveur {
                 for j in l {
                     x.lecteurs.entry(j).or_insert(rang);
                 }
-                let restent = x.lecteurs.clone();
-                (self.abonnes).retain(|a| a.1 != boite || restent.contains_key(&a.3));
                 self.effacer_lus(&boite);
+                self.ecarter(&boite);
                 res(&boite)
             }
             POSER_POINT => {
@@ -793,7 +882,8 @@ impl Monde {
     }
 
     /// Le faux serveur, un message de l'app `i`.
-    fn recu_du(&mut self, i: usize, m: &[u8]) {
+    fn recu_du(&mut self, i: usize, entier: &[u8]) {
+        let (membre, m) = au_nom(entier);
         match m[0] {
             0x01 => {
                 for e in m[3..].chunks(56) {
@@ -801,7 +891,7 @@ impl Monde {
                     let lecture: [u8; 32] = e[16..48].try_into().unwrap();
                     let depuis = u64::from_be_bytes(e[48..].try_into().unwrap());
                     let x = self.serveur.boites.get(&boite);
-                    let Some(x) = x.filter(|x| x.lecteurs.contains_key(&lecture)) else {
+                    let Some(x) = x.filter(|x| x.lit(&lecture)) else {
                         self.envoyer_a(i, [&[0x84][..], &boite].concat());
                         continue;
                     };
@@ -809,7 +899,7 @@ impl Monde {
                         self.envoyer_a(i, [&[0x88][..], &boite].concat());
                         continue;
                     }
-                    let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
+                    let depuis = x.lecteurs[&x.cle(&lecture)].max(depuis.min(x.rang));
                     let (trou, rang) = (x.trou, x.rang);
                     let trames: Vec<(u64, Vec<u8>)> = x
                         .trames
@@ -829,7 +919,8 @@ impl Monde {
             0x0D => {
                 let boite = boite_de(m[17..49].try_into().unwrap());
                 let retire: Id = m[49..65].try_into().unwrap();
-                self.recu_du(i, &[&[0x02][..], &m[1..49], &m[65..]].concat());
+                let nom = &entier[..entier.len() - m.len()];
+                self.recu_du(i, &[nom, &[0x02][..], &m[1..49], &m[65..]].concat());
                 let Some(x) = self.serveur.boites.get_mut(&boite) else {
                     return;
                 };
@@ -853,7 +944,8 @@ impl Monde {
                     return;
                 }
                 let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
-                let Some(x) = self.serveur.boites.get_mut(&boite) else {
+                let ouverte = |x: &&mut Boite| x.ouverte_a(membre);
+                let Some(x) = self.serveur.boites.get_mut(&boite).filter(ouverte) else {
                     return self.envoyer_a(i, refus(1));
                 };
                 if x.fermee {
@@ -895,7 +987,8 @@ impl Monde {
                 let rang = u64::from_be_bytes(m[49..57].try_into().unwrap());
                 if let Some(x) = self.serveur.boites.get_mut(&boite) {
                     let rang = rang.min(x.rang);
-                    if let Some(l) = x.lecteurs.get_mut(&lecture).filter(|l| **l < rang) {
+                    let cle = x.cle(&lecture);
+                    if let Some(l) = x.lecteurs.get_mut(&cle).filter(|l| **l < rang) {
                         *l = rang;
                         self.serveur.effacer_lus(&boite);
                     }
@@ -904,7 +997,8 @@ impl Monde {
             // Volatile : relayée en direct aux autres abonnés, jamais rangée.
             0x04 => {
                 let boite = boite_de(m[1..33].try_into().unwrap());
-                if self.serveur.boites.get(&boite).is_none_or(|x| x.fermee) {
+                let ferme = |x: &Boite| x.fermee || !x.ouverte_a(membre);
+                if self.serveur.boites.get(&boite).is_none_or(ferme) {
                     return;
                 }
                 // « État rangé avant l'envoi » : la trame ne peut plus être refaite du disque.
@@ -922,7 +1016,8 @@ impl Monde {
                 let lecture: [u8; 32] = m[33..65].try_into().unwrap();
                 let refus = |code: u8| [&[0x83][..], id, &[code]].concat();
                 let res = |d: &[u8]| [&[0x87][..], id, d].concat();
-                let lecteur = |x: &&mut Boite| x.lecteurs.contains_key(&lecture);
+                let chef = |x: &Boite| x.groupe.is_none() || x.administre(&lecture);
+                let lecteur = |x: &&mut Boite| x.lit(&lecture) && (m[0] == RELAIS || chef(x));
                 let r = match self.serveur.boites.get_mut(&boite).filter(lecteur) {
                     _ if self.serveur.requetes.get(&m[0]) == Some(&Retenue::Echec) => {
                         return self.couper(i, 1006);
@@ -947,8 +1042,8 @@ impl Monde {
                 };
                 self.envoyer_a(i, r);
             }
-            CREER..=LIRE_POINT => {
-                if m[0] == CREER {
+            CREER..=LIRE_POINT | LISTER | PLACE => {
+                if matches!(m[0], CREER | LISTER) {
                     // « S_conv au coffre avant la création de la boîte ».
                     let boite = boite_de(m[17..49].try_into().unwrap());
                     let l = self.apps[i].coffre.iter();
@@ -964,10 +1059,12 @@ impl Monde {
                     Some(Retenue::Inconnue) => self.envoyer_a(i, refus(1)),
                     Some(Retenue::Attente) => {
                         let connexion = self.apps[i].connexion.unwrap();
-                        self.serveur.en_attente.push((i, connexion, m.to_vec()));
+                        self.serveur
+                            .en_attente
+                            .push((i, connexion, entier.to_vec()));
                     }
                     None => {
-                        let r = self.serveur.repondre(m);
+                        let r = self.serveur.repondre(entier);
                         self.envoyer_a(i, r);
                     }
                 }

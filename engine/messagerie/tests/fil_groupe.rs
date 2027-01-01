@@ -505,6 +505,7 @@ fn ce_qu_un_groupe_ne_fait_pas() {
     m.hostile_conv(B, [3; 16], MessageConv::Adieu);
     let invitation = MessageConv::Groupe {
         s_conv: Graine::new([5; 32]),
+        acces: Graine::new([6; 32]),
         nom: "Autre".into(),
     };
     m.hostile_conv(B, [4; 16], invitation);
@@ -617,6 +618,7 @@ fn invitation_dans_la_discussion_a_deux() {
         regle: Regle::UneHeure,
         message: MessageConv::Groupe {
             s_conv: Graine::new([5; 32]),
+            acces: Graine::new([6; 32]),
             nom: "Vacances".into(),
         },
     };
@@ -631,9 +633,10 @@ fn invitation_dans_la_discussion_a_deux() {
     m.dire(B, e);
     m.relancer(B);
     let l = m.tels[B].m.fil(&ik(A)).next().unwrap();
-    let Corps::Invitation { s_conv, nom } = &l.corps else {
+    let Corps::Invitation { s_conv, acces, nom } = &l.corps else {
         panic!("pas une invitation");
     };
     assert_eq!((s_conv.as_bytes(), nom.as_str()), (&[5; 32], "Vacances"));
+    assert_eq!(acces.as_bytes(), &[6; 32]);
     assert!(l.non_lu);
 }

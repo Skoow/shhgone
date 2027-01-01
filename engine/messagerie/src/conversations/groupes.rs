@@ -1,6 +1,6 @@
 //! Groupes à administrateurs (README, « Groupes » ; règles d'un Commit : `groupe_conv.rs` d'`engine/salon`).
 use super::*;
-use shhdrop_salon::{FicheGroupe, Graine, creer_groupe};
+use shhdrop_salon::{FicheGroupe, Graine, creer_groupe, empreinte_lecteur};
 
 /// Notre clé d'un groupe est renouvelée une fois par jour, pas chaque heure : 200 membres le font.
 pub(super) fn periode(g: &Conv) -> u64 {
@@ -84,7 +84,7 @@ impl Conversations {
             let c = creer_groupe(&self.identite, &self.pseudo, nom)?;
             let cles = c.cles();
             let g = Conv {
-                lecture: c.lecture()?,
+                lecture: *self.identite.jeton_membre(c.s_conv())?,
                 mls: c.exporter()?,
                 accepte: false,
                 maj: cx.maintenant,
@@ -107,6 +107,7 @@ impl Conversations {
         cx: &Cx,
         demande: u64,
         s_conv: Zeroizing<[u8; 32]>,
+        acces: Jeton,
         out: &mut Vec<Action>,
     ) {
         let (ik, cles) = (id_groupe(&s_conv), cles_boite(&s_conv));
@@ -117,7 +118,13 @@ impl Conversations {
             Some(_) => Ok(None),
             None => {
                 self.finies.remove(&boite);
-                let g = vierge(minimale(cx, ik, boite, *cles.ecriture()));
+                let g = Conv {
+                    groupe: Some(Groupe {
+                        acces: Some(acces),
+                        ..Groupe::default()
+                    }),
+                    ..vierge(minimale(cx, ik, boite, *cles.ecriture()))
+                };
                 let entrer = Sorte::Entrer(Box::new(g), s_conv);
                 self.ajouter(cx, boite, entrer, Fin::Reponse(demande), out);
                 return self.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, out);
@@ -233,14 +240,14 @@ impl Conversations {
         x: &mut Conv,
         de_nous: bool,
         abandonne: bool,
-        externe: bool,
     ) -> VecDeque<Pas> {
         x.point_du = de_nous;
         if let Some(y) = &mut x.groupe {
             if de_nous {
                 x.retenus = None;
                 let mut faits = y.gestes.drain(..y.en_vol.min(y.gestes.len()));
-                y.lecteurs_dus |= faits.any(|g| matches!(g, GesteGroupe::Retirer(_))) || externe;
+                let liste = |g| !matches!(g, GesteGroupe::Renommer(_) | GesteGroupe::Minuteur(_));
+                y.lecteurs_dus |= faits.any(liste);
             }
             y.en_vol = 0;
         }
@@ -268,9 +275,12 @@ impl Conversations {
         g: &Conv,
         out: &mut Vec<Action>,
     ) -> Result<Option<(Conv, VecDeque<Pas>)>, Erreur> {
-        let depart = g.groupe.as_ref().map_or(Depart::Non, |y| y.depart);
+        let y = g.groupe.as_ref();
+        let depart = y.map_or(Depart::Non, |y| y.depart);
         match depart {
             Depart::Non => Ok(None),
+            // Le serveur ne sait pas encore qui administre après nous.
+            Depart::Voulu if y.is_some_and(|y| y.lecteurs_dus) => Ok(None),
             Depart::Dit(id) => {
                 let id = g.actuel(&id);
                 if !g.envois.iter().any(|e| e.id == id) {
@@ -320,8 +330,10 @@ impl Conversations {
     pub(super) fn inviter(&mut self, cx: &Cx, boite: IdBoite, ik: Ik, out: &mut Vec<Action>) {
         let c = self.convs.get(&boite);
         let invitation = c.and_then(|c| {
+            let acces = self.identite.jeton_acces(c.s_conv(), &ik).ok()?;
             let message = MessageConv::Groupe {
                 s_conv: Graine::new(*c.s_conv()),
+                acces: Graine::new(*acces),
                 nom: c.fiche()?.nom,
             };
             encoder_conv(&EnveloppeConv {
@@ -342,27 +354,49 @@ impl Conversations {
         }
     }
 
-    /// Tous les membres présents, et eux seuls, lisent la boîte.
-    pub(super) fn poser_lecteurs(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
-        self.charger(&boite);
-        let (Some(c), Some(g), Ok(id)) = (
-            self.convs.get(&boite),
-            self.garde.convs.get(&boite),
-            nouvel_id(),
-        ) else {
-            return;
-        };
-        let e = transport::Evenement::Creer {
-            id,
-            ecriture: g.ecriture,
-            lecteurs: c.lecteurs(),
-            jeton: Vec::new(),
-        };
-        self.lecteurs.insert(id, boite);
-        self.transport(cx, e, out);
+    pub(super) fn administrons(&self, boite: &IdBoite) -> bool {
+        let f = self.fiche_de(boite);
+        let nous = |m: &shhdrop_salon::Membre| m.ik == *self.nous() && m.administrateur;
+        f.is_some_and(|f| f.membres.iter().any(nous))
     }
 
-    /// Coupure : refait par l'entretien.
+    /// Invités : le jeton d'accès reçu est échangé contre l'empreinte du nôtre, avant de lire le point.
+    /// Sans réponse à attendre : déjà fait, ou plus invités, la lecture qui suit le dit.
+    pub(super) fn prendre_place(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        ecriture: Jeton,
+        membre: Option<Jeton>,
+        out: &mut Vec<Action>,
+    ) {
+        let y = self.garde.convs.get(&boite).and_then(|g| g.groupe.as_ref());
+        if let (Some(acces), Some(membre), Ok(id)) = (y.and_then(|y| y.acces), membre, nouvel_id())
+        {
+            let e = transport::Evenement::PrendrePlace {
+                id,
+                ecriture,
+                acces,
+                l: empreinte_lecteur(&membre),
+            };
+            self.transport(cx, e, out);
+        }
+    }
+
+    /// Les membres et les invités, avec leur rôle : seuls à pouvoir se servir de la boîte.
+    pub(super) fn poser_lecteurs(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
+        self.charger(&boite);
+        let (Some(c), Some(g)) = (self.convs.get(&boite), self.garde.convs.get(&boite)) else {
+            return;
+        };
+        if let Some((id, e)) = boite_neuve(c, g.ecriture, g.membre(), Vec::new()) {
+            self.lecteurs.insert(id, boite);
+            self.transport(cx, e, out);
+        }
+    }
+
+    /// Coupure : refait par l'entretien, comme un refus alors que nous administrons (la liste qui nous
+    /// nomme n'est pas encore arrivée). Époque dépassée : une liste plus récente dit la nôtre.
     pub(super) fn lecteurs_poses(
         &mut self,
         cx: &Cx,
@@ -370,13 +404,22 @@ impl Conversations {
         resultat: Reponse,
         out: &mut Vec<Action>,
     ) {
-        if resultat.is_err_and(passagere) {
+        use transport::Erreur::Refus;
+        let refaire = match resultat {
+            Err(Refus(Code::BoiteInconnue)) => self.administrons(&boite),
+            r => r.is_err_and(passagere),
+        };
+        if refaire {
             return;
         }
         let g = self.garde.convs.get_mut(&boite);
         if let Some(y) = g.and_then(|g| g.groupe.as_mut()) {
             y.lecteurs_dus = false;
-            self.ajouter(cx, boite, Sorte::Regarder, Fin::Rien, out);
+            let sorte = match y.depart {
+                Depart::Voulu => Sorte::Partir,
+                _ => Sorte::Regarder,
+            };
+            self.ajouter(cx, boite, sorte, Fin::Rien, out);
         }
     }
 }

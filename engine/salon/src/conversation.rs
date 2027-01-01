@@ -74,7 +74,7 @@ type EtatConversation<'a, S = [u8; 32]> = (
 );
 
 /// Octets postcard dans un tampon effacé à la destruction.
-fn en_postcard<T: serde::Serialize>(v: &T) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn en_postcard<T: serde::Serialize>(v: &T) -> Result<Zeroizing<Vec<u8>>> {
     let taille = postcard::serialize_with_flavor(v, postcard::ser_flavors::Size::default())
         .map_err(|_| Error::MlsInterne)?;
     let mut tampon = Zeroizing::new(vec![0u8; taille]);
@@ -702,7 +702,8 @@ impl Conversation {
         }
     }
 
-    /// Jeton de lecture de notre feuille (plan, décision 4).
+    /// Jeton de lecture de notre feuille (plan, décision 4) ; à deux seulement, comme [`Self::lecteurs`] : un
+    /// groupe a [`IdentiteCompte::jeton_membre`] et [`Self::places`].
     pub fn lecture(&self) -> Result<[u8; 32]> {
         let nous = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
         Ok(jeton_lecture(&self.s_conv, nous.signature_key().as_slice()))

@@ -9,7 +9,7 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{Corps, Methode, Requete};
 use shhdrop_messagerie::contacts::Recue;
-use shhdrop_salon::{boite_de, boite_demandes, taille4};
+use shhdrop_salon::{boite_de, boite_demandes, empreinte_lecteur, taille4};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const JOUR_MS: u64 = 86_400_000;
@@ -688,6 +688,10 @@ impl Serveur {
             return self.annoncer_cles(i);
         }
         assert!(self.annonces.contains(&i), "message sans laissez-passer");
+        let (membre, m) = match m[0] {
+            0x0F => (Some(<[u8; 32]>::try_from(&m[1..33]).unwrap()), &m[33..]),
+            _ => (None, m),
+        };
         let id = m[1..17].to_vec();
         let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
         let res = |d: &[u8]| [&[0x87][..], &id, d].concat();
@@ -698,7 +702,7 @@ impl Serveur {
                     let lecture: [u8; 32] = e[16..48].try_into().unwrap();
                     let depuis = u64::from_be_bytes(e[48..].try_into().unwrap());
                     let x = self.boites.get(&boite);
-                    let Some(x) = x.filter(|x| x.lecteurs.contains_key(&lecture)) else {
+                    let Some(x) = x.filter(|x| x.lit(&lecture)) else {
                         self.courrier.push((i, [&[0x84][..], &boite].concat()));
                         continue;
                     };
@@ -706,7 +710,7 @@ impl Serveur {
                         self.courrier.push((i, [&[0x88][..], &boite].concat()));
                         continue;
                     }
-                    let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
+                    let depuis = x.lecteurs[&x.cle(&lecture)].max(depuis.min(x.rang));
                     for (r, t) in x.trames.range(depuis + 1..) {
                         let trame = [&[0x81][..], &boite, &r.to_be_bytes(), t].concat();
                         self.courrier.push((i, trame));
@@ -722,7 +726,8 @@ impl Serveur {
                     return self.courrier.push((i, refus(code)));
                 }
                 let boite = boite_de(m[17..49].try_into().unwrap());
-                let Some(x) = self.boites.get_mut(&boite) else {
+                let ouverte = |x: &&mut BoiteConv| x.ouverte_a(membre);
+                let Some(x) = self.boites.get_mut(&boite).filter(ouverte) else {
                     return self.courrier.push((i, refus(1)));
                 };
                 let k = u64::from(m[49]);
@@ -749,10 +754,9 @@ impl Serveur {
                 let boite: [u8; 16] = m[1..17].try_into().unwrap();
                 let lecture: [u8; 32] = m[17..49].try_into().unwrap();
                 let rang = u64::from_be_bytes(m[49..57].try_into().unwrap());
-                if let Some(l) = self
-                    .boites
-                    .get_mut(&boite)
-                    .and_then(|x| x.lecteurs.get_mut(&lecture))
+                if let Some(x) = self.boites.get_mut(&boite)
+                    && let cle = x.cle(&lecture)
+                    && let Some(l) = x.lecteurs.get_mut(&cle)
                 {
                     *l = rang.max(*l);
                 }
@@ -760,7 +764,8 @@ impl Serveur {
             // Volatile : relayée en direct aux autres abonnés, jamais rangée.
             0x04 => {
                 let boite = boite_de(m[1..33].try_into().unwrap());
-                if self.boites.get(&boite).is_none_or(|x| x.fermee) {
+                let ferme = |x: &BoiteConv| x.fermee || !x.ouverte_a(membre);
+                if self.boites.get(&boite).is_none_or(ferme) {
                     return;
                 }
                 self.volatiles += 1;
@@ -773,11 +778,54 @@ impl Serveur {
             0x08 => {
                 let boite: [u8; 16] = m[17..33].try_into().unwrap();
                 let lecture: [u8; 32] = m[33..65].try_into().unwrap();
-                let lecteur = |x: &&BoiteConv| x.lecteurs.contains_key(&lecture);
+                let lecteur = |x: &&BoiteConv| x.lit(&lecture);
                 let r = match self.boites.get(&boite).filter(lecteur) {
                     None => refus(1),
                     Some(x) if x.fermee => refus(9),
                     Some(_) => res(RELAIS_JSON.as_bytes()),
+                };
+                self.courrier.push((i, r));
+            }
+            // Liste d'un groupe : boîte neuve contre un jeton, sinon par un administrateur.
+            0x10 => {
+                let boite = boite_de(m[17..49].try_into().unwrap());
+                let epoque = u64::from_be_bytes(m[49..57].try_into().unwrap());
+                let (l, jeton) = m[58..].split_at(usize::from(m[57]) * 33);
+                let lui = empreinte_lecteur(&membre.unwrap());
+                let r = match self.boites.get(&boite) {
+                    Some(x) if x.fermee => refus(9),
+                    Some(x) if !x.administrateurs.contains(&lui) => refus(1),
+                    Some(x) if x.groupe > Some(epoque) => refus(6),
+                    None if jetons::verifier(&self.spki, HOTE, &jeton[2..]).is_err() => refus(5),
+                    _ => {
+                        let x = self.boites.entry(boite).or_default();
+                        x.groupe = Some(epoque);
+                        let avant = std::mem::take(&mut x.lecteurs);
+                        x.administrateurs.clear();
+                        for e in l.chunks(33) {
+                            let j: [u8; 32] = e[..32].try_into().unwrap();
+                            let curseur = avant.get(&j).copied().unwrap_or(x.rang);
+                            x.lecteurs.insert(j, curseur);
+                            if e[32] == 1 {
+                                x.administrateurs.insert(j);
+                            }
+                        }
+                        res(&boite)
+                    }
+                };
+                self.courrier.push((i, r));
+            }
+            // L'invité prend sa place : son jeton d'accès ne vaut plus rien.
+            0x11 => {
+                let boite = boite_de(m[17..49].try_into().unwrap());
+                let ouverte = |x: &&mut BoiteConv| x.ouverte_a(membre);
+                let r = match self.boites.get_mut(&boite).filter(ouverte) {
+                    None => refus(1),
+                    Some(x) => {
+                        x.lecteurs.remove(&x.cle(&membre.unwrap()));
+                        x.lecteurs.insert(m[49..81].try_into().unwrap(), x.rang);
+                        res(&boite)
+                    }
                 };
                 self.courrier.push((i, r));
             }
@@ -790,7 +838,8 @@ impl Serveur {
                     }
                     self.boites.insert(boite, BoiteConv::default());
                 }
-                let Some(x) = self.boites.get_mut(&boite) else {
+                let ouverte = |x: &&mut BoiteConv| x.ouverte_a(membre);
+                let Some(x) = self.boites.get_mut(&boite).filter(ouverte) else {
                     return self.courrier.push((i, refus(1)));
                 };
                 let r = match m[0] {
@@ -830,7 +879,7 @@ impl Serveur {
                     ),
                     _ => (m[17..33].try_into().unwrap(), &m[33..65], &m[65..]),
                 };
-                let lecteur = |x: &&BoiteConv| x.lecteurs.contains_key(lecture);
+                let lecteur = |x: &&BoiteConv| x.lit(lecture.try_into().unwrap());
                 let r = match self.boites.get(&boite).filter(lecteur) {
                     None => refus(1),
                     Some(x) if x.fermee => refus(9),
@@ -882,6 +931,24 @@ pub struct BoiteConv {
     /// Dépôt → rang de sa dernière trame.
     pub depots: BTreeMap<Vec<u8>, u64>,
     pub fermee: bool,
+    /// Époque de la liste d'un groupe ; ses `lecteurs` sont alors des empreintes de jeton.
+    pub groupe: Option<u64>,
+    pub administrateurs: BTreeSet<[u8; 32]>,
+}
+
+impl BoiteConv {
+    fn cle(&self, jeton: &[u8; 32]) -> [u8; 32] {
+        self.groupe.map_or(*jeton, |_| empreinte_lecteur(jeton))
+    }
+
+    fn lit(&self, jeton: &[u8; 32]) -> bool {
+        self.lecteurs.contains_key(&self.cle(jeton))
+    }
+
+    /// Droit d'écrire, de poser et de lire le point : à deux, sans jeton ; un groupe, avec celui d'un membre.
+    fn ouverte_a(&self, membre: Option<[u8; 32]>) -> bool {
+        self.groupe.is_some() == membre.is_some() && membre.is_none_or(|j| self.lit(&j))
+    }
 }
 
 pub fn fiche_json(f: &Fiche) -> Value {

@@ -1,6 +1,6 @@
 //! Groupes (`src/conversations/groupes.rs`), entre trois appareils ou plus et le même faux serveur.
 use super::*;
-use shhdrop_messagerie::Depart;
+use shhdrop_messagerie::{Depart, protocole};
 use shhdrop_salon::{FicheGroupe, GesteGroupe, decoder_conv};
 
 const C: usize = 2;
@@ -57,22 +57,25 @@ impl Monde {
         self.apps[i].reponses[&d]
     }
 
-    /// `S_conv` et nom de la dernière invitation reçue par `i`.
-    fn invitation(&self, i: usize) -> Option<([u8; 32], String)> {
+    /// `S_conv`, jeton d'accès et nom de la dernière invitation reçue par `i`.
+    fn invitation(&self, i: usize) -> Option<([u8; 32], [u8; 32], String)> {
         self.apps[i]
             .recus
             .iter()
             .rev()
             .find_map(|(d, _)| match decoder_conv(d).ok()??.message {
-                MessageConv::Groupe { s_conv, nom } => Some((*s_conv.as_bytes(), nom)),
+                MessageConv::Groupe { s_conv, acces, nom } => {
+                    Some((*s_conv.as_bytes(), *acces.as_bytes(), nom))
+                }
                 _ => None,
             })
     }
 
     fn entrer(&mut self, i: usize) {
-        let s = self.invitation(i).unwrap().0;
+        let (s, acces, _) = self.invitation(i).unwrap();
         let d = self.ev(i, |demande| Evenement::EntrerGroupe {
             demande,
+            acces,
             s_conv: Zeroizing::new(s),
         });
         assert_eq!(self.apps[i].reponses[&d], Ok(None));
@@ -175,7 +178,7 @@ fn groupe_cree_invite_accepte_ecrit() {
     // Invités, pas entrés : ils n'ont que l'invitation, par la discussion à deux.
     let l = [(A, true, true), (B, false, false), (C, false, false)];
     assert_eq!(m.membres(A, g), l);
-    assert_eq!(m.invitation(B).unwrap().1, "Vacances");
+    assert_eq!(m.invitation(B).unwrap().2, "Vacances");
     assert_eq!(m.moteur(B).fiche(&g), None);
     m.ecrire_a(A, g, "avant").unwrap();
     assert!(m.lu(B, g, "avant").is_empty());
@@ -391,21 +394,224 @@ fn base_perdue() {
     m.dire_a(C, g, &[A, B], "revenu quand même");
 }
 
-/// Personne ne lit la boîte d'un groupe avec un appareil qu'on n'y a pas mis ; un membre qui
-/// remplace les lecteurs n'écarte personne pour longtemps.
+/// La liste n'est pas arrivée tout de suite et ne connaît pas encore C, déjà entré : écarté, il reprend sa
+/// place avec son invitation.
 #[test]
-fn lecteurs_remplaces_par_un_membre() {
-    let (mut m, g, boite) = Monde::trio();
-    let b = m.apps[B].lecture(&boite);
+fn liste_en_retard() {
+    let mut m = Monde::etoile(3);
+    let (g, boite) = m.creer_groupe("Vacances");
+    m.inviter_et_entrer(g, &[B]);
+    m.retenir(LISTER, Retenue::Attente);
+    m.gerer(A, g, vec![GesteGroupe::Inviter(ik(3))]).unwrap();
+    m.lacher(LISTER);
+    let avant = m.serveur.boites[&boite].clone();
+    m.entrer(C);
     let x = m.serveur.boites.get_mut(&boite).unwrap();
-    x.lecteurs.retain(|l, _| *l == b);
-    m.serveur.abonnes.retain(|a| a.1 != boite || a.3 == b);
-    for i in [A, C] {
+    (x.lecteurs, x.administrateurs) = (avant.lecteurs, avant.administrateurs);
+    m.serveur.ecarter(&boite);
+    m.couper(C, 1006);
+    m.vider();
+    m.avancer(2 * MINUTE);
+    m.dire_a(C, g, &[A, B], "toujours là");
+    m.dire_a(A, g, &[B, C], "vu");
+}
+
+/// Empreintes de la boîte, chacune avec son rôle.
+fn inscrits(m: &Monde, boite: &IdBoite) -> Vec<([u8; 32], bool)> {
+    let x = &m.serveur.boites[boite];
+    let role = |l: &[u8; 32]| (*l, x.administrateurs.contains(l));
+    x.lecteurs.keys().map(role).collect()
+}
+
+impl Monde {
+    /// Empreinte du jeton de `i` dans le groupe de secret `s`.
+    fn empreinte(&self, i: usize, s: &[u8; 32]) -> [u8; 32] {
+        let id = IdentiteCompte::importer(&self.apps[i].identite).unwrap();
+        empreinte_lecteur(&id.jeton_membre(s).unwrap())
+    }
+}
+
+/// Attaque : retiré, ou invité qui a dit non. Le jeton de chacun quitte la boîte, et ce qu'il garde
+/// (`S_conv`, jeton d'accès) n'y ouvre plus rien.
+#[test]
+fn jetons_ecartes_avec_le_membre() {
+    let (mut m, g, boite) = Monde::trio();
+    let (s, acces, _) = m.invitation(B).unwrap();
+    let (a, b, c) = (m.empreinte(A, &s), m.empreinte(B, &s), m.empreinte(C, &s));
+    let mut tous = vec![(a, true), (b, false), (c, false)];
+    tous.sort_unstable();
+    assert_eq!(inscrits(&m, &boite), tous);
+    m.gerer(A, g, vec![GesteGroupe::Retirer(ik(2))]).unwrap();
+    tous.retain(|x| x.0 != b);
+    assert_eq!(inscrits(&m, &boite), tous);
+
+    // Invité de nouveau, puis invitation retirée sans réponse.
+    m.gerer(A, g, vec![GesteGroupe::Inviter(ik(2))]).unwrap();
+    let inscrit = |m: &Monde| m.serveur.boites[&boite].lit(&acces);
+    assert!(inscrit(&m));
+    m.gerer(A, g, vec![GesteGroupe::Retirer(ik(2))]).unwrap();
+    assert!(!inscrit(&m));
+
+    // Son app modifiée : avec l'écriture seule, son ancien jeton ou son invitation.
+    let ecriture = *cles_boite(&s).ecriture();
+    let jeton = {
+        let id = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
+        *id.jeton_membre(&s).unwrap()
+    };
+    for membre in [None, Some(jeton), Some(acces)] {
+        let id = [7; 16];
+        for x in [
+            protocole::lire_point(&id, &ecriture),
+            protocole::poser_point(&id, &ecriture, &[0; 100]),
+            protocole::lister(&id, &ecriture, 99, &[(b, true)], &[]).unwrap(),
+            protocole::prendre_place(&id, &ecriture, &b),
+        ] {
+            let r = m.serveur.repondre(&protocole::au_nom(membre.as_ref(), x));
+            assert_eq!((r[0], r[17]), (0x83, 1));
+        }
+    }
+    m.dire_a(C, g, &[A], "entre nous");
+}
+
+/// Attaque : `S_conv` et les clés publiques ne donnent le jeton de personne, et l'app ne dit au serveur
+/// aucun jeton d'un autre.
+#[test]
+fn chacun_ne_connait_que_son_jeton() {
+    let (m, _, boite) = Monde::trio();
+    for i in [A, B, C] {
+        let s = m.invitation(B).unwrap().0;
+        let sien = m.apps[i].lecture(&boite);
+        assert_eq!(empreinte_lecteur(&sien), m.empreinte(i, &s));
+        let c = Conv::de_json(&m.disque(i, &boite)).unwrap();
+        let c = Conversation::importer(&c.mls).unwrap();
+        for calculable in c.lecteurs() {
+            assert!(!m.serveur.boites[&boite].lit(&calculable));
+        }
+    }
+}
+
+/// Seul un administrateur dit la liste : ni l'entrée ni le retour d'un membre ne la changent.
+#[test]
+fn seul_un_administrateur_dit_la_liste() {
+    let (mut m, g, boite) = Monde::trio();
+    // Création, puis invitation de B et de C.
+    assert_eq!((m.vues(LISTER), m.vues(PLACE)), (2, 2));
+    m.rouvrir(B);
+    m.dire_a(B, g, &[A, C], "revenu");
+    assert_eq!(m.vues(LISTER), 2);
+    let r = m.gerer(B, g, vec![GesteGroupe::Retirer(ik(3))]);
+    assert!(r.is_err());
+    assert_eq!(m.serveur.boites[&boite].lecteurs.len(), 3);
+}
+
+/// Attaque : un administrateur retiré connaît les jetons d'accès qu'il a donnés. Ils partent avec lui.
+#[test]
+fn invitations_d_un_administrateur_retire() {
+    let (mut m, g, boite) = Monde::trio();
+    m.ajouter_ami(3);
+    let nommer = |i: usize| GesteGroupe::Nommer {
+        ik: ik(i as u8 + 1),
+        administrateur: true,
+    };
+    m.gerer(A, g, vec![nommer(B), GesteGroupe::Inviter(ik(4))])
+        .unwrap();
+    let acces = m.invitation(3).unwrap().1;
+    assert!(m.serveur.boites[&boite].lit(&acces));
+    m.gerer(B, g, vec![GesteGroupe::Retirer(ik(1))]).unwrap();
+    let x = &m.serveur.boites[&boite];
+    assert!(!x.lit(&acces) && x.lecteurs.len() == 2);
+    m.entrer(3);
+    m.avancer(HEURE);
+    m.sans_groupe(3, g, &boite);
+}
+
+/// Nommé, il agit avant que la liste qui le nomme n'arrive : la sienne est refusée, puis redite.
+#[test]
+fn nomme_avant_la_liste() {
+    let (mut m, g, boite) = Monde::trio();
+    m.retenir(LISTER, Retenue::Attente);
+    let nommer = GesteGroupe::Nommer {
+        ik: ik(2),
+        administrateur: true,
+    };
+    m.gerer(A, g, vec![nommer]).unwrap();
+    let tenue = std::mem::take(&mut m.serveur.en_attente);
+    m.tuer(A);
+    m.serveur.requetes.remove(&LISTER);
+    m.gerer(B, g, vec![GesteGroupe::Retirer(ik(3))]).unwrap();
+    assert_eq!(m.serveur.boites[&boite].lecteurs.len(), 3);
+    for (_, _, liste) in tenue {
+        assert_eq!(m.serveur.repondre(&liste)[0], 0x87);
+    }
+    m.avancer(2 * MINUTE);
+    assert_eq!(m.serveur.boites[&boite].lecteurs.len(), 2);
+    let c = Conv::de_json(&m.disque(B, &boite)).unwrap();
+    assert!(!c.groupe.unwrap().lecteurs_dus);
+}
+
+/// Deux retraits à la suite, listes arrivées à l'envers : l'ancienne est refusée.
+#[test]
+fn listes_a_l_envers() {
+    let (mut m, g, boite) = Monde::trio();
+    let nommer = GesteGroupe::Nommer {
+        ik: ik(2),
+        administrateur: true,
+    };
+    m.ajouter_ami(3);
+    m.gerer(A, g, vec![nommer, GesteGroupe::Inviter(ik(4))])
+        .unwrap();
+    m.entrer(3);
+    m.retenir(LISTER, Retenue::Attente);
+    m.gerer(A, g, vec![GesteGroupe::Retirer(ik(3))]).unwrap();
+    m.gerer(B, g, vec![GesteGroupe::Retirer(ik(4))]).unwrap();
+    m.serveur.en_attente.reverse();
+    m.lacher(LISTER);
+    let s = m.invitation(B).unwrap().0;
+    let mut l = vec![(m.empreinte(A, &s), true), (m.empreinte(B, &s), true)];
+    l.sort_unstable();
+    assert_eq!(inscrits(&m, &boite), l);
+    m.avancer(MINUTE);
+    assert_eq!(inscrits(&m, &boite), l);
+    m.dire_a(A, g, &[B], "à deux");
+}
+
+/// Dernier administrateur, il ne part qu'une fois son remplaçant connu du serveur.
+#[test]
+fn depart_apres_la_liste() {
+    let (mut m, g, boite) = Monde::trio();
+    m.retenir(LISTER, Retenue::Attente);
+    m.quitter(A, g);
+    assert!(m.moteur(A).fiche(&g).is_some());
+    m.lacher(LISTER);
+    m.avancer(MINUTE);
+    m.sans_groupe(A, g, &boite);
+    let s = m.invitation(B).unwrap().0;
+    let mut l = vec![(m.empreinte(B, &s), true), (m.empreinte(C, &s), false)];
+    l.sort_unstable();
+    assert_eq!(inscrits(&m, &boite), l);
+}
+
+/// Base du serveur perdue pour de bon : la boîte revient par l'administrateur, contre un jeton ; les autres
+/// attendent sans en demander.
+#[test]
+fn boite_recreee_par_un_administrateur() {
+    let (mut m, g, boite) = Monde::trio();
+    let creees = m.serveur.creees;
+    m.hors_ligne(A);
+    m.serveur.boites.clear();
+    m.serveur.base = [9; 16];
+    for i in [B, C] {
         m.couper(i, 1006);
     }
     m.vider();
-    m.avancer(2 * MINUTE);
-    m.dire_a(B, g, &[A, C], "toujours là");
+    m.avancer(5 * MINUTE);
+    assert!(!m.serveur.boites.contains_key(&boite));
+    m.en_ligne(A);
+    m.avancer(10 * MINUTE);
+    assert!(m.serveur.boites[&boite].groupe.is_some());
+    assert_eq!(m.serveur.boites[&boite].lecteurs.len(), 3);
+    assert!(m.serveur.creees > creees);
+    m.dire_a(C, g, &[A, B], "revenue");
 }
 
 /// Le minuteur du groupe s'applique à chaque message ; un message rejoué ne revient pas.
@@ -504,10 +710,11 @@ fn entree_coupee_partout() {
         let mut m = Monde::etoile(2);
         let (g, _) = m.creer_groupe("Vacances");
         m.gerer(A, g, vec![GesteGroupe::Inviter(ik(2))]).unwrap();
-        let s = m.invitation(B).unwrap().0;
+        let (s, acces, _) = m.invitation(B).unwrap();
         m.apps[B].tuer_au_rangement = Some(n);
         m.ev(B, |demande| Evenement::EntrerGroupe {
             demande,
+            acces,
             s_conv: Zeroizing::new(s),
         });
         let fini = m.apps[B].m.is_some();

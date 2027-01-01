@@ -152,8 +152,9 @@ fn vote(choix: &[u8]) -> MessageConv {
 
 fn invitation(nom: &str) -> MessageConv {
     let s_conv = Graine::new(derive("groupe"));
+    let acces = Graine::new(derive("groupe-acces"));
     let nom = nom.into();
-    MessageConv::Groupe { s_conv, nom }
+    MessageConv::Groupe { s_conv, acces, nom }
 }
 
 #[test]

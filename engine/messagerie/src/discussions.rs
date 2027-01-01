@@ -1448,9 +1448,9 @@ impl Discussion {
                 };
                 self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
             }
-            MessageConv::Groupe { s_conv, nom } => {
+            MessageConv::Groupe { s_conv, acces, nom } => {
                 let nom = Zeroizing::new(nom);
-                let corps = Corps::Invitation { s_conv, nom };
+                let corps = Corps::Invitation { s_conv, acces, nom };
                 self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
             }
             MessageConv::Sondage(_) | MessageConv::Vote { .. } => {}

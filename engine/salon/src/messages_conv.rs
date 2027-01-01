@@ -268,6 +268,8 @@ pub enum MessageConv {
     /// Invitation dans le groupe de secret `s_conv`.
     Groupe {
         s_conv: Graine,
+        /// Jeton d'accès à la boîte, pour cet invité seulement.
+        acces: Graine,
         nom: String,
     },
     Sondage(Sondage),
@@ -563,9 +565,10 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             w.write_all(b",\"r\":")?;
             serde_json::to_writer(&mut *w, choix)?;
         }
-        MessageConv::Groupe { s_conv, nom } => {
+        MessageConv::Groupe { s_conv, acces, nom } => {
             k(w, "groupe")?;
             cle_graine(w, "s", s_conv)?;
+            cle_graine(w, "a", acces)?;
             cle_texte(w, "x", nom)?;
         }
         MessageConv::Vignette { image } => {
@@ -753,6 +756,7 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "groupe" => MessageConv::Groupe {
             s_conv: graine(o, "s")?,
+            acces: graine(o, "a")?,
             nom: texte(o, "x")?,
         },
         "vignette" => MessageConv::Vignette {

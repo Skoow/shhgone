@@ -32,7 +32,10 @@ use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::suppression::annoncee;
-use shhdrop_salon::{IdentiteCompte, SortePiece, boite_demandes, cles_boite, taille4};
+use shhdrop_salon::{
+    GesteGroupe, IdentiteCompte, SortePiece, TAILLES4, boite_demandes, cles_boite,
+    empreinte_lecteur, taille4,
+};
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 use telephone::{ADRESSE, Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
@@ -696,7 +699,7 @@ fn moteur_et_serveur() {
     });
     assert_eq!(m.srv.fouiller_garde(&[extrait]), BTreeSet::new());
     let champs = [&cles.boite()[..], &de_b, &piece];
-    let apres = fichier::demander(&m.voie(b), 0x0B, &champs);
+    let apres = fichier::demander(&m.voie(b), None, 0x0B, &champs);
     assert_eq!(apres, Err(10));
     for jeton in &m.tels[b.tel].jetons_segments {
         assert_eq!(fichier::premier(&m.srv, jeton), 404);
@@ -779,6 +782,9 @@ fn moteur_et_serveur() {
     );
     m.etape("arrêts brutaux du serveur");
 
+    let groupe = groupe_ferme_au_membre_retire(&mut m, a, b);
+    m.etape("groupe");
+
     // Le serveur vient de lire l'entrée de A : le témoin de la mémoire la cherche.
     assert!(m.chercher(b, PSEUDOS[0]).is_some());
     fouiller(&m, a, velo, z, &secrets);
@@ -801,6 +807,12 @@ fn moteur_et_serveur() {
     assert!(m.lus(a, b, true).is_empty());
     m.echanger(a, b, "texte-repere-retour");
     m.echanger(velo, z, "texte-repere-velo-retour");
+    // Son groupe aussi, avec le même jeton.
+    m.attendre("groupe revenu", |m| {
+        let c = m.tels[a.tel].conversations(a.soi).unwrap();
+        c.fiche(&groupe.ik).is_some()
+    });
+    m.ecrire(a, groupe, "texte-repere-groupe-retour", SEPT_JOURS);
     m.etape("déconnexion et retour");
 
     // Identité supprimée : son contact l'apprend ; le serveur oublie son pseudo tout de suite, le reste
@@ -913,6 +925,119 @@ fn moteur_et_serveur() {
         .collect();
     assert_eq!(m.srv.fouiller(&l), BTreeSet::new());
     m.srv.tuer();
+}
+
+/// A crée un groupe, B y entre et y écrit, A le retire. Une app modifiée qui a tout gardé (`S_conv`, son
+/// jeton, les clés publiques) n'y peut plus rien.
+fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
+    let conv = |m: &mut Monde, v: Voix, quoi: &str, e: &dyn Fn(u64) -> V| {
+        m.faire(v.tel, quoi, |demande| {
+            de(v.soi, C::Conversations(e(demande)))
+        });
+    };
+    conv(m, a, "groupe", &|demande| V::CreerGroupe {
+        demande,
+        nom: "nom-repere-groupe".into(),
+    });
+    m.textes.push("nom-repere-groupe".into());
+    let c = m.tels[a.tel].conversations(a.soi).unwrap();
+    let ik = *c.groupes().next().unwrap();
+    let gerer = |g: GesteGroupe| {
+        move |demande| V::Gerer {
+            demande,
+            ik,
+            gestes: vec![g.clone()],
+        }
+    };
+    conv(m, a, "inviter", &gerer(GesteGroupe::Inviter(b.ik)));
+    let mut recu = None;
+    m.attendre("invitation", |m| {
+        recu = m.fil(b, a).iter().find_map(|l| match &l.corps {
+            Corps::Invitation { s_conv, acces, .. } => {
+                Some((*s_conv.as_bytes(), *acces.as_bytes()))
+            }
+            _ => None,
+        });
+        recu.is_some()
+    });
+    let (s, acces) = recu.unwrap();
+    conv(m, b, "entrer", &|demande| V::EntrerGroupe {
+        demande,
+        s_conv: Zeroizing::new(s),
+        acces,
+    });
+    let g = |v: Voix| Voix { ik, ..v };
+    m.attendre("B entré", |m| {
+        let c = m.tels[b.tel].conversations(b.soi).unwrap();
+        let f = c.fiche(&ik);
+        f.is_some_and(|f| f.membres.iter().all(|m| m.pseudo.is_some()))
+    });
+    m.ecrire(b, g(b), "texte-repere-groupe-b", SEPT_JOURS);
+    m.attendre("lu dans le groupe", |m| {
+        m.lus(a, g(a), false).contains(&"texte-repere-groupe-b")
+    });
+
+    let jeton = |m: &Monde, v: Voix| {
+        let id = IdentiteCompte::importer(m.jeu(v).appareil.as_ref().unwrap()).unwrap();
+        *id.jeton_membre(&s).unwrap()
+    };
+    let (ja, jb) = (jeton(m, a), jeton(m, b));
+    let cles = cles_boite(&s);
+    let (boite, e) = (cles.boite(), cles.ecriture());
+    let sa_boite = format!(
+        "SELECT lower(hex(l)), administre FROM lecteurs WHERE boite = x'{}' ORDER BY administre",
+        hex(boite)
+    );
+    let ligne = |j: &[u8; 32], chef: u8| vec![hex(&empreinte_lecteur(j)).into(), chef.into()];
+    let l: Vec<Vec<serde_json::Value>> = vec![ligne(&jb, 0), ligne(&ja, 1)];
+    assert_eq!(m.srv.sql("messagerie.db", &sa_boite), l);
+    let lire = |m: &Monde, membre| fichier::demander(&m.voie(b), membre, 0x07, &[e]);
+    assert!(lire(m, Some(&jb)).is_ok(), "témoin");
+    assert_eq!(lire(m, None), Err(1));
+    assert_eq!(lire(m, Some(&acces)), Err(1), "invitation déjà échangée");
+    // Un membre ne change pas la liste et ne ferme pas la boîte.
+    let liste = [
+        &(1u64 << 40).to_be_bytes()[..],
+        &[1],
+        &empreinte_lecteur(&jb),
+        &[1, 0, 0],
+    ]
+    .concat();
+    let lister = |m: &Monde| fichier::demander(&m.voie(b), Some(&jb), 0x10, &[e, &liste]);
+    assert_eq!(lister(m), Err(1));
+    assert_eq!(
+        fichier::demander(&m.voie(b), None, 0x09, &[boite, &jb]),
+        Err(1)
+    );
+
+    conv(m, a, "retirer", &gerer(GesteGroupe::Retirer(b.ik)));
+    m.attendre("B retiré", |m| {
+        m.tels[b.tel].terminees.contains(&ik) && m.srv.sql("messagerie.db", &sa_boite).len() == 1
+    });
+    let point = [&b"SHP1"[..], &99u64.to_be_bytes(), &[0xFF; 65_524]].concat();
+    let trame = [&b"SHC4"[..], &vec![0; TAILLES4[0] - 4]].concat();
+    let place = empreinte_lecteur(&jb);
+    for membre in [None, Some(&jb), Some(&acces)] {
+        for (sorte, champs) in [
+            (0x02, [&e[..], &[1], &trame]),
+            (0x06, [&e[..], &point, &[]]),
+            (0x07, [&e[..], &[], &[]]),
+            (0x10, [&e[..], &liste, &[]]),
+            (0x11, [&e[..], &place, &[]]),
+        ] {
+            // Sans jeton, la liste et la place ne sont pas des messages.
+            if membre.is_none() && sorte >= 0x10 {
+                continue;
+            }
+            let r = fichier::demander(&m.voie(b), membre, sorte, &champs);
+            assert_eq!(r, Err(1), "{sorte:#x}");
+        }
+    }
+    assert_eq!(
+        fichier::demander(&m.voie(b), None, 0x09, &[boite, &jb]),
+        Err(1)
+    );
+    g(a)
 }
 
 /// Disque, bases, requêtes, trames, sorties et mémoire du serveur.
@@ -1039,9 +1164,11 @@ fn base_des_boites(srv: &Serveur) {
             "boites.epoque",
             "boites.inacheve",
             "boites.fermee",
+            "boites.groupe",
             "lecteurs.boite",
             "lecteurs.l",
             "lecteurs.curseur",
+            "lecteurs.administre",
             "morceaux_point.boite",
             "morceaux_point.epoque",
             "morceaux_point.i",
@@ -1075,7 +1202,11 @@ fn formats(srv: &Serveur) {
     };
     let mut vus = [0; 5];
     for t in srv.trames.borrow().iter() {
-        let o = &t.octets[..];
+        // 0x0F : au nom du membre d'un groupe.
+        let o = match t.octets[0] {
+            0x0F => &t.octets[33..],
+            _ => &t.octets[..],
+        };
         // Type, identifiant, jeton d'écriture (et le dépôt retiré, 0x0D), puis le reste.
         let i = match o[0] {
             0x02 | 0x0D => {

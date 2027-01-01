@@ -131,6 +131,7 @@ fn issue(i: Issue) -> &'static str {
 pub fn json_evenement(e: &Evenement) -> Value {
     match e {
         Evenement::Fichier { .. } => panic!("{SANS_FICHIER}"),
+        Evenement::Lister { .. } | Evenement::PrendrePlace { .. } => panic!("aucun groupe ici"),
         Evenement::Abonner {
             boite,
             lecture,
@@ -160,6 +161,7 @@ pub fn json_evenement(e: &Evenement) -> Value {
         Evenement::PoserPoint {
             id,
             ecriture,
+            membre: _,
             point,
         } => {
             json!({ "type": "poser_point", "id": h(id), "ecriture": h(ecriture), "point": h(point) })
@@ -167,15 +169,18 @@ pub fn json_evenement(e: &Evenement) -> Value {
         Evenement::Deposer {
             id,
             ecriture,
+            membre: _,
             trames,
         } => {
             let trames: Vec<String> = trames.iter().map(|t| h(t)).collect();
             json!({ "type": "deposer", "id": h(id), "ecriture": h(ecriture), "trames": trames })
         }
-        Evenement::LireMorceau { id, ecriture, n } => {
+        Evenement::LireMorceau {
+            id, ecriture, n, ..
+        } => {
             json!({ "type": "lire_morceau", "id": h(id), "ecriture": h(ecriture), "n": n })
         }
-        Evenement::LirePoint { id, ecriture } => {
+        Evenement::LirePoint { id, ecriture, .. } => {
             json!({ "type": "lire_point", "id": h(id), "ecriture": h(ecriture) })
         }
         Evenement::Relais { id, boite } => {
@@ -234,11 +239,13 @@ pub fn evenement_de(v: &Value) -> Evenement {
             jeton: de_h(s("jeton")),
         },
         "poser_point" => Evenement::PoserPoint {
+            membre: None,
             id: tab(&v["id"]),
             ecriture: tab(&v["ecriture"]),
             point: de_h(s("point")),
         },
         "deposer" => Evenement::Deposer {
+            membre: None,
             id: tab(&v["id"]),
             ecriture: tab(&v["ecriture"]),
             trames: (v["trames"].as_array().unwrap().iter())
@@ -246,6 +253,7 @@ pub fn evenement_de(v: &Value) -> Evenement {
                 .collect(),
         },
         "lire_point" => Evenement::LirePoint {
+            membre: None,
             id: tab(&v["id"]),
             ecriture: tab(&v["ecriture"]),
         },

@@ -2568,14 +2568,17 @@ impl Monde {
 
         let d = m.tels[B].m.discussions().unwrap();
         let invitation = d.fil(&ika).find_map(|l| match &l.corps {
-            Corps::Invitation { s_conv, nom } => Some((*s_conv.as_bytes(), nom.to_string())),
+            Corps::Invitation { s_conv, acces, nom } => {
+                Some((*s_conv.as_bytes(), *acces.as_bytes(), nom.to_string()))
+            }
             _ => None,
         });
-        let (s, nom) = invitation.expect("pas d'invitation");
+        let (s, acces, nom) = invitation.expect("pas d'invitation");
         assert_eq!(nom, "Vacances");
         let r = m.conv(B, |demande| conversations::Evenement::EntrerGroupe {
             demande,
             s_conv: Zeroizing::new(s),
+            acces,
         });
         assert_eq!(r, Ok(()));
         (m, g)

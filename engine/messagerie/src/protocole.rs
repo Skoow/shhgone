@@ -31,6 +31,9 @@ const CREER_FICHIER: u8 = 0x0A;
 const OUVRIR_FICHIER: u8 = 0x0B;
 const FINIR_FICHIER: u8 = 0x0C;
 const PASSE: u8 = 0x0E;
+const AU_NOM: u8 = 0x0F;
+const LISTER: u8 = 0x10;
+const PRENDRE_PLACE: u8 = 0x11;
 const TRAME: u8 = 0x81;
 const ACCUSE: u8 = 0x82;
 const REFUS: u8 = 0x83;
@@ -227,6 +230,40 @@ pub fn lire_place(d: &[u8]) -> Option<Place> {
     };
     let segments = place.morceaux.div_ceil(shhdrop_core::format::SEG_CHUNKS);
     (place.pret || masque.len() == segments.div_ceil(8) as usize).then_some(place)
+}
+
+/// `0x0F` : le message `m` au nom du membre d'un groupe dont voici le jeton. Sans `membre` : `m`, à deux.
+pub fn au_nom(membre: Option<&Jeton>, m: Vec<u8>) -> Vec<u8> {
+    match membre {
+        Some(j) => message(AU_NOM, &[j, &m]),
+        None => m,
+    }
+}
+
+/// `0x10` : membres d'un groupe (empreinte de leur jeton, administrateur) à l'`epoque`. `jeton` :
+/// « demande », pour une boîte neuve ; vide sinon. `None` : plus de 255 membres ou jeton trop long.
+pub fn lister(
+    id: &Id,
+    ecriture: &Jeton,
+    epoque: u64,
+    membres: &[(Jeton, bool)],
+    jeton: &[u8],
+) -> Option<Vec<u8>> {
+    let n = u8::try_from(membres.len()).ok()?;
+    let l = u16::try_from(jeton.len()).ok()?;
+    let mut m = message(LISTER, &[id, ecriture, &epoque.to_be_bytes(), &[n]]);
+    for (l, administre) in membres {
+        m.extend_from_slice(l);
+        m.push(u8::from(*administre));
+    }
+    m.extend_from_slice(&l.to_be_bytes());
+    m.extend_from_slice(jeton);
+    Some(m)
+}
+
+/// `0x11`, au nom d'un jeton d'accès : il ne vaut plus rien, l'empreinte `l` prend sa place.
+pub fn prendre_place(id: &Id, ecriture: &Jeton, l: &Jeton) -> Vec<u8> {
+    message(PRENDRE_PLACE, &[id, ecriture, l])
 }
 
 /// `0x0E` : laissez-passer, premier message d'une connexion, puis avant la fin du précédent.
