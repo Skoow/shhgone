@@ -121,14 +121,14 @@ class _ConversationState extends State<_Conversation> {
 
   /// Les messages cochés ; rien : on ne choisit pas.
   Set<String>? _coches;
-  var _nonLus = 0, _loin = false, _hautBas = 70.0;
+  var _nonLus = 0, _loin = false, _remonte = false, _lu = false, _hautBas = 70.0;
 
   @override
   void initState() {
     super.initState();
-    _vus = _s.messages(widget.id);
     _nonLus = _s.discussion(widget.id)?.nonLus ?? 0;
-    if (_nonLus > 0) _premierNonLu = _vus.reversed.where((m) => m.de != _s.moi.id).take(_nonLus).lastOrNull?.id;
+    _lit(_s.messages(widget.id));
+    _lu = _vus.isNotEmpty;
     _defile.addListener(_regarde);
     // Le temps passe : les contours se vident, ce qui est fini s'efface.
     _temps = Timer.periodic(const Duration(seconds: 1), (_) => setState(_relit));
@@ -157,8 +157,21 @@ class _ConversationState extends State<_Conversation> {
     super.dispose();
   }
 
+  /// Les premiers messages ne sont pas des arrivées.
+  void _lit(List<Message> l) {
+    _vus = l;
+    if (_nonLus > 0) _premierNonLu = l.reversed.where((m) => m.de != _s.moi.id).take(_nonLus).lastOrNull?.id;
+  }
+
   void _relit() {
-    final l = _s.messages(widget.id), ici = {for (final m in l) m.id}, avant = {for (final m in _vus) m.id};
+    final l = _s.messages(widget.id);
+    if (_vus.isEmpty && !_lu && l.isNotEmpty) {
+      _lu = true;
+      _lit(l);
+      scheduleMicrotask(() => _s.marqueLue(widget.id));
+      return;
+    }
+    final ici = {for (final m in l) m.id}, avant = {for (final m in _vus) m.id};
     final suite = [...l];
     for (final (i, m) in _vus.indexed) {
       if (ici.contains(m.id)) continue;
@@ -167,10 +180,7 @@ class _ConversationState extends State<_Conversation> {
       final k = suite.indexWhere((x) => x.id == apres);
       suite.insert(k < 0 ? _place(suite, avant) : k, m);
     }
-    _arrives.addAll([
-      for (final m in l)
-        if (!avant.contains(m.id)) m.id,
-    ]);
+    _arrives.addAll(l.skipWhile((m) => !avant.contains(m.id)).map((m) => m.id).where((id) => !avant.contains(id)));
     if (l.length > avant.length && (_s.discussion(widget.id)?.nonLus ?? 0) > 0) {
       scheduleMicrotask(() => _s.marqueLue(widget.id));
     }
@@ -186,6 +196,10 @@ class _ConversationState extends State<_Conversation> {
   void _regarde() {
     if (!mounted || !_defile.hasClients) return;
     final loin = _defile.offset > 240;
+    if (_defile.position.extentAfter < 1500 && !_remonte) {
+      _remonte = true;
+      _s.remonte(widget.id).whenComplete(() => _remonte = false).ignore();
+    }
     var non = _premierNonLu;
     if (non != null) {
       final b = _cles[non]?.currentContext?.findRenderObject() as RenderBox?;
@@ -207,7 +221,8 @@ class _ConversationState extends State<_Conversation> {
         return Scrollable.ensureVisible(x, alignment: .5, duration: t3, curve: vite);
       }
       final p = _defile.position;
-      if (p.pixels >= p.maxScrollExtent) return;
+      if (p.pixels >= p.maxScrollExtent && !await _s.remonte(widget.id)) return;
+      if (!mounted) return;
       _defile.jumpTo(min(p.pixels + p.viewportDimension * .8, p.maxScrollExtent));
       await WidgetsBinding.instance.endOfFrame;
     }

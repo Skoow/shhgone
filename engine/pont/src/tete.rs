@@ -221,7 +221,8 @@ pub struct Tete {
     en_route: BTreeSet<Ik>,
     ecart_dit: u64,
     montre: [u8; 32],
-    montres: BTreeMap<Ik, [u8; 32]>,
+    /// Discussions que l'écran regarde.
+    regardes: BTreeMap<Ik, vues::Fenetre>,
     reveil: Option<u64>,
 }
 
@@ -341,7 +342,7 @@ impl Tete {
             en_route: BTreeSet::new(),
             ecart_dit: 0,
             montre: [0; 32],
-            montres: BTreeMap::new(),
+            regardes: BTreeMap::new(),
             reveil: None,
         };
         t.reprendre(r.entier("t")?);
@@ -610,6 +611,13 @@ impl Tete {
         match quoi {
             "joindre" => return self.joindre(n, r),
             "piece" => return self.ouvrir_piece(n, r),
+            "regarder" => {
+                let ik = octets(r.mot("ik"))?;
+                self.regardes.entry(ik).or_default().remonter();
+                self.a_montrer.insert(ik);
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
             "photo_de_groupe" => {
                 let f = self.groupes.get(&octets(r.mot("ik"))?);
                 match f.and_then(|f| f.photo.clone()) {
@@ -1258,7 +1266,7 @@ impl Tete {
 
     fn verrouiller(&mut self) {
         self.verrouille = true;
-        self.montres.clear();
+        self.regardes.clear();
     }
 
     // ------------------------------------------------------------ session
@@ -1380,7 +1388,7 @@ impl Tete {
         self.local = None;
         self.a_montrer.clear();
         self.en_route.clear();
-        self.montres.clear();
+        self.regardes.clear();
         (self.reveil_app, self.a_ouvrir, self.a_relever) = (None, None, None);
     }
 
@@ -2162,17 +2170,16 @@ impl Tete {
         };
         let mut dits = Vec::new();
         for ik in std::mem::take(&mut self.a_montrer) {
-            let (l, en_route) = vues::fil(app, &self.groupes, &ik, heure.unwrap_or(0));
+            let Some(f) = self.regardes.get_mut(&ik) else {
+                continue;
+            };
+            let (v, en_route) = f.suite(app, &self.groupes, &ik, heure.unwrap_or(0));
             if en_route {
                 self.en_route.insert(ik);
             } else {
                 self.en_route.remove(&ik);
             }
-            let v = json!({ "a": "fil", "ik": b64u(&ik), "lignes": l });
-            let empreinte = sha256(v.to_string().as_bytes());
-            if self.montres.insert(ik, empreinte) != Some(empreinte) {
-                dits.push(v);
-            }
+            dits.extend(v);
         }
         for v in dits {
             self.dire(v);

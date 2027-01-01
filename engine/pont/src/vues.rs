@@ -12,7 +12,7 @@ use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Invite, Ligne, Piece, Sondage};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Groupes = BTreeMap<Ik, FicheGroupe>;
 
@@ -157,18 +157,81 @@ pub fn repondues(app: &App, groupe: &Ik) -> Vec<(Ik, Id)> {
     l.map(|(ik, _, l, _)| (ik, l.id)).collect()
 }
 
-pub fn fil(app: &App, groupes: &Groupes, ik: &Ik, maintenant: u64) -> (Vec<Value>, bool) {
-    let Some(d) = app.discussions() else {
-        return (Vec::new(), false);
-    };
-    let conv = app.contacts().and_then(|c| c.conversations());
-    let mut en_route = false;
-    let l = d.fil(ik).filter_map(|l| {
-        let v = ligne(d, conv, groupes, ik, l, maintenant)?;
-        en_route |= v["etat"] == "attente";
-        Some(v)
-    });
-    (l.collect(), en_route)
+/// Messages montrés d'un coup en ouvrant une discussion, puis en remontant.
+pub const PAGE: usize = 200;
+
+/// Ce que l'écran regarde d'une discussion : ses dernières lignes, et ce qu'il en a déjà.
+#[derive(Default)]
+pub struct Fenetre {
+    dites: Vec<(Id, [u8; 32])>,
+    /// Lignes plus anciennes à ajouter.
+    plus: usize,
+}
+
+impl Fenetre {
+    /// Une page de plus ; la première va jusqu'au premier message non lu et aux épingles.
+    pub fn remonter(&mut self) {
+        self.plus += PAGE;
+    }
+
+    /// Lignes de la fenêtre, les nouvelles comprises, et s'il y en a de plus anciennes.
+    fn lignes<'a>(&self, d: &'a Discussions, ik: &Ik) -> (Vec<&'a Ligne>, bool) {
+        let dites = self.dites.iter().map(|x| x.0);
+        let mut la: BTreeSet<Id> = dites.filter(|id| d.ligne(ik, id).is_some()).collect();
+        let mut plus = self.plus;
+        if la.is_empty() {
+            plus = plus.max(PAGE);
+            let l = [d.premier_non_lu(ik), d.epingle(ik), d.epingle_autre(ik)];
+            la.extend(l.into_iter().flatten().map(|l| l.id));
+        }
+        let combien = la.len() + plus;
+        let (mut l, mut reste) = (Vec::new(), d.fil(ik).rev());
+        while !la.is_empty() || plus > 0 && l.len() < combien {
+            let Some(x) = reste.next() else {
+                return (l, false);
+            };
+            la.remove(&x.id);
+            l.push(x);
+        }
+        (l, reste.next().is_some())
+    }
+
+    /// Ce qui a changé depuis la dernière fois ; `None` : rien. Et si un message attend encore de partir.
+    pub fn suite(
+        &mut self,
+        app: &App,
+        groupes: &Groupes,
+        ik: &Ik,
+        maintenant: u64,
+    ) -> (Option<Value>, bool) {
+        let Some(d) = app.discussions() else {
+            return (None, false);
+        };
+        let conv = app.contacts().and_then(|c| c.conversations());
+        let (l, reste) = self.lignes(d, ik);
+        let tout = self.plus > 0;
+        let avant: BTreeMap<Id, [u8; 32]> = self.dites.drain(..).collect();
+        let (mut lignes, mut en_route) = (Vec::new(), false);
+        for l in l.into_iter().rev() {
+            let Some(v) = ligne(d, conv, groupes, ik, l, maintenant) else {
+                continue;
+            };
+            en_route |= v["etat"] == "attente";
+            let empreinte = sha256(v.to_string().as_bytes());
+            self.dites.push((l.id, empreinte));
+            if tout || avant.get(&l.id) != Some(&empreinte) {
+                lignes.push(v);
+            }
+        }
+        self.plus = 0;
+        let ici: BTreeSet<Id> = self.dites.iter().map(|x| x.0).collect();
+        let otees = avant.keys().filter(|id| !ici.contains(*id));
+        let otees: Vec<_> = otees.map(|id| b64u(id)).collect();
+        let v = (tout || !lignes.is_empty() || !otees.is_empty()).then(|| {
+            json!({ "a": "fil", "ik": b64u(ik), "tout": tout, "reste": reste, "lignes": lignes, "otees": otees })
+        });
+        (v, en_route)
+    }
 }
 
 fn etat(conv: Option<&Conversations>, l: &Ligne, vu: bool, maintenant: u64) -> &'static str {

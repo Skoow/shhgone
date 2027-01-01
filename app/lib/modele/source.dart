@@ -100,6 +100,9 @@ abstract class Source extends ChangeNotifier {
   /// Prépare une discussion avec quelqu'un d'un groupe commun, même hors contacts ; faux si elle est refusée.
   bool commence(String membre) => discussion(membre) != null;
   Personne? personne(String id);
+
+  /// Des messages plus anciens arrivent dans [messages]. Faux : il n'y en a plus.
+  Future<bool> remonte(String discussion) async => false;
   void marqueLue(String discussion);
   void epingleDiscussion(String discussion, bool oui);
   void changeDuree(String discussion, Duration d);

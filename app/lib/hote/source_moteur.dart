@@ -102,7 +102,12 @@ class SourceMoteur extends SansMoteur {
   /// Invitations dans un groupe, et candidats à l'entrée d'un groupe : la discussion et le message à qui répondre.
   var _invitations = <Demande, (String, String)>{}, _candidats = <Demande, (String, String)>{};
   var _discussions = <Discussion>[];
-  final _lignes = <String, List<Action>>{};
+
+  /// Par message, dans l'ordre : les derniers des discussions regardées.
+  final _lignes = <String, Map<String, Action>>{};
+
+  /// Discussions dont il y a des messages plus anciens.
+  final _remontent = <String>{};
   final _messages = <String, List<Message>>{}, _demandees = <String>{};
   int? _ecart;
 
@@ -134,7 +139,12 @@ class SourceMoteur extends SansMoteur {
         _ecart = a['ecart']! as int;
       case 'fil':
         final ik = a['ik']! as String;
-        _lignes[ik] = _liste(a['lignes']);
+        final l = a['tout'] == true ? _lignes[ik] = {} : _lignes[ik] ??= {};
+        for (final x in _liste(a['lignes'])) {
+          l[x['id']! as String] = x;
+        }
+        (a['otees']! as List).forEach(l.remove);
+        a['reste'] == true ? _remontent.add(ik) : _remontent.remove(ik);
         _messages.remove(ik);
         _oublie();
         _ecrisDocuments(ik);
@@ -162,6 +172,7 @@ class SourceMoteur extends SansMoteur {
       _demandes = {};
       _discussions = [];
       _lignes.clear();
+      _regardees.clear();
       _photos.clear();
       _aEcrire.clear();
       _ecrits.clear();
@@ -335,10 +346,7 @@ class SourceMoteur extends SansMoteur {
   /// Une photo effacée quitte aussi la mémoire.
   void _oublie() {
     if (_photos.isEmpty) return;
-    final la = {
-      for (final l in _lignes.values)
-        for (final x in l) x['id'],
-    };
+    final la = {for (final l in _lignes.values) ...l.keys};
     _photos.removeWhere((id, _) => !la.contains(id));
   }
 
@@ -723,13 +731,24 @@ class SourceMoteur extends SansMoteur {
       (_gens.containsKey(id) && id != moi.id ? _enDiscussion(id) : null);
 
   @override
-  List<Message> messages(String discussion) =>
-      _messages[discussion] ??= _fil(discussion, _lignes[discussion] ?? const []);
+  List<Message> messages(String discussion) {
+    if (_regardees.add(discussion)) unawaited(_regarde(discussion));
+    return _messages[discussion] ??= _fil(discussion, _lignes[discussion]?.values ?? const []);
+  }
+
+  final _regardees = <String>{};
+  Future<void> _regarde(String discussion) async {
+    if (!await _fais('regarder', {'ik': discussion})) _regardees.remove(discussion);
+  }
+
+  @override
+  Future<bool> remonte(String discussion) async =>
+      _remontent.contains(discussion) && await _fais('regarder', {'ik': discussion});
 
   static bool _nonVu(Action l) => l['etat'] == 'non_vu';
 
   /// Mes messages effacés sans avoir été vus tiennent en une ligne (D42-117), à la place du dernier.
-  List<Message> _fil(String ik, List<Action> lignes) {
+  List<Message> _fil(String ik, Iterable<Action> lignes) {
     final non = lignes.where(_nonVu).toList();
     return [
       for (final l in lignes)
@@ -754,7 +773,7 @@ class SourceMoteur extends SansMoteur {
   @override
   void marqueLue(String discussion) {
     final ids = [
-      for (final l in _lignes[discussion] ?? const <Action>[])
+      for (final l in _lignes[discussion]?.values ?? const <Action>[])
         if (l['non_lu'] == true) l['id'],
     ];
     if (ids.isNotEmpty) _fais('lus', {'ik': discussion, 'ids': ids});
@@ -999,7 +1018,7 @@ class SourceMoteur extends SansMoteur {
 
   void _ecrisDocuments(String ik) {
     if (_aEcrire.isEmpty) return;
-    for (final l in _lignes[ik] ?? const <Action>[]) {
+    for (final l in _lignes[ik]?.values ?? const <Action>[]) {
       if ((l['piece'] as Action?)?['etat'] != 'ici' || !_aEcrire.remove(l['id'])) continue;
       _ecrits[l['id']! as String] = '';
       _fichiers = _fichiers.then((_) => _ecrisDocument(ik, l));
@@ -1039,8 +1058,7 @@ class SourceMoteur extends SansMoteur {
   @override
   void renvoie(String discussion, [String? message]) => _fais('renvoyer', {'ik': discussion, 'id': ?message});
 
-  Action? _ligne(String discussion, String message) =>
-      _lignes[discussion]?.where((l) => l['id'] == message).firstOrNull;
+  Action? _ligne(String discussion, String message) => _lignes[discussion]?[message];
 
   @override
   bool modifie(String discussion, String message, String texte) {
@@ -1053,7 +1071,9 @@ class SourceMoteur extends SansMoteur {
   @override
   void efface(String discussion, String message, {required bool partout}) {
     final l = _ligne(discussion, message);
-    final ids = l != null && _nonVu(l) ? [for (final x in _lignes[discussion]!.where(_nonVu)) x['id']] : [message];
+    final ids = l != null && _nonVu(l)
+        ? [for (final x in _lignes[discussion]!.values.where(_nonVu)) x['id']]
+        : [message];
     for (final id in ids) {
       _fais('effacer', {'ik': discussion, 'id': id, 'oui': partout});
     }

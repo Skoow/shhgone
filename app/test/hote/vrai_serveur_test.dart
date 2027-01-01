@@ -15,6 +15,7 @@ class Bout {
   late Hote h;
   Action vue = {};
   final fils = <String, List<Action>>{};
+  final regardees = <String>{};
   final _change = StreamController<void>.broadcast();
 
   Future<void> ouvre() async {
@@ -25,8 +26,23 @@ class Bout {
       plateforme: tel,
       bibliotheque: pont,
       vue: (a) {
-        if (a['a'] == 'vue') vue = a;
-        if (a['a'] == 'fil') fils[a['ik']! as String] = (a['lignes']! as List).cast();
+        if (a['a'] == 'vue') {
+          vue = a;
+          if (a['porte'] != 'ouverte') regardees.clear();
+          for (final d in a['porte'] == 'ouverte' ? liste('discussions') : const <Action>[]) {
+            if (regardees.add(d['ik']! as String)) h.demande('regarder', {'ik': d['ik']}).ignore();
+          }
+        }
+        if (a['a'] == 'fil') {
+          final ik = a['ik']! as String, l = (a['lignes']! as List).cast<Action>();
+          final f = {
+            if (a['tout'] != true)
+              for (final x in fils[ik] ?? const <Action>[]) x['id']: x,
+            for (final x in l) x['id']: x,
+          };
+          (a['otees']! as List).forEach(f.remove);
+          fils[ik] = [...f.values];
+        }
         _change.add(null);
       },
     );
