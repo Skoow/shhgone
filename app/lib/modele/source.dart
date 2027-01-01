@@ -11,9 +11,55 @@ enum Piece { photo, galerie, vocal }
 /// Montre de quoi taper un code et rend vrai dès que [bon] l'accepte.
 typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) bon);
 
+/// Ce que l'hôte peut ne pas savoir faire encore. Pas branché : aucun écran n'en montre le bouton.
+enum Fonction {
+  // dans une discussion
+  photos,
+  vocaux,
+  documents,
+  lieux,
+  fiches,
+  sondages,
+  rendezVous,
+  // groupes et personnes
+  groupes,
+  canaux,
+  signalement,
+  verification,
+  // la liste des discussions
+  notes,
+  suppression,
+  verrou,
+  cachees,
+  // appels, Moments, carte
+  appels,
+  repondeur,
+  moments,
+  carte,
+  // le compte
+  nom,
+  photoProfil,
+  codeQr,
+  changeCompte,
+  identites,
+  espace,
+  // les réglages
+  confort,
+  voix,
+  themes,
+  notifications,
+  presence,
+  liens,
+  volume,
+}
+
 /// Tout ce que les écrans lisent et demandent. Le moteur le fournit ; `essai/` le joue en mémoire.
 /// Les écrans n'écrivent rien eux-mêmes : ils demandent, puis relisent quand la source prévient.
 abstract class Source extends ChangeNotifier {
+  /// L'hôte y ajoute une fonction le jour où elle marche vraiment, jamais avant.
+  Set<Fonction> get branchees => const {};
+  bool sait(Fonction f) => branchees.contains(f);
+
   /// L'heure du serveur, seule qui compte.
   DateTime get maintenant;
 

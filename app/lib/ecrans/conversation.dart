@@ -364,6 +364,17 @@ class _ConversationState extends State<_Conversation> {
     },
   );
 
+  /// Ce qu'on peut joindre ici ; rien : pas de bouton.
+  List<(String, String, VoidCallback)> _jointes(Discussion d) => [
+    if (_s.sait(Fonction.photos)) ('image', 'Photo, vidéo', () => _s.joins(d.id, Piece.galerie)),
+    if (_s.sait(Fonction.documents)) ('file-pdf', 'Document', () => envoieDocument(context, d)),
+    if (_s.sait(Fonction.lieux)) ('map-pin', 'Position', () => envoieLieu(context, d)),
+    if (_s.sait(Fonction.fiches)) ('user-circle-plus', 'Contact', () => _contact(d)),
+    if (d.groupe && _s.sait(Fonction.sondages)) ('chart-bar', 'Sondage', () => nouveauSondage(context, d)),
+    if (!d.notes && _s.sait(Fonction.rendezVous))
+      ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
+  ];
+
   void _joindre(Discussion d) => feuille(
     context,
     contenu: (f) {
@@ -373,14 +384,7 @@ class _ConversationState extends State<_Conversation> {
         x();
       }
 
-      final l = [
-        ('image', 'Photo, vidéo', () => _s.joins(d.id, Piece.galerie)),
-        ('file-pdf', 'Document', () => envoieDocument(context, d)),
-        ('map-pin', 'Position', () => envoieLieu(context, d)),
-        ('user-circle-plus', 'Contact', () => _contact(d)),
-        if (d.groupe) ('chart-bar', 'Sondage', () => nouveauSondage(context, d)),
-        if (!d.notes) ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
-      ];
+      final l = _jointes(d);
       return LayoutBuilder(
         builder: (_, b) => Wrap(
           runSpacing: 6,
@@ -613,7 +617,7 @@ class _ConversationState extends State<_Conversation> {
                       edite: _edite,
                       onLaisse: () => setState(() => _repond = _edite = null),
                       onEnvoie: _envoie,
-                      onJoint: () => _joindre(d),
+                      onJoint: _jointes(d).isEmpty ? null : () => _joindre(d),
                     ),
             ),
           ),
@@ -862,7 +866,7 @@ class _Tete extends StatelessWidget {
             ),
           ),
         ),
-        if (!d.notes && d.ecrit(s.moi.id))
+        if (!d.notes && d.ecrit(s.moi.id) && s.sait(Fonction.appels))
           Verre(
             rayon: 25,
             child: Padding(

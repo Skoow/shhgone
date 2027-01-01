@@ -10,6 +10,7 @@ import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'apropos.dart';
@@ -53,16 +54,16 @@ class EcranReglages extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Ic('qr-code', couleur: c.encre),
-                  const SizedBox(width: 13),
+                  if (s.sait(Fonction.codeQr)) ...[Ic('qr-code', couleur: c.encre), const SizedBox(width: 13)],
                   Ic('caret-right', taille: 17, couleur: c.gris),
                 ],
               ),
             ),
           ),
-          Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => mesIdentites(context)),
+          if (s.sait(Fonction.identites))
+            Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => mesIdentites(context)),
         ]),
-        if (moi.confort == null)
+        if (moi.confort == null && s.sait(Fonction.confort))
           Groupe([
             Ligne(
               null,
@@ -79,20 +80,22 @@ class EcranReglages extends StatelessWidget {
             valeur: r.strict ? 'Strict' : null,
             onTap: () => vers(const EcranConfidentialite()),
           ),
-          Ligne('bell', 'Notifications', onTap: () => vers(const EcranNotifications())),
+          if (s.sait(Fonction.notifications))
+            Ligne('bell', 'Notifications', onTap: () => vers(const EcranNotifications())),
           Ligne(
             'user-focus',
             'Verrouillage',
             valeur: r.valeur(Choix.delai),
             onTap: () => vers(const EcranVerrouillage()),
           ),
-          if (!s.positionPartagee) Ligne('lifebuoy', 'Famille', onTap: () => aVenir(context)),
-          Ligne(
-            'user-sound',
-            'Ma voix',
-            valeur: r.voix == null ? 'Non modifiée' : 'Changée : ${r.voix!.nom}',
-            onTap: () => maVoix(context),
-          ),
+          if (!s.positionPartagee && s.sait(Fonction.carte)) Ligne('lifebuoy', 'Famille', onTap: () => aVenir(context)),
+          if (s.sait(Fonction.voix))
+            Ligne(
+              'user-sound',
+              'Ma voix',
+              valeur: r.voix == null ? 'Non modifiée' : 'Changée : ${r.voix!.nom}',
+              onTap: () => maVoix(context),
+            ),
         ]),
         Groupe(titre: 'Apparence', [
           Ligne(
@@ -114,7 +117,7 @@ class EcranReglages extends StatelessWidget {
           Ligne(
             'user-circle-plus',
             'Mes données',
-            valeur: '${enGo(e.pris)} utilisés sur ${e.total ~/ 1e9}',
+            valeur: s.sait(Fonction.espace) ? '${enGo(e.pris)} utilisés sur ${e.total ~/ 1e9}' : null,
             onTap: () async {
               if (await s.prouve() && context.mounted) vers(const EcranDonnees());
             },

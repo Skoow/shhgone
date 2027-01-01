@@ -12,6 +12,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'voix.dart';
@@ -473,13 +474,14 @@ class _EcranAppelState extends State<EcranAppel> {
                           fond: _vert,
                           taille: 66,
                         ),
-                        _Commande(
-                          'voicemail',
-                          'Répondeur',
-                          s.parleAuRepondeur,
-                          fond: const Color(0xFF1F6FD6),
-                          taille: 66,
-                        ),
+                        if (s.sait(Fonction.repondeur))
+                          _Commande(
+                            'voicemail',
+                            'Répondeur',
+                            s.parleAuRepondeur,
+                            fond: const Color(0xFF1F6FD6),
+                            taille: 66,
+                          ),
                         _Commande('x', 'Fermer', s.raccroche, fond: _rouge, taille: 66),
                       ] else ...[
                         _Commande(
@@ -504,14 +506,15 @@ class _EcranAppelState extends State<EcranAppel> {
                           allume: a.camera,
                           sombre: sombre,
                         ),
-                        _Commande(
-                          'user-sound',
-                          a.voix?.nom ?? 'Voix',
-                          () => maVoix(context, pourAppel: true),
-                          allume: a.voix != null,
-                          dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
-                          sombre: sombre,
-                        ),
+                        if (s.sait(Fonction.voix))
+                          _Commande(
+                            'user-sound',
+                            a.voix?.nom ?? 'Voix',
+                            () => maVoix(context, pourAppel: true),
+                            allume: a.voix != null,
+                            dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
+                            sombre: sombre,
+                          ),
                         _Commande('user-plus', 'Ajouter', _ajoute, sombre: sombre),
                       ],
                     ],

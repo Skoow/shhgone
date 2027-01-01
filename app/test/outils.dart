@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/app.dart';
 import 'package:shhgone/essai/source_essai.dart';
+import 'package:shhgone/modele/source.dart';
 
 /// L'heure des essais : un jeudi soir, pour des captures toujours pareilles.
 final heure = DateTime(2026, 12, 24, 18, 6);
@@ -30,6 +31,7 @@ Future<SourceEssai> ouvre(
   bool nuit = false,
   double texte = 1,
   double densite = 1,
+  Set<Fonction>? branchees,
 }) async {
   final v = t.view, p = t.platformDispatcher;
   v
@@ -42,7 +44,7 @@ Future<SourceEssai> ouvre(
     v.reset();
     p.clearAllTestValues();
   });
-  final s = SourceEssai(heure: heure);
+  final s = SourceEssai(heure: heure, branchees: branchees);
   await t.pumpWidget(
     RepaintBoundary(
       key: _cadre,

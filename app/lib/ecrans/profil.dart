@@ -12,6 +12,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'cadrer.dart';
@@ -47,13 +48,15 @@ class _EcranProfilState extends State<EcranProfil> {
   late final _s = Donnees.lis(context);
   late final _nom = TextEditingController(text: _s.moi.nom);
   late final _foyer = FocusNode()..addListener(_garde);
+  late final _qr = _s.sait(Fonction.codeQr), _photo = _s.sait(Fonction.photoProfil);
   late var _code = _s.monCode();
-  late final Timer _tic;
+  Timer? _tic;
   var _reste = _vie;
 
   @override
   void initState() {
     super.initState();
+    if (!_qr) return;
     _tic = Timer.periodic(
       const Duration(seconds: 1),
       (_) => setState(() {
@@ -66,7 +69,7 @@ class _EcranProfilState extends State<EcranProfil> {
 
   @override
   void dispose() {
-    _tic.cancel();
+    _tic?.cancel();
     _nom.dispose();
     _foyer.dispose();
     super.dispose();
@@ -99,25 +102,28 @@ class _EcranProfilState extends State<EcranProfil> {
                 decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(34)),
                 child: Column(
                   children: [
-                    IntrinsicWidth(
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44, minWidth: 80),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: c.trait, width: 1.5)),
-                        ),
-                        child: Champ(
-                          texte: _nom,
-                          foyer: _foyer,
-                          indice: 'Nom',
-                          nom: 'Nom affiché',
-                          taille: 25,
-                          graisse: 600,
-                          centre: true,
-                          max: 40,
+                    if (!_s.sait(Fonction.nom))
+                      Text(moi.nom, textAlign: TextAlign.center, style: style(25, 600, c.encre))
+                    else
+                      IntrinsicWidth(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44, minWidth: 80),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            border: Border(bottom: BorderSide(color: c.trait, width: 1.5)),
+                          ),
+                          child: Champ(
+                            texte: _nom,
+                            foyer: _foyer,
+                            indice: 'Nom',
+                            nom: 'Nom affiché',
+                            taille: 25,
+                            graisse: 600,
+                            centre: true,
+                            max: 40,
+                          ),
                         ),
                       ),
-                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -142,69 +148,73 @@ class _EcranProfilState extends State<EcranProfil> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    CustomPaint(
-                      painter: _Bord(_reste / _vie, c.action, c.creux),
-                      child: Padding(
-                        padding: const EdgeInsets.all(9),
-                        child: AnimatedSwitcher(
-                          duration: t3,
-                          child: Code(_code, key: ObjectKey(_code)),
+                    if (_qr) ...[
+                      const SizedBox(height: 14),
+                      CustomPaint(
+                        painter: _Bord(_reste / _vie, c.action, c.creux),
+                        child: Padding(
+                          padding: const EdgeInsets.all(9),
+                          child: AnimatedSwitcher(
+                            duration: t3,
+                            child: Code(_code, key: ObjectKey(_code)),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      padding: const EdgeInsets.fromLTRB(13, 4, 6, 4),
-                      decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(18)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          Ic('arrows-clockwise', taille: 17, couleur: c.action),
-                          Flexible(child: Text('Nouveau QR code', style: style(14, 560, c.encre))),
-                          Nombre(_reste, haut: 26, corps: 13),
-                        ],
+                      const SizedBox(height: 12),
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        padding: const EdgeInsets.fromLTRB(13, 4, 6, 4),
+                        decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(18)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: [
+                            Ic('arrows-clockwise', taille: 17, couleur: c.action),
+                            Flexible(child: Text('Nouveau QR code', style: style(14, 560, c.encre))),
+                            Nombre(_reste, haut: 26, corps: 13),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
               Touche(
-                nom: 'Changer ma photo',
-                onTap: () => changeMaPhoto(context),
+                nom: _photo ? 'Changer ma photo' : 'Ma photo',
+                onTap: _photo ? () => changeMaPhoto(context) : null,
                 child: SizedBox.square(
                   dimension: 108,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       Avatar(moi, taille: 108, bouclier: false),
-                      Positioned(
-                        right: -7,
-                        bottom: -7,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: c.action,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.carte, width: 3),
+                      if (_photo)
+                        Positioned(
+                          right: -7,
+                          bottom: -7,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: c.action,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.carte, width: 3),
+                            ),
+                            child: Ic('camera', taille: 18, couleur: c.sur),
                           ),
-                          child: Ic('camera', taille: 18, couleur: c.sur),
                         ),
-                      ),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Gros('Scanner un code', icone: 'scan', onTap: () => aVenir(context)),
-          ),
+          if (_qr)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: Gros('Scanner un code', icone: 'scan', onTap: () => aVenir(context)),
+            ),
         ],
       ),
     );

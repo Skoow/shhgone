@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -8,6 +7,7 @@ import '../commun/donnees.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'categories.dart';
@@ -293,10 +293,8 @@ class _BarreCategoriesState extends State<BarreCategories> {
               ],
             ),
           ),
-          carre('notebook', 'Mes notes, pour moi seul', () {
-            const id = Discussion.idNotes;
-            Donnees.lis(context).discussion(id) == null ? aVenir(context) : ouvreDiscussion(context, id);
-          }),
+          if (Donnees.of(context).sait(Fonction.notes))
+            carre('notebook', 'Mes notes, pour moi seul', () => ouvreDiscussion(context, Discussion.idNotes)),
         ],
       ),
     );

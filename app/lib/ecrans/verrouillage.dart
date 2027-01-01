@@ -8,6 +8,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 
 class EcranVerrouillage extends StatelessWidget {
@@ -38,20 +39,21 @@ class EcranVerrouillage extends StatelessWidget {
           part: const [0.0, .25, .5, .8, 1.0][i],
         ),
         const Groupe(titre: 'Application', [LigneChoix(Choix.delai, info: true)]),
-        const Groupe(titre: 'Discussions verrouillées', [LigneChoix(Choix.ouverture)]),
-        Groupe(titre: 'Discussions cachées', [
-          Ligne(
-            'eye-slash',
-            'Code secret',
-            info:
-                'Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la '
-                'touche Rechercher du clavier.',
-            valeur: s.codeSecret ? 'Défini' : 'Non défini',
-            onTap: () async {
-              if (await s.prouve() && context.mounted) await _codeSecret(context);
-            },
-          ),
-        ]),
+        if (s.sait(Fonction.verrou)) const Groupe(titre: 'Discussions verrouillées', [LigneChoix(Choix.ouverture)]),
+        if (s.sait(Fonction.cachees))
+          Groupe(titre: 'Discussions cachées', [
+            Ligne(
+              'eye-slash',
+              'Code secret',
+              info:
+                  'Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la '
+                  'touche Rechercher du clavier.',
+              valeur: s.codeSecret ? 'Défini' : 'Non défini',
+              onTap: () async {
+                if (await s.prouve() && context.mounted) await _codeSecret(context);
+              },
+            ),
+          ]),
       ],
     );
   }

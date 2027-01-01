@@ -13,6 +13,7 @@ import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'conversation.dart';
@@ -121,7 +122,8 @@ class _EcranGroupeState extends State<EcranGroupe> {
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ChoixDuree(d, enPage: true)),
         const SizedBox(height: 7),
         Groupe([
-          Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
+          if (s.sait(Fonction.notifications))
+            Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
           Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d)),
         ]),
         Groupe(titre: 'Pour tout le ${d.canal ? 'canal' : 'groupe'}', [
@@ -343,14 +345,15 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
               },
             ),
           ],
-          Geste(
-            'Signaler',
-            danger: true,
-            onTap: () {
-              nav.pop();
-              signale(context, p);
-            },
-          ),
+          if (s.sait(Fonction.signalement))
+            Geste(
+              'Signaler',
+              danger: true,
+              onTap: () {
+                nav.pop();
+                signale(context, p);
+              },
+            ),
         ],
       );
     },
@@ -467,7 +470,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
       vie: j == null ? null : Duration(days: j),
       cacheComptes: _cache,
     );
-    if (id == null) return aVenir(context);
+    if (id == null) return dit(context, 'Canal non créé', icone: 'x-circle');
     nav.pushReplacement(PageGlisse<void>((_) => EcranConversation(id)));
   }
 

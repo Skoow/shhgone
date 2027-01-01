@@ -1,0 +1,85 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/modele/source.dart';
+
+import 'ecrans.dart';
+import 'outils.dart';
+
+/// Chaque fonction de l'hôte, où la trouver, et ce qui ne doit pas s'y voir tant qu'elle n'est pas branchée.
+final _ou = <Fonction, (Chemin, Finder Function())>{
+  Fonction.photos: (ecrans['conversation']!, () => _nom('Appareil photo')),
+  Fonction.vocaux: (ecrans['conversation']!, () => _nom('Message vocal')),
+  Fonction.documents: (ecrans['joindre']!, () => _nom('Document')),
+  Fonction.lieux: (ecrans['joindre']!, () => _nom('Position')),
+  Fonction.fiches: (ecrans['joindre']!, () => _nom('Contact')),
+  Fonction.sondages: (ecrans['joindre']!, () => _nom('Sondage')),
+  Fonction.rendezVous: (ecrans['joindre']!, () => _nom('Rendez-vous sûr')),
+  Fonction.groupes: (ecrans['nouveau']!, () => find.text('Tous écrivent')),
+  Fonction.canaux: (ecrans['nouveau']!, () => find.text('Vous seul pouvez écrire')),
+  Fonction.signalement: (ecrans['fiche']!, () => find.text('Signaler')),
+  Fonction.verification: (ecrans['fiche']!, () => find.textContaining("C'est bien Lina")),
+  Fonction.notes: (ecrans['discussions']!, () => _nom('Mes notes, pour moi seul')),
+  Fonction.suppression: (ecrans['menudisc']!, () => find.text('Supprimer')),
+  Fonction.verrou: (ecrans['menudisc']!, () => find.text('Verrouiller')),
+  Fonction.cachees: (ecrans['menudisc']!, () => find.text('Cacher')),
+  Fonction.appels: (ecrans['conversation']!, () => _nom('Appeler')),
+  Fonction.repondeur: (ecrans['rate']!, () => _nom('Répondeur')),
+  Fonction.moments: (ecrans['contacts']!, () => _nom('Ajouter un Moment')),
+  Fonction.carte: (ecrans['discussions']!, () => _nom('Carte')),
+  Fonction.nom: (_profil, () => _nom('Nom affiché')),
+  Fonction.photoProfil: (_profil, () => _nom('Changer ma photo')),
+  Fonction.codeQr: (_profil, () => find.text('Scanner un code')),
+  Fonction.changeCompte: (ecrans['donnees']!, () => find.text('Nom de compte')),
+  Fonction.identites: (ecrans['reglages']!, () => find.text('Mes identités')),
+  Fonction.espace: (ecrans['donnees']!, () => find.text('Fichiers')),
+  Fonction.confort: (ecrans['reglages']!, () => find.text('Confort')),
+  Fonction.voix: (ecrans['appel']!, () => _nom('Ma voix')),
+  Fonction.themes: (ecrans['themed']!, () => find.text('Créer un thème')),
+  Fonction.notifications: (ecrans['fiche']!, () => find.text('Notifications')),
+  Fonction.presence: (ecrans['confid']!, () => find.text('Statut en ligne', skipOffstage: false)),
+  Fonction.liens: (ecrans['confidbas']!, () => find.text('Aperçu des liens')),
+  Fonction.volume: (_donneesBas, () => find.text('Effacement par volume')),
+};
+
+Finder _nom(String n) => find.bySemanticsLabel(n);
+
+Future<void> _profil(WidgetTester t) async {
+  await onglet(t, 'Réglages');
+  await touche(t, find.text('@hugom'));
+}
+
+Future<void> _donneesBas(WidgetTester t) async {
+  await ecrans['donnees']!(t);
+  await enBas(t);
+}
+
+void main() {
+  setUpAll(polices);
+
+  test('chaque fonction a son essai', () => expect(_ou.keys.toSet(), {...Fonction.values}));
+
+  for (final MapEntry(key: f, value: (chemin, quoi)) in _ou.entries) {
+    testWidgets('${f.name} : montrée branchée, absente sinon', (t) async {
+      await ouvre(t);
+      await chemin(t);
+      expect(quoi(), findsAtLeastNWidgets(1));
+      await t.pumpWidget(const SizedBox());
+
+      await ouvre(t, branchees: {...Fonction.values}..remove(f));
+      await chemin(t);
+      expect(quoi(), findsNothing);
+    });
+  }
+
+  for (final ecran in [
+    'discussions', 'menudisc', 'conversation', 'groupeconv', 'menu', 'fiche', 'fichegroupe', 'themed', 'contacts',
+    'nouveau', 'reglages', 'confid', 'confidbas', 'verrou', 'couleurs', 'donnees', 'apropos', //
+  ]) {
+    testWidgets("$ecran : rien de branché, l'écran tient", (t) async {
+      await ouvre(t, taille: petit, texte: 1.5, branchees: const {});
+      await ecrans[ecran]!(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('Pas encore dans cette version'), findsNothing);
+    });
+  }
+}

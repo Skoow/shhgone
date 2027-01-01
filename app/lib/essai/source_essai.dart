@@ -19,9 +19,14 @@ import 'plan.dart' as plan;
 /// Une source en mémoire, avec des gens inventés : pour voir et essayer les écrans sans serveur.
 /// Jamais lancée par `main.dart`.
 class SourceEssai extends Source {
-  SourceEssai({DateTime? heure}) : _fixe = heure {
+  SourceEssai({DateTime? heure, Set<Fonction>? branchees})
+    : _fixe = heure,
+      branchees = branchees ?? {...Fonction.values} {
     _seme();
   }
+
+  @override
+  final Set<Fonction> branchees;
 
   final DateTime? _fixe;
   @override

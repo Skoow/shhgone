@@ -8,6 +8,7 @@ import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../commun/temps.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'clef.dart';
 import 'nom_compte.dart';
@@ -30,21 +31,22 @@ class EcranDonnees extends StatelessWidget {
       retour: true,
       onglets: false,
       enfants: [
-        const _Place(),
+        if (s.sait(Fonction.espace)) const _Place(),
         Groupe(titre: 'Mon compte', [
-          Ligne(
-            'user-focus',
-            'Nom de compte',
-            valeur: '@${s.moi.compte}',
-            onTap: () => feuille<void>(
-              context,
-              titre: 'Nom de compte',
-              info:
-                  "3 changements par an. L'ancien nom reste bloqué 30 jours, contre l'usurpation. Les majuscules sont "
-                  'affichées mais ne comptent pas, et se modifient à tout moment.',
-              contenu: (_) => const ChangeCompte(),
+          if (s.sait(Fonction.changeCompte))
+            Ligne(
+              'user-focus',
+              'Nom de compte',
+              valeur: '@${s.moi.compte}',
+              onTap: () => feuille<void>(
+                context,
+                titre: 'Nom de compte',
+                info:
+                    "3 changements par an. L'ancien nom reste bloqué 30 jours, contre l'usurpation. Les majuscules sont "
+                    'affichées mais ne comptent pas, et se modifient à tout moment.',
+                contenu: (_) => const ChangeCompte(),
+              ),
             ),
-          ),
           Ligne('device-mobile', 'Changer de téléphone', onTap: () => changeTelephone(context)),
           Ligne('key', 'Changer ma clé de récupération', onTap: () => changeClef(context)),
         ]),
@@ -64,7 +66,7 @@ class EcranDonnees extends StatelessWidget {
               s.effaceTout,
             ),
           ),
-          const LigneCle(Cle.volume),
+          if (s.sait(Fonction.volume)) const LigneCle(Cle.volume),
         ]),
         Groupe(titre: 'Suppression', [
           Ligne(

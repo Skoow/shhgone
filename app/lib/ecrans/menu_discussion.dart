@@ -6,6 +6,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'groupe.dart';
 import 'ligne_discussion.dart';
@@ -26,26 +27,28 @@ Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne)
         d.epinglee ? 'Désépingler' : 'Épingler en haut',
         () => s.epingleDiscussion(d.id, !d.epinglee),
       ),
-      Entree(
-        d.silence ? 'bell' : 'bell-slash',
-        d.silence ? 'Remettre le son' : 'Mettre en silence',
-        () => s.changeNotif(d.id, d.silence ? null : Discussion.muette),
-      ),
-      if (d.verrouillee)
-        Entree('lock-simple-open!', 'Retirer le verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
-      else
-        Entree('lock-simple', 'Verrouiller', () => _verrouille(context, d.id)),
-      if (d.cachee)
-        Entree('eye', 'Ne plus cacher', () => s.cacheDiscussion(d.id, false))
-      else
-        // Toujours là, code ou pas : rien ne trahit des discussions cachées.
-        Entree('eye-slash', 'Cacher', () => _cache(context, d.id)),
+      if (s.sait(Fonction.notifications))
+        Entree(
+          d.silence ? 'bell' : 'bell-slash',
+          d.silence ? 'Remettre le son' : 'Mettre en silence',
+          () => s.changeNotif(d.id, d.silence ? null : Discussion.muette),
+        ),
+      if (s.sait(Fonction.verrou))
+        d.verrouillee
+            ? Entree('lock-simple-open!', 'Retirer le verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
+            : Entree('lock-simple', 'Verrouiller', () => _verrouille(context, d.id)),
+      // Toujours là, code ou pas : rien ne trahit des discussions cachées.
+      if (s.sait(Fonction.cachees))
+        d.cachee
+            ? Entree('eye', 'Ne plus cacher', () => s.cacheDiscussion(d.id, false))
+            : Entree('eye-slash', 'Cacher', () => _cache(context, d.id)),
       if (d.groupe)
         Entree('sign-out', d.canal ? 'Quitter le canal' : 'Quitter le groupe', () => quitteGroupe(context, d)),
-      Entree('trash', 'Supprimer', danger: true, () {
-        s.supprimeDiscussion(d.id);
-        dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));
-      }),
+      if (s.sait(Fonction.suppression))
+        Entree('trash', 'Supprimer', danger: true, () {
+          s.supprimeDiscussion(d.id);
+          dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));
+        }),
     ],
   );
 }

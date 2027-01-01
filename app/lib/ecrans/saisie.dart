@@ -28,7 +28,10 @@ class Saisie extends StatefulWidget {
   final Message? repond, edite;
 
   /// Abandonne la réponse ou la modification.
-  final VoidCallback onLaisse, onJoint;
+  final VoidCallback onLaisse;
+
+  /// Rien : on ne peut rien joindre.
+  final VoidCallback? onJoint;
   final ValueChanged<String> onEnvoie;
 
   @override
@@ -143,10 +146,11 @@ class _SaisieState extends State<Saisie> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 7,
                 children: [
-                  if (!edite) rond('plus', 'Joindre', w.onJoint),
+                  if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
                   Expanded(child: champ!),
-                  if (!edite && !plein) rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
-                  if (edite || plein)
+                  if (!edite && !plein && _s.sait(Fonction.photos))
+                    rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
+                  if (edite || plein || !_s.sait(Fonction.vocaux))
                     rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
                   else
                     rond('microphone!', 'Message vocal', () => _s.joins(w.d.id, Piece.vocal), fort: true),

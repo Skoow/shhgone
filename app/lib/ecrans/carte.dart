@@ -21,8 +21,6 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
-import 'appel.dart';
-import 'conversation.dart';
 import 'endroits.dart';
 import 'fiche.dart';
 import 'grande_carte.dart';
@@ -452,11 +450,7 @@ Future<void> ficheProche(BuildContext context, String id, {required String cercl
         Text(p.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre, -.3)),
         Text('@${p.compte}', textAlign: TextAlign.center, style: style(14.5, 400, c.gris)),
         const SizedBox(height: 14),
-        Trio([
-          ('phone!', 'Appeler', () => puis((x) => appelle(x, id))),
-          ('chat-circle-dots!', 'Message', () => puis((x) => ouvreDiscussion(x, id))),
-          ('video-camera!', 'Vidéo', () => puis((x) => appelle(x, id, video: true))),
-        ]),
+        Trio(joindre(f, id, ferme: true)),
         const SizedBox(height: 14),
         if (o != null)
           Touche(

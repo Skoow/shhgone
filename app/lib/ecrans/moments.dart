@@ -922,14 +922,15 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
             ],
           ),
         const SizedBox(height: 6),
-        Geste(
-          'Signaler',
-          danger: true,
-          onTap: () {
-            Navigator.of(f).pop();
-            signale(context, p);
-          },
-        ),
+        if (Donnees.of(f).sait(Fonction.signalement))
+          Geste(
+            'Signaler',
+            danger: true,
+            onTap: () {
+              Navigator.of(f).pop();
+              signale(context, p);
+            },
+          ),
       ],
     );
   },
@@ -959,7 +960,7 @@ class _DemandeState extends State<_Demande> {
     final nav = Navigator.of(context), p = widget.p;
     final parti = await Donnees.lis(context).ecrisDemande(p, _mot.text.trim());
     if (!mounted) return;
-    if (!parti) return aVenir(context);
+    if (!parti) return dit(context, 'Demande non envoyée', icone: 'x-circle');
     dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus');
     nav.pop();
   }

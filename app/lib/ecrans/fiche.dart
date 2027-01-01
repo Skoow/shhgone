@@ -12,6 +12,7 @@ import '../commun/route.dart';
 import '../commun/segments.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
@@ -86,7 +87,22 @@ class Cadre extends StatelessWidget {
   );
 }
 
-/// Appeler, écrire, appeler en vidéo.
+/// Appeler, écrire, appeler en vidéo. [ferme] : la feuille d'où ça part se ferme d'abord.
+List<(String, String, VoidCallback?)> joindre(BuildContext context, String id, {bool ferme = false}) {
+  final appels = Donnees.of(context).sait(Fonction.appels);
+  VoidCallback puis(void Function(BuildContext) f) => () {
+    final nav = Navigator.of(context);
+    if (ferme) nav.pop();
+    f(ferme ? nav.context : context);
+  };
+  return [
+    if (appels) ('phone!', 'Appeler', puis((x) => appelle(x, id))),
+    ('chat-circle-dots!', 'Message', puis((x) => ouvreDiscussion(x, id))),
+    if (appels) ('video-camera!', 'Vidéo', puis((x) => appelle(x, id, video: true))),
+  ];
+}
+
+/// Deux ou trois gestes côte à côte.
 class Trio extends StatelessWidget {
   const Trio(this.l, {super.key, this.danger = false, this.fond});
   final List<(String, String, VoidCallback?)> l;
@@ -153,11 +169,7 @@ class EntetePersonne extends StatelessWidget {
               const SizedBox(height: 2),
               Text(sous, textAlign: TextAlign.center, style: style(14.5, 400, c.gris, .1)),
               const SizedBox(height: 16),
-              Trio([
-                ('phone!', 'Appeler', () => appelle(context, d.id)),
-                ('chat-circle-dots!', 'Message', () => ouvreDiscussion(context, d.id)),
-                ('video-camera!', 'Vidéo', () => appelle(context, d.id, video: true)),
-              ]),
+              Trio(joindre(context, d.id)),
             ],
           ),
         ),
@@ -253,11 +265,6 @@ class _Fiche extends StatelessWidget {
         if (m.contenu case final Photo x when !x.vueUnique && x.image != null) x,
     ];
     final communs = s.discussions.where((g) => g.groupe && g.membres.any((m) => m.id == id)).toList();
-    void puis(VoidCallback f) {
-      Navigator.of(context).pop();
-      f();
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -296,24 +303,19 @@ class _Fiche extends StatelessWidget {
             ),
           ],
         ),
-        if (!ici) ...[
-          Trio([
-            ('phone!', 'Appeler', () => puis(() => appelle(context, id))),
-            ('chat-circle-dots!', 'Message', () => puis(() => ouvreDiscussion(context, id))),
-            ('video-camera!', 'Vidéo', () => puis(() => appelle(context, id, video: true))),
-          ]),
-          const SizedBox(height: 18),
-        ],
+        if (!ici) ...[Trio(joindre(context, id, ferme: true)), const SizedBox(height: 18)],
         ChoixDuree(d),
         const SizedBox(height: 8),
         Groupe(marge: 0, [
-          Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
-          Ligne(
-            'map-pin',
-            'Partager ma position',
-            coche: s.partageVers(id),
-            onTap: () => s.partage(id, !s.partageVers(id)),
-          ),
+          if (s.sait(Fonction.notifications))
+            Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
+          if (s.sait(Fonction.carte))
+            Ligne(
+              'map-pin',
+              'Partager ma position',
+              coche: s.partageVers(id),
+              onTap: () => s.partage(id, !s.partageVers(id)),
+            ),
           _ligneTheme(context, d),
         ]),
         Groupe(marge: 0, [
@@ -331,28 +333,36 @@ class _Fiche extends StatelessWidget {
                 ]),
               ),
             ),
-          Ligne(
-            'image',
-            'Photos et fichiers',
-            nombre: '${photos.length}',
-            onTap: () => feuille<void>(context, titre: 'Photos et fichiers', contenu: (_) => _Photos(photos)),
-          ),
-          Ligne('users', 'Groupes en commun', nombre: '${communs.length}', onTap: () => _communs(context, p, communs)),
-          Ligne(
-            'shield-check',
-            "C'est bien ${p.nom}\u202F?",
-            valeur: p.aRevoir
-                ? 'À refaire'
-                : p.verifiee
-                ? 'Oui, vérifié'
-                : 'Pas encore sûr',
-            onTap: () => verifie(context, p),
-          ),
+          if (s.sait(Fonction.photos))
+            Ligne(
+              'image',
+              'Photos et fichiers',
+              nombre: '${photos.length}',
+              onTap: () => feuille<void>(context, titre: 'Photos et fichiers', contenu: (_) => _Photos(photos)),
+            ),
+          if (s.sait(Fonction.groupes))
+            Ligne(
+              'users',
+              'Groupes en commun',
+              nombre: '${communs.length}',
+              onTap: () => _communs(context, p, communs),
+            ),
+          if (s.sait(Fonction.verification))
+            Ligne(
+              'shield-check',
+              "C'est bien ${p.nom}\u202F?",
+              valeur: p.aRevoir
+                  ? 'À refaire'
+                  : p.verifiee
+                  ? 'Oui, vérifié'
+                  : 'Pas encore sûr',
+              onTap: () => verifie(context, p),
+            ),
         ]),
         const SizedBox(height: 3),
         Trio(danger: true, fond: c.carte, [
           ('prohibit', 'Bloquer', () => bloque(context, p)),
-          if (ici) ('flag', 'Signaler', () => signale(context, p)),
+          if (ici && s.sait(Fonction.signalement)) ('flag', 'Signaler', () => signale(context, p)),
         ]),
       ],
     );

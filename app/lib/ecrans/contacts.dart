@@ -8,6 +8,7 @@ import '../commun/nom.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'conversation.dart';
 import 'moments.dart';
@@ -43,12 +44,13 @@ class _EcranContactsState extends State<EcranContacts> {
         spacing: 8,
         children: [
           Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () => monLien(context)),
-          Rond(
-            'qr-code',
-            nom: 'Mon QR code',
-            couleur: c.encre,
-            onTap: () => va<void>(context, (_) => const EcranProfil()),
-          ),
+          if (s.sait(Fonction.codeQr))
+            Rond(
+              'qr-code',
+              nom: 'Mon QR code',
+              couleur: c.encre,
+              onTap: () => va<void>(context, (_) => const EcranProfil()),
+            ),
         ],
       ),
       sous: Padding(
@@ -61,7 +63,7 @@ class _EcranContactsState extends State<EcranContacts> {
         ),
       ),
       enfants: [
-        if (mot.isEmpty) const RangeeMoments(),
+        if (mot.isEmpty && s.sait(Fonction.moments)) const RangeeMoments(),
         if (favoris.isNotEmpty) ...[
           const Titre('Favoris', marge: EdgeInsets.fromLTRB(24, 10, 24, 6)),
           SizedBox(

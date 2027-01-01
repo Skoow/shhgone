@@ -8,6 +8,7 @@ import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'carte.dart' show maPosition;
 import '../theme/icones.dart';
@@ -30,21 +31,29 @@ class EcranConfidentialite extends StatelessWidget {
         const _VueDeMoi(),
         const Groupe([LigneCle(Cle.strict)]),
         const Groupe(titre: 'Compte', [LigneChoix(Choix.demandes)]),
-        const Groupe(titre: 'Groupes', [
-          LigneChoix(Choix.groupes),
-          LigneChoix(Choix.horsContacts),
-          LigneCle(Cle.accord),
+        if (s.sait(Fonction.groupes))
+          const Groupe(titre: 'Groupes', [
+            LigneChoix(Choix.groupes),
+            LigneChoix(Choix.horsContacts),
+            LigneCle(Cle.accord),
+          ]),
+        Groupe(titre: 'Présence', [
+          if (s.sait(Fonction.presence)) ...const [LigneCle(Cle.enLigne), LigneCle(Cle.saisie)],
+          const LigneCle(Cle.vu),
         ]),
-        const Groupe(titre: 'Présence', [LigneCle(Cle.enLigne), LigneCle(Cle.saisie), LigneCle(Cle.vu)]),
-        Groupe(titre: 'Position', [
-          Ligne(
-            'map-pin',
-            'Ma position partagée',
-            valeur: voient.isEmpty ? 'Non partagée' : 'Partagée avec ${voient.join(', ')}',
-            onTap: () => maPosition(context),
-          ),
+        if (s.sait(Fonction.carte))
+          Groupe(titre: 'Position', [
+            Ligne(
+              'map-pin',
+              'Ma position partagée',
+              valeur: voient.isEmpty ? 'Non partagée' : 'Partagée avec ${voient.join(', ')}',
+              onTap: () => maPosition(context),
+            ),
+          ]),
+        Groupe(titre: 'Liens et appels', [
+          if (s.sait(Fonction.liens)) const LigneCle(Cle.apercu),
+          if (s.sait(Fonction.appels)) const LigneCle(Cle.ip),
         ]),
-        const Groupe(titre: 'Liens et appels', [LigneCle(Cle.apercu), LigneCle(Cle.ip)]),
         Groupe(titre: 'Blocage', [
           Ligne(
             'prohibit',
@@ -65,8 +74,13 @@ class _VueDeMoi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi;
-    final introuvable = r.rang(Choix.demandes) == 1, enLigne = r.actif(Cle.enLigne);
-    final presence = [if (enLigne) 'En ligne', if (r.actif(Cle.saisie)) 'écrit…', if (r.actif(Cle.vu)) 'Vu'].join(', ');
+    final introuvable = r.rang(Choix.demandes) == 1, presente = s.sait(Fonction.presence);
+    final enLigne = presente && r.actif(Cle.enLigne);
+    final presence = [
+      if (enLigne) 'En ligne',
+      if (presente && r.actif(Cle.saisie)) 'écrit…',
+      if (r.actif(Cle.vu)) 'Vu',
+    ].join(', ');
     Widget vu(String qui, Widget image, String nom, String sous) => Expanded(
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 12, 8, 13),

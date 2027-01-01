@@ -8,17 +8,26 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/oklch.dart';
 import 'conversation.dart';
 import 'groupe.dart';
 
-/// Commencer : une discussion à deux, un groupe ou un canal.
-Future<void> nouvelleDiscussion(BuildContext context) => feuille(
+/// Commencer : une discussion à deux, un groupe ou un canal. S'il n'y a que la première, on y va tout droit.
+Future<void> nouvelleDiscussion(BuildContext context) {
+  final s = Donnees.lis(context);
+  return s.sait(Fonction.groupes) || s.sait(Fonction.canaux) ? _quoi(context) : _aDeux(context);
+}
+
+Future<void> _aDeux(BuildContext context) =>
+    choisisContact(context, 'Nouvelle discussion', (p) => ouvreDiscussion(context, p.id));
+
+Future<void> _quoi(BuildContext context) => feuille(
   context,
   titre: 'Nouveau',
   contenu: (f) {
-    final c = Th.of(f);
+    final c = Th.of(f), s = Donnees.of(f);
     Widget tuile(_Dessin dessin, String nom, String sous, VoidCallback onTap) => Expanded(
       child: Touche(
         onTap: () {
@@ -44,19 +53,16 @@ Future<void> nouvelleDiscussion(BuildContext context) => feuille(
         spacing: 10,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          tuile(
-            _Dessin.bulles,
-            'Discussion',
-            'À deux',
-            () => choisisContact(context, 'Nouvelle discussion', (p) => ouvreDiscussion(context, p.id)),
-          ),
-          tuile(_Dessin.gens, 'Groupe', 'Tous écrivent', () => va(context, (_) => const EcranNouveauGroupe())),
-          tuile(
-            _Dessin.ondes,
-            'Canal',
-            'Vous seul pouvez écrire',
-            () => va(context, (_) => const EcranNouveauGroupe(canal: true)),
-          ),
+          tuile(_Dessin.bulles, 'Discussion', 'À deux', () => _aDeux(context)),
+          if (s.sait(Fonction.groupes))
+            tuile(_Dessin.gens, 'Groupe', 'Tous écrivent', () => va(context, (_) => const EcranNouveauGroupe())),
+          if (s.sait(Fonction.canaux))
+            tuile(
+              _Dessin.ondes,
+              'Canal',
+              'Vous seul pouvez écrire',
+              () => va(context, (_) => const EcranNouveauGroupe(canal: true)),
+            ),
         ],
       ),
     );

@@ -123,7 +123,7 @@ class Fondu extends StatelessWidget {
         );
 }
 
-/// Une carte de lignes, avec son titre.
+/// Une carte de lignes, avec son titre ; sans ligne, rien.
 class Groupe extends StatelessWidget {
   const Groupe(this.lignes, {super.key, this.titre, this.marge = 16, this.filet = 60});
   final String? titre;
@@ -132,6 +132,7 @@ class Groupe extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (lignes.isEmpty) return const SizedBox();
     final c = Th.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

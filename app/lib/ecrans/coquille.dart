@@ -5,6 +5,7 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appels.dart';
@@ -25,7 +26,7 @@ enum Onglet {
   final String icone, nom;
 }
 
-/// Les onglets et leur barre. La carte n'a le sien que si une position est partagée.
+/// Les onglets et leur barre. La carte n'a le sien que si une position est partagée, les appels que s'ils marchent.
 class Coquille extends StatefulWidget {
   const Coquille({super.key});
   @override
@@ -69,7 +70,12 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     final s = Donnees.of(context);
     final l = [
       for (final o in Onglet.values)
-        if (o != Onglet.carte || s.positionPartagee) o,
+        if (switch (o) {
+          Onglet.appels => s.sait(Fonction.appels),
+          Onglet.carte => s.sait(Fonction.carte) && s.positionPartagee,
+          _ => true,
+        })
+          o,
     ];
     if (!l.contains(_ici)) _ici = Onglet.discussions;
     final avance = CurvedAnimation(parent: _arrive, curve: vite);
@@ -168,7 +174,9 @@ class _Barre extends StatelessWidget {
                                 },
                                 choisi: o == ici,
                                 onTap: () => onVa(o),
-                                onLongPress: o == Onglet.reglages ? () => mesIdentites(context) : null,
+                                onLongPress: o == Onglet.reglages && s.sait(Fonction.identites)
+                                    ? () => mesIdentites(context)
+                                    : null,
                                 child: o == Onglet.reglages
                                     ? _Moi(
                                         s.identites.firstWhere((i) => i.personne.id == s.moi.id),

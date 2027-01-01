@@ -9,6 +9,7 @@ import '../commun/route.dart';
 import '../commun/semis.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/theme_cree.dart';
@@ -31,14 +32,15 @@ Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
           choisie: ici.theme ?? ici.teinte,
           onChoix: (t) => t is ThemeCree ? s.metsTheme(d.id, t) : s.changeTeinte(d.id, t as Teinte?),
         ),
-        Ligne(
-          null,
-          'Créer un thème',
-          onTap: () {
-            Navigator.of(f).pop();
-            _cree(context, discussion: d.id);
-          },
-        ),
+        if (s.sait(Fonction.themes))
+          Ligne(
+            null,
+            'Créer un thème',
+            onTap: () {
+              Navigator.of(f).pop();
+              _cree(context, discussion: d.id);
+            },
+          ),
       ],
     );
   },
@@ -59,7 +61,7 @@ class _Vignettes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), confort = Donnees.of(context).moi.confort != null;
+    final c = Th.of(context), s = Donnees.of(context), confort = s.moi.confort != null;
     Widget une(Object? t) {
       final ferme = t is Teinte && !t.libre && !confort;
       final oui = t is ThemeCree && choisie is ThemeCree ? t.id == (choisie! as ThemeCree).id : t == choisie;
@@ -134,8 +136,10 @@ class _Vignettes extends StatelessWidget {
         spacing: 12,
         children: [
           if (propre != null) une(null),
-          for (final t in Donnees.of(context).themes) une(t),
-          for (final t in Teinte.values) une(t),
+          for (final t in s.themes) une(t),
+          // Sans l'offre à montrer, un thème payant ne mènerait nulle part.
+          for (final t in Teinte.values)
+            if (t.libre || confort || s.sait(Fonction.confort)) une(t),
         ],
       ),
     );
@@ -160,7 +164,7 @@ class EcranThemes extends StatelessWidget {
           onChoix: (t) => s.regle(t is ThemeCree ? r.avec(theme: t) : r.avec(teinte: t! as Teinte)),
         ),
         Groupe(marge: 14, [
-          Ligne('plus', 'Créer un thème', onTap: () => _cree(context)),
+          if (s.sait(Fonction.themes)) Ligne('plus', 'Créer un thème', onTap: () => _cree(context)),
           if (r.theme case final t?) ...[
             Ligne(
               'pencil-simple',
