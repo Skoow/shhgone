@@ -41,25 +41,29 @@ const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</
 const moiIci = `<span class="pin ici" data-k="moi" aria-label="Ma position"><i class="cap"></i>${av("moi")}</span>`;
 // Des ondes tant que sa position arrive ; elles s'arrêtent avec elle.
 const recu = (k) => (ou(k)[2] === "à l'instant" ? "vivant" : "");
-const pins = (q) => pointeur(q, `${recu(q)} autre`) + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
+// Partages à deux limités dans le temps (une durée, ou jusqu'à la rencontre) : vus dans la discussion et sur la fiche, jamais dans la Carte. d : mêmes valeurs que directs.
+const COURTS = new Map(), vif2 = (q) => (directs.get(q) || 0) | (COURTS.get(q)?.d || 0);
+const pins = (q) => pointeur(q, `${recu(q)} autre`) + (vif2(q) & 1 ? pointeur("moi", "vivant") : "");
 // Où est chacun, sur le plan (toujours dans une rue), et quand sa position a été reçue.
 const MOI = surPlace(296, 470), OU = { sarah: [116, 512, "à l'instant", "1,2 km"], lina: [250, 330, "il y a 1 min", "650 m"], papa: [270, 304, "il y a 2 min", "2,4 km"], awa: [318, 262, "16:52", "900 m"] }, ou = (q) => OU[q] || [152, 440, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de vous`;
 const poseSur = (m, p, [x, y]) => { const e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844); p.style.left = (x - 195) * e + m.offsetWidth / 2 + "px"; p.style.top = (y - 422) * e + m.offsetHeight / 2 + "px"; };
 const quiPartage = () => [...directs].filter(([k, d]) => d & 2 && !caches.has(k)).map(([k]) => k);
 // Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
-const boutonDirect = (q) => (directs.get(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte"><i>${ic("map-pin!")}</i></button>` : "");
-const carteFiche = (q) => (directs.get(q) & 2 ? `<div class="zvif"><b>En temps réel</b><button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">à ${deMoi(q)}<i>${ou(q)[2]}</i></span></button></div>` : "");
+const boutonDirect = (q) => (vif2(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte"><i>${ic("map-pin!")}</i></button>` : "");
+const carteFiche = (q) => (vif2(q) & 2 ? `<div class="zvif"><b>En temps réel</b><button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">à ${deMoi(q)}<i>${ou(q)[2]}</i></span></button></div>` : "");
 const ligneDirect = (q) => `<button class="lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}">${ic("map-pin")}<span>Partager ma position</span><i class="int"></i></button>`;
 const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".posdir", x.el)?.remove(); $(".ctete .qui", x.el).insertAdjacentHTML("afterend", boutonDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".ficha .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
 // Pendant un rendez-vous sûr : qui veille sur moi, et ce qu'il voyait avant (remis à la fin).
 const VEILLEURS = new Map();
 const DUREESP = [["15 min", 15], ["1 h", 60], ["8 h", 480]];
-const finDirect = (l) => { l.classList.remove("direct1"); $("div>span", l).innerHTML = `<b>Partage terminé</b>à ${heure(Date.now())}`; $("[data-a=stopdirect]", l).remove(); };
+const court = (x, k, l, d, fin) => { COURTS.get(k)?.fin(); COURTS.set(k, { x, l, d, fin }); montreDirect(x, k); };
+const finCourt = (l) => COURTS.forEach((c, k) => { if (c.l === l) { COURTS.delete(k); montreDirect(c.x, k); } });
+const finDirect = (l) => { if (l.dataset.fini) return; l.dataset.fini = 1; finCourt(l); l.classList.remove("direct1"); $("div>span", l).innerHTML = `<b>Partage terminé</b>à ${heure(Date.now())}`; $("[data-a=stopdirect]", l).remove(); };
 setInterval(() => $$(".direct1[data-fin]").forEach((l) => l.dataset.fin < Date.now() && finDirect(l)), 1000);
 const bulleR = (q, t, b) => `<div class="lieu rejoint" data-e="attend"><button class="minicarte" data-a="rejointcarte" aria-label="Ouvrir la carte">${PLAN}${pointeur(q, "autre")}${pointeur("moi")}</button><div><span><b>On se rejoint</b>${t}</span><button data-a="rejointstop">${b}</button></div></div>`;
-const accordR = (l, q) => { const fin = Date.now() + 36e5; l.dataset.e = "vif"; l.dataset.fin = fin; $$(".pin", l).forEach((p) => p.classList.add("vivant")); $("div>span", l).innerHTML = `<b><i></i>On se rejoint</b>Encore <em data-rebours="${fin}"></em>`; $("[data-a=rejointstop]", l).textContent = "Arrêter"; decompte(); };
-const finR = (l, t) => { if (l.dataset.e === "fini") return; l.dataset.e = "fini"; $$(".pin", l).forEach((p) => p.classList.remove("vivant")); $("div>span", l).innerHTML = `<b>${t}</b>à ${heure(Date.now())}`; $("[data-a=rejointstop]", l).remove(); $(".minicarte", l).disabled = true; };
-setInterval(() => $$(".rejoint[data-e=vif]").forEach((l) => l.dataset.fin < Date.now() && finR(l, "Partage terminé")), 1000);
+const accordR = (x, l, q) => { court(x, q, l, 3, () => finR(l, "Partage terminé")); const fin = Date.now() + 36e5; l.dataset.e = "vif"; l.dataset.fin = fin; $$(".pin", l).forEach((p) => p.classList.add("vivant")); $("div>span", l).innerHTML = `<b><i></i>On se rejoint</b>Encore <em data-rebours="${fin}"></em>`; $("[data-a=rejointstop]", l).textContent = "Arrêter"; decompte(); };
+const finR = (l, t) => { if (l.dataset.e === "fini") return; l.dataset.e = "fini"; finCourt(l); $$(".pin", l).forEach((p) => p.classList.remove("vivant")); $("div>span", l).innerHTML = `<b>${t}</b>à ${heure(Date.now())}`; $("[data-a=rejointstop]", l).remove(); $(".minicarte", l).disabled = true; };
+setInterval(() => COURTS.forEach((c) => c.l.dataset.fin < Date.now() && c.fin()), 1000);
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {
@@ -70,8 +74,8 @@ Object.assign(ACT, {
   position(x) { x.feuille(`<h2>Position</h2><div class="minicarte">${PLAN}${moiIci}</div>${x.qui === "notes" ? "" : `<div class="posd"><p>${ic("navigation-arrow!")}<span><b>Position en direct</b><small>Suivie pendant la durée choisie</small></span></p>${seg(DUREESP.map(([t]) => t), 1, "segm")}${gros("Partager en direct", "posdirect")}</div>`}${x.qui === "notes" || GROUPES[x.qui] || maille ? "" : `<button class="ligne posf" data-a="rejoint">${ic("handshake")}<span>On se rejoint<small>En direct jusqu'à la rencontre</small></span>${ic("paper-plane-right")}</button>`}<button class="ligne posf" data-a="envoiepos">${ic("map-pin!")}<span>Ma position<small>Un point fixe, sans mise à jour</small></span>${ic("paper-plane-right")}</button>`); },
   // On se rejoint : deux positions en direct, sans lien avec le partage permanent. Rien ne part avant l'accord de l'autre ; tout s'arrête à la rencontre
   // (30 m), au bout d'une heure, ou quand l'un des deux arrête.
-  rejoint(x) { x.ferme(); x.ajoute(bulleR(x.qui, "Demande envoyée", "Annuler"), "riche"); const l = $$(".rejoint", x.el).pop(), q = x.qui; setTimeout(() => l.dataset.e === "attend" && accordR(l, q), 2600); },
-  rejointoui(x, b) { const p = b.closest(".peau"), q = x.qui; grandit(p, () => { b.closest(".rdv").outerHTML = bulleR(q, "", "Arrêter"); accordR($(".rejoint", p), q); }); },
+  rejoint(x) { x.ferme(); x.ajoute(bulleR(x.qui, "Demande envoyée", "Annuler"), "riche"); const l = $$(".rejoint", x.el).pop(), q = x.qui; setTimeout(() => l.dataset.e === "attend" && accordR(x, l, q), 2600); },
+  rejointoui(x, b) { const p = b.closest(".peau"), q = x.qui; grandit(p, () => { b.closest(".rdv").outerHTML = bulleR(q, "", "Arrêter"); accordR(x, $(".rejoint", p), q); }); },
   rejointnon(x, b) { const r = b.closest(".rdv"); $("span", r).textContent = "Demande refusée"; $("div", r).remove(); },
   rejointstop(x, b) { const l = b.closest(".rejoint"); finR(l, l.dataset.e === "attend" ? "Demande annulée" : "Partage terminé"); },
   rejointcarte(x, b) {
@@ -84,7 +88,7 @@ Object.assign(ACT, {
   },
   rejointfini(x) { if (x.rejoint?.dataset.e === "vif") finR(x.rejoint, "Partage terminé"); ACT.fermevision(x); },
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button><div><span><b>Ma position</b>Envoyée à ${heure(Date.now())}</span></div></div>`, "riche"); },
-  posdirect(x) { const fin = Date.now() + DUREESP[$(".posd [aria-checked=true]", x.el).dataset.i][1] * 6e4; x.ferme(); x.ajoute(`<div class="lieu direct1" data-fin="${fin}"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>Position en direct</b>Encore <em data-rebours="${fin}"></em></span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); decompte(); },
+  posdirect(x) { const fin = Date.now() + DUREESP[$(".posd [aria-checked=true]", x.el).dataset.i][1] * 6e4; x.ferme(); x.ajoute(`<div class="lieu direct1" data-fin="${fin}"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>Position en direct</b>Encore <em data-rebours="${fin}"></em></span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); decompte(); const l = $$(".direct1", x.el).pop(); if (!GROUPES[x.qui]) court(x, x.qui, l, 1, () => finDirect(l)); },
   stopdirect(x, b) { finDirect(b.closest(".lieu")); },
   ouvrecarte(x) { carte(x, pointeur("moi"), `<div class="piedcercle verre"><p>Point fixe, sans mise à jour</p></div>`); },
   madirecte(x, b) { const vif = b.closest(".direct1,.rdv.vif"); carte(x, moiIci, `<div class="piedcercle verre"><p>${vif ? `${NOMS[x.qui]} voit votre position` : "Partage terminé"}</p></div>`); if (vif) marche(x); },

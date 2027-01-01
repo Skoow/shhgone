@@ -91,6 +91,7 @@ Object.assign(ACT, {
   cerclesup(x) { const i = cercle, [c] = CERCLES.splice(i, 1); cercle = 0; x.defais = () => CERCLES.splice(i, 0, c); x.ferme(); relit(x); x.dit(`${esc(c.n)} n'a plus accès à la position`, true); },
   // Ma position : tout se règle dans la liste de la page, une personne à la fois, quel que soit le groupe.
   posbascule(x, b) { directs.get(b.dataset.k) & 1 ? ACT.posstop(x, b) : partageAvec(x, [b.dataset.k]); },
+  posfin(x, b) { const k = b.dataset.k; COURTS.get(k)?.fin(); if (directs.get(k) & 1) return ACT.posstop(x, b); relit(x); x.dit(`${NOMS[k]} ne voit plus votre position`, 0, 0, "map-pin"); },
   posstop(x, b) { const k = b.dataset.k, d = directs.get(k); partage(x, k, d & 2); x.defais = () => directs.set(k, d); relit(x); x.dit(`${NOMS[k]} ne voit plus votre position`, true); },
   rentre(x) {
     x.versRentre = false;
