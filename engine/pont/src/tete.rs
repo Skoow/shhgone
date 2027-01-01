@@ -7,7 +7,7 @@ use crate::flux::{Flot, Lien, Recue, Rep, avancer};
 use crate::pieces::Piece;
 use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage};
 use crate::trame::{Recu, Secret, Sortie};
-use crate::vues;
+use crate::vues::{self, Groupes};
 use serde_json::{Value, json};
 use shhdrop_core::cles::{self, Enveloppe, ouvrir_contenu, sceller_contenu};
 use shhdrop_core::compte::{cle_prive, cle_profil};
@@ -22,13 +22,13 @@ use shhdrop_messagerie::coffres::{
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Neuf, Rangement};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Invite, Neuf, Rangement};
 use shhdrop_messagerie::fichiers::{Quoi, Reponse as RepFichier, Transfert};
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
-use shhdrop_salon::{PALIER_MAX, SortePiece};
+use shhdrop_salon::{GesteGroupe, Minuteur, PALIER_MAX, SortePiece};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
@@ -126,6 +126,8 @@ enum Demande {
     Relever,
     /// Recherche d'un compte, puis demande de contact avec ce message.
     Ajouter(u64, String),
+    /// Création d'un groupe ; ceux d'avant, pour reconnaître le neuf.
+    CreerGroupe(u64, BTreeSet<Ik>),
     /// Pièce copiée ici, puis message : la pièce appartient à personne jusque-là.
     Joindre(u64, Ik, Id),
     /// Rien à en dire.
@@ -214,6 +216,8 @@ pub struct Tete {
     a_verifier: Option<u64>,
 
     a_montrer: BTreeSet<Ik>,
+    /// Fiches des groupes où nous sommes, relues seulement quand elles changent.
+    groupes: Groupes,
     en_route: BTreeSet<Ik>,
     ecart_dit: u64,
     montre: [u8; 32],
@@ -341,6 +345,7 @@ impl Tete {
             a_relever: None,
             a_verifier: None,
             a_montrer: BTreeSet::new(),
+            groupes: BTreeMap::new(),
             en_route: BTreeSet::new(),
             ecart_dit: 0,
             montre: [0; 32],
@@ -613,8 +618,17 @@ impl Tete {
         match quoi {
             "joindre" => return self.joindre(n, r),
             "piece" => return self.ouvrir_piece(n, r),
+            "photo_de_groupe" => {
+                let f = self.groupes.get(&octets(r.mot("ik"))?);
+                match f.and_then(|f| f.photo.clone()) {
+                    Some(o) => self.rendre_octets(n, Zeroizing::new(o)),
+                    None => self.rater(n, "absent"),
+                }
+                return Some(Ok(()));
+            }
             _ => {}
         }
+        let photo = r.octets("o").map(|o| o.to_vec());
         let demande = self.lien.prendre().numero();
         let ik = || octets(r.mot("ik"));
         let id = || octets(r.mot("id"));
@@ -631,6 +645,14 @@ impl Tete {
             })
         };
         let texte = || Some(Zeroizing::new(r.mot("texte")?.to_owned()));
+        let gerer = |gestes| {
+            let ik = ik()?;
+            contact(C::Conversations(V::Gerer {
+                demande,
+                ik,
+                gestes,
+            }))
+        };
         let mut suite = Demande::Ecran(n);
         let e = match quoi {
             "ajouter" => {
@@ -700,6 +722,99 @@ impl Tete {
                 demande,
                 oui: r.vrai("oui")?,
             }),
+            "creer_groupe" => {
+                // Le moteur ne dit pas lequel est né : un seul à la fois.
+                let d = self.demandes.values();
+                if { d }.any(|d| matches!(d, Demande::CreerGroupe(..))) {
+                    return Some(Err("limite"));
+                }
+                suite = Demande::CreerGroupe(n, self.nos_groupes());
+                let nom = r.mot("texte")?.to_owned();
+                contact(C::Conversations(V::CreerGroupe { demande, nom }))
+            }
+            "inviter" => {
+                let l = r.liste("ids")?.iter().map(|x| octets(x.as_str()));
+                let l = l.collect::<Option<Vec<Ik>>>()?;
+                // Un contact sans discussion ne peut rien recevoir ; les autres sont invités quand même.
+                let gestes = l.into_iter().filter(|ik| self.joignable(ik));
+                let gestes: Vec<_> = gestes.map(GesteGroupe::Inviter).collect();
+                if gestes.is_empty() {
+                    return Some(Err("absent"));
+                }
+                gerer(gestes)
+            }
+            "retirer" => gerer(vec![GesteGroupe::Retirer(octets(r.mot("qui"))?)]),
+            "nommer" => gerer(vec![GesteGroupe::Nommer {
+                ik: octets(r.mot("qui"))?,
+                administrateur: r.vrai("oui")?,
+            }]),
+            "renommer_groupe" => gerer(vec![GesteGroupe::Renommer(r.mot("texte")?.to_owned())]),
+            "minuteur_groupe" => {
+                let m = Minuteur::depuis(r.entier("minuteur")?.try_into().ok()?)?;
+                gerer(vec![GesteGroupe::Minuteur(m)])
+            }
+            "photo_groupe" => gerer(vec![GesteGroupe::Photo(photo)]),
+            "admettre" => {
+                let (groupe, id) = (ik()?, id()?);
+                let d = self.app.as_ref().and_then(App::discussions);
+                let l = d.and_then(|d| d.ligne(&groupe, &id));
+                let Some((Invite::Candidat { ik, acces }, Some(par))) =
+                    l.and_then(|l| Some((vues::invitation(l)?, l.auteur)))
+                else {
+                    return Some(Err("absent"));
+                };
+                let (ik, acces) = (*ik, *acces);
+                gerer(vec![GesteGroupe::Admettre { ik, acces, par }])
+            }
+            "accepter_invitation" => {
+                let (ik, id) = (ik()?, id()?);
+                let d = self.app.as_ref().and_then(App::discussions);
+                match d.and_then(|d| vues::invitation(d.ligne(&ik, &id)?)) {
+                    Some(Invite::Recue { s_conv, acces }) => {
+                        contact(C::Conversations(V::EntrerGroupe {
+                            demande,
+                            s_conv: Zeroizing::new(*s_conv.as_bytes()),
+                            acces: *acces.as_bytes(),
+                        }))
+                    }
+                    Some(Invite::Proposee { .. }) => agir(Acte::Accepter),
+                    _ => return Some(Err("absent")),
+                }
+            }
+            "quitter" => {
+                let ik = ik()?;
+                contact(C::Conversations(V::QuitterGroupe { demande, ik }))
+            }
+            "ajouter_membre" => {
+                suite = Demande::Ajouter(n, r.mot("message").unwrap_or_default().to_owned());
+                let (groupe, ik) = (octets(r.mot("groupe"))?, ik()?);
+                contact(C::ChercherMembre {
+                    demande,
+                    groupe,
+                    ik,
+                })
+            }
+            "sonder" => {
+                let l = r.liste("reponses")?.iter();
+                let l = l.map(|x| Some(Zeroizing::new(x.as_str()?.to_owned())));
+                fil(D::Envoyer {
+                    demande,
+                    ik: ik()?,
+                    quoi: Neuf::Sondage {
+                        question: texte()?,
+                        reponses: l.collect::<Option<_>>()?,
+                        plusieurs: r.vrai("plusieurs")?,
+                        cache: r.vrai("cache")?,
+                        duree_ms: r.entier("duree")?,
+                    },
+                    minuteur: r.entier("minuteur")?.try_into().ok()?,
+                })
+            }
+            "voter" => {
+                let l = r.liste("choix")?.iter();
+                let l = l.map(|x| x.as_u64()?.try_into().ok());
+                agir(Acte::Voter(l.collect::<Option<_>>()?))
+            }
             "ecrire" => fil(D::Envoyer {
                 demande,
                 ik: ik()?,
@@ -866,8 +981,27 @@ impl Tete {
         self.dire(json!({ "a": "pieces_garder", "l": l }));
     }
 
+    fn nos_groupes(&self) -> BTreeSet<Ik> {
+        let c = self.app.as_ref().and_then(App::contacts);
+        let c = c.and_then(|c| c.conversations());
+        c.map_or(BTreeSet::new(), |c| c.groupes().copied().collect())
+    }
+
+    /// Contact avec qui nous avons une discussion.
+    fn joignable(&self, ik: &Ik) -> bool {
+        let c = self.app.as_ref().and_then(App::contacts);
+        let c = c.and_then(|c| c.conversations());
+        self.pseudo(ik).is_some() && c.is_some_and(|c| c.en_conversation(ik))
+    }
+
     fn reussir(&mut self, n: u64, r: Value) {
         self.fins.push(json!({ "a": "fin", "n": n, "ok": r }));
+    }
+
+    fn rendre_octets(&mut self, n: u64, o: Secret) {
+        let rang = self.lien.prendre().sortie.poser(o);
+        self.fins
+            .push(json!({ "a": "fin", "n": n, "ok": {}, "o": rang }));
     }
 
     fn rater(&mut self, n: u64, e: Mot) {
@@ -963,11 +1097,7 @@ impl Tete {
             Fini::Etat(r) => self.etat(r.as_ref()),
             Fini::Copiee(n, ik, quoi, minuteur, ok) => self.copiee(n, ik, quoi, minuteur, ok),
             Fini::Ouverte(n, o) => match o {
-                Some(o) => {
-                    let rang = self.lien.prendre().sortie.poser(o);
-                    self.fins
-                        .push(json!({ "a": "fin", "n": n, "ok": {}, "o": rang }));
-                }
+                Some(o) => self.rendre_octets(n, o),
                 None => self.rater(n, "absent"),
             },
             Fini::Partie(n) => {
@@ -1494,6 +1624,11 @@ impl Tete {
             Some(Demande::Ecran(n) | Demande::Ajouter(n, _)) => {
                 self.rendre(n, r, |()| json!({}));
             }
+            Some(Demande::CreerGroupe(n, avant)) => {
+                let ne = self.nos_groupes().into_iter().find(|g| !avant.contains(g));
+                let r = r.and_then(|()| ne.ok_or("interne"));
+                self.rendre(n, r, |ik| json!({ "ik": b64u(&ik) }));
+            }
             Some(Demande::Joindre(n, ik, id)) => {
                 self.copiees.remove(&(ik, id));
                 if r.is_err() {
@@ -1681,9 +1816,48 @@ impl Tete {
                 self.garder(vec![(format!("b/{}", b64u(&boite)), None)], pour);
             }
             Q::Reponse { demande, resultat } => {
-                self.rendu(demande, resultat.map(drop).map_err(|_| "refuse"));
+                use conversations::Erreur as E;
+                let r = resultat.map(drop).map_err(|e| match e {
+                    E::Reseau | E::RetourEnCours => "reseau",
+                    E::CoffrePlein | E::Jeton => "limite",
+                    E::ConversationInconnue => "absent",
+                    _ => "refuse",
+                });
+                self.rendu(demande, r);
+            }
+            Q::Groupe { ik } => {
+                self.groupes.remove(&ik);
+                self.a_montrer.insert(ik);
+                let app = self.app.as_ref();
+                for (ik, id) in app.map_or(Vec::new(), |a| vues::repondues(a, &ik)) {
+                    let (demande, pour_deux) = (self.muette(), false);
+                    let acte = Acte::Supprimer { pour_deux };
+                    self.file.push_back(Evenement::Discussions(D::Agir {
+                        demande,
+                        ik,
+                        id,
+                        acte,
+                    }));
+                }
             }
             _ => {}
+        }
+    }
+
+    /// Relit les fiches qui ont changé, oublie celles des groupes quittés.
+    fn relire_groupes(&mut self) {
+        let l = self.nos_groupes();
+        self.groupes.retain(|ik, _| l.contains(ik));
+        let c = self.app.as_ref().and_then(App::contacts);
+        let Some(c) = c.and_then(|c| c.conversations()) else {
+            return;
+        };
+        for ik in l {
+            if !self.groupes.contains_key(&ik)
+                && let Some(f) = c.fiche(&ik)
+            {
+                self.groupes.insert(ik, f);
+            }
         }
     }
 
@@ -1936,6 +2110,7 @@ impl Tete {
 
     /// Rend les vues qui ont changé ; verrouillée, l'app n'en a aucune.
     fn montrer(&mut self) {
+        self.relire_groupes();
         let t = self.t();
         let porte = if self.compte.is_none() {
             "bienvenue"
@@ -1949,7 +2124,7 @@ impl Tete {
         let mut v = json!({ "a": "vue", "porte": porte,
             "connu": self.compte.as_ref().map(|c| &c.pseudo) });
         if let Some(app) = ouverte {
-            v["compte"] = vues::compte(app, heure.unwrap_or(0));
+            v["compte"] = vues::compte(app, &self.groupes, heure.unwrap_or(0));
             v["demandes"] = self.recues.iter().map(vues::demande).collect();
             // Seul l'écran le lit : ses réglages et ses brouillons.
             let local = self.local.as_ref();
@@ -1973,7 +2148,7 @@ impl Tete {
         };
         let mut dits = Vec::new();
         for ik in std::mem::take(&mut self.a_montrer) {
-            let (l, en_route) = vues::fil(app, &ik, heure.unwrap_or(0));
+            let (l, en_route) = vues::fil(app, &self.groupes, &ik, heure.unwrap_or(0));
             if en_route {
                 self.en_route.insert(ik);
             } else {

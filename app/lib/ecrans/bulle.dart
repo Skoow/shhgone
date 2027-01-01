@@ -51,10 +51,11 @@ class Bulle extends StatelessWidget {
       bottomRight: Radius.circular(moi ? 6 : 21),
     );
     final aDeux = !d.groupe && m.reactions.isNotEmpty, enGroupe = d.groupe && m.reactions.isNotEmpty;
+    final poses = [for (final l in m.reactions.values) ...l], miennes = m.reactions[s.moi.id] ?? const <String>{};
     final deux = m.reactions.length > 1, place = deux ? 61.0 : 40.0;
     final auteur = d.groupe && !moi ? s.personne(m.de) : null;
 
-    void memeReaction(String e) => s.reagis(d.id, m.id, m.reactions[s.moi.id] == e ? null : e);
+    void memeReaction(String e) => s.reagis(d.id, m.id, e);
     void qui() => quiReagit(context, d, m);
     final pied = Pied(m, moi: moi, surPhoto: photo);
 
@@ -187,8 +188,8 @@ class Bulle extends StatelessWidget {
                   if (aDeux)
                     Positioned.fill(
                       child: _Vague(
-                        m.reactions.values.toSet(),
-                        double_: deux && m.reactions.values.toSet().length == 1,
+                        poses.toSet(),
+                        double_: deux && poses.toSet().length == 1,
                         moi: moi,
                         fond: !photo
                             ? melange(k, fond, .19)
@@ -196,7 +197,7 @@ class Bulle extends StatelessWidget {
                             ? fond.withValues(alpha: .6)
                             : c.carte,
                         photo: photo,
-                        onTap: m.reactions[s.moi.id] == null && !moi ? null : () => s.reagis(d.id, m.id, null),
+                        onTap: miennes.isEmpty ? null : () => s.reagis(d.id, m.id, miennes.single),
                       ),
                     ),
                   if (x is Protege && !refuse)
@@ -455,7 +456,8 @@ class _Reactions extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = encreDe(context);
     final c = Th.of(context), moi = Donnees.lis(context).moi.id, nb = <String, int>{};
-    for (final e in m.reactions.values) {
+    final miennes = m.reactions[moi] ?? const <String>{};
+    for (final e in [for (final l in m.reactions.values) ...l]) {
       nb[e] = (nb[e] ?? 0) + 1;
     }
     final (oui, sur) = c.nuit ? (const Color(0xFF1553BD), _blanc) : (const Color(0xFFDCE8FF), const Color(0xFF1553BD));
@@ -473,14 +475,14 @@ class _Reactions extends StatelessWidget {
             for (final MapEntry(key: e, value: n) in nb.entries.take(_max))
               Touche(
                 nom: '${tousEmojis[e]?.$1 ?? e}, $n',
-                choisi: m.reactions[moi] == e,
+                choisi: miennes.contains(e),
                 onTap: () => onTap(e),
                 onLongPress: onTous,
                 child: Container(
                   height: 28,
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   decoration: BoxDecoration(
-                    color: m.reactions[moi] == e ? oui : null,
+                    color: miennes.contains(e) ? oui : null,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -490,7 +492,7 @@ class _Reactions extends StatelessWidget {
                       Text(
                         '$n',
                         textScaler: TextScaler.noScaling,
-                        style: style(13.5, 600, m.reactions[moi] == e ? sur : k),
+                        style: style(13.5, 600, miennes.contains(e) ? sur : k),
                       ),
                     ],
                   ),

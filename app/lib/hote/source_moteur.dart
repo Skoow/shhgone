@@ -35,15 +35,27 @@ Future<bool> montrable(Uint8List photo) async {
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
-  SourceMoteur._(this._site);
+  SourceMoteur._(this._site, this._avecGroupes);
   final Uri _site;
 
+  /// Groupes et sondages marchent, mais restent fermés au public : seuls les essais les ouvrent.
+  final bool _avecGroupes;
+
   @override
-  Set<Fonction> get branchees => const {Fonction.verification, Fonction.codeQr};
+  late final Set<Fonction> branchees = {
+    Fonction.verification,
+    Fonction.codeQr,
+    if (_avecGroupes) ...[Fonction.groupes, Fonction.sondages],
+  };
 
   /// Prête quand l'app sait quelle porte montrer.
-  static Future<SourceMoteur> ouvre({required Uri site, required Plateforme plateforme, String? bibliotheque}) async {
-    final s = SourceMoteur._(site);
+  static Future<SourceMoteur> ouvre({
+    required Uri site,
+    required Plateforme plateforme,
+    String? bibliotheque,
+    bool groupes = false,
+  }) async {
+    final s = SourceMoteur._(site, groupes);
     s._hote = await Hote.lance(site: site, plateforme: plateforme, bibliotheque: bibliotheque, vue: s._recois);
     await s._prete.future;
     s._vie = AppLifecycleListener(onHide: () => s._hote.dis('arriere'), onShow: () => s._hote.dis('avant'));
@@ -60,10 +72,22 @@ class SourceMoteur extends SansMoteur {
   var _local = Local();
   var _gens = <String, Personne>{};
   var _demandes = <Demande, int>{};
+
+  /// Membres de mes groupes qui ne sont pas des contacts.
+  var _membres = <String, Personne>{};
+
+  /// Invitations dans un groupe, et candidats à l'entrée d'un groupe : la discussion et le message à qui répondre.
+  var _invitations = <Demande, (String, String)>{}, _candidats = <Demande, (String, String)>{};
   var _discussions = <Discussion>[];
   final _lignes = <String, List<Action>>{};
   final _messages = <String, List<Message>>{}, _demandees = <String>{};
   int? _ecart;
+
+  /// Photos des groupes, par empreinte ; rien : en route.
+  final _photosGroupes = <String, Uint8List?>{};
+
+  /// Un groupe sans message se range à l'heure où il est apparu.
+  final _apparus = <String, DateTime>{};
 
   /// Photos ouvertes, par message ; rien : en route.
   final _photos = <String, Uint8List?>{};
@@ -110,16 +134,25 @@ class SourceMoteur extends SansMoteur {
       _discussions = [];
       _lignes.clear();
       _photos.clear();
+      _photosGroupes.clear();
+      _apparus.clear();
+      _membres = {};
+      _invitations = {};
+      _candidats = {};
       _messages.clear();
       _demandees.clear();
       return;
     }
     if (avant != Porte.ouverte) _local = Local.lis(v['local'] as String? ?? '');
     _compte = v['compte']! as Action;
-    _range(_liste(v['demandes']));
+    _recues = _liste(v['demandes']);
+    _range();
   }
 
-  void _range(List<Action> demandes) {
+  /// Demandes reçues, telles que le moteur les dit.
+  var _recues = <Action>[];
+
+  void _range() {
     Personne gens(Action x, {bool aRevoir = false}) => Personne(
       id: x['ik']! as String,
       nom: x['pseudo'] as String? ?? '',
@@ -130,24 +163,119 @@ class SourceMoteur extends SansMoteur {
       favori: _local.favoris.contains(x['ik']),
     );
     final fils = _liste(_compte['discussions']);
+    final tous = {for (final g in _liste(_compte['groupes'])) g['ik']! as String: g};
     _demandes = {
-      for (final d in demandes)
+      for (final d in _recues)
         Demande(gens(d, aRevoir: d['ik_change'] == true), d['message']! as String): d['n']! as int,
     };
     _gens = {
       for (final x in [...fils, ..._liste(_compte['bloques']), ..._liste(_compte['contacts'])])
-        x['ik']! as String: gens(x),
+        if (!tous.containsKey(x['ik'])) x['ik']! as String: gens(x),
     };
     for (final d in _demandes.keys) {
       _gens.putIfAbsent(d.personne.id, () => d.personne);
     }
     _gens[moi.id] = moi;
     _messages.clear();
-    _discussions = [for (final f in fils) _enDiscussion(f['ik']! as String, f)];
+    _groupes = _avecGroupes ? tous : const {};
+    _candidats = {};
+    _membres = {
+      for (final g in _groupes.values)
+        for (final m in [..._liste(g['membres']), ..._liste(g['candidats'])])
+          if (!_gens.containsKey(m['ik'])) m['ik']! as String: _membre(m),
+    };
+    _invitations = {
+      if (_avecGroupes)
+        for (final i in _liste(_compte['invitations']))
+          if (_gens[i['ik']] case final p?) Demande(p, '', groupe: _enAttente(i)): (p.id, i['id']! as String),
+    };
+    final deja = {for (final f in fils) f['ik']};
+    final ecrites = [
+      for (final f in fils)
+        if (_groupes[f['ik']] case final g?)
+          _enGroupe(g, f)
+        else if (!tous.containsKey(f['ik']))
+          _enDiscussion(f['ik']! as String, f),
+    ];
+    _discussions = [
+      ...ecrites.where((d) => d.epinglee),
+      for (final g in _groupes.values)
+        if (!deja.contains(g['ik'])) _enGroupe(g),
+      ...ecrites.where((d) => !d.epinglee),
+    ];
   }
 
+  var _groupes = <String, Action>{};
+
+  /// Le nom d'un membre vient de lui seul : celui d'un contact, ou le mien, ne passe pas pour lui.
+  Personne _membre(Action m) {
+    final nom = m['pseudo'] as String? ?? '';
+    final pris = _gens.values.any((p) => p.compte.toLowerCase() == nom.toLowerCase());
+    return Personne(id: m['ik']! as String, nom: pris ? '$nom (hors contacts)' : nom, compte: nom);
+  }
+
+  Discussion _enAttente(Action i) => Discussion(
+    id: i['groupe']! as String,
+    nom: i['nom']! as String,
+    apercu: const Apercu(''),
+    heure: maintenant,
+    groupe: true,
+  );
+
+  Discussion _enGroupe(Action g, [Action f = const {}]) {
+    final ik = g['ik']! as String, l = f['dernier'] as Action?, activite = f['activite'] as int? ?? 0;
+    final presents = [
+      for (final m in _liste(g['membres']))
+        if (m['pseudo'] != null) m,
+    ];
+    final entrees = [
+      for (final c in _liste(g['candidats']))
+        (
+          Demande(personne(c['ik']! as String)!, '${personne(c['par']! as String)?.nom ?? ''} propose'),
+          c['id']! as String,
+        ),
+    ];
+    _candidats.addAll({for (final (d, id) in entrees) d: (ik, id)});
+    return Discussion(
+      id: ik,
+      nom: g['nom']! as String,
+      groupe: true,
+      membres: [for (final m in presents) personne(m['ik']! as String)!],
+      admins: {
+        for (final m in presents)
+          if (m['admin'] == true) m['ik']! as String,
+      },
+      invites: {
+        for (final m in _liste(g['membres']))
+          if (m['pseudo'] == null) ?_gens[m['ik']],
+        for (final id in g['proposes']! as List) ?_gens[id],
+      },
+      entrees: [for (final (d, _) in entrees) d],
+      photo: _photoGroupe(ik, g['photo'] as String?),
+      dureeProposee: _durees[g['minuteur']] ?? _durees[3]!,
+      heure: activite == 0 ? _apparus[ik] ??= maintenant : _date(activite),
+      nonLus: f['non_lus'] as int? ?? 0,
+      epinglee: f['epinglee'] == true,
+      apercu: l == null ? const Apercu('Aucun message', icone: 'users-three') : _apercu(l),
+      notif: _local.notifs[ik],
+      teinte: _local.teintes[ik],
+      duree: _durees[_minuteur(ik)]!,
+    );
+  }
+
+  Uint8List? _photoGroupe(String ik, String? empreinte) {
+    if (empreinte != null && !_photosGroupes.containsKey(empreinte)) {
+      _photosGroupes[empreinte] = null;
+      _ouvrePhoto('photo_de_groupe', {'ik': ik}, _photosGroupes, empreinte);
+    }
+    return _photosGroupes[empreinte];
+  }
+
+  Apercu _apercu(Action l) =>
+      _nonVu(l) ? Apercu(enMots(nonVus([l]))) : Apercu(enMots(_contenu(l)), etat: l['moi'] == true ? _etat(l) : null);
+
   Discussion _enDiscussion(String ik, [Action f = const {}]) {
-    final p = _gens[ik]!, l = f['dernier'] as Action?, non = l != null && _nonVu(l);
+    final p = _gens[ik]!, l = f['dernier'] as Action?;
     return Discussion(
       id: ik,
       nom: p.nom,
@@ -155,9 +283,7 @@ class SourceMoteur extends SansMoteur {
       heure: _date(f['activite'] as int? ?? 0),
       nonLus: f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
-      apercu: l == null
-          ? const Apercu('')
-          : Apercu(enMots(non ? nonVus([l]) : _contenu(l)), etat: l['moi'] == true && !non ? _etat(l) : null),
+      apercu: l == null ? const Apercu('') : _apercu(l),
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
@@ -191,31 +317,32 @@ class SourceMoteur extends SansMoteur {
       _fais('telecharger', {'ik': ik, 'id': id, 'oui': true});
     } else if (p['etat'] == 'ici' && !_photos.containsKey(id)) {
       _photos[id] = null;
-      _ouvrePhoto(ik, id);
+      _ouvrePhoto('piece', {'ik': ik, 'id': id}, _photos, id);
     }
     return _photos[id];
   }
 
-  Future<void> _ouvrePhoto(String ik, String id) async {
+  Future<void> _ouvrePhoto(String quoi, Action champs, Map<String, Uint8List?> ou, String id) async {
     try {
-      final o = (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
-      if (!await montrable(o) || !_photos.containsKey(id)) return;
-      _photos[id] = o;
-      _messages.remove(ik);
+      final o = (await _hote.demande(quoi, champs))['octets']! as Uint8List;
+      if (!await montrable(o) || !ou.containsKey(id)) return;
+      ou[id] = o;
+      _range();
       notifyListeners();
     } on Refus {
       // Elle n'est plus ici : la bulle reste vide.
     }
   }
 
-  static Contenu _contenu(Action l, [Uint8List? photo]) {
+  Contenu _contenu(Action l, [Uint8List? photo]) {
     final texte = l['texte']! as String;
     return switch (l['sorte']) {
       'texte' => Texte(texte),
       'fichier' when (l['piece'] as Action?)?['sorte'] == 'image' => Photo(photo),
       'fichier' => Avis('image', 'Fichier', texte),
+      'invitation' when l['auteur'] != null => Avis('user-plus', 'Entrée proposée', texte),
       'invitation' => Avis('users-three', 'Invitation dans un groupe', texte),
-      'sondage' => Avis('chart-bar', 'Sondage', texte),
+      'sondage' => _sondage(texte, l['sondage']! as Action),
       'protege' => const Avis('lock-simple', 'Message protégé'),
       'question' || 'preuve' => const Avis('shield-check', "Vérification d'identité"),
       'capture' => const Avis('camera', "Capture d'écran"),
@@ -223,10 +350,40 @@ class SourceMoteur extends SansMoteur {
     };
   }
 
+  Sondage _sondage(String question, Action s) {
+    final choix = <String, List<Object?>>{for (final [String ik, List<Object?> c] in s['choix']! as List) ik: c};
+    return Sondage(
+      question,
+      [
+        for (final (i, r) in (s['reponses']! as List).indexed)
+          Reponse(r as String, {
+            for (final MapEntry(key: ik, value: c) in choix.entries)
+              if (c.contains(i)) ik,
+          }),
+      ],
+      ouvert: _date(s['ouvert']! as int),
+      fin: _date(s['fin']! as int),
+      plusieurs: s['plusieurs'] == true,
+      cache: s['cache'] == true,
+      inscrits: choix.length,
+      total: s['votants']! as int,
+    );
+  }
+
   Message _message(String ik, Action l) {
-    final qui = l['moi'] == true ? moi.id : ik, cite = l['cite'] as List?, fin = l['fin'] as int?;
+    final qui = l['moi'] == true ? moi.id : l['auteur'] as String? ?? ik,
+        cite = l['cite'] as List?,
+        fin = l['fin'] as int?;
     final [bool mien, bool sien] = l['epingles']! as List;
-    final heure = _date(l['heure']! as int);
+    if (personne(qui) == null) _membres[qui] = Personne(id: qui, nom: 'Ancien membre', compte: '');
+    final heure = _date(l['heure']! as int), reactions = <String, Set<String>>{};
+    for (final (String? id, String? e) in [
+      (moi.id, l['ma'] as String?),
+      (ik, l['sa'] as String?),
+      for (final [String id, String e] in l['reactions']! as List) (id, e),
+    ]) {
+      if (id != null && e != null) (reactions[id] ??= {}).add(e);
+    }
     return Message(
       id: l['id']! as String,
       de: qui,
@@ -235,17 +392,19 @@ class SourceMoteur extends SansMoteur {
       etat: _etat(l),
       fin: fin == null ? null : _date(fin),
       duree: _durees[l['minuteur']],
-      reactions: {moi.id: ?l['ma'] as String?, ik: ?l['sa'] as String?},
-      epingle: mien || sien ? (mien ? moi.id : ik, heure.add(const Duration(days: 1))) : null,
+      reactions: reactions,
+      epingle: mien || sien
+          ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, heure.add(const Duration(days: 1)))
+          : null,
       modifie: l['modifie'] == true,
-      repond: cite == null ? null : (cite[0] == true ? moi.id : ik, cite[1] as String),
+      repond: cite == null ? null : (cite[0] == true ? moi.id : cite[2] as String? ?? ik, cite[1] as String),
     );
   }
 
   /// Une demande dont l'échec ne se dit pas à l'écran.
-  Future<bool> _fais(String quoi, [Action champs = const {}]) async {
+  Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets]) async {
     try {
-      await _hote.demande(quoi, champs);
+      await _hote.demande(quoi, champs, octets);
       return true;
     } on Refus {
       return false;
@@ -257,17 +416,7 @@ class SourceMoteur extends SansMoteur {
   void _note() {
     if (_porte != Porte.ouverte) return;
     _aGarder ??= Timer(const Duration(milliseconds: 400), _garde);
-    _range([
-      for (final e in _demandes.entries)
-        {
-          'ik': e.key.personne.id,
-          'pseudo': e.key.personne.compte,
-          'message': e.key.mot,
-          'jetable': e.key.personne.jetable,
-          'ik_change': e.key.personne.aRevoir,
-          'n': e.value,
-        },
-    ]);
+    _range();
     notifyListeners();
   }
 
@@ -327,7 +476,8 @@ class SourceMoteur extends SansMoteur {
 
   /// Durées des minuteurs du moteur ; un numéro inconnu vaut 7 jours, le plus long.
   static const _durees = {1: Duration(seconds: 30), 3: Duration(hours: 1), 4: Duration(days: 1), 5: Duration(days: 7)};
-  int _minuteur(String ik) => _durees.containsKey(_local.minuteurs[ik]) ? _local.minuteurs[ik]! : 3;
+  int _minuteur(String ik) =>
+      [_local.minuteurs[ik], _groupes[ik]?['minuteur'] as int?].where(_durees.containsKey).firstOrNull ?? 3;
 
   @override
   void changeDuree(String discussion, Duration d) {
@@ -370,21 +520,36 @@ class SourceMoteur extends SansMoteur {
   @override
   List<Personne> get contacts => [for (final c in _liste(_compte['contacts'] ?? const [])) _gens[c['ik']]!];
   @override
-  Personne? personne(String id) => _gens[id];
+  Personne? personne(String id) => _gens[id] ?? _membres[id];
   @override
-  List<Demande> get demandes => [..._demandes.keys];
+  List<Demande> get demandes => [..._demandes.keys, ..._invitations.keys];
 
   /// Cherche les demandes arrivées ; se fait aussi seul, chaque minute.
   void releve() => _fais('relever');
   @override
-  void repondsDemande(Demande d, {required bool accepte}) =>
-      _fais(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]});
+  void repondsDemande(Demande d, {required bool accepte}) => d.groupe == null
+      ? _fais(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]})
+      : _repondsLigne(_invitations[d], accepte ? 'accepter_invitation' : null);
+
+  /// Refuser ne se dit à personne : la ligne s'efface d'ici.
+  void _repondsLigne((String, String)? ligne, String? oui) {
+    if (ligne == null) return;
+    final (ik, id) = ligne;
+    oui == null ? efface(ik, id, partout: false) : _fais(oui, {'ik': ik, 'id': id});
+  }
 
   @override
   Future<void> demande(Personne p) async {
     _demandees.add(p.id);
     notifyListeners();
-    if (await _fais('ajouter', {'pseudo': p.compte})) return;
+    // Un membre a dit son nom lui-même : c'est sa clé qu'on cherche, pas ce nom.
+    final commun = _membres.containsKey(p.id)
+        ? _discussions.where((d) => d.groupe && d.membres.any((m) => m.id == p.id)).firstOrNull
+        : null;
+    final partie = commun == null
+        ? _fais('ajouter', {'pseudo': p.compte})
+        : _fais('ajouter_membre', {'groupe': commun.id, 'ik': p.id});
+    if (await partie) return;
     _demandees.remove(p.id);
     notifyListeners();
   }
@@ -420,6 +585,64 @@ class SourceMoteur extends SansMoteur {
     for (final b in _liste(_compte['bloques'] ?? const []))
       (_gens[b['ik']]!, _date((b['jour'] as int? ?? 0) * Duration.millisecondsPerDay)),
   ];
+
+  // ------------------------------------------------------------ groupes
+
+  @override
+  Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) async {
+    try {
+      final ik = (await _hote.demande('creer_groupe', {'texte': nom}))['ik']! as String;
+      await _fais('inviter', {
+        'ik': ik,
+        'ids': [...membres],
+      });
+      return ik;
+    } on Refus {
+      return null;
+    }
+  }
+
+  @override
+  void invite(String groupe, Set<String> personnes) => _fais('inviter', {
+    'ik': groupe,
+    'ids': [...personnes],
+  });
+  @override
+  void repondsEntree(String groupe, Demande d, {required bool accepte}) =>
+      _repondsLigne(_candidats[d], accepte ? 'admettre' : null);
+  @override
+  void renommeGroupe(String groupe, String nom) => _fais('renommer_groupe', {'ik': groupe, 'texte': nom});
+  @override
+  void proposeDuree(String groupe, Duration d) =>
+      _fais('minuteur_groupe', {'ik': groupe, 'minuteur': _durees.entries.firstWhere((e) => e.value == d).key});
+  @override
+  void administre(String groupe, String personne, bool oui) =>
+      _fais('nommer', {'ik': groupe, 'qui': personne, 'oui': oui});
+  @override
+  void retire(String groupe, String personne) => _fais('retirer', {'ik': groupe, 'qui': personne});
+  @override
+  void quitte(String groupe) => _fais('quitter', {'ik': groupe});
+
+  /// JPEG ou WebP de 7 500 octets au plus ; rien : retirée.
+  Future<bool> changePhotoGroupe(String groupe, Uint8List? photo) => _fais('photo_groupe', {'ik': groupe}, photo);
+
+  @override
+  void vote(String discussion, String message, int reponse) {
+    final s = _ligne(discussion, message)?['sondage'] as Action?;
+    if (s == null) return;
+    final miens = {
+      for (final [ik, List<Object?> c] in s['choix']! as List)
+        if (ik == moi.id) ...c,
+    };
+    final retire = miens.remove(reponse);
+    if (s['plusieurs'] != true) miens.clear();
+    if (!retire) miens.add(reponse);
+    _fais('voter', {
+      'ik': discussion,
+      'id': message,
+      'choix': [...miens],
+    });
+  }
 
   // ------------------------------------------------------------ discussions
 
@@ -476,6 +699,17 @@ class SourceMoteur extends SansMoteur {
   /// Refusé, le texte revient dans la zone de saisie : rien ne se perd sans se voir.
   @override
   Future<void> ecris(String discussion, Contenu c, {String? repond}) async {
+    if (c is Sondage) {
+      await _fais('sonder', {
+        'ik': discussion,
+        'texte': c.question,
+        'reponses': [for (final r in c.reponses) r.texte],
+        'plusieurs': c.plusieurs,
+        'cache': c.cache,
+        'duree': c.fin.difference(c.ouvert).inMilliseconds,
+        'minuteur': _minuteur(discussion),
+      });
+    }
     if (c is! Texte) return;
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
@@ -525,12 +759,9 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
-  /// Le moteur bascule : redire la même réaction la retire.
   @override
-  void reagis(String discussion, String message, String? emoji) {
-    final e = emoji ?? _ligne(discussion, message)?['ma'];
-    if (e != null) _fais('reagir', {'ik': discussion, 'id': message, 'texte': e});
-  }
+  void reagis(String discussion, String message, String emoji) =>
+      _fais('reagir', {'ik': discussion, 'id': message, 'texte': emoji});
 
   @override
   void epingle(String discussion, String message, bool oui) =>

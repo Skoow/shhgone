@@ -8,33 +8,14 @@ import '../modele/source.dart';
 /// Ce que le pont ne branche pas encore : rien à montrer, et les gestes ne font rien. Chaque fonction
 /// branchée quitte ce fichier pour [SourceMoteur] ; il disparaît avec la dernière.
 abstract class SansMoteur extends Source {
-  // --- groupes
-  @override
-  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) => '';
-  @override
-  void renommeGroupe(String groupe, String nom) {}
-  @override
-  void proposeDuree(String groupe, Duration d) {}
-  @override
-  void invite(String groupe, Set<String> personnes) {}
-  @override
-  void repondsEntree(String groupe, Demande d, {required bool accepte}) {}
-  @override
-  void administre(String groupe, String personne, bool oui) {}
-  @override
-  void retire(String groupe, String personne) {}
-  @override
-  void quitte(String groupe) {}
   @override
   String lienGroupe(String groupe) => '';
 
-  // --- pièces, sondages
+  // --- pièces
   @override
   void joins(String discussion, Piece p) {}
   @override
   void nomme(String discussion, String message, String nom) {}
-  @override
-  void vote(String discussion, String message, int reponse) {}
 
   // --- personnes et compte
   @override

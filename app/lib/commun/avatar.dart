@@ -287,6 +287,13 @@ class AvatarDiscussion extends StatelessWidget {
           ),
           child: Ic('notebook', taille: max(22, taille * .3), couleur: Th.of(context).action),
         )
+      : d.photo != null
+      ? Avatar(
+          Personne(id: d.id, nom: d.nom, compte: '', photo: d.photo),
+          taille: taille,
+          rond: rond,
+          bouclier: false,
+        )
       : d.groupe
       ? AvatarGroupe(
           [...d.membres.where((p) => p.id != moi), ...d.membres.where((p) => p.id == moi)],

@@ -202,6 +202,7 @@ class Sondage extends Contenu {
     this.plusieurs = false,
     this.cache = false,
     this.inscrits = 0,
+    this.total,
   });
   final String question;
   final List<Reponse> reponses;
@@ -211,7 +212,9 @@ class Sondage extends Contenu {
   final bool plusieurs, cache;
   final int inscrits;
 
-  int get votants => {for (final r in reponses) ...r.votants}.length;
+  /// Dit par la source quand elle ne sait pas, ou ne dit pas, qui a voté quoi.
+  final int? total;
+  int get votants => total ?? {for (final r in reponses) ...r.votants}.length;
 
   Sondage avec(List<Reponse> r) =>
       Sondage(question, r, fin: fin, ouvert: ouvert, plusieurs: plusieurs, cache: cache, inscrits: inscrits);
@@ -345,8 +348,8 @@ class Message {
   final DateTime? fin;
   final Duration? duree;
 
-  /// Émoji par personne.
-  final Map<String, String> reactions;
+  /// Émojis par personne ; à deux, un seul.
+  final Map<String, Set<String>> reactions;
 
   /// Qui l'a épinglé, et jusqu'à quand (24 h).
   final (String par, DateTime fin)? epingle;
@@ -362,7 +365,7 @@ class Message {
     Contenu? contenu,
     EtatEnvoi? etat,
     DateTime? fin,
-    Map<String, String>? reactions,
+    Map<String, Set<String>>? reactions,
     (String, DateTime)? Function()? epingle,
     bool? modifie,
   }) => Message(
@@ -409,6 +412,7 @@ class Discussion {
     this.admins = const {},
     this.invites = const {},
     this.entrees = const [],
+    this.photo,
     this.dureeProposee = const Duration(hours: 1),
     this.part,
     this.finDans,
@@ -461,6 +465,7 @@ class Discussion {
   final Set<String> admins;
   final List<Demande> entrees;
   final Set<Personne> invites;
+  final Uint8List? photo;
   final Duration dureeProposee;
 
   Discussion avec({
@@ -500,6 +505,7 @@ class Discussion {
     admins: admins ?? this.admins,
     invites: invites ?? this.invites,
     entrees: entrees ?? this.entrees,
+    photo: photo,
     dureeProposee: dureeProposee ?? this.dureeProposee,
     part: part,
     finDans: finDans,

@@ -26,6 +26,9 @@ enum Fonction {
   // groupes et personnes
   groupes,
   canaux,
+  lienGroupe,
+  groupeEphemere,
+  comptesCaches,
   demandeMot,
   horsContacts,
   signalement,
@@ -145,13 +148,15 @@ abstract class Source extends ChangeNotifier {
   bool modifie(String discussion, String message, String texte);
   void efface(String discussion, String message, {required bool partout});
   void nomme(String discussion, String message, String nom);
-  void reagis(String discussion, String message, String? emoji);
+
+  /// Redire la même réaction la retire.
+  void reagis(String discussion, String message, String emoji);
   void epingle(String discussion, String message, bool oui);
   void vote(String discussion, String message, int reponse);
 
   // --- groupes : le serveur refuse ce qui demande d'être administrateur.
-  /// Rend l'identifiant du groupe créé. [vie] : il s'efface chez tous à la fin.
-  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false});
+  /// Rend l'identifiant du groupe créé ; rien : pas créé. [vie] : il s'efface chez tous à la fin.
+  Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false});
   void renommeGroupe(String groupe, String nom);
   void proposeDuree(String groupe, Duration d);
   void invite(String groupe, Set<String> personnes);
@@ -385,8 +390,8 @@ abstract class Source extends ChangeNotifier {
   /// Une demande de contact avec un mot, pour une personne hors contacts. Faux : rien n'est parti.
   Future<bool> ecrisDemande(Personne p, String mot) async => false;
 
-  /// Comme [creeGroupe], où je suis seul à écrire. Rien : pas créé.
-  String? creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) => null;
+  /// Comme [creeGroupe], où je suis seul à écrire.
+  Future<String?> creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) async => null;
 
   /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste. Groupe : mes messages, chez tous.
   void videDiscussion(String discussion) {}

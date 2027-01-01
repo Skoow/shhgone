@@ -74,7 +74,8 @@ class _EcranHistoriqueState extends State<EcranHistorique> {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(widget.id)!;
+    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(widget.id);
+    if (d == null) return ColoredBox(color: c.fond);
     final l = s.appels.where((a) => a.avec == d.id).toList(), e = l.where((a) => a.enregistrement != null).toList();
     String accord(int n, String mot) => '$n $mot${n > 1 ? 's' : ''}';
     return PageTitre(

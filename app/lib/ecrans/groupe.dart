@@ -154,7 +154,8 @@ class _EcranGroupeState extends State<EcranGroupe> {
                 : "Un membre peut proposer une invitation. Une fois acceptée, un administrateur valide l'entrée.",
             onTap: () => _invite(context, d),
           ),
-          Ligne('link', "Lien d'invitation", onTap: () => _lien(context, s.lienGroupe(d.id))),
+          if (s.sait(Fonction.lienGroupe))
+            Ligne('link', "Lien d'invitation", onTap: () => _lien(context, s.lienGroupe(d.id))),
         ]),
         if (admin && d.entrees.isNotEmpty) ...[
           Padding(
@@ -299,7 +300,9 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
   return feuille(
     context,
     contenu: (f) {
-      final d = Donnees.of(f).discussion(groupe)!, c = Th.of(f), nav = Navigator.of(f);
+      final d = Donnees.of(f).discussion(groupe);
+      if (d == null) return const SizedBox();
+      final c = Th.of(f), nav = Navigator.of(f);
       final contact = s.contacts.any((x) => x.id == p.id), chef = d.admins.contains(p.id);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,7 +466,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
   late final _qui = {?widget.avec};
   late final _quoi = widget.canal ? 'canal' : 'groupe';
   late var _cache = widget.canal;
-  var _vie = 0;
+  var _vie = 0, _attend = false;
 
   @override
   void dispose() {
@@ -471,22 +474,29 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
     super.dispose();
   }
 
-  void _cree() {
+  Future<void> _cree() async {
     final s = Donnees.lis(context), nav = Navigator.of(context), j = _vies[_vie].$2;
     final cree = widget.canal ? s.creeCanal : s.creeGroupe;
-    final id = cree(
+    setState(() => _attend = true);
+    final id = await cree(
       _nom.text.trim(),
       _qui,
       vie: j == null ? null : Duration(days: j),
       cacheComptes: _cache,
     );
-    if (id == null) return dit(context, 'Canal non créé', icone: 'x-circle');
+    if (!mounted) return;
+    if (id == null) {
+      setState(() => _attend = false);
+      return dit(context, '${widget.canal ? 'Canal' : 'Groupe'} non créé', icone: 'x-circle');
+    }
     nav.pushReplacement(PageGlisse<void>((_) => EcranConversation(id)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), pret = _nom.text.trim().isNotEmpty && _qui.isNotEmpty;
+    final s = Donnees.of(context),
+        c = Th.of(context),
+        pret = _nom.text.trim().isNotEmpty && _qui.isNotEmpty && !_attend;
     return Stack(
       children: [
         PageTitre(
@@ -531,31 +541,34 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
               ),
             ),
             const SizedBox(height: 13),
-            Groupe([
-              Ligne(
-                'hourglass-medium',
-                'Durée du $_quoi',
-                valeur: _vies[_vie].$1,
-                onTap: () => feuille<void>(
-                  context,
-                  titre: 'Durée du $_quoi',
-                  info:
-                      "Se choisit maintenant et ne change plus. À la fin, le $_quoi et tout ce qu'il contient "
-                      "s'effacent chez tout le monde. Le trait autour de sa photo montre le temps qui reste.",
-                  contenu: (_) => ListeChoix(
-                    valeurs: [for (final (n, _) in _vies) n],
-                    choisi: _vie,
-                    onChoix: (i) => setState(() => _vie = i),
+            if (s.sait(Fonction.groupeEphemere) || s.sait(Fonction.comptesCaches))
+              Groupe([
+                if (s.sait(Fonction.groupeEphemere))
+                  Ligne(
+                    'hourglass-medium',
+                    'Durée du $_quoi',
+                    valeur: _vies[_vie].$1,
+                    onTap: () => feuille<void>(
+                      context,
+                      titre: 'Durée du $_quoi',
+                      info:
+                          "Se choisit maintenant et ne change plus. À la fin, le $_quoi et tout ce qu'il contient "
+                          "s'effacent chez tout le monde. Le trait autour de sa photo montre le temps qui reste.",
+                      contenu: (_) => ListeChoix(
+                        valeurs: [for (final (n, _) in _vies) n],
+                        choisi: _vie,
+                        onChoix: (i) => setState(() => _vie = i),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              Ligne(
-                'eye-slash',
-                'Cacher les noms de compte',
-                coche: _cache,
-                onTap: () => setState(() => _cache = !_cache),
-              ),
-            ]),
+                if (s.sait(Fonction.comptesCaches))
+                  Ligne(
+                    'eye-slash',
+                    'Cacher les noms de compte',
+                    coche: _cache,
+                    onTap: () => setState(() => _cache = !_cache),
+                  ),
+              ]),
             const SizedBox(height: 80),
           ],
         ),

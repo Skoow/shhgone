@@ -79,6 +79,10 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Garder un message effacé, taire une capture | personne chez elle ; écrit dans la conception de la messagerie |
 | Écrire à qui ne l'a pas acceptée, inonder | le serveur : jetons, boîte à deux, limites |
 | Agir sans session, garder une session retirée | le serveur, à chaque requête |
+| Entrer dans un groupe sans y être admise, y rester après son retrait | le serveur : la boîte du groupe ne s'ouvre qu'avec `acces`, et se ferme au membre retiré (D42-276) ; la clé du groupe change à chaque retrait |
+| Administrer sans en avoir le droit | le serveur pour la liste des membres et la fermeture (D42-276) ; pour le nom, la photo, la durée et les rôles, le moteur de chaque autre membre, qui refuse le geste |
+| Ouvrir les groupes avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
+| Se donner le nom d'un autre membre | personne : chacun dit son nom. L'écran ajoute « (hors contacts) » s'il est celui d'un contact ou le mien ; la demande de contact cherche la clé, pas le nom |
 | Envoyer des octets faux au pont | le pont : tout est relu ; au pire elle se ment à elle-même |
 
 ## 6. Liste d'attaques (audit du 26 décembre, §6)
@@ -97,10 +101,38 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 9. **Essais** : un par réponse ; la conversation de bout en bout tourne contre le vrai serveur, puis ses fichiers et ceux du
    téléphone sont fouillés.
 
-## 7. Limites
+## 7. Groupes (1er janvier 2027)
 
-- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : groupes, choix d'une pièce jointe, sondages, messages protégés,
-  appels, Moments, carte, identités ajoutées, signalement, changement de nom.
+Une seule bascule, `SourceMoteur.ouvre(groupes: true)`, fermée dans la vraie app, ouverte dans les essais. Fermée : ni groupe, ni
+invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
+
+1. Une ligne `Corps::Invitation { nom, quoi }` est l'une de trois choses. `nom` est celui du groupe, ou du candidat pour `Candidat`.
+   - `Recue { s_conv, acces }` : « Accepter » envoie `EntrerGroupe` avec les **deux** valeurs ; sans `acces`, le serveur refuse. Puis la
+     ligne s'efface.
+   - `Proposee { groupe }` : « Accepter » est `Acte::Accepter` ; l'entrée se fait seule quand un administrateur admet.
+   - `Candidat { ik, acces }` : un administrateur envoie `Gerer { Admettre { ik, acces, par } }`, `par` est l'auteur de la ligne.
+   - Refuser, c'est effacer la ligne ici ; personne n'en est averti.
+2. Un membre qui n'administre pas envoie le même `Inviter` : il devient une proposition (`Conversations::proposes`).
+3. `s_conv` et `acces` restent côté Rust : l'écran répond par l'identifiant de la ligne. Ils ne vont dans aucune vue ni aucune erreur.
+4. Écrire, répondre, réagir, joindre : les demandes de la discussion à deux, avec l'identifiant du groupe ; chaque ligne porte son
+   `auteur`. « Vu » veut dire par tous les présents, et ne se montre pas si l'un d'eux coupe ses accusés. Seul l'auteur supprime pour tous.
+5. Épingle : la mienne (`epingle`) et la dernière d'un autre membre (`epingle_autre`, `epingle_de`).
+6. Photo du groupe : administrateurs seulement, JPEG ou WebP de 7 500 octets au plus, décodée par `montrable` avant d'être montrée.
+7. Membre hors contacts : `ChercherMembre` par sa clé, puis demande ordinaire ; introuvable ou autre clé : rien ne part, et sa fiche
+   propose de nouveau de l'ajouter.
+8. Vote caché : avant la fin, le moteur ne rend que le nombre de votants et ma voix.
+9. Dernier administrateur parti : le moteur désigne son successeur, le même pour tous.
+
+Identités ajoutées, pas branchées (D42-199) : `Action::DiscussionsDe { id, Signer }` demande une clé de puce propre à `id`, jamais envoyée au
+serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité retirée, ou toutes à « Se déconnecter »).
+
+## 8. Limites
+
+- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : choix d'une pièce jointe, messages protégés,
+  appels, Moments, carte, identités ajoutées, signalement, changement de nom ; dans les groupes, lien d'invitation, groupe à durée, noms de
+  compte cachés et canaux.
+- Groupes : le nom d'un membre parti n'est plus connu après son départ, ses messages restants sont signés « Ancien membre », sauf contact.
+  Choisir une photo de groupe attend le code natif : le pont la pose, aucun bouton ne la propose.
 - Pièces jointes : envoi, réception et effacement marchent jusqu'au vrai serveur, et une photo reçue se montre. Aucun bouton ne
   les propose : il manque le code natif (choisir une photo, prendre un son, écrire dans Téléchargements), et le serveur de
   production les refuse (`SHH_FICHIERS=0`). Avant de brancher le choix d'une photo, elle doit être redessinée sur le téléphone :

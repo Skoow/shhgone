@@ -253,8 +253,8 @@ class _ConversationState extends State<_Conversation> {
       place: b.localToGlobal(Offset.zero) & b.size,
       moi: moi,
       bulle: Bulle(m, d: d, actif: false),
-      mienne: m.reactions[_s.moi.id],
-      onReagit: (e) => _s.reagis(d.id, m.id, m.reactions[_s.moi.id] == e ? null : e),
+      miennes: m.reactions[_s.moi.id] ?? const {},
+      onReagit: (e) => _s.reagis(d.id, m.id, e),
       onAutres: () => feuille(
         context,
         contenu: (f) => SizedBox(
@@ -341,7 +341,8 @@ class _ConversationState extends State<_Conversation> {
       );
       return Column(
         children: [
-          if (!d.notes) choix(d.groupe ? 'Supprimer pour tous' : 'Supprimer pour les deux', true),
+          if (!d.notes && (!d.groupe || m.de == _s.moi.id))
+            choix(d.groupe ? 'Supprimer pour tous' : 'Supprimer pour les deux', true),
           choix('Supprimer pour moi', false),
         ],
       );

@@ -24,7 +24,7 @@ Future<void> menuMessage(
   bool moi = false,
   required Widget bulle,
   required List<Entree> entrees,
-  String? mienne,
+  Set<String> miennes = const {},
   ValueChanged<String>? onReagit,
   VoidCallback? onAutres,
 }) {
@@ -38,7 +38,7 @@ Future<void> menuMessage(
           place: place,
           moi: moi,
           bulle: bulle,
-          panneau: _Panneau(entrees, mienne: mienne, onReagit: onReagit, onAutres: onAutres),
+          panneau: _Panneau(entrees, miennes: miennes, onReagit: onReagit, onAutres: onAutres),
         ),
       ),
     ),
@@ -135,9 +135,9 @@ class _Place extends SingleChildLayoutDelegate {
 }
 
 class _Panneau extends StatelessWidget {
-  const _Panneau(this.l, {required this.mienne, required this.onReagit, required this.onAutres});
+  const _Panneau(this.l, {required this.miennes, required this.onReagit, required this.onAutres});
   final List<Entree> l;
-  final String? mienne;
+  final Set<String> miennes;
   final ValueChanged<String>? onReagit;
   final VoidCallback? onAutres;
 
@@ -172,13 +172,13 @@ class _Panneau extends StatelessWidget {
                         Expanded(
                           child: Touche(
                             nom: 'Réagir : ${tousEmojis[e]!.$1}',
-                            choisi: mienne == e,
+                            choisi: miennes.contains(e),
                             retrait: .85,
                             onTap: () => puis(() => reagit(e)),
                             child: Container(
                               height: 44,
                               alignment: Alignment.center,
-                              decoration: mienne == e
+                              decoration: miennes.contains(e)
                                   ? BoxDecoration(color: c.action.withValues(alpha: .18), shape: BoxShape.circle)
                                   : null,
                               child: Emoji(e, taille: 27),

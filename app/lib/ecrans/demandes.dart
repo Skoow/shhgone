@@ -25,7 +25,7 @@ class EcranDemandes extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
             child: Text('Aucune demande en attente.', textAlign: TextAlign.center, style: style(16, 400, c.gris)),
           ),
-        for (final d in l) Groupe([_Demande(d)], key: ValueKey(d.groupe?.id ?? d.personne.id)),
+        for (final d in l) Groupe([_Demande(d)]),
       ],
     );
   }
@@ -46,17 +46,16 @@ class _Demande extends StatelessWidget {
         children: [
           Row(
             children: [
-              g != null ? AvatarGroupe(g.membres) : Avatar(p),
+              Avatar(p),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(g?.nom ?? p.nom, style: style(17, 600, c.encre)),
+                    // Avant d'entrer, personne ne dit qui est dans le groupe.
                     Text(
-                      g != null
-                          ? '${g.membres.length} membres'
-                          : '@${p.compte}${p.jetable ? ', identité jetable' : ''}',
+                      g == null ? '@${p.compte}${p.jetable ? ', identité jetable' : ''}' : 'Groupe',
                       style: style(14.5, 400, c.gris).copyWith(height: 1.4),
                     ),
                   ],

@@ -31,8 +31,12 @@ class _QuiState extends State<_Qui> {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context);
     final l = s.messages(widget.discussion).where((m) => m.id == widget.message).firstOrNull?.reactions ?? const {};
+    final poses = [
+      for (final MapEntry(key: id, value: l) in l.entries)
+        for (final e in l) (id, e),
+    ];
     final nb = <String, int>{};
-    for (final e in l.values) {
+    for (final (_, e) in poses) {
       nb[e] = (nb[e] ?? 0) + 1;
     }
     final seul = nb.containsKey(_seul) ? _seul : null;
@@ -64,11 +68,11 @@ class _QuiState extends State<_Qui> {
           scrollDirection: Axis.horizontal,
           child: Row(
             spacing: 8,
-            children: [filtre(null, l.length), for (final MapEntry(key: e, value: n) in nb.entries) filtre(e, n)],
+            children: [filtre(null, poses.length), for (final MapEntry(key: e, value: n) in nb.entries) filtre(e, n)],
           ),
         ),
         const SizedBox(height: 12),
-        for (final MapEntry(key: id, value: e) in l.entries)
+        for (final (id, e) in poses)
           if (seul == null || e == seul)
             if (s.personne(id) case final p?)
               ConstrainedBox(

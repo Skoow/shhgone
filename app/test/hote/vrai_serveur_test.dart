@@ -111,7 +111,7 @@ void main() {
       await b.h.demande('ecrire', {'ik': ikA, 'texte': deux, 'minuteur': 3, 'id': m['id']});
       await a.attend(() => a.textes(ikB).contains(deux));
       final r = a.fils[ikB]!.last;
-      expect(r['cite'], [true, un]);
+      expect(r['cite'], [true, un, null]);
       await a.h.demande('reagir', {'ik': ikB, 'id': r['id'], 'texte': '👍'});
       await b.attend(() => b.fils[ikA]!.last['sa'] == '👍');
       const corrige = 'Entendu, mais plutôt à treize heures';

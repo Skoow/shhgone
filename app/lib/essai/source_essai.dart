@@ -95,14 +95,7 @@ class SourceEssai extends Source {
     Personne p(String id) => _personnes[id]!;
 
     const karim = Personne(id: 'karim7', nom: 'Karim', compte: 'karim7', teinte: 280);
-    final rando = Discussion(
-      id: 'rando',
-      nom: 'Rando',
-      apercu: const Apercu(''),
-      heure: n,
-      groupe: true,
-      membres: [p('lina'), p('awa')],
-    );
+    final rando = Discussion(id: 'rando', nom: 'Rando', apercu: const Apercu(''), heure: n, groupe: true);
     _demandes = [
       Demande(p('lina'), '', groupe: rando),
       const Demande(_ines, "On s'est vus à l'expo dimanche."),
@@ -220,7 +213,9 @@ class SourceEssai extends Source {
       etat: etat,
       duree: duree,
       fin: reste == null ? null : n.add(duree * reste),
-      reactions: reactions,
+      reactions: {
+        for (final e in reactions.entries) e.key: {e.value},
+      },
       epingle: epingle,
     );
     _fils = {
@@ -761,13 +756,14 @@ class SourceEssai extends Source {
   }
 
   @override
-  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) =>
+  Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) async =>
       _cree(nom, membres, vie, canal: false);
   @override
-  String creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) =>
+  Future<String?> creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) async =>
       _cree(nom, membres, vie, canal: true);
 
-  String _cree(String nom, Set<String> membres, Duration? vie, {required bool canal}) {
+  String? _cree(String nom, Set<String> membres, Duration? vie, {required bool canal}) {
+    if (refuse) return null;
     final id = 'g${_suite++}', n = maintenant;
     _fils[id] = [
       if (vie != null)
@@ -1433,15 +1429,24 @@ class SourceEssai extends Source {
   }
 
   @override
-  void reagis(String discussion, String message, String? emoji) => _message(
-    discussion,
-    message,
-    (m) => m.avec(
-      reactions: {...m.reactions}
-        ..remove(moi.id)
-        ..addAll(emoji == null ? {} : {moi.id: emoji}),
-    ),
-  );
+  void reagis(String discussion, String message, String emoji) => _message(discussion, message, (m) {
+    final l = {...m.reactions}, miennes = l.remove(moi.id) ?? const {};
+    if (miennes.contains(emoji)) {
+      final reste = miennes.difference({emoji});
+      return m.avec(reactions: {...l, moi.id: ?(reste.isEmpty ? null : reste)});
+    }
+    // Dans un groupe : une à soi, et autant de celles déjà posées par d'autres (D42-206).
+    final posees = {
+      if (_discussions[discussion]!.groupe)
+        for (final x in l.values) ...x,
+    };
+    return m.avec(
+      reactions: {
+        ...l,
+        moi.id: {...miennes.where((e) => posees.contains(e) || posees.contains(emoji)), emoji},
+      },
+    );
+  });
 
   @override
   void epingle(String discussion, String message, bool oui) => _message(

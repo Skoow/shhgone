@@ -2815,6 +2815,11 @@ impl Discussions {
         f.ligne(&f.epingle_autre?.0)
     }
 
+    /// Dans un groupe, l'auteur de l'épingle [`Self::epingle_autre`].
+    pub fn epingle_de(&self, ik: &Ik) -> Option<Ik> {
+        self.discussions.get(ik)?.fil.epingle_de
+    }
+
     /// Messages qui contiennent `mot`, sans regarder la casse ni les accents, du plus récent au
     /// plus ancien, dans une discussion ou dans toutes : textes, noms de fichiers, questions ;
     /// jamais un message protégé ni un message déjà effacé.

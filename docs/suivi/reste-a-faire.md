@@ -84,9 +84,9 @@ vrai serveur (`make test-hotes`, CI). Reste :
   production fermé (`SHH_FICHIERS=0`).
 - Message protégé, écran et moteur à accorder avant de le brancher : l'écran retient le contenu jusqu'à une réponse jugée bonne, le moteur a la question à part et l'envoie tout de
   suite ; l'écran compte trois visages non reconnus, le moteur seulement les codes faux ; et « visage ou code du téléphone » demande du code natif. D42-193 est encore « proposé ».
-- Sondage : le moteur n'en a que dans un groupe ; viendra avec eux.
-- Moyen, écrans : sans réseau, la création du compte répond « Déjà pris ».
-- Moyen : « N messages non vus ont été effacés · Renvoyer » (D42-117) : le moteur le tient, aucun écran ne le dit. « Renvoyer » un message pas parti les renvoie aussi.
+- Groupes et sondages (1er janvier 2027) : branchés (créer, inviter, proposer, admettre, administrer, retirer, quitter, écrire, réagir, épingler, sonder, photo), essayés entre
+  trois hôtes sur le vrai serveur ; **fermés dans l'app** par une seule bascule (`SourceMoteur.ouvre(groupes:)`), à ouvrir sur décision du propriétaire. Reste, moyen : bouton
+  de la photo de groupe (code natif) ; lien du groupe et suite hors contacts (questions posées, D42-256) ; groupe à durée, noms de compte cachés, canaux (rien dans le moteur).
 - Moyen : ménage app fermée (D42-227), notifications.
 - Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se
   retape plus à l'inscription.

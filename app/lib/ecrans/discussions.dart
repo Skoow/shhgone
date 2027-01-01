@@ -126,12 +126,7 @@ class _PileDemandes extends StatelessWidget {
                 child: Stack(
                   children: [
                     for (final (i, d) in vues.indexed)
-                      Positioned(
-                        left: 21.0 * i,
-                        child: d.groupe != null
-                            ? AvatarGroupe(d.groupe!.membres, taille: 32, rond: true)
-                            : Avatar(d.personne, taille: 32, rond: true, bouclier: false),
-                      ),
+                      Positioned(left: 21.0 * i, child: Avatar(d.personne, taille: 32, rond: true, bouclier: false)),
                   ],
                 ),
               ),

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/champ.dart';
 import 'package:shhgone/commun/plan.dart';
+import 'package:shhgone/commun/route.dart';
+import 'package:shhgone/ecrans/historique.dart';
 import 'package:shhgone/essai/paysage.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
@@ -97,10 +101,77 @@ void main() {
     await discussion(t, 'Lina');
     await menu(t, 'Le code de la porte\u202f: 4817');
     await touche(t, 'Réagir : merci');
-    expect(s.messages('lina').last.reactions, {'moi': '🙏'});
+    expect(s.messages('lina').last.reactions, {
+      'moi': {'🙏'},
+    });
     await menu(t, 'Le code de la porte\u202f: 4817');
     await touche(t, find.text('Épingler 24 h'));
     expect(s.messages('lina').last.epingle?.$1, 'moi');
+  });
+
+  testWidgets('à deux, une réaction chacun ; dans un groupe, celles des autres se reprennent en plus', (t) async {
+    final s = await ouvre(t);
+    Set<String> miennes(String d) => s.messages(d).last.reactions['moi'] ?? {};
+    s.ecris('max', const Texte('un'));
+    final x = s.messages('max').last.id;
+    s
+      ..reagis('max', x, '👍')
+      ..reagis('max', x, '🙏');
+    expect(miennes('max'), {'🙏'});
+    s.reagis('max', x, '🙏');
+    expect(miennes('max'), isEmpty);
+  });
+
+  testWidgets("dans un groupe, seul l'auteur supprime pour tous", (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Famille');
+    s.ecris('famille', const Texte('Le mien'));
+    await pose(t);
+    await menu(t, 'Le mien');
+    await touche(t, find.text('Supprimer'));
+    expect(find.text('Supprimer pour tous'), findsOne);
+    await t.tapAt(const Offset(200, 60));
+    await pose(t);
+    final autre = s.messages('famille').lastWhere((m) => m.de != 'moi' && m.contenu is Texte);
+    await menu(t, enMots(autre.contenu));
+    await touche(t, find.text('Supprimer'));
+    expect(find.text('Supprimer pour tous'), findsNothing);
+    expect(find.text('Supprimer pour moi'), findsOne);
+  });
+
+  testWidgets('un groupe pas créé est dit, et rien de la saisie ne se perd', (t) async {
+    final s = await ouvre(t);
+    await ecrans['nvgroupe']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Voyage');
+    await pose(t);
+    s.refuse = true;
+    await touche(t, find.text('Créer le groupe'));
+    expect(find.text('Groupe non créé'), findsOne);
+    expect(find.text('Voyage'), findsOne);
+    expect(s.discussions.where((d) => d.nom == 'Voyage'), isEmpty);
+    s.refuse = false;
+    await touche(t, find.text('Créer le groupe'));
+    expect(s.discussions.where((d) => d.nom == 'Voyage'), hasLength(1));
+  });
+
+  testWidgets("retiré du groupe pendant qu'on regarde la fiche d'un membre, son thème ou son historique", (t) async {
+    for (final ou in ['membre', 'Thème', 'histo']) {
+      final s = await ouvre(t);
+      if (ou == 'histo') {
+        unawaited(
+          t
+              .state<NavigatorState>(find.byType(Navigator).first)
+              .push(PageGlisse<void>((_) => const EcranHistorique('famille'))),
+        );
+        await pose(t);
+      } else {
+        await ecrans[ou == 'membre' ? 'membre' : 'fichegroupe']!(t);
+        if (ou == 'Thème') await touche(t, find.text('Thème').hitTestable());
+      }
+      s.quitte('famille');
+      await pose(t);
+      expect(t.takeException(), isNull, reason: ou);
+    }
   });
 
   testWidgets('voter, puis changer de vote', (t) async {

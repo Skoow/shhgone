@@ -22,7 +22,8 @@ Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
   context,
   titre: 'Thème de cette discussion',
   contenu: (f) {
-    final s = Donnees.of(f), ici = s.discussion(d.id)!;
+    final s = Donnees.of(f), ici = s.discussion(d.id);
+    if (ici == null) return const SizedBox();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
