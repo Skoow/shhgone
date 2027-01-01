@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/source_moteur.dart';
@@ -134,6 +135,10 @@ void main() {
       ..deleteSync(recursive: true)
       ..createSync();
     await srv.relance();
+    // L'état du compte se lit toutes les quinze minutes, ou au retour dans l'app.
+    for (final e in const <AppLifecycleState>[.inactive, .hidden, .inactive, .resumed]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(e);
+    }
     await attend(() => a.porte == Porte.verrouillee, 'la session ne vaut plus rien');
     expect(note(a), isNull);
     // La première preuve anti-robot, cherchée d'avance, venait de l'ancien serveur.
