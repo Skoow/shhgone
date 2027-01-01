@@ -104,6 +104,10 @@ void main() {
     expect(ecrit, inInclusiveRange(3 << 20, 5 << 20));
     g.compacte();
     expect((g.mort, f().lengthSync() < 3100000), (false, true));
+    g
+      ..ecris([('n0', Uint8List(10000))])
+      ..compacte();
+    expect(f().lengthSync(), lessThan(3100000), reason: "quitter l'app n'y laisse pas d'ancien état");
     g.ferme();
   });
 }

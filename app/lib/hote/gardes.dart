@@ -27,7 +27,7 @@ class Gardes {
   /// Un lot refusé depuis le dernier [assure] ; le nom du fichier assuré, et pas seulement ses octets.
   var _rate = false, _nomme = true;
   final _l = <String, Uint8List>{};
-  var _mort = false;
+  var _mort = false, _reste = false;
 
   /// Octets de [_l].
   var _vif = 0;
@@ -110,6 +110,7 @@ class Gardes {
     for (final (nom, o) in l) {
       final avant = o == null ? _l.remove(nom) : _l[nom];
       _mort |= o == null && avant != null;
+      _reste |= avant != null;
       if (o != null) _l[nom] = o;
       _vif += (o?.length ?? 0) - (avant?.length ?? 0);
     }
@@ -188,9 +189,9 @@ class Gardes {
     }
   }
 
-  /// Réécrit le fichier sans ce qui a été effacé. Lève [FileSystemException], et l'ancien sert encore.
+  /// Réécrit le fichier sans ce qui a été effacé ou remplacé. Lève [FileSystemException], et l'ancien sert encore.
   void compacte() {
-    if (mort) _recopie();
+    if (_mort || _reste) _recopie();
   }
 
   void _recopie() {
@@ -209,7 +210,7 @@ class Gardes {
     _f?.closeSync();
     _f = f;
     _fin = _sure = tete.length + lot.length;
-    _mort = false;
+    _mort = _reste = false;
     _nomme = assureDossier(_dossier.path);
   }
 
