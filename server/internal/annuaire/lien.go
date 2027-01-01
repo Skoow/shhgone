@@ -41,8 +41,8 @@ func (s *Service) PoserLien(boite [16]byte, sb, jeton [32]byte, bloc [TailleBloc
 	})
 }
 
-// EtatLien : fin (secondes) du dernier lien encore valable ; 0 : aucun, ou boîte inconnue. couper : ils s'effacent tous d'abord.
-// Refus : sb faux (ErrPreuve).
+// EtatLien : fin (secondes) du dernier lien encore valable ; 0 : aucun, ou boîte inconnue. couper : ils s'effacent tous
+// d'abord. Refus : sb faux (ErrPreuve).
 func (s *Service) EtatLien(boite [16]byte, sb [32]byte, couper bool) (fin int64, err error) {
 	if err := prouver(boite, sb); err != nil {
 		return 0, err

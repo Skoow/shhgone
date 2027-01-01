@@ -264,10 +264,9 @@ func TestLimiteDepots(t *testing.T) {
 	}
 }
 
-// Anti-spam : 60 messages par minute et par
-// conversation, quelle que soit la connexion : deux connexions en déposent 30 chacune, le 61e
-// est refusé (0x83 code 4, rien de rangé) même sur une troisième ; une seconde plus tard, un de
-// plus passe ; une autre boîte n'est pas touchée.
+// Anti-spam : 60 messages par minute et par conversation, quelle que soit la connexion : deux connexions en déposent 30
+// chacune, le 61e est refusé (0x83 code 4, rien de rangé) même sur une troisième ; une seconde plus tard, un de plus
+// passe ; une autre boîte n'est pas touchée.
 func TestAntiSpamParConversation(t *testing.T) {
 	e, b, url := wsBoites(t)
 	ecr, autre := rnd(32), rnd(32)
@@ -593,9 +592,8 @@ func TestRoutesHTTPDesBoitesRetirees(t *testing.T) {
 	}
 }
 
-// Le WebSocket des boîtes ne lit pas X-Shh-Session : même refus avec et sans (requête sans mise à
-// niveau : la comparaison s'arrête là) ;
-// handlers_boites.go n'appelle aucune fonction de session et ne nomme pas l'en-tête.
+// Le WebSocket des boîtes ne lit pas X-Shh-Session : même refus avec et sans (requête sans mise à niveau : la
+// comparaison s'arrête là) ; handlers_boites.go n'appelle aucune fonction de session et ne nomme pas l'en-tête.
 func TestSessionJamaisLueBoites(t *testing.T) {
 	e, _ := newEnvBoites(t)
 	in := e.inscrire(t, remoteA, "lea")

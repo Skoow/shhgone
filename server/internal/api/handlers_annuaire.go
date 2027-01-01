@@ -15,15 +15,14 @@ import (
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
-// Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6), enregistrées seulement avec SHH_COMPTES=1 (sinon la 404 uniforme des
-// routes inconnues). JSON strict, sans `null` ; octets en base64url sans bourrage de longueur
-// exacte. Le pseudo affiché est comparé aux empreintes du compte, et gardé seulement au niveau
-// « trouvable » ; l'entrée
-// signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche et
-// suggestions sans session dans une fenêtre ouverte par un jeton, clé par boîte (QR, ou KeyPackage au moment d'envoyer) contre un jeton ; boîte de demandes
-// sans session : dépôt contre un jeton, relevé et effacement par s_boite ; identités
-// ajoutées sans session (handlers_identites.go). Ces routes ne
-// lisent jamais X-Shh-Session (TestRechercheSansSession).
+// Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6), enregistrées seulement avec
+// SHH_COMPTES=1 (sinon la 404 uniforme des routes inconnues). JSON strict, sans `null` ; octets en base64url sans
+// bourrage de longueur exacte. Le pseudo affiché est comparé aux empreintes du compte, et gardé seulement au niveau «
+// trouvable » ; l'entrée signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche et
+// suggestions sans session dans une fenêtre ouverte par un jeton, clé par boîte (QR, ou KeyPackage au moment d'envoyer)
+// contre un jeton ; boîte de demandes sans session : dépôt contre un jeton, relevé et effacement par s_boite ;
+// identités ajoutées sans session (handlers_identites.go). Ces routes ne lisent jamais X-Shh-Session
+// (TestRechercheSansSession).
 
 type annuaireAPI struct {
 	*server
@@ -172,10 +171,10 @@ func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
 		SBoite: [32]byte(sb), Niveau: n}, nil
 }
 
-// ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau } → { entree } (entrée
-// signée du jour du serveur ; niveau « trouvable » ou « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
-// autre compte : 409 boite_prise ; ik déjà publiée par une autre entrée : 409 cle_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
-// ou de l'avenir : 400 cle_perimee).
+// ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau } → { entree } (entrée signée du jour du
+// serveur ; niveau « trouvable » ou « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ;
+// boîte d'un autre compte : 409 boite_prise ; ik déjà publiée par une autre entrée : 409 cle_prise ; jour_cle : jour de
+// création de la clé de demandes, trop vieux ou de l'avenir : 400 cle_perimee).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	var b corpsEcriture
 	c, err := sessionAnnuaire(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
@@ -255,10 +254,10 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour
-// tous), chacune signée par la clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur,
-// cles: [{ jour, sorte: « recherche » | « demande » | « identite » | « signalement », spki, sig }], espace?: [{ jour, spki, sig }] } ;
-// espace : fichiers ouverts, les jours dont les jetons d'espace valent encore.
+// clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour tous), chacune signée par la
+// clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur, cles: [{ jour, sorte: « recherche » | « demande »
+// | « identite » | « signalement », spki, sig }], espace?: [{ jour, spki, sig }] } ; espace : fichiers ouverts, les
+// jours dont les jetons d'espace valent encore.
 func (a annuaireAPI) clesJetons(w http.ResponseWriter, r *http.Request) {
 	cl, err := a.a.Cles(r.Context())
 	if err != nil {
@@ -302,9 +301,11 @@ const maxEspaceJSON = 8 << 10
 // maxRenduJSON : boites.JetonsMax jetons de 475 caractères, autant de demandes de 351, et l'enveloppe.
 const maxRenduJSON = 40 << 10
 
-// jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande, identite, signalement? }
-// (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité et 3 de signalement par compte et
-// par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué : 403 limited et fin si une sorte demandée lui est retirée (recherche et demande ; identité dès le deuxième blocage) ; 503 si les places de signature sont prises.
+// jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande,
+// identite, signalement? } (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité
+// et 3 de signalement par compte et par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué : 403 limited et fin
+// si une sorte demandée lui est retirée (recherche et demande ; identité dès le deuxième blocage) ; 503 si les places
+// de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Recherche []string `json:"recherche"`
@@ -342,8 +343,9 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2]), encoderTous(s[3])})
 }
 
-// espace : { jour, requetes: [annuaire.LotEspace TokenRequest] } → { signatures } ; jetons d'espace de ce jour, limits.LotsEspace fois
-// par compte (429 ensuite) ; 400 si les fichiers sont fermés ; 503 si les places de signature sont prises.
+// espace : { jour, requetes: [annuaire.LotEspace TokenRequest] } → { signatures } ; jetons d'espace de ce jour,
+// limits.LotsEspace fois par compte (429 ensuite) ; 400 si les fichiers sont fermés ; 503 si les places de signature
+// sont prises.
 func (a annuaireAPI) espace(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Jour     string   `json:"jour"`
@@ -373,9 +375,9 @@ func (a annuaireAPI) espace(w http.ResponseWriter, r *http.Request) {
 	}{encoderTous(sigs)})
 }
 
-// rendreEspace : { jetons: [jeton d'espace], demandes: [TokenRequest, sous la clé du jour de son jeton] } → { places: [{ etat, signature? }] },
-// dans le même ordre ; etat : « rendue » (signature aveugle du jeton neuf), « prise », « neuf » ou « perdu » (boites.SortPlace). Sans session :
-// ni compte ni conversation ne sont dits.
+// rendreEspace : { jetons: [jeton d'espace], demandes: [TokenRequest, sous la clé du jour de son jeton] } → { places:
+// [{ etat, signature? }] }, dans le même ordre ; etat : « rendue » (signature aveugle du jeton neuf), « prise », « neuf »
+// ou « perdu » (boites.SortPlace). Sans session : ni compte ni conversation ne sont dits.
 func (a annuaireAPI) rendreEspace(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
@@ -415,7 +417,8 @@ func (a annuaireAPI) rendreEspace(w http.ResponseWriter, r *http.Request) {
 
 // passes : { periode, requetes: [0 ou annuaire.LotPasses TokenRequest] } → { periode, reste_s, cles: [spki de la
 // demi-heure, de la suivante], signatures } ; laissez-passer de la connexion des boîtes. Autre demi-heure que celle en
-// cours, ou aucune requête : rien n'est signé. 24 lots par compte et par heure (429) ; 503 si les places de signature sont prises.
+// cours, ou aucune requête : rien n'est signé. 24 lots par compte et par heure (429) ; 503 si les places de signature
+// sont prises.
 func (a annuaireAPI) passes(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Periode  *int64   `json:"periode"`
@@ -527,8 +530,8 @@ func (a annuaireAPI) ouvrirFenetre(w http.ResponseWriter, r *http.Request) {
 	}{b64.EncodeToString(f[:])})
 }
 
-// rechercher (sans session) : { pseudo, fenetre } ; absent et introuvable : la même réponse { trouve: false } ; fenêtre échue ou épuisée : 403
-// fenetre.
+// rechercher (sans session) : { pseudo, fenetre } ; absent et introuvable : la même réponse { trouve: false } ; fenêtre
+// échue ou épuisée : 403 fenetre.
 func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Pseudo  string `json:"pseudo"`
@@ -608,8 +611,8 @@ func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	repondreFiche(w, f, err)
 }
 
-// ouvrirLien (sans session) : { jeton, lien } (jeton de demande) → la fiche, son KeyPackage et le bloc scellé du lien, une
-// seule fois ; déjà ouvert, échu ou inconnu : { trouve: false }.
+// ouvrirLien (sans session) : { jeton, lien } (jeton de demande) → la fiche, son KeyPackage et le bloc scellé du lien,
+// une seule fois ; déjà ouvert, échu ou inconnu : { trouve: false }.
 func (a annuaireAPI) ouvrirLien(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return

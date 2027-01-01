@@ -14,13 +14,11 @@ import (
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// Jetons anonymes de l'annuaire (conception de la messagerie §6) :
-// Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/core/src/jetons.rs), émis gratuitement à un compte
-// connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
-// Paris, la même pour tous, tirée d'avance et gardée dans comptes.db
-// (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance
-// et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
-// clé ainsi signée et ne garde pas les clés vues (limite, §3). Un
+// Jetons anonymes de l'annuaire (conception de la messagerie §6) : Privacy Pass (RFC 9578 type 2, circl blindrsa ;
+// moteur engine/core/src/jetons.rs), émis gratuitement à un compte connecté (limits.AllowJetonsAnnuaire), dépensés sans
+// session. Une clé par sorte et par jour de Paris, la même pour tous, tirée d'avance et gardée dans comptes.db
+// (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance et signée par la clé de l'annuaire
+// (Signataire.CleJetons) : l'appareil accepte toute clé ainsi signée et ne garde pas les clés vues (limite, §3). Un
 // jeton vaut le jour de sa clé et le lendemain ; son empreinte dépensée est gardée deux jours.
 
 // Sorte : usage d'un jeton, chacune avec ses clés (un jeton de recherche n'ouvre pas une boîte).
@@ -33,8 +31,8 @@ const (
 	Demande Sorte = 2
 	// Identite : création d'une identité ajoutée (CreerIdentite).
 	Identite Sorte = 3
-	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 : laissez-passer ;
-	// 6 : espace (espace.go).
+	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 :
+	// laissez-passer ; 6 : espace (espace.go).
 	SorteSignalement Sorte = 5
 )
 
@@ -131,8 +129,8 @@ const purgeLot = 1000
 
 const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
 
-// Purger (janitor.Cles, à chaque passage) : liens d'invitation et blocages échus, clés et jetons dépensés d'avant la veille, qui ne
-// servent plus (espace : sept jours).
+// Purger (janitor.Cles, à chaque passage) : liens d'invitation et blocages échus, clés et jetons dépensés d'avant la
+// veille, qui ne servent plus (espace : sept jours).
 func (s *Service) Purger() error {
 	j := s.jetons
 	veille := paris.Etiquette(j.now()) - jourS
@@ -193,10 +191,11 @@ func (s *Service) Cles(ctx context.Context) ([]CleDuJour, error) {
 // Emetteur : issuer_name du défi (hôte du service).
 func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
-// EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés
-// du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
-// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; file des signatures pleine ou demande abandonnée (privacypass.ErrOccupe, rien
-// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; compte bloqué, pour les sortes que son niveau retire (ErrBloque) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
+// EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés du
+// jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de signer. Refus : demande
+// d'une autre clé ou mal formée, lot vide (ErrRequete) ; file des signatures pleine ou demande abandonnée
+// (privacypass.ErrOccupe, rien n'est compté) ; session fermée entre-temps (compte.ErrSession) ; compte bloqué, pour les
+// sortes que son niveau retire (ErrBloque) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
 func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lots) (sigs Lots, err error) {
 	if len(reqs[0])+len(reqs[1])+len(reqs[2])+len(reqs[3]) == 0 || !s.signalements && len(reqs[3]) > 0 {
 		return Lots{}, ErrRequete

@@ -40,7 +40,8 @@ func memesCles(a, b [][32]byte) bool {
 	return len(a) == len(b)
 }
 
-// Clés de publication : lues de tous, effacées huit jours après le départ de l'administrateur, et toutes quand le canal ferme.
+// Clés de publication : lues de tous, effacées huit jours après le départ de l'administrateur, et toutes quand le canal
+// ferme.
 func TestCanalClesDePublication(t *testing.T) {
 	c := nouveauCanal(t)
 	s := c.b.s
@@ -137,8 +138,8 @@ func contenu(t testing.TB, b *banc) string {
 	return s.String()
 }
 
-// Ce que le serveur garde ne dit pas quel administrateur a publié : deux dépôts, de l'un et de l'autre, laissent les mêmes
-// lignes, et rien ailleurs ; une clé de publication ne mène à aucun membre.
+// Ce que le serveur garde ne dit pas quel administrateur a publié : deux dépôts, de l'un et de l'autre, laissent les
+// mêmes lignes, et rien ailleurs ; une clé de publication ne mène à aucun membre.
 func TestCanalAuteurPasGarde(t *testing.T) {
 	c := nouveauCanal(t)
 	avant := contenu(t, c.b)
@@ -171,8 +172,8 @@ func TestCanalAuteurPasGarde(t *testing.T) {
 
 func texteScelle() []byte { return bloc(tailleTexte) }
 
-// Auteur introuvable : plus rien ne se publie avant la décision du propriétaire ; rien ne change pour les autres canaux, et une
-// publication jugée ne suspend pas deux fois.
+// Auteur introuvable : plus rien ne se publie avant la décision du propriétaire ; rien ne change pour les autres
+// canaux, et une publication jugée ne suspend pas deux fois.
 func TestCanalSuspendu(t *testing.T) {
 	c := nouveauCanal(t)
 	s := c.b.s

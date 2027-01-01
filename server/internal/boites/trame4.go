@@ -29,7 +29,7 @@ func poids(ts [][]byte) (n int64) {
 }
 
 // LireEnTete4 : seule la partie en clair d'une trame SHC4, le bit volatil (bit 0 des drapeaux),
-// et son palier (bits 1 et 2 ; bits 3 à 7 à zéro) ; le minuteur est scellé (décision 7 du plan de l'étape 2). Mêmes refus que
+// et son palier (bits 1 et 2 ; bits 3 à 7 à zéro) ; le minuteur est scellé. Mêmes refus que
 // lire_en_tete4 du moteur : taille, marque, bit réservé (ErrRequete).
 func LireEnTete4(t []byte) (volatil bool, err error) {
 	if len(t) < 5 || string(t[:4]) != "SHC4" || t[4] > 7 || len(t) != tailles[t[4]>>1&3] {

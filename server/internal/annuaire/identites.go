@@ -18,7 +18,8 @@ import (
 // renouvellement de sa clé de demandes (durée des boîtes de conversation, D42-148).
 const joursFixe = 430
 
-// joursJetable : vie d'une identité jetable, et ce qu'ajoute chaque prolongation ; ProlongationsMax : 14 jours en tout (D42-303).
+// joursJetable : vie d'une identité jetable, et ce qu'ajoute chaque prolongation ; ProlongationsMax : 14 jours en tout
+// (D42-303).
 const (
 	joursJetable     = 7
 	ProlongationsMax = 1
@@ -145,8 +146,9 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 	return s.entree(e, jetable), nil
 }
 
-// ProlongerIdentite : la jetable de sBoite vit joursJetable jours de plus, pour la fois-ième fois ; fois déjà faite (réponse perdue) :
-// rien. Refus : ErrSansEntree (inconnue, échue) ; ErrRequete (fixe, étape sautée, plus de ProlongationsMax).
+// ProlongerIdentite : la jetable de sBoite vit joursJetable jours de plus, pour la fois-ième fois ; fois déjà faite
+// (réponse perdue) : rien. Refus : ErrSansEntree (inconnue, échue) ; ErrRequete (fixe, étape sautée, plus de
+// ProlongationsMax).
 func (s *Service) ProlongerIdentite(sBoite [32]byte, fois int) error {
 	return s.tx(func(tx *sql.Tx) error {
 		l, err := s.ajouteeTx(tx, sBoite)

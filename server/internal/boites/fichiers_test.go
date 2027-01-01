@@ -471,8 +471,8 @@ func TestFichierPlace(t *testing.T) {
 	}
 }
 
-// Lecteur retiré : plus attendu, son envoi inachevé effacé ; nouveau lecteur : jamais attendu des
-// fichiers d'avant.
+// Lecteur retiré : plus attendu, son envoi inachevé effacé ; un nouveau lecteur n'est pas attendu
+// pour les fichiers envoyés avant son arrivée.
 func TestFichierLecteursRemplaces(t *testing.T) {
 	f := bancFichiers(t)
 	id, _ := f.envoyer(t, 1)
@@ -803,8 +803,8 @@ func TestFichierPlaceDuJour(t *testing.T) {
 	}
 }
 
-// Gros fichier : un seul en attente par auteur, HeuresGros depuis la fin de son envoi, trois lectures entières ; une lecture
-// en cours à l'échéance a jusqu'à la fin de l'heure.
+// Gros fichier : un seul en attente par auteur, HeuresGros depuis la fin de son envoi, trois lectures entières ; une
+// lecture en cours à l'échéance a jusqu'à la fin de l'heure.
 func TestFichierGros(t *testing.T) {
 	f := bancFichiers(t)
 	const n = MorceauxCanal + 1

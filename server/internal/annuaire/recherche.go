@@ -9,15 +9,14 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// Lectures sans session (conception de la messagerie §6, §9 bis ; plan de l'étape 1, tâche 6) :
-// recherche et suggestions dans une fenêtre de recherche (fenetre.go), clé par boîte contre un
-// jeton de demande dépensé même quand rien n'est trouvé. « Absent », « introuvable » et boîte inconnue suivent le même chemin (aucune ligne
-// pour la clé cherchée) : même réponse, mêmes requêtes.
+// Lectures sans session (conception de la messagerie §6, §9 bis) : recherche et suggestions dans une fenêtre de
+// recherche (fenetre.go), clé par boîte contre un jeton de demande dépensé même quand rien n'est trouvé. « Absent », «
+// introuvable » et boîte inconnue suivent le même chemin (aucune ligne pour la clé cherchée) : même réponse, mêmes
+// requêtes.
 
-// Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP (clé par boîte seulement,
-// lot du 16 décembre, décision 16 : sinon une fenêtre de 10 recherches viderait les KeyPackages
-// du compte cherché) : un KeyPackage ordinaire, effacé une fois rendu, sinon celui de dernier
-// recours, qui reste.
+// Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP (clé par boîte seulement : sinon une fenêtre de
+// 10 recherches viderait les KeyPackages du compte cherché) : un KeyPackage ordinaire, effacé une fois rendu, sinon
+// celui de dernier recours, qui reste.
 type Fiche struct {
 	IK          [32]byte
 	CleDemandes []byte

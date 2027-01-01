@@ -10,14 +10,16 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Canal dont une publication est signalée sans que son auteur se laisse trouver (bloc faux, compte effacé) : plus rien ne s'y
-// publie avant la décision du propriétaire. Conception docs/conception/specs/2027-01-01-canaux-design.md, « Signalement ».
+// Canal dont une publication est signalée sans que son auteur se laisse trouver (bloc faux, compte effacé) : plus rien
+// ne s'y publie avant la décision du propriétaire. Conception docs/conception/specs/2027-01-01-canaux-design.md, «
+// Signalement ».
 
-// OuvrirAuteurs : clé publique du serveur (HPKE) donnée aux administrateurs, vers qui leurs apps scellent le bloc de l'auteur.
+// OuvrirAuteurs : clé publique du serveur (HPKE) donnée aux administrateurs, vers qui leurs apps scellent le bloc de
+// l'auteur.
 func (s *Service) OuvrirAuteurs(cle []byte) { s.cleAuteurs = cle }
 
-// SuspendreCanal : canal où la clé cle publie, et texte scellé du signalement de cette publication (son empreinte). Déjà signalée, ou
-// déjà jugée, ou clé d'aucun canal (fermé, administrateur parti depuis longtemps) : rien ne change.
+// SuspendreCanal : canal où la clé cle publie, et texte scellé du signalement de cette publication (son empreinte).
+// Déjà signalée, ou déjà jugée, ou clé d'aucun canal (fermé, administrateur parti depuis longtemps) : rien ne change.
 func (s *Service) SuspendreCanal(cle, publication [32]byte, motif uint8, texte []byte) error {
 	var id []byte
 	err := s.lecture.QueryRow(`SELECT boite FROM cles_canal WHERE cle=?`, cle[:]).Scan(&id)
@@ -83,7 +85,8 @@ func (s *Service) CanauxADecider() ([]CanalSuspendu, error) {
 	return out, rows.Err()
 }
 
-// TextesCanal : textes scellés des signalements du canal, pour le programme du propriétaire. Canal déjà jugé ou fermé : ErrBoite.
+// TextesCanal : textes scellés des signalements du canal, pour le programme du propriétaire. Canal déjà jugé ou fermé :
+// ErrBoite.
 func (s *Service) TextesCanal(boite [16]byte) (lecture.Dossier, error) {
 	d := lecture.Dossier{Version: lecture.VersionDossier, Textes: []lecture.Texte{}}
 	rows, err := s.lecture.Query(`SELECT motif, jour, texte FROM signales_canal WHERE boite=? AND texte IS NOT NULL ORDER BY jour DESC, publication`, boite[:])
@@ -104,8 +107,8 @@ func (s *Service) TextesCanal(boite [16]byte) (lecture.Dossier, error) {
 	return d, ErrBoite
 }
 
-// TrancherCanal : fermé, ou rendu à ses administrateurs ; les textes s'effacent, et les publications jugées ne le suspendent plus. Pas
-// suspendu : ErrBoite.
+// TrancherCanal : fermé, ou rendu à ses administrateurs ; les textes s'effacent, et les publications jugées ne le
+// suspendent plus. Pas suspendu : ErrBoite.
 func (s *Service) TrancherCanal(boite [16]byte, fermer bool) error {
 	if fermer {
 		var l []byte

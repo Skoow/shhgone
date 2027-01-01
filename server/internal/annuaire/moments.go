@@ -22,9 +22,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
-// Moments publics (D42-280, D42-285 ; conception docs/conception/specs/2026-12-31-moments-publics-design.md), fermés sans
-// Config.Moments. Le serveur garde des octets chiffrés, au format des fichiers (segments), et l'énoncé signé par l'auteur ; ni
-// légende, ni nom, ni clé. Tout est prouvé par la clé d'identité, sans session.
+// Moments publics (D42-280, D42-285 ; conception docs/conception/specs/2026-12-31-moments-publics-design.md), fermés
+// sans Config.Moments. Le serveur garde des octets chiffrés, au format des fichiers (segments), et l'énoncé signé par
+// l'auteur ; ni légende, ni nom, ni clé. Tout est prouvé par la clé d'identité, sans session.
 
 const (
 	EtiquetteMoment            = lecture.EtiquetteMoment
@@ -34,7 +34,8 @@ const (
 	// MomentPhoto, MomentVideo : sortes, 10 de chaque par jour et par identité (limits.MomentsParJour).
 	MomentPhoto = 1
 	MomentVideo = 2
-	// seuilMoment : comptes différents de 30 jours qui masquent un Moment ; « Danger pour un enfant » : un seul signalement.
+	// seuilMoment : comptes différents de 30 jours qui masquent un Moment ; « Danger pour un enfant » : un seul
+	// signalement.
 	seuilMoment = 10
 	// envoiMoment : heures laissées pour finir un envoi.
 	envoiMoment = 2
@@ -42,7 +43,8 @@ const (
 	preuveJours = 30
 )
 
-// morceauxMoment : morceaux de 64 Kio au plus, des paliers du moteur (engine/core/src/format.rs) : 5 Mio pour une photo, 50 Mio pour une vidéo (3 min, D42-290).
+// morceauxMoment : morceaux de 64 Kio au plus, des paliers du moteur (engine/core/src/format.rs) : 5 Mio pour une
+// photo, 50 Mio pour une vidéo (3 min, D42-290).
 var morceauxMoment = [...]int{MomentPhoto: 80, MomentVideo: 800}
 
 // États d'un Moment.
@@ -85,8 +87,8 @@ type moments struct {
 
 func nomMoment(m []byte) string { return base64.RawURLEncoding.EncodeToString(m) }
 
-// OuvrirMoments : Moments publics dans st, max octets au plus ; gele : publications suspendues. À appeler avant de servir, même fermés
-// (Config.Moments), pour effacer ceux déjà gardés.
+// OuvrirMoments : Moments publics dans st, max octets au plus ; gele : publications suspendues. À appeler avant de
+// servir, même fermés (Config.Moments), pour effacer ceux déjà gardés.
 func (s *Service) OuvrirMoments(st *blob.Store, max int64, gele func() bool) error {
 	s.mom.st, s.mom.max, s.mom.gele, s.mom.lus = st, max, gele, map[[32]byte]int64{}
 	return s.PurgerMoments()
@@ -112,10 +114,11 @@ func (m *Moment) enonce() []byte {
 	return append(binary.BigEndian.AppendUint32(o, uint32(m.Morceaux)), m.Empreinte[:]...)
 }
 
-// PublierMoment : place réservée pour le Moment m, dont les segments suivent ; visible après le dernier. geste : signature du geste
-// « publier », jamais gardée ni montrée : m.Sig, que tout le monde lit, ne suffit pas pour remettre en ligne un Moment supprimé. Même
-// demande rejouée : même réponse. Refus : ErrRequete (forme, signature, numéro pris) ; ErrSansEntree (identité inconnue, introuvable ou jetable) ; ErrBloque ;
-// compte.ErrLimit (10 photos, 10 vidéos par jour) ; ErrMomentsPleins ; boites.EspaceManque ; ErrJeton.
+// PublierMoment : place réservée pour le Moment m, dont les segments suivent ; visible après le dernier. geste :
+// signature du geste « publier », jamais gardée ni montrée : m.Sig, que tout le monde lit, ne suffit pas pour remettre
+// en ligne un Moment supprimé. Même demande rejouée : même réponse. Refus : ErrRequete (forme, signature, numéro pris) ;
+// ErrSansEntree (identité inconnue, introuvable ou jetable) ; ErrBloque ; compte.ErrLimit (10 photos, 10 vidéos par
+// jour) ; ErrMomentsPleins ; boites.EspaceManque ; ErrJeton.
 func (s *Service) PublierMoment(m Moment, geste [64]byte, jetons ...[]byte) error {
 	if m.Sorte != MomentPhoto && m.Sorte != MomentVideo || m.Morceaux < 1 || m.Morceaux > morceauxMoment[m.Sorte] ||
 		!signe(m.IK[:], m.enonce(), m.Sig[:]) ||
@@ -191,8 +194,8 @@ func (s *Service) EnvoiMoment(m [16]byte) (ouvert bool, err error) {
 	return ouvert, err
 }
 
-// RecevoirMoment : segment n du Moment m, écrit puis noté ; déjà reçu : rien. Au dernier, l'ensemble doit avoir l'empreinte signée,
-// sinon tout est effacé. Refus : segments.ErrNotFound ; segments.ErrBadRequest.
+// RecevoirMoment : segment n du Moment m, écrit puis noté ; déjà reçu : rien. Au dernier, l'ensemble doit avoir
+// l'empreinte signée, sinon tout est effacé. Refus : segments.ErrNotFound ; segments.ErrBadRequest.
 func (s *Service) RecevoirMoment(m [16]byte, n int, corps []byte) error {
 	var morceaux int
 	var masque, empreinte []byte
@@ -291,8 +294,8 @@ const sqlServi = sqlVivant + ` AND etat IN (0, 2)`
 
 const sqlVivant = `masque IS NULL AND fin > ?1 AND EXISTS (SELECT 1 FROM annuaire a WHERE a.id=moments.id AND a.cle_recherche IS NOT NULL)`
 
-// MomentsDe : Moments visibles de l'identité ik, dans une fenêtre de recherche ; vide si elle est inconnue ou introuvable, sans le
-// dire. Refus : ErrFenetre.
+// MomentsDe : Moments visibles de l'identité ik, dans une fenêtre de recherche ; vide si elle est inconnue ou
+// introuvable, sans le dire. Refus : ErrFenetre.
 func (s *Service) MomentsDe(fen [16]byte, ik [32]byte) ([]MomentVu, error) {
 	if err := s.prendre(fen, func(f *fenetre) bool { f.recherches++; return f.recherches <= RecherchesParFenetre }); err != nil {
 		return nil, err
@@ -325,7 +328,8 @@ func DroitMoment(m [16]byte) (d [32]byte) {
 	return d
 }
 
-// LireMoment : segment n du Moment du droit d (DroitMoment). Refus : segments.ErrNotFound (plus servi) ; ErrBadRequest ; ErrBudget.
+// LireMoment : segment n du Moment du droit d (DroitMoment). Refus : segments.ErrNotFound (plus servi) ; ErrBadRequest ;
+// ErrBudget.
 func (s *Service) LireMoment(ctx context.Context, d [32]byte, n int) (_ *segments.Lecture, err error) {
 	nom := nomMoment(d[:16])
 	// Inscrite avant la vérification : un masquage coupe la lecture, ou elle ne le voit plus.
@@ -375,9 +379,10 @@ type SignalementMoment struct {
 	Sig    [64]byte
 }
 
-// SignalerMoment : contre un jeton « signalement ». Masqué à seuilMoment comptes différents de 30 jours ; « Danger pour un enfant » :
-// masqué et à décider dès le premier, quel que soit le compte, même déjà masqué. Laissé en ligne par le propriétaire : plus rien ne le masque. Déjà
-// signalé par la même personne, ou plus servi : même réponse, jeton dépensé. Refus : ErrRequete ; ErrJeton ; ErrSignalements.
+// SignalerMoment : contre un jeton « signalement ». Masqué à seuilMoment comptes différents de 30 jours ; « Danger pour
+// un enfant » : masqué et à décider dès le premier, quel que soit le compte, même déjà masqué. Laissé en ligne par le
+// propriétaire : plus rien ne le masque. Déjà signalé par la même personne, ou plus servi : même réponse, jeton
+// dépensé. Refus : ErrRequete ; ErrJeton ; ErrSignalements.
 func (s *Service) SignalerMoment(r SignalementMoment, jeton []byte) error {
 	e := binary.BigEndian.AppendUint32([]byte(EtiquetteMomentSignalement), r.Jour)
 	e = append(append(append(e, r.Auteur[:]...), r.M[:]...), r.Motif)
@@ -476,8 +481,8 @@ func (s *Service) MesMoments(g GesteMoment) ([]MonMoment, error) {
 	return l, err
 }
 
-// SupprimerMoment : plus jamais servi, effacé ; à décider ou retiré : le fichier reste jusqu'à la décision et le temps de garde. Refus :
-// ErrPreuve ; ErrSansEntree (pas un des siens).
+// SupprimerMoment : plus jamais servi, effacé ; à décider ou retiré : le fichier reste jusqu'à la décision et le temps
+// de garde. Refus : ErrPreuve ; ErrSansEntree (pas un des siens).
 func (s *Service) SupprimerMoment(g GesteMoment) error {
 	if len(g.Texte) > 0 || !s.gesteSigne(&g, gesteSupprimer) {
 		return ErrPreuve
@@ -499,8 +504,8 @@ func (s *Service) SupprimerMoment(g GesteMoment) error {
 	return s.oublierMoment(g.M)
 }
 
-// ContesterMoment : une fois, un Moment masqué ou retiré ; il attend alors une décision. Refus : ErrPreuve ; ErrRequete (taille) ;
-// ErrSansEntree ; ErrDejaContestee.
+// ContesterMoment : une fois, un Moment masqué ou retiré ; il attend alors une décision. Refus : ErrPreuve ; ErrRequete
+// (taille) ; ErrSansEntree ; ErrDejaContestee.
 func (s *Service) ContesterMoment(g GesteMoment) error {
 	if len(g.Texte) != compte.TailleTexte {
 		return ErrRequete
@@ -526,8 +531,8 @@ func (s *Service) ContesterMoment(g GesteMoment) error {
 	})
 }
 
-// sqlPerime : ?1 : heure, ?2 : jour d'il y a preuveJours. Échu, supprimé ou jamais fini, sauf un dossier ou un Moment retiré depuis moins de
-// preuveJours.
+// sqlPerime : ?1 : heure, ?2 : jour d'il y a preuveJours. Échu, supprimé ou jamais fini, sauf un dossier ou un Moment
+// retiré depuis moins de preuveJours.
 const sqlPerime = `dossier=0 AND iif(etat=3, decide_jour <= ?2, fin <= ?1)`
 
 func (s *Service) perime() (heure, jour int64) {
@@ -548,7 +553,8 @@ func (s *Service) oublierMoment(m [16]byte) error {
 	return nil
 }
 
-// PurgerMoments (chaque minute) : Moments périmés, fichiers sans ligne (identité ou compte supprimé compris), lignes sans fichier, places libérées.
+// PurgerMoments (chaque minute) : Moments périmés, fichiers sans ligne (identité ou compte supprimé compris), lignes
+// sans fichier, places libérées.
 func (s *Service) PurgerMoments() error {
 	s.mom.placeMu.Lock()
 	defer s.mom.placeMu.Unlock()
@@ -586,7 +592,8 @@ func (s *Service) PurgerMoments() error {
 
 // ----- Pour le propriétaire (tableau de bord) -----
 
-// MomentSignale : une ligne du panneau. Nom : vide si l'auteur n'est plus trouvable. Fin : secondes ; 0 : supprimé par l'auteur.
+// MomentSignale : une ligne du panneau. Nom : vide si l'auteur n'est plus trouvable. Fin : secondes ; 0 : supprimé par
+// l'auteur.
 type MomentSignale struct {
 	M        string     `json:"m"`
 	Nom      string     `json:"nom"`
@@ -631,7 +638,8 @@ func (s *Service) MomentsADecider() (l []MomentSignale, total int, err error) {
 }
 
 // FichierMoment : le Moment m du dossier, pour le programme du propriétaire : énoncé, signature de l'auteur,
-// contestation scellée (longueur sur 4 octets, 0 : aucune), octets encore chiffrés. À fermer. Refus : compte.ErrEtape (pas un dossier).
+// contestation scellée (longueur sur 4 octets, 0 : aucune), octets encore chiffrés. À fermer. Refus : compte.ErrEtape
+// (pas un dossier).
 func (s *Service) FichierMoment(m [16]byte) (*DossierMoment, error) {
 	x := Moment{M: m}
 	var ik, e, sig, texte []byte
@@ -660,8 +668,8 @@ type DossierMoment struct {
 	Taille int64
 }
 
-// DeciderMoment : décision d sur le dossier du Moment m ; laissé en ligne, il n'est plus jamais masqué tout seul. Refus : ErrRequete ;
-// compte.ErrEtape (pas un dossier) ; compte.ErrLimit (20 par heure, avec les blocages).
+// DeciderMoment : décision d sur le dossier du Moment m ; laissé en ligne, il n'est plus jamais masqué tout seul. Refus :
+// ErrRequete ; compte.ErrEtape (pas un dossier) ; compte.ErrLimit (20 par heure, avec les blocages).
 func (s *Service) DeciderMoment(m [16]byte, d DecisionMoment) error {
 	if d < LaisserMoment || d > RetirerBloquerMoment {
 		return ErrRequete
@@ -695,8 +703,8 @@ func (s *Service) DeciderMoment(m [16]byte, d DecisionMoment) error {
 	return s.oublierMoment(m)
 }
 
-// bloquerMotifTx : blocage décidé par le propriétaire, au niveau suivant ; déjà bloquée : rien de plus. Les signalements en attente contre
-// la personne restent à leur dossier.
+// bloquerMotifTx : blocage décidé par le propriétaire, au niveau suivant ; déjà bloquée : rien de plus. Les
+// signalements en attente contre la personne restent à leur dossier.
 func (s *Service) bloquerMotifTx(tx *sql.Tx, id [16]byte, motif uint8) error {
 	d, err := dernier(tx, id, true)
 	if err != nil || d != nil && d.force(s.now().Unix()) {

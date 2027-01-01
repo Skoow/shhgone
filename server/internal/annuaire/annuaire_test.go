@@ -429,10 +429,10 @@ func TestKeyPackages(t *testing.T) {
 	}
 }
 
-// Le serveur ne garde que les colonnes de la conception : au niveau « introuvable », ni
-// pseudo ni forme canonique, ni entrée signée, ni secret ; aucune
-// valeur reçue n'est gardée en clair hors des colonnes publiques (ik, clé de demandes, certificat,
-// boîte, KeyPackages). Pseudo en clair : niveau « trouvable » seul (TestPseudoClairTrouvableSeul).
+// Le serveur ne garde que les colonnes de la conception : au niveau « introuvable », ni pseudo ni forme canonique, ni
+// entrée signée, ni secret ; aucune valeur reçue n'est gardée en clair hors des colonnes publiques (ik, clé de
+// demandes, certificat, boîte, KeyPackages). Pseudo en clair : niveau « trouvable » seul
+// (TestPseudoClairTrouvableSeul).
 func TestRienDeSecretStocke(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "Zoe_42")
@@ -498,8 +498,8 @@ func TestEntreeFormat(t *testing.T) {
 	}
 }
 
-// Aucune limite d'écriture par compte : 200 écritures
-// de suite (entrée, KeyPackages, effacement) dans la même heure passent.
+// Aucune limite d'écriture par compte : 200 écritures de suite (entrée, KeyPackages, effacement) dans la même heure
+// passent.
 func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea")
@@ -575,10 +575,9 @@ func (b *banc) pseudoClair(t testing.TB, h [16]byte) (*string, *string) {
 	return pp, kk
 }
 
-// Suggestions en tapant : pseudo
-// affiché et forme canonique gardés en clair au niveau « trouvable » seulement, tels qu'envoyés
-// (casse choisie) après vérification contre le compte ; vidés au niveau
-// « introuvable », et au changement de pseudo.
+// Suggestions en tapant : pseudo affiché et forme canonique gardés en clair au niveau « trouvable » seulement, tels
+// qu'envoyés (casse choisie) après vérification contre le compte ; vidés au niveau « introuvable », et au changement de
+// pseudo.
 func TestPseudoClairTrouvableSeul(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "Eric_33")

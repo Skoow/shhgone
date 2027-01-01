@@ -163,7 +163,7 @@ func TestLiensGroupe(t *testing.T) {
 	}
 }
 
-// Une base d'avant garde son lien, et la marque des demandes.
+// Une base au schéma 11 garde son lien et la marque des demandes.
 func TestLiensPosesRepris(t *testing.T) {
 	g := nouveauGroupe(t)
 	lien, a := alea32(), alea32()

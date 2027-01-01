@@ -1,10 +1,9 @@
 // Package boites : boîtes de conversation de la messagerie (conception docs/conception/specs/
-// 2026-12-14-messagerie-design.md §7). Une boîte par
-// conversation, auto-certifiée : le serveur tire v et l'identifiant du jeton d'écriture (Acces : ce qu'il faut
-// de plus dans un groupe), garde les
-// trames SHC4 telles que reçues, par rang, jusqu'à ce que tous les lecteurs les aient acquittées
-// ou au 7e jour, et le dernier point de reprise scellé. Il ne reçoit que le jeton d'écriture, des
-// jetons de lecture et des octets scellés ; il ne garde ni l'un ni les autres en clair.
+// 2026-12-14-messagerie-design.md §7). Une boîte par conversation, auto-certifiée : le serveur tire v et l'identifiant
+// du jeton d'écriture (Acces : ce qu'il faut de plus dans un groupe), garde les trames SHC4 telles que reçues, par
+// rang, jusqu'à ce que tous les lecteurs les aient acquittées ou au 7e jour, et le dernier point de reprise scellé. Il
+// ne reçoit que le jeton d'écriture, des jetons de lecture et des octets scellés ; il ne garde ni l'un ni les autres en
+// clair.
 package boites
 
 import (
@@ -157,9 +156,9 @@ func (s *Service) Pannes() int64 { return s.pannes.Load() }
 // Budget : octets de messages gardés au plus ; au-delà, ErrPleine.
 func (s *Service) Budget() int64 { return s.budget }
 
-// Place : octets tenus sous SHH_STORAGE_MAX : le budget entier des messages, même vide (sinon les
-// fichiers prendraient la place qu'il peut encore remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ; plus
-// les fichiers gardés, hors de ce budget.
+// Place : octets tenus sous SHH_STORAGE_MAX : le budget entier des messages, même vide (sinon les fichiers prendraient
+// la place qu'il peut encore remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ;
+// plus les fichiers gardés, hors de ce budget.
 func (s *Service) Place() int64 { return max(s.budget, s.octets.Load()) + s.OctetsFichiers() }
 
 // reserver : n octets de plus s'ils tiennent dans le budget.
@@ -217,8 +216,8 @@ type ligne interface {
 	QueryRow(string, ...any) *sql.Row
 }
 
-// ouvrir : boîte de a, lue par q, qui n'est pas un canal. Refus, avec la même erreur : boîte inconnue, membre absent de la liste
-// du groupe, boîte à deux demandée au nom d'un membre (ErrBoite) ; puis ErrFermee.
+// ouvrir : boîte de a, lue par q, qui n'est pas un canal. Refus, avec la même erreur : boîte inconnue, membre absent de
+// la liste du groupe, boîte à deux demandée au nom d'un membre (ErrBoite) ; puis ErrFermee.
 func ouvrir(q ligne, a Acces) (etat, error) {
 	x, err := ouvrirToute(q, a)
 	if x.canal {
@@ -260,7 +259,7 @@ func (s *Service) tx(f func(*store.Tx) error) error { return s.lots.Tx(f) }
 
 // Creer : boîte du jeton d'écriture e avec les lecteurs ls (leurs jetons de lecture, dont seule
 // l'empreinte est gardée), contre un jeton « demande » dépensé avant la création (bases distinctes :
-// création ratée après la dépense, jeton perdu, décision 25). Boîte existante : lecteurs remplacés,
+// une création ratée après la dépense perd le jeton). Boîte existante : lecteurs remplacés,
 // jeton ni lu ni dépensé ; un lecteur gardé garde son curseur, un nouveau part du dernier rang. Refus : 0 ou plus de
 // MaxLecteurs lecteurs (ErrRequete) ; erreur de depenser ; boîte vue puis effacée par la purge
 // avant la transaction (ErrReessayer : jamais recréée sans jeton) ; boîte fermée (ErrFermee).
@@ -614,11 +613,11 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 	return uint64(c), uint64(r), uint64(t), fermee, nil
 }
 
-// Fermer : boîte id fermée par le lecteur de jeton j (un administrateur, pour un groupe), définitif : trames, point et fichiers effacés dans la
-// même transaction, plus aucun dépôt, trame volatile, point ni remplacement de lecteurs
-// (ErrFermee) ; les lecteurs restent, pour l'apprendre en s'abonnant, jusqu'à la purge de la boîte
-// (JoursBoite, JoursVide). Rien n'est gardé de qui ferme ni de quand. Déjà fermée : rien. Refus :
-// lecteur inconnu ou membre qui n'administre pas (ErrBoite).
+// Fermer : boîte id fermée par le lecteur de jeton j (un administrateur, pour un groupe), définitif : trames, point et
+// fichiers effacés dans la même transaction, plus aucun dépôt, trame volatile, point ni remplacement de lecteurs
+// (ErrFermee) ; les lecteurs restent, pour l'apprendre en s'abonnant, jusqu'à la purge de la boîte (JoursBoite,
+// JoursVide). Rien n'est gardé de qui ferme ni de quand. Déjà fermée : rien. Refus : lecteur inconnu ou membre qui
+// n'administre pas (ErrBoite).
 func (s *Service) Fermer(id [16]byte, j [32]byte) error { return s.fermer(id, lecteur(j)) }
 
 // fermer : l, empreinte du jeton de lecture.
@@ -734,13 +733,13 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error
 // pointsDe : morceaux de point gardés de la boîte b.
 const pointsDe = `(SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite)`
 
-// PoserPoint : point de reprise p (TaillePoint octets, scellé), ou morceau d'un point « SHP2 »
-// (numéro et nombre aux octets 12 et 13), gardé si son époque (octets 4 à 11) est plus haute que
-// celle du point gardé ; sinon ErrPerime, rien ne change. Le point précédent reste jusqu'à ce que
-// tous les morceaux du nouveau soient là ; un seul nouveau à la fois, celui de l'époque la plus
-// haute. Groupe : le point d'un administrateur remplace celui d'un membre quelle que soit son époque, et ce
-// qu'un membre commence ne touche pas à ce qu'un administrateur a commencé. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
-// ErrFermee ; ErrPleine (budget atteint ; un point remplacé ne prend rien de plus).
+// PoserPoint : point de reprise p (TaillePoint octets, scellé), ou morceau d'un point « SHP2 » (numéro et nombre aux
+// octets 12 et 13), gardé si son époque (octets 4 à 11) est plus haute que celle du point gardé ; sinon ErrPerime, rien
+// ne change. Le point précédent reste jusqu'à ce que tous les morceaux du nouveau soient là ; un seul nouveau à la
+// fois, celui de l'époque la plus haute. Groupe : le point d'un administrateur remplace celui d'un membre quelle que
+// soit son époque, et ce qu'un membre commence ne touche pas à ce qu'un administrateur a commencé. Refus : ErrRequete
+// (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ; ErrFermee ; ErrPleine (budget atteint ; un point
+// remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	_, err := s.poserPoint(Acces{Ecriture: e}, p)
 	return err

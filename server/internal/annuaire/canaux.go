@@ -7,14 +7,15 @@ import (
 	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
-// Publication de canal signalée (formats : engine/salon/src/canal.rs). Aucun abonné ne sait qui publie : la publication porte, scellés
-// vers la clé du serveur, l'identité de son auteur et le certificat qui la lie à la clé qui signe. Le serveur ne reçoit ce bloc que
-// d'un signalement, et ne l'ouvre qu'alors.
+// Publication de canal signalée (formats : engine/salon/src/canal.rs). Aucun abonné ne sait qui publie : la publication
+// porte, scellés vers la clé du serveur, l'identité de son auteur et le certificat qui la lie à la clé qui signe. Le
+// serveur ne reçoit ce bloc que d'un signalement, et ne l'ouvre qu'alors.
 const (
 	etiquetteCertificat = "shhgone/v1/canal/certificat"
 	etiquettePublie     = "shhgone/v1/canal/publie"
 	etiquetteAuteur     = "shhgone/v1/canal/auteur"
-	// TaillePreuveCanal : canal 32 ‖ clé 32 ‖ numéro de clé u64 ‖ SHA-256(texte) 32 ‖ signature 64 ‖ bloc de l'auteur 1 232.
+	// TaillePreuveCanal : canal 32 ‖ clé 32 ‖ numéro de clé u64 ‖ SHA-256(texte) 32 ‖ signature 64 ‖ bloc de l'auteur 1
+	// 232.
 	TaillePreuveCanal = 168 + 1120 + 96 + 16
 )
 
@@ -25,7 +26,8 @@ type Canaux interface {
 	CanauxSuspendus() (int, error)
 }
 
-// OuvrirCanaux : canaux ouverts (SHH_CANAUX=1) ; avant toute requête. Rend la clé publique vers laquelle les apps scellent l'auteur.
+// OuvrirCanaux : canaux ouverts (SHH_CANAUX=1) ; avant toute requête. Rend la clé publique vers laquelle les apps
+// scellent l'auteur.
 func (s *Service) OuvrirCanaux(c Canaux) ([]byte, error) {
 	cle, err := lecture.NouvelleCle(s.cles.Canaux)
 	if err != nil {

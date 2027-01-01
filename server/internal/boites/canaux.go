@@ -13,8 +13,9 @@ import (
 
 // Canaux (conception docs/conception/specs/2027-01-01-canaux-design.md ; formats : engine/salon/src/canal.rs). Un canal
 // est une boîte dont les administrateurs déposent et que les autres membres lisent, sans acquittement. Le serveur garde
-// des blocs scellés ou signés qu'il n'ouvre pas ; il tient les rôles, les numéros, les tailles et les nombres. Aucun membre n'apprend
-// d'ici l'existence d'un autre : seuls les administrateurs lisent la liste, les demandes et les réponses.
+// des blocs scellés ou signés qu'il n'ouvre pas ; il tient les rôles, les numéros, les tailles et les nombres. Aucun
+// membre n'apprend d'ici l'existence d'un autre : seuls les administrateurs lisent la liste, les demandes et les
+// réponses.
 
 const (
 	// AbonnesMax, AdministrateursMax : membres d'un canal, administrateurs compris (D42-289).
@@ -23,9 +24,11 @@ const (
 	// DemandesMax : demandes d'entrée en attente au plus ; JoursDemande : gardées ce nombre de jours.
 	DemandesMax  = 200
 	JoursDemande = 7
-	// ClesPubliees : jours où la clé de publication d'un administrateur parti reste là : la vie d'une publication, plus un.
+	// ClesPubliees : jours où la clé de publication d'un administrateur parti reste là : la vie d'une publication, plus
+	// un.
 	ClesPubliees = 8
-	// clesCanalMax : clés de publication d'un canal, en tout : le fondateur et une suite de 64 étapes (ETAPES_MAX du moteur).
+	// clesCanalMax : clés de publication d'un canal, en tout : le fondateur et une suite de 64 étapes (ETAPES_MAX du
+	// moteur).
 	clesCanalMax = 65
 	// TextesCanalMax : publications à juger gardées par canal.
 	TextesCanalMax = 20
@@ -43,7 +46,8 @@ const (
 	tailleBlocCanal    = 4096
 	maxBlocsCanal      = 8
 
-	// Octets comptés sous le budget, par canal (avis et accueil), membre (fiche, clé de remise, réponses), colis et demande.
+	// Octets comptés sous le budget, par canal (avis et accueil), membre (fiche, clé de remise, réponses), colis et
+	// demande.
 	poidsCanal  = 2 * maxBlocsCanal * tailleBlocCanal
 	poidsAbonne = tailleFicheCanal + tailleRemise + tailleReponses
 
@@ -136,8 +140,9 @@ func (c *champs) pose() (p pose, ok bool) {
 	return p, !c.court && g < poseColis<<1
 }
 
-// changement : corps de 0x12 : n u64 ‖ v u64 ‖ longueur u16 ‖ avis ‖ r u8 ‖ r × empreinte ‖ p u8 ‖ p × pose ‖ c u8 ‖ c × clé de publication ‖
-// jeton « demande ». Les clés sont celles de tous les administrateurs, sans dire de qui : les apps ne montrent rien d'une autre.
+// changement : corps de 0x12 : n u64 ‖ v u64 ‖ longueur u16 ‖ avis ‖ r u8 ‖ r × empreinte ‖ p u8 ‖ p × pose ‖ c u8 ‖ c
+// × clé de publication ‖ jeton « demande ». Les clés sont celles de tous les administrateurs, sans dire de qui : les
+// apps ne montrent rien d'une autre.
 type changement struct {
 	n, v    uint64
 	avis    []byte
@@ -173,7 +178,8 @@ func lireChangement(corps []byte) (x changement, ok bool) {
 	return x, !c.court && blocs(x.avis) && x.n <= EpoqueMax && x.v <= EpoqueMax
 }
 
-// ouvrirCanal : canal de a et numéro de sa clé. Refus : ErrBoite (dont un membre qui n'administre pas, si chef) ; ErrFermee.
+// ouvrirCanal : canal de a et numéro de sa clé. Refus : ErrBoite (dont un membre qui n'administre pas, si chef) ;
+// ErrFermee.
 func ouvrirCanal(q ligne, a Acces, chef bool) (x etat, n, v uint64, err error) {
 	if x, err = ouvrirToute(q, a); err == nil && (!x.canal || chef && !x.administre) {
 		err = ErrBoite
@@ -242,10 +248,11 @@ func touche(r sql.Result, err, refus error) error {
 }
 
 // ChangerCanal : avis suivant, avec les membres retirés, ajoutés ou changés. n : numéro de l'avis gardé, plus un (sinon
-// ErrPerime : un autre administrateur est passé avant) ; v : numéro de la clé, le même ou le suivant, et alors tous les autres
-// administrateurs la reçoivent ici. Ajouté : seulement qui a une demande en attente. Un administrateur qui n'en est plus : lien retiré.
-// Canal absent, n = v = 1 : créé contre un jeton « demande », avec le demandeur seul. Refus de plus : ErrRequete (bornes, membre
-// inconnu, demande absente) ; ErrPerime (colis scellé sous une clé de remise remplacée) ; ErrJeton ; ErrPleine.
+// ErrPerime : un autre administrateur est passé avant) ; v : numéro de la clé, le même ou le suivant, et alors tous les
+// autres administrateurs la reçoivent ici. Ajouté : seulement qui a une demande en attente. Un administrateur qui n'en
+// est plus : lien retiré. Canal absent, n = v = 1 : créé contre un jeton « demande », avec le demandeur seul. Refus de
+// plus : ErrRequete (bornes, membre inconnu, demande absente) ; ErrPerime (colis scellé sous une clé de remise
+// remplacée) ; ErrJeton ; ErrPleine.
 func (s *Service) ChangerCanal(a Acces, corps []byte) ([16]byte, error) {
 	x, ok := lireChangement(corps)
 	_, id := deriver(a.Ecriture)
@@ -292,8 +299,8 @@ func (s *Service) creerCanal(a Acces, x changement) error {
 	})
 }
 
-// inscrire : cles sont les clés de publication en place ; les autres finissent aujourd'hui. Clé d'un autre canal, ou trop de clés :
-// ErrRequete.
+// inscrire : cles sont les clés de publication en place ; les autres finissent aujourd'hui. Clé d'un autre canal, ou
+// trop de clés : ErrRequete.
 func (s *Service) inscrire(tx *store.Tx, id [16]byte, cles [][32]byte) error {
 	if _, err := tx.Exec(`UPDATE cles_canal SET fin=? WHERE boite=? AND fin=0`, s.jour(), id[:]); err != nil {
 		return err
@@ -315,7 +322,8 @@ func (s *Service) inscrire(tx *store.Tx, id [16]byte, cles [][32]byte) error {
 	return nil
 }
 
-// publiable : dans un canal, seuls les administrateurs publient, et rien tant qu'il est suspendu (même refus : l'avis le dit).
+// publiable : dans un canal, seuls les administrateurs publient, et rien tant qu'il est suspendu (même refus : l'avis
+// le dit).
 func publiable(q ligne, x etat) error {
 	if !x.administre {
 		return ErrBoite
@@ -451,8 +459,8 @@ func remettre(tx *store.Tx, id [16]byte, v uint64, p pose) (bool, error) {
 	return true, err
 }
 
-// RemettreCles : v u64 ‖ k u8 ‖ k × pose (colis seuls), par un administrateur ; un colis qui ne vaut plus est passé, son membre
-// reste parmi les manquants. Refus : ErrPerime (v n'est plus la clé en cours).
+// RemettreCles : v u64 ‖ k u8 ‖ k × pose (colis seuls), par un administrateur ; un colis qui ne vaut plus est passé,
+// son membre reste parmi les manquants. Refus : ErrPerime (v n'est plus la clé en cours).
 func (s *Service) RemettreCles(a Acces, corps []byte) error {
 	c := champs{b: corps}
 	voulu := c.u64()
@@ -581,9 +589,9 @@ func (s *Service) lireAvis(x etat, moi [32]byte, n, v uint64) ([]byte, error) {
 	return out, rows.Err()
 }
 
-// PoserRemise : lu u64 ‖ clé publique de remise neuve, signée, numéro plus haut que le précédent (sinon ErrRequete). lu : dernière clé
-// du canal prise par l'app ; une plus récente attend encore : ErrPerime, à lire d'abord. lu nul, nouveau téléphone : il n'ouvre pas
-// ses colis, un administrateur lui remettra la clé en cours.
+// PoserRemise : lu u64 ‖ clé publique de remise neuve, signée, numéro plus haut que le précédent (sinon ErrRequete). lu :
+// dernière clé du canal prise par l'app ; une plus récente attend encore : ErrPerime, à lire d'abord. lu nul, nouveau
+// téléphone : il n'ouvre pas ses colis, un administrateur lui remettra la clé en cours.
 func (s *Service) PoserRemise(a Acces, corps []byte) error {
 	c := champs{b: corps}
 	lu, remise := c.u64(), c.pris(tailleRemise)
@@ -643,8 +651,8 @@ func empreinteLien(jeton [32]byte) [32]byte {
 	return sha256.Sum256(append([]byte(prefixeLien), jeton[:]...))
 }
 
-// PoserLien : rien (lien retiré), ou empreinte du jeton du lien 32 ‖ fin u32 (heures depuis 1970 UTC, 0 : sans fin) ‖ accueil ; un seul
-// lien par canal.
+// PoserLien : rien (lien retiré), ou empreinte du jeton du lien 32 ‖ fin u32 (heures depuis 1970 UTC, 0 : sans fin) ‖
+// accueil ; un seul lien par canal.
 func (s *Service) PoserLien(a Acces, corps []byte) error {
 	var lien, accueil []byte
 	var fin int64
@@ -687,8 +695,8 @@ func (s *Service) OuvrirLien(corps []byte) ([]byte, error) {
 	return accueil, err
 }
 
-// DemanderEntree : jeton du lien 32 ‖ empreinte du demandeur 32 ‖ demande scellée ‖ jeton « demande ». Refus : ErrBoite (lien inconnu,
-// retiré ou fini) ; ErrRequete (déjà membre) ; ErrPleine (DemandesMax) ; ErrJeton.
+// DemanderEntree : jeton du lien 32 ‖ empreinte du demandeur 32 ‖ demande scellée ‖ jeton « demande ». Refus : ErrBoite
+// (lien inconnu, retiré ou fini) ; ErrRequete (déjà membre) ; ErrPleine (DemandesMax) ; ErrJeton.
 func (s *Service) DemanderEntree(corps []byte) error {
 	c := champs{b: corps}
 	lien, l, demande := c.cle(), c.cle(), c.pris(tailleDemandeCanal)
@@ -750,9 +758,9 @@ func (s *Service) RefuserDemande(a Acces, corps []byte) error {
 	})
 }
 
-// QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis). D'un
-// administrateur : lien retiré, et corps est sa clé de publication, qui finit aujourd'hui ; le dernier ferme le canal ou en nomme un
-// autre (ErrRequete). Une app qui donne la clé d'un autre : l'avis suivant la rétablit.
+// QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis).
+// D'un administrateur : lien retiré, et corps est sa clé de publication, qui finit aujourd'hui ; le dernier ferme le
+// canal ou en nomme un autre (ErrRequete). Une app qui donne la clé d'un autre : l'avis suivant la rétablit.
 func (s *Service) QuitterCanal(a Acces, corps []byte) error {
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
@@ -780,7 +788,8 @@ func (s *Service) QuitterCanal(a Acces, corps []byte) error {
 	})
 }
 
-// fermerCanal : tout ce que la boîte fermée gardait comme canal, ou pour les liens d'un groupe ; rend les octets comptés. Les lecteurs restent (Fermer).
+// fermerCanal : tout ce que la boîte fermée gardait comme canal, ou pour les liens d'un groupe ; rend les octets
+// comptés. Les lecteurs restent (Fermer).
 func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 	o, err := poidsCanaux(tx, `boite=?1`, id[:])
 	if err != nil || o == 0 {
@@ -794,7 +803,8 @@ func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 	return o, nil
 }
 
-// purgerCanaux : demandes et réponses de JoursDemande jours, clés de publication finies depuis ClesPubliees jours, liens finis.
+// purgerCanaux : demandes et réponses de JoursDemande jours, clés de publication finies depuis ClesPubliees jours,
+// liens finis.
 func (s *Service) purgerCanaux(j int64) error {
 	var n, groupes int64
 	err := s.tx(func(tx *store.Tx) error {

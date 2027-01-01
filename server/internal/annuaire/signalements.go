@@ -15,9 +15,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
-// Signalements et échelle des blocages (D42-182, D42-208 ; conception docs/conception/specs/2026-12-31-blocages-design.md),
-// fermés sans Config.Signalements. Les textes sont chiffrés par l'app vers la clé du propriétaire : le serveur
-// n'en vérifie que la taille.
+// Signalements et échelle des blocages (D42-182, D42-208 ; conception
+// docs/conception/specs/2026-12-31-blocages-design.md), fermés sans Config.Signalements. Les textes sont chiffrés par
+// l'app vers la clé du propriétaire : le serveur n'en vérifie que la taille.
 
 const (
 	// EtiquetteParle : attestation « on s'est parlé », signée par l'identité visée et remise à l'autre.
@@ -41,7 +41,8 @@ const (
 	// texteJours : garde du texte d'une contestation après la décision.
 	texteJours = 30
 	niveauMax  = 4
-	// À partir de quel niveau c'est refusé (D42-280) : chercher et demander un contact ; identités neuves, QR codes et liens.
+	// À partir de quel niveau c'est refusé (D42-280) : chercher et demander un contact ; identités neuves, QR codes et
+	// liens.
 	niveauContacts  = 1
 	niveauIdentites = 2
 )
@@ -82,8 +83,9 @@ type ErrBloque struct{ Fin int64 }
 
 func (ErrBloque) Error() string { return "bloque" }
 
-// Signalement : l'identité Auteur signale Vise, qui lui a parlé (Parle, signée par Vise, du jour JourParle), ou qui a publié dans
-// un canal (Canal, à la place de Parle ; Vise est alors la clé qui signe la publication, seule connue d'un abonné).
+// Signalement : l'identité Auteur signale Vise, qui lui a parlé (Parle, signée par Vise, du jour JourParle), ou qui a
+// publié dans un canal (Canal, à la place de Parle ; Vise est alors la clé qui signe la publication, seule connue d'un
+// abonné).
 type Signalement struct {
 	Vise, Auteur    [32]byte
 	JourParle, Jour uint32
@@ -133,8 +135,9 @@ func (s *Service) valide(r *Signalement) bool {
 
 // Signaler : garde le signalement r contre un jeton « signalement ». Il compte si Auteur est la première identité d'un
 // compte de 30 jours : le serveur ne relie pas une identité ajoutée à son compte, une personne en compterait donc
-// plusieurs. Auteur d'une publication introuvable (bloc faux, entrée effacée) : son canal est suspendu (Canaux). Déjà fait pour
-// ce couple, ou Vise inconnue : jeton dépensé, rien ne change, même réponse. Refus : ErrRequete ; ErrJeton ; ErrSignalements (jeton gardé). envoi : numéro où envoyer ses photos (RecevoirPhoto) ; zéro : aucune n'est prise.
+// plusieurs. Auteur d'une publication introuvable (bloc faux, entrée effacée) : son canal est suspendu (Canaux). Déjà
+// fait pour ce couple, ou Vise inconnue : jeton dépensé, rien ne change, même réponse. Refus : ErrRequete ; ErrJeton ;
+// ErrSignalements (jeton gardé). envoi : numéro où envoyer ses photos (RecevoirPhoto) ; zéro : aucune n'est prise.
 func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err error) {
 	if !s.valide(&r) || r.Canal != nil && s.can == nil {
 		return envoi, ErrRequete
@@ -379,8 +382,8 @@ func (s *Service) motifTx(tx *sql.Tx, b *blocage, etat int) error {
 	return err
 }
 
-// bloquerTx : la ligne b passe au niveau suivant de l'échelle, à partir de maintenant ; ses liens d'invitation s'effacent s'ils sont
-// refusés à ce niveau.
+// bloquerTx : la ligne b passe au niveau suivant de l'échelle, à partir de maintenant ; ses liens d'invitation
+// s'effacent s'ils sont refusés à ce niveau.
 func (s *Service) bloquerTx(tx *sql.Tx, b *blocage, etat int) error {
 	now := s.now()
 	var niveau, avant int
@@ -424,7 +427,8 @@ type Limite struct {
 	Debut, Fin                        int64
 }
 
-// LireLimite : le dernier blocage de l'identité ik, prouvée par sig ; aucun, ou identité inconnue : nil. Refus : ErrPreuve.
+// LireLimite : le dernier blocage de l'identité ik, prouvée par sig ; aucun, ou identité inconnue : nil. Refus :
+// ErrPreuve.
 func (s *Service) LireLimite(ik [32]byte, jour uint32, sig [64]byte) (*Limite, error) {
 	if !cleRecente(jour, s.jour(), 0) || !signe(ik[:], enonceLimite(ik, jour), sig[:]) {
 		return nil, ErrPreuve
@@ -557,8 +561,8 @@ func (v Vue) condition() string {
 
 const nonBanni = ` AND NOT EXISTS (SELECT 1 FROM bannis WHERE bannis.h=blocages.id)`
 
-// Personnes : les PersonnesMax premières de la vue, celles qui finissent le plus tôt d'abord, et leur nombre en tout. nom : pour
-// VueNom seulement, jamais gardé. Refus : ErrRequete (vue inconnue, nom mal formé).
+// Personnes : les PersonnesMax premières de la vue, celles qui finissent le plus tôt d'abord, et leur nombre en tout.
+// nom : pour VueNom seulement, jamais gardé. Refus : ErrRequete (vue inconnue, nom mal formé).
 func (s *Service) Personnes(v Vue, nom []byte) ([]Personne, int, error) {
 	ou, args := v.condition(), []any{s.now().Unix()}
 	if v == VueNom {
@@ -581,7 +585,8 @@ func (s *Service) Personnes(v Vue, nom []byte) ([]Personne, int, error) {
 	return out, total, err
 }
 
-// DuCompte : le dernier blocage ou la dernière alerte du compte h, même banni, et ceux d'avant ; nil : jamais signalé, ou oublié.
+// DuCompte : le dernier blocage ou la dernière alerte du compte h, même banni, et ceux d'avant ; nil : jamais signalé,
+// ou oublié.
 func (s *Service) DuCompte(h [16]byte) (*Personne, error) {
 	l, err := s.personnes(`id=? ORDER BY rang DESC LIMIT 1`, h[:])
 	if err != nil || len(l) == 0 {
@@ -593,8 +598,8 @@ func (s *Service) DuCompte(h [16]byte) (*Personne, error) {
 // TextesMax : textes rendus au plus par Textes.
 const TextesMax = 200
 
-// Textes : les textes scellés de la personne du blocage n, les plus récents d'abord, pour le programme du propriétaire : ceux que
-// montre sa ligne (detail) et sa contestation. Jamais qui a signalé. Refus : compte.ErrEtape (blocage oublié).
+// Textes : les textes scellés de la personne du blocage n, les plus récents d'abord, pour le programme du propriétaire :
+// ceux que montre sa ligne (detail) et sa contestation. Jamais qui a signalé. Refus : compte.ErrEtape (blocage oublié).
 func (s *Service) Textes(n int64) (lecture.Dossier, error) {
 	d := lecture.Dossier{Version: lecture.VersionDossier, Textes: []lecture.Texte{}}
 	var conteste, total int
@@ -675,9 +680,9 @@ func lignes(q lecteur, f func(*sql.Rows) error, requete string, args ...any) err
 	return rows.Err()
 }
 
-// Decider : etat Leve, Garde ou Banni pour le blocage n. Garder une alerte la change en blocage, au niveau suivant. Lever efface
-// le niveau. Banni ne fait que noter : compte.Bannir passe avant. Refus : compte.ErrEtape si plus rien n'est à décider (autre
-// onglet, blocage fini) ; compte.ErrLimit (20 par heure, avec les bannissements).
+// Decider : etat Leve, Garde ou Banni pour le blocage n. Garder une alerte la change en blocage, au niveau suivant.
+// Lever efface le niveau. Banni ne fait que noter : compte.Bannir passe avant. Refus : compte.ErrEtape si plus rien
+// n'est à décider (autre onglet, blocage fini) ; compte.ErrLimit (20 par heure, avec les bannissements).
 func (s *Service) Decider(n int64, etat int) error {
 	if etat != Leve && etat != Garde && etat != Banni {
 		return ErrRequete
@@ -724,8 +729,8 @@ func (s *Service) aDecider(q lecteur, n int64) (*blocage, error) {
 // categories : motif d'un signalement → catégorie d'un bannissement (compte.Bannir).
 var categories = [motifs + 1]uint8{1: 6, 2: 8, 3: 10, 4: 3, 5: 2, 6: 10}
 
-// ABannir : le compte du blocage n et la catégorie de son bannissement. Identité ajoutée : compte.ErrEtape, le serveur ne sait
-// pas à quel compte elle appartient.
+// ABannir : le compte du blocage n et la catégorie de son bannissement. Identité ajoutée : compte.ErrEtape, le serveur
+// ne sait pas à quel compte elle appartient.
 func (s *Service) ABannir(n int64) (h [16]byte, categorie uint8, err error) {
 	b, err := s.aDecider(s.lecture, n)
 	if err != nil {

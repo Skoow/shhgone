@@ -11,8 +11,8 @@ import (
 )
 
 // Espace en ligne, le même pour tous (docs/conception/specs/2027-01-01-gros-fichiers-et-espace-design.md §3) : un jeton
-// anonyme déposé par un lecteur dans une boîte y donne MorceauxCanal morceaux de place à ses fichiers. Un fichier effacé la rend aussitôt,
-// dans cette boîte ; rendue (RendrePlaces), elle sert ailleurs.
+// anonyme déposé par un lecteur dans une boîte y donne MorceauxCanal morceaux de place à ses fichiers. Un fichier
+// effacé la rend aussitôt, dans cette boîte ; rendue (RendrePlaces), elle sert ailleurs.
 
 const (
 	// JoursEspace : jours pendant lesquels un jeton, et la place qu'il donne, valent, celui de sa clé compris.
@@ -21,7 +21,8 @@ const (
 	JetonsMax = (MorceauxMax + MorceauxCanal - 1) / MorceauxCanal
 )
 
-// schemaPlaces : un jeton dépensé par ligne. Elle reste jusqu'à l'échéance du jeton, même la boîte effacée : il ne sert pas deux fois.
+// schemaPlaces : un jeton dépensé par ligne. Elle reste jusqu'à l'échéance du jeton, même la boîte effacée : il ne sert
+// pas deux fois.
 const schemaPlaces = `
 CREATE TABLE places(
   h BLOB PRIMARY KEY CHECK(typeof(h)='blob' AND length(h)=32),
@@ -31,7 +32,8 @@ CREATE TABLE places(
 CREATE INDEX places_boite ON places(boite, l);
 CREATE INDEX places_jour ON places(jour);`
 
-// schemaRendus : rendu : empreinte de la demande en blanc signée à la place de ce jeton ; la ligne ne donne plus de place.
+// schemaRendus : rendu : empreinte de la demande en blanc signée à la place de ce jeton ; la ligne ne donne plus de
+// place.
 const schemaRendus = `
 ALTER TABLE places ADD COLUMN rendu BLOB CHECK(rendu IS NULL OR (typeof(rendu)='blob' AND length(rendu)=32));`
 
@@ -121,8 +123,8 @@ const (
 	JetonPerdu                   // déjà rendu contre une autre demande
 )
 
-// RendrePlaces : rend la place de chaque jeton que les fichiers gardés de son lecteur, dans sa boîte, ne demandent plus. Qui
-// connaît le jeton peut la rendre : ni boîte ni lecteur à nommer.
+// RendrePlaces : rend la place de chaque jeton que les fichiers gardés de son lecteur, dans sa boîte, ne demandent
+// plus. Qui connaît le jeton peut la rendre : ni boîte ni lecteur à nommer.
 func (s *Service) RendrePlaces(l []Rendu) ([]SortPlace, error) {
 	out := make([]SortPlace, len(l))
 	libres := map[string]int{} // par titulaire

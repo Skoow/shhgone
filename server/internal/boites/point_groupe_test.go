@@ -156,7 +156,7 @@ func TestFauxPointDUnAncienAdministrateur(t *testing.T) {
 	}
 }
 
-// Aucun administrateur en ligne : les Commits des membres gardent leur point à jour, comme avant.
+// Aucun administrateur en ligne : les Commits des membres tiennent le point à jour.
 func TestPointDesMembresSansAdministrateur(t *testing.T) {
 	g := nouveauGroupe(t)
 	g.poser(t, g.chef, point(3, 1), nil)

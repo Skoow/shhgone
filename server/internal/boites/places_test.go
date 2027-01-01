@@ -372,8 +372,8 @@ func TestEspaceRendreCourses(t *testing.T) {
 	}
 }
 
-// Les places d'un gros fichier, 100 000 places déjà gardées.
-// Un jeton sert à une conversation ou aux Moments d'une identité, jamais aux deux.
+// Les places d'un gros fichier, 100 000 places déjà gardées. Un jeton sert à une conversation ou aux Moments d'une
+// identité, jamais aux deux.
 func TestEspaceMoments(t *testing.T) {
 	f := bancPlaces(t)
 	lui, autre := alea32(), alea32()

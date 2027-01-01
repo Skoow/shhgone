@@ -19,11 +19,11 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) :
-// fichiers chiffrés de bout en bout, au format commun (segments/segments.go), chacun dans une
-// boîte. Le serveur n'en connaît que l'identifiant, tiré au hasard par le client, la boîte,
-// l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio, l'attente
-// demandée, sans effet, et l'heure de fin ; ni nom, ni type exact, ni clé, ni minuteur : ils sont dans le message chiffré.
+// Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) : fichiers chiffrés de
+// bout en bout, au format commun (segments/segments.go), chacun dans une boîte. Le serveur n'en connaît que
+// l'identifiant, tiré au hasard par le client, la boîte, l'empreinte du lecteur qui l'envoie, le nombre de morceaux de
+// 64 Kio, l'attente demandée, sans effet, et l'heure de fin ; ni nom, ni type exact, ni clé, ni minuteur : ils sont
+// dans le message chiffré.
 //
 // Vie d'un fichier : créé par un lecteur de la boîte (place réservée), segments reçus dans
 // n'importe quel ordre, prêt au dernier ; il attend alors les autres lecteurs du moment (table
@@ -36,8 +36,8 @@ import (
 const (
 	// MorceauxMax : morceaux d'un fichier au plus (2 Gio de données et le manifeste).
 	MorceauxMax = 32769
-	// JoursMedia : attente au plus, celle d'un message, comptée depuis l'heure ronde (D42-257 ; documents compris, D42-299).
-	// JourDocument : encore accepté dans la demande, sans effet.
+	// JoursMedia : attente au plus, celle d'un message, comptée depuis l'heure ronde (D42-257 ; documents compris,
+	// D42-299). JourDocument : encore accepté dans la demande, sans effet.
 	JourDocument = 1
 	JoursMedia   = JoursTrames
 	// MorceauxCanal : morceaux d'un fichier de canal au plus ; au-delà, un fichier est « gros ». Palier de 50 Mo
@@ -109,9 +109,9 @@ var reserverFichier = (*blob.Store).Reserve
 
 func nomBlob(id [16]byte) string { return base64.RawURLEncoding.EncodeToString(id[:]) }
 
-// OuvrirFichiers : fichiers rangés dans st, sous le plafond max, messages compris ;
-// gele : nouveaux fichiers refusés (reprise et lecture permises) ; espace : vérifie un jeton d'espace. À appeler avant de servir : lignes sans fichier effacées, puis premier
-// passage de PurgerFichiers.
+// OuvrirFichiers : fichiers rangés dans st, sous le plafond max, messages compris ; gele : nouveaux fichiers refusés
+// (reprise et lecture permises) ; espace : vérifie un jeton d'espace. À appeler avant de servir : lignes sans fichier
+// effacées, puis premier passage de PurgerFichiers.
 func (s *Service) OuvrirFichiers(st *blob.Store, gele func() bool, max int64, espace Espace) error {
 	s.fic.st, s.fic.gele, s.fic.max, s.fic.espace = st, gele, max, espace
 	noms, err := st.List()
@@ -180,7 +180,8 @@ func (s *Service) finPret(morceaux int) int64 {
 	return s.finFichier()
 }
 
-// budgetLecture : octets servis à un lecteur au plus. Gros fichier : une lecture de plus, l'app repart du début après un arrêt.
+// budgetLecture : octets servis à un lecteur au plus. Gros fichier : une lecture de plus, l'app repart du début après
+// un arrêt.
 func budgetLecture(morceaux int) int64 {
 	if morceaux > MorceauxCanal {
 		return segments.ReadBudget(morceaux) + segments.TotalSize(morceaux)
@@ -212,12 +213,14 @@ type EtatFichier struct {
 	Lecteur  [32]byte // empreinte du lecteur attendu, zéro pour l'auteur
 }
 
-// CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
-// lecteur de jeton j, qui dépose ces jetons d'espace, gardé JoursMedia jours au plus (gros : HeuresGros) ; place réservée sur le disque. Même demande rejouée :
-// l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au plus ; lu par tout membre jusqu'à sa
-// fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte, ou trop de monde pour un gros fichier) ; ErrBoite ;
-// ErrFermee ; ErrPleine (un autre gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le disque) ;
-// ErrJeton ; EspaceManque. Un refus ne dépense aucun jeton, sauf le disque plein : leur place reste à l'auteur.
+// CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le lecteur de jeton j,
+// qui dépose ces jetons d'espace, gardé JoursMedia jours au plus (gros : HeuresGros) ; place réservée sur le disque.
+// Même demande rejouée : l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au
+// plus ; lu par tout membre jusqu'à sa fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris,
+// personne d'autre dans la boîte, ou trop de monde pour un gros fichier) ; ErrBoite ; ErrFermee ; ErrPleine (un autre
+// gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le
+// disque) ; ErrJeton ; EspaceManque. Un refus ne dépense aucun jeton, sauf le disque plein : leur place reste à
+// l'auteur.
 func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int, jetons ...[]byte) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
 		return EtatFichier{}, ErrRequete
@@ -327,8 +330,8 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 	return x, nil
 }
 
-// FinirFichier : le lecteur de jeton j n'a plus besoin du fichier id. Son auteur : effacé tout de
-// suite pour tous, comme un administrateur d'un canal ; un lecteur attendu : effacé quand il était le dernier. Sinon ErrFichier (dont
+// FinirFichier : le lecteur de jeton j n'a plus besoin du fichier id. Son auteur : effacé tout de suite pour tous,
+// comme un administrateur d'un canal ; un lecteur attendu : effacé quand il était le dernier. Sinon ErrFichier (dont
 // une demande rejouée).
 func (s *Service) FinirFichier(boite [16]byte, j [32]byte, id [16]byte) error {
 	l := lecteur(j)

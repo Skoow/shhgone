@@ -733,10 +733,10 @@ func TestLuParLaConnexion(t *testing.T) {
 	}
 }
 
-// Acquittements qui n'avancent rien : rang déjà couvert, rang au-delà du dernier remis (borné à
-// celui-ci, répété ; l'acquittement suivant d'un rang remis passe), autre jeton de lecture, boîte non abonnée, abonnement dont les lecteurs ont
-// été remplacés : ignorés en mémoire, sans transaction (base fermée : la connexion reste
-// ouverte, puis une lecture du point la ferme en 1011).
+// Acquittements qui n'avancent rien : rang déjà couvert, rang au-delà du dernier remis (borné à celui-ci, répété ;
+// l'acquittement suivant d'un rang remis passe), autre jeton de lecture, boîte non abonnée, abonnement dont les
+// lecteurs ont été remplacés : ignorés en mémoire, sans transaction (base fermée : la connexion reste ouverte, puis une
+// lecture du point la ferme en 1011).
 func TestAcquittementConnuSansTransaction(t *testing.T) {
 	b := nouveauBanc(t)
 	l, l2 := alea32(), alea32()

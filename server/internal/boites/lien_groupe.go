@@ -14,8 +14,8 @@ import (
 // Le secret du groupe n'est pas dans l'accueil : un administrateur le donne dans sa réponse, scellée pour qui a demandé.
 
 const (
-	// DemandesGroupe : demandes d'entrée en attente au plus ; JoursLien : durée au plus d'un lien, JoursLienUnique : pour une personne.
-	// LiensGroupe : liens en cours au plus, des deux sortes.
+	// DemandesGroupe : demandes d'entrée en attente au plus ; JoursLien : durée au plus d'un lien, JoursLienUnique :
+	// pour une personne. LiensGroupe : liens en cours au plus, des deux sortes.
 	DemandesGroupe  = 100
 	LiensGroupe     = 20
 	JoursLien       = 30
@@ -28,10 +28,10 @@ const (
 	poidsLien = maxBlocsCanal * tailleBlocCanal
 )
 
-// schemaLienGroupe : version 8. liens_groupe : marque (dernière donnée à une demande), empreinte du jeton du lien, fin (heures depuis
-// 1970 UTC), sert une seule fois ou non, et accueil scellé ; lien sans accueil : déjà servi, il ne se repose pas jusqu'à sa fin ;
-// sans lien, la ligne garde la marque et les demandes.
-// demandes_groupe.demande : la demande, puis la réponse à sa place (comptée au même poids). rowid au hasard, comme partout.
+// schemaLienGroupe : version 8. liens_groupe : marque (dernière donnée à une demande), empreinte du jeton du lien, fin
+// (heures depuis 1970 UTC), sert une seule fois ou non, et accueil scellé ; lien sans accueil : déjà servi, il ne se
+// repose pas jusqu'à sa fin ; sans lien, la ligne garde la marque et les demandes. demandes_groupe.demande : la
+// demande, puis la réponse à sa place (comptée au même poids). rowid au hasard, comme partout.
 const schemaLienGroupe = `
 CREATE TABLE liens_groupe(
   boite BLOB PRIMARY KEY REFERENCES boites(boite) ON DELETE CASCADE,
@@ -51,8 +51,9 @@ CREATE TABLE demandes_groupe(
 CREATE UNIQUE INDEX demandes_groupe_l ON demandes_groupe(l);
 CREATE INDEX demandes_groupe_jour ON demandes_groupe(jour);`
 
-// schemaLiensPoses : liens en cours d'un groupe, plusieurs à la fois ; mêmes champs que dans liens_groupe, qui ne garde plus que la
-// marque des demandes. Les colonnes vides de liens_groupe restent : deploy/bases.sh revient en arrière tant qu'aucune n'est retirée.
+// schemaLiensPoses : liens en cours d'un groupe, plusieurs à la fois ; mêmes champs que dans liens_groupe, qui ne garde
+// plus que la marque des demandes. Les colonnes vides de liens_groupe restent : deploy/bases.sh revient en arrière tant
+// qu'aucune n'est retirée.
 const schemaLiensPoses = `
 CREATE TABLE liens_poses(
   lien BLOB PRIMARY KEY CHECK(typeof(lien)='blob' AND length(lien)=32),
@@ -74,7 +75,8 @@ func ouvrirGroupe(q ligne, a Acces) (etat, error) {
 	return x, err
 }
 
-// lienDeGroupe : 0x14 (LireDemandes), 0x17, 0x18, 0x1A ou 0x1B pour un groupe ; ErrBoite : ce n'en est pas un, ou aucun droit.
+// lienDeGroupe : 0x14 (LireDemandes), 0x17, 0x18, 0x1A ou 0x1B pour un groupe ; ErrBoite : ce n'en est pas un, ou aucun
+// droit.
 func (s *Service) lienDeGroupe(d Demande, humain func([]byte) bool) ([]byte, error) {
 	a := d.acces()
 	switch {
@@ -99,9 +101,10 @@ func (s *Service) lienDeGroupe(d Demande, humain func([]byte) bool) ([]byte, err
 	return nil, ErrBoite
 }
 
-// poserLienGroupe : 0 ‖ empreintes des liens gardés 32 × n : les autres sont supprimés ; ou 1 ‖ empreinte du jeton du lien 32 ‖ fin u32 ‖
-// seul u8 (1 : pour une personne) ‖ accueil : lien posé, ou son accueil refait. Un lien qui a servi reste mort, retiré de la liste et
-// reposé compris. Les demandes déjà là restent. Refus : ErrRequete (LiensGroupe autres liens en cours compris).
+// poserLienGroupe : 0 ‖ empreintes des liens gardés 32 × n : les autres sont supprimés ; ou 1 ‖ empreinte du jeton du
+// lien 32 ‖ fin u32 ‖ seul u8 (1 : pour une personne) ‖ accueil : lien posé, ou son accueil refait. Un lien qui a servi
+// reste mort, retiré de la liste et reposé compris. Les demandes déjà là restent. Refus : ErrRequete (LiensGroupe
+// autres liens en cours compris).
 func (s *Service) poserLienGroupe(a Acces, corps []byte) error {
 	c := champs{b: corps}
 	faire := s.poserUnLien
@@ -162,10 +165,11 @@ func (s *Service) groupeParLien(q ligne, jeton [32]byte) (id, accueil []byte, er
 	return id, accueil, err
 }
 
-// demanderGroupe : jeton du lien 32 ‖ empreinte du jeton d'accès 32 ‖ demande ‖ taille de la preuve u16 ‖ preuve anti-robot ‖ jeton de
-// demande. Refus : ErrBoite (lien inconnu, fini ou déjà servi) ; ErrRequete (déjà membre) ; ErrDemandes (DemandesGroupe en attente) ;
-// ErrReessayer (preuve refusée) ; ErrJeton. Un lien pour une personne sert à la première demande gardée, même refusée ensuite :
-// des deux qui arrivent ensemble, la seconde ne le trouve plus dans sa transaction.
+// demanderGroupe : jeton du lien 32 ‖ empreinte du jeton d'accès 32 ‖ demande ‖ taille de la preuve u16 ‖ preuve
+// anti-robot ‖ jeton de demande. Refus : ErrBoite (lien inconnu, fini ou déjà servi) ; ErrRequete (déjà membre) ;
+// ErrDemandes (DemandesGroupe en attente) ; ErrReessayer (preuve refusée) ; ErrJeton. Un lien pour une personne sert à
+// la première demande gardée, même refusée ensuite : des deux qui arrivent ensemble, la seconde ne le trouve plus dans
+// sa transaction.
 func (s *Service) demanderGroupe(corps []byte, humain func([]byte) bool) error {
 	c := champs{b: corps}
 	lien, l, demande := c.cle(), c.cle(), c.pris(tailleDemandeCanal)
@@ -223,7 +227,8 @@ func (s *Service) demanderGroupe(corps []byte, humain func([]byte) bool) error {
 	})
 }
 
-// lireDemandesGroupe : LireDemandes u8 ‖ marque u64 → demandes de marque plus grande : marque u64 ‖ empreinte 32 ‖ demande.
+// lireDemandesGroupe : LireDemandes u8 ‖ marque u64 → demandes de marque plus grande : marque u64 ‖ empreinte 32 ‖
+// demande.
 func (s *Service) lireDemandesGroupe(a Acces, corps []byte) ([]byte, error) {
 	c := champs{b: corps[1:]}
 	apres := int64(min(c.u64(), EpoqueMax))
@@ -251,8 +256,8 @@ func (s *Service) lireDemandesGroupe(a Acces, corps []byte) ([]byte, error) {
 	return out, rows.Err()
 }
 
-// repondreDemande : empreinte 32 : refusée, effacée ; suivie de la réponse scellée, qui prend la place de la demande : acceptée,
-// seulement une fois l'empreinte dans la liste (Lister), donc jamais avant que la personne puisse entrer.
+// repondreDemande : empreinte 32 : refusée, effacée ; suivie de la réponse scellée, qui prend la place de la demande :
+// acceptée, seulement une fois l'empreinte dans la liste (Lister), donc jamais avant que la personne puisse entrer.
 func (s *Service) repondreDemande(a Acces, corps []byte) error {
 	if len(corps) != 32 && len(corps) != 32+tailleReponseGroupe {
 		return ErrRequete
@@ -273,7 +278,8 @@ func (s *Service) repondreDemande(a Acces, corps []byte) error {
 	})
 }
 
-// reponseGroupe : la réponse à qui a demandé avec ce jeton d'accès, vide tant qu'elle attend ; ErrBoite : refusée, échue, ou déjà entré.
+// reponseGroupe : la réponse à qui a demandé avec ce jeton d'accès, vide tant qu'elle attend ; ErrBoite : refusée,
+// échue, ou déjà entré.
 func (s *Service) reponseGroupe(jeton [32]byte) ([]byte, error) {
 	l := lecteur(jeton)
 	var o []byte

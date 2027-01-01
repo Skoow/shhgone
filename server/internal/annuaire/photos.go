@@ -12,13 +12,15 @@ import (
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
-// Photos jointes à un signalement (conception docs/conception/specs/2026-12-31-blocages-design.md §9) : chiffrées par l'app, leurs clés
-// dans le texte scellé vers le propriétaire. Un fichier par signalement, un emplacement fixe par photo.
+// Photos jointes à un signalement (conception docs/conception/specs/2026-12-31-blocages-design.md §9) : chiffrées par
+// l'app, leurs clés dans le texte scellé vers le propriétaire. Un fichier par signalement, un emplacement fixe par
+// photo.
 
 const (
 	// PhotosMax : photos d'un signalement au plus.
 	PhotosMax = 3
-	// morceauxPhoto : palier d'une photo (engine/core/src/format.rs) : 960 Kio de JPEG au plus, toujours la même taille envoyée.
+	// morceauxPhoto : palier d'une photo (engine/core/src/format.rs) : 960 Kio de JPEG au plus, toujours la même taille
+	// envoyée.
 	morceauxPhoto = 16
 )
 
@@ -31,8 +33,8 @@ type photos struct {
 	mu   sync.Mutex // une création ou un ménage à la fois, comme moments.placeMu
 }
 
-// OuvrirPhotos : photos des signalements dans st, max octets au plus ; gele : plus aucune photo prise. À appeler avant de servir, même
-// signalements fermés, pour effacer celles déjà gardées.
+// OuvrirPhotos : photos des signalements dans st, max octets au plus ; gele : plus aucune photo prise. À appeler avant
+// de servir, même signalements fermés, pour effacer celles déjà gardées.
 func (s *Service) OuvrirPhotos(st *blob.Store, max int64, gele func() bool) error {
 	s.pho.st, s.pho.max, s.pho.gele = st, max, gele
 	return s.PurgerPhotos()
@@ -63,8 +65,8 @@ func (s *Service) reserverPhotos(p [16]byte, n uint8) (bool, error) {
 	return false, errors.Join(err, derr)
 }
 
-// RecevoirPhoto : photo n du signalement p. Déjà reçue, signalement pas gardé ou effacé, photo pas annoncée : octets jetés, même
-// réponse. Refus : segments.ErrBadRequest.
+// RecevoirPhoto : photo n du signalement p. Déjà reçue, signalement pas gardé ou effacé, photo pas annoncée : octets
+// jetés, même réponse. Refus : segments.ErrBadRequest.
 func (s *Service) RecevoirPhoto(p [16]byte, n int, corps []byte) error {
 	if n < 0 || n >= PhotosMax || int64(len(corps)) != taillePhoto {
 		return segments.ErrBadRequest
@@ -99,7 +101,8 @@ func (s *Service) PhotoSignalee(p [16]byte, n int) (*blob.Section, error) {
 	return s.pho.st.Open(nomMoment(p[:]), int64(n)*taillePhoto, taillePhoto)
 }
 
-// PurgerPhotos (chaque minute) : photos sans signalement, signalements sans fichier, place réservée la veille et jamais remplie.
+// PurgerPhotos (chaque minute) : photos sans signalement, signalements sans fichier, place réservée la veille et jamais
+// remplie.
 func (s *Service) PurgerPhotos() error {
 	s.pho.mu.Lock()
 	defer s.pho.mu.Unlock()
@@ -111,8 +114,8 @@ func (s *Service) PurgerPhotos() error {
 	return err
 }
 
-// rapprocher : efface de st les fichiers sans ligne dans la requête lignesDe, retire par retirer les lignes sans fichier, et remet les
-// dates à zéro. Rend les noms qui restent.
+// rapprocher : efface de st les fichiers sans ligne dans la requête lignesDe, retire par retirer les lignes sans
+// fichier, et remet les dates à zéro. Rend les noms qui restent.
 func (s *Service) rapprocher(st *blob.Store, effacer func(nom string), lignesDe, retirer string) (map[string]bool, error) {
 	noms, err := st.List()
 	if err != nil {

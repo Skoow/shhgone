@@ -76,7 +76,8 @@ func (b *banc) jetonsNeufs(t *testing.T, j *[][]byte) {
 	*j = b.jetonsDe(t, b.compte(t, nom("jour", int(b.clk.Now().Unix()/jourS%100))), Demande, 5)
 }
 
-// Au plus LiensParBoite à la fois : le plus ancien s'efface. Le même posé deux fois (réponse perdue) ne compte qu'une fois.
+// Au plus LiensParBoite à la fois : le plus ancien s'efface. Le même posé deux fois (réponse perdue) ne compte qu'une
+// fois.
 func TestLiensBornes(t *testing.T) {
 	b := nouveauBanc(t)
 	_, bob, _ := b.inscrit(t, "bob", Introuvable, 9)
@@ -96,7 +97,8 @@ func TestLiensBornes(t *testing.T) {
 	}
 }
 
-// La fin du dernier lien encore valable, et de celui-là seul ; coupés, aucun ne s'ouvre plus. Ceux d'une autre boîte restent.
+// La fin du dernier lien encore valable, et de celui-là seul ; coupés, aucun ne s'ouvre plus. Ceux d'une autre boîte
+// restent.
 func TestEtatLien(t *testing.T) {
 	b := nouveauBanc(t)
 	_, bob, _ := b.inscrit(t, "bob", Introuvable, 9)

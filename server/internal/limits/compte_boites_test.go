@@ -8,7 +8,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
-// Limites des boîtes de conversation (étape 2 de la messagerie, décisions 15 et 26).
+// Limites des boîtes de conversation (conception de la messagerie §7).
 
 // seauEpuise : n accordés de suite, puis refus ; rend la fonction.
 func seauEpuise(t *testing.T, nom string, n int, allow func() bool) {
@@ -61,9 +61,8 @@ func TestSeauxPleinsOublies(t *testing.T) {
 	}
 }
 
-// Anti-spam (décision du propriétaire du 16 décembre) : 60 dépôts par minute et par boîte,
-// rafale 60 puis 1 par seconde, quelle que soit la connexion ; une autre boîte a son seau ;
-// rendre() rend le jeton, et un seau redevenu plein est oublié aussitôt (boîte inconnue).
+// Anti-spam : 60 dépôts par minute et par boîte, rafale 60 puis 1 par seconde, quelle que soit la connexion ; une autre
+// boîte a son seau ; rendre() rend le jeton, et un seau redevenu plein est oublié aussitôt (boîte inconnue).
 func TestMessagesSuiventLeMembre(t *testing.T) {
 	now := t0
 	l := newLim(&now)

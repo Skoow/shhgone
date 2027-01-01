@@ -8,27 +8,24 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Schéma de messagerie.db.
-// PRAGMA de store.Pragmas (secure_delete compris), 0600, jamais sauvegardée
-// (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
-// 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
-// boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
-// création ; jour du dernier dépôt ou abonnement, à JoursOuverture jours près ; dernier rang donné (0 : jamais utilisée) ; trou
-// (plus grand rang effacé par l'âge) ; époque du point de reprise gardé (u64, 0 : aucun) ;
-// inacheve : jour du premier morceau d'un point pas encore entier (0 : aucun ; Purger) ;
-// fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
-// ni qui l'a fermée ni quand) ; groupe (0 : à deux ; sinon époque de la dernière liste des membres, plus un). rowid au hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations.
-// lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)), curseur (dernier rang acquitté) et administre (1 :
-// administrateur anonyme d'un groupe). Une invitation en attente a la ligne d'un membre.
-// trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
-// trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
-// fichiers, attendus : fichiers.go ; places : places.go.
-// morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf grand groupe) de
-// l'époque gardée, et morceaux d'un autre pas encore entier. administre (1 : posé par un administrateur d'un
-// groupe) ; boites.point_administre : celui du point gardé ; les deux repassent à 0 quand un administrateur perd
-// son rôle (creer). Hors de boites, dont chaque dépôt
-// relit et réécrit la ligne. Pas de WITHOUT ROWID : SQLite relit la ligne entière à chaque comparaison d'une
-// clé d'une telle table. rowid au hasard, comme boites.
+// Schéma de messagerie.db. PRAGMA de store.Pragmas (secure_delete compris), 0600, jamais sauvegardée
+// (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis 1970 UTC ; aucune heure
+// (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton. boites : boite (16, SHA-256(« …/id » ‖
+// v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de création ; jour du dernier dépôt ou abonnement, à
+// JoursOuverture jours près ; dernier rang donné (0 : jamais utilisée) ; trou (plus grand rang effacé par l'âge) ;
+// époque du point de reprise gardé (u64, 0 : aucun) ; inacheve : jour du premier morceau d'un point pas encore entier
+// (0 : aucun ; Purger) ; fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ; ni
+// qui l'a fermée ni quand) ; groupe (0 : à deux ; sinon époque de la dernière liste des membres, plus un). rowid au
+// hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations. lecteurs : empreinte l (SHA-256(« …/lecteur » ‖
+// jeton)), curseur (dernier rang acquitté) et administre (1 : administrateur anonyme d'un groupe). Une invitation en
+// attente a la ligne d'un membre. trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la
+// dernière trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go). fichiers, attendus :
+// fichiers.go ; places : places.go. morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf
+// grand groupe) de l'époque gardée, et morceaux d'un autre pas encore entier. administre (1 : posé par un
+// administrateur d'un groupe) ; boites.point_administre : celui du point gardé ; les deux repassent à 0 quand un
+// administrateur perd son rôle (creer). Hors de boites, dont chaque dépôt relit et réécrit la ligne. Pas de WITHOUT
+// ROWID : SQLite relit la ligne entière à chaque comparaison d'une clé d'une telle table. rowid au hasard, comme
+// boites.
 const schemaBoites = `
 CREATE TABLE boites(
   boite BLOB PRIMARY KEY CHECK(typeof(boite)='blob' AND length(boite)=16),
@@ -87,14 +84,14 @@ DROP TABLE morceaux_point;
 ALTER TABLE morceaux RENAME TO morceaux_point;`
 
 // schemaCanaux : version 7, les canaux (canaux.go). boites.canal (1 : canal). canaux : numéros de l'avis et de la clé,
-// avis scellé, marque (dernière donnée à une réponse ou à une demande), empreinte du jeton du lien, fin (heures
-// depuis 1970 UTC, 0 : sans fin) et accueil scellé. abonnes : d'un membre, numéro et clé publique de
-// remise, dernier numéro de clé remis (servi), fiche et réponses scellées, marque et jour des réponses. colis : clés scellées
-// pour lui, pas encore prises. partis : fiche scellée de qui a quitté, jusqu'à l'avis suivant : sans elle, un administrateur ne
-// pourrait pas vérifier la liste. cles_canal : clés qui signent les publications, sans dire de quel membre ; fin : jour du départ de
-// l'administrateur (0 : en place), effacée ClesPubliees jours après. suspendu : plus de publication avant la décision du propriétaire.
-// signales_canal : publication signalée dont l'auteur est introuvable, et le texte scellé du signalement jusqu'à cette décision.
-// rowid au hasard : rien ne dit l'ordre des entrées.
+// avis scellé, marque (dernière donnée à une réponse ou à une demande), empreinte du jeton du lien, fin (heures depuis
+// 1970 UTC, 0 : sans fin) et accueil scellé. abonnes : d'un membre, numéro et clé publique de remise, dernier numéro de
+// clé remis (servi), fiche et réponses scellées, marque et jour des réponses. colis : clés scellées pour lui, pas
+// encore prises. partis : fiche scellée de qui a quitté, jusqu'à l'avis suivant : sans elle, un administrateur ne
+// pourrait pas vérifier la liste. cles_canal : clés qui signent les publications, sans dire de quel membre ; fin : jour
+// du départ de l'administrateur (0 : en place), effacée ClesPubliees jours après. suspendu : plus de publication avant
+// la décision du propriétaire. signales_canal : publication signalée dont l'auteur est introuvable, et le texte scellé
+// du signalement jusqu'à cette décision. rowid au hasard : rien ne dit l'ordre des entrées.
 const schemaCanaux = `
 ALTER TABLE boites ADD COLUMN canal INTEGER NOT NULL DEFAULT 0 CHECK(canal IN (0, 1));
 CREATE TABLE canaux(

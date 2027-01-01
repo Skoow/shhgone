@@ -12,18 +12,16 @@ var (
 	ErrTooMany = errors.New("limits : trop de transferts simultanés")
 )
 
-// Slots borne les transferts simultanés (sémaphore) : au total, par connexion (/64 ou
-// IPv4) et par bloc /48, sur les clés pseudonymisées de Limiter.Key (transferts) ou KeyConnexion (WebSocket). Tout est en mémoire ;
-// une clé sans transfert en cours est oubliée aussitôt.
+// Slots borne les transferts simultanés (sémaphore) : au total, par connexion (/64 ou IPv4) et par bloc /48, sur les
+// clés pseudonymisées de Limiter.Key (transferts) ou KeyConnexion (WebSocket). Tout est en mémoire ; une clé sans
+// transfert en cours est oubliée aussitôt.
 //
-// Limite connue des transferts (revue finale) : la clé change à minuit à Paris (secret du jour de Limiter). Une
-// place prise juste avant minuit reste comptée sous la clé de la veille ; juste après, la même
-// connexion repart de zéro sous sa nouvelle clé et peut tenir, le temps que ses anciennes places
-// se libèrent (au plus ReadTimeout et WriteTimeout du serveur, 300 s), jusqu'au double de ses places par connexion et par /48. Le total du serveur
-// et la réserve des nouveaux venus restent tenus. Compter aussi la clé de la veille demanderait
-// de garder le secret de la veille,
-// donc de garder plus longtemps de quoi relier deux jours d'une même adresse : non fait, la
-// fenêtre étant courte et bornée.
+// Limite connue des transferts : la clé change à minuit à Paris (secret du jour de Limiter). Une place prise juste
+// avant minuit reste comptée sous la clé de la veille ; juste après, la même connexion repart de zéro sous sa nouvelle
+// clé et peut tenir, le temps que ses anciennes places se libèrent (au plus ReadTimeout et WriteTimeout du serveur, 300
+// s), jusqu'au double de ses places par connexion et par /48. Le total du serveur et la réserve des nouveaux venus
+// restent tenus. Compter aussi la clé de la veille obligerait à garder son secret, donc de quoi relier deux jours d'une
+// même adresse.
 type Slots struct {
 	total, per64, per48 int
 	// reserve : dernières places, ouvertes seulement à un bloc /48 qui n'en tient aucune

@@ -175,7 +175,8 @@ func (x *bancEnvois) envoyer(ecriture [32]byte, morceaux int, jetons []string) (
 	return id, err
 }
 
-// Trois fois 2 Go dans la même semaine, à trois personnes, avec un seul lot par jour : chaque envoi suit la réception du précédent.
+// Trois fois 2 Go dans la même semaine, à trois personnes, avec un seul lot par jour : chaque envoi suit la réception
+// du précédent.
 func TestTroisGrosFichiers(t *testing.T) {
 	x := newBancEnvois(t)
 	stock := x.e.jetonsEspace(t, x.session, x.cles)

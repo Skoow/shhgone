@@ -13,11 +13,13 @@ import (
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// Jetons d'espace (conception docs/conception/specs/2027-01-01-gros-fichiers-et-espace-design.md §3) : chacun donne de la
-// place à des fichiers dans une conversation (boites/places.go). Une clé par jour, qui signe et vaut boites.JoursEspace jours.
+// Jetons d'espace (conception docs/conception/specs/2027-01-01-gros-fichiers-et-espace-design.md §3) : chacun donne de
+// la place à des fichiers dans une conversation (boites/places.go). Une clé par jour, qui signe et vaut
+// boites.JoursEspace jours.
 
 const (
-	// LotEspace : jetons d'un jour, toujours tous ensemble : leur nombre ne dit rien des envois. Sept jours : 98 jetons, 5 Go.
+	// LotEspace : jetons d'un jour, toujours tous ensemble : leur nombre ne dit rien des envois. Sept jours : 98
+	// jetons, 5 Go.
 	LotEspace = 14
 
 	sorteEspace Sorte = 6
@@ -30,8 +32,8 @@ type Places interface {
 	LibererMoments(vivant func(m [16]byte) bool) error
 }
 
-// ClesEspace : clés publiques signées des jours dont les jetons valent encore, par jour croissant ; fichiers fermés : aucune.
-// Celle du lendemain est tirée d'avance.
+// ClesEspace : clés publiques signées des jours dont les jetons valent encore, par jour croissant ; fichiers fermés :
+// aucune. Celle du lendemain est tirée d'avance.
 func (s *Service) ClesEspace(ctx context.Context) ([]CleDuJour, error) {
 	if s.places == nil {
 		return nil, nil
@@ -55,8 +57,9 @@ func (s *Service) ClesEspace(ctx context.Context) ([]CleDuJour, error) {
 
 func premierEspace(auj int64) int64 { return auj - (boites.JoursEspace-1)*jourS }
 
-// EmettreEspace : signe en aveugle les LotEspace demandes du jour donné pour le compte de la session c ; limits.LotsEspace fois par
-// jour, les jours passés avant les suivants. Refus : ceux d'EmettrePasses ; ErrRequete si les fichiers sont fermés ou le jour échu ou à venir.
+// EmettreEspace : signe en aveugle les LotEspace demandes du jour donné pour le compte de la session c ;
+// limits.LotsEspace fois par jour, les jours passés avant les suivants. Refus : ceux d'EmettrePasses ; ErrRequete si
+// les fichiers sont fermés ou le jour échu ou à venir.
 func (s *Service) EmettreEspace(ctx context.Context, c compte.Courante, jour int64, reqs [][]byte) ([][]byte, error) {
 	auj := paris.Etiquette(s.now())
 	if s.places == nil || jour%jourS != 0 || jour < premierEspace(auj) || jour > auj || len(reqs) != LotEspace {
@@ -120,15 +123,17 @@ func (s *Service) VerifierEspace(jeton []byte) (jour int64, err error) {
 	return jour, err
 }
 
-// RenduEspace : sort d'un jeton d'espace présenté ; Signature : celle du jeton neuf, du même jour, pour boites.PlaceRendue.
+// RenduEspace : sort d'un jeton d'espace présenté ; Signature : celle du jeton neuf, du même jour, pour
+// boites.PlaceRendue.
 type RenduEspace struct {
 	Sort      boites.SortPlace
 	Signature []byte
 }
 
-// RendreEspace : échange des jetons d'espace dont la place est libre contre des neufs, sans session : chaque demande en blanc est signée sous
-// la clé du jour de son jeton, qui ne vaut donc pas plus longtemps. Un jeton faux ou échu est boites.JetonPerdu. ErrRequete :
-// fichiers fermés, 0 ou plus de boites.JetonsMax jetons, demande mal faite ; privacypass.ErrOccupe : rien n'est changé.
+// RendreEspace : échange des jetons d'espace dont la place est libre contre des neufs, sans session : chaque demande en
+// blanc est signée sous la clé du jour de son jeton, qui ne vaut donc pas plus longtemps. Un jeton faux ou échu est
+// boites.JetonPerdu. ErrRequete : fichiers fermés, 0 ou plus de boites.JetonsMax jetons, demande mal faite ;
+// privacypass.ErrOccupe : rien n'est changé.
 func (s *Service) RendreEspace(ctx context.Context, jetons, demandes [][]byte) ([]RenduEspace, error) {
 	if s.places == nil || len(jetons) < 1 || len(jetons) > boites.JetonsMax || len(demandes) != len(jetons) {
 		return nil, ErrRequete

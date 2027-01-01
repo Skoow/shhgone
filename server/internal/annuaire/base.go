@@ -35,10 +35,9 @@ func nulSiVide(s string) any {
 	return s
 }
 
-// ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change
-// (ils sont signés par l'ancienne identité) et son mois ne vaut que pour elle. Boîte ou ik déjà tenue par une autre entrée, même échue :
-// ErrBoitePrise, ErrClePrise. oublie :
-// un pseudo en clair a disparu (journal à vider, store.Vider).
+// ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change (ils sont signés par l'ancienne
+// identité) et son mois ne vaut que pour elle. Boîte ou ik déjà tenue par une autre entrée, même échue : ErrBoitePrise,
+// ErrClePrise. oublie : un pseudo en clair a disparu (journal à vider, store.Vider).
 func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
 	var boite, cle bool
 	err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM annuaire WHERE boite=?1 AND id<>?3), EXISTS(SELECT 1 FROM annuaire WHERE ik=?2 AND id<>?3)`,

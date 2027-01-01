@@ -11,12 +11,11 @@ import (
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
-// WebSocket des boîtes de conversation, enregistré avec SHH_COMPTES=1 seulement (messagerie.db),
-// sans session : il ne lit jamais X-Shh-Session (TestSessionJamaisLueBoites) ; un laissez-passer anonyme, signé pour une session
-// ouverte (annuaire/passes.go), l'ouvre et le garde. Toute opération qui
-// nomme une boîte (abonnement, dépôt, création, point, fichier) passe par lui, jamais par une route HTTP :
-// ces requêtes ne partagent pas la connexion de la session (Caddy n'annonce pas le WebSocket sur
-// HTTP/2, GODEBUG=http2xconnect=0, et le refuse en HTTP/3 : deploy/Caddyfile). Protocole :
+// WebSocket des boîtes de conversation, enregistré avec SHH_COMPTES=1 seulement (messagerie.db), sans session : il ne
+// lit jamais X-Shh-Session (TestSessionJamaisLueBoites) ; un laissez-passer anonyme, signé pour une session ouverte
+// (annuaire/passes.go), l'ouvre et le garde. Toute opération qui nomme une boîte (abonnement, dépôt, création, point,
+// fichier) passe par lui, jamais par une route HTTP : ces requêtes ne partagent pas la connexion de la session (Caddy
+// n'annonce pas le WebSocket sur HTTP/2, GODEBUG=http2xconnect=0, et le refuse en HTTP/3 : deploy/Caddyfile). Protocole :
 // server/internal/boites/protocole.go.
 
 // telephonesTotal : WebSocket des boîtes ouverts au plus sans capacité donnée (Capacity.Telephones).
@@ -40,11 +39,10 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/boxes/files/segments/{n}", methodNotAllowed)
 }
 
-// ws : Origin (origineAnonyme), poignée de main vérifiée, puis une place de connexion anonyme
-// (connexionsAnonymes : 500 par connexion, 1 500 par /48 ; 429 limit
-// ou 503 busy), échéances effacées, compression coupée. Les limites de la connexion sont des
-// seaux sans clé, plus les demandes de la minute (GardeBoites), le point et les jetons vérifiés à
-// la création (AllowRecherche) de son adresse (clés HMAC du jour) ; l'adresse reste en mémoire tant que le WebSocket vit.
+// ws : Origin (origineAnonyme), poignée de main vérifiée, puis une place de connexion anonyme (connexionsAnonymes : 500
+// par connexion, 1 500 par /48 ; 429 limit ou 503 busy), échéances effacées, compression coupée. Les limites de la
+// connexion sont des seaux sans clé, plus les demandes de la minute (GardeBoites), le point et les jetons vérifiés à la
+// création (AllowRecherche) de son adresse (clés HMAC du jour) ; l'adresse reste en mémoire tant que le WebSocket vit.
 func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	hote, ok := origineAnonyme(r, a.origin)
 	if !ok {

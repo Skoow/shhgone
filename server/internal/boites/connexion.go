@@ -33,11 +33,11 @@ import (
 // Laissez-passer (0x0E) : premier message, delaiPasse au plus après l'ouverture ; la connexion se ferme en 4008 à la fin
 // du dernier présenté. Un même laissez-passer ne tient qu'une connexion : la nouvelle ferme l'ancienne (1001).
 //
-// Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
-// MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, plus de priveMax réponses en
-// attente, ou abonnement au-delà du plafond de demandes de l'adresse → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
-// messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion (Limites)
-// sont tenues par le limiteur.
+// Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de MaxAbonnements
+// abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, plus de priveMax réponses en attente, ou abonnement
+// au-delà du plafond de demandes de l'adresse → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou
+// erreur de messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion (Limites) sont tenues
+// par le limiteur.
 
 const (
 	// tenuMax : octets en attente d'une connexion au-delà desquels elle n'a plus ni trame directe ni

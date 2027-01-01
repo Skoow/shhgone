@@ -182,7 +182,8 @@ func texteScelle() []byte {
 	return x
 }
 
-// Publié, listé avec son énoncé signé, lu octet pour octet ; visible seulement au dernier segment ; effacé après trois jours.
+// Publié, listé avec son énoncé signé, lu octet pour octet ; visible seulement au dernier segment ; effacé après trois
+// jours.
 func TestMomentPublie(t *testing.T) {
 	b := bancM(t)
 	x := b.personne(t, "lea", 5).id
@@ -444,8 +445,8 @@ func TestGestesDUnAutre(t *testing.T) {
 	}
 }
 
-// Dix comptes différents de 30 jours : masqué, sans dossier. Une personne, même par deux profils, un compte neuf et l'auteur ne
-// comptent pas.
+// Dix comptes différents de 30 jours : masqué, sans dossier. Une personne, même par deux profils, un compte neuf et
+// l'auteur ne comptent pas.
 func TestMasquer(t *testing.T) {
 	b := bancM(t)
 	x := b.personne(t, "lea", 40).id
@@ -504,7 +505,8 @@ func TestMasquer(t *testing.T) {
 	}
 }
 
-// « Danger pour un enfant » : masqué et dossier au premier, même d'un compte neuf ou après d'autres motifs ; lecture en cours coupée.
+// « Danger pour un enfant » : masqué et dossier au premier, même d'un compte neuf ou après d'autres motifs ; lecture en
+// cours coupée.
 func TestDangerMoment(t *testing.T) {
 	b := bancM(t)
 	x := b.personne(t, "lea", 40).id
@@ -682,7 +684,8 @@ func TestBudget(t *testing.T) {
 	}
 }
 
-// Envoi abandonné, fichier sans ligne, ligne sans fichier, identité supprimée : tout part au passage suivant, rien d'autre.
+// Envoi abandonné, fichier sans ligne, ligne sans fichier, identité supprimée : tout part au passage suivant, rien
+// d'autre.
 func TestPurger(t *testing.T) {
 	b := bancM(t)
 	x := b.personne(t, "lea", 40)
@@ -793,7 +796,8 @@ func TestFichierMoment(t *testing.T) {
 	}
 }
 
-// Le serveur ne voit rien de plus : ni jeton, ni signature d'un geste ou d'un signalement, ni qui signale. L'énoncé signé est le témoin.
+// Le serveur ne voit rien de plus : ni jeton, ni signature d'un geste ou d'un signalement, ni qui signale. L'énoncé
+// signé est le témoin.
 func TestMomentsRienVu(t *testing.T) {
 	b := bancM(t)
 	x, y := b.personne(t, "lea", 40).id, nouvelleIdentite()

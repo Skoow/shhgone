@@ -246,9 +246,9 @@ func TestIdentiteInconnue(t *testing.T) {
 	}
 }
 
-// Supprimer une identité : elle seule ; le compte et ses
-// autres identités restent. Tout de suite introuvable, sans KeyPackage, demande ni pseudo en
-// clair ; rejouée : rien ; sa ligne part à la passe quotidienne, son pseudo reste pris.
+// Supprimer une identité : elle seule ; le compte et ses autres identités restent. Tout de suite introuvable, sans
+// KeyPackage, demande ni pseudo en clair ; rejouée : rien ; sa ligne part à la passe quotidienne, son pseudo reste
+// pris.
 func TestSupprimerIdentiteSeule(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrit(t, "lea", Trouvable, 2)
@@ -282,8 +282,8 @@ func TestSupprimerIdentiteSeule(t *testing.T) {
 	}
 }
 
-// « + 7 jours » (D42-299) : trois fois au plus, 28 jours en tout ; la même demande rejouée n'allonge rien ; aucune étape sautée ;
-// jamais une fixe, une échue, la première d'un compte ni une supprimée.
+// « + 7 jours » (D42-299) : trois fois au plus, 28 jours en tout ; la même demande rejouée n'allonge rien ; aucune
+// étape sautée ; jamais une fixe, une échue, la première d'un compte ni une supprimée.
 func TestProlongerIdentite(t *testing.T) {
 	b := nouveauBanc(t)
 	h, compteE, _ := b.inscrit(t, "lea", Trouvable, 1)

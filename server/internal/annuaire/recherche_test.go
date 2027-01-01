@@ -98,8 +98,7 @@ func (b *banc) emettre(t testing.TB, h [16]byte, so Sorte, n int) ([][]byte, err
 	return finir(sigs[r]), nil
 }
 
-// inscrit : compte de pseudo p, entrée au niveau n nk KeyPackages (le
-// dernier de dernier recours).
+// inscrit : compte de pseudo p, entrée au niveau n nk KeyPackages (le dernier de dernier recours).
 func (b *banc) inscrit(t testing.TB, p string, n Niveau, nk int) ([16]byte, Ecriture, [][]byte) {
 	t.Helper()
 	h := b.compte(t, p)
@@ -132,7 +131,8 @@ func (c *compteur) Query(q string, args ...any) (*sql.Rows, error) {
 	return c.lectures.Query(q, args...)
 }
 
-// Absent, « introuvable » : même résultat (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande dépensé.
+// Absent, « introuvable » : même résultat (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande
+// dépensé.
 func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	b := nouveauBanc(t)
 	compte := &compteur{lectures: b.a.lecture}
@@ -474,8 +474,8 @@ func plan(t *testing.T, db *sql.DB, q string, args ...any) string {
 	return strings.Join(out, ";")
 }
 
-// Mêmes suggestions, dans le même ordre, que le tri complet d'avant (l'égal, puis les plus courts,
-// puis l'ordre alphabétique des minuscules) sur 400 pseudos tirés au hasard (casse, séparateurs, chiffres) et des débuts de 3 à 6 caractères.
+// Mêmes suggestions, dans le même ordre, qu'un tri complet (l'égal, puis les plus courts, puis l'ordre alphabétique des
+// minuscules) sur 400 pseudos tirés au hasard (casse, séparateurs, chiffres) et des débuts de 3 à 6 caractères.
 func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 	const triComplet = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
 		ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`

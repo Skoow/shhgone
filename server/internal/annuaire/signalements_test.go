@@ -409,7 +409,8 @@ func TestDixEn30Jours(t *testing.T) {
 	b.signaler(t, x.id, y.id, 1)
 }
 
-// Une app modifiée : attestation fausse ou d'un autre, signature d'un autre, champ changé, jeton rejoué ou d'une autre sorte.
+// Une app modifiée : attestation fausse ou d'un autre, signature d'un autre, champ changé, jeton rejoué ou d'une autre
+// sorte.
 func TestSignalementRefuse(t *testing.T) {
 	b := bancSignale(t)
 	x, y, z := b.personne(t, "xavier", 40), b.personne(t, "yann", 40), b.personne(t, "zoe", 40)
@@ -580,7 +581,8 @@ func TestOubliApres90Jours(t *testing.T) {
 	}
 }
 
-// Bannir : catégorie du motif ; une identité ajoutée n'est jamais bannie d'ici. Compte ou identité supprimés : rien ne reste.
+// Bannir : catégorie du motif ; une identité ajoutée n'est jamais bannie d'ici. Compte ou identité supprimés : rien ne
+// reste.
 func TestBannirEtSupprimer(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
@@ -673,8 +675,8 @@ func TestDuCompte(t *testing.T) {
 	}
 }
 
-// Colonnes des trois tables : ni nom, ni clé d'identité de qui signale, ni attestation, ni heure ; la base ne porte aucun des
-// octets qui les donneraient.
+// Colonnes des trois tables : ni nom, ni clé d'identité de qui signale, ni attestation, ni heure ; la base ne porte
+// aucun des octets qui les donneraient.
 func TestBlocagesSansSecret(t *testing.T) {
 	b := bancSignale(t)
 	x, y := b.personne(t, "xavier", 40), b.personne(t, "yann", 40)

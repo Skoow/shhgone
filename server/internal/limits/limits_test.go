@@ -243,9 +243,8 @@ func TestAllowPseudoAdresse(t *testing.T) {
 	}
 }
 
-// IPv4 : une adresse porte souvent toute une famille, une école ou un opérateur mobile ; seul le
-// plafond du bloc vaut pour elle, pour les nombres (décision du propriétaire, 22 décembre 2026) ;
-// les octets du jour gardent le plafond de la connexion.
+// IPv4 : une adresse porte souvent toute une famille, une école ou un opérateur mobile ; seul le plafond du bloc vaut
+// pour elle, pour les nombres ; les octets du jour gardent le plafond de la connexion.
 func TestIPv4Partagee(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -287,7 +286,7 @@ func TestIPv4DansIPv6(t *testing.T) {
 	}
 }
 
-// Point 14 (4 décembre) : le jour des compteurs est celui de Paris, quel que soit le fuseau de
+// Le jour des compteurs est celui de Paris, quel que soit le fuseau de
 // l'horloge, dernier dimanche de mars (23 h) et d'octobre (25 h) compris.
 func TestJourDeParis(t *testing.T) {
 	for _, c := range []struct {

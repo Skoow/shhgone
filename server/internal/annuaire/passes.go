@@ -11,9 +11,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// Laissez-passer des boîtes (conception docs/conception/specs/2026-12-31-laissez-passer-design.md) : jetons anonymes signés
-// pour une session ouverte, qui ouvrent et gardent la connexion des boîtes. Une clé signe pendant sa
-// demi-heure (annuaire_cles, sorte 4, « jour » : son début) et ses jetons valent jusqu'à une heure après ce début.
+// Laissez-passer des boîtes (conception docs/conception/specs/2026-12-31-laissez-passer-design.md) : jetons anonymes
+// signés pour une session ouverte, qui ouvrent et gardent la connexion des boîtes. Une clé signe pendant sa demi-heure
+// (annuaire_cles, sorte 4, « jour » : son début) et ses jetons valent jusqu'à une heure après ce début.
 
 const (
 	// PeriodePasse : secondes pendant lesquelles une clé signe ; dureePasse : depuis le même début, pendant

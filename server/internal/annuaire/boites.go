@@ -12,11 +12,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// Boîte de demandes (conception de la messagerie §6 ; plan de l'étape 1, tâche 7). Chaque entrée
-// a sa boîte, Boite(s_boite), où l'on dépose sans session, contre un jeton de demande, une demande
-// scellée de compte.TailleDemande octets ; seul l'appareil qui tient s_boite (coffre privé) la
-// relève et l'efface. Le serveur garde le dépôt tel quel (table demandes, compte/base.go) et ne
-// sait pas l'ouvrir.
+// Boîte de demandes (conception de la messagerie §6). Chaque entrée a sa boîte, Boite(s_boite), où l'on dépose sans
+// session, contre un jeton de demande, une demande scellée de compte.TailleDemande octets ; seul l'appareil qui tient
+// s_boite (coffre privé) la relève et l'efface. Le serveur garde le dépôt tel quel (table demandes, compte/base.go) et
+// ne sait pas l'ouvrir.
 
 // EtiquetteBoite : préfixe haché de la boîte (ETIQUETTE_BOITE du moteur).
 const EtiquetteBoite = "shhgone/v1/boite-demandes"

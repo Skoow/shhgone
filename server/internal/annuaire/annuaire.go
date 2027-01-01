@@ -1,12 +1,10 @@
-// Package annuaire : annuaire de la messagerie (conception docs/conception/specs/
-// 2026-12-14-messagerie-design.md §6). Pour chaque compte qui l'a
-// écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
-// demandes certifiée par ik avec son jour de création (clé tournante : l'appareil la change
-// chaque semaine), boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
-// signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et en
-// minuscules) : niveau « trouvable » seulement, pour les suggestions en tapant ; aux autres niveaux, seulement les empreintes du compte ;
-// ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
-// fenetre.go, recherche.go ; boîte de demandes : boites.go ; identités ajoutées : identites.go.
+// Package annuaire : annuaire de la messagerie (conception docs/conception/specs/2026-12-14-messagerie-design.md §6).
+// Pour chaque compte qui l'a écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
+// demandes certifiée par ik avec son jour de création (clé tournante : l'appareil la change chaque semaine), boîte de
+// demandes et KeyPackages MLS publiés d'avance. Le serveur signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder.
+// Pseudo en clair (affiché et en minuscules) : niveau « trouvable » seulement, pour les suggestions en tapant ; aux
+// autres niveaux, seulement les empreintes du compte ; ni code, ni secret. Recherche, suggestions, jetons et clé par
+// boîte (QR) : jetons.go, fenetre.go, recherche.go ; boîte de demandes : boites.go ; identités ajoutées : identites.go.
 package annuaire
 
 import (
@@ -156,16 +154,14 @@ func (s *Service) txDe(c compte.Courante, f func(*sql.Tx) error) error {
 	})
 }
 
-// EcrireEntree : pose (ou remplace) l'entrée du compte de la session c et rend l'entrée signée « pseudo ↔ ik »
-// du jour du serveur, que l'appareil garde (champ entree du coffre) et joint à ses demandes ; le
-// serveur ne la garde pas. Le pseudo doit être celui du compte (compte.CanonDuCompteTx), vérifié
-// dans la même transaction que l'écriture de la clé de recherche (un changement de pseudo ne peut
-// pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
-// (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de
-// RotationCleJours jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo
-// (compte.ErrPseudoAutre) ; boîte ou clé d'identité d'une autre entrée (ErrBoitePrise,
-// ErrClePrise) ; session fermée
-// (compte.ErrSession). Pseudo en clair oublié : journal vidé avant la réponse.
+// EcrireEntree : pose (ou remplace) l'entrée du compte de la session c et rend l'entrée signée « pseudo ↔ ik » du jour
+// du serveur, que l'appareil garde (champ entree du coffre) et joint à ses demandes ; le serveur ne la garde pas. Le
+// pseudo doit être celui du compte (compte.CanonDuCompteTx), vérifié dans la même transaction que l'écriture de la clé
+// de recherche (un changement de pseudo ne peut pas s'intercaler). Refus : requête mal formée, certificat de la clé de
+// demandes faux (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de RotationCleJours
+// jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo (compte.ErrPseudoAutre) ; boîte ou
+// clé d'identité d'une autre entrée (ErrBoitePrise, ErrClePrise) ; session fermée (compte.ErrSession). Pseudo en clair
+// oublié : journal vidé avant la réponse.
 func (s *Service) EcrireEntree(c compte.Courante, e Ecriture) ([]byte, error) {
 	if err := s.verifier(e); err != nil {
 		return nil, err
@@ -262,9 +258,8 @@ func (s *Service) EffacerEntree(c compte.Courante) error {
 func (s *Service) vider() { _ = store.Vider(s.db) }
 
 // PoserKeyPackages : remplace les KeyPackages du compte de la session c par kps (1 à compte.KPMax, chacun de
-// compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
-// étant celui de dernier recours. Entrée exigée
-// (ErrSansEntree) ; sinon ErrRequete.
+// compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier] étant celui de
+// dernier recours. Entrée exigée (ErrSansEntree) ; sinon ErrRequete.
 func (s *Service) PoserKeyPackages(c compte.Courante, kps [][]byte, dernier int) error {
 	if !keyPackagesValides(kps, dernier) {
 		return ErrRequete

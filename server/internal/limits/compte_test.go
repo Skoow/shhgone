@@ -155,9 +155,8 @@ func TestAllowRecup(t *testing.T) {
 	}
 }
 
-// passkeys/debut : 5 par jour de Paris et par compte,
-// toujours refusé à l'heure suivante, rendu à minuit ; un autre compte n'est pas touché ; rien
-// de pris aux écritures des coffres.
+// passkeys/debut : 5 par jour de Paris et par compte, toujours refusé à l'heure suivante, rendu à minuit ; un autre
+// compte n'est pas touché ; rien de pris aux écritures des coffres.
 func TestAjoutPasskeyCinqParJour(t *testing.T) {
 	if AjoutsPasskeyParJour != 5 {
 		t.Fatal("borne : 5 par jour", AjoutsPasskeyParJour)
@@ -340,9 +339,9 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 	}
 }
 
-// TestAucuneAdresseGardee : aucune clé de map du limiteur ne contient le h, l'adresse IP ou son
-// préfixe, en clair ou en hexadécimal ; les clés sont des HMAC sous un secret gardé en mémoire. Toutes les maps sont lues par réflexion : une map neuve qui reste vide ici
-// fait échouer le test.
+// TestAucuneAdresseGardee : aucune clé de map du limiteur ne contient le h, l'adresse IP ou son préfixe, en clair ou en
+// hexadécimal ; les clés sont des HMAC sous un secret gardé en mémoire. Toutes les maps sont lues par réflexion : une
+// map neuve qui reste vide ici fait échouer le test.
 func TestAucuneAdresseGardee(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -482,8 +481,8 @@ func TestReserverEchecConnexion(t *testing.T) {
 	}
 }
 
-// Jetons anonymes de l'annuaire : 100 de recherche et 150 de
-// demande par compte et par jour de Paris, tout ou rien ; un refus ne compte rien.
+// Jetons anonymes de l'annuaire : 100 de recherche et 150 de demande par compte et par jour de Paris, tout ou rien ; un
+// refus ne compte rien.
 func TestAllowJetonsAnnuaire(t *testing.T) {
 	now := t0
 	l := newLim(&now)

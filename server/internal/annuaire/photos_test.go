@@ -94,7 +94,8 @@ func (b *bancPhotos) purger(t testing.TB) {
 	}
 }
 
-// Trois photos gardées, rendues telles quelles ; renvoyée, une photo ne remplace pas la première ; une de plus n'est pas gardée.
+// Trois photos gardées, rendues telles quelles ; renvoyée, une photo ne remplace pas la première ; une de plus n'est
+// pas gardée.
 func TestPhotosSignalement(t *testing.T) {
 	b := bancP(t)
 	x, y := b.personne(t, "lea", 40).id, b.personne(t, "marc", 40).id

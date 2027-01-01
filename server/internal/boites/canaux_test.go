@@ -605,7 +605,8 @@ func TestCanalReponses(t *testing.T) {
 	}
 }
 
-// Quitter efface le membre ; fermer efface tout, et chacun l'apprend ; un canal jamais utilisé vit comme un autre, puis s'efface.
+// Quitter efface le membre ; fermer efface tout, et chacun l'apprend ; un canal jamais utilisé vit comme un autre, puis
+// s'efface.
 func TestCanalFins(t *testing.T) {
 	c := nouveauCanal(t)
 	s := c.b.s
@@ -800,7 +801,7 @@ func TestCanalParLaConnexion(t *testing.T) {
 	}
 }
 
-// messagerie.db d'avant les canaux : ouverte, gardée, et prête.
+// Une messagerie.db au schéma 6, sans table de canaux, s'ouvre, garde ses lignes et reçoit les tables.
 func TestBaseDAvantLesCanaux(t *testing.T) {
 	chemin := t.TempDir() + "/messagerie.db"
 	db, err := store.Ouvrir(chemin, 6, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre)

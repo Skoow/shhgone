@@ -610,8 +610,7 @@ func TestAcquitterAuDelaDuDernier(t *testing.T) {
 	}
 }
 
-// Trame du jour J gardée à J+6, effacée à J+7 ; seul
-// le jour est rangé.
+// Trame du jour J gardée à J+6, effacée à J+7 ; seul le jour est rangé.
 func TestPurge7Jours(t *testing.T) {
 	if JoursTrames != 7 || JoursVide != 30 {
 		t.Fatal("bornes : 7 jours pour les trames, 30 pour une boîte jamais utilisée")
@@ -811,7 +810,8 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	}
 }
 
-// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin, canaux.fin et la fin d'un lien de groupe), aucun compte, aucune IP.
+// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin, canaux.fin et la fin d'un lien de groupe),
+// aucun compte, aucune IP.
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{

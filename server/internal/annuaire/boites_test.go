@@ -267,8 +267,8 @@ func TestReleveParLots(t *testing.T) {
 	}
 }
 
-// La purge et le relevé ne lisent pas les dépôts pour les trier ou les choisir : index
-// demandes_jour pour la purge (et annuaire_depenses_jour pour celle des jetons), ordre de la clé primaire pour le relevé (aucun tri).
+// La purge et le relevé ne lisent pas les dépôts pour les trier ou les choisir : index demandes_jour pour la purge (et
+// annuaire_depenses_jour pour celle des jetons), ordre de la clé primaire pour le relevé (aucun tri).
 func TestDemandesIndex(t *testing.T) {
 	b := nouveauBanc(t)
 	for q, attendu := range map[string]string{
@@ -491,7 +491,7 @@ func BenchmarkAcquitter(bm *testing.B) {
 	}
 }
 
-// DepenserJeton (boîtes de conversation, étape 2) : un jeton de la sorte demandée, une fois.
+// DepenserJeton : un jeton de la sorte demandée, une fois.
 func TestDepenserJeton(t *testing.T) {
 	b := nouveauBanc(t)
 	moi := b.compte(t, "moi")

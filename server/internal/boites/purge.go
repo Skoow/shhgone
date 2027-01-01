@@ -33,11 +33,10 @@ var crochetPurge func()
 // rang) : pour chaque boîte, ses plus petits rangs (le jour croît avec le rang).
 const lotEchues = `SELECT boite, rang FROM trames WHERE jour <= ?1 ORDER BY jour, boite, rang LIMIT ?2`
 
-// Purger : trames d'au moins JoursTrames jours effacées par lots, le plus grand rang ainsi effacé
-// gardé par boîte (trou) dans la transaction du lot, et toute trame de rang inférieur avec lui (déposée
-// avant, sous une horloge en avance corrigée depuis) ; puis boîtes échues effacées par lots
-// (JoursBoite, JoursVide), et morceaux des points inachevés (JoursInacheve). Appelée au démarrage et à chaque changement de jour UTC
-// (janitor.Boites).
+// Purger : trames d'au moins JoursTrames jours effacées par lots, le plus grand rang ainsi effacé gardé par boîte
+// (trou) dans la transaction du lot, et toute trame de rang inférieur avec lui (déposée avant, sous une horloge en
+// avance corrigée depuis) ; puis boîtes échues effacées par lots (JoursBoite, JoursVide), et morceaux des points
+// inachevés (JoursInacheve). Appelée au démarrage et à chaque changement de jour UTC (janitor.Boites).
 func (s *Service) Purger(maintenant time.Time) error {
 	defer s.vidage.Demander()
 	j := maintenant.Unix() / jourS

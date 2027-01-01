@@ -82,7 +82,7 @@ func TestAge(t *testing.T) {
 	if debut == tard {
 		t.Fatal("essai sans effet")
 	}
-	// Ligne d'avant, sans mois : rien d'attesté, puis celui de l'écriture suivante.
+	// Ligne sans mois : rien d'attesté, puis celui de l'écriture suivante.
 	b.compter(t, `UPDATE annuaire SET mois=0 WHERE ik=? RETURNING 1`, neuve.ik[:])
 	attendu("sans mois", neuve.ik, 0)
 	ecrire(neuve)

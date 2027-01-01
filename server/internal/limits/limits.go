@@ -1,10 +1,9 @@
 // Package limits applique les limites de débit (spec §4, §9.3).
 //
-// Tout est en mémoire. Les compteurs sont indexés par HMAC-SHA-256(secret du jour, préfixe IP) :
-// données pseudonymisées, jamais écrites sur disque. À minuit à Paris (Europe/Paris, heure
-// d'été comprise ; paquet paris), un nouveau secret
-// aléatoire est tiré et tous les compteurs sont effacés. Seules gardent leur clé, jusqu'au redémarrage, les places des
-// connexions ouvertes (KeyConnexion) et les lots d'espace déjà pris (AllowEspace).
+// Tout est en mémoire. Les compteurs sont indexés par HMAC-SHA-256(secret du jour, préfixe IP) : données
+// pseudonymisées, jamais écrites sur disque. À minuit à Paris (Europe/Paris, heure d'été comprise ; paquet paris), un
+// nouveau secret aléatoire est tiré et tous les compteurs sont effacés. Seules gardent leur clé, jusqu'au redémarrage,
+// les places des connexions ouvertes (KeyConnexion) et les lots d'espace déjà pris (AllowEspace).
 package limits
 
 import (

@@ -109,13 +109,12 @@ func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
 	return ed25519.Sign(s.cle, append(m, spki...))
 }
 
-// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v4/cle-demandes » ‖ boite
-// (la sienne : recopié pour une autre entrée, il ne vaut rien, D42-278) ‖ jour (u32 gros-boutiste, jour de création de la clé) ‖ cle, la clé faisant exactement
-// TailleCleDemandes octets ; mêmes verdicts de signature que
-// verifier_cle_demandes du moteur (verify_strict) : ed25519.Verify (point de la courbe, S
-// canonique, R comparé octet pour octet), plus le refus d'une ik ou d'un R de petit ordre, que
-// verify_strict refuse et ed25519.Verify accepterait (signature valable pour tout message avec
-// le point neutre). Vecteurs : cles_demandes et refus_cle_demandes de demande-v3.json (dont
+// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v4/cle-demandes » ‖ boite (la sienne :
+// recopié pour une autre entrée, il ne vaut rien, D42-278) ‖ jour (u32 gros-boutiste, jour de création de la clé) ‖
+// cle, la clé faisant exactement TailleCleDemandes octets ; mêmes verdicts de signature que verifier_cle_demandes du
+// moteur (verify_strict) : ed25519.Verify (point de la courbe, S canonique, R comparé octet pour octet), plus le refus
+// d'une ik ou d'un R de petit ordre, que verify_strict refuse et ed25519.Verify accepterait (signature valable pour
+// tout message avec le point neutre). Vecteurs : cles_demandes et refus_cle_demandes de demande-v3.json (dont
 // ik_petit_ordre, certificat_version_2).
 func CleDemandesCertifiee(ik []byte, boite [16]byte, cle []byte, jour uint32, cert []byte) bool {
 	if len(cle) != TailleCleDemandes {

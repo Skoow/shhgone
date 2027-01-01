@@ -120,8 +120,8 @@ func mustCle(t testing.TB) lecture.Cle {
 	return c
 }
 
-// Auteur introuvable : son canal est suspendu, le jeton est dépensé, et personne n'est signalé, surtout pas celui que le bloc
-// prétend nommer.
+// Auteur introuvable : son canal est suspendu, le jeton est dépensé, et personne n'est signalé, surtout pas celui que
+// le bloc prétend nommer.
 func TestPublicationAuteurIntrouvable(t *testing.T) {
 	b := bancSignale(t)
 	if err := b.a.OuvrirPhotos(&blob.Store{Dir: t.TempDir()}, 1<<30, func() bool { return false }); err != nil {
