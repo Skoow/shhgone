@@ -5997,6 +5997,25 @@ fn bloquee_d_une_identite_aucune_autre_n_envoie_de_demande() {
     assert_eq!(a.coffre().interdits, [b.ik()]);
 }
 
+/// D42-291 : l'identité jetable que Bob a bloquée, supprimée puis recréée, ne lui redemande rien.
+#[test]
+fn jetable_recreee_apres_le_blocage_n_envoie_pas_de_demande() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = une_discussion(&mut srv);
+    let ik = ik_ajoutee(&a, id);
+    assert_eq!(bloquer_contact(&mut srv, &mut b, ik), Ok(()));
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    assert_eq!(a.supprimer_identite(&mut srv, id), Some(Ok(id)));
+    a.t += JOUR_MS;
+    srv.maintenant += JOUR_MS;
+    srv.identites_emises.clear();
+    a.fiche(&mut srv, "bob");
+    let neuve = a.creer_identite(&mut srv, "vente_velo2", 7).unwrap();
+    let n = depots(&srv, &b);
+    let e = demander_au_nom(&mut srv, &mut a, neuve, "bob");
+    assert_eq!((e, depots(&srv, &b)), (Err(Erreur::BloquePar), n));
+}
+
 /// Alice bloque Bob depuis sa première identité : sa demande à « vente_velo » est jetée.
 #[test]
 fn demandes_d_une_ik_bloquee_jetees_pour_toutes_mes_identites() {
