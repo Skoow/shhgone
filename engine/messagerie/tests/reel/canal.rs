@@ -32,8 +32,9 @@ impl Monde {
         });
     }
 
+    /// 0 : la liste est en train d'être relue.
     fn administrateurs(&self, v: Voix, ik: Ik) -> usize {
-        let l = self.canaux(v).membres(&ik).unwrap();
+        let l = self.canaux(v).membres(&ik).unwrap_or_default();
         l.iter().filter(|x| x.administre).count()
     }
 
