@@ -49,6 +49,7 @@ const (
 	LireFiches
 	LireDemandes
 	LireReponses
+	LireRemises
 )
 
 // Pages : ce qui tient dans un message de 64 Kio.
@@ -62,6 +63,8 @@ var pages = map[byte]struct {
 		WHERE boite=?1 AND l>?2 ORDER BY l LIMIT ?3`, 200},
 	LireDemandes: {`SELECT marque, l, demande FROM demandes_canal WHERE boite=?1 AND marque>?2 ORDER BY marque LIMIT ?3`, 5},
 	LireReponses: {`SELECT marque, l, reponses FROM abonnes WHERE boite=?1 AND marque>?2 AND reponses IS NOT NULL ORDER BY marque LIMIT ?3`, 15},
+	LireRemises: {`SELECT l, administre, remise FROM abonnes JOIN lecteurs USING(boite, l)
+		WHERE boite=?1 AND (administre OR l=?2) ORDER BY l LIMIT ?3`, AdministrateursMax + 1},
 }
 
 // champs : lecture d'un corps de demande ; court : il manquait des octets, tout ce qui suit est vide.
@@ -411,6 +414,8 @@ func (s *Service) RemettreCles(a Acces, corps []byte) error {
 //   - LireCanal (tout membre) : n u64 ‖ v u64 ‖ numéro de remise u32 ‖ administre u8 ‖ longueur u16 ‖ avis ‖ ses colis :
 //     v u64 ‖ longueur u16 ‖ colis ;
 //   - LireManquants, LireFiches (administrateur) : empreinte 32 ‖ administre u8 ‖ clé de remise, ou fiche ;
+//   - LireRemises (administrateur) : de même, clés de remise des administrateurs et du membre de l'empreinte donnée : de quoi leur
+//     sceller la clé qui change, ou le secret à qui devient administrateur ;
 //   - LireDemandes, LireReponses (administrateur) : marque u64 ‖ empreinte 32 ‖ bloc.
 func (s *Service) LireCanal(a Acces, corps []byte) ([]byte, error) {
 	c := champs{b: corps}
@@ -418,13 +423,13 @@ func (s *Service) LireCanal(a Acces, corps []byte) ([]byte, error) {
 	var apres any
 	switch quoi {
 	case LireCanal:
-	case LireManquants, LireFiches:
+	case LireManquants, LireFiches, LireRemises:
 		l := c.cle()
 		apres = l[:]
 	default:
 		apres = int64(min(c.u64(), EpoqueMax))
 	}
-	if !c.fini() || quoi > LireReponses {
+	if !c.fini() || quoi > LireRemises {
 		return nil, ErrRequete
 	}
 	x, n, v, err := ouvrirCanal(s.lecture, a, quoi != LireCanal)
@@ -443,7 +448,7 @@ func (s *Service) LireCanal(a Acces, corps []byte) ([]byte, error) {
 	var out []byte
 	for rows.Next() {
 		var l, bloc []byte
-		if quoi <= LireFiches {
+		if quoi <= LireFiches || quoi == LireRemises {
 			var administre byte
 			if err := rows.Scan(&l, &administre, &bloc); err != nil {
 				return nil, err

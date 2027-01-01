@@ -174,6 +174,7 @@ func (c *canalTest) gestes(j [32]byte) (chefs, tous map[string]func() error) {
 		"refuser":   func() error { return s.RefuserDemande(a, l[:]) },
 		"manquants": lireQuoi(LireManquants, zero32),
 		"fiches":    lireQuoi(LireFiches, zero32),
+		"remises":   lireQuoi(LireRemises, zero32),
 		"demandes":  lireQuoi(LireDemandes, zero8),
 		"réponses":  lireQuoi(LireReponses, zero8),
 		"fermer":    func() error { return s.Fermer(c.id, j) },
@@ -393,6 +394,11 @@ func TestCanalRemise(t *testing.T) {
 	}
 	poser := func(lu uint64, numero uint32) error {
 		return s.PoserRemise(c.au(c.membre), append(binary.BigEndian.AppendUint64(nil, lu), remise(numero)...))
+	}
+	for x, n := range map[[32]byte]int{{}: 2, lecteur(c.membre): 3, lecteur(c.chef): 2, lecteur(c.retire): 2} {
+		if o, err := c.lire(c.chef, LireRemises, x[:]...); err != nil || len(o) != n*(33+tailleRemise) {
+			t.Error("remises :", n, len(o), err)
+		}
 	}
 	if err := remettre(1, 1); !errors.Is(err, ErrPerime) {
 		t.Error("ancienne clé :", err)
@@ -819,6 +825,7 @@ func BenchmarkCanal(bm *testing.B) {
 		{"lire", lire(js[0], LireCanal, nil)},
 		{"manquants", lire(c.chef, LireManquants, zero32)},
 		{"fiches", lire(c.chef, LireFiches, zero32)},
+		{"remises", lire(c.chef, LireRemises, l32(js[0]))},
 		{"reponses-debut", lire(c.chef, LireReponses, zero8)},
 		{"reponses-rien", lire(c.chef, LireReponses, binary.BigEndian.AppendUint64(nil, EpoqueMax))},
 		{"remise", func(i int) error {
