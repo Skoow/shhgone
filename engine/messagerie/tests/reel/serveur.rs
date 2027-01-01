@@ -168,7 +168,7 @@ impl Serveur {
             )
             .env("SHH_TURN_SECRET_FILE", self.secrets.join("turn"))
             .env("SHH_FICHIERS", "1")
-            .env("SHH_STORAGE_MAX", "4294967296")
+            .env("SHH_STORAGE_MAX", "1073741824")
             // La fouille lit la mémoire du serveur ; la production garde ce durcissement.
             .env("SHH_DISABLE_DUMPABLE_HARDENING", "1")
             .stdin(Stdio::null())
