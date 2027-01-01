@@ -1012,6 +1012,15 @@ fn coffre_prive_v1() -> Value {
             ),
             None,
         ),
+        cas(
+            "liens_nommes",
+            format!(
+                r#"{{{racine},"liens":[{{"lien":"{}","nom":"Paul","fin":500000}},{{"lien":"{}","nom":"Été 🌻","fin":500168}}]}}"#,
+                "0a".repeat(16),
+                "0b".repeat(16),
+            ),
+            None,
+        ),
     ];
     let profil = r#""v":1,"pseudo":"Léa","photo":"AQID","langue":"fr","reglages":{"proposer_profil":true,"theme":"dark"},"pass":null"#;
     let profils = vec![
@@ -1190,7 +1199,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (16, 24)
+        (17, 24)
     );
 }
 

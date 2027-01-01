@@ -2674,6 +2674,40 @@ fn groupe_de_l_invitation_au_depart() {
     assert_eq!(r, Ok(()));
     assert_eq!(prive(&m).categories(None)[0].membres, [g, ika]);
 
+    // Nom d'un lien : au coffre, remplacé, retiré, refusé au-delà de 40 caractères, oublié sept jours après la fin du lien.
+    let heure = (m.heure() / 3_600_000) as u32;
+    let noms = |m: &Monde| {
+        let l = prive(m).premiere.liens;
+        l.into_iter()
+            .map(|x| (x.lien[0], x.nom))
+            .collect::<Vec<_>>()
+    };
+    let nommer = |m: &mut Monde, n: u8, nom: &str, fin: u32| {
+        let lien = Zeroizing::new([n; 16]);
+        let nom = coffres::NomLien {
+            lien,
+            nom: nom.into(),
+            fin,
+        };
+        m.fin(B, |demande| contacts::Evenement::NommerLien {
+            demande,
+            nom,
+        })
+    };
+    assert_eq!(nommer(&mut m, 1, " Paul  B ", heure + 168), Ok(()));
+    assert_eq!(nommer(&mut m, 2, "Travail", heure + 720), Ok(()));
+    assert!(nommer(&mut m, 2, &"a".repeat(41), heure + 720).is_err());
+    assert_eq!(
+        noms(&m),
+        [(1, "Paul B".to_owned()), (2, "Travail".to_owned())]
+    );
+    assert_eq!(nommer(&mut m, 1, "Paul", heure - 167), Ok(()));
+    assert_eq!(nommer(&mut m, 2, "", heure + 720), Ok(()));
+    assert_eq!(noms(&m), [(1, "Paul".to_owned())]);
+    m.avancer(2 * 3_600_000);
+    assert_eq!(nommer(&mut m, 3, "Voisins", heure + 168), Ok(()));
+    assert_eq!(noms(&m), [(3, "Voisins".to_owned())]);
+
     let r = m.conv(B, |demande| conversations::Evenement::QuitterGroupe {
         demande,
         ik: g,

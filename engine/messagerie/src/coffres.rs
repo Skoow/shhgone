@@ -20,6 +20,7 @@
 
 mod categories;
 mod ecriture;
+mod noms_liens;
 pub use categories::{
     CATEGORIES_MAX, COULEURS, Categorie, GesteCategorie, ICONES, IdCategorie, NOM_CATEGORIE_MAX,
 };
@@ -27,6 +28,8 @@ pub use ecriture::{
     Action, Coffre, Contenu, ESSAIS, Echec, Ecrit, Erreur as ErreurEcriture, Evenement, Lu,
     Modification,
 };
+pub(crate) use noms_liens::nommer;
+pub use noms_liens::{NomLien, SecretLien};
 
 use crate::Secret;
 use crate::annuaire::{Niveau, date_iso, jour_iso};
@@ -586,7 +589,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 23] = [
+const CHAMPS: [&str; 24] = [
     "v",
     "pass",
     "cle_verifiee",
@@ -610,10 +613,11 @@ const CHAMPS: [&str; 23] = [
     "interdits",
     "canaux",
     "age",
+    "liens",
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 22] = [
+const CHAMPS_AJOUTEE: [&str; 23] = [
     "id",
     "sorte",
     "fin",
@@ -636,6 +640,7 @@ const CHAMPS_AJOUTEE: [&str; 22] = [
     "categories",
     "canaux",
     "age",
+    "liens",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -662,6 +667,7 @@ pub struct Jeu {
     pub canaux: Vec<AuCoffre>,
     /// Attesté par le serveur, vérifié, dit à ses contacts ; une jetable n'en a pas (D42-303).
     pub age: Option<Age>,
+    pub liens: Vec<NomLien>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -818,6 +824,7 @@ impl Jeu {
             categories: champ(o, "categories", categories::lire)?,
             canaux: champ(o, "canaux", canaux)?.unwrap_or_default(),
             age: champ(o, "age", |v| octets(v)?.as_slice().try_into().ok())?,
+            liens: champ(o, "liens", noms_liens::lire)?.unwrap_or_default(),
         })
     }
 
@@ -839,6 +846,7 @@ impl Jeu {
             && uniques(&self.scannes)
             && canaux_uniques(&self.canaux)
             && self.categories.as_deref().is_none_or(categories::valides)
+            && noms_liens::valides(&self.liens)
     }
 
     /// Chaque champ précédé d'une virgule ; `bloques` : ceux de la racine, écrits à leur place
@@ -910,6 +918,9 @@ impl Jeu {
         if let Some(a) = &self.age {
             j.brut(",\"age\":");
             j.hex(a);
+        }
+        if !self.liens.is_empty() {
+            noms_liens::ecrire(j, &self.liens);
         }
     }
 }

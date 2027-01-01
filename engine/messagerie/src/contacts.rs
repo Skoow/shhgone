@@ -35,7 +35,7 @@ use crate::annuaire::{
 use crate::canaux;
 use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, GesteCategorie,
-    IdIdentite, Inconnus, Jeu, Lu, Prive,
+    IdIdentite, Inconnus, Jeu, Lu, NomLien, Prive,
 };
 use crate::conversations::{
     self, AuCoffre, Conversations, Cx, Enregistrement, liens, nom_de_l_entree,
@@ -69,6 +69,7 @@ use zeroize::Zeroizing;
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
 const KP_ORDINAIRES: usize = 19;
 const JOUR_MS: u64 = 86_400_000;
+const HEURE_MS: u64 = 3_600_000;
 /// Attente après la frappe avant une suggestion (une rafale = une requête).
 const ATTENTE_MS: u64 = 300;
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
@@ -216,6 +217,8 @@ enum Ecriture {
     VuMasque(bool),
     /// Catégories de l'identité ; refusée si le geste ne s'applique pas.
     Categories(GesteCategorie),
+    /// Lien d'un groupe nommé, à l'heure du serveur (heures depuis 1970) ; refusée si le nom ne va pas.
+    NomLien(NomLien, u32),
     /// Identité ajoutée hors ligne ou non ; refusée si elle n'est plus au coffre.
     HorsLigne(bool),
     /// Jetable prolongée par le serveur, pour la tant-ième fois ; refusée si elle n'est plus au coffre.
@@ -482,6 +485,7 @@ impl Ecriture {
                     C::RetirerCanal { id } => j.canaux.retain(|x| x.id() != *id),
                 }
             }
+            Ecriture::NomLien(x, heure) => return coffres::nommer(&mut j.liens, x, *heure),
             Ecriture::Depart { ik } => {
                 j.contacts.retain(|x| x.ik() != ik);
                 let avant = j.bloque_par.len();
@@ -671,6 +675,9 @@ pub enum Evenement {
     /// Catégories de cette identité (D42-268), à relire dans le coffre ([`Prive::categories`]). Geste
     /// qui ne s'applique pas (voir [`GesteCategorie`]) : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
     Categories { demande: u64, geste: GesteCategorie },
+    /// Nom privé d'un lien de groupe, 40 caractères au plus ; vide : retiré. Nom qui ne va pas :
+    /// `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
+    NommerLien { demande: u64, nom: NomLien },
     /// Une personne reconnaît ce contact : bouclier posé, avec les clés de son téléphone et de son
     /// visage (D42-197). Pas un contact : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
     Reconnaitre { demande: u64, reconnue: Reconnue },
@@ -1352,6 +1359,10 @@ impl Contacts {
             }
             Evenement::Categories { demande, geste } => {
                 self.modifier(id, demande, Ecriture::Categories(geste), out)
+            }
+            Evenement::NommerLien { demande, nom } => {
+                let heure = u32::try_from(cx.maintenant / HEURE_MS).unwrap_or(u32::MAX);
+                self.modifier(id, demande, Ecriture::NomLien(nom, heure), out)
             }
             Evenement::Reconnaitre { demande, reconnue } => {
                 let ik = *reconnue.ik();
