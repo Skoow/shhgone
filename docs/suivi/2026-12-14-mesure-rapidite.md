@@ -771,3 +771,18 @@ Abonnement : une colonne de plus, ≈ 1 à 3 µs. Fermeture : une transaction, g
 | `SupprimerIdentite` (20 KeyPackages) | 1 316 336 / 1 318 057 / 1 594 827 | 95 |
 
 Une transaction chacune, comme l'écriture de l'entrée d'un compte (≈ 0,78 ms). Rien à corriger.
+
+## Connexion : option « persistante » retirée (1er janvier 2027)
+
+`go test -run '^$' -bench 'RouteConnexionFin|RouteEtatCompte|BenchmarkSession$|RecupAppareilConnu' -benchmem -count 3`,
+avant et après le retrait, machine partagée avec d'autres travaux :
+
+| Banc | Avant | Après | allocs/op |
+|---|---|---|---:|
+| `RouteConnexionFin` | 1,74 / 1,67 / 1,60 ms | 1,68 / 1,78 / 1,60 ms | |
+| `RouteEtatCompte` | 39,9 / 39,9 / 42,3 µs | 35,4 / 34,6 / 57,2 µs | |
+| `Session` | 4,68 / 4,79 / 4,83 µs | 4,59 / 4,50 / 4,60 µs | 33 → 30 |
+| `RecupAppareilConnu` | 1,09 / 1,14 / 1,02 ms | 1,00 / 0,96 / 1,11 ms | |
+
+La lecture d'une session prend un peu moins de mémoire (1 319 → 1 095 octets) ; les routes ne changent pas au-delà du
+bruit. Rien à corriger.
