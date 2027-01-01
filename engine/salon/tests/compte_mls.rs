@@ -710,7 +710,7 @@ fn retrogradation_refusee() {
             &sig,
         );
         let v = serde_json::json!({
-            "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B (plan de l'étape 2, tâche 3 ; servi par une réponse d'annuaire interceptée, tâche 11), produit par le moteur Rust (engine/salon/tests/compte_mls.rs, écrit seulement si le fichier manque). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
+            "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B, produit par le moteur Rust (engine/salon/tests/compte_mls.rs, écrit seulement si le fichier manque). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
             "graine_b": hex(&graine_b),
             "ik_b": hex(&cle_b.ik()),
             "jour": JOUR,

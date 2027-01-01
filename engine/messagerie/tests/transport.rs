@@ -1387,7 +1387,7 @@ fn construire() -> Value {
     let mut m = Map::new();
     m.insert(
         "about".into(),
-        "Transport des boîtes côté client (engine/messagerie, porté de web/src/messagerie/transport.ts), produit par le moteur Rust (engine/messagerie/tests/transport.rs, SHH_GEN_CLIENT_TRANSPORT=1). \
+        "Transport des boîtes côté client (engine/messagerie/src/transport.rs), produit par le moteur Rust (engine/messagerie/tests/transport.rs, SHH_GEN_CLIENT_TRANSPORT=1). \
 Chaque scénario part d'un transport neuf et d'un état gardé vide ; chaque pas donne l'heure monotone t (ms), le tirage alea (u16), l'état gardé changé avant le pas (garde : conversations remplacées en entier), l'événement et les actions attendues, dans l'ordre. \
 Octets : hex minuscule ; une suite de 8 octets égaux ou plus s'écrit xx*n (octet, astérisque, nombre en décimal) ; morceaux séparés par une espace. Entiers : nombres JSON (tous sous 2^53). \
 Après une étape « retirer », l'état gardé du pas suivant ne contient plus l'envoi. Voir engine/vectors/README.md."

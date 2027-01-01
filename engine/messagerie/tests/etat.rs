@@ -482,7 +482,7 @@ fn document() -> Value {
         .map(|m| json!({ "minuteur": m, "depuis": T, "echeance": T + durees[m] }))
         .collect();
     json!({
-        "about": "État de la messagerie gardé sur l'appareil (engine/messagerie/src/garde.rs, porté de web/src/messagerie/etat.ts), produit par le moteur Rust (engine/messagerie/tests/etat.rs, SHH_GEN_ETAT_MESSAGERIE=1). Octets en base64url sans bourrage, identifiants en hex minuscule, entiers en nombres JSON (tous sous 2^53). Voir engine/vectors/README.md.",
+        "about": "État de la messagerie gardé sur l'appareil (engine/messagerie/src/garde.rs), produit par le moteur Rust (engine/messagerie/tests/etat.rs, SHH_GEN_ETAT_MESSAGERIE=1). Octets en base64url sans bourrage, identifiants en hex minuscule, entiers en nombres JSON (tous sous 2^53). Voir engine/vectors/README.md.",
         "echeances": echeances,
         "conversations": lectures(),
         "appareils": appareils(),

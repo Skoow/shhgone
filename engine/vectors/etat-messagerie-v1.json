@@ -1,5 +1,5 @@
 {
-"about": "État de la messagerie gardé sur l'appareil (engine/messagerie/src/garde.rs, porté de web/src/messagerie/etat.ts), produit par le moteur Rust (engine/messagerie/tests/etat.rs, SHH_GEN_ETAT_MESSAGERIE=1). Octets en base64url sans bourrage, identifiants en hex minuscule, entiers en nombres JSON (tous sous 2^53). Voir engine/vectors/README.md.",
+"about": "État de la messagerie gardé sur l'appareil (engine/messagerie/src/garde.rs), produit par le moteur Rust (engine/messagerie/tests/etat.rs, SHH_GEN_ETAT_MESSAGERIE=1). Octets en base64url sans bourrage, identifiants en hex minuscule, entiers en nombres JSON (tous sous 2^53). Voir engine/vectors/README.md.",
 "appareils": [
 {"json":{"decisions":0,"identite":null,"kps":[],"publies":[],"vues":[]},"nom":"vide","relu":{"decisions":0,"identite":null,"kps":[],"publies":[],"vues":[]}},
 {"json":{"decisions":3,"identite":"HR0dHR0d","kps":["a2tra2s"],"publies":["bGxsbGxsbA"],"vues":["abababababababababababababababababababababababababababababababab"]},"nom":"complet","relu":{"decisions":3,"identite":"HR0dHR0d","kps":["a2tra2s"],"publies":["bGxsbGxsbA"],"vues":["abababababababababababababababababababababababababababababababab"]}},
