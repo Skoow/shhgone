@@ -1871,7 +1871,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     attendant pour la carte affichée.
 - **D42-286, du numéro « B-… » à la fiche du compte banni** (demande du propriétaire, 1er janvier 2027 ; codé le même jour : serveur, panneau, moteur) :
   - **Panneau** : « Chercher un nom » et « Comptes bannis » acceptent le numéro, tapé ou collé, avec ou sans « B- », en minuscules, avec des espaces ou des
-    tirets d'un e-mail. Il ouvre la fiche : date, motif, jour de l'effacement, signalements par motif, blocages d'avant, « Lever ». Sans « B- », un nom de 13
+    tirets d'un e-mail. Il ouvre la fiche : date, motif, jour de l'effacement, signalements par motif, blocages d'avant, « Débloquer ». Sans « B- », un nom de 13
     signes peut avoir l'allure d'un numéro : il n'est pris pour un numéro que s'il en existe un.
   - **Seul un bannissement a un numéro.** Un blocage temporaire se conteste dans l'app et se retrouve par le nom de compte.
   - **Le panneau ne montre pas le nom** : l'entrée publique est effacée au bannissement, le serveur n'en garde qu'une empreinte à clé. L'app l'écrit
@@ -1884,3 +1884,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **App modifiée** : elle peut taire le bannissement ; sans session, elle ne lit ni n'envoie rien.
   - **Essais** : `TestIDBan`, `TestBanniSansSession`, `TestCroisesBannirLever`, `TestDuCompte`, `compte_banni_*` du moteur, face au vrai serveur aussi,
     `admin-moderation.spec.ts`.
+- **D42-287, échelle des blocages et seuil à dix** (D42-280 et D42-285 ; codé le 1er janvier 2027 : serveur, panneau, moteur ; toujours fermé) :
+  - **Seuil** : dix personnes différentes en 30 jours ; un même jour en compte neuf au plus. Une foule d'un seul jour ne bloque donc personne et n'ouvre
+    plus de dossier (elle en ouvrait un à cinq).
+  - **Échelle** : 24 h, 3 j, 7 j, 30 j. Au 1er blocage, ni recherche ni demande de contact ; dès le 2e, ni identité neuve, ni QR, ni lien. Groupes, canaux
+    et Moments publics : à tenir à leur ouverture.
+  - **Dossier et mail** : contestation, 4e blocage, « Danger pour un enfant » dès le premier. Plus de mail au 3e blocage.
+  - **Contournements** et limites : conception `2026-12-31-blocages-design.md` §3.
+  - **Essais** : `TestEchelle`, `TestFouleDUnJour`, `TestFenetre`, `TestAlertes`, `TestAlerteAuSeuil`, `bloquee_signale_encore`, `blocage_face_au_serveur` (messages avec un
+    contact au plus haut niveau).

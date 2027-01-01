@@ -657,7 +657,7 @@ function ligneBanni(b, dossier) {
     texte.append(el('p', 'Signalé par ' + pluriel(dossier.gens, 'personne', 'personnes') + ' : '
       + dossier.motifs.map((m) => MOTIFS[m.motif - 1] + ' (' + m.total + ')').join(', '), 'meta'), ...avantDe(dossier));
   } else if (numero && b.efface && signalementsActifs) texte.append(el('p', 'Aucun signalement gardé : banni par son nom.', 'meta'));
-  const lever = el('button', 'Lever', 'discret serveur'), resultat = el('p', '', 'resultat');
+  const lever = el('button', 'Débloquer', 'discret serveur'), resultat = el('p', '', 'resultat');
   lever.type = 'button';
   resultat.setAttribute('role', 'status');
   confirmer(lever, () => [b.efface ? 'rendre le compte' : 'libérer le pseudo et les passkeys', async () => {
@@ -736,7 +736,7 @@ $('bannir').addEventListener('submit', (ev) => { ev.preventDefault(); $('bannir-
 // ----- Signalements et blocages (D42-208) -----
 
 const MOTIFS = ['Harcèlement ou menaces', 'Arnaque', 'Se fait passer pour quelqu’un', 'Contenu sexuel non voulu', 'Danger pour un enfant', 'Autre'];
-const DUREES = ['', '24 heures', '3 jours', '7 jours', '7 jours'];
+const DUREES = ['', '24 heures', '3 jours', '7 jours', '30 jours'];
 const VUES = { contestent: 'contestent', decider: 'a_decider', cours: 'en_cours' };
 const ETAT_LEVE = 2, ETAT_GARDE = 3;
 const PERSONNE = { contestent: 'Personne ne conteste.', decider: 'Personne à juger.', cours: 'Aucun blocage en cours.', nom: 'Aucun signalement en attente ni blocage en cours pour ce nom.' };
@@ -799,7 +799,7 @@ $('chercher').addEventListener('submit', async (ev) => {
 
 // avantDe : les blocages d'avant, un par ligne.
 const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau]
-  + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', gardé' : ''), 'meta'));
+  + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', maintenu' : ''), 'meta'));
 
 function lignePersonne(g) {
   const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
@@ -841,8 +841,8 @@ function lignePersonne(g) {
     boutons.append(b);
   };
   const aJuger = g.etat === 1 || g.conteste === 1;
-  bouton(g.niveau ? 'Lever' : 'Écarter', 'lever', g.niveau ? 'lever le blocage' : 'ne rien faire', g.niveau ? 'Blocage levé, échelle remise à zéro.' : 'Écarté, aucun blocage.');
-  if (aJuger) bouton(g.niveau ? 'Garder' : 'Bloquer', 'garder', g.niveau ? 'garder le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage gardé.' : 'Bloqué.');
+  bouton(g.niveau ? 'Débloquer' : 'Écarter', 'lever', g.niveau ? 'effacer ce blocage' : 'ne rien faire', g.niveau ? 'Débloqué, échelle remise à zéro.' : 'Écarté, aucun blocage.');
+  if (aJuger) bouton(g.niveau ? 'Maintenir' : 'Bloquer', 'garder', g.niveau ? 'maintenir le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage maintenu.' : 'Bloqué.');
   if (g.compte) bouton('Bannir', 'bannir', 'bannir ce compte', 'Banni. Le compte sera effacé dans 7 jours ; « Comptes bannis » permet de le rendre.');
   li.append(texte, boutons, resultat);
   return li;

@@ -193,7 +193,7 @@ func (s *Service) Emetteur() string { return s.jetons.emetteur }
 // EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés
 // du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
 // signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; file des signatures pleine ou demande abandonnée (privacypass.ErrOccupe, rien
-// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; compte bloqué, pour les sortes demande et identité (ErrBloque) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
+// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; compte bloqué, pour les sortes que son niveau retire (ErrBloque) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
 func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lots) (sigs Lots, err error) {
 	if len(reqs[0])+len(reqs[1])+len(reqs[2])+len(reqs[3]) == 0 || !s.signalements && len(reqs[3]) > 0 {
 		return Lots{}, ErrRequete
@@ -218,9 +218,12 @@ func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lot
 	if err := compte.SessionOuverte(s.lecture, c); err != nil {
 		return Lots{}, err
 	}
-	// Bloqué : plus de nouvelle personne, ni d'identité neuve pour y échapper.
-	if len(reqs[1])+len(reqs[2]) > 0 {
-		if err := s.bloque(s.lecture, c.H); err != nil {
+	// Bloqué : plus de nouvelle personne ; dès le deuxième blocage, plus d'identité neuve pour y échapper.
+	for _, x := range []struct{ n, niveau int }{{len(reqs[0]) + len(reqs[1]), niveauContacts}, {len(reqs[2]), niveauIdentites}} {
+		if x.n == 0 {
+			continue
+		}
+		if err := s.bloque(s.lecture, c.H, x.niveau); err != nil {
 			return Lots{}, err
 		}
 	}

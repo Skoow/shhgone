@@ -81,8 +81,9 @@ pub(super) struct Commun {
     reserve: Reserve,
     /// Limite du jour atteinte avec les jetons du jour : le lot est redemandé sans eux.
     sans_du_jour: bool,
-    /// Identité bloquée après signalements (403 `limited`) : le lot est redemandé sans « demande » ni « identité ».
-    limite: bool,
+    /// Compte bloqué après signalements (403 `limited`) : le lot est redemandé sans « recherche » ni « demande » (1), puis
+    /// sans « identité » non plus (2).
+    limite: u8,
     /// La réserve gardée n'est plus celle-ci.
     a_garder: bool,
     /// Échéance du prochain remplissage de la réserve.
@@ -109,7 +110,7 @@ impl Commun {
             hote,
             reserve: reserve.unwrap_or_default(),
             sans_du_jour: false,
-            limite: false,
+            limite: 0,
             a_garder: false,
             regarnir: None,
             besoins: VecDeque::new(),
@@ -247,9 +248,8 @@ impl Commun {
         let pris = self.reserve.du_jour_pris || self.sans_du_jour;
         Sorte::TOUTES.map(|s| {
             let sans = match s {
-                Sorte::Recherche => false,
-                Sorte::Demande => self.limite,
-                Sorte::Identite => self.limite || pris,
+                Sorte::Recherche | Sorte::Demande => self.limite >= 1,
+                Sorte::Identite => self.limite >= 2 || pris,
                 Sorte::Signalement => pris,
             };
             let i = s as usize;
@@ -277,7 +277,7 @@ impl Commun {
     }
 
     fn finir(&mut self, cx: &Cx, r: Result<Vec<u8>, Erreur>, out: &mut Vec<Action>) {
-        (self.sans_du_jour, self.limite) = (false, false);
+        (self.sans_du_jour, self.limite) = (false, 0);
         if let Some((Besoin::Jeton(n, _), _)) = self.en_cours.take() {
             self.finis.push_back(Fini::Jeton(n, r));
         }
@@ -483,8 +483,8 @@ impl Commun {
     }
 
     /// Lot refusé à refaire plus petit : limite du jour (429 `limit`, pas `rate`, un débit), ses jetons du
-    /// jour sont pris par un autre appareil si le reste passe sans eux ; identité bloquée (403
-    /// `limited`), il reste de quoi chercher et signaler.
+    /// jour sont pris par un autre appareil si le reste passe sans eux ; compte bloqué (403
+    /// `limited`), il reste de quoi signaler, et créer une identité au premier blocage.
     fn reduire(&mut self, lot: &Lot, r: &ReponseHttp) -> bool {
         let Err(annuaire::Erreur::Serveur { statut, code }) = annuaire::lire_jetons(r, [0; 4])
         else {
@@ -498,14 +498,14 @@ impl Commun {
                 self.sans_du_jour = !seuls;
                 true
             }
-            (403, "limited") if !vide(&lot.sortes[1..3]) => {
-                let besoin = self.en_cours.as_ref().map(|x| &x.0);
-                let coupe = matches!(
-                    besoin,
-                    Some(Besoin::Jeton(_, Sorte::Demande | Sorte::Identite))
-                );
-                self.limite = !coupe;
-                !coupe
+            (403, "limited") if !vide(&lot.sortes[..3]) => {
+                self.limite = if vide(&lot.sortes[..2]) { 2 } else { 1 };
+                // Le jeton attendu est refusé : le refus est rendu.
+                let voulu = match self.en_cours {
+                    Some((Besoin::Jeton(_, s), _)) => s as u8,
+                    _ => Sorte::Signalement as u8,
+                };
+                voulu > self.limite
             }
             _ => false,
         }

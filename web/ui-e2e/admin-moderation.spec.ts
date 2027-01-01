@@ -89,7 +89,7 @@ test("contestent, à décider, en cours : chacun sa page, comptés dans « À fa
   await expect(d.first()).toContainText("Nom non public");
   await page.goto(`${srv.adminOrigin}/#moderation/cours`);
   await expect(page.locator("#gens-cours > li")).toContainText("leo_b");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Lever", "Bannir"]);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Bannir"]);
 });
 
 test("lever, garder, bannir : deux appuis, puis la décision est dans la base", async ({ page }) => {
@@ -99,15 +99,15 @@ test("lever, garder, bannir : deux appuis, puis la décision est dans la base", 
   const banni = personne({ nom: "", niveau: 4, motif: 4, etat: 1 });
   await ouvrir(page, "moderation/contestent");
   const ligne = (texte: string) => page.locator(".gens > li", { hasText: texte });
-  await ligne("martin_l").getByRole("button", { name: "Lever" }).dblclick();
+  await ligne("martin_l").getByRole("button", { name: "Débloquer" }).dblclick();
   await expect(ligne("martin_l").locator(".arme")).toBeVisible();
   expect(ligneDe(leve).etat).toBe(0);
   await page.waitForTimeout(450);
   await ligne("martin_l").locator(".arme").click();
-  await expect(ligne("martin_l")).toContainText("Blocage levé");
+  await expect(ligne("martin_l")).toContainText("Débloqué");
   expect(ligneDe(leve)).toMatchObject({ etat: 2, conteste: 2 });
-  await decider(page, ligne("ines_b"), "Garder");
-  await expect(ligne("ines_b")).toContainText("Blocage gardé");
+  await decider(page, ligne("ines_b"), "Maintenir");
+  await expect(ligne("ines_b")).toContainText("Blocage maintenu");
   expect(ligneDe(garde)).toMatchObject({ etat: 3, conteste: 2 });
   await page.goto(`${srv.adminOrigin}/#moderation/decider`);
   await decider(page, ligne("Danger pour un enfant"), "Bloquer");
@@ -148,7 +148,7 @@ test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des es
     await expect(fiche).toContainText(numero);
     await expect(fiche).toContainText("Signalé par 5 personnes : Contenu sexuel non voulu (5)");
     await expect(fiche).toContainText("Arnaque, 24 heures");
-    await expect(fiche.getByRole("button", { name: "Lever" })).toBeVisible();
+    await expect(fiche.getByRole("button", { name: "Débloquer" })).toBeVisible();
   }
   await chercher("B-0000-0000-00000");
   await expect(page.locator("#bannis-total")).toHaveText("Aucun bannissement avec ce numéro.");
@@ -162,7 +162,7 @@ test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des es
 test("identité ajoutée : aucun bouton « Bannir » ; rien en attente : les pages le disent", async ({ page }) => {
   personne({ nom: "velo", compte: false, niveau: 1, motif: 6 });
   await ouvrir(page, "moderation/cours");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Lever"]);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer"]);
   await page.goto(`${srv.adminOrigin}/#moderation/contestent`);
   await expect(page.locator("#gens-contestent-etat")).toHaveText("Personne ne conteste.");
 });

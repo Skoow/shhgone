@@ -99,7 +99,7 @@
             <p class="note" id="gens-contestent-etat" role="status"></p>
             <ul class="liste gens" id="gens-contestent"></ul>
             <div class="bulle-info" id="i-moderation-contestent" popover>
-              <p>La personne bloquée peut s’expliquer une fois par blocage. « Lever » efface le blocage et remet son échelle à zéro ; « Garder » le laisse finir.</p>
+              <p>La personne bloquée peut s’expliquer une fois par blocage. « Débloquer » efface le blocage et remet son échelle à zéro ; « Maintenir » le laisse finir.</p>
               <p>Son texte est chiffré pour la clé du propriétaire, comme ceux des signalements. Le serveur ne peut pas les lire, et cette page ne sait pas encore les ouvrir.</p>
             </div>
           </div>
@@ -109,7 +109,7 @@
             <p class="note" id="gens-decider-etat" role="status"></p>
             <ul class="liste gens" id="gens-decider"></ul>
             <div class="bulle-info" id="i-moderation-decider" popover>
-              <p>Arrivent ici : le quatrième blocage, cinq signalements le même jour (peut-être un groupe qui s’entend, donc aucun blocage automatique) et tout « Danger pour un enfant ».</p>
+              <p>Arrivent ici : le quatrième blocage, et tout « Danger pour un enfant » dès le premier signalement.</p>
               <p>Le serveur ne bannit jamais tout seul. « Nom non public » : la personne a choisi de ne pas être trouvable, le serveur ne garde pas son nom.</p>
             </div>
           </div>
@@ -119,7 +119,8 @@
             <p class="note" id="gens-cours-etat" role="status"></p>
             <ul class="liste gens" id="gens-cours"></ul>
             <div class="bulle-info" id="i-moderation-cours" popover>
-              <p>Cinq personnes différentes en 7 jours bloquent 24 heures, puis 3 jours, puis 7 jours. Ces blocages finissent tout seuls ; 90 jours après le dernier, tout est oublié.</p>
+              <p>Dix personnes différentes en 30 jours bloquent 24 heures, puis 3 jours, 7 jours et 30 jours. Un même jour en compte neuf au plus : une foule d’un seul jour ne bloque personne. Ces blocages finissent tout seuls ; 90 jours après le dernier, tout est oublié.</p>
+              <p>Au premier : plus de recherche ni de demande de contact. Au deuxième : ni identité neuve, ni QR, ni lien. Messages et appels avec les contacts, et l’appel à l’aide, ne sont jamais coupés.</p>
               <p>Un signalement compte si les deux se sont parlé et si le compte qui signale a au moins 30 jours.</p>
             </div>
           </div>
@@ -147,7 +148,7 @@
               <select id="bannir-motif" required></select>
             </form>
             <div class="bulle-info" id="i-moderation-bannir" popover>
-            <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Lever » le rend tel quel. Après, il est perdu : « Lever » libère seulement le pseudo et les passkeys.</p>
+            <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Débloquer » le rend tel quel. Après, il est perdu : « Débloquer » libère seulement le pseudo et les passkeys.</p>
             <p>À la connexion, la personne lit le motif, son numéro B-…, la date d’effacement et l’adresse pour contester.</p>
             <p>Le pseudo tapé n’est ni gardé ni réaffiché.</p>
           </div>

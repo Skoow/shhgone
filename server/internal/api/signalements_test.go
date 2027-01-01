@@ -85,14 +85,18 @@ func (e envCompte) vieux(t testing.TB) {
 	}
 }
 
-// Signalé cinq fois en deux jours : plus de demande, d'identité ni d'invitation ; la personne lit son blocage et
+// Signalé dix fois en deux jours, pour la deuxième fois : plus de recherche, de demande, d'identité ni d'invitation ; la personne lit son blocage et
 // conteste, une fois ; personne d'autre ne le lit. Aucune route ne lit la session.
 func TestSignalementEtBlocage(t *testing.T) {
 	e, _ := envSignalements(t)
 	x := e.gens(t, remoteA, "bob")
 	var ys []gens
-	for i := range 5 {
-		ys = append(ys, e.gens(t, remoteN(i), []string{"ana", "zoe", "lea", "zed", "paul"}[i]))
+	for i := range 10 {
+		ys = append(ys, e.gens(t, remoteN(i), []string{"ana", "zoe", "lea", "zed", "paul", "yan", "hugo", "eva", "theo", "kara"}[i]))
+	}
+	if _, err := e.cdb.Exec(`INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat) SELECT 1, id, 1, 1, 1, ?1, ?1, 0 FROM annuaire WHERE ik=?2`,
+		(jourEnv-3)*86400, x.ik()); err != nil {
+		t.Fatal(err)
 	}
 	e.vieux(t)
 	for i, y := range ys {
@@ -100,8 +104,10 @@ func TestSignalementEtBlocage(t *testing.T) {
 		c := corpsSignalement(x, y, 2, j)
 		expect(t, e.poster("/api/reports", c), 200, `{}`)
 		expect(t, e.poster("/api/reports", c), 403, `{"error":"jeton"}`)
-		if i == 2 {
-			expect(t, e.poster("/api/limited/read", corpsLimite(x)), 200, `{}`)
+		if i == 4 {
+			if d := jsonOf(t, e.poster("/api/limited/read", corpsLimite(x))); d["niveau"] != 1.0 {
+				t.Fatal(d)
+			}
 			if _, err := e.cdb.Exec(`UPDATE signalements SET jour=jour-86400`); err != nil {
 				t.Fatal(err)
 			}
@@ -109,21 +115,21 @@ func TestSignalementEtBlocage(t *testing.T) {
 	}
 	w := e.poster("/api/limited/read", corpsLimite(x))
 	d := jsonOf(t, w)
-	if w.Code != 200 || len(d) != 6 || d["niveau"] != 1.0 || d["motif"] != 2.0 || d["etat"] != "en_cours" || d["contestation"] != "" {
+	if w.Code != 200 || len(d) != 6 || d["niveau"] != 2.0 || d["motif"] != 2.0 || d["etat"] != "en_cours" || d["contestation"] != "" {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	fin := d["fin"].(float64)
 	var cl struct{ Cles []struct{ SPKI string } }
 	json.Unmarshal(e.do(req{method: "GET", path: "/api/directory/token-keys"}).Body.Bytes(), &cl)
-	for i, sorte := range []string{"demande", "identite"} {
-		cle, _ := enc.DecodeString(cl.Cles[i+1].SPKI)
+	for i, sorte := range []string{"recherche", "demande", "identite"} {
+		cle, _ := enc.DecodeString(cl.Cles[i].SPKI)
 		kid := sha256.Sum256(cle)
 		w := e.do(req{method: "POST", path: "/api/directory/tokens", hdr: sess(x.session), body: mustJSON(map[string]any{sorte: []string{enc.EncodeToString(append([]byte{0, 2, kid[31]}, make([]byte, 256)...))}})})
 		if d := jsonOf(t, w); w.Code != 403 || d["error"] != "limited" || d["fin"] != fin {
 			t.Fatal(sorte, w.Code, w.Body.String())
 		}
 	}
-	e.jetonsAnnuaire(t, x.session, "recherche", 1)
+	e.jetonsAnnuaire(t, x.session, "signalement", 1)
 	sb, _ := enc.DecodeString(x.sBoite)
 	b := annuaire.Boite([32]byte(sb))
 	for _, r := range []string{"/link", "/qr"} {

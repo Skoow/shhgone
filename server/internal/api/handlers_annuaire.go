@@ -249,7 +249,7 @@ const maxJetonsJSON = 96 << 10
 
 // jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande, identite, signalement? }
 // (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité et 3 de signalement par compte et
-// par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué, demande ou identité demandées : 403 limited et fin ; 503 si les places de signature sont prises.
+// par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué : 403 limited et fin si une sorte demandée lui est retirée (recherche et demande ; identité dès le deuxième blocage) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Recherche []string `json:"recherche"`

@@ -27,8 +27,11 @@ const (
 	EtiquetteContestation  = "shhgone/v1/contestation"
 	anciennete             = 30 // jours d'un compte dont le signalement compte
 	signalementsPar30Jours = 10
-	seuil                  = 5 // personnes différentes en fenetreJours ; le même jour : une alerte, aucune mesure
-	fenetreJours           = 7
+	// seuil : personnes différentes en fenetreJours ; un même jour en compte au plus parJour : une foule d'un seul jour
+	// ne bloque personne (D42-285).
+	seuil        = 10
+	parJour      = seuil - 1
+	fenetreJours = 30
 	// MotifEnfant : « Danger pour un enfant » : à décider dès le premier.
 	MotifEnfant = 5
 	motifs      = 6
@@ -37,9 +40,12 @@ const (
 	// texteJours : garde du texte d'une contestation après la décision.
 	texteJours = 30
 	niveauMax  = 4
+	// À partir de quel niveau c'est refusé (D42-280) : chercher et demander un contact ; identités neuves, QR codes et liens.
+	niveauContacts  = 1
+	niveauIdentites = 2
 )
 
-var dureesBlocage = [niveauMax + 1]time.Duration{1: 24 * time.Hour, 2: 3 * 24 * time.Hour, 3: 7 * 24 * time.Hour, 4: 7 * 24 * time.Hour}
+var dureesBlocage = [niveauMax + 1]time.Duration{1: 24 * time.Hour, 2: 3 * 24 * time.Hour, 3: 7 * 24 * time.Hour, 4: 30 * 24 * time.Hour}
 
 // États d'un blocage ; une alerte est un blocage de niveau 0.
 const (
@@ -231,18 +237,19 @@ func dernier(q lecteur, id [16]byte, alertes bool) (*blocage, error) {
 	return &b, err
 }
 
-// bloque : ErrBloque si l'identité id est bloquée.
-func (s *Service) bloque(q lecteur, id [16]byte) error {
+// bloque : ErrBloque si l'identité id est bloquée, au niveau donné ou plus haut.
+func (s *Service) bloque(q lecteur, id [16]byte, niveau int) error {
 	if !s.signalements {
 		return nil
 	}
 	b, err := dernier(q, id, false)
-	if err == nil && b != nil && b.force(s.now().Unix()) {
+	if err == nil && b != nil && b.niveau >= niveau && b.force(s.now().Unix()) {
 		err = ErrBloque{b.fin}
 	}
 	return err
 }
 
+// boiteBloquee : l'identité de cette boîte n'a plus ni QR ni lien.
 func (s *Service) boiteBloquee(q lecteur, boite [16]byte) error {
 	if !s.signalements {
 		return nil
@@ -255,17 +262,16 @@ func (s *Service) boiteBloquee(q lecteur, boite [16]byte) error {
 	if err != nil {
 		return err
 	}
-	return s.bloque(q, [16]byte(id))
+	return s.bloque(q, [16]byte(id), niveauIdentites)
 }
 
-// peserTx : après un signalement de motif contre id : un blocage, une alerte (cinq le même jour, ou un danger
-// pour un enfant), ou rien.
+// peserTx : après un signalement de motif contre id : un blocage, une alerte (danger pour un enfant), ou rien.
 func (s *Service) peserTx(tx *sql.Tx, id [16]byte, motif uint8) error {
 	now := s.now().Unix()
-	var total, jour int
-	if err := tx.QueryRow(`SELECT coalesce(sum(k), 0), coalesce(max(k), 0) FROM (SELECT count(*) k FROM signalements
+	var total int
+	if err := tx.QueryRow(`SELECT coalesce(sum(min(k, ?)), 0) FROM (SELECT count(*) k FROM signalements
 		WHERE id=? AND blocage IS NULL AND auteur IS NOT NULL AND jour>? GROUP BY jour)`,
-		id[:], int64(s.jour())*jourS-fenetreJours*jourS).Scan(&total, &jour); err != nil {
+		parJour, id[:], int64(s.jour())*jourS-fenetreJours*jourS).Scan(&total); err != nil {
 		return err
 	}
 	d, err := dernier(tx, id, true)
@@ -274,15 +280,19 @@ func (s *Service) peserTx(tx *sql.Tx, id [16]byte, motif uint8) error {
 	}
 	force := d != nil && d.force(now)
 	switch {
-	case total >= seuil && jour < seuil && !force:
+	case total >= seuil && !force:
 		// Une alerte à décider devient le blocage.
 		if d == nil || d.etat != ADecider || d.niveau > 0 {
 			if d, err = s.ouvrirTx(tx, d, id); err != nil {
 				return err
 			}
 		}
-		return s.bloquerTx(tx, d, d.etat)
-	case jour >= seuil || motif == MotifEnfant:
+		etat := d.etat
+		if motif == MotifEnfant {
+			etat = ADecider
+		}
+		return s.bloquerTx(tx, d, etat)
+	case motif == MotifEnfant:
 		if force {
 			_, err := tx.Exec(`UPDATE blocages SET etat=? WHERE n=?`, ADecider, d.n)
 			return err
@@ -319,7 +329,7 @@ func (s *Service) motifTx(tx *sql.Tx, b *blocage, etat int) error {
 }
 
 // bloquerTx : la ligne b passe au niveau suivant de l'échelle, à partir de maintenant ; ses signalements ne
-// compteront plus, et ses liens d'invitation s'effacent.
+// compteront plus, et ses liens d'invitation s'effacent s'ils sont refusés à ce niveau.
 func (s *Service) bloquerTx(tx *sql.Tx, b *blocage, etat int) error {
 	now := s.now()
 	var niveau, avant int
@@ -341,7 +351,7 @@ func (s *Service) bloquerTx(tx *sql.Tx, b *blocage, etat int) error {
 	if _, err := tx.Exec(`UPDATE blocages SET niveau=?, fin=?, debut_jour=? WHERE n=?`, niveau, fin, int64(s.jour())*jourS, b.n); err != nil {
 		return err
 	}
-	if err := suiviTx(tx, b); err != nil {
+	if err := suiviTx(tx, b); err != nil || niveau < niveauIdentites {
 		return err
 	}
 	_, err = tx.Exec(`DELETE FROM annuaire_liens WHERE boite IN (SELECT boite FROM annuaire WHERE id=?)`, b.id[:])
@@ -648,18 +658,17 @@ func (s *Service) ABannir(n int64) (h [16]byte, categorie uint8, err error) {
 	return b.id, categories[b.motif], err
 }
 
-// Moderation : ce qui attend le propriétaire. Graves : troisièmes blocages en cours, dont il est prévenu.
+// Moderation : combien de personnes dans chaque vue ; les deux premières attendent le propriétaire.
 type Moderation struct {
 	Contestent int `json:"contestent"`
 	ADecider   int `json:"a_decider"`
 	EnCours    int `json:"en_cours"`
-	Graves     int `json:"graves"`
 }
 
 // LireModeration : comptés dans la base.
 func (s *Service) LireModeration() (m Moderation, err error) {
 	err = s.lecture.QueryRow(`SELECT count(*) FILTER (WHERE `+VueContestent.condition()+`), count(*) FILTER (WHERE `+VueADecider.condition()+`),
-		count(*) FILTER (WHERE `+VueEnCours.condition()+`), count(*) FILTER (WHERE niveau=3 AND `+VueEnCours.condition()+`)
-		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours, &m.Graves)
+		count(*) FILTER (WHERE `+VueEnCours.condition()+`)
+		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours)
 	return m, err
 }

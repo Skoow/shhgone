@@ -131,8 +131,8 @@ pub struct Serveur {
     pub blocage: Value,
     pub contestees: Vec<Value>,
     pub jetons_signalement: usize,
-    /// Identités bloquées après signalements : 403 `limited` à un lot qui porte « demande » ou « identité ».
-    pub limite: bool,
+    /// Niveau de blocage des comptes : 403 `limited` à un lot qui porte « recherche » ou « demande » (dès 1), « identité » (dès 2).
+    pub limite: u8,
     /// Code du refus du prochain dépôt dans une boîte de conversation.
     pub depot_refuse: Option<u8>,
     /// Jours ajoutés à la fin rendue d'une jetable.
@@ -230,7 +230,7 @@ impl Serveur {
             blocage: json!({}),
             contestees: Vec::new(),
             jetons_signalement: 0,
-            limite: false,
+            limite: 0,
             jetons_refuses: Vec::new(),
             depot_refuse: None,
             fin_menteuse: 0,
@@ -412,7 +412,8 @@ impl Serveur {
                 }
                 let plein = |cle: &str| j[cle].as_array().is_some_and(|l| !l.is_empty());
                 assert!(self.signalements || j.get("signalement").is_none());
-                if self.limite && (plein("demande") || plein("identite")) {
+                let contacts = plein("recherche") || plein("demande");
+                if self.limite >= 1 && contacts || self.limite >= 2 && plein("identite") {
                     return Some(rendre(403, json!({ "error": "limited" })));
                 }
                 let n = j["signalement"].as_array().map_or(0, Vec::len);

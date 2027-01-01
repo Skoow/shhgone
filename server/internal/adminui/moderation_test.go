@@ -71,7 +71,7 @@ func TestModeration(t *testing.T) {
 	if code, corps := b.post("/api/limited/action", `{"n":7,"action":"lever"}`); code != 200 || corps != `{"introuvable":true}` {
 		t.Fatal(code, corps)
 	}
-	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"moderation":{"contestent":2,"a_decider":1,"en_cours":0,"graves":0}`) {
+	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"moderation":{"contestent":2,"a_decider":1,"en_cours":0}`) {
 		t.Fatal(code, corps)
 	}
 }

@@ -6547,9 +6547,10 @@ fn signalements_du_jour_pris_ailleurs() {
     assert_eq!(signaler(&mut srv, &mut b, a.ik()), Ok(()));
 }
 
-/// Identité bloquée après signalements : plus de demande, mais chercher et signaler restent.
+/// Compte bloqué après signalements : ni recherche ni demande, plus d'identité au deuxième blocage ; signaler et rester
+/// trouvable, toujours.
 #[test]
-fn bloquee_cherche_et_signale_encore() {
+fn bloquee_signale_encore() {
     let mut srv = Serveur::nouveau();
     srv.signalements = true;
     let mut a = App::compte(&mut srv, "alice");
@@ -6558,18 +6559,32 @@ fn bloquee_cherche_et_signale_encore() {
     srv.jetons_signalement = 0;
     let _c = App::compte(&mut srv, "carole");
     lier(&mut srv, &mut a, &mut b);
-    srv.jetons_signalement = 0;
-    srv.limite = true;
-    a.jetons = None;
-    let mut a = a.rouvrir();
-    assert_eq!(a.trouvable(&mut srv), Ok(()));
-    assert_eq!(gardes(&a).map(|l| l.len()), [2, 0]);
-    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
-    assert_eq!(signaler(&mut srv, &mut a, b.ik()), Ok(()));
     let f = a.fiche(&mut srv, "carole");
-    assert_eq!(a.demander(&mut srv, &f, "x"), Err(refus(403, "limited")));
+    for limite in [1, 2] {
+        srv.jetons_signalement = 0;
+        srv.limite = limite;
+        a.jetons = None;
+        a = a.rouvrir();
+        let refusee = Err(refus(403, "limited"));
+        assert_eq!(a.trouvable(&mut srv), Ok(()));
+        assert_eq!(gardes(&a).map(|l| l.len()), [0, 0]);
+        assert_eq!(a.chercher(&mut srv, "bob").map(|_| ()), refusee.clone());
+        // Une fixe ; puis une jetable : la réserve sait déjà qu'il n'y aura plus de jeton aujourd'hui.
+        let (nom, jours) = [("vente_velo", 0), ("annonce", 7)][usize::from(limite) - 1];
+        let creee = a.creer_identite(&mut srv, nom, jours).map(|_| ());
+        assert_eq!(
+            creee,
+            if limite == 1 {
+                Ok(())
+            } else {
+                Err(Erreur::SansJeton)
+            }
+        );
+        assert_eq!(signaler(&mut srv, &mut a, b.ik()), Ok(()));
+        assert_eq!(a.demander(&mut srv, &f, "x"), refusee);
+    }
     // Levé : la même demande passe.
-    srv.limite = false;
+    srv.limite = 0;
     assert_eq!(a.demander(&mut srv, &f, "x"), Ok(()));
 }
 

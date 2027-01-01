@@ -1179,6 +1179,7 @@ fn blocage_face_au_serveur() {
         return;
     };
     let [a, b, _] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    m.lier(a, b, PSEUDOS[1]);
     let fait = |m: &mut Monde, v: Voix, texte: Option<u8>| {
         let e = |demande| {
             de(
@@ -1210,19 +1211,22 @@ fn blocage_face_au_serveur() {
         "comptes.db",
         &format!(
             "INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat)
-             SELECT 7, id, 1, 2, 3, {jour}, {fin}, 0 FROM annuaire WHERE ik=x'{ik}'"
+             SELECT 7, id, 1, 4, 3, {jour}, {fin}, 0 FROM annuaire WHERE ik=x'{ik}'"
         ),
     );
     assert_eq!(fait(&mut m, a, None), Ok(()));
     let l = lue(&m, a).unwrap();
     assert_eq!(
         (l.niveau, l.motif, l.debut, l.fin),
-        (2, Motif::FauxNom, jour, fin)
+        (4, Motif::FauxNom, jour, fin)
     );
     assert_eq!(
         (l.etat, l.contestation),
         (EtatLimite::EnCours, Contestation::Aucune)
     );
+    // Au plus haut niveau, les messages avec un contact passent dans les deux sens.
+    m.echanger(a, b, "pendant le blocage");
+    m.echanger(b, a, "réponse pendant le blocage");
     assert_eq!(fait(&mut m, a, Some(0xB7)), Ok(()));
     let deja = fait(&mut m, a, Some(0xB8)).unwrap_err();
     assert!(deja.contains("deja_contestee"), "{deja}");

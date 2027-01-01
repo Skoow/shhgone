@@ -178,17 +178,17 @@ func (b *banc) file(t testing.TB) (out []Personne) {
 	return out
 }
 
-// L'échelle (D42-208) : 24 h, 3 j, 7 j, 7 j à décider ; jamais un bannissement.
+// L'échelle (D42-280, D42-285) : 24 h, 3 j, 7 j, 30 j à décider ; ce que chaque niveau retire ; jamais un bannissement.
 func TestEchelle(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
 	for i, d := range []struct {
 		h    int64
 		etat int
-	}{{24, EnCours}, {72, EnCours}, {168, EnCours}, {168, ADecider}} {
-		b.foule(t, x.id, 4, 2, 1)
+	}{{24, EnCours}, {72, EnCours}, {168, EnCours}, {720, ADecider}} {
+		b.foule(t, x.id, seuil-1, 5, 1)
 		if l := b.limite(t, x.id); i == 0 && l != nil || i > 0 && l.Niveau != i {
-			t.Fatalf("quatre signalements : %+v", l)
+			t.Fatalf("neuf signalements : %+v", l)
 		}
 		b.foule(t, x.id, 1, 1, 1)
 		now := b.clk.Now().Unix()
@@ -197,16 +197,20 @@ func TestEchelle(t *testing.T) {
 			t.Fatalf("blocage %d : %+v", i+1, l)
 		}
 		var e ErrBloque
-		for _, so := range []Sorte{Demande, Identite} {
-			if _, err := b.emettre(t, x.h, so, 1); !errors.As(err, &e) || e.Fin != l.Fin {
-				t.Fatal("jeton donné pendant un blocage", so, err)
+		for so, niveau := range map[Sorte]int{Recherche: 1, Demande: 1, Identite: 2, SorteSignalement: 5} {
+			_, err := b.emettre(t, x.h, so, 1)
+			if refuse := errors.As(err, &e); refuse != (i+1 >= niveau) || refuse && e.Fin != l.Fin || !refuse && err != nil {
+				t.Fatal("jeton", so, "au blocage", i+1, err)
 			}
 		}
-		if _, err := b.emettre(t, x.h, Recherche, 1); err != nil {
-			t.Fatal(err)
+		for quoi, err := range map[string]error{"lien": b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, [TailleBloc]byte{}),
+			"QR": b.a.PoserQR(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, false)} {
+			if refuse := errors.As(err, &e); refuse != (i >= 1) || !refuse && err != nil {
+				t.Fatal(quoi, "au blocage", i+1, err)
+			}
 		}
-		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, [TailleBloc]byte{}); !errors.As(err, &e) {
-			t.Fatal("lien posé pendant un blocage", err)
+		if n := b.compter(t, `SELECT count(*) FROM annuaire_liens`); i >= 1 && n != 0 {
+			t.Fatal("lien resté au blocage", i+1)
 		}
 		b.finir(t, x.id)
 		if err := b.a.PoserLien(Boite(x.e.SBoite), x.e.SBoite, [32]byte{1}, [TailleBloc]byte{}); err != nil {
@@ -229,8 +233,11 @@ func TestIdentiteAjouteeBloqueeJetonsDuCompte(t *testing.T) {
 	id, e := b.creer(t, "velo", 0, b.jetonsDe(t, x.h, Identite, 1)[0])
 	b.clk.Add(40 * 24 * time.Hour)
 	id = id.cleDu(b.a.jour())
-	b.foule(t, id, 5, 2, 1)
-	if l := b.limite(t, id); l == nil || l.Niveau != 1 {
+	b.foule(t, id, seuil, 5, 1)
+	b.finir(t, id)
+	id = id.cleDu(b.a.jour())
+	b.foule(t, id, seuil, 5, 1)
+	if l := b.limite(t, id); l == nil || l.Niveau != 2 {
 		t.Fatalf("identité ajoutée pas bloquée : %+v", l)
 	}
 	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1}, [TailleBloc]byte{}); !errors.As(err, new(ErrBloque)) {
@@ -250,7 +257,7 @@ func TestIdentiteAjouteeBloqueeJetonsDuCompte(t *testing.T) {
 func TestDeciderRefuse(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
-	b.foule(t, x.id, 5, 4, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	n := b.file(t)[0].N
 	for _, c := range []struct {
 		n    int64
@@ -274,30 +281,48 @@ func TestDeciderRefuse(t *testing.T) {
 	t.Error("aucune limite")
 }
 
-// La semaine glisse : un signalement de sept jours ne compte plus, un de six compte encore.
+// Les trente jours glissent : un signalement de trente jours ne compte plus, un de vingt-neuf compte encore.
 func TestFenetre(t *testing.T) {
 	b := bancSignale(t)
 	for nom, c := range map[string]struct {
 		jours  int
 		bloque bool
-	}{"xavier": {6, false}, "yann": {5, true}} {
+	}{"xavier": {fenetreJours - 1, false}, "yann": {fenetreJours - 2, true}} {
 		x := b.personne(t, nom, 40)
 		b.foule(t, x.id, 1, 1, 1)
 		if _, err := b.db.Exec(`UPDATE signalements SET jour=jour-? WHERE id=?`, c.jours*jourS, x.h[:]); err != nil {
 			t.Fatal(err)
 		}
-		b.foule(t, x.id, 4, 2, 1) // le lendemain
+		b.foule(t, x.id, seuil-1, 5, 1) // le lendemain
 		if l := b.limite(t, x.id); (l != nil) != c.bloque {
 			t.Errorf("%s : %+v", nom, l)
 		}
 	}
 }
 
-// Cinq le même jour : une alerte à décider, aucune mesure ; « Danger pour un enfant » : dès le premier.
+// Une foule d'un seul jour ne bloque personne et n'ouvre aucun dossier ; une personne de plus un autre jour suffit.
+func TestFouleDUnJour(t *testing.T) {
+	b := bancSignale(t)
+	x := b.personne(t, "xavier", 40)
+	b.foule(t, x.id, seuil+2, seuil+2, 1)
+	if l := b.limite(t, x.id); l != nil || len(b.file(t)) != 0 || b.compter(t, `SELECT count(*) FROM blocages`) != 0 {
+		t.Fatalf("%+v", l)
+	}
+	b.clk.Add(24 * time.Hour)
+	b.foule(t, x.id, 1, 1, 1)
+	if l := b.limite(t, x.id); l == nil || l.Niveau != 1 || l.Etat != EnCours {
+		t.Fatalf("%+v", l)
+	}
+	if m, err := b.a.LireModeration(); err != nil || m != (Moderation{EnCours: 1}) {
+		t.Fatal("dossier à traiter au premier blocage", m, err)
+	}
+}
+
+// « Danger pour un enfant » : un dossier dès le premier, sans mesure avant la décision, et un seul par personne.
 func TestAlertes(t *testing.T) {
 	b := bancSignale(t)
 	x, y := b.personne(t, "xavier", 40), b.personne(t, "yann", 40)
-	b.foule(t, x.id, 6, 6, 1)
+	b.foule(t, x.id, 2, 2, MotifEnfant)
 	b.signaler(t, y.id, x.id, MotifEnfant)
 	if b.limite(t, x.id) != nil || b.limite(t, y.id) != nil {
 		t.Fatal("blocage sans décision")
@@ -306,7 +331,7 @@ func TestAlertes(t *testing.T) {
 		t.Fatal("alerte ouverte deux fois", n)
 	}
 	f := b.file(t)
-	if len(f) != 2 || f[0].Niveau != 0 || f[0].Etat != ADecider || f[1].Etat != ADecider || f[0].Motif+f[1].Motif != 1+MotifEnfant {
+	if len(f) != 2 || f[0].Niveau != 0 || f[0].Etat != ADecider || f[1].Etat != ADecider || f[0].Motif != MotifEnfant {
 		t.Fatalf("%+v", f)
 	}
 	// Garder : le premier blocage. Lever : plus rien, et ces signalements ne comptent plus.
@@ -318,7 +343,7 @@ func TestAlertes(t *testing.T) {
 	if l := b.limite(t, x.id); l == nil || l.Niveau != 1 || l.Etat != Garde {
 		t.Fatalf("%+v", l)
 	}
-	if f = b.file(t); len(f) != 1 || f[0].Gens != 6 {
+	if f = b.file(t); len(f) != 1 || f[0].Gens != 2 {
 		t.Fatalf("%+v", f)
 	}
 	if n := b.compter(t, `SELECT count(*) FROM signalements WHERE blocage IS NULL`); n != 0 {
@@ -326,11 +351,22 @@ func TestAlertes(t *testing.T) {
 	}
 }
 
+// Le dixième signalement est un « Danger pour un enfant » : bloqué, et un dossier quand même.
+func TestAlerteAuSeuil(t *testing.T) {
+	b := bancSignale(t)
+	x := b.personne(t, "xavier", 40)
+	b.foule(t, x.id, seuil-1, 5, 1)
+	b.foule(t, x.id, 1, 1, MotifEnfant)
+	if l, f := b.limite(t, x.id), b.file(t); l == nil || l.Niveau != 1 || len(f) != 1 || f[0].Etat != ADecider {
+		t.Fatalf("%+v %+v", l, f)
+	}
+}
+
 // Ce qui ne compte pas : compte de moins de 30 jours, identité ajoutée, même couple deux fois, soi-même.
 func TestSignalementsQuiNeComptentPas(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
-	b.foule(t, x.id, 4, 2, 2)
+	b.foule(t, x.id, seuil-1, 5, 2)
 	un := b.personne(t, "unan", 40)
 	b.signaler(t, un.id, x.id, 1)
 	for range 3 { // le même signale quelqu'un d'autre, trois fois
@@ -432,7 +468,7 @@ func TestContester(t *testing.T) {
 	if err := b.contester(x.id); !errors.Is(err, ErrSansEntree) {
 		t.Fatal(err)
 	}
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	faux := x.id
 	faux.priv = y.id.priv
 	if err := b.contester(faux); !errors.Is(err, ErrPreuve) {
@@ -466,7 +502,7 @@ func TestContester(t *testing.T) {
 	if err := b.a.Decider(f[0].N, Garde); !errors.Is(err, compte.ErrEtape) {
 		t.Fatal("deux décisions", err)
 	}
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	if l := b.limite(t, x.id); l.Niveau != 1 {
 		t.Fatalf("niveau gardé après une levée : %+v", l)
 	}
@@ -477,7 +513,7 @@ func TestContesterApresLaDecision(t *testing.T) {
 	for etat, attendu := range map[int]error{Leve: ErrSansEntree, Banni: ErrSansEntree, Garde: ErrDejaContestee} {
 		b := bancSignale(t)
 		x := b.personne(t, "xavier", 40)
-		b.foule(t, x.id, 5, 3, 1)
+		b.foule(t, x.id, seuil, 5, 1)
 		if err := b.contester(x.id); err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +530,7 @@ func TestContesterApresLaDecision(t *testing.T) {
 func TestBlocageSignatureDUnAutreJour(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	texte := make([]byte, compte.TailleTexte)
 	for ecart, attendu := range map[int]error{-2: ErrPreuve, -1: nil, 2: ErrPreuve} {
 		jour := uint32(int(b.a.jour()) + ecart)
@@ -511,7 +547,7 @@ func TestBlocageSignatureDUnAutreJour(t *testing.T) {
 func TestOubliApres90Jours(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	if err := b.contester(x.id); err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +574,7 @@ func TestOubliApres90Jours(t *testing.T) {
 	if n := b.compter(t, `SELECT (SELECT count(*) FROM blocages)+(SELECT count(*) FROM signalements)`); n != 0 {
 		t.Fatal(n)
 	}
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	if l := b.limite(t, x.id); l.Niveau != 1 {
 		t.Fatalf("%+v", l)
 	}
@@ -549,8 +585,8 @@ func TestBannirEtSupprimer(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
 	a, e := b.creer(t, "ajoutee", 0, b.jetonIdentite(t, "porteur"))
-	b.foule(t, x.id, 5, 3, 4)
-	b.foule(t, a, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 4)
+	b.foule(t, a, seuil, 5, 1)
 	for _, p := range b.file(t) {
 		h, c, err := b.a.ABannir(p.N)
 		if p.Nom == "ajoutee" {
@@ -591,19 +627,19 @@ func TestBannirEtSupprimer(t *testing.T) {
 func TestPersonnes(t *testing.T) {
 	b := bancSignale(t)
 	x := b.personne(t, "xavier", 40)
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	b.finir(t, x.id)
 	if len(b.file(t)) != 0 {
 		t.Fatal("blocage fini encore montré")
 	}
-	b.foule(t, x.id, 5, 3, 2)
+	b.foule(t, x.id, seuil, 5, 2)
 	b.signaler(t, x.id, b.personne(t, "jeune", 2).id, 3)
 	l, n, err := b.a.Personnes(VueEnCours, nil)
 	if err != nil || n != 1 || len(l) != 1 {
 		t.Fatal(l, n, err)
 	}
-	if p := l[0]; p.Nom != "xavier" || p.Niveau != 2 || p.Gens != 5 || len(p.Avant) != 1 || p.Avant[0].Niveau != 1 ||
-		len(p.Motifs) != 2 || p.Motifs[0] != (ParMotif{2, 5, 5}) || p.Motifs[1] != (ParMotif{3, 1, 0}) {
+	if p := l[0]; p.Nom != "xavier" || p.Niveau != 2 || p.Gens != seuil || len(p.Avant) != 1 || p.Avant[0].Niveau != 1 ||
+		len(p.Motifs) != 2 || p.Motifs[0] != (ParMotif{2, seuil, seuil}) || p.Motifs[1] != (ParMotif{3, 1, 0}) {
 		t.Fatalf("%+v", p)
 	}
 	for _, x := range []struct {
@@ -626,13 +662,13 @@ func TestDuCompte(t *testing.T) {
 	if p, err := b.a.DuCompte(x.h); err != nil || p != nil {
 		t.Fatal("jamais signalé", p, err)
 	}
-	b.foule(t, x.id, 5, 3, 1)
+	b.foule(t, x.id, seuil, 5, 1)
 	b.finir(t, x.id)
-	b.foule(t, x.id, 5, 3, 2)
+	b.foule(t, x.id, seuil, 5, 2)
 	if _, err := b.db.Exec(`UPDATE blocages SET etat=? WHERE rang=2`, Banni); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := b.a.DuCompte(x.h); err != nil || p == nil || p.Niveau != 2 || p.Gens != 5 || len(p.Avant) != 1 || p.Etat != Banni {
+	if p, err := b.a.DuCompte(x.h); err != nil || p == nil || p.Niveau != 2 || p.Gens != seuil || len(p.Avant) != 1 || p.Etat != Banni {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
@@ -683,7 +719,7 @@ func BenchmarkSignaler(bm *testing.B) {
 func BenchmarkLireLimite(bm *testing.B) {
 	b := bancSignale(bm)
 	x := b.personne(bm, "xavier", 40)
-	b.foule(bm, x.id, 5, 3, 1)
+	b.foule(bm, x.id, seuil, 5, 1)
 	sig := [64]byte(ed25519.Sign(x.id.priv, enonceLimite(x.id.ik, b.a.jour())))
 	bm.ResetTimer()
 	for range bm.N {

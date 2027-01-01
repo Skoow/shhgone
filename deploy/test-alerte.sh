@@ -867,7 +867,7 @@ echo "$((NOW - 7200)) 1" >"$work/etat-refus-vieux/refus-debit"
 lance refus-vieux
 attendu refus-vieux "Bilan bilan"
 
-# Signalements (D42-208) : un e-mail quand quelqu'un attend une décision, rappelé une fois par jour ; rien à 0.
+# Signalements (D42-285) : un e-mail quand quelqu'un attend une décision, rappelé une fois par jour ; rien à 0.
 sain
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"refus_debit\":0,\"refus_capacite\":0,\"moderation\":0}"'
 lance moderation

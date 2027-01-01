@@ -595,7 +595,7 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	}{OK: true, Debit: u.RefusDebit, Capacite: u.RefusCapacite}
 	if s.annuaire != nil && s.annuaire.SignalementsOuverts() {
 		if m, err := s.annuaire.LireModeration(); err == nil {
-			n := m.Contestent + m.ADecider + m.Graves
+			n := m.Contestent + m.ADecider
 			sante.Moderation = &n
 		}
 	}

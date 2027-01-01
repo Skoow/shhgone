@@ -46,7 +46,8 @@ Vecteurs communs au moteur et au serveur : `engine/vectors/signalement-v1.json`.
   ne dit donc pas quel compte est derrière une identité ajoutée qui signale (le signalement, lui, montre l'identité, §6). Ils sont à un seul appareil : un second appareil du compte n'en a pas ce jour-là (limite).
 - **Envoi** : sans session ni compte. Serveur fermé, ou trois déjà partis : `SansJeton`. Aucune réponse : à refaire avec un autre jeton ; le
   serveur ne garde qu'un signalement par couple.
-- **Identité bloquée** (403 `limited`) : le moteur redemande ce qui reste permis, chercher et signaler.
+- **Compte bloqué** (403 `limited`) : le moteur redemande ce qui reste permis, signaler, et au premier blocage créer une identité. Au deuxième, une identité
+  demandée après un signalement du même jour répond `SansJeton`.
 
 Essai face au vrai serveur : `signalement_face_au_serveur` (`engine/messagerie/tests/vrai_serveur.rs`), routes ouvertes pour lui seul ; l'essai
 principal vérifie qu'elles sont fermées par défaut.
@@ -76,29 +77,44 @@ ce compte en a moins de 10 comptés en 30 jours (au-delà : 429 `signalements`, 
 Écart à D42-208, pris par prudence : la décision faisait compter tout jeton d'un compte de 30 jours, par couple d'identités. Une seule
 personne avec cinq identités ajoutées aurait alors compté cinq fois, et la limite de 10 en 30 jours ne peut pas se tenir avec des jetons du jour, anonymes.
 
-## 3. L'échelle
+## 3. L'échelle (D42-285, D42-287)
 
-| Cinq personnes en 7 jours | Durée | Effet sur le serveur | Ensuite |
+Dix personnes différentes en 30 jours. Un même jour en compte neuf au plus : une foule d'un seul jour ne bloque personne, il en faut une de plus un autre
+jour. Constantes `seuil`, `parJour` et `fenetreJours` de `signalements.go`.
+
+| Blocage | Durée | Refusé par le serveur | Dossier à traiter |
 |---|---|---|---|
-| 1re fois | 24 heures | ni demande de contact, ni identité neuve, ni QR, ni lien | finit tout seul |
-| 2e | 3 jours | le même | finit tout seul |
-| 3e | 7 jours | le même | mail au propriétaire |
-| 4e et suivantes | 7 jours | le même | « À décider » |
+| 1er | 24 heures | jetons de recherche et de demande de contact | non |
+| 2e | 3 jours | en plus : identité neuve, QR codes, liens (ceux posés s'effacent) | non |
+| 3e | 7 jours | le même | non |
+| 4e et suivants | 30 jours | le même | oui, « À décider » |
 
-- Cinq le même jour, ou un « Danger pour un enfant » : aucune mesure, « À décider » et mail.
-- Jamais de bannissement automatique. « Lever » remet l'échelle à zéro ; « Garder » laisse finir, ou commence le blocage d'une alerte ; « Bannir » est le
-  bannissement de toujours (D42-167), et compte dans ses 20 par heure.
-- Pendant un blocage, les nouveaux signalements s'ajoutent sans le rallonger ; ils comptent pour le suivant s'ils sont encore de la semaine.
+- Dossier et mail dans trois cas seulement : la personne conteste, le 4e blocage, un « Danger pour un enfant » dès le premier signalement (sans mesure
+  avant la décision).
+- Jamais de bannissement automatique. « Débloquer » remet l'échelle à zéro ; « Maintenir » laisse finir, « Bloquer » commence le blocage d'une alerte ;
+  « Bannir » est le bannissement de toujours (D42-167), et compte dans ses 20 par heure.
+- Pendant un blocage, les nouveaux signalements s'ajoutent sans le rallonger ; ils comptent pour le suivant s'ils ont moins de 30 jours. Une même personne
+  ne compte jamais deux fois contre la même : chaque blocage demande dix personnes de plus.
 - 90 jours après la fin du dernier : niveau zéro, tout est effacé.
+- **Jamais coupés** : messages et appels avec les contacts, « Appeler à l'aide », signaler, lire et contester son blocage. Au 4e, l'essai face au vrai serveur
+  échange des messages dans les deux sens.
 
-**Ce que le serveur ne tient pas encore.** D42-208 veut qu'au deuxième blocage la personne ne puisse plus écrire ni appeler. Les boîtes sont
-anonymes : le serveur ne sait pas qui écrit. Un refus couperait aussi « Appeler à l'aide », qu'il ne distingue pas d'un message, et que D42-208
-interdit de couper. Les jetons déjà tirés le jour même restent valables jusqu'au soir.
+**À tenir à l'ouverture des fonctions** : Moments publics (dès le 1er blocage), création et arrivée dans un groupe ou un canal (dès le 3e, D42-280). Ces
+serveurs n'existent pas encore, ou sont fermés. Une boîte de groupe est anonyme : il faudra un jeton propre à ces gestes, refusé à ce niveau.
 
-**Limite, à accepter avant d'ouvrir (trouvée le 1er janvier 2027).** L'échelle tient pour la première identité d'un compte. Bloquée, une identité
-ajoutée n'a plus ni QR ni lien, mais le compte reçoit encore ses jetons : il peut demander des contacts, supprimer l'identité et en créer une
-neuve, au niveau zéro. Freins : une identité par jour, un nouveau nom. Le serveur ne sait pas de quel compte vient une identité ajoutée, par
-choix ; il ne peut donc pas faire mieux sans les relier.
+**Contournements connus.**
+
+- Dix comptes de 30 jours ou plus, à qui la personne a déjà parlé, qui s'entendent sur deux jours : elle est bloquée 24 heures. Frein : l'attestation, signée
+  par elle. Recours : contester.
+- Des comptes neufs ou des identités ajoutées ne comptent jamais pour un blocage. Un « Danger pour un enfant » venu d'eux ouvre quand même un dossier, un seul par
+  personne visée : il faut lui avoir parlé.
+- L'échelle tient pour la première identité d'un compte. Une identité ajoutée bloquée n'a plus ni QR ni lien dès le 2e blocage, mais le compte reçoit encore ses
+  jetons ; il peut la supprimer et en créer une neuve, au niveau zéro. Frein : une identité par jour, un nouveau nom. Le serveur ne sait pas de quel compte elle
+  vient, par choix. Accepté (D42-285).
+- Les jetons tirés avant le blocage restent valables jusqu'au soir.
+
+**Limite.** Après une perte de la base des boîtes, en recréer une demande un jeton « demande » : une personne bloquée attend la fin de son blocage, sauf si
+l'autre la recrée avant.
 
 ## 4. Ce que peut faire une app modifiée
 
@@ -109,8 +125,8 @@ choix ; il ne peut donc pas faire mieux sans les relier.
 | signaler en masse | serveur : 3 jetons par jour, 10 comptés en 30 jours, limite par connexion |
 | compter avec un compte neuf ou des identités ajoutées | serveur : ils ne comptent pas |
 | ne jamais remettre d'attestation pour ne pas être signalée | app de l'autre : sa demande est jetée, son acceptation ne compte pas (§1 bis) |
-| ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir, et sauf identité ajoutée (§3) |
-| y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage de la première identité ; rien pour une identité ajoutée (limite, §3) |
+| ajouter quelqu'un pendant un blocage | serveur : pas de jeton, et dès le 2e blocage ni QR ni lien ; sauf jetons tirés avant, jusqu'au soir, et sauf identité ajoutée (§3) |
+| y échapper par une identité neuve | serveur : pas de jeton d'identité dès le 2e blocage de la première identité ; rien pour une identité ajoutée (limite, §3) |
 | changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |
 | publier la même clé d'identité dans une autre entrée, ou celle d'un autre | serveur : une clé, une entrée (`cle_prise`) ; certificat lié à la boîte (`TestEntreeRecopieeRefusee`, `TestUneCleUneEntree`) |
 | lire le blocage d'un autre, ou savoir qui l'a signalée | serveur : signature exigée ; jamais dit, ni combien |
@@ -151,7 +167,7 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 - App : écrans. Moteur : scellement des textes.
 - Clé du propriétaire et lecture des textes : proposition au §9, à valider.
 - Photos, réponse écrite à la personne, réponse à qui signale.
-- « Ne plus écrire ni appeler » au deuxième blocage (§3).
+- Groupes, canaux et Moments publics : ce que l'échelle y retire (§3).
 - Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.
 
 ## 9. Proposition : texte scellé vers la clé du propriétaire (à valider, rien n'est codé)
