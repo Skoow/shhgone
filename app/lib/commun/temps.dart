@@ -102,6 +102,19 @@ String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';
 /// « 1,2 Go ».
 String enGo(num octets) => '${(octets / 1e9).toStringAsFixed(1).replaceFirst('.', ',')} Go';
 
+/// Le poids d'un fichier : « 820 Ko », « 2,4 Mo ».
+String enOctets(int n) {
+  if (n >= 1000000000) return enGo(n);
+  final (v, u) = n >= 1000000 ? (n / 1e6, 'Mo') : (n / 1e3, 'Ko');
+  return '${(u == 'Mo' && v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceFirst('.', ',')} $u';
+}
+
+/// Ce qui reste, à la seconde : « 1:59:55 », « 4:07 ».
+String rebours(Duration d) {
+  final s = d.isNegative ? 0 : d.inSeconds, h = s ~/ 3600;
+  return '${h > 0 ? '$h:${_deux(s ~/ 60 % 60)}' : s ~/ 60}:${_deux(s % 60)}';
+}
+
 String mois(DateTime d) => _mois[d.month - 1];
 
 /// « Jeu. ».

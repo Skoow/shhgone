@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import '../theme/couleurs.dart';
 
@@ -123,6 +124,69 @@ class Sondage extends Contenu {
       Sondage(question, r, fin: fin, ouvert: ouvert, plusieurs: plusieurs, cache: cache, inscrits: inscrits);
 }
 
+enum EtatFichier { aTelecharger, arrive, ici, rate }
+
+class Document extends Contenu {
+  const Document(
+    this.nom,
+    this.octets, {
+    required this.ref,
+    this.etat = EtatFichier.ici,
+    this.part = 0,
+    this.vueUnique = false,
+  });
+  final String nom;
+  final int octets;
+
+  /// Ce qui désigne le fichier pour la source ; les écrans n'en font rien.
+  final String ref;
+  final EtatFichier etat;
+
+  /// Part déjà reçue, de 0 à 1.
+  final double part;
+  final bool vueUnique;
+
+  Document avec({EtatFichier? etat, double? part, bool? vueUnique}) => Document(
+    nom,
+    octets,
+    ref: ref,
+    etat: etat ?? this.etat,
+    part: part ?? this.part,
+    vueUnique: vueUnique ?? this.vueUnique,
+  );
+}
+
+/// Un point fixe ou, [direct], ma position tant que je la partage.
+class Lieu extends Contenu {
+  const Lieu(this.ou, {this.direct = false});
+  final Offset ou;
+  final bool direct;
+}
+
+enum EtatVeille { demandee, active, refusee, finie }
+
+/// Un rendez-vous sûr : sans réponse à [fin], qui veille est prévenu et voit où je suis.
+class RendezVous extends Contenu {
+  const RendezVous(this.lieu, this.fin, {this.etat = EtatVeille.demandee, this.veilleur, this.reponse});
+  final String lieu;
+  final DateTime fin;
+  final EtatVeille etat;
+
+  /// Qui veille ; rien tant que personne du groupe n'a accepté.
+  final String? veilleur;
+
+  /// L'heure de « Je vais bien ».
+  final DateTime? reponse;
+
+  RendezVous avec({DateTime? fin, EtatVeille? etat, String? veilleur, DateTime? reponse}) => RendezVous(
+    lieu,
+    fin ?? this.fin,
+    etat: etat ?? this.etat,
+    veilleur: veilleur ?? this.veilleur,
+    reponse: reponse ?? this.reponse,
+  );
+}
+
 /// Une phrase de l'app elle-même dans la conversation.
 class Avis extends Contenu {
   const Avis(this.icone, this.texte, [this.detail = '']);
@@ -136,14 +200,19 @@ String enMots(Contenu c) => switch (c) {
   Vocal(:final nom) => nom.isEmpty ? 'Message vocal' : nom,
   FicheContact(:final personne) => 'Contact : ${personne.nom}',
   Sondage(:final question) => question,
+  Document(:final nom) => nom,
+  Lieu(:final direct) => direct ? 'Position partagée' : 'Lieu',
+  RendezVous() => 'Rendez-vous sûr',
   Avis(:final texte) => texte,
 };
 
-/// Peut partir vers une autre discussion. Ce qui ne se lit qu'une fois ne se transfère pas ; un sondage, non plus.
+/// Peut partir vers une autre discussion : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
 bool seTransfere(Contenu c) => switch (c) {
   Photo(:final vueUnique) => !vueUnique,
+  Document(:final vueUnique, :final etat) => !vueUnique && etat == EtatFichier.ici,
+  Lieu(:final direct) => !direct,
   Texte() || Vocal() || FicheContact() => true,
-  Sondage() || Avis() => false,
+  Sondage() || RendezVous() || Avis() => false,
 };
 
 class Message {

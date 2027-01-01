@@ -16,9 +16,13 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import '../theme/trace.dart';
+import 'document.dart';
 import 'lecteur.dart';
+import 'lieu.dart';
 import 'mots.dart';
+import 'rendez_vous.dart';
 import 'sondage.dart';
+import 'vision.dart';
 
 const _blanc = Color(0xFFFFFFFF);
 
@@ -198,6 +202,23 @@ class Bulle extends StatelessWidget {
         Text('Photo à vue unique'),
       ],
     ),
+    Document() => CarteDocument(
+      x,
+      fond: fond,
+      onTelecharge: actif ? () => Donnees.lis(context).telecharge(d.id, m.id) : null,
+      onArrete: actif ? () => Donnees.lis(context).arreteTelechargement(d.id, m.id) : null,
+      onOuvre: !actif
+          ? null
+          : () => voisDocument(
+              // La bulle d'un document à vue unique s'en va dès qu'il s'ouvre.
+              Navigator.of(context).context,
+              Donnees.lis(context).ouvreDocument(d.id, m.id),
+              x.nom,
+              mot: x.vueUnique ? 'Effacé en fermant' : null,
+            ),
+    ),
+    Lieu() => CarteLieu(x, discussion: d.id, de: m.de, actif: actif),
+    RendezVous() => CarteRendezVous(x, discussion: d.id, message: m.id, de: m.de, fond: fond, actif: actif),
     Avis() => const SizedBox(),
   };
 }

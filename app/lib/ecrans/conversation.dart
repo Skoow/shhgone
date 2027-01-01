@@ -23,11 +23,14 @@ import '../theme/icones.dart';
 import 'appel.dart';
 import 'barre_choix.dart';
 import 'bulle.dart';
+import 'document.dart';
 import 'emojis.dart';
 import 'fiche.dart';
+import 'lieu.dart';
 import 'menu_message.dart';
 import 'nouveau.dart';
 import 'nouveau_sondage.dart';
+import 'rendez_vous.dart';
 import 'saisie.dart';
 
 class EcranConversation extends StatelessWidget {
@@ -321,33 +324,39 @@ class _ConversationState extends State<_Conversation> {
 
       final l = [
         ('image', 'Photo, vidéo', () => _s.joins(d.id, Piece.galerie)),
+        ('file-pdf', 'Document', () => envoieDocument(context, d)),
+        ('map-pin', 'Position', () => envoieLieu(context, d)),
         ('user-circle-plus', 'Contact', () => _contact(d)),
         if (d.groupe) ('chart-bar', 'Sondage', () => nouveauSondage(context, d)),
+        ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
       ];
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (i, t, x) in l)
-            Expanded(
-              child: Touche(
-                nom: t,
-                onTap: () => puis(x),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      margin: const EdgeInsets.only(top: 14, bottom: 8),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
-                      child: Ic(i, taille: 27, couleur: c.action),
-                    ),
-                    Text(t, textAlign: TextAlign.center, style: style(14, 600, c.encre)),
-                  ],
+      return LayoutBuilder(
+        builder: (_, b) => Wrap(
+          runSpacing: 6,
+          children: [
+            for (final (i, t, x) in l)
+              SizedBox(
+                width: b.maxWidth / 3,
+                child: Touche(
+                  nom: t,
+                  onTap: () => puis(x),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        margin: const EdgeInsets.only(top: 14, bottom: 8),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
+                        child: Ic(i, taille: 27, couleur: c.action),
+                      ),
+                      Text(t, textAlign: TextAlign.center, style: style(14, 600, c.encre)),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     },
   );

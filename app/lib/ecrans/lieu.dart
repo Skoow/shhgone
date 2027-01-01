@@ -1,0 +1,230 @@
+import 'package:flutter/widgets.dart';
+
+import '../commun/composants.dart';
+import '../commun/donnees.dart';
+import '../commun/feuille.dart';
+import '../commun/page.dart';
+import '../commun/plan.dart';
+import '../commun/route.dart';
+import '../modele/modele.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
+
+const _blanc = Color(0xFFFFFFFF);
+
+/// Deux envois différents, dits avant et après : ma position en direct, ou le lieu de maintenant, qui ne bouge plus.
+Future<void> envoieLieu(BuildContext context, Discussion d) {
+  final s = Donnees.lis(context), ici = s.position(s.moi.id);
+  return feuille(
+    context,
+    titre: 'Position',
+    contenu: (f) {
+      final c = Th.of(f);
+      if (ici == null) return Text('Position du téléphone indisponible.', style: style(15.5, 400, c.gris));
+      Widget ligne(String icone, String t, String sous, VoidCallback f2) => Touche(
+        retrait: .985,
+        onTap: () {
+          Navigator.of(f).pop();
+          f2();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            spacing: 14,
+            children: [
+              Ic(icone, couleur: c.encre),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t, style: style(16, 600, c.encre)),
+                    Text(sous, style: style(14, 400, c.gris).copyWith(height: 1.35)),
+                  ],
+                ),
+              ),
+              Ic('caret-right', taille: 17, couleur: c.gris),
+            ],
+          ),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: SizedBox(height: 210, child: MiniCarte(ici.ou, qui: s.moi, direct: true)),
+          ),
+          const SizedBox(height: 8),
+          if (!d.groupe)
+            ligne('path', 'Partager ma position', "${d.nom} suit votre position jusqu'à l'arrêt du partage", () {
+              s.partage(d.id, true);
+              s.ecris(d.id, Lieu(ici.ou, direct: true));
+            }),
+          ligne('map-pin', 'Ce lieu seulement', 'Un point fixe, qui ne bouge plus', () => s.ecris(d.id, Lieu(ici.ou))),
+        ],
+      );
+    },
+  );
+}
+
+/// Un bout de carte qui ne se tire pas, centré sur un point.
+class MiniCarte extends StatefulWidget {
+  const MiniCarte(this.ou, {super.key, required this.qui, this.direct = false, this.libre = false});
+  final Offset ou;
+  final Personne qui;
+  final bool direct, libre;
+
+  @override
+  State<MiniCarte> createState() => _MiniCarteState();
+}
+
+class _MiniCarteState extends State<MiniCarte> {
+  late final _c = Cadrage(Donnees.lis(context).fond, widget.ou, widget.libre ? 1.51 : 1.2);
+
+  @override
+  void didUpdateWidget(MiniCarte o) {
+    super.didUpdateWidget(o);
+    if (o.ou != widget.ou && !widget.libre) _c.centre = widget.ou;
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Plan(
+    _c,
+    libre: widget.libre,
+    reperes: [(ou: widget.ou, taille: Pointeur.boite, pied: false, child: Pointeur(widget.qui, direct: widget.direct))],
+  );
+}
+
+/// Un lieu dans le fil. Envoyé, il ne bouge pas ; partagé, il suit la personne et s'arrête d'ici.
+class CarteLieu extends StatelessWidget {
+  const CarteLieu(this.x, {super.key, required this.discussion, required this.de, required this.actif});
+  final Lieu x;
+  final String discussion, de;
+  final bool actif;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), moi = de == s.moi.id, qui = s.personne(de);
+    final vif = x.direct && (moi ? s.partageVers(discussion) : s.position(de) != null);
+    final ou = vif ? s.position(de)?.ou ?? x.ou : x.ou;
+    final (titre, sous) = x.direct
+        ? (vif ? ('Position partagée', 'Pendant le partage') : ('Partage terminé', null))
+        : ('Lieu ${moi ? 'envoyé' : 'reçu'}', 'Il ne bouge pas');
+    return SizedBox(
+      width: 246,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 4),
+          Touche(
+            nom: 'Ouvrir la carte',
+            retrait: .985,
+            onTap: !actif || qui == null
+                ? null
+                : () => va(
+                    context,
+                    (_) => EcranLieu(
+                      ou,
+                      qui: qui,
+                      direct: vif,
+                      mot: vif
+                          ? (moi ? '${s.discussion(discussion)?.nom ?? ''} voit votre position' : 'Position partagée')
+                          : x.direct
+                          ? 'Partage terminé'
+                          : 'Lieu ${moi ? 'envoyé' : 'reçu'} : ce point ne bouge pas',
+                    ),
+                  ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(17),
+              child: SizedBox(
+                height: 150,
+                child: qui == null ? null : MiniCarte(ou, qui: qui, direct: vif),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 8, 2, 2),
+            child: Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        spacing: 6,
+                        children: [
+                          if (vif)
+                            Container(
+                              width: 9,
+                              height: 9,
+                              decoration: const BoxDecoration(color: Color(0xFF35C98A), shape: BoxShape.circle),
+                            ),
+                          Flexible(child: Text(titre, style: style(16, 700, _blanc).copyWith(height: 1.3))),
+                        ],
+                      ),
+                      if (sous != null) Text(sous, style: style(14, 400, _blanc).copyWith(height: 1.3)),
+                    ],
+                  ),
+                ),
+                if (vif && moi)
+                  Touche(
+                    nom: 'Arrêter le partage',
+                    onTap: actif ? () => s.partage(discussion, false) : null,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0x26FFFFFF),
+                        borderRadius: BorderRadius.circular(19),
+                      ),
+                      child: Text('Arrêter', style: style(14, 600, _blanc)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un point sur toute la carte.
+class EcranLieu extends StatelessWidget {
+  const EcranLieu(this.ou, {super.key, required this.qui, required this.mot, this.direct = false});
+  final Offset ou;
+  final Personne qui;
+  final String mot;
+  final bool direct;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        MiniCarte(ou, qui: qui, direct: direct, libre: true),
+        Positioned(
+          right: 16,
+          top: margeHaut(context),
+          child: Rond('x', nom: 'Fermer', fond: c.carte, couleur: c.encre, onTap: () => Navigator.of(context).pop()),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: margeBas(context),
+          child: Panneau(
+            child: Text(mot, textAlign: TextAlign.center, style: style(15.5, 600, c.encre)),
+          ),
+        ),
+      ],
+    );
+  }
+}

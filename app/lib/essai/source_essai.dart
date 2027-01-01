@@ -9,6 +9,7 @@ import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'code.dart';
+import 'feuillet.dart';
 import 'fond.dart';
 import 'paysage.dart';
 import 'plan.dart' as plan;
@@ -232,6 +233,13 @@ class SourceEssai extends Source {
       ],
       'max': [
         m('max', 16, 12, const Texte("Tu as pu l'envoyer ?"), reste: .1),
+        m('max', 16, 14, const Document('Devis.pdf', 2400000, ref: 'devis', etat: EtatFichier.aTelecharger), reste: .3),
+        m(
+          'max',
+          16,
+          15,
+          const Document('Contrat.pdf', 1100000, ref: 'contrat', etat: EtatFichier.aTelecharger, vueUnique: true),
+        ),
         m('moi', 16, 20, const Texte('Le dossier est parti'), reste: .3, reactions: {'max': '👍'}),
       ],
       'famille': [
@@ -275,7 +283,10 @@ class SourceEssai extends Source {
       ],
       'awa': [m('awa', 21, 10, const Photo(null, vueUnique: true))],
       'club': [m('sarah', 19, 2, const Texte('Sortie samedi à 9 h'))],
-      'noe': [m('moi', 12, 40, const Texte('On se voit demain ?'), etat: EtatEnvoi.recu)],
+      'noe': [
+        m('noe', 12, 31, RendezVous('Concert', le(0, 22, 0))),
+        m('moi', 12, 40, const Texte('On se voit demain ?'), etat: EtatEnvoi.recu),
+      ],
       'sarah': [m('moi', 10, 0, const Texte("Je t'envoie l'adresse"), etat: EtatEnvoi.envoye)],
     };
     _categories = [
@@ -755,7 +766,9 @@ class SourceEssai extends Source {
         apercu: Apercu(enMots(c), etat: EtatEnvoi.envoye),
       ),
     );
-    if (_fixe == null) _vit(discussion, id, d);
+    if (_fixe != null) return;
+    _vit(discussion, id, d);
+    if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
   }
 
   /// Ce que ferait l'autre téléphone : recevoir, lire, puis répondre.
@@ -783,6 +796,60 @@ class SourceEssai extends Source {
   @override
   void joins(String discussion, Piece p) =>
       ecris(discussion, p == Piece.vocal ? Vocal(const Duration(seconds: 7), _onde(30, 3)) : Photo(paysage));
+
+  @override
+  Future<Document?> choisisDocument() async => const Document('Programme.pdf', 820000, ref: 'programme');
+  @override
+  Future<List<Uint8List>> pages(Document d) async => [await feuillet(d.nom.split('.').first)];
+  @override
+  Future<List<Uint8List>> ouvreDocument(String discussion, String message) async {
+    final d = _fils[discussion]!.firstWhere((m) => m.id == message).contenu as Document;
+    if (d.vueUnique) efface(discussion, message, partout: true);
+    return pages(d);
+  }
+
+  void _document(String discussion, String message, Document Function(Document) f) =>
+      _message(discussion, message, (m) => m.avec(contenu: f(m.contenu as Document)));
+  final _arrivees = <String, Timer>{};
+  @override
+  void telecharge(String discussion, String message) {
+    _document(discussion, message, (d) => d.avec(etat: EtatFichier.arrive, part: _fixe == null ? 0 : .35));
+    if (_fixe != null) return;
+    var p = 0.0;
+    _arrivees[message] = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      if ((p += .025) < 1) return _document(discussion, message, (d) => d.avec(part: p));
+      t.cancel();
+      termine(discussion, message);
+    });
+  }
+
+  void termine(String discussion, String message) =>
+      _document(discussion, message, (d) => d.avec(etat: EtatFichier.ici, part: 1));
+
+  @override
+  void arreteTelechargement(String discussion, String message) {
+    _arrivees.remove(message)?.cancel();
+    _document(discussion, message, (d) => d.avec(etat: EtatFichier.aTelecharger, part: 0));
+  }
+
+  void _veille(String discussion, String message, RendezVous Function(RendezVous) f) =>
+      _message(discussion, message, (m) => m.avec(contenu: f(m.contenu as RendezVous)));
+  @override
+  void prolonge(String discussion, String message, Duration d) =>
+      _veille(discussion, message, (r) => r.avec(fin: r.fin.add(d)));
+  @override
+  void jeVaisBien(String discussion, String message) =>
+      _veille(discussion, message, (r) => r.avec(etat: EtatVeille.finie, reponse: maintenant));
+  @override
+  void repondsVeille(String discussion, String message, {required bool accepte}) =>
+      _veille(discussion, message, (r) => r.avec(etat: accepte ? EtatVeille.active : EtatVeille.refusee));
+
+  /// Quelqu'un accepte de veiller sur mon dernier rendez-vous.
+  void accepteVeille(String discussion) {
+    final m = _fils[discussion]!.lastWhere((m) => m.contenu is RendezVous && m.de == moi.id);
+    final qui = _discussions[discussion]!.membres.firstWhere((p) => p.id != moi.id).id;
+    _veille(discussion, m.id, (r) => r.avec(etat: EtatVeille.active, veilleur: qui));
+  }
 
   @override
   bool modifie(String discussion, String message, String texte) {

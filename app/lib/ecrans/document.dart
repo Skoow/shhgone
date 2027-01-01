@@ -1,0 +1,333 @@
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+
+import '../commun/composants.dart';
+import '../commun/donnees.dart';
+import '../commun/feuille.dart';
+import '../commun/temps.dart';
+import '../modele/modele.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
+import '../theme/trace.dart';
+import 'vision.dart';
+
+const _blanc = Color(0xFFFFFFFF);
+
+/// Choisit un document, le montre, puis l'envoie, à garder ou à voir une seule fois.
+Future<void> envoieDocument(BuildContext context, Discussion d) async {
+  final s = Donnees.lis(context), x = await s.choisisDocument();
+  if (x == null || !context.mounted) return;
+  await feuille<void>(
+    context,
+    titre: 'Envoyer un document',
+    contenu: (f) {
+      final c = Th.of(f);
+      void part(bool une) {
+        Navigator.of(f).pop();
+        s.ecris(d.id, x.avec(vueUnique: une));
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Touche(
+            nom: 'Ouvrir ${x.nom}',
+            retrait: .985,
+            onTap: () => voisDocument(f, s.pages(x), x.nom),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  _Tete(x, c.encre, c.carte),
+                  Text("Toucher pour l'ouvrir", style: style(14, 400, c.gris)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            spacing: 9,
+            children: [
+              Expanded(
+                child: Touche(
+                  nom: 'Envoyer, à voir une seule fois',
+                  onTap: () => part(true),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: c.creux,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: c.trait, width: 1.5),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: 8,
+                      children: [
+                        UneVue(taille: 23, couleur: c.action),
+                        Flexible(
+                          child: Text('Une seule vue', textAlign: TextAlign.center, style: style(15.5, 600, c.action)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: Gros('Envoyer', onTap: () => part(false))),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Un document dans le fil : il se télécharge, puis s'ouvre. À vue unique, il ne fait que s'ouvrir.
+class CarteDocument extends StatefulWidget {
+  const CarteDocument(
+    this.x, {
+    super.key,
+    required this.fond,
+    required this.onTelecharge,
+    required this.onArrete,
+    required this.onOuvre,
+  });
+  final Document x;
+  final Color fond;
+  final VoidCallback? onTelecharge, onArrete, onOuvre;
+
+  @override
+  State<CarteDocument> createState() => _CarteDocumentState();
+}
+
+class _CarteDocumentState extends State<CarteDocument> {
+  @override
+  void didUpdateWidget(CarteDocument o) {
+    super.didUpdateWidget(o);
+    if (!widget.x.vueUnique || o.x.etat != EtatFichier.arrive || widget.x.etat != EtatFichier.ici) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? widget.onOuvre?.call() : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CarteDocument(:x, :fond, :onTelecharge, :onArrete, :onOuvre) = widget;
+    final bouton = switch (x.etat) {
+      EtatFichier.rate => ('arrow-clockwise', 'Réessayer'),
+      EtatFichier.aTelecharger when !x.vueUnique => ('download-simple', 'Télécharger'),
+      EtatFichier.aTelecharger => (null, 'Ouvrir'),
+      _ => null,
+    };
+    final tete = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: _Tete(x, _blanc, fond, onArrete: onArrete),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 216),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (x.etat == EtatFichier.ici)
+            Touche(nom: 'Ouvrir ${x.nom}', retrait: .985, onTap: onOuvre, child: tete)
+          else
+            tete,
+          if (bouton case (final icone, final t))
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Touche(
+                nom: '$t ${x.nom}',
+                onTap: onTelecharge,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 42),
+                  decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(16)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 8,
+                    children: [
+                      if (icone != null) Ic(icone, taille: 18, couleur: fond),
+                      Text(t, style: style(15, 600, fond)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le fichier dans son rond, son nom, son poids, et où il en est.
+class _Tete extends StatelessWidget {
+  const _Tete(this.x, this.encre, this.fond, {this.onArrete});
+  final Document x;
+  final Color encre, fond;
+  final VoidCallback? onArrete;
+
+  String get _sous {
+    if (x.etat == EtatFichier.rate) return 'Pas téléchargé';
+    final poids = enOctets(x.octets);
+    if (x.etat == EtatFichier.arrive) return '${enOctets((x.octets * x.part).round())} sur $poids';
+    return x.vueUnique ? '$poids · Une seule vue' : poids;
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 13,
+    children: [
+      _Rond(x, encre, fond),
+      Flexible(
+        fit: FlexFit.tight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              x.nom,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style(16.5, 700, encre).copyWith(height: 1.3),
+            ),
+            Text(
+              _sous,
+              style: style(
+                14,
+                400,
+                encre.withValues(alpha: .8),
+              ).copyWith(height: 1.35, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ],
+        ),
+      ),
+      if (x.etat == EtatFichier.arrive)
+        Touche(
+          nom: 'Annuler',
+          onTap: onArrete,
+          child: SizedBox.square(
+            dimension: 40,
+            child: Center(child: Ic('x', taille: 18, couleur: encre)),
+          ),
+        ),
+    ],
+  );
+}
+
+class _Rond extends StatelessWidget {
+  const _Rond(this.x, this.encre, this.fond);
+  final Document x;
+  final Color encre, fond;
+
+  @override
+  Widget build(BuildContext context) {
+    final point = x.nom.lastIndexOf('.'), ext = point < 0 ? '' : x.nom.substring(point + 1).toUpperCase();
+    final recu = x.etat == EtatFichier.ici && x.part == 1;
+    return SizedBox.square(
+      dimension: 56,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: const Size.square(56),
+            painter: _Anneau(
+              encre,
+              part: x.etat == EtatFichier.arrive ? x.part : null,
+              perce: recu || x.vueUnique || x.etat == EtatFichier.rate,
+            ),
+          ),
+          CustomPaint(
+            size: const Size(29, 36),
+            painter: _Feuille(encre),
+            child: SizedBox(
+              width: 29,
+              height: 36,
+              child: Align(
+                alignment: const Alignment(0, .45),
+                child: Text(
+                  ext.substring(0, min(4, ext.length)),
+                  textScaler: TextScaler.noScaling,
+                  style: style(ext.length > 3 ? 7.5 : 9.5, 800, encre, .2),
+                ),
+              ),
+            ),
+          ),
+          if (x.vueUnique)
+            Positioned(right: -1, bottom: -1, child: UneVue(taille: 21, couleur: encre))
+          else if (recu || x.etat == EtatFichier.rate)
+            Positioned(
+              right: -1,
+              bottom: -1,
+              child: Semantics(
+                label: recu ? 'Sur ce téléphone' : 'Échec',
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Color(recu ? 0xFF1E9E5A : 0xFFE0404F), shape: BoxShape.circle),
+                  child: Ic(recu ? 'check' : 'x', taille: 12, couleur: _blanc),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le rond, échancré autour de sa pastille, et l'avancée du téléchargement.
+class _Anneau extends CustomPainter {
+  _Anneau(this.encre, {required this.part, required this.perce});
+  final Color encre;
+  final double? part;
+  final bool perce;
+
+  @override
+  void paint(Canvas z, Size t) {
+    var p = Path()..addOval(Offset.zero & t);
+    if (perce) {
+      p = Path.combine(
+        PathOperation.difference,
+        p,
+        Path()..addOval(Rect.fromCircle(center: const Offset(47, 47), radius: 12.5)),
+      );
+    }
+    z.drawPath(p, Paint()..color = encre.withValues(alpha: .15));
+    if (part case final a?) {
+      final r = (Offset.zero & t).deflate(1.6);
+      final trait = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..color = encre.withValues(alpha: .22);
+      z
+        ..drawOval(r, trait)
+        ..drawArc(r, -pi / 2, 2 * pi * a, false, trait..color = encre);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Anneau o) => o.part != part || o.encre != encre || o.perce != perce;
+}
+
+class _Feuille extends CustomPainter {
+  _Feuille(this.encre);
+  final Color encre;
+  static final _trace = lisTrace(
+    'M20 1.5H6A4.5 4.5 0 0 0 1.5 6v28A4.5 4.5 0 0 0 6 38.5h20a4.5 4.5 0 0 0 4.5-4.5V12ZM20 1.5V8a4 4 0 0 0 4 4h6.5',
+  );
+
+  @override
+  void paint(Canvas z, Size t) => z
+    ..scale(t.width / 32)
+    ..drawPath(
+      _trace,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.9
+        ..strokeJoin = StrokeJoin.round
+        ..color = encre,
+    );
+
+  @override
+  bool shouldRepaint(_Feuille o) => o.encre != encre;
+}

@@ -3,12 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
+import 'package:shhgone/modele/modele.dart';
 
 import 'outils.dart';
 
 typedef Chemin = Future<void> Function(WidgetTester t);
 
-Future<void> discussion(WidgetTester t, String nom) => touche(t, find.text(nom).hitTestable());
+Future<void> discussion(WidgetTester t, String nom) => vers(t, find.text(nom));
 
 Future<void> menu(WidgetTester t, String texte) async {
   final f = find.descendant(of: find.byType(ListView), matching: find.text(texte, findRichText: true));
@@ -145,6 +146,61 @@ final Map<String, Chemin> ecrans = {
     await discussion(t, 'Famille');
     await touche(t, 'Joindre');
   },
+  'envoiedoc': (t) async {
+    await discussion(t, 'Max');
+    await touche(t, 'Joindre');
+    await touche(t, 'Document');
+  },
+  'document': (t) async {
+    await ecrans['envoiedoc']!(t);
+    await touche(t, 'Ouvrir Programme.pdf');
+    await calcule(t);
+  },
+  'docsconv': (t) async {
+    await ecrans['envoiedoc']!(t);
+    await touche(t, 'Envoyer');
+    final s = source(t);
+    s.telecharge('max', s.messages('max').firstWhere((m) => m.contenu is Document).id);
+    await pose(t);
+  },
+  'lieu': (t) async {
+    await discussion(t, 'Lina');
+    await touche(t, 'Joindre');
+    await touche(t, 'Position');
+  },
+  'lieuenvoye': (t) async {
+    await ecrans['lieu']!(t);
+    await touche(t, find.text('Partager ma position'));
+    await touche(t, 'Joindre');
+    await touche(t, 'Position');
+    await touche(t, find.text('Ce lieu seulement'));
+  },
+  'lieugrand': (t) async {
+    await ecrans['lieuenvoye']!(t);
+    await touche(t, find.bySemanticsLabel('Ouvrir la carte').hitTestable().last);
+  },
+  'rdv': (t) async {
+    await discussion(t, 'Lina');
+    await touche(t, 'Joindre');
+    await touche(t, 'Rendez-vous sûr');
+    await t.enterText(find.byType(EditableText).last, 'Café du Port, avec Sam');
+    await pose(t);
+  },
+  'rdvactif': (t) async {
+    await ecrans['rdv']!(t);
+    await touche(t, 'Commencer');
+    source(t).accepteVeille('lina');
+    await pose(t);
+  },
+  'rdvsans': (t) async {
+    await ecrans['rdvactif']!(t);
+    await touche(t, find.text('Si je ne réponds pas\u202f?'));
+  },
+  'rdvfini': (t) async {
+    await ecrans['rdvactif']!(t);
+    await touche(t, find.text('Je vais bien'));
+  },
+  'noeconv': (t) => discussion(t, 'Noé'),
   'sondage': (t) async {
     await discussion(t, 'Famille');
     await touche(t, 'Joindre');
