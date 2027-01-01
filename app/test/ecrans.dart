@@ -380,6 +380,16 @@ final Map<String, Chemin> ecrans = {
     source(t).joins('sarah', Piece.vocal);
     await pose(t);
   },
+  'nouveaucanal': (t) async {
+    await touche(t, 'Nouvelle discussion');
+    await touche(t, find.text('Canal'));
+  },
+  'canalconv': (t) => discussion(t, 'Club photo'),
+  'canalfiche': (t) async {
+    await ecrans['canalconv']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
+    await enBas(t);
+  },
   'cadrer': (t) async {
     await ecrans['profil']!(t);
     await touche(t, 'Changer ma photo');

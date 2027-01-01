@@ -40,7 +40,8 @@ Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne)
       else
         // Toujours là, code ou pas : rien ne trahit des discussions cachées.
         Entree('eye-slash', 'Cacher', () => _cache(context, d.id)),
-      if (d.groupe) Entree('sign-out', 'Quitter le groupe', () => quitteGroupe(context, d)),
+      if (d.groupe)
+        Entree('sign-out', d.canal ? 'Quitter le canal' : 'Quitter le groupe', () => quitteGroupe(context, d)),
       Entree('trash', 'Supprimer', danger: true, () {
         s.supprimeDiscussion(d.id);
         dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));

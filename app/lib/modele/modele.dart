@@ -292,6 +292,7 @@ class Discussion {
     required this.heure,
     this.membres = const [],
     this.groupe = false,
+    this.canal = false,
     this.nonLus = 0,
     this.epinglee = false,
     this.verrouillee = false,
@@ -320,6 +321,10 @@ class Discussion {
   /// À deux : l'autre seul. Groupe : tout le monde, moi compris.
   final List<Personne> membres;
   final bool groupe, epinglee;
+
+  /// Un groupe où seuls les administrateurs écrivent, choisi à la création. Ses membres ne se voient pas.
+  final bool canal;
+  bool ecrit(String moi) => !canal || admins.contains(moi);
 
   /// Verrouillée : s'ouvre avec le visage ou un code. Cachée : ne se voit qu'après le code secret. Sur cet appareil.
   final bool verrouillee, cachee;
@@ -378,6 +383,7 @@ class Discussion {
     heure: heure ?? this.heure,
     membres: membres ?? this.membres,
     groupe: groupe,
+    canal: canal,
     nonLus: nonLus ?? this.nonLus,
     epinglee: epinglee ?? this.epinglee,
     verrouillee: verrouillee ?? this.verrouillee,

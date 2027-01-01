@@ -281,6 +281,9 @@ abstract class Source extends ChangeNotifier {
   void parleAuRepondeur() {}
   void finitRepondeur({required bool envoie}) {}
 
+  /// Comme [creeGroupe], où je suis seul à écrire. Rien : pas créé.
+  String? creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) => null;
+
   /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
   void videDiscussion(String discussion) {}
 

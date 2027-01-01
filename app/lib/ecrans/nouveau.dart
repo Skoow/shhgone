@@ -13,13 +13,13 @@ import '../theme/oklch.dart';
 import 'conversation.dart';
 import 'groupe.dart';
 
-/// Commencer : une discussion à deux, ou un groupe.
+/// Commencer : une discussion à deux, un groupe ou un canal.
 Future<void> nouvelleDiscussion(BuildContext context) => feuille(
   context,
   titre: 'Nouveau',
   contenu: (f) {
     final c = Th.of(f);
-    Widget tuile(bool groupe, String nom, String sous, VoidCallback onTap) => Expanded(
+    Widget tuile(_Dessin dessin, String nom, String sous, VoidCallback onTap) => Expanded(
       child: Touche(
         onTap: () {
           Navigator.of(f).pop();
@@ -30,10 +30,7 @@ Future<void> nouvelleDiscussion(BuildContext context) => feuille(
           decoration: BoxDecoration(color: melange(c.action, c.fond, .08), borderRadius: BorderRadius.circular(26)),
           child: Column(
             children: [
-              CustomPaint(
-                size: const Size(96, 72),
-                painter: _Points(c.action, groupe: groupe),
-              ),
+              CustomPaint(size: const Size(96, 72), painter: _Points(c.action, dessin)),
               const SizedBox(height: 12),
               Text(nom, style: style(16, 620, c.encre).copyWith(height: 1.4)),
               Text(sous, textAlign: TextAlign.center, style: style(13, 400, c.gris, .1).copyWith(height: 1.4)),
@@ -42,17 +39,26 @@ Future<void> nouvelleDiscussion(BuildContext context) => feuille(
         ),
       ),
     );
-    return Row(
-      spacing: 10,
-      children: [
-        tuile(
-          false,
-          'Discussion',
-          'À deux',
-          () => choisisContact(context, 'Nouvelle discussion', (p) => ouvreDiscussion(context, p.id)),
-        ),
-        tuile(true, 'Groupe', 'Tous écrivent', () => va(context, (_) => const EcranNouveauGroupe())),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        spacing: 10,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tuile(
+            _Dessin.bulles,
+            'Discussion',
+            'À deux',
+            () => choisisContact(context, 'Nouvelle discussion', (p) => ouvreDiscussion(context, p.id)),
+          ),
+          tuile(_Dessin.gens, 'Groupe', 'Tous écrivent', () => va(context, (_) => const EcranNouveauGroupe())),
+          tuile(
+            _Dessin.ondes,
+            'Canal',
+            'Vous seul pouvez écrire',
+            () => va(context, (_) => const EcranNouveauGroupe(canal: true)),
+          ),
+        ],
+      ),
     );
   },
 );
@@ -94,11 +100,13 @@ Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Per
       ),
     );
 
-/// Deux bulles, ou trois personnes, en petits points comme nos photos.
+enum _Dessin { bulles, gens, ondes }
+
+/// Deux bulles, trois personnes ou une voix qui porte, en petits points comme nos photos.
 class _Points extends CustomPainter {
-  _Points(this.couleur, {required this.groupe});
+  _Points(this.couleur, this.dessin);
   final Color couleur;
-  final bool groupe;
+  final _Dessin dessin;
 
   static bool _boite(double x, double y, double a, double b, double l, double h, double r) {
     final u = max((x - a - l / 2).abs() - l / 2 + r, 0.0), v = max((y - b - h / 2).abs() - h / 2 + r, 0.0);
@@ -112,7 +120,7 @@ class _Points extends CustomPainter {
       (y < b + 31 * k && _boite(x, y, a - 17 * k - m, b + 12.5 * k - m, 34 * k + 2 * m, 40 * k, 16 * k));
 
   double _force(double x, double y) {
-    if (groupe) {
+    if (dessin == _Dessin.gens) {
       if (_quelquun(x, y, 48, 27, 1.12)) return 1;
       if (_quelquun(x, y, 48, 27, 1.12, 3.4)) return 0;
       return _quelquun(x, y, 21, 22, .92) || _quelquun(x, y, 75, 22, .92) ? .36 : 0;
@@ -126,6 +134,26 @@ class _Points extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
+    if (dessin == _Dessin.ondes) {
+      // Rayon du cercle, nombre de points, taille, force.
+      for (final (r, n, taille, f) in const [
+        (0.0, 1, 2.6, 1.0),
+        (5.6, 7, 2.3, 1.0),
+        (11.2, 14, 1.9, 1.0),
+        (19.0, 20, 1.6, .7),
+        (26.0, 28, 1.4, .45),
+        (33.0, 36, 1.2, .25),
+      ]) {
+        for (var j = 0; j < n; j++) {
+          z.drawCircle(
+            const Offset(48, 36) + Offset.fromDirection(j / n * 2 * pi, r),
+            taille,
+            Paint()..color = couleur.withValues(alpha: f),
+          );
+        }
+      }
+      return;
+    }
     for (var y = 2.0; y < 72; y += 3.4) {
       for (var x = 2.0; x < 95; x += 3.4) {
         final f = _force(x, y);

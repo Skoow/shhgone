@@ -47,12 +47,13 @@ class EcranGroupe extends StatefulWidget {
 }
 
 class _EcranGroupeState extends State<EcranGroupe> {
-  late final _nom = TextEditingController(text: Donnees.lis(context).discussion(widget.id)!.nom);
+  late final TextEditingController _nom;
   final _foyer = FocusNode();
 
   @override
   void initState() {
     super.initState();
+    _nom = TextEditingController(text: Donnees.lis(context).discussion(widget.id)!.nom);
     _foyer.addListener(() {
       if (!_foyer.hasFocus) _renomme();
     });
@@ -77,7 +78,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
     if (d == null) return ColoredBox(color: c.fond);
     final admin = d.admins.contains(s.moi.id);
     return PageTitre(
-      titre: 'Groupe',
+      titre: d.canal ? 'Canal' : 'Groupe',
       retour: true,
       onglets: false,
       enfants: [
@@ -123,7 +124,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
           Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
           Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d)),
         ]),
-        Groupe(titre: 'Pour tout le groupe', [
+        Groupe(titre: 'Pour tout le ${d.canal ? 'canal' : 'groupe'}', [
           Ligne(
             'timer',
             'Durée proposée aux membres',
@@ -177,15 +178,24 @@ class _EcranGroupeState extends State<EcranGroupe> {
         ],
         Groupe(titre: '${d.membres.length} membre${d.membres.length > 1 ? 's' : ''}', filet: 60, [
           for (final p in d.membres)
-            _Membre(
-              p,
-              nom: p.id == s.moi.id ? 'Vous' : p.nom,
-              sous: d.admins.contains(p.id) ? 'Administrateur' : null,
-              onTap: p.id == s.moi.id ? null : () => _membre(context, d.id, p),
-            ),
+            // Dans un canal, un membre ne voit que les administrateurs ; la source ne lui donne pas les autres noms.
+            if (!d.canal || admin || p.id == s.moi.id || d.admins.contains(p.id))
+              _Membre(
+                p,
+                nom: p.id == s.moi.id ? 'Vous' : p.nom,
+                sous: d.admins.contains(p.id) ? 'Administrateur' : null,
+                onTap: p.id == s.moi.id ? null : () => _membre(context, d.id, p),
+              ),
           for (final p in d.invites) _Membre(p, nom: p.nom, sous: 'Invitation envoyée'),
         ]),
-        Groupe([Ligne('sign-out', 'Quitter le groupe', danger: true, onTap: () => quitteGroupe(context, d))]),
+        Groupe([
+          Ligne(
+            'sign-out',
+            d.canal ? 'Quitter le canal' : 'Quitter le groupe',
+            danger: true,
+            onTap: () => quitteGroupe(context, d),
+          ),
+        ]),
       ],
     );
   }
@@ -426,8 +436,9 @@ class CaseLien extends StatelessWidget {
 
 /// Un nouveau groupe : son image se compose avec les personnes choisies.
 class EcranNouveauGroupe extends StatefulWidget {
-  const EcranNouveauGroupe({super.key, this.avec});
+  const EcranNouveauGroupe({super.key, this.avec, this.canal = false});
   final String? avec;
+  final bool canal;
 
   @override
   State<EcranNouveauGroupe> createState() => _EcranNouveauGroupeState();
@@ -437,7 +448,9 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
   static const _vies = [('Toujours', null), ('1 jour', 1), ('3 jours', 3), ('7 jours', 7), ('30 jours', 30)];
   final _nom = TextEditingController();
   late final _qui = {?widget.avec};
-  var _vie = 0, _cache = false;
+  late final _quoi = widget.canal ? 'canal' : 'groupe';
+  late var _cache = widget.canal;
+  var _vie = 0;
 
   @override
   void dispose() {
@@ -447,12 +460,14 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
 
   void _cree() {
     final s = Donnees.lis(context), nav = Navigator.of(context), j = _vies[_vie].$2;
-    final id = s.creeGroupe(
+    final cree = widget.canal ? s.creeCanal : s.creeGroupe;
+    final id = cree(
       _nom.text.trim(),
       _qui,
       vie: j == null ? null : Duration(days: j),
       cacheComptes: _cache,
     );
+    if (id == null) return aVenir(context);
     nav.pushReplacement(PageGlisse<void>((_) => EcranConversation(id)));
   }
 
@@ -462,12 +477,16 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
     return Stack(
       children: [
         PageTitre(
-          titre: 'Nouveau groupe',
+          titre: 'Nouveau $_quoi',
           retour: true,
           fondu: false,
           onglets: false,
           enfants: [
-            Center(child: _Image([for (final q in _qui) s.personne(q)!])),
+            Center(
+              child: _Image([
+                for (final q in _qui) s.personne(q)!,
+              ], vide: widget.canal ? 'megaphone-simple' : 'users-three'),
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -476,7 +495,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
                 child: Center(
                   child: Champ(
                     texte: _nom,
-                    indice: 'Nom du groupe',
+                    indice: 'Nom du $_quoi',
                     taille: 24,
                     graisse: 620,
                     max: 40,
@@ -502,13 +521,13 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
             Groupe([
               Ligne(
                 'hourglass-medium',
-                'Durée du groupe',
+                'Durée du $_quoi',
                 valeur: _vies[_vie].$1,
                 onTap: () => feuille<void>(
                   context,
-                  titre: 'Durée du groupe',
+                  titre: 'Durée du $_quoi',
                   info:
-                      "Se choisit maintenant et ne change plus. À la fin, le groupe et tout ce qu'il contient "
+                      "Se choisit maintenant et ne change plus. À la fin, le $_quoi et tout ce qu'il contient "
                       "s'effacent chez tout le monde. Le trait autour de sa photo montre le temps qui reste.",
                   contenu: (_) => ListeChoix(
                     valeurs: [for (final (n, _) in _vies) n],
@@ -534,7 +553,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
           child: Container(
             padding: EdgeInsets.fromLTRB(16, 14, 16, margeBas(context) + 8),
             color: c.fond,
-            child: Gros('Créer le groupe', onTap: pret ? _cree : null),
+            child: Gros('Créer le $_quoi', onTap: pret ? _cree : null),
           ),
         ),
       ],
@@ -543,8 +562,9 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
 }
 
 class _Image extends StatelessWidget {
-  const _Image(this.l);
+  const _Image(this.l, {required this.vide});
   final List<Personne> l;
+  final String vide;
 
   @override
   Widget build(BuildContext context) {
@@ -564,7 +584,7 @@ class _Image extends StatelessWidget {
                 height: 88,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(32)),
-                child: Ic('users-three', taille: 38, couleur: c.action),
+                child: Ic(vide, taille: 38, couleur: c.action),
               ),
             )
           : Stack(

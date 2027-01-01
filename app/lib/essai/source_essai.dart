@@ -162,6 +162,7 @@ class SourceEssai extends Source {
         id: 'club',
         nom: 'Club photo',
         groupe: true,
+        canal: true,
         membres: [moi, p('sarah'), p('max')],
         admins: {'sarah'},
         nonLus: 1,
@@ -692,7 +693,13 @@ class SourceEssai extends Source {
   }
 
   @override
-  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) {
+  String creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) =>
+      _cree(nom, membres, vie, canal: false);
+  @override
+  String creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) =>
+      _cree(nom, membres, vie, canal: true);
+
+  String _cree(String nom, Set<String> membres, Duration? vie, {required bool canal}) {
     final id = 'g${_suite++}', n = maintenant;
     _fils[id] = [
       if (vie != null)
@@ -700,15 +707,18 @@ class SourceEssai extends Source {
           id: 'm${_suite++}',
           de: moi.id,
           heure: n,
-          contenu: const Avis('hourglass-medium', 'Groupe éphémère', 'effacé chez tous à la fin'),
+          contenu: Avis('hourglass-medium', '${canal ? 'Canal' : 'Groupe'} éphémère', 'effacé chez tous à la fin'),
         ),
     ];
     _discussions[id] = Discussion(
       id: id,
       nom: nom,
       groupe: true,
+      canal: canal,
       heure: n,
-      apercu: const Apercu('Groupe créé', icone: 'users-three'),
+      apercu: canal
+          ? const Apercu('Canal créé', icone: 'megaphone-simple')
+          : const Apercu('Groupe créé', icone: 'users-three'),
       membres: [moi],
       admins: {moi.id},
       invites: {for (final m in membres) _personnes[m]!},

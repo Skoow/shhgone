@@ -67,6 +67,34 @@ class EcranConversation extends StatelessWidget {
   }
 }
 
+/// Dans un canal, à la place de la saisie.
+class _Lecture extends StatelessWidget {
+  const _Lecture();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Verre(
+        rayon: 26,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 9,
+            children: [
+              Ic('megaphone-simple', taille: 20, couleur: c.gris),
+              Flexible(child: Text('Seuls les administrateurs écrivent', style: style(15.5, 500, c.gris))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Conversation extends StatefulWidget {
   const _Conversation(this.id);
   final String id;
@@ -228,7 +256,7 @@ class _ConversationState extends State<_Conversation> {
         ),
       ),
       entrees: [
-        Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
+        if (d.ecrit(_s.moi.id)) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
         if (x is Texte) Entree('copy', 'Copier', () => Clipboard.setData(ClipboardData(text: x.texte))),
         if (moi && x is Texte && m.etat != EtatEnvoi.vu)
           Entree('pencil-simple', 'Modifier', () {
@@ -239,11 +267,12 @@ class _ConversationState extends State<_Conversation> {
             _foyer.requestFocus();
           }),
         if (moi) Entree('info', 'Infos', () => _infos(m)),
-        Entree(
-          'push-pin',
-          m.epingle?.$1 == _s.moi.id ? "Retirer l'épingle" : 'Épingler 24 h',
-          () => _s.epingle(d.id, m.id, m.epingle?.$1 != _s.moi.id),
-        ),
+        if (d.ecrit(_s.moi.id))
+          Entree(
+            'push-pin',
+            m.epingle?.$1 == _s.moi.id ? "Retirer l'épingle" : 'Épingler 24 h',
+            () => _s.epingle(d.id, m.id, m.epingle?.$1 != _s.moi.id),
+          ),
         Entree('check', 'Sélectionner', () => setState(() => _coches = {m.id})),
         Entree('trash', 'Supprimer', () => _supprime(m, d), danger: true),
       ],
@@ -494,7 +523,7 @@ class _ConversationState extends State<_Conversation> {
                                 ),
                               ),
                               _ => _Tire(
-                                onRepond: parti ? null : () => _repondre(x),
+                                onRepond: parti || !d.ecrit(s.moi.id) ? null : () => _repondre(x),
                                 child: Align(
                                   alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
                                   child: Opacity(
@@ -575,6 +604,8 @@ class _ConversationState extends State<_Conversation> {
               key: _bas,
               child: _coches != null
                   ? _barreChoix(d)
+                  : !d.ecrit(s.moi.id)
+                  ? const _Lecture()
                   : Saisie(
                       d: d,
                       foyer: _foyer,
@@ -831,7 +862,7 @@ class _Tete extends StatelessWidget {
             ),
           ),
         ),
-        if (!d.notes)
+        if (!d.notes && d.ecrit(s.moi.id))
           Verre(
             rayon: 25,
             child: Padding(
