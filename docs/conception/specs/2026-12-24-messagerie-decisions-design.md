@@ -2083,3 +2083,26 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Notes** : pas de réponse. Menu : choisir, copier, supprimer. Glisser vers la droite supprime. Aucune question, « Annuler » pendant 5 s. Un nombre sur le bouton des notes dit les notes arrivées et pas encore vues ; il ne
     quitte pas le téléphone.
   - **Confirmer une suppression** (appels, discussions, nettoyage) : le même petit panneau, un titre, une ligne, deux boutons.
+- **D42-303, réponses du propriétaire** (1er janvier 2027, questions posées une à une ; à porter dans la maquette, l'app, le moteur et le serveur) :
+  - **Épingle** : elle garde le message 24 h, même si sa propre durée finissait avant. Seule la personne qui l'a mise peut la retirer. Effacé par son auteur avant la fin, le message n'entre pas dans les notes.
+    **Seuls les messages écrits s'épinglent** : ni photo, ni vidéo, ni fichier, ni vocal (remplace « fichier » de D42-300).
+  - **Une note venue d'une épingle ne dit pas de qui elle vient** : ni nom, ni photo, ni groupe, à l'écran comme dans ce que l'app garde ; elle pourrait sinon servir de preuve contre son auteur. À gauche, même bulle que dans une
+    discussion (remplace « avec le nom de son auteur » de D42-300). Limite : le texte peut nommer quelqu'un.
+  - **Notes** : texte et ses propres vocaux, rien d'autre. Garder une note en haut, liste à cocher, chercher. Pas de rappel. Elles passent sur le nouveau téléphone avec le reste du transfert. Compte effacé (13 mois, banni) :
+    les notes restent, les messages s'effacent chacun à son heure.
+  - **Gros fichier** : 2 Go au plus (et non 3), dans un groupe de 10 personnes au plus (et non 20), auteur et invités compris, pour qu'un groupe ne serve pas au téléchargement illégal. Aucun débit freiné. Au-delà, 50 Mo au plus.
+  - **Espace** : retiré des offres et jamais mis en avant. Une même limite de 5 Go pour tous protège le serveur ; pleine, l'app dit d'attendre que le fichier précédent soit reçu.
+  - **Identité jetable** : 7 jours, prolongée une seule fois, 14 jours au plus (et non trois fois).
+  - **Lien d'un groupe** : on choisit « Pour une personne » (le lien meurt une fois utilisé, 7 jours au plus) ou « Pour plusieurs » (7 jours ou 1 mois). Plus de lien sans fin. Un administrateur accepte toujours. 100 demandes en
+    attente au plus ; au-delà, « Trop de demandes pour l'instant, réessayez plus tard ». Contrôle anti-robot avant d'envoyer la demande, le même qu'à la création du compte.
+  - **Membre d'un groupe hors contacts** : on s'appelle quand les deux se sont ajoutés.
+  - **Épingler le message d'un autre dans un groupe** : ne l'efface jamais chez les autres ; il garde sa durée chez eux.
+  - **Âge d'une identité sur la fiche d'un contact** : attesté par le serveur, pour qu'une app modifiée ne puisse pas mentir. Le serveur signe le mois de création de cette identité, lié à sa clé ; l'attestation voyage scellée
+    avec le profil et l'app du contact la vérifie. Le serveur n'apprend pas qui la lit. Jamais pour une jetable, jamais la date du compte.
+  - **Rendez-vous sûr** : sans réponse, la position part en direct **2 minutes** après l'heure (et non 10).
+  - **Canaux** : un compte bloqué n'en crée pas et n'y entre pas, dès le 1er blocage, pendant la durée du blocage seulement (remplace « 3e » de D42-280).
+  - **Enregistrer un appel** : rien ne s'enregistre avant l'accord de l'autre.
+  - **Discussion cachée** : cachée aussi de la Carte, des catégories et des listes de confidentialité. Dans un groupe commun, la personne reste membre visible.
+  - **Menu d'un appui long** : rond derrière chaque icône (n° 3), transparence du n° 5, taille entre le n° 5 et le n° 6.
+  - **Envoi direct de téléphone à téléphone** : plus tard (choix de la session, non contesté).
+  - **Site** : pas de présentation à la manière d'Apple. Montrer au propriétaire des directions très différentes avant de choisir.
