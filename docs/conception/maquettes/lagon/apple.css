@@ -46,9 +46,6 @@
 /* Thèmes : la vignette montre ce qu'on aura vraiment. */
 .app .vi{background:var(--fondp,oklch(93.5% calc(.003 + var(--c)*.06) var(--h)))}.nuit .app .vi{background:var(--fondp,oklch(13% calc(.003 + var(--c)*.05) var(--h)));box-shadow:inset 0 0 0 1px var(--trait)}.app .vi::before{display:none}.app .vi::after{opacity:.3}
 .app .vi i{top:16%;background:var(--rec)}.app .vi i:nth-of-type(2){top:36%;background:var(--bu1)}.app .vi i:nth-of-type(3){top:56%}
-/* Discussion non lue : un contour fin et arrondi, à la couleur du thème, posé un peu en retrait des bords. */
-.app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li.nl{width:calc(100% - 16px)!important;margin:3px 8px!important;padding:8px 12px!important;border-radius:22px!important;background:color-mix(in srgb,var(--action) 4%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 45%,var(--fond))!important}
-.app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
 /* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
 .app .b>.epi.epi{position:absolute;z-index:1;top:0;left:50%;translate:-50%;width:74px;height:23px;display:grid;place-items:center;pointer-events:none;color:#fff!important;--ve:var(--epingle)}.nuit .app .b>.epi.epi{color:#06282a!important}
 .app .b>.epi::before{display:none}.app .b>.epi>svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:var(--ve)}.app .b>.epi .ic{position:relative;width:13px!important;height:13px!important;margin-top:-4px}.app .b:not(.photo):has(>.epi) .peau{min-width:112px;padding-top:25px}

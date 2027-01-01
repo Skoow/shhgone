@@ -91,26 +91,12 @@ function tireDem(x, e0) {
   });
 }
 
-// Le logo des quatre pages : S en tête de la barre, son point dit le réseau.
-const petitS = () => { const coupe = horsLigne || maille; return `<span class="zs ${coupe ? "coupe" : ""}" role="img" aria-label="Shhgone, ${coupe ? "hors réseau" : "en ligne"}">${LOGO}</span>`; };
-// Tirer la page vers le bas dessine le S ; lâché une fois fini, il vérifie les nouveaux messages.
-function tireS(x, e0) {
-  const n = $(".ecran>.nappe", x.el), l = n && $(".defile", n); if (!$(".zb", n || x.el) || !l || l.scrollTop > 0 || !l.contains(e0.target) || e0.target.closest(".fenetre,.feuille,input")) return;
-  const k = x.el.offsetWidth / x.el.getBoundingClientRect().width; let s, d = 0, non;
-  suis(e0, (e) => {
-    const dx = (e.clientX - e0.clientX) * k, dy = (e.clientY - e0.clientY) * k; if (non) return;
-    if (!s) { if (Math.hypot(dx, dy) < 10) return; if (dy < Math.abs(dx) * 1.5) return void (non = true); x.tireS = true; clearTimeout(x.appui); s = document.createElement("div"); s.className = "zt"; s.innerHTML = LOGO; n.before(s); }
-    d = Math.max(0, resiste(dy - 10, 300)); n.style.transform = `translateY(${d}px)`; s.style.setProperty("--t", Math.min(1, d / 64));
-  }, (e) => {
-    if (!s) return; avale(x); x.tireS = false; const fini = d >= 64 && e.type === "pointerup";
-    const rentre = (de) => { n.animate([{ transform: `translateY(${de}px)` }, { transform: "none" }], elan(de)); n.style.transform = ""; s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }).onfinish = () => s.remove(); };
-    if (!fini) return rentre(d);
-    navigator.vibrate?.(8); s.classList.add("va"); n.animate([{ transform: `translateY(${d}px)` }, { transform: "translateY(64px)" }], elan(d - 64)); n.style.transform = "translateY(64px)"; setTimeout(() => rentre(64), 700);
-  });
-}
+// Le logo des quatre pages : S en tête de la barre, son point dit le réseau ; il se redessine quand le réseau revient.
+let coupeAvant = false;
+const petitS = () => { const coupe = horsLigne || maille, revient = coupeAvant && !coupe; coupeAvant = coupe; return `<span class="zs ${coupe ? "coupe" : revient ? "revient" : ""}" role="img" aria-label="Shhgone, ${coupe ? "hors réseau" : "en ligne"}">${LOGO}</span>`; };
 
 // Une seule entrée pour ces deux gestes ; sur un vrai doigt, le défilement attend quand on tire la fenêtre.
 function gestes(x) {
-  x.el.addEventListener("pointerdown", (e) => { if (e.isPrimary && !e.button && tireRetour(x, e) === false) { tireFeuille(x, e); tireDem(x, e); tireS(x, e); } }, true);
-  x.el.addEventListener("touchmove", (e) => { if (x.fenetreTiree || x.bord || x.tireS) e.cancelable && e.preventDefault(); }, { passive: false });
+  x.el.addEventListener("pointerdown", (e) => { if (e.isPrimary && !e.button && tireRetour(x, e) === false) { tireFeuille(x, e); tireDem(x, e); } }, true);
+  x.el.addEventListener("touchmove", (e) => { if (x.fenetreTiree || x.bord) e.cancelable && e.preventDefault(); }, { passive: false });
 }
