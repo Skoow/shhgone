@@ -445,6 +445,7 @@ class Message {
     required this.heure,
     required this.contenu,
     this.etat = EtatEnvoi.vu,
+    this.lu,
     this.fin,
     this.duree,
     this.reactions = const {},
@@ -465,6 +466,9 @@ class Message {
   final DateTime heure;
   final Contenu contenu;
   final EtatEnvoi etat;
+
+  /// Quand l'autre, ou tout le groupe, l'a lu ; rien si ça ne se dit pas.
+  final DateTime? lu;
 
   /// Heure d'effacement, connue une fois le message lu, et durée choisie à l'envoi.
   final DateTime? fin;
@@ -509,6 +513,7 @@ class Message {
   Message avec({
     Contenu? contenu,
     EtatEnvoi? etat,
+    DateTime? lu,
     DateTime? fin,
     Map<String, Set<String>>? reactions,
     (String, DateTime)? Function()? epingle,
@@ -521,6 +526,7 @@ class Message {
     heure: heure,
     contenu: contenu ?? this.contenu,
     etat: etat ?? this.etat,
+    lu: lu ?? this.lu,
     fin: fin ?? this.fin,
     duree: duree,
     reactions: reactions ?? this.reactions,

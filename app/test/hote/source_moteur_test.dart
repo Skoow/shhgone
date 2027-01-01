@@ -144,6 +144,12 @@ void main() {
     expect(liens.first, startsWith('${srv.site.authority}/i#'));
     expect(codeDeLien('Voici : https://${liens.first} à bientôt'), hasLength(22));
     expect(codeDeLien('https://${liens.first}x'), isNull, reason: 'mal recopié');
+    // Coupé, il n'ouvre plus rien.
+    expect(b.lienFin, isNotNull);
+    expect(await vrai(a.relitLien), isTrue);
+    expect((a.lienFin, await vrai(b.coupeLien), b.lienFin), (null, true, null));
+    final coupe = liens.last!;
+    liens.setAll(0, [for (var i = 0; i < 2; i++) await vrai(b.monLien)]);
     final codes = [for (var i = 0; i < 2; i++) await vrai(b.monCode)];
     expect(codes.first!.cote, 53);
     expect(codes.first!.cases, isNot(codes.last!.cases));
@@ -152,7 +158,10 @@ void main() {
       await c.compteLibre('chloe_y');
       await c.creeCompte('chloe_y');
       await c.clefGardee();
+      expect(await c.ajoute('https://$coupe'), Ajout.absent);
       expect(await c.ajoute('https://${liens.first}'), Ajout.partie);
+      await b.relitLien();
+      expect(b.lienFin, isNotNull, reason: "l'autre attend encore");
       expect(await c.ajoute('https://${liens.first}'), Ajout.absent);
       expect(await c.ajoute('https://${liens.last}'), Ajout.deja);
       await c.ferme();
@@ -170,6 +179,8 @@ void main() {
     expect((texte(b.messages(idA).single), b.discussions.single.nonLus), ('Salut Bruno', 1));
     b.marqueLue(idA);
     await attend(() => a.messages(idB).single.etat == EtatEnvoi.vu, 'vu');
+    final lu = a.messages(idB).single.lu!;
+    expect(lu.isBefore(a.messages(idB).single.heure) || lu.isAfter(a.maintenant), isFalse);
     await vrai(() => b.ecris(idA, const Texte('Salut Alice'), repond: b.messages(idA).single.id));
     await attend(() => find.text('Salut Alice', findRichText: true).evaluate().isNotEmpty, "réponse à l'écran");
     await attend(() => b.messages(idA).last.etat == EtatEnvoi.vu, 'lu en regardant');

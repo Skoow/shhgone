@@ -228,6 +228,7 @@ class SourceEssai extends Source {
       heure: le(0, h, min),
       contenu: c,
       etat: etat,
+      lu: de == 'moi' && etat == EtatEnvoi.vu ? le(0, h, min + 1) : null,
       duree: duree,
       fin: reste == null ? null : n.add(duree * reste),
       reactions: {
@@ -1238,9 +1239,11 @@ class SourceEssai extends Source {
   @override
   DateTime? get lienFin => _lienFin;
   @override
-  void coupeLien() {
+  Future<bool> coupeLien() async {
+    if (refuse) return false;
     _lienFin = null;
     notifyListeners();
+    return true;
   }
 
   /// Le premier vient de la maquette ; les suivants ne font que montrer le changement.
@@ -1434,7 +1437,10 @@ class SourceEssai extends Source {
   void _vit(String discussion, String id, Discussion d) {
     void dans(int ms, void Function() f) => Timer(Duration(milliseconds: ms), f);
     dans(900, () => _message(discussion, id, (m) => m.avec(etat: EtatEnvoi.recu)));
-    dans(2300, () => _message(discussion, id, (m) => m.avec(etat: EtatEnvoi.vu, fin: maintenant.add(d.duree))));
+    dans(
+      2300,
+      () => _message(discussion, id, (m) => m.avec(etat: EtatEnvoi.vu, lu: maintenant, fin: maintenant.add(d.duree))),
+    );
     if (discussion != 'lina') return;
     dans(6000, () {
       _fils[discussion] = [

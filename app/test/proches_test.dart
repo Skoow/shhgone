@@ -265,6 +265,7 @@ void main() {
     expect(find.text('Ensuite, dans ses notes'), findsOne);
     expect(find.text("S'efface"), findsNothing);
     expect(find.text('18:02').hitTestable(), findsWidgets);
+    expect(find.text('18:03').hitTestable(), findsOne, reason: 'lu');
     expect(find.bySemanticsLabel(RegExp('^Reçu')), findsOne);
     expect(find.text('Pas encore'), findsNothing);
   });

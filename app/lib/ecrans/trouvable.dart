@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/choix.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
@@ -44,8 +47,23 @@ String moyensDits(Source s) {
 }
 
 /// Chaque moyen de me trouver se coupe ici, et nulle part ailleurs.
-class EcranTrouvable extends StatelessWidget {
+class EcranTrouvable extends StatefulWidget {
   const EcranTrouvable({super.key});
+  @override
+  State<EcranTrouvable> createState() => _Trouvable();
+}
+
+class _Trouvable extends State<EcranTrouvable> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(Donnees.lis(context).relitLien());
+  }
+
+  Future<void> _coupeLien() async {
+    final coupe = await Donnees.lis(context).coupeLien();
+    if (!coupe && mounted) dit(context, 'Pas de réseau', icone: 'x');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +109,7 @@ class EcranTrouvable extends StatelessWidget {
                   ? "Personne ne peut m'ajouter par un lien"
                   : "Une personne peut m'ajouter, encore ${rebours(fin.difference(s.maintenant))}",
               coche: fin != null,
-              onTap: () => fin == null ? monLien(context) : s.coupeLien(),
+              onTap: () => fin == null ? monLien(context) : _coupeLien(),
             )
           else
             Ligne('link', 'Mon lien', valeur: 'Pour une seule personne, 24 h', onTap: () => monLien(context)),

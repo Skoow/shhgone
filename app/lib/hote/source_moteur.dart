@@ -49,6 +49,7 @@ class SourceMoteur extends SansMoteur {
   late final Set<Fonction> branchees = {
     Fonction.verification,
     Fonction.codeQr,
+    Fonction.coupeLien,
     Fonction.cachees,
     Fonction.notes,
     Fonction.gardeEpingle,
@@ -195,6 +196,7 @@ class SourceMoteur extends SansMoteur {
       // Rien du compte ne reste derrière la porte.
       _aGarder?.cancel();
       _aGarder = null;
+      _lienFin = null;
       _compte = const {};
       _cachees = const {};
       _local = Local();
@@ -222,7 +224,10 @@ class SourceMoteur extends SansMoteur {
       return;
     }
     clesPerdues = false;
-    if (avant != Porte.ouverte) _local = Local.lis(v['local'] as String? ?? '');
+    if (avant != Porte.ouverte) {
+      _local = Local.lis(v['local'] as String? ?? '');
+      unawaited(relitLien());
+    }
     _compte = v['compte']! as Action;
     _cachees = v['cachees']! as Action;
     _recues = _liste(v['demandes']);
@@ -560,7 +565,8 @@ class SourceMoteur extends SansMoteur {
     final garde = l['nom'] != null,
         qui = garde ? '' : (l['moi'] == true ? moi.id : l['auteur'] as String? ?? ik),
         cite = garde ? null : l['cite'] as List?,
-        fin = l['fin'] as int?;
+        fin = l['fin'] as int?,
+        lu = l['lu'] as int?;
     final [bool mien, bool sien] = l['epingles']! as List;
     if (!garde && personne(qui) == null) {
       _membres[qui] = Personne(id: qui, nom: l['nom'] as String? ?? 'Ancien membre', compte: '');
@@ -579,6 +585,7 @@ class SourceMoteur extends SansMoteur {
       heure: heure,
       contenu: _contenu(ik, l, _photo(ik, l)),
       etat: _etat(l),
+      lu: lu == null ? null : _date(lu),
       fin: fin == null ? null : _date(fin),
       duree: _durees[l['minuteur']],
       reactions: reactions,
@@ -1492,7 +1499,29 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<String?> monLien() async {
     final l = await _texte('lien');
-    return l == null ? null : '${_site.authority}/i#$l';
+    if (l == null) return null;
+    _lienFin = DateTime.now().add(const Duration(hours: 24));
+    notifyListeners();
+    return '${_site.authority}/i#$l';
+  }
+
+  DateTime? _lienFin;
+  @override
+  DateTime? get lienFin => _lienFin?.isAfter(DateTime.now()) == true ? _lienFin : null;
+  @override
+  Future<bool> relitLien() => _etatLien(false);
+  @override
+  Future<bool> coupeLien() => _etatLien(true);
+
+  Future<bool> _etatLien(bool couper) async {
+    try {
+      final fin = (await _hote.demande('etat_lien', {'couper': couper}))['fin'] as int?;
+      _lienFin = fin == null ? null : _date(fin);
+      notifyListeners();
+      return true;
+    } on Refus {
+      return false;
+    }
   }
 
   @override

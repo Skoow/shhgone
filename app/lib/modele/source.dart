@@ -302,7 +302,10 @@ abstract class Source extends ChangeNotifier {
 
   /// Jusqu'à quand mon dernier lien peut servir ; rien : aucun. [coupeLien] l'annule.
   DateTime? get lienFin => null;
-  void coupeLien() {}
+
+  /// Demande au serveur ce qu'il vaut encore : il a pu servir. Faux : pas de réseau.
+  Future<bool> relitLien() async => true;
+  Future<bool> coupeLien() async => true;
   Future<CodeQr?> monCode();
 
   /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.

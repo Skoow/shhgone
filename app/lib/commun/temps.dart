@@ -52,6 +52,9 @@ String quand(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
   _ => '${d.day} ${_moisCourts[d.month - 1]}',
 };
 
+/// [quand], avec l'heure aussi les autres jours : « 14:03 », « Hier 14:03 ».
+String quandHeure(DateTime d, DateTime auj) => _ecart(d, auj) == 0 ? hm(d) : '${quand(d, auj)} ${hm(d)}';
+
 /// Quand un vote finit : « demain à 12:00 », « à 21:30 », « 12 janv. à 9:00 ».
 String finLe(DateTime d, DateTime auj) => switch (-_ecart(d, auj)) {
   0 => 'à ${hm(d)}',

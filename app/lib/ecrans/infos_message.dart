@@ -20,12 +20,14 @@ Future<void> infosMessage(BuildContext context, Discussion d, Message m) => feui
     final s = Donnees.of(f), c = Th.of(f);
     Text mot(String t, [Color? k]) => Text(t, style: style(15, 400, k ?? c.gris));
     final parti = m.prevu == null && m.etat != EtatEnvoi.attente && m.etat != EtatEnvoi.echec;
-    // L'heure de réception et celle de lecture ne se savent pas : seulement qu'elles ont eu lieu.
-    _Etape suite(String icone, String nom, bool fait) => _Etape(
+    // L'heure de réception ne se sait pas : seulement qu'il est arrivé, puisqu'il est lu.
+    _Etape suite(String icone, String nom, bool fait, [DateTime? a]) => _Etape(
       icone,
       nom,
       fait: fait,
-      droite: fait
+      droite: fait && a != null
+          ? mot(quandHeure(a, s.maintenant))
+          : fait
           ? Semantics(
               label: 'Oui',
               child: Ic('check', taille: 18, couleur: c.action),
@@ -70,7 +72,7 @@ Future<void> infosMessage(BuildContext context, Discussion d, Message m) => feui
           ),
           if (m.prevu == null) ...[
             suite('check', 'Reçu', m.etat == EtatEnvoi.recu || m.etat == EtatEnvoi.vu),
-            suite('eye', 'Lu', m.etat == EtatEnvoi.vu),
+            suite('eye', 'Lu', m.etat == EtatEnvoi.vu, m.lu),
           ],
         ], liees: true),
         if (m.epingle != null || m.duree != null)
