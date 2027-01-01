@@ -77,6 +77,9 @@ jobs:
         run: |
           flutter build apk --debug --no-pub
           unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep '\.so$'
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions build/app/outputs/flutter-apk/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml build/app/outputs/flutter-apk/app-debug.apk |
+            grep -E 'E: (activity|service|receiver|provider|meta-data)|:(name|exported|permission)\('
           # Sans la vraie clé, pas de version finale.
           (cd android && ! ./gradlew --no-daemon --dry-run assembleRelease > "$RUNNER_TEMP/finale.log" 2>&1)
           grep 'sans la vraie clé' "$RUNNER_TEMP/finale.log" || { cat "$RUNNER_TEMP/finale.log"; exit 1; }

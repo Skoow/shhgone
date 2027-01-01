@@ -44,6 +44,12 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// Passkeys avant Android 14 (docs/conception/revues/2027-01-01-revue-androidx-credentials.md).
+dependencies {
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

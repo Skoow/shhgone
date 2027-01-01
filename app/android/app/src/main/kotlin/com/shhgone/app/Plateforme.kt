@@ -2,24 +2,24 @@ package com.shhgone.app
 
 import android.app.Activity
 import android.content.Context
-import android.credentials.CreateCredentialException
-import android.credentials.CreateCredentialRequest
-import android.credentials.CreateCredentialResponse
-import android.credentials.CredentialManager
-import android.credentials.CredentialOption
-import android.credentials.GetCredentialException
-import android.credentials.GetCredentialRequest
-import android.credentials.GetCredentialResponse
 import android.os.Build
-import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.OutcomeReceiver
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import androidx.annotation.RequiresApi
+import androidx.credentials.CreateCredentialResponse
+import androidx.credentials.CreatePublicKeyCredentialRequest
+import androidx.credentials.CreatePublicKeyCredentialResponse
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.GetPublicKeyCredentialOption
+import androidx.credentials.PublicKeyCredential
+import androidx.credentials.exceptions.CreateCredentialException
+import androidx.credentials.exceptions.GetCredentialException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -39,7 +39,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import org.json.JSONObject
 
 /** Une clé qui ne se relira plus jamais. */
 private class Perdue : Exception()
@@ -68,8 +67,8 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
     override fun onMethodCall(appel: MethodCall, rend: MethodChannel.Result) {
         when (appel.method) {
             "telephone" -> rend.success(telephone())
-            "creePasskey" -> passkey(rend) { creer(appel.argument<String>("options")!!, it) }
-            "utilisePasskey" -> passkey(rend) { utiliser(appel.argument<String>("options")!!, it) }
+            "creePasskey" -> creer(appel.argument<String>("options")!!, rend)
+            "utilisePasskey" -> utiliser(appel.argument<String>("options")!!, rend)
             "lis" -> activite.hors(fil, rend) { lire(appel.argument<String>("nom")!!) }
             "garde" -> activite.hors(fil, rend) { garder(appel.argument<String>("nom")!!, appel.argument<ByteArray>("cle")) }
             "puce" -> activite.hors(fil, rend) { puce() }
@@ -193,59 +192,43 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         sign()
     }
 
-    // --- passkeys : le gestionnaire du système, sans bibliothèque ; Android 14 au moins.
+    // --- passkeys : le gestionnaire du système depuis Android 14, celui de Google avant (androidx.credentials).
 
-    private fun passkey(rend: MethodChannel.Result, f: (MethodChannel.Result) -> Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return rend.success(null)
+    private val gestionnaire by lazy { CredentialManager.create(activite) }
+
+    /** Rien : abandon, ou aucun gestionnaire sur ce téléphone. */
+    private fun <R, E : Exception> passkey(
+        rend: MethodChannel.Result,
+        json: (R) -> String?,
+        f: (CancellationSignal, Executor, CredentialManagerCallback<R, E>) -> Unit,
+    ) {
+        val suite = object : CredentialManagerCallback<R, E> {
+            override fun onResult(result: R) = rend.success(json(result)?.toByteArray())
+            override fun onError(e: E) = rend.success(null)
+        }
         try {
-            f(rend)
+            f(CancellationSignal(), activite::runOnUiThread, suite)
         } catch (_: RuntimeException) {
             rend.success(null)
         }
     }
 
-    private fun demande(options: String, sorte: String) = Bundle().apply {
-        putString("$CLE.BUNDLE_KEY_SUBTYPE", "$CLE.$sorte")
-        putString("$CLE.BUNDLE_KEY_REQUEST_JSON", options)
-    }
-
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun gestionnaire() = activite.getSystemService(CredentialManager::class.java)!!
-
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun creer(options: String, rend: MethodChannel.Result) {
-        val d = demande(options, "BUNDLE_VALUE_SUBTYPE_CREATE_PUBLIC_KEY_CREDENTIAL_REQUEST")
-        // Le nom du compte, que la fenêtre du système montre.
-        val nom = JSONObject(options).getJSONObject("user").getString("name")
-        val montre = Bundle(d).apply {
-            putBundle("$CLE.BUNDLE_KEY_REQUEST_DISPLAY_INFO",
-                Bundle().apply { putCharSequence("$CLE.BUNDLE_KEY_USER_ID", nom) })
+    private fun creer(options: String, rend: MethodChannel.Result) =
+        passkey<CreateCredentialResponse, CreateCredentialException>(
+            rend,
+            { (it as? CreatePublicKeyCredentialResponse)?.registrationResponseJson },
+        ) { arret, fil, suite ->
+            gestionnaire.createCredentialAsync(activite, CreatePublicKeyCredentialRequest(options), arret, fil, suite)
         }
-        val q = CreateCredentialRequest.Builder(SORTE, montre, d)
-            .setIsSystemProviderRequired(false)
-            .setAlwaysSendAppInfoToProvider(true)
-            .build()
-        gestionnaire().createCredential(activite, q, CancellationSignal(), activite.mainExecutor,
-            object : OutcomeReceiver<CreateCredentialResponse, CreateCredentialException> {
-                override fun onResult(r: CreateCredentialResponse) =
-                    rend.success(r.data.getString("$CLE.BUNDLE_KEY_REGISTRATION_RESPONSE_JSON")?.toByteArray())
-                override fun onError(e: CreateCredentialException) = rend.success(null)
-            })
-    }
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun utiliser(options: String, rend: MethodChannel.Result) {
-        val d = demande(options, "BUNDLE_VALUE_SUBTYPE_GET_PUBLIC_KEY_CREDENTIAL_OPTION")
-        val q = GetCredentialRequest.Builder(Bundle())
-            .addCredentialOption(CredentialOption.Builder(SORTE, d, d).build())
-            .build()
-        gestionnaire().getCredential(activite, q, CancellationSignal(), activite.mainExecutor,
-            object : OutcomeReceiver<GetCredentialResponse, GetCredentialException> {
-                override fun onResult(r: GetCredentialResponse) = rend.success(
-                    r.credential.data.getString("$CLE.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON")?.toByteArray())
-                override fun onError(e: GetCredentialException) = rend.success(null)
-            })
-    }
+    private fun utiliser(options: String, rend: MethodChannel.Result) =
+        passkey<GetCredentialResponse, GetCredentialException>(
+            rend,
+            { (it.credential as? PublicKeyCredential)?.authenticationResponseJson },
+        ) { arret, fil, suite ->
+            val q = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(options)))
+            gestionnaire.getCredentialAsync(activite, q, arret, fil, suite)
+        }
 
     private companion object {
         const val COFFRE = "AndroidKeyStore"
@@ -253,9 +236,5 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         const val EMBALLAGE = "emballage"
         const val AES = "AES/GCM/NoPadding"
         const val NONCE = 12
-
-        /** Noms que les gestionnaires de passkeys attendent (ceux d'androidx.credentials, sans elle). */
-        const val CLE = "androidx.credentials"
-        const val SORTE = "$CLE.TYPE_PUBLIC_KEY_CREDENTIAL"
     }
 }

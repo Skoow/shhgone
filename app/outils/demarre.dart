@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
@@ -16,6 +17,7 @@ Future<void> main() async {
     await _photo(const MediasNatifs());
     await _vocal(const MediasNatifs());
     await _document(const MediasNatifs());
+    if (Platform.isAndroid) await _passkey(const PlateformeNative());
     if (Platform.isAndroid) await _tuee(const MediasNatifs());
     await app.main();
     await _attend('Créer un compte');
@@ -104,6 +106,17 @@ Future<void> _document(Medias m) async {
     await m.ajoute(o);
     await m.fermeFichier(garde: garde);
     _dit('document ${garde ? 'gardé' : 'jeté'}, $ou');
+  }
+}
+
+/// Aucune passkey ici : le gestionnaire répond, sans erreur, et la personne peut renoncer.
+Future<void> _passkey(Plateforme p) async {
+  const options =
+      '{"challenge":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","rpId":"example.com","userVerification":"required"}';
+  try {
+    _verifie(await p.utilisePasskey(options).timeout(const Duration(seconds: 20)) == null, 'aucune passkey');
+  } on TimeoutException {
+    _dit('passkey : fenêtre du système ouverte');
   }
 }
 
