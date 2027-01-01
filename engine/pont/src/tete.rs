@@ -18,7 +18,7 @@ use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete}
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::canaux::{Evenement as K, Geste};
 use shhdrop_messagerie::coffres::{
-    self, Coffre, Echec, Ecrit, Lu, Sorte, Telephone, Verrou, clair, decouper,
+    self, Coffre, Echec, Ecrit, Lu, NomLien, Sorte, Telephone, Verrou, clair, decouper,
     donnees_authentifiees, json_du_clair, mois_de,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
@@ -32,7 +32,7 @@ use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
-use shhdrop_salon::{GesteGroupe, Minuteur, SortePiece, lire_lien};
+use shhdrop_salon::{GesteGroupe, Minuteur, SortePiece, lire_lien, nettoyer_nom_salon};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
@@ -137,6 +137,8 @@ enum Demande {
     Creer(u64, BTreeSet<Ik>),
     /// Pièce copiée ici, puis message : la pièce appartient à personne jusque-là.
     Joindre(u64, Ik, Id),
+    /// Lien de groupe en création : le nom à lui donner, ses jours.
+    Lier(u64, String, u16),
     /// Rien à en dire.
     Muette,
 }
@@ -302,6 +304,14 @@ fn mot_contact(e: &contacts::Erreur) -> Mot {
         E::SansJeton => "limite",
         _ => "refuse",
     }
+}
+
+/// Nom propre d'un lien ; vide : aucun. Rien : trop long ou illisible.
+fn nom_de_lien(x: &str) -> Option<String> {
+    if x.trim().is_empty() {
+        return Some(String::new());
+    }
+    nettoyer_nom_salon(x).ok()
 }
 
 fn mot_conversation(e: conversations::Erreur) -> Mot {
@@ -941,16 +951,44 @@ impl Tete {
             "membres_invitent" => gerer(vec![GesteGroupe::MembresInvitent(r.vrai("oui")?)]),
             "accord_groupe" => gerer(vec![GesteGroupe::Accord(r.vrai("oui")?)]),
             // `jours` : 7 ou 30 ; `unique` : pour une personne, 7 seulement.
-            "lien_groupe" => de_lien(L::Poser {
-                demande,
-                ik: ik()?,
-                jours: r.entier("jours")?.try_into().ok()?,
-                seul: r.vrai("unique")?,
-            }),
-            "couper_groupe" => {
-                let ik = ik()?;
-                let lien = vues::lien_montre(self.groupes.get(&ik)?)?.lien.clone();
-                de_lien(L::Couper { demande, ik, lien })
+            "lien_groupe" => {
+                let jours = r.entier("jours")?.try_into().ok()?;
+                let Some(nom) = nom_de_lien(r.mot("texte").unwrap_or_default()) else {
+                    return Some(Err("refuse"));
+                };
+                suite = Demande::Lier(n, nom, jours);
+                de_lien(L::Poser {
+                    demande,
+                    ik: ik()?,
+                    jours,
+                    seul: r.vrai("unique")?,
+                })
+            }
+            "couper_groupe" => match lire_lien(r.mot("lien")?) {
+                Ok(lien) => de_lien(L::Couper {
+                    demande,
+                    ik: ik()?,
+                    lien,
+                }),
+                Err(_) => return Some(Err("absent")),
+            },
+            // Le nom ne quitte pas le coffre de la personne.
+            "nommer_lien" => {
+                let (ik, lien) = (ik()?, lire_lien(r.mot("lien")?).ok());
+                let c = self.app.as_ref().and_then(App::contacts);
+                let l = c.and_then(|c| c.conversations());
+                let l = l.map(|c| c.liens_groupe(&ik)).unwrap_or_default();
+                let Some(l) = l.into_iter().find(|l| Some(&l.lien) == lien.as_ref()) else {
+                    return Some(Err("absent"));
+                };
+                let Some(nom) = nom_de_lien(r.mot("texte")?) else {
+                    return Some(Err("refuse"));
+                };
+                let (lien, fin) = (l.lien, l.fin);
+                contact(C::NommerLien {
+                    demande,
+                    nom: NomLien { lien, nom, fin },
+                })
             }
             "repondre_groupe" => de_lien(L::Repondre {
                 demande,
@@ -1761,7 +1799,11 @@ impl Tete {
         self.attendus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
-            if let Demande::Ecran(n) | Demande::Ajouter(n, ..) | Demande::Joindre(n, ..) = d {
+            if let Demande::Ecran(n)
+            | Demande::Ajouter(n, ..)
+            | Demande::Joindre(n, ..)
+            | Demande::Lier(n, ..) = d
+            {
                 self.rater(n, "absent");
             }
         }
@@ -2252,9 +2294,17 @@ impl Tete {
                 self.rendre(n, r, |(ik, nom)| json!({ "ik": b64u(&ik), "nom": nom }));
             }
             Q::LienGroupe { demande, resultat } => {
-                let Some(Demande::Ecran(n)) = self.demandes.remove(&demande) else {
+                let Some(Demande::Lier(n, nom, jours)) = self.demandes.remove(&demande) else {
                     return;
                 };
+                if let (Ok(l), Some(h), false) = (&resultat, self.heure(), nom.is_empty()) {
+                    let fin = u32::try_from(h / (60 * MINUTE)).unwrap_or(u32::MAX);
+                    let fin = fin.saturating_add(u32::from(jours) * 24);
+                    let (demande, lien) = (self.muette(), l.clone());
+                    let nom = NomLien { lien, nom, fin };
+                    let e = C::NommerLien { demande, nom };
+                    self.file.push_back(Evenement::Contacts(e));
+                }
                 let r = resultat.map_err(mot_conversation);
                 self.rendre(n, r, |l| json!({ "lien": b64u(&*l) }));
             }

@@ -100,13 +100,15 @@ pub fn invitation(l: &Ligne) -> Option<&Invite> {
     }
 }
 
-/// Lien montré par l'écran : celui qui dure le plus longtemps.
-pub fn lien_montre((_, liens): &Groupe) -> Option<&LienVu> {
-    liens.iter().max_by_key(|l| l.fin)
-}
-
-fn groupe(app: &App, ik: &Ik, g: &Groupe) -> Value {
-    let (f, lien) = (&g.0, lien_montre(g));
+fn groupe(app: &App, ik: &Ik, (f, liens): &Groupe) -> Value {
+    let jeu = app.contacts().and_then(|c| c.prive()).map(|p| &p.premiere);
+    let nom = |l: &[u8; 16]| {
+        let x = jeu?.liens.iter().find(|x| *x.lien == *l);
+        x.map(|x| x.nom.as_str())
+    };
+    let liens = liens.iter().map(
+        |l| json!({ "lien": b64u(&*l.lien), "fin": l.fin, "unique": l.seul, "nom": nom(&l.lien) }),
+    );
     let conv = app.contacts().and_then(|c| c.conversations());
     let la = |x: &Ik| f.membres.iter().any(|m| m.ik == *x);
     let proposes = conv.map_or(&[][..], |c| c.proposes(ik)).iter();
@@ -125,12 +127,16 @@ fn groupe(app: &App, ik: &Ik, g: &Groupe) -> Value {
         .map(|m| json!({ "ik": b64u(&m.ik), "pseudo": m.pseudo, "admin": m.administrateur }));
     let demandes = app.contacts().map(|c| c.demandes_groupe(None, ik));
     let demandes = demandes.iter().flatten().filter(|d| !la(&d.ik));
+    let demande = |d: &DemandeCanal| {
+        let mut v = arrivee(d);
+        v["par_lien"] = json!(d.lien.as_ref().and_then(|l| nom(l)));
+        v
+    };
     json!({
         "ik": b64u(ik), "nom": f.nom, "minuteur": f.minuteur as u8,
         "membres_invitent": f.membres_invitent, "accord": f.accord,
-        "lien": lien.map(|l| b64u(&*l.lien)), "fin_lien": lien.map(|l| l.fin),
-        "unique": lien.is_some_and(|l| l.seul),
-        "demandes": demandes.map(arrivee).collect::<Vec<_>>(),
+        "liens": liens.collect::<Vec<_>>(),
+        "demandes": demandes.map(demande).collect::<Vec<_>>(),
         "photo": f.photo.as_ref().map(|o| b64u(&sha256(o))),
         "membres": membres.collect::<Vec<_>>(),
         "proposes": proposes.filter(|x| !la(x)).map(|x| b64u(x)).collect::<Vec<_>>(),

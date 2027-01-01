@@ -218,11 +218,17 @@ void main() {
       const nom = 'Randonnée du lundi';
       final ik = (await a.fais('creer_groupe', {'texte': nom}))['ik']! as String;
       await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'unique': false});
-      await attend(() => a.groupe(ik)?['lien'] != null, 'lien posé');
-      final lien = a.groupe(ik)!['lien']! as String;
+      List<Vue> liens(Poste p) => [for (final l in p.groupe(ik)?['liens'] as List? ?? const []) (l as Map).cast()];
+      await attend(() => liens(a).isNotEmpty, 'lien posé');
+      final lien = liens(a).single['lien']! as String;
       final heure = DateTime.now().millisecondsSinceEpoch ~/ 3600000;
       expect(lien.length, 22);
-      expect(a.groupe(ik)!['fin_lien'], anyOf(heure + 168, heure + 167));
+      expect(liens(a).single['fin'], anyOf(heure + 168, heure + 167));
+      Map<String, Object> nomme(String l, String texte) => {'ik': ik, 'lien': l, 'texte': texte};
+      await a.fais('nommer_lien', nomme(lien, '  Le  club '));
+      await attend(() => liens(a).single['nom'] == 'Le club', 'nommé');
+      expect(await a.refuse('nommer_lien', nomme(lien, 'a' * 41)), 'refuse');
+      expect(await a.refuse('nommer_lien', nomme('A' * 22, 'Personne')), 'absent');
 
       expect(await b.refuse('ouvrir_groupe', {'lien': 'pas un lien'}), 'absent');
       expect(await b.refuse('ouvrir_groupe', {'lien': 'A' * 22}), 'absent');
@@ -235,6 +241,7 @@ void main() {
       await voit(() => demandes().length == 2, 'demandes vues', [a]);
       final par = {for (final d in demandes()) d['pseudo']: d['qui']};
       expect(par.keys, unorderedEquals(['bruno_l', 'chloe_l']));
+      expect([for (final d in demandes()) d['par_lien']], ['Le club', 'Le club']);
       await a.fais('repondre_groupe', {'ik': ik, 'qui': par['bruno_l'], 'oui': true});
       await a.fais('repondre_groupe', {'ik': ik, 'qui': par['chloe_l'], 'oui': false});
       await voit(() => b.groupe(ik) != null, 'entré', [b]);
@@ -266,7 +273,7 @@ void main() {
 
       // Un membre ne voit ni le lien ni les demandes, et ne change rien.
       final chezB = b.groupe(ik)!;
-      expect((chezB['lien'], chezB['fin_lien']), (null, null));
+      expect(chezB['liens'], isEmpty);
       expect(chezB['demandes'], isEmpty);
       await b.refuse('lien_groupe', {'ik': ik, 'jours': 7, 'unique': false});
       await b.refuse('accord_groupe', {'ik': ik, 'oui': false});
@@ -281,12 +288,16 @@ void main() {
             '[false, false]',
         'réglages reçus',
       );
-      await a.fais('couper_groupe', {'ik': ik});
-      await attend(() => a.groupe(ik)!['lien'] == null, 'lien supprimé');
-      await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'unique': true});
-      await attend(() => a.groupe(ik)!['lien'] != null, 'autre lien');
-      final neuf = a.groupe(ik)!['lien']! as String;
-      expect(a.groupe(ik)!['unique'], isTrue);
+      final neuf = (await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'unique': true}))['lien']! as String;
+      await attend(() => liens(a).length == 2, 'autre lien');
+      expect((liens(a).last['lien'], liens(a).last['unique'], liens(a).last['nom']), (neuf, true, null));
+      // Un autre administrateur voit les liens sans leur nom, et peut en supprimer un.
+      await a.fais('nommer', {'ik': ik, 'qui': ikDeB, 'oui': true});
+      await attend(() => liens(b).length == 2, 'chez un autre administrateur');
+      expect([for (final l in liens(b)) l['nom']], [null, null]);
+      await b.fais('couper_groupe', {'ik': ik, 'lien': lien});
+      await attend(() => [a, b].every((p) => liens(p).length == 1), 'lien supprimé');
+      expect(liens(a).single['lien'], neuf);
       Future<String> ouvre(String l) async {
         await Future<void>.delayed(const Duration(milliseconds: 500));
         return c.refuse('ouvrir_groupe', {'lien': l});
@@ -294,8 +305,8 @@ void main() {
 
       while (await ouvre(neuf) != 'rien') {}
       expect(await ouvre(lien), 'absent');
-      await a.fais('couper_groupe', {'ik': ik});
-      await attend(() => a.groupe(ik)!['lien'] == null, 'lien coupé');
+      await a.fais('couper_groupe', {'ik': ik, 'lien': neuf});
+      await attend(() => liens(a).isEmpty, 'lien coupé');
       while (await ouvre(neuf) != 'absent') {}
     },
   );

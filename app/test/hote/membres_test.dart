@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/source_moteur.dart';
@@ -36,9 +39,14 @@ void main() {
       final g = (await a.creeGroupe(nom, {}))!;
       await attend(() => a.discussion(g) != null, 'créé');
       expect(a.liensGroupe(g), isEmpty);
-      expect(await a.creeLien(g, const Duration(days: 7)), isNot(false));
-      await attend(() => a.liensGroupe(g).isNotEmpty, 'lien');
-      final l = a.liensGroupe(g).single, code = codeDeGroupe(l.lien)!;
+      final cree = (await a.creeLien(g, const Duration(days: 7), nom: 'Le voisinage'))!;
+      await attend(() => a.liensGroupe(g).firstOrNull?.nom == 'Le voisinage', 'lien');
+      final l = a.liensGroupe(g).single;
+      expect((cree.lien, cree.nom, l.lien, l.nom), (l.lien, 'Le voisinage', l.lien, 'Le voisinage'));
+      for (final f in srv.donnees.listSync(recursive: true).whereType<File>()) {
+        expect(contient(f.readAsBytesSync(), utf8.encode('voisinage')), isFalse, reason: f.path);
+      }
+      final code = codeDeGroupe(l.lien)!;
       expect(l.fin.difference(a.maintenant).inHours, inInclusiveRange(166, 168));
 
       // Le nom se lit avant de demander ; un lien inconnu le dit.
@@ -72,6 +80,7 @@ void main() {
           for (final n in ['bruno_m', 'chloe_m', 'david_m']) (n, 'Par le lien'),
         },
       );
+      expect([for (final e in a.discussion(g)!.entrees) e.parLien], everyElement('Le voisinage'));
       for (final e in a.discussion(g)!.entrees) {
         a.repondsEntree(g, e, accepte: e.personne.compte != 'david_m');
       }
@@ -150,10 +159,15 @@ void main() {
       // Les deux réglages arrivent chez les membres ; chaque lien se supprime seul, et ne mène plus nulle part.
       a.regleGroupe(g, membresInvitent: false, accord: false);
       await attend(() => !b.discussion(g)!.membresInvitent && !b.discussion(g)!.accord, 'réglages');
-      expect(await a.creeLien(g, const Duration(days: 30)), isNot(false));
-      await attend(() => ![null, l.lien].contains(a.liensGroupe(g).firstOrNull?.lien), 'second lien');
-      expect(a.liensGroupe(g).single.fin.difference(a.maintenant).inDays, 29);
-      expect(await a.supprimeLien(g, a.liensGroupe(g).single.lien), isTrue);
+      final second = (await a.creeLien(g, const Duration(days: 30)))!;
+      await attend(() => a.liensGroupe(g).length == 2, 'second lien');
+      expect((a.liensGroupe(g).first.lien, a.liensGroupe(g).first.nom), (second.lien, ''));
+      expect(a.liensGroupe(g).first.fin.difference(a.maintenant).inDays, 29);
+      expect(await a.nommeLien(g, second.lien, 'Paul'), isTrue);
+      await attend(() => a.liensGroupe(g).first.nom == 'Paul', 'renommé');
+      expect(await a.nommeLien(g, second.lien, 'a' * 41), isFalse);
+      expect(await a.creeLien(g, const Duration(days: 7), nom: 'a' * 41), isNull);
+      expect(await a.supprimeLien(g, second.lien), isTrue);
       await attend(() => a.liensGroupe(g).firstOrNull?.lien == l.lien, 'le premier reste');
       expect(await a.supprimeLien(g, l.lien), isTrue);
       await attend(() => a.liensGroupe(g).isEmpty, 'supprimé');
