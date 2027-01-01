@@ -1390,6 +1390,7 @@ fn evenements_reserves_a_la_machine_refuses() {
         donnees,
         minuteur: 5,
         telephone: None,
+        preuve: None,
     };
     m.ev(A, Evenement::Discussions(e));
     let e = discussions::Evenement::Oublier { ik: ikb };
@@ -1451,6 +1452,7 @@ fn signaler_et_bloquer_raccroche() {
         motif: shhdrop_salon::Motif::Harcelement,
         texte: Box::new([0; shhdrop_salon::TAILLE_TEXTE_SCELLE]),
         photos: 0,
+        canal: None,
         puis: Some(contacts::Geste::Bloquer { nom }),
     };
     m.brut(A, Evenement::Contacts(e));

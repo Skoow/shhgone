@@ -37,7 +37,7 @@ use crate::fil::{
     Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
 };
 pub use crate::fil::{Corps, Etat, Invite, LIGNES_MAX, Ligne, Piece, Sondage, Texte};
-use crate::garde::{JOUR, Secret};
+use crate::garde::{JOUR, PreuveCanal, Secret};
 use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
     signe,
@@ -189,6 +189,8 @@ pub enum Evenement {
         minuteur: u8,
         /// Clé du téléphone de l'autre, s'il a le bouclier.
         telephone: Option<ClePub>,
+        /// D'un canal : de quoi la signaler.
+        preuve: Option<PreuveCanal>,
     },
     /// Membres présents du groupe `ik`, moi compris ([`conversations::Conversations::fiche`]) : à chaque
     /// [`conversations::Action::Groupe`], quand j'y entre, et à l'ouverture.
@@ -730,6 +732,7 @@ impl Discussion {
             auteur: None,
             reactions: Vec::new(),
             geste: false,
+            preuve: None,
         });
         if let Some(donnees) = donnees {
             self.sortir_message(id, donnees, minuteur);
@@ -1334,6 +1337,7 @@ impl Discussion {
             auteur: None,
             reactions: Vec::new(),
             geste: false,
+            preuve: None,
         };
         self.arrive(cx, l);
     }
@@ -1985,11 +1989,12 @@ impl Discussions {
                 auteur: Some(auteur),
                 donnees,
                 minuteur,
+                preuve,
                 ..
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                d.recevoir_groupe(cx, auteur, &donnees, minuteur);
+                d.recevoir_groupe(cx, auteur, &donnees, minuteur, preuve);
                 d.apres.push(Apres::Remis(remise));
             }
             Evenement::Canal { ik } => {
@@ -2010,6 +2015,7 @@ impl Discussions {
                 donnees,
                 minuteur,
                 telephone,
+                ..
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);

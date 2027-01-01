@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
-	"slices"
 	"strconv"
 	"time"
 
@@ -23,11 +22,6 @@ import (
 const (
 	// EtiquetteParle : attestation « on s'est parlé », signée par l'identité visée et remise à l'autre.
 	EtiquetteParle = "shhgone/v1/parle"
-	// etiquetteCertificat, etiquettePublie : preuve d'une publication de canal (engine/salon/src/canal.rs).
-	etiquetteCertificat = "shhgone/v1/canal/certificat"
-	etiquettePublie     = "shhgone/v1/canal/publie"
-	// TaillePreuveCanal : canal 32 ‖ clé 32 ‖ certificat 64 ‖ numéro de clé u64 ‖ SHA-256(texte) 32 ‖ signature 64.
-	TaillePreuveCanal = 232
 	// EtiquetteSignalement, EtiquetteLimite, EtiquetteContestation : signalement, lecture et contestation d'un blocage.
 	EtiquetteSignalement   = "shhgone/v1/signalement"
 	EtiquetteLimite        = "shhgone/v1/limite"
@@ -89,7 +83,7 @@ type ErrBloque struct{ Fin int64 }
 func (ErrBloque) Error() string { return "bloque" }
 
 // Signalement : l'identité Auteur signale Vise, qui lui a parlé (Parle, signée par Vise, du jour JourParle), ou qui a publié dans
-// un canal (Canal, à la place de Parle : toute personne qui a reçu la publication peut la montrer).
+// un canal (Canal, à la place de Parle ; Vise est alors la clé qui signe la publication, seule connue d'un abonné).
 type Signalement struct {
 	Vise, Auteur    [32]byte
 	JourParle, Jour uint32
@@ -122,14 +116,12 @@ func enonceContestation(ik [32]byte, jour uint32, texte []byte) []byte {
 	return append(append(binary.BigEndian.AppendUint32([]byte(EtiquetteContestation), jour), ik[:]...), t[:]...)
 }
 
-// preuve : Vise a parlé à Auteur, ou publié dans un canal. Seule l'empreinte du texte publié est vue.
+// preuve : Vise a parlé à Auteur, ou publié dans un canal.
 func (r *Signalement) preuve(auj uint32) bool {
-	if r.Canal == nil {
-		return r.JourParle <= auj+ToleranceJours && signe(r.Vise[:], enonceParle(r.Vise, r.Auteur, r.JourParle), r.Parle[:])
+	if r.Canal != nil {
+		return r.publie()
 	}
-	p := r.Canal
-	return len(p) == TaillePreuveCanal && signe(r.Vise[:], append([]byte(etiquetteCertificat), p[:64]...), p[64:128]) &&
-		signe(p[32:64], slices.Concat([]byte(etiquettePublie), p[:32], p[128:168]), p[168:])
+	return r.JourParle <= auj+ToleranceJours && signe(r.Vise[:], enonceParle(r.Vise, r.Auteur, r.JourParle), r.Parle[:])
 }
 
 func (s *Service) valide(r *Signalement) bool {
@@ -141,14 +133,18 @@ func (s *Service) valide(r *Signalement) bool {
 
 // Signaler : garde le signalement r contre un jeton « signalement ». Il compte si Auteur est la première identité d'un
 // compte de 30 jours : le serveur ne relie pas une identité ajoutée à son compte, une personne en compterait donc
-// plusieurs. Déjà fait pour ce couple, ou Vise inconnue : jeton dépensé, rien ne change, même réponse. Refus : ErrRequete ;
-// ErrJeton ; ErrSignalements (jeton gardé). envoi : numéro où envoyer ses photos (RecevoirPhoto) ; zéro : aucune n'est prise.
+// plusieurs. Auteur d'une publication introuvable (bloc faux, entrée effacée) : son canal est suspendu (Canaux). Déjà fait pour
+// ce couple, ou Vise inconnue : jeton dépensé, rien ne change, même réponse. Refus : ErrRequete ; ErrJeton ; ErrSignalements (jeton gardé). envoi : numéro où envoyer ses photos (RecevoirPhoto) ; zéro : aucune n'est prise.
 func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err error) {
-	if !s.valide(&r) {
+	if !s.valide(&r) || r.Canal != nil && s.can == nil {
 		return envoi, ErrRequete
 	}
 	if err := s.jetons.verifier(SorteSignalement, jeton); err != nil {
 		return envoi, err
+	}
+	cle, trouve := r.Vise, true
+	if r.Canal != nil {
+		r.Vise, trouve = s.auteurCanal(r.Canal)
 	}
 	var photos any
 	if r.Photos > 0 {
@@ -170,8 +166,15 @@ func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err err
 		if err != nil {
 			return err
 		}
+		if !trouve {
+			return nil
+		}
 		id, err := identiteDe(tx, r.Vise)
-		if errors.Is(err, ErrSansEntree) || err == nil && bytes.Equal(id[:], qui) {
+		if errors.Is(err, ErrSansEntree) {
+			trouve = false // sans effet hors d'un canal
+			return nil
+		}
+		if err == nil && (bytes.Equal(id[:], qui) || r.Vise == r.Auteur) {
 			return nil
 		}
 		if err != nil {
@@ -191,6 +194,9 @@ func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err err
 	})
 	if err != nil {
 		return [16]byte{}, err
+	}
+	if r.Canal != nil && !trouve {
+		return [16]byte{}, s.can.SuspendreCanal(cle, sha256.Sum256(r.Canal), r.Motif, r.Texte)
 	}
 	if garde {
 		if ok, err := s.reserverPhotos(envoi, r.Photos); !ok {
@@ -740,6 +746,8 @@ type Moderation struct {
 	EnCours    int `json:"en_cours"`
 	// Moments : dossiers de Moments publics ; nil : fermés.
 	Moments *int `json:"moments,omitempty"`
+	// Canaux : canaux suspendus, auteur introuvable ; nil : fermés.
+	Canaux *int `json:"canaux,omitempty"`
 }
 
 // LireModeration : comptés dans la base.
@@ -750,6 +758,11 @@ func (s *Service) LireModeration() (m Moderation, err error) {
 	if err == nil && s.MomentsOuverts() {
 		m.Moments = new(int)
 		err = s.lecture.QueryRow(`SELECT count(*) FROM moments WHERE dossier=1`).Scan(m.Moments)
+	}
+	if err == nil && s.can != nil {
+		var n int
+		n, err = s.can.CanauxSuspendus()
+		m.Canaux = &n
 	}
 	return m, err
 }

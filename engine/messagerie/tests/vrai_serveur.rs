@@ -1008,6 +1008,7 @@ impl Monde {
                 motif: Motif::Arnaque,
                 texte,
                 photos: 0,
+                canal: None,
                 puis: None,
             };
             de(v.soi, e)
@@ -1097,6 +1098,7 @@ fn signalement_face_au_serveur() {
             motif,
             texte,
             photos: 2,
+            canal: None,
             puis,
         })
     });

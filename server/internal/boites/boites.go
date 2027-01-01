@@ -109,6 +109,7 @@ type Service struct {
 	memoire    atomic.Int64
 	memoireMax int64
 	fic        fichiers
+	cleAuteurs []byte // OuvrirAuteurs
 }
 
 // NewService : octets gardés lus dans messagerie.db ; rien n'est écrit. budget : octets de
@@ -494,8 +495,8 @@ func (s *Service) deposer(a Acces, depot [16]byte, ts [][]byte, retire *[16]byte
 	var vide bool
 	err = s.tx(func(tx *store.Tx) error {
 		x, err := ouvrirToute(tx, a)
-		if err == nil && x.canal && !x.administre {
-			err = ErrBoite // dans un canal, seuls les administrateurs publient
+		if err == nil && x.canal {
+			err = publiable(tx, x)
 		}
 		if err != nil {
 			return err
@@ -608,8 +609,10 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 // (ErrFermee) ; les lecteurs restent, pour l'apprendre en s'abonnant, jusqu'à la purge de la boîte
 // (JoursBoite, JoursVide). Rien n'est gardé de qui ferme ni de quand. Déjà fermée : rien. Refus :
 // lecteur inconnu ou membre qui n'administre pas (ErrBoite).
-func (s *Service) Fermer(id [16]byte, j [32]byte) error {
-	l := lecteur(j)
+func (s *Service) Fermer(id [16]byte, j [32]byte) error { return s.fermer(id, lecteur(j)) }
+
+// fermer : l, empreinte du jeton de lecture.
+func (s *Service) fermer(id [16]byte, l [32]byte) error {
 	var rendus int64
 	var retires [][16]byte
 	err := s.tx(func(tx *store.Tx) error {

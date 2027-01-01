@@ -260,16 +260,36 @@ func TestSignalerUnCanalParLaRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x, y := gens{priv: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{101}, 32))}, e.gens(t, remoteB, "lea")
-	c := corpsSignalement(x, y, 1, e.jetonsAnnuaire(t, y.session, "signalement", 1)[0])
-	delete(c, "parle")
-	delete(c, "jour_parle")
-	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
-	c["canal"] = enc.EncodeToString(preuve[1:])
-	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
-	c["canal"] = enc.EncodeToString(preuve)
-	expect(t, e.poster("/api/reports", c), 200, `{}`)
+	y := e.gens(t, remoteB, "lea")
+	corps := func(x ed25519.PublicKey, preuve []byte) map[string]any {
+		c := corpsSignalement(gens{priv: append(make([]byte, 32), x...)}, y, 1, e.jetonsAnnuaire(t, y.session, "signalement", 1)[0])
+		delete(c, "parle")
+		delete(c, "jour_parle")
+		c["canal"] = enc.EncodeToString(preuve)
+		return c
+	}
+	cle := ed25519.PublicKey(preuve[32:64])
+	// Canaux fermés : comme une preuve mal formée.
+	expect(t, e.poster("/api/reports", corps(cle, preuve)), 400, `{"error":"bad_request"}`)
+	can := &canauxTest{}
+	if _, err := e.srv.annuaire.OuvrirCanaux(can); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.poster("/api/reports", corps(cle, preuve[1:])), 400, `{"error":"bad_request"}`)
+	if can.n != 0 {
+		t.Fatal("canal suspendu sans signalement")
+	}
+	// Bloc scellé vers une autre clé de serveur : accepté, auteur introuvable, sans le dire.
+	expect(t, e.poster("/api/reports", corps(cle, preuve)), 200, `{}`)
+	if can.n != 1 {
+		t.Fatal("canal pas suspendu")
+	}
 }
+
+type canauxTest struct{ n int }
+
+func (c *canauxTest) SuspendreCanal(_, _ [32]byte, _ uint8, _ []byte) error { c.n++; return nil }
+func (c *canauxTest) CanauxSuspendus() (int, error)                         { return c.n, nil }
 
 // Photos : un jeton d'envoi seulement si elles sont annoncées ; il n'ouvre rien d'autre, et rien d'autre n'ouvre leur route.
 func TestPhotosSignalement(t *testing.T) {

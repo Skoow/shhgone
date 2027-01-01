@@ -128,15 +128,15 @@ func (s *Service) changerPrevenir(e [32]byte, changer func() error, garde func(l
 	return id, nil
 }
 
-// fermerPrevenir : Fermer sous le verrou de la tranche de la boîte, puis 0x88 à chacun de ses
+// fermerPrevenir : fermer sous le verrou de la tranche de la boîte, puis 0x88 à chacun de ses
 // abonnés, en direct ou non (aucun abonnement ne s'inscrit entre les deux : connexion.abonner
 // lit l'état sous ce verrou). Abonné sans place pour le recevoir : fermé en 4006, il l'apprendra
 // en se réabonnant.
-func (s *Service) fermerPrevenir(id [16]byte, j [32]byte) error {
+func (s *Service) fermerPrevenir(id [16]byte, l [32]byte) error {
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if err := s.Fermer(id, j); err != nil {
+	if err := s.fermer(id, l); err != nil {
 		return err
 	}
 	enr := enrBoite(EnrFermee, id)

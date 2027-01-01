@@ -20,7 +20,7 @@ Vecteurs de l'ancien service (partages, offres payantes : `v2.json`, `v2-limites
 
 # Canal (`canal-v1.json`)
 
-Formats d'un canal (`engine/salon/src/canal.rs`), écrits par `engine/salon/tests/canal.rs` (`SHH_GEN_CANAL=1`). En tête : identifiant, certificat, signature d'une publication et preuve d'un signalement, recalculés à part (Ed25519 et SHA-256 seuls) ; le serveur rejoue la preuve. `scelles` : un exemplaire de chaque bloc chiffré, tiré au hasard à l'écriture, à ouvrir avec les clés données.
+Formats d'un canal (`engine/salon/src/canal.rs`), écrits par `engine/salon/tests/canal.rs` (`SHH_GEN_CANAL=1`). En tête : identifiant, certificat, signature d'une publication et preuve d'un signalement, recalculés à part (Ed25519 et SHA-256 seuls) ; `bloc` nomme l'auteur au serveur seul, qui rejoue la preuve et l'ouvre avec la clé HPKE de `graine_serveur` (`server/internal/annuaire`). `scelles` : un exemplaire de chaque bloc chiffré, tiré au hasard à l'écriture, à ouvrir avec les clés données.
 
 # Vecteurs du salon (`salon-v4.json`)
 

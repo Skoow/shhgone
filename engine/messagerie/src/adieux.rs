@@ -56,7 +56,7 @@ impl Adieux {
                     v["liste"] = l.collect();
                 }
                 DernierMot::Fermer => v["fermer"] = json!(true),
-                DernierMot::QuitterCanal => v["quitter"] = json!(true),
+                DernierMot::QuitterCanal(x) => v["quitter"] = json!(b64u(x)),
             }
             v
         };
@@ -74,7 +74,7 @@ impl Adieux {
                     membres: l.collect::<Option<_>>()?,
                 }
             } else {
-                let quitter = v["quitter"].as_bool().map(|_| DernierMot::QuitterCanal);
+                let quitter = champ(&v["quitter"]).map(DernierMot::QuitterCanal);
                 quitter.or_else(|| v["fermer"].as_bool().map(|_| DernierMot::Fermer))?
             };
             Some(Adieu {
@@ -124,12 +124,12 @@ impl Adieux {
                     boite: boite_de(&ecriture),
                     lecture: membre.unwrap_or_default(),
                 },
-                DernierMot::QuitterCanal => {
+                DernierMot::QuitterCanal(x) => {
                     let membre = membre.unwrap_or_default();
                     transport::Evenement::Canal {
                         id,
                         boite: boite_de(&ecriture),
-                        m: canal(&id, &ecriture, &membre, SurCanal::Quitter, &[]),
+                        m: canal(&id, &ecriture, &membre, SurCanal::Quitter, x),
                     }
                 }
             };

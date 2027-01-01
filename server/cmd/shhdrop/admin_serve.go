@@ -125,6 +125,9 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	if a := d.annuaire; a != nil && a.MomentsOuverts() {
 		c.Moments = &adminui.Moments{Dossiers: a.MomentsADecider, Decider: a.DeciderMoment, Fichier: a.FichierMoment}
 	}
+	if b := d.boites; c.Moderation != nil && b != nil && cfg.Canaux {
+		c.Canaux = &adminui.Canaux{Suspendus: b.CanauxADecider, Textes: b.TextesCanal, Trancher: b.TrancherCanal}
+	}
 	if d.hist != nil {
 		c.Historique = func() (x adminui.Historique, err error) {
 			if x.Jours, err = d.hist.Jours(); err == nil {
@@ -196,7 +199,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	if depuis > time.Minute {
 		depuis = depuis.Truncate(time.Minute)
 	}
-	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers, SignalementsActif: cfg.Signalements, MomentsActif: cfg.Moments,
+	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers, SignalementsActif: cfg.Signalements, MomentsActif: cfg.Moments, CanauxActif: cfg.Canaux && cfg.Signalements,
 		Pauses: maintenance.Gels(cfg.DataDir).Pauses(), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.ComptesActif // comme /api/status

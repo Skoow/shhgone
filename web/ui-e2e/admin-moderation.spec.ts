@@ -298,3 +298,44 @@ test("Moments fermés : aucune page", async ({ page }) => {
   await expect(page.locator("#lignes-moderation")).toContainText("En cours");
   await expect(page.locator("#lignes-moderation")).not.toContainText("Moments");
 });
+
+test("canaux suspendus : en tête, avec la mention ; rendu ou fermé", async ({ page }) => {
+  db.close();
+  await panneau.fermer();
+  await srv.dispose();
+  await demarrer({ SHH_CANAUX: "1" });
+  const msg = new DatabaseSync(join(srv.dataDir, "messagerie.db"), { timeout: 5000 });
+  const canal = (membres: number, motifs: number[], age: number): Buffer => {
+    const b = randomBytes(16);
+    msg.prepare("INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque, groupe, canal) VALUES(?,?,?,?,0,0,0,1,1)").run(b, randomBytes(32), jour() / JOUR, jour() / JOUR);
+    msg.prepare("INSERT INTO canaux(boite, n, v, avis, suspendu) VALUES(?,1,1,zeroblob(4096),1)").run(b);
+    for (let i = 0; i < membres; i++) msg.prepare("INSERT INTO lecteurs(boite, l, curseur, administre) VALUES(?,?,0,?)").run(b, randomBytes(32), i ? 0 : 1);
+    for (const m of motifs) msg.prepare("INSERT INTO signales_canal(publication, boite, jour, motif, texte) VALUES(?,?,?,?,zeroblob(16384))").run(randomBytes(32), b, jour(age) / JOUR, m);
+    return b;
+  };
+  const grand = canal(120, [1, 1, 2], 2), petit = canal(1, [5], 0);
+  personne({ nom: "martin_l", niveau: 2, motif: 1, etat: 1 });
+  await ouvrir(page, "accueil");
+  await expect(page.locator("#feux")).toContainText("2 canaux suspendus");
+  await page.goto(`${panneau.origine}/#moderation`);
+  await expect(page.locator("#lignes-moderation a").first()).toContainText("Canaux suspendus");
+  await page.goto(`${panneau.origine}/#moderation/canaux`);
+  const l = page.locator("#canaux-liste > li");
+  await expect(l).toHaveCount(2);
+  await expect(l.first()).toContainText("Canal de 120 membres");
+  await expect(l.first()).toContainText("Auteur introuvable");
+  await expect(l.first()).toContainText("(2)");
+  if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `canaux-${test.info().project.name}.png`) });
+  await l.first().getByRole("button", { name: "Lire les textes" }).click();
+  await page.fill("#lecture-cle", Buffer.concat([Buffer.alloc(32), createHash("sha256").update(Buffer.alloc(32)).digest().subarray(0, 4)]).toString("base64url"));
+  await page.press("#lecture-cle", "Enter");
+  await expect(page.locator("#lecture-resultat .texte-lu")).toHaveCount(3);
+  await page.click("#lecture-fermer");
+  const etat = (b: Buffer) => msg.prepare("SELECT (SELECT suspendu FROM canaux WHERE boite=?1) s, (SELECT fermee FROM boites WHERE boite=?1) f").get(b);
+  await decider(page, l.first(), "Laisser publier");
+  await expect.poll(() => etat(grand)).toMatchObject({ s: 0, f: 0 });
+  await decider(page, l.filter({ hasText: "Canal de 1 membre" }), "Fermer");
+  await expect.poll(() => etat(petit)).toMatchObject({ s: null, f: 1 });
+  await expect(page.locator("#feux")).not.toContainText("suspendu");
+  msg.close();
+});

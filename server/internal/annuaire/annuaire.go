@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -86,6 +87,9 @@ type Service struct {
 	qrs      qrs
 	mom      moments
 	pho      photos
+	can      Canaux // OuvrirCanaux ; nil : fermés
+	// cleAuteurs : ouvre le bloc de l'auteur d'une publication signalée.
+	cleAuteurs lecture.Cle
 
 	signalements, momentsOuverts bool
 }

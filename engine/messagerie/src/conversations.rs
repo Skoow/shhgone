@@ -33,7 +33,9 @@ mod groupes;
 use self::groupes::{Succession, depart, pas_dus, periode};
 use crate::canaux::{self, Canaux, Moi, Sortie};
 use crate::fil::SEPT_JOURS;
-use crate::garde::{Blocage, Conv, Depart, Envoi, EtatEnvoi, Garde, Groupe, Secret, echeance};
+use crate::garde::{
+    Blocage, Conv, Depart, Envoi, EtatEnvoi, Garde, Groupe, PreuveCanal, Secret, echeance,
+};
 use crate::protocole::{self, Code, Id, IdBoite, Jeton, Place};
 use crate::regles::Ik;
 use crate::relais::Relais;
@@ -466,6 +468,8 @@ pub enum Action {
         auteur: Option<Ik>,
         donnees: Secret,
         minuteur: u8,
+        /// D'un canal : de quoi la signaler.
+        preuve: Option<PreuveCanal>,
     },
     /// Membres, rôles, nom ou minuteur du groupe `ik` : à relire ([`Conversations::fiche`]).
     Groupe {
@@ -563,7 +567,8 @@ pub enum DernierMot {
     },
     /// Groupe où nous étions seuls, canal dont nous étions le seul administrateur.
     Fermer,
-    QuitterCanal,
+    /// Corps du départ.
+    QuitterCanal(Vec<u8>),
 }
 
 /// Par qui une conversation finit.
@@ -2098,6 +2103,7 @@ impl Conversations {
                                 auteur,
                                 donnees,
                                 minuteur,
+                                preuve: None,
                             });
                         }
                         Some(Avant::Dernier(ik, donnees, coffre)) => {
@@ -2111,6 +2117,7 @@ impl Conversations {
                                 auteur: None,
                                 donnees,
                                 minuteur: 0,
+                                preuve: None,
                             });
                         }
                         Some(Avant::Revenu(ik)) => {

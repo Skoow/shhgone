@@ -761,6 +761,13 @@ impl Tel {
         self.garde(soi).pieces.insert((ik, piece), octets);
     }
 
+    /// Tout ce que l'app garde d'une identité, bout à bout.
+    pub fn garde_entiere(&self, soi: Soi) -> Vec<u8> {
+        let g = &self.gardes[&soi];
+        let l = (g.etat.iter()).chain(g.disque.values().map(|x| &x.1));
+        l.chain(g.fils.values()).flatten().copied().collect()
+    }
+
     pub fn gardee(&self, soi: Soi, ik: Ik, piece: Id) -> Option<&Vec<u8>> {
         self.gardes.get(&soi)?.pieces.get(&(ik, piece))
     }

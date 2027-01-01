@@ -13,7 +13,9 @@ use crate::protocole::{ENTIER_MAX, Id, IdBoite, Jeton};
 use crate::transport::Raison;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_salon::{GesteGroupe, Minuteur, Motif, Parle, TAILLE_TEXTE_SCELLE};
+use shhdrop_salon::{
+    GesteGroupe, Minuteur, Motif, Parle, TAILLE_PREUVE_CANAL, TAILLE_TEXTE_SCELLE,
+};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
@@ -435,11 +437,22 @@ pub struct Appareil {
     pub signalements: Vec<Signale>,
 }
 
+/// Publication de canal prouvée au serveur (`Publication::preuve`).
+pub type PreuveCanal = Box<[u8; TAILLE_PREUVE_CANAL]>;
+
+/// Ce qui prouve que la personne signalée nous a écrit.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Origine {
+    Parle(Parle),
+    Canal(PreuveCanal),
+}
+
 /// Signalement pas encore reçu par le serveur, avec la preuve que le contact effacé portait.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Signale {
+    /// D'un canal : la clé de publication, pas une identité.
     pub ik: [u8; 32],
-    pub parle: Parle,
+    pub origine: Origine,
     pub motif: Motif,
     /// Déjà scellé.
     pub texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
@@ -482,9 +495,14 @@ impl Appareil {
         }
         if !self.signalements.is_empty() {
             let l = self.signalements.iter().map(|s| {
+                let (parle, canal) = match &s.origine {
+                    Origine::Parle(p) => (Some(b64u(&p.octets())), None),
+                    Origine::Canal(p) => (None, Some(b64u(&p[..]))),
+                };
                 json!({
                     "ik": hex(&s.ik),
-                    "parle": b64u(&s.parle.octets()),
+                    "parle": parle,
+                    "canal": canal,
                     "motif": s.motif as u8,
                     "texte": b64u(&s.texte[..]),
                     "jour": s.jour,
@@ -520,7 +538,10 @@ impl Appareil {
             signalements: ou_vide(j, "signalements", |v| {
                 Some(Signale {
                     ik: de_hex(v.get("ik")?.as_str()?)?.try_into().ok()?,
-                    parle: Parle::lire(&tab(v.get("parle")?)?),
+                    origine: match v.get("canal") {
+                        Some(x) if !x.is_null() => Origine::Canal(octets(x)?.try_into().ok()?),
+                        _ => Origine::Parle(Parle::lire(&tab(v.get("parle")?)?)),
+                    },
                     motif: Motif::lire(entier(v.get("motif")?)?)?,
                     texte: octets(v.get("texte")?)?.try_into().ok()?,
                     jour: entier(v.get("jour")?)?.try_into().ok()?,

@@ -6,13 +6,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -792,63 +790,5 @@ func BenchmarkTextes(bm *testing.B) {
 		if d, err := b.a.Textes(l[0].N); err != nil || len(d.Textes) != seuil {
 			bm.Fatal(err)
 		}
-	}
-}
-
-// publie : preuve d'une publication de x dans un canal, écrite à part.
-func publie(x identite, texte string) []byte {
-	canal := bytes.Repeat([]byte{7}, 32)
-	pub, cle, _ := ed25519.GenerateKey(rand.Reader)
-	id := slices.Concat(canal, pub)
-	h := sha256.Sum256([]byte(texte))
-	p := append(id, ed25519.Sign(x.priv, append([]byte("shhgone/v1/canal/certificat"), id...))...)
-	p = append(binary.BigEndian.AppendUint64(p, 4), h[:]...)
-	return append(p, ed25519.Sign(cle, append(append([]byte("shhgone/v1/canal/publie"), canal...), p[128:168]...))...)
-}
-
-// Publication de canal : signalée avec sa preuve, celle du moteur (canal-v1.json) comprise ; jamais contre un autre, ni changée.
-func TestSignalerUnePublication(t *testing.T) {
-	b := bancSignale(t)
-	x, y, z := b.personne(t, "xavier", 40), b.personne(t, "yann", 40), b.personne(t, "zoe", 40)
-	r := b.signalement(x.id, y.id, 1)
-	r.JourParle, r.Parle, r.Canal = 0, [64]byte{}, publie(x.id, "insulte")
-	j := b.jetonSignalement(t)
-	for i := range r.Canal {
-		f := r
-		f.Canal = bytes.Clone(r.Canal)
-		f.Canal[i] ^= 1
-		if _, err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
-			t.Fatalf("octet %d changé : %v", i, err)
-		}
-	}
-	autre := b.signalement(z.id, y.id, 1)
-	autre.Canal = r.Canal
-	court := r
-	court.Canal = r.Canal[1:]
-	for nom, f := range map[string]Signalement{"un autre": autre, "courte": court} {
-		if _, err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
-			t.Errorf("%s : %v", nom, err)
-		}
-	}
-	if _, err := b.a.Signaler(r, j); err != nil {
-		t.Fatal(err)
-	}
-	var n int
-	if err := b.db.QueryRow(`SELECT count(*) FROM signalements`).Scan(&n); err != nil || n != 1 {
-		t.Fatal(n, err)
-	}
-
-	brut, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "canal-v1.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v struct{ Ik, Preuve string }
-	if err := json.Unmarshal(brut, &v); err != nil {
-		t.Fatal(err)
-	}
-	ik, _ := hex.DecodeString(v.Ik)
-	preuve, _ := hex.DecodeString(v.Preuve)
-	if s := (Signalement{Vise: [32]byte(ik), Canal: preuve}); !s.preuve(0) {
-		t.Fatal("preuve du moteur refusée")
 	}
 }

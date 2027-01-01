@@ -289,7 +289,7 @@ function fermer(message) {
   copie = null; actionsPossibles = false; points = [];
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   oublierVersions();
-  bannisVus = ''; gensVus = ''; momentsVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
+  bannisVus = ''; gensVus = ''; momentsVus = ''; canauxVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
@@ -402,6 +402,7 @@ async function suivre(s) {
     suivreBannis();
     suivreGens();
     suivreMoments();
+    suivreCanaux();
     if (tour % 10 === 0) {
       chargerEntretien();
       if (!versionsLues) chargerVersions();
@@ -511,7 +512,7 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
 
 let comptesActifs = false;
 let fichiersActifs = false;
-let signalementsActifs = false, momentsActifs = false;
+let signalementsActifs = false, momentsActifs = false, canauxActifs = false;
 let page = 0;
 let bannisVus = ''; // nombre de bannis et jour de la liste affichée
 let numero = ''; // « B-… » cherché ; vide : toute la liste
@@ -532,6 +533,7 @@ function sections(s) {
   fichiersActifs = !!s.fichiers_actif;
   signalementsActifs = !!s.signalements_actif;
   momentsActifs = !!s.moments_actif;
+  canauxActifs = !!s.canaux_actif;
   montrerVue();
 }
 
@@ -801,7 +803,7 @@ const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTI
 
 // ----- Lecture : textes, photos et Moments s'ouvrent dans le programme, sur cet ordinateur (D42-289, D42-291) -----
 
-// boutonLire : quoi : { n } une personne, { m } un Moment. La clé est demandée à chaque fois, et rien ne reste une fois fermé.
+// boutonLire : quoi : { n } une personne, { m } un Moment, { b } un canal. La clé est demandée à chaque fois, et rien ne reste une fois fermé.
 function boutonLire(nom, titre, quoi) {
   const b = el('button', nom, 'discret serveur');
   b.type = 'button';
@@ -810,7 +812,7 @@ function boutonLire(nom, titre, quoi) {
     const d = $('lecture');
     d.quoi = quoi;
     $('lecture-titre').textContent = titre;
-    $('lecture-cle').required = !!quoi.n;
+    $('lecture-cle').required = !quoi.m;
     $('lecture-note').hidden = !quoi.m;
     d.showModal();
     if (quoi.m) lire();
@@ -830,7 +832,7 @@ async function lire() {
     : x.restent ? pluriel(x.restent, 'texte plus ancien n’est pas montré', 'textes plus anciens ne sont pas montrés') + '.' : '';
   if (x.introuvable || x.illisible) { res.replaceChildren(); return; }
   const textes = x.textes || [], fermes = textes.some((t) => t.illisible);
-  $('lecture-cles').hidden = !fermes && (!!q.n || !textes.length || !!corps.cle);
+  $('lecture-cles').hidden = !fermes && (!q.m || !textes.length || !!corps.cle);
   $('lecture-vieille').hidden = !(fermes && corps.cle);
   if ($('lecture-cles').hidden) $('lecture-cles').reset();
   res.replaceChildren(...(q.m ? [x.vu ? boutonVoir(x.vu, x.video) : el('p', 'Image illisible : envoyée par une app modifiée.', 'meta')] : []),
@@ -840,6 +842,7 @@ async function lire() {
 function texteOuvert(t, moment, cle) {
   const li = el('article', undefined, 'texte-lu');
   li.append(el('p', (moment || !t.motif ? 'Contestation' : MOTIFS[t.motif - 1] || 'Motif inconnu') + (t.jour ? ' · ' + jourFr(t.jour * 86400) : ''), 'tete'));
+  if (t.canal) li.append(el('p', 'Publié dans un canal.', 'meta'));
   if (t.ecart) li.append(el('p', 'Écrit pour une autre identité ou un autre motif : clé changée depuis, ou texte déplacé.', 'erreur'));
   if (t.illisible) li.append(el('p', cle ? 'Scellé pour une autre clé, ou envoyé par une app modifiée.' : 'La clé de lecture est à taper.', 'meta'));
   else li.append(el('p', t.texte || 'Aucun texte.', t.texte ? 'dit' : 'meta'));
@@ -986,6 +989,70 @@ function ligneMoment(m) {
   bouton(retire ? 'Maintenir le retrait' : 'Retirer', 'retirer', retire ? 'maintenir le retrait' : 'retirer ce Moment', retire ? 'Retrait maintenu.' : 'Moment retiré.');
   bouton('Retirer et bloquer', 'bloquer', 'retirer ce Moment et bloquer son auteur', 'Moment retiré, auteur bloqué selon l’échelle.');
   boutons.append(boutonLire('Ouvrir', 'Moment de ' + qui, { m: m.m }));
+  li.append(texte, boutons, resultat);
+  return li;
+}
+
+// ----- Canaux suspendus : publication signalée, auteur introuvable -----
+
+let canauxVus = '', listesCanaux = 0;
+
+function suivreCanaux() {
+  const { r, p } = ici(), m = dernierEtat && dernierEtat.moderation;
+  if (r !== 'moderation' || p !== 'canaux' || !m) return;
+  const cle = m.canaux + ' ' + Math.floor(heureServeur() / 60);
+  if (cle === canauxVus || document.querySelector('#canaux-liste .arme')) return;
+  canauxVus = cle;
+  chargerCanaux();
+}
+
+async function chargerCanaux() {
+  const n = ++listesCanaux, r = await envoyer('POST', '/api/channels', {});
+  if (!r || n !== listesCanaux) return;
+  const box = $('canaux-liste'), etat = $('canaux-etat');
+  if (!r.ok || !r.json) {
+    etat.textContent = 'Lecture impossible, nouvel essai en cours.';
+    setTimeout(() => { canauxVus = ''; }, 2000);
+    return;
+  }
+  const { canaux } = r.json;
+  etat.textContent = canaux.length ? '' : 'Aucun canal suspendu.';
+  const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
+  const lignes = canaux.map((c) => la.get(JSON.stringify(c)) || ligneCanal(c));
+  [...box.children].forEach((li, i) => { if (li.decidee) lignes.splice(Math.min(i, lignes.length), 0, li); });
+  box.replaceChildren(...lignes);
+  if (box.contains(focus)) focus.focus({ preventScroll: true });
+  majBoutons();
+}
+
+function ligneCanal(c) {
+  const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
+  li.cle = JSON.stringify(c);
+  resultat.setAttribute('role', 'status');
+  const qui = 'Canal de ' + pluriel(c.membres, 'membre', 'membres'), motifs = new Map();
+  for (const m of c.motifs) motifs.set(m, (motifs.get(m) || 0) + 1);
+  tete.append(el('span', qui), pastille('attention', 'Auteur introuvable'));
+  texte.append(tete, el('p', 'Ne publie plus depuis le ' + jourFr(c.depuis) + ' · ' + [...motifs].map(([m, n]) => MOTIFS[m - 1] + ' (' + n + ')').join(', '), 'meta'));
+  const bouton = (nom, action, confirme, dit) => {
+    const b = el('button', nom, (action === 'fermer' ? 'detruire' : 'discret') + ' serveur');
+    b.type = 'button';
+    confirmer(b, () => [confirme, async () => {
+      const r = await envoyer('POST', '/api/channels/action', { b: c.b, action });
+      if (!r) return;
+      if (!r.ok || !r.json) { resultat.textContent = messageErreur(r); return; }
+      li.className = 'leve';
+      li.cle = '';
+      li.decidee = true;
+      li.tabIndex = -1;
+      li.replaceChildren(el('p', qui + ' : ' + (r.json.introuvable ? 'déjà jugé, ou fermé par ses administrateurs.' : dit)));
+      li.focus({ preventScroll: true });
+      reveiller();
+    }]);
+    boutons.append(b);
+  };
+  bouton('Laisser publier', 'rouvrir', 'laisser ce canal publier', 'Il publie de nouveau.');
+  bouton('Fermer', 'fermer', 'fermer ce canal pour toujours', 'Canal fermé.');
+  boutons.append(boutonLire('Lire les textes', qui, { b: c.b }));
   li.append(texte, boutons, resultat);
   return li;
 }
@@ -1221,6 +1288,7 @@ function feuxModeration(e) {
   if (!e.sante.signalements_actif) return [];
   if (!m) return [feu('Signalements', 'inconnu', 'Base illisible', '#moderation/decider')];
   return [
+    m.canaux > 0 && compter(m.canaux, 'Modération', 'grave', pluriel(m.canaux, 'canal suspendu', 'canaux suspendus'), '#moderation/canaux'),
     m.contestent > 0 && compter(m.contestent, 'Modération', 'attention', m.contestent === 1 ? '1 personne conteste son blocage' : nombre.format(m.contestent) + ' personnes contestent leur blocage', '#moderation/contestent'),
     m.a_decider > 0 && compter(m.a_decider, 'Modération', 'grave', pluriel(m.a_decider, 'personne', 'personnes') + ' à juger', '#moderation/decider'),
     m.moments > 0 && compter(m.moments, 'Modération', 'grave', pluriel(m.moments, 'Moment', 'Moments') + ' à juger', '#moderation/moments'),
@@ -1992,6 +2060,8 @@ const RUBRIQUES = [
 
 const PAGES = {
   moderation: [
+    { id: 'canaux', nom: 'Canaux suspendus', icone: 'faute', g: 'Signalements', si: () => canauxActifs,
+      sous: (e) => (!e.moderation ? 'Base illisible' : e.moderation.canaux ? nombre.format(e.moderation.canaux) + ' à juger' : 'Aucun') },
     { id: 'contestent', nom: 'Contestent', icone: 'moderation', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'contestent') },
     { id: 'decider', nom: 'À décider', icone: 'faute', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'a_decider') },
     { id: 'cours', nom: 'En cours', icone: 'temps', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'en_cours') },
@@ -2175,7 +2245,7 @@ addEventListener('hashchange', () => {
   if (lien) { ouvrir(lien); return; }
   montrerVue();
   for (const li of document.querySelectorAll('.gens > li')) if (li.decidee) li.remove();
-  gensVus = ''; momentsVus = '';
+  gensVus = ''; momentsVus = ''; canauxVus = '';
   majPoints();
   const { r, p, choisie } = ici(), h = choisie ? $('t-' + r + '-' + p) : $('s-' + r).querySelector('h2');
   if (choisie) $('p-' + r + '-' + p).querySelector('.lecture').scrollTop = 0;

@@ -23,12 +23,12 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     ABONNES_MAX, ADMINISTRATEURS_MAX, Accueil, Avis, Canal, Chaine, CleIdentite, Cles,
     DemandeCanal, Error, Fiche, IdentiteCompte, Message, MessageConv, Minuteur, Recollage, Reponse,
-    SecretAdministrateurs, TAILLE_CLE_REMISE, TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE,
-    TAILLE_REPONSES, Total, cle_publication, decoder, decoder_conv, ecrire_totaux, effacer_json,
-    jeton_lien_canal, lire_remise, lire_totaux, nettoyer_nom_salon, nouvel_id, ouvrir_accueil,
-    ouvrir_colis_canal, ouvrir_publication, ouvrir_reponses, publier, sceller_accueil,
-    sceller_colis_canal, sceller_reponses, secret_lien_canal, tirer_secret, trames_publication,
-    vignette_valide,
+    SecretAdministrateurs, TAILLE_CLE_DEMANDES, TAILLE_CLE_REMISE, TAILLE_DEMANDE_CANAL,
+    TAILLE_FICHE_SCELLEE, TAILLE_REPONSES, Total, cle_publication, decoder, decoder_conv,
+    ecrire_totaux, effacer_json, jeton_lien_canal, lire_remise, lire_totaux, nettoyer_nom_salon,
+    nouvel_id, ouvrir_accueil, ouvrir_colis_canal, ouvrir_publication, ouvrir_reponses, publier,
+    sceller_accueil, sceller_auteur, sceller_colis_canal, sceller_reponses, secret_lien_canal,
+    tirer_secret, trames_publication, vignette_valide,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
@@ -157,7 +157,9 @@ pub struct FicheCanal {
     /// Faux : demande d'entrée pas encore acceptée.
     pub entre: bool,
     pub administre: bool,
-    pub administrateurs: Vec<(Ik, String)>,
+    /// D'un administrateur : plus de publication avant la décision du propriétaire, après un signalement dont l'auteur est
+    /// introuvable.
+    pub suspendu: bool,
     /// D'un administrateur : secret du lien en cours, et sa fin.
     pub lien: Option<(Zeroizing<[u8; 16]>, u32)>,
     /// La liste du serveur n'est pas celle que l'avis signe : aucune clé n'est plus remise d'ici.
@@ -168,6 +170,8 @@ pub struct Membre {
     pub l: Jeton,
     pub ik: Ik,
     pub pseudo: String,
+    /// Celle qui signe ses publications, s'il administre ([`crate::fil::Ligne::auteur`]).
+    pub cle: [u8; 32],
     pub administre: bool,
 }
 
@@ -364,7 +368,6 @@ impl Canaux {
         let e = self.trouver(ik)?;
         let a = e.avis();
         let lien = e.secret().zip(a).filter(|(_, v)| ouvert(v, maintenant));
-        let nommes = a.into_iter().flat_map(|a| &a.administrateurs);
         Some(FicheCanal {
             nom: e.nom().to_owned(),
             photo: a.and_then(|a| a.photo.clone()),
@@ -372,7 +375,7 @@ impl Canaux {
             membres: a.map_or(0, |a| a.membres),
             entre: matches!(e.phase, Phase::Membre),
             administre: e.administre(),
-            administrateurs: nommes.map(|f| (f.ik, f.pseudo.clone())).collect(),
+            suspendu: e.vif.suspendu,
             lien: lien.map(|(s, v)| (secret_lien_canal(&e.c, &s.tirage_lien(v.lien)), v.fin_lien)),
             alerte: e.vif.ecarts >= INCONNUES,
         })
@@ -382,12 +385,12 @@ impl Canaux {
     pub fn membres(&self, ik: &Ik) -> Option<Vec<Membre>> {
         let e = self.trouver(ik)?;
         let (_, l, _) = e.vif.fiches.as_ref().filter(|f| f.0 == e.n())?;
-        let chefs = &e.avis()?.administrateurs;
         let membre = |f: &Fiche| Membre {
             l: f.l,
             ik: f.ik,
             pseudo: f.pseudo.clone(),
-            administre: chefs.iter().any(|c| c.cle == f.cle),
+            cle: f.cle,
+            administre: e.chefs.contains(&f.cle),
         };
         Some(l.iter().map(membre).collect())
     }
@@ -432,8 +435,7 @@ impl Canaux {
     pub(crate) fn adieux(&self) -> Vec<Adieu> {
         let l = self.l.values().filter(|e| matches!(e.phase, Phase::Membre));
         let adieu = |e: &Etat| {
-            let chefs = e.avis().map_or(0, |a| a.administrateurs.len());
-            let seul = e.administre() && chefs == 1;
+            let seul = e.administre() && e.chefs.len() == 1;
             Some(Adieu {
                 id: nouvel_id().ok()?,
                 ecriture: *e.cles_boite.ecriture(),
@@ -441,7 +443,7 @@ impl Canaux {
                 quoi: if seul {
                     DernierMot::Fermer
                 } else {
-                    DernierMot::QuitterCanal
+                    DernierMot::QuitterCanal(e.depart())
                 },
             })
         };
@@ -526,9 +528,8 @@ impl Canaux {
             Evenement::Quitter { demande, ik } => match self.trouver_mut(&ik) {
                 None => (demande, Err(Erreur::ConversationInconnue)),
                 Some(e) => {
-                    let chefs = e.avis().map_or(0, |a| a.administrateurs.len());
                     let seul = e.avis().is_some_and(|a| a.membres == 1);
-                    match e.administre() && chefs == 1 {
+                    match e.administre() && e.chefs.len() == 1 {
                         true if !seul => (demande, Err(Erreur::DernierAdministrateur)),
                         dernier => return self.partir(cx, demande, &ik, dernier, out),
                     }
@@ -952,7 +953,7 @@ impl Canaux {
         let boite = e.boite;
         if let Attente::Requete(_, pas) = std::mem::replace(&mut e.attente, Attente::Rien) {
             let avant = matches!(e.phase, Phase::Membre);
-            repondu(cx, e, pas, r, out);
+            repondu(cx, moi, e, pas, r, out);
             if !avant && matches!(e.phase, Phase::Membre) {
                 self.abonner(&boite, out);
             }
@@ -1195,7 +1196,8 @@ fn montrer(cx: &Cx, e: &mut Etat, remise: u64, rang: u64, o: &[u8], out: &mut Ve
     });
     let p = match ouverte {
         None => return passer(e, rang),
-        Some(Ok(Some(p))) => p,
+        // Inscrit au serveur : sans cela, un signalement ne dirait pas de quel canal il vient.
+        Some(Ok(Some(p))) if e.vif.inscrites.contains(&p.auteur) => p,
         // Clé ou administrateur d'un avis pas encore lu.
         Some(_) if !e.vif.relu => {
             (e.vif.relu, e.vif.avis_du) = (true, true);
@@ -1226,6 +1228,7 @@ fn montrer(cx: &Cx, e: &mut Etat, remise: u64, rang: u64, o: &[u8], out: &mut Ve
         return passer(e, rang);
     }
     let minuteur = avis.minuteur as u8;
+    let preuve = p.preuve(&e.c).ok().map(Box::new);
     e.attente = Attente::Remise(remise, rang, id, heure);
     out.push(Sortie::Action(Action::Message {
         remise,
@@ -1233,6 +1236,7 @@ fn montrer(cx: &Cx, e: &mut Etat, remise: u64, rang: u64, o: &[u8], out: &mut Ve
         auteur: Some(p.auteur),
         donnees: p.texte,
         minuteur,
+        preuve,
     }));
 }
 
@@ -1295,7 +1299,6 @@ fn demander_boite(
                     liste: a.empreinte_liste(&e.c, std::slice::from_ref(&fiche)),
                     cle_reponse: a.cle_reponse()?,
                     anciens: Vec::new(),
-                    administrateurs: vec![fiche.clone()],
                     chaine: Chaine::default(),
                 };
                 let scelle = avis.sceller(&e.c, &e.ma_cle)?;
@@ -1305,7 +1308,14 @@ fn demander_boite(
                     neuf: Some((fiche.sceller(&e.c, &a)?, remise)),
                     colis: None,
                 };
-                let corps = corps(&avis, &scelle, &[], &[(e.l, pose)], jeton);
+                let corps = corps(
+                    &avis,
+                    &scelle,
+                    &[],
+                    &[(e.l, pose)],
+                    &[e.ma_cle.publique()],
+                    jeton,
+                );
                 let pas = Pas::Creer(Box::new((avis, k, a, scelle)));
                 envoyer(e, SurCanal::Changer, &corps, pas, out)?;
             }
@@ -1372,6 +1382,7 @@ fn corps(
     avis: &[u8],
     retires: &[Jeton],
     poses: &[(Jeton, Pose)],
+    chefs: &[[u8; 32]],
     jeton: &[u8],
 ) -> Vec<u8> {
     let mut o = [&a.n.to_be_bytes()[..], &a.v.to_be_bytes()].concat();
@@ -1381,6 +1392,8 @@ fn corps(
     retires.iter().for_each(|l| o.extend_from_slice(l));
     o.push(poses.len() as u8);
     poses.iter().for_each(|(l, p)| p.ecrire(l, &mut o));
+    o.push(chefs.len() as u8);
+    chefs.iter().for_each(|c| o.extend_from_slice(c));
     o.extend_from_slice(jeton);
     o
 }
@@ -1390,7 +1403,10 @@ fn corps(
 /// Lance ce qui reste dû, une chose à la fois ; faux : rien pour l'instant.
 fn suivant(cx: &Cx, e: &mut Etat, out: &mut Vec<Sortie>) -> Result<bool, Error> {
     match e.phase {
-        Phase::Quitter => return envoyer(e, SurCanal::Quitter, &[], Pas::Partir, out),
+        Phase::Quitter => {
+            let corps = e.depart();
+            return envoyer(e, SurCanal::Quitter, &corps, Pas::Partir, out);
+        }
         Phase::Fermer => {
             let id = nouvel_id()?;
             e.attente = Attente::Requete(id, Pas::Partir);
@@ -1483,7 +1499,8 @@ fn administrer(
             true => remettre(e, a, v, out),
         };
     }
-    if let Some(s) = e.sorties.front().filter(|_| e.servie >= v) {
+    let ouverte = e.servie >= v && !e.vif.suspendu;
+    if let Some(s) = e.sorties.front().filter(|_| ouverte) {
         let (depot, texte) = (s.depot, s.texte.clone());
         return deposer(e, depot, None, &texte, Pas::Publier, out);
     }
@@ -1504,7 +1521,7 @@ fn administrer(
         }
         compter(e, a);
     }
-    if e.vif.totaux_a <= cx.t && !vieille && e.servie >= v {
+    if e.vif.totaux_a <= cx.t && !vieille && ouverte {
         let l = totaux(e);
         if !e.vif.recues.is_empty() && l != e.totaux.1 {
             e.vif.totaux_a = cx.t + MINUTE;
@@ -1529,7 +1546,12 @@ fn deposer(
     let (Some(a), Some(k)) = (e.avis(), e.avis().and_then(|a| e.cle(a.v))) else {
         return Ok(false);
     };
-    let o = publier(&e.c, &e.ma_cle, a.v, k, texte)?;
+    let bloc = match &e.vif.serveur {
+        _ if matches!(pas, Pas::Totaux(..)) => Vec::new(),
+        Some((fiche, cle)) => sceller_auteur(&e.c, fiche, cle)?,
+        None => return Ok(false),
+    };
+    let o = publier(&e.c, &e.ma_cle, a.v, k, texte, &bloc)?;
     let trames = trames_publication(&e.cles_boite, a.minuteur, &o)?;
     e.attente = Attente::Requete(depot, pas);
     out.push(Sortie::Transport(transport::Evenement::Deposer {
@@ -1554,7 +1576,7 @@ fn remettre(
     v: u64,
     out: &mut Vec<Sortie>,
 ) -> Result<bool, Error> {
-    let (Some(avis), Some(k)) = (e.avis(), e.cle(v)) else {
+    let Some(k) = e.cle(v) else {
         return Ok(false);
     };
     let Some((_, liste, _)) = &e.vif.fiches else {
@@ -1565,7 +1587,7 @@ fn remettre(
         let Some(f) = liste.iter().find(|f| f.l == *l) else {
             continue;
         };
-        let chef = avis.administrateurs.iter().any(|c| c.cle == f.cle);
+        let chef = e.chefs.contains(&f.cle);
         let Ok(r) = lire_remise(&e.c, &f.cle, remise) else {
             continue;
         };
@@ -1738,13 +1760,11 @@ fn changer(
         false => None,
     };
     let chefs = x.chaine.administrateurs(&e.c)?;
-    lien |= chefs != avant.chaine.administrateurs(&e.c)?;
-    let fiche = |cle: &[u8; 32]| liste.iter().find(|f| f.cle == *cle).cloned();
-    x.administrateurs = chefs.iter().filter_map(fiche).collect();
-    let autres: Vec<&Fiche> = x
-        .administrateurs
+    lien |= chefs != e.chefs;
+    let autres: Vec<&Fiche> = liste
         .iter()
-        .filter(|f| f.cle != moi && (k.is_some() || Some(f.l) == nomme))
+        .filter(|f| f.cle != moi && chefs.contains(&f.cle))
+        .filter(|f| k.is_some() || Some(f.l) == nomme)
         .collect();
     let lues = e.vif.remises.as_ref().filter(|r| r.0 == avant.n);
     let lues = lues.filter(|r| nomme.is_none() || r.1 == nomme);
@@ -1798,7 +1818,7 @@ fn changer(
     x.membres = liste.len() as u16;
     x.liste = a_courant.empreinte_liste(&e.c, &liste);
     let avis = x.sceller(&e.c, &e.ma_cle)?;
-    let corps = corps(&x, &avis, &retires, &poses, &[]);
+    let corps = corps(&x, &avis, &retires, &poses, &chefs, &[]);
     e.en_vol = Some(Changement {
         avis,
         k,
@@ -1871,6 +1891,7 @@ fn totaux(e: &Etat) -> Vec<Total> {
 
 fn repondu(
     cx: &Cx,
+    moi: &Moi,
     e: &mut Etat,
     pas: Pas,
     r: Result<Resultat, transport::Erreur>,
@@ -1892,12 +1913,12 @@ fn repondu(
     match pas {
         Pas::Creer(x) => {
             let (avis, k, a, scelle) = *x;
-            e.avis = Some((scelle, avis));
+            e.poser_avis(scelle, avis);
             e.prendre_cle(1, k, cx.maintenant);
             e.a = Some(a);
             (e.phase, e.servie, e.sale) = (Phase::Membre, 1, true);
             // Le coffre n'a pas encore le secret des administrateurs.
-            e.au_coffre = false;
+            (e.au_coffre, e.vif.avis_du) = (false, true);
             let demande = e.vif.demande.take();
             e.vif.reponses.extend(demande.map(|d| (d, Ok(None))));
             out.push(Sortie::Action(Action::Rentre { ik: *e.c.id() }));
@@ -1911,7 +1932,7 @@ fn repondu(
         Pas::Lire => {
             e.vif.avis_du = false;
             e.vif.inconnues = 0;
-            if lu(cx, e, &d, out).is_none() {
+            if lu(cx, moi, e, &d, out).is_none() {
                 e.vif.pause = cx.t + MINUTE;
             }
         }
@@ -2082,15 +2103,31 @@ fn membres_et(d: &[u8], taille: usize) -> Vec<(Jeton, u8, &[u8])> {
     l
 }
 
-/// Avis, rôle, colis. `None` : réponse refusée, l'état ne change pas.
-fn lu(cx: &Cx, e: &mut Etat, d: &[u8], out: &mut Vec<Sortie>) -> Option<()> {
+/// Avis, rôle, clés inscrites, clé du serveur d'un administrateur, colis. `None` : réponse refusée, l'état ne change pas.
+fn lu(cx: &Cx, moi: &Moi, e: &mut Etat, d: &[u8], out: &mut Vec<Sortie>) -> Option<()> {
     let mut o = d;
     let _ = (prendre::<8>(&mut o)?, prendre::<8>(&mut o)?);
     let numero = u32::from_be_bytes(prendre(&mut o)?);
     let [role] = prendre(&mut o)?;
     let n = u16::from_be_bytes(prendre(&mut o)?);
     let octets = prendre_n(&mut o, n.into())?;
+    let [n] = prendre(&mut o)?;
+    let inscrites: Option<Vec<_>> = (0..n).map(|_| prendre(&mut o)).collect();
+    let inscrites = inscrites?;
+    let cle_serveur = match role & 1 {
+        0 => None,
+        _ => Some(prendre_n(&mut o, TAILLE_CLE_DEMANDES)?),
+    };
     let avis = Avis::ouvrir(&e.c, octets, e.avis()).ok()?;
+    e.vif.inscrites = inscrites;
+    let suspendu = role & 4 != 0;
+    if std::mem::replace(&mut e.vif.suspendu, suspendu) != suspendu {
+        out.push(Sortie::Action(Action::Groupe { ik: *e.c.id() }));
+    }
+    e.vif.serveur = cle_serveur.zip(moi.cle).and_then(|(cle, ik)| {
+        let fiche = Fiche::nouvelle(&e.c, ik, &e.ma_cle, e.l, moi.pseudo).ok()?;
+        Some((fiche, cle.to_vec()))
+    });
     if let Some(x) = &e.en_vol {
         if x.avis == octets {
             adopter(cx, e, out);
@@ -2099,7 +2136,7 @@ fn lu(cx: &Cx, e: &mut Etat, d: &[u8], out: &mut Vec<Sortie>) -> Option<()> {
         }
     }
     if avis.n > e.n() {
-        e.avis = Some((octets.to_vec(), avis));
+        e.poser_avis(octets.to_vec(), avis);
         e.sale = true;
         out.push(Sortie::Action(Action::Groupe { ik: *e.c.id() }));
     }
@@ -2189,7 +2226,7 @@ fn adopter(cx: &Cx, e: &mut Etat, out: &mut Vec<Sortie>) {
     e.vif.remises = None;
     e.vif.partis = false;
     let connu = avis.lien > 0;
-    e.avis = Some((x.avis, avis));
+    e.poser_avis(x.avis, avis);
     e.lien_du |= x.lien && connu;
     e.vif.echecs = 0;
     e.sale = true;

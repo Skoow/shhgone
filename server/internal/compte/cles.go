@@ -24,6 +24,8 @@ type Cles struct {
 	Annuaire [32]byte // graine Ed25519 de l'annuaire
 	// Signalements : empreintes de qui signale (annuaire/signalements.go).
 	Signalements [32]byte
+	// Canaux : graine de la clé HPKE qui ouvre, à un signalement, le bloc de l'auteur d'une publication (annuaire/canaux.go).
+	Canaux [32]byte
 }
 
 // LireSecret : fichier ordinaire de 32 octets exactement, droits 0400 ou 0600, désigné par le réglage
@@ -76,7 +78,7 @@ func LireCles(chemin string) (Cles, error) {
 		dst       *[32]byte
 		etiquette string
 	}{{&c.Pseudo, "shhdrop/v2/serveur/compte/pseudo"}, {&c.Annuaire, "shhgone/v1/serveur/annuaire"},
-		{&c.Signalements, "shhgone/v1/serveur/signalements"}} {
+		{&c.Signalements, "shhgone/v1/serveur/signalements"}, {&c.Canaux, "shhgone/v1/serveur/canaux"}} {
 		d, err := hkdf.Key(sha256.New, k, nil, sk.etiquette, 32)
 		if err != nil {
 			return Cles{}, err

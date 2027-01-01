@@ -91,7 +91,10 @@ ALTER TABLE morceaux RENAME TO morceaux_point;`
 // depuis 1970 UTC, 0 : sans fin) et accueil scellé. abonnes : d'un membre, numéro et clé publique de
 // remise, dernier numéro de clé remis (servi), fiche et réponses scellées, marque et jour des réponses. colis : clés scellées
 // pour lui, pas encore prises. partis : fiche scellée de qui a quitté, jusqu'à l'avis suivant : sans elle, un administrateur ne
-// pourrait pas vérifier la liste. rowid au hasard : rien ne dit l'ordre des entrées.
+// pourrait pas vérifier la liste. cles_canal : clés qui signent les publications, sans dire de quel membre ; fin : jour du départ de
+// l'administrateur (0 : en place), effacée ClesPubliees jours après. suspendu : plus de publication avant la décision du propriétaire.
+// signales_canal : publication signalée dont l'auteur est introuvable, et le texte scellé du signalement jusqu'à cette décision.
+// rowid au hasard : rien ne dit l'ordre des entrées.
 const schemaCanaux = `
 ALTER TABLE boites ADD COLUMN canal INTEGER NOT NULL DEFAULT 0 CHECK(canal IN (0, 1));
 CREATE TABLE canaux(
@@ -102,6 +105,7 @@ CREATE TABLE canaux(
   avis BLOB NOT NULL CHECK(typeof(avis)='blob' AND length(avis) BETWEEN 1 AND 32768),
   lien BLOB UNIQUE CHECK(lien IS NULL OR (typeof(lien)='blob' AND length(lien)=32)),
   fin INTEGER NOT NULL DEFAULT 0 CHECK(typeof(fin)='integer' AND fin >= 0),
+  suspendu INTEGER NOT NULL DEFAULT 0 CHECK(suspendu IN (0, 1)),
   accueil BLOB CHECK(accueil IS NULL OR (typeof(accueil)='blob' AND length(accueil) BETWEEN 1 AND 32768)));
 CREATE TABLE abonnes(
   boite BLOB NOT NULL,
@@ -134,6 +138,20 @@ CREATE TABLE partis(
   l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
   fiche BLOB NOT NULL CHECK(typeof(fiche)='blob' AND length(fiche)=254),
   PRIMARY KEY(boite, l));
+CREATE TABLE cles_canal(
+  cle BLOB PRIMARY KEY CHECK(typeof(cle)='blob' AND length(cle)=32),
+  boite BLOB NOT NULL REFERENCES canaux(boite) ON DELETE CASCADE,
+  fin INTEGER NOT NULL DEFAULT 0 CHECK(typeof(fin)='integer' AND fin >= 0)) WITHOUT ROWID;
+CREATE TABLE signales_canal(
+  publication BLOB PRIMARY KEY CHECK(typeof(publication)='blob' AND length(publication)=32),
+  boite BLOB NOT NULL REFERENCES canaux(boite) ON DELETE CASCADE,
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
+  motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 6),
+  texte BLOB CHECK(texte IS NULL OR (typeof(texte)='blob' AND length(texte)=16384)));
+CREATE INDEX cles_canal_boite ON cles_canal(boite);
+CREATE INDEX cles_canal_fin ON cles_canal(fin) WHERE fin>0;
+CREATE INDEX signales_canal_boite ON signales_canal(boite);
+CREATE INDEX canaux_suspendus ON canaux(boite) WHERE suspendu=1;
 CREATE INDEX abonnes_marque ON abonnes(boite, marque);
 CREATE INDEX demandes_canal_jour ON demandes_canal(jour);`
 

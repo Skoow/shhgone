@@ -1100,6 +1100,7 @@ impl App {
                 auteur,
                 donnees,
                 minuteur,
+                preuve,
             }) => {
                 if self.est_canal(soi, &ik) {
                     self.aux_discussions(cx, soi, discussions::Evenement::Canal { ik }, out);
@@ -1115,6 +1116,7 @@ impl App {
                     donnees,
                     minuteur,
                     telephone: self.telephone_reconnu(soi, &ik),
+                    preuve,
                 };
                 self.aux_discussions(cx, soi, e, out)
             }

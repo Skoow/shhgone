@@ -10,8 +10,10 @@
 //! - **Clé de remise** (1 284) : clé HPKE ‖ numéro (u32) ‖ signature du membre sur « …/remise » ‖ id ‖ ce qui précède.
 //! - **Colis** : enc ‖ chiffré (`k`, et pour un administrateur `a` ‖ `i`) ‖ auteur (32) ‖ signature sur « …/colis-signe » ‖ id
 //!   ‖ `v` ‖ SHA-256(clé HPKE) ‖ SHA-256(enc ‖ chiffré) ; `info` = « …/colis » ‖ id ‖ `v`.
-//! - **Publication** : « SHK1 » ‖ `v` ‖ nonce ‖ AES-GCM(HKDF(`k`), auteur ‖ signature ‖ texte) ; signature sur
-//!   « …/publie » ‖ id ‖ `v` ‖ SHA-256(texte).
+//! - **Publication** : « SHK1 » ‖ `v` ‖ nonce ‖ AES-GCM(HKDF(`k`), auteur ‖ signature ‖ longueur (u16) ‖ bloc ‖ texte) ;
+//!   signature sur « …/publie » ‖ id ‖ `v` ‖ SHA-256(texte) ‖ SHA-256(bloc).
+//! - **Bloc de l'auteur** (1 232) : HPKE vers la clé du serveur (`ik` ‖ certificat), `info` = « …/auteur » ‖ id ‖ clé de l'auteur.
+//!   Un abonné ne l'ouvre pas ; le serveur ne le reçoit que d'un signalement ([`Publication::preuve`]). Vide : des totaux.
 //! - **Suite** ([`Chaine`]) : geste (u8) ‖ sujet ‖ `v` ‖ auteur ‖ signature sur « …/suite » ‖ id ‖ SHA-256(étapes d'avant) ‖
 //!   geste ‖ sujet ‖ `v`.
 //! - **Avis, accueil** : signés, puis scellés (HKDF(`s`), HKDF(lien)), multiples de 4 096 octets.
@@ -48,7 +50,8 @@ pub const TAILLE_COLIS_ADMINISTRATEUR: usize = TAILLE_COLIS_ABONNE + 33;
 pub const TAILLE_FICHE_SCELLEE: usize = 1 + NONCE_LEN + TAILLE_FICHE + TAG_LEN;
 pub const TAILLE_DEMANDE_CANAL: usize = 12_288;
 pub const TAILLE_REPONSES: usize = 4_096;
-pub const TAILLE_PREUVE_CANAL: usize = 32 + 32 + 64 + 8 + 32 + 64;
+pub const TAILLE_BLOC_AUTEUR: usize = TAILLE_ENC + 32 + 64 + TAG_LEN;
+pub const TAILLE_PREUVE_CANAL: usize = 32 + 32 + 8 + 32 + 64 + TAILLE_BLOC_AUTEUR;
 /// Avis et accueil : multiples de cette taille, [`BLOC_MAX`] au plus.
 pub const BLOC: usize = 4_096;
 pub const BLOC_MAX: usize = 8 * BLOC;
@@ -68,6 +71,7 @@ const REMISE: &[u8] = b"shhgone/v1/canal/remise";
 const COLIS: &[u8] = b"shhgone/v1/canal/colis";
 const COLIS_SIGNE: &[u8] = b"shhgone/v1/canal/colis-signe";
 const PUBLIE: &[u8] = b"shhgone/v1/canal/publie";
+const AUTEUR: &[u8] = b"shhgone/v1/canal/auteur";
 const PUBLICATION: &str = "shhgone/v1/canal/publication";
 const SUITE_ADMINISTRATEURS: &[u8] = b"shhgone/v1/canal/suite";
 const AVIS: &str = "shhgone/v1/canal/avis";
@@ -327,7 +331,7 @@ impl SecretAdministrateurs {
     }
 }
 
-/// Ce qu'un administrateur sait d'un membre, et chacun d'un administrateur.
+/// Ce qu'un administrateur sait d'un membre ; aucun abonné n'en reçoit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fiche {
     /// Empreinte de son jeton : sa ligne au serveur.
@@ -554,8 +558,7 @@ pub struct Avis {
     pub liste: [u8; 32],
     pub cle_reponse: Vec<u8>,
     pub anciens: Vec<[u8; TAILLE_ANCIEN]>,
-    /// Ceux de la suite, dans son ordre.
-    pub administrateurs: Vec<Fiche>,
+    /// Clés des administrateurs seulement : aucun abonné n'apprend qui ils sont.
     pub chaine: Chaine,
 }
 
@@ -610,10 +613,6 @@ impl Avis {
         champ(&mut o, photo);
         o.push(self.anciens.len() as u8);
         self.anciens.iter().for_each(|a| o.extend_from_slice(a));
-        o.push(self.administrateurs.len() as u8);
-        for f in &self.administrateurs {
-            o.extend_from_slice(&f.octets());
-        }
         self.chaine.ecrire(&mut o);
         signer_sceller(&cle_avis(c), AVIS, c, par, &o)
     }
@@ -639,9 +638,6 @@ impl Avis {
         let nom = core::str::from_utf8(r.champ()?).map_err(|_| REFUS)?;
         let photo = r.champ()?;
         let anciens = (0..r.octet()?).map(|_| r.n()).collect::<Result<Vec<_>>>()?;
-        let administrateurs = (0..r.octet()?)
-            .map(|_| Fiche::lire(c, &r.n()?))
-            .collect::<Result<Vec<_>>>()?;
         let chaine = Chaine::lire(&mut r)?;
         let en_place = chaine.administrateurs(c)?;
         let conforme = r.0.is_empty()
@@ -653,10 +649,6 @@ impl Avis {
             && cle_reponse.len() == TAILLE_CLE_DEMANDES
             && nettoyer_nom_salon(nom).ok().as_deref() == Some(nom)
             && (photo.is_empty() || vignette_valide(photo))
-            && administrateurs
-                .iter()
-                .map(|f| f.cle)
-                .eq(en_place.iter().copied())
             && en_place.contains(&auteur)
             && connu.is_none_or(|a| n >= a.n && v >= a.v && chaine.prolonge(&a.chaine));
         let avis = Self {
@@ -673,7 +665,6 @@ impl Avis {
             liste,
             cle_reponse,
             anciens,
-            administrateurs,
             chaine,
         };
         // Même numéro : le même avis, pas un autre.
@@ -769,18 +760,47 @@ pub struct Publication {
     pub v: u64,
     pub auteur: [u8; 32],
     pub sig: [u8; 64],
+    pub bloc: Vec<u8>,
     pub texte: Zeroizing<Vec<u8>>,
 }
 
-fn enonce_publie(id: &[u8; 32], v: u64, h: &[u8; 32]) -> Vec<u8> {
-    [PUBLIE, id, &v.to_be_bytes(), h].concat()
+/// Qui publie, pour le serveur seul et seulement si un signalement le lui apporte. Un faux ne se voit que là.
+pub fn sceller_auteur(c: &Canal, auteur: &Fiche, cle_serveur: &[u8]) -> Result<Vec<u8>> {
+    let info = [AUTEUR, &c.id, &auteur.cle].concat();
+    hpke_sceller(cle_serveur, &info, &[&auteur.ik[..], &auteur.cert].concat())
 }
 
-pub fn publier(c: &Canal, par: &CleCanal, v: u64, k: &[u8; 32], texte: &[u8]) -> Result<Vec<u8>> {
-    let sig = par.signer(&enonce_publie(&c.id, v, &sha256(texte)));
-    let clair = Zeroizing::new([&par.publique()[..], &sig, texte].concat());
-    let ad = lie_colis(MARQUE, c, v);
-    let o = sceller(&hkdf(k, PUBLICATION), &ad, &clair)?;
+fn enonce_publie(id: &[u8; 32], v: u64, texte: &[u8], bloc: &[u8]) -> Vec<u8> {
+    let v = v.to_be_bytes();
+    [PUBLIE, id, &v, &sha256(texte), &sha256(bloc)].concat()
+}
+
+/// Un message porte le bloc de son auteur ([`sceller_auteur`]), des totaux n'en portent pas.
+fn bloc_attendu(texte: &[u8], bloc: &[u8]) -> Result<()> {
+    let n = if texte.starts_with(TOTAUX) {
+        0
+    } else {
+        TAILLE_BLOC_AUTEUR
+    };
+    (bloc.len() == n).then_some(()).ok_or(REFUS)
+}
+
+pub fn publier(
+    c: &Canal,
+    par: &CleCanal,
+    v: u64,
+    k: &[u8; 32],
+    texte: &[u8],
+    bloc: &[u8],
+) -> Result<Vec<u8>> {
+    bloc_attendu(texte, bloc)?;
+    let sig = par.signer(&enonce_publie(&c.id, v, texte, bloc));
+    let mut clair = Zeroizing::new(Vec::with_capacity(98 + bloc.len() + texte.len()));
+    clair.extend_from_slice(&par.publique());
+    clair.extend_from_slice(&sig);
+    champ(&mut clair, bloc);
+    clair.extend_from_slice(texte);
+    let o = sceller(&hkdf(k, PUBLICATION), &lie_colis(MARQUE, c, v), &clair)?;
     Ok([&MARQUE[..], &v.to_be_bytes(), &o].concat())
 }
 
@@ -799,49 +819,35 @@ pub fn ouvrir_publication(
     let clair = ouvrir(&hkdf(k, PUBLICATION), &lie_colis(MARQUE, c, v), &o[12..])?;
     let mut r = Lu(&clair);
     let (auteur, sig) = (r.n()?, r.n()?);
-    let texte = r.0;
-    verifier(&auteur, &enonce_publie(&c.id, v, &sha256(texte)), &sig)?;
+    let (bloc, texte) = (r.champ()?, r.0);
+    bloc_attendu(texte, bloc)?;
+    verifier(&auteur, &enonce_publie(&c.id, v, texte, bloc), &sig)?;
     chaine
         .administrait(c, &auteur, v)
         .then(|| Publication {
             v,
             auteur,
             sig,
+            bloc: bloc.to_vec(),
             texte: Zeroizing::new(texte.to_vec()),
         })
         .ok_or(REFUS)
 }
 
 impl Publication {
-    /// De quoi prouver au serveur, sans le texte, que `auteur` l'a publié : id ‖ clé ‖ certificat ‖ `v` ‖
-    /// SHA-256(texte) ‖ signature.
-    pub fn preuve(&self, c: &Canal, auteur: &Fiche) -> Result<[u8; TAILLE_PREUVE_CANAL]> {
-        if auteur.cle != self.auteur {
-            return Err(REFUS);
-        }
+    /// Pour un signalement : de quoi prouver au serveur, sans le texte, que `auteur` l'a publié, et le lui nommer : id ‖ clé ‖
+    /// `v` ‖ SHA-256(texte) ‖ signature ‖ bloc. Des totaux ne se signalent pas.
+    pub fn preuve(&self, c: &Canal) -> Result<[u8; TAILLE_PREUVE_CANAL]> {
         let o = [
             &c.id[..],
             &self.auteur,
-            &auteur.cert,
             &self.v.to_be_bytes(),
             &sha256(&self.texte),
             &self.sig,
+            &self.bloc,
         ];
-        o.concat().try_into().map_err(|_| Error::MlsInterne)
+        o.concat().try_into().map_err(|_| REFUS)
     }
-}
-
-/// `ik` a publié un texte de cette empreinte ; rend l'empreinte.
-pub fn verifier_preuve_canal(
-    ik: &[u8; 32],
-    preuve: &[u8; TAILLE_PREUVE_CANAL],
-) -> Result<[u8; 32]> {
-    let mut r = Lu(preuve);
-    let (id, cle, cert) = (r.n()?, r.n()?, r.n()?);
-    let (v, h, sig) = (r.u64()?, r.n()?, r.n()?);
-    verifier(ik, &enonce_certificat(&id, &cle), &cert)?;
-    verifier(&cle, &enonce_publie(&id, v, &h), &sig)?;
-    Ok(h)
 }
 
 /// Demande d'entrée, ouverte par un administrateur.

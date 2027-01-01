@@ -820,10 +820,12 @@ func TestColonnesBoites(t *testing.T) {
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":       {"fichier", "l"},
-		"canaux":         {"boite", "n", "v", "marque", "avis", "lien", "fin", "accueil"},
+		"canaux":         {"boite", "n", "v", "marque", "avis", "lien", "fin", "suspendu", "accueil"},
 		"abonnes":        {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
 		"colis":          {"boite", "l", "v", "colis"},
 		"partis":         {"boite", "l", "fiche"},
+		"cles_canal":     {"cle", "boite", "fin"},
+		"signales_canal": {"publication", "boite", "jour", "motif", "texte"},
 		"demandes_canal": {"boite", "l", "marque", "jour", "demande"},
 		"morceaux_point": {"boite", "epoque", "administre", "i", "point"},
 	} {
@@ -842,7 +844,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 12 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 14 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

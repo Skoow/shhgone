@@ -27,6 +27,7 @@ type canalTest struct {
 	membre      [32]byte
 	retire      [32]byte
 	lien        [32]byte
+	cles        [][32]byte // de publication : chef, autre
 }
 
 func (c *canalTest) au(j [32]byte) Acces { return Acces{c.e, &j} }
@@ -60,7 +61,8 @@ func corpsPose(j [32]byte, administre, neuf bool, numero uint32) []byte {
 	return append(append(l[:], g), b...)
 }
 
-func corpsChangement(n, v uint64, retires [][32]byte, poses [][]byte, jeton []byte) []byte {
+// cles : clés de publication ; aucune : une, au hasard.
+func corpsChangement(n, v uint64, retires [][32]byte, poses [][]byte, jeton []byte, cles ...[32]byte) []byte {
 	b := binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, n), v)
 	b = append(binary.BigEndian.AppendUint16(b, tailleBlocCanal), bloc(tailleBlocCanal)...)
 	b = append(b, byte(len(retires)))
@@ -72,6 +74,13 @@ func corpsChangement(n, v uint64, retires [][32]byte, poses [][]byte, jeton []by
 	for _, p := range poses {
 		b = append(b, p...)
 	}
+	if cles == nil {
+		cles = [][32]byte{alea32()}
+	}
+	b = append(b, byte(len(cles)))
+	for _, c := range cles {
+		b = append(b, c[:]...)
+	}
 	return append(b, jeton...)
 }
 
@@ -81,7 +90,7 @@ func (c *canalTest) changer(j [32]byte, neuve bool, retires [][32]byte, poses ..
 	if neuve {
 		v++
 	}
-	_, err := c.b.s.ChangerCanal(c.au(j), corpsChangement(c.n+1, v, retires, poses, nil))
+	_, err := c.b.s.ChangerCanal(c.au(j), corpsChangement(c.n+1, v, retires, poses, nil, c.cles...))
 	if err == nil {
 		c.n, c.v = c.n+1, v
 	}
@@ -111,9 +120,9 @@ func (c *canalTest) entrer(t testing.TB, j [32]byte, administre bool) {
 // nouveauCanal : deux administrateurs, un abonné, et un autre retiré (avis 5, clé 2).
 func nouveauCanal(t testing.TB) *canalTest {
 	t.Helper()
-	c := &canalTest{b: nouveauBanc(t), e: alea32(), chef: alea32(), autre: alea32(), membre: alea32(), retire: alea32(), lien: alea32(), n: 1, v: 1}
+	c := &canalTest{b: nouveauBanc(t), e: alea32(), chef: alea32(), autre: alea32(), membre: alea32(), retire: alea32(), lien: alea32(), n: 1, v: 1, cles: [][32]byte{alea32(), alea32()}}
 	_, c.id = deriver(c.e)
-	if _, err := c.b.s.ChangerCanal(c.au(c.chef), corpsChangement(1, 1, nil, [][]byte{corpsPose(c.chef, true, true, 0)}, jeton())); err != nil {
+	if _, err := c.b.s.ChangerCanal(c.au(c.chef), corpsChangement(1, 1, nil, [][]byte{corpsPose(c.chef, true, true, 0)}, jeton(), c.cles...)); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.poserLien(c.chef, 0); err != nil {
@@ -183,7 +192,7 @@ func (c *canalTest) gestes(j [32]byte) (chefs, tous map[string]func() error) {
 		"lire":      lireQuoi(LireCanal, nil),
 		"répondre":  func() error { return s.Repondre(a, bloc(tailleReponses)) },
 		"remise":    func() error { return s.PoserRemise(a, append(binary.BigEndian.AppendUint64(nil, 0), remise(9)...)) },
-		"quitter":   func() error { return s.QuitterCanal(a) },
+		"quitter":   func() error { return s.QuitterCanal(a, c.cles[1][:]) },
 		"s'abonner": func() error { _, _, _, _, err := s.abonner(c.id, j); return err },
 	}
 	return chefs, tous
@@ -238,7 +247,7 @@ func TestCanalDroits(t *testing.T) {
 // Les commandes d'un canal sur un groupe ne donnent rien.
 func TestCanalPasSurUnGroupe(t *testing.T) {
 	g := nouveauGroupe(t)
-	c := &canalTest{b: g.b, e: g.e, id: g.id, n: 1, v: 1}
+	c := &canalTest{b: g.b, e: g.e, id: g.id, n: 1, v: 1, cles: [][32]byte{alea32(), alea32()}}
 	chefs, tous := c.gestes(g.chef)
 	for _, nom := range []string{"changer", "remettre", "lien", "refuser", "fiches"} {
 		if err := chefs[nom](); !errors.Is(err, ErrBoite) {
@@ -416,7 +425,7 @@ func TestCanalRemise(t *testing.T) {
 	if n, v, num := binary.BigEndian.Uint64(o), binary.BigEndian.Uint64(o[8:]), binary.BigEndian.Uint32(o[16:]); n != c.n || v != 2 || num != 1 || o[20] != 0 {
 		t.Fatal(n, v, num, o[20])
 	}
-	if len(o) != 23+tailleBlocCanal+2*(10+tailleColis) {
+	if len(o) != 24+2*32+tailleBlocCanal+2*(10+tailleColis) {
 		t.Fatal("colis :", len(o))
 	}
 	// La clé 2 attend encore : la perdre est refusé.
@@ -552,7 +561,7 @@ func TestCanalDemandesEtLien(t *testing.T) {
 // nouveauCanalSur : canal d'un seul administrateur, avec son lien.
 func nouveauCanalSur(t testing.TB, b *banc) *canalTest {
 	t.Helper()
-	c := &canalTest{b: b, e: alea32(), chef: alea32(), lien: alea32(), n: 1, v: 1}
+	c := &canalTest{b: b, e: alea32(), chef: alea32(), lien: alea32(), n: 1, v: 1, cles: [][32]byte{alea32(), alea32()}}
 	_, c.id = deriver(c.e)
 	if _, err := b.s.ChangerCanal(c.au(c.chef), corpsChangement(1, 1, nil, [][]byte{corpsPose(c.chef, true, true, 0)}, jeton())); err != nil {
 		t.Fatal(err)
@@ -604,16 +613,16 @@ func TestCanalFins(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := nouveauCanal(t)
-	if err := errors.Join(e.poserLien(e.chef, 0), e.b.s.QuitterCanal(e.au(e.autre))); err != nil {
+	if err := errors.Join(e.poserLien(e.chef, 0), e.b.s.QuitterCanal(e.au(e.autre), e.cles[1][:])); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.b.s.OuvrirLien(e.lien[:]); !errors.Is(err, ErrBoite) {
 		t.Error("lien d'avant le départ d'un administrateur :", err)
 	}
-	if err := e.b.s.QuitterCanal(e.au(e.chef)); !errors.Is(err, ErrRequete) {
+	if err := e.b.s.QuitterCanal(e.au(e.chef), e.cles[0][:]); !errors.Is(err, ErrRequete) {
 		t.Error("dernier administrateur parti :", err)
 	}
-	if err := s.QuitterCanal(c.au(c.membre)); err != nil {
+	if err := s.QuitterCanal(c.au(c.membre), nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := c.b.compter(t, `SELECT (SELECT count(*) FROM lecteurs WHERE l=?1) + (SELECT count(*) FROM abonnes WHERE l=?1) + (SELECT count(*) FROM colis WHERE l=?1)`, l32(c.membre)); n != 0 {
@@ -640,7 +649,7 @@ func TestCanalFins(t *testing.T) {
 		t.Error("retiré deux fois :", err)
 	}
 	c.entrer(t, c.membre, false)
-	if err := s.QuitterCanal(c.au(c.membre)); err != nil {
+	if err := s.QuitterCanal(c.au(c.membre), nil); err != nil {
 		t.Fatal(err)
 	}
 	c.entrer(t, c.membre, false) // revenu avant l'avis suivant
@@ -857,6 +866,9 @@ func BenchmarkCanal(bm *testing.B) {
 		}},
 		{"lire", lire(js[0], LireCanal, nil)},
 		{"manquants", lire(c.chef, LireManquants, zero32)},
+		{"suspendre-rendre", func(int) error {
+			return errors.Join(s.SuspendreCanal(c.cles[0], alea32(), 1, texteScelle()), s.TrancherCanal(c.id, false))
+		}},
 		{"fiches", lire(c.chef, LireFiches, zero32)},
 		{"remises", lire(c.chef, LireRemises, l32(js[0]))},
 		{"reponses-debut", lire(c.chef, LireReponses, zero8)},
@@ -892,7 +904,7 @@ func BenchmarkCanal(bm *testing.B) {
 			bm.Skip("plus d'abonnés")
 		}
 		for range bm.N {
-			if err := s.QuitterCanal(c.au(js[0])); err != nil {
+			if err := s.QuitterCanal(c.au(js[0]), nil); err != nil {
 				bm.Fatal(err)
 			}
 			js = js[1:]
@@ -912,7 +924,7 @@ func TestCanalLeServeurNeVoitRien(t *testing.T) {
 	for nom, h := range v.Scelles {
 		x[nom] = unhex(t, h)
 	}
-	c := &canalTest{b: nouveauBanc(t), e: alea32(), chef: alea32(), membre: alea32(), lien: [32]byte(x["jeton_lien"]), n: 1, v: 1}
+	c := &canalTest{b: nouveauBanc(t), e: alea32(), chef: alea32(), membre: alea32(), lien: [32]byte(x["jeton_lien"]), n: 1, v: 1, cles: [][32]byte{alea32(), alea32()}}
 	s, jetonChef, jetonEntree := c.b.s, []byte("jeton-du-createur"), []byte("jeton-du-demandeur")
 	pose := func(j [32]byte, administre, colis byte) []byte {
 		b := append(append(l32(j), administre|poseNouveau|colis*poseColis), x["fiche"]...)
@@ -924,7 +936,7 @@ func TestCanalLeServeurNeVoitRien(t *testing.T) {
 	changement := func(n uint64, p, jeton []byte) []byte {
 		b := binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, n), 1)
 		b = append(binary.BigEndian.AppendUint16(b, uint16(len(x["avis"]))), x["avis"]...)
-		return append(append(append(b, 0, 1), p...), jeton...)
+		return append(append(append(append(append(b, 0, 1), p...), 1), c.cles[0][:]...), jeton...)
 	}
 	h := empreinteLien(c.lien)
 	demande := append(append(append(bytes.Clone(c.lien[:]), l32(c.membre)...), x["demande"]...), jetonEntree...)

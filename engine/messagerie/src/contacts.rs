@@ -39,7 +39,7 @@ use crate::coffres::{
     IdIdentite, Inconnus, Jeu, Lu, Prive,
 };
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
-use crate::garde::{Appareil, Blocage, Secret, Signale};
+use crate::garde::{Appareil, Blocage, Origine, PreuveCanal, Secret, Signale};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
@@ -566,12 +566,15 @@ pub enum Evenement {
     ///
     /// `photos` : combien l'app en garde, scellées par `sceller_photo` (trois au plus) ; la suite :
     /// [`Action::Photos`].
+    ///
+    /// `canal` : une publication ([`crate::fil::Ligne::preuve`]), `ik` étant la clé de son auteur ; sans `puis`.
     Signaler {
         demande: u64,
         ik: Ik,
         motif: Motif,
         texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
         photos: u8,
+        canal: Option<PreuveCanal>,
         puis: Option<Geste>,
     },
     /// Dernier blocage de cette identité après signalements, lu au serveur ; fin : [`Action::Demandee`],
@@ -1093,7 +1096,6 @@ impl Contacts {
         self.premiere.conversations.as_ref()
     }
 
-    /// Conversations d'une identité ajoutée ouverte.
     /// Demandes d'entrée du canal `ik` : empreinte du jeton (pour [`canaux::Geste`]), compte, photo et nom, vide si
     /// l'annuaire ne l'a pas signé pour ce compte.
     pub fn demandes_canal(&self, soi: Option<IdIdentite>, ik: &Ik) -> Vec<DemandeCanal<'_>> {
@@ -1113,6 +1115,7 @@ impl Contacts {
         l.collect()
     }
 
+    /// Conversations d'une identité ajoutée ouverte.
     pub fn conversations_de(&self, id: IdIdentite) -> Option<&Conversations> {
         let x = self.ajoutees.iter().find(|x| x.soi == Some(id));
         x?.conversations.as_ref()
@@ -1980,18 +1983,20 @@ impl Identite {
                 motif,
                 texte,
                 photos,
+                canal,
                 puis,
             } => {
                 let l = commun.jeu(self.soi).map(|j| &j.contacts);
                 let c = l.into_iter().flatten().find(|c| *c.ik() == ik);
                 let parle = c.and_then(Contact::parle).or(self.demandes.parle(&ik));
-                let Some(parle) = parle.cloned() else {
+                let parle = parle.cloned().map(Origine::Parle);
+                let Some(origine) = canal.map(Origine::Canal).or(parle) else {
                     let resultat = Err(Erreur::JamaisParle);
                     return out.push(Action::Demandee { demande, resultat });
                 };
                 let s = Signale {
                     ik,
-                    parle,
+                    origine,
                     motif,
                     texte,
                     jour: commun.jour,
@@ -3169,7 +3174,7 @@ impl Identite {
             Some(Tache::Signaler(s)) => {
                 let s = Signalement {
                     vise: &s.ik,
-                    parle: &s.parle,
+                    origine: &s.origine,
                     motif: s.motif,
                     texte: &s.texte,
                     photos: s.photos,

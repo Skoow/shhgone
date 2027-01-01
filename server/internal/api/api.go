@@ -607,6 +607,9 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 			if m.Moments != nil {
 				n += *m.Moments
 			}
+			if m.Canaux != nil {
+				n += *m.Canaux
+			}
 			sante.Moderation = &n
 		}
 	}

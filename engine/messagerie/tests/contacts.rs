@@ -6488,6 +6488,7 @@ fn signaler_avec(srv: &mut Serveur, x: &mut App, ik: Ik, photos: u8) -> Result<(
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
         photos,
+        canal: None,
         puis: None,
     };
     let actions = x.envoyer(e);
@@ -6642,6 +6643,7 @@ fn signaler_au_nom_d_une_identite_ajoutee() {
         motif: Motif::Arnaque,
         texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
         photos: 0,
+        canal: None,
         puis: None,
     };
     for (pour, attendu) in [(None, Err(Erreur::JamaisParle)), (Some(id), Ok(()))] {
@@ -6863,6 +6865,7 @@ fn signaler_photos(x: &mut App, ik: Ik, geste: Geste, photos: u8) -> (u64, Vec<A
         motif: Motif::Harcelement,
         texte: Box::new([x.demande as u8; TAILLE_TEXTE_SCELLE]),
         photos,
+        canal: None,
         puis: Some(geste),
     };
     (x.demande, x.envoyer(e))

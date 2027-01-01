@@ -23,6 +23,14 @@ const (
 	// DemandesMax : demandes d'entrée en attente au plus ; JoursDemande : gardées ce nombre de jours.
 	DemandesMax  = 200
 	JoursDemande = 7
+	// ClesPubliees : jours où la clé de publication d'un administrateur parti reste là : la vie d'une publication, plus un.
+	ClesPubliees = 8
+	// clesCanalMax : clés de publication d'un canal, en tout : le fondateur et une suite de 64 étapes (ETAPES_MAX du moteur).
+	clesCanalMax = 65
+	// TextesCanalMax : publications à juger gardées par canal.
+	TextesCanalMax = 20
+	tailleTexte    = 16384
+
 	// ClesGardees : colis gardés d'un membre qui n'ouvre pas l'app.
 	ClesGardees = 20
 
@@ -128,12 +136,14 @@ func (c *champs) pose() (p pose, ok bool) {
 	return p, !c.court && g < poseColis<<1
 }
 
-// changement : corps de 0x12 : n u64 ‖ v u64 ‖ longueur u16 ‖ avis ‖ r u8 ‖ r × empreinte ‖ p u8 ‖ p × pose ‖ jeton « demande ».
+// changement : corps de 0x12 : n u64 ‖ v u64 ‖ longueur u16 ‖ avis ‖ r u8 ‖ r × empreinte ‖ p u8 ‖ p × pose ‖ c u8 ‖ c × clé de publication ‖
+// jeton « demande ». Les clés sont celles de tous les administrateurs, sans dire de qui : les apps ne montrent rien d'une autre.
 type changement struct {
 	n, v    uint64
 	avis    []byte
 	retires map[[32]byte]bool
 	poses   []pose
+	cles    [][32]byte
 	jeton   []byte
 }
 
@@ -151,6 +161,13 @@ func lireChangement(corps []byte) (x changement, ok bool) {
 			return x, false
 		}
 		x.poses = append(x.poses, p)
+	}
+	n := int(c.u8())
+	if n < 1 || n > AdministrateursMax {
+		return x, false
+	}
+	for range n {
+		x.cles = append(x.cles, c.cle())
 	}
 	x.jeton = c.b
 	return x, !c.court && blocs(x.avis) && x.n <= EpoqueMax && x.v <= EpoqueMax
@@ -173,6 +190,7 @@ func poidsCanaux(q ligne, cond string, args ...any) (o int64, err error) {
 	err = q.QueryRow(`SELECT (SELECT count(*) FROM canaux WHERE `+cond+`) * `+strconv.Itoa(poidsCanal)+`
 		+ (SELECT count(*) FROM abonnes WHERE `+cond+`) * `+strconv.Itoa(poidsAbonne)+`
 		+ (SELECT count(*) FROM partis WHERE `+cond+`) * `+strconv.Itoa(tailleFicheCanal)+`
+		+ (SELECT count(*) FROM signales_canal WHERE texte IS NOT NULL AND `+cond+`) * `+strconv.Itoa(tailleTexte)+`
 		+ (SELECT count(*) FROM colis WHERE `+cond+`) * `+strconv.Itoa(tailleColisAdmin)+`
 		+ (SELECT count(*) FROM demandes_canal WHERE `+cond+`) * `+strconv.Itoa(tailleDemandeCanal), args...).Scan(&o)
 	return o, err
@@ -240,7 +258,7 @@ func (s *Service) ChangerCanal(a Acces, corps []byte) ([16]byte, error) {
 	if !existe {
 		return id, s.creerCanal(a, x)
 	}
-	return id, s.peser(id, func(tx *store.Tx) error { return changerCanal(tx, a, x) })
+	return id, s.peser(id, func(tx *store.Tx) error { return s.changerCanal(tx, a, x) })
 }
 
 func (s *Service) creerCanal(a Acces, x changement) error {
@@ -266,8 +284,47 @@ func (s *Service) creerCanal(a Acces, x changement) error {
 		if _, err := tx.Exec(`INSERT INTO canaux(rowid, boite, n, v, avis) VALUES(random(),?,1,1,?)`, id[:], x.avis); err != nil {
 			return err
 		}
+		if err := s.inscrire(tx, id, x.cles); err != nil {
+			return err
+		}
 		return ajouterMembre(tx, etat{id: id}, p, 1)
 	})
+}
+
+// inscrire : cles sont les clés de publication en place ; les autres finissent aujourd'hui. Clé d'un autre canal, ou trop de clés :
+// ErrRequete.
+func (s *Service) inscrire(tx *store.Tx, id [16]byte, cles [][32]byte) error {
+	if _, err := tx.Exec(`UPDATE cles_canal SET fin=? WHERE boite=? AND fin=0`, s.jour(), id[:]); err != nil {
+		return err
+	}
+	for _, c := range cles {
+		r, err := tx.Exec(`INSERT INTO cles_canal(cle, boite) VALUES(?,?)
+			ON CONFLICT(cle) DO UPDATE SET fin=0 WHERE boite=excluded.boite`, c[:], id[:])
+		if err := touche(r, err, ErrRequete); err != nil {
+			return err
+		}
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM cles_canal WHERE boite=?`, id[:]).Scan(&n); err != nil {
+		return err
+	}
+	if n > clesCanalMax {
+		return ErrRequete
+	}
+	return nil
+}
+
+// publiable : dans un canal, seuls les administrateurs publient, et rien tant qu'il est suspendu (même refus : l'avis le dit).
+func publiable(q ligne, x etat) error {
+	if !x.administre {
+		return ErrBoite
+	}
+	var suspendu bool
+	err := q.QueryRow(`SELECT suspendu FROM canaux WHERE boite=?`, x.id[:]).Scan(&suspendu)
+	if err == nil && suspendu {
+		err = ErrBoite
+	}
+	return err
 }
 
 // ajouterMembre : ligne d'un membre, depuis le dernier rang : rien d'avant son entrée ne lui est donné.
@@ -284,7 +341,7 @@ func ajouterMembre(tx *store.Tx, x etat, p pose, servi uint64) error {
 	return err
 }
 
-func changerCanal(tx *store.Tx, a Acces, c changement) error {
+func (s *Service) changerCanal(tx *store.Tx, a Acces, c changement) error {
 	x, n, v, err := ouvrirCanal(tx, a, true)
 	if err != nil {
 		return err
@@ -362,6 +419,9 @@ func changerCanal(tx *store.Tx, a Acces, c changement) error {
 			return err
 		}
 	}
+	if err := s.inscrire(tx, x.id, c.cles); err != nil {
+		return err
+	}
 	_, err = tx.Exec(`UPDATE canaux SET n=?, v=?, avis=? WHERE boite=?`, c.n, c.v, c.avis, x.id[:])
 	return err
 }
@@ -424,8 +484,9 @@ func (s *Service) RemettreCles(a Acces, corps []byte) error {
 }
 
 // LireCanal : quoi u8, puis pour une page l'empreinte ou la marque (u64) après laquelle reprendre.
-//   - LireCanal (tout membre) : n u64 ‖ v u64 ‖ numéro de remise u32 ‖ administre u8 (3 : et des membres sont partis depuis l'avis) ‖ longueur u16 ‖ avis ‖ ses colis :
-//     v u64 ‖ longueur u16 ‖ colis ;
+//   - LireCanal (tout membre) : n u64 ‖ v u64 ‖ numéro de remise u32 ‖ rôle u8 (1 : administrateur ; 2 : des
+//     membres sont partis depuis l'avis ; 4 : suspendu) ‖ longueur u16 ‖ avis ‖ c u8 ‖ c × clé de publication ‖ pour un administrateur, clé du
+//     serveur (1 216) ‖ ses colis : v u64 ‖ longueur u16 ‖ colis ;
 //   - LireManquants, LireFiches (administrateur) : empreinte 32 ‖ administre u8 (2 : parti, à retirer de la liste) ‖ clé de remise, ou fiche ;
 //   - LireRemises (administrateur) : de même, clés de remise des administrateurs et du membre de l'empreinte donnée : de quoi leur
 //     sceller la clé qui change, ou le secret à qui devient administrateur ;
@@ -487,18 +548,21 @@ func (s *Service) lireAvis(x etat, moi [32]byte, n, v uint64) ([]byte, error) {
 	}
 	out := binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, n), v)
 	out = binary.BigEndian.AppendUint32(out, numero)
-	administre := byte(0)
+	role := byte(0)
 	if x.administre {
-		administre = 1
-		var partis bool
-		if err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM partis WHERE boite=?)`, x.id[:]).Scan(&partis); err != nil {
+		if err := s.lecture.QueryRow(`SELECT 1 + 2*EXISTS(SELECT 1 FROM partis WHERE boite=?1) + 4*suspendu FROM canaux WHERE boite=?1`, x.id[:]).Scan(&role); err != nil {
 			return nil, err
 		}
-		if partis {
-			administre = 3
-		}
 	}
-	out = append(binary.BigEndian.AppendUint16(append(out, administre), uint16(len(avis))), avis...)
+	out = append(binary.BigEndian.AppendUint16(append(out, role), uint16(len(avis))), avis...)
+	var cles []byte
+	if err := s.lecture.QueryRow(`SELECT coalesce(unhex(group_concat(hex(cle), '')), x'') FROM cles_canal WHERE boite=?`, x.id[:]).Scan(&cles); err != nil {
+		return nil, err
+	}
+	out = append(append(out, byte(len(cles)/32)), cles...)
+	if x.administre {
+		out = append(out, s.cleAuteurs...)
+	}
 	rows, err := s.lecture.Query(`SELECT v, colis FROM colis WHERE boite=? AND l=? ORDER BY v`, x.id[:], moi[:])
 	if err != nil {
 		return nil, err
@@ -686,8 +750,9 @@ func (s *Service) RefuserDemande(a Acces, corps []byte) error {
 }
 
 // QuitterCanal : le membre s'efface, avec ses colis et ses réponses ; sa fiche scellée attend l'avis suivant (partis). D'un
-// administrateur : lien retiré ; le dernier ferme le canal ou en nomme un autre (ErrRequete).
-func (s *Service) QuitterCanal(a Acces) error {
+// administrateur : lien retiré, et corps est sa clé de publication, qui finit aujourd'hui ; le dernier ferme le canal ou en nomme un
+// autre (ErrRequete). Une app qui donne la clé d'un autre : l'avis suivant la rétablit.
+func (s *Service) QuitterCanal(a Acces, corps []byte) error {
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
 		x, _, _, err := ouvrirCanal(tx, a, false)
@@ -697,6 +762,10 @@ func (s *Service) QuitterCanal(a Acces) error {
 		if x.administre {
 			r, err := tx.Exec(`UPDATE canaux SET lien=NULL, fin=0, accueil=NULL WHERE boite=?1
 				AND (SELECT count(*) FROM lecteurs WHERE boite=?1 AND administre) > 1`, x.id[:])
+			if err := touche(r, err, ErrRequete); err != nil {
+				return err
+			}
+			r, err = tx.Exec(`UPDATE cles_canal SET fin=? WHERE boite=? AND cle=? AND fin=0`, s.jour(), x.id[:], corps)
 			if err := touche(r, err, ErrRequete); err != nil {
 				return err
 			}
@@ -724,7 +793,7 @@ func fermerCanal(tx *store.Tx, id [16]byte) (int64, error) {
 	return o, nil
 }
 
-// purgerCanaux : demandes et réponses de JoursDemande jours, liens finis.
+// purgerCanaux : demandes et réponses de JoursDemande jours, clés de publication finies depuis ClesPubliees jours, liens finis.
 func (s *Service) purgerCanaux(j int64) error {
 	var n int64
 	err := s.tx(func(tx *store.Tx) error {
@@ -736,6 +805,9 @@ func (s *Service) purgerCanaux(j int64) error {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE abonnes SET reponses=NULL WHERE reponses IS NOT NULL AND jour<=?`, j-JoursDemande); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM cles_canal WHERE fin>0 AND fin<=?`, j-ClesPubliees); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE canaux SET lien=NULL, fin=0, accueil=NULL WHERE fin BETWEEN 1 AND ?`, s.heure())
@@ -810,7 +882,7 @@ func (s *Service) demandeCanal(d Demande) ([]byte, error) {
 		return nil, s.RefuserDemande(a, d.Corps)
 	case DemQuitterCanal:
 		moi := lecteur(*a.Membre)
-		_, err := s.changerPrevenir(a.Ecriture, func() error { return s.QuitterCanal(a) }, func(l [32]byte) bool { return l != moi })
+		_, err := s.changerPrevenir(a.Ecriture, func() error { return s.QuitterCanal(a, d.Corps) }, func(l [32]byte) bool { return l != moi })
 		return nil, err
 	case DemOuvrirLien:
 		return s.OuvrirLien(d.Corps)

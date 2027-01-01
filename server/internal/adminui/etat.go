@@ -100,6 +100,7 @@ type Sante struct {
 	// SignalementsActif : SHH_SIGNALEMENTS=1 (sans lui, la page ne parle pas de signalements).
 	SignalementsActif bool   `json:"signalements_actif"`
 	MomentsActif      bool   `json:"moments_actif"`
+	CanauxActif       bool   `json:"canaux_actif"`
 	Origine           string `json:"origine"`
 	// Maintenance : « aucune », « annoncee » ou « imminente » (créations refusées), et les
 	// heures annoncées (secondes Unix) : comme /api/status (ADMIN-4).

@@ -32,6 +32,30 @@ impl Monde {
         });
     }
 
+    fn administrateurs(&self, v: Voix, ik: Ik) -> usize {
+        let l = self.canaux(v).membres(&ik).unwrap();
+        l.iter().filter(|x| x.administre).count()
+    }
+
+    /// La publication `id` de `c`, signalée par `v` avec ce que l'app en garde.
+    fn signaler_publication(&mut self, v: Voix, c: Voix, id: Id) {
+        let l = self.ligne(v, c, id).unwrap();
+        let (ik, canal) = (l.auteur.unwrap(), l.preuve.clone());
+        assert!(canal.is_some());
+        self.faire(v.tel, "publication signalée", |demande| {
+            let e = contacts::Evenement::Signaler {
+                demande,
+                ik,
+                motif: Motif::Arnaque,
+                texte: Box::new([0xA5; TAILLE_TEXTE_SCELLE]),
+                photos: 0,
+                canal,
+                puis: None,
+            };
+            de(v.soi, e)
+        });
+    }
+
     fn creer_canal(&mut self, v: Voix, nom: &str) -> Voix {
         let avant: Vec<_> = self.canaux(v).canaux().copied().collect();
         self.faire(v.tel, "canal créé", |demande| {
@@ -278,7 +302,7 @@ fn canal_face_au_serveur() {
     m.attendre("départ pris en compte", |m| {
         m.rouvrir(b);
         let f = m.fiche_canal(b, c.ik).unwrap();
-        (f.membres, f.administrateurs.len()) == (1, 1) && !m.canaux(b).en_cours(&c.ik)
+        (f.membres, m.administrateurs(b, c.ik)) == (1, 1) && !m.canaux(b).en_cours(&c.ik)
     });
     let neuf = m.fiche_canal(b, c.ik).unwrap().lien.unwrap().0;
     assert!(neuf != lien);
@@ -310,6 +334,9 @@ fn canal_face_au_serveur() {
         m.rouvrir(b);
         cle(m) != avant
     });
+    // Clé de publication du fondateur parti : elle finit, et le serveur l'efface huit jours après (à son heure à lui).
+    let q = "SELECT count(*) FILTER (WHERE fin=0), count(*) FROM cles_canal";
+    assert_eq!(m.srv.sql("messagerie.db", q), [[2, 3]]);
     m.etape("clé de la semaine");
 
     let mut l: Vec<Aiguille> = (m.textes.iter().map(|x| Aiguille::texte(x.clone(), x))).collect();
@@ -360,4 +387,83 @@ fn canal_face_au_serveur() {
 
 fn c_ik(m: &Monde, v: Voix) -> Ik {
     *m.canaux(v).canaux().next().unwrap()
+}
+
+/// Publication signalée : le serveur seul trouve son auteur, et seulement alors. Introuvable : le canal est suspendu jusqu'à la
+/// décision du propriétaire. L'abonné n'a rien gardé de ses administrateurs.
+#[test]
+fn publication_signalee_face_au_serveur() {
+    let Some(mut m) = Monde::lancer_avec(true) else {
+        return;
+    };
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    let c = m.creer_canal(a, "canal-repere-fq62");
+    let lien = m.lien_canal(a, c.ik);
+    m.entrer_canal(b, a, c.ik, &lien);
+    let l_b = {
+        let c = m.tels[b.tel].conversations(b.soi).unwrap();
+        empreinte_lecteur(&c.canaux().jeton_de(&c_ik(&m, b)).unwrap())
+    };
+    m.gerer(a, c.ik, vec![Geste::Nommer(l_b, true)]);
+    m.attendre("nommé", |m| {
+        m.rouvrir(b);
+        m.fiche_canal(b, c.ik).unwrap().administre
+    });
+    let lien = m.lien_canal(a, c.ik);
+    m.entrer_canal(z, a, c.ik, &lien);
+    let p1 = m.ecrire(a, c, "publication-repere-1", SEPT_JOURS);
+    m.canal_lu(z, c, "publication-repere-1");
+    let p2 = m.ecrire(b, c, "publication-repere-2", SEPT_JOURS);
+    m.canal_lu(z, c, "publication-repere-2");
+    let auteur = |m: &Monde, id| m.ligne(z, c, id).unwrap().auteur.unwrap();
+    assert!(auteur(&m, p1) != auteur(&m, p2));
+
+    let mut l = Vec::new();
+    for (v, pseudo) in [(a, PSEUDOS[0]), (b, PSEUDOS[1])] {
+        l.push(Aiguille::octets("identité", &v.ik));
+        l.push(Aiguille::texte("pseudo", pseudo));
+    }
+    let garde = m.tels[z.tel].garde_entiere(z.soi);
+    assert!(
+        Fouille::de(&[Aiguille::octets("clé", &auteur(&m, p1))])
+            .dans(&garde)
+            .len()
+            == 1
+    );
+    assert_eq!(Fouille::de(&l).dans(&garde), BTreeSet::new());
+
+    let signales = "SELECT count(*) FROM signalements";
+    m.signaler_publication(z, c, p1);
+    assert_eq!(m.srv.sql("comptes.db", signales), [[1]]);
+    let suspendus = "SELECT count(*) FROM canaux WHERE suspendu=1";
+    assert_eq!(m.srv.sql("messagerie.db", suspendus), [[0]]);
+    m.etape("auteur trouvé");
+
+    // Le compte de b disparaît : sa publication, encore là, n'a plus d'auteur.
+    m.tels[b.tel].compte.supprimer(&m.srv);
+    m.signaler_publication(z, c, p2);
+    assert_eq!(m.srv.sql("comptes.db", signales), [[1]]);
+    assert_eq!(m.srv.sql("messagerie.db", suspendus), [[1]]);
+    m.attendre("suspendu", |m| {
+        m.rouvrir(a);
+        m.fiche_canal(a, c.ik).unwrap().suspendu
+    });
+    assert!(
+        !m.fiche_canal(z, c.ik).unwrap().suspendu,
+        "dit aux seuls administrateurs"
+    );
+    let p3 = m.ecrire(a, c, "publication-repere-3", SEPT_JOURS);
+    let fin = m.t() + 3_000;
+    while m.t() < fin {
+        m.pas();
+    }
+    assert!(!m.depose(a, c, p3) && !m.lus(z, c, false).contains(&"publication-repere-3"));
+
+    let rendre = "UPDATE canaux SET suspendu=0 WHERE suspendu=1";
+    m.srv.sql_ecrire("messagerie.db", rendre);
+    m.attendre("rendu", |m| {
+        m.rouvrir(a);
+        m.rouvrir(z);
+        m.lus(z, c, false).contains(&"publication-repere-3")
+    });
 }

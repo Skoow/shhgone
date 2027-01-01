@@ -56,6 +56,8 @@ type Config struct {
 	Moderation *Moderation
 	// Moments : Moments publics signalés (SHH_MOMENTS_PUBLICS=1 ; nil sinon).
 	Moments *Moments
+	// Canaux : canaux suspendus (SHH_CANAUX=1 et SHH_SIGNALEMENTS=1 ; nil sinon).
+	Canaux *Canaux
 	// Historique : les historique.MaxJours derniers jours finis et tous les mois finis de stats.db (D42-57) ; nil :
 	// historique indisponible, route refusée comme inconnue.
 	Historique func() (Historique, error)
@@ -179,6 +181,9 @@ func (f *frein) passer(ctx context.Context, juste bool) bool {
 //	POST /api/moments               {} : Moments publics à juger (moments.go)
 //	POST /api/moments/file          { m } : énoncé signé et octets encore chiffrés
 //	POST /api/moments/action        { m, action: "laisser", "retirer" ou "bloquer" }
+//	POST /api/channels              {} : canaux suspendus, auteur introuvable (canaux.go)
+//	POST /api/channels/texts        { b } : ses signalements, encore scellés
+//	POST /api/channels/action       { b, action: "rouvrir" ou "fermer" }
 //	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
 // Tout exige « Authorization: Bearer <session> » ; POST /api/session, le lien à la place. Jeton absent, faux, de mauvaise
@@ -369,6 +374,17 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.momentFichier(w, r)
 		default:
 			a.momentAction(w, r)
+		}
+	case "POST /api/channels", "POST /api/channels/texts", "POST /api/channels/action":
+		switch {
+		case a.c.Canaux == nil:
+			refuse(w)
+		case r.URL.Path == "/api/channels":
+			a.canaux(w, r)
+		case r.URL.Path == "/api/channels/texts":
+			a.canalTextes(w, r)
+		default:
+			a.canalAction(w, r)
 		}
 	default:
 		refuse(w)

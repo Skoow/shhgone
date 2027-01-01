@@ -5,7 +5,7 @@
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
 use crate::fichiers::{Transfert, en_route};
-use crate::garde::{JOUR, Secret, echeance, en_ids, entier, hex, id, liste, octets};
+use crate::garde::{JOUR, PreuveCanal, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{ClePub, Defi, Reconnue, Verdict};
 use crate::protocole::Id;
 use crate::regles::Ik;
@@ -299,6 +299,8 @@ pub struct Ligne {
     pub reactions: Vec<(Ik, String)>,
     /// J'ai réagi ou modifié : la boîte d'envoi peut en garder une copie.
     pub(crate) geste: bool,
+    /// Publication d'un canal : de quoi la signaler.
+    pub preuve: Option<PreuveCanal>,
 }
 
 impl Ligne {
@@ -484,6 +486,9 @@ impl Ligne {
             let l = self.reactions.iter().map(|(k, e)| json!([b64u(k), e]));
             v["reactions"] = l.collect();
         }
+        if let Some(p) = &self.preuve {
+            v["preuve"] = json!(b64u(&p[..]));
+        }
         Some(v)
     }
 
@@ -612,6 +617,10 @@ impl Ligne {
                 .get("reactions")
                 .map_or(Some(Vec::new()), |l| liste(l, reaction))?,
             geste: j.get("geste").and_then(Value::as_bool).unwrap_or(false),
+            preuve: match j.get("preuve") {
+                Some(x) => Some(octets(x)?.try_into().ok()?),
+                None => None,
+            },
         })
     }
 }

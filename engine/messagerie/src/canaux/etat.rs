@@ -94,7 +94,10 @@ pub(super) struct Etat {
     pub phase: Phase,
     /// Avant le premier avis : celui du lien.
     pub nom: String,
-    pub avis: Option<(Vec<u8>, Avis)>,
+    /// Par [`Etat::poser_avis`].
+    avis: Option<(Vec<u8>, Avis)>,
+    /// Clés des administrateurs de cet avis.
+    pub chefs: Vec<[u8; 32]>,
     pub cles: Vec<CleGardee>,
     pub paire: Paire,
     /// Suivante, à déposer, et la dernière clé prise avec la précédente (0 : aucune, colis perdus).
@@ -153,6 +156,11 @@ pub(super) struct Vif {
     pub tour: u64,
     pub releve: u64,
 
+    /// Clés de publication que le serveur garde pour ce canal ; rien d'un autre auteur ne se montre.
+    pub inscrites: Vec<[u8; 32]>,
+    /// Ma fiche et la clé du serveur, pour le bloc de mes publications.
+    pub serveur: Option<(Fiche, Vec<u8>)>,
+    pub suspendu: bool,
     pub partis: bool,
     pub fiches_voulues: bool,
     pub page: Vec<(bool, Fiche)>,
@@ -192,6 +200,7 @@ impl Etat {
             phase,
             nom,
             avis: None,
+            chefs: Vec::new(),
             cles: Vec::new(),
             paire: Paire::neuve(0)?,
             prochaine: None,
@@ -238,9 +247,18 @@ impl Etat {
 
     /// Nommé par la suite des administrateurs ; avec leur secret, de quoi agir.
     pub fn administre(&self) -> bool {
-        let moi = self.ma_cle.publique();
-        let l = self.avis().map(|a| &a.administrateurs);
-        l.is_some_and(|l| l.iter().any(|f| f.cle == moi))
+        self.chefs.contains(&self.ma_cle.publique())
+    }
+
+    pub fn poser_avis(&mut self, octets: Vec<u8>, avis: Avis) {
+        self.chefs = avis.chaine.administrateurs(&self.c).unwrap_or_default();
+        self.avis = Some((octets, avis));
+    }
+
+    /// Corps du départ : la clé d'un administrateur, que le serveur efface huit jours plus tard.
+    pub fn depart(&self) -> Vec<u8> {
+        let moi = self.administre().then_some(self.ma_cle.publique());
+        moi.iter().flatten().copied().collect()
     }
 
     pub fn secret(&self) -> Option<&SecretAdministrateurs> {
@@ -429,8 +447,7 @@ impl Etat {
         let vrai = |k: &str| v.get(k)?.as_bool();
         let nom = v.get("nom")?.as_str()?.to_owned();
         let neuf = Self::nouveau(moi, c, phase, nom).ok()?;
-        Some(Self {
-            avis,
+        let mut e = Self {
             cles: liste(v.get("cles")?, cle)?,
             paire: paire(v.get("paire")?)?,
             prochaine: ou_rien(v.get("prochaine")?, prochaine)?,
@@ -448,9 +465,13 @@ impl Etat {
             lien_du: vrai("lien_du")?,
             servie: entier(v.get("servie")?)?,
             au_coffre: vrai("au_coffre")?,
-            sale: false,
             ..neuf
-        })
+        };
+        if let Some((octets, avis)) = avis {
+            e.poser_avis(octets, avis);
+        }
+        e.sale = false;
+        Some(e)
     }
 }
 

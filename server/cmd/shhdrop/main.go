@@ -426,6 +426,13 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, gate 
 			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments}); err != nil {
 			return err
 		}
+		if cfg.Canaux {
+			cle, err := cpt.annuaire.OuvrirCanaux(cpt.boites)
+			if err != nil {
+				return err
+			}
+			cpt.boites.OuvrirAuteurs(cle)
+		}
 		gels := maintenance.Gels(cfg.DataDir)
 		gele := func() bool { return gels.Gele(maintenance.Fichiers) }
 		dossier := func(nom string) *blob.Store {

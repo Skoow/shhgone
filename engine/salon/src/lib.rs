@@ -31,12 +31,12 @@ mod transport;
 pub use canal::{
     ABONNES_MAX, ADMINISTRATEURS_MAX, Accueil, Avis, BLOC, BLOC_MAX, Canal, Chaine, CleCanal, Cles,
     DemandeCanal, ETAPES_MAX, Fiche, Publication, Recollage, Remise, Reponse,
-    SecretAdministrateurs, TAILLE_CLE_REMISE, TAILLE_COLIS_ABONNE, TAILLE_COLIS_ADMINISTRATEUR,
-    TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE, TAILLE_PREUVE_CANAL, TAILLE_REPONSES, Total,
-    cle_publication, ecrire_totaux, jeton_lien_canal, lire_remise, lire_totaux, ouvrir_accueil,
-    ouvrir_colis_canal, ouvrir_publication, ouvrir_reponses, publier, sceller_accueil,
-    sceller_colis_canal, sceller_reponses, secret_lien_canal, tirer_secret, trames_publication,
-    verifier_preuve_canal,
+    SecretAdministrateurs, TAILLE_BLOC_AUTEUR, TAILLE_CLE_REMISE, TAILLE_COLIS_ABONNE,
+    TAILLE_COLIS_ADMINISTRATEUR, TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE, TAILLE_PREUVE_CANAL,
+    TAILLE_REPONSES, Total, cle_publication, ecrire_totaux, jeton_lien_canal, lire_remise,
+    lire_totaux, ouvrir_accueil, ouvrir_colis_canal, ouvrir_publication, ouvrir_reponses, publier,
+    sceller_accueil, sceller_auteur, sceller_colis_canal, sceller_reponses, secret_lien_canal,
+    tirer_secret, trames_publication,
 };
 pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,

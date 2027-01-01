@@ -14,10 +14,11 @@
 //!   (`Reponse::date_ms`).
 //! - Écart avec le site, voulu : un entier écrit avec une partie décimale (`5.0`) ou un exposant
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
+use crate::garde::Origine;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::{
-    CleIdentite, LienNeuf, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
+    CleIdentite, LienNeuf, Motif, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
     signer_signalement,
 };
 use zeroize::Zeroizing;
@@ -278,10 +279,10 @@ pub(crate) fn emettre_passes(periode: u64, requetes: &[Vec<u8>]) -> Requete {
     requete(Methode::Post, "directory/passes".into(), true, Some(corps))
 }
 
-/// Signalement de `vise`, à qui `parle` a donné de quoi le signaler.
+/// Signalement de `vise`, sur la foi de `origine`.
 pub struct Signalement<'a> {
     pub vise: &'a [u8; 32],
-    pub parle: &'a Parle,
+    pub origine: &'a Origine,
     pub motif: Motif,
     /// Scellé vers la clé du propriétaire.
     pub texte: &'a [u8; TAILLE_TEXTE_SCELLE],
@@ -292,18 +293,23 @@ pub struct Signalement<'a> {
 /// Signale (jeton « signalement »), signé par `cle` au jour `jour` ; [`lire_signale`]. Un second pour la même
 /// personne : même réponse, rien ne change.
 pub fn signaler(s: &Signalement, cle: &CleIdentite, jour: u32, jeton: &[u8]) -> Requete {
-    let corps = json!({
+    let mut corps = json!({
         "jeton": b64u(jeton),
         "vise": b64u(s.vise),
         "auteur": b64u(&cle.ik()),
-        "jour_parle": s.parle.jour,
-        "parle": b64u(&s.parle.sig),
         "jour": jour,
         "motif": s.motif as u8,
         "texte": b64u(s.texte),
         "photos": s.photos,
         "sig": b64u(&signer_signalement(cle, jour, s.vise, s.motif, s.texte)),
     });
+    match s.origine {
+        Origine::Parle(p) => {
+            corps["jour_parle"] = json!(p.jour);
+            corps["parle"] = json!(b64u(&p.sig));
+        }
+        Origine::Canal(p) => corps["canal"] = json!(b64u(&p[..])),
+    }
     requete(Methode::Post, "reports".into(), false, Some(corps))
 }
 

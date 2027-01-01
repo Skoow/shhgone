@@ -161,6 +161,7 @@ impl Monde {
                 donnees: Secret::new(donnees.to_vec()),
                 minuteur,
                 telephone: None,
+                preuve: None,
             };
             self.file.push_back((j, e));
         }
@@ -648,6 +649,7 @@ fn invitation_dans_la_discussion_a_deux() {
         donnees: encoder_conv(&e).unwrap(),
         minuteur: UNE_HEURE,
         telephone: None,
+        preuve: None,
     };
     m.dire(B, e);
     m.relancer(B);

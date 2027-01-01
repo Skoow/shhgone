@@ -41,7 +41,7 @@ var routes = []string{
 	"GET /api/state", "POST /api/state", "GET /api/history", "GET /api/versions", "GET /api/entretien", "POST /api/entretien",
 	"POST /api/entretien/action", "POST /api/restauration", "POST /api/pause", "POST /api/message", "POST /api/version",
 	"POST /api/close", "POST /api/open", "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "POST /api/limited",
-	"POST /api/limited/action", "POST /api/moments", "POST /api/moments/action",
+	"POST /api/limited/action", "POST /api/moments", "POST /api/moments/action", "POST /api/channels", "POST /api/channels/action",
 }
 
 var formeSecret = regexp.MustCompile(`^[\w-]{43}$`)

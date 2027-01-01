@@ -99,8 +99,9 @@ type texteLu struct {
 	Jour      uint32   `json:"jour"`
 	Texte     string   `json:"texte"`
 	Illisible bool     `json:"illisible"`
-	Ecart     bool     `json:"ecart"`  // écrit pour une autre identité ou un autre motif
-	Photos    []string `json:"photos"` // adresses ; vide : jamais arrivée
+	Ecart     bool     `json:"ecart"`           // écrit pour une autre identité ou un autre motif
+	Canal     bool     `json:"canal,omitempty"` // publication d'un canal : l'app ne sait pas de qui
+	Photos    []string `json:"photos"`          // adresses ; vide : jamais arrivée
 }
 
 type lectureFaite struct {
@@ -111,12 +112,13 @@ type lectureFaite struct {
 	Video bool   `json:"video,omitempty"`
 }
 
-// lire : { n, cle, ancienne? } les textes d'une personne, { m, cle? } un Moment signalé et sa contestation. Tout s'ouvre ici ; les
+// lire : { n, cle, ancienne? } les textes d'une personne, { b, cle, ancienne? } ceux d'un canal suspendu, { m, cle? } un Moment signalé et sa contestation. Tout s'ouvre ici ; les
 // clés, tapées dans la page, s'arrêtent à ce programme.
 func (p *panneau) lire(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		N        int64  `json:"n"`
 		M        string `json:"m"`
+		B        string `json:"b"`
 		Cle      string `json:"cle"`
 		Ancienne string `json:"ancienne"`
 	}
@@ -139,10 +141,14 @@ func (p *panneau) lire(w http.ResponseWriter, r *http.Request) {
 	var faite lectureFaite
 	var vus map[string]media
 	var err error
-	if q.M != "" {
+	switch {
+	case q.M != "":
 		faite, vus, err = p.lireMoment(r, q.M, cles)
-	} else {
-		faite, vus, err = p.lireTextes(r, q.N, cles)
+	case q.B != "":
+		corps, _ := json.Marshal(map[string]string{"b": q.B})
+		faite, vus, err = p.lireTextes(r, "/api/channels/texts", corps, cles)
+	default:
+		faite, vus, err = p.lireTextes(r, "/api/limited/texts", fmt.Appendf(nil, `{"n":%d}`, q.N), cles)
 	}
 	switch {
 	case errors.Is(err, errRefus):
@@ -162,12 +168,12 @@ func (p *panneau) lire(w http.ResponseWriter, r *http.Request) {
 
 var errEfface = errors.New("déjà effacé")
 
-func (p *panneau) lireTextes(r *http.Request, n int64, cles []lecture.Cle) (f lectureFaite, vus map[string]media, err error) {
+func (p *panneau) lireTextes(r *http.Request, chemin string, corps []byte, cles []lecture.Cle) (f lectureFaite, vus map[string]media, err error) {
 	var d struct {
 		lecture.Dossier
 		Introuvable bool `json:"introuvable"`
 	}
-	err = p.demander(r.Context(), session(r), "/api/limited/texts", fmt.Appendf(nil, `{"n":%d}`, n), func(rep *http.Response) error {
+	err = p.demander(r.Context(), session(r), chemin, corps, func(rep *http.Response) error {
 		return json.NewDecoder(io.LimitReader(rep.Body, reponseMax)).Decode(&d)
 	})
 	switch {
@@ -181,8 +187,9 @@ func (p *panneau) lireTextes(r *http.Request, n int64, cles []lecture.Cle) (f le
 	vus, f.Restent = map[string]media{}, d.Restent
 	for _, t := range d.Textes {
 		c, err := ouvrir(t, cles)
-		lu := texteLu{Motif: t.Motif, Jour: t.Jour, Texte: propre(c.Texte), Illisible: err != nil,
-			Ecart: err == nil && (c.Motif != t.Motif || len(d.IK) > 0 && !bytes.Equal(c.IK[:], d.IK))}
+		canal := err == nil && c.IK == [32]byte{}
+		lu := texteLu{Motif: t.Motif, Jour: t.Jour, Texte: propre(c.Texte), Illisible: err != nil, Canal: canal,
+			Ecart: err == nil && (c.Motif != t.Motif || !canal && len(d.IK) > 0 && !bytes.Equal(c.IK[:], d.IK))}
 		if lu.Jour == 0 {
 			lu.Jour = c.Jour
 		}

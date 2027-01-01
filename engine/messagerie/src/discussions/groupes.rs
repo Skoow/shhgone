@@ -12,6 +12,7 @@
 //! chaque auteur. Un membre parti ne compte plus.
 use super::*;
 use crate::fil::{Invite, Membre, Sondage};
+use crate::garde::PreuveCanal;
 use shhdrop_salon::{self as salon, VOTE_MAX_MS};
 
 /// Sortes de réactions gardées par message.
@@ -319,19 +320,45 @@ impl Discussion {
 
     // ------------------------------------------------------------ messages reçus
 
-    pub(super) fn recevoir_groupe(&mut self, cx: &Cx, de: Auteur, donnees: &[u8], minuteur: u8) {
+    pub(super) fn recevoir_groupe(
+        &mut self,
+        cx: &Cx,
+        de: Auteur,
+        donnees: &[u8],
+        minuteur: u8,
+        preuve: Option<PreuveCanal>,
+    ) {
         self.fil.groupe.get_or_insert_default();
         match decoder_conv(donnees) {
-            Ok(Some(e)) => self.recu_conv(cx, de, e, minuteur),
+            Ok(Some(e)) => {
+                let id = e.id;
+                self.recu_conv(cx, de, e, minuteur);
+                self.garder_preuve(de, &id, preuve);
+            }
             Ok(None) => {
                 if let Ok(e) = decoder(donnees) {
+                    let id = match &e.message {
+                        Message::Modif { cible, .. } => *cible,
+                        _ => e.id,
+                    };
                     self.recu_salon(cx, de, e.id, e.heure_ms, e.message, minuteur);
+                    self.garder_preuve(de, &id, preuve);
                 }
             }
             Err(_) => {}
         }
         if self.fil.canal {
             self.compter_canal();
+        }
+    }
+
+    /// Preuve de la publication montrée : la dernière modification, s'il y en a une.
+    fn garder_preuve(&mut self, de: Auteur, id: &Id, preuve: Option<PreuveCanal>) {
+        if preuve.is_some()
+            && self.sien(de, id)
+            && let Some(l) = self.fil.changer(id)
+        {
+            l.preuve = preuve;
         }
     }
 
@@ -362,6 +389,7 @@ impl Discussion {
                 auteur: Some(de.ik),
                 reactions: Vec::new(),
                 geste: false,
+                preuve: None,
             },
         );
     }

@@ -3,14 +3,16 @@
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use shhdrop_core::aes::CleAes;
+use shhdrop_core::kdf::hkdf;
 use shhdrop_salon::{
     Avis, BLOC, Canal, Chaine, CleCanal, CleIdentite, Cles, DemandeCanal, ETAPES_MAX, Error, Fiche,
-    IdentiteCompte, Minuteur, Recollage, Reponse, SecretAdministrateurs, TAILLE_CLE_REMISE,
-    TAILLE_COLIS_ABONNE, TAILLE_COLIS_ADMINISTRATEUR, TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE,
-    TAILLE_REPONSES, Total, cle_publication, cles_boite, ecrire_totaux, jeton_lien_canal,
-    lire_remise, lire_totaux, ouvrir_accueil, ouvrir_colis_canal, ouvrir_publication,
-    ouvrir_reponses, publier, sceller_accueil, sceller_colis_canal, sceller_reponses,
-    secret_lien_canal, tirer_secret, trames_publication, verifier_preuve_canal,
+    IdentiteCompte, Minuteur, Recollage, Reponse, SecretAdministrateurs, TAILLE_BLOC_AUTEUR,
+    TAILLE_CLE_REMISE, TAILLE_COLIS_ABONNE, TAILLE_COLIS_ADMINISTRATEUR, TAILLE_DEMANDE_CANAL,
+    TAILLE_FICHE_SCELLEE, TAILLE_PREUVE_CANAL, TAILLE_REPONSES, Total, cle_publication, cles_boite,
+    ecrire_totaux, jeton_lien_canal, lire_remise, lire_totaux, ouvrir_accueil, ouvrir_colis_canal,
+    ouvrir_publication, ouvrir_reponses, publier, sceller_accueil, sceller_auteur,
+    sceller_colis_canal, sceller_reponses, secret_lien_canal, tirer_secret, trames_publication,
 };
 use zeroize::Zeroizing;
 
@@ -53,7 +55,7 @@ fn secret(rang: u8) -> SecretAdministrateurs {
     }
 }
 
-fn avis(c: &Canal, n: u64, administrateurs: &[&Compte], chaine: Chaine) -> Avis {
+fn avis(c: &Canal, n: u64, chaine: Chaine) -> Avis {
     Avis {
         n,
         v: 1,
@@ -68,9 +70,28 @@ fn avis(c: &Canal, n: u64, administrateurs: &[&Compte], chaine: Chaine) -> Avis 
         liste: secret(0).empreinte_liste(c, &[]),
         cle_reponse: secret(0).cle_reponse().unwrap(),
         anciens: vec![],
-        administrateurs: administrateurs.iter().map(|a| a.fiche.clone()).collect(),
         chaine,
     }
+}
+
+/// Clé de lecture du serveur, d'une graine de 32 octets 42.
+fn cle_serveur() -> Vec<u8> {
+    SecretAdministrateurs {
+        rang: 0,
+        a: Zeroizing::new([42; 32]),
+    }
+    .cle_reponse()
+    .unwrap()
+}
+
+fn bloc(c: &Canal, m: &Compte) -> Vec<u8> {
+    let o = sceller_auteur(c, &m.fiche, &cle_serveur()).unwrap();
+    assert_eq!(o.len(), TAILLE_BLOC_AUTEUR);
+    o
+}
+
+fn publie(c: &Canal, m: &Compte, k: &[u8; 32], texte: &[u8]) -> shhdrop_salon::Result<Vec<u8>> {
+    publier(c, &m.cle, 4, k, texte, &bloc(c, m))
 }
 
 fn remise(c: &Canal, m: &Compte) -> shhdrop_salon::Remise {
@@ -149,7 +170,7 @@ fn publication_d_un_administrateur_seulement() {
     let c = canal();
     let (chef, abonne) = (compte(&c, 1), compte(&c, 2));
     let (suite, k) = (Chaine::default(), [5; 32]);
-    let o = publier(&c, &chef.cle, 4, &k, b"bonjour").unwrap();
+    let o = publie(&c, &chef, &k, b"bonjour").unwrap();
     assert_eq!(cle_publication(&o).unwrap(), 4);
     let p = ouvrir_publication(&c, &suite, &k, &o).unwrap();
     assert_eq!(
@@ -157,7 +178,7 @@ fn publication_d_un_administrateur_seulement() {
         (&b"bonjour"[..], chef.cle.publique())
     );
     // Un abonné a la clé : il chiffre, mais ne peut pas signer pour un administrateur.
-    let faux = publier(&c, &abonne.cle, 4, &k, b"bonjour").unwrap();
+    let faux = publie(&c, &abonne, &k, b"bonjour").unwrap();
     refus(ouvrir_publication(&c, &suite, &k, &faux));
     refus(ouvrir_publication(&c, &suite, &[6; 32], &o));
     for i in 0..o.len() {
@@ -168,21 +189,79 @@ fn publication_d_un_administrateur_seulement() {
     (0..o.len()).for_each(|n| refus(ouvrir_publication(&c, &suite, &k, &o[..n])));
 }
 
+/// La preuve se vérifie avec ce qu'elle porte ; le serveur la relit dans `server/internal/annuaire`.
 #[test]
-fn preuve_sans_le_texte() {
+fn preuve_sans_le_texte_ni_le_nom() {
     let c = canal();
-    let (chef, autre) = (compte(&c, 1), compte(&c, 2));
-    let o = publier(&c, &chef.cle, 4, &[5; 32], b"insulte").unwrap();
+    let chef = compte(&c, 1);
+    let o = publie(&c, &chef, &[5; 32], b"insulte").unwrap();
     let p = ouvrir_publication(&c, &Chaine::default(), &[5; 32], &o).unwrap();
-    let preuve = p.preuve(&c, &chef.fiche).unwrap();
-    let h: [u8; 32] = Sha256::digest(b"insulte").into();
-    assert_eq!(verifier_preuve_canal(&chef.fiche.ik, &preuve).unwrap(), h);
-    refus(verifier_preuve_canal(&autre.fiche.ik, &preuve));
-    refus(p.preuve(&c, &autre.fiche));
-    for i in 0..preuve.len() {
-        let mut x = preuve;
-        x[i] ^= 1;
-        refus(verifier_preuve_canal(&chef.fiche.ik, &x));
+    let preuve = p.preuve(&c).unwrap();
+    assert_eq!(preuve.len(), TAILLE_PREUVE_CANAL);
+    for x in [
+        &b"insulte"[..],
+        &chef.fiche.ik,
+        chef.fiche.pseudo.as_bytes(),
+    ] {
+        assert!(!preuve.windows(x.len()).any(|w| w == x));
+    }
+    let t = publier(&c, &chef.cle, 4, &[5; 32], &ecrire_totaux(7, &[]), &[]).unwrap();
+    let t = ouvrir_publication(&c, &Chaine::default(), &[5; 32], &t).unwrap();
+    refus(t.preuve(&c));
+}
+
+/// Une app modifiée qui ne dit pas qui publie, ou qui reprend le bloc d'un autre message.
+#[test]
+fn message_sans_bloc_refuse() {
+    let (c, k) = (canal(), [5; 32]);
+    let chef = compte(&c, 1);
+    refus(publier(&c, &chef.cle, 4, &k, b"bonjour", &[]));
+    refus(publier(&c, &chef.cle, 4, &k, b"bonjour", &[1; 1_231]));
+    refus(publier(
+        &c,
+        &chef.cle,
+        4,
+        &k,
+        &ecrire_totaux(7, &[]),
+        &bloc(&c, &chef),
+    ));
+}
+
+/// Tout ce qu'un abonné reçoit et sait ouvrir : ni identité, ni certificat, ni pseudo d'un administrateur.
+#[test]
+fn un_abonne_ne_trouve_aucun_administrateur() {
+    let (c, k) = (canal(), [5; 32]);
+    let [a, b, abonne] = [1, 2, 3].map(|n| compte(&c, n));
+    let mut suite = Chaine::default();
+    suite
+        .ajouter(&c, &a.cle, b.cle.publique(), true, 1)
+        .unwrap();
+    let un = avis(&c, 2, suite.clone());
+    let clair = |cle: &[u8], etiquette: &str, ad: &[u8], o: &[u8]| {
+        let cle = hkdf::<32>(cle, etiquette);
+        let (nonce, x) = o.split_first_chunk().unwrap();
+        let mut clair = Zeroizing::new(Vec::with_capacity(x.len()));
+        CleAes::new(&cle).ouvrir(nonce, ad, x, &mut clair).unwrap();
+        clair
+    };
+    let o = un.sceller(&c, &b.cle).unwrap();
+    let e = "shhgone/v1/canal/avis";
+    let avis = clair(c.secret(), e, e.as_bytes(), &o);
+    let o = sceller_accueil(&c, &b.cle, &[3; 16], &un).unwrap();
+    let e = "shhgone/v1/canal/accueil";
+    let lien = secret_lien_canal(&c, &[3; 16]);
+    let accueil = clair(&*lien, e, e.as_bytes(), &o);
+    let o = publie(&c, &b, &k, b"bonjour").unwrap();
+    let ad = [&b"SHK1"[..], c.id(), &4u64.to_be_bytes()].concat();
+    let publication = clair(&k, "shhgone/v1/canal/publication", &ad, &o[12..]);
+    let colis = sceller_colis_canal(&c, &a.cle, 4, &remise(&c, &abonne), &cles_abonne(5)).unwrap();
+    for recu in [&*avis, &*accueil, &*publication, &colis] {
+        for m in [&a, &b] {
+            let f = &m.fiche;
+            for x in [&f.ik[..], &f.cert, &f.l, f.pseudo.as_bytes()] {
+                assert!(!recu.windows(x.len()).any(|w| w == x));
+            }
+        }
     }
 }
 
@@ -221,7 +300,7 @@ fn suite_des_administrateurs() {
 fn avis_signe_numerote_et_de_la_meme_suite() {
     let c = canal();
     let [a, b, d] = [1, 2, 3].map(|n| compte(&c, n));
-    let un = avis(&c, 1, &[&a], Chaine::default());
+    let un = avis(&c, 1, Chaine::default());
     let o = un.sceller(&c, &a.cle).unwrap();
     assert_eq!(o.len() % BLOC, 0);
     let lu = Avis::ouvrir(&c, &o, None).unwrap();
@@ -237,7 +316,7 @@ fn avis_signe_numerote_et_de_la_meme_suite() {
 
     let mut s = Chaine::default();
     s.ajouter(&c, &a.cle, b.cle.publique(), true, 1).unwrap();
-    let deux = avis(&c, 2, &[&a, &b], s.clone());
+    let deux = avis(&c, 2, s.clone());
     let deux_o = deux.sceller(&c, &b.cle).unwrap();
     let deux = Avis::ouvrir(&c, &deux_o, Some(&lu)).unwrap();
     // Retour en arrière.
@@ -245,12 +324,12 @@ fn avis_signe_numerote_et_de_la_meme_suite() {
     // Le fondateur est retiré, puis tente une autre suite avec l'aide du serveur.
     let mut t = s.clone();
     t.ajouter(&c, &b.cle, a.cle.publique(), false, 2).unwrap();
-    let mut trois = avis(&c, 3, &[&b], t);
+    let mut trois = avis(&c, 3, t);
     trois.v = 2;
     let trois = Avis::ouvrir(&c, &trois.sceller(&c, &b.cle).unwrap(), Some(&deux)).unwrap();
     let mut u = s.clone();
     u.ajouter(&c, &a.cle, d.cle.publique(), true, 9).unwrap();
-    let mut faux = avis(&c, 9, &[&a, &b, &d], u);
+    let mut faux = avis(&c, 9, u);
     faux.v = 9;
     refus(Avis::ouvrir(
         &c,
@@ -263,13 +342,6 @@ fn avis_signe_numerote_et_de_la_meme_suite() {
         &c,
         &meme.sceller(&c, &a.cle).unwrap(),
         Some(&trois),
-    ));
-    // Une liste d'administrateurs qui n'est pas celle de la suite.
-    let menteur = avis(&c, 4, &[&b, &d], trois.chaine.clone());
-    refus(Avis::ouvrir(
-        &c,
-        &menteur.sceller(&c, &b.cle).unwrap(),
-        None,
     ));
 }
 
@@ -365,7 +437,7 @@ fn lien_bon_quand_les_administrateurs_changent() {
     let [a, b] = [1, 2].map(|n| compte(&c, n));
     let t = [3; 16];
     let s = secret_lien_canal(&c, &t);
-    let mut av = avis(&c, 1, &[&a], Chaine::default());
+    let mut av = avis(&c, 1, Chaine::default());
     let x = ouvrir_accueil(&s, &sceller_accueil(&c, &a.cle, &t, &av).unwrap()).unwrap();
     assert!(x.canal.id() == c.id() && x.nom == "Club de lecture");
     av.chaine
@@ -384,7 +456,7 @@ fn lien_bon_quand_les_administrateurs_changent() {
     refus(ouvrir_accueil(&[1; 16], &o));
     // Un autre canal derrière le même lien : il ne l'ouvre pas.
     let faux = Canal::nouveau(&[8; 32], a.cle.publique());
-    let o = sceller_accueil(&faux, &a.cle, &t, &avis(&faux, 1, &[], Chaine::default())).unwrap();
+    let o = sceller_accueil(&faux, &a.cle, &t, &avis(&faux, 1, Chaine::default())).unwrap();
     refus(ouvrir_accueil(&s, &o));
 }
 
@@ -393,7 +465,7 @@ fn trames_recollees() {
     let c = canal();
     let b = cles_boite(c.secret());
     for n in [10, 3_000, 9_000] {
-        let o = publier(&c, &cle(1), 1, &[5; 32], &vec![b'a'; n]).unwrap();
+        let o = publie(&c, &compte(&c, 1), &[5; 32], &vec![b'a'; n]).unwrap();
         let t = trames_publication(&b, Minuteur::UnJour, &o).unwrap();
         let mut r = Recollage::default();
         let recu: Vec<_> = (1..).zip(&t).map(|(i, t)| r.recevoir(&b, i, t)).collect();
@@ -424,8 +496,8 @@ fn octets(v: &Value) -> Vec<u8> {
         .collect()
 }
 
-/// Ce qui ne dépend d'aucun tirage, récrit à part.
-fn attendu() -> Value {
+/// Ce qui ne dépend d'aucun tirage que celui du bloc de l'auteur, récrit à part.
+fn attendu(bloc: &[u8]) -> Value {
     let (fondateur, ik) = (
         SigningKey::from_bytes(&[1; 32]),
         SigningKey::from_bytes(&[101; 32]),
@@ -436,11 +508,11 @@ fn attendu() -> Value {
     let cert = ik
         .sign(&[&b"shhgone/v1/canal/certificat"[..], &id, &pk].concat())
         .to_bytes();
-    let (v, h) = (4u64.to_be_bytes(), sha(&["bonjour".as_bytes()]));
+    let (v, h) = (4u64.to_be_bytes(), sha(&[b"bonjour"]));
     let sig = fondateur
-        .sign(&[&b"shhgone/v1/canal/publie"[..], &id, &v, &h].concat())
+        .sign(&[&b"shhgone/v1/canal/publie"[..], &id, &v, &h, &sha(&[bloc])].concat())
         .to_bytes();
-    let preuve = [&id[..], &pk, &cert, &v, &h, &sig].concat();
+    let preuve = [&id[..], &pk, &v, &h, &sig, bloc].concat();
     json!({
         "secret": hex(&[9; 32]),
         "graine_fondateur": hex(&[1; 32]),
@@ -449,6 +521,8 @@ fn attendu() -> Value {
         "ik": hex(&ik.verifying_key().to_bytes()),
         "id": hex(&id),
         "certificat": hex(&cert),
+        "graine_serveur": hex(&*hkdf::<32>(&[42; 32], "shhgone/v1/canal/reponse")),
+        "bloc": hex(bloc),
         "v": 4,
         "texte": "bonjour",
         "signature": hex(&sig),
@@ -466,7 +540,7 @@ fn vecteurs_canal() {
     let (chef, m) = (compte(&c, 1), compte(&c, 2));
     let a = secret(0);
     if std::env::var("SHH_GEN_CANAL").is_ok() {
-        let av = avis(&c, 1, &[&chef], Chaine::default());
+        let av = avis(&c, 1, Chaine::default());
         let o = m.cle.remise(&c, 1, &m.alea).unwrap();
         let colis = sceller_colis_canal(&c, &chef.cle, 4, &remise(&c, &m), &cles_abonne(5));
         let demande = DemandeCanal {
@@ -482,7 +556,8 @@ fn vecteurs_canal() {
         }];
         let reponses =
             sceller_reponses(&c, &m.cle, &m.fiche.l, &a.cle_reponse().unwrap(), 2, &r).unwrap();
-        let mut v = attendu();
+        let bloc = bloc(&c, &chef);
+        let mut v = attendu(&bloc);
         v["scelles"] = json!({
             "k": hex(&[5; 32]),
             "a": hex(&[7; 32]),
@@ -490,7 +565,7 @@ fn vecteurs_canal() {
             "alea_remise": hex(&m.alea),
             "remise": hex(&o),
             "colis": hex(&colis.unwrap()),
-            "publication": hex(&publier(&c, &chef.cle, 4, &[5; 32], b"bonjour").unwrap()),
+            "publication": hex(&publier(&c, &chef.cle, 4, &[5; 32], b"bonjour", &bloc).unwrap()),
             "avis": hex(&av.sceller(&c, &chef.cle).unwrap()),
             "accueil": hex(&sceller_accueil(&c, &chef.cle, &[3; 16], &av).unwrap()),
             "fiche": hex(&m.fiche.sceller(&c, &a).unwrap()),
@@ -504,19 +579,19 @@ fn vecteurs_canal() {
     let garde = std::fs::read_to_string(FICHIER).expect("SHH_GEN_CANAL=1");
     let mut garde: Value = serde_json::from_str(&garde).unwrap();
     let s = garde.as_object_mut().unwrap().remove("scelles").unwrap();
-    assert_eq!(garde, attendu());
+    assert_eq!(garde, attendu(&octets(&garde["bloc"])));
 
     assert_eq!(hex(c.id()), garde["id"]);
     assert_eq!(hex(&chef.fiche.cert), garde["certificat"]);
     assert_eq!(hex(&*secret_lien_canal(&c, &[3; 16])), garde["secret_lien"]);
     let suite = Chaine::default();
     let p = ouvrir_publication(&c, &suite, &[5; 32], &octets(&s["publication"])).unwrap();
-    assert_eq!(hex(&p.preuve(&c, &chef.fiche).unwrap()), garde["preuve"]);
+    assert_eq!(hex(&p.preuve(&c).unwrap()), garde["preuve"]);
     assert_eq!(hex(&m.cle.remise(&c, 1, &m.alea).unwrap()), s["remise"]);
     let k = ouvrir_colis_canal(&c, &suite, 4, &m.alea, &octets(&s["colis"])).unwrap();
     assert_eq!(*k.k, [5; 32]);
     let av = Avis::ouvrir(&c, &octets(&s["avis"]), None).unwrap();
-    assert!(av == avis(&c, 1, &[&chef], Chaine::default()));
+    assert!(av == avis(&c, 1, Chaine::default()));
     let lien = octets(&garde["secret_lien"]).try_into().unwrap();
     assert!(ouvrir_accueil(&lien, &octets(&s["accueil"])).is_ok());
     assert_eq!(hex(&jeton_lien_canal(&lien)), s["jeton_lien"]);
@@ -565,7 +640,7 @@ fn totaux_des_reponses() {
 fn octets_hostiles() {
     let c = canal();
     let chef = compte(&c, 1);
-    let av = avis(&c, 1, &[&chef], Chaine::default());
+    let av = avis(&c, 1, Chaine::default());
     let vrai = av.sceller(&c, &chef.cle).unwrap();
     let mut x = 0x9E37_79B9_u32;
     let mut des = || {

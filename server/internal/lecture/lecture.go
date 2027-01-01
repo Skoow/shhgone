@@ -85,6 +85,15 @@ func Lire(s []byte) (Cle, error) {
 	return NouvelleCle([32]byte(o[:32]))
 }
 
+// OuvrirBloc : o, scellé par HPKE vers cette clé sous info. Refus : ErrIllisible.
+func (c Cle) OuvrirBloc(info, o []byte) ([]byte, error) {
+	clair, err := hpke.Open(c.prive, hpke.HKDFSHA384(), hpke.AES256GCM(), info, o)
+	if err != nil {
+		return nil, ErrIllisible
+	}
+	return clair, nil
+}
+
 // Clair : ce que l'app a scellé. Jour : celui du téléphone. Photos : dans l'ordre de leur envoi.
 type Clair struct {
 	IK     [32]byte
@@ -100,7 +109,7 @@ func (c Cle) Ouvrir(t Texte) (Clair, error) {
 	if t.Motif == 0 {
 		info = infoContestation
 	}
-	o, err := hpke.Open(c.prive, hpke.HKDFSHA384(), hpke.AES256GCM(), []byte(info), t.Scelle)
+	o, err := c.OuvrirBloc([]byte(info), t.Scelle)
 	if err != nil || len(o) != tailleClair || o[0] != 1 {
 		return Clair{}, ErrIllisible
 	}

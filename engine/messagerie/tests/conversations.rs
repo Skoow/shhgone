@@ -733,6 +733,7 @@ impl Monde {
                     auteur,
                     donnees,
                     minuteur,
+                    ..
                 } => {
                     let app = &mut self.apps[i];
                     app.p4.auteurs.push((ik, auteur));

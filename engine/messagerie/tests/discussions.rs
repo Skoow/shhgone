@@ -381,6 +381,7 @@ impl Monde {
             donnees: Secret::new(donnees),
             minuteur,
             telephone: self.tels[i].reconnu.map(|g| publique(&cle(g))),
+            preuve: None,
         };
         self.file.push_back((i, e));
     }
@@ -1016,6 +1017,7 @@ fn non_lus_et_ordre_de_la_liste() {
                 donnees,
                 minuteur,
                 telephone: None,
+                preuve: None,
             },
         );
         if lu {

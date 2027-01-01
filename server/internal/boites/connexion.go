@@ -466,7 +466,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Point() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		if err := c.s.fermerPrevenir(d.Boite, d.Lecture); err != nil {
+		if err := c.s.fermerPrevenir(d.Boite, lecteur(d.Lecture)); err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
 		return c.repondre(EnrResultatDe(d.Id, nil))

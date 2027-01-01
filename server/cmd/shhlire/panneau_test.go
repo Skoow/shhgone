@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hpke"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -232,6 +233,39 @@ func TestCleJamaisEnvoyee(t *testing.T) {
 	s := b.recu()
 	if !strings.Contains(s, `{"n":7}`) || strings.Contains(s, bonne) || strings.Contains(s, autre) || strings.Contains(s, "fausse") {
 		t.Error("clé partie au serveur")
+	}
+}
+
+// Canal suspendu : ses textes, scellés sans identité, se lisent sans écart, et le disent.
+func TestLireCanal(t *testing.T) {
+	b := banc(t)
+	cle, err := lecture.NouvelleCle([32]byte{4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := hpke.MLKEM768X25519().NewPublicKey(cle.Publique())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clair := make([]byte, 15248)
+	clair[0], clair[33], clair[39], clair[40] = 1, 2, 1, 'a'
+	scelle, err := hpke.Seal(pub, hpke.HKDFSHA384(), hpke.AES256GCM(), []byte("shhgone/v1/texte/signalement"), clair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := lecture.Dossier{Version: lecture.VersionDossier, Textes: []lecture.Texte{{Motif: 2, Jour: 20820, Scelle: scelle}}}
+	b.rep = func(w http.ResponseWriter, _ *http.Request) { j, _ := json.Marshal(d); ecrire(w, 200, j) }
+	for _, ik := range [][]byte{nil, make([]byte, 32), bytes.Repeat([]byte{1}, 32)} {
+		d.IK = ik
+		j, _ := json.Marshal(map[string]any{"b": "AAAAAAAAAAAAAAAAAAAAAQ", "cle": lecture.Ecrire([32]byte{4})})
+		var f lectureFaite
+		json.NewDecoder(b.faire("POST", "/lire", string(j)).Body).Decode(&f)
+		if len(f.Textes) != 1 || f.Textes[0].Texte != "a" || f.Textes[0].Ecart || !f.Textes[0].Canal {
+			t.Errorf("%+v", f)
+		}
+	}
+	if s := b.recu(); !strings.Contains(s, "/api/channels/texts") || !strings.Contains(s, `{"b":"AAAAAAAAAAAAAAAAAAAAAQ"}`) {
+		t.Error(s)
 	}
 }
 
