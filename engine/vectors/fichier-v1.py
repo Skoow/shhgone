@@ -11,7 +11,7 @@ import sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 CHUNK, SEG, ENTETE = 65_536, 64, 48
-PALIERS = [1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769, 49153]
+PALIERS = [1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769]
 
 
 def sha(b):

@@ -30,8 +30,8 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) const VERSION: u64 = 3;
 pub(crate) const IDS_MAX: usize = 50;
 const COULEUR_MAX: u8 = 9;
-/// Plus grand fichier d'un message : 3 Gio.
-pub const PALIER_MAX: u32 = 49_153;
+/// Plus grand fichier d'un message : 2 Gio.
+pub const PALIER_MAX: u32 = 32_769;
 const MIME_MAX: usize = 100;
 const SORTE_MAX: usize = 32;
 /// Borne dure de l'encodeur : le JSON fait 3 900 octets au plus (la charge utile d'une trame est

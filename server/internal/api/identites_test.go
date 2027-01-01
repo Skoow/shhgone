@@ -41,8 +41,8 @@ func TestIdentitesRoutes(t *testing.T) {
 		t.Fatal(d, err)
 	}
 	fixeC, _ := creation("fixe", 0, e.jetonsAnnuaire(t, bob, "identite", 1)[0])
-	if d := faire("POST", "", fixeC, 200, ""); len(d) != 1 {
-		t.Fatal("fin annoncée pour une fixe :", d)
+	if d := faire("POST", "", fixeC, 200, ""); len(d) != 2 || d["fin"] != nil || len(d["age"].(string)) != 91 {
+		t.Fatal("fixe : âge, et pas de fin :", d)
 	}
 	velo, fixe := veloC["ecriture"].(map[string]any), fixeC["ecriture"].(map[string]any)
 	kps := func(c map[string]any) map[string]any {

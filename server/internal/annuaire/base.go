@@ -22,6 +22,7 @@ type ligne struct {
 	cert         [64]byte
 	boite        [16]byte
 	jourCle      uint32 // jour de création de la clé de demandes (jours depuis 1970 UTC)
+	mois         uint32 // de création, pour une ligne ou une ik neuve (mois depuis janvier 1970 UTC)
 	// pseudo et canon : en clair au niveau « trouvable » seulement (suggestions), "" sinon (NULL).
 	pseudo, canon string
 }
@@ -35,7 +36,7 @@ func nulSiVide(s string) any {
 }
 
 // ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change
-// (ils sont signés par l'ancienne identité). Boîte ou ik déjà tenue par une autre entrée, même échue :
+// (ils sont signés par l'ancienne identité), et le mois repart alors à maintenant : une clé neuve n'hérite pas d'un âge. Boîte ou ik déjà tenue par une autre entrée, même échue :
 // ErrBoitePrise, ErrClePrise. oublie :
 // un pseudo en clair a disparu (journal à vider, store.Vider).
 func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
@@ -66,11 +67,12 @@ func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
 		px, jetable, fin = a.px, a.jetable, a.fin
 	}
 	_, err = tx.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, cle_recherche, ik, cle_demandes, cert_cle, boite,
-		jour_cle, pseudo_affiche, canon) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+		jour_cle, pseudo_affiche, canon, mois) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET cle_recherche=excluded.cle_recherche, ik=excluded.ik,
 		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour_cle=excluded.jour_cle,
-		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon, fin_jour=excluded.fin_jour`,
-		l.id[:], h, px, jetable, fin, l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon))
+		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon, fin_jour=excluded.fin_jour,
+		mois=iif(annuaire.ik=excluded.ik AND mois>0, mois, excluded.mois)`,
+		l.id[:], h, px, jetable, fin, l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon), l.mois)
 	return oublie, err
 }
 

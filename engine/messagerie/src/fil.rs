@@ -30,7 +30,7 @@ const PASSES: usize = 1000;
 /// Plus grand fichier qui n'est pas « gros » (52,4 Mo) : le contenu de 800 morceaux, seule taille que voit le serveur.
 /// Un gros se lit à sa place d'origine et s'écrit chez l'autre au fil du téléchargement : jamais copié par l'app.
 pub const PETIT_MAX: u64 = 799 * 65_536;
-pub const TAILLE_MAX: u64 = 3_000_000_000;
+pub const TAILLE_MAX: u64 = 2_000_000_000;
 /// Ce qu'un gros fichier attend au serveur, qui l'impose ; ici, pour le dire à l'heure.
 pub const GROS_MS: u64 = 6 * 3_600_000;
 

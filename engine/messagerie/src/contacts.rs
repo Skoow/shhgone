@@ -1037,7 +1037,7 @@ const RESIGNALER_MS: u64 = 3_600_000;
 
 /// Vie d'une identité jetable, et ce qu'ajoute chaque prolongation, en jours ; le serveur tient les deux.
 const JETABLE_JOURS: u64 = 7;
-pub const PROLONGATIONS_MAX: u8 = 3;
+pub const PROLONGATIONS_MAX: u8 = 1;
 
 /// Contacts du compte : ce que ses identités partagent, et ses identités.
 pub struct Contacts {

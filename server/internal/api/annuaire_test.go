@@ -90,7 +90,7 @@ func TestAnnuaireRoutes(t *testing.T) {
 		expect(t, w, 200, "")
 		d := jsonOf(t, w)
 		o, err := enc.DecodeString(d["entree"].(string))
-		if err != nil || len(d) != 1 || len(o) != 1+3+32+4+64 || string(o[1:4]) != "lea" || string(o[4:36]) != string(ik) {
+		if err != nil || len(d) != 2 || len(d["age"].(string)) != 91 || len(o) != 1+3+32+4+64 || string(o[1:4]) != "lea" || string(o[4:36]) != string(ik) {
 			t.Fatalf("%s : %s", niveau, w.Body.String())
 		}
 		m := append([]byte(annuaire.EtiquetteAnnuaire), o[:40]...)

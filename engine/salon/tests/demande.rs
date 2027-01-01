@@ -1529,3 +1529,29 @@ fn demande_rejouee_meme_empreinte() {
     let autre = sceller_demande(&d, &ik_b(), &c, &boite_b(), JOUR).unwrap();
     assert_ne!(t.ouvrir_demande(&autre, &boite_b()).unwrap().1, e1);
 }
+
+/// Âge attesté : vecteurs écrits à part (`age-v1.py`), que le serveur signe à l'identique.
+#[test]
+fn age_des_vecteurs() {
+    let v: Value = serde_json::from_str(include_str!("../../vectors/age-v1.json")).unwrap();
+    let octets = |x: &Value| unhex(x.as_str().unwrap());
+    let tab = |x: &Value| <[u8; 32]>::try_from(octets(x)).unwrap();
+    let (cle, ik) = (tab(&v["serveur_cle"]), tab(&v["ik"]));
+    let cas = v["cas"].as_array().unwrap();
+    assert_eq!(cas.len(), 3);
+    for c in cas {
+        let lu = shhdrop_salon::lire_age(&octets(&c["octets"]), &ik, &cle).unwrap();
+        assert_eq!(u64::from(lu), c["mois"].as_u64().unwrap());
+    }
+    let refus = v["refus"].as_array().unwrap();
+    assert_eq!(refus.len(), 8);
+    for c in refus {
+        let lu = shhdrop_salon::lire_age(&octets(&c["octets"]), &ik, &cle);
+        assert_eq!(
+            lu,
+            Err(shhdrop_salon::Error::EntreeInvalide),
+            "{}",
+            c["nom"]
+        );
+    }
+}

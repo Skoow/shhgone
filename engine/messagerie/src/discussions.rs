@@ -83,7 +83,7 @@ pub enum Refus {
     /// Pas permis sur ce message : pas le sien, déjà vu, protégé, question déjà répondue…
     Interdit,
     MinuteurRefuse,
-    /// Fichier de plus de 3 Go, ou gros dans un canal ([`PETIT_MAX`], comme `MorceauxCanal` du serveur).
+    /// Fichier de plus de 2 Go, ou gros dans un canal ([`PETIT_MAX`], comme `MorceauxCanal` du serveur).
     TropGros,
     /// Trop d'envois en attente.
     Pleine,

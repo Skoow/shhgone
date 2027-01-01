@@ -34,8 +34,8 @@ import (
 // et le prochain passage le fait (PurgerFichiers).
 
 const (
-	// MorceauxMax : morceaux d'un fichier au plus (3 Gio de données et le manifeste).
-	MorceauxMax = 49153
+	// MorceauxMax : morceaux d'un fichier au plus (2 Gio de données et le manifeste).
+	MorceauxMax = 32769
 	// JoursMedia : attente au plus, celle d'un message, comptée depuis l'heure ronde (D42-257 ; documents compris, D42-299).
 	// JourDocument : encore accepté dans la demande, sans effet.
 	JourDocument = 1
@@ -46,8 +46,9 @@ const (
 	// HeuresGros : attente d'un gros fichier depuis la fin de son envoi, quoi que dise l'app ; finLecture : une lecture
 	// plus récente garde le fichier au-delà, jusqu'à la fin de l'heure.
 	HeuresGros = 6
-	// GrosLecteurs : membres au plus, auteur compris, d'une boîte où passe un gros fichier : sa sortie réseau se compte par lecteur (D42-299).
-	GrosLecteurs = 20
+	// GrosLecteurs : membres au plus, auteur compris, d'une boîte où passe un gros fichier : sa sortie réseau se compte par lecteur, et un
+	// groupe ne sert pas à diffuser des fichiers (D42-303).
+	GrosLecteurs = 10
 	finLecture   = 5 * time.Minute
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.
 	FichierSansSegment = time.Hour

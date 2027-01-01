@@ -308,19 +308,19 @@ func TestProlongerIdentite(t *testing.T) {
 			}
 		}
 	}
-	refus("quatrième", e, ProlongationsMax+1, ErrRequete)
+	refus("deuxième", e, ProlongationsMax+1, ErrRequete)
 	// La réécriture garde le compte des prolongations.
 	e.Niveau = Introuvable
 	if _, err := b.a.EcrireIdentite(e, nil); err != nil {
 		t.Fatal(err)
 	}
-	refus("quatrième, réécrite", e, ProlongationsMax+1, ErrRequete)
-	if fin() != debut+21*jourS || b.compter(t, `SELECT prolongee FROM annuaire WHERE jetable=1`) != ProlongationsMax {
+	refus("deuxième, réécrite", e, ProlongationsMax+1, ErrRequete)
+	if fin() != debut+7*jourS || b.compter(t, `SELECT prolongee FROM annuaire WHERE jetable=1`) != ProlongationsMax {
 		t.Fatal("compte perdu à la réécriture")
 	}
 	refus("fixe", fixe, 1, ErrRequete)
 	refus("compte", compteE, 1, ErrSansEntree)
-	b.clk.Add(23 * 24 * time.Hour)
+	b.clk.Add(13 * 24 * time.Hour)
 	refus("échue", e, ProlongationsMax, ErrSansEntree)
 	if err := b.a.SupprimerIdentite(fixe.SBoite); err != nil {
 		t.Fatal(err)

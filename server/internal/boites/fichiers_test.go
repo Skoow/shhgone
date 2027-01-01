@@ -356,7 +356,7 @@ func TestFichierRefus(t *testing.T) {
 	}{
 		{"aucun morceau", f.e, f.a, id16(), 0, ErrRequete},
 		{"négatif", f.e, f.a, id16(), -1, ErrRequete},
-		{"au-delà de 3 Go", f.e, f.a, id16(), MorceauxMax + 1, ErrRequete},
+		{"au-delà de 2 Go", f.e, f.a, id16(), MorceauxMax + 1, ErrRequete},
 		{"boîte inconnue", inconnu, f.a, id16(), 1, ErrBoite},
 		{"pas un lecteur", f.e, inconnu, id16(), 1, ErrBoite},
 		{"boîte fermée", fermeeE, f.a, id16(), 1, ErrFermee},
@@ -426,12 +426,12 @@ func TestFichierOctetsBornes(t *testing.T) {
 	}
 }
 
-// Place : 3 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
+// Place : 2 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
 func TestFichierPlace(t *testing.T) {
 	f := bancFichiers(t)
 	defer func(n int64) { PlaceAuteur = n }(PlaceAuteur)
-	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 3<<30 {
-		t.Fatal("un fichier de 3 Go doit tenir")
+	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 2<<30 {
+		t.Fatal("un fichier de 2 Go doit tenir")
 	}
 	PlaceAuteur = segments.TotalSize(16)
 	refus := func(nom string, j [32]byte, morceaux int) {

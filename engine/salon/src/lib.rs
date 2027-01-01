@@ -52,9 +52,9 @@ pub use demande::{
     InvitationLue, LienNeuf, MESSAGE_DEMANDE_MAX, PREFIXE_QR, PSEUDO_ENTREE_MAX,
     ROTATION_CLE_JOURS, TAILLE_BLOC_LIEN, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, TOLERANCE_JOURS,
     Trousseau, VALIDITE_CLE_JOURS, VIGNETTE_MAX, boite_demandes, invitation_qr, jeton_lien,
-    jeton_qr, lire_entree_signee, lire_invitation_qr, lire_lien, message_demande, ouvrir_lien,
-    preuve_qr, sceller_demande, sceller_lien, verifier_cle_demandes, verifier_cle_jetons,
-    verifier_demande, verifier_preuve_qr, vignette_valide,
+    jeton_qr, lire_age, lire_entree_signee, lire_invitation_qr, lire_lien, message_demande,
+    ouvrir_lien, preuve_qr, sceller_demande, sceller_lien, verifier_cle_demandes,
+    verifier_cle_jetons, verifier_demande, verifier_preuve_qr, vignette_valide,
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,

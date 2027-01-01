@@ -7,7 +7,7 @@ dépend. Apps seulement : le site ne montre pas les identités ; il doit les gar
 
 ## 1. Ce que ça fait
 Un compte tient 4 identités au plus : la **première** (celle du compte, jamais supprimée), une **deuxième fixe**, et **deux
-jetables** (7 jours, prolongeables : D42-299). Les trois dernières sont dites **ajoutées**. Chacune a son nom de compte, son nom affiché, sa
+jetables** (7 jours, prolongeables une fois : D42-303). Les trois dernières sont dites **ajoutées**. Chacune a son nom de compte, son nom affiché, sa
 photo, ses contacts, ses discussions, ses non-lus. Même passkey, même clé de récupération.
 
 Un **contact** ne trouve aucune clé, aucun identifiant ni aucune étiquette en commun (§2 ; ce qui trahit encore est au §11). Qui
@@ -85,10 +85,20 @@ calcule de `s_boite` : elle n'est pas répétée dans l'adresse (simplifié en c
 
 | Route | Corps | Effet |
 |---|---|---|
-| `POST /api/identities` | `jeton` identité, `duree` (0 fixe, 1, 7, 30), `ecriture` (pseudo, `ik`, clé de demandes certifiée, `s_boite`, niveau, code) | crée ; rend l'entrée signée et la fin |
+| `POST /api/identities` | `jeton` identité, `duree` (0 fixe, ou 7), `ecriture` (pseudo, `ik`, clé de demandes certifiée, `s_boite`, niveau, code) | crée ; rend l'entrée signée et la fin |
 | `PUT /api/identities` | `ecriture`, `jeton` de demande si la clé de demandes ou son jour change | réécrit |
 | `POST /api/identities/keypackages` | `s_boite`, KeyPackages | comme la route du compte |
 | `POST /api/identities/delete` | `s_boite` | supprime cette identité, elle seule (§6) ; inconnue : même réponse |
+
+- **Âge attesté** (D42-303) : les réponses qui rendent l'entrée signée, celle du compte comprise, portent `age`, 68 octets : mois de création de cette identité (u32, mois
+  depuis janvier 1970) et signature Ed25519 de « shhgone/v1/age », de l'`ik` et du mois, par la clé de l'annuaire (`lire_age`, vecteurs `engine/vectors/age-v1.json`). Jamais pour une jetable. Clé d'identité
+  neuve : le mois repart à maintenant. Le serveur n'apprend pas qui la lit : elle voyage scellée avec le profil. Lecture et signature : 0,06 ms.
+
+  | App modifiée | Qui l'arrête |
+  |---|---|
+  | Se vieillir | l'app du contact : la signature ne vaut que pour ce mois et cette `ik` |
+  | Montrer l'âge d'un autre | l'app du contact : l'`ik` n'est pas la bonne |
+  | Cacher son âge, ou se rajeunir en créant une autre identité | personne : sans attestation, aucun âge n'est montré |
 
 - création en **une transaction** : jeton vérifié, pseudo libre, entrée écrite, jeton marqué dépensé. Pseudo pris : rien n'est
   dépensé. Même `s_boite`, même `ik`, même pseudo déjà là (réponse perdue) : l'entrée signée est rendue, sans nouveau jeton ;
@@ -172,10 +182,10 @@ voit pas. Écartée aussi : une étiquette de la personne dans chaque demande, q
 - Groupes : D42-151 sera étendu à leur conception.
 
 ## 6. Fin d'une jetable, suppression
-**Durée.** `fin` = heure du serveur à la création + 7 jours. « + 7 jours » trois fois au plus, 28 jours en tout (D42-299) : `POST /api/identities/extend`
-{ `s_boite`, `fois` }, sans session, jamais de jeton. `fois` (1, 2, 3) est le rang voulu : une réponse perdue se redemande sans rien
+**Durée.** `fin` = heure du serveur à la création + 7 jours. « + 7 jours » une seule fois, 14 jours en tout (D42-303) : `POST /api/identities/extend`
+{ `s_boite`, `fois` }, sans session, jamais de jeton. `fois` (1) est le rang voulu : une réponse perdue se redemande sans rien
 ajouter, deux téléphones à la fois ne prolongent qu'une fois. Le serveur compte (`annuaire.prolongee`) : une app modifiée ne peut ni
-sauter une étape, ni dépasser 28 jours ; elle peut prendre les trois d'avance, sans gain. Le serveur ne sait pas si le compte paie
+sauter une étape, ni dépasser 14 jours ; elle peut prolonger dès le premier jour, sans gain. Le serveur ne sait pas si le compte paie
 encore Premium. L'app ne s'écarte
 jamais de plus d'un jour de la durée choisie, quoi que rende le serveur (audit du 26 décembre). Le serveur garde `fin_jour`, premier
 minuit UTC qui suit ou égale `fin`. Pour une fixe ajoutée : 430 jours après le dernier renouvellement de sa clé (la durée des

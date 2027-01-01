@@ -17,6 +17,8 @@ const (
 	// EtiquetteCleJetons : préfixe de l'énoncé signé par le serveur pour publier une clé de jetons
 	// (Signataire.CleJetons).
 	EtiquetteCleJetons = "shhgone/v1/cle-jetons"
+	// EtiquetteAge : préfixe de l'énoncé signé du mois de création d'une identité (vecteurs engine/vectors/age-v1.json).
+	EtiquetteAge = "shhgone/v1/age"
 	// TailleCleDemandes : clé publique X-Wing de la suite MLS 0x0011.
 	TailleCleDemandes = 1216
 	// PseudoMax : longueur au plus du pseudo d'une entrée signée (octets UTF-8).
@@ -87,6 +89,13 @@ func enonceEntree(pseudo []byte, ik [32]byte, jour uint32, jetable bool) []byte 
 	m = append(m, pseudo...)
 	m = append(m, ik[:]...)
 	return binary.BigEndian.AppendUint32(m, jour)
+}
+
+// age : mois (u32 gros-boutiste) ‖ Ed25519(« shhgone/v1/age » ‖ ik ‖ mois), 68 octets.
+func (s Signataire) age(ik [32]byte, mois uint32) []byte {
+	o := binary.BigEndian.AppendUint32(nil, mois)
+	m := append(append([]byte(EtiquetteAge), ik[:]...), o...)
+	return append(o, ed25519.Sign(s.cle, m)...)
 }
 
 // CleJetons : signature de la clé de jetons spki de la sorte so pour le jour (jours depuis 1970 du

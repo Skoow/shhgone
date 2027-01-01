@@ -386,8 +386,10 @@ func coffreCheck(col string) string {
 // étape à OuvrirBase et ce numéro monte d'un (deploy/integrite.sh le lit ici).
 const VersionBase = 25
 
-// schemaProlongee (D42-299) : combien de fois une identité jetable a été prolongée (annuaire.ProlongationsMax au plus).
-const schemaProlongee = `ALTER TABLE annuaire ADD COLUMN prolongee INTEGER NOT NULL DEFAULT 0 CHECK(prolongee BETWEEN 0 AND 3)`
+// schemaProlongee (D42-299, D42-303) : combien de fois une identité jetable a été prolongée (annuaire.ProlongationsMax au plus) ;
+// mois de création de chaque identité, depuis janvier 1970 (0 : pas encore connu), que le serveur atteste (annuaire.Age).
+const schemaProlongee = `ALTER TABLE annuaire ADD COLUMN prolongee INTEGER NOT NULL DEFAULT 0 CHECK(prolongee IN (0, 1))
+;ALTER TABLE annuaire ADD COLUMN mois INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mois)='integer' AND mois >= 0)`
 
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +

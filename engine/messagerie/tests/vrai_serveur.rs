@@ -1038,7 +1038,7 @@ fn signalements_fermes(m: &mut Monde, a: Voix, b: Voix) {
     }
 }
 
-/// « + 7 jours » trois fois, tenu par le serveur ; la quatrième refusée par l'app, qui ne l'envoie pas, et par le serveur.
+/// « + 7 jours » une fois, tenu par le serveur ; la deuxième refusée par l'app, qui ne l'envoie pas, et par le serveur.
 #[test]
 fn jetable_prolongee_face_au_serveur() {
     let Some(mut m) = Monde::lancer() else { return };
@@ -1066,8 +1066,8 @@ fn jetable_prolongee_face_au_serveur() {
             Evenement::Contacts(C::ProlongerIdentite { demande, id })
         });
         let fait = matches!(r, Rendu::Fait(Ok(())));
-        assert_eq!(fait, fois <= 3);
-        let n = fois.min(3);
+        assert_eq!(fait, fois <= 1);
+        let n = fois.min(1);
         assert_eq!(lire(&m), (debut + n * 7 * 86_400, n));
     }
     // App modifiée : elle insiste.
@@ -1075,11 +1075,11 @@ fn jetable_prolongee_face_au_serveur() {
     let corps = {
         let http = m.srv.http.borrow();
         let l: Vec<_> = http.iter().filter(|e| e.chemin == chemin).collect();
-        assert_eq!(l.len(), 3);
-        String::from_utf8(l[2].corps().to_vec()).unwrap()
+        assert_eq!(l.len(), 1);
+        String::from_utf8(l[0].corps().to_vec()).unwrap()
     };
-    for (fois, statut) in [("3", 200), ("4", 400), ("0", 400), ("-1", 400)] {
-        let c = corps.replace("\"fois\":3", &format!("\"fois\":{fois}"));
+    for (fois, statut) in [("1", 200), ("2", 400), ("0", 400), ("-1", 400)] {
+        let c = corps.replace("\"fois\":1", &format!("\"fois\":{fois}"));
         let r = (m.srv).requete(
             "POST",
             chemin,
@@ -1088,7 +1088,7 @@ fn jetable_prolongee_face_au_serveur() {
         );
         assert_eq!(r.unwrap().statut, statut, "{fois}");
     }
-    assert_eq!(lire(&m), (debut + 21 * 86_400, 3));
+    assert_eq!(lire(&m), (debut + 7 * 86_400, 1));
 }
 
 /// Les routes ne sont ouvertes que pour cet essai.

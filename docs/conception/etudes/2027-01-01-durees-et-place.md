@@ -36,7 +36,7 @@ d'essai partagée (4 cœurs à 2,3 GHz). Le reste est un calcul, avec ses hypoth
 | Question | 24 h | inchangé |
 | Sondage | 1 h, 1, 3 ou 7 jours | 1 h, 1 ou 7 jours |
 | Groupe à durée | toujours, 1, 3, 7 ou 30 jours | toujours, 1, 7 ou 30 jours |
-| Identité jetable | 7 jours, prolongée 3 fois au plus | codé (D42-299) |
+| Identité jetable | 7 jours, prolongée une fois | codé (D42-303) |
 | Position en direct | 15 min, 1 h ou 8 h | inchangé |
 | Trajet | gardé 72 h ; vu sur 1, 6 ou 24 h | inchangé ; l'app ne montre pas les 72 h |
 | Rendez-vous | 10 min de sursis, prolongé de 30 min | inchangé |
@@ -115,7 +115,7 @@ L'espace (3, 5 ou 10 Go) est **ce qui attend encore sur le serveur**. Rien de ce
 | Profil, contacts, réglages | non | 36 Ko par compte |
 | Photo jointe à un signalement | non | signaler ne doit rien coûter |
 
-**Un gros fichier** : un seul à la fois par compte, 3 Go au plus, compté comme le reste.
+**Un gros fichier** : un seul à la fois par conversation, 2 Go au plus, compté comme le reste.
 
 **À regarder** : un Moment de 50 Mo pour 100 contacts ferait 100 copies, soit 5 Go : plus que l'espace gratuit. Il faut une seule copie pour tous, comme pour un groupe ; rien n'est codé, c'est à régler
 dans la conception des Moments.
@@ -228,7 +228,7 @@ Une app modifiée, ou beaucoup de faux comptes. « Ajouté » : codé avec cette
 | Attaque | Ce qui bloque | Ce qui manque |
 |---|---|---|
 | Télécharger sans fin | deux fois la taille par lecteur, trois pour un gros fichier ; 1 500 segments par minute. **Ajouté** : 25 000 segments par jour et par connexion (100 Go), 200 000 par bloc (800 Go), sur 5,9 To que passe la ligne | huit blocs prennent encore la ligne pour un jour |
-| Un fichier pour un groupe de 200 faux comptes | le plafond ci-dessus : c'est l'adresse qui lit qui est bornée | un gros fichier de 3 Go dans un vrai groupe de 200 fait sortir 600 Go, un dixième de la journée. Décidé et codé (D42-299) : groupes de 20 au plus, soit 60 Go |
+| Un fichier pour un groupe de 200 faux comptes | le plafond ci-dessus : c'est l'adresse qui lit qui est bornée | un gros fichier de 3 Go dans un vrai groupe de 200 fait sortir 600 Go, un dixième de la journée. Décidé et codé (D42-303) : 2 Go, groupes de 10 au plus, soit 18 Go |
 | Publication d'un canal | 50 Mo au plus, réservée aux administrateurs | 50 Go pour 1 000 abonnés : acceptable |
 
 ### Notifications

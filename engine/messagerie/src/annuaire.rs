@@ -497,6 +497,11 @@ pub fn lire_entree(r: &Reponse) -> Resultat<(Vec<u8>, u32)> {
     Ok((dec(objet(r)?.get("entree"))?, jour_de(r)?))
 }
 
+/// Âge attesté de l'identité dont c'est l'entrée (à vérifier : `shhdrop_salon::lire_age`) ; `None` : jetable.
+pub fn lire_age(r: &Reponse) -> Option<Vec<u8>> {
+    dec(objet(r).ok()?.get("age")).ok()
+}
+
 /// L'entrée signée, le jour du serveur, et la fin (ms depuis 1970) d'une jetable.
 pub fn lire_creation(r: &Reponse) -> Resultat<(Vec<u8>, u32, Option<u64>)> {
     let (entree, jour) = lire_entree(r)?;

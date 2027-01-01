@@ -6,7 +6,7 @@ import "net/http"
 // session : X-Shh-Session n'est jamais lue (TestIdentitesSansSession). s_boite, dans le corps, est la
 // preuve de propriété et désigne l'identité ; inconnue ou échue : 404.
 
-// creerIdentite : { jeton, duree, ecriture: corpsEcriture } → { entree, fin? } ; jeton « identité » ;
+// creerIdentite : { jeton, duree, ecriture: corpsEcriture } → { entree, age?, fin? } ; jeton « identité » ;
 // duree : 0 (fixe) ou 7 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit
 // l'existence d'un pseudo : même limite par connexion que sa vérification par un invité.
 func (a annuaireAPI) creerIdentite(w http.ResponseWriter, r *http.Request) {
@@ -34,13 +34,10 @@ func (a annuaireAPI) creerIdentite(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Entree string `json:"entree"`
-		Fin    int64  `json:"fin,omitempty"`
-	}{b64.EncodeToString(entree), fin})
+	a.rendreEntree(w, e.IK, entree, fin)
 }
 
-// ecrireIdentite : { ecriture: corpsEcriture, jeton? } → { entree } ; jeton « demande » exigé si la clé de
+// ecrireIdentite : { ecriture: corpsEcriture, jeton? } → { entree, age? } ; jeton « demande » exigé si la clé de
 // demandes ou son jour changent.
 func (a annuaireAPI) ecrireIdentite(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
@@ -65,9 +62,7 @@ func (a annuaireAPI) ecrireIdentite(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Entree string `json:"entree"`
-	}{b64.EncodeToString(entree)})
+	a.rendreEntree(w, e.IK, entree, 0)
 }
 
 // keyPackagesIdentite : { s_boite, kps, dernier_recours } → {}.
@@ -97,7 +92,7 @@ func (a annuaireAPI) keyPackagesIdentite(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// prolongerIdentite : { s_boite, fois } → {} ; fois : 1 à 3, dans l'ordre ; rejouable.
+// prolongerIdentite : { s_boite, fois } → {} ; fois : 1 ; rejouable.
 func (a annuaireAPI) prolongerIdentite(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return

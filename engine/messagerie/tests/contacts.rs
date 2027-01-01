@@ -5595,9 +5595,9 @@ fn jetable_finie_jamais_rouverte() {
     assert_eq!((srv.corps.len(), srv.compter(SUPPRIMER)), (n + 1, 1));
 }
 
-/// « + 7 jours », trois fois ; réponse perdue, la même reprend sans rien ajouter de plus ; une fixe ou une finie : refusée.
+/// « + 7 jours », une fois ; réponse perdue, la même reprend sans rien ajouter de plus ; une fixe ou une finie : refusée.
 #[test]
-fn jetable_prolongee_trois_fois() {
+fn jetable_prolongee_une_fois() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let id = a.creer_identite(&mut srv, "vente", 7).unwrap();
@@ -5613,13 +5613,11 @@ fn jetable_prolongee_trois_fois() {
     srv.prolongation_perdue = true;
     assert_eq!(a.prolonger(&mut srv, id), Err(Erreur::Reseau));
     assert_eq!(fin(&a), (debut, 0));
-    for n in 1..=3u8 {
-        assert_eq!(a.prolonger(&mut srv, id), Ok(()));
-        let apres = debut + 7 * u64::from(n) * JOUR_MS;
-        assert_eq!(fin(&a), (apres, n));
-        assert_eq!(srv.ajoutees["vente"], apres / 1000);
-        assert!(a.reveils.contains(&(a.horloge + apres - a.t)));
-    }
+    assert_eq!(a.prolonger(&mut srv, id), Ok(()));
+    let apres = debut + 7 * JOUR_MS;
+    assert_eq!(fin(&a), (apres, 1));
+    assert_eq!(srv.ajoutees["vente"], apres / 1000);
+    assert!(a.reveils.contains(&(a.horloge + apres - a.t)));
     let n = srv.corps.len();
     assert_eq!(a.prolonger(&mut srv, id), Err(Erreur::IdentiteRefusee));
     assert_eq!(a.prolonger(&mut srv, [9; 8]), Err(Erreur::IdentiteAbsente));
@@ -5629,8 +5627,8 @@ fn jetable_prolongee_trois_fois() {
     assert_eq!(b.prolonger(&mut srv, fixe), Err(Erreur::IdentiteRefusee));
     assert!(m > n && srv.corps.len() == m);
     // Toujours là après sa première fin, et après un arrêt de l'app.
-    srv.maintenant += 20 * JOUR_MS;
-    a.t += 20 * JOUR_MS;
+    srv.maintenant += 10 * JOUR_MS;
+    a.t += 10 * JOUR_MS;
     let mut a = a.recharger_inscrit(&mut srv);
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
 }

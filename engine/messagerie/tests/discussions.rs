@@ -3301,7 +3301,7 @@ fn gros_fichier_sans_copie() {
     );
 }
 
-/// La copie est réservée aux petits, l'original aux gros ; 3 Go au plus.
+/// La copie est réservée aux petits, l'original aux gros ; 2 Go au plus.
 #[test]
 fn gros_fichier_bornes() {
     let mut m = Monde::nouveau();

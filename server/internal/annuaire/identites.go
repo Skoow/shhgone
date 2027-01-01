@@ -18,10 +18,10 @@ import (
 // renouvellement de sa clé de demandes (durée des boîtes de conversation, D42-148).
 const joursFixe = 430
 
-// joursJetable : vie d'une identité jetable, et ce qu'ajoute chaque prolongation ; ProlongationsMax : 28 jours en tout (D42-299).
+// joursJetable : vie d'une identité jetable, et ce qu'ajoute chaque prolongation ; ProlongationsMax : 14 jours en tout (D42-303).
 const (
 	joursJetable     = 7
-	ProlongationsMax = 3
+	ProlongationsMax = 1
 )
 
 // ajoutee : ce qu'une ligne d'identité ajoutée a de plus que la première d'un compte.

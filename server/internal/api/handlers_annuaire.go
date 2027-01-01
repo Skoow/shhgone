@@ -188,9 +188,21 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
+	a.rendreEntree(w, e.IK, entree, 0)
+}
+
+// rendreEntree : { entree, age?, fin? } ; age : mois de création attesté (annuaire.Age).
+func (a annuaireAPI) rendreEntree(w http.ResponseWriter, ik [32]byte, entree []byte, fin int64) {
+	age, err := a.a.Age(ik)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Entree string `json:"entree"`
-	}{b64.EncodeToString(entree)})
+		Age    string `json:"age,omitempty"`
+		Fin    int64  `json:"fin,omitempty"`
+	}{b64.EncodeToString(entree), b64.EncodeToString(age), fin})
 }
 
 // effacer : {} ; l'entrée du compte et ses KeyPackages (sans entrée : rien, 200).

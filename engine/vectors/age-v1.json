@@ -1,0 +1,53 @@
+{
+  "serveur_graine": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "serveur_cle": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+  "ik": "1111111111111111111111111111111111111111111111111111111111111111",
+  "cas": [
+    {
+      "mois": 1,
+      "octets": "000000014e80687ce03657323355a38cc90cabce541a731827715234221773f6b4f849516899b0331fb6bab449e1d238e8d239fdaf8bf15dda1739a2b714ca76d597de05"
+    },
+    {
+      "mois": 684,
+      "octets": "000002ac0ffb7421d5de4919c2a2cb3eed0ede1ad62fa1a044be6a83965f46c2bca695fd5032274f3fbae0af2aaea87f794ab6748ba70fb3c2b3d8df30863ff2f05a4908"
+    },
+    {
+      "mois": 4294967295,
+      "octets": "ffffffffd292ad519d582d2710ef2de0f3d524a6e4c659957bf28ea7d9041ff09172107480419ceaff8a6ee991726ed7ed924520ad76fb599b9cbe54c1b550352d21cf0d"
+    }
+  ],
+  "refus": [
+    {
+      "nom": "autre_identite",
+      "octets": "000002ac6ce284ca0ea31059dce5305d8d166d0162254556fb1a51575ce4fabf70035daa892e9525446c1e90dd26bd2cce02cf89f6a353b6ef3518a0c2130860cd965500"
+    },
+    {
+      "nom": "autre_mois",
+      "octets": "000002ad0ffb7421d5de4919c2a2cb3eed0ede1ad62fa1a044be6a83965f46c2bca695fd5032274f3fbae0af2aaea87f794ab6748ba70fb3c2b3d8df30863ff2f05a4908"
+    },
+    {
+      "nom": "signature",
+      "octets": "000002ac0ffb7421d5de4919c2a2cb3eed0ede1ad62fa1a044be6a83965f46c2bca695fd5032274f3fbae0af2aaea87f794ab6748ba70fb3c2b3d8df30863ff2f05a4909"
+    },
+    {
+      "nom": "autre_cle",
+      "octets": "000002ac2ce1f413aed2e44382e1a18a82e68c50cb2991320b97a672da554e20b8afdb6a862ee837b54439ca0d8f212655287f3636fa956da1823a753e42215793e4c803"
+    },
+    {
+      "nom": "etiquette_entree",
+      "octets": "000002ac9eda9a4d1d4574a0cedebafa30daa4221c68e2301b563d7a03d672b77b3923fc8c12356d24408b79ebae0fa9ebec114b85f73fd026ca54d8b9ab58548029990a"
+    },
+    {
+      "nom": "court",
+      "octets": "000002ac0ffb7421d5de4919c2a2cb3eed0ede1ad62fa1a044be6a83965f46c2bca695fd5032274f3fbae0af2aaea87f794ab6748ba70fb3c2b3d8df30863ff2f05a49"
+    },
+    {
+      "nom": "long",
+      "octets": "000002ac0ffb7421d5de4919c2a2cb3eed0ede1ad62fa1a044be6a83965f46c2bca695fd5032274f3fbae0af2aaea87f794ab6748ba70fb3c2b3d8df30863ff2f05a490800"
+    },
+    {
+      "nom": "vide",
+      "octets": ""
+    }
+  ]
+}

@@ -5,8 +5,9 @@ Chiffres et hypothèses : `docs/conception/etudes/2027-01-01-durees-et-place.md`
 
 ## 1. Un gros fichier
 
-- **Gros** : au-delà du palier de 50 Mo (800 morceaux). Le serveur ne voit que le palier, jamais la taille exacte. **3 Go au plus**, pour tous, payant ou non.
-- **6 h** (`HeuresGros`), comptées depuis la **fin de l'envoi** et arrondies à l'heure suivante ; le serveur les impose, quoi que dise l'app. Le propriétaire pensait à 1 h : recevoir 3 Go en 1 h demande 6,7 Mbit/s sans une
+- **Gros** : au-delà du palier de 50 Mo (800 morceaux). Le serveur ne voit que le palier, jamais la taille exacte. **2 Go au plus**, pour tous (D42-303), dans une discussion à deux ou un groupe de
+  **10 personnes au plus**, auteur et invités compris ; le serveur compte les lecteurs de la boîte, quoi que dise l'app. Au-delà, 50 Mo au plus.
+- **6 h** (`HeuresGros`), comptées depuis la **fin de l'envoi** et arrondies à l'heure suivante ; le serveur les impose, quoi que dise l'app. Le propriétaire pensait à 1 h : recevoir 2 Go en 1 h demande 4,4 Mbit/s sans une
   coupure. Une seule constante à changer.
 - **Reçu** : l'app vérifie tout, puis le dit ; effacé. Dans un groupe, quand le dernier l'a dit. Le serveur croit l'app : il ne peut pas vérifier un fichier qu'il ne lit pas.
 - **Échu** : effacé, le serveur n'a plus rien. Un téléchargement en cours garde le fichier tant qu'un segment a été lu depuis moins de 5 min, 1 h de plus au maximum.
@@ -86,7 +87,7 @@ rapprocher deux profils.
 
 ## 5. Sur les téléphones : aucune copie (codé le 1er janvier 2027)
 
-**Limite exacte** : gros au-delà de 52 363 264 octets (799 morceaux de 64 Kio, le contenu du palier de 800), 3 000 000 000 octets au plus. Palier ajouté : 49 153 morceaux. Le bourrage jusqu'au palier fait
+**Limite exacte** : gros au-delà de 52 363 264 octets (799 morceaux de 64 Kio, le contenu du palier de 800), 2 000 000 000 octets au plus. Plus grand palier : 32 769 morceaux. Le bourrage jusqu'au palier fait
 envoyer jusqu'à moitié plus : un fichier de 2,2 Go en voyage 3,2. C'est le prix de ne pas dire la taille au serveur.
 
 ### Envoyer

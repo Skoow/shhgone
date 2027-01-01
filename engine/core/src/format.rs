@@ -10,10 +10,8 @@ pub const CHUNK_CT: usize = CHUNK + 16;
 pub const HEADER: usize = 48;
 /// Morceaux par segment.
 pub const SEG_CHUNKS: u32 = 64;
-/// Paliers en morceaux : chacun garde le dernier pour le manifeste ; le plus grand contient 3 Gio.
-pub const BUCKETS: [u32; 12] = [
-    1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769, 49153,
-];
+/// Paliers en morceaux : chacun garde le dernier pour le manifeste ; le plus grand contient 2 Gio.
+pub const BUCKETS: [u32; 11] = [1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769];
 /// Plus grand entier exact en JSON (2^53 − 1).
 pub const MAX_SAFE: u64 = (1 << 53) - 1;
 
@@ -67,8 +65,8 @@ mod tests {
             assert_eq!(bucket_for(plein), Ok(l[0]));
             assert_eq!(bucket_for(plein + 1), Ok(l[1]));
         }
-        assert_eq!(bucket_for(3 << 30), Ok(49_153));
-        for trop in [(3 << 30) + 1, MAX_SAFE, u64::MAX] {
+        assert_eq!(bucket_for(2 << 30), Ok(32_769));
+        for trop in [(2 << 30) + 1, MAX_SAFE, u64::MAX] {
             assert_eq!(bucket_for(trop), Err(Error::TropGros));
         }
     }

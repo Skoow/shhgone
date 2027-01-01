@@ -82,7 +82,7 @@ func TestSchemaComptes(t *testing.T) {
 		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER,cred:BLOB",
 		"a_effacer": "t_v:BLOB,supprime:INTEGER,lots:INTEGER",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
-			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER",
+			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER,mois:INTEGER",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 		"kp_pris":           "id:BLOB,e:BLOB",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
@@ -483,11 +483,11 @@ func TestBaseVersion24(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if n := lignes(t, db, `SELECT count(*) FROM annuaire WHERE jetable=1 AND prolongee=0`); n[0] != "1" {
+	if n := lignes(t, db, `SELECT count(*) FROM annuaire WHERE jetable=1 AND prolongee=0 AND mois=0`); n[0] != "1" {
 		t.Fatal(n)
 	}
-	if _, err := db.Exec(`UPDATE annuaire SET prolongee=4`); err == nil {
-		t.Fatal("quatrième prolongation acceptée")
+	if _, err := db.Exec(`UPDATE annuaire SET prolongee=2`); err == nil {
+		t.Fatal("deuxième prolongation acceptée")
 	}
 }
 

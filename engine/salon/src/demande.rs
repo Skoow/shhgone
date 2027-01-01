@@ -65,7 +65,7 @@
 //!   peut y mettre une autre personne.
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
-//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien/secret », « lien/jeton », « lien/cle », « cle-jetons »,
+//! « identite/appareil », « boite-demandes », « annuaire », « age », « demande/qr », « qr-affiche », « lien/secret », « lien/jeton », « lien/cle », « cle-jetons »,
 //! « parle », « signalement », « texte/signalement », « texte/contestation » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
 //! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
 //! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante ; v4 (certificat seul) : lié à la boîte. Une
@@ -117,6 +117,8 @@ pub const GARDE_CLE_JOURS: u32 = 31;
 pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
 /// Énoncé signé par le serveur pour une entrée d'annuaire (préfixe).
 pub const ETIQUETTE_ANNUAIRE: &[u8] = b"shhgone/v1/annuaire";
+/// Énoncé signé par le serveur pour l'âge d'une identité (préfixe, suivi de l'`ik` et du mois).
+pub const ETIQUETTE_AGE: &[u8] = b"shhgone/v1/age";
 /// Message HMAC de la preuve QR (préfixe, suivi de l'`ik` de l'expéditeur).
 pub const ETIQUETTE_PREUVE_QR: &[u8] = b"shhgone/v1/demande/qr";
 /// Message HMAC du jeton d'un QR affiché.
@@ -542,6 +544,23 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
     })
 }
 
+/// Mois de création de l'identité `ik` (mois depuis janvier 1970 UTC), attesté par le serveur (D42-303) : mois (u32
+/// gros-boutiste) ‖ signature de « shhgone/v1/age », de l'`ik` et du mois (`verify_strict`) ; sinon `entree_invalide`.
+pub fn lire_age(octets: &[u8], ik: &[u8; 32], cle_serveur: &[u8; 32]) -> Result<u32> {
+    let refus = Error::EntreeInvalide;
+    let (mois, sig) = octets.split_first_chunk::<4>().ok_or(refus)?;
+    let sig: &[u8; 64] = sig.try_into().map_err(|_| refus)?;
+    VerifyingKey::from_bytes(cle_serveur)
+        .and_then(|c| {
+            c.verify_strict(
+                &[ETIQUETTE_AGE, ik, mois].concat(),
+                &Signature::from_bytes(sig),
+            )
+        })
+        .map_err(|_| refus)?;
+    Ok(u32::from_be_bytes(*mois))
+}
+
 /// Vérifie la signature d'une clé de jetons de l'annuaire (voir l'en-tête du module,
 /// `verify_strict`), sinon `cle_jetons_invalide`.
 pub fn verifier_cle_jetons(
@@ -859,11 +878,12 @@ mod tests {
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 15] = [
+        let e: [&[u8]; 16] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
             ETIQUETTE_CLE_DEMANDES,
             ETIQUETTE_BOITE,
             ETIQUETTE_ANNUAIRE,
+            ETIQUETTE_AGE,
             INFO_DEMANDE,
             ETIQUETTE_PREUVE_QR,
             ETIQUETTE_JETON_QR,

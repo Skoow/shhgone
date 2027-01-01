@@ -193,6 +193,25 @@ func (s *Service) entree(e Ecriture, jetable bool) []byte {
 	return s.sig.entree(e.Pseudo, e.IK, s.jour(), jetable)
 }
 
+// Age : mois de création de l'identité ik, attesté ; nil : inconnue, mois inconnu, ou jetable (D42-303).
+func (s *Service) Age(ik [32]byte) ([]byte, error) {
+	var mois uint32
+	err := s.lecture.QueryRow(`SELECT mois FROM annuaire WHERE ik=? AND mois>0 AND coalesce(jetable, 0)=0`, ik[:]).Scan(&mois)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.sig.age(ik, mois), nil
+}
+
+// moisDe : mois UTC depuis janvier 1970.
+func moisDe(t time.Time) uint32 {
+	t = t.UTC()
+	return uint32((t.Year()-1970)*12 + int(t.Month()) - 1)
+}
+
 // jour : jours UTC depuis 1970.
 func (s *Service) jour() uint32 { return uint32(s.now().Unix() / jourS) }
 
@@ -212,7 +231,7 @@ func (s *Service) verifier(e Ecriture) error {
 // ligne : la ligne id de l'écriture e, dont le pseudo est déjà comparé à celui du compte ou de
 // l'identité.
 func (s *Service) ligne(id [16]byte, e Ecriture) (ligne, error) {
-	l := ligne{id: id, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
+	l := ligne{id: id, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle, mois: moisDe(s.now())}
 	if e.Niveau == Trouvable {
 		cr, err := s.cles.EmpreinteRecherche(e.Pseudo)
 		if err != nil {
