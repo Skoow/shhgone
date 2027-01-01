@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/segments"
 	"github.com/skoow/shhdrop/server/internal/token"
@@ -42,9 +43,15 @@ func (a annuaireAPI) publierMoment(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
+	rendre, ok := a.lim.AllowPlaceFichiers(ipOf(r))(segments.TotalSize(min(max(b.Morceaux, 0), boites.MorceauxMax)))
+	if !ok {
+		failAnnuaire(w, annuaire.ErrMomentsPleins)
+		return
+	}
 	err := a.a.PublierMoment(annuaire.Moment{IK: [32]byte(ik), M: [16]byte(m), Sorte: b.Sorte, Morceaux: b.Morceaux, Jour: b.Jour,
 		Empreinte: [32]byte(empreinte), Sig: [64]byte(sig)}, [64]byte(geste))
 	if err != nil {
+		rendre()
 		failAnnuaire(w, err)
 		return
 	}

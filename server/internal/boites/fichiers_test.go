@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -355,7 +356,7 @@ func TestFichierRefus(t *testing.T) {
 	}{
 		{"aucun morceau", f.e, f.a, id16(), 0, ErrRequete},
 		{"négatif", f.e, f.a, id16(), -1, ErrRequete},
-		{"au-delà de 5 Go", f.e, f.a, id16(), MorceauxMax + 1, ErrRequete},
+		{"au-delà de 3 Go", f.e, f.a, id16(), MorceauxMax + 1, ErrRequete},
 		{"boîte inconnue", inconnu, f.a, id16(), 1, ErrBoite},
 		{"pas un lecteur", f.e, inconnu, id16(), 1, ErrBoite},
 		{"boîte fermée", fermeeE, f.a, id16(), 1, ErrFermee},
@@ -425,12 +426,12 @@ func TestFichierOctetsBornes(t *testing.T) {
 	}
 }
 
-// Place : 5 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
+// Place : 3 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
 func TestFichierPlace(t *testing.T) {
 	f := bancFichiers(t)
 	defer func(n int64) { PlaceAuteur = n }(PlaceAuteur)
-	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 5<<30 {
-		t.Fatal("un fichier de 5 Go doit tenir")
+	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 3<<30 {
+		t.Fatal("un fichier de 3 Go doit tenir")
 	}
 	PlaceAuteur = segments.TotalSize(16)
 	refus := func(nom string, j [32]byte, morceaux int) {
@@ -642,6 +643,7 @@ func TestFichierParLaConnexion(t *testing.T) {
 	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Jeton: toujours,
 		Point: func() bool { return point }}
 	jetons := lim
+	jetons.Place = func(int64) (func(), bool) { return func() {}, true }
 	jetons.Fichier = func(id [16]byte, l [32]byte) string {
 		if l == [32]byte{} {
 			return "envoi"
@@ -758,5 +760,149 @@ func BenchmarkFichierPurger(bm *testing.B) {
 		if err := f.s.PurgerFichiers(); err != nil {
 			bm.Fatal(err)
 		}
+	}
+}
+
+// Le dernier quart de la place ne va qu'aux fichiers de 50 Mo au plus : quelques gros fichiers n'arrêtent pas les photos.
+func TestFichierGrosReserve(t *testing.T) {
+	f := bancFichiers(t)
+	gros := segments.TotalSize(MorceauxCanal + 1)
+	f.max = f.s.budget + gros*16/5
+	f.ouvrirFichiers(t)
+	for i, j := range [][32]byte{f.a, f.b, f.c} {
+		if _, err := f.s.CreerFichier(f.e, j, id16(), MorceauxCanal+1, 1); (err == nil) != (i < 2) || i == 2 && !errors.Is(err, ErrPleine) {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), MorceauxCanal, 1); err != nil {
+		t.Fatal("50 Mo refusés :", err)
+	}
+}
+
+// Place du jour de l'adresse : prise avant la création, rendue si elle échoue ; refus : 0x83 code 2, rien de créé.
+func TestFichierPlaceDuJour(t *testing.T) {
+	f := bancFichiers(t)
+	var pris, rendus []int64
+	permis := true
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours,
+		Fichier: func([16]byte, [32]byte) string { return "j" },
+		Place: func(n int64) (func(), bool) {
+			pris = append(pris, n)
+			return func() { rendus = append(rendus, n) }, permis
+		}}
+	c := f.ouvrirLim(t, 10, lim)
+	x, y, z := id16(), id16(), id16()
+	c.envoyer(t, msgCreerFichier(x, f.e, f.a, 16, 1))
+	if m := c.lire(t); m[0] != EnrResultat {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgCreerFichier(y, f.e, f.a, 16, 3)) // durée refusée
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe(y, RefusRequete)) {
+		t.Fatalf("%x", m)
+	}
+	permis = false
+	c.envoyer(t, msgCreerFichier(z, f.e, f.a, 16, 1))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe(z, RefusPleine)) {
+		t.Fatalf("%x", m)
+	}
+	n := segments.TotalSize(16)
+	if !slices.Equal(pris, []int64{n, n, n}) || !slices.Equal(rendus, []int64{n}) {
+		t.Fatal(pris, rendus)
+	}
+	if k := f.compter(t, `SELECT count(*) FROM fichiers`); k != 1 {
+		t.Fatal(k)
+	}
+}
+
+// Gros fichier : un seul en attente par auteur, HeuresGros depuis la fin de son envoi, trois lectures entières ; une lecture
+// en cours à l'échéance a jusqu'à la fin de l'heure.
+func TestFichierGros(t *testing.T) {
+	f := bancFichiers(t)
+	const n = MorceauxCanal + 1
+	envoyer := func() [16]byte {
+		t.Helper()
+		id, segs := id16(), decoupe(n)
+		if _, err := f.s.CreerFichier(f.e, f.a, id, n, JoursMedia); err != nil {
+			t.Fatal(err)
+		}
+		f.clk.Add((HeuresGros+1)*time.Hour + 59*time.Minute) // envoi lent
+		for i, x := range segs {
+			if err := f.s.RecevoirSegment(id, i, x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	la := func(id [16]byte) bool {
+		t.Helper()
+		if err := f.s.PurgerFichiers(); err != nil {
+			t.Fatal(err)
+		}
+		return f.compter(t, `SELECT count(*) FROM fichiers WHERE fichier=?`, id[:]) == 1
+	}
+	// echeance : amène l'horloge à l'heure de fin de id, plus d.
+	echeance := func(id [16]byte, d time.Duration) {
+		fin := int64(f.compter(t, `SELECT fin FROM fichiers WHERE fichier=?`, id[:]))
+		if reste := time.Duration(fin*3600-f.clk.Now().Unix()) * time.Second; reste < HeuresGros*time.Hour || reste >= (HeuresGros+1)*time.Hour {
+			t.Fatal("durée :", reste)
+		} else {
+			f.clk.Add(reste + d)
+		}
+	}
+	id := envoyer()
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), n, JoursMedia); !errors.Is(err, ErrPleine) {
+		t.Fatal("deuxième gros fichier :", err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id, n, JoursMedia); err != nil {
+		t.Fatal("création rejouée :", err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 1, JoursMedia); err != nil {
+		t.Fatal("petit fichier à côté :", err)
+	}
+	for i := range 3 {
+		for m := range segments.SegmentCount(n) {
+			if _, err := f.lireSeg(id, f.b, m); err != nil {
+				t.Fatal("lecture", i, m, err)
+			}
+		}
+	}
+	var err error
+	for range 3 {
+		_, err = f.lireSeg(id, f.b, 1)
+	}
+	if !errors.Is(err, segments.ErrBudget) {
+		t.Fatal("quatrième lecture :", err)
+	}
+	echeance(id, -time.Second)
+	if !la(id) {
+		t.Fatal("effacé avant l'échéance")
+	}
+	f.clk.Add(time.Second)
+	if la(id) {
+		t.Fatal("encore là, sans lecteur")
+	}
+
+	id = envoyer()
+	echeance(id, time.Minute)
+	if _, err := f.lireSeg(id, f.b, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.Add(4 * time.Minute)
+	if !la(id) {
+		t.Fatal("lecture en cours coupée")
+	}
+	f.clk.Add(time.Minute)
+	if la(id) {
+		t.Fatal("encore là 5 min après le dernier segment")
+	}
+
+	id = envoyer()
+	echeance(id, 59*time.Minute)
+	if _, err := f.lireSeg(id, f.b, 0); err != nil || !la(id) {
+		t.Fatal("dans l'heure :", err)
+	}
+	f.clk.Add(time.Minute)
+	if la(id) {
+		t.Fatal("gardé au-delà d'une heure de plus")
 	}
 }

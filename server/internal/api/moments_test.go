@@ -5,13 +5,17 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
+	"math"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strconv"
 	"testing"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
@@ -194,4 +198,36 @@ func BenchmarkMomentAPI(b *testing.B) {
 			b.Fatal(w.Code)
 		}
 	}
+}
+
+// Place du jour de l'adresse épuisée : 409 full, rien de réservé ; un Moment refusé rend sa place.
+func TestMomentPlaceDuJour(t *testing.T) {
+	e, _ := envMoments(t)
+	x := e.gens(t, remoteA, "bob")
+	if _, err := e.cdb.Exec(`UPDATE annuaire SET cle_recherche=randomblob(32) WHERE ik=?`, x.ik()); err != nil {
+		t.Fatal(err)
+	}
+	c, _, _ := x.corpsMoment()
+	place := e.srv.lim.AllowPlaceFichiers(netip.MustParseAddr("198.51.100.7"))
+	une := segments.TotalSize(1)
+	if _, ok := place(limits.PlaceFichiersPer48Jour - une); !ok {
+		t.Fatal("place déjà prise")
+	}
+	poster := func(c any) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(c)
+		return e.do(req{method: "POST", path: "/api/moments", remote: "198.51.100.7:1", body: b, hdr: map[string]string{"Content-Type": "application/json"}})
+	}
+	sig := c["sig"]
+	c["sig"] = enc.EncodeToString(rnd(64))
+	if w := poster(c); w.Code == 200 || w.Code == 409 {
+		t.Fatal("signature fausse :", w.Code)
+	}
+	c["sig"], c["morceaux"] = sig, math.MaxInt
+	if w := poster(c); w.Code == 200 {
+		t.Fatal("taille hors bornes acceptée")
+	}
+	c["morceaux"] = 1
+	expect(t, poster(c), 200, "")
+	c, _, _ = x.corpsMoment()
+	expect(t, poster(c), 409, `{"error":"full"}`)
 }

@@ -361,3 +361,33 @@ func TestMinuteRetry(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+// Segments du jour : une adresse ne prend pas la ligne toute la journée, même sous son plafond de la minute.
+func TestSegmentsParJour(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	epuiser := func(a string, jour int) {
+		t.Helper()
+		for i := range jour {
+			if i%SegmentsPerMin == 0 {
+				now = now.Add(time.Minute)
+			}
+			if !l.AllowSegment(ip(a)) {
+				t.Fatalf("%s : segment %d refusé", a, i+1)
+			}
+		}
+		now = now.Add(time.Minute)
+		if l.AllowSegment(ip(a)) {
+			t.Fatal(a, ": plafond du jour dépassé")
+		}
+	}
+	epuiser("2001:db8:1:4::1", SegmentsPer64Jour)
+	if !l.AllowSegment(ip("2001:db8:1:5::1")) {
+		t.Fatal("autre /64 refusé")
+	}
+	epuiser("192.0.2.7", SegmentsPer48Jour)
+	now = paris.ProchainMinuit(now)
+	if !l.AllowSegment(ip("2001:db8:1:4::1")) || !l.AllowSegment(ip("192.0.2.7")) {
+		t.Fatal("pas de remise à zéro à minuit")
+	}
+}

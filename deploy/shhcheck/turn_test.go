@@ -688,3 +688,17 @@ func TestEcheanceNom(t *testing.T) {
 		}
 	}
 }
+
+// Le dernier quart des places ne va qu'aux adresses qui n'en tiennent aucune : neuf adresses ne ferment pas les appels à tous.
+func TestPlaceReservee(t *testing.T) {
+	c := confTurn{allocations: 8}
+	for _, x := range []struct {
+		prises  int64
+		siennes int
+		ok      bool
+	}{{5, 3, true}, {6, 1, false}, {6, 0, true}, {7, 0, true}, {8, 0, false}} {
+		if c.placeLibre(x.prises, x.siennes) != x.ok {
+			t.Error(x)
+		}
+	}
+}

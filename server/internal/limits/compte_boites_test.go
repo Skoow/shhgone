@@ -280,3 +280,31 @@ func BenchmarkGardeBoites(bm *testing.B) {
 		}
 	}
 }
+
+// Octets de fichiers réservés : comptés à part des messages, sous leurs propres plafonds ; un fichier de 5 Go passe.
+func TestPlaceFichiers(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a := l.AllowPlaceFichiers(ip("2001:db8:1:1::1"))
+	rendre, ok := a(PlaceFichiersPer64Jour)
+	if !ok {
+		t.Fatal("plafond du /64 refusé")
+	}
+	if _, ok := l.AllowPlaceFichiers(ip("2001:db8:1:1::2"))(1); ok {
+		t.Fatal("même /64 : compteur commun attendu")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:1::1"))(1); !ok {
+		t.Fatal("les fichiers comptent dans les messages")
+	}
+	rendre()
+	if _, ok := a(5 << 30); !ok {
+		t.Fatal("fichier de 5 Go refusé")
+	}
+	b := l.AllowPlaceFichiers(ip("192.0.2.7"))
+	if _, ok := b(PlaceFichiersPer48Jour); !ok {
+		t.Fatal("IPv4 : plafond du /64 appliqué")
+	}
+	if _, ok := b(1); ok {
+		t.Fatal("plafond du bloc dépassé")
+	}
+}

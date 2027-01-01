@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
 // Connexion unique des boîtes (un WebSocket par appareil, sans session ; conception de la
@@ -124,6 +126,8 @@ type connexion struct {
 //     0x83 code 2, renvoyé plus tard comme une boîte pleine ; refusé ensuite, ou point qui n'ajoute rien : rendus) ;
 //   - Message (limits.AllowMessage) : seau de la boîte, ou du membre d'un groupe, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
+//   - Place (limits.AllowPlaceFichiers), avec Fichier : taille d'un fichier, avant sa création (refus : 0x83 code 2 ; création
+//     refusée ensuite : rendue) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point, chaque demande de relais
 //     et chaque fermeture, et chaque demande sur un fichier (refus : 0x83 code 4).
 //   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
@@ -155,6 +159,7 @@ type Limites struct {
 	Jeton   func() bool
 	Relais  func(lecteur []byte) ([]byte, error)
 	Fichier func(id [16]byte, l [32]byte) string
+	Place   func(n int64) (rendre func(), ok bool)
 	Passes  Passes
 	Canaux  bool
 	Fermee  func() bool
@@ -547,8 +552,15 @@ func (c *connexion) fichier(d Demande, lim Limites) int {
 	var x EtatFichier
 	var err error
 	if d.Type == DemCreerFic {
+		rendre, ok := lim.Place(segments.TotalSize(int(min(d.Morceaux, MorceauxMax))))
+		if !ok {
+			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
+		}
 		d.Fichier = d.Id
 		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux), int(d.Jours))
+		if err != nil {
+			rendre()
+		}
 	} else {
 		x, err = c.s.OuvrirFichier(d.Boite, d.Lecture, d.Fichier)
 	}

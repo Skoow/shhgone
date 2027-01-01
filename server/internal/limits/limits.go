@@ -41,6 +41,11 @@ const (
 	// SegmentsPer48Min : même compteur par bloc /48 (10 × la connexion), pour qu'un /48
 	// découpé en /64 ne multiplie pas le débit par 65 536.
 	SegmentsPer48Min = 10 * SegmentsPerMin
+	// SegmentsPer64Jour, SegmentsPer48Jour : segments envoyés ou lus par jour de Paris, par connexion et par /48 ou
+	// IPv4 (≈ 100 et 800 Go, sur ≈ 6 To que passe la ligne) : un envoi lu par 200 comptes de la même personne
+	// la remplirait sinon toute la journée.
+	SegmentsPer64Jour = 25000
+	SegmentsPer48Jour = 200000
 	// PseudoAdressePer64, PseudoAdressePer48 : vérifications de pseudo pendant une inscription par
 	// heure (fenêtre fixe UTC), par connexion et par /48 : borne l'énumération des pseudos des
 	// comptes (300 par étape seulement, sinon : une nouvelle étape en donnait 300 de plus).
@@ -82,7 +87,9 @@ type Limiter struct {
 	page64, page48 map[string]int
 	seg            map[string]int
 	seg48          map[string]int
-	hour           int64 // heure courante (heures depuis 1970)
+	// Segments du jour (SegmentsPer64Jour, SegmentsPer48Jour).
+	segJour64, segJour48 map[string]int
+	hour                 int64 // heure courante (heures depuis 1970)
 	// Vérifications de pseudo de l'heure, par adresse (AllowPseudoAdresse).
 	pseudo64, pseudo48 map[string]int
 	// Demandes des WebSocket de boîtes de la minute (GardeBoites).
@@ -112,6 +119,8 @@ type Limiter struct {
 	messages                 map[string]*seau
 	// depot64, depot48 : octets déposés dans les boîtes du jour (AllowDepotOctets).
 	depot64, depot48 map[string]int64
+	// place64, place48 : octets de fichiers réservés du jour (AllowPlaceFichiers).
+	place64, place48 map[string]int64
 }
 
 // SetSegmentsPerMin : n requêtes de segments par minute et par connexion, 10 × n par bloc
@@ -157,6 +166,8 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.jetonsJour = map[string]int{}
 		l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}
 		l.depot64, l.depot48 = map[string]int64{}, map[string]int64{}
+		l.place64, l.place48 = map[string]int64{}, map[string]int64{}
+		l.segJour64, l.segJour48 = map[string]int{}, map[string]int{}
 	}
 	if h := floorDiv(t, hour); h != l.hour {
 		l.hour = h
@@ -250,12 +261,13 @@ func (l *Limiter) AllowPage(ip netip.Addr) bool {
 
 // AllowSegment : SegmentsPerMin requêtes de segments par minute (fenêtre fixe, réglable) et
 // par connexion, et 10 fois plus par bloc /48, pour les seules requêtes de segments dont le jeton est valide
-// (vérifié avant l'appel). Une requête refusée n'est comptée nulle part.
+// (vérifié avant l'appel), et sous les plafonds du jour.
 func (l *Limiter) AllowSegment(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	return l.allowPairLocked(ip, l.seg, l.seg48, l.seg64Max, l.seg48Max)
+	return l.allowPairLocked(ip, l.seg, l.seg48, l.seg64Max, l.seg48Max) &&
+		l.allowPairLocked(ip, l.segJour64, l.segJour48, SegmentsPer64Jour, SegmentsPer48Jour)
 }
 
 // allowPairLocked : un de plus pour la connexion et pour son bloc, si aucun des deux n'a

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -33,18 +34,26 @@ import (
 // et le prochain passage le fait (PurgerFichiers).
 
 const (
-	// MorceauxMax : morceaux d'un fichier au plus (5 Gio de données et le manifeste).
-	MorceauxMax = 81921
+	// MorceauxMax : morceaux d'un fichier au plus (3 Gio de données et le manifeste).
+	MorceauxMax = 49153
 	// JourDocument, JoursMedia : attente au plus, choisie à la création : un jour pour un document,
 	// celle d'un message pour une photo, un vocal ou une vidéo (D42-257), comptée depuis l'heure ronde.
 	JourDocument = 1
 	JoursMedia   = JoursTrames
-	// MorceauxCanal : morceaux d'un fichier de canal au plus (50 Mo et le manifeste ; D42-289).
-	MorceauxCanal = 764
+	// MorceauxCanal : morceaux d'un fichier de canal au plus ; au-delà, un fichier est « gros ». Palier de 50 Mo
+	// (engine/core/src/format.rs) : le serveur ne voit que le palier, jamais la taille (D42-289, D42-298).
+	MorceauxCanal = 800
+	// HeuresGros : attente d'un gros fichier depuis la fin de son envoi, quoi que dise l'app ; finLecture : une lecture
+	// plus récente garde le fichier au-delà, jusqu'à la fin de l'heure.
+	HeuresGros = 6
+	finLecture = 5 * time.Minute
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.
 	FichierSansSegment = time.Hour
 	// EcritureMax : octets reçus au plus pour un fichier, en multiples de sa taille (reprises).
 	EcritureMax = 2
+
+	// partGros : la dernière fraction de la place des fichiers ne va qu'à ceux de MorceauxCanal morceaux au plus.
+	partGros = 4
 
 	heureS = 3600
 )
@@ -90,7 +99,8 @@ type fichiers struct {
 type vif struct {
 	vu    time.Time          // création ou dernier segment reçu
 	ecrit int64              // octets reçus, renvois compris (EcritureMax)
-	lus   map[[32]byte]int64 // octets servis par lecteur (segments.ReadBudget)
+	lu    time.Time          // dernier segment servi
+	lus   map[[32]byte]int64 // octets servis par lecteur (budgetLecture)
 }
 
 // reserverFichier : variable pour les tests (disque plein).
@@ -161,6 +171,22 @@ func idsFichiers(q interface {
 
 func (s *Service) finFichier(jours int) int64 { return s.now().Unix()/heureS + int64(jours)*24 }
 
+// finPret : fin d'un fichier dont l'envoi se termine.
+func (s *Service) finPret(morceaux, jours int) int64 {
+	if morceaux > MorceauxCanal {
+		return (s.now().Unix()+heureS-1)/heureS + HeuresGros
+	}
+	return s.finFichier(jours)
+}
+
+// budgetLecture : octets servis à un lecteur au plus. Gros fichier : une lecture de plus, l'app repart du début après un arrêt.
+func budgetLecture(morceaux int) int64 {
+	if morceaux > MorceauxCanal {
+		return segments.ReadBudget(morceaux) + segments.TotalSize(morceaux)
+	}
+	return segments.ReadBudget(morceaux)
+}
+
 // vifLocked : compteurs de id, créés au besoin. Sous s.fic.mu.
 func (s *Service) vifLocked(id [16]byte) *vif {
 	v := s.fic.vifs[id]
@@ -189,7 +215,7 @@ type EtatFichier struct {
 // lecteur de jeton j, gardé jours jours au plus ; place réservée sur le disque. Même demande rejouée :
 // l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au plus ; lu par tout membre jusqu'à sa
 // fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
-// ErrFermee ; ErrPleine (PlaceAuteur, nouveaux fichiers gelés, ou plus de place sous le plafond ou sur le disque).
+// ErrFermee ; ErrPleine (PlaceAuteur, un autre gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le disque).
 func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
 		return EtatFichier{}, ErrRequete
@@ -199,7 +225,11 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 	taille := segments.TotalSize(morceaux)
 	s.fic.placeMu.Lock()
 	defer s.fic.placeMu.Unlock()
-	plein := s.fic.gele() || s.Place()+taille > s.fic.max
+	plafond := s.fic.max
+	if morceaux > MorceauxCanal {
+		plafond -= (plafond - s.budget) / partGros
+	}
+	plein := s.fic.gele() || s.Place()+taille > plafond
 	existe := false
 	err := s.tx(func(tx *store.Tx) error {
 		var g []byte
@@ -232,12 +262,12 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		var n, m int64
-		if err := tx.QueryRow(`SELECT count(*), coalesce(sum(morceaux), 0) FROM fichiers WHERE boite=? AND auteur=?`,
-			boite[:], l[:]).Scan(&n, &m); err != nil {
+		var n, m, gros int64
+		if err := tx.QueryRow(`SELECT count(*), coalesce(sum(morceaux), 0), count(*) FILTER (WHERE morceaux>?) FROM fichiers WHERE boite=? AND auteur=?`,
+			MorceauxCanal, boite[:], l[:]).Scan(&n, &m, &gros); err != nil {
 			return err
 		}
-		if plein || n*segments.Header+m*segments.ChunkCT+taille > PlaceAuteur {
+		if plein || morceaux > MorceauxCanal && gros > 0 || n*segments.Header+m*segments.ChunkCT+taille > PlaceAuteur {
 			return ErrPleine
 		}
 		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, jours, fin, masque) VALUES(?,?,?,?,?,?,?)`,
@@ -365,7 +395,19 @@ func (s *Service) PurgerFichiers() error {
 	if err != nil {
 		return err
 	}
-	effaces, err := idsFichiers(s.db, `DELETE FROM fichiers WHERE fin <= ? RETURNING fichier`, now.Unix()/heureS)
+	heure := now.Unix() / heureS
+	lus, err := idsFichiers(s.lecture, `SELECT fichier FROM fichiers WHERE fin=? AND morceaux>?`, heure, MorceauxCanal)
+	if err != nil {
+		return err
+	}
+	s.fic.mu.Lock()
+	lus = slices.DeleteFunc(lus, func(id [16]byte) bool { return now.Sub(s.vifLocked(id).lu) >= finLecture })
+	s.fic.mu.Unlock()
+	args := []any{heure}
+	for _, id := range lus {
+		args = append(args, id[:])
+	}
+	effaces, err := idsFichiers(s.db, `DELETE FROM fichiers WHERE fin <= ? AND fichier NOT IN (`+strings.TrimPrefix(strings.Repeat(",?", len(lus)), ",")+`) RETURNING fichier`, args...)
 	if err != nil {
 		return err
 	}
@@ -477,7 +519,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 			_, err := tx.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:])
 			return err
 		}
-		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finFichier(jours), id[:])
+		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finPret(morceaux, jours), id[:])
 		return err
 	})
 	if err != nil {
@@ -502,7 +544,7 @@ func complet(masque []byte, segs int) bool {
 
 // LireSegment : segment n du fichier prêt id pour le lecteur attendu d'empreinte l
 // (EtatFichier.Lecteur). Refus : ErrFichier ; segments.ErrBadRequest (n) ; segments.ErrBudget
-// (segments.ReadBudget par lecteur : le fichier deux fois).
+// (budgetLecture, par lecteur).
 func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n int) (_ *segments.Lecture, err error) {
 	// Inscrite avant la vérification : un effacement coupe la lecture, ou elle ne le voit plus.
 	ctx, fin := s.fic.flux.Start(ctx, nomBlob(id))
@@ -532,8 +574,9 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 	}
 	s.fic.mu.Lock()
 	v := s.vifLocked(id)
-	trop := v.lus[l]+taille > segments.ReadBudget(morceaux)
+	trop := v.lus[l]+taille > budgetLecture(morceaux)
 	if !trop {
+		v.lu = s.now()
 		v.lus[l] += taille
 	}
 	s.fic.mu.Unlock()

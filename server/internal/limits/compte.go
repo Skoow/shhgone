@@ -333,6 +333,10 @@ const (
 	// comptes remplissait le budget en un jour.
 	DepotOctetsPer64Jour = 256 << 20
 	DepotOctetsPer48Jour = 768 << 20
+	// PlaceFichiersPer64Jour, PlaceFichiersPer48Jour : octets de fichiers et de Moments créés par jour de Paris, par connexion et
+	// par /48 ou IPv4. Créer réserve la place sans rien envoyer : sans ce plafond, une adresse remplissait le disque.
+	PlaceFichiersPer64Jour = 30 << 30
+	PlaceFichiersPer48Jour = 100 << 30
 	// ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : WebSocket des boîtes ouverts par connexion
 	// et par /48 (décision du propriétaire : 500 par adresse, bureaux, écoles), ramenés par
 	// NewFairSlots à la part équitable des places du serveur (config.Capacity.Telephones).
@@ -423,23 +427,35 @@ func (l *Limiter) AllowDepot() func() bool { return l.seauConnexion(DepotSeconde
 // l'appel : ip reste en mémoire, le temps du WebSocket.
 func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok bool) {
 	return func(n int) (func(), bool) {
+		return l.octetsJour(ip, int64(n), func() (m64, m48 map[string]int64) { return l.depot64, l.depot48 }, DepotOctetsPer64Jour, DepotOctetsPer48Jour)
+	}
+}
+
+// AllowPlaceFichiers : comme AllowDepotOctets, pour la taille des fichiers créés (place réservée avant le premier octet).
+func (l *Limiter) AllowPlaceFichiers(ip netip.Addr) func(n int64) (rendre func(), ok bool) {
+	return func(n int64) (func(), bool) {
+		return l.octetsJour(ip, n, func() (m64, m48 map[string]int64) { return l.place64, l.place48 }, PlaceFichiersPer64Jour, PlaceFichiersPer48Jour)
+	}
+}
+
+// octetsJour : x octets de plus sous les clés de ip ; cartes rend les compteurs du jour, sous le verrou.
+func (l *Limiter) octetsJour(ip netip.Addr, x int64, cartes func() (m64, m48 map[string]int64), max64, max48 int64) (func(), bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, k48 := l.keyLocked(ip)
+	m64, m48 := cartes()
+	if k64 != k48 && m64[k64]+x > max64 || m48[k48]+x > max48 {
+		return func() {}, false
+	}
+	m64[k64] += x
+	m48[k48] += x
+	return func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.rotateLocked(l.now())
-		k64, k48 := l.keyLocked(ip)
-		m64, m48, x := l.depot64, l.depot48, int64(n)
-		if k64 != k48 && m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
-			return func() {}, false
-		}
-		m64[k64] += x
-		m48[k48] += x
-		return func() {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			m64[k64] -= x
-			m48[k48] -= x
-		}, true
-	}
+		m64[k64] -= x
+		m48[k48] -= x
+	}, true
 }
 
 // SuivreMessages : le seau de avant devient celui de apres (membre d'un groupe qui change de jeton) : il ne

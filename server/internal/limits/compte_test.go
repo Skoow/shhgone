@@ -366,6 +366,7 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowMessage(h)
 	l.GardeBoites(a)(1)
 	l.AllowDepotOctets(a)(1)
+	l.AllowPlaceFichiers(a)(1)
 	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::", hex.EncodeToString(a.AsSlice()[:6])}
 	v := reflect.ValueOf(l).Elem()
 	for i := range v.NumField() {

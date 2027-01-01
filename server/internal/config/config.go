@@ -55,7 +55,7 @@ type Config struct {
 	// fichier) ; exige SHH_ORIGIN (son hôte est le rp.id des passkeys, RPID).
 	Comptes bool
 	// Fichiers (SHH_FICHIERS=1) : fichiers de la messagerie acceptés, avec SHH_COMPTES=1. Fermés
-	// par défaut tant que rien ne tient les 5 Go en attente par compte (conception de la
+	// par défaut tant que rien ne tient l'espace de chaque compte (conception de la
 	// messagerie §9) ; fermés, ceux déjà gardés s'effacent à leur heure.
 	Fichiers bool
 	// Signalements (SHH_SIGNALEMENTS=1) : signalements et blocages (D42-208), avec SHH_COMPTES=1. Fermés par défaut tant que l'app

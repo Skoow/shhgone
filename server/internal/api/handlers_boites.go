@@ -107,7 +107,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		lim.Relais = a.relais
 	}
 	if a.fichiers {
-		lim.Fichier = a.jetonFichier
+		lim.Fichier, lim.Place = a.jetonFichier, a.lim.AllowPlaceFichiers(ip)
 	}
 	_ = a.b.Servir(r.Context(), wsLien{c}, lim)
 }

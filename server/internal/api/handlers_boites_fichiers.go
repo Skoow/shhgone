@@ -10,7 +10,7 @@ import (
 )
 
 // Segments des fichiers de la messagerie (boites/fichiers.go), en HTTP pour ne pas retenir les
-// messages derrière un fichier de 5 Go. Le jeton signé, reçu par le WebSocket des boîtes, dit seul
+// messages derrière un fichier de 3 Go. Le jeton signé, reçu par le WebSocket des boîtes, dit seul
 // de quel fichier il s'agit : la requête ne nomme pas la boîte et ne lit aucune session.
 
 // fichierTTL : durée d'un jeton de segments ; au-delà, le client rouvre le fichier (0x0B).

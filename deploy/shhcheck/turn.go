@@ -311,6 +311,13 @@ func (c *confTurn) permis(a netip.AddrPort) bool {
 	return a.Addr().Unmap() == c.ip && int(a.Port()) >= c.min && int(a.Port()) <= c.max
 }
 
+// placeLibre : une allocation de plus, prises en tout et siennes pour cette adresse. Le dernier quart ne va qu'à une adresse qui n'en
+// tient aucune : quelques adresses ne ferment pas les appels à tous.
+func (c *confTurn) placeLibre(prises int64, siennes int) bool {
+	total := int64(c.allocations)
+	return prises < total-total/4 || prises < total && siennes == 0
+}
+
 // parOrigine : allocations vivantes par adresse d'origine (en mémoire seulement, jamais écrites ;
 // une entrée disparaît avec sa dernière allocation).
 type parOrigine struct {
@@ -464,7 +471,8 @@ func serveurTurn(c confTurn, ecoute string) (*turn.Server, error) {
 		AuthHandler:   turn.LongTermTURNRESTAuthHandler(c.secret, log.NewLogger("turn")),
 		// Plafond de toute la machine : au-delà, 486 (quota atteint), l'appel se dégrade.
 		QuotaHandler: func(nom, _ string, src net.Addr) bool {
-			return compte.Load() < int64(c.allocations) && origines.nombre(src) < c.parIP && noms.nombre(nom) < c.parNom
+			siennes := origines.nombre(src)
+			return c.placeLibre(compte.Load(), siennes) && siennes < c.parIP && noms.nombre(nom) < c.parNom
 		},
 		EventHandler: turn.EventHandler{
 			OnAllocationCreated: func(src, _ net.Addr, _, nom, _ string, relais net.Addr, _ int) {

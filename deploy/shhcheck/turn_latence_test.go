@@ -35,7 +35,7 @@ func mesurer(t *testing.T, appels int, relais bool) []time.Duration {
 	depart := time.Now()
 	prises := make([][2]net.PacketConn, appels)
 	if relais {
-		_, adresse := demarrer(t, 2*appels)
+		_, adresse := demarrer(t, 3*appels)
 		nom, mdp := identifiants(secretTest, time.Now().Add(time.Hour))
 		for i := range prises {
 			for k := range prises[i] {
