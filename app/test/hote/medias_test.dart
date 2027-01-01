@@ -168,6 +168,19 @@ void main() {
       expect(listEquals(ma.dossier['Film.mkv'], tres), isTrue);
       expect([poids(tels[0]), poids(tels[1])], avant);
 
+      // Choisis dans le sélecteur du système, un petit puis un gros : lus par lui, le gros sans copie.
+      expect(await b.choisisDocument(), isNull, reason: 'abandon');
+      for (final (nom, o) in [('Liste.txt', gros.sublist(0, 900)), ('Choisi.mkv', tres)]) {
+        mb.choisi = File('${tels[1].dossier.path}/$nom')..writeAsBytesSync(o);
+        final x = (await b.choisisDocument())!;
+        expect((x.nom, x.octets), (nom, o.length));
+        await b.ecris(ia, x);
+        await attend(() => doc().nom == nom, nom);
+        a.telecharge(ib, a.messages(ib).last.id);
+        await attend(() => doc().etat == EtatFichier.ici, '$nom entier');
+        expect(listEquals(ma.dossier[nom], o), isTrue);
+      }
+
       // Déconnecté au milieu : le début ne reste pas.
       expect(await envoie(), isTrue);
       await attend(() => a.messages(ib).last.id != gid, 'deuxième');
@@ -178,15 +191,23 @@ void main() {
       await attend(() => a.porte == Porte.bienvenue, 'déconnecté');
       ma.attente!.complete();
       await attend(() => ma.ouverts.isEmpty, 'effacé');
-      expect(ma.dossier.length, 2);
+      expect((ma.dossier.length, ma.perdu), (4, true));
 
       // Pas encore à renvoyer : rien ne part ; sans l'original, l'app le dit.
       final dernierId = b.messages(ia).lastWhere((m) => m.contenu is Document).id;
       expect(await b.renvoieFichier(ia, dernierId), isTrue);
       f.deleteSync();
       expect(await b.renvoieFichier(ia, dernierId), isFalse);
-      b.arreteEnvoi(ia, dernierId);
-      await attend(() => b.messages(ia).every((m) => m.id != dernierId), 'envoi annulé');
+      mb.perdu = true;
+      final autre = Document('Choisi.mkv', tres.length, ref: 'choisi:${mb.choisi!.path}');
+      expect(await b.renvoieFichier(ia, dernierId, choisi: autre), isFalse, reason: 'accès retiré');
+      expect(b.messages(ia).any((m) => m.id == dernierId), isTrue);
+      mb.perdu = false;
+      expect(await b.renvoieFichier(ia, dernierId, choisi: autre), isTrue);
+      await attend(() => b.messages(ia).every((m) => m.id != dernierId), 'remplacé');
+      await attend(() => dernier<Document>(b, ia)!.etat == EtatFichier.attente, 'reparti');
+      b.arreteEnvoi(ia, b.messages(ia).last.id);
+      await attend(() => dernier<Document>(b, ia)?.etat != EtatFichier.attente, 'envoi annulé');
       expect(await envoie(), isFalse, reason: "l'original n'est plus là");
 
       for (final s in [a, b]) {

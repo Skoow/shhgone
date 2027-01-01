@@ -8,14 +8,22 @@ import UniformTypeIdentifiers
 /// Photos, vocaux et documents (`lib/hote/medias.dart`). Un échec ne rend que « refus ».
 final class Medias: NSObject {
   private let fil = DispatchQueue(label: "shhgone.medias")
+  /// À part : un fichier resté dans iCloud peut faire attendre.
+  private let lecture = DispatchQueue(label: "shhgone.lecture")
   /// Ce qui attend la réponse de la personne.
   private var photo: FlutterResult?
   private var dossier: ((URL?) -> Void)?
+  private var document: FlutterResult?
 
   func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
     let a = appel.arguments as? [String: Any] ?? [:]
     switch appel.method {
     case "photo": choisis(rend)
+    case "document": choisisDocument(rend)
+    case "lis":
+      guard let ref = a["ref"] as? String, let de = a["de"] as? Int, let n = a["n"] as? Int else { return rend(nil) }
+      hors(lecture, rend) { try self.lis(ref, UInt64(de), n) }
+    case "oublie": rend(nil)
     case "enregistre":
       AVAudioSession.sharedInstance().requestRecordPermission { oui in
         oui ? hors(self.fil, rend) { try self.enregistre() } : DispatchQueue.main.async { rend(false) }
@@ -84,6 +92,52 @@ final class Medias: NSObject {
       c.fill(CGRect(origin: .zero, size: i.size))
       i.draw(at: .zero)
     }
+  }
+
+  // MARK: fichier à envoyer : le sélecteur du système ne donne que celui qui est choisi ; lu où il est
+
+  private func choisisDocument(_ rend: @escaping FlutterResult) {
+    let v = UIDocumentPickerViewController(forOpeningContentTypes: [.item])
+    v.delegate = self
+    guard dossier == nil, document == nil, montre(v) else { return rend(nil) }
+    document = rend
+  }
+
+  private func decris(_ u: URL) throws -> [String: Any] {
+    let acces = u.startAccessingSecurityScopedResource()
+    defer { if acces { u.stopAccessingSecurityScopedResource() } }
+    let (_, taille, _) = try lisURL(u, 0, 0)
+    // Le signet rouvre le fichier au fil de l'envoi, même app relancée.
+    return ["ref": try u.bookmarkData().base64EncodedString(), "nom": u.lastPathComponent, "taille": taille]
+  }
+
+  private func lis(_ ref: String, _ de: UInt64, _ n: Int) throws -> [String: Any] {
+    var vieux = false
+    let u = try URL(resolvingBookmarkData: Data(base64Encoded: ref).exige(), bookmarkDataIsStale: &vieux)
+    let acces = u.startAccessingSecurityScopedResource()
+    defer { if acces { u.stopAccessingSecurityScopedResource() } }
+    let (o, taille, date) = try lisURL(u, de, n)
+    return ["o": FlutterStandardTypedData(bytes: o), "taille": taille, "date": date]
+  }
+
+  /// Octets, puis taille et date une fois lus. Coordonné : un fichier resté dans iCloud se télécharge d'abord.
+  private func lisURL(_ u: URL, _ de: UInt64, _ n: Int) throws -> (Data, Int, Int) {
+    var refus: NSError?
+    var lu: Result<(Data, Int, Int), Error> = .failure(Refus())
+    NSFileCoordinator().coordinate(readingItemAt: u, options: .withoutChanges, error: &refus) { u in
+      lu = Result {
+        let f = try FileHandle(forReadingFrom: u)
+        defer { try? f.close() }
+        try f.seek(toOffset: de)
+        let o = n == 0 ? Data() : try f.read(upToCount: n) ?? Data()
+        let a = try FileManager.default.attributesOfItem(atPath: u.path)
+        guard a[.type] as? FileAttributeType == .typeRegular else { throw Refus() }
+        let date = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return (o, try (a[.size] as? Int).exige(), max(0, Int(date * 1000)))
+      }
+    }
+    if let refus { throw refus }
+    return try lu.get()
   }
 
   // MARK: vocal
@@ -181,7 +235,7 @@ final class Medias: NSObject {
     v.delegate = self
     // Ouvert sur « Récents », rien ne s'y choisit ; d'ici, Téléchargements est à un pas.
     v.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-    guard dossier == nil, montre(v) else { return rend(FlutterError(code: "refus", message: nil, details: nil)) }
+    guard dossier == nil, document == nil, montre(v) else { return rend(FlutterError(code: "refus", message: nil, details: nil)) }
     dossier = { d in
       hors(self.fil, rend) {
         let acces = d?.startAccessingSecurityScopedResource() ?? false
@@ -266,6 +320,11 @@ extension Medias: PHPickerViewControllerDelegate, UIAdaptivePresentationControll
   func presentationControllerDidDismiss(_: UIPresentationController) { rendsPhoto(nil) }
 
   private func rendsDossier(_ d: URL?) {
+    if let rend = document {
+      document = nil
+      guard let d else { return rend(nil) }
+      return hors(lecture, rend) { try self.decris(d) }
+    }
     let f = dossier
     dossier = nil
     f?(d)

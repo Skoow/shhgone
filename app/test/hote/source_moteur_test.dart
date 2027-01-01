@@ -277,7 +277,7 @@ void main() {
     await vrai(a.prouve);
     a.supprimeCompte();
     await attend(() => a.porte == Porte.bienvenue && a.connu == null, 'supprimé');
-    expect(telA.trousseau, isEmpty);
+    await attend(() => telA.trousseau.isEmpty, 'trousseau vidé');
 
     await t.pumpWidget(const SizedBox());
     await vrai(() => Future.wait([a.ferme(), b.ferme()]));

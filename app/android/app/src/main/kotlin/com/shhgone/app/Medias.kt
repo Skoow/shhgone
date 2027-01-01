@@ -26,13 +26,17 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.system.Os
 import androidx.annotation.RequiresApi
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -40,16 +44,25 @@ import kotlin.math.min
 /** Photos, vocaux et documents (`lib/hote/medias.dart`). Un échec ne rend que « refus ». */
 class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     private val fil = Executors.newSingleThreadExecutor()
+
+    /** À part : un fichier qui vient d'un nuage peut faire attendre. */
+    private val lecture = Executors.newSingleThreadExecutor()
     private val resolveur get() = activite.contentResolver
     private val son by lazy { activite.getSystemService(AudioManager::class.java)!! }
 
     /** Ce qui attend la réponse de la personne. */
     private var photo: MethodChannel.Result? = null
+    private var document: MethodChannel.Result? = null
     private var accord: ((Boolean) -> Unit)? = null
 
     override fun onMethodCall(appel: MethodCall, rend: MethodChannel.Result) {
         when (appel.method) {
             "photo" -> choisir(rend)
+            "document" -> choisirDocument(rend)
+            "lis" -> activite.hors(lecture, rend) {
+                lire(appel.argument("ref")!!, appel.argument<Number>("de")!!.toLong(), appel.argument("n")!!)
+            }
+            "oublie" -> activite.hors(fil, rend) { oublier() }
             "enregistre" -> avec(Manifest.permission.RECORD_AUDIO) { oui ->
                 if (oui) activite.hors(fil, rend) { enregistrer() } else rend.success(false)
             }
@@ -114,6 +127,11 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     }
 
     fun resultat(code: Int, donnees: Intent?) {
+        if (code == DOCUMENT) {
+            val rend = document.also { document = null } ?: return
+            val uri = donnees?.data ?: return rend.success(null)
+            return activite.hors(lecture, rend) { decrire(uri) }
+        }
         if (code != PHOTO) return
         val rend = photo.also { photo = null } ?: return
         val uri = donnees?.data ?: return rend.success(null)
@@ -164,6 +182,58 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
             })
         }
         return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+    }
+
+    // --- fichier à envoyer : le sélecteur du système ne donne que celui qui est choisi, sans permission ; lu où il est.
+
+    private fun choisirDocument(rend: MethodChannel.Result) {
+        if (document != null) return rend.success(null)
+        val q = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            activite.startActivityForResult(q, DOCUMENT)
+            document = rend
+        } catch (_: ActivityNotFoundException) {
+            rend.success(null)
+        }
+    }
+
+    private fun decrire(uri: Uri): Map<String, Any> {
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+        val nom = resolveur.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)!!.use {
+            check(it.moveToFirst())
+            it.getString(0)
+        }
+        val (taille) = resolveur.openFileDescriptor(uri, "r")!!.use { etat(it) }
+        try {
+            // Un gros fichier se relit au fil de l'envoi, même app relancée.
+            resolveur.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Cette app de fichiers ne le permet pas : lisible tant que l'app reste ouverte.
+        }
+        return mapOf("ref" to uri.toString(), "nom" to nom, "taille" to taille)
+    }
+
+    /** Taille et date, du fichier que ce descripteur ouvre : un flux sans taille est refusé. */
+    private fun etat(f: ParcelFileDescriptor): Pair<Long, Long> {
+        check(f.statSize >= 0)
+        return f.statSize to max(0, Os.fstat(f.fileDescriptor).st_mtime * 1000)
+    }
+
+    private fun lire(ref: String, de: Long, n: Int): Map<String, Any> {
+        val uri = Uri.parse(ref)
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT && uri.authority?.startsWith(activite.packageName) == false)
+        return resolveur.openFileDescriptor(uri, "r")!!.use { f ->
+            val o = ByteBuffer.allocate(n)
+            val canal = FileInputStream(f.fileDescriptor).channel
+            while (o.hasRemaining() && canal.read(o, de + o.position()) > 0) Unit
+            val (taille, date) = etat(f)
+            mapOf("o" to if (o.hasRemaining()) o.array().copyOf(o.position()) else o.array(), "taille" to taille, "date" to date)
+        }
+    }
+
+    /** « Se déconnecter » : plus aucun fichier choisi n'est lisible d'ici. */
+    private fun oublier() = resolveur.persistedUriPermissions.forEach {
+        resolveur.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     // --- vocal
@@ -341,6 +411,7 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     private companion object {
         const val PHOTO = 1
         const val ACCORD = 2
+        const val DOCUMENT = 3
         const val COTE = 2048
         const val DOSSIER = "Téléchargements"
         val ANCIEN = Regex("shhgone-?\\d+\\.part")

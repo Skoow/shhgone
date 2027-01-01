@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/medias.dart';
+import 'package:shhgone/hote/pieces.dart';
 import 'package:flutter_test/flutter_test.dart' show fail;
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/source_moteur.dart';
@@ -265,6 +266,26 @@ class MediasEssai implements Medias {
     await pendant?.call();
     return image;
   }
+
+  /// Le fichier que la personne choisit, où un chemin ne mène pas : `choisi:` puis son chemin ; `perdu` : l'accès est retiré.
+  File? choisi;
+  var perdu = false, lectures = 0;
+  @override
+  Future<({String ref, String nom, int taille})?> document() async {
+    await pendant?.call();
+    final f = choisi;
+    return f == null ? null : (ref: 'choisi:${f.path}', nom: f.uri.pathSegments.last, taille: f.lengthSync());
+  }
+
+  @override
+  Future<({Uint8List octets, int taille, int date})> lis(String ref, int de, int n) async {
+    lectures++;
+    final l = perdu ? null : Pieces.original(ref.substring(7), de, de + n);
+    return l ?? (throw PlatformException(code: 'refus'));
+  }
+
+  @override
+  Future<void> oublie() async => perdu = true;
 
   var micro = false;
   @override

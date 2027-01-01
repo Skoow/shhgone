@@ -21,7 +21,7 @@ class Refus implements Exception {
 /// Le moteur, son réseau et son stockage, dans un isolat à eux. Vu du fil d'affichage : des demandes, et
 /// des vues qui arrivent quand elles changent.
 class Hote {
-  Hote._(this._plateforme, this._vue, this._telecharge);
+  Hote._(this._plateforme, this._vue, this._telecharge, this._lis);
 
   /// [site] : `https://…` ; [bibliotheque] : chemin de celle du moteur, pour les essais.
   static Future<Hote> lance({
@@ -29,9 +29,10 @@ class Hote {
     required Plateforme plateforme,
     required void Function(Action) vue,
     Future<void> Function(Action, Uint8List)? telecharge,
+    Lecture? lis,
     String? bibliotheque,
   }) async {
-    final h = Hote._(plateforme, vue, telecharge);
+    final h = Hote._(plateforme, vue, telecharge, lis);
     final tel = await plateforme.telephone();
     h._arrivees.listen(h._recois);
     h._isolat = await Isolate.spawn(_Poste.entre, (
@@ -57,6 +58,9 @@ class Hote {
 
   /// Écrit un bout d'un gros fichier là où la personne le veut.
   final Future<void> Function(Action, Uint8List)? _telecharge;
+
+  /// Lit un fichier choisi par la personne, que seul le système sait rouvrir.
+  final Lecture? _lis;
   final _arrivees = ReceivePort();
   final _pret = Completer<void>();
   final _attendues = <int, Completer<Action>>{};
@@ -128,9 +132,26 @@ class Hote {
               await _telecharge!(a, o!);
               return true;
             });
+          case 'source_lire' || 'original_lire':
+            _lisChoisi(a);
           default:
             _vue(a);
         }
+    }
+  }
+
+  Future<void> _lisChoisi(Action a) async {
+    final de = a['de']! as int, n = (a['fin']! as int) - de;
+    ({Uint8List octets, int taille, int date})? l;
+    try {
+      l = await _lis?.call(a['chemin']! as String, de, n);
+    } on Exception {
+      l = null;
+    }
+    if (a['a'] == 'original_lire') {
+      dis('original', {'n': a['n'], 'taille': ?l?.taille, 'date': ?l?.date}, l?.octets);
+    } else {
+      dis('octets', {'n': a['n']}, l?.octets.length == n ? l!.octets : null);
     }
   }
 
@@ -160,6 +181,7 @@ Iterable<List<MapEntry<String, Uint8List>>> _parLots(Iterable<MapEntry<String, U
   if (lot.isNotEmpty) yield lot;
 }
 
+typedef Lecture = Future<({Uint8List octets, int taille, int date})> Function(String ref, int de, int n);
 typedef _Depart = ({SendPort versMoi, Uri site, String? bibliotheque, String dossier, Action demarrage});
 
 /// Dans l'isolat : fait les actions du moteur dans l'ordre, et lui rend ce qui arrive.
@@ -326,6 +348,8 @@ class _Poste {
           _demande(a, de(a));
         case 'segment':
           _segment(a, de(a));
+        case 'source_lire' || 'original_lire' when !(a['chemin']! as String).startsWith('/'):
+          _d.versMoi.send((a, null));
         case 'source_lire':
           _rends(a, Pieces.source(a['chemin']! as String, a['de']! as int, a['fin']! as int));
         case 'original_lire':

@@ -7,6 +7,15 @@ abstract interface class Medias {
   /// ni date, ni appareil. Rien : abandon.
   Future<Uint8List?> photo();
 
+  /// Un fichier choisi dans le sélecteur du système, laissé où il est : [lis] le rouvre par sa `ref`. Rien : abandon.
+  Future<({String ref, String nom, int taille})?> document();
+
+  /// [n] octets depuis [de] au plus, puis la taille et la date du fichier une fois lus.
+  Future<({Uint8List octets, int taille, int date})> lis(String ref, int de, int n);
+
+  /// Plus aucun fichier choisi ne se relit.
+  Future<void> oublie();
+
   /// Ouvre le micro ; faux : la personne ne l'a pas permis.
   Future<bool> enregistre();
 
@@ -34,6 +43,20 @@ class MediasNatifs implements Medias {
 
   @override
   Future<Uint8List?> photo() => _canal.invokeMethod('photo');
+  @override
+  Future<({String ref, String nom, int taille})?> document() async {
+    final d = await _canal.invokeMapMethod<String, Object>('document');
+    return d == null ? null : (ref: d['ref']! as String, nom: d['nom']! as String, taille: d['taille']! as int);
+  }
+
+  @override
+  Future<({Uint8List octets, int taille, int date})> lis(String ref, int de, int n) async {
+    final l = (await _canal.invokeMapMethod<String, Object>('lis', {'ref': ref, 'de': de, 'n': n}))!;
+    return (octets: l['o']! as Uint8List, taille: l['taille']! as int, date: l['date']! as int);
+  }
+
+  @override
+  Future<void> oublie() => _canal.invokeMethod('oublie');
   @override
   Future<bool> enregistre() async => (await _canal.invokeMethod<bool>('enregistre'))!;
   @override

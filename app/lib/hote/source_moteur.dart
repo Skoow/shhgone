@@ -60,6 +60,7 @@ class SourceMoteur extends SansMoteur {
       Fonction.sondages,
       Fonction.photos,
       Fonction.vocaux,
+      Fonction.documents,
     ],
   };
 
@@ -78,6 +79,7 @@ class SourceMoteur extends SansMoteur {
       bibliotheque: bibliotheque,
       vue: s._recois,
       telecharge: s._recoisGros,
+      lis: medias.lis,
     );
     await s._prete.future;
     s._vie = AppLifecycleListener(
@@ -1030,6 +1032,7 @@ class SourceMoteur extends SansMoteur {
     }
     if (c is Photo && c.image != null) await _joint(discussion, c.image!, 'photo.jpg', 'image/jpeg', 'image');
     if (c is Vocal) await _ecrisVocal(discussion, c);
+    if (c is Document && !c.vueUnique) await _ecrisFichier(discussion, c);
     if (c is! Texte) return;
     final debut = this.discussion(discussion)?.debut;
     if (debut != null && !await _commence(discussion, debut, c.texte)) return;
@@ -1088,6 +1091,29 @@ class SourceMoteur extends SansMoteur {
     'duree': ?duree?.inMilliseconds,
     'minuteur': _minuteur(discussion),
   });
+
+  Future<bool> _ecrisFichier(String discussion, Document d) => envoieFichier(
+    discussion,
+    d.ref,
+    nom: d.nom,
+    mime: 'application/octet-stream',
+    taille: d.octets,
+    sorte: 'fichier',
+  );
+
+  /// Comme pour la photo, la porte a pu se fermer pendant le choix.
+  @override
+  Future<Document?> choisisDocument() async {
+    final compte = moi.compte;
+    try {
+      final d = await _medias.document();
+      if (d == null) return null;
+      await _ouverte();
+      return moi.compte == compte ? Document(d.nom, d.taille, ref: d.ref) : null;
+    } on PlatformException {
+      return null;
+    }
+  }
 
   Future<bool> _joint(String discussion, Uint8List o, String nom, String mime, String sorte, [Duration? duree]) =>
       _fais('joindre', {
@@ -1363,7 +1389,12 @@ class SourceMoteur extends SansMoteur {
 
   @override
   Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async {
-    if (choisi != null) return false;
+    if (choisi != null) {
+      // Un envoi neuf ; l'ancien ne part qu'une fois celui-ci écrit.
+      final parti = await _ecrisFichier(discussion, choisi);
+      if (parti) arreteEnvoi(discussion, message);
+      return parti;
+    }
     try {
       await _hote.demande('renvoyer_gros', {'ik': discussion, 'id': message});
       return true;
@@ -1543,10 +1574,16 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<bool> supprimeCompte() => _fais('supprimer');
+  Future<bool> supprimeCompte() async {
+    final fait = await _fais('supprimer');
+    if (fait) _medias.oublie().ignore();
+    return fait;
+  }
+
   @override
   void deconnecte() {
     _garde();
+    _medias.oublie().ignore();
     _fais('deconnecter');
   }
 }

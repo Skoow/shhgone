@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/composants.dart';
 import '../commun/decompte.dart';
 import '../commun/demande.dart';
@@ -21,7 +22,7 @@ const _blanc = Color(0xFFFFFFFF);
 /// Choisit un document, le montre, puis l'envoie, à garder ou à voir une seule fois.
 Future<void> envoieDocument(BuildContext context, Discussion d) async {
   final s = Donnees.lis(context), x = await s.choisisDocument();
-  if (x == null || !context.mounted) return;
+  if (x == null || !context.mounted || _tropGros(context, x)) return;
   final pages = s.pages(x);
   await feuille<void>(
     context,
@@ -80,7 +81,7 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
               ),
             ),
           ),
-          Envois(onUneFois: () => part(true), onEnvoie: () => part(false)),
+          Envois(onUneFois: s.sait(Fonction.vueUnique) ? () => part(true) : null, onEnvoie: () => part(false)),
         ],
       );
     },
@@ -122,7 +123,16 @@ Future<void> renvoieGros(BuildContext context, String discussion, String message
 
 Future<void> choisisGros(BuildContext context, String discussion, String message) async {
   final s = Donnees.lis(context), x = await s.choisisDocument();
-  if (x != null) await s.renvoieFichier(discussion, message, choisi: x);
+  if (x == null || !context.mounted || _tropGros(context, x)) return;
+  final parti = await s.renvoieFichier(discussion, message, choisi: x);
+  if (!parti && context.mounted) dit(context, 'Pas envoyé', icone: 'x');
+}
+
+/// Dit tout de suite ; le moteur refuse de toute façon.
+bool _tropGros(BuildContext context, Document x) {
+  final trop = x.octets > 2000000000;
+  if (trop) dit(context, 'Fichier trop lourd, 2 Go au plus', icone: 'x');
+  return trop;
 }
 
 /// Fichiers qui lancent ou installent quelque chose, ou ouvrent une page qui peut se faire passer pour une autre.
