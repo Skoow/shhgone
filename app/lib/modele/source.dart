@@ -24,10 +24,13 @@ enum Fonction {
   // groupes et personnes
   groupes,
   canaux,
+  demandeMot,
   signalement,
   verification,
   // la liste des discussions
   notes,
+  archives,
+  nettoyage,
   suppression,
   verrou,
   cachees,
@@ -47,6 +50,7 @@ enum Fonction {
   confort,
   voix,
   themes,
+  memeTheme,
   notifications,
   presence,
   liens,
@@ -333,8 +337,19 @@ abstract class Source extends ChangeNotifier {
   /// Comme [creeGroupe], où je suis seul à écrire. Rien : pas créé.
   String? creeCanal(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = true}) => null;
 
-  /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
+  /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste. Groupe : mes messages, chez tous.
   void videDiscussion(String discussion) {}
+
+  /// Comme [videDiscussion], sur ce téléphone seulement.
+  void nettoieIci(String discussion) {}
+
+  /// Archivée, elle n'est plus dans [discussions] ; un nouveau message l'y ramène.
+  List<Discussion> get archivees => const [];
+  void archive(String discussion, bool oui) {}
+
+  /// Le thème de cette discussion, proposé à l'autre, qui l'accepte ou garde le sien.
+  bool memeTheme(String discussion) => false;
+  void proposeTheme(String discussion, bool oui) {}
 
   // Mes identités, désignées par leur nom de compte ; la première de [identites] est celle du compte. Le serveur ne
   // sait pas qu'elles vont ensemble.

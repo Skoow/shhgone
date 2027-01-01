@@ -333,10 +333,24 @@ typedef ActeDevoile = (String icone, String nom, Color fond, VoidCallback fait);
 
 /// Une ligne qu'on glisse vers la gauche, ou qu'on tient, pour découvrir ses actions ; on touche ensuite.
 class Devoile extends StatefulWidget {
-  const Devoile({super.key, required this.ouvert, required this.onOuvre, required this.actes, required this.child});
+  const Devoile({
+    super.key,
+    required this.ouvert,
+    required this.onOuvre,
+    required this.actes,
+    this.appuiLong = true,
+    this.marge = 0,
+    required this.child,
+  });
   final bool ouvert;
   final ValueChanged<bool> onOuvre;
   final List<ActeDevoile> actes;
+
+  /// Tenir la ligne la découvre aussi ; faux si la ligne a déjà son propre appui long.
+  final bool appuiLong;
+
+  /// Autour des boutons, quand la ligne touche le bord de l'écran.
+  final double marge;
   final Widget child;
 
   @override
@@ -346,7 +360,7 @@ class Devoile extends StatefulWidget {
 class _DevoileState extends State<Devoile> with SingleTickerProviderStateMixin {
   static const _large = 82.0;
   late final _x = AnimationController(vsync: this, duration: t3);
-  double get _tout => _large * widget.actes.length;
+  double get _tout => _large * widget.actes.length + widget.marge;
 
   @override
   void didUpdateWidget(Devoile o) {
@@ -369,72 +383,74 @@ class _DevoileState extends State<Devoile> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    customSemanticsActions: {for (final (_, nom, _, f) in widget.actes) CustomSemanticsAction(label: nom): f},
-    child: GestureDetector(
-      excludeFromSemantics: true,
-      onHorizontalDragUpdate: (d) => _x.value -= d.primaryDelta! / _tout,
-      onHorizontalDragEnd: _lache,
-      onLongPress: () => widget.onOuvre(true),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          children: [
-            Positioned(
-              top: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedBuilder(
-                animation: _x,
-                builder: (_, l) => Transform.translate(offset: Offset(_tout * (1 - _x.value), 0), child: l),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (icone, nom, fond, f) in widget.actes)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: Touche(
-                          nom: nom,
-                          onTap: () {
-                            widget.onOuvre(false);
-                            f();
-                          },
-                          child: Container(
-                            width: _large - 6,
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(18)),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 5,
-                              children: [
-                                Ic(icone, taille: 20, couleur: _blanc),
-                                Text(
-                                  nom,
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
-                                  style: style(12.5, 600, _blanc).copyWith(height: 1.15),
+  Widget build(BuildContext context) => widget.actes.isEmpty
+      ? widget.child
+      : Semantics(
+          container: true,
+          customSemanticsActions: {for (final (_, nom, _, f) in widget.actes) CustomSemanticsAction(label: nom): f},
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onHorizontalDragUpdate: (d) => _x.value -= d.primaryDelta! / _tout,
+            onHorizontalDragEnd: _lache,
+            onLongPress: widget.appuiLong ? () => widget.onOuvre(true) : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: widget.marge / 4,
+                    right: widget.marge,
+                    bottom: widget.marge / 4,
+                    child: AnimatedBuilder(
+                      animation: _x,
+                      builder: (_, l) => Transform.translate(offset: Offset(_tout * (1 - _x.value), 0), child: l),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (icone, nom, fond, f) in widget.actes)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Touche(
+                                nom: nom,
+                                onTap: () {
+                                  widget.onOuvre(false);
+                                  f();
+                                },
+                                child: Container(
+                                  width: _large - 6,
+                                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                                  decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(18)),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    spacing: 5,
+                                    children: [
+                                      Ic(icone, taille: 20, couleur: _blanc),
+                                      Text(
+                                        nom,
+                                        maxLines: 2,
+                                        textAlign: TextAlign.center,
+                                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
+                                        style: style(12.5, 600, _blanc).copyWith(height: 1.15),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  AnimatedBuilder(
+                    animation: _x,
+                    builder: (_, l) => Transform.translate(offset: Offset(-_tout * _x.value, 0), child: l),
+                    child: widget.child,
+                  ),
+                ],
               ),
             ),
-            AnimatedBuilder(
-              animation: _x,
-              builder: (_, l) => Transform.translate(offset: Offset(-_tout * _x.value, 0), child: l),
-              child: widget.child,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+          ),
+        );
 }
 
 Future<void> _calme(BuildContext context) => feuille(

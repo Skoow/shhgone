@@ -13,8 +13,7 @@ import '../theme/icones.dart';
 import 'categories.dart';
 import 'conversation.dart';
 import 'demandes.dart';
-import 'ligne_discussion.dart';
-import 'menu_discussion.dart';
+import 'liste_discussions.dart';
 import 'nouveau.dart';
 
 class EcranDiscussions extends StatefulWidget {
@@ -24,7 +23,7 @@ class EcranDiscussions extends StatefulWidget {
 }
 
 class _EcranDiscussionsState extends State<EcranDiscussions> {
-  final _cherche = TextEditingController(), _cles = <String, GlobalKey>{};
+  final _cherche = TextEditingController(), _ouverte = ValueNotifier<String?>(null);
 
   /// 0 : toutes ; sinon le rang de la catégorie, plus un.
   var _rang = 0;
@@ -33,6 +32,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
   @override
   void dispose() {
     _cherche.dispose();
+    _ouverte.dispose();
     super.dispose();
   }
 
@@ -45,21 +45,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       for (final d in s.discussions)
         if ((_rang == 0 || cats[_rang - 1].contient(d)) && (mot.isEmpty || nu(d.nom).contains(mot))) d,
     ];
-    final cachees = s.cachees;
-    Widget ligne(Discussion d, {required bool filet}) => LigneDiscussion(
-      d,
-      key: _cles[d.id] ??= GlobalKey(),
-      moi: s.moi.id,
-      maintenant: s.maintenant,
-      filet: filet,
-      onTap: () {
-        s.recache();
-        ouvreDiscussion(context, d.id);
-      },
-      onMenu: () => menuDiscussion(context, d, _cles[d.id]!),
-    );
-    Iterable<Widget> lignes(List<Discussion> l) =>
-        l.indexed.map((x) => ligne(x.$2, filet: x.$1 > 0 && l[x.$1 - 1].nonLus == 0));
+    final cachees = s.cachees, archivees = s.archivees.length;
     return PageTitre(
       titre: 'Discussions',
       droite: s.demandes.isEmpty ? null : _PileDemandes(s.demandes),
@@ -85,7 +71,12 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       ),
       plus: Plus('plus', nom: 'Nouvelle discussion', onTap: () => nouvelleDiscussion(context)),
       enfants: [
-        if (cachees.isNotEmpty) ...[const _Entete('Cachées'), ...lignes(cachees), const _Entete('Toutes')],
+        if (cachees.isNotEmpty) ...[
+          const _Entete('Cachées'),
+          ...lignesDiscussions(cachees, _ouverte),
+          const _Entete('Toutes'),
+        ],
+        if (_rang == 0 && mot.isEmpty && archivees > 0) LigneArchivees(archivees),
         if (liste.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
@@ -95,7 +86,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
               style: style(16, 400, c.gris),
             ),
           ),
-        ...lignes(liste),
+        ...lignesDiscussions(liste, _ouverte),
       ],
     );
   }

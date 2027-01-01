@@ -36,9 +36,23 @@ Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
           Ligne(
             null,
             'Créer un thème',
+            marge: 0,
             onTap: () {
               Navigator.of(f).pop();
               _cree(context, discussion: d.id);
+            },
+          ),
+        // Une photo à moi ne part pas chez l'autre avec le thème.
+        if (!d.groupe && !d.notes && ici.theme?.photo == null && s.sait(Fonction.memeTheme))
+          Ligne(
+            null,
+            'Le même chez ${d.nom}',
+            marge: 0,
+            coche: s.memeTheme(d.id),
+            onTap: () {
+              final oui = !s.memeTheme(d.id);
+              s.proposeTheme(d.id, oui);
+              if (oui) dit(f, '${d.nom} pourra accepter ou garder le sien', icone: 'palette');
             },
           ),
       ],

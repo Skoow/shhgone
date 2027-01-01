@@ -23,6 +23,7 @@ import '../theme/icones.dart';
 import 'appel.dart';
 import 'barre_choix.dart';
 import 'bulle.dart';
+import 'demande_mot.dart';
 import 'document.dart';
 import 'emojis.dart';
 import 'fiche.dart';
@@ -41,6 +42,9 @@ Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = f
   final p = PageGlisse<void>((_) => EcranConversation(id));
   unawaited(remplace ? nav.pushReplacement(p) : nav.push(p));
 }
+
+/// À deux, avec quelqu'un que je n'ai pas en contact.
+bool horsContacts(Source s, Discussion d) => !d.groupe && !d.notes && !s.contacts.any((p) => p.id == d.id);
 
 class EcranConversation extends StatelessWidget {
   const EcranConversation(this.id, {super.key});
@@ -457,6 +461,7 @@ class _ConversationState extends State<_Conversation> {
     final bas = m.viewInsets.bottom > 0 ? m.viewInsets.bottom + 8 : max(10.0, m.padding.bottom);
     final epingles = _vus.where((x) => x.epingle != null && !_partis.contains(x.id));
     final pin = epingles.isEmpty ? null : epingles.last;
+    final hors = horsContacts(s, d), sousTete = hors ? 48.0 : 0.0;
     _mesure();
     return ColoredBox(
       color: c.fondConversation,
@@ -476,7 +481,7 @@ class _ConversationState extends State<_Conversation> {
                 controller: _defile,
                 reverse: true,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(12, haut + (pin == null ? 68 : 108), 12, bas + _hautBas + 28),
+                padding: EdgeInsets.fromLTRB(12, haut + sousTete + (pin == null ? 68 : 108), 12, bas + _hautBas + 28),
                 itemCount: n,
                 findChildIndexCallback: (k) {
                   final i = _vus.indexWhere((x) => ValueKey(x.id) == k);
@@ -560,16 +565,17 @@ class _ConversationState extends State<_Conversation> {
             ),
           ),
           Positioned(left: 10, right: 10, top: haut, child: _Tete(d)),
+          if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d.membres.first)),
           if (pin != null)
             Positioned(
               left: 10,
               right: 10,
-              top: haut + 58,
+              top: haut + sousTete + 58,
               child: _BarreEpingle(pin, onTap: () => _montre(pin.id)),
             ),
           if (_premierNonLu != null)
             Positioned(
-              top: haut + (pin == null ? 64 : 108),
+              top: haut + sousTete + (pin == null ? 64 : 108),
               left: 0,
               right: 0,
               child: Center(
@@ -866,7 +872,8 @@ class _Tete extends StatelessWidget {
             ),
           ),
         ),
-        if (!d.notes && d.ecrit(s.moi.id) && s.sait(Fonction.appels))
+        // Hors contacts, on s'écrit sans s'appeler.
+        if (!d.notes && d.ecrit(s.moi.id) && !horsContacts(s, d) && s.sait(Fonction.appels))
           Verre(
             rayon: 25,
             child: Padding(
@@ -881,6 +888,64 @@ class _Tete extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Quelqu'un que je n'ai pas en contact : d'où je le connais, et quoi en faire.
+class _BarreHors extends StatelessWidget {
+  const _BarreHors(this.p);
+  final Personne p;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), demandee = s.demandee(p.id);
+    final g = s.discussions.where((g) => g.groupe && g.membres.any((m) => m.id == p.id)).firstOrNull;
+    Widget bouton(String nom, VoidCallback? f, {bool fort = false}) => Touche(
+      onTap: f,
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: fort && f != null ? c.action : c.creux,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(nom, maxLines: 1, style: style(14, 600, f == null ? c.gris : (fort ? c.sur : c.encre))),
+      ),
+    );
+    Text ligne(String t, TextStyle x) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: x);
+    return Verre(
+      rayon: 16,
+      fond: c.carte.withValues(alpha: .94),
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.only(left: 14, right: 6),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.15,
+          child: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ligne('Hors contacts', style(13.5, 600, c.encre).copyWith(height: 1.2)),
+                    if (g != null) ligne('Groupe ${g.nom}', style(12.5, 400, c.gris).copyWith(height: 1.2)),
+                  ],
+                ),
+              ),
+              bouton('Bloquer', () => bloque(context, p)),
+              bouton(
+                demandee ? 'Demande envoyée' : 'Ajouter',
+                demandee ? null : () => ecrisDemande(context, p),
+                fort: true,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

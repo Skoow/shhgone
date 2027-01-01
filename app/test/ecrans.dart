@@ -29,6 +29,12 @@ Future<void> tiens(WidgetTester t, String nom) async {
   await pose(t);
 }
 
+/// Découvre les boutons d'une discussion de la liste.
+Future<void> glisse(WidgetTester t, String nom) async {
+  await t.drag(find.text(nom).hitTestable().first, const Offset(-160, 0));
+  await pose(t);
+}
+
 /// Fait défiler jusque-là, puis touche.
 Future<void> vers(WidgetTester t, Finder f) async {
   for (var i = 0; i < 20 && f.hitTestable().evaluate().isEmpty; i++) {
@@ -405,6 +411,52 @@ final Map<String, Chemin> ecrans = {
     await ecrans['profil']!(t);
     await touche(t, 'Changer ma photo');
     await calcule(t);
+  },
+  'glisse': (t) => glisse(t, 'Max'),
+  'archivees': (t) async {
+    await ecrans['glisse']!(t);
+    await touche(t, 'Archiver');
+  },
+  'archivespage': (t) async {
+    source(t)
+      ..archive('noe', true)
+      ..archive('max', true);
+    await pose(t);
+    await touche(t, 'Archivées, 2');
+  },
+  'archivesvide': (t) async {
+    source(t).archive('noe', true);
+    await pose(t);
+    await touche(t, 'Archivées, 1');
+    await glisse(t, 'Noé');
+    await touche(t, 'Désarchiver');
+  },
+  'nettoyer': (t) async {
+    await ecrans['glisse']!(t);
+    await touche(t, 'Nettoyer');
+  },
+  'reactions': (t) async {
+    await discussion(t, 'Famille');
+    final f = find.bySemanticsLabel(RegExp(r', 2$')).hitTestable();
+    for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
+      await t.dragFrom(const Offset(40, 300), const Offset(0, 80));
+      await pose(t);
+    }
+    await t.longPress(f.first);
+    await pose(t);
+  },
+  'horscontacts': (t) async {
+    await discussion(t, 'Week-end au lac');
+    await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
+    await enBas(t);
+    await touche(t, find.text('Inès').hitTestable());
+    await touche(t, find.text('Envoyer un message'));
+  },
+  'famille': (t) async {
+    source(t)
+      ..positionPartagee = false
+      ..rangeCercles(const []);
+    await reglage(t, 'Famille');
   },
   'menudisc': (t) => tiens(t, 'Famille'),
   'coderequis': (t) async {

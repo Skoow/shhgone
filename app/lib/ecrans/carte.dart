@@ -36,7 +36,10 @@ String recue(Source s, Position p) => ilYa(p.recue, s.maintenant).replaceFirst('
 String enumere(Iterable<String> l) => l.length < 2 ? l.join() : '${l.take(l.length - 1).join(', ')} et ${l.last}';
 
 class EcranCarte extends StatefulWidget {
-  const EcranCarte({super.key});
+  const EcranCarte({super.key, this.enPage = false});
+
+  /// Ouverte depuis Réglages, Famille, quand personne ne partage encore sa position.
+  final bool enPage;
 
   @override
   State<EcranCarte> createState() => _EcranCarteState();
@@ -50,7 +53,9 @@ class _EcranCarteState extends State<EcranCarte> {
     final s = Donnees.of(context), c = Th.of(context), cercles = s.cercles;
     if (cercles.isEmpty) {
       return PageTitre(
-        titre: 'Carte',
+        titre: widget.enPage ? 'Famille' : 'Carte',
+        retour: widget.enPage,
+        onglets: !widget.enPage,
         enfants: [
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 20),

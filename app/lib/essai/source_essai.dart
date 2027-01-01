@@ -63,12 +63,14 @@ class SourceEssai extends Source {
     Personne(id: 'leo_v', nom: 'Léo', compte: 'leo_v', teinte: 60),
     Personne(id: 'nadia', nom: 'Nadia', compte: 'nadia_k', teinte: 20),
   ];
+  static const _ines = Personne(id: 'ines24', nom: 'Inès', compte: 'ines24', teinte: 195, jetable: true);
   static const _zoe = Personne(id: 'zoe_m', nom: 'Zoé', compte: 'zoe_m', teinte: 40);
 
   late final Map<String, Personne> _personnes = {
     for (final p in _gens) p.id: p,
     moi.id: moi,
     _zoe.id: _zoe,
+    _ines.id: _ines,
     for (final p in _ecartes) p.id: p,
   };
   late final Map<String, Discussion> _discussions;
@@ -89,7 +91,6 @@ class SourceEssai extends Source {
     DateTime le(int jours, int h, int m) => j.subtract(Duration(days: jours)).add(Duration(hours: h, minutes: m));
     Personne p(String id) => _personnes[id]!;
 
-    const ines = Personne(id: 'ines24', nom: 'Inès', compte: 'ines24', teinte: 195, jetable: true);
     const karim = Personne(id: 'karim7', nom: 'Karim', compte: 'karim7', teinte: 280);
     final rando = Discussion(
       id: 'rando',
@@ -101,7 +102,7 @@ class SourceEssai extends Source {
     );
     _demandes = [
       Demande(p('lina'), '', groupe: rando),
-      const Demande(ines, "On s'est vus à l'expo dimanche."),
+      const Demande(_ines, "On s'est vus à l'expo dimanche."),
       const Demande(karim, 'Je suis le voisin du dessus.'),
     ];
 
@@ -149,7 +150,7 @@ class SourceEssai extends Source {
         id: 'lac',
         nom: 'Week-end au lac',
         groupe: true,
-        membres: [moi, p('lina'), p('noe')],
+        membres: [moi, p('lina'), p('noe'), p('ines24')],
         admins: {'lina'},
         part: .55,
         heure: le(0, 17, 31),
@@ -514,8 +515,41 @@ class SourceEssai extends Source {
         : 2;
     return [
       for (final d in _discussions.values)
-        if (!d.cachee && !d.notes && (_dAilleurs[_moi.compte]?.contains(d.id) ?? true)) _ferme(d),
+        if (!d.cachee && !d.notes && !_archivees.contains(d.id) && (_dAilleurs[_moi.compte]?.contains(d.id) ?? true))
+          _ferme(d),
     ]..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
+  }
+
+  final _archivees = <String>{};
+  @override
+  List<Discussion> get archivees => [
+    for (final d in _discussions.values)
+      if (_archivees.contains(d.id) && !d.cachee) _ferme(d),
+  ];
+  @override
+  void archive(String discussion, bool oui) {
+    oui ? _archivees.add(discussion) : _archivees.remove(discussion);
+    notifyListeners();
+  }
+
+  /// Un message de l'autre, maintenant.
+  void arriveMessage(String discussion, Contenu c) {
+    final d = _discussions[discussion]!;
+    _archivees.remove(discussion);
+    _fils[discussion] = [
+      ..._lus(discussion),
+      Message(id: 'm${_suite++}', de: d.membres.last.id, heure: maintenant, contenu: c, duree: d.duree),
+    ];
+    _change(discussion, (d) => d.avec(heure: maintenant, apercu: Apercu(enMots(c)), nonLus: d.nonLus + 1));
+  }
+
+  final _memes = <String>{};
+  @override
+  bool memeTheme(String discussion) => _memes.contains(discussion);
+  @override
+  void proposeTheme(String discussion, bool oui) {
+    oui ? _memes.add(discussion) : _memes.remove(discussion);
+    notifyListeners();
   }
 
   Discussion _ferme(Discussion d) =>
@@ -597,6 +631,9 @@ class SourceEssai extends Source {
     notifyListeners();
   }
 
+  @override
+  void nettoieIci(String discussion) => videDiscussion(discussion);
+
   final _supprimees = <String, (Discussion, List<Message>)>{};
   @override
   void supprimeDiscussion(String discussion) {
@@ -629,7 +666,21 @@ class SourceEssai extends Source {
   }
 
   @override
-  Discussion? discussion(String id) => _discussions[id];
+  Discussion? discussion(String id) => _discussions[id] ?? _horsContacts(id);
+
+  /// Quelqu'un d'un groupe commun : une discussion vide, prête.
+  Discussion? _horsContacts(String id) {
+    if (!_discussions.values.any((d) => d.groupe && d.membres.any((m) => m.id == id && id != moi.id))) return null;
+    final p = _personnes[id]!;
+    return _discussions[id] = Discussion(
+      id: id,
+      nom: p.nom,
+      membres: [p],
+      heure: DateTime(0),
+      apercu: const Apercu(''),
+    );
+  }
+
   @override
   Personne? personne(String id) => _personnes[id];
 
@@ -1209,7 +1260,7 @@ class SourceEssai extends Source {
   });
 
   @override
-  bool get positionPartagee => true;
+  bool positionPartagee = true;
 
   @override
   List<Appel> get appels => _appels;

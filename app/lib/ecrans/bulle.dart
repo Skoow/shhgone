@@ -20,6 +20,7 @@ import 'document.dart';
 import 'lecteur.dart';
 import 'lieu.dart';
 import 'mots.dart';
+import 'reactions.dart';
 import 'rendez_vous.dart';
 import 'sondage.dart';
 import 'vision.dart';
@@ -52,6 +53,7 @@ class Bulle extends StatelessWidget {
     final auteur = d.groupe && !moi ? s.personne(m.de) : null;
 
     void memeReaction(String e) => s.reagis(d.id, m.id, m.reactions[s.moi.id] == e ? null : e);
+    void qui() => quiReagit(context, d, m);
     final pied = Pied(m, moi: moi, surPhoto: photo);
 
     Widget corps;
@@ -81,7 +83,7 @@ class Bulle extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _Reactions(m, fond: fond, onTap: memeReaction),
+                      child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
                     ),
                   ),
                 pied,
@@ -124,7 +126,7 @@ class Bulle extends StatelessWidget {
                       offset: const Offset(-14, 0),
                       child: Padding(
                         padding: const EdgeInsets.only(top: 9),
-                        child: _Reactions(m, fond: fond, onTap: memeReaction),
+                        child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
                       ),
                     ),
                     const Spacer(),
@@ -413,10 +415,14 @@ class _Vague extends StatelessWidget {
 
 /// En groupe : les réactions comptées, dans une languette au bas de la bulle.
 class _Reactions extends StatelessWidget {
-  const _Reactions(this.m, {required this.fond, required this.onTap});
+  const _Reactions(this.m, {required this.fond, required this.onTap, required this.onTous});
   final Message m;
   final Color fond;
   final ValueChanged<String> onTap;
+
+  /// Montre qui a réagi.
+  final VoidCallback onTous;
+  static const _max = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -437,11 +443,12 @@ class _Reactions extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: 3,
           children: [
-            for (final MapEntry(key: e, value: n) in nb.entries.take(4))
+            for (final MapEntry(key: e, value: n) in nb.entries.take(_max))
               Touche(
                 nom: '${tousEmojis[e]?.$1 ?? e}, $n',
                 choisi: m.reactions[moi] == e,
                 onTap: () => onTap(e),
+                onLongPress: onTous,
                 child: Container(
                   height: 28,
                   padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -459,6 +466,18 @@ class _Reactions extends StatelessWidget {
                         style: style(13.5, 600, m.reactions[moi] == e ? sur : k),
                       ),
                     ],
+                  ),
+                ),
+              ),
+            if (nb.length > _max)
+              Touche(
+                nom: 'Voir toutes les réactions',
+                onTap: onTous,
+                child: SizedBox(
+                  height: 28,
+                  child: Center(
+                    widthFactor: 1.4,
+                    child: Text('+${nb.length - _max}', textScaler: TextScaler.noScaling, style: style(13.5, 600, k)),
                   ),
                 ),
               ),

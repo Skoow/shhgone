@@ -330,6 +330,7 @@ class Ligne extends StatefulWidget {
     this.tenue = false,
     this.tete,
     this.droite,
+    this.marge = 16,
   });
   final String? icone;
   final String titre;
@@ -341,6 +342,9 @@ class Ligne extends StatefulWidget {
   final VoidCallback? onTap;
   final bool danger, tenue;
   final Widget? tete, droite;
+
+  /// À gauche et à droite ; aucune, à même une feuille.
+  final double marge;
 
   @override
   State<Ligne> createState() => _LigneState();
@@ -362,7 +366,7 @@ class _LigneState extends State<Ligne> {
             retrait: .985,
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
-              padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+              padding: EdgeInsets.symmetric(horizontal: w.marge, vertical: 9),
               child: Row(
                 children: [
                   if (w.tete ?? (w.icone == null ? null : Pastille(w.icone!, danger: w.danger, neutre: w.tenue))

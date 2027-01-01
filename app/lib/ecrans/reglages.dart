@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
@@ -14,6 +13,7 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'apropos.dart';
+import 'carte.dart';
 import 'confidentialite.dart';
 import 'confort.dart';
 import 'identites.dart';
@@ -88,7 +88,8 @@ class EcranReglages extends StatelessWidget {
             valeur: r.valeur(Choix.delai),
             onTap: () => vers(const EcranVerrouillage()),
           ),
-          if (!s.positionPartagee && s.sait(Fonction.carte)) Ligne('lifebuoy', 'Famille', onTap: () => aVenir(context)),
+          if (!s.positionPartagee && s.sait(Fonction.carte))
+            Ligne('lifebuoy', 'Famille', onTap: () => vers(const EcranCarte(enPage: true))),
           if (s.sait(Fonction.voix))
             Ligne(
               'user-sound',

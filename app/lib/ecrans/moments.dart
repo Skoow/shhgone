@@ -20,6 +20,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'conversation.dart';
+import 'demande_mot.dart';
 import 'fiche.dart';
 import 'retouche.dart';
 import 'signalement.dart';
@@ -803,7 +804,7 @@ Future<void> _vus(BuildContext context, Moment m) {
                   encre: c.sur,
                   fait: () {
                     if (!contact) {
-                      _ecrisDemande(f, p);
+                      ecrisDemande(f, p);
                       return;
                     }
                     nav.popUntil((r) => r.isFirst);
@@ -918,7 +919,7 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
             spacing: 8,
             children: [
               bouton('user-plus', 'Ajouter', ajoute),
-              bouton('chat-circle-dots!', 'Écrire', () => _ecrisDemande(f, p)),
+              bouton('chat-circle-dots!', 'Écrire', () => ecrisDemande(f, p)),
             ],
           ),
         const SizedBox(height: 6),
@@ -935,90 +936,3 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
     );
   },
 );
-
-/// Écrire à une personne hors contacts : une demande, avec un mot.
-Future<void> _ecrisDemande(BuildContext context, Personne p) => feuille(context, contenu: (_) => _Demande(p));
-
-class _Demande extends StatefulWidget {
-  const _Demande(this.p);
-  final Personne p;
-  @override
-  State<_Demande> createState() => _DemandeState();
-}
-
-class _DemandeState extends State<_Demande> {
-  static const _max = 200;
-  final _mot = TextEditingController();
-
-  @override
-  void dispose() {
-    _mot.dispose();
-    super.dispose();
-  }
-
-  Future<void> _envoie() async {
-    final nav = Navigator.of(context), p = widget.p;
-    final parti = await Donnees.lis(context).ecrisDemande(p, _mot.text.trim());
-    if (!mounted) return;
-    if (!parti) return dit(context, 'Demande non envoyée', icone: 'x-circle');
-    dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus');
-    nav.pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), p = widget.p;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          spacing: 14,
-          children: [
-            Avatar(p, taille: 66),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.nom, style: style(23, 600, c.encre, -.3).copyWith(height: 1.25)),
-                  Text('@${p.compte}', style: style(14.5, 400, c.gris)),
-                ],
-              ),
-            ),
-            // La place de la croix de la feuille.
-            const SizedBox(width: 34),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('Votre message pour ${p.nom}', style: style(15.5, 600, c.encre)),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 14, 8),
-          decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(22)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 68),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  heightFactor: 1,
-                  child: Champ(
-                    texte: _mot,
-                    indice: 'Présentez-vous',
-                    nom: 'Votre message pour ${p.nom}',
-                    lignes: 5,
-                    max: _max,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              ),
-              Text('${_mot.text.characters.length}/$_max', style: style(13, 400, c.gris)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Gros('Envoyer la demande', onTap: _envoie),
-      ],
-    );
-  }
-}

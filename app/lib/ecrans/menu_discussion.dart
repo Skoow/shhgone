@@ -45,12 +45,14 @@ Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne)
       if (d.groupe)
         Entree('sign-out', d.canal ? 'Quitter le canal' : 'Quitter le groupe', () => quitteGroupe(context, d)),
       if (s.sait(Fonction.suppression))
-        Entree('trash', 'Supprimer', danger: true, () {
-          s.supprimeDiscussion(d.id);
-          dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));
-        }),
+        Entree('trash', 'Supprimer', danger: true, () => supprimeDiscussion(context, d)),
     ],
   );
+}
+
+void supprimeDiscussion(BuildContext context, Discussion d) {
+  final s = Donnees.lis(context)..supprimeDiscussion(d.id);
+  dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));
 }
 
 Future<void> _verrouille(BuildContext context, String id) async {
