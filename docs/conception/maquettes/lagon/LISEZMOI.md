@@ -318,7 +318,7 @@ d'exemple.
 - 31 décembre, nuit (D42-270) : `appels.js` (page Appels et fiche d'une personne).
 - 1er janvier 2027 (D42-280) : `fiches.css` et `hautFiche` (`ecrans.js`), le haut commun de toutes les fiches : contact, proche, appel, membre, groupe, canal.
 - 1er janvier 2027 (D42-280), Moments et Carte : `momentneuf` ouvre l'appareil photo à trois modes (`viseurm`), jamais la galerie ; la fiche
-  d'une personne hors contacts porte sa coquille d'ancienneté (`anciennete`). Carte : qui voit ma position se règle dans la liste de la page ;
+  d'une personne hors contacts porte l'âge de son identité (`anciennete`, voir D42-289). Carte : qui voit ma position se règle dans la liste de la page ;
   un endroit se place en glissant la carte sous le repère, avec un cercle de 50, 100 ou 200 m.
 - 1er janvier 2027 (D42-280) : « Abonnement », deux cartes à glisser (Confort 3,50 €, Premium 5,50 €) et un tableau ; clé de récupération
   copiée puis vérifiée par un groupe retapé au hasard ; jetable de 7 jours, prolongée trois fois au plus ; groupe : réglages des administrateurs
@@ -329,3 +329,8 @@ d'exemple.
   une personne cachée quitte aussi la Carte, le groupe « Cachées » y revient avec le code ; thème à deux essayé en aperçu, puis accepté ou refusé, et coupé dans la fiche.
   Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, une minute de plus, puis position en direct. Pour l'essayer sans attendre,
   toucher l'heure dans la bulle passe à l'étape suivante ; chez l'autre, ouvrir Noé, « Je veille », puis toucher l'heure.
+- 1er janvier 2027 (D42-289) : l'âge d'une identité est une constellation (`moments.js`, `constellation`) qui trace le S du logo en 15 ans, une petite étoile par
+  mois, une grande par an ; toucher montre la date, au mois près. « Suis-je trouvable ? » et « Qui voit quoi » partent de Confidentialité (`ecrans.js`) ; le premier
+  est le seul endroit où se règlent le nom de compte, les groupes en commun et la visibilité par défaut des Moments. « Je rentre » est dans la Carte (`famille.js`) :
+  toucher l'heure passe à l'étape suivante sans attendre. « On se rejoint » est dans Joindre, Position (`carte.js`) ; demande reçue : ouvrir Papa. Canal : un abonné voit
+  le nombre de membres (Club photo), l'administrateur voit la liste et les demandes (Sorties nature).

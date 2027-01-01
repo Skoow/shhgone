@@ -56,6 +56,10 @@ const VEILLEURS = new Map();
 const DUREESP = [["15 min", 15], ["1 h", 60], ["8 h", 480]];
 const finDirect = (l) => { l.classList.remove("direct1"); $("div>span", l).innerHTML = `<b>Partage terminé</b>à ${heure(Date.now())}`; $("[data-a=stopdirect]", l).remove(); };
 setInterval(() => $$(".direct1[data-fin]").forEach((l) => l.dataset.fin < Date.now() && finDirect(l)), 1000);
+const bulleR = (q, t, b) => `<div class="lieu rejoint" data-e="attend"><button class="minicarte" data-a="rejointcarte" aria-label="Ouvrir la carte">${PLAN}${pointeur(q, "autre")}${pointeur("moi")}</button><div><span><b>On se rejoint</b>${t}</span><button data-a="rejointstop">${b}</button></div></div>`;
+const accordR = (l, q) => { const fin = Date.now() + 36e5; l.dataset.e = "vif"; l.dataset.fin = fin; $$(".pin", l).forEach((p) => p.classList.add("vivant")); $("div>span", l).innerHTML = `<b><i></i>On se rejoint</b>Encore <em data-rebours="${fin}"></em>`; $("[data-a=rejointstop]", l).textContent = "Arrêter"; decompte(); };
+const finR = (l, t) => { if (l.dataset.e === "fini") return; l.dataset.e = "fini"; $$(".pin", l).forEach((p) => p.classList.remove("vivant")); $("div>span", l).innerHTML = `<b>${t}</b>à ${heure(Date.now())}`; $("[data-a=rejointstop]", l).remove(); $(".minicarte", l).disabled = true; };
+setInterval(() => $$(".rejoint[data-e=vif]").forEach((l) => l.dataset.fin < Date.now() && finR(l, "Partage terminé")), 1000);
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {
@@ -63,7 +67,22 @@ Object.assign(ACT, {
     if (q === "lina" && directs.get(q) === 1) setTimeout(() => { if (directs.get(q) === 1) partage(x, q, 3); }, 2600);
   },
   // Deux envois d'une discussion, sans lien avec le partage permanent de la Carte : ma position suivie pour un temps, ou un point fixe.
-  position(x) { x.feuille(`<h2>Position</h2><div class="minicarte">${PLAN}${moiIci}</div>${x.qui === "notes" ? "" : `<div class="posd"><p>${ic("navigation-arrow!")}<span><b>Position en direct</b><small>Suivie pendant la durée choisie</small></span></p>${seg(DUREESP.map(([t]) => t), 1, "segm")}${gros("Partager en direct", "posdirect")}</div>`}<button class="ligne posf" data-a="envoiepos">${ic("map-pin!")}<span>Ma position<small>Un point fixe, sans mise à jour</small></span>${ic("paper-plane-right")}</button>`); },
+  position(x) { x.feuille(`<h2>Position</h2><div class="minicarte">${PLAN}${moiIci}</div>${x.qui === "notes" ? "" : `<div class="posd"><p>${ic("navigation-arrow!")}<span><b>Position en direct</b><small>Suivie pendant la durée choisie</small></span></p>${seg(DUREESP.map(([t]) => t), 1, "segm")}${gros("Partager en direct", "posdirect")}</div>`}${x.qui === "notes" || GROUPES[x.qui] || maille ? "" : `<button class="ligne posf" data-a="rejoint">${ic("handshake")}<span>On se rejoint<small>En direct jusqu'à la rencontre</small></span>${ic("paper-plane-right")}</button>`}<button class="ligne posf" data-a="envoiepos">${ic("map-pin!")}<span>Ma position<small>Un point fixe, sans mise à jour</small></span>${ic("paper-plane-right")}</button>`); },
+  // On se rejoint : deux positions en direct, sans lien avec le partage permanent. Rien ne part avant l'accord de l'autre ; tout s'arrête à la rencontre
+  // (30 m), au bout d'une heure, ou quand l'un des deux arrête.
+  rejoint(x) { x.ferme(); x.ajoute(bulleR(x.qui, "Demande envoyée", "Annuler"), "riche"); const l = $$(".rejoint", x.el).pop(), q = x.qui; setTimeout(() => l.dataset.e === "attend" && accordR(l, q), 2600); },
+  rejointoui(x, b) { const p = b.closest(".peau"), q = x.qui; grandit(p, () => { b.closest(".rdv").outerHTML = bulleR(q, "", "Arrêter"); accordR($(".rejoint", p), q); }); },
+  rejointnon(x, b) { const r = b.closest(".rdv"); $("span", r).textContent = "Demande refusée"; $("div", r).remove(); },
+  rejointstop(x, b) { const l = b.closest(".rejoint"); finR(l, l.dataset.e === "attend" ? "Demande annulée" : "Partage terminé"); },
+  rejointcarte(x, b) {
+    const l = b.closest(".rejoint"), q = x.qui; if (l.dataset.e !== "vif") return; const r = VOIES.route(VOIES.pres(...MOI), VOIES.pres(ou(q)[0], ou(q)[1])), L = parseFloat(ou(q)[3].replace(",", ".")) * (ou(q)[3].includes("km") ? 1000 : 1) / (r.length - 1);
+    carte(x, `<svg class="trait" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice"><path class="bord"/><path/></svg>${pointeur(q, "vivant")}${moiIci}`, `<div class="piedtrajet verre prejoint"><div class="qrj">${av(q)}<span role="status"><b></b><small>Encore <em data-rebours="${l.dataset.fin}"></em></small></span><button class="bt" data-a="rejointfini">Arrêter</button></div></div>`); decompte(); x.rejoint = l;
+    const m = $(".monde", x.el), p = $(".prejoint", x.el), lui = $(`.pin[data-k="${q}"]`, m), moi = $(".pin.ici", m), z = r.length - 1; let i = 0, tour = 0; x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2 + 40);
+    const tic = () => { if (!p.isConnected || l.dataset.e !== "vif") return; const j = z - i, d = (j - i) * L, a = r[i], s = r[Math.min(i + 3, z)]; poseSur(m, moi, a); poseSur(m, lui, r[j]); tour += ((Math.atan2(s[0] - a[0], a[1] - s[1]) * 180 / Math.PI - tour + 540) % 360) - 180; moi.style.setProperty("--cap", tour + "deg"); $$(".trait path", m).forEach((e) => e.setAttribute("d", trajetD(r.slice(i, j + 1))));
+      if (d <= 30) { finR(l, "Rencontre"); $(".trait", m).remove(); $("[role=status] b", p).textContent = "Ensemble"; $("small", p).textContent = "Partage arrêté"; $("button", p).textContent = "Fermer"; return; }
+      $("[role=status] b", p).textContent = `${NOMS[q]} à ${d >= 1000 ? (d / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(d / 10) * 10 + " m"}`; i++; setTimeout(tic, 420); }; tic();
+  },
+  rejointfini(x) { if (x.rejoint?.dataset.e === "vif") finR(x.rejoint, "Partage terminé"); ACT.fermevision(x); },
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button><div><span><b>Ma position</b>Envoyée à ${heure(Date.now())}</span></div></div>`, "riche"); },
   posdirect(x) { const fin = Date.now() + DUREESP[$(".posd [aria-checked=true]", x.el).dataset.i][1] * 6e4; x.ferme(); x.ajoute(`<div class="lieu direct1" data-fin="${fin}"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>Position en direct</b>Encore <em data-rebours="${fin}"></em></span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); decompte(); },
   stopdirect(x, b) { finDirect(b.closest(".lieu")); },
