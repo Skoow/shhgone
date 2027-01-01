@@ -30,7 +30,7 @@ export async function autreTelephone(shh: Shh, c: CompteApp): Promise<(code: str
   const n = net(shh);
   const d = await json(n, "POST", "/api/account/signin/begin", {});
   const g = c.auth.obtenir(d.corps.options, shh.origin, c.pk);
-  const f = await json(n, "POST", "/api/account/signin/finish", { etape: d.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, ...(await preuve(n)), appareil: await appareil(await cleTelephone(), unb64u(d.corps.etape)) });
+  const f = await json(n, "POST", "/api/account/signin/finish", { etape: d.corps.etape, credential: sansSortiePrf(g.credential), ...(await preuve(n)), appareil: await appareil(await cleTelephone(), unb64u(d.corps.etape)) });
   expect([f.status, f.corps.code_demande]).toEqual([202, true]);
   return (code) => json(n, "POST", "/api/account/signin/code", { jeton: f.corps.jeton, code });
 }

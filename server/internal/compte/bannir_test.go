@@ -277,7 +277,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	var h2 [16]byte
 	h2[0] = 2
 	err := b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("zoe"), pk, optionsTest, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("zoe"), pk, b.clk.Now())
 		return err
 	})
 	if !errors.Is(err, ErrRequete) {
@@ -294,7 +294,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	}
 	// Inscription avec le pseudo exact banni : refusée.
 	err = b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), optionsTest, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), b.clk.Now())
 		return err
 	})
 	if !errors.Is(err, ErrPseudoPris) {
@@ -381,7 +381,7 @@ func TestLever(t *testing.T) {
 	pk := passkeyTest()
 	pk.CredID = creds[0]
 	err = b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, [16]byte{4}, nouveauCompteTest("lea"), pk, optionsTest, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, [16]byte{4}, nouveauCompteTest("lea"), pk, b.clk.Now())
 		return err
 	})
 	if err != nil {

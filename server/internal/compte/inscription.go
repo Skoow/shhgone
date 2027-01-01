@@ -77,7 +77,7 @@ type FinInscription struct {
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi. L'étape et les places du jour sont prises sous le verrou, puis le compte est
 // écrit hors de lui ; la même étape pendant ce temps : ErrBusy.
-func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, o OptionsSession, app Appareil) ([32]byte, [16]byte, error) {
+func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, app Appareil) ([32]byte, [16]byte, error) {
 	if s.wa == nil {
 		return [32]byte{}, [16]byte{}, errSansCeremonies
 	}
@@ -141,7 +141,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 			return err
 		}
 		var err error
-		if tok, err = s.creerCompteTx(tx, h, nc, pk, o, now); err != nil {
+		if tok, err = s.creerCompteTx(tx, h, nc, pk, now); err != nil {
 			return err
 		}
 		if err := entrerTx(tx, h, cleE, now); err != nil || !atteste {
@@ -251,11 +251,11 @@ func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, *BanVue, 
 // PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. La passkey
 // d'un compte banni, bloqué ou effacé, reçoit ErrBanni après la vérification de sa signature
 // (D42-61 ; aucune session, rien n'est compté comme échec). La session est liée à cette passkey (passkeys/enveloppe).
-func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app *Appareil) (Ouverture, error) {
+func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, site bool, app *Appareil) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies
 	}
-	en, err := entreeDe(app, jeton, o)
+	en, err := entreeDe(app, jeton, site)
 	if err != nil {
 		return Ouverture{}, err
 	}

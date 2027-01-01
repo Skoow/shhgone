@@ -448,7 +448,7 @@ impl Compte {
     /// Une session du site pour ce compte, qui demande `geste`.
     pub fn demander_du_site(&self, srv: &Serveur, geste: &str) -> String {
         let d = poster_de(srv, "signin/begin", &json!({}), None, true).json();
-        let corps = json!({ "etape": d["etape"], "persistante": false,
+        let corps = json!({ "etape": d["etape"],
             "credential": self.passkey.obtenir(srv, &d["options"], &self.h) });
         let r = poster_de(
             srv,

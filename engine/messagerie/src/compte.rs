@@ -74,7 +74,6 @@ pub(crate) fn poster(route: &str, session: bool, corps: Value) -> Requete {
 }
 
 fn avec_preuve(mut corps: Value, p: &Preuve, a: &Appareil) -> Value {
-    corps["persistante"] = json!(true);
     corps["altcha"] = json!(p.altcha);
     corps["hp"] = json!(p.hp);
     corps["shown_at"] = json!(p.shown_at);

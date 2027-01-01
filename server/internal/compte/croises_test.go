@@ -206,7 +206,7 @@ func TestCroisesConnexionRateeGardeActivite(t *testing.T) {
 	b.session(t, tok)
 	rate := errors.New("écriture ratée")
 	if err := b.s.tx(func(tx *sql.Tx) error {
-		if _, err := b.s.creerSessionTx(tx, h, optionsTest, b.clk.Now()); err != nil {
+		if _, err := b.s.creerSessionTx(tx, h, false, b.clk.Now()); err != nil {
 			return err
 		}
 		return rate

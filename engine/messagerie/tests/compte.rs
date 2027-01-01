@@ -87,12 +87,12 @@ fn ouvrir_une_session_par_passkey_cle_ou_code() {
     let q = compte::connecter_fin(&[5; 32], credential.as_bytes(), &PREUVE, &a).unwrap();
     let propre = json!({ "id": "AA", "response": { "signature": "BB" },
         "clientExtensionResults": { "prf": { "enabled": true }, "credProps": { "rk": true } } });
-    let attendu = json!({ "etape": b64u(&[5; 32]), "credential": propre, "persistante": true,
+    let attendu = json!({ "etape": b64u(&[5; 32]), "credential": propre,
         "altcha": "preuve", "hp": "", "shown_at": "1.2", "appareil": preuve_a });
     poste(&q, "/signin/finish", false, attendu);
     let faux = compte::connecter_fin(&[5; 32], b"[]", &PREUVE, &a);
     assert!(faux.is_err_and(|e| e == Erreur::ReponseInvalide));
-    let attendu = json!({ "a_r": b64u(&[1; 32]), "persistante": true, "altcha": "preuve", "hp": "",
+    let attendu = json!({ "a_r": b64u(&[1; 32]), "altcha": "preuve", "hp": "",
         "shown_at": "1.2", "appareil": preuve_a });
     let q = compte::recuperer(&[1; 32], &PREUVE, &a);
     poste(&q, "/recovery", false, attendu);

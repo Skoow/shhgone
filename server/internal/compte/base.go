@@ -362,8 +362,9 @@ func coffreCheck(col string) string {
 }
 
 // VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
-// numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace.
-const VersionBase = 26
+// numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
+// 27 : sessions sans persistante.
+const VersionBase = 27
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -380,13 +381,17 @@ INSERT INTO cles_neuves SELECT * FROM annuaire_cles;
 DROP TABLE annuaire_cles;
 ALTER TABLE cles_neuves RENAME TO annuaire_cles`
 
+// schemaSessions : toute session est gardée. Celles de 2 h sans usage sont fermées : les garder les aurait allongées.
+const schemaSessions = `DELETE FROM sessions WHERE persistante=0;
+ALTER TABLE sessions DROP COLUMN persistante`
+
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace, schemaSessions)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

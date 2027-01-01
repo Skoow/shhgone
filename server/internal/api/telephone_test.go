@@ -152,7 +152,7 @@ func (n nouveau) finir(preuve any) *httptest.ResponseRecorder {
 
 func (n nouveau) recup(t testing.TB) *httptest.ResponseRecorder {
 	t.Helper()
-	m := map[string]any{"a_r": n.aR, "persistante": false}
+	m := map[string]any{"a_r": n.aR}
 	alt, shown := n.e.captchaFor(t, remoteA)
 	m["altcha"], m["hp"], m["shown_at"] = alt, "", shown
 	return n.e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA, body: mustJSON(appareil(n.cle, m))})
@@ -171,7 +171,7 @@ func (n nouveau) connexion(t testing.TB) *httptest.ResponseRecorder {
 		t.Fatal(err)
 	}
 	return n.e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: mustJSON(n.e.preuve(t, remoteA,
-		appareil(n.cle, map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false})))})
+		appareil(n.cle, map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred)})))})
 }
 
 func (e envCompte) marquer(jeton string, k *ecdsa.PrivateKey, preuve any) *httptest.ResponseRecorder {

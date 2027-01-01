@@ -96,8 +96,8 @@ func (b *banc) session(t testing.TB, h [16]byte) compte.Courante {
 	tv := sha256.Sum256(jeton[:])
 	jour := b.clk.Now().Unix() / 86400 * 86400
 	mois := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix()
-	if _, err := b.db.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, persistante, site)
-		VALUES(?,?,?,?,1,0)`, tv[:], h[:], mois, jour+90*86400); err != nil {
+	if _, err := b.db.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, site)
+		VALUES(?,?,?,?,0)`, tv[:], h[:], mois, jour+90*86400); err != nil {
 		t.Fatal(err)
 	}
 	c, err := b.c.Session(jeton)

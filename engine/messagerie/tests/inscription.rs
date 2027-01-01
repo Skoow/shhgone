@@ -153,7 +153,6 @@ fn fin_porte_des_enveloppes_que_la_personne_seule_rouvre() {
         "env_r",
         "etape",
         "p_canon",
-        "persistante",
         "pseudo",
         "v_r",
     ];

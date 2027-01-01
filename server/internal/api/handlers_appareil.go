@@ -31,8 +31,8 @@ func (j *appareilJSON) lire() (compte.Appareil, error) {
 }
 
 // pour : lire, sans objet pour une session du site.
-func (j *appareilJSON) pour(o compte.OptionsSession) (*compte.Appareil, error) {
-	if o.Site {
+func (j *appareilJSON) pour(site bool) (*compte.Appareil, error) {
+	if site {
 		return nil, nil
 	}
 	a, err := j.lire()

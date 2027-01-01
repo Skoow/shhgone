@@ -70,6 +70,6 @@ func (e envCompte) connexionBrute(t *testing.T, remote string, in inscrit) repon
 		t.Fatal(err)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
-		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false}))})
+		"etape": d.Etape, "credential": json.RawMessage(cred)}))})
 	return reponseBrute{w.Code, w.Body.String()}
 }

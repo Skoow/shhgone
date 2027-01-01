@@ -154,7 +154,7 @@ func preparer(t *testing.T, dir string, cle []byte) {
 		px, _ := cles.EmpreinteExacte([]byte(p))
 		ex(`INSERT INTO comptes(rowid, h, p_exact, v_r, env_r, blob_profil, gen_profil, blob_prive, gen_prive, cree_jour, vu_mois) VALUES(random(),?,?,?,?,?,1,?,1,?,?)`,
 			h, px[:], alea(32), alea(60), octetsDe("SHH-PROF1", 1, 4096+45), octetsDe("SHH-ACCT1", 1, 16384+45), jour, mois)
-		ex(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, persistante, site) VALUES(?,?,?,?,1,0)`, empreinte("", graine("session", i)), h, mois, jour+30*86400)
+		ex(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, site) VALUES(?,?,?,?,0)`, empreinte("", graine("session", i)), h, mois, jour+30*86400)
 		ex(`INSERT INTO annuaire(id, h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon) VALUES(?1,?1,?2,?3,?4,?5,?6,?7,?8,?8)`,
 			h, px[:], alea(32), alea(annuaire.TailleCleDemandes), alea(64), empreinte(annuaire.EtiquetteBoite, graine("sboite", i))[:16], jour, p)
 		for n := range 2 {
@@ -759,7 +759,7 @@ func (b *banc) inscrireConnecter(time.Time) error {
 	_, err = b.appeler(ip, "POST", "/api/account/signup/finish", nil, map[string]any{"etape": e, "credential": json.RawMessage(cred), "p_canon": string(canon), "pseudo": p,
 		"env": enc.EncodeToString(alea(60)), "v_r": enc.EncodeToString(alea(32)), "env_r": enc.EncodeToString(alea(60)),
 		"blob_profil": enc.EncodeToString(octetsDe("SHH-PROF1", 1, 4096+45)), "blob_prive": enc.EncodeToString(octetsDe("SHH-ACCT1", 1, 16384+45)),
-		"persistante": true, "cred_etiquette": enc.EncodeToString(alea(64)), "appareil": signerAppareil(cle, e)})
+		"cred_etiquette": enc.EncodeToString(alea(64)), "appareil": signerAppareil(cle, e)})
 	b.noter("compte : inscription", debut, err)
 	if err != nil {
 		return nil
@@ -774,7 +774,7 @@ func (b *banc) inscrireConnecter(time.Time) error {
 	if cred, err = a.Obtenir(o, origineCharge, pk); err != nil {
 		return err
 	}
-	m["etape"], m["credential"], m["persistante"], m["appareil"] = e, json.RawMessage(cred), true, signerAppareil(cle, e)
+	m["etape"], m["credential"], m["appareil"] = e, json.RawMessage(cred), signerAppareil(cle, e)
 	debut = time.Now()
 	_, err = b.appeler(ip, "POST", "/api/account/signin/finish", nil, m)
 	b.noter("compte : connexion", debut, err)

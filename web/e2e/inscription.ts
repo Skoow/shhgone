@@ -121,7 +121,6 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
     env_r: b64u(envR),
     blob_profil: b64u(await sceller("profil", kProfil, h, 1, profil)),
     blob_prive: b64u(await sceller("prive", kPrive, h, 1, priveEnJson(priveVide()))),
-    persistante: false,
     cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, lienPasskey(passkey.id), o.passkey)),
     appareil: await appareil(telephone, unb64u(etape)),
   });

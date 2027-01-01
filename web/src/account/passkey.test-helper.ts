@@ -482,7 +482,6 @@ export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, pseudo =
     env_r: b64u(await enveloppeRecup(kekR, h, k)),
     blob_profil: b64u(await sceller("profil", cles.profil, h, 1, profilEnJson({ pseudo, photo: null, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null, cleVerifiee: new Date().toISOString().slice(0, 7) }))),
     blob_prive: b64u(await sceller("prive", cles.prive, h, 1, priveEnJson(priveVide()))),
-    persistante: false,
     cred_etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienPasskey(c.credId), nom)),
   });
   srv.comptes.get(b64u(h))!.kCompte = k;

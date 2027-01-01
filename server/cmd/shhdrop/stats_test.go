@@ -226,7 +226,7 @@ func (b *bancStats) inscrire(pseudo string) personne {
 	r := b.post("/api/account/signup/finish", "", b.appareil(map[string]any{"etape": texte(d["etape"]), "credential": json.RawMessage(cred),
 		"p_canon": pseudo, "pseudo": pseudo, "env": b64.EncodeToString(alea(60)), "v_r": b64.EncodeToString(vr[:]),
 		"env_r": b64.EncodeToString(alea(60)), "blob_profil": b64.EncodeToString(coffreTest("SHH-PROF1")),
-		"blob_prive": b64.EncodeToString(coffreTest("SHH-ACCT1")), "persistante": false, "cred_etiquette": b64.EncodeToString(alea(64))}), 201)
+		"blob_prive": b64.EncodeToString(coffreTest("SHH-ACCT1")), "cred_etiquette": b64.EncodeToString(alea(64))}), 201)
 	p.session = texte(r["session"])
 	return p
 }
@@ -239,12 +239,12 @@ func (b *bancStats) connecter(p personne) string {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	return texte(b.post("/api/account/signin/finish", "", b.appareil(b.preuve(map[string]any{"etape": texte(d["etape"]), "credential": json.RawMessage(cred), "persistante": false})), 200)["session"])
+	return texte(b.post("/api/account/signin/finish", "", b.appareil(b.preuve(map[string]any{"etape": texte(d["etape"]), "credential": json.RawMessage(cred)})), 200)["session"])
 }
 
 func (b *bancStats) recuperer(aR []byte, voulu int) {
 	b.t.Helper()
-	b.post("/api/account/recovery", "", b.appareil(b.preuve(map[string]any{"a_r": b64.EncodeToString(aR), "persistante": false})), voulu)
+	b.post("/api/account/recovery", "", b.appareil(b.preuve(map[string]any{"a_r": b64.EncodeToString(aR)})), voulu)
 }
 
 // laissezPasser : 0x0E ‖ jeton pour l'émetteur, signé par la clé cle (PKCS #1) lue dans la base du serveur jetable, en

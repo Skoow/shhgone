@@ -278,27 +278,18 @@ func b32(s string) ([32]byte, error) {
 	return [32]byte(b), nil
 }
 
-// options : persistante, exigée ; sorte de la session d'après la requête (duSite).
-func options(r *http.Request, pers *bool) (compte.OptionsSession, error) {
-	if pers == nil {
-		return compte.OptionsSession{}, errBadRequest
-	}
-	return compte.OptionsSession{Persistante: *pers, Site: duSite(r)}, nil
-}
-
-// recup : { a_r, persistante, altcha, hp, shown_at } → { session, h, env_r, blob_profil, gen_profil, blob_prive,
+// recup : { a_r, altcha, hp, shown_at } → { session, h, env_r, blob_profil, gen_profil, blob_prive,
 // gen_prive } ; session récente. A_r n'est gardé nulle part (tampon effacé). Preuve anti-robot exigée et vérifiée
 // avant tout essai de clé : refusée, 400 bad_request, sans compter d'essai. Clé inconnue : comptée comme une création
 // de la connexion (captcha.RecordCreate) ; la difficulté de sa preuve double à chaque tranche de 10 dans l'heure, en
 // plus des 10 essais par heure.
 func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		AR          string        `json:"a_r"`
-		Persistante *bool         `json:"persistante"`
-		Altcha      string        `json:"altcha"`
-		HP          string        `json:"hp"`
-		ShownAt     string        `json:"shown_at"`
-		Appareil    *appareilJSON `json:"appareil"`
+		AR       string        `json:"a_r"`
+		Altcha   string        `json:"altcha"`
+		HP       string        `json:"hp"`
+		ShownAt  string        `json:"shown_at"`
+		Appareil *appareilJSON `json:"appareil"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
@@ -306,9 +297,9 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	}
 	aR, err := b32(b.AR)
 	b.AR = ""
-	o, err2 := options(r, b.Persistante)
-	app, err3 := b.Appareil.pour(o)
-	if err != nil || err2 != nil || err3 != nil {
+	site := duSite(r)
+	app, err2 := b.Appareil.pour(site)
+	if err != nil || err2 != nil {
 		clear(aR[:])
 		failCompte(w, errBadRequest)
 		return
@@ -319,7 +310,7 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	ov, err := a.c.Recup(ip, aR, o, app, compte.DefiRecup(b.Altcha))
+	ov, err := a.c.Recup(ip, aR, site, app, compte.DefiRecup(b.Altcha))
 	clear(aR[:])
 	if errors.Is(err, compte.ErrIdentifiants) {
 		a.cap.RecordCreate(ip)

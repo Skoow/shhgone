@@ -82,7 +82,7 @@ func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
 }
 
 // inscriptionFin : { etape, credential, p_canon, pseudo, env, v_r, env_r, blob_profil, blob_prive,
-// persistante, cred_etiquette } → 201 { session, h }. env, cred_etiquette : "" pour « aucune » ;
+// cred_etiquette } → 201 { session, h }. env, cred_etiquette : "" pour « aucune » ;
 // attestation { sorte, preuve } : apps seulement. Réussie, la difficulté de la preuve anti-robot de cette connexion double
 // pour l'heure qui suit (captcha.RecordCreate).
 func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +99,6 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		EnvR          string          `json:"env_r"`
 		BlobProfil    string          `json:"blob_profil"`
 		BlobPrive     string          `json:"blob_prive"`
-		Persistante   *bool           `json:"persistante"`
 		CredEtiquette *string         `json:"cred_etiquette"`
 		Appareil      *appareilJSON   `json:"appareil"`
 		Attestation   *preuveJSON     `json:"attestation"`
@@ -108,7 +107,7 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	var errs [11]error
+	var errs [10]error
 	var e, vr [32]byte
 	var nc compte.NouveauCompte
 	var f compte.FinInscription
@@ -120,25 +119,23 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	envR, errs[4] = secret(b.EnvR, compte.EnveloppeLen)
 	nc.BlobProfil, errs[5] = b64.DecodeString(b.BlobProfil)
 	nc.BlobPrive, errs[6] = b64.DecodeString(b.BlobPrive)
-	o, err := options(r, b.Persistante)
-	errs[7] = err
-	f.CredEtiquette, errs[8] = etiquetteOpt(b.CredEtiquette)
+	f.CredEtiquette, errs[7] = etiquetteOpt(b.CredEtiquette)
 	app, err := b.Appareil.lire()
-	errs[9] = err
+	errs[8] = err
 	if b.Attestation != nil {
-		f.Attestation, errs[10] = b.Attestation.lire()
+		f.Attestation, errs[9] = b.Attestation.lire()
 	}
-	if errs != [11]error{} || b.PCanon == "" {
+	if errs != [10]error{} || b.PCanon == "" {
 		failCompte(w, errBadRequest)
 		return
 	}
-	if o.Site {
+	if duSite(r) {
 		failCompte(w, compte.ErrSorte) // un compte se crée dans l'app
 		return
 	}
 	nc.PCanon, nc.PExact, nc.VR, nc.EnvR = []byte(b.PCanon), []byte(b.Pseudo), vr, [60]byte(envR)
 	ip := ipOf(r)
-	tok, h, err := a.c.InscriptionFin(ip, e, nc, f, o, app)
+	tok, h, err := a.c.InscriptionFin(ip, e, nc, f, app)
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -165,7 +162,7 @@ func (a compteAPI) connexionDebut(w http.ResponseWriter, r *http.Request) {
 	ecrireEtapeOptions(w, e, opts)
 }
 
-// connexionFin : { etape, credential, persistante, altcha, hp, shown_at } → { session, h, cred_id, enveloppes,
+// connexionFin : { etape, credential, altcha, hp, shown_at } → { session, h, cred_id, enveloppes,
 // blob_profil, gen_profil, blob_prive, gen_prive } ; enveloppes : les enveloppes PRF de la passkey qui a signé (0 à
 // 4, base64url de 60 octets) : l'appareil les essaie toutes ; si aucune ne s'ouvre, il obtient K_compte autrement
 // puis appelle passkeys/envelope.
@@ -176,13 +173,12 @@ func (a compteAPI) connexionDebut(w http.ResponseWriter, r *http.Request) {
 // connexion.
 func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Etape       string          `json:"etape"`
-		Credential  json.RawMessage `json:"credential"`
-		Persistante *bool           `json:"persistante"`
-		Altcha      string          `json:"altcha"`
-		HP          string          `json:"hp"`
-		ShownAt     string          `json:"shown_at"`
-		Appareil    *appareilJSON   `json:"appareil"`
+		Etape      string          `json:"etape"`
+		Credential json.RawMessage `json:"credential"`
+		Altcha     string          `json:"altcha"`
+		HP         string          `json:"hp"`
+		ShownAt    string          `json:"shown_at"`
+		Appareil   *appareilJSON   `json:"appareil"`
 	}
 	if err := lire(w, r, &b, maxPasskey); err != nil {
 		failCompte(w, err)
@@ -190,9 +186,9 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 	}
 	e, err1 := b32(b.Etape)
 	cr, err2 := objetJSON(b.Credential)
-	o, err3 := options(r, b.Persistante)
-	app, err4 := b.Appareil.pour(o)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+	site := duSite(r)
+	app, err3 := b.Appareil.pour(site)
+	if err1 != nil || err2 != nil || err3 != nil {
 		failCompte(w, errBadRequest)
 		return
 	}
@@ -201,7 +197,7 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	ov, err := a.c.ConnexionFin(ip, e, cr, o, app)
+	ov, err := a.c.ConnexionFin(ip, e, cr, site, app)
 	if err != nil {
 		failCompte(w, err)
 		return

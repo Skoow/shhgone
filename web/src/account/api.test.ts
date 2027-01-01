@@ -53,8 +53,8 @@ const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { statu
 const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][] = [
   ["connexionDebut", (n) => A.connexionDebut(n), "POST signin/begin", {}, CEREMONIE],
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
-  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, ...PREUVE_A }, OUV],
-  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, ...PREUVE_A }, RECUP],
+  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, ...PREUVE_A }, OUV],
+  ["recup", (n) => A.recup(n, { aR: B(32, 2) }, PREUVE_A), "POST recovery", { a_r: S(32, 2), ...PREUVE_A }, RECUP],
   ["codeTelephone", (n) => A.codeTelephone(n, JETON), "POST phone/code", {}, { code: "01234567" }],
   ["fermerTelephone", (n) => A.fermerTelephone(n, JETON, true), "POST phone/close", { passkey: true }, {}],
   ["demander", (n) => A.demander(n, JETON, "cle"), "POST request", { geste: "cle" }, { demande: { geste: "cle", fin: 60, accord: false, passkey: "" } }],
@@ -130,15 +130,15 @@ describe("réponses", () => {
   });
 
   it("connexion : session, h, passkey, 0 à 4 enveloppes de 60 octets, coffres", async () => {
-    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED, persistante: false }, PREUVE_A);
+    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED }, PREUVE_A);
     expect(o).toEqual({ session: S(32, 2), h: B(16, 3), credId: B(20, 5), enveloppes: [B(60, 4), B(60, 8)], blobProfil: B(4141, 6), genProfil: 1 });
     for (const bad of [{ ...OUV, enveloppes: [S(59)] }, { ...OUV, enveloppes: [S(60), S(60), S(60), S(60), S(60)] }, { ...OUV, enveloppes: null }, { ...OUV, cred_id: "" }, { ...OUV, h: S(15) }])
-      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED, persistante: false }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED }, PREUVE_A)).rejects.toThrow("reponse_invalide");
   });
 
   it("recup : Env_r de 60 octets ; passkeys : libellé de 64 octets ou aucun", async () => {
-    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32), persistante: false }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
-    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32), persistante: false }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32) }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
+    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32) }, PREUVE_A)).rejects.toThrow("reponse_invalide");
     expect(await A.passkeys(net(() => ok({ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(64, 2), be: true, prf: false }] })).n, JETON)).toEqual([{ credId: B(20), ajoutee: "2026-11", etiquette: B(64, 2), be: true, prf: false }]);
     for (const bad of [{ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(63), be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11-02", etiquette: "", be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: "oui", prf: false }] }, { passkeys: {} }])
       await expect(A.passkeys(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");

@@ -179,8 +179,8 @@ export type Ouverture = { session: string; h: Bytes; credId: Bytes; enveloppes: 
 /**
  * Fin de connexion : la preuve anti-robot part ici, après le geste, jamais avec connexion/debut.
  */
-export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean }, p: Preuve): Promise<Ouverture> {
-  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, ...champsPreuve(p) } });
+export async function connexionFin(n: Net, b: { etape: string; credential: Obj }, p: Preuve): Promise<Ouverture> {
+  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), ...champsPreuve(p) } });
   const id = octets(o, "cred_id");
   if (id.length < 1 || id.length > 1023) throw invalide();
   return {
@@ -196,8 +196,8 @@ export async function connexionFin(n: Net, b: { etape: string; credential: Obj; 
 /** Par la clé de récupération : A_r seulement (jamais R ni KEK_r) ; session récente. */
 export type OuvertureRecup = { session: string; h: Bytes; envR: Bytes; blobProfil: Bytes; genProfil: number };
 
-export async function recup(n: Net, b: { aR: Bytes; persistante: boolean }, p: Preuve): Promise<OuvertureRecup> {
-  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, ...champsPreuve(p) } });
+export async function recup(n: Net, b: { aR: Bytes }, p: Preuve): Promise<OuvertureRecup> {
+  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), ...champsPreuve(p) } });
   return {
     session: jeton(o, "session"),
     h: octets(o, "h", 16),

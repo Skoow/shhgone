@@ -222,7 +222,6 @@ impl Inscription {
             "env_r": b64u(&enveloppe_recup(&p, h, &self.recup, k)?),
             "blob_profil": self.coffre(Sorte::Profil, profil)?,
             "blob_prive": self.coffre(Sorte::Prive, Prive::default().en_json())?,
-            "persistante": true,
             "cred_etiquette": b64u(&etiquette),
             "appareil": a.json(),
         });

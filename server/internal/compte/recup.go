@@ -32,8 +32,8 @@ type Ouverture struct {
 // inconnue : ErrIdentifiants (même erreur qu'une passkey refusée). Juste : nouvelle session
 // récente. Compte bloqué : ErrBanni ; effacé : sa clé
 // est inconnue.
-func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app *Appareil, defi [32]byte) (Ouverture, error) {
-	en, err := entreeDe(app, defi, o)
+func (s *Service) Recup(ip netip.Addr, aR [32]byte, site bool, app *Appareil, defi [32]byte) (Ouverture, error) {
+	en, err := entreeDe(app, defi, site)
 	if err != nil {
 		return Ouverture{}, err
 	}
@@ -63,14 +63,14 @@ type entree struct {
 	cred    []byte
 	vr      []byte
 	e       [32]byte
-	o       OptionsSession
+	site    bool   // session du site, sinon de l'app
 	parCode []byte // code juste, session qui l'a donné : ce téléphone remplace l'autre
 }
 
 // entreeDe : clé du téléphone vérifiée sur le défi ; app est nil pour le site, et seulement pour lui.
-func entreeDe(app *Appareil, defi [32]byte, o OptionsSession) (entree, error) {
-	en := entree{o: o}
-	if o.Site {
+func entreeDe(app *Appareil, defi [32]byte, site bool) (entree, error) {
+	en := entree{site: site}
+	if site {
 		return en, nil
 	}
 	if app == nil {
@@ -107,12 +107,12 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 			return err
 		}
 		if err := bloqueTx(tx, h); err != nil {
-			if errors.As(err, &ban) && !en.o.Site {
+			if errors.As(err, &ban) && !en.site {
 				return cmp.Or(tx.QueryRow(`SELECT env_r, blob_profil, gen_profil FROM comptes WHERE h=?`, h[:]).Scan(&ov.EnvR, &ov.BlobProfil, &ov.GenProfil), err)
 			}
 			return err
 		}
-		if !en.o.Site {
+		if !en.site {
 			connu, err := connuTx(tx, h, en.e)
 			if err != nil {
 				return err
@@ -149,7 +149,7 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 			}
 		}
 		var err error
-		if ov.Jeton, err = s.creerSessionTx(tx, h, en.o, now); err != nil {
+		if ov.Jeton, err = s.creerSessionTx(tx, h, en.site, now); err != nil {
 			return err
 		}
 		// Liée dès sa création : une passkey retirée au même instant ne laisse pas une session ouverte.
@@ -158,12 +158,12 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 				return err
 			}
 		}
-		if en.o.Site {
+		if en.site {
 			return nil
 		}
 		return entrerTx(tx, h, en.e, now)
 	})
-	if errors.As(err, &ban) && !en.o.Site {
+	if errors.As(err, &ban) && !en.site {
 		if en.cred != nil {
 			ov.EnvR = nil
 			if ov.Enveloppes, err = s.enveloppesDe(en.cred); err != nil {
@@ -185,7 +185,7 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 		}
 		return Ouverture{}, ErrCodeDemande{j, now.Add(dureeEtape).Unix()}
 	}
-	if en.o.Site {
+	if en.site {
 		ov.BlobPrive, ov.GenPrive = nil, 0
 	}
 	if en.cred == nil {

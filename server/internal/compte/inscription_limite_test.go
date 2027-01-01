@@ -53,7 +53,7 @@ func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 			t.Fatalf("essai %d : %v, attendu un délai de %v", i+1, err, minuit)
 		}
 	}
-	_, _, err = s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{}, OptionsSession{}, nouvelAppareil().signer(jeton))
+	_, _, err = s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{}, nouvelAppareil().signer(jeton))
 	var lim ErrLimit
 	if !errors.As(err, &lim) || lim.Retry != minuit {
 		t.Fatalf("11e création : %v, attendu un délai de %v", err, minuit)
@@ -83,7 +83,7 @@ func TestReserveDuJourAuxNouveauxBlocs(t *testing.T) {
 		return jeton, cred
 	}
 	fin := func(ip netip.Addr, jeton [32]byte, cred []byte, pseudo string) error {
-		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred}, OptionsSession{},
+		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred},
 			nouvelAppareil().signer(jeton))
 		return err
 	}
@@ -183,7 +183,7 @@ func TestInscriptionsSimultanees(t *testing.T) {
 		app := nouvelAppareil().signer(jeton)
 		wg.Go(func() {
 			<-depart
-			_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(lettres(i)), FinInscription{Credential: cred}, OptionsSession{}, app)
+			_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(lettres(i)), FinInscription{Credential: cred}, app)
 			var l ErrLimit
 			switch {
 			case err == nil:
@@ -215,7 +215,7 @@ func finInscription(t testing.TB, s *Service, ip netip.Addr) func(pseudo string)
 	}
 	app := nouvelAppareil().signer(jeton)
 	return func(pseudo string) error {
-		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred}, OptionsSession{}, app)
+		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred}, app)
 		return err
 	}
 }

@@ -147,7 +147,7 @@ func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]an
 	vr := sha256.Sum256(aR)
 	return appareil(appTest, map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo, "pseudo": pseudo,
 		"env": enc.EncodeToString(rnd(60)), "v_r": enc.EncodeToString(vr[:]), "env_r": enc.EncodeToString(rnd(60)),
-		"blob_profil": coffreB64("SHH-PROF1", 1), "blob_prive": coffreB64("SHH-ACCT1", 1), "persistante": false,
+		"blob_profil": coffreB64("SHH-PROF1", 1), "blob_prive": coffreB64("SHH-ACCT1", 1),
 		"cred_etiquette": enc.EncodeToString(rnd(64))})
 }
 
@@ -190,7 +190,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 		t.Fatal(err)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
-		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false}))})
+		"etape": d.Etape, "credential": json.RawMessage(cred)}))})
 	expect(t, w, 200, "")
 	return jsonOf(t, w)
 }
@@ -199,7 +199,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 func (e envCompte) recup(t *testing.T, remote string, in inscrit) string {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote,
-		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR, "persistante": false}))})
+		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
 	s, _ := d["session"].(string)
@@ -256,7 +256,7 @@ func TestRecupHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.61:1",
-		body: mustJSON(e.preuve(t, "203.0.113.61:1", map[string]any{"a_r": in.aR, "persistante": true}))})
+		body: mustJSON(e.preuve(t, "203.0.113.61:1", map[string]any{"a_r": in.aR}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
 	if cles(d) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" || len(d["env_r"].(string)) != 80 ||
@@ -267,20 +267,19 @@ func TestRecupHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(d["session"].(string))}), 200, "")
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 401, `{"error":"session"}`)
 	for _, b := range []string{
-		`{"a_r":"` + in.aR[:42] + `","persistante":false}`,
-		`{"a_r":"` + in.aR + `","persistante":false}`,
-		`{"a_r":"` + in.aR + `","persistante":null}`,
-		`{"a_r":"` + in.aR + `","persistante":false,"x":1}`,
+		`{"a_r":"` + in.aR[:42] + `"}`,
+		`{"a_r":"` + in.aR + `"}`,
+		`{"a_r":"` + in.aR + `","x":1}`,
 	} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.62:1", body: []byte(b)}), 400, badRequest)
 	}
 	for i := 0; i < limits.RecupPer48; i++ {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
-			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false}))}),
+			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32))}))}),
 			403, `{"error":"identifiants"}`)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
-		body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": in.aR, "persistante": false}))}), 429, "")
+		body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": in.aR}))}), 429, "")
 }
 
 // Parcours par HTTP : coffres, session, pseudo, déconnexion.
@@ -336,14 +335,12 @@ func TestJSONStrictCompte(t *testing.T) {
 	e := newEnvCompte(t)
 	a := enc.EncodeToString(rnd(32))
 	for i, b := range []string{
-		`{"a_r":"` + a + `","persistante":false,"x":1}`,
-		`{"a_r":"` + a + `","a_r":"` + a + `","persistante":false}`,
-		`{"A_r":"` + a + `","persistante":false}`,
-		`{"a_r":"` + a[:42] + `","persistante":false}`,
-		`{"a_r":null,"persistante":false}`,
-		`{"a_r":"` + a + `","persistante":null}`,
+		`{"a_r":"` + a + `","x":1}`,
+		`{"a_r":"` + a + `","a_r":"` + a + `"}`,
+		`{"A_r":"` + a + `"}`,
+		`{"a_r":"` + a[:42] + `"}`,
+		`{"a_r":null}`,
 		`{"a_r":"` + a + `"}`,
-		`{"a_r":"` + a + `","persistante":false,"etiquette":""}`,
 		`null`, `[]`, ``,
 	} {
 		w := e.do(req{method: "POST", path: "/api/account/recovery", body: []byte(b)})
@@ -424,7 +421,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: S, body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
-		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false}))}), 403, `{"error":"identifiants"}`)
+		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR}))}), 403, `{"error":"identifiants"}`)
 }
 
 // TestPseudoVerifierParConnexion : ouvrir plusieurs étapes d'inscription
@@ -516,7 +513,7 @@ func navigateur(session string) map[string]string {
 // ouvrirSite : session du site par la clé de récupération, dans un navigateur jamais vu.
 func (e envCompte) ouvrirSite(t testing.TB, remote, aR string) string {
 	t.Helper()
-	m := e.preuve(t, remote, map[string]any{"a_r": aR, "persistante": false})
+	m := e.preuve(t, remote, map[string]any{"a_r": aR})
 	delete(m, "appareil")
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote, hdr: navigateur(""), body: mustJSON(m)})
 	expect(t, w, 200, "")
@@ -548,7 +545,7 @@ func TestTelephoneVoleHTTP(t *testing.T) {
 	const ip = "203.0.113.150:1"
 	a := e.inscrire(t, ip, "lea")
 	recup := func(k *ecdsa.PrivateKey) *httptest.ResponseRecorder {
-		m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false})
+		m := e.preuve(t, ip, map[string]any{"a_r": a.aR})
 		delete(m, "appareil")
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(appareil(k, m))})
 	}
@@ -587,7 +584,7 @@ func TestTelephoneVoleHTTP(t *testing.T) {
 	if !strings.Contains(w.Body.String(), demande) {
 		t.Fatal(w.Body.String())
 	}
-	if _, err := e.cdb.Exec(`UPDATE sessions SET expire_jour=expire_jour+864000, persistante=1`); err != nil {
+	if _, err := e.cdb.Exec(`UPDATE sessions SET expire_jour=expire_jour+864000`); err != nil {
 		t.Fatal(err)
 	}
 	e.clk.Add(24*time.Hour + time.Minute)

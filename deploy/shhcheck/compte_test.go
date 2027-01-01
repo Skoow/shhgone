@@ -251,7 +251,7 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 	if st := appel(t, url, "/api/account/signup/finish", map[string]any{"etape": d.Etape, "credential": reponse,
 		"appareil": appareil(t, app, etapeOctets(t, d.Etape)),
 		"p_canon":  comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": envR,
-		"blob_profil": profil, "blob_prive": prive, "persistante": false,
+		"blob_profil": profil, "blob_prive": prive,
 		"cred_etiquette": ""}, &f); st != http.StatusCreated {
 		t.Fatalf("inscription/fin : %d", st)
 	}
@@ -359,7 +359,7 @@ func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 	// Preuve anti-robot exigée par la connexion, après le geste.
 	preuve, shownAt := preuveAltcha(t, url)
 	if st := appel(t, url, "/api/account/signin/finish", map[string]any{"etape": d.Etape, "credential": reponse,
-		"persistante": false, "altcha": preuve, "hp": "", "shown_at": shownAt,
+		"altcha": preuve, "hp": "", "shown_at": shownAt,
 		"appareil": appareil(t, e.App, etapeOctets(t, d.Etape))}, &o); st != http.StatusOK || len(o.Session) != 43 {
 		t.Fatalf("connexion/fin : %d, session de %d caractères", st, len(o.Session))
 	}
@@ -377,7 +377,7 @@ func recuperer(t *testing.T, url string, e etatCompte) {
 		EnvR string `json:"env_r"`
 	}
 	preuveR, shownAtR := preuveAltcha(t, url) // recup : preuve anti-robot exigée aussi
-	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false,
+	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR,
 		"altcha": preuveR, "hp": "", "shown_at": shownAtR, "appareil": appareil(t, e.App, defiRecup(preuveR))}, &r); st != http.StatusOK || r.H != e.H || r.EnvR != e.EnvR {
 		t.Fatalf("recup : %d", st)
 	}

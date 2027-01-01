@@ -11,7 +11,7 @@ import (
 
 func (b *banc) sitePasskey(t testing.TB, h [16]byte, cred []byte) [32]byte {
 	t.Helper()
-	o, err := b.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: true}}, b.clk.Now())
+	o, err := b.s.ouvrir(h, entree{cred: cred, site: true}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestPourquoiLeSiteEstFerme(t *testing.T) {
 	if _, err := b.s.Session(s.site); err != ErrRefus {
 		t.Fatal(err)
 	}
-	b.clk.Add(inactiviteSimple)
+	b.clk.Add(gardeActivite)
 	if _, err := b.s.Session(s.site); err != ErrSession {
 		t.Fatal("raison gardée :", err)
 	}

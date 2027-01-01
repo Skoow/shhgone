@@ -78,7 +78,7 @@ func TestCroisesConnexionBaseIllisible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	corps := mustJSON(e.preuve(t, remoteA, map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false}))
+	corps := mustJSON(e.preuve(t, remoteA, map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred)}))
 	e.cdb.Close()
 	if w := e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: corps}); w.Code < 500 {
 		t.Fatal(w.Code, w.Body)
@@ -146,7 +146,7 @@ func TestCroisesBannirLever(t *testing.T) {
 		if !signee {
 			cred = regexp.MustCompile(`"signature":"(.{20})`).ReplaceAll(cred, []byte(`"signature":"AAAAAAAAAAAAAAAAAAAA`))
 		}
-		m := map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false}
+		m := map[string]any{"etape": etape, "credential": json.RawMessage(cred)}
 		var hdr map[string]string
 		if tel != nil {
 			appareil(tel, m)
@@ -161,7 +161,7 @@ func TestCroisesBannirLever(t *testing.T) {
 	connexion := func(in inscrit) *httptest.ResponseRecorder { t.Helper(); return depuis(in, appTest, true) }
 	cle := func() *httptest.ResponseRecorder {
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
-			body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": lea.aR, "persistante": false}))})
+			body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": lea.aR}))})
 	}
 	bannie := func(quand string, w *httptest.ResponseRecorder) {
 		t.Helper()

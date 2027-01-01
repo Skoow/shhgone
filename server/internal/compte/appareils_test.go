@@ -18,23 +18,23 @@ func (b *banc) recupAvec(t testing.TB, h [16]byte, aR [32]byte, a appareilTest) 
 	var defi [32]byte
 	rand.Read(defi[:])
 	x := a.signer(defi)
-	return b.recupPar(t, h, aR, OptionsSession{}, &x, defi)
+	return b.recupPar(t, h, aR, false, &x, defi)
 }
 
 // recupSite : la même, dans un navigateur.
 func (b *banc) recupSite(t testing.TB, h [16]byte, aR [32]byte) (Ouverture, error) {
 	t.Helper()
-	return b.recupPar(t, h, aR, OptionsSession{Site: true}, nil, [32]byte{})
+	return b.recupPar(t, h, aR, true, nil, [32]byte{})
 }
 
-func (b *banc) recupPar(t testing.TB, h [16]byte, aR [32]byte, o OptionsSession, a *Appareil, defi [32]byte) (Ouverture, error) {
+func (b *banc) recupPar(t testing.TB, h [16]byte, aR [32]byte, site bool, a *Appareil, defi [32]byte) (Ouverture, error) {
 	t.Helper()
 	vr := sha256.Sum256(aR[:])
 	if _, err := b.db.Exec(`UPDATE comptes SET v_r=? WHERE h=?`, vr[:], h[:]); err != nil {
 		t.Fatal(err)
 	}
 	ipTest++
-	return b.s.Recup(netip.AddrFrom4([4]byte{198, 51, byte(ipTest >> 8), byte(ipTest)}), aR, o, a, defi)
+	return b.s.Recup(netip.AddrFrom4([4]byte{198, 51, byte(ipTest >> 8), byte(ipTest)}), aR, site, a, defi)
 }
 
 // recupConnu : recupAvec, sur un téléphone d'abord devenu celui du compte.
@@ -99,7 +99,7 @@ func TestDeuxSessions(t *testing.T) {
 	if err != nil || b.ouverte(app.Jeton) || !b.ouverte(site2.Jeton) || !b.ouverte(app2.Jeton) {
 		t.Fatal("nouvelle session de l'app :", err)
 	}
-	if _, err := b.db.Exec(`INSERT INTO sessions SELECT randomblob(32), h, cree_mois, expire_jour, persistante, cred, site FROM sessions`); err == nil {
+	if _, err := b.db.Exec(`INSERT INTO sessions SELECT randomblob(32), h, cree_mois, expire_jour, cred, site FROM sessions`); err == nil {
 		t.Fatal("la base accepte une troisième session")
 	}
 }
@@ -184,9 +184,9 @@ func TestConnexionsSimultanees(t *testing.T) {
 		}
 		return vivantes, reussies
 	}
-	for _, en := range []entree{{cred: cred, e: A.e()}, {cred: cred, o: OptionsSession{Site: true}}} {
+	for _, en := range []entree{{cred: cred, e: A.e()}, {cred: cred, site: true}} {
 		if v, r := ensemble(8, func(int) (Ouverture, error) { return b.s.ouvrir(h, en, b.clk.Now()) }); v != 1 || r != 8 {
-			t.Fatalf("site %v : %d vivantes, %d réussies", en.o.Site, v, r)
+			t.Fatalf("site %v : %d vivantes, %d réussies", en.site, v, r)
 		}
 	}
 	for range 20 {
@@ -195,7 +195,7 @@ func TestConnexionsSimultanees(t *testing.T) {
 			_, err := b.s.ouvrir(h, entree{cred: cred, e: nouvelAppareil().e()}, b.clk.Now())
 			js[i] = codeDemande(t, err)
 		}
-		site, err := b.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: true}}, b.clk.Now())
+		site, err := b.s.ouvrir(h, entree{cred: cred, site: true}, b.clk.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -379,7 +379,7 @@ func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 	sienne, volee := b.credsDe(t, h)[0], passkeyTest()
 	site := func(cred []byte) Courante {
 		t.Helper()
-		o, err := b.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: true}}, b.clk.Now())
+		o, err := b.s.ouvrir(h, entree{cred: cred, site: true}, b.clk.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +412,7 @@ func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 	if cs := b.credsDe(t, h); len(cs) != 1 || string(cs[0]) != string(sienne) {
 		t.Fatal(len(cs), "passkeys")
 	}
-	if _, err := b.s.ouvrir(h, entree{cred: volee.CredID, o: OptionsSession{Site: true}}, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
+	if _, err := b.s.ouvrir(h, entree{cred: volee.CredID, site: true}, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
 		t.Fatal("la passkey volée ouvre encore le site :", err)
 	}
 }
@@ -523,7 +523,7 @@ func TestSignatureDuTelephone(t *testing.T) {
 	x := nouvelAppareil().signer([32]byte{})
 	x.Sig[3] ^= 1
 	for _, a := range []*Appareil{&x, nil} {
-		if _, err := b.recupPar(t, h, alea32(), OptionsSession{}, a, [32]byte{}); !errors.Is(err, ErrRequete) {
+		if _, err := b.recupPar(t, h, alea32(), false, a, [32]byte{}); !errors.Is(err, ErrRequete) {
 			t.Fatal(err)
 		}
 	}

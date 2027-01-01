@@ -354,7 +354,7 @@ export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preu
   const a = await obtenir(optionsAssertion(c.options, await ePrf(), parcours));
   let ouv: api.Ouverture;
   try {
-    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential, persistante: true }, await preuve());
+    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential }, await preuve());
   } catch (e) {
     a.prf?.fill(0);
     throw e;
@@ -419,7 +419,7 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   vR.fill(0);
   let o: api.OuvertureRecup;
   try {
-    o = await api.recup(deps.net, { aR, persistante: true }, p);
+    o = await api.recup(deps.net, { aR }, p);
   } catch (e) {
     kekR.fill(0);
     throw e;

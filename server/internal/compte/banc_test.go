@@ -20,8 +20,6 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-var optionsTest OptionsSession
-
 // Banc d'essai du compte : horloge figée, base dans un dossier temporaire (TMPDIR), limiteur
 // partagé. Un compte de test se crée directement (creerCompteTx) ou par
 // une vraie cérémonie WebAuthn (authentificateur logiciel, webauthn_test.go).
@@ -129,7 +127,7 @@ func (b *banc) inscrire(t testing.TB, pseudo string) ([16]byte, [32]byte, Nouvea
 	nc := nouveauCompteTest(pseudo)
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		tok, err = b.s.creerCompteTx(tx, h, nc, passkeyTest(), optionsTest, b.clk.Now())
+		tok, err = b.s.creerCompteTx(tx, h, nc, passkeyTest(), b.clk.Now())
 		return err
 	})
 	if err != nil {
@@ -146,7 +144,7 @@ func (b *banc) connecter(h [16]byte) (ouvertureTest, error) {
 	var o ouvertureTest
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		o.Jeton, err = b.s.creerSessionTx(tx, h, optionsTest, b.clk.Now())
+		o.Jeton, err = b.s.creerSessionTx(tx, h, false, b.clk.Now())
 		return err
 	})
 	return o, err
@@ -235,7 +233,7 @@ func TestCleRetireeFermeLAutre(t *testing.T) {
 		t.Fatal(err)
 	}
 	A := nouvelAppareil()
-	site, err := b.s.ouvrir(h, entree{cred: b.credsDe(t, h)[0], o: OptionsSession{Site: true}}, b.clk.Now())
+	site, err := b.s.ouvrir(h, entree{cred: b.credsDe(t, h)[0], site: true}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

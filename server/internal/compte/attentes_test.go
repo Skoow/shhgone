@@ -38,7 +38,7 @@ func (b *banc) scene(t testing.TB, pseudo string) scene {
 	s := scene{aR: alea32(), A: nouvelAppareil()}
 	s.h, _, _ = b.inscrire(t, pseudo)
 	cred := b.credsDe(t, s.h)[0]
-	app, err := b.s.ouvrir(s.h, entree{cred: cred, e: s.A.e(), o: OptionsSession{Persistante: true}}, b.clk.Now())
+	app, err := b.s.ouvrir(s.h, entree{cred: cred, e: s.A.e()}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestPreuveObtenueParLAutre(t *testing.T) {
 	}
 	b.demander(t, site.Jeton, GesteCle)
 	b.clk.Add(dureeAttente + time.Minute)
-	if site, err = b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], o: OptionsSession{Site: true}}, b.clk.Now()); err != nil {
+	if site, err = b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], site: true}, b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.s.RecupRenouveler(b.session(t, site.Jeton), alea32(), [60]byte{}); err != nil {
@@ -261,7 +261,7 @@ func TestTelephoneSansReponse(t *testing.T) {
 	if !b.aEffacer(s.app) {
 		t.Fatal("pas d'ordre d'effacer")
 	}
-	for range 13 { // deux échéances de session persistante, un redémarrage
+	for range 13 { // deux échéances de session, un redémarrage
 		b.clk.Add(30 * 24 * time.Hour)
 	}
 	b.relancer(t)
@@ -341,7 +341,7 @@ func TestRepondre(t *testing.T) {
 	for _, parCle := range []bool{true, false} {
 		s := b.scene(t, map[bool]string{true: "zoe", false: "max"}[parCle])
 		if !parCle {
-			o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], o: OptionsSession{Site: true}}, b.clk.Now())
+			o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], site: true}, b.clk.Now())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -403,7 +403,7 @@ func TestUneSeuleDemande(t *testing.T) {
 	if _, err := b.s.Demander(b.session(t, s.site), GesteCode, nil); !errors.As(err, &lim) {
 		t.Fatal("quatrième demande du jour :", err)
 	}
-	o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], o: OptionsSession{Site: true}}, b.clk.Now())
+	o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], site: true}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestAccordPerdu(t *testing.T) {
 func TestProuverLaCle(t *testing.T) {
 	b := nouveauBanc(t)
 	s := b.scene(t, "lea")
-	o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], o: OptionsSession{Site: true}}, b.clk.Now())
+	o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], site: true}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

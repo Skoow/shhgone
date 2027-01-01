@@ -91,7 +91,7 @@ func NewService(c Config) (*Service, error) {
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
 	s.codes = map[[16]byte]codeTelephone{}
-	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
+	s.act.m = map[[32]byte]activite{}
 	return s, nil
 }
 
@@ -123,12 +123,6 @@ func (e ErrLimit) Error() string { return "limit" }
 type ErrConflit struct{ Gen uint64 }
 
 func (e ErrConflit) Error() string { return "conflict" }
-
-// OptionsSession : Site : session du site, sinon de l'app.
-type OptionsSession struct {
-	Persistante bool
-	Site        bool
-}
 
 // Dates de comptes.db : jour (minuit UTC) ou mois (premier du mois, minuit UTC).
 const jourS = 86400
@@ -228,7 +222,7 @@ func nulle(b []byte) any {
 // creerCompteTx : compte h, sa première passkey et une session, dans la transaction tx. Pseudo
 // pris, réservé ou interdit : ErrPseudoPris ; v_r déjà pris : ErrRequete (128 bits aléatoires :
 // une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete.
-func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
+func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, now time.Time) ([32]byte, error) {
 	if !pk.valide() || genDe(Profil, nc.BlobProfil) != 1 || genDe(Prive, nc.BlobPrive) != 1 ||
 		!CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
@@ -268,7 +262,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {
 		return [32]byte{}, err
 	}
-	tok, err := s.creerSessionTx(tx, h, o, now)
+	tok, err := s.creerSessionTx(tx, h, false, now)
 	if err == nil {
 		// Dans la transaction (une seule connexion à la base : s.db y attendrait sans fin).
 		tv := sha256.Sum256(tok[:])

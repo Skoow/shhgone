@@ -96,7 +96,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const g = A.auth.obtenir(cd.corps.options, web, A.pk);
     A.sorties.push(g.sortie!);
     const kekEtiq = await cleAes(W.cleAppareil(A.kCompte));
-    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, ...(await preuve()), appareil: await appareil(A.telephone, unb64u(cd.corps.etape)) });
+    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), ...(await preuve()), appareil: await appareil(A.telephone, unb64u(cd.corps.etape)) });
     expect(cf.status).toBe(200);
     jetons.push(cf.corps.session);
     const kekC = W.kekPrf(g.sortie!) as Bytes;
@@ -131,7 +131,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const tapee = W.cleRecupAffichage(A.r).toLowerCase();
     const r = W.cleRecupLire(utf8(tapee));
     expect(r).toEqual(A.r);
-    const rc = await site("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, ...(await preuve()) });
+    const rc = await site("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), ...(await preuve()) });
     expect(rc.status).toBe(200);
     expect(rc.corps.blob_prive).toBeUndefined();
     jetons.push(rc.corps.session);
@@ -140,7 +140,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const nd = await json("POST", "/api/account/signin/begin", {});
     const ng = A.auth.obtenir(nd.corps.options, web, A.pk);
     A.sorties.push(ng.sortie!);
-    const nf = await json("POST", "/api/account/signin/finish", { etape: nd.corps.etape, credential: sansSortiePrf(ng.credential), persistante: true, ...(await preuve()), appareil: await appareil(await cleTelephone(), unb64u(nd.corps.etape)) });
+    const nf = await json("POST", "/api/account/signin/finish", { etape: nd.corps.etape, credential: sansSortiePrf(ng.credential), ...(await preuve()), appareil: await appareil(await cleTelephone(), unb64u(nd.corps.etape)) });
     expect([nf.status, nf.corps.code_demande, Object.keys(nf.corps).sort()]).toEqual([202, true, ["code_demande", "fin", "jeton"]]);
     // Une seule preuve : le téléphone doit accepter, ou 24 h passer (D42-225).
     expect((await site("POST", "/api/account/phone/code", {}, SR)).corps.error).toBe("attente");

@@ -100,7 +100,7 @@ func BenchmarkCodeTelephone(b *testing.B) {
 	bc := nouveauBanc(b)
 	h, _, _ := bc.inscrire(b, "banc")
 	cred := bc.credsDe(b, h)[0]
-	site, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: true}}, bc.clk.Now())
+	site, err := bc.s.ouvrir(h, entree{cred: cred, site: true}, bc.clk.Now())
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func BenchmarkFermerLAutre(b *testing.B) {
 	cred := bc.credsDe(b, h)[0]
 	ouvrir := func(site bool) Courante {
 		bc.db.Exec(`UPDATE appareils SET coupe=0`)
-		o, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: site}}, bc.clk.Now())
+		o, err := bc.s.ouvrir(h, entree{cred: cred, site: site}, bc.clk.Now())
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func BenchmarkDemande(b *testing.B) {
 	h, _, _ := bc.inscrire(b, "banc")
 	cred := bc.credsDe(b, h)[0]
 	ouvrir := func(site bool) Courante {
-		o, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: site, Persistante: true}}, bc.clk.Now())
+		o, err := bc.s.ouvrir(h, entree{cred: cred, site: site}, bc.clk.Now())
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -256,7 +256,7 @@ func BenchmarkAttestation(b *testing.B) {
 			return err
 		}
 		var err error
-		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{}, bc.clk.Now())
+		tok, err = bc.s.creerSessionTx(tx, h, false, bc.clk.Now())
 		return err
 	})
 	if err != nil {

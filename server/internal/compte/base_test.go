@@ -70,7 +70,7 @@ func TestSchemaComptes(t *testing.T) {
 			"gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER,blob_profil:BLOB,blob_prive:BLOB",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,seule:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
-		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
+		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER," +
 			"cred:BLOB,site:INTEGER",
 		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,p_exact:BLOB,h:BLOB,telephones:INTEGER",
 		"bans_leves":      "id:BLOB,reste:INTEGER",
@@ -320,16 +320,16 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 		t.Fatal(err)
 	}
 	ins := func(v ...string) error {
-		_, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,persistante,site) VALUES(` +
+		_, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,site) VALUES(` +
 			strings.Join(v, ",") + `)`)
 		return err
 	}
-	ok := []string{"randomblob(32)", "x'" + h1 + "'", itoa(mois), itoa(jour), "1", "0"}
+	ok := []string{"randomblob(32)", "x'" + h1 + "'", itoa(mois), itoa(jour), "0"}
 	if err := ins(ok...); err != nil {
 		t.Fatal("session valide refusée :", err)
 	}
 	for i, bad := range []string{"randomblob(31)", "x'" + strings.Repeat("00", 16) + "'",
-		itoa(mois + 86400), itoa(jour + 1), "2", "NULL"} {
+		itoa(mois + 86400), itoa(jour + 1), "NULL"} {
 		v := append([]string(nil), ok...)
 		v[i] = bad
 		if err := ins(v...); err == nil {
@@ -486,6 +486,30 @@ func TestBaseVersion24(t *testing.T) {
 	}
 	if _, err := db.Exec(`UPDATE annuaire SET prolongee=2`); err == nil {
 		t.Fatal("deuxième prolongation acceptée")
+	}
+}
+
+// Base au schéma 26 : une session de 2 h sans usage se ferme au lieu de durer ; les autres gardent leur échéance.
+func TestBaseVersion26(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := store.Ouvrir(p, 26, schemaComptes, schemaProlongee, schemaEspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := insCompte(db, h1, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,persistante,site) SELECT randomblob(32), h, ?1, ?2, 0, 0
+		FROM comptes UNION ALL SELECT randomblob(32), h, ?1, ?2, 1, 1 FROM comptes`, mois, jour); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = OuvrirBase(p); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if n := lignes(t, db, `SELECT site || '/' || expire_jour FROM sessions`); len(n) != 1 || n[0] != "1/"+itoa(jour) {
+		t.Fatal(n)
 	}
 }
 

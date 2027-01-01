@@ -19,7 +19,7 @@ func (b *banc) vole(t testing.TB) (h [16]byte, sienne, volee []byte, app, site [
 	if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h, p, b.clk.Now()) }); err != nil {
 		t.Fatal(err)
 	}
-	o, err := b.s.ouvrir(h, entree{cred: volee, e: nouvelAppareil().e(), o: OptionsSession{Persistante: true}}, b.clk.Now())
+	o, err := b.s.ouvrir(h, entree{cred: volee, e: nouvelAppareil().e()}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestSessionLieeDesSaCreation(t *testing.T) {
 	if _, err := b.db.Exec(`DROP TABLE enveloppes`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.ouvrir(h, entree{cred: sienne, o: OptionsSession{Site: true}}, b.clk.Now()); err == nil {
+	if _, err := b.s.ouvrir(h, entree{cred: sienne, site: true}, b.clk.Now()); err == nil {
 		t.Fatal("ouverture sans enveloppes acceptée")
 	}
 	var n int
