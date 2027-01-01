@@ -5,10 +5,8 @@ import '../commun/emoji.dart';
 import '../theme/couleurs.dart';
 import '../theme/emojis.dart';
 
-/// Les réactions de devant.
 const rapides = ['❤', '👍', '😂', '😮', '😢', '🙏'];
 
-/// Tous nos émojis, par famille.
 class GrilleEmojis extends StatelessWidget {
   const GrilleEmojis({super.key, required this.onChoix, this.marge = EdgeInsets.zero});
   final ValueChanged<String> onChoix;

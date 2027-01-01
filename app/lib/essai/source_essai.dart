@@ -626,7 +626,6 @@ class SourceEssai extends Source {
     if (_fixe == null) Timer(const Duration(seconds: 3), () => accepteTheme(discussion));
   }
 
-  /// L'autre accepte le thème proposé.
   void accepteTheme(String discussion) {
     final p = _duos[discussion];
     if (p != null && !p.accepte) _aDeux(discussion, p.theme);
@@ -971,8 +970,9 @@ class SourceEssai extends Source {
     return true;
   }
 
-  /// Le seul lien d'un autre que cette source connaît.
   bool tropDeDemandes = false;
+
+  /// Le seul lien d'un autre que cette source connaît.
   static const lienConnu = 'shhgone.com/g#v8n3qk7x4rs2hdq8wak9wt';
   @override
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async => refuse
@@ -1055,7 +1055,6 @@ class SourceEssai extends Source {
     notifyListeners();
   }
 
-  /// Un appel reçu, pour voir l'écran.
   void recois(String discussion, {bool video = false}) =>
       _metAppel(AppelDirect(avec: discussion, etat: EtatDirect.entrant, gens: _autres(discussion), video: video));
 
@@ -1566,7 +1565,6 @@ class SourceEssai extends Source {
   /// Ce que contiennent les messages reçus fermés.
   final _scelles = <String, Contenu>{};
 
-  /// Un message protégé arrive de l'autre.
   void arriveProtege(String discussion, Contenu c, {String question = ''}) {
     _scelles['m$_suite'] = c;
     arriveMessage(
@@ -1721,7 +1719,6 @@ class SourceEssai extends Source {
   void repondsVeille(String discussion, String message, {required bool accepte}) =>
       _veille(discussion, message, (r) => r.avec(etat: accepte ? EtatVeille.active : EtatVeille.refusee));
 
-  /// Quelqu'un accepte de veiller sur mon dernier rendez-vous.
   void accepteVeille(String discussion) {
     final m = _fils[discussion]!.lastWhere((m) => m.contenu is RendezVous && m.de == moi.id);
     final qui = _discussions[discussion]!.membres.firstWhere((p) => p.id != moi.id).id;

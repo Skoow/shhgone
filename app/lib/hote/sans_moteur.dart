@@ -5,8 +5,7 @@ import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 
-/// Ce que le pont ne branche pas encore : rien à montrer, et les gestes ne font rien. Chaque fonction
-/// branchée quitte ce fichier pour [SourceMoteur] ; il disparaît avec la dernière.
+/// Ce que le moteur ne sait pas faire : rien à montrer, et les gestes n'ont aucun effet.
 abstract class SansMoteur extends Source {
   // --- pièces
   @override

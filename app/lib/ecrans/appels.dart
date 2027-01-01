@@ -178,7 +178,6 @@ class _ACocher extends StatelessWidget {
   );
 }
 
-/// La carte d'une ligne d'appel.
 class _Fond extends StatelessWidget {
   const _Fond({required this.child, this.coche});
   final Widget child;

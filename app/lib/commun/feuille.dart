@@ -295,7 +295,6 @@ class ListeChoix extends StatelessWidget {
   }
 }
 
-/// Le rond coché d'un choix unique.
 class Rad extends StatelessWidget {
   const Rad(this.oui, {super.key});
   final bool oui;

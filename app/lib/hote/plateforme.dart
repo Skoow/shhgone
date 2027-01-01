@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 
-/// Ce que le téléphone dit de lui.
 class Telephone {
   const Telephone({
     required this.dossier,

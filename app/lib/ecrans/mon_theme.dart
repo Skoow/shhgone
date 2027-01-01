@@ -584,7 +584,6 @@ class _EcranMonThemeState extends State<EcranMonTheme> {
   ]);
 }
 
-/// Un fond à choisir, montré tel qu'il sera.
 class _Motif extends StatelessWidget {
   const _Motif({required this.nom, required this.choisi, required this.onTap, required this.child});
   final String nom;

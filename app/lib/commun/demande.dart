@@ -30,7 +30,6 @@ Future<bool> sur(BuildContext context, String titre, String texte, String oui) a
     ) ??
     false;
 
-/// Des explications : un mot, puis ce qu'il veut dire.
 class Definitions extends StatelessWidget {
   const Definitions(this.l, {super.key});
   final List<(String, String)> l;
@@ -53,7 +52,6 @@ class Definitions extends StatelessWidget {
   }
 }
 
-/// Une ligne qui se touche dans une feuille.
 class Geste extends StatelessWidget {
   const Geste(this.texte, {super.key, required this.onTap, this.danger = false});
   final String texte;

@@ -18,7 +18,6 @@ import 'confort.dart';
 import 'mon_theme.dart';
 import 'theme_deux.dart';
 
-/// Le thème d'une seule discussion.
 Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
   context,
   titre: !d.groupe

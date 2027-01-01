@@ -29,7 +29,6 @@ LinearGradient _fond(Offre o) => LinearGradient(
 Color _plein(Offre o) => Color(o == Offre.confort ? 0xFF4A37B4 : 0xFF086060);
 Color _encreLogo(Offre o) => o == Offre.confort ? _blanc : _or;
 
-/// Le petit S de Confort.
 class PastilleConfort extends StatelessWidget {
   const PastilleConfort({super.key});
 
@@ -263,7 +262,6 @@ class _Carte extends StatelessWidget {
   );
 }
 
-/// Les trois offres en un regard.
 class _Comparer extends StatelessWidget {
   const _Comparer({this.choisie});
   final Offre? choisie;
@@ -808,7 +806,6 @@ Future<void> _arrete(BuildContext context, Abonnement a) => feuille<void>(
   ),
 );
 
-/// Le S de Confort, en pastille de ligne.
 class LogoConfort extends StatelessWidget {
   const LogoConfort({super.key});
 

@@ -275,7 +275,6 @@ Future<void> tapeClef(BuildContext context) async {
   if (code == true && context.mounted) await tapeCode(context);
 }
 
-/// Demande le code donné par l'ancien téléphone.
 Future<void> tapeCode(BuildContext context) => feuille<void>(
   context,
   titre: "Code de l'ancien téléphone",

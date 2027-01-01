@@ -374,7 +374,6 @@ class Ligne extends StatefulWidget {
   final String? valeur;
   final List<Idee>? info;
 
-  /// Interrupteur, s'il y en a un.
   final bool? coche;
   final String? nombre;
   final VoidCallback? onTap;

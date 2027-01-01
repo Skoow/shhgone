@@ -501,7 +501,7 @@ class _ReglageState extends State<_Reglage> {
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
-              // Celle d'ici d'abord ; les deux dernières sont celles des catégories automatiques.
+              // L'icône de cette catégorie d'abord ; les deux dernières sont celles des catégories automatiques.
               for (final i in [
                 _premiere,
                 for (var i = 1; i <= Categorie.icones.length - 2; i++)

@@ -97,7 +97,6 @@ class _LigneGlisseeState extends State<LigneGlissee> {
   }
 }
 
-/// En haut des discussions, s'il y en a d'archivées.
 class LigneArchivees extends StatelessWidget {
   const LigneArchivees(this.l, {super.key});
   final List<Discussion> l;

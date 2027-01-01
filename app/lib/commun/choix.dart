@@ -31,7 +31,6 @@ class LigneCle extends StatelessWidget {
   }
 }
 
-/// Un réglage à plusieurs valeurs, choisies dans une feuille.
 class LigneChoix extends StatelessWidget {
   const LigneChoix(this.choix, {super.key});
   final Choix choix;

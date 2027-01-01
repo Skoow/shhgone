@@ -409,7 +409,6 @@ class Pied extends StatelessWidget {
   }
 }
 
-/// Le message auquel on répond.
 class Citation extends StatelessWidget {
   const Citation(this.r, {super.key, required this.couleur, required this.action});
   final (String, String) r;
@@ -499,7 +498,6 @@ class Film extends StatelessWidget {
   );
 }
 
-/// La languette de l'épingle, en haut de la bulle.
 class _Epingle extends StatelessWidget {
   const _Epingle();
 

@@ -107,7 +107,6 @@ class _DirectState extends State<Direct> {
   }
 }
 
-/// L'appel réduit, en haut de tous les écrans.
 class _Barre extends StatelessWidget {
   const _Barre(this.a, {required this.onTap});
   final AppelDirect a;
@@ -295,7 +294,6 @@ class _Temoin extends StatelessWidget {
   );
 }
 
-/// Un bouton barré.
 class _Barre45 extends CustomPainter {
   _Barre45(this.couleur);
   final Color couleur;

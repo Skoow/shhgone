@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-/// Le S et le nom, au centre.
 class EcranOuverture extends StatelessWidget {
   const EcranOuverture({super.key});
 

@@ -13,8 +13,7 @@ enum Glace {
   /// Ce qui se lit : pastilles de texte.
   menu(flou: 20, jour: .76, nuit: .60),
 
-  /// Le menu d'un appui long : ce qu'il couvre se devine.
-  /// De jour, plus opaque que la maquette (.38) : « Effacer » se lit aussi sur une photo sombre.
+  /// Le menu d'un appui long. De jour, sous .55, « Effacer » ne se lit plus sur une photo sombre.
   appui(flou: 12, jour: .55, nuit: .38, vif: 2.1),
 
   /// Le bouton principal, de la couleur du thème.

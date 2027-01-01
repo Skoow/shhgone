@@ -71,7 +71,6 @@ Future<void> voisPhoto(BuildContext context, Photo p, {bool avant = false, VoidC
   ),
 );
 
-/// Revenir à l'envoi, ou fermer.
 class _Sortie extends StatelessWidget {
   const _Sortie({required this.avant});
   final bool avant;

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-/// Une valeur qu'on règle en glissant le long d'une piste.
 class Glissiere extends StatelessWidget {
   const Glissiere(
     this.v, {

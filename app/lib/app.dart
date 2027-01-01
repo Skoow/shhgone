@@ -38,7 +38,6 @@ class App extends StatelessWidget {
   }
 }
 
-/// La porte de l'app, ou ce qu'il y a derrière.
 class _Accueil extends StatelessWidget {
   const _Accueil();
 
@@ -52,7 +51,6 @@ class _Accueil extends StatelessWidget {
   }
 }
 
-/// Le thème, la langue et la pile des pages.
 class _Cadre extends StatefulWidget {
   const _Cadre({required this.reglages, required this.accueil, this.direct = false, this.voile = false});
 

@@ -24,13 +24,11 @@ Future<void> menu(WidgetTester t, String texte) async {
   await pose(t);
 }
 
-/// Le menu d'une discussion de la liste.
 Future<void> tiens(WidgetTester t, String nom) async {
   await t.longPress(find.text(nom).hitTestable().first);
   await pose(t);
 }
 
-/// Découvre les boutons d'une discussion de la liste.
 Future<void> glisse(WidgetTester t, String nom) async {
   await t.drag(find.text(nom).hitTestable().first, const Offset(-160, 0));
   await pose(t);
@@ -50,8 +48,7 @@ Future<void> _recoit(WidgetTester t, Contenu c, {String question = ''}) async {
   await pose(t);
 }
 
-/// Fait défiler jusque-là, puis touche.
-/// Dans une feuille ou une page courte : amène, puis touche.
+/// Pour une feuille ou une page courte ; une longue liste demande [vers].
 Future<void> amene(WidgetTester t, String nom) async {
   await t.ensureVisible(find.bySemanticsLabel(nom).first);
   await pose(t);
@@ -1090,12 +1087,10 @@ final Map<String, Chemin> ecrans = {
   },
 };
 
-/// Un endroit de l'app d'où ouvrir une feuille.
 BuildContext contexte(WidgetTester t) => t.element(find.text('Discussions').first);
 
 SourceEssai source(WidgetTester t) => t.widget<Donnees>(find.byType(Donnees)).notifier! as SourceEssai;
 
-/// Laisse le moteur graphique lire ou écrire une image, hors du temps des essais.
 Future<void> grosRate(WidgetTester t, EtatFichier etat) async {
   await discussion(t, 'Max');
   source(t).ecris('max', Document('Chantier.mov', 1800000000, ref: 'c', etat: etat));

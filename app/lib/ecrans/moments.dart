@@ -29,7 +29,6 @@ import 'signalement.dart';
 const _blanc = Color(0xFFFFFFFF);
 const _tous = 'Mes contacts';
 
-/// La rangée des Moments, en haut des contacts.
 class RangeeMoments extends StatelessWidget {
   const RangeeMoments({super.key});
 

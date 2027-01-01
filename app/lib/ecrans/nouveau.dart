@@ -71,7 +71,6 @@ Future<void> _quoi(BuildContext context) => feuille(
   },
 );
 
-/// Un contact à choisir dans la liste.
 Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Personne> onChoix) => feuille(
   context,
   titre: titre,

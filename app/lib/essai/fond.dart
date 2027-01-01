@@ -8,7 +8,7 @@ import '../theme/oklch.dart';
 import '../theme/trace.dart';
 import 'plan.dart' as plan;
 
-/// Une ville inventée, dessinée : celle de la maquette.
+/// Une ville inventée, pour essayer la carte sans réseau.
 class FondEssai extends Fond {
   @override
   Size get taille => const Size(390, 844);

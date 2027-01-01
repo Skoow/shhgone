@@ -18,7 +18,6 @@ const _couleurs = [
   Color(0xFFF0803C),
 ];
 
-/// Les mois entiers depuis la création d'un compte.
 int moisDepuis(DateTime d, DateTime n) => max(0, (n.year - d.year) * 12 + n.month - d.month - (n.day < d.day ? 1 : 0));
 
 /// L'âge d'un compte : ses années au centre d'un hexagone, une facette de plus tous les deux mois.

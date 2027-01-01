@@ -6,7 +6,6 @@ import '../theme/icones.dart';
 import 'composants.dart';
 import 'selection.dart';
 
-/// Un champ de texte, sans décor : le même partout.
 class Champ extends StatefulWidget {
   const Champ({
     super.key,
@@ -167,7 +166,6 @@ class Case extends StatelessWidget {
   }
 }
 
-/// La barre de recherche, en haut des discussions et des contacts.
 class Recherche extends StatelessWidget {
   const Recherche({
     super.key,

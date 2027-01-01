@@ -370,7 +370,6 @@ class _Membre extends StatelessWidget {
   }
 }
 
-/// Ce qu'on peut faire avec un membre.
 Future<void> _membre(BuildContext context, String groupe, Personne p) {
   final s = Donnees.lis(context);
   return feuille(
@@ -589,7 +588,6 @@ class _LienState extends State<_Lien> {
   }
 }
 
-/// Un lien, et de quoi le copier.
 class CaseLien extends StatelessWidget {
   const CaseLien(this.lien, {super.key});
 

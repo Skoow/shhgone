@@ -52,7 +52,6 @@ String? _nom(ContextMenuButtonType t) => switch (t) {
   _ => null,
 };
 
-/// Les deux bouts d'une sélection.
 class Poignees extends TextSelectionControls with TextSelectionHandleControls {
   static const _rond = 14.0;
 

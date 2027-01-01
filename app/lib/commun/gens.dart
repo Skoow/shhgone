@@ -4,7 +4,6 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'composants.dart';
 
-/// Une grille de personnes ou de discussions à cocher.
 class Gens extends StatelessWidget {
   const Gens(this.l, {super.key, required this.choisis, required this.onTouche});
   final List<({String id, String nom, Widget image})> l;

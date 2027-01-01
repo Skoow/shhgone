@@ -98,7 +98,6 @@ class _Oeil1 extends CustomPainter {
 
 final _s = lisTrace('M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47');
 
-/// Le logo : un S et son point.
 class Logo extends StatelessWidget {
   const Logo({super.key, required this.taille, required this.couleur, this.trait = 13, this.point});
   final double taille, trait;

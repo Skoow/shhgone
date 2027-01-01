@@ -24,7 +24,6 @@ Future<void> polices() async {
 
 final _cadre = GlobalKey();
 
-/// Ouvre l'app d'essai sur un écran de cette taille.
 Future<SourceEssai> ouvre(
   WidgetTester t, {
   Size taille = moyen,

@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 
-/// Couleur OKLCH (clarté 0 à 1, chroma, teinte en degrés) vers sRGB, comme dans la maquette.
+/// Couleur OKLCH (clarté 0 à 1, chroma, teinte en degrés) vers sRGB.
 Color oklch(double l, double c, double h, [double alpha = 1]) {
   final r = h * pi / 180, a = c * cos(r), b = c * sin(r);
   final x = pow(l + .3963377774 * a + .2158037573 * b, 3);

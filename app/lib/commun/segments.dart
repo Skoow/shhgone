@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../theme/couleurs.dart';
 import 'composants.dart';
 
-/// Quelques choix côte à côte, un seul allumé.
 class Segments extends StatelessWidget {
   const Segments(this.l, {super.key, required this.choisi, required this.onChoix, this.fond});
   final List<String> l;

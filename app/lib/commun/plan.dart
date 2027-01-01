@@ -265,7 +265,6 @@ class _PointeurState extends State<Pointeur> with SingleTickerProviderStateMixin
   }
 }
 
-/// Un panneau de glace posé sur une carte.
 class Panneau extends StatelessWidget {
   const Panneau({super.key, required this.child, this.rayon = 26, this.marge = const EdgeInsets.all(16)});
   final Widget child;

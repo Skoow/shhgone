@@ -259,7 +259,6 @@ class CarteLieu extends StatelessWidget {
   }
 }
 
-/// Un point sur toute la carte.
 class EcranLieu extends StatelessWidget {
   const EcranLieu(this.ou, {super.key, required this.qui, required this.mot, this.direct = false});
   final Offset ou;

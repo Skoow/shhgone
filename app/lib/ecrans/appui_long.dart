@@ -10,7 +10,6 @@ import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'emojis.dart';
 
-/// Un geste d'un menu d'appui long.
 class Entree {
   const Entree(this.icone, this.nom, this.fait, {this.danger = false});
   final String icone, nom;

@@ -813,12 +813,10 @@ class Appel {
 
 enum EtatDirect { entrant, sonne, enCours, sansReponse }
 
-/// L'appel du moment, un seul à la fois.
-/// Un appel s'enregistre à découvert : par moi, par quelqu'un d'autre, ou plus du tout une fois refusé.
-///
-/// Rien ne s'enregistre avant l'accord : [attend] le leur, [demande] le mien.
+/// Rien ne s'enregistre avant l'accord de tous : [attend] le leur, [demande] le mien. [refuse] vaut pour tout l'appel.
 enum Enregistre { non, attend, demande, parMoi, parAutre, refuse }
 
+/// L'appel en cours, un seul à la fois.
 class AppelDirect {
   const AppelDirect({
     required this.avec,

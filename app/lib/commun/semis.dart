@@ -22,7 +22,7 @@ class _Pose {
   }
 }
 
-/// Les dessins serrés sans se toucher, sur un carreau qui se répète. Le même tirage que la maquette.
+/// Les dessins serrés sans se toucher, sur un carreau qui se répète.
 List<_Pose> _semis(String nom) {
   var g = 11;
   double alea() => (g = g * 16807 % 2147483647) / 2147483647;
@@ -159,7 +159,6 @@ class Semis extends StatelessWidget {
 ImageProvider imageFond(ThemeCree t) =>
     ResizeImage(t.photo == null ? AssetImage('soies/${t.soie}.webp') : MemoryImage(t.photo!), width: 1080);
 
-/// Un dégradé accordé à la teinte du thème.
 class Degrade extends StatelessWidget {
   const Degrade(this.rang, {super.key});
   final int rang;

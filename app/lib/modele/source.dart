@@ -193,6 +193,7 @@ abstract class Source extends ChangeNotifier {
   void vote(String discussion, String message, int reponse);
 
   // --- groupes : le serveur refuse ce qui demande d'être administrateur.
+
   /// Rend l'identifiant du groupe créé ; rien : pas créé. [vie] : il s'efface chez tous à la fin.
   Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false});
   void renommeGroupe(String groupe, String nom);
@@ -222,6 +223,7 @@ abstract class Source extends ChangeNotifier {
   List<({String id, String nom})> get attentesGroupe => const [];
 
   // --- personnes
+
   /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.
   Future<bool> bloque(String id);
   void debloque(String id);
@@ -386,7 +388,7 @@ abstract class Source extends ChangeNotifier {
   void effaceEnregistrement(String appel);
   void remetsEnregistrement(String appel, Vocal v);
 
-  // --- pas encore branché au moteur : sans effet tant que la source réelle ne le reprend pas.
+  // --- documents, lieux et rendez-vous
 
   /// Laisse choisir un document du téléphone, sans l'envoyer. Rien : abandonné.
   Future<Document?> choisisDocument() async => null;
@@ -399,9 +401,7 @@ abstract class Source extends ChangeNotifier {
   void telecharge(String discussion, String message) {}
   void telechargePhoto(String discussion, String message) {}
 
-  /// Le gros fichier d'un [Avis.perdu], s'il est encore sur ce téléphone.
-
-  /// Un envoi neuf depuis ce téléphone. Faux : le fichier n'y est plus, il faut le choisir de nouveau.
+  /// Renvoie le gros fichier d'un [Avis.perdu] depuis ce téléphone. Faux : le fichier n'y est plus, il faut le choisir de nouveau.
   Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async => false;
   void arreteEnvoi(String discussion, String message) {}
   void arreteTelechargement(String discussion, String message) {}

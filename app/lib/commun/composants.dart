@@ -118,7 +118,6 @@ class Rond extends StatelessWidget {
   }
 }
 
-/// Le bouton rond et plein d'une page : écrire, appeler.
 class Plus extends StatelessWidget {
   const Plus(this.icone, {super.key, required this.nom, required this.onTap});
   final String icone, nom;
@@ -145,7 +144,6 @@ class Plus extends StatelessWidget {
 
 enum Genre { plein, doux, danger }
 
-/// Un bouton sur toute la largeur.
 class Gros extends StatelessWidget {
   const Gros(
     this.texte, {
@@ -246,7 +244,6 @@ class Nombre extends StatelessWidget {
   }
 }
 
-/// Une pastille de filtre, en haut d'une liste.
 class Filtre extends StatelessWidget {
   const Filtre(
     this.texte, {
@@ -341,7 +338,6 @@ class Interrupteur extends StatelessWidget {
   }
 }
 
-/// Le petit « i » des explications, partout le même.
 class Info extends StatelessWidget {
   const Info({super.key, required this.onTap});
   final VoidCallback onTap;
@@ -378,7 +374,6 @@ class Heure extends StatelessWidget {
   Widget build(BuildContext context) => Text(texte, style: style(12.5, 400, Th.of(context).gris).copyWith(height: 1.3));
 }
 
-/// Un titre de section : petit, léger, gris.
 class Titre extends StatelessWidget {
   const Titre(this.texte, {super.key, this.marge = const EdgeInsets.fromLTRB(32, 20, 32, 8), this.suite});
   final String texte;

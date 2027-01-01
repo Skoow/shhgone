@@ -1264,7 +1264,7 @@ class SourceMoteur extends SansMoteur {
   /// Dossier de chaque gros fichier reçu depuis que l'app est ouverte, par pièce.
   final _gros = <String, String>{};
 
-  /// Ceux qui s'écrivent.
+  /// Gros fichiers en cours d'écriture.
   final _enCours = <String>{};
   var _fichiers = Future<void>.value();
 

@@ -265,7 +265,6 @@ class _Anneau extends CustomPainter {
   bool shouldRepaint(_Anneau o) => o.part != part || o.c.action != c.action;
 }
 
-/// L'image d'une discussion, à deux ou en groupe.
 class AvatarDiscussion extends StatelessWidget {
   const AvatarDiscussion(
     this.d, {

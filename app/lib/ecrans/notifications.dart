@@ -39,7 +39,6 @@ class EcranNotifications extends StatelessWidget {
   );
 }
 
-/// Une notification telle qu'elle s'affichera.
 class _Exemple extends StatelessWidget {
   const _Exemple();
 

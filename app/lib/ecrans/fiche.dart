@@ -175,7 +175,6 @@ class Trio extends StatelessWidget {
   }
 }
 
-/// Le haut de l'historique des appels avec quelqu'un.
 class EntetePersonne extends StatelessWidget {
   const EntetePersonne(this.d, {super.key, required this.sous});
   final Discussion d;
@@ -336,7 +335,6 @@ class _EnDirect extends StatelessWidget {
   }
 }
 
-/// Les notifications d'une seule discussion.
 String notifDe(Discussion d, Reglages r) => d.silence
     ? 'Aucune'
     : r.strict || d.notif == null
@@ -607,7 +605,7 @@ Future<void> bloque(BuildContext context, Personne p) async {
   if (nav.mounted) await bloqueDit(nav.context, s, p);
 }
 
-/// Bloquer vient d'être promis : un échec se dit.
+/// Bloque, et prévient si le serveur ne l'a pas fait.
 Future<void> bloqueDit(BuildContext context, Source s, Personne p) async {
   if (!await s.bloque(p.id) && context.mounted) dit(context, '${p.nom} : blocage raté, à refaire', icone: 'x-circle');
 }
