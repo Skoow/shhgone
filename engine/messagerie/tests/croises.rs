@@ -18,8 +18,10 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf};
-use shhdrop_messagerie::fichiers::Transfert;
+use shhdrop_messagerie::discussions::{
+    self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf, PETIT_MAX,
+};
+use shhdrop_messagerie::fichiers::{Original, Transfert};
 use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::suppression::{self, Suppression};
 use shhdrop_messagerie::{preuve, profil};
@@ -4950,6 +4952,55 @@ fn photo_dans_un_groupe() {
     };
     assert_eq!(enregistree(A), [m.ik(B), m.ik(TROIS)]);
     assert!(enregistree(B).is_empty() && enregistree(TROIS).is_empty());
+}
+
+/// L'auteur d'un gros fichier peut le renvoyer tant qu'un seul membre ne l'a pas ; une fois chez tous, plus rien à faire.
+#[test]
+fn gros_fichier_dans_un_groupe() {
+    const TROIS: usize = 2;
+    let mut m = Monde::contacts_faits(3, 5);
+    let ik = m.groupe(A, &[B, TROIS]);
+    let taille = PETIT_MAX + 1;
+    let quoi = Neuf::Gros {
+        piece: nouvel_id().unwrap(),
+        nom: Zeroizing::new("film.mkv".to_owned()),
+        mime: "video/x-matroska".into(),
+        taille,
+        original: Original {
+            chemin: Zeroizing::new(taille.to_string()),
+            date: 0,
+            absent: false,
+            plein: false,
+        },
+    };
+    m.dire(A, "gros fichier", |demande| D::Envoyer {
+        demande,
+        ik,
+        quoi,
+        minuteur: 5,
+    });
+    m.calmer();
+    for (v, restent) in [(B, 1), (TROIS, 0)] {
+        let id = m.discussions(v).unwrap().fil(&ik).next().unwrap().id;
+        m.dire(v, "télécharger", |demande| D::Agir {
+            demande,
+            ik,
+            id,
+            acte: Acte::Telecharger,
+        });
+        m.calmer();
+        assert_eq!(
+            (m.tels[v].pieces.len(), m.srv.fichiers.l.len()),
+            (1, restent)
+        );
+        let l = m.discussions(A).unwrap().fil(&ik);
+        let l = l.filter_map(|l| match &l.corps {
+            Corps::Piece(p) => Some(p.transfert.clone()),
+            _ => None,
+        });
+        let chez_tous = l.collect::<Vec<_>>() == [Transfert::Recue];
+        assert_eq!(chez_tous, restent == 0);
+    }
 }
 
 /// Seul dans son groupe : il se ferme avec le compte.

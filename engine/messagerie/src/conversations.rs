@@ -135,6 +135,8 @@ pub enum Erreur {
     PasMaintenant,
     /// Le serveur n'a pas, ou plus, ce fichier pour nous.
     FichierAbsent,
+    /// Pas de place au serveur, ou un autre gros fichier y attend déjà dans cette conversation.
+    FichierPlein,
     /// Lien de canal retiré, remplacé ou fini.
     LienInconnu,
     /// Le canal a tous ses abonnés, ou trop de demandes attendent.
@@ -3494,6 +3496,7 @@ impl Conversations {
                 Ok(_) => Ok(None),
                 Err(Reseau) => Err(Erreur::Reseau),
                 Err(Refus(Code::Fichier)) => Err(Erreur::FichierAbsent),
+                Err(Refus(Code::BoitePleine)) => Err(Erreur::FichierPlein),
                 Err(Refus(Code::Requete)) => Err(Erreur::Refuse),
                 Err(Refus(Code::Fermee)) => Err(Erreur::Perdue),
                 Err(_) => Err(Erreur::PasMaintenant),

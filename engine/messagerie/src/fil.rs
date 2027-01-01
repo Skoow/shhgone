@@ -4,7 +4,7 @@
 //!
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
-use crate::fichiers::{Transfert, en_route};
+use crate::fichiers::{Original, Transfert, en_route};
 use crate::garde::{JOUR, PreuveCanal, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{ClePub, Defi, Reconnue, Verdict};
 use crate::protocole::Id;
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
     AFFICHAGE_MS, Capture, Enveloppe, Error, Genre, Graine, Lecture, Message, QuestionPosee,
-    QuestionRecue, Regle, SortePiece, decoder, delai_ms, effacer_json, encoder,
+    QuestionRecue, Regle, SortePiece, decoder, delai_ms, effacer_json, encoder, nouvel_id,
 };
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -25,6 +25,13 @@ pub(crate) const SEPT_JOURS: u8 = 5;
 pub const LIGNES_MAX: usize = 5000;
 /// Identifiants déjà traités gardés par discussion, les plus récents.
 const PASSES: usize = 1000;
+
+/// Plus grand fichier qui n'est pas « gros » (52,4 Mo) : le contenu de 800 morceaux, seule taille que voit le serveur.
+/// Un gros se lit à sa place d'origine et s'écrit chez l'autre au fil du téléchargement : jamais copié par l'app.
+pub const PETIT_MAX: u64 = 799 * 65_536;
+pub const TAILLE_MAX: u64 = 3_000_000_000;
+/// Ce qu'un gros fichier attend au serveur, qui l'impose ; ici, pour le dire à l'heure.
+pub const GROS_MS: u64 = 6 * 3_600_000;
 
 pub type Texte = Zeroizing<String>;
 
@@ -41,7 +48,43 @@ pub struct Piece {
     pub transfert: Transfert,
 }
 
+pub(crate) fn graine() -> Result<Graine, Error> {
+    let mut r = Ok(());
+    let g = Graine::remplir(|o| r = getrandom::fill(o));
+    r.map(|()| g).map_err(|_| Error::MlsInterne)
+}
+
 impl Piece {
+    pub fn gros(&self) -> bool {
+        self.taille > PETIT_MAX
+    }
+
+    /// Nouvel envoi du même original, sans rien de l'ancien.
+    pub(crate) fn cles_neuves(&mut self, date: u64) -> Result<(), Error> {
+        let (Transfert::Envoi {
+            original: Some(o), ..
+        }
+        | Transfert::Perimee(o)) = &self.transfert
+        else {
+            return Ok(());
+        };
+        let original = Original {
+            chemin: o.chemin.clone(),
+            date,
+            absent: false,
+            plein: false,
+        };
+        let (r, k, piece) = (graine()?, graine()?, nouvel_id()?);
+        (self.r, self.piece) = (r, piece);
+        self.transfert = Transfert::Envoi {
+            k,
+            scelles: Vec::new(),
+            pret: false,
+            original: Some(original),
+        };
+        Ok(())
+    }
+
     pub(crate) fn message(&self) -> Message {
         Message::Piece {
             r: self.r.clone(),
@@ -369,6 +412,17 @@ impl Ligne {
         !self.moi && p.is_some_and(|p| p.transfert != Transfert::Recue)
     }
 
+    /// Heure où un gros fichier, toujours pas téléchargé, n'est plus au serveur.
+    pub fn perime(&self) -> Option<u64> {
+        let p = self.piece().filter(|p| p.gros())?;
+        let attend = match &p.transfert {
+            Transfert::Envoi { pret, .. } => *pret,
+            Transfert::Reception { voulue, .. } => !voulue,
+            _ => false,
+        };
+        attend.then(|| self.heure.saturating_add(GROS_MS))
+    }
+
     /// Fichier à avancer.
     pub(crate) fn en_route(&self) -> bool {
         self.piece().is_some_and(en_route) && matches!(self.etat, Etat::Attente | Etat::Recu)
@@ -511,6 +565,15 @@ impl Ligne {
                 let env = Zeroizing::new(octets(c.get("env")?)?);
                 let transfert = Transfert::de_json(c.get("transfert")?)?;
                 let p = piece(decoder(&env).ok()?.message)?;
+                let transfert = match transfert {
+                    // Ce qui en était écrit est parti avec l'app.
+                    Transfert::Reception { k, .. } if p.gros() => Transfert::Reception {
+                        k,
+                        faits: 0,
+                        voulue: false,
+                    },
+                    x => x,
+                };
                 Corps::Piece(Box::new(Piece { transfert, ..p }))
             }
             "protege" => Corps::Protege {
@@ -803,6 +866,8 @@ pub(crate) struct Bilan {
     pub non_lus: usize,
     /// Première échéance (heure du serveur).
     pub fin: u64,
+    /// Premier gros fichier à ne plus attendre (heure du serveur).
+    pub perime: u64,
     /// Fin de la première lecture en cours (horloge monotone).
     pub lecture: u64,
     /// Une de mes demandes de preuve n'est pas jugée.
@@ -878,6 +943,7 @@ impl Fil {
         let mut b = Bilan {
             non_lus: 0,
             fin: u64::MAX,
+            perime: u64::MAX,
             lecture: u64::MAX,
             preuves: false,
             en_route: false,
@@ -886,6 +952,7 @@ impl Fil {
         for l in self.lignes.values() {
             b.non_lus += usize::from(l.non_lu);
             b.fin = b.fin.min(l.fin());
+            b.perime = b.perime.min(l.perime().unwrap_or(u64::MAX));
             match &l.corps {
                 Corps::Protege {
                     lecture: Lecture::Ouvert { fin_ms: Some(f) },
@@ -947,6 +1014,17 @@ impl Fil {
         self.bilan.take();
         self.finir(&l.corps);
         Some(l)
+    }
+
+    /// Quelqu'un a mon gros fichier `id` : plus rien à renvoyer.
+    pub fn telechargee(&mut self, id: &Id) {
+        let mienne = |l: &Ligne| l.moi && l.perime().is_some();
+        if self.ligne(id).is_some_and(mienne)
+            && let Some(l) = self.changer(id)
+            && let Corps::Piece(p) = &mut l.corps
+        {
+            p.transfert = Transfert::Recue;
+        }
     }
 
     /// La pièce de `corps` ne sert plus à personne ici.

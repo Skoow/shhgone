@@ -30,8 +30,8 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) const VERSION: u64 = 3;
 pub(crate) const IDS_MAX: usize = 50;
 const COULEUR_MAX: u8 = 9;
-/// Plus grand fichier d'un message : environ 500 Mo.
-pub const PALIER_MAX: u32 = 8000;
+/// Plus grand fichier d'un message : 3 Gio.
+pub const PALIER_MAX: u32 = 49_153;
 const MIME_MAX: usize = 100;
 const SORTE_MAX: usize = 32;
 /// Borne dure de l'encodeur : le JSON fait 3 900 octets au plus (la charge utile d'une trame est
@@ -1634,7 +1634,7 @@ mod tests {
             r#""k":"profil","pseudo":"Lea","couleur":1,"avatar":{{"r":"{r}","piece":{p},"palier":160,"z":1}}"#
         ));
         refuse(&format!(
-            r#""k":"profil","pseudo":"Lea","couleur":1,"avatar":{{"r":"{r}","piece":{p},"palier":16385}}"#
+            r#""k":"profil","pseudo":"Lea","couleur":1,"avatar":{{"r":"{r}","piece":{p},"palier":16384}}"#
         ));
     }
 
@@ -1658,12 +1658,11 @@ mod tests {
             )),
             Message::Piece { .. }
         ));
-        // paliers de §29.3 jusqu'à 8 000 seulement
-        for ok in [1, 16, 80, 160, 400, 800, 1600, 4000, 8000] {
+        for ok in BUCKETS {
             accepte(&base(&ok.to_string(), "a", "a/b", "1", "fichier", "1"));
         }
         for ko in [
-            "0", "2", "79", "8001", "16385", "32769", "-80", "80.5", "\"80\"", "null",
+            "0", "2", "79", "8001", "49152", "81921", "-80", "80.5", "\"80\"", "null",
         ] {
             refuse(&base(ko, "a", "a/b", "1", "fichier", "null"));
         }
@@ -1707,7 +1706,7 @@ mod tests {
         // l'encodeur applique les mêmes règles
         let mut m = piece(SortePiece::Image, None);
         if let Message::Piece { palier, .. } = &mut m {
-            *palier = 16385;
+            *palier = 16384;
         }
         assert_eq!(encoder(&env(m)).unwrap_err(), Error::MessageInvalide);
         let mut m = piece(SortePiece::Image, None);

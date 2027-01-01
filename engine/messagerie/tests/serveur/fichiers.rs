@@ -119,6 +119,15 @@ impl Fichiers {
         204
     }
 
+    /// Comme [`Fichiers::envoyer`], sans garder les octets.
+    pub fn compter(&mut self, chemin: &str, jeton: &str, taille: usize) -> u16 {
+        let n = Self::segment(chemin);
+        let f = self.du_jeton(jeton).unwrap();
+        assert_eq!(Some(taille), segment_size(f.morceaux, n));
+        f.segments.insert(n, vec![]);
+        204
+    }
+
     pub fn recevoir(&mut self, chemin: &str, jeton: &str) -> (u16, Vec<u8>) {
         let n = Self::segment(chemin);
         let segment = self.du_jeton(jeton).map(|f| f.segments[&n].clone());
@@ -151,6 +160,18 @@ pub fn app(
             let fin = de as usize + octets.len();
             p.resize(p.len().max(fin), 0);
             p[de as usize..fin].copy_from_slice(&octets);
+            Reponse::Ecrit(true)
+        }
+        // Original de zéros, dont le chemin est la taille ; téléchargé, il est noté vide une fois montré.
+        Quoi::LireOriginal { chemin, de, a } => {
+            let octets = Zeroizing::new(vec![0; (a - de) as usize]);
+            Reponse::Original(Some((octets, chemin.parse().unwrap(), 0)))
+        }
+        Quoi::Telecharger { octets, fin, .. } => {
+            assert!(octets.iter().all(|o| *o == 0));
+            if fin {
+                pieces.insert(cle, vec![]);
+            }
             Reponse::Ecrit(true)
         }
         Quoi::Envoyer {

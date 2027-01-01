@@ -21,16 +21,17 @@ class Refus implements Exception {
 /// Le moteur, son réseau et son stockage, dans un isolat à eux. Vu du fil d'affichage : des demandes, et
 /// des vues qui arrivent quand elles changent.
 class Hote {
-  Hote._(this._plateforme, this._vue);
+  Hote._(this._plateforme, this._vue, this._telecharge);
 
   /// [site] : `https://…` ; [bibliotheque] : chemin de celle du moteur, pour les essais.
   static Future<Hote> lance({
     required Uri site,
     required Plateforme plateforme,
     required void Function(Action) vue,
+    Future<void> Function(Action, Uint8List)? telecharge,
     String? bibliotheque,
   }) async {
-    final h = Hote._(plateforme, vue);
+    final h = Hote._(plateforme, vue, telecharge);
     final tel = await plateforme.telephone();
     h._arrivees.listen(h._recois);
     h._isolat = await Isolate.spawn(_Poste.entre, (
@@ -53,6 +54,9 @@ class Hote {
 
   final Plateforme _plateforme;
   final void Function(Action) _vue;
+
+  /// Écrit un bout d'un gros fichier là où la personne le veut.
+  final Future<void> Function(Action, Uint8List)? _telecharge;
   final _arrivees = ReceivePort();
   final _pret = Completer<void>();
   final _attendues = <int, Completer<Action>>{};
@@ -119,6 +123,11 @@ class Hote {
               a,
               () => a['genre'] == 'creer' ? _plateforme.creePasskey(options) : _plateforme.utilisePasskey(options),
             );
+          case 'telecharger':
+            _systeme(a, () async {
+              await _telecharge!(a, o!);
+              return true;
+            });
           default:
             _vue(a);
         }
@@ -204,7 +213,7 @@ class _Poste {
       case ('cles', _, _):
         // Le trousseau ne répond pas encore (téléphone jamais déverrouillé) : plus tard.
         Timer(const Duration(seconds: 2), _demandeCles);
-      case ('trousseau', final int n, final Object? ok):
+      case ('trousseau' || 'telecharger', final int n, final Object? ok):
         _donne({'e': 'range', 'n': n, 'ok': ok == true});
       case (_, final int n, final Object? o):
         _donne({'e': 'octets', 'n': n, 'o': ?(o == null ? null : 0)}, [?o as Uint8List?]);
@@ -319,6 +328,10 @@ class _Poste {
           _segment(a, de(a));
         case 'source_lire':
           _rends(a, Pieces.source(a['chemin']! as String, a['de']! as int, a['fin']! as int));
+        case 'original_lire':
+          final l = Pieces.original(a['chemin']! as String, a['de']! as int, a['fin']! as int);
+          final r = l == null ? const <String, Object?>{} : {'o': 0, 'taille': l.taille, 'date': l.date};
+          scheduleMicrotask(() => _donne({'e': 'original', 'n': a['n'], ...r}, [?l?.octets]));
         case 'piece_lire':
           _rends(a, _pieces.lis(a['dossier']! as String, a['de']! as int));
         case 'piece_ecrire':

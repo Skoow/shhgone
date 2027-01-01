@@ -60,17 +60,20 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
             }
             "tais" -> activite.hors(fil, rend) { taire() }
             "ouvre" -> {
+                val cle = appel.argument<String>("cle")!!
                 val nom = appel.argument<String>("nom")!!
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return activite.hors(fil, rend) { ouvrir(nom) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return activite.hors(fil, rend) { ouvrir(cle, nom) }
                 avec(Manifest.permission.WRITE_EXTERNAL_STORAGE) { oui ->
                     activite.hors(fil, rend) {
                         check(oui)
-                        ouvrirAncien(nom)
+                        ouvrirAncien(cle, nom)
                     }
                 }
             }
-            "ajoute" -> activite.hors(fil, rend) { sortie!!.write(appel.argument<ByteArray>("o")!!) }
-            "ferme" -> activite.hors(fil, rend) { fermer(appel.argument("garde")!!) }
+            "ajoute" -> activite.hors(fil, rend) {
+                sorties.getValue(appel.argument("cle")!!).flux.write(appel.argument<ByteArray>("o")!!)
+            }
+            "ferme" -> activite.hors(fil, rend) { fermer(appel.argument("cle")!!, appel.argument("garde")!!) }
             else -> rend.notImplemented()
         }
     }
@@ -78,7 +81,7 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     fun quitte() = fil.execute {
         finir()
         taire()
-        fermer(garde = false)
+        sorties.keys.toList().forEach { runCatching { fermer(it, garde = false) } }
     }
 
     private fun avec(permission: String, suite: (Boolean) -> Unit) {
@@ -250,8 +253,9 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
 
     // --- document : dans Téléchargements, visible une fois entier ; son nom a été nettoyé par le moteur.
 
-    private var sortie: FileOutputStream? = null
-    private var publie: ((Boolean) -> Unit)? = null
+    private class Sortie(val flux: FileOutputStream, val publie: (Boolean) -> Unit)
+
+    private val sorties = HashMap<String, Sortie>()
 
     init {
         fil.execute { runCatching { balayer() } }
@@ -273,33 +277,34 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun ouvrir(nom: String): String {
-        fermer(garde = false)
+    private fun ouvrir(cle: String, nom: String): String {
+        fermer(cle, garde = false)
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nom)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolveur.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
-        publie = { garde ->
+        val publie = { garde: Boolean ->
             if (garde) {
                 val visible = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 check(resolveur.update(uri, visible, null, null) == 1)
             } else {
                 resolveur.delete(uri, null, null)
             }
+            Unit
         }
-        sortie = ParcelFileDescriptor.AutoCloseOutputStream(resolveur.openFileDescriptor(uri, "w")!!)
+        garder(cle, publie) { ParcelFileDescriptor.AutoCloseOutputStream(resolveur.openFileDescriptor(uri, "w")!!) }
         return DOSSIER
     }
 
     @Suppress("DEPRECATION")
     private fun telechargements() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
 
-    private fun ouvrirAncien(nom: String): String {
-        fermer(garde = false)
+    private fun ouvrirAncien(cle: String, nom: String): String {
+        fermer(cle, garde = false)
         val d = telechargements().apply { mkdirs() }
         val part = File.createTempFile("shhgone", ".part", d)
-        publie = { garde ->
+        val publie = { garde: Boolean ->
             if (garde) {
                 val x = File(nom)
                 val f = generateSequence(1) { it + 1 }
@@ -310,24 +315,27 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
             } else {
                 part.delete()
             }
+            Unit
         }
-        sortie = FileOutputStream(part)
+        garder(cle, publie) { FileOutputStream(part) }
         return DOSSIER
     }
 
-    private fun fermer(garde: Boolean) {
-        val (s, p) = (sortie to publie).also {
-            sortie = null
-            publie = null
-        }
+    private fun garder(cle: String, publie: (Boolean) -> Unit, ouvre: () -> FileOutputStream) {
+        val flux = runCatching(ouvre).onFailure { publie(false) }.getOrThrow()
+        sorties[cle] = Sortie(flux, publie)
+    }
+
+    private fun fermer(cle: String, garde: Boolean) {
+        val s = sorties.remove(cle) ?: return check(!garde)
         try {
-            if (garde) s!!.fd.sync()
-            s?.close()
+            if (garde) s.flux.fd.sync()
+            s.flux.close()
         } catch (e: Exception) {
-            p?.invoke(false)
+            s.publie(false)
             throw e
         }
-        p?.invoke(garde)
+        s.publie(garde)
     }
 
     private companion object {

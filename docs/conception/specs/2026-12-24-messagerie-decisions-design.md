@@ -2005,6 +2005,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Espace** : 3, 5 et 10 Go, tout compté, sauf les messages écrits. Tenu par le serveur, pas par l'app : jetons anonymes de 50 Mo (`2027-01-01-gros-fichiers-et-espace-design.md` §3). Rien de codé.
   - **Gros fichier** : plus de 50 Mo, 3 Go au plus, un seul à la fois par compte, 6 h depuis la fin de l'envoi. « Renvoyer » est un envoi neuf, avec une clé neuve. Codé sur le serveur, sauf « un seul par compte » : un seul par
     conversation tant que le permis (§2) n'existe pas.
+  - **Gros fichier, sur les téléphones** (codé, fermé au public) : aucune copie ; chiffré pendant l'envoi, vérifié et écrit pendant le téléchargement, montré entier (même document, §5). Le choix d'un document reste à faire.
   - **Identité jetable** : 1, 7 ou 30 jours au choix, sans prolongation (*remplacé par D42-299 : 7 jours, prolongeable*). **Vidéo** : 5 min dans une discussion, 3 min pour un Moment.
   - **Contre la surcharge** (codé) : 30 Go de fichiers créés par jour et par connexion, 100 Go par adresse IPv4 ; 25 000 et 200 000 segments par jour ; dernier quart du disque sans gros fichiers ; dernier quart du relais
     d'appel pour les adresses qui n'y ont rien. Une app modifiée ne peut que se faire refuser. Limite : beaucoup d'adresses et de faux comptes remplissent encore le disque, d'où les jetons et l'attestation.

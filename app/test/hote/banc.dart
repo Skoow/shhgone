@@ -248,8 +248,11 @@ class MediasEssai implements Medias {
   var permis = true, plein = false;
   Uint8List? joue_;
   var _tours = 0;
-  final _ouvert = BytesBuilder();
-  String? _nom;
+
+  /// Écriture tenue jusque-là.
+  Completer<void>? attente;
+
+  final ouverts = <String, (String, BytesBuilder)>{};
 
   /// Ce que Téléchargements contient.
   final dossier = <String, Uint8List>{};
@@ -280,21 +283,22 @@ class MediasEssai implements Medias {
   Future<void> tais() async => joue_ = null;
 
   @override
-  Future<String> ouvreFichier(String nom) async {
-    _nom = nom;
-    _ouvert.clear();
+  Future<String> ouvreFichier(String cle, String nom) async {
+    ouverts[cle] = (nom, BytesBuilder());
     return 'Téléchargements';
   }
 
   @override
-  Future<void> ajoute(Uint8List o) async {
-    if (plein) throw PlatformException(code: 'refus');
-    _ouvert.add(o);
+  Future<void> ajoute(String cle, Uint8List o) async {
+    await attente?.future;
+    if (plein || !ouverts.containsKey(cle)) throw PlatformException(code: 'refus');
+    ouverts[cle]!.$2.add(o);
   }
 
   @override
-  Future<void> fermeFichier({required bool garde}) async {
-    if (garde) dossier[_nom!] = _ouvert.takeBytes();
+  Future<void> fermeFichier(String cle, {required bool garde}) async {
+    final x = ouverts.remove(cle);
+    if (garde) dossier[x!.$1] = x.$2.takeBytes();
   }
 }
 

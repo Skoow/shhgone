@@ -34,8 +34,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 const JOUR: u64 = 86_400_000;
-/// Palier d'un fichier au plus : 50 Mo environ (`MorceauxCanal` du serveur).
-pub(crate) const PALIER_CANAL: u32 = 800;
 /// Durées d'une publication, comptées depuis son heure : 1 h, 1 jour, 7 jours.
 pub const MINUTEURS: [u8; 3] = [3, 4, 5];
 const MINUTE: u64 = 60_000;

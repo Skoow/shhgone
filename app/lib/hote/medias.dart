@@ -19,12 +19,13 @@ abstract interface class Medias {
   Future<void> joue(Uint8List son, Duration de, double vitesse);
   Future<void> tais();
 
-  /// Un fichier neuf dans Téléchargements, sans rien écraser ; rend le nom du dossier. Un seul à la fois.
-  Future<String> ouvreFichier(String nom);
-  Future<void> ajoute(Uint8List o);
+  /// Un fichier neuf dans Téléchargements, sans rien écraser ; rend le nom du dossier. [cle] le désigne ensuite ; déjà
+  /// ouverte, ce qu'elle avait écrit s'efface.
+  Future<String> ouvreFichier(String cle, String nom);
+  Future<void> ajoute(String cle, Uint8List o);
 
   /// Pas gardé : effacé.
-  Future<void> fermeFichier({required bool garde});
+  Future<void> fermeFichier(String cle, {required bool garde});
 }
 
 class MediasNatifs implements Medias {
@@ -45,9 +46,11 @@ class MediasNatifs implements Medias {
   @override
   Future<void> tais() => _canal.invokeMethod('tais');
   @override
-  Future<String> ouvreFichier(String nom) async => (await _canal.invokeMethod<String>('ouvre', {'nom': nom}))!;
+  Future<String> ouvreFichier(String cle, String nom) async =>
+      (await _canal.invokeMethod<String>('ouvre', {'cle': cle, 'nom': nom}))!;
   @override
-  Future<void> ajoute(Uint8List o) => _canal.invokeMethod('ajoute', {'o': o});
+  Future<void> ajoute(String cle, Uint8List o) => _canal.invokeMethod('ajoute', {'cle': cle, 'o': o});
   @override
-  Future<void> fermeFichier({required bool garde}) => _canal.invokeMethod('ferme', {'garde': garde});
+  Future<void> fermeFichier(String cle, {required bool garde}) =>
+      _canal.invokeMethod('ferme', {'cle': cle, 'garde': garde});
 }

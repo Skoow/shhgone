@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' show AppLifecycleState;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -121,6 +123,59 @@ void main() {
       await attend(() => doc().etat == EtatFichier.ici, 'écrit');
       expect(doc().dossier, 'Téléchargements');
       expect(ma.dossier['Plan.pdf'], gros);
+
+      // Un gros fichier : lu où il est, écrit au fil du téléchargement ; rien n'en est gardé par l'app.
+      final tres = Uint8List(53 << 20);
+      for (var i = 0; i < tres.length; i += 97) {
+        tres[i] = i >> 7;
+      }
+      f.writeAsBytesSync(tres);
+      int poids(TelephoneEssai t) {
+        final d = Directory('${t.dossier.path}/pieces');
+        final l = d.existsSync() ? d.listSync(recursive: true).whereType<File>() : const <File>[];
+        return l.fold(0, (n, f) => n + f.lengthSync());
+      }
+
+      final avant = [poids(tels[0]), poids(tels[1])];
+      Future<bool> envoie() =>
+          b.envoieFichier(ia, f.path, nom: 'Film.mkv', mime: 'video/x-matroska', taille: tres.length, sorte: 'fichier');
+      expect(await envoie(), isTrue);
+      await attend(() => doc().nom == 'Film.mkv', 'gros fichier');
+      expect(doc().etat, EtatFichier.aTelecharger);
+      expect(doc().fin!.difference(DateTime.now()).inMinutes, inInclusiveRange(355, 360));
+      final gid = a.messages(ib).last.id;
+      ma.plein = true;
+      a.telecharge(ib, gid);
+      await attend(() => doc().etat == EtatFichier.arrive, 'arrive');
+      await attend(() => doc().etat == EtatFichier.aTelecharger, 'plus de place');
+      expect((ma.dossier.length, ma.ouverts.length), (1, 0));
+      ma.plein = false;
+      a.telecharge(ib, gid);
+      await attend(() => doc().etat == EtatFichier.ici, 'entier');
+      expect(doc().dossier, 'Téléchargements');
+      expect(listEquals(ma.dossier['Film.mkv'], tres), isTrue);
+      expect([poids(tels[0]), poids(tels[1])], avant);
+
+      // Déconnecté au milieu : le début ne reste pas.
+      expect(await envoie(), isTrue);
+      await attend(() => a.messages(ib).last.id != gid, 'deuxième');
+      ma.attente = Completer();
+      a.telecharge(ib, a.messages(ib).last.id);
+      await attend(() => ma.ouverts.isNotEmpty, 'commencé');
+      a.deconnecte();
+      await attend(() => a.porte == Porte.bienvenue, 'déconnecté');
+      ma.attente!.complete();
+      await attend(() => ma.ouverts.isEmpty, 'effacé');
+      expect(ma.dossier.length, 2);
+
+      // Pas encore à renvoyer : rien ne part ; sans l'original, l'app le dit.
+      final dernierId = b.messages(ia).lastWhere((m) => m.contenu is Document).id;
+      expect(await b.renvoieFichier(ia, dernierId), isTrue);
+      f.deleteSync();
+      expect(await b.renvoieFichier(ia, dernierId), isFalse);
+      b.arreteEnvoi(ia, dernierId);
+      await attend(() => b.messages(ia).every((m) => m.id != dernierId), 'envoi annulé');
+      expect(await envoie(), isFalse, reason: "l'original n'est plus là");
 
       for (final s in [a, b]) {
         await s.ferme();

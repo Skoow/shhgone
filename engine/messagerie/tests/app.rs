@@ -607,6 +607,7 @@ impl Tel {
                 });
                 E::Signe { demande, preuve }
             }
+            D::Jeter { .. } => panic!("aucun gros fichier ici"),
             D::Fichier {
                 demande,
                 ik,

@@ -781,6 +781,9 @@ impl Tel {
                     .and_then(|o| o.get(de as usize..a as usize));
                 Reponse::Lu(o.map(|o| Zeroizing::new(o.to_vec())))
             }
+            Quoi::LireOriginal { .. } | Quoi::Telecharger { .. } => {
+                panic!("aucun gros fichier ici")
+            }
             Quoi::Ecrire { de, octets } => {
                 let p = pieces.entry(cle).or_default();
                 assert_eq!(p.len() as u64, de, "segments dans l'ordre");

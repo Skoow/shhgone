@@ -62,7 +62,13 @@ class SourceMoteur extends SansMoteur {
     bool essais = false,
   }) async {
     final s = SourceMoteur._(site, medias, essais);
-    s._hote = await Hote.lance(site: site, plateforme: plateforme, bibliotheque: bibliotheque, vue: s._recois);
+    s._hote = await Hote.lance(
+      site: site,
+      plateforme: plateforme,
+      bibliotheque: bibliotheque,
+      vue: s._recois,
+      telecharge: s._recoisGros,
+    );
     await s._prete.future;
     s._vie = AppLifecycleListener(
       onHide: () {
@@ -136,6 +142,9 @@ class SourceMoteur extends SansMoteur {
       case 'devant':
         if (a['retour'] == _retours) _voile(false);
         return;
+      case 'jeter':
+        unawaited(_jette(a['piece']! as String));
+        return;
       case 'heure':
         _ecart = a['ecart']! as int;
       case 'fil':
@@ -185,6 +194,8 @@ class SourceMoteur extends SansMoteur {
       _candidats = {};
       _messages.clear();
       _demandees.clear();
+      // Verrouillé, un téléchargement continue ; déconnecté, il n'en reste rien.
+      if (_porte == Porte.bienvenue) _enCours.toList().forEach(_jette);
       return;
     }
     clesPerdues = false;
@@ -409,7 +420,10 @@ class SourceMoteur extends SansMoteur {
   );
 
   Document _document(Action l) {
-    final p = l['piece']! as Action, dossier = _ecrits[l['id']];
+    final p = l['piece']! as Action, gros = p['gros'] as String?;
+    final dossier = gros == null
+        ? _ecrits[l['id']]
+        : _gros[gros] ?? (l['moi'] == true ? 'Sur ce téléphone' : 'Enregistré');
     return Document(
       l['texte']! as String,
       p['taille']! as int,
@@ -418,14 +432,20 @@ class SourceMoteur extends SansMoteur {
       part: dossier == '' ? 1 : (p['faits']! as int) / (p['sur']! as int),
       etat: switch (p['etat']) {
         'arrive' => EtatFichier.arrive,
+        'envoi' => EtatFichier.envoi,
+        'attente' => EtatFichier.attente,
         'propose' => EtatFichier.aTelecharger,
         'ici' => switch (dossier) {
           null => EtatFichier.aTelecharger,
           '' => EtatFichier.arrive,
           _ => EtatFichier.ici,
         },
+        'perimee' => EtatFichier.perime,
+        'introuvable' => EtatFichier.introuvable,
+        'plein' => EtatFichier.plein,
         _ => EtatFichier.rate,
       },
+      fin: p['fin'] == null ? null : _date(p['fin']! as int),
     );
   }
 
@@ -834,7 +854,7 @@ class SourceMoteur extends SansMoteur {
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
   }
 
-  /// Le fichier [chemin] que la personne a choisi : copié ici, scellé, puis envoyé. [sorte] : `image`,
+  /// Le fichier [chemin] que la personne a choisi : copié ici, scellé, puis envoyé ; gros, lu à sa place pendant l'envoi. [sorte] : `image`,
   /// `video`, `vocal` ou `fichier`.
   Future<bool> envoieFichier(
     String discussion,
@@ -1033,6 +1053,12 @@ class SourceMoteur extends SansMoteur {
   /// À écrire dans Téléchargements dès qu'ils sont là ; puis le dossier où ils sont, vide tant qu'ils s'écrivent.
   final _aEcrire = <String>{};
   final _ecrits = <String, String>{};
+
+  /// Dossier de chaque gros fichier reçu depuis que l'app est ouverte, par pièce.
+  final _gros = <String, String>{};
+
+  /// Ceux qui s'écrivent.
+  final _enCours = <String>{};
   var _fichiers = Future<void>.value();
 
   @override
@@ -1050,7 +1076,8 @@ class SourceMoteur extends SansMoteur {
   void _ecrisDocuments(String ik) {
     if (_aEcrire.isEmpty) return;
     for (final l in _lignes[ik]?.values ?? const <Action>[]) {
-      if ((l['piece'] as Action?)?['etat'] != 'ici' || !_aEcrire.remove(l['id'])) continue;
+      final p = l['piece'] as Action?;
+      if (p?['etat'] != 'ici' || !_aEcrire.remove(l['id']) || p!['gros'] != null) continue;
       _ecrits[l['id']! as String] = '';
       _fichiers = _fichiers.then((_) => _ecrisDocument(ik, l));
     }
@@ -1058,21 +1085,50 @@ class SourceMoteur extends SansMoteur {
     notifyListeners();
   }
 
+  /// Un bout d'un gros fichier, écrit à sa place définitive ; montré une fois entier. Raté, rien n'en reste.
+  Future<void> _recoisGros(Action a, Uint8List o) async {
+    final piece = a['piece']! as String;
+    try {
+      if (a['de'] == 0) {
+        _enCours.add(piece);
+        _gros[piece] = await _medias.ouvreFichier(piece, a['nom']! as String);
+      }
+      await _medias.ajoute(piece, o);
+      if (!_enCours.contains(piece)) throw const Refus('absent');
+      if (a['fin'] != true) return;
+      await _medias.fermeFichier(piece, garde: true);
+      _enCours.remove(piece);
+    } on Exception {
+      await _jette(piece);
+      rethrow;
+    }
+  }
+
+  Future<void> _jette(String piece) async {
+    _enCours.remove(piece);
+    _gros.remove(piece);
+    try {
+      await _medias.fermeFichier(piece, garde: false);
+    } on PlatformException {
+      // Déjà parti.
+    }
+  }
+
   Future<void> _ecrisDocument(String ik, Action l) async {
     final id = l['id']! as String, taille = (l['piece']! as Action)['taille']! as int;
     String? dossier;
     try {
-      final ou = await _medias.ouvreFichier(l['texte']! as String);
+      final ou = await _medias.ouvreFichier(id, l['texte']! as String);
       var entier = false;
       try {
         for (var fait = 0, n = 0; fait < taille; n++) {
           final o = (await _hote.demande('piece', {'ik': ik, 'id': id, 'segment': n}))['octets']! as Uint8List;
-          await _medias.ajoute(o);
+          await _medias.ajoute(id, o);
           fait += o.length;
         }
         entier = true;
       } finally {
-        await _medias.fermeFichier(garde: entier);
+        await _medias.fermeFichier(id, garde: entier);
       }
       dossier = ou;
     } on Refus {
@@ -1088,6 +1144,20 @@ class SourceMoteur extends SansMoteur {
 
   @override
   void renvoie(String discussion, [String? message]) => _fais('renvoyer', {'ik': discussion, 'id': ?message});
+
+  @override
+  Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async {
+    if (choisi != null) return false;
+    try {
+      await _hote.demande('renvoyer_gros', {'ik': discussion, 'id': message});
+      return true;
+    } on Refus catch (e) {
+      return e.mot != 'introuvable';
+    }
+  }
+
+  @override
+  void arreteEnvoi(String discussion, String message) => efface(discussion, message, partout: true);
 
   Action? _ligne(String discussion, String message) => _lignes[discussion]?[message];
 

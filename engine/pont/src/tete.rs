@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use shhdrop_core::cles::{self, Enveloppe, ouvrir_contenu, sceller_contenu};
 use shhdrop_core::compte::{cle_prive, cle_profil};
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::format::bucket_for;
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
@@ -24,13 +23,15 @@ use shhdrop_messagerie::coffres::{
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Invite, Neuf, Rangement};
-use shhdrop_messagerie::fichiers::{Quoi, Reponse as RepFichier, Transfert};
+use shhdrop_messagerie::discussions::{
+    self, Acte, Corps, Invite, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
+};
+use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transfert};
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
-use shhdrop_salon::{GesteGroupe, Minuteur, PALIER_MAX, SortePiece, lire_lien};
+use shhdrop_salon::{GesteGroupe, Minuteur, SortePiece, lire_lien};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
@@ -116,6 +117,7 @@ enum Pour {
     /// Segment d'une pièce à lire : elle, et où il commence.
     Segment(u64, Piece, u64),
     SegmentEcrit(u64),
+    Original(u64),
     SegmentHttp(u64),
     /// Code des discussions cachées, compté avant d'être essayé.
     Code(u64, Zeroizing<String>),
@@ -153,7 +155,9 @@ enum Fini {
     Cle(u64, Result<(Zeroizing<String>, bool), Mot>),
     CodeDonne(u64, Result<(String, u64), Mot>),
     Supprime(u64, Result<(), Mot>),
-    Copiee(u64, Ik, Neuf, u8, bool),
+    Copiee(u64, Ik, Id, Option<Neuf>, u8),
+    /// Vrai : l'original est à sa place, le message peut repartir.
+    Retrouve(u64, Ik, Id, bool),
     Ouverte(u64, Option<Secret>),
     Etat(Option<Recue>),
     Partie(Option<u64>),
@@ -477,6 +481,11 @@ impl Tete {
                 let o = r.octets("o");
                 self.repondre(r.entier("n")?, Rep::Octets(o));
             }
+            "original" => {
+                let o = r.octets("o").zip(r.entier("taille")).zip(r.entier("date"));
+                let o = o.map(|((o, taille), date)| (o, taille, date));
+                self.repondre(r.entier("n")?, Rep::Original(o));
+            }
             "range" => self.repondre(r.entier("n")?, Rep::Range(r.vrai("ok")?)),
             "ws_ouvert" => {
                 let connexion = r.entier("c")?;
@@ -687,6 +696,7 @@ impl Tete {
                 return Some(Ok(()));
             }
             "joindre" => return self.joindre(n, r),
+            "renvoyer_gros" => return self.renvoyer_gros(n, r),
             "piece" => return self.ouvrir_piece(n, r),
             "regarder" => {
                 let ik = octets(r.mot("ik"))?;
@@ -1017,7 +1027,7 @@ impl Tete {
         Some(Ok(()))
     }
 
-    /// Ce qui est joint est d'abord scellé ici, en entier ; le message ne part qu'ensuite.
+    /// Ce qui est joint est d'abord scellé ici, en entier ; le message ne part qu'ensuite. Un gros fichier reste où il est.
     fn joindre(&mut self, n: u64, r: &mut Recu) -> Option<Result<(), Mot>> {
         let (joint, taille) = match r.octets("o") {
             Some(o) => {
@@ -1039,39 +1049,84 @@ impl Tete {
         };
         let (mut id, k) = ([0; 16], self.k_contenu.as_ref()?);
         getrandom::fill(&mut id).ok()?;
-        let quoi = Neuf::Fichier {
-            piece: id,
-            nom: Zeroizing::new(r.mot("nom")?.to_owned()),
-            mime: r.mot("mime")?.to_owned(),
-            taille,
-            sorte,
-            duree_ms: r.entier("duree").and_then(|d| d.try_into().ok()),
-        };
-        if bucket_for(taille).ok().is_none_or(|b| b > PALIER_MAX) {
+        let (nom, mime) = (
+            Zeroizing::new(r.mot("nom")?.to_owned()),
+            r.mot("mime")?.to_owned(),
+        );
+        let duree_ms = r.entier("duree").and_then(|d| d.try_into().ok());
+        if taille > TAILLE_MAX {
             return Some(Err("limite"));
         }
         let (l, p) = (self.lien.clone(), Piece::nouvelle(k, &ik, &id));
         self.copiees.insert((ik, id));
         self.flots.push(Box::pin(async move {
-            let ok = p.copier(&l, &joint, taille).await;
-            Fini::Copiee(n, ik, quoi, minuteur, ok)
+            let quoi = match joint {
+                Joint::Fichier(chemin) if taille > PETIT_MAX => {
+                    let vu = l.original(&chemin).await.filter(|x| x.0 == taille);
+                    vu.map(|(_, date)| Neuf::Gros {
+                        piece: id,
+                        nom,
+                        mime,
+                        taille,
+                        original: Original {
+                            chemin: Zeroizing::new(chemin),
+                            date,
+                            absent: false,
+                            plein: false,
+                        },
+                    })
+                }
+                joint => {
+                    let ok = p.copier(&l, &joint, taille).await;
+                    ok.then_some(Neuf::Fichier {
+                        piece: id,
+                        nom,
+                        mime,
+                        taille,
+                        sorte,
+                        duree_ms,
+                    })
+                }
+            };
+            Fini::Copiee(n, ik, id, quoi, minuteur)
         }));
         Some(Ok(()))
     }
 
-    fn copiee(&mut self, n: u64, ik: Ik, quoi: Neuf, minuteur: u8, ok: bool) {
-        let Neuf::Fichier { piece, .. } = quoi else {
-            return;
+    fn renvoyer_gros(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
+        let (ik, id) = (octets(r.mot("ik"))?, octets(r.mot("id"))?);
+        let d = self.app.as_ref().and_then(App::discussions);
+        let chemin = d.and_then(|d| match &d.ligne(&ik, &id)?.corps {
+            Corps::Piece(p) => match &p.transfert {
+                Transfert::Envoi {
+                    original: Some(o), ..
+                }
+                | Transfert::Perimee(o) => Some(o.chemin.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        let Some(chemin) = chemin else {
+            return Some(Err("absent"));
         };
+        let l = self.lien.clone();
+        self.flots.push(Box::pin(async move {
+            let la = l.original(&chemin).await.is_some();
+            Fini::Retrouve(n, ik, id, la)
+        }));
+        Some(Ok(()))
+    }
+
+    fn copiee(&mut self, n: u64, ik: Ik, piece: Id, quoi: Option<Neuf>, minuteur: u8) {
         // « Se déconnecter » est passé par là.
         if !self.copiees.contains(&(ik, piece)) {
             return self.rater(n, "absent");
         }
-        if !ok {
+        let Some(quoi) = quoi else {
             self.copiees.remove(&(ik, piece));
             self.balayer();
             return self.rater(n, "stockage");
-        }
+        };
         let demande = self.lien.prendre().numero();
         self.demandes
             .insert(demande, Demande::Joindre(n, ik, piece));
@@ -1094,7 +1149,7 @@ impl Tete {
         else {
             return Some(Err("absent"));
         };
-        if matches!(p.transfert, Transfert::Reception { .. }) {
+        if matches!(p.transfert, Transfert::Reception { .. }) || p.gros() {
             return Some(Err("absent"));
         }
         // Un seul segment, pour un document trop grand pour la mémoire.
@@ -1211,7 +1266,12 @@ impl Tete {
     fn finir(&mut self, f: Fini) {
         if !matches!(
             f,
-            Fini::Rien | Fini::Etat(_) | Fini::Partie(_) | Fini::Copiee(..) | Fini::Ouverte(..)
+            Fini::Rien
+                | Fini::Etat(_)
+                | Fini::Partie(_)
+                | Fini::Copiee(..)
+                | Fini::Retrouve(..)
+                | Fini::Ouverte(..)
         ) {
             self.occupe = false;
         }
@@ -1271,7 +1331,17 @@ impl Tete {
             Fini::Supprime(n, Ok(())) => self.partir(Some(n), true),
             Fini::Supprime(n, Err(e)) => self.rater(n, e),
             Fini::Etat(r) => self.etat(r.as_ref()),
-            Fini::Copiee(n, ik, quoi, minuteur, ok) => self.copiee(n, ik, quoi, minuteur, ok),
+            Fini::Retrouve(n, _, _, false) => self.rater(n, "introuvable"),
+            Fini::Retrouve(n, ik, id, true) => {
+                let demande = self.lien.prendre().numero();
+                self.demandes.insert(demande, Demande::Ecran(n));
+                self.file.push_back(Evenement::Discussions(D::Renvoyer {
+                    demande,
+                    ik,
+                    id: Some(id),
+                }));
+            }
+            Fini::Copiee(n, ik, id, quoi, minuteur) => self.copiee(n, ik, id, quoi, minuteur),
             Fini::Ouverte(n, o) => match o {
                 Some(o) => self.rendre_octets(n, o),
                 None => self.rater(n, "absent"),
@@ -2186,6 +2256,18 @@ impl Tete {
                         lien.lire_piece(&p.dossier, de),
                         Pour::Segment(demande, p, de),
                     ),
+                    Quoi::LireOriginal { chemin, de, a } => {
+                        (lien.lire_original(&chemin, de, a), Pour::Original(demande))
+                    }
+                    Quoi::Telecharger {
+                        nom,
+                        de,
+                        octets,
+                        fin,
+                    } => (
+                        lien.telecharger(&b64u(&piece), &nom, de, octets, fin),
+                        Pour::SegmentEcrit(demande),
+                    ),
                     Quoi::Ecrire { de, octets } => {
                         let Some(o) = p.sceller(de, &octets) else {
                             let reponse = RepFichier::Ecrit(false);
@@ -2216,6 +2298,9 @@ impl Tete {
                 };
                 self.attendus.insert(n, pour);
             }
+            Q::Jeter { piece, .. } => {
+                self.dire(json!({ "a": "jeter", "piece": b64u(&piece) }));
+            }
             _ => {}
         }
     }
@@ -2230,7 +2315,12 @@ impl Tete {
     }
 
     fn repondre_moteur(&mut self, pour: Pour, r: Rep) {
+        let mut original = None;
         let (ok, http, octets) = match r {
+            Rep::Original(o) => {
+                original = o;
+                (false, None, None)
+            }
             Rep::Range(ok) => (ok, None, None),
             Rep::Http(r) => (false, r, None),
             Rep::Octets(o) => (false, None, o),
@@ -2312,6 +2402,10 @@ impl Tete {
             }
             Pour::SegmentEcrit(demande) => {
                 let reponse = RepFichier::Ecrit(ok);
+                Evenement::Discussions(D::Fichier { demande, reponse })
+            }
+            Pour::Original(demande) => {
+                let reponse = RepFichier::Original(original);
                 Evenement::Discussions(D::Fichier { demande, reponse })
             }
             Pour::SegmentHttp(demande) => {

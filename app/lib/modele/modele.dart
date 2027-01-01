@@ -278,8 +278,27 @@ class Sondage extends Contenu {
       Sondage(question, r, fin: fin, ouvert: ouvert, plusieurs: plusieurs, cache: cache, inscrits: inscrits);
 }
 
-/// [envoi] : le mien part ; [attente] : le serveur le garde jusqu'à sa réception.
-enum EtatFichier { aTelecharger, arrive, ici, rate, envoi, attente }
+enum EtatFichier {
+  aTelecharger,
+  arrive,
+  ici,
+  rate,
+
+  /// Le mien part.
+  envoi,
+
+  /// Le mien, que le serveur garde jusqu'à sa réception.
+  attente,
+
+  /// Le mien, que personne n'a téléchargé à temps : à renvoyer.
+  perime,
+
+  /// Le mien, qui n'est plus à sa place sur ce téléphone : à choisir de nouveau.
+  introuvable,
+
+  /// Le mien, sans place au serveur, ou derrière un autre gros fichier : plus tard.
+  plein,
+}
 
 class Document extends Contenu {
   const Document(

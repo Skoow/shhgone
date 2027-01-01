@@ -189,6 +189,7 @@ Code natif sans bibliothèque (`Medias.kt`, `Medias.swift`, interface `lib/hote/
 - **Vocal** : AAC mono, 24 kHz, 32 kbit/s, en trames ADTS (aucun en-tête, donc ni date ni version du système). Une pause ferme vraiment le
   micro ; chaque reprise est un bout de plus, et deux bouts à la suite font un seul son. Quitter l'app met en pause. Sur Android, le son
   n'a jamais de nom sur le disque ; sur iPhone, un fichier temporaire protégé, effacé à la pause. Il s'écoute depuis la mémoire.
+- **Gros fichier** (plus de 52,4 Mo) : jamais copié ici, lu et écrit à sa place (`2027-01-01-gros-fichiers-et-espace-design.md` §5).
 - **Document** (D42-257) : écrit segment par segment (4 Mio), visible une fois entier, effacé sinon. Android : Téléchargements ; avant
   Android 10, la permission est demandée. iPhone : le système demande une fois un dossier, l'app garde l'autorisation ; refus : dossier
   Shhgone de l'app Fichiers. Un iPhone ne laisse pas proposer Téléchargements d'avance : la personne doit y aller elle-même.

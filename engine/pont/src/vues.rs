@@ -268,8 +268,14 @@ impl Fenetre {
     }
 }
 
+fn perimee(l: &Ligne) -> bool {
+    matches!(&l.corps, Corps::Piece(p) if matches!(p.transfert, Transfert::Perimee(_)))
+}
+
 fn etat(conv: Option<&Conversations>, l: &Ligne, vu: bool, maintenant: u64) -> &'static str {
     let id = match l.etat {
+        // Personne ne l'a pris à temps : à renvoyer.
+        _ if perimee(l) => return "echec",
         Etat::Recu => return "recu",
         Etat::Attente => return "attente",
         Etat::Echec => return "echec",
@@ -291,7 +297,15 @@ fn piece(d: &Discussions, ik: &Ik, l: &Ligne, p: &Piece) -> Value {
         SortePiece::Vocal => "vocal",
     };
     let etat = match &p.transfert {
+        Transfert::Envoi {
+            original: Some(o), ..
+        } if o.absent => "introuvable",
+        Transfert::Envoi {
+            original: Some(o), ..
+        } if o.plein => "plein",
+        Transfert::Envoi { pret, .. } if p.gros() => ["envoi", "attente"][usize::from(*pret)],
         Transfert::Envoi { .. } | Transfert::Recue => "ici",
+        Transfert::Perimee(_) => "perimee",
         Transfert::Reception { voulue: true, .. } => "arrive",
         Transfert::Reception { .. } => "propose",
         Transfert::Disparue => "disparue",
@@ -299,7 +313,7 @@ fn piece(d: &Discussions, ik: &Ik, l: &Ligne, p: &Piece) -> Value {
     };
     let (faits, sur) = d.progres(ik, &l.id).unwrap_or((0, 1));
     json!({ "sorte": sorte, "mime": p.mime, "taille": p.taille, "duree": p.duree_ms, "etat": etat,
-        "faits": faits, "sur": sur })
+        "faits": faits, "sur": sur, "gros": p.gros().then(|| b64u(&p.piece)), "fin": l.perime() })
 }
 
 /// Ma voix, et celles de tous en nombres.

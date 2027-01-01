@@ -28,13 +28,13 @@ final class Medias: NSObject {
       else { return rend(nil) }
       hors(fil, rend) { try self.joue(o, Double(de) / 1000, Float(vitesse)) }
     case "tais": hors(fil, rend) { self.tais() }
-    case "ouvre": ouvre(a["nom"] as? String ?? "", rend)
+    case "ouvre": ouvre(a["cle"] as? String ?? "", a["nom"] as? String ?? "", rend)
     case "ajoute":
-      let o = (a["o"] as? FlutterStandardTypedData)?.data ?? Data()
-      hors(fil, rend) { try self.sortie.exige().write(contentsOf: o) }
+      let o = (a["o"] as? FlutterStandardTypedData)?.data ?? Data(), cle = a["cle"] as? String ?? ""
+      hors(fil, rend) { try self.enCours[cle].exige().sortie.write(contentsOf: o) }
     case "ferme":
-      let garde = a["garde"] as? Bool ?? false
-      hors(fil, rend) { try self.ferme(garde: garde) }
+      let garde = a["garde"] as? Bool ?? false, cle = a["cle"] as? String ?? ""
+      hors(fil, rend) { try self.ferme(cle, garde: garde) }
     default: rend(FlutterMethodNotImplemented)
     }
   }
@@ -150,9 +150,8 @@ final class Medias: NSObject {
 
   // MARK: document : dans le dossier que la personne a choisi une fois, sinon dans celui de l'app
 
-  private var sortie: FileHandle?
-  /// Le fichier en cours, son nom une fois entier, et son dossier.
-  private var enCours: (part: URL, nom: String, dossier: URL)?
+  /// Fichiers en cours : où, leur nom une fois entiers, et leur dossier.
+  private var enCours: [String: (part: URL, nom: String, dossier: URL, sortie: FileHandle)] = [:]
 
   /// L'accès au dossier choisi, que le système a donné à cette app seule ; vide : refusé.
   private var garde: URL {
@@ -163,21 +162,21 @@ final class Medias: NSObject {
     }
   }
 
-  private func ouvre(_ nom: String, _ rend: @escaping FlutterResult) {
+  private func ouvre(_ cle: String, _ nom: String, _ rend: @escaping FlutterResult) {
     fil.async {
       guard let o = try? Data(contentsOf: self.garde) else {
-        return DispatchQueue.main.async { self.demandeDossier(nom, rend) }
+        return DispatchQueue.main.async { self.demandeDossier(cle, nom, rend) }
       }
-      if o.isEmpty { return hors(self.fil, rend) { try self.commence(nom, dans: nil) } }
+      if o.isEmpty { return hors(self.fil, rend) { try self.commence(cle, nom, dans: nil) } }
       var vieux = false
       guard let d = try? URL(resolvingBookmarkData: o, bookmarkDataIsStale: &vieux), !vieux,
         d.startAccessingSecurityScopedResource()
-      else { return DispatchQueue.main.async { self.demandeDossier(nom, rend) } }
-      hors(self.fil, rend) { try self.commence(nom, dans: d) }
+      else { return DispatchQueue.main.async { self.demandeDossier(cle, nom, rend) } }
+      hors(self.fil, rend) { try self.commence(cle, nom, dans: d) }
     }
   }
 
-  private func demandeDossier(_ nom: String, _ rend: @escaping FlutterResult) {
+  private func demandeDossier(_ cle: String, _ nom: String, _ rend: @escaping FlutterResult) {
     let v = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
     v.delegate = self
     // Ouvert sur « Récents », rien ne s'y choisit ; d'ici, Téléchargements est à un pas.
@@ -189,15 +188,17 @@ final class Medias: NSObject {
         let u = try self.garde
         try (acces ? d?.bookmarkData() ?? Data() : Data()).write(to: u)
         try horsSauvegarde(u)
-        return try self.commence(nom, dans: acces ? d : nil)
+        return try self.commence(cle, nom, dans: acces ? d : nil)
       }
     }
   }
 
   /// L'app a pu être tuée au milieu d'une écriture. Le dossier est à tout le monde : seuls les noms d'ici partent.
-  private static func balaie(_ d: URL) {
+  private static func balaie(_ d: URL, sauf enCours: Set<String> = []) {
     let l = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)
-    for u in l ?? [] where u.pathExtension == "part" && UUID(uuidString: u.deletingPathExtension().lastPathComponent) != nil {
+    for u in l ?? [] where u.pathExtension == "part" && UUID(uuidString: u.deletingPathExtension().lastPathComponent) != nil
+      && !enCours.contains(u.lastPathComponent)
+    {
       try? FileManager.default.removeItem(at: u)
     }
   }
@@ -206,33 +207,45 @@ final class Medias: NSObject {
     super.init()
     fil.async {
       if let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first { Self.balaie(d) }
+      var vieux = false
+      guard let o = try? Data(contentsOf: self.garde), !o.isEmpty,
+        let d = try? URL(resolvingBookmarkData: o, bookmarkDataIsStale: &vieux), d.startAccessingSecurityScopedResource()
+      else { return }
+      Self.balaie(d)
+      d.stopAccessingSecurityScopedResource()
     }
   }
 
-  private func commence(_ nom: String, dans choisi: URL?) throws -> String {
-    try ferme(garde: false)
+  private func commence(_ cle: String, _ nom: String, dans choisi: URL?) throws -> String {
+    try ferme(cle, garde: false)
     let d = try choisi ?? FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
     let part = d.appendingPathComponent(UUID().uuidString + ".part")
-    enCours = (part, nom, d)
-    Self.balaie(d)
-    guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw Refus() }
-    if choisi == nil { try horsSauvegarde(part) }
-    sortie = try FileHandle(forWritingTo: part)
+    Self.balaie(d, sauf: Set(enCours.values.map(\.part.lastPathComponent)))
+    do {
+      guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw Refus() }
+      if choisi == nil { try horsSauvegarde(part) }
+      enCours[cle] = (part, nom, d, try FileHandle(forWritingTo: part))
+    } catch {
+      try? FileManager.default.removeItem(at: part)
+      d.stopAccessingSecurityScopedResource()
+      throw error
+    }
     guard let choisi else { return "Shhgone" }
     return try choisi.resourceValues(forKeys: [.localizedNameKey]).localizedName ?? choisi.lastPathComponent
   }
 
-  private func ferme(garde: Bool) throws {
-    guard let (part, nom, d) = enCours else { return }
-    let s = sortie
-    (enCours, sortie) = (nil, nil)
+  private func ferme(_ cle: String, garde: Bool) throws {
+    guard let (part, nom, d, s) = enCours.removeValue(forKey: cle) else {
+      if garde { throw Refus() }
+      return
+    }
     defer {
       // Renommé, il n'est plus là ; sinon il ne reste rien de lui.
       try? FileManager.default.removeItem(at: part)
       d.stopAccessingSecurityScopedResource()
     }
-    if garde { try s.exige().synchronize() }
-    try s?.close()
+    if garde { try s.synchronize() }
+    try s.close()
     guard garde else { return }
     let n = nom as NSString
     for i in 1... {

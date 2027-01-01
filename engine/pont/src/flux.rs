@@ -34,6 +34,8 @@ pub enum Rep {
     Octets(Option<Secret>),
     /// Disque ou trousseau.
     Range(bool),
+    /// Octets d'un fichier de la personne, puis sa taille et sa date.
+    Original(Option<(Secret, u64, u64)>),
 }
 
 /// Preuve anti-robot prête.
@@ -120,6 +122,25 @@ impl Partage {
         let rang = self.sortie.poser(scelle);
         self.sortie
             .dire(json!({ "a": "piece_ecrire", "n": n, "dossier": dossier, "de": de, "o": rang }));
+        n
+    }
+
+    /// Octets `[de, a)` d'un fichier de la personne.
+    pub fn lire_original(&mut self, chemin: &str, de: u64, a: u64) -> u64 {
+        let n = self.numero();
+        self.sortie
+            .dire(json!({ "a": "original_lire", "n": n, "chemin": chemin, "de": de, "fin": a }));
+        n
+    }
+
+    /// À la place `de` du fichier `nom` que la personne télécharge, sans copie ici.
+    pub fn telecharger(&mut self, piece: &str, nom: &str, de: u64, o: Secret, fin: bool) -> u64 {
+        let n = self.numero();
+        let rang = self.sortie.poser(o);
+        self.sortie.dire(
+            json!({ "a": "telecharger", "n": n, "piece": piece, "nom": nom,
+            "de": de, "fin": fin, "o": rang }),
+        );
         n
     }
 
@@ -239,6 +260,14 @@ impl Lien {
             n
         };
         self.octets(action).await
+    }
+
+    /// Taille et date d'un fichier de la personne.
+    pub async fn original(&self, chemin: &str) -> Option<(u64, u64)> {
+        match self.demander(|p| p.lire_original(chemin, 0, 0)).await {
+            Rep::Original(o) => o.map(|(_, taille, date)| (taille, date)),
+            _ => None,
+        }
     }
 
     pub async fn lire_piece(&self, dossier: &str, de: u64) -> Option<Secret> {

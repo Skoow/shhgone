@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'gardes.dart' show Gardes;
@@ -20,6 +21,22 @@ class Pieces {
         return o.length == fin - de ? o : null;
       } finally {
         f.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Octets `[de, fin)` d'un gros fichier laissé à sa place, puis sa taille et sa date une fois lus.
+  static ({Uint8List octets, int taille, int date})? original(String chemin, int de, int fin) {
+    try {
+      final f = File(chemin), l = f.openSync();
+      try {
+        l.setPositionSync(de);
+        final octets = l.readSync(fin - de);
+        return (octets: octets, taille: l.lengthSync(), date: max(0, f.lastModifiedSync().millisecondsSinceEpoch));
+      } finally {
+        l.closeSync();
       }
     } on FileSystemException {
       return null;

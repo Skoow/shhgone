@@ -245,7 +245,14 @@ class _Tete extends StatelessWidget {
   final VoidCallback? onArrete;
 
   TextSpan get _sous {
-    if (x.etat == EtatFichier.rate) return const TextSpan(text: 'Pas téléchargé');
+    final dit = switch (x.etat) {
+      EtatFichier.rate => 'Pas téléchargé',
+      EtatFichier.perime => 'Pas téléchargé à temps',
+      EtatFichier.introuvable => 'Plus sur ce téléphone',
+      EtatFichier.plein => 'Pas de place pour le moment',
+      _ => null,
+    };
+    if (dit != null) return TextSpan(text: dit);
     final poids = enOctets(x.octets);
     if (x.etat == EtatFichier.arrive || x.etat == EtatFichier.envoi) {
       final [deja, unite] = enOctets((x.octets * x.part).round()).split(' ');

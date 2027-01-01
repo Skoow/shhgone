@@ -101,10 +101,14 @@ Future<void> _vocal(Medias m) async {
 Future<void> _document(Medias m) async {
   final o = Uint8List.fromList(List.generate(1 << 20, (i) => i * 7));
   for (final garde in [true, true, false]) {
-    final ou = await m.ouvreFichier('Essai.pdf');
-    await m.ajoute(o);
-    await m.ajoute(o);
-    await m.fermeFichier(garde: garde);
+    final ou = await m.ouvreFichier('a', 'Essai.pdf');
+    await m.ajoute('a', o);
+    // Un autre pendant ce temps, puis abandonné.
+    await m.ouvreFichier('b', 'Autre.pdf');
+    await m.ajoute('b', o);
+    await m.ajoute('a', o);
+    await m.fermeFichier('b', garde: false);
+    await m.fermeFichier('a', garde: garde);
     _dit('document ${garde ? 'gardé' : 'jeté'}, $ou');
   }
 }
@@ -122,8 +126,8 @@ Future<void> _passkey(Plateforme p) async {
 
 /// `essai_android.sh` tue l'app : ce document jamais fini doit partir au démarrage suivant.
 Future<void> _tuee(Medias m) async {
-  await m.ouvreFichier('Jamais.pdf');
-  await m.ajoute(Uint8List(1000));
+  await m.ouvreFichier('a', 'Jamais.pdf');
+  await m.ajoute('a', Uint8List(1000));
 }
 
 void _verifie(bool oui, String quoi) => oui ? _dit(quoi) : throw StateError(quoi);

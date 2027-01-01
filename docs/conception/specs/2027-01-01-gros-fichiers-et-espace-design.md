@@ -1,6 +1,6 @@
 # Gros fichiers, et espace de 3, 5 et 10 Go (D42-289, D42-294, D42-298)
 
-**Codé, serveur : durée, taille et un seul gros fichier par conversation (§1). Conception seulement : permis (§2) et jetons d'espace (§3).** Les fichiers restent fermés (`SHH_FICHIERS=0`).
+**Codé : serveur, durée, taille et un seul gros fichier par conversation (§1) ; moteur et app, envoi et réception sans copie (§5). Conception seulement : permis (§2) et jetons d'espace (§3).** Les fichiers restent fermés (`SHH_FICHIERS=0`).
 Chiffres et hypothèses : `docs/conception/etudes/2027-01-01-durees-et-place.md`.
 
 ## 1. Un gros fichier
@@ -83,3 +83,58 @@ La règle (D42-297) : le deuxième profil passe en lecture et réponse, ni nouve
 Le même droit donnerait la durée des Moments (3, 7 ou 15 jours), qui attend aujourd'hui un moyen de connaître l'offre sans connaître le compte. **Coût** : une signature par abonné et par mois, une date sur la fiche.
 **Limites** : la fiche dit alors à tous jusqu'à quel mois un deuxième profil est payé, donc qu'il s'agit d'un profil ajouté ; il faudrait donner la même date au profil principal. Avec très peu d'abonnés, l'heure suffit à
 rapprocher deux profils.
+
+## 5. Sur les téléphones : aucune copie (codé le 1er janvier 2027)
+
+**Limite exacte** : gros au-delà de 52 363 264 octets (799 morceaux de 64 Kio, le contenu du palier de 800), 3 000 000 000 octets au plus. Palier ajouté : 49 153 morceaux. Le bourrage jusqu'au palier fait
+envoyer jusqu'à moitié plus : un fichier de 2,2 Go en voyage 3,2. C'est le prix de ne pas dire la taille au serveur.
+
+### Envoyer
+
+- Le fichier est **lu où il est**, par 4 Mio, chiffré, envoyé, oublié. L'app ne garde que son chemin, sa date, et l'empreinte de chaque segment envoyé, scellés avec le message.
+- **Jamais deux contenus sous la même clé et le même nonce.** L'empreinte d'un segment est sur le disque avant son départ. Chaque lecture rend aussi la taille et la date du fichier, prises après elle. App relancée :
+  tout ce qui est déjà parti est relu et comparé avant d'envoyer la suite, même si la taille et la date n'ont pas changé. Un écart, et l'envoi repart de zéro : clé, sel et identifiant neufs, l'ancien fichier effacé du
+  serveur. Trois fois au plus, puis « Pas envoyé ».
+- **Limite** : un fichier modifié pendant l'envoi, sans changer ni de taille ni de date, arrive mélangé (début ancien, suite nouvelle). La clé n'en souffre pas.
+- **Plus là** : l'app le dit et propose de le choisir. **Pas de place** (serveur plein, plafond du jour, autre gros fichier en attente) : cinq essais de plus en plus espacés, puis c'est dit.
+
+### Recevoir
+
+- Chaque segment est vérifié (AES-GCM, avec le manifeste) **avant** d'être écrit, directement dans le fichier final, encore caché. Il se montre entier ; alors seulement le serveur l'efface et l'auteur l'apprend.
+- **Arrêté, supprimé, faux, disque plein** : ce qui est écrit s'efface aussitôt. **App tuée** : au démarrage suivant. Le téléchargement repart du début (trois lectures entières permises) ; une coupure du réseau
+  seule reprend où il en était.
+- **Où il est** : il est à la personne, hors de l'app, en clair.
+
+| | Dossier | Téléphone verrouillé |
+|---|---|---|
+| Android 10 et plus | Téléchargements | chiffré par le système ; lisible dès le premier déverrouillage après l'allumage, même verrouillé ensuite. Les autres apps ne le voient que si la personne leur donne accès aux fichiers |
+| Android 7 à 9 | Téléchargements | pareil si le téléphone est chiffré ; toute app qui a l'accès au stockage le lit, et voit le fichier partiel (`.part`) |
+| iPhone | dossier choisi une fois, sinon celui de l'app dans Fichiers | protégé jusqu'au premier déverrouillage après l'allumage, lisible ensuite ; dans iCloud Drive, il part chez Apple |
+
+Entier, il ne s'efface ni avec le message, ni avec « Se déconnecter » ; encore en route, « Se déconnecter » l'efface.
+
+### À l'échéance
+
+6 h après la fin de l'envoi, l'heure du message est celle-là : chez qui reçoit, « n'est plus disponible » ; chez l'auteur, « Renvoyer », tant que quelqu'un ne l'a pas. Dans un groupe, jusqu'à ce que tous l'aient.
+
+### App modifiée
+
+| Elle peut | Qui l'empêche, ou ce qu'il en reste |
+|---|---|
+| Annoncer un petit fichier et en envoyer un gros | le serveur compte les morceaux ; l'autre app refuse un contenu qui ne suit pas le manifeste |
+| Garder un gros plus de 6 h, ou en mettre deux en attente dans une conversation | le serveur |
+| Dire « téléchargé » sans l'avoir fait | l'auteur ne voit plus « Renvoyer » ; sans effet sur les autres membres, le serveur attend chacun |
+| Envoyer un segment faux | rien n'est écrit de ce segment ; trois fois faux, le début s'efface |
+| Choisir un nom de fichier piégé (`../`, caractères cachés) | nettoyé à l'envoi et à la réception ; jamais un fichier écrasé |
+| Envoyer un fichier dangereux | personne : il n'est ni ouvert ni installé par l'app |
+
+### Mesures
+
+3 Go fabriqués au vol, sans disque ni réseau, machine d'essai : chiffrer 4,5 s, vérifier 7 s (le deuxième scellement du faux serveur compris). **Mémoire 16 Mio, la même pour 52 Mo et pour 3 Go.** L'app y ajoute quelques
+copies d'un segment de 4 Mio entre le moteur et le système.
+
+### Reste
+
+- Choisir un document : l'écran et le sélecteur du système ne sont pas faits. Android donne une adresse `content://` et iPhone un accès à rouvrir après un arrêt ; aujourd'hui l'app ne sait relire qu'un chemin.
+- **App au fond** : iPhone l'arrête après quelques secondes, Android quand il veut. L'envoi reprend au retour, le téléchargement repart du début si l'app a été tuée. Le continuer au fond demande un service visible
+  (Android) et un autre transport (iPhone) : à décider.

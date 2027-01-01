@@ -141,7 +141,7 @@ impl Discussion {
         minuteur: u8,
     ) -> Result<Option<Id>, Refus> {
         let (question, reponses, plusieurs, cache, duree_ms) = match quoi {
-            Neuf::Texte { .. } | Neuf::Fichier { .. } => {
+            Neuf::Texte { .. } | Neuf::Fichier { .. } | Neuf::Gros { .. } => {
                 let r = self.neuf(cx, quoi, minuteur)?;
                 if self.fil.canal {
                     self.compter_canal();
@@ -450,11 +450,23 @@ impl Discussion {
                         && !self.fil.lignes.values().any(deja)
                     {
                         self.arrivee_de(cx, de, id, heure, corps, SEPT_JOURS);
+                        self.chez_tous(&cible);
                     }
                 }
             }
             Message::Vu { ids } => self.lus_groupe(cx, de, &ids, heure, false),
             _ => {}
+        }
+    }
+
+    /// Mon gros fichier est chez tous les membres : plus rien à renvoyer.
+    fn chez_tous(&mut self, cible: &Id) {
+        let corps = Corps::Enregistree { cible: *cible };
+        let l = self.fil.lignes.values().filter(|l| l.corps == corps);
+        let ont: BTreeSet<Ik> = l.filter_map(|l| l.auteur).collect();
+        let g = self.fil.groupe.iter().flatten();
+        if g.filter(|x| !x.1.moi).all(|(ik, _)| ont.contains(ik)) {
+            self.fil.telechargee(cible);
         }
     }
 
