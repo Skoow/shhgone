@@ -47,7 +47,7 @@ readonly ADMIN_ECOUTE=172.30.53.2:9191
 grep -qxF '      SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}' compose.yaml ||
 	die "compose.yaml ne transmet pas SHH_ADMIN_LISTEN au serveur (README §4)"
 [ ! -L .env ] || die "deploy/.env est un lien symbolique : refusé"
-# Base d'intégrité jamais refaite en aveugle (A1) : contrôle avant tout changement (commun.sh).
+# Base d'intégrité jamais refaite en aveugle : contrôle avant tout changement (commun.sh).
 integrite_avant
 # Même propriétaire et mêmes droits ; remplacé d'un coup. Les lignes de l'ancien jeton partent aussi.
 tmp=$(mktemp .env.XXXXXX)

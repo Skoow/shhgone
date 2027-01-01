@@ -344,8 +344,7 @@ jobs:
         with:
           node-version-file: web/.node-version
           package-manager-cache: false
-      # ShellCheck 0.12.0, publié le 3 décembre 2026 ; empreinte de l'archive relevée le
-      # 25 décembre 2026 (page de publication).
+      # ShellCheck 0.12.0 : empreinte de l'archive relevée sur la page de publication.
       - name: ShellCheck 0.12.0
         run: |
           curl -sSfL -o "$RUNNER_TEMP/shellcheck.tar.xz" \
@@ -374,8 +373,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Flutter 3.50.4, publié le 21 décembre 2026 ; empreinte relevée le 31 décembre 2026
-      # (releases_linux.json, liste officielle des versions).
+      # Flutter 3.50.4 : empreinte de la liste officielle des versions (releases_linux.json).
       - name: Flutter 3.50.4
         run: |
           curl -sSfL -o "$RUNNER_TEMP/flutter.tar.xz" \

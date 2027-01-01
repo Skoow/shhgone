@@ -44,7 +44,7 @@ _osv() {
 # _deps_liste <copie> <commit> : « eco<TAB>nom<TAB>version », une ligne par paquet, sans doublon.
 _deps_liste() {
 	local depot=$1 c=$2 f
-	# deploy/caddy/go.mod : absent des versions d'avant le 21 décembre 2026.
+	# deploy/caddy/go.mod peut manquer dans une version ancienne.
 	for f in server/go.mod deploy/shhcheck/go.mod deploy/caddy/go.mod; do
 		{ git -C "$depot" show "$c:$f" 2>/dev/null || true; } | awk '
 			$1 == "require" && $2 == "(" { b = 1; next }

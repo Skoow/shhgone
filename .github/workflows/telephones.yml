@@ -126,8 +126,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Flutter 3.50.4 pour Mac, publié le 21 décembre 2026 ; empreinte relevée le 1er janvier 2027
-      # (releases_macos.json, liste officielle des versions).
+      # Flutter 3.50.4 pour Mac : empreinte de la liste officielle des versions (releases_macos.json).
       - name: Flutter 3.50.4
         run: |
           curl -sSfL -o "$RUNNER_TEMP/flutter.zip" \

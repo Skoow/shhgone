@@ -289,9 +289,8 @@ jobs:
           [ -f "$racine/shhdrop" ] && [ -f "$racine/shhcheck" ] && [ -f "$racine/caddy" ] || { echo "binaires absents de l'image" >&2; exit 1; }
           controle_site "$racine/site" "$RUNNER_TEMP/release/release.json" "$NUMERO"
           echo "site de l'image conforme à release.json ($(grep -c '"path"' "$RUNNER_TEMP/release/release.json") fichiers)"
-      # crane v0.22.1 (go-containerregistry, publiée le 4 septembre 2026) : empreinte de l'archive
-      # relevée le 25 novembre 2026 dans checksums.txt de la Release et recalculée (identiques).
-      # crane pousse les octets de l'archive tels quels : l'empreinte publiée est celle des builds.
+      # crane v0.22.1 : empreinte de l'archive recalculée et comparée à checksums.txt. crane pousse les
+      # octets de l'archive tels quels : l'empreinte publiée est celle des builds.
       - name: crane v0.22.1 et cosign v3.1.6
         run: |
           curl -fsSL -o "$RUNNER_TEMP/crane.tar.gz" https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz
