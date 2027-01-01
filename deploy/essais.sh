@@ -1,25 +1,13 @@
 #!/usr/bin/env bash
-# Série complète des tests SUR LE SERVEUR (docs/suivi/essais-serveur-reel.md, partie 0) : les
-# mêmes tests que la CI de GitHub (moteur, serveur, site, bout en bout avec essai de charge,
-# navigateurs Chromium et WebKit), sur cette machine, pour mesurer ce qu'elle
-# tient et ce qu'on peut régler. Lancé en root depuis la copie du dépôt (/opt/shhdrop) :
-#
+# Toute la série des tests de la CI SUR LE SERVEUR (docs/suivi/essais-serveur-reel.md, partie 0), pour
+# mesurer ce qu'il tient. Lancé en root depuis la copie du dépôt :
 #   deploy/essais.sh <commit de 40 chiffres hexadécimaux> [rapide|complet]
 #
-# Sûreté (sans option pour la contourner) :
-#   - commit signé par une clé autorisée (V1 de verrous.sh) : seul un code vérifié est construit
-#     et exécuté ici ;
-#   - image construite depuis les seuls fichiers suivis du commit (git archive), jamais la copie
-#     de travail ni deploy/.env ;
-#   - tests lancés dans un conteneur à part : aucun réseau (--network none), aucun volume, donc
-#     ni données, ni bases, ni secrets du site ; aucune capacité, utilisateur sans droits,
-#     mémoire et processeurs bornés, priorité processeur basse (--cpu-shares 128 : le site en
-#     service passe toujours devant) ;
-#   - le site en service n'est ni arrêté ni touché.
-# Réglages : SHH_ESSAIS_CPUS (défaut : processeurs − 2), SHH_ESSAIS_MEM (défaut : la moitié de la
-# mémoire). Compte rendu : /var/lib/shhdrop-essais/<date>-<commit court>.log (root, 0600),
-# résumé à la fin (étape, durée, résultat). Place : 40 Gio libres exigés pour Docker (l'image et
-# ses builds en prennent environ 15 à 25 ; « docker image prune » la retire ensuite).
+# Sûreté, sans option pour la contourner : commit signé (V1), image construite des seuls fichiers
+# suivis (git archive), tests dans un conteneur sans réseau, volume ni capacité, borné et à priorité
+# basse ; le site en service n'est pas touché.
+# Réglages : SHH_ESSAIS_CPUS (processeurs − 2), SHH_ESSAIS_MEM (la moitié). Compte rendu :
+# /var/lib/shhdrop-essais/<date>-<commit>.log (0600). 40 Gio libres exigés pour Docker.
 set -euo pipefail
 cd "$(dirname "$0")"
 die() {

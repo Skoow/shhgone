@@ -1,22 +1,15 @@
 #!/usr/bin/env bash
-# Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
-# §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan, clé de la
-# Play Console. En root, dans SA PROPRE fenêtre SSH (jamais depuis une session partagée, jamais collé dans une
-# conversation) :
+# Enregistre un secret que seul le propriétaire possède (SMTP des alertes, jeton GitHub, clé Play
+# Console). En root, dans SA fenêtre SSH, jamais dans une session partagée ni une conversation :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà
 #   sudo deploy/secret.sh --remplacer <nom>  remplace celui qui existe (passage du test au réel)
 #   sudo deploy/secret.sh --liste            noms attendus : présent ou absent (jamais la valeur)
 #
-# La valeur est tapée (ou collée) au clavier, sans écho (read -s), puis retapée pour confirmer ;
-# elle n'apparaît ni à l'écran, ni dans l'historique du shell (ce n'est pas un argument), ni dans
-# la liste des processus (elle ne passe que par des commandes internes du shell). Sa forme est
-# vérifiée, puis elle est écrite de
-# façon atomique, avec ses droits exacts (fichiers-secrets.sh) : compte 65532, 0400 pour ce que
-# lit le serveur (<SHH_DATA_ROOT>/secrets, volume chiffré ouvert exigé), root 0600 pour le mot de
-# passe des alertes (/etc/shhdrop). L'entrée doit être un terminal : rien ne s'enregistre par un
-# tuyau ou un fichier, où le secret serait déjà passé ailleurs.
-# Codes de sortie : 0 enregistré (ou liste affichée), 1 refus, 2 erreur d'usage.
+# Saisie masquée et confirmée ; la valeur n'est ni dans l'historique ni dans ps. Forme vérifiée, puis
+# écriture atomique (fichiers-secrets.sh) : 65532 en 0400 sur le volume chiffré pour ce que lit le
+# serveur, root 0600 dans /etc/shhdrop pour les alertes. L'entrée doit être un terminal.
+# Codes : 0 enregistré ou liste, 1 refus, 2 usage.
 set -euo pipefail
 umask 077
 
@@ -82,8 +75,7 @@ if [ "$remplacer" = 0 ] && { [ -e "$s_fichier" ] || [ -L "$s_fichier" ]; }; then
 	die "$nom existe déjà (rien n'est changé). Pour le remplacer : sudo deploy/secret.sh --remplacer $nom"
 fi
 
-# Base d'intégrité jamais refaite en aveugle (A1) : contrôle avant tout changement (commun.sh) ;
-# des différences arrêtent ici, avant la saisie.
+# Contrôle d'intégrité avant la saisie : des différences arrêtent ici.
 integrite_avant
 echo "$s_quoi"
 echo "Collez ou tapez la valeur (rien ne s'affiche, c'est normal), puis Entrée."
@@ -94,7 +86,7 @@ IFS= read -rs -p "Encore une fois, pour confirmer : " v2 || true
 echo >&2
 v1=${v1%$'\r'} v2=${v2%$'\r'}
 if [ "$nom" != alerte_smtp_mdp ]; then
-	# Espaces collées par mégarde autour d'une clé (une clé n'en contient jamais).
+	# Une clé ne contient pas d'espaces : ceux collés autour sont retirés.
 	v1=${v1#"${v1%%[![:space:]]*}"} v1=${v1%"${v1##*[![:space:]]}"}
 	v2=${v2#"${v2%%[![:space:]]*}"} v2=${v2%"${v2##*[![:space:]]}"}
 fi
@@ -130,7 +122,5 @@ else
 		echo "Pris en compte à la prochaine installation (deploy.sh ou preprod.sh)."
 	fi
 fi
-# Nouvelle base d'intégrité (README, « Intégrité du serveur ») : un secret ajouté est un
-# changement voulu, contrôlé propre juste avant (integrite_avant) ; la liste acceptée s'affiche
-# ici, le bilan du lundi le dit. Rien si aucune base n'a jamais été posée (deploy.sh la pose).
+# Nouvelle base d'intégrité : le secret ajouté est voulu. Rien sans base posée.
 if ! integrite_jamais_posee; then integrite_refaire "secret.sh $nom" || true; fi

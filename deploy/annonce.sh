@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Annonce d'une maintenance programmée (D42-32 de la spécification ; README « Redémarrer la
-# machine ») : écriture et lecture du fichier <SHH_DATA_ROOT>/data/maintenance que lit le serveur
-# (server/internal/maintenance). Chargé (source) par maintenance.sh, etat.sh, alerte.sh et
-# test-maintenance.sh, jamais lancé seul.
+# Maintenance programmée (D42-32) : écriture et lecture de <SHH_DATA_ROOT>/data/maintenance, lu par le
+# serveur (internal/maintenance). Chargé par maintenance.sh, etat.sh, alerte.sh et les essais.
 #
 # Format (une ligne, le même que maintenance.Analyser côté serveur) :
 #   v1 <annonce> <début> <durée en min> <avance en min>
@@ -16,8 +14,7 @@ ANNONCE_AVANCE_DEFAUT=10
 ANNONCE_FUSEAU=Europe/Paris
 
 # annonce_heure <secondes Unix> : « mercredi 2 décembre 2026 à 06:00 (Paris, 05:00 UTC) ».
-# Jours et mois écrits depuis ces listes (ADMIN-17) : sans la locale fr_FR, date passait en
-# anglais (« Saturday 5 December »), sans erreur ; plus aucune dépendance à la locale.
+# Jours et mois écrits depuis ces listes : sans la locale fr_FR, date passe en anglais sans erreur.
 ANNONCE_JOURS=(dimanche lundi mardi mercredi jeudi vendredi samedi)
 ANNONCE_MOIS=(janvier février mars avril mai juin juillet août septembre octobre novembre décembre)
 annonce_heure() {
@@ -28,10 +25,9 @@ annonce_heure() {
 		"$(TZ=UTC date -d "@$1" '+%H:%M')"
 }
 
-# annonce_ecrire <fichier> <« AAAA-MM-JJ HH:MM », heure de Paris> <durée en min> [<avance en min>]
-# [<maintenant>] : annonce vérifiée (date valide, dans le futur et à moins de 60 jours ; bornes du
-# serveur) puis écrite d'un coup (fichier temporaire du même dossier, renommé), au propriétaire du
-# dossier, en 0600. Dit ce qui est annoncé. Rend 2 si l'annonce est refusée.
+# annonce_ecrire <fichier> <« AAAA-MM-JJ HH:MM », Paris> <durée en min> [<avance>] [<maintenant>] :
+# annonce vérifiée (futur, moins de 60 jours, bornes du serveur) puis écrite d'un coup, en 0600.
+# Rend 2 si refusée.
 annonce_ecrire() {
 	local f=$1 quand=$2 duree=$3 avance=${4:-$ANNONCE_AVANCE_DEFAUT} now=${5:-$(date +%s)} debut dir compte=()
 	if ! [[ $quand =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9]{2}:[0-9]{2}$ ]]; then
@@ -53,8 +49,8 @@ annonce_ecrire() {
 	fi
 	dir=$(dirname -- "$f")
 	[ -d "$dir" ] && [ ! -L "$dir" ] || { echo "$dir absent (volume chiffré déverrouillé ?)" >&2 && return 1; }
-	# Sous le compte propriétaire du dossier : un lien qu'un serveur compromis y poserait ne mène root
-	# nulle part. mktemp crée en 0600.
+	# Sous le compte propriétaire du dossier : un lien posé par un serveur compromis ne mène root nulle
+	# part.
 	if [ "$(id -u)" = 0 ]; then
 		compte=(setpriv --reuid="$(stat -c %u "$dir")" --regid="$(stat -c %g "$dir")" --clear-groups --)
 	fi
@@ -85,9 +81,8 @@ annonce_lire() {
 		[[ $ann_avance =~ ^[1-9][0-9]{0,2}$ ]] && [ "$ann_avance" -le "$ANNONCE_AVANCE_MAX" ] || return 2
 }
 
-# annonce_etat <fichier> <maintenant> [<démarrage du serveur, secondes Unix>] : une ligne lisible ;
-# code rendu : 0 aucune, 1 annoncée, 2 imminente (créations refusées), 3 faite (serveur redémarré
-# depuis ; le serveur efface l'annonce après la durée), 4 dépassée sans redémarrage, 5 illisible.
+# annonce_etat <fichier> <maintenant> [<démarrage du serveur>] : une ligne lisible ; code 0 aucune,
+# 1 annoncée, 2 imminente (créations refusées), 3 faite, 4 dépassée sans redémarrage, 5 illisible.
 annonce_etat() {
 	local f=$1 now=$2 dem=${3:-} seuil fin r=0
 	annonce_lire "$f" || r=$?
@@ -129,8 +124,7 @@ annonce_demarrage() {
 	date -d "$t" +%s 2>/dev/null || true
 }
 
-# annonce_annuler <fichier> : l'annonce est retirée (bandeau effacé, créations rouvertes dans
-# les 15 s : le serveur relit le fichier). Absente : rien.
+# annonce_annuler <fichier> : retire l'annonce ; le serveur la relit dans les 15 s.
 annonce_annuler() {
 	local f=$1
 	if [ ! -e "$f" ] && [ ! -L "$f" ]; then

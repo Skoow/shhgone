@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Outils épinglés à la main, hors de portée de Dependabot (spec §24) : signale une version plus
-# récente publiée depuis au moins 7 jours (même délai que Dependabot, le temps qu'une version
-# piégée soit repérée et retirée). Lancé chaque semaine par .github/workflows/securite.yml ; un
-# échec envoie un e-mail au propriétaire. Lecture seule : aucune donnée envoyée, aucun jeton
-# requis (GITHUB_TOKEN en lecture seule s'il est présent, pour la limite de l'API GitHub).
+# récente publiée depuis au moins 7 jours (le temps qu'une version piégée soit retirée). Lancé chaque
+# semaine par securite.yml. Lecture seule ; GITHUB_TOKEN facultatif (limite de l'API).
 #
 # Chaque version actuelle est lue dans le fichier qui l'épingle : rien à tenir à jour ici.
 #
@@ -31,9 +29,8 @@ lire() {
 	printf '%s\n' "$v"
 }
 
-# telecharger URL : corps JSON (curl), avec le jeton GitHub pour api.github.com s'il existe. Le
-# jeton passe par l'entrée standard de curl (-H @-), jamais par ses arguments : la liste des
-# processus (ps) les montre à tous les comptes de la machine (audit du 5 décembre 2026).
+# telecharger URL : corps JSON, avec le jeton GitHub s'il existe, passé par l'entrée standard de curl
+# et non en argument (visible dans ps).
 telecharger() {
 	local entetes=(-H "User-Agent: shhgone-outils-a-jour")
 	case "$1" in

@@ -1,30 +1,22 @@
 #!/usr/bin/env bash
-# Image du serveur, construite de façon reproductible (spec §28.1, §28.7 ; README §3.2) : même
-# commit, même empreinte, sur n'importe quelle machine linux/amd64 avec Docker et buildx.
-# Lancé par release.yml (job « image », sur deux machines dont les empreintes doivent être
-# égales), et par quiconque veut refaire l'image publiée et comparer son empreinte.
+# Image du serveur reproductible (spec §28.1, §28.7 ; README §3.2) : même commit, même empreinte sur
+# toute machine linux/amd64 avec Docker et buildx. Lancé par release.yml sur deux machines et par qui
+# veut comparer l'image publiée.
 #
 #   [SHH_VERSION=x.y.z] deploy/construire-image.sh <dossier de sortie>
 #
-# SHH_VERSION : numéro de la Release (étiquette web-v<x.y.z>), affiché par le site ; il entre dans
-# les octets du site et de l'image : pour refaire l'image d'une Release, donner son numéro
-# (release.yml le donne, tiré de l'étiquette). Vide : pas de numéro, le site montre le commit.
+# SHH_VERSION : numéro de la Release, qui entre dans les octets : le donner pour refaire son image.
 #
-# Écrit <dossier>/image.tar (archive OCI, non chargée dans Docker) et <dossier>/empreinte
-# (sha256:…, empreinte du manifeste de l'image : celle de ghcr.io/skoow/shhgone@sha256:…, que
-# reçoit deploy.sh).
+# Écrit <dossier>/image.tar (archive OCI, non chargée) et <dossier>/empreinte (sha256:… du manifeste,
+# celle que reçoit deploy.sh).
 #
-# Ce qui fixe les octets : le commit (SHH_BUILD_ID, sa date pour SOURCE_DATE_EPOCH), le numéro de
-# version (SHH_VERSION), les images
-# de base épinglées par empreinte (Dockerfile), BuildKit épinglé par empreinte (ci-dessous,
-# constructeur docker-container recréé à chaque fois), dates des fichiers réécrites
-# (rewrite-timestamp), une seule plateforme, aucune attestation (--provenance=false, --sbom=false :
-# elles portent l'heure du build).
+# Ce qui fixe les octets : le commit (SHH_BUILD_ID, SOURCE_DATE_EPOCH), SHH_VERSION, les images de
+# base et BuildKit épinglés par empreinte (constructeur recréé), les dates réécrites, une seule
+# plateforme et aucune attestation (elles portent l'heure du build).
 set -euo pipefail
 
-# BuildKit v0.35.2 (publié le 10 décembre 2026), index multi-architecture relevé le 21 décembre
-# 2026 sur registry-1.docker.io et mirror.gcr.io (identiques). Le changer change l'empreinte
-# de l'image : à monter avec une Release.
+# BuildKit, index multi-architecture identique sur registry-1.docker.io et mirror.gcr.io. Le changer
+# change l'empreinte de l'image : à monter avec une Release.
 readonly BUILDKIT_IMAGE=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 readonly CONSTRUCTEUR=shhdrop-repro
 

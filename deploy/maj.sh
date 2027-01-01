@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
-# Mise à jour en une commande (demande du propriétaire, 4 décembre 2026) :
+# Mise à jour en une commande :
 #
 #   deploy/maj.sh <x.y.z> <commit>
 #
-# Le propriétaire ne donne que la version et le commit complet que la conversation de
-# développement lui a confirmé (verrou V3, README §3.5). L'empreinte de l'image n'est plus
-# recopiée à la main : elle est lue dans image.json de la Release web-v<x.y.z>, après
-# vérification de sa signature sans clé (release.yml sur cette étiquette exactement, journal de
-# transparence exigé, cosign contrôlé par son empreinte épinglée), et seulement si image.json
-# désigne ce commit. Si la Release n'est pas encore publiée, on attend (toutes les minutes,
-# 2 heures au plus). Puis deploy.sh fait toutes ses vérifications habituelles (signature de
-# l'image, manifeste du site, verrous V1 à V3, santé, retour arrière).
+# La version et le commit complet confirmé par la conversation de développement (V3, README §3.5).
+# L'empreinte de l'image est lue dans image.json de la Release, signature vérifiée, et seulement s'il
+# désigne ce commit. Release pas encore publiée : attente (2 h au plus). Puis deploy.sh fait toutes
+# ses vérifications.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

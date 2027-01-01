@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Contrôles des journaux de la machine (README §1 ; inventaire des adresses IP du 22 novembre) :
-# aucune adresse IP écrite sur le disque, et aucune gardée en mémoire plus d'une heure par les
-# journaux. Fichier chargé par deploy.sh (preflight), qui refuse d'installer si un contrôle
-# échoue ; banc d'essai : deploy/test-journaux.sh (make lint-deploy).
+# Contrôles des journaux de la machine (README §1) : aucune adresse IP sur le disque, aucune gardée en
+# mémoire plus d'une heure. Chargé par deploy.sh (preflight), qui refuse d'installer si un contrôle
+# échoue.
 #
 #   controle_journaux <racine> <sortie de « sshd -T », ou « absent »>
 #
-# <racine> préfixe tous les chemins lus ("" sur le serveur ; un dossier factice dans les essais).
-# Écrit un problème par ligne, avec ce qu'il faut faire, et rend 1 s'il y en a ; rien et 0 sinon.
-# Ne change rien sur la machine.
+# <racine> préfixe les chemins lus (essais). Écrit un problème par ligne avec sa correction et rend 1 ;
+# ne change rien.
 
-# duree_s <durée systemd> : la durée en secondes (« 1h », « 30min », « 3600 », « 1h 30min »,
-# « 900s ») ; rend 1 pour une unité inconnue ou une valeur vide.
+# duree_s <durée systemd> : secondes (« 1h 30min », « 900s ») ; rend 1 si inconnue ou vide.
 duree_s() {
 	local reste=$1 total=0 n u
 	reste=${reste// /}
@@ -31,9 +28,8 @@ duree_s() {
 	printf '%s\n' "$total"
 }
 
-# journald_valeur <racine> <clé> : dernière valeur de la clé dans journald.conf puis dans ses
-# fichiers complémentaires (/usr/lib, /run, /etc : journald.conf.d/*.conf, dans l'ordre de leur
-# nom, celui de /etc l'emportant à nom égal), comme systemd les lit ; vide si absente.
+# journald_valeur <racine> <clé> : dernière valeur, journald.conf puis journald.conf.d dans l'ordre
+# des noms (/etc l'emporte), comme systemd ; vide si absente.
 journald_valeur() {
 	local r=$1 cle=$2 f nom ligne v=
 	local -A choisi=()
@@ -58,8 +54,7 @@ journald_valeur() {
 
 controle_journaux() {
 	local r=$1 sshd_t=$2 pb=() f v s max_s
-	# 1. Aucun démon syslog : sur Ubuntu, rsyslog écrit /var/log/auth.log (adresses des
-	#    connexions SSH), kern.log et ufw.log sur le disque, quel que soit le réglage de journald.
+	# 1. Aucun syslog : rsyslog écrit les adresses sur le disque, quel que soit journald.
 	for f in usr/sbin/rsyslogd usr/sbin/syslog-ng; do
 		[ -e "$r/$f" ] &&
 			pb+=("/$f présent : démon syslog qui écrit des adresses IP sur le disque (/var/log/auth.log) ; apt purge rsyslog (ou syslog-ng), puis effacer les anciens journaux (README §1)")
@@ -110,9 +105,8 @@ controle_journaux() {
 		[[ $v =~ ^[0-9]+$ ]] && [ "$v" -le 1800 ] ||
 			pb+=("nf_conntrack_tcp_timeout_established = $v s (adresses gardées en mémoire) ; le ramener à 1800 (/etc/sysctl.d/, README §1)")
 	fi
-	# 7. Registres des connexions, hors journaux (IP5) : sshd écrit lui-même l'adresse de chaque
-	#    connexion dans wtmp et lastlog, de chaque échec dans btmp, quel que soit LogLevel
-	#    (Ubuntu 24.04) ; ils doivent être des liens vers /dev/null (ou absents).
+	# 7. sshd écrit l'adresse dans wtmp, lastlog et btmp quel que soit LogLevel : liens vers
+	#    /dev/null, ou absents.
 	for f in var/log/wtmp var/log/btmp var/log/lastlog; do
 		if [ -L "$r/$f" ]; then
 			[ "$(readlink "$r/$f")" = /dev/null ] ||
@@ -137,22 +131,19 @@ controle_journaux() {
 		[ -e "$r/$f" ] &&
 			pb+=("/$f présent : logrotate recréerait un fichier à la place du lien vers /dev/null ; l'effacer (README §1)")
 	done
-	# 8. Purge du journal en mémoire tous les quarts d'heure (IP6 ; journald n'applique
-	#    MaxRetentionSec qu'en écrivant).
+	# 8. Purge tous les quarts d'heure : journald n'applique MaxRetentionSec qu'en écrivant.
 	f=$r/etc/systemd/system/timers.target.wants/shhdrop-journal.timer
 	[ -L "$f" ] || [ -e "$f" ] ||
 		pb+=("minuteur shhdrop-journal.timer non activé ; l'installer depuis deploy/systemd/, puis systemctl enable --now shhdrop-journal.timer (README §1)")
-	# 9. Vidages mémoire coupés : une copie de la mémoire d'un programme planté (adresses, clés en
-	#    cours d'usage) écrite sur le disque système, non chiffré. Sur Ubuntu, apport réécrit
-	#    kernel.core_pattern à chaque démarrage, après /etc/sysctl.d/ : il doit être masqué.
+	# 9. Vidages mémoire coupés (adresses et clés en clair sur le disque système). Sur Ubuntu, apport
+	#    réécrit kernel.core_pattern à chaque démarrage : il doit être masqué.
 	f=$r/proc/sys/kernel/core_pattern
 	if [ -r "$f" ]; then
 		v=$(cat "$f")
 		[ "$v" = '|/bin/false' ] ||
 			pb+=("kernel.core_pattern = « $v » (vidages mémoire sur le disque) ; masquer apport (systemctl mask apport.service apport-autoreport.path apport-autoreport.service apport-forward.socket, enabled=0 dans /etc/default/apport) et poser kernel.core_pattern=|/bin/false (README §1)")
 	fi
-	# 10. Docker : aucun journal de conteneur sur le disque par défaut (compose.yaml le coupe pour
-	#     les nôtres ; ceci couvre tout conteneur lancé à la main).
+	# 10. Aucun journal de conteneur sur le disque, même pour un conteneur lancé à la main.
 	if [ -e "$r/usr/bin/dockerd" ]; then
 		f=$r/etc/docker/daemon.json
 		grep -Eq '"log-driver"[[:space:]]*:[[:space:]]*"none"' "$f" 2>/dev/null ||

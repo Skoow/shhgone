@@ -1,37 +1,23 @@
 #!/usr/bin/env bash
-# Lecture de deploy/.env SANS l'exécuter (commun.sh, alerte.sh, sauvegarder.sh, tous en root) :
-# avant, le fichier était chargé par « . .env », donc exécuté par root ; une ligne glissée dedans
-# aurait tourné en root. Il est maintenant lu ligne à ligne, en NOM=valeur, et refusé (code 1,
-# raison sur la sortie d'erreur, numéro de ligne et nom, jamais la valeur) s'il :
-#   - n'est pas un fichier ordinaire (lien refusé), n'appartient pas au compte qui le lit (root
-#     sur le serveur) ou est modifiable par le groupe ou les autres ;
-#   - contient une ligne autre que : vide, commentaire (#…), ou [export ]SHH_…=valeur.
-# Valeur : brute (sans espace ni aucun de " ' \ $ ` ; & | < > ( ), un « # » précédé d'une espace
-# commence un commentaire), entre guillemets doubles (sans " \ $ `) ou simples (sans '). Ces
-# formes donnent la même valeur au shell d'avant et à Docker Compose, qui lit aussi ce fichier
-# (substitution de compose.yaml) : rien de ce qu'il accepte ne change de sens. Seules les
-# variables SHH_… sont lues : ni PATH, ni LD_PRELOAD, ni COMPOSE_FILE, ni une variable interne
-# des scripts (en minuscules).
-# Variables des essais refusées (audit du 5 décembre ; liste blanche depuis le 8 décembre) : elles
-# remplacent une commande réelle par une commande exécutée en root, changent un fichier ou un
-# dossier lu (état, intégrité, pièges, traces) ou les autorités du contrôle TLS ; un intrus root
-# ferait taire une surveillance d'une ligne dans .env. Refusées :
-#   - toute SHH_ALERTE_* SAUF les réglages documentés (deploy/env.example, README) : SHH_ALERTE_A,
-#     _FROM, _SMTP_HOST, _SMTP_USER, _DKIM_SELECTEURS, _GITHUB_DEPOT, _PHRASE ;
-#   - toute SHH_INTEGRITE_*, SHH_URGENCE_*, SHH_PIEGES_*, SHH_SURV_* (installer-surveillance.sh,
-#     lancé en root par deploy.sh après « lire_env .env 1 »), SHH_PF_* (pare-feu, commun.sh),
-#     SHH_OSV_*, SHH_ACTIONS_*, SHH_SSH_* (ssh-connexion.sh), SHH_ENV_* (dont les motifs de ce
-#     fichier : les écraser lèverait ces refus) ; SHH_ENTRETIEN_DIR, SHH_DEPENDANCES_MAINTENANT,
-#     SHH_DISQUE, SHH_SAUVEGARDE_OK ;
+# Lecture de deploy/.env SANS l'exécuter (commun.sh, alerte.sh, sauvegarder.sh, en root) : une ligne
+# glissée dedans ne doit pas tourner en root. Lu ligne à ligne en NOM=valeur, refusé (code 1, numéro
+# de ligne et nom, jamais la valeur) s'il :
+#   - n'est pas un fichier ordinaire, n'appartient pas au compte qui le lit ou est modifiable par le
+#     groupe ou les autres ;
+#   - contient une ligne autre que vide, commentaire ou [export ]SHH_…=valeur.
+# Valeur : brute (sans espace ni " ' \ $ ` ; & | < > ( ) ; « # » précédé d'une espace : commentaire),
+# entre guillemets doubles (sans " \ $ `) ou simples. Ces formes ont le même sens pour le shell et
+# Docker Compose. Seules les SHH_… sont lues : ni PATH, ni LD_PRELOAD, ni COMPOSE_FILE.
+# Les variables des essais sont refusées : elles remplacent des commandes exécutées en root, des
+# fichiers lus ou les autorités TLS, et une ligne ferait taire une surveillance :
+#   - SHH_ALERTE_* sauf A, FROM, SMTP_HOST, SMTP_USER, DKIM_SELECTEURS, GITHUB_DEPOT, PHRASE ;
+#   - SHH_INTEGRITE_*, URGENCE_*, PIEGES_*, SURV_*, PF_*, OSV_*, ACTIONS_*, SSH_*, ENV_* (ses
+#     propres motifs), ENTRETIEN_DIR, DEPENDANCES_MAINTENANT, DISQUE, SAUVEGARDE_OK ;
 #   - SHH_COURRIEL_ENVOI, SHH_COURRIEL_ETAT_SERVEUR, SHH_CHECK_CA.
-# Seuls les scripts d'essai les posent (dans l'environnement), jamais .env. Essai systématique
-# (deploy/test-outils.sh, env_systematique) : toute variable SHH_… lue par deploy/*.sh est soit
-# refusée ici, soit un réglage légitime nommé dans l'essai.
+# test-outils.sh vérifie que toute variable SHH_… lue par deploy/*.sh est refusée ou nommée réglage.
 #
-# Phrase de reconnaissance (SHH_ALERTE_PHRASE) dans un fichier lisible par d'autres comptes
-# (groupe ou autres) : JAMAIS refusé (alerte.sh ne lirait plus rien, toutes les alertes se
-# tairaient), seulement indiqué : env_phrase_lisible=1 (sinon 0), variable interne lue par
-# deploy.sh (remis en 0600 après son contrôle d'intégrité) et par le bilan d'alerte.sh.
+# Phrase de reconnaissance dans un fichier lisible par d'autres : jamais refusé (toutes les alertes se
+# tairaient), seulement signalé par env_phrase_lisible=1.
 #
 #   lire_env <fichier> <exporter 0|1>
 

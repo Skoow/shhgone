@@ -1,32 +1,20 @@
 #!/usr/bin/env bash
-# Failles connues des dépendances de la version EN SERVICE (D42-71 ; README §4, « Tableau de
-# bord d'administration »), vérifiées depuis la machine, sans jeton ni compte, auprès de la base
-# publique OSV (https://api.osv.dev, Google, avis de GitHub, Go, RustSec, npm…). Chargé par
-# alerte.sh, qui le lance une fois par jour (une fois par heure après un échec) et à chaque
-# changement de version, puis écrit le résultat dans entretien.json (section « dependances »).
+# Failles connues des dépendances de la version EN SERVICE (D42-71), vérifiées depuis la machine,
+# sans jeton, auprès de la base publique OSV. Chargé par alerte.sh, qui écrit le résultat dans
+# entretien.json (section « dependances »).
 #
 #   dependances_verifier <copie du dépôt> <commit en service>   JSON de la section sur la sortie
 #
-# Paquets vérifiés, lus dans le commit en service (git show, rien n'est construit ni exécuté) :
-#   go      modules de server/go.mod, deploy/shhcheck/go.mod et deploy/caddy/go.mod (tous les modules requis, y compris
-#           ceux des seuls essais : « toutes ») et la bibliothèque standard (stdlib) de la
-#           version de « toolchain » (celle de l'image, GOTOOLCHAIN=local) ;
-#   npm     paquets de web/package-lock.json SANS les dépendances de développement (« dev ») :
-#           ceux qui peuvent finir dans le site ;
-#   crates  crates de engine/Cargo.lock venues de crates.io (toutes, dont celles des essais et
-#           des fonctions facultatives : « toutes »).
-# Envoyé à OSV : seulement des noms et des versions de paquets publics (POST /v1/querybatch,
-# puis GET /v1/vulns/<avis> pour la gravité et les alias, 40 avis au plus) ; aucune donnée de
-# personne, aucune adresse, aucun secret. Réponses bornées (5 Mo ; 30 s pour la liste, 10 s par
-# avis, détails arrêtés après 90 s depuis le début) et validées par jq ; réseau en panne,
-# réponse illisible, trop grosse ou hors délai : « lu »: false (le tableau de bord dit
-# « injoignable », orange ; jamais rouge à tort ; alerte.sh garde alors les failles du dernier
-# contrôle réussi de la même version : dependances_fusionner).
+# Paquets lus dans le commit en service (git show, rien n'est exécuté) : modules Go (server, shhcheck,
+# caddy, essais compris) et stdlib de « toolchain » ; npm sans les dépendances de développement ;
+# crates de crates.io.
+# Envoyé à OSV : des noms et versions de paquets publics seulement, aucune donnée de personne ni
+# secret. Réponses bornées et validées ; panne ou réponse douteuse : « lu »: false (« injoignable »,
+# orange, jamais rouge à tort).
 #
-# Exceptions décidées (deploy/osv-exceptions.txt : « <avis> <AAAA-MM-JJ> », date de réexamen ;
-# même liste que engine/.cargo/audit.toml, vérifié par test-dependances.sh) : une faille dont
-# l'avis ou un alias y est porte « accepte_jusqua » (minuit UTC de ce jour) ; le serveur l'affiche
-# « acceptée jusqu'au … » jusqu'à ce jour compris, puis en rouge.
+# Exceptions (deploy/osv-exceptions.txt : « <avis> <date de réexamen> », même liste que
+# engine/.cargo/audit.toml) : la faille porte « accepte_jusqua » et reste acceptée jusqu'à ce jour
+# compris.
 #
 # Essais (deploy/test-dependances.sh) : SHH_OSV_COMMANDE (exécutable qui remplace curl : chemin de
 # l'API en $1, corps de la requête sur l'entrée, réponse sur la sortie), SHH_OSV_EXCEPTIONS,
@@ -111,9 +99,8 @@ dependances_verifier() {
 	ids=$(paste <(printf '%s\n' "$liste") <(printf '%s' "$reponse" | jq -c '.results[] | [(.vulns // [])[] | .id]') |
 		jq -rR 'split("\t") as $l | ($l[3] | fromjson)[] | select(type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$"))
 			| "\($l[0])\t\($l[1])\t\($l[2])\t\(.)"' 2>/dev/null | head -n 100) || ids=
-	# Détails (gravité, alias), 40 avis distincts au plus, 10 s chacun, 90 s en tout. Un avis
-	# illisible ou pas lu à temps : contrôle entier « lu »: false (sans ses alias, une exception
-	# décidée ne serait pas reconnue : rouge à tort).
+	# Gravité et alias. Un avis illisible ou hors délai rend tout le contrôle « lu »: false : sans les
+	# alias, une exception serait manquée (rouge à tort).
 	details='{}'
 	local id d
 	while IFS= read -r id; do
@@ -150,10 +137,8 @@ dependances_verifier() {
 			failles: $failles}'
 }
 
-# dependances_fusionner <section précédente (JSON, ou vide)> <nouvelle section> : un essai raté
-# (« lu »: false) garde le dernier contrôle réussi de la MÊME version (date, écosystèmes,
-# failles) : une faille connue reste rouge pendant une panne d'OSV ; une autre version, ou rien
-# de réussi avant : la nouvelle section telle quelle (« injoignable »).
+# dependances_fusionner <précédente> <nouvelle> : un essai raté garde le dernier contrôle réussi de
+# la MÊME version, pour qu'une faille connue reste rouge pendant une panne d'OSV.
 dependances_fusionner() {
 	jq -cn --argjson n "$2" --arg p "$1" '($p | try fromjson catch null) as $p
 		| if ($n.lu | not) and ($p | type) == "object" and ($p.date_controle // 0) > 0 and $p.commit == $n.commit and $n.commit != ""

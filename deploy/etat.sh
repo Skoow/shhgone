@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
-# quotidien ») : état du serveur en une ligne (le même que dans les e-mails), version installée,
-# préproduction ou production, conteneurs, certificat HTTPS, disque, volume chiffré, secrets présents ou absents, appels, tableau de bord,
-# mises à jour du système, alertes par e-mail (envoi en échec : en rouge, avec la commande
-# d'essai). Ne change rien. Sans secret : peut être lancé sans terminal.
+# Résumé de la machine en une commande, SANS AUCUN SECRET (README « Commandes du quotidien ») : état
+# du serveur, version, conteneurs, certificat, disque, secrets présents ou absents, appels, mises à
+# jour, alertes. Ne change rien ; peut être lancé sans terminal.
 #
 #   sudo deploy/etat.sh
 set -uo pipefail
@@ -90,11 +88,8 @@ else
 fi
 
 titre "Certificat HTTPS"
-# Début et fin lus sur le certificat servi. Le site prend des certificats de 6 jours (Caddyfile,
-# profil « shortlived » de Let's Encrypt), que Caddy renouvelle seul vers 2 jours restants : il
-# reste donc normalement 2 à 6 jours. Mêmes seuils que l'alerte (alerte.sh) et la sonde
-# (sonde.yml) : moins de 36 h pour un certificat court, moins de 21 jours pour un certificat de
-# 90 jours (si l'on y revient) : le renouvellement aurait déjà dû se faire.
+# Certificats de 6 jours renouvelés vers 2 jours restants. Mêmes seuils qu'alerte.sh et sonde.yml :
+# moins de 36 h (certificat court) ou 21 jours (90 jours), le renouvellement a échoué.
 cert=$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$SHH_DOMAIN" </dev/null 2>/dev/null |
 	openssl x509 -noout -startdate -enddate 2>/dev/null)
 debut=$(sed -n 's/^notBefore=//p' <<<"$cert")
@@ -126,10 +121,8 @@ echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans ta propre fen�
 titre "Fonctions"
 if [ "$appels" = 1 ]; then
 	echo "  appels : activés"
-	# Relais vérifié en direct (5 décembre) : requête STUN sur l'adresse de la machine, comme
-	# deploy.sh (adresse_relais, commun.sh : jamais 127.0.0.1, que le pare-feu du relais lui
-	# interdit). Les ports vus d'Internet (3478 UDP et TCP, 49160 à 49999 UDP) ne se vérifient que
-	# de l'extérieur.
+	# Requête STUN sur l'adresse de la machine, comme deploy.sh (jamais 127.0.0.1). Les ports vus
+	# d'Internet ne se vérifient que de l'extérieur.
 	if command -v docker >/dev/null 2>&1 && etat_valide "$cur" && img=$(ref_image "$cur"); then
 		ip_relais=$(adresse_relais)
 		if [ -z "$ip_relais" ]; then
@@ -141,7 +134,7 @@ if [ "$appels" = 1 ]; then
 			echo "  relais des appels : NE RÉPOND PAS sur $ip_relais:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
 		fi
 	fi
-	# Ce que le site annonce (/api/status) : la 1.0.6 fermait les appels, relais en marche.
+	# Ce que le site annonce (/api/status) peut différer de l'état du relais.
 	if st=$(site "https://$SHH_DOMAIN/api/status" 2>/dev/null); then
 		case $st in
 		*'"appels":"ok"'*) echo "  appels annoncés par le site : ouverts" ;;

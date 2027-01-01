@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# Prépare la machine (README §1) : pose les réglages système que deploy.sh vérifie et refuse
-# d'installer sans eux (décision du propriétaire du 6 décembre, campagne d'essais, n° 36 ;
-# ADMIN-16). Idempotent : un réglage déjà en place n'est pas touché ; relancer ne change rien.
+# Pose les réglages système que deploy.sh exige (README §1). Idempotent.
 #
 #   sudo deploy/preparer-machine.sh
 #
-# Liste d'abord ce qui manque, demande « o/N », puis applique et dit ce qu'il a fait. Aucun
-# secret : rien n'est lu, demandé ni écrit qui ouvre quoi que ce soit. Ne touche pas au pare-feu
-# (règles d'entrée), aux paquets à installer, ni au volume chiffré : ils restent à faire à la main
-# (README §1, §2), et le contrôle de fin dit ce qui manque encore.
+# Liste ce qui manque, demande « o/N », applique. Aucun secret. Pare-feu d'entrée, paquets à installer
+# et volume chiffré restent à la main (README §1, §2) ; le contrôle de fin dit ce qui manque.
 #
 # SSH : un fichier /etc/ssh/sshd_config.d/10-shhdrop.conf est posé puis sshd rechargé après
 # « sshd -t ». Avant de fermer cette fenêtre, vérifier depuis une DEUXIÈME session que la

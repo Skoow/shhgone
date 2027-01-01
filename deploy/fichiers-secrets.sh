@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # s_* : lues par les scripts qui chargent ce fichier
-# Secrets en fichiers (README « Commandes du quotidien », §12.2, §14, §15) : ceux que la
-# machine tire elle-même (tirer_secret, appelé par commun.sh pendant deploy.sh et preprod.sh) et
-# ceux que seul le propriétaire possède (deploy/secret.sh, saisie masquée). Règles communes :
-#   - une valeur n'est jamais affichée, ni passée en argument d'une commande externe (ps la
-#     montrerait) : écrite par la redirection du printf du shell, ou tirée de /dev/urandom ;
-#   - écriture atomique : un fichier temporaire du même dossier (mktemp, 0600), ses droits
-#     exacts posés, puis mis en place d'un coup ;
-#   - jamais d'écrasement sans --remplacer (secret.sh) : « ln » échoue si le nom existe, même
-#     si deux commandes écrivent à la fois.
-# Chargé par commun.sh (après deploy/.env : constantes en lecture seule) et par test-outils.sh.
-# $secrets (dossier des secrets du serveur, sur le volume chiffré) est posé par commun.sh.
+# Secrets en fichiers (README §12.2, §14, §15) : ceux que la machine tire (tirer_secret, par
+# commun.sh) et ceux que seul le propriétaire possède (secret.sh). Règles :
+#   - valeur jamais affichée ni passée en argument d'une commande externe (ps la montrerait) ;
+#   - écriture atomique (fichier temporaire du même dossier, droits exacts, puis renommage) ;
+#   - jamais d'écrasement sans --remplacer, même si deux commandes écrivent à la fois.
+# $secrets (dossier sur le volume chiffré) est posé par commun.sh.
 
-# Dossier des secrets de la machine (hors volume chiffré : jeton de préproduction, mot de passe
-# SMTP des alertes, lisibles après un redémarrage, volume encore fermé).
+# Secrets hors volume chiffré, lisibles après un redémarrage (jeton de préproduction, SMTP).
 readonly SECRETS_ETC=/etc/shhdrop
 
-# Secrets que seul le propriétaire possède (deploy/secret.sh), puis ceux que la machine tire
-# elle-même. Ordre de « deploy/secret.sh --liste » et de deploy/etat.sh.
+# Secrets du propriétaire, puis ceux que la machine tire ; ordre de « secret.sh --liste » et etat.sh.
 readonly SECRETS_SAISIS="alerte_smtp_mdp alerte_github_jeton shh_play_cle"
 readonly SECRETS_TIRES="shh_comptes_cle shh_turn_secret preprod-jeton"
 
@@ -36,9 +29,8 @@ fiche_secret() {
 	esac
 }
 
-# etat_secret <fichier> <uid:gid> <mode> : écrit « présent », « absent » ou « mal réglé (…) »,
-# d'après le type, le propriétaire et les droits seulement (jamais le contenu). Mêmes critères
-# que preflight (commun.sh) : fichier ordinaire, pas un lien, ce compte, ces droits.
+# etat_secret <fichier> <uid:gid> <mode> : « présent », « absent » ou « mal réglé (…) », sans lire le
+# contenu ; mêmes critères que preflight.
 etat_secret() {
 	local f=$1 u=${2%%:*} m=$3
 	if [ -L "$f" ]; then
@@ -82,7 +74,7 @@ installer_fichier() {
 		}
 		return 0
 	fi
-	# Lien physique : échoue si le nom existe déjà (fichier, lien ou dossier), sans rien toucher.
+	# Lien physique : échoue si le nom existe déjà, sans rien toucher.
 	if ln -T -- "$tmp" "$f" 2>/dev/null; then
 		rm -f -- "$tmp"
 		return 0
@@ -101,9 +93,8 @@ valeur_ecrite() {
 	esac
 }
 
-# ecrire_secret <fichier> <uid:gid> <mode> <remplacer 0|1> <valeur> : écrit la valeur
-# (deploy/secret.sh), qui ne passe que par le printf du shell. Rend 3 si le fichier existe et
-# remplacer=0 (rien n'est écrit).
+# ecrire_secret <fichier> <uid:gid> <mode> <remplacer 0|1> <valeur> : la valeur ne passe que par le
+# printf du shell. Rend 3 si le fichier existe et remplacer=0.
 ecrire_secret() {
 	local f=$1 d tmp
 	d=$(dirname -- "$f")
@@ -120,11 +111,9 @@ ecrire_secret() {
 	installer_fichier "$tmp" "$f" "$2" "$3" "$4"
 }
 
-# tirer_secret <fichier> <uid:gid> <mode> <hex<n>|octets<n>> <libellé> : tire le secret s'il
-# manque (hex<n> : n octets au hasard écrits en 2n chiffres hexadécimaux et une fin de ligne ;
-# octets<n> : n octets bruts), puis contrôle le fichier. Écrit une ligne « <libellé> : créé »
-# ou « <libellé> : présent », jamais la valeur. Un secret présent n'est jamais touché. Pose
-# secret_cree (1 : créé à l'instant). Rend 1 si le dossier ou le fichier est mal réglé.
+# tirer_secret <fichier> <uid:gid> <mode> <hex<n>|octets<n>> <libellé> : tire le secret s'il manque
+# (n octets, en hexadécimal avec fin de ligne, ou bruts) et contrôle le fichier ; pose secret_cree.
+# Un secret présent n'est jamais touché. Rend 1 si dossier ou fichier est mal réglé.
 tirer_secret() {
 	local f=$1 d tmp n taille e=0
 	secret_cree=0
@@ -177,8 +166,7 @@ tirer_secret() {
 verifier_format() {
 	local nom=$1 v=$2
 	if [ "$nom" = alerte_smtp_mdp ]; then
-		# Écrit tel quel dans la configuration de curl (alerte.sh, user = "…:…") : ni guillemet
-		# ni barre oblique inverse, qui la casseraient.
+		# Écrit tel quel dans la configuration de curl : ni guillemet ni barre oblique inverse.
 		if [ -z "$v" ] || [ "${#v}" -gt 256 ]; then
 			echo "mot de passe vide ou trop long (256 caractères au plus)" >&2
 			return 1
@@ -196,8 +184,7 @@ verifier_format() {
 	fi
 	case $nom in
 	alerte_github_jeton)
-		# Jeton « fine-grained » seulement : limité au dépôt et à la lecture (README §4). Un jeton
-		# classique (ghp_…) donne accès à tous les dépôts du compte : refusé.
+		# Jeton « fine-grained » seulement : un jeton classique donne accès à tous les dépôts.
 		if [[ $v == ghp_* ]] || [[ $v == gho_* ]]; then
 			echo "jeton classique (ghp_…) refusé : créer un jeton « Fine-grained » limité au dépôt, en lecture seule (README §4)" >&2
 			return 1

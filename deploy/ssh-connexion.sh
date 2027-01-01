@@ -1,26 +1,16 @@
 #!/bin/bash -p
-# Alerte à chaque connexion SSH (décision du propriétaire du 28 novembre ; README, « Intégrité
-# du serveur »). Lancé par PAM à l'ouverture de chaque session SSH, ligne posée dans
-# /etc/pam.d/sshd par installer-surveillance.sh (deploy.sh) :
+# Alerte à chaque connexion SSH (README, « Intégrité du serveur »), lancée par pam_exec, ligne posée
+# dans /etc/pam.d/sshd par installer-surveillance.sh :
 #
 #   session optional pam_exec.so quiet type=open_session /bin/bash -p <dépôt>/deploy/ssh-connexion.sh
 #
-# Envoie aussitôt un e-mail : heure, compte, empreinte de la clé utilisée (SSH_AUTH_INFO_0, que
-# sshd donne à PAM) et le commentaire de cette clé dans authorized_keys. JAMAIS l'adresse IP :
-# PAM_RHOST, SSH_CONNECTION et SSH_CLIENT ne sont jamais lus. Note la connexion (heure, compte,
-# empreinte ; aucune adresse) dans /var/lib/shhdrop-ssh/connexions pour le bilan du lundi
-# (alerte.sh), 35 jours au plus.
-#
-# E-mail raté : la connexion est notée dans /var/lib/shhdrop-ssh/non-envoye, et alerte.sh
-# l'envoie au passage suivant (A15).
-#
-# Ne bloque jamais la connexion : « optional » dans PAM, et le script rend la main tout de suite
-# (l'envoi part en arrière-plan, détaché, 60 s au plus) ; une erreur ou un e-mail raté n'y change
-# rien.
-#
-# « bash -p » : ni BASH_ENV, ni fonctions, ni SHELLOPTS venus de l'environnement de PAM ; puis
-# l'envoi repart avec un environnement vidé (env -i) ne gardant que le compte et l'empreinte.
-# Aucune variable d'essai n'est lue : test-ssh-connexion.sh lance une copie de ce script, à côté
+# E-mail : heure, compte, empreinte et commentaire de la clé (SSH_AUTH_INFO_0). JAMAIS l'adresse IP :
+# PAM_RHOST, SSH_CONNECTION et SSH_CLIENT ne sont pas lus. La connexion est notée dans
+# /var/lib/shhdrop-ssh/connexions (35 jours) pour le bilan ; e-mail raté : notée dans non-envoye,
+# envoyée ensuite par alerte.sh.
+# Ne bloque jamais la connexion (« optional », envoi détaché, 60 s au plus).
+# « bash -p » : ni BASH_ENV, ni fonctions, ni SHELLOPTS hérités de PAM ; l'envoi repart avec un
+# environnement vidé (env -i). Aucune variable d'essai n'est lue.
 # d'un faux courriel.sh.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH LC_ALL=C
@@ -84,8 +74,7 @@ fi
 lire_env "$here/.env" 0 2>/dev/null || exit 0
 # shellcheck source=deploy/courriel.sh
 . "$here/courriel.sh" || exit 0
-# Ni titre ni résumé dans le texte : l'objet dit déjà « Connexion SSH » ; l'heure n'est que dans
-# les détails (une information n'est dite qu'à un seul endroit : demande du 11 décembre).
+# Ni titre ni résumé : l'objet dit déjà « Connexion SSH ».
 texte="Heure : $heure
 Compte : $compte
 Clé utilisée : $empreinte${nom_cle:+ ($nom_cle)}
@@ -97,9 +86,8 @@ Pas toi ? Ne touche à rien, ne redémarre pas, et lance :
   \$ sudo $depot/deploy/urgence.sh ssh-inconnue"
 code=0
 courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte" >/dev/null 2>&1 || code=$?
-# E-mail raté (1) ou réglages incomplets (3) : noté près du registre (heure, compte, empreinte ;
-# aucune adresse) ; alerte.sh l'envoie au passage suivant puis retire la ligne (A15). 1000 lignes
-# au plus (une rafale ne remplit pas le disque).
+# E-mail raté (1) ou réglages incomplets (3) : noté pour alerte.sh, 1000 lignes au plus (une rafale
+# ne remplit pas le disque).
 if [ "$code" = 1 ] || [ "$code" = 3 ]; then
 	(
 		flock -w 10 9 || exit 0
