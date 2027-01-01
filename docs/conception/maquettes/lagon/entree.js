@@ -51,6 +51,8 @@ const decor = (temps) => `<div class="ecran entree" data-temps="${temps}"><canva
   <div class="scenec" aria-hidden="true"><div class="centre"><span class="cm">${av("moi")}</span><span class="cn"><svg viewBox="0 0 100 100"><circle cx="50" cy="39" r="16"/><path d="M19 86a31 29 0 0 1 62 0z"/></svg><b></b></span><span class="ck">${visage}</span>
     <svg class="tour" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" pathLength="100"/><circle cx="50" cy="50" r="48" pathLength="100"/></svg></div></div>
   <div class="panc">${PANS[temps]()}</div></div>`;
+// La page de mise à jour reprend le S en points.
+window.vieMaj = (x) => { const v = $(".majs", x.el), c = v.getContext("2d"), D = Math.min(2, devicePixelRatio || 1), l = v.clientWidth, H = v.clientHeight, t0 = performance.now(), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; v.width = l * D; v.height = H * D; const im = (n) => { if (!v.isConnected) return; c.setTransform(D, 0, 0, D, 0, 0); c.globalAlpha = 1; c.clearRect(0, 0, l, H); points(c, { l, h0: 0, h1: H, t: calme ? 1.4 : (n - t0) / 1000, p: 0, y: -999, r: 24, ondes: [] }); if (!calme) requestAnimationFrame(im); }; requestAnimationFrame(im); };
 window.entree = anime; ECRANS.bienvenue = () => decor("accueil"); ECRANS.ouverture = () => decor("ouvert");
 const passe = (x, temps) => {
   const e = $(".entree", x.el), p = $(".panc:not(.sort)", e), neuf = document.createElement("div"); e.dataset.temps = temps; tour(e, temps === "valider" ? 50 : 0); neuf.className = "panc"; neuf.innerHTML = PANS[temps]();
@@ -63,7 +65,7 @@ Object.assign(ACT, {
   suivant: (x) => { choisi = $("[data-s=nomcpt]", x.el).value; passe(x, "valider"); }, passkey: (x) => { COMPTE.moi = choisi; connu = true; ACT.cle(x); },
   cretour: (x) => { const t = $(".entree", x.el).dataset.temps; passe(x, t === "valider" ? "creer" : t === "choix" && connu ? "connexion" : "accueil"); },
   conditions: (x) => x.feuille(`<h2>Conditions</h2><dl><dt>Âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais les messages, appels ou fichiers.</dd></dl>`),
-  deconnecte: (x) => x.sur("Se déconnecter ?", "Toutes les données de ce téléphone sont effacées. Le compte est conservé, accessible par Face ID ou clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
+  deconnecte: (x) => x.sur("Se déconnecter ?", "Les messages restent sur ce téléphone, chiffrés. Ils reviennent à la reconnexion, avec Face ID ou la clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
   // Reconnu : le trait fait le tour de la photo, puis la photo va se ranger dans l'app.
   ouvrir(x, b, vu) {
     const e = $(".entree", x.el), c = b.dataset.c; if (e.reussi) return e.reussi(); if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { prendCompte(c); $(".cm", e).innerHTML = av("moi"); passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);

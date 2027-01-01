@@ -1802,3 +1802,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **App modifiée** : elle ne change que son propre coffre. Un coffre déformé est refusé à la lecture par les autres appareils de la personne, comme avant.
   - **Limite** : rangé dans une catégorie, un contact pèse 67 octets de plus. 200 contacts rangés dans les huit tiennent ; le coffre plein (256 Kio) refuse
     l'ajout et le dit, comme pour les contacts.
+- **D42-283, dixième série de retours (1er janvier 2027)** :
+  - **Appels** : une vague entre le sens et la durée, plus longue quand l'appel l'est ; l'heure sous l'icône, comme dans Discussions.
+  - **Compte bloqué** : photo, nom affiché et nom de compte d'abord. Contester ouvre un e-mail dont l'objet porte déjà le numéro « B-… » ; collé dans la
+    recherche du panneau, ce numéro ouvre le dossier. Écrire fait connaître son adresse e-mail à Shhgone.
+  - **Arrêter l'abonnement** : ce qui change et la date. L'offre reste active jusqu'à cette date et peut être reprise ; le magasin d'apps demande de confirmer.
+  - **Open source** : lien vers GitHub et empreinte de la version. Sur iPhone, Apple modifie le fichier : on lit le code, on ne compare pas l'app.
+  - **Se déconnecter ne perd rien** (rappel de D42-161, que le moteur ne tient pas encore) : les messages restent sur le téléphone, chiffrés.
+  - **Nouvelle identité**, jetable comprise : un nom de compte, aux mêmes règles et aussi unique que le premier.
+  - **Un code se valide seul** au dernier chiffre, partout : aucun bouton. Huit cases, chaque chiffre au milieu de la sienne.
+  - **Lien de contact plus court** : 22 caractères après le « # » (D42-282).
+  - **Le « i »** ne reste que là où la conséquence ne se devine pas ; son texte tient en une ou deux phrases.
+  - **Base locale** : ouverture et coût d'un message ne doivent pas grandir avec le nombre de messages gardés ; à mesurer sur 50 000 messages.
