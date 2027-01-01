@@ -139,7 +139,9 @@ void main() {
     // Lien et QR code neufs à chaque fois ; un lien ne s'ouvre qu'une fois.
     final liens = [for (var i = 0; i < 2; i++) await vrai(b.monLien)];
     expect(liens.toSet(), hasLength(2));
-    expect(liens.first, startsWith('${srv.site.authority}/i#shl1:'));
+    expect(liens.first, startsWith('${srv.site.authority}/i#'));
+    expect(codeDeLien('Voici : https://${liens.first} à bientôt'), hasLength(22));
+    expect(codeDeLien('https://${liens.first}x'), isNull, reason: 'mal recopié');
     final codes = [for (var i = 0; i < 2; i++) await vrai(b.monCode)];
     expect(codes.first!.cote, 53);
     expect(codes.first!.cases, isNot(codes.last!.cases));

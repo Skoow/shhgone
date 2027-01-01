@@ -38,17 +38,16 @@ class _EcranContactsState extends State<EcranContacts> {
     if (!mounted) return;
     setState(() => _attend = false);
     if (r == Ajout.partie) _cherche.clear();
+    final lien = codeDeLien(texte) != null;
     final (mot, icone) = switch (r) {
       Ajout.partie => ('Demande envoyée', 'check'),
       Ajout.deja => ('Demande déjà envoyée ou reçue', 'info'),
-      Ajout.absent => (_lien(texte) ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
-      Ajout.refusee => ('Demande refusée', 'x'),
+      Ajout.absent => (lien ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
+      Ajout.refusee => (lien ? 'Lien incorrect' : 'Demande refusée', 'x'),
       Ajout.horsLigne => ('Pas de réseau', 'x'),
     };
     dit(context, mot, icone: icone);
   }
-
-  static bool _lien(String t) => t.contains('#shl1:');
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +115,7 @@ class _EcranContactsState extends State<EcranContacts> {
           ),
           const SizedBox(height: 6),
         ],
-        if (_lien(tape) || inconnu)
+        if (codeDeLien(tape) != null || inconnu)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Gros(

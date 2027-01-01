@@ -717,6 +717,11 @@ enum Connexion { ouverte, code, refusee, horsLigne }
 /// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
 enum Ajout { partie, deja, absent, refusee, horsLigne }
 
+final _lien = RegExp(r'/i#([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])');
+
+/// Les 22 caractères d'un lien de contact, où qu'il soit dans [texte].
+String? codeDeLien(String texte) => _lien.firstMatch(texte)?[1];
+
 /// Un QR code prêt à dessiner : `cote` × `cote` cases, ligne par ligne.
 /// Le logo couvre son milieu : le code doit porter la correction d'erreurs la plus forte (H).
 class CodeQr {

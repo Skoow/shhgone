@@ -631,11 +631,11 @@ class SourceMoteur extends SansMoteur {
 
   @override
   Future<Ajout> ajoute(String texte) async {
-    final lien = texte.indexOf('shl1:');
+    final lien = codeDeLien(texte);
     try {
-      await (lien < 0
+      await (lien == null
           ? _hote.demande('ajouter', {'pseudo': texte})
-          : _hote.demande('ajouter_lien', {'texte': texte.substring(lien)}));
+          : _hote.demande('ajouter_lien', {'texte': lien}));
       return Ajout.partie;
     } on Refus catch (e) {
       return switch (e.mot) {
