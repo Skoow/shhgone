@@ -18,6 +18,10 @@ Vecteurs de l'ancien service (partages, offres payantes : `v2.json`, `v2-limites
 
 Écrit par `fichier-v1.py` (Python et `cryptography`, sans le moteur), rejoué par `engine/core/tests/fichier.rs`. Pour chaque fichier (`nom`, `mime`, `taille`, graines `r` et `k`, clair décrit dans `about`) : `palier`, puis par segment sa `taille`, les `debut` premiers octets (`sha256_debut`, en-tête compris) et le morceau du manifeste (`sha256_fin`, dernier segment). Entre les deux, du bourrage au hasard. Format : `engine/core/src/fichier.rs`.
 
+# Canal (`canal-v1.json`)
+
+Formats d'un canal (`engine/salon/src/canal.rs`), écrits par `engine/salon/tests/canal.rs` (`SHH_GEN_CANAL=1`). En tête : identifiant, certificat, signature d'une publication et preuve d'un signalement, recalculés à part (Ed25519 et SHA-256 seuls) ; le serveur rejoue la preuve. `scelles` : un exemplaire de chaque bloc chiffré, tiré au hasard à l'écriture, à ouvrir avec les clés données.
+
 # Vecteurs du salon (`salon-v4.json`)
 
 Référence octet pour octet du moteur du salon (`engine/salon`) : clés, trames, messages, texte, pseudonymes, effacement, codes de vérification. **Produit par le moteur Rust** : `engine/salon/tests/vecteurs.rs` l'écrit (`SHH_GEN_SALON=1 cargo test -p shhdrop-salon --test vecteurs`), de façon déterministe, puis le relit. Sans la variable, le test échoue si le fichier n'est plus exactement celui que le moteur produit, et rejoue chaque cas à partir de ses seules entrées. Le site (WebAssembly) et les apps doivent le rejouer. Un changement voulu du format demande un nouveau fichier (`salon-v5.json`) ; régénérer celui-ci n'est permis que pour ajouter des cas, après relecture du diff.

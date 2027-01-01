@@ -3,6 +3,7 @@
 //! réseau : l'aléa vient de la plateforme (getrandom).
 #![forbid(unsafe_code)]
 
+mod canal;
 mod cles;
 mod conversation;
 mod demande;
@@ -25,6 +26,15 @@ mod trame;
 mod trame4;
 mod transport;
 
+pub use canal::{
+    ABONNES_MAX, ADMINISTRATEURS_MAX, Accueil, Avis, BLOC, BLOC_MAX, Canal, Chaine, CleCanal, Cles,
+    DemandeCanal, ETAPES_MAX, Fiche, Publication, Recollage, Remise, Reponse,
+    SecretAdministrateurs, TAILLE_CLE_REMISE, TAILLE_COLIS_ABONNE, TAILLE_COLIS_ADMINISTRATEUR,
+    TAILLE_DEMANDE_CANAL, TAILLE_FICHE_SCELLEE, TAILLE_PREUVE_CANAL, TAILLE_REPONSES,
+    cle_publication, jeton_lien_canal, lire_remise, ouvrir_accueil, ouvrir_colis_canal,
+    ouvrir_publication, ouvrir_reponses, publier, sceller_accueil, sceller_colis_canal,
+    sceller_reponses, secret_lien_canal, tirer_secret, trames_publication, verifier_preuve_canal,
+};
 pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
 };

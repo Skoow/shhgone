@@ -109,6 +109,8 @@ pub enum Error {
     /// du globe, heures pas croissantes d'au moins 10 s, lot vide ou trop long, point en avance
     /// sur l'horloge, fenêtre impossible. Aucun détail sur la cause.
     TrajetInvalide,
+    /// Canal (`canal.rs`) : avis, colis, publication, fiche, demande ou réponse refusés. Aucun détail sur la cause.
+    CanalInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -152,6 +154,7 @@ impl fmt::Display for Error {
             Error::AutreAppareil => "autre_appareil",
             Error::PointInvalide => "point_invalide",
             Error::TrajetInvalide => "trajet_invalide",
+            Error::CanalInvalide => "canal_invalide",
         })
     }
 }
@@ -212,5 +215,6 @@ mod tests {
         assert_eq!(Error::PointInvalide.to_string(), "point_invalide");
         assert_eq!(Error::AutreAppareil.to_string(), "autre_appareil");
         assert_eq!(Error::TrajetInvalide.to_string(), "trajet_invalide");
+        assert_eq!(Error::CanalInvalide.to_string(), "canal_invalide");
     }
 }

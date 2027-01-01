@@ -227,7 +227,7 @@ pub struct CleDemandes {
 }
 
 /// Paire HPKE de demandes d'un aléa de 32 octets (privée effacée à la destruction).
-fn paire(alea: &[u8; 32]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
+pub(crate) fn paire(alea: &[u8; 32]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
     let paire = RustCrypto::default()
         .derive_hpke_keypair(SUITE.hpke_config(), alea)
         .map_err(|_| Error::MlsInterne)?;
