@@ -526,9 +526,9 @@ lot de corrections du 16 décembre.
   rien ne tient les 5 Go par compte. **Moteur codé le 31 décembre 2026** (`engine/messagerie/README.md`, « Photos, vocaux et
   fichiers » ; environ 500 Mo par fichier pour l'instant) ; apps à faire (étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
   gardés 30 jours ».
-  - Format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), **5 Go par fichier** ;
+  - Format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), **5 Go par fichier** (3 Go depuis D42-298) ;
     clé du fichier dans le message MLS.
-  - **5 Go en attente au plus par compte, en même temps**, en un ou plusieurs fichiers ; pour en envoyer d'autres,
+  - (remplacé par D42-298 : 3, 5 ou 10 Go) **5 Go en attente au plus par compte, en même temps**, en un ou plusieurs fichiers ; pour en envoyer d'autres,
     attendre que la place se libère (compté par jetons anonymes, sans relier un fichier à un compte : à préciser
     au plan de l'étape 5).
   - À l'arrivée, le destinataire reçoit une demande « Télécharger ? ». Refus : effacé du serveur. Téléchargé :

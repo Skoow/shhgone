@@ -99,10 +99,9 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Moyen, **caméra** : l'écran seul existe (`ouvreCamera` de `Source`). Il faut du code natif (Android CameraX ou Camera2, iOS AVFoundation), sans rien écrire dans la
   galerie ni garder le lieu, et arrêter la caméra quand l'app quitte l'écran. Manquent avec elle : la bande des dernières photos du téléphone (demande l'accès à la
   galerie), le refus de la marque « Prise à l'instant » devant un écran, le visage à flouter avant un Moment public, la lecture d'une vidéo.
-- Moyen, **abonnement** : l'écran seul existe. Prix, dates, offre et Confort offert doivent venir du magasin d'apps et du serveur ; les prix écrits dans l'app sont à
-  remplacer par ceux du magasin. Le serveur compte encore 5 Go par compte pour tous, l'écran annonce 3, 10 et 20 Go. L'écran d'une personne à qui Confort est offert
-  n'existe pas dans la maquette.
-- Faible, **gros fichiers** : bulle « Encore 11 h 42 » et avis « Renvoyer » dessinés, sans durée ni taille annoncées (12 h et 2 Go à confirmer par le propriétaire).
+- Moyen, **abonnement** : l'écran seul existe. Prix, dates et offre doivent venir du magasin d'apps et du serveur ; les prix écrits dans l'app sont à
+  remplacer par ceux du magasin. L'espace (3, 5 et 10 Go) n'est pas encore tenu par le serveur ; l'écran annonce 3, 10 et 20 Go.
+- Faible, **gros fichiers** : bulle « Encore 11 h 42 » et avis « Renvoyer » dessinés, sans durée ni taille annoncées (6 h et 3 Go, D42-298).
 - Faible, **Moments publics** d'une personne hors contacts, sur sa fiche, et leur signalement : dans la maquette, pas dans l'app.
 - Moyen, **public d'un Moment** : réduire le public d'un Moment déjà partagé ne protège rien tant que le moteur et le serveur ne retirent pas les clés déjà remises.
 - Un bouton dont la fonction n'est pas branchée ne se montre plus avec le vrai moteur : `Fonction` et `branchees` dans `app/lib/modele/source.dart`, un essai pour
@@ -239,10 +238,11 @@ développement seulement : regarder avant d'effacer.
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 - **D42-291** (1er janvier 2027), à porter dans l'app et le serveur : message protégé ouvert une seule fois ; Carte réservée aux groupes ; six catégories ; Moment public par défaut ; poignée de la barre ; marque « Téléchargée ». À décider : envoi direct (`docs/conception/etudes/2027-01-01-envoi-direct.md`).
-- **D42-294** (1er janvier 2027), à porter dans l'app et le moteur : Moments 3, 7 ou 15 jours (serveur fait), privés par défaut, plusieurs catégories ; code de 4 ou 6 chiffres ; gros fichiers (un à la fois, avis et « Renvoyer »), conception `2027-01-01-gros-fichiers-et-espace-design.md`. À confirmer par le propriétaire : 12 h, 2 Go, 100 Mo, et l'espace compté par l'app (D42-295).
+- **D42-294** (1er janvier 2027), à porter dans l'app et le moteur : Moments 3, 7 ou 15 jours (serveur fait), privés par défaut, plusieurs catégories ; code de 4 ou 6 chiffres ; gros fichiers (un à la fois, avis et « Renvoyer »), conception `2027-01-01-gros-fichiers-et-espace-design.md`. Serveur des gros fichiers fait (D42-298).
 - **D42-297** (1er janvier 2027), à porter dans l'app : même forme pour l'heure et le temps qui reste, onglets sans titre, catégories, code de 4 à 6 cases, renvoi d'un gros fichier, infos d'un message, astre de l'âge ; retirer « Confort offert » de l'app. À choisir par le propriétaire : place des demandes, forme du menu, série de l'âge, durée d'un gros fichier, documents à 7 jours, session du téléphone à 13 mois.
-6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte (10 Go avec Confort), par
-   jetons anonymes (`2026-12-31-espace-en-ligne-design.md`, à trancher ; condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
+6. Fichiers jusqu'à 3 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Condition pour ouvrir : l'espace de chaque compte (3, 5 et 10 Go), par
+   jetons anonymes de 50 Mo, et le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2 et §3) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
+   (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
    écrans du parcours « Télécharger ? » ; test « le serveur ne voit rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.

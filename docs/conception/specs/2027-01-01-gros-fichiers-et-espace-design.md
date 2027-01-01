@@ -1,56 +1,85 @@
-# Gros fichiers, et espace de 3, 10 et 20 Go (D42-289, D42-294)
+# Gros fichiers, et espace de 3, 5 et 10 Go (D42-289, D42-294, D42-298)
 
-**Conception, rien n'est codé.** Deux valeurs attendent une confirmation ; elles seront deux constantes : `DureeGros` (12 h proposées) et `MorceauxGros` (2 Go proposés). « Gros » : à partir de 100 Mo, à
-confirmer aussi.
+**Codé, serveur : durée, taille et un seul gros fichier par conversation (§1). Conception seulement : permis (§2) et jetons d'espace (§3).** Les fichiers restent fermés (`SHH_FICHIERS=0`).
+Chiffres et hypothèses : `docs/conception/etudes/2027-01-01-durees-et-place.md`.
 
-## 1. « Un seul à la fois » : le serveur peut le tenir sans rien relier
+## 1. Un gros fichier
 
-Un **permis** qui tourne, signé en aveugle (Privacy Pass, comme les autres jetons) :
+- **Gros** : au-delà du palier de 50 Mo (800 morceaux). Le serveur ne voit que le palier, jamais la taille exacte. **3 Go au plus**, pour tous, payant ou non.
+- **6 h** (`HeuresGros`), comptées depuis la **fin de l'envoi** et arrondies à l'heure suivante ; le serveur les impose, quoi que dise l'app. Le propriétaire pensait à 1 h : recevoir 3 Go en 1 h demande 6,7 Mbit/s sans une
+  coupure. Une seule constante à changer.
+- **Reçu** : l'app vérifie tout, puis le dit ; effacé. Dans un groupe, quand le dernier l'a dit. Le serveur croit l'app : il ne peut pas vérifier un fichier qu'il ne lit pas.
+- **Échu** : effacé, le serveur n'a plus rien. Un téléchargement en cours garde le fichier tant qu'un segment a été lu depuis moins de 5 min, 1 h de plus au maximum.
+- **« Renvoyer »** : un envoi neuf depuis le téléphone, avec une clé neuve. Fichier absent du téléphone : il faut le choisir de nouveau.
+- **Trois lectures entières** par destinataire : l'app ne garde rien en cours de route et repart du début après un arrêt.
+- **Disque trop plein** : refus avant le premier octet. Le dernier quart de la place ne va qu'aux fichiers de 50 Mo au plus : les photos passent encore quand les gros fichiers sont refusés.
 
-1. Chaque compte reçoit un permis par période de `DureeGros`, par sa session. Le serveur note seulement « donné ».
-2. Créer un gros fichier **dépense** le permis, par la connexion des boîtes, qui ne dit pas le compte. L'app joint une **demande en blanc** pour le suivant.
-3. Le fichier effacé (reçu, échu, annulé), le serveur **signe cette demande**. L'app la reprend avec le droit d'auteur du fichier : elle a de nouveau un permis.
+## 2. « Un seul à la fois » par compte : un permis
 
-Le permis rendu ne se relie ni au fichier d'avant, ni au compte : la signature est aveugle. Les fichiers d'une même personne ne se relient donc pas non plus entre eux. Aucun plafond par jour :
-le permis revient dès que le fichier est parti.
+Aujourd'hui le serveur tient « un seul » par personne **et par conversation** : il ne peut pas aller plus loin sans relier les conversations. Le permis, signé en aveugle (Privacy Pass, comme les autres jetons), tient le compte :
+
+1. Chaque compte reçoit un permis par période de 6 h, qu'il en ait besoin ou non. Le serveur note seulement « donné ».
+2. Créer un gros fichier **dépense** le permis, par la connexion des conversations, qui ne dit pas le compte. L'app joint une **demande en blanc** pour le suivant.
+3. Le fichier effacé, le serveur **signe cette demande** : l'app a de nouveau un permis, sans attendre.
+
+Le permis rendu ne se relie ni au fichier d'avant, ni au compte. Aucun plafond par jour. Deux gros fichiers au plus autour d'un changement de période. Téléphone perdu : un permis neuf à la période suivante.
+
+## 3. L'espace : des jetons, tenus par le serveur
+
+L'app seule ne suffit pas : une app modifiée ne compterait pas (décision du propriétaire, D42-298). Au plus simple :
+
+1. **Un jeton vaut 50 Mo pendant 7 jours.** Gratuit : 60. Confort : 100. Premium : 200. Le serveur sait combien il en a donné à un compte ces 7 derniers jours, et n'en donne pas plus.
+2. L'app **dépose** un jeton dans une conversation quand elle en a besoin : elle y a 50 Mo de place pendant 7 jours. Un gros fichier en demande autant que sa taille : 60 pour 3 Go.
+3. Dans cette conversation, un fichier effacé **rend sa place aussitôt**, sans rien demander. Cinquante photos tiennent donc dans un seul jeton.
+4. À 7 jours, la place disparaît et le compte a droit à un jeton neuf.
+
+**Ce qui est relié** : rien de plus qu'aujourd'hui. Le serveur sait déjà que tel lecteur anonyme a envoyé tels fichiers dans telle conversation ; la place est comptée à cet endroit, et nulle part ailleurs. Les casiers de
+`2026-12-31-espace-en-ligne-design.md`, qui reliaient les conversations entre elles, sont abandonnés.
 
 | App modifiée | Ce qui se passe |
 |---|---|
-| Deux gros fichiers en même temps | un permis, un fichier. **Deux au plus**, autour du changement de période, le temps que le premier finisse |
-| Même permis deux fois | empreinte des permis dépensés, gardée jusqu'à la fin de la période |
-| Envoyer un gros fichier en morceaux de 99 Mo | **pas empêché** par le permis ; la limite des autres fichiers s'applique (§3) |
-| Prêter son permis | sans gain : le total ne change pas |
-| Garder la demande en blanc sans la reprendre | elle s'efface à la fin de la période |
+| Ne pas compter | le serveur refuse le fichier sans place |
+| Rejouer un jeton | empreinte des jetons dépensés, gardée 7 jours |
+| Demander plus de jetons | le nombre vient de l'offre connue du serveur |
+| Prêter ses jetons | sans gain : le total ne change pas |
+| Attendre le dernier jour pour déposer | deux fois l'espace au plus, pendant quelques jours |
 
-- **Téléphone perdu** : le permis en cours l'est aussi. Un nouveau à la période suivante, 12 h au plus.
-- **Ce que le serveur apprend** : qu'un compte utilise, ou non, des gros fichiers. Pour l'éviter, l'app prend son permis à chaque période, qu'elle en ait besoin ou non. Coût : une signature, 3 ms.
-- **Limite** : avec très peu de personnes connectées, l'heure suffit à rapprocher un compte et un fichier, comme pour les laissez-passer.
+- **Téléphone perdu, ou jetons perdus** : la place revient seule, au plus tard 7 jours après.
+- **Messages écrits** : hors de l'espace. Un plafond par conversation suffit (60 par minute, 26 Mo en attente), déjà codé.
+- **Moments publics** : le serveur connaît leur taille et leur identité, mais pas toujours le compte. L'app y dépose des jetons comme dans une conversation ; leur durée suit celle du Moment (3, 7 ou 15 jours), donc un jeton pour
+  15 jours en coûte deux ou trois. À préciser avant de coder.
+- **Limite à dire** : la place est par tranches de 50 Mo **par conversation**. Un compte gratuit peut envoyer des photos dans 60 conversations différentes en 7 jours, pas plus. Des jetons de 20 Mo en permettraient 150, pour
+  deux fois et demie le calcul : proposé si 60 paraît court.
 
-## 2. Vie d'un gros fichier
+### Coût
 
-- **Disque trop plein** : refus avant le premier octet. C'est déjà le cas : la place est réservée à la création (`CreerFichier`), et le disque doit l'accorder en entier. Un essai le couvre déjà.
-- **Durée** : depuis la création, et non depuis l'heure ronde comme aujourd'hui. Le serveur écrit alors la minute de fin ; l'heure suffisait jusqu'ici. À accepter.
-- **Reçu** : l'app vérifie tout le fichier, puis le dit ; effacé 30 s après. Dans un groupe, quand le dernier l'a dit. Le serveur croit l'app : il ne peut pas vérifier un fichier qu'il ne lit pas.
-- **Échu** : effacé. L'avis dans la discussion et « Renvoyer » sont faits par l'app, des deux côtés, d'après la durée écrite dans le message.
-- **Place** : 2 Go × 200 fichiers remplissent 400 Go. Au-delà, l'envoi est refusé : quelques centaines de personnes suffisent. L'app doit dire quand réessayer.
+Mesuré sur la machine d'essai partagée : 4,3 ms par signature (2,5 à 3 ms sur une machine libre), 0,08 ms pour en vérifier une.
 
-## 3. Espace de 3, 10 et 20 Go : deux façons sans lien
-
-| | A. Compté par l'app, limite plus large au serveur | B. Jetons d'espace |
+| | Jetons en 7 jours | Processeur par compte |
 |---|---|---|
-| Comment | l'app additionne ce qui attend et s'arrête à 3, 10 ou 20 Go. Le serveur borne par conversation et en tout | un jeton aveugle pour 64 Mio, rendu à l'effacement comme le permis |
-| Ce qui est relié | rien | rien entre fichiers ; un jeton par tranche de 64 Mio |
-| App modifiée | dépasse son espace : 1 Go par conversation, autant de conversations qu'elle en a | tenue à son espace, doublé au changement de semaine |
-| Coût | une constante | 48, 160 ou 320 signatures par compte et par semaine, presque autant à chaque envoi ; une photo de 1 Mio prend 64 Mio |
-| Perte du téléphone | rien | l'espace est perdu jusqu'à la semaine suivante |
+| Usage ordinaire, 10 conversations avec photos | 10 | 0,04 s |
+| Gratuit, tout pris | 60 | 0,26 s |
+| Premium, tout pris | 200 | 0,86 s |
 
-**Recommandé : A**, avec le permis du §1 pour les gros fichiers.
+170 000 comptes qui prendraient tout à 60 jetons : 17 signatures par seconde, soit **7 % d'un cœur**. L'app prend ses jetons d'avance, par petits lots : aucun envoi n'attend une signature. Sur le disque : 32 octets par
+jeton dépensé, et une ligne par conversation où l'on envoie.
 
-- Une app modifiée garde quelques Go de plus, 7 jours, et seulement dans des conversations où quelqu'un d'autre est présent. Elle ne gagne que de la place d'attente, rien d'autre.
-- Le plafond du disque protège tout le monde, et un blocage ne dépend pas de ce compte.
-- `PlaceAuteur` (5 Go par conversation aujourd'hui) descendrait à 1 Go pour tout ce qui n'est pas un gros fichier.
-- **À dire honnêtement** : avec A, payer pour plus d'espace est tenu par l'app, pas par le serveur (écart à D42-178). Ce que paie vraiment un abonné doit donc être tenu ailleurs.
+## 4. Fin d'abonnement et deuxième profil (étude, rien n'est codé)
 
-Les casiers de `2026-12-31-espace-en-ligne-design.md` sont écartés : ils relient les fichiers d'une identité entre eux pendant 7 jours.
+La règle (D42-297) : le deuxième profil passe en lecture et réponse, ni nouveau contact ni nouveau Moment. **Le serveur peut en tenir la plus grande partie sans relier les deux profils**, avec un **droit du mois** :
 
-**Moments publics** : comptés par l'app dans l'espace ; le serveur les borne à part, par jour et par identité.
+1. Chaque compte abonné reçoit chaque mois un droit signé en aveugle, « Confort, mois M » ou « Premium, mois M », qu'il ait un deuxième profil ou non.
+2. L'app le présente avec le deuxième profil, à une heure tirée au hasard les premiers jours. Le serveur note sur ce profil « actif jusqu'à la fin de M », sans savoir de quel compte il vient.
+3. Sans droit, après quelques jours de grâce, le profil est « en lecture ».
+
+| Action d'un profil en lecture | Qui la refuse |
+|---|---|
+| Être trouvé, recevoir une demande, poser un lien ou un QR | le serveur : ils passent par la fiche de ce profil |
+| Publier un Moment public | le serveur : le Moment est signé par ce profil |
+| **Envoyer** une demande | le serveur ne voit pas qui l'envoie. L'app de la **personne qui la reçoit** refuse, d'après la fiche signée par le serveur, qui dit « actif jusqu'à ». Une app modifiée ne peut pas la contrefaire |
+| Entrer dans un groupe | l'app seulement : le serveur ne sait pas qui entre |
+| Lire et répondre | toujours permis |
+
+Le même droit donnerait la durée des Moments (3, 7 ou 15 jours), qui attend aujourd'hui un moyen de connaître l'offre sans connaître le compte. **Coût** : une signature par abonné et par mois, une date sur la fiche.
+**Limites** : la fiche dit alors à tous jusqu'à quel mois un deuxième profil est payé, donc qu'il s'agit d'un profil ajouté ; il faudrait donner la même date au profil principal. Avec très peu d'abonnés, l'heure suffit à
+rapprocher deux profils.

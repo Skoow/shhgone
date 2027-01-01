@@ -1771,7 +1771,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     membre voit les réglages grisés ; il peut inviter si c'est permis, et quitter.
   - **Groupe et canal** : on quitte, on ne supprime pas ; quitter retire la discussion de la liste. Membres visibles dans un groupe, jamais
     dans un canal. Une seule durée d'effacement. Thème du groupe ou du canal : celui des administrateurs, ou celui par défaut.
-  - **Identité jetable** : 7 jours, prolongée trois fois au plus (28 jours), puis supprimée.
+  - **Identité jetable** : 7 jours, prolongée trois fois au plus (28 jours), puis supprimée. *Remplacé par D42-298 : 1, 7 ou 30 jours.*
   - **Code des discussions cachées** : remplacé par D42-285 (4 ou 6 chiffres) ; il se tape dans la recherche de Discussions.
   - **Clé de récupération** : plus jamais effacée du presse-papiers par l'app ; affichée de nouveau ou remplacée dans les réglages, après le
     visage ou l'empreinte.
@@ -1901,9 +1901,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Écart à la proposition** : l'identité visée et le motif sont dans le texte scellé, pas à côté ; sinon tout devenait illisible dès que la personne changeait de clé.
   - **Reste** : créer la clé, mettre sa partie publique dans l'app, les photos (avec les Moments). Conception `2026-12-31-blocages-design.md` §9.
 - **D42-289, réponses du propriétaire** (1er janvier 2027) :
-  - **Espace en ligne** : 3, 10 et 20 Go (remplace D42-285 ; choisi parmi les trois répartitions qu'il proposait). Y comptent les messages et fichiers envoyés, jusqu'à leur
+  - **Espace en ligne** : 3, 10 et 20 Go (remplacé par D42-298 : 3, 5 et 10 Go ; remplace D42-285 ; choisi parmi les trois répartitions qu'il proposait). Y comptent les messages et fichiers envoyés, jusqu'à leur
     réception (7 jours au plus), et les Moments en ligne. Rien de ce qui est reçu ou gardé sur le téléphone n'y compte.
-  - **Identités Premium** : 2 profils et 1 jetable. **Vidéo filmée dans une discussion** : 3 min ; Moment : 1 min.
+  - **Identités Premium** : 2 profils et 1 jetable. **Vidéo filmée dans une discussion** : 3 min ; Moment : 1 min (remplacé par D42-290 : 5 et 3 min).
   - **Code des discussions cachées** : 4 ou 6 chiffres (jamais 5), autant de cases que le code en a ; après 5 codes faux, une pause qui s'allonge, sans rien afficher.
   - **Canaux** : 1 000 abonnés ; l'administrateur voit les demandes et accepte ou non, comme dans un groupe ; il voit les membres et leur profil ; chacun voit le nombre de membres,
     jamais qui ils sont. Pas de relecture extérieure payée : relecture par nous, comme le reste. Limite à écrire : notre propre relecture ne vaut pas un regard extérieur sur un
@@ -1934,7 +1934,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     choix multiple.
   - **Photos et fichiers** : rien ne va dans la galerie, ni chez l'un ni chez l'autre. Un document se télécharge par son bouton, une photo ou une vidéo une fois ouverte ; une marque le
     montre ensuite sur la bulle.
-  - **Confort offert** : Premium offre Confort à un contact, tant que Premium est payé (remplace « pas de cadeau »). À concevoir avec les achats : un jeton anonyme par mois,
+  - **Confort offert** (abandonné, D42-297) : Premium offre Confort à un contact, tant que Premium est payé (remplace « pas de cadeau »). À concevoir avec les achats : un jeton anonyme par mois,
     remis de bout en bout, pour que le serveur ne sache pas qui offre à qui ; règles d'Apple et de Google à lire avant de coder.
   - **Identité recréée après un blocage** : aucune nouvelle demande ne part vers la personne qui a bloqué, d'aucune identité du compte, même créée plus tard. C'est déjà D42-177
     (`2026-12-25-identites-design.md` §5), limites comprises.
@@ -1966,7 +1966,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Moments** : Privé par défaut, à gauche, avec « Tous » ou une ou plusieurs catégories. Visibles 3 jours, 7 avec Confort, 15 avec Premium (30 avant). On publie avec l'identité ouverte ; pour une
     autre, on change d'identité.
   - **Position sur la fiche** : « En temps réel » sur le contour de la carte ; dans la carte, la distance et l'heure de la mesure.
-  - **Confort offert** : à une seule personne, sans changement ni retrait, tant que dure Premium.
+  - **Confort offert** : abandonné (D42-297).
   - **Gros fichiers**, mêmes règles pour tous, payant ou non. Décidé : un seul en attente à la fois, aucun plafond par jour ; durée comptée depuis l'envoi et affichée sur la bulle ; effacé du serveur
     30 s après un téléchargement complet et vérifié ; à l'échéance sans téléchargement, effacé de la discussion et du serveur, avec un avis dans la discussion et « Renvoyer ».
     **Proposé, à confirmer** : 12 h (le propriétaire hésite entre 6 et 12 h ; 6 h ne couvrent pas une nuit), 2 Go au plus (il hésite avec 3 Go ou plus), et « gros » à partir de 100 Mo.
@@ -2001,3 +2001,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Fin d'abonnement** : rien n'est effacé ; deuxième profil en lecture et réponse ; jetable jusqu'à sa fin ; au-delà de l'espace, ni fichier ni Moment nouveaux.
   - **Je rentre** : l'itinéraire s'ouvre dans Plans, Google Maps ou Waze, qui reçoit l'adresse. Ces apps ne donnent pas leur heure d'arrivée : Shhgone ne connaît pas les bouchons.
   - **Canaux** : administrateurs cachés (accord du propriétaire) ; un canal signalé dont l'auteur reste introuvable n'est pas fermé seul, il passe en tête de la file et ne publie plus.
+- **D42-298, durées, place et surcharge** (réponses du propriétaire, 1er janvier 2027 ; étude `docs/conception/etudes/2027-01-01-durees-et-place.md`) :
+  - **Espace** : 3, 5 et 10 Go, tout compté, sauf les messages écrits. Tenu par le serveur, pas par l'app : jetons anonymes de 50 Mo (`2027-01-01-gros-fichiers-et-espace-design.md` §3). Rien de codé.
+  - **Gros fichier** : plus de 50 Mo, 3 Go au plus, un seul à la fois par compte, 6 h depuis la fin de l'envoi. « Renvoyer » est un envoi neuf, avec une clé neuve. Codé sur le serveur, sauf « un seul par compte » : un seul par
+    conversation tant que le permis (§2) n'existe pas.
+  - **Identité jetable** : 1, 7 ou 30 jours au choix, sans prolongation. **Vidéo** : 5 min dans une discussion, 3 min pour un Moment.
+  - **Contre la surcharge** (codé) : 30 Go de fichiers créés par jour et par connexion, 100 Go par adresse IPv4 ; 25 000 et 200 000 segments par jour ; dernier quart du disque sans gros fichiers ; dernier quart du relais
+    d'appel pour les adresses qui n'y ont rien. Une app modifiée ne peut que se faire refuser. Limite : beaucoup d'adresses et de faux comptes remplissent encore le disque, d'où les jetons et l'attestation.
+  - **Canal** : un fichier va jusqu'au palier de 50 Mo (800 morceaux). À 764, ceux de 26 à 50 Mo étaient refusés.
+  - **En attente du propriétaire** : documents à 7 jours au lieu de 24 h ; session du téléphone à 13 mois au lieu de 90 jours ; gros fichiers dans un grand groupe (3 Go pour 200 personnes font sortir 600 Go).
