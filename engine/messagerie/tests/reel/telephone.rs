@@ -47,6 +47,8 @@ pub enum Rendu {
     Qr(Zeroizing<String>),
     Relevees(Vec<DemandeRecue>),
     Identite(IdIdentite),
+    /// Nom du canal où mène un lien.
+    Accueil(Result<String, String>),
 }
 
 /// Ce que le téléphone garde d'une identité.
@@ -127,6 +129,8 @@ pub struct Tel {
     /// Compte supprimé : la machine qui prend la place de `m` ; `parti` : elle a fini.
     suppression: Option<Suppression>,
     pub parti: bool,
+    /// Dernier retour au premier plan.
+    pub rouverte: u64,
 }
 
 fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<Soi, Garde>) -> App {
@@ -187,6 +191,7 @@ impl Tel {
             coupee: false,
             suppression: None,
             parti: false,
+            rouverte: 0,
         }
     }
 
@@ -681,6 +686,11 @@ impl Tel {
             Q::Reponse { demande, resultat } => {
                 let r = resultat.map(drop).map_err(|e| format!("{e:?}"));
                 self.finir(demande, Rendu::Fait(r));
+                return None;
+            }
+            Q::AccueilCanal { demande, resultat } => {
+                let r = resultat.map(|x| x.1).map_err(|e| format!("{e:?}"));
+                self.finir(demande, Rendu::Accueil(r));
                 return None;
             }
             Q::Statut(s) => {

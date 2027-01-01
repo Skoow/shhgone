@@ -6,12 +6,14 @@ use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
+use shhdrop_messagerie::canaux::AuCoffre;
 use shhdrop_messagerie::coffres::{
     Ajoutee, Bloque, Bouclier, Categorie, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste,
     PhotoAjoutee, Prive, Profil, Sorte, Telephone, Theme, VERSION_MAX, Verrou, clair, decouper,
     donnees_authentifiees, json_du_clair, mois_de, sceller,
 };
 use shhdrop_messagerie::preuve::{self, Reconnue};
+use shhdrop_salon::SecretAdministrateurs;
 use shhdrop_salon::{Parle, VIGNETTE_MAX};
 use zeroize::Zeroizing;
 
@@ -1212,6 +1214,45 @@ fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
         },
         ..Prive::default()
     };
+    assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
+}
+
+/// Canaux, après tout le reste : d'un abonné, puis d'un administrateur.
+#[test]
+fn prive_canaux_en_dernier_forme_exacte_doublon_et_rang_faux_refuses() {
+    let un = |n: u8, a: Option<u8>| AuCoffre {
+        s: Zeroizing::new([n; 32]),
+        fondateur: [9; 32],
+        a: a.map(|rang| SecretAdministrateurs {
+            rang,
+            a: Zeroizing::new([3; 32]),
+        }),
+    };
+    let avec = |canaux| Prive {
+        premiere: Jeu {
+            canaux,
+            ..Jeu::default()
+        },
+        ..Prive::default()
+    };
+    let j = avec(vec![un(1, None), un(2, Some(7))]).en_json().unwrap();
+    let [s1, s2, f, a] = ["01", "02", "09", "03"].map(|x| x.repeat(32));
+    let fin = format!(
+        r#","canaux":[{{"s":"{s1}","fondateur":"{f}"}},{{"s":"{s2}","fondateur":"{f}","rang":7,"a":"{a}"}}]}}"#
+    );
+    assert!(texte(&j).ends_with(&fin), "{}", texte(&j));
+    let l = Prive::de_json(&j).unwrap().premiere.canaux;
+    assert!(l[0].a.is_none() && l[0].id() != l[1].id());
+    assert!(l[1].a == un(2, Some(7)).a);
+    for (bon, faux) in [
+        ("\"rang\":7", "\"rang\":256"),
+        ("\"rang\":7,", ""),
+        (s2.as_str(), s1.as_str()),
+    ] {
+        let j = texte(&j).replace(bon, faux);
+        assert!(Prive::de_json(j.as_bytes()).is_err(), "{faux}");
+    }
+    let double = avec(vec![un(1, None), un(1, Some(0))]);
     assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
 }
 

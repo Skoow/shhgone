@@ -17,7 +17,7 @@ const LISTES: [&str; 4] = ["contacts", "refuses", "bloques", "interdits"];
 
 impl Monde {
     /// App rouverte sur un téléphone vidé : un autre appareil du compte.
-    fn neuf(&mut self, v: Voix) {
+    pub(super) fn neuf(&mut self, v: Voix) {
         self.tels[v.tel].vider();
         self.tels[v.tel].relancer();
         self.ouvrir(v.tel);

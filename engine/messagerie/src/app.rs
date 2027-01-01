@@ -1101,6 +1101,9 @@ impl App {
                 donnees,
                 minuteur,
             }) => {
+                if self.est_canal(soi, &ik) {
+                    self.aux_discussions(cx, soi, discussions::Evenement::Canal { ik }, out);
+                }
                 let auteur = auteur.map(|ik| discussions::Auteur {
                     ik,
                     bloque: self.bloque(&ik),
@@ -1188,6 +1191,10 @@ impl App {
         }
     }
 
+    fn est_canal(&self, soi: Soi, ik: &Ik) -> bool {
+        self.conversations(soi).is_some_and(|m| m.canaux().avec(ik))
+    }
+
     fn bloque(&self, ik: &Ik) -> bool {
         let p = self.contacts.as_ref().and_then(Contacts::prive);
         p.is_some_and(|p| p.bloques.contains(ik))
@@ -1195,6 +1202,9 @@ impl App {
 
     /// Membres présents dits à la discussion ; rien si `ik` n'est pas un groupe.
     fn membres(&mut self, cx: &Cx, soi: Soi, ik: Ik, out: &mut Vec<Action>) {
+        if self.est_canal(soi, &ik) {
+            return self.aux_discussions(cx, soi, discussions::Evenement::Canal { ik }, out);
+        }
         let Some(f) = self.conversations(soi).and_then(|m| m.fiche(&ik)) else {
             return;
         };
@@ -1240,6 +1250,12 @@ impl App {
     fn geste(&mut self, cx: &Cx, soi: Soi, mut e: discussions::Evenement, out: &mut Vec<Action>) {
         use discussions::Evenement as D;
         match &mut e {
+            // Dans un canal, la durée est la sienne.
+            D::Envoyer { ik, minuteur, .. } if self.est_canal(soi, ik) => {
+                let f = self.conversations(soi);
+                let f = f.and_then(|m| m.canaux().fiche(ik, cx.maintenant));
+                *minuteur = f.map_or(0, |f| f.minuteur);
+            }
             D::Signe { preuve, .. } => *preuve = preuve.take_if(|(c, _)| self.puce_a_part(soi, *c)),
             D::Prouver {
                 demande, reponse, ..
@@ -1265,6 +1281,7 @@ impl App {
                 | D::Reconfirmee { .. }
                 | D::Revenu { .. }
                 | D::Membres { .. }
+                | D::Canal { .. }
                 | D::Rentre { .. }
                 | D::Boite { .. }
                 | D::Deverrouillee

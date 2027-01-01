@@ -574,6 +574,7 @@ impl Monde {
             compte: COMPTE.into(),
             enregistrements: enregistrements.collect(),
             coffre: coffre.collect(),
+            canaux: Vec::new(),
             blocages: a.p4.blocages.clone(),
         };
         let (m, actions) = Conversations::ouvrir(&self.cx(), o).unwrap();
@@ -681,6 +682,7 @@ impl Monde {
                 return;
             }
             match a {
+                Action::AccueilCanal { .. } => unreachable!("aucun canal"),
                 Action::Connecter { connexion } => {
                     self.apps[i].connexions += 1;
                     if self.apps[i].en_ligne {
@@ -765,6 +767,9 @@ impl Monde {
                     app.coffre_rate = app.coffre_rate.saturating_sub(1);
                     match quoi {
                         _ if !ok => {}
+                        Coffre::Canal(_) | Coffre::RetirerCanal { .. } => {
+                            unreachable!("aucun canal")
+                        }
                         Coffre::Conversation { ik, s_conv } => {
                             app.coffre.retain(|x| x.0 != ik);
                             app.coffre.push((ik, *s_conv, id_groupe(&s_conv) == ik));
@@ -1712,6 +1717,7 @@ fn autre_compte_refuse_a_l_ouverture() {
             octets: Secret::new(m.apps[A].disque[&boite].1.clone()),
         }],
         coffre: vec![],
+        canaux: vec![],
         blocages: vec![],
     };
     assert!(matches!(
@@ -2902,7 +2908,13 @@ fn coffre_change_par_un_autre_appareil() {
         s_conv: Zeroizing::new([7; 32]),
         contact: false,
     }];
-    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.file.push_back((
+        A,
+        Evenement::CoffreChange {
+            coffre,
+            canaux: Vec::new(),
+        },
+    ));
     m.vider();
     assert_eq!(m.moteur(A).sortante(&ik(2)), None);
     assert_eq!(m.ecrire(A, "x", 5), Err(Erreur::ConversationInconnue));
@@ -2912,11 +2924,22 @@ fn coffre_change_par_un_autre_appareil() {
         s_conv: Zeroizing::new([8; 32]),
         contact: true,
     }];
-    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.file.push_back((
+        A,
+        Evenement::CoffreChange {
+            coffre,
+            canaux: Vec::new(),
+        },
+    ));
     m.vider();
     assert!(m.moteur(A).avec(&ik(3)));
-    m.file
-        .push_back((A, Evenement::CoffreChange { coffre: vec![] }));
+    m.file.push_back((
+        A,
+        Evenement::CoffreChange {
+            coffre: vec![],
+            canaux: Vec::new(),
+        },
+    ));
     m.vider();
     assert!(!m.moteur(A).avec(&ik(3)));
 }
@@ -3033,7 +3056,13 @@ fn appel_pas_maintenant() {
         s_conv: Zeroizing::new(m.apps[A].coffre[0].1),
         contact: false,
     }];
-    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.file.push_back((
+        A,
+        Evenement::CoffreChange {
+            coffre,
+            canaux: Vec::new(),
+        },
+    ));
     m.vider();
     assert_eq!(m.appeler(A, sonne()), Err(Erreur::PasMaintenant));
     assert_eq!(m.appeler(B, sonne()), Ok(None));

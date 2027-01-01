@@ -170,6 +170,7 @@ impl Suppression {
                 compte: compte.to_owned(),
                 enregistrements: g.enregistrements,
                 coffre: Vec::new(),
+                canaux: Vec::new(),
                 blocages: a.blocages,
             };
             if let Ok((c, actions)) = Conversations::ouvrir(cx, o) {

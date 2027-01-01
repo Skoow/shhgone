@@ -30,12 +30,13 @@ pub use ecriture::{
 
 use crate::Secret;
 use crate::annuaire::{Niveau, date_iso, jour_iso};
+use crate::canaux::AuCoffre;
 use crate::garde::JOUR;
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_salon::{Parle, vignette_valide};
+use shhdrop_salon::{Parle, SecretAdministrateurs, vignette_valide};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -548,7 +549,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 21] = [
+const CHAMPS: [&str; 22] = [
     "v",
     "pass",
     "cle_verifiee",
@@ -570,10 +571,11 @@ const CHAMPS: [&str; 21] = [
     "vu_masque",
     "identites",
     "interdits",
+    "canaux",
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 19] = [
+const CHAMPS_AJOUTEE: [&str; 20] = [
     "id",
     "sorte",
     "fin",
@@ -593,6 +595,7 @@ const CHAMPS_AJOUTEE: [&str; 19] = [
     "bloque_par",
     "scannes",
     "categories",
+    "canaux",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -616,6 +619,7 @@ pub struct Jeu {
     pub scannes: Vec<Ik>,
     /// Lues par [`Prive::categories`] ; absentes : jamais touchées, les deux automatiques.
     pub categories: Option<Vec<Categorie>>,
+    pub canaux: Vec<AuCoffre>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -739,6 +743,10 @@ impl Jeu {
             };
             tableau(v)?.into_iter().map(un).collect::<Option<Vec<_>>>()
         };
+        let canaux = |v: &RawValue| {
+            let l = tableau(v)?.into_iter().map(canal);
+            l.collect::<Option<Vec<_>>>().filter(|l| canaux_uniques(l))
+        };
         let contacts = |v: &RawValue| {
             let l = tableau(v)?.into_iter().map(Contact::lire);
             let l = l.collect::<Option<Vec<_>>>()?;
@@ -764,6 +772,7 @@ impl Jeu {
             bloque_par: champ(o, "bloque_par", iks)?.unwrap_or_default(),
             scannes: champ(o, "scannes", iks)?.unwrap_or_default(),
             categories: champ(o, "categories", categories::lire)?,
+            canaux: champ(o, "canaux", canaux)?.unwrap_or_default(),
         })
     }
 
@@ -783,6 +792,7 @@ impl Jeu {
             && self.demandes.as_ref().is_none_or(|t| trousseau(t))
             && uniques(&self.bloque_par)
             && uniques(&self.scannes)
+            && canaux_uniques(&self.canaux)
             && self.categories.as_deref().is_none_or(categories::valides)
     }
 
@@ -838,7 +848,48 @@ impl Jeu {
         if let Some(l) = &self.categories {
             categories::ecrire(j, l);
         }
+        if !self.canaux.is_empty() {
+            j.brut(",\"canaux\":");
+            j.liste(&self.canaux, |j, c| {
+                j.brut("{\"s\":");
+                j.hex(&*c.s);
+                j.brut(",\"fondateur\":");
+                j.hex(&c.fondateur);
+                if let Some(a) = &c.a {
+                    j.brut(&format!(",\"rang\":{},\"a\":", a.rang));
+                    j.hex(&*a.a);
+                }
+                j.brut("}");
+            });
+        }
     }
+}
+
+/// `{ s, fondateur }`, et `rang`, `a` d'un administrateur.
+fn canal(v: &RawValue) -> Option<AuCoffre> {
+    let o = objet(v.get())?;
+    let a = match o.len() {
+        2 => None,
+        4 => {
+            let rang = nombre(o.get("rang")?)?;
+            let juste = rang.fract() == 0.0 && (0.0..=255.0).contains(&rang);
+            let a = fixe(o.get("a")?)?;
+            Some(SecretAdministrateurs {
+                rang: juste.then_some(rang as u8)?,
+                a,
+            })
+        }
+        _ => return None,
+    };
+    Some(AuCoffre {
+        s: fixe(o.get("s")?)?,
+        fondateur: *fixe(o.get("fondateur")?)?,
+        a,
+    })
+}
+
+fn canaux_uniques(l: &[AuCoffre]) -> bool {
+    uniques(&l.iter().map(AuCoffre::id).collect::<Vec<_>>())
 }
 
 impl Ajoutee {

@@ -3,7 +3,7 @@
 //! tard.
 use crate::conversations::{Action, Adieu, Cx, DernierMot, Evenement};
 use crate::garde::Garde;
-use crate::protocole::Code;
+use crate::protocole::{Code, SurCanal, canal};
 use crate::transport::{self, Contexte, Erreur, Transport};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
@@ -56,6 +56,7 @@ impl Adieux {
                     v["liste"] = l.collect();
                 }
                 DernierMot::Fermer => v["fermer"] = json!(true),
+                DernierMot::QuitterCanal => v["quitter"] = json!(true),
             }
             v
         };
@@ -73,7 +74,8 @@ impl Adieux {
                     membres: l.collect::<Option<_>>()?,
                 }
             } else {
-                v["fermer"].as_bool().map(|_| DernierMot::Fermer)?
+                let quitter = v["quitter"].as_bool().map(|_| DernierMot::QuitterCanal);
+                quitter.or_else(|| v["fermer"].as_bool().map(|_| DernierMot::Fermer))?
             };
             Some(Adieu {
                 id: champ(&v["id"])?.try_into().ok()?,
@@ -122,6 +124,14 @@ impl Adieux {
                     boite: boite_de(&ecriture),
                     lecture: membre.unwrap_or_default(),
                 },
+                DernierMot::QuitterCanal => {
+                    let membre = membre.unwrap_or_default();
+                    transport::Evenement::Canal {
+                        id,
+                        boite: boite_de(&ecriture),
+                        m: canal(&id, &ecriture, &membre, SurCanal::Quitter, &[]),
+                    }
+                }
             };
             self.en_vol = true;
             self.transport(cx, e, out);

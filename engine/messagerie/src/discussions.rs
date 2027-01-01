@@ -29,6 +29,7 @@
 //! fichier est entier au serveur.
 mod groupes;
 
+use crate::canaux::PALIER_CANAL;
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 use crate::fichiers;
 use crate::fichiers::{A_LA_FOIS, Pas, Transfert, Transit};
@@ -80,7 +81,7 @@ pub enum Refus {
     /// Pas permis sur ce message : pas le sien, déjà vu, protégé, question déjà répondue…
     Interdit,
     MinuteurRefuse,
-    /// Fichier de plus de 500 Mo environ.
+    /// Fichier de plus de 500 Mo environ, de 50 Mo dans un canal.
     TropGros,
     /// Trop d'envois en attente.
     Pleine,
@@ -192,6 +193,9 @@ pub enum Evenement {
     /// Membres présents du groupe `ik`, moi compris ([`conversations::Conversations::fiche`]) : à chaque
     /// [`conversations::Action::Groupe`], quand j'y entre, et à l'ouverture.
     Membres { ik: Ik, membres: Vec<Ik> },
+    /// `ik` est un canal : avant sa première publication. L'auteur d'une publication y est la clé qui l'a
+    /// signée, jamais un compte.
+    Canal { ik: Ik },
     /// Issue d'un [`Action::Ecrire`] ou d'un [`Action::Oublier`].
     Donne {
         demande: u64,
@@ -772,7 +776,12 @@ impl Discussion {
                 if self.fil.nomme(&piece) {
                     return Err(Refus::Interdit);
                 }
-                let palier = bucket_for(taille).ok().filter(|b| *b <= PALIER_MAX);
+                let max = if self.fil.canal {
+                    PALIER_CANAL
+                } else {
+                    PALIER_MAX
+                };
+                let palier = bucket_for(taille).ok().filter(|b| *b <= max);
                 let p = Piece {
                     r: graine()?,
                     piece,
@@ -874,7 +883,8 @@ impl Discussion {
                     return Err(Refus::Interdit);
                 };
                 let (ancien, cite) = (ancien.clone(), *cite);
-                if !l.moi || l.vu.is_some() || l.etat == Etat::Echec {
+                let vu = l.vu.is_some() && !self.fil.canal;
+                if !l.moi || vu || l.etat == Etat::Echec {
                     return Err(Refus::Interdit);
                 }
                 let x = preparer(&x)?;
@@ -1981,6 +1991,11 @@ impl Discussions {
                 d.echoir(cx);
                 d.recevoir_groupe(cx, auteur, &donnees, minuteur);
                 d.apres.push(Apres::Remis(remise));
+            }
+            Evenement::Canal { ik } => {
+                if let Some(moi) = self.moi {
+                    self.discussions.entry(ik).or_default().en_canal(moi);
+                }
             }
             Evenement::Membres { ik, membres } => {
                 let d = self.discussions.entry(ik).or_default();

@@ -838,6 +838,8 @@ pub(crate) struct Fil {
     pub numero: u64,
     /// Membres présents, nous compris ; `None` : discussion à deux.
     pub groupe: Option<BTreeMap<Ik, Membre>>,
+    /// Canal : `groupe` n'a que moi, et la durée compte depuis la publication.
+    pub canal: bool,
     pub touchees: BTreeSet<u64>,
     pub tete_touchee: bool,
 }
@@ -1100,6 +1102,9 @@ impl Fil {
                 .map(|(k, m)| json!([b64u(k), m.depuis, m.vu, m.vu_miens, m.discret, m.moi]));
             v["groupe"] = l.collect();
         }
+        if self.canal {
+            v["canal"] = json!(true);
+        }
         en_octets(v, compte)
     }
 
@@ -1178,6 +1183,7 @@ impl Fil {
                     .get("gestes")
                     .map_or(Some(Vec::new()), |l| liste(l, confie))?,
                 groupe: ou_rien(j.get("groupe").unwrap_or(&Value::Null), membres)?,
+                canal: j.get("canal").is_some(),
                 ..Fil::default()
             })
         })?;

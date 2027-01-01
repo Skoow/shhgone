@@ -4424,7 +4424,10 @@ fn pass_et_mois_de_la_cle_gardes_tels_quels_a_chaque_reecriture() {
 fn forger(a: &mut App) {
     use conversations::Evenement as C;
     let coffre = Vec::new();
-    let mut faux = vec![C::CoffreChange { coffre }];
+    let mut faux = vec![C::CoffreChange {
+        coffre,
+        canaux: Vec::new(),
+    }];
     for n in 0..400 {
         for d in [n, (1 << 63) | n] {
             let jeton = Some(vec![1; 32]);

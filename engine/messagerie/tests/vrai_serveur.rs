@@ -4,6 +4,8 @@
 //!
 //! `SHH_SERVEUR`, `SHH_RELAIS` : chemins des binaires (`make test-moteur-serveur`) ; absents, l'essai
 //! est sauté.
+#[path = "reel/canal.rs"]
+mod canal;
 #[path = "reel/compte.rs"]
 mod compte;
 #[path = "reel/demandes.rs"]
@@ -304,7 +306,8 @@ impl Monde {
         });
         match r {
             Rendu::Dit(Ok(Some(id))) => id,
-            _ => panic!("message refusé"),
+            Rendu::Dit(Err(e)) => panic!("message refusé : {e:?}"),
+            _ => unreachable!(),
         }
     }
 

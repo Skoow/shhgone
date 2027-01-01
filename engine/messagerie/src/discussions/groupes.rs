@@ -71,6 +71,9 @@ impl Discussion {
 
     /// Le minuteur des messages que tous ont vus part à `heure`.
     fn compter(&mut self, cx: &Cx, heure: u64) {
+        if self.fil.canal {
+            return self.compter_canal();
+        }
         let Some(membres) = self.fil.groupe.as_ref().filter(|l| !l.is_empty()) else {
             return;
         };
@@ -82,6 +85,28 @@ impl Discussion {
             if let Some(l) = self.fil.changer(&id) {
                 l.vu = Some(heure.clamp(l.heure, cx.maintenant.max(l.heure)));
             }
+        }
+    }
+
+    /// Publications : leur durée part de leur heure, un sondage de la fin du vote.
+    fn compter_canal(&mut self) {
+        let attend = |l: &&Ligne| l.vu.is_none() && l.etat != Etat::NonVu;
+        let l = self.fil.lignes.values().filter(attend).map(|l| l.id);
+        for id in l.collect::<Vec<_>>() {
+            if let Some(l) = self.fil.changer(&id) {
+                l.vu = Some(match &l.corps {
+                    Corps::Sondage(s) => s.fin.max(l.heure),
+                    _ => l.heure,
+                });
+            }
+        }
+    }
+
+    pub(super) fn en_canal(&mut self, moi: Ik) {
+        if !self.fil.canal {
+            self.fil.canal = true;
+            self.moi_membre(&moi);
+            self.fil.tete_touchee = true;
         }
     }
 
@@ -115,7 +140,13 @@ impl Discussion {
         minuteur: u8,
     ) -> Result<Option<Id>, Refus> {
         let (question, reponses, plusieurs, cache, duree_ms) = match quoi {
-            Neuf::Texte { .. } | Neuf::Fichier { .. } => return self.neuf(cx, quoi, minuteur),
+            Neuf::Texte { .. } | Neuf::Fichier { .. } => {
+                let r = self.neuf(cx, quoi, minuteur)?;
+                if self.fil.canal {
+                    self.compter_canal();
+                }
+                return Ok(r);
+            }
             Neuf::Sondage {
                 question,
                 reponses,
@@ -154,6 +185,9 @@ impl Discussion {
             vus: BTreeSet::new(),
         }));
         self.envoyer(cx, id, corps, Some(donnees), minuteur);
+        if self.fil.canal {
+            self.compter_canal();
+        }
         Ok(Some(id))
     }
 
@@ -296,6 +330,9 @@ impl Discussion {
             }
             Err(_) => {}
         }
+        if self.fil.canal {
+            self.compter_canal();
+        }
     }
 
     fn connue(&self, id: &Id) -> bool {
@@ -347,7 +384,8 @@ impl Discussion {
             }
             Message::Modif { cible, x } => {
                 let x = Zeroizing::new(x);
-                let lu = |l: &Ligne| !l.non_lu || l.vu.is_some();
+                let canal = self.fil.canal;
+                let lu = |l: &Ligne| !canal && (!l.non_lu || l.vu.is_some());
                 if self.sien(de, &cible)
                     && !self.fil.ligne(&cible).is_some_and(lu)
                     && let Some(l) = self.fil.changer(&cible)

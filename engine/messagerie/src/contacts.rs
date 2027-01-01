@@ -33,6 +33,7 @@ use crate::annuaire::{
     self, Contestation, Fiche, Invitation, Limite, Niveau, Reponse as ReponseHttp, Requete,
     Signalement, Sorte,
 };
+use crate::canaux;
 use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, GesteCategorie,
     IdIdentite, Inconnus, Jeu, Lu, Prive,
@@ -429,6 +430,15 @@ impl Ecriture {
                         retirer_conversation(j, ik, s_conv.as_ref());
                         bloquer(p, *ik, pseudo, nom.clone(), *jour);
                     }
+                    C::Canal(x) => {
+                        let rang = |x: &canaux::AuCoffre| x.a.as_ref().map(|a| a.rang);
+                        let avant = j.canaux.iter().find(|y| y.id() == x.id());
+                        if avant.is_none_or(|y| x.a.is_none() || rang(y) <= rang(x)) {
+                            j.canaux.retain(|y| y.id() != x.id());
+                            j.canaux.push(x.clone());
+                        }
+                    }
+                    C::RetirerCanal { id } => j.canaux.retain(|x| x.id() != *id),
                 }
             }
             Ecriture::Depart { ik } => {
@@ -456,6 +466,13 @@ fn conversations_de(j: &Jeu) -> Vec<AuCoffre> {
         contact: id_groupe(&c.s_conv) == c.ik || j.contacts.iter().any(|x| *x.ik() == c.ik),
     };
     j.conversations.iter().map(un).collect()
+}
+
+pub struct DemandeCanal<'a> {
+    pub l: [u8; 32],
+    pub ik: Ik,
+    pub pseudo: String,
+    pub vignette: Option<&'a [u8]>,
 }
 
 pub struct Ouverture {
@@ -1077,6 +1094,25 @@ impl Contacts {
     }
 
     /// Conversations d'une identité ajoutée ouverte.
+    /// Demandes d'entrée du canal `ik` : empreinte du jeton (pour [`canaux::Geste`]), compte, photo et nom, vide si
+    /// l'annuaire ne l'a pas signé pour ce compte.
+    pub fn demandes_canal(&self, soi: Option<IdIdentite>, ik: &Ik) -> Vec<DemandeCanal<'_>> {
+        let m = soi.map_or_else(|| self.conversations(), |id| self.conversations_de(id));
+        let l = m.map_or(Vec::new(), |m| m.canaux().demandes(ik));
+        let vue = |d: &shhdrop_salon::DemandeCanal| {
+            let cle = self.commun.cle_serveur?;
+            let e = lire_entree_signee(&d.entree_signee, &cle).ok()?;
+            (e.ik == d.fiche.ik).then_some(e.pseudo)
+        };
+        let l = l.into_iter().map(|d| DemandeCanal {
+            l: d.fiche.l,
+            ik: d.fiche.ik,
+            pseudo: vue(d).unwrap_or_default(),
+            vignette: d.vignette.as_deref(),
+        });
+        l.collect()
+    }
+
     pub fn conversations_de(&self, id: IdIdentite) -> Option<&Conversations> {
         let x = self.ajoutees.iter().find(|x| x.soi == Some(id));
         x?.conversations.as_ref()
@@ -2018,8 +2054,12 @@ impl Identite {
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(commun, cx, ecriture, ok, out)
             }
-            Evenement::Conversations(e) => {
+            Evenement::Conversations(mut e) => {
                 use conversations::Evenement as C;
+                if let C::Canal(canaux::Evenement::Demander { entree, .. }) = &mut e {
+                    let signee = commun.jeu(self.soi).and_then(|j| j.entree.clone());
+                    *entree = signee.unwrap_or_default();
+                }
                 let tenu_ici = matches!(
                     e,
                     C::CoffreEcrit { .. }
@@ -2090,6 +2130,9 @@ impl Identite {
                 .jeu(self.soi)
                 .map(conversations_de)
                 .unwrap_or_default(),
+            canaux: commun
+                .jeu(self.soi)
+                .map_or(Vec::new(), |j| j.canaux.clone()),
             blocages: self.appareil.blocages.clone(),
         }
     }
@@ -2379,8 +2422,9 @@ impl Identite {
     ) {
         if self.version != commun.version() {
             self.version = commun.version();
-            if let Some(coffre) = commun.jeu(self.soi).map(conversations_de) {
-                let e = conversations::Evenement::CoffreChange { coffre };
+            if let Some(j) = commun.jeu(self.soi) {
+                let (coffre, canaux) = (conversations_de(j), j.canaux.clone());
+                let e = conversations::Evenement::CoffreChange { coffre, canaux };
                 self.vers_conversations(commun, cx, e, out);
             }
         }

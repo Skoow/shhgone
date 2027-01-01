@@ -8,6 +8,7 @@ mod adieux;
 pub mod annuaire;
 pub mod app;
 pub mod appels;
+pub mod canaux;
 pub mod coffres;
 pub mod compte;
 pub mod contacts;
