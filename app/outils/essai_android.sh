@@ -5,6 +5,9 @@ set -Eeuo pipefail
 trap 'echo "raté, ligne $LINENO : $BASH_COMMAND"' ERR
 cd "$(dirname "$0")/.."
 adb=("${ANDROID_HOME:?}/platform-tools/adb" -s "$1")
+# Seul root voit un fichier en cours d'écriture, depuis Android 11.
+"${adb[@]}" root
+"${adb[@]}" wait-for-device
 # Le stockage se monte après le démarrage.
 timeout 120 "${adb[@]}" shell 'until ls -d /sdcard/Pictures >/dev/null 2>&1; do sleep 1; done'
 "${adb[@]}" shell rm -f '/sdcard/Download/Essai*'
@@ -33,7 +36,8 @@ else
 	[ $((16#$x & 0x2000)) != 0 ]
 fi
 # Tuée au milieu d'un document, l'app balaie ce qu'il en reste au démarrage suivant.
-restes() { "${adb[@]}" shell 'ls -a /sdcard/Download' | tr -d '\r' | grep -E '^\.pending|\.part$' || true; }
+restes() { "${adb[@]}" shell 'ls -a /data/media/0/Download' | tr -d '\r' | grep -E '^\.pending|\.part$' || true; }
+restes
 [ -n "$(restes)" ]
 "${adb[@]}" shell am force-stop com.shhgone.app
 "${adb[@]}" shell am start -n com.shhgone.app/.MainActivity
