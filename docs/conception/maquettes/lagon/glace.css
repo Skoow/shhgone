@@ -36,7 +36,7 @@
 
 /* Un appui long : le fond s'éloigne sans disparaître, le panneau de glace le laisse voir. */
 .app .voile.net::before{background:color-mix(in srgb,var(--fond) 22%,#3b475c2e);-webkit-backdrop-filter:blur(3px) saturate(1.15);backdrop-filter:blur(3px) saturate(1.15)}.nuit .app .voile.net::before{background:#0000006b}
-.app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 4%,var(--carte)) 38%,transparent);grid-template-columns:1fr;gap:0;min-width:0;padding:5px;border-radius:23px;--flou:blur(12px) saturate(2.1) var(--eclat)}
+.app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 4%,var(--carte)) 55%,transparent);grid-template-columns:1fr;gap:0;min-width:0;padding:5px;border-radius:23px;--flou:blur(12px) saturate(2.1) var(--eclat)}
 .nuit .app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 8%,color-mix(in srgb,#fff 10%,var(--carte))) 38%,transparent)}
 .app.app .mapp.mapp>button{min-height:38px;gap:10px;padding:0 16px 0 5px;border-radius:18px;font-size:15px;font-weight:530}
 .app.app .mapp.mapp>button>i{width:28px;height:28px;border-radius:50%;background:var(--glb);color:var(--encre)}.app.app .mapp.mapp>button>i .ic{width:16px;height:16px}
