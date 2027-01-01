@@ -94,7 +94,7 @@ func donnerPlace(t *testing.T, cfg config.Config) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`INSERT INTO places SELECT randomblob(32), boite, l, 86400000000 FROM lecteurs`); err != nil {
+	if _, err := db.Exec(`INSERT INTO places(h, boite, l, jour) SELECT randomblob(32), boite, l, 86400000000 FROM lecteurs`); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
@@ -43,6 +44,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/directory/tokens", a.jetons)
 	mux.HandleFunc("POST /api/directory/passes", a.passes)
 	mux.HandleFunc("POST /api/directory/space", a.espace)
+	mux.HandleFunc("POST /api/directory/space/return", a.rendreEspace)
 	mux.HandleFunc("POST /api/directory/window", a.ouvrirFenetre)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
@@ -291,6 +293,9 @@ const maxJetonsJSON = 96 << 10
 // maxEspaceJSON : 14 demandes de 351 caractères et l'enveloppe.
 const maxEspaceJSON = 8 << 10
 
+// maxRenduJSON : boites.JetonsMax jetons de 475 caractères, autant de demandes de 351, et l'enveloppe.
+const maxRenduJSON = 40 << 10
+
 // jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande, identite, signalement? }
 // (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité et 3 de signalement par compte et
 // par jour de Paris (429 jusqu'à minuit au-delà) ; compte bloqué : 403 limited et fin si une sorte demandée lui est retirée (recherche et demande ; identité dès le deuxième blocage) ; 503 si les places de signature sont prises.
@@ -360,6 +365,46 @@ func (a annuaireAPI) espace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Signatures []string `json:"signatures"`
 	}{encoderTous(sigs)})
+}
+
+// rendreEspace : { jetons: [jeton d'espace], demandes: [TokenRequest, sous la clé du jour de son jeton] } → { places: [{ etat, signature? }] },
+// dans le même ordre ; etat : « rendue » (signature aveugle du jeton neuf), « prise », « neuf » ou « perdu » (boites.SortPlace). Sans session :
+// ni compte ni conversation ne sont dits.
+func (a annuaireAPI) rendreEspace(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	var b struct {
+		Jetons   []string `json:"jetons"`
+		Demandes []string `json:"demandes"`
+	}
+	if err := a.lireGros(w, r, &b, maxRenduJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	jetons, err1 := decoderTous(b.Jetons)
+	demandes, err2 := decoderTous(b.Demandes)
+	if errors.Join(err1, err2) != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	l, err := a.a.RendreEspace(r.Context(), jetons, demandes)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	type place struct {
+		Etat      string `json:"etat"`
+		Signature string `json:"signature,omitempty"`
+	}
+	etats := [...]string{boites.PlacePrise: "prise", boites.PlaceRendue: "rendue", boites.JetonNeuf: "neuf", boites.JetonPerdu: "perdu"}
+	out := make([]place, len(l))
+	for i, x := range l {
+		out[i] = place{etats[x.Sort], b64.EncodeToString(x.Signature)}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Places []place `json:"places"`
+	}{out})
 }
 
 // passes : { periode, requetes: [0 ou annuaire.LotPasses TokenRequest] } → { periode, reste_s, cles: [spki de la

@@ -2,10 +2,12 @@ package boites
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -33,7 +35,7 @@ func placeLibre(t testing.TB, db *sql.DB) {
 	t.Helper()
 	if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE suite AS WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<%d) SELECT i FROM x;
 		CREATE TRIGGER place_libre AFTER INSERT ON lecteurs BEGIN
-			INSERT INTO places SELECT randomblob(32), new.boite, new.l, 86400000000 FROM suite; END`, 2*JetonsMax)); err != nil {
+			INSERT INTO places(h, boite, l, jour) SELECT randomblob(32), new.boite, new.l, 86400000000 FROM suite; END`, 2*JetonsMax)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -228,13 +230,183 @@ func TestEspaceConnexion(t *testing.T) {
 	}
 }
 
+func (f *bancF) rendre(t testing.TB, l ...Rendu) []SortPlace {
+	t.Helper()
+	r, err := f.s.RendrePlaces(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// rendus : jetons, chacun avec une demande neuve.
+func rendus(jetons [][]byte) []Rendu {
+	out := make([]Rendu, len(jetons))
+	for i, j := range jetons {
+		out[i] = Rendu{sha256.Sum256(j), alea32()}
+	}
+	return out
+}
+
+func sorts(s SortPlace, n int) []SortPlace { return slices.Repeat([]SortPlace{s}, n) }
+
+// Une place se rend une fois le fichier effacé, quel que soit le chemin de cet effacement ; une seule fois, même rejouée.
+func TestEspaceRendre(t *testing.T) {
+	effacements := map[string]func(*testing.T, *bancF, [16]byte){
+		"reçu": func(t *testing.T, f *bancF, id [16]byte) {
+			lecteurB := lecteur(f.b)
+			if _, err := f.db.Exec(`UPDATE fichiers SET masque=NULL WHERE fichier=?1; INSERT INTO attendus VALUES(?1, ?2)`, id[:], lecteurB[:]); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.s.FinirFichier(f.boite, f.b, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"annulé": func(t *testing.T, f *bancF, id [16]byte) {
+			if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"échu": func(t *testing.T, f *bancF, _ [16]byte) {
+			f.clk.Add(FichierSansSegment + time.Minute)
+			if err := f.s.PurgerFichiers(); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"boîte effacée": func(t *testing.T, f *bancF, _ [16]byte) {
+			if _, err := f.db.Exec(`DELETE FROM boites WHERE boite=?`, f.boite[:]); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for nom, effacer := range effacements {
+		t.Run(nom, func(t *testing.T) {
+			f := bancPlaces(t)
+			j := f.jetons(3)
+			id := f.cree(t, f.e, f.a, MorceauxCanal+1, j[:2]...)
+			r := rendus(j)
+			if x := f.rendre(t, r...); !slices.Equal(x, []SortPlace{PlacePrise, PlacePrise, JetonNeuf}) {
+				t.Fatal(x)
+			}
+			effacer(t, f, id)
+			for range 2 {
+				if x := f.rendre(t, r...); !slices.Equal(x, []SortPlace{PlaceRendue, PlaceRendue, JetonNeuf}) {
+					t.Fatal(x)
+				}
+			}
+			if x := f.rendre(t, rendus(j[:2])...); !slices.Equal(x, sorts(JetonPerdu, 2)) {
+				t.Fatal("rendu deux fois :", x)
+			}
+			e, _ := f.banc.boite(t, f.a, f.b)
+			for _, j := range j[:2] {
+				if _, err := f.s.CreerFichier(e, f.a, id16(), 1, JoursMedia, j); !errors.Is(err, ErrJeton) {
+					t.Fatal("jeton rendu déposé de nouveau :", err)
+				}
+			}
+		})
+	}
+}
+
+// Seule la place que les fichiers gardés ne demandent pas se rend, celle de chacun à part.
+func TestEspaceRendreLibre(t *testing.T) {
+	f := bancPlaces(t)
+	a, b := f.jetons(3), f.jetons(1)
+	gros := f.cree(t, f.e, f.a, 2*MorceauxCanal, a...)
+	f.cree(t, f.e, f.b, 1, b...)
+	f.cree(t, f.e, f.a, 1)
+	if x := f.rendre(t, rendus(append(a, b...))...); !slices.Equal(x, sorts(PlacePrise, 4)) {
+		t.Fatal(x)
+	}
+	if err := f.s.FinirFichier(f.boite, f.a, gros); err != nil {
+		t.Fatal(err)
+	}
+	if x := f.rendre(t, rendus(append(a, b...))...); !slices.Equal(x, []SortPlace{PlaceRendue, PlaceRendue, PlacePrise, PlacePrise}) {
+		t.Fatal(x)
+	}
+	f.cree(t, f.e, f.a, MorceauxCanal-1)
+	f.manque(t, f.e, f.a, 1, 1)
+	// Un fichier s'y envoie encore : le jeton rendu n'y revient pas.
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 1, JoursMedia, a[0]); !errors.Is(err, ErrJeton) {
+		t.Fatal("jeton rendu déposé de nouveau :", err)
+	}
+}
+
+// Une place rendue et un fichier créé en même temps : l'un des deux seulement.
+func TestEspaceRendreCourses(t *testing.T) {
+	f := bancPlaces(t)
+	for range 30 {
+		j := f.jetons(1)
+		if err := f.s.FinirFichier(f.boite, f.a, f.cree(t, f.e, f.a, 1, j...)); err != nil {
+			t.Fatal(err)
+		}
+		r := rendus([][]byte{j[0], j[0], j[0]})
+		var attente sync.WaitGroup
+		sort := make([]SortPlace, len(r))
+		id := id16()
+		var cree error
+		for i := range r {
+			attente.Go(func() {
+				if x, err := f.s.RendrePlaces(r[i : i+1]); err == nil {
+					sort[i] = x[0]
+				}
+			})
+		}
+		attente.Go(func() { _, cree = f.s.CreerFichier(f.e, f.a, id, 1, JoursMedia) })
+		attente.Wait()
+		n := 0
+		for _, x := range sort {
+			if x == PlaceRendue {
+				n++
+			}
+		}
+		if cree == nil {
+			n++
+			if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+				t.Fatal(err)
+			}
+			f.rendre(t, r[0])
+		}
+		if n != 1 {
+			t.Fatal(n, "usages d'une place")
+		}
+	}
+}
+
+// Les places d'un gros fichier, 100 000 places déjà gardées.
+func BenchmarkRendrePlaces(bm *testing.B) {
+	for _, n := range []int{1, JetonsMax} {
+		bm.Run(fmt.Sprint(n), func(bm *testing.B) {
+			f := bancPlaces(bm)
+			if _, err := f.db.Exec(`WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<100000)
+				INSERT INTO places(h, boite, l, jour) SELECT randomblob(32), NULL, randomblob(32), 86400000000 FROM x`); err != nil {
+				bm.Fatal(err)
+			}
+			for bm.Loop() {
+				bm.StopTimer()
+				id, j := id16(), f.jetons(n)
+				if _, err := f.s.CreerFichier(f.e, f.a, id, 1, JoursMedia, j...); err != nil {
+					bm.Fatal(err)
+				}
+				if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+					bm.Fatal(err)
+				}
+				r := rendus(j)
+				bm.StartTimer()
+				if x := f.rendre(bm, r...); x[0] != PlaceRendue {
+					bm.Fatal(x)
+				}
+			}
+		})
+	}
+}
+
 // Création avec les jetons du plus gros fichier, 100 000 places déjà gardées.
 func BenchmarkCreerFichierJetons(bm *testing.B) {
 	for _, n := range []int{0, 1, JetonsMax} {
 		bm.Run(fmt.Sprint(n), func(bm *testing.B) {
 			f := bancPlaces(bm)
 			if _, err := f.db.Exec(`WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<100000)
-				INSERT INTO places SELECT randomblob(32), NULL, randomblob(32), 86400000000 FROM x`); err != nil {
+				INSERT INTO places(h, boite, l, jour) SELECT randomblob(32), NULL, randomblob(32), 86400000000 FROM x`); err != nil {
 				bm.Fatal(err)
 			}
 			if _, err := f.s.CreerFichier(f.e, f.a, id16(), 1, JoursMedia, f.jetons(1)...); err != nil {

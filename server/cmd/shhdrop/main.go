@@ -424,8 +424,12 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, gate 
 			return err
 		}
 		cpt.svc = svc
+		var places annuaire.Places
+		if cfg.Fichiers {
+			places = cpt.boites
+		}
 		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
-			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments, Fichiers: cfg.Fichiers}); err != nil {
+			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments, Places: places}); err != nil {
 			return err
 		}
 		if cfg.Canaux {

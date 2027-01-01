@@ -292,6 +292,17 @@ pub(crate) fn emettre_espace(jour: u32, requetes: &[Vec<u8>]) -> Requete {
     requete(Methode::Post, "directory/space".into(), true, Some(corps))
 }
 
+/// Places rendues contre des jetons neufs, sans session : `demandes` faites sous la clé du jour de chaque jeton ; [`lire_rendus`].
+pub(crate) fn rendre_espace(jetons: &[Vec<u8>], demandes: &[Vec<u8>]) -> Requete {
+    let corps = json!({ "jetons": liste(jetons), "demandes": liste(demandes) });
+    requete(
+        Methode::Post,
+        "directory/space/return".into(),
+        false,
+        Some(corps),
+    )
+}
+
 /// Signalement de `vise`, sur la foi de `origine`.
 pub struct Signalement<'a> {
     pub vise: &'a [u8; 32],
@@ -724,6 +735,31 @@ pub(crate) fn lire_espace(r: &Reponse) -> Resultat<Signatures> {
     let o = objet(r)?;
     let l = o.get("signatures").and_then(Value::as_array);
     l.ok_or(INVALIDE)?.iter().map(|v| dec(Some(v))).collect()
+}
+
+/// Ce que devient un jeton présenté par [`rendre_espace`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum SortPlace {
+    /// Un fichier encore au serveur l'occupe.
+    Prise,
+    /// Signature aveugle du jeton neuf.
+    Rendue(Vec<u8>),
+    /// Jamais arrivé au serveur : il sert encore.
+    Neuf,
+    Perdu,
+}
+
+pub(crate) fn lire_rendus(r: &Reponse) -> Resultat<Vec<SortPlace>> {
+    let o = objet(r)?;
+    let un = |v: &Value| match v.get("etat").and_then(Value::as_str) {
+        Some("prise") => Ok(SortPlace::Prise),
+        Some("rendue") => dec(v.get("signature")).map(SortPlace::Rendue),
+        Some("neuf") => Ok(SortPlace::Neuf),
+        Some("perdu") => Ok(SortPlace::Perdu),
+        _ => Err(INVALIDE),
+    };
+    let l = o.get("places").and_then(Value::as_array);
+    l.ok_or(INVALIDE)?.iter().map(un).collect()
 }
 
 pub(crate) fn lire_passes(r: &Reponse) -> Resultat<Passes> {

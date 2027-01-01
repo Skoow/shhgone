@@ -208,6 +208,21 @@ impl Tel {
         (self.reveil, self.bail, self.son, self.sonne) = (None, None, None, false);
     }
 
+    /// Jetons d'espace de la réserve gardée.
+    pub fn espace(&self) -> usize {
+        let v = self.jetons.as_ref();
+        let v = v.map(|o| serde_json::from_slice::<serde_json::Value>(o).unwrap());
+        v.map_or(0, |v| v["espace"]["jetons"].as_array().map_or(0, Vec::len))
+    }
+
+    /// Il ne reste que `n` jetons d'espace à l'app, une fois relancée.
+    pub fn epuiser(&mut self, n: usize) {
+        let o = self.jetons.as_mut().unwrap();
+        let mut v: serde_json::Value = serde_json::from_slice(o).unwrap();
+        v["espace"]["jetons"].as_array_mut().unwrap().truncate(n);
+        *o = v.to_string().into_bytes();
+    }
+
     /// Téléphone vidé par « Se déconnecter ».
     pub fn vider(&mut self) {
         (self.gardes, self.jetons, self.vus) = (BTreeMap::new(), None, [0; 2]);

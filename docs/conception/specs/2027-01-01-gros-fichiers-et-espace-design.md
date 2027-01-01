@@ -36,15 +36,26 @@ Il n'est dans aucune offre et l'app n'en parle que plein : « attendez que le fi
 3. L'app envoie un fichier sans jeton. S'il manque de la place, le serveur répond combien de jetons, ne crée rien, et l'app refait la demande avec eux, les plus anciens d'abord : 1 pour une photo dans une nouvelle
    conversation, 41 pour 2 Go.
 4. Dans cette conversation, un fichier effacé **rend sa place aussitôt**. Cinquante photos tiennent donc dans un seul jeton.
+5. **Ailleurs, la place s'échange.** Dès que le serveur efface un fichier (reçu par tous, annulé ou échu), le jeton qui le portait vaut un jeton neuf. L'app le présente avec une demande en blanc ; si la place est
+   libre, le serveur marque le jeton rendu et signe la demande. Le jeton neuf n'a aucun lien avec le premier, et sert dans une autre conversation. L'app le fait seule, quand sa réserve ne suffit plus. Trois fois 2 Go
+   dans la semaine passent donc, chacun après la réception du précédent.
 
 | Élément | Où |
 |---|---|
 | Lots | `POST /api/directory/space`, session du compte (`annuaire/espace.go`) ; clés signées dans `GET /api/directory/token-keys`, champ `espace`, absentes quand les fichiers sont fermés |
 | Dépôt | demande `0x0A`, 0 à 41 jetons à la fin ; réponse `0x87` `2 ‖ n` : il en manque n (`boites/places.go`) |
-| App | `engine/messagerie/src/espace.rs` ; jetons gardés dans la réserve chiffrée du téléphone, effacés par « Se déconnecter » |
+| Échange | `POST /api/directory/space/return`, **sans session** : 1 à 41 jetons et autant de demandes en blanc ; pour chacun `prise`, `rendue` et sa signature, `neuf` ou `perdu` |
+| App | `engine/messagerie/src/espace.rs` ; réserve chiffrée du téléphone, effacée par « Se déconnecter » : les jetons, et sept jours au plus ceux présentés, par conversation |
 
-**Ce que le serveur garde** : l'empreinte de chaque jeton déposé, la boîte, le lecteur anonyme et le jour de la clé, sept jours au plus. Il sait déjà que ce lecteur envoie dans cette boîte ; rien ne relie deux boîtes entre elles
-ni au compte. L'app y veille : elle retire un jeton de sa réserve avant de le présenter, et ne le présente jamais ailleurs. Le nombre de lots pris par un compte n'est qu'en mémoire, sous une empreinte à clé.
+**Pourquoi le jeton suffit comme preuve.** Il n'est connu que de l'app et du serveur, et le serveur sait dans quelle boîte il est. L'échange ne nomme donc ni boîte ni compte. Le jeton neuf est signé sous la clé du même
+jour : il ne vaut pas plus longtemps que le premier. Aucune cryptographie nouvelle : c'est la même signature en aveugle que pour les lots.
+
+**File de signature à part.** Un lot prend 55 ms, les jetons de recherche et de demande sont attendus à l'écran. Lots et échanges d'espace ont leur propre file : si tous les comptes prennent leur lot au même moment,
+personne n'attend pour chercher ou demander quelqu'un. Un compte ou un jeton n'y a qu'une demande à la fois ; file pleine, la réponse est « réessayer » et rien n'est changé.
+
+**Ce que le serveur garde** : l'empreinte de chaque jeton déposé, la boîte, le lecteur anonyme et le jour de la clé, sept jours au plus ; jeton rendu, aussi
+l'empreinte de la demande en blanc signée. Il sait déjà que ce lecteur envoie dans cette boîte ; rien ne relie deux boîtes entre elles
+ni au compte. L'app y veille : elle inscrit un jeton à sa conversation avant de le présenter, ne le présente jamais ailleurs, et ne mêle jamais deux conversations dans un échange. Le nombre de lots pris par un compte n'est qu'en mémoire, sous une empreinte à clé.
 
 | App modifiée | Ce qui se passe |
 |---|---|
@@ -53,23 +64,32 @@ ni au compte. L'app y veille : elle retire un jeton de sa réserve avant de le p
 | Demander plus de jetons | deux lots par jour et par compte : le second sert après une déconnexion ou une réponse perdue. Au pire **10 Go** au lieu de 5 |
 | Redémarrage du serveur | les lots se redemandent : 10 Go de plus, une fois par redémarrage |
 | Inventer un jeton, ou en présenter d'une autre sorte | signature vérifiée sous la clé d'espace du jour |
+| Rendre deux fois la même place | le jeton est marqué rendu en base, dans la même écriture que le contrôle ; la même demande redonne la même signature, une autre n'a rien |
+| Rendre sans avoir envoyé | jeton jamais déposé : rien n'est signé, il sert encore tel quel |
+| Rendre pendant que le fichier est là, ou pendant qu'on en crée un autre | place et fichiers comptés dans la même écriture : `prise` |
+| Redéposer un jeton rendu | refusé |
+| Rejouer après un redémarrage | les jetons rendus sont en base, pas en mémoire |
+| Envoyer, effacer, rendre en boucle | jamais plus de place à la fois. Chaque tour coûte une signature (4 ms) et une ligne de sept jours, sous les limites par adresse (1 000 appels par heure, 10 000 par /48) |
 | Prêter ses jetons | sans gain : le total ne change pas |
 | Déposer le dernier jour | le fichier reste jusqu'à sa propre échéance : deux fois l'espace au plus, quelques jours |
 | Créer des comptes | l'attestation de l'app, un compte par téléphone ; c'est le vrai plafond |
 
 **Limites**
 
-- **La place reste dans sa conversation** jusqu'à l'échéance du jeton, même vide. Qui envoie 2 Go à deux personnes dans la semaine, puis à une troisième, attend des jetons neufs, même si tout est reçu. De même, 98
-  conversations au plus reçoivent un fichier en sept jours. Rendre une place vide contre des jetons neufs, signés en aveugle, est possible : à coder si l'usage le montre.
+- **L'heure et l'adresse** : en mémoire, le serveur peut voir un échange, puis un dépôt ailleurs, arriver presque ensemble de la même adresse. Il le pouvait déjà pour deux envois qui se suivent. Rien n'en est écrit.
+- **Un fichier reçu sur un téléphone éteint depuis** : la place se rend quand tous ont dit « fini » ; sinon à l'échéance du fichier.
+- **« Se déconnecter »** efface la liste des jetons présentés : leurs places attendent alors l'échéance.
+- **Serveur muet pendant l'échange** : l'envoi se refait plus tard, avec les mêmes demandes ; rien n'est perdu.
 - **Troisième déconnexion en sept jours** : plus de lot pour les jours déjà pris deux fois ; au plus tard le lendemain, 14 jetons.
-- **App tuée** entre la sortie d'un jeton de la réserve et l'envoi : ce jeton est perdu.
+- **App tuée** avant la réponse : rien n'est perdu. Les jetons restent inscrits à la conversation et repartent avec l'envoi suivant ; un jeton que le serveur n'a jamais vu revient dans la réserve à l'échange.
 - **Messages écrits** : hors de l'espace. Un plafond par conversation suffit (60 par minute, 26 Mo en attente).
-- **Moments** : pas comptés. Ils ont leur place à part, et 10 photos et 10 vidéos par jour et par identité. À décider.
+- **Moments** : pas comptés. Ils ont leur place à part, et 10 photos et 10 vidéos par jour et par identité.
 
 ### Coût
 
 Machine d'essai partagée : un lot prend 55 ms, la vérification d'un jeton 0,05 à 0,08 ms. Créer un fichier prend 1,0 ms sans jeton, 1,2 ms avec un et 14 ms avec 41, 100 000 places déjà gardées. 170 000 comptes qui
 prennent tous leur lot : 28 signatures par seconde en moyenne, soit 11 % d'un cœur. Les premières ouvertures du jour se suivent, et la file des signatures les étale.
+Un échange prend 6,5 ms pour un jeton, 212 ms pour 41, dont 12 ms en base ; il n'a lieu que réserve vide.
 
 ## 4. Fin d'abonnement et deuxième profil (étude, rien n'est codé)
 

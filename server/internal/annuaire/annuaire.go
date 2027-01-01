@@ -68,8 +68,8 @@ type Config struct {
 	File     *privacypass.File
 	// Signalements : signalements et blocages ouverts (SHH_SIGNALEMENTS=1).
 	Signalements bool
-	// Fichiers : fichiers des conversations ouverts (SHH_FICHIERS=1), donc jetons d'espace donnés.
-	Fichiers bool
+	// Places : celles des fichiers des conversations (SHH_FICHIERS=1) ; nil : fermés, aucun jeton d'espace.
+	Places Places
 	// Moments : Moments publics ouverts (SHH_MOMENTS_PUBLICS=1), avec Signalements.
 	Moments bool
 }
@@ -92,7 +92,9 @@ type Service struct {
 	// cleAuteurs : ouvre le bloc de l'auteur d'une publication signalée.
 	cleAuteurs lecture.Cle
 
-	signalements, momentsOuverts, fichiers bool
+	places Places // nil : fichiers fermés
+
+	signalements, momentsOuverts bool
 }
 
 // lectures : store.Lecture.
@@ -122,7 +124,7 @@ func NewService(c Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now, signalements: c.Signalements, momentsOuverts: c.Moments, fichiers: c.Fichiers,
+	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now, signalements: c.Signalements, momentsOuverts: c.Moments, places: c.Places,
 		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File, passes: privacypass.NouvelleFile(), espace: privacypass.NouvelleFile()},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte][]qrActif{}}}, nil
 }

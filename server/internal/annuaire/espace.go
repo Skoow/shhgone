@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rsa"
+	"crypto/sha256"
+	"errors"
 
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -21,10 +23,15 @@ const (
 	sorteEspace Sorte = 6
 )
 
+// Places : places données par les jetons d'espace (boites.Service).
+type Places interface {
+	RendrePlaces([]boites.Rendu) ([]boites.SortPlace, error)
+}
+
 // ClesEspace : clés publiques signées des jours dont les jetons valent encore, par jour croissant ; fichiers fermés : aucune.
 // Celle du lendemain est tirée d'avance.
 func (s *Service) ClesEspace(ctx context.Context) ([]CleDuJour, error) {
-	if !s.fichiers {
+	if s.places == nil {
 		return nil, nil
 	}
 	var out []CleDuJour
@@ -50,7 +57,7 @@ func premierEspace(auj int64) int64 { return auj - (boites.JoursEspace-1)*jourS 
 // jour, les jours passés avant les suivants. Refus : ceux d'EmettrePasses ; ErrRequete si les fichiers sont fermés ou le jour échu ou à venir.
 func (s *Service) EmettreEspace(ctx context.Context, c compte.Courante, jour int64, reqs [][]byte) ([][]byte, error) {
 	auj := paris.Etiquette(s.now())
-	if !s.fichiers || jour%jourS != 0 || jour < premierEspace(auj) || jour > auj || len(reqs) != LotEspace {
+	if s.places == nil || jour%jourS != 0 || jour < premierEspace(auj) || jour > auj || len(reqs) != LotEspace {
 		return nil, ErrRequete
 	}
 	cle, err := s.jetons.cle(jour, sorteEspace, true)
@@ -93,4 +100,68 @@ func (s *Service) VerifierEspace(jeton []byte) (jour int64, err error) {
 		return nil, nil
 	})
 	return jour, err
+}
+
+// RenduEspace : sort d'un jeton d'espace présenté ; Signature : celle du jeton neuf, du même jour, pour boites.PlaceRendue.
+type RenduEspace struct {
+	Sort      boites.SortPlace
+	Signature []byte
+}
+
+// RendreEspace : échange des jetons d'espace dont la place est libre contre des neufs, sans session : chaque demande en blanc est signée sous
+// la clé du jour de son jeton, qui ne vaut donc pas plus longtemps. Un jeton faux ou échu est boites.JetonPerdu. ErrRequete :
+// fichiers fermés, 0 ou plus de boites.JetonsMax jetons, demande mal faite ; privacypass.ErrOccupe : rien n'est changé.
+func (s *Service) RendreEspace(ctx context.Context, jetons, demandes [][]byte) ([]RenduEspace, error) {
+	if s.places == nil || len(jetons) < 1 || len(jetons) > boites.JetonsMax || len(demandes) != len(jetons) {
+		return nil, ErrRequete
+	}
+	out := make([]RenduEspace, len(jetons))
+	var (
+		vrais  []int
+		rendus []boites.Rendu
+		cles   []cleJeton
+	)
+	for i, j := range jetons {
+		out[i].Sort = boites.JetonPerdu
+		jour, err := s.VerifierEspace(j)
+		if errors.Is(err, ErrJeton) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		cle, err := s.jetons.cle(jour, sorteEspace, false)
+		if err != nil {
+			return nil, err
+		}
+		if !cle.RequeteValide(demandes[i]) {
+			return nil, ErrRequete
+		}
+		vrais, cles = append(vrais, i), append(cles, cle)
+		rendus = append(rendus, boites.Rendu{Jeton: sha256.Sum256(j), Demande: sha256.Sum256(demandes[i])})
+	}
+	if len(vrais) == 0 {
+		return out, nil
+	}
+	// Avant l'écriture : une place rendue est toujours signée.
+	rendre, err := s.jetons.espace.Prendre(ctx, [16]byte(rendus[0].Jeton[:]))
+	if err != nil {
+		return nil, err
+	}
+	defer rendre()
+	sorts, err := s.places.RendrePlaces(rendus)
+	if err != nil {
+		return nil, err
+	}
+	for k, i := range vrais {
+		out[i].Sort = sorts[k]
+		if sorts[k] == boites.PlaceRendue {
+			sig, err := cles[k].Signer(demandes[i : i+1])
+			if err != nil {
+				return nil, err
+			}
+			out[i].Signature = sig[0]
+		}
+	}
+	return out, nil
 }

@@ -352,7 +352,7 @@ impl Monde {
             sorte: SortePiece::Fichier,
             duree_ms: None,
         };
-        let avant = self.srv.trames.borrow().len();
+        let (avant, debut) = (self.srv.trames.borrow().len(), self.srv.http.borrow().len());
         let id = self.dire(v, w, quoi, SEPT_JOURS);
         self.attendre("un segment parti", |m| m.tels[v.tel].passent == Some(0));
         self.tuer_app(v.tel);
@@ -373,7 +373,7 @@ impl Monde {
             Aiguille::octets("clé d'un élément", &*hkdf::<32>(k, element)),
         ];
         let vus = self.srv.http.borrow();
-        let envois = vus
+        let envois = vus[debut..]
             .iter()
             .filter(|e| e.octets.starts_with(b"PUT /api/boxes/files/"));
         let envois: Vec<_> = envois.collect();
@@ -1091,6 +1091,71 @@ fn jetable_prolongee_face_au_serveur() {
     assert_eq!(lire(&m), (debut + 7 * 86_400, 1));
 }
 
+/// Un seul jeton d'espace pour trois envois à deux personnes : chacun part quand le précédent est reçu, avec un jeton
+/// neuf que rien ne relie au premier.
+#[test]
+fn place_rendue_face_au_serveur() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    m.lier(a, b, PSEUDOS[1]);
+    m.lier(a, z, PSEUDOS[2]);
+    m.attendre("sept lots", |m| m.tels[a.tel].espace() == 98);
+    m.tels[a.tel].couper();
+    m.tels[a.tel].epuiser(1);
+    m.tuer_app(a.tel);
+
+    let mut contenu = CONTENU.repeat(200_000).into_bytes();
+    contenu.truncate(5 << 20);
+    let (premier, ..) = m.envoyer_fichier(a, b, &contenu);
+
+    // Le premier attend encore chez le serveur : sa place est prise.
+    let piece = serveur::alea();
+    m.tels[a.tel].garder(a.soi, z.ik, piece, contenu.clone());
+    let quoi = Neuf::Fichier {
+        piece,
+        nom: Zeroizing::new(NOM_FICHIER.into()),
+        mime: TYPE_FICHIER.into(),
+        taille: contenu.len() as u64,
+        sorte: SortePiece::Fichier,
+        duree_ms: None,
+    };
+    let second = m.dire(a, z, quoi, SEPT_JOURS);
+    let rendus = |m: &Monde| -> Vec<String> {
+        let http = m.srv.http.borrow();
+        let l = http
+            .iter()
+            .filter(|e| e.chemin == "/api/directory/space/return");
+        l.filter_map(|e| {
+            let tete = String::from_utf8_lossy(&e.octets).to_lowercase();
+            assert!(!tete.contains("x-shh-session"));
+            let v = e.reponse()?.json();
+            Some(v["places"][0]["etat"].as_str().unwrap().to_owned())
+        })
+        .collect()
+    };
+    m.attendre("place refusée", |m| rendus(m) == ["prise"]);
+    assert!(m.ligne(z, a, second).is_none());
+    m.recevoir_fichier(b, a, premier);
+    m.attendre("second fichier parti", |m| m.ligne(z, a, second).is_some());
+    assert_eq!(rendus(&m).last().unwrap(), "rendue");
+
+    m.recevoir_fichier(z, a, second);
+    m.envoyer_fichier(a, b, &contenu);
+    let jetons: BTreeSet<Vec<u8>> = {
+        let trames = m.srv.trames.borrow();
+        let l = trames.iter().filter(|t| t.octets[0] == 0x0A);
+        l.flat_map(|t| t.octets[86..].chunks(354).map(<[u8]>::to_vec))
+            .collect()
+    };
+    assert_eq!(jetons.len(), 3);
+    let q = "SELECT count(*), count(rendu), count(DISTINCT boite) FROM places";
+    let l = m.srv.sql("messagerie.db", q)[0].clone();
+    assert_eq!(
+        [&l[0], &l[1], &l[2]].map(|x| x.as_u64().unwrap()),
+        [3, 2, 2]
+    );
+}
+
 /// Les routes ne sont ouvertes que pour cet essai.
 #[test]
 fn signalement_face_au_serveur() {
@@ -1685,6 +1750,7 @@ fn base_des_boites(srv: &Serveur) {
             "places.boite",
             "places.l",
             "places.jour",
+            "places.rendu",
             "signales_canal.publication",
             "signales_canal.boite",
             "signales_canal.jour",

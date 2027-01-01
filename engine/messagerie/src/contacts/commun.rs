@@ -380,7 +380,7 @@ impl Commun {
             }
             Evenement::Reponse { requete, reponse } if self.espace.attend(requete) => {
                 let r = reponse.as_ref().map(|r| r.http(cx));
-                self.espace.reponse(r.as_ref());
+                self.espace.reponse(requete, r.as_ref());
                 return Vec::new();
             }
             Evenement::Conversations(e) => (None, e),
@@ -425,13 +425,11 @@ impl Commun {
         let mut l = Vec::new();
         self.passes.avancer(cx, &mut self.numero, &mut l);
         out.extend(l.into_iter().map(vers_l_app));
-        let suivant = || {
-            self.numero += 1;
-            self.numero
-        };
-        if let Some((requete, quoi)) = self.espace.avancer(suivant) {
-            out.push(Action::Requete { requete, quoi });
+        while let Some(quoi) = self.espace.avancer(self.numero + 1) {
+            self.demander(quoi, out);
         }
+        let refus = self.espace.refus.drain(..);
+        out.extend(refus.map(|(soi, a)| vers_l_app(Sortie::Boites(soi, a))));
         if self.passes.a_garder || self.espace.a_garder || self.espace.a_ranger() {
             self.ranger(out);
         }

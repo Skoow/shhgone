@@ -2,7 +2,9 @@ package annuaire
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,9 +15,20 @@ import (
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
+// placesFausses : sort de chaque jeton, par empreinte ; absent : boites.PlacePrise.
+type placesFausses map[[32]byte]boites.SortPlace
+
+func (p placesFausses) RendrePlaces(l []boites.Rendu) ([]boites.SortPlace, error) {
+	out := make([]boites.SortPlace, len(l))
+	for i, r := range l {
+		out[i] = p[r.Jeton]
+	}
+	return out, nil
+}
+
 func bancEspace(t testing.TB) *banc {
 	b := nouveauBanc(t)
-	b.a.fichiers = true
+	b.a.places = placesFausses{}
 	return b
 }
 
@@ -128,12 +141,12 @@ func TestEspaceRefus(t *testing.T) {
 	refuse(auj+jourS, reqs)
 	refuse(auj-boites.JoursEspace*jourS, reqs)
 	refuse(auj-jourS, reqs) // faites pour une autre clé
-	b.a.fichiers = false
+	b.a.places = nil
 	refuse(auj, reqs)
 	if l, err := b.a.ClesEspace(t.Context()); l != nil || err != nil {
 		t.Fatal(len(l), err)
 	}
-	b.a.fichiers = true
+	b.a.places = placesFausses{}
 	l, err := b.a.ClesEspace(t.Context())
 	if err != nil || len(l) != boites.JoursEspace || l[6].Jour != auj || !bytes.Equal(l[6].SPKI, cle.SPKI) {
 		t.Fatal(len(l), err)
@@ -181,4 +194,83 @@ func TestEspaceEnMemeTemps(t *testing.T) {
 	if _, err := b.espaceDe(t, h, b.auj()); !errors.Is(err, privacypass.ErrOccupe) {
 		t.Fatal(err)
 	}
+}
+
+// Seul un jeton dont la place est libre est échangé, contre un jeton du même jour.
+func TestEspaceRendu(t *testing.T) {
+	b := bancEspace(t)
+	h := b.compte(t, "moi")
+	jour := b.auj() - 2*jourS
+	l, err := b.espaceDe(t, h, jour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cle, err := b.a.jetons.cle(jour, sorteEspace, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := placesFausses{sha256.Sum256(l[0]): boites.PlaceRendue, sha256.Sum256(l[2]): boites.JetonNeuf}
+	b.a.places = p
+	faux := bytes.Clone(l[3])
+	faux[200] ^= 1
+	reqs, finir := b.aveugler(t, cle.SPKI, 4)
+	r, err := b.a.RendreEspace(t.Context(), [][]byte{l[0], l[1], l[2], faux}, reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, sort := range []boites.SortPlace{boites.PlaceRendue, boites.PlacePrise, boites.JetonNeuf, boites.JetonPerdu} {
+		if r[i].Sort != sort || (r[i].Signature != nil) != (i == 0) {
+			t.Fatal(i, r[i].Sort, len(r[i].Signature))
+		}
+	}
+	neuf := finir([][]byte{r[0].Signature})[0]
+	if j, err := b.a.VerifierEspace(neuf); err != nil || j != jour {
+		t.Fatal(j, err)
+	}
+	// Réponse perdue : la même demande rend la même signature.
+	if x, err := b.a.RendreEspace(t.Context(), l[:1], reqs[:1]); err != nil || !bytes.Equal(x[0].Signature, r[0].Signature) {
+		t.Fatal(err)
+	}
+	// Échu.
+	b.clk.Add(boites.JoursEspace * 24 * time.Hour)
+	if x, err := b.a.RendreEspace(t.Context(), l[:1], reqs[:1]); err != nil || x[0].Sort != boites.JetonPerdu || x[0].Signature != nil {
+		t.Fatal(x, err)
+	}
+}
+
+func TestEspaceRenduRefus(t *testing.T) {
+	b := bancEspace(t)
+	h := b.compte(t, "moi")
+	l, err := b.espaceDe(t, h, b.auj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cle, _ := b.a.jetons.cle(b.auj(), sorteEspace, false)
+	hier, _ := b.a.jetons.cle(b.auj()-jourS, sorteEspace, true)
+	reqs, _ := b.aveugler(t, cle.SPKI, boites.JetonsMax+1)
+	autres, _ := b.aveugler(t, hier.SPKI, 1)
+	refuse := func(jetons, demandes [][]byte) {
+		t.Helper()
+		if _, err := b.a.RendreEspace(t.Context(), jetons, demandes); !errors.Is(err, ErrRequete) {
+			t.Error(err)
+		}
+	}
+	refuse(nil, nil)
+	refuse(l[:2], reqs[:1])
+	refuse(slices.Repeat(l[:1], boites.JetonsMax+1), reqs)
+	refuse(l[:1], [][]byte{nil})
+	if cle.Kid[31] != hier.Kid[31] {
+		refuse(l[:1], autres)
+	}
+	h0 := sha256.Sum256(l[0])
+	rendre, err := b.a.jetons.espace.Prendre(t.Context(), [16]byte(h0[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.a.RendreEspace(t.Context(), l[:1], reqs[:1]); !errors.Is(err, privacypass.ErrOccupe) {
+		t.Error(err)
+	}
+	rendre()
+	b.a.places = nil
+	refuse(l[:1], reqs[:1])
 }

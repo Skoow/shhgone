@@ -829,7 +829,7 @@ func TestColonnesBoites(t *testing.T) {
 		"cles_canal":      {"cle", "boite", "fin"},
 		"signales_canal":  {"publication", "boite", "jour", "motif", "texte"},
 		"demandes_canal":  {"boite", "l", "marque", "jour", "demande"},
-		"places":          {"h", "boite", "l", "jour"},
+		"places":          {"h", "boite", "l", "jour", "rendu"},
 		"morceaux_point":  {"boite", "epoque", "administre", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)

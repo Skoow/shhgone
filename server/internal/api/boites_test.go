@@ -61,7 +61,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	}
 	// Chaque lecteur a la place de huit fichiers de 50 Mo.
 	if _, err := db.Exec(`CREATE TRIGGER place_libre AFTER INSERT ON lecteurs BEGIN
-		INSERT INTO places SELECT randomblob(32), new.boite, new.l, 86400000000 FROM (VALUES(1),(2),(3),(4),(5),(6),(7),(8)); END`); err != nil {
+		INSERT INTO places(h, boite, l, jour) SELECT randomblob(32), new.boite, new.l, 86400000000 FROM (VALUES(1),(2),(3),(4),(5),(6),(7),(8)); END`); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gels(e.dir).Gele(maintenance.Fichiers) }, 1<<42, nil); err != nil {
