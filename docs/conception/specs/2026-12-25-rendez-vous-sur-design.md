@@ -4,11 +4,17 @@ Décision du propriétaire : D42-158 (`2026-12-24-messagerie-decisions-design.md
 messages : `2026-12-14-messagerie-design.md`, « MSG », §7 à §11. Rien n'est codé. Les choix du §13 restent à
 trancher ; bornes, textes et formats sont proposés.
 
+**Changé le 1er janvier 2027 (D42-303)** : l'alerte part **2 minutes** après l'heure sans réponse, et non 10. Trois
+sonneries : 5 min avant, à l'heure, 1 min après (elle était 5 min après, donc plus tard que l'alerte). La marge est courte :
+les fausses alertes seront plus nombreuses qu'avec 10 min, « +30 min » reste en un geste sur la notification. L'alerte ouvre
+l'enveloppe et montre la position en direct jusqu'à « Je vais bien » (D42-201, qui remplace la fin du §9) : elle vient du
+téléphone ; éteint ou sans réseau, l'ami a la dernière position envoyée, et le dit.
+
 ## 1. Ce que ça fait
 
 Sarah part à un rendez-vous. Dans sa discussion avec Inès (menu « + »), elle écrit où et avec qui, ajoute une photo si
 elle veut, et choisit une heure de fin. Inès est prévenue tout de suite et répond qu'elle veille, sans voir les détails.
-5 min avant l'heure, puis à l'heure, le téléphone de Sarah demande si tout va bien. Sans réponse 10 min après l'heure, ou
+5 min avant l'heure, puis à l'heure, le téléphone de Sarah demande si tout va bien. Sans réponse 2 min après l'heure, ou
 sur « Besoin d'aide », Inès est alertée et l'enveloppe s'ouvre pour elle.
 
 Principes :
@@ -89,7 +95,7 @@ Une veille par ami, dans la boîte de sa discussion. Deux demandes et un envoi d
 Règles :
 
 - Le délai est **relatif** : le serveur compte avec sa propre horloge.
-- Refus : `gestion` ou capsule différente, délai de plus de 24 h 10 min, plus de 8 veilles non ouvertes par boîte (8) ;
+- Refus : `gestion` ou capsule différente, délai de plus de 24 h 2 min, plus de 8 veilles non ouvertes par boîte (8) ;
   boîte inconnue (1) ; fermée (9) ; seau vide (4). Nouveau code **10, déjà ouverte** : une veille ouverte ne se repousse
   ni ne s'annule. Sinon, qui tient le téléphone de Sarah retirerait l'alerte avant qu'Inès ait du réseau.
 - **Ouverture** : une boucle toutes les 15 s marque les veilles échues, envoie `0x89`, puis réveille les téléphones des
@@ -102,7 +108,7 @@ Unix ; capsule 72 ; ouverte 0 ou 1), clé (boite, rdv), index sur l'heure des no
 taille que les autres tables.
 
 **À savoir** : c'est la première **heure** écrite dans `messagerie.db`, qui ne gardait que des jours. Elle est arrondie à
-la minute supérieure (sauf ouverture immédiate). Le commentaire de `base.go` est à corriger.
+la minute la plus proche (sauf ouverture immédiate : avec 2 min de marge, arrondir au-dessus en prendrait la moitié). Le commentaire de `base.go` est à corriger.
 
 **Réveil** : même chemin que « Sonner app fermée » (MSG §9), avec une priorité haute. La notification reste vide.
 
@@ -114,7 +120,7 @@ attente. Un échec au 2 annule le 1. Plusieurs amis : la même chose dans chaque
 
 | Chez Sarah | Événement | Suite |
 |---|---|---|
-| `lancement` | deux accusés | `en_cours` ; deux sonneries locales posées (fin − 5 min, fin) |
+| `lancement` | deux accusés | `en_cours` ; trois sonneries locales posées (fin − 5 min, fin, fin + 1 min) |
 | `en_cours` | « +30 min » | `0x0A` (nouveau délai), puis `rdv_plus` ; sonneries reposées |
 | `en_cours` | « Je vais bien » | `0x0B`, puis `rdv_fin` ; `fini`, contenu effacé |
 | `en_cours` | « Besoin d'aide » | `0x0A` délai 0, puis `rdv_aide` avec la position du moment ; `alerte` |
@@ -127,7 +133,7 @@ attente. Un échec au 2 annule le 1. Plusieurs amis : la même chose dans chaque
 | `demande`, `veille` | `rdv_plus` | nouvelle heure affichée |
 | `demande`, `veille` | `rdv_fin` | `fini` : enveloppe, `K_ami` et photo effacées |
 | `demande`, `veille` | capsule valable | `alerte` : enveloppe ouverte, app au premier plan sur l'alerte |
-| `demande`, `veille` | fin + 15 min, ni capsule ni `rdv_fin` | `sans_nouvelles` : « Pas de nouvelles de Sarah. Appelle-la. » |
+| `demande`, `veille` | fin + 7 min, ni capsule ni `rdv_fin` | `sans_nouvelles` : « Pas de nouvelles de Sarah. Appelle-la. » |
 | `sans_nouvelles` | capsule / `rdv_fin` | `alerte` / `fini` |
 | `alerte` | `rdv_fin` | `alerte` reste, avec « Sarah a dit qu'elle va bien à 23:25 » |
 | `fini`, `refuse` | capsule | ignorée |
@@ -147,7 +153,7 @@ attente. Un échec au 2 annule le 1. Plusieurs amis : la même chose dans chaque
 | Amis | 5 discussions au plus ; un groupe compte pour une, et tous ses membres reçoivent l'enveloppe |
 | Rendez-vous en cours | un seul à la fois par compte |
 | Texte | un champ « Où, avec qui ? », 200 caractères et 800 octets au plus ; photo : une |
-| Rappels | fin − 5 min, fin ; alerte à fin + 10 min (serveur) ; secours chez l'ami à fin + 15 min |
+| Rappels | fin − 5 min, fin, fin + 1 min ; alerte à fin + 2 min (serveur) ; secours chez l'ami à fin + 7 min |
 | Chez l'ami, tout va bien | effacé à `rdv_fin` ; à défaut, 24 h après l'heure de fin |
 | Chez l'ami, après une alerte | gardé 72 h (comme le trajet), puis effacé ; « Je vais bien » et « Supprimer pour les deux » ne l'effacent pas |
 | Chez Sarah | texte et photo gardés chiffrés jusqu'à la fin (pour ajouter un ami), jamais affichés sans Face ID |
@@ -164,8 +170,8 @@ Pourquoi garder après une alerte : qui tient le téléphone de Sarah pourrait s
 - **Horloge fausse.** Tout est compté en durées (serveur, sonneries), pas en heures. Plus de 2 min d'écart avec l'heure
   rendue par le serveur : l'app affiche l'heure juste et le dit.
 - **Téléphone redémarré.** Android annule les alarmes à l'arrêt : l'app les repose au démarrage. iOS : à vérifier.
-- **Fausse alerte** (téléphone en silencieux, batterie vide, métro). C'est le défaut attendu le plus fréquent. Deux
-  sonneries, « +30 min » en un geste, 10 min de marge, puis des mots justes : « Sarah n'a pas répondu », jamais « Sarah est
+- **Fausse alerte** (téléphone en silencieux, batterie vide, métro). C'est le défaut attendu le plus fréquent. Trois
+  sonneries, « +30 min » en un geste, 2 min de marge, puis des mots justes : « Sarah n'a pas répondu », jamais « Sarah est
   en danger ». L'ami est invité à appeler d'abord.
 - **Ami qui ne confirme pas.** L'écran le montre (« Inès n'a pas encore répondu »). Après 10 min sans aucun « Je veille »,
   Sarah reçoit une seule notification et peut ajouter quelqu'un. L'alerte partira quand même vers lui.
@@ -197,7 +203,7 @@ Pourquoi garder après une alerte : qui tient le téléphone de Sarah pourrait s
 
 - **Création** : « Rendez-vous sûr » ; champ « Où, avec qui ? » ; « Ajouter une photo » ; « Je finis dans » 1 h, 2 h, 3 h,
   5 h, autre ; « Prévenir » Inès, « + » ; bouton « Commencer ».
-  « i » : « Inès sait que tu as un rendez-vous, pas où. Si tu ne réponds pas 10 min après l'heure, elle voit tout. Ça ne
+  « i » : « Inès sait que tu as un rendez-vous, pas où. Si tu ne réponds pas 2 min après l'heure, elle voit tout. Ça ne
   prévient pas les secours. »
 - **Bulle de Sarah** : « Jusqu'à 23:00 », « Inès veille » ; « Je vais bien », « +30 min », « Besoin d'aide » (à tenir 1,5 s,
   comme « Appel à l'aide »).
@@ -267,7 +273,7 @@ puis retour ; horloge avancée de 3 h ; Face ID exigé ; captures de chaque écr
 3. **« Tout effacer » pendant un rendez-vous** : la veille et l'enveloppe chez l'ami restent jusqu'à la fin ? Recommandé :
    oui, sinon un geste sous la contrainte supprime l'alerte. C'est une exception à la définition du 25 décembre.
 4. **Enveloppe gardée 72 h chez l'ami après une alerte**, même après « Je vais bien » ? Recommandé : oui.
-5. **Une troisième sonnerie** 5 min après l'heure, pour réduire les fausses alertes ? Recommandé : oui (décidé : deux).
+5. **Une troisième sonnerie** après l'heure, pour réduire les fausses alertes ? Recommandé : oui ; 1 min après depuis D42-303.
 6. **Groupe** : le garder, comme dans la maquette ? Recommandé : oui, en écrivant « Tout le groupe verra les détails ».
 
 ## 14. Ordre de construction
