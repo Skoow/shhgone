@@ -26,6 +26,9 @@ système ; avant, par les services de Google du téléphone.
 - **Pas lu** : le code des `play-services-*`, fermé. Il s'exécute dans l'app, comme chez toute app qui passe par eux.
 - **Pas utilisé, mais tiré** : mots de passe, connexion par compte Google (`googleid`), restauration (`blockstore`), identités
   numériques (`identity-credentials`, encore en version alpha). L'app n'en appelle rien.
+- **Manifeste fusionné, lu dans la CI** : aucune permission réseau ou de compte en plus. Retirés : les permissions biométriques et la connexion par
+  compte Google, dont un service ouvert aux autres apps. Le reste de la bibliothèque n'est pas exporté.
+- **Essayé sur émulateurs** : Android 16, la fenêtre de passkey du système s'ouvre ; Android 7 sans passkey, réponse « aucune », sans erreur.
 
 ## 3. Ce que Google apprend, et ce qui peut manquer
 
