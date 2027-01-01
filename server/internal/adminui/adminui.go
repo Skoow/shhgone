@@ -198,6 +198,7 @@ type file struct {
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
 //	POST /api/limited               { vue, pseudo? } : personnes signalées (moderation.go)
+//	POST /api/limited/texts         { n } : ses textes, encore scellés
 //	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
@@ -377,12 +378,14 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			a.bannir(w, r)
 		}
-	case "POST /api/limited", "POST /api/limited/action":
+	case "POST /api/limited", "POST /api/limited/action", "POST /api/limited/texts":
 		switch {
 		case a.c.Moderation == nil:
 			refuse(w)
 		case r.URL.Path == "/api/limited":
 			a.limites(w, r)
+		case r.URL.Path == "/api/limited/texts":
+			a.textes(w, r)
 		default:
 			a.limitesAction(w, r)
 		}

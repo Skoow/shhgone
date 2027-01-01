@@ -266,6 +266,13 @@ func TestPage(t *testing.T) {
 				t.Errorf("espace de noms SVG : attendu une fois dans admin.js")
 			}
 			corps = strings.Replace(corps, "'http://www.w3.org/2000/svg'", "", 1)
+			// Fichier des textes scellés, fait dans la page : une adresse blob:, jamais chargée d'ailleurs.
+			for _, blob := range []string{"url.createobjecturl(new blob(", "url.revokeobjecturl(url)"} {
+				if strings.Count(corps, blob) != 1 {
+					t.Errorf("%s : attendu une fois", blob)
+				}
+				corps = strings.Replace(corps, blob, "", 1)
+			}
 		}
 		for _, interdit := range []string{"http://", "https://", "src=\"//", "url(", "@import", "innerhtml", "outerhtml",
 			"insertadjacenthtml", "document.write", "eval(", "localstorage", "sessionstorage", "document.cookie", "indexeddb",

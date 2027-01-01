@@ -1,8 +1,7 @@
 # Signalements et échelle des blocages : serveur et panneau
 
 31 décembre 2026, d'après D42-167, D42-182 et D42-208. Codé côté serveur et dans le panneau, **fermé** : `SHH_SIGNALEMENTS=1` l'ouvre ;
-sans lui, les routes répondent comme des routes inconnues et le panneau n'en parle pas. Le moteur sait signaler (§1 bis, §1 ter) ; l'app et le texte
-scellé restent à faire (§8).
+sans lui, les routes répondent comme des routes inconnues et le panneau n'en parle pas. Le moteur sait signaler (§1 bis, §1 ter) ; l'app reste à faire (§8).
 
 ## 1. Ce qui passe sur le réseau
 
@@ -130,7 +129,7 @@ l'autre la recrée avant.
 | changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |
 | publier la même clé d'identité dans une autre entrée, ou celle d'un autre | serveur : une clé, une entrée (`cle_prise`) ; certificat lié à la boîte (`TestEntreeRecopieeRefusee`, `TestUneCleUneEntree`) |
 | lire le blocage d'un autre, ou savoir qui l'a signalée | serveur : signature exigée ; jamais dit, ni combien |
-| envoyer autre chose qu'un texte | rien ne l'ouvre : le panneau ne lit pas encore les textes |
+| envoyer autre chose qu'un texte | le programme de lecture dit « illisible » (§9) |
 
 **Une clé d'identité, une seule entrée (D42-278, codé le 1er janvier 2027).** Avant, la clé et son certificat, publics, se recopiaient : les blocages
 tombaient sur les copies et des signalements comptaient au nom d'un autre. Le certificat porte maintenant la boîte de l'entrée, et le serveur
@@ -164,13 +163,13 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 
 ## 8. Reste à faire avant d'ouvrir
 
-- App : écrans. Moteur : scellement des textes.
-- Clé du propriétaire et lecture des textes : proposition au §9, à valider.
+- App : écrans.
+- Clé du propriétaire, et sa partie publique dans l'app (§9).
 - Photos, réponse écrite à la personne, réponse à qui signale.
 - Groupes, canaux et Moments publics : ce que l'échelle y retire (§3).
 - Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.
 
-## 9. Proposition : texte scellé vers la clé du propriétaire (à valider, rien n'est codé)
+## 9. Textes scellés vers la clé du propriétaire (validé, D42-285 ; codé le 1er janvier 2027, D42-288)
 
 **Chiffrement.** HPKE (RFC 9180), mode base, par la bibliothèque déjà dans le moteur (`hpke-rs` du fournisseur d'OpenMLS), avec les paramètres
 des demandes de contact : X-Wing (X25519 et ML-KEM-768, 0x647a), HKDF-SHA-384, AES-256-GCM. Aucune dépendance nouvelle.
@@ -178,44 +177,52 @@ des demandes de contact : X-Wing (X25519 et ML-KEM-768, 0x647a), HKDF-SHA-384, A
 | Élément | Valeur |
 |---|---|
 | Octets envoyés (16 384, toujours) | clé encapsulée 1 120 ‖ chiffré 15 248 ‖ étiquette 16 |
-| Clair (15 248) | version u8 ‖ jour u32 ‖ longueur u16 ‖ texte UTF-8 ‖ zéros |
-| `info` | `shhgone/v1/signalement/texte`, ou `shhgone/v1/contestation/texte` |
-| Données liées (AAD) | signalement : ik X ‖ motif ; contestation : ik |
+| Clair (15 248) | version u8 (1) ‖ ik X (32) ‖ motif u8 (0 : contestation) ‖ jour u32 ‖ longueur u16 ‖ texte UTF-8 ‖ zéros |
+| `info` | `shhgone/v1/texte/signalement`, ou `shhgone/v1/texte/contestation` |
+| Données liées (AAD) | aucune |
 
-- L'AAD empêche de montrer un texte sous une autre personne ou un autre motif. Le jour est dans le clair, car le serveur garde le sien, qui peut
-  différer d'un jour. Qui signale n'est nommé nulle part : le propriétaire n'en a pas besoin.
-- Texte de 1 000 caractères au plus dans l'app, vide permis ; la taille envoyée ne change pas.
+- Écart à la proposition : l'identité et le motif sont dans le clair, et non dans l'AAD. Le programme les compare à ceux du fichier et le dit s'ils
+  diffèrent. Dans l'AAD, tous les textes d'une personne devenaient illisibles dès qu'elle changeait de clé d'identité.
+- Qui signale n'est nommé nulle part : le propriétaire n'en a pas besoin.
+- Texte de 1 000 caractères au plus, nettoyé comme un message, vide permis ; la taille envoyée ne change pas.
+- Moteur : `sceller_signalement` et `sceller_contestation` (`engine/salon/src/signalement.rs`). Serveur : `server/internal/lecture`, dont il n'utilise que les types.
+  Vecteurs communs : `engine/vectors/texte-scelle-v1.json`.
 
 **Clé publique** : 1 216 octets, écrits dans le code de l'app, donc couverts par la signature de la version. Jamais donnée par le serveur : il
-pourrait y mettre la sienne et tout lire.
+pourrait y mettre la sienne et tout lire. Elle y entre quand le propriétaire a créé sa clé.
 
-**Clé privée** : 32 octets au hasard, d'où la paire est dérivée (`DeriveKeyPair`). Créée sur l'ordinateur du propriétaire par un petit programme
-Go du dépôt, montrée une seule fois à lui seul, rangée dans son gestionnaire de mots de passe avec une copie hors ligne. Ni le serveur, ni le
-panneau, ni une session de développement ne la voient.
+**Le programme** `shhlire` (`server/cmd/shhlire`), sur l'ordinateur du propriétaire, Windows, Mac ou Linux. Bibliothèque standard de Go seulement ; aucun code de réseau,
+vérifié par un essai (`TestSansReseau`).
 
-**Lire** :
+- `shhlire cle`, une fois : tire 32 octets au hasard, montre la clé (48 caractères, dont un contrôle), la redemande en saisie masquée, puis efface l'écran. Elle va
+  dans le gestionnaire de mots de passe, avec une copie hors ligne. Le seul fichier écrit est la clé publique, à transmettre pour l'app. Ni le serveur, ni le
+  panneau, ni une session de développement ne voient la clé privée.
+- `shhlire fichier.json` : demande la clé en saisie masquée et affiche les textes, sans caractère de commande du terminal, chaque ligne marquée pour qu'un texte
+  n'imite pas le programme. Il n'écrit rien.
 
-1. Dans le panneau, « Télécharger les textes » donne un fichier encore chiffré, avec la personne visée et le motif de chacun.
-2. Le programme, lancé sur l'ordinateur du propriétaire, demande la clé en saisie masquée et affiche les textes, caractères de commande retirés. Il
-   n'écrit rien et n'ouvre aucune connexion.
+**Dans le panneau** : « Télécharger les textes », sur chaque personne signalée et sur la fiche d'un compte banni. Le fichier, encore chiffré, porte le nom public s'il y en a
+un, la clé d'identité, les 200 textes les plus récents et la contestation ; jamais qui a signalé (`POST /api/limited/texts`). Le panneau ne déchiffre pas lui-même : sa page
+vient du serveur, qui pourrait alors prendre la clé.
 
-Le panneau ne déchiffre pas lui-même : sa page vient du serveur, qui pourrait alors prendre la clé.
-
-Le programme n'utilise que `crypto/hpke`, de la bibliothèque standard de Go. Essayé hors du dépôt avec Go 1.27.5 : il ouvre cinq demandes
-scellées par le moteur (`engine/vectors/demande-v3.json`). Des vecteurs communs seront à écrire avec le code.
-
-**Changer de clé** : une version de l'app porte la nouvelle ; le programme essaie la nouvelle puis l'ancienne, gardée 90 jours après la dernière
+**Changer de clé** : une version de l'app porte la nouvelle ; le programme essaie la nouvelle puis demande l'ancienne, gardée 90 jours après la dernière
 version qui s'en sert. Clé volée : en changer aussitôt ; les textes encore gardés se lisent alors avec elle, d'où leur effacement à 90 jours.
 
-**Photos** (trois au plus, après le texte) : chacune chiffrée comme un fichier de conversation, sous une clé tirée au hasard et écrite dans le
-clair du texte. Il faut une route de dépôt contre le même jeton, une taille fixe et l'effacement avec le signalement. Seules les photos que la
-personne choisit partent.
+**Photos, pas encore codées** : chacune chiffrée comme un fichier, sous une clé tirée au hasard et écrite dans le clair du texte. Trois au plus pour un signalement,
+choisies par la personne ; pour un Moment public signalé, sa photo, jointe par l'app de qui signale. Il faut une route de dépôt contre le même jeton, une taille fixe
+et l'effacement avec le signalement. À faire avec le serveur des Moments.
 
-**App modifiée** : elle peut envoyer 16 384 octets qui ne s'ouvrent pas, ou un texte inventé. Le programme dit « illisible » ; un texte n'est
-jamais une preuve de ce que l'autre a écrit, l'écran de lecture doit le rappeler.
+| Attaque | Réponse |
+|---|---|
+| App modifiée : octets qui ne s'ouvrent pas, clair mal formé | « Illisible » (`TestClairMalForme`) |
+| App modifiée : texte inventé | un texte n'est jamais une preuve de ce que l'autre a écrit ; le programme le rappelle |
+| Texte plein de commandes de terminal ou qui imite le programme | retirées, lignes marquées (`TestMontrer`) |
+| Serveur malveillant : texte rangé sous une autre personne ou un autre motif | dit par le programme |
+| Serveur malveillant : texte fabriqué (la clé est publique) ou caché | pas empêché ; il n'en lit aucun |
+| Jeton du panneau volé | des fichiers chiffrés, illisibles sans la clé |
 
-**Limites.** Clé perdue : les textes en attente sont illisibles. Un serveur malveillant peut fabriquer un texte (la clé est publique) ou en cacher
-un ; il n'en lit aucun. Qui signale dit ce qu'il veut dans son texte, y compris des données sur d'autres : à couvrir dans le registre des traitements.
+**Limites.** Clé perdue : les textes en attente sont illisibles. L'ordinateur du propriétaire compromis : la clé l'est aussi. Qui signale dit ce qu'il veut dans son texte,
+y compris des données sur d'autres : à couvrir dans le registre des traitements.
 
-**À décider par le propriétaire** : ce chiffrement ; la lecture par un programme sur son ordinateur ; le gestionnaire de mots de passe comme
-endroit de la clé.
+**Temps** : préparer le fichier de dix textes, 0,27 ms dans la base (`BenchmarkTextes`).
+
+**Reste** : la clé du propriétaire et sa partie publique dans l'app ; un fichier prêt à lancer, une fois son système connu (Windows ou Mac).

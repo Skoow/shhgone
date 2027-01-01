@@ -674,7 +674,9 @@ function ligneBanni(b, dossier) {
       : ' levé : le pseudo et les passkeys peuvent resservir. Le compte, effacé, ne revient pas.')));
     li.focus({ preventScroll: true });
   }]);
-  li.append(texte, lever, resultat);
+  li.append(texte, lever);
+  if (dossier) li.append(boutonTextes(dossier.n, resultat));
+  li.append(resultat);
   return li;
 }
 
@@ -801,6 +803,29 @@ $('chercher').addEventListener('submit', async (ev) => {
 const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau]
   + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', maintenu' : ''), 'meta'));
 
+// boutonTextes : les textes encore chiffrés d'une personne, dans un fichier que le programme de lecture ouvre.
+function boutonTextes(n, resultat) {
+  const b = el('button', 'Télécharger les textes', 'discret serveur');
+  b.type = 'button';
+  b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    b.enVol = true;
+    majBoutons();
+    const r = await envoyer('POST', '/api/limited/texts', { n });
+    b.enVol = false;
+    majBoutons();
+    if (!r) return;
+    if (!r.ok || !r.json || r.json.introuvable) { resultat.textContent = r.ok ? 'Ces textes sont déjà effacés.' : PAS_SUR; return; }
+    const a = el('a'), url = URL.createObjectURL(new Blob([JSON.stringify(r.json)], { type: 'application/json' }));
+    a.href = url;
+    a.download = 'signalements-' + (r.json.nom || n) + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    resultat.textContent = 'Fichier téléchargé, à ouvrir avec le programme de lecture.';
+  });
+  return b;
+}
+
 function lignePersonne(g) {
   const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
   li.cle = JSON.stringify(g);
@@ -844,6 +869,7 @@ function lignePersonne(g) {
   bouton(g.niveau ? 'Débloquer' : 'Écarter', 'lever', g.niveau ? 'effacer ce blocage' : 'ne rien faire', g.niveau ? 'Débloqué, échelle remise à zéro.' : 'Écarté, aucun blocage.');
   if (aJuger) bouton(g.niveau ? 'Maintenir' : 'Bloquer', 'garder', g.niveau ? 'maintenir le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage maintenu.' : 'Bloqué.');
   if (g.compte) bouton('Bannir', 'bannir', 'bannir ce compte', 'Banni. Le compte sera effacé dans 7 jours ; « Comptes bannis » permet de le rendre.');
+  if (g.motifs.length || g.conteste) boutons.append(boutonTextes(g.n, resultat));
   li.append(texte, boutons, resultat);
   return li;
 }

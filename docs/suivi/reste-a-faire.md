@@ -78,7 +78,7 @@ vrai serveur (`make test-hotes`, CI). Reste :
 - Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
   du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
 - Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur sait
-  signaler (`Evenement::Signaler`, 1er janvier 2027) mais pas encore sceller le texte (conception `2026-12-31-blocages-design.md` §8) ; les photos d'un signalement n'ont pas de route.
+  signaler (`Evenement::Signaler`) et sceller le texte (`sceller_signalement`, conception `2026-12-31-blocages-design.md` §9) ; les photos d'un signalement n'ont pas de route.
 - Nom : le nom de compte ne change pas dans l'app (décision du propriétaire du 25 décembre : pas pour maintenant ; le moteur ne le porte pas). Le nom affiché n'existe
   ni dans le moteur ni chez les contacts : les deux champs restent cachés.
 - Pièces jointes : le pont sait les sceller, envoyer, recevoir et effacer (photo de 5 Mo essayée entre deux hôtes, vrai serveur) ; une photo reçue se montre. Reste, moyen :
@@ -334,7 +334,7 @@ Essais sur de vrais téléphones
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208, D42-287, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation, envoi,
   « signaler et bloquer » d'un seul geste, lecture et contestation de son blocage faits. Reste (§8) :
-  écrans, texte scellé et lecture par le propriétaire (§9, validés), photos, réponses écrites, ce que l'échelle retire dans les groupes, canaux et Moments publics, avocat.
+  écrans, clé du propriétaire à créer (`shhlire cle`) et sa partie publique dans l'app, photos, réponses écrites, ce que l'échelle retire dans les groupes, canaux et Moments publics, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir

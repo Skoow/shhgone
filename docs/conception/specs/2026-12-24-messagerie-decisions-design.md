@@ -1893,3 +1893,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Contournements** et limites : conception `2026-12-31-blocages-design.md` §3.
   - **Essais** : `TestEchelle`, `TestFouleDUnJour`, `TestFenetre`, `TestAlertes`, `TestAlerteAuSeuil`, `bloquee_signale_encore`, `blocage_face_au_serveur` (messages avec un
     contact au plus haut niveau).
+- **D42-288, signalements lus par le propriétaire seul** (validé, D42-285 ; codé le 1er janvier 2027 : moteur, serveur, panneau, programme `shhlire`) :
+  - **Scellés sur le téléphone** vers la clé du propriétaire (HPKE, mêmes paramètres que les demandes de contact, vecteurs communs). Ni le serveur ni le panneau ne
+    peuvent les lire.
+  - **Lire** : « Télécharger les textes » dans le panneau, puis `shhlire` sur son ordinateur, clé en saisie masquée, sans connexion ni fichier écrit.
+  - **Écart à la proposition** : l'identité visée et le motif sont dans le texte scellé, pas à côté ; sinon tout devenait illisible dès que la personne changeait de clé.
+  - **Reste** : créer la clé, mettre sa partie publique dans l'app, les photos (avec les Moments). Conception `2026-12-31-blocages-design.md` §9.

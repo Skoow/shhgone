@@ -8,13 +8,14 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
 // Signalements : rien sans jeton ni sans SHH_SIGNALEMENTS ; formes strictes ; l'état en dit le nombre.
 func TestModeration(t *testing.T) {
 	b := nouveauBancComptes(true)
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
-	for _, p := range []string{"/api/limited", "/api/limited/action"} {
+	for _, p := range []string{"/api/limited", "/api/limited/action", "/api/limited/texts"} {
 		if w := b.faire(req{method: "POST", path: p, corps: `{}`, hdr: [][2]string{bon()}}); w.Code != ref.Code || w.Body.String() != ref.Body.String() {
 			t.Error(p, "ouverte sans signalements", w.Code)
 		}
@@ -28,6 +29,9 @@ func TestModeration(t *testing.T) {
 			return []annuaire.Personne{{N: 7, Nom: "lea"}}, 1, refus
 		},
 		Decider: func(n int64, etat int) error { vus = append(vus, fmt.Sprint(n, etat)); return refus },
+		Textes: func(n int64) (lecture.Dossier, error) {
+			return lecture.Dossier{Version: 1, Nom: "lea", Textes: []lecture.Texte{{Motif: 2, Scelle: []byte{1}}}}, refus
+		},
 		DuBan: func(id string) (*annuaire.Personne, error) {
 			if id == "B-1" {
 				return nil, refus
@@ -56,6 +60,8 @@ func TestModeration(t *testing.T) {
 		{"/api/limited/action", `{"n":7,"action":"bannir"}`, `{"ok":true}`, 200},
 		{"/api/limited/action", `{"n":7,"action":"effacer"}`, `{"error":"bad_request"}`, 400},
 		{"/api/limited/action", `{"n":"7","action":"lever"}`, `{"error":"bad_request"}`, 400},
+		{"/api/limited/texts", `{"n":7}`, `{"version":1,"nom":"lea","ik":null,"textes":[{"motif":2,"jour":0,"scelle":"AQ=="}],"restent":0}`, 200},
+		{"/api/limited/texts", `{"n":"7"}`, `{"error":"bad_request"}`, 400},
 		{"/api/banned", `{"id":"B-2"}`, `{"bannis":[{"id":"B-2","debut":"","motif":0}],"total":1,"page":0,"par_page":50,"dossier":{"n":9,`, 200},
 		{"/api/banned", `{"id":"B-1"}`, `{"bannis":[{"id":"B-1","debut":"","motif":0}],"total":1,"page":0,"par_page":50}`, 200},
 		{"/api/banned", `{"page":0}`, `{"bannis":[],"total":0,"page":0,"par_page":50}`, 200},

@@ -9,9 +9,20 @@
 //!   SHA-256(texte scellé).
 //! - **Lire son propre blocage** : « shhgone/v1/limite » ‖ jour ‖ `ik`. **Le contester** :
 //!   « shhgone/v1/contestation » ‖ jour ‖ `ik` ‖ SHA-256(texte scellé).
+//! - **Texte scellé** vers la clé du propriétaire, seul à le lire : HPKE mode base de la suite des demandes de contact, `info` =
+//!   « shhgone/v1/texte/signalement » ou « shhgone/v1/texte/contestation », AAD vide : `enc` (1 120) ‖ chiffré (15 248 + 16). Clair :
+//!   version (1) ‖ `ik` visée, ou de qui conteste (32) ‖ motif (u8 ; 0 : contestation) ‖ jour (u32) ‖ longueur (u16) ‖ texte UTF-8 ‖
+//!   zéros. Vecteurs `engine/vectors/texte-scelle-v1.json`, ouverts par `server/internal/lecture`.
+use crate::demande::{SUITE, TAILLE_CLAIR, TAILLE_CLE_DEMANDES, TAILLE_ENC};
+use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
+use crate::texte::preparer_texte;
 use ed25519_dalek::{Signature, Signer, VerifyingKey};
+use openmls_rust_crypto::RustCrypto;
+use openmls_traits::crypto::OpenMlsCrypto;
 use shhdrop_core::kdf::sha256;
+use unicode_segmentation::UnicodeSegmentation;
+use zeroize::Zeroizing;
 
 pub const ETIQUETTE_PARLE: &[u8] = b"shhgone/v1/parle";
 pub const ETIQUETTE_SIGNALEMENT: &[u8] = b"shhgone/v1/signalement";
@@ -19,6 +30,10 @@ pub const ETIQUETTE_LIMITE: &[u8] = b"shhgone/v1/limite";
 pub const ETIQUETTE_CONTESTATION: &[u8] = b"shhgone/v1/contestation";
 /// Texte scellé d'un signalement ou d'une contestation, toujours de cette taille.
 pub const TAILLE_TEXTE_SCELLE: usize = 16_384;
+pub const INFO_TEXTE_SIGNALEMENT: &[u8] = b"shhgone/v1/texte/signalement";
+pub const INFO_TEXTE_CONTESTATION: &[u8] = b"shhgone/v1/texte/contestation";
+/// Graphèmes d'un texte au plus.
+pub const TEXTE_SIGNALEMENT_MAX: usize = 1_000;
 /// Jour ‖ signature.
 pub const TAILLE_PARLE: usize = 68;
 
@@ -114,4 +129,62 @@ pub fn signer_contestation(cle: &CleIdentite, jour: u32, texte: &[u8]) -> [u8; 6
     let (jour, ik) = (jour.to_be_bytes(), cle.ik());
     let m = [ETIQUETTE_CONTESTATION, &jour, &ik, &sha256(texte)].concat();
     cle.signataire().sign(&m).to_bytes()
+}
+
+/// Texte d'un signalement de `vise`, vide permis, pour `cle`, la clé publique du propriétaire.
+pub fn sceller_signalement(
+    cle: &[u8; TAILLE_CLE_DEMANDES],
+    vise: &[u8; 32],
+    motif: Motif,
+    jour: u32,
+    texte: &str,
+) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
+    sceller(cle, INFO_TEXTE_SIGNALEMENT, vise, motif as u8, jour, texte)
+}
+
+/// Texte de la contestation de son propre blocage par `ik`, pour `cle`, la clé publique du propriétaire.
+pub fn sceller_contestation(
+    cle: &[u8; TAILLE_CLE_DEMANDES],
+    ik: &[u8; 32],
+    jour: u32,
+    texte: &str,
+) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
+    sceller(cle, INFO_TEXTE_CONTESTATION, ik, 0, jour, texte)
+}
+
+fn sceller(
+    cle: &[u8; TAILLE_CLE_DEMANDES],
+    info: &[u8],
+    ik: &[u8; 32],
+    motif: u8,
+    jour: u32,
+    texte: &str,
+) -> Result<Box<[u8; TAILLE_TEXTE_SCELLE]>> {
+    let texte = match texte {
+        "" => String::new(),
+        t => preparer_texte(t)?,
+    };
+    if texte.graphemes(true).count() > TEXTE_SIGNALEMENT_MAX {
+        return Err(Error::TexteTropLong);
+    }
+    let longueur = u16::try_from(texte.len()).map_err(|_| Error::TexteTropLong)?;
+    let mut clair = Zeroizing::new(Vec::with_capacity(TAILLE_CLAIR));
+    clair.push(1);
+    clair.extend_from_slice(ik);
+    clair.push(motif);
+    clair.extend_from_slice(&jour.to_be_bytes());
+    clair.extend_from_slice(&longueur.to_be_bytes());
+    clair.extend_from_slice(texte.as_bytes());
+    clair.resize(TAILLE_CLAIR, 0);
+    let ct = RustCrypto::default()
+        .hpke_seal(SUITE.hpke_config(), cle, info, &[], &clair)
+        .map_err(|_| Error::MlsInterne)?;
+    let (enc, chiffre) = (ct.kem_output.as_slice(), ct.ciphertext.as_slice());
+    let mut blob = Box::new([0; TAILLE_TEXTE_SCELLE]);
+    if enc.len() != TAILLE_ENC || enc.len() + chiffre.len() != blob.len() {
+        return Err(Error::MlsInterne);
+    }
+    blob[..TAILLE_ENC].copy_from_slice(enc);
+    blob[TAILLE_ENC..].copy_from_slice(chiffre);
+    Ok(blob)
 }

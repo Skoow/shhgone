@@ -77,8 +77,10 @@ pub use point::{
     sceller_point_groupe,
 };
 pub use signalement::{
-    ETIQUETTE_CONTESTATION, ETIQUETTE_LIMITE, ETIQUETTE_PARLE, ETIQUETTE_SIGNALEMENT, Motif, Parle,
-    TAILLE_PARLE, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite, signer_signalement,
+    ETIQUETTE_CONTESTATION, ETIQUETTE_LIMITE, ETIQUETTE_PARLE, ETIQUETTE_SIGNALEMENT,
+    INFO_TEXTE_CONTESTATION, INFO_TEXTE_SIGNALEMENT, Motif, Parle, TAILLE_PARLE,
+    TAILLE_TEXTE_SCELLE, TEXTE_SIGNALEMENT_MAX, sceller_contestation, sceller_signalement,
+    signer_contestation, signer_limite, signer_signalement,
 };
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{

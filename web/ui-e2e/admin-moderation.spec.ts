@@ -1,5 +1,6 @@
 // Modération du tableau de bord (D42-208), vrai serveur : des blocages écrits dans sa base, montrés, puis décidés.
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Page } from "@playwright/test";
@@ -87,9 +88,15 @@ test("contestent, à décider, en cours : chacun sa page, comptés dans « À fa
   await expect(d).toHaveCount(2);
   await expect(d.filter({ hasText: "Danger pour un enfant" })).toContainText("Aucun blocage");
   await expect(d.first()).toContainText("Nom non public");
+  const [fichier] = await Promise.all([page.waitForEvent("download"), d.first().getByRole("button", { name: "Télécharger les textes" }).click()]);
+  expect(fichier.suggestedFilename()).toMatch(/^signalements-\d+\.json$/);
+  const lu = JSON.parse(readFileSync(await fichier.path(), "utf8"));
+  expect(lu).toMatchObject({ version: 1, nom: "", restent: 0 });
+  expect(lu.textes).toHaveLength(1);
+  expect(Buffer.from(lu.textes[0].scelle, "base64")).toHaveLength(16384);
   await page.goto(`${srv.adminOrigin}/#moderation/cours`);
   await expect(page.locator("#gens-cours > li")).toContainText("leo_b");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Bannir"]);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Bannir", "Télécharger les textes"]);
 });
 
 test("lever, garder, bannir : deux appuis, puis la décision est dans la base", async ({ page }) => {
@@ -162,7 +169,7 @@ test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des es
 test("identité ajoutée : aucun bouton « Bannir » ; rien en attente : les pages le disent", async ({ page }) => {
   personne({ nom: "velo", compte: false, niveau: 1, motif: 6 });
   await ouvrir(page, "moderation/cours");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer"]);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Télécharger les textes"]);
   await page.goto(`${srv.adminOrigin}/#moderation/contestent`);
   await expect(page.locator("#gens-contestent-etat")).toHaveText("Personne ne conteste.");
 });

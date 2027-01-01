@@ -66,7 +66,7 @@
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
 //! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien/secret », « lien/jeton », « lien/cle », « cle-jetons »,
-//! « parle », « signalement » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
+//! « parle », « signalement », « texte/signalement », « texte/contestation » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
 //! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
 //! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante ; v4 (certificat seul) : lié à la boîte. Une
 //! clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre pas
@@ -133,11 +133,11 @@ pub const ETIQUETTE_CLE_JETONS: &[u8] = b"shhgone/v1/cle-jetons";
 pub const PSEUDO_ENTREE_MAX: usize = 64;
 
 /// `enc` d'X-Wing.
-const TAILLE_ENC: usize = 1_120;
+pub(crate) const TAILLE_ENC: usize = 1_120;
 /// Étiquette AES-256-GCM.
 const TAILLE_TAG: usize = 16;
 /// Clair d'une demande : 16 384 − 1 120 − 16.
-const TAILLE_CLAIR: usize = TAILLE_DEMANDE - TAILLE_ENC - TAILLE_TAG;
+pub(crate) const TAILLE_CLAIR: usize = TAILLE_DEMANDE - TAILLE_ENC - TAILLE_TAG;
 /// Version du clair.
 const VERSION: u8 = 2;
 /// Octets fixes du clair : version, `ik`, [`Parle`], présence et preuve QR, trois longueurs.
@@ -146,7 +146,7 @@ const EN_TETE_CLAIR: usize = 1 + 32 + TAILLE_PARLE + 1 + 32 + 3 * 2;
 const NONCE_LIEN: [u8; 12] = [0; 12];
 
 /// Suite des conversations (0x0011) : son HPKE pour les demandes.
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
+pub(crate) const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Contenu d'une demande de contact.
 ///
@@ -859,7 +859,7 @@ mod tests {
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 13] = [
+        let e: [&[u8]; 15] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
             ETIQUETTE_CLE_DEMANDES,
             ETIQUETTE_BOITE,
@@ -873,6 +873,8 @@ mod tests {
             ETIQUETTE_CLE_JETONS,
             crate::signalement::ETIQUETTE_PARLE,
             crate::signalement::ETIQUETTE_SIGNALEMENT,
+            crate::signalement::INFO_TEXTE_SIGNALEMENT,
+            crate::signalement::INFO_TEXTE_CONTESTATION,
         ];
         for (i, a) in e.iter().enumerate() {
             assert!(a.starts_with(b"shhgone/v"));

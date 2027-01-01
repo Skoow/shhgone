@@ -102,7 +102,7 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 			Bannir: func(pseudo []byte, motif uint8) (compte.BanVue, error) { return bannirPseudo(d.cpt, pseudo, motif) }}
 	}
 	if a := d.annuaire; a != nil && a.SignalementsOuverts() {
-		c.Moderation = &adminui.Moderation{Compter: a.LireModeration, Personnes: a.Personnes,
+		c.Moderation = &adminui.Moderation{Compter: a.LireModeration, Personnes: a.Personnes, Textes: a.Textes,
 			Decider: func(n int64, etat int) error { return decider(a, d.cpt, n, etat) },
 			DuBan: func(id string) (*annuaire.Personne, error) {
 				h, err := d.cpt.CompteDuBan(id)

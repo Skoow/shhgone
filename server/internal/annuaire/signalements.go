@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
 // Signalements et échelle des blocages (D42-182, D42-208 ; conception docs/conception/specs/2026-12-31-blocages-design.md),
@@ -537,6 +538,35 @@ func (s *Service) DuCompte(h [16]byte) (*Personne, error) {
 		return nil, err
 	}
 	return &l[0], nil
+}
+
+// TextesMax : textes rendus au plus par Textes.
+const TextesMax = 200
+
+// Textes : les textes scellés de la personne du blocage n, les plus récents d'abord, pour le programme du propriétaire : ceux que
+// montre sa ligne (detail) et sa contestation. Jamais qui a signalé. Refus : compte.ErrEtape (blocage oublié).
+func (s *Service) Textes(n int64) (lecture.Dossier, error) {
+	d := lecture.Dossier{Version: lecture.VersionDossier, Textes: []lecture.Texte{}}
+	var conteste, total int
+	err := s.lecture.QueryRow(`SELECT coalesce(a.pseudo_affiche, ''), a.ik, EXISTS (SELECT 1 FROM contestations c WHERE c.n=b.n),
+		(SELECT count(*) FROM signalements s WHERE s.id=b.id AND (s.blocage=b.n OR s.blocage IS NULL))
+		FROM blocages b LEFT JOIN annuaire a ON a.id=b.id WHERE b.n=?`, n).Scan(&d.Nom, &d.IK, &conteste, &total)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, compte.ErrEtape
+	}
+	if err != nil {
+		return d, err
+	}
+	d.Restent = max(0, total-TextesMax)
+	err = lignes(s.lecture, func(r *sql.Rows) error {
+		var t lecture.Texte
+		err := r.Scan(&t.Motif, &t.Jour, &t.Scelle)
+		d.Textes = append(d.Textes, t)
+		return err
+	}, `SELECT 0, 0, texte FROM contestations WHERE n=?1 UNION ALL
+		SELECT * FROM (SELECT s.motif, s.jour/?2, s.texte FROM blocages b JOIN signalements s ON s.id=b.id AND (s.blocage=b.n OR s.blocage IS NULL)
+			WHERE b.n=?1 ORDER BY s.jour DESC, s.lien LIMIT ?3)`, n, jourS, TextesMax)
+	return d, err
 }
 
 func (s *Service) personnes(ou string, args ...any) ([]Personne, error) {

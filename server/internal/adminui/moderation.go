@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
 // Moderation : crochets des signalements et des blocages (D42-208 ; SHH_SIGNALEMENTS=1 ; nil sinon : routes refusées comme
@@ -14,6 +15,8 @@ type Moderation struct {
 	Compter   func() (annuaire.Moderation, error)
 	Personnes func(v annuaire.Vue, nom []byte) ([]annuaire.Personne, int, error)
 	Decider   func(n int64, etat int) error
+	// Textes : textes encore scellés de la personne du blocage n.
+	Textes func(n int64) (lecture.Dossier, error)
 	// DuBan : les signalements du compte de ce numéro « B-… » ; nil : aucun, ou compte déjà effacé.
 	DuBan func(id string) (*annuaire.Personne, error)
 }
@@ -41,6 +44,23 @@ func (a *admin) limites(w http.ResponseWriter, r *http.Request) {
 		Gens  []annuaire.Personne `json:"gens"`
 		Total int                 `json:"total"`
 	}{l, total})
+}
+
+// textes : { n } → lecture.Dossier, que le programme shhlire ouvre sur l'ordinateur du propriétaire.
+func (a *admin) textes(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		N int64 `json:"n"`
+	}
+	if _, ok := lireJSON(r, &q); !ok {
+		requeteFausse(w)
+		return
+	}
+	d, err := a.c.Moderation.Textes(q.N)
+	if err != nil {
+		erreurAction(w, err)
+		return
+	}
+	writeJSON(w, d)
 }
 
 // limitesAction : { n, action } ; action : lever, garder ou bannir.

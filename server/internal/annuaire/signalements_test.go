@@ -742,3 +742,53 @@ func BenchmarkPersonnes(bm *testing.B) {
 		}
 	}
 }
+
+// Les textes d'une personne partent scellés tels que reçus, sa contestation d'abord, sans rien de qui a signalé.
+func TestTextes(t *testing.T) {
+	b := bancSignale(t)
+	x, y := b.personne(t, "xavier", 40), b.personne(t, "yann", 40)
+	b.foule(t, x.id, seuil, 5, 1)
+	b.signaler(t, x.id, y.id, MotifEnfant)
+	if err := b.contester(x.id); err != nil {
+		t.Fatal(err)
+	}
+	n := b.file(t)[0].N
+	d, err := b.a.Textes(n)
+	if err != nil || d.Nom != "xavier" || !bytes.Equal(d.IK, x.id.ik[:]) || d.Restent != 0 || len(d.Textes) != seuil+2 {
+		t.Fatal(d.Nom, len(d.Textes), err)
+	}
+	if c, s := d.Textes[0], d.Textes[1]; c.Motif != 0 || s.Motif == 0 || s.Jour != b.a.jour() || len(c.Scelle) != compte.TailleTexte || len(s.Scelle) != compte.TailleTexte {
+		t.Fatal(c.Motif, s.Motif, s.Jour)
+	}
+	j, _ := json.Marshal(d)
+	if qui := b.compter(t, `SELECT count(*) FROM signalements WHERE auteur IS NOT NULL`); qui == 0 || bytes.Contains(j, []byte("auteur")) {
+		t.Fatal("auteur rendu")
+	}
+	if _, err := b.a.Textes(n + 1); !errors.Is(err, compte.ErrEtape) {
+		t.Fatal(err)
+	}
+	// Au-delà de TextesMax : les plus récents, et le nombre qui reste.
+	if _, err := b.db.Exec(`WITH RECURSIVE k(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM k WHERE i<?)
+		INSERT INTO signalements(lien, id, jour, motif, texte) SELECT randomblob(32), ?, ?, 6, zeroblob(16384) FROM k`, TextesMax, x.h[:], int64(b.a.jour()-20)*jourS); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = b.a.Textes(n); err != nil || len(d.Textes) != TextesMax+1 || d.Restent != seuil+1 || d.Textes[1].Jour != b.a.jour() {
+		t.Fatal(len(d.Textes), d.Restent, err)
+	}
+}
+
+func BenchmarkTextes(bm *testing.B) {
+	b := bancSignale(bm)
+	x := b.personne(bm, "xavier", 40)
+	b.foule(bm, x.id, seuil, 5, MotifEnfant)
+	l, _, err := b.a.Personnes(VueADecider, nil)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	bm.ResetTimer()
+	for range bm.N {
+		if d, err := b.a.Textes(l[0].N); err != nil || len(d.Textes) != seuil {
+			bm.Fatal(err)
+		}
+	}
+}
