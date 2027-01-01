@@ -284,6 +284,34 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
     await touche(t, find.bySemanticsLabel('Signaler').last);
   },
+  'identites': (t) async {
+    await t.longPress(find.bySemanticsLabel(RegExp('^Réglages')).last);
+    await pose(t);
+  },
+  'idouverte': (t) async {
+    await ecrans['identites']!(t);
+    await t.drag(find.text('Hugo Martin').hitTestable(), const Offset(-120, 0));
+    await pose(t);
+  },
+  'idcouleur': (t) async {
+    await ecrans['identites']!(t);
+    source(t)
+      ..silence(Identite.toujours)
+      ..metsHorsLigne('velo_7k2', true);
+    await pose(t);
+    await touche(t, '4 non lus. Changer la couleur de Hugo Martin');
+  },
+  'idneuve': (t) async {
+    source(t).supprimeIdentite('velo_7k2');
+    await pose(t);
+    await ecrans['identites']!(t);
+    await touche(t, 'Nouvelle jetable');
+  },
+  'notes': (t) => touche(t, 'Mes notes, pour moi seul'),
+  'notesfiche': (t) async {
+    await ecrans['notes']!(t);
+    await touche(t, 'Notes pour moi, voir la fiche');
+  },
   'menudisc': (t) => tiens(t, 'Famille'),
   'coderequis': (t) async {
     await tiens(t, 'Papa');

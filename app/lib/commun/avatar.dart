@@ -13,10 +13,18 @@ final traceBouclier = lisTrace('M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.
 
 /// La photo de quelqu'un, ou son image par défaut ; son bouclier s'il est vérifié.
 class Avatar extends StatelessWidget {
-  const Avatar(this.p, {super.key, this.taille = 54, this.rond = false, this.bouclier = true, this.dedans = false});
+  const Avatar(
+    this.p, {
+    super.key,
+    this.taille = 54,
+    this.rond = false,
+    this.bouclier = true,
+    this.dedans = false,
+    this.jeton = true,
+  });
   final Personne p;
   final double taille;
-  final bool rond, bouclier;
+  final bool rond, bouclier, jeton;
 
   /// Le bouclier reste dans le coin de la photo, sans dépasser.
   final bool dedans;
@@ -65,7 +73,7 @@ class Avatar extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             ClipPath(clipper: _Decoupe(rond ? .5 : .36, marque ? coin & Size.square(tb) : null), child: image),
-            if (p.jetable) Positioned(right: -3, top: -3, child: _Jeton(taille: max(16, taille * .3))),
+            if (jeton && p.jetable) Positioned(right: -3, top: -3, child: _Jeton(taille: max(16, taille * .3))),
             if (marque)
               Positioned(
                 left: coin.dx,
@@ -268,7 +276,18 @@ class AvatarDiscussion extends StatelessWidget {
   final bool rond, bouclier, bouclierDedans;
 
   @override
-  Widget build(BuildContext context) => d.groupe
+  Widget build(BuildContext context) => d.notes
+      ? Container(
+          width: taille,
+          height: taille,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Th.of(context).carte,
+            borderRadius: BorderRadius.circular(taille * (rond ? .5 : .36)),
+          ),
+          child: Ic('notebook', taille: max(22, taille * .3), couleur: Th.of(context).action),
+        )
+      : d.groupe
       ? AvatarGroupe(
           [...d.membres.where((p) => p.id != moi), ...d.membres.where((p) => p.id == moi)],
           taille: taille,

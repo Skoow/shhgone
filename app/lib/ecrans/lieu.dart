@@ -55,7 +55,7 @@ Future<void> envoieLieu(BuildContext context, Discussion d) {
             child: SizedBox(height: 210, child: MiniCarte(ici.ou, qui: s.moi, direct: true)),
           ),
           const SizedBox(height: 8),
-          if (!d.groupe)
+          if (!d.groupe && !d.notes)
             ligne('path', 'Partager ma position', "${d.nom} suit votre position jusqu'à l'arrêt du partage", () {
               s.partage(d.id, true);
               s.ecris(d.id, Lieu(ici.ou, direct: true));

@@ -287,7 +287,7 @@ class _ConversationState extends State<_Conversation> {
       );
       return Column(
         children: [
-          choix(d.groupe ? 'Supprimer pour tous' : 'Supprimer pour les deux', true),
+          if (!d.notes) choix(d.groupe ? 'Supprimer pour tous' : 'Supprimer pour les deux', true),
           choix('Supprimer pour moi', false),
         ],
       );
@@ -338,7 +338,7 @@ class _ConversationState extends State<_Conversation> {
         ('map-pin', 'Position', () => envoieLieu(context, d)),
         ('user-circle-plus', 'Contact', () => _contact(d)),
         if (d.groupe) ('chart-bar', 'Sondage', () => nouveauSondage(context, d)),
-        ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
+        if (!d.notes) ('shield-check', 'Rendez-vous sûr', () => nouveauRendezVous(context, d)),
       ];
       return LayoutBuilder(
         builder: (_, b) => Wrap(
@@ -729,12 +729,14 @@ class _Tete extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), s = Donnees.of(context), p = d.groupe ? null : d.membres.first;
+    final c = Th.of(context), s = Donnees.of(context), p = d.groupe || d.notes ? null : d.membres.first;
     final sous = d.part != null && d.finDans != null
         ? 'Encore ${reste(d.finDans!)}'
         : d.groupe
         ? '${d.membres.length} membres'
-        : p!.aRevoir
+        : p == null
+        ? null
+        : p.aRevoir
         ? 'À revérifier'
         : p.enLigne
         ? 'En ligne'
@@ -817,19 +819,20 @@ class _Tete extends StatelessWidget {
             ),
           ),
         ),
-        Verre(
-          rayon: 25,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Row(
-              children: [
-                appel('phone!', 'Appeler'),
-                Container(width: 1.5, height: 22, color: c.encre.withValues(alpha: .2)),
-                appel('video-camera!', 'Appel vidéo'),
-              ],
+        if (!d.notes)
+          Verre(
+            rayon: 25,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Row(
+                children: [
+                  appel('phone!', 'Appeler'),
+                  Container(width: 1.5, height: 22, color: c.encre.withValues(alpha: .2)),
+                  appel('video-camera!', 'Appel vidéo'),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }

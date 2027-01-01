@@ -29,8 +29,44 @@ const durees = [
 ];
 
 /// La fiche d'une personne, ou la page d'un groupe. [ici] : depuis sa conversation, sans les boutons pour écrire.
-void ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) =>
-    d.groupe ? va(context, (_) => EcranGroupe(d.id)) : feuille<void>(context, contenu: (_) => _Fiche(d.id, ici: ici));
+void ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) => d.groupe
+    ? va(context, (_) => EcranGroupe(d.id))
+    : feuille<void>(context, contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici));
+
+Ligne _ligneTheme(BuildContext context, Discussion d) =>
+    Ligne('palette', 'Thème', valeur: d.teinte?.nom ?? "Celui de l'app", onTap: () => choisisTheme(context, d));
+
+class _FicheNotes extends StatelessWidget {
+  const _FicheNotes();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(Discussion.idNotes)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+        Center(child: Cadre(d, taille: 78)),
+        const SizedBox(height: 10),
+        Text(d.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre, -.3)),
+        const SizedBox(height: 14),
+        Groupe(marge: 0, [_ligneTheme(context, d)]),
+        Trio(danger: true, fond: c.carte, [
+          (
+            'trash',
+            'Tout effacer',
+            () async {
+              final nav = Navigator.of(context);
+              if (!await sur(context, 'Tout effacer\u202F?', 'Toutes les notes.', 'Tout effacer')) return;
+              s.videDiscussion(d.id);
+              nav.pop();
+            },
+          ),
+        ]),
+      ],
+    );
+  }
+}
 
 /// Le cadre entier autour d'une photo, bouclier dedans.
 class Cadre extends StatelessWidget {
@@ -278,7 +314,7 @@ class _Fiche extends StatelessWidget {
             coche: s.partageVers(id),
             onTap: () => s.partage(id, !s.partageVers(id)),
           ),
-          Ligne('palette', 'Thème', valeur: d.teinte?.nom ?? "Celui de l'app", onTap: () => choisisTheme(context, d)),
+          _ligneTheme(context, d),
         ]),
         Groupe(marge: 0, [
           if (ici && epingles.isNotEmpty)

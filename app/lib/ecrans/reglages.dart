@@ -15,6 +15,7 @@ import '../theme/icones.dart';
 import 'apropos.dart';
 import 'confidentialite.dart';
 import 'confort.dart';
+import 'identites.dart';
 import 'mes_donnees.dart';
 import 'notifications.dart';
 import 'profil.dart';
@@ -58,7 +59,7 @@ class EcranReglages extends StatelessWidget {
               ),
             ),
           ),
-          Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => aVenir(context)),
+          Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => mesIdentites(context)),
         ]),
         if (moi.confort == null)
           Groupe([

@@ -304,6 +304,10 @@ class Discussion {
   });
 
   final String id, nom;
+
+  /// « Notes pour moi » : une discussion sans personne en face, à part de la liste.
+  static const idNotes = 'notes';
+  bool get notes => id == idNotes;
   final Apercu apercu;
   final DateTime heure;
 
@@ -570,9 +574,40 @@ class Demande {
 }
 
 class Identite {
-  const Identite(this.personne, this.etiquette, this.couleur, {this.nonLus = 0, this.fin});
+  const Identite(
+    this.personne,
+    this.etiquette,
+    this.couleur, {
+    this.nonLus = 0,
+    this.fin,
+    this.vie,
+    this.horsLigne = false,
+    this.silence,
+  });
   final Personne personne;
   final String etiquette;
   final int couleur, nonLus;
+
+  /// Jetable : quand elle s'efface, et combien de temps elle vit en tout.
   final DateTime? fin;
+  final Duration? vie;
+
+  /// Hors ligne : rien n'arrive. Jamais la première, qui a « Ne pas déranger ».
+  final bool horsLigne;
+
+  /// « Ne pas déranger » : jusqu'à quand, ou [toujours].
+  final DateTime? silence;
+  static final toujours = DateTime(9999);
+
+  Identite avec({Personne? personne, int? couleur, int? nonLus, bool? horsLigne, DateTime? Function()? silence}) =>
+      Identite(
+        personne ?? this.personne,
+        etiquette,
+        couleur ?? this.couleur,
+        nonLus: nonLus ?? this.nonLus,
+        fin: fin,
+        vie: vie,
+        horsLigne: horsLigne ?? this.horsLigne,
+        silence: silence == null ? this.silence : silence(),
+      );
 }

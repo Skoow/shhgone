@@ -293,7 +293,10 @@ class _BarreCategoriesState extends State<BarreCategories> {
               ],
             ),
           ),
-          carre('notebook', 'Mes notes, pour moi seul', () => aVenir(context)),
+          carre('notebook', 'Mes notes, pour moi seul', () {
+            const id = Discussion.idNotes;
+            Donnees.lis(context).discussion(id) == null ? aVenir(context) : ouvreDiscussion(context, id);
+          }),
         ],
       ),
     );

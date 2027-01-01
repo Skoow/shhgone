@@ -251,6 +251,25 @@ abstract class Source extends ChangeNotifier {
   void supprimeDiscussion(String discussion) {}
   void remetsDiscussion(String discussion) {}
 
+  /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
+  void videDiscussion(String discussion) {}
+
+  // Mes identités, désignées par leur nom de compte ; la première de [identites] est celle du compte. Le serveur ne
+  // sait pas qu'elles vont ensemble.
+  void choisisIdentite(String compte) {}
+
+  /// Faux : le nombre permis est atteint.
+  bool peutCreer({required bool jetable}) => false;
+
+  /// [vie] : jetable, s'efface à la fin. La nouvelle identité devient celle qu'on utilise.
+  void creeIdentite(String nom, {Duration? vie}) {}
+  void supprimeIdentite(String compte) {}
+  void metsHorsLigne(String compte, bool oui) {}
+
+  /// « Ne pas déranger », sur la première. Rien : arrêter.
+  void silence(DateTime? jusqua) {}
+  void couleurIdentite(String compte, int couleur) {}
+
   // Signalement. Le serveur n'en prend que trois par jour.
   bool get peutSignaler => true;
 

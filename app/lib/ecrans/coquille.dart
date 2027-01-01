@@ -11,6 +11,7 @@ import 'appels.dart';
 import 'carte.dart';
 import 'contacts.dart';
 import 'discussions.dart';
+import 'identites.dart';
 import 'reglages.dart';
 
 enum Onglet {
@@ -120,7 +121,7 @@ class _Barre extends StatelessWidget {
     final manques = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque).length;
     final autres = [
       for (final i in s.identites)
-        if (i.personne.id != s.moi.id && i.nonLus > 0) i,
+        if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
     ];
     return Center(
       child: ConstrainedBox(
@@ -167,6 +168,7 @@ class _Barre extends StatelessWidget {
                                 },
                                 choisi: o == ici,
                                 onTap: () => onVa(o),
+                                onLongPress: o == Onglet.reglages ? () => mesIdentites(context) : null,
                                 child: o == Onglet.reglages
                                     ? _Moi(
                                         s.identites.firstWhere((i) => i.personne.id == s.moi.id),

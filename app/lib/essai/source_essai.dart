@@ -167,6 +167,12 @@ class SourceEssai extends Source {
         apercu: const Apercu('Sarah : sortie samedi à 9 h'),
       ),
       Discussion(
+        id: Discussion.idNotes,
+        nom: 'Notes pour moi',
+        apercu: const Apercu('Code du garage'),
+        heure: le(4, 9, 12),
+      ),
+      Discussion(
         id: 'noe',
         nom: 'Noé',
         membres: [p('noe')],
@@ -283,6 +289,7 @@ class SourceEssai extends Source {
       ],
       'awa': [m('awa', 21, 10, const Photo(null, vueUnique: true))],
       'club': [m('sarah', 19, 2, const Texte('Sortie samedi à 9 h'))],
+      Discussion.idNotes: [m('moi', 9, 12, const Texte('Code du garage'), etat: EtatEnvoi.vu)],
       'noe': [
         m('noe', 12, 31, RendezVous('Concert', le(0, 22, 0))),
         m('moi', 12, 40, const Texte('On se voit demain ?'), etat: EtatEnvoi.recu),
@@ -335,9 +342,8 @@ class SourceEssai extends Source {
     ];
   }
 
-  @override
-  List<Identite> get identites => [
-    Identite(moi, 'Perso', 0xFF2563D9),
+  late var _identites = [
+    Identite(_moi, 'Perso', 0xFF2563D9),
     const Identite(
       Personne(id: 'h_martin', nom: 'Hugo Martin', compte: 'h_martin', teinte: 120),
       'Travail',
@@ -349,9 +355,83 @@ class SourceEssai extends Source {
       'Jetable',
       0xFFDB4A12,
       nonLus: 1,
-      fin: maintenant.add(const Duration(days: 5)),
+      vie: const Duration(days: 7),
+      fin: maintenant.add(const Duration(days: 5, hours: 14)),
     ),
   ];
+  var _active = 0;
+
+  /// Ce que chaque identité voit ; rien : tout.
+  final _dAilleurs = <String, Set<String>>{
+    'h_martin': {'max', 'club'},
+    'velo_7k2': {'noe'},
+  };
+
+  /// L'identité du moment garde l'identifiant « moi » : les discussions inventées sont les mêmes pour toutes.
+  @override
+  List<Identite> get identites => [
+    for (final (i, x) in _identites.indexed) i == _active ? x.avec(personne: _moi, nonLus: 0) : x,
+  ];
+
+  int _rang(String compte) => identites.indexWhere((i) => i.personne.compte == compte);
+  void _changeIdentite(String compte, Identite Function(Identite) f) {
+    final n = _rang(compte);
+    _identites = [for (final (i, x) in _identites.indexed) i == n ? f(x) : x];
+    notifyListeners();
+  }
+
+  @override
+  void choisisIdentite(String compte) {
+    _identites[_active] = _identites[_active].avec(
+      personne: Personne(id: _moi.compte, nom: _moi.nom, compte: _moi.compte, teinte: _moi.teinte),
+      nonLus: 0,
+    );
+    _active = _rang(compte);
+    final p = _identites[_active].personne;
+    _personnes[moi.id] = _moi = Personne(id: 'moi', nom: p.nom, compte: p.compte, teinte: p.teinte, jetable: p.jetable);
+    notifyListeners();
+  }
+
+  @override
+  bool peutCreer({required bool jetable}) =>
+      _identites.where((i) => (i.fin != null) == jetable).length < (jetable ? 1 : 2);
+  @override
+  void creeIdentite(String nom, {Duration? vie}) {
+    final compte = '${vie == null ? '' : 'j-'}${_suite++}k7x';
+    _identites = [
+      ..._identites,
+      Identite(
+        Personne(id: compte, nom: nom, compte: compte, teinte: 60.0 * _identites.length, jetable: vie != null),
+        vie == null ? 'Nouvelle' : 'Jetable',
+        const [0xFF6C4FE0, 0xFF0B7A75, 0xFF2563D9][_suite % 3],
+        vie: vie,
+        fin: vie == null ? null : maintenant.add(vie),
+      ),
+    ];
+    _dAilleurs[compte] = {};
+    choisisIdentite(compte);
+  }
+
+  @override
+  void supprimeIdentite(String compte) {
+    final ici = _rang(compte) == _active, n = _rang(compte);
+    if (ici) choisisIdentite(_identites.first.personne.compte);
+    final garde = _identites[_active];
+    _identites = [..._identites]..removeAt(n);
+    _active = _identites.indexOf(garde);
+    notifyListeners();
+  }
+
+  @override
+  void metsHorsLigne(String compte, bool oui) => _changeIdentite(compte, (i) => i.avec(horsLigne: oui));
+  @override
+  void silence(DateTime? jusqua) {
+    _identites[0] = _identites[0].avec(silence: () => jusqua);
+    notifyListeners();
+  }
+
+  @override
+  void couleurIdentite(String compte, int couleur) => _changeIdentite(compte, (i) => i.avec(couleur: couleur));
 
   @override
   Reglages get reglages => _reglages;
@@ -400,7 +480,7 @@ class SourceEssai extends Source {
         : 2;
     return [
       for (final d in _discussions.values)
-        if (!d.cachee) _ferme(d),
+        if (!d.cachee && !d.notes && (_dAilleurs[_moi.compte]?.contains(d.id) ?? true)) _ferme(d),
     ]..sort((a, b) => a.epinglee != b.epinglee ? bloc(a) - bloc(b) : b.heure.compareTo(a.heure));
   }
 
@@ -468,6 +548,12 @@ class SourceEssai extends Source {
   void recache() {
     if (!_montre) return;
     _montre = false;
+    notifyListeners();
+  }
+
+  @override
+  void videDiscussion(String discussion) {
+    _fils[discussion] = [];
     notifyListeners();
   }
 
@@ -841,7 +927,7 @@ class SourceEssai extends Source {
 
   @override
   void ecris(String discussion, Contenu c, {String? repond}) {
-    final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}';
+    final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}', seul = d.notes;
     final a = _lus(discussion).where((m) => m.id == repond).firstOrNull;
     _fils[discussion] = [
       ..._lus(discussion),
@@ -850,8 +936,8 @@ class SourceEssai extends Source {
         de: moi.id,
         heure: n,
         contenu: c,
-        etat: EtatEnvoi.envoye,
-        duree: d.duree,
+        etat: seul ? EtatEnvoi.vu : EtatEnvoi.envoye,
+        duree: seul ? null : d.duree,
         repond: a == null ? null : (a.de, enMots(a.contenu)),
       ),
     ];
@@ -862,7 +948,7 @@ class SourceEssai extends Source {
         apercu: Apercu(enMots(c), etat: EtatEnvoi.envoye),
       ),
     );
-    if (_fixe != null) return;
+    if (_fixe != null || seul) return;
     _vit(discussion, id, d);
     if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
   }
