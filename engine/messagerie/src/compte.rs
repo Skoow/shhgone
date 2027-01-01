@@ -259,8 +259,8 @@ impl CoffreBanni {
     }
 }
 
-/// Réponse à [`connecter_fin`], [`recuperer`] ou [`entrer_par_code`], avant [`lire_entree`]. `None` : pas un bannissement.
-/// Un coffre illisible se tait : le numéro compte plus.
+/// Réponse à [`connecter_fin`], [`recuperer`] ou [`entrer_par_code`], avant [`lire_entree`]. `None` : pas un
+/// bannissement. Un coffre illisible se tait : le numéro compte plus.
 pub fn lire_banni(r: &Reponse) -> Option<Banni> {
     let o: Map<String, Value> = serde_json::from_slice(r.corps).ok()?;
     if r.statut != 403 || o.get("error")? != "banni" {

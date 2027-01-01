@@ -1,10 +1,7 @@
-//! Conversations (`src/conversations.rs`) : scénarios repris de
-//! `web/src/messagerie/conversations.test.ts` sous le même nom, entre des appareils qui se
-//! parlent à travers un faux serveur de boîtes (mêmes règles que celui du site : lecteurs,
-//! rattrapage, trou, point de reprise, dépôt rejoué reconnu). L'aléa de MLS n'est pas
-//! reproductible : pas de vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à
-//! chaque pas (« gardé avant envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait
-//! échouer le test).
+//! Conversations (`src/conversations.rs`) : des appareils qui se parlent à travers un faux serveur de boîtes (mêmes
+//! règles que le vrai : lecteurs, rattrapage, trou, point de reprise, dépôt rejoué reconnu). L'aléa de MLS n'est pas
+//! reproductible : pas de vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à chaque pas (« gardé avant
+//! envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait échouer le test).
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use shhdrop_messagerie::conversations::{
@@ -1723,7 +1720,7 @@ fn echecs_d_ecriture_espaces() {
     assert_eq!(m.ecrire(A, "x", 3), Err(Erreur::Arretee(Statut::Stockage)));
 }
 
-/// L'état gardé appartient à un autre (`autre_onglet` sur le site) : arrêt.
+/// L'état gardé appartient à un autre : arrêt.
 #[test]
 fn conflit_arrete_la_messagerie() {
     let (mut m, boite) = Monde::nouveau();
@@ -1994,8 +1991,7 @@ fn entree_perdue_rechiffre_ce_qui_a_ete_ecrit_pendant_le_retour() {
     assert!(!m.apps[B].reponses.contains_key(&ecrit));
     m.lacher(LIRE_POINT);
     assert!(matches!(m.apps[B].reponses[&ecrit], Ok(Some(_))));
-    // Le Commit de A (rangé avant le commit externe de B) : entrée perdue, nouveau retour au
-    // point 3.
+    // Le Commit de A (rangé avant le commit externe de B) : entrée perdue, nouveau retour par le point.
     m.lacher(POSER_POINT);
     m.avancer(120_000);
     assert_eq!(m.fois(A, "pendant le retour"), 1);
@@ -2128,8 +2124,7 @@ fn c1_message_depose_avant_le_retour_de_l_autre() {
     assert_eq!(m.fois(A, "pendant le retour de A"), 1);
 }
 
-/// Sur le site, le Commit manqué est une erreur passagère du moteur : la trame est passée, seul
-/// le curseur avance. Ici, même état gardé, écrit à la main sur le disque de A fermé.
+/// Commit manqué : un état gardé où seul le curseur a avancé, écrit à la main sur le disque de A fermé.
 #[test]
 fn i2_commit_manque_retour_par_le_point() {
     let (mut m, boite) = Monde::nouveau();
@@ -3508,8 +3503,8 @@ fn adieu() -> Vec<u8> {
 }
 
 /// Message `adieu` (compte de l'autre supprimé) ou `fin` (identité supprimée, D42-249) : remis à la discussion, puis
-/// conversation finie, gardée `perdue` pour que ce qui reste soit lisible jusqu'à son heure. Discussion ou coffre pas écrits, app
-/// arrêtée au milieu : rejoué.
+/// conversation finie, gardée `perdue` pour que ce qui reste soit lisible jusqu'à son heure. Discussion ou coffre pas
+/// écrits, app arrêtée au milieu : rejoué.
 #[test]
 fn adieu_remis_puis_conversation_terminee() {
     let cas = [
@@ -3985,8 +3980,7 @@ fn message_oublie_pendant_un_retour() {
     m.dire(B, A, "revenu");
 }
 
-/// Serveur menteur (audit du 26 décembre) : trame illisible au plus grand rang, tout le reste
-/// suit pourtant, une fois la boîte réabonnée.
+/// Serveur menteur : trame illisible au plus grand rang, tout le reste suit pourtant, une fois la boîte réabonnée.
 #[test]
 fn curseur_menteur_ne_rend_pas_la_conversation_muette() {
     let (mut m, boite) = Monde::nouveau();
@@ -4049,7 +4043,7 @@ fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
     l
 }
 
-// ------------------------------------------------------------ audit offensif du 29 décembre 2026
+// ------------------------------------------------------------ serveur menteur
 
 /// Message retenu par le serveur, signaux d'appel remis avant lui : il se lit quand même.
 #[test]
@@ -4338,7 +4332,7 @@ fn base_annoncee_neuve_a_tort_rien_ne_change() {
     assert_eq!(m.serveur.creees, creees);
 }
 
-/// Même base, boîte disparue (purgée) : la conversation est finie, comme avant.
+/// Même base, boîte disparue (purgée) : la conversation est finie.
 #[test]
 fn boite_disparue_de_la_meme_base_conversation_terminee() {
     let (mut m, boite) = Monde::nouveau();

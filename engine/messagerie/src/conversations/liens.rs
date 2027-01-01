@@ -21,8 +21,8 @@ const RELEVE: u64 = 10 * 60_000;
 const PAGE: usize = 5;
 
 pub enum Evenement {
-    /// Lien de plus, d'un administrateur ; fin : [`Action::LienGroupe`]. `jours` : une de [`JOURS_LIEN`] ; `seul` : pour une
-    /// personne, supprimé à la première demande.
+    /// Lien de plus, d'un administrateur ; fin : [`Action::LienGroupe`]. `jours` : une de [`JOURS_LIEN`] ; `seul` :
+    /// pour une personne, supprimé à la première demande.
     Poser {
         demande: u64,
         ik: Ik,
@@ -40,10 +40,10 @@ pub enum Evenement {
     },
     /// Regarder où mène un lien ; fin : [`Action::AccueilCanal`].
     Ouvrir { demande: u64, lien: Lien },
-    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts ; `preuve` : anti-robot, faite par
-    /// l'app comme à l'inscription ([`protocole::demander_groupe`]). Fini dès que la
-    /// demande est au serveur ; puis [`Action::Rentre`] ; refusée, ou sans réponse depuis sept jours, elle
-    /// quitte [`Conversations::demandes_faites`].
+    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts ; `preuve` : anti-robot,
+    /// faite par l'app comme à l'inscription ([`protocole::demander_groupe`]). Fini dès que la demande est au serveur ;
+    /// puis [`Action::Rentre`] ; refusée, ou sans réponse depuis sept jours, elle quitte
+    /// [`Conversations::demandes_faites`].
     Demander {
         demande: u64,
         lien: Lien,
@@ -219,7 +219,8 @@ fn clef(id: &Ik) -> IdBoite {
 impl Conversations {
     // ------------------------------------------------------------ pour l'écran
 
-    /// Liens du groupe `ik`, pour un administrateur, du plus ancien au plus récent ; les finis, selon leur `fin`, compris.
+    /// Liens du groupe `ik`, pour un administrateur, du plus ancien au plus récent ; les finis, selon leur `fin`,
+    /// compris.
     pub fn liens_groupe(&self, ik: &Ik) -> Vec<LienVu> {
         let c = self.boite_de(ik).and_then(|b| self.convs.get(&b));
         let l = c.map_or(Vec::new(), |c| c.liens(self.nous()));
@@ -233,7 +234,8 @@ impl Conversations {
         l.into_iter().filter_map(vu).collect()
     }
 
-    /// Demandes d'entrée dans le groupe `ik`, sous l'empreinte à rendre à [`Evenement::Repondre`], et le secret de leur lien.
+    /// Demandes d'entrée dans le groupe `ik`, sous l'empreinte à rendre à [`Evenement::Repondre`], et le secret de leur
+    /// lien.
     pub fn demandes_groupe(
         &self,
         ik: &Ik,
@@ -498,8 +500,8 @@ impl Conversations {
         }
     }
 
-    /// Réponses aux personnes admises, une fois au serveur la liste et le point qui les nomment. Celle d'une personne qui n'est
-    /// plus admise (rôle perdu avant notre Commit, retrait) est oubliée.
+    /// Réponses aux personnes admises, une fois au serveur la liste et le point qui les nomment. Celle d'une personne
+    /// qui n'est plus admise (rôle perdu avant notre Commit, retrait) est oubliée.
     pub(super) fn envoyer_reponses(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
         self.charger(&boite);
         let (Some(c), Some(g)) = (self.convs.get(&boite), self.garde.convs.get(&boite)) else {

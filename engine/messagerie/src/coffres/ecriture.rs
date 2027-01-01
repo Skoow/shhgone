@@ -1,10 +1,9 @@
-//! Lecture et écriture d'un coffre du compte, portées de `creerCoffre` (`web/src/account/vaults.ts`)
-//! en machine pure : une opération à la fois ; une écriture part avec le numéro de version connu
-//! et le coffre scellé au numéro suivant ; sur un conflit, le coffre du serveur est relu et la
-//! modification rejouée dessus, 3 essais au plus ; un numéro plus petit que le plus grand vu
-//! (serveur restauré, ou rejeu d'un vieux coffre) n'est jamais lu : le contenu de l'appareil est
-//! remis au serveur, au-dessus du plus grand numéro vu ; un numéro plus grand est retenu sur
-//! l'appareil avant que la valeur serve.
+//! Lecture et écriture d'un coffre du compte, en machine pure, mêmes règles que `creerCoffre`
+//! (`web/src/account/vaults.ts`) : une opération à la fois ; une écriture part avec le numéro de version connu et le
+//! coffre scellé au numéro suivant ; sur un conflit, le coffre du serveur est relu et la modification rejouée dessus, 3
+//! essais au plus ; un numéro plus petit que le plus grand vu (serveur restauré, ou rejeu d'un vieux coffre) n'est
+//! jamais lu : le contenu de l'appareil est remis au serveur, au-dessus du plus grand numéro vu ; un numéro plus grand
+//! est retenu sur l'appareil avant que la valeur serve.
 //!
 //! L'app fait le réseau, le chiffrement (voir [`super`]) et garde le plus grand numéro vu, avec le
 //! coffre scellé à ce numéro.

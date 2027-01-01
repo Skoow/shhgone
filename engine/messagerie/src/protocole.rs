@@ -1,6 +1,5 @@
-//! Messages du WebSocket des boîtes, côté client (`GET /api/boxes/ws` ;
-//! `server/internal/boites/protocole.go` ; octets d'exemple `engine/vectors/boites-ws-v1.json`) :
-//! messages binaires, entiers gros-boutistes. Porté de `web/src/messagerie/transport.ts`.
+//! Messages du WebSocket des boîtes, côté client (`GET /api/boxes/ws` ; `server/internal/boites/protocole.go` ; octets
+//! d'exemple `engine/vectors/boites-ws-v1.json`) : messages binaires, entiers gros-boutistes.
 use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{TAILLE_POINT, TAILLES4};
 
@@ -14,8 +13,7 @@ pub const CHEMIN: &str = "/api/boxes/ws";
 /// Abonnements par message `0x01`, et par connexion.
 pub const LOT: usize = 64;
 pub const MAX_ABONNEMENTS: usize = 1024;
-/// Plus grand entier rendu exactement par le site (2^53 − 1) : un rang ou une époque au-delà est
-/// refusé partout, pour que site et apps voient la même chose.
+/// Plus grand entier exact en JSON (2^53 − 1) : un rang ou une époque au-delà est refusé.
 pub const ENTIER_MAX: u64 = (1 << 53) - 1;
 
 const ABONNER: u8 = 0x01;
@@ -165,8 +163,8 @@ pub fn fermer(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(FERMER, &[id, boite, lecture])
 }
 
-/// `0x0A` : fichier de `morceaux` morceaux, gardé `jours` jours au plus (1 ou 7), et jetons d'espace déposés ; `fichier`
-/// identifie aussi la requête, refaite telle quelle après une coupure.
+/// `0x0A` : fichier de `morceaux` morceaux, gardé `jours` jours au plus (1 ou 7), et jetons d'espace déposés ;
+/// `fichier` identifie aussi la requête, refaite telle quelle après une coupure.
 pub fn creer_fichier(
     fichier: &Id,
     ecriture: &Jeton,
@@ -379,7 +377,7 @@ fn u64_a(m: &[u8], o: usize) -> u64 {
     u64::from_be_bytes(x)
 }
 
-/// `None` : type inconnu ou taille fausse (ignoré, comme le site).
+/// `None` : type inconnu ou taille fausse ; le message est ignoré.
 pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
     let t = *m.first()?;
     Some(match (t, m.len()) {

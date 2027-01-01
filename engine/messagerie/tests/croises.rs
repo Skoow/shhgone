@@ -5032,7 +5032,8 @@ fn photo_dans_un_groupe() {
     assert!(enregistree(B).is_empty() && enregistree(TROIS).is_empty());
 }
 
-/// L'auteur d'un gros fichier peut le renvoyer tant qu'un seul membre ne l'a pas ; une fois chez tous, plus rien à faire.
+/// L'auteur d'un gros fichier peut le renvoyer tant qu'un seul membre ne l'a pas ; une fois chez tous, plus rien à
+/// faire.
 #[test]
 fn gros_fichier_dans_un_groupe() {
     const TROIS: usize = 2;
@@ -5515,7 +5516,7 @@ struct Pirate {
     id: IdentiteCompte,
     conv: Conversation,
     rang: u64,
-    /// Messages qu'il a demandé de supprimer pour les deux : chacun en a le droit (décision 11).
+    /// Messages qu'il a demandé de supprimer pour les deux : chacun en a le droit.
     retires: BTreeSet<Id>,
 }
 

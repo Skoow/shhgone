@@ -1,13 +1,12 @@
-//! Transport des boîtes : une seule connexion WebSocket par appareil, sans session. Porté de
-//! `web/src/messagerie/transport.ts`, même comportement, sous forme de machine pure : chaque
-//! [`Evenement`] entre par [`Transport::traiter`] avec l'heure, un tirage et l'état gardé, et rend
-//! des [`Action`]s. Ni réseau, ni horloge, ni stockage, ni aléa ici.
+//! Transport des boîtes : une seule connexion WebSocket par appareil, sans session. Machine pure : chaque [`Evenement`]
+//! entre par [`Transport::traiter`] avec l'heure, un tirage et l'état gardé, et rend des [`Action`]s. Ni réseau, ni
+//! horloge, ni stockage, ni aléa ici.
 //!
 //! - Abonnement de toutes les boîtes à chaque connexion, par messages de 64, depuis le curseur
 //!   gardé ; au-delà de 1 024 boîtes, les suivantes sont signalées `TropDeBoites`. Le serveur
 //!   compte chaque abonnement d'une connexion, boîtes lâchées comprises, et ferme celle qui abonne
 //!   deux fois la même boîte : boîte déjà abonnée sur cette connexion, ou plafond atteint avec
-//!   1 024 boîtes vivantes au plus → connexion renouvelée (pas sur le site).
+//!   1 024 boîtes vivantes au plus → connexion renouvelée.
 //! - Création, dépôt sans abonnement, pose et lecture du point, relais d'appel : requêtes à identifiant, envoyées dès la
 //!   connexion ouverte (ouverte au besoin) ; connexion perdue avant la réponse : `Reseau`.
 //! - Boîte relue jusqu'à `0x85`, puis étape `AJour`, puis seulement renvoi des envois gardés.
@@ -20,7 +19,7 @@
 //!   acquittement du dernier rang du lot. `Recevoir` en échec : rien d'acquitté, connexion coupée,
 //!   boîte relue depuis son curseur ; [`ECHECS_RECU_MAX`] échecs de suite (hors `Reseau`) : boîte
 //!   suspendue, signalée, sans couper, jusqu'au retour de l'app au premier plan (`BoiteReprise` :
-//!   à réabonner ; sur le site : jusqu'au prochain lancement).
+//!   à réabonner).
 //! - Accusé → `Retirer`, dépôt suivant ; refus « boîte pleine » ou « limite » → même envoi
 //!   redéposé plus tard ; refus « boîte » ou « trame » → `Retirer` avec la raison, `EnvoiRefuse`,
 //!   dépôt suivant.
@@ -30,7 +29,7 @@
 //!   plan après 30 s : la connexion attendue est ouverte aussitôt, celle qui est ouverte est
 //!   renouvelée.
 //! - Boîte fermée (`0x88` à l'abonnement ou en direct, refus 9 d'un dépôt ou d'une requête,
-//!   `FermerBoite` réussi ; pas sur le site) : lâchée pour de bon, signalée `BoiteFermee` une
+//!   `FermerBoite` réussi) : lâchée pour de bon, signalée `BoiteFermee` une
 //!   fois, plus jamais abonnée ni servie ; ce qui en arrive encore est ignoré.
 //! - Étape en `Conflit` (l'état gardé appartient à un autre) : arrêt définitif, signalé.
 use crate::garde::Garde;
@@ -123,7 +122,7 @@ pub enum Evenement {
         ecriture: Jeton,
         membre: Option<Jeton>,
         trames: Vec<Vec<u8>>,
-        /// Dépôt d'avant, à vider du serveur s'il y attend encore.
+        /// Dépôt précédent, à vider du serveur s'il y attend encore.
         retire: Option<Id>,
     },
     /// Demande sur un canal (`m` : [`protocole::canal`] et suivants) ; réponse : [`Resultat::Canal`].
@@ -153,7 +152,8 @@ pub enum Evenement {
         id: Id,
         boite: IdBoite,
     },
-    /// `fichier` de la boîte `boite`, gardée, ou d'un canal (`acces` : son écriture et notre jeton) ; pour [`SurFichier::Creer`], `id` est `fichier`.
+    /// `fichier` de la boîte `boite`, gardée, ou d'un canal (`acces` : son écriture et notre jeton) ; pour
+    /// [`SurFichier::Creer`], `id` est `fichier`.
     Fichier {
         id: Id,
         boite: IdBoite,
@@ -299,7 +299,7 @@ pub enum Signal {
     /// La clé qui a signé un laissez-passer n'est pas celle que cette connexion annonce : rien n'a été
     /// présenté, un autre est demandé. Dit par [`crate::passes`], jamais par le transport.
     CleDifferente,
-    /// Arrêt après un [`Issue::Conflit`] (`autre_onglet` sur le site).
+    /// Arrêt après un [`Issue::Conflit`].
     Conflit,
 }
 

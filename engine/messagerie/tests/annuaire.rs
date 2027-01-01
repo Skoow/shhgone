@@ -1,5 +1,4 @@
-//! Requêtes de l'annuaire : ce qui part, octet pour octet, et ce qui est accepté en réponse
-//! (mêmes règles que `web/src/contacts/api.ts`).
+//! Requêtes de l'annuaire : ce qui part, octet pour octet, et ce qui est accepté en réponse.
 use serde_json::{Value, json};
 use shhdrop_messagerie::annuaire::{
     self, CleJetons, Corps, Depot, Ecriture, Erreur, Fiche, Invitation, Methode, Niveau, Reponse,

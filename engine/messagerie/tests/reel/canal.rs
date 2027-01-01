@@ -390,8 +390,8 @@ fn c_ik(m: &Monde, v: Voix) -> Ik {
     *m.canaux(v).canaux().next().unwrap()
 }
 
-/// Publication signalée : le serveur seul trouve son auteur, et seulement alors. Introuvable : le canal est suspendu jusqu'à la
-/// décision du propriétaire. L'abonné n'a rien gardé de ses administrateurs.
+/// Publication signalée : le serveur seul trouve son auteur, et seulement alors. Introuvable : le canal est suspendu
+/// jusqu'à la décision du propriétaire. L'abonné n'a rien gardé de ses administrateurs.
 #[test]
 fn publication_signalee_face_au_serveur() {
     let Some(mut m) = Monde::lancer_avec(true) else {

@@ -1,6 +1,5 @@
-// Coffres du compte : forme scellée rejouée sur `engine/vectors/compte-v3.json` (les mêmes vecteurs
-// que le site, `web/src/account/vaults.test.ts`) et contenu, scénarios repris de ce fichier.
-// AES-256-GCM n'est qu'ici, comme le fera l'app.
+// Coffres du compte : forme scellée rejouée sur `engine/vectors/compte-v3.json` (les mêmes vecteurs que le site,
+// `web/src/account/vaults.test.ts`) et contenu. AES-256-GCM n'est qu'ici, comme le fera l'app.
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use serde_json::{Value, json};
@@ -767,7 +766,7 @@ fn prive_ecriture_refusee_doublon_taille_forme() {
             ..Jeu::default()
         }));
     }
-    // Listes vides : non écrites, la forme d'avant reste.
+    // Listes vides : non écrites, la forme ne change pas.
     let vide = Prive {
         pass: Liste::nouvelle(Vec::new()).unwrap(),
         ..Prive::default()

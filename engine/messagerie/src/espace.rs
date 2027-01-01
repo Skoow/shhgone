@@ -472,7 +472,8 @@ impl Espace {
         self.lacher(|| Erreur::PasMaintenant);
     }
 
-    /// Demandes en blanc pour les places de cette conversation, pas plus qu'il n'en manque ; faux : rien à y redemander.
+    /// Demandes en blanc pour les places de cette conversation, pas plus qu'il n'en manque ; faux : rien à y
+    /// redemander.
     fn preparer(&mut self, conversation: Conversation) -> bool {
         // Un envoi en route y dépose peut-être ces jetons.
         let retenu = |cle: &(Soi, u64)| self.retenus.iter().any(|r| (r.0, r.1) == *cle);

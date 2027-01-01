@@ -1908,8 +1908,9 @@ fn laissez_passer(m: &Monde, a: Voix, velo: Voix) {
     );
 }
 
-/// Chaque compte prend les jetons d'espace de sept jours, un lot entier à la fois. Un fichier part avec un seul, demandé
-/// par le serveur ; rien de ce jeton n'est dans la demande signée pour le compte, sur le disque ni dans les sorties.
+/// Chaque compte prend les jetons d'espace de sept jours, un lot entier à la fois. Un fichier part avec un seul,
+/// demandé par le serveur ; rien de ce jeton n'est dans la demande signée pour le compte, sur le disque ni dans les
+/// sorties.
 fn espace(m: &Monde) {
     let demandes = m.srv.http.borrow();
     let lots = demandes.iter().filter(|e| {

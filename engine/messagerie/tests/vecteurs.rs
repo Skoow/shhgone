@@ -1,7 +1,6 @@
-// Vecteurs écrits ailleurs, rejoués ici : engine/vectors/boites-ws-v1.json (écrit par le serveur
-// Go : octets exacts de chaque message du WebSocket des boîtes) et engine/vectors/transport-v1.json
-// (écrit par engine/salon : boîte et jetons tirés de S_conv). Mêmes scénarios que
-// `vecteurs_boites_ws_v1` de web/src/messagerie/transport.test.ts.
+// Vecteurs écrits ailleurs, rejoués ici : engine/vectors/boites-ws-v1.json (écrit par le serveur Go : octets exacts de
+// chaque message du WebSocket des boîtes) et engine/vectors/transport-v1.json (écrit par engine/salon : boîte et jetons
+// tirés de S_conv).
 mod banc;
 
 use banc::*;

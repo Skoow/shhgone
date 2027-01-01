@@ -1,5 +1,5 @@
-//! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé
-//! de l'annuaire, laissez-passer, espace en ligne, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
+//! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé de l'annuaire,
+//! laissez-passer, espace en ligne, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
 use super::{Action, Ecriture, Erreur, Evenement, INVALIDE, Recue, Vignettes};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
@@ -82,8 +82,8 @@ pub(super) struct Commun {
     reserve: Reserve,
     /// Limite du jour atteinte avec les jetons du jour : le lot est redemandé sans eux.
     sans_du_jour: bool,
-    /// Compte bloqué après signalements (403 `limited`) : le lot est redemandé sans « recherche » ni « demande » (1), puis
-    /// sans « identité » non plus (2).
+    /// Compte bloqué après signalements (403 `limited`) : le lot est redemandé sans « recherche » ni « demande » (1),
+    /// puis sans « identité » non plus (2).
     limite: u8,
     /// La réserve gardée n'est plus celle-ci.
     a_garder: bool,
@@ -553,7 +553,7 @@ impl Commun {
             Attente::ClesJetons(_) => {
                 let (emetteur, cles) = annuaire::lire_cles_jetons(r).map_err(Erreur::Annuaire)?;
                 let cle_serveur = self.cle_serveur.ok_or(INVALIDE)?;
-                // Émetteur épinglé à l'hôte du site (comme les jetons des offres).
+                // Émetteur épinglé à l'hôte du site.
                 if emetteur != self.hote {
                     return Err(INVALIDE);
                 }
@@ -650,8 +650,8 @@ fn vers_l_app(s: Sortie) -> Action {
 }
 
 /// Réserve gardée : `{ jour, recherche, demande, identite?, signalement?, passes?, espace? }`, jetons en base64url
-/// (`identite` : ceux du jour sont pris, vide s'il a servi ; `passes` : [`Passes::en_json`] ; `espace` : [`Espace::en_json`]) ;
-/// autre forme : rien.
+/// (`identite` : ceux du jour sont pris, vide s'il a servi ; `passes` : [`Passes::en_json`] ; `espace` :
+/// [`Espace::en_json`]) ; autre forme : rien.
 fn lire_reserve(octets: Secret) -> Option<(Reserve, Value)> {
     let v = serde_json::from_slice::<Value>(&octets).ok()?;
     let liste = |v: &Value| {

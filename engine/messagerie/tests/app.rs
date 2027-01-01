@@ -2422,9 +2422,8 @@ fn puce(graine: u8) -> preuve::ClePub {
     p.as_bytes().try_into().unwrap()
 }
 
-/// D42-197 : deux demandes vues sans réponse. Le bouclier tombe à l'écran même si le coffre est
-/// injoignable ; il y est écrit à l'ouverture suivante. Reconnue de nouveau, il revient, et les
-/// demandes d'avant ne le font plus tomber.
+/// D42-197 : deux demandes vues sans réponse. Le bouclier tombe à l'écran même si le coffre est injoignable ; il y est
+/// écrit à l'ouverture suivante. Reconnue de nouveau, il revient, et les anciennes demandes ne le font plus tomber.
 #[test]
 fn bouclier_perdu_a_l_ecran_puis_au_coffre_puis_reconfirme() {
     let mut m = Monde::contacts_faits();
@@ -2533,7 +2532,7 @@ fn telephone_declare_a_l_ouverture_puis_au_premier_plan_quinze_minutes_apres() {
     let (p, vu) = (ecrit(&m), minute(&m));
     let t = p.telephone.unwrap();
     assert_eq!((t.modele.as_deref(), t.vu), (Some("Pixel 9"), Some(vu)));
-    // Compte d'avant : les six mois partent d'ici.
+    // Compte sans date de preuve : les six mois partent d'ici.
     assert_eq!(p.cle_verifiee, Some(coffres::mois_de(vu * 60_000)));
     assert!(m.tels[A].faits.is_empty());
 
@@ -2675,7 +2674,8 @@ fn groupe_de_l_invitation_au_depart() {
     assert_eq!(r, Ok(()));
     assert_eq!(prive(&m).categories(None)[0].membres, [g, ika]);
 
-    // Nom d'un lien : au coffre, remplacé, retiré, refusé au-delà de 40 caractères, oublié sept jours après la fin du lien.
+    // Nom d'un lien : au coffre, remplacé, retiré, refusé au-delà de 40 caractères, oublié sept jours après la fin du
+    // lien.
     let heure = (m.heure() / 3_600_000) as u32;
     let noms = |m: &Monde| {
         let l = prive(m).premiere.liens;

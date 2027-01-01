@@ -69,7 +69,8 @@ pub enum GesteCategorie {
     /// Création, ou retour d'une catégorie supprimée, au rang `rang` (au-delà : la dernière).
     /// Refusé au-delà de [`CATEGORIES_MAX`] ; déjà là : rien.
     Poser { categorie: Categorie, rang: usize },
-    /// Nom, icône et couleur remplacés s'ils sont donnés, discussions ajoutées et retirées. Refusé si elle n'est plus là.
+    /// Nom, icône et couleur remplacés s'ils sont donnés, discussions ajoutées et retirées. Refusé si elle n'est plus
+    /// là.
     Modifier {
         id: IdCategorie,
         nom: Option<String>,

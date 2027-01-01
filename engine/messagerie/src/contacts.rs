@@ -1,14 +1,13 @@
-//! Contacts de la messagerie (conception messagerie 2026-12-14 §5, §6). Même forme que les conversations, qu'elle tient :
-//! `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`. L'app envoie les requêtes décrites
-//! ([`Action::Requete`], [`crate::annuaire`]), lit et écrit le coffre privé du serveur, dont elle
-//! ne voit que des octets à déchiffrer ou à chiffrer ([`Action::Coffre`]), écrit l'enregistrement
-//! de l'appareil ([`Action::Appareil`], dont cette machine est le seul auteur : les `blocages`
-//! des conversations y passent), et rend chaque réponse.
+//! Contacts de la messagerie (conception messagerie §5, §6). Même forme que les conversations, qu'elle tient :
+//! `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`. L'app envoie les requêtes décrites ([`Action::Requete`],
+//! [`crate::annuaire`]), lit et écrit le coffre privé du serveur, dont elle ne voit que des octets à déchiffrer ou à
+//! chiffrer ([`Action::Coffre`]), écrit l'enregistrement de l'appareil ([`Action::Appareil`], dont cette machine est le
+//! seul auteur : les `blocages` des conversations y passent), et rend chaque réponse.
 //!
-//! Le coffre privé et la réserve de jetons sont à toutes les identités du compte ([`Commun`]) ;
-//! le reste est à chacune ([`Identite`], une seule pour l'instant). Chaque écriture est une
-//! modification rejouée sur le coffre du serveur s'il a changé ailleurs ; celles que les
-//! conversations demandent y passent aussi. Lu une première fois à l'inscription, relu sur [`Evenement::RelireCoffre`].
+//! Le coffre privé et la réserve de jetons sont à toutes les identités du compte ([`Commun`]) ; le reste est à chacune
+//! ([`Identite`]). Chaque écriture est une modification rejouée sur le coffre du serveur s'il a changé ailleurs ;
+//! celles que les conversations demandent y passent aussi. Lu une première fois à l'inscription, relu sur
+//! [`Evenement::RelireCoffre`].
 //!
 //! **Inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
 //! 1. identité, boîte de demandes et secret du QR tirés s'ils manquent, écrits au coffre avec le
@@ -581,8 +580,8 @@ pub enum Evenement {
     CreerLien { demande: u64 },
     /// Un de mes liens peut-il encore servir ? `couper` : plus aucun. Fin : [`Action::EtatLien`].
     EtatLien { demande: u64, couper: bool },
-    /// Fiche du compte d'un lien reçu (`texte` : SECRET, les 22 caractères après le « # »), qui ne vaut plus ensuite, même sans demande envoyée.
-    /// Fin : [`Action::Trouve`] (`None` : déjà ouvert ou échu).
+    /// Fiche du compte d'un lien reçu (`texte` : SECRET, les 22 caractères après le « # »), qui ne vaut plus ensuite,
+    /// même sans demande envoyée. Fin : [`Action::Trouve`] (`None` : déjà ouvert ou échu).
     ChercherLien {
         demande: u64,
         texte: Zeroizing<String>,
@@ -737,8 +736,8 @@ pub enum Evenement {
         id: IdIdentite,
         oui: bool,
     },
-    /// « + 7 jours » pour une jetable du coffre, ouverte ou non, [`PROLONGATIONS_MAX`] fois au plus (D42-299). Le serveur d'abord,
-    /// le coffre ensuite ; sans réponse, la même demande reprend. Fin : [`Action::CoffreModifie`].
+    /// « + 7 jours » pour une jetable du coffre, ouverte ou non, [`PROLONGATIONS_MAX`] fois au plus (D42-299). Le
+    /// serveur d'abord, le coffre ensuite ; sans réponse, la même demande reprend. Fin : [`Action::CoffreModifie`].
     ProlongerIdentite { demande: u64, id: IdIdentite },
     /// Événement d'une identité ajoutée ; ignoré si elle n'est pas ouverte. Sans ce nom : la
     /// première identité, ou ce que toutes partagent (coffre, jetons, « Débloquer »).

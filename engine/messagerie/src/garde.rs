@@ -1,7 +1,6 @@
-//! État de la messagerie gardé sur l'appareil, porté de `web/src/messagerie/etat.ts` : par
-//! conversation, ce que le transport relit pour déposer et se réabonner, l'état MLS exporté, le
-//! curseur, la boîte d'envoi et les copies en clair gardées un temps ; pour l'appareil, l'identité
-//! et les KeyPackages. Même forme JSON que le site (`engine/vectors/etat-messagerie-v1.json`).
+//! État de la messagerie gardé sur l'appareil : par conversation, ce que le transport relit pour déposer et se
+//! réabonner, l'état MLS exporté, le curseur, la boîte d'envoi et les copies en clair gardées un temps ; pour
+//! l'appareil, l'identité et les KeyPackages. Forme JSON : `engine/vectors/etat-messagerie-v1.json`.
 //!
 //! Le transport ne l'écrit jamais : il demande un retrait par une étape
 //! ([`crate::Etape::Retirer`]) et relit l'état à l'appel suivant (« gardé avant envoyé »). Le
@@ -386,8 +385,8 @@ impl Conv {
         j
     }
 
-    /// `None` : enregistrement illisible (la conversation revient par le coffre privé). Champs
-    /// absents des enregistrements anciens lus comme sur le site.
+    /// `None` : enregistrement illisible (la conversation revient par le coffre privé). Un champ absent d'un
+    /// enregistrement ancien prend sa valeur par défaut.
     pub fn de_json(j: &Value) -> Option<Self> {
         let j = j.as_object()?;
         let maj = entier(j.get("maj")?)?;
@@ -498,7 +497,7 @@ pub struct Signale {
 pub struct Blocage {
     pub boite: IdBoite,
     pub lecture: Jeton,
-    /// Pour redevenir lecteur si `lecture` ne l'est plus ; absent d'un enregistrement d'avant.
+    /// Pour redevenir lecteur si `lecture` ne l'est plus ; absent d'un enregistrement ancien.
     pub ecriture: Option<Jeton>,
 }
 

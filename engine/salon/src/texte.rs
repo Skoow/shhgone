@@ -20,9 +20,7 @@
 //! segmentation en graphèmes (UAX #29 : Extend, SpacingMark, ZWJ ; dont les modificateurs de teinte de peau, qui ne
 //! comptent donc pas seuls comme caractère visible) : `shhdrop_core::texte::se_lie`.
 //!
-//! **Nom** (`nettoyer_nom`) : port de `safeName` (web/src/transfer/safety.ts), même ordre
-//! (retrait, puis NFC, puis espaces) ; seul écart : 255 octets UTF-8 au plus en plus des
-//! 120 points de code.
+//! **Nom** (`nettoyer_nom`) : retrait, puis NFC, puis espaces ; 120 points de code et 255 octets UTF-8 au plus.
 //!
 //! **Nom du salon** (`nettoyer_nom_salon`, D42-69) : espaces Unicode
 //! ramenées à U+0020, commandes et invisibles retirés sauf U+200D et U+FE0F, NFC, espaces

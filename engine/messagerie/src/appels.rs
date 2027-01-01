@@ -1,7 +1,5 @@
-//! Appels à deux dans une conversation (conception de la messagerie §9), portés de
-//! `web/src/messagerie/appels.ts` et de la part de `web/src/salon/appel.ts` qui ne touche pas au
-//! média : la signalisation et les décisions. Même forme que les autres machines :
-//! `Appels::traiter(&Cx, Evenement) -> Vec<Action>` (seul `Cx::t` sert).
+//! Appels à deux dans une conversation (conception de la messagerie §9) : la signalisation et les décisions. Même forme
+//! que les autres machines : `Appels::traiter(&Cx, Evenement) -> Vec<Action>` (seul `Cx::t` sert).
 //!
 //! L'app tient le micro, la caméra et la connexion WebRTC (DTLS-SRTP : le chiffrement du média
 //! n'est pas ici) ; elle fait les actions dans l'ordre et rend ce que WebRTC lui donne
@@ -356,7 +354,7 @@ pub enum Action {
 
 // ------------------------------------------------------------ candidats et SDP
 
-/// Blanc d'une expression régulière du site (`\s`), au moins.
+/// Blanc au sens de `\s` en JavaScript, au moins : U+FEFF compte.
 fn blanc(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
@@ -1919,7 +1917,7 @@ mod tests {
     const RELAIS: &str =
         "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0";
 
-    /// « filtre des candidats » de `web/src/salon/appel.test.ts`.
+    /// Hors du relais, aucun candidat ne reste, dans un SDP comme seul.
     #[test]
     fn ne_garde_que_le_relais_dans_un_sdp_comme_pour_un_candidat_seul() {
         let srflx = "candidate:3 1 udp 1 198.51.100.4 1 typ srflx raddr 10.0.0.1 rport 1";
@@ -1978,7 +1976,7 @@ mod tests {
         assert_eq!(filtrer_sdp("a\r\r\nb", true), "a\r\r\nb\r\n");
     }
 
-    /// « adresse liée d'un candidat relais […] remise à 0.0.0.0 (audit du 5 décembre) ».
+    /// L'adresse liée d'un candidat du relais est notre adresse publique : remise à zéro.
     #[test]
     fn adresse_liee_d_un_candidat_remise_a_zero() {
         let fuite = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 198.51.100.77 rport 61234 generation 0";

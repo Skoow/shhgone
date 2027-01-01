@@ -9,7 +9,7 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 /// Clé publique P-256 non compressée (`04 ‖ x ‖ y`).
 pub type ClePub = [u8; 65];
 
-/// Temps pour montrer son visage, dès que la demande est vue (décision du propriétaire).
+/// Temps pour montrer son visage, dès que la demande est vue.
 pub const DELAI_PREUVE_MS: u64 = 30_000;
 /// Chez qui demande : de l'accusé de lecture à « sans réponse », le temps du réseau compris.
 pub const ATTENTE_PREUVE_MS: u64 = 60_000;

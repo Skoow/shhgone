@@ -1,6 +1,5 @@
-// Transport des boîtes : chaque scénario de web/src/messagerie/transport.test.ts, sous le même
-// nom, sur la machine pure. Les pas de chaque scénario (événements, actions) sont les vecteurs
-// communs engine/vectors/client-transport-v1.json, PRODUITS PAR CE MOTEUR.
+// Transport des boîtes : scénarios sur la machine pure. Les pas de chaque scénario (événements, actions) sont les
+// vecteurs communs engine/vectors/client-transport-v1.json, PRODUITS PAR CE MOTEUR.
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport
@@ -496,8 +495,8 @@ mod scenario {
         b.pas
     }
 
-    /// Pas dans les tests du site : un `recevoir` réussi remet le compte des échecs à zéro (la
-    /// boîte n'est suspendue qu'après trois échecs de suite).
+    /// Un `recevoir` réussi remet le compte des échecs à zéro (la boîte n'est suspendue qu'après trois échecs de
+    /// suite).
     pub fn echecs_comptes_de_suite_seulement() -> Vec<Value> {
         let mut b = Banc::avec(vec![]);
         b.issues_recevoir.extend([
@@ -1144,7 +1143,7 @@ mod scenario {
         b.pas
     }
 
-    /// Rang au-delà de 2^53 − 1 : trame refusée, jamais arrondie (même borne que le site).
+    /// Rang au-delà de 2^53 − 1 : trame refusée, jamais arrondie.
     pub fn rang_au_dela_de_2_53() -> Vec<Value> {
         let mut b = Banc::avec(vec![]);
         b.pret(0);
@@ -1217,8 +1216,7 @@ mod scenario {
         b.pas
     }
 
-    // Boîte fermée (conception du 24 décembre §7) : pas sur le site, qui ne lit ni 0x88 ni le
-    // code 9.
+    // Boîte fermée (signal 0x88, refus 9).
 
     fn fermee(boite: &IdBoite) -> Value {
         signal("boite_fermee", boite)

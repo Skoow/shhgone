@@ -6,8 +6,8 @@
 //! tuée, il est rescellé à l'identique, ou l'envoi s'arrête si le fichier a changé (deux contenus
 //! sous un même nonce en livreraient la clé).
 //!
-//! **Gros fichier** (dès [`crate::fil::PETIT_MAX`]). Lu à sa place d'origine, jamais copié. Chaque lecture rend aussi sa
-//! taille et sa date ; app relancée, les segments déjà scellés sont d'abord relus et comparés à leur empreinte. Un
+//! **Gros fichier** (dès [`crate::fil::PETIT_MAX`]). Lu à sa place d'origine, jamais copié. Chaque lecture rend aussi
+//! sa taille et sa date ; app relancée, les segments déjà scellés sont d'abord relus et comparés à leur empreinte. Un
 //! changement, et tout repart sous une clé neuve. Chez l'autre, chaque segment vérifié s'écrit dans le fichier final,
 //! montré une fois entier ; l'app tuée, il repart de zéro.
 //!

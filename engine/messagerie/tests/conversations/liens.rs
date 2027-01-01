@@ -417,7 +417,8 @@ fn lien_cree_et_coupe_hors_ligne() {
     assert_eq!((m.liens(A, g).len(), m.serveur.liens.poses.len()), (1, 1));
 }
 
-/// Pour une personne : la première demande le tue au serveur, puis à l'écran des administrateurs ; les autres liens restent.
+/// Pour une personne : la première demande le tue au serveur, puis à l'écran des administrateurs ; les autres liens
+/// restent.
 #[test]
 fn lien_pour_une_personne() {
     let (mut m, g, _, plusieurs) = Monde::lie(4);

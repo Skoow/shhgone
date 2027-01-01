@@ -1,7 +1,5 @@
-//! État gardé (`src/garde.rs`) : scénarios repris de `web/src/messagerie/etat.test.ts` (la part
-//! pure : forme JSON, champs absents, échéances, purge des clairs, sortie d'un envoi), attentes
-//! écrites à la main, enregistrés dans `engine/vectors/etat-messagerie-v1.json` puis rejoués à
-//! partir du fichier seul.
+//! État gardé (`src/garde.rs`) : forme JSON, champs absents, échéances, purge des clairs, sortie d'un envoi ; attentes
+//! écrites à la main, enregistrées dans `engine/vectors/etat-messagerie-v1.json` puis rejouées à partir du fichier seul.
 use serde_json::{Value, json};
 use shhdrop_messagerie::protocole::Id;
 use shhdrop_messagerie::{Appareil, Conv, Envoi, REFUSES, Raison, Refuse, Secret, echeance};
@@ -13,8 +11,7 @@ const FICHIER: &str = concat!(
 const T: u64 = 1_700_000_000_000;
 const CLAIR: &str = "cmVuZGV6LXZvdXMgYSBsYSBnYXJlIGEgbWlkaQ";
 
-/// La conversation de `etat.test.ts` (trames de 8 octets au lieu de 4 140), telle que le site
-/// l'écrit.
+/// Une conversation avec tous ses champs (trames de 8 octets au lieu de 4 140).
 fn complete() -> Value {
     json!({
         "ik_autre": "oaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaE",
@@ -158,7 +155,7 @@ fn appareils() -> Vec<Value> {
     ]
 }
 
-/// Refusés par le site comme par le moteur.
+/// Enregistrements refusés.
 fn refus() -> Vec<Value> {
     let mut l = Vec::new();
     let mut conv = |nom: String, json: Value| {

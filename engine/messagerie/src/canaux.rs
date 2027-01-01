@@ -103,7 +103,8 @@ pub enum Evenement {
         demande: u64,
         lien: Zeroizing<[u8; 16]>,
     },
-    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts. Fini dès que la demande est au serveur.
+    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts. Fini dès que la demande
+    /// est au serveur.
     Demander {
         demande: u64,
         lien: Zeroizing<[u8; 16]>,
@@ -154,8 +155,8 @@ pub struct FicheCanal {
     /// Faux : demande d'entrée pas encore acceptée.
     pub entre: bool,
     pub administre: bool,
-    /// D'un administrateur : plus de publication avant la décision du propriétaire, après un signalement dont l'auteur est
-    /// introuvable.
+    /// D'un administrateur : plus de publication avant la décision du propriétaire, après un signalement dont l'auteur
+    /// est introuvable.
     pub suspendu: bool,
     /// D'un administrateur : secret du lien en cours, et sa fin.
     pub lien: Option<(Zeroizing<[u8; 16]>, u32)>,
@@ -2100,7 +2101,8 @@ fn membres_et(d: &[u8], taille: usize) -> Vec<(Jeton, u8, &[u8])> {
     l
 }
 
-/// Avis, rôle, clés inscrites, clé du serveur d'un administrateur, colis. `None` : réponse refusée, l'état ne change pas.
+/// Avis, rôle, clés inscrites, clé du serveur d'un administrateur, colis. `None` : réponse refusée, l'état ne change
+/// pas.
 fn lu(cx: &Cx, moi: &Moi, e: &mut Etat, d: &[u8], out: &mut Vec<Sortie>) -> Option<()> {
     let mut o = d;
     let _ = (prendre::<8>(&mut o)?, prendre::<8>(&mut o)?);

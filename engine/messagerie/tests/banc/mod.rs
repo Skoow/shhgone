@@ -309,7 +309,7 @@ fn raison(r: Raison) -> &'static str {
 
 const SANS_FICHIER: &str = "aucun fichier dans ces scénarios";
 
-/// Mêmes mots que les erreurs du site (`conflit` y est `autre_onglet`).
+/// Nom de chaque erreur dans les vecteurs.
 fn erreur(e: Erreur) -> &'static str {
     match e {
         Erreur::Reseau => "reseau",

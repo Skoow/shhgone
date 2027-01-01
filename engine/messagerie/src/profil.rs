@@ -1,9 +1,7 @@
-//! Coffre de profil du compte (pseudo, photo, langue, thème, verrou d'ouverture ; rien de secret,
-//! mais illisible par le serveur), tenu par une machine : les écritures que le site fait dans
-//! `web/src/account/session.svelte.ts` (`ecrireProfil`, `ecrireTheme`, `ecrireReglageVerrou`),
-//! nommées ici parce qu'une app ne peut pas passer de fonction au moteur. Chacune ne touche qu'à
-//! son champ et se rejoue sur le coffre du serveur après un conflit : deux appareils qui changent
-//! deux réglages en même temps les gardent tous les deux (voir [`Coffre`]).
+//! Coffre de profil du compte (pseudo, photo, langue, thème, verrou d'ouverture ; rien de secret, mais illisible par le
+//! serveur), tenu par une machine. Chaque écriture a un nom ([`Changement`]) : une app ne peut pas passer de fonction
+//! au moteur. Chacune ne touche qu'à son champ et se rejoue sur le coffre du serveur après un conflit : deux appareils
+//! qui changent deux réglages en même temps les gardent tous les deux (voir [`Coffre`]).
 //!
 //! L'app fait le réseau et le chiffrement, et garde le plus grand numéro de version vu. Le pseudo
 //! ne se change pas ici (le serveur le valide d'abord, et l'entrée d'annuaire le porte).

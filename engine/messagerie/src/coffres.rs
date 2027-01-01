@@ -1,6 +1,6 @@
-//! Les deux coffres du compte (conception compte §21.2, §21.5, §37.2), portés de
-//! `web/src/account/vaults.ts` : forme du coffre scellé et contenu (JSON strict `v: 1`). Forme
-//! prouvée par `engine/vectors/compte-v3.json`, sections `coffre_prive` et `coffre_profil`.
+//! Les deux coffres du compte (conception compte §21.2, §21.5, §37.2) : forme du coffre scellé et contenu (JSON strict
+//! `v: 1`), les mêmes que le site (`web/src/account/vaults.ts`). Forme prouvée par `engine/vectors/compte-v3.json`,
+//! sections `coffre_prive` et `coffre_profil`.
 //!
 //! Rien n'est chiffré ici : la clé et AES-256-GCM restent à l'app. Pour écrire un coffre, l'app :
 //! 1. prend le JSON ([`Prive::en_json`], [`Profil::en_json`]) et son clair bourré ([`clair`]) ;
@@ -373,7 +373,7 @@ pub struct Contact {
     bouclier: Option<Bouclier>,
     parle: Option<Parle>,
     hors: bool,
-    /// Son identité existe depuis ce mois (depuis janvier 1970), attesté par le serveur.
+    /// Son identité existe depuis ce mois (compté à partir de janvier 1970), attesté par le serveur.
     mois: Option<u32>,
     /// Écrits en dernier.
     inconnus: Inconnus,
@@ -422,7 +422,7 @@ impl Contact {
         self.mois
     }
 
-    /// Ce qu'il a signé pour nous ; aucune : contact d'avant cette preuve, il ne se signale pas.
+    /// Ce qu'il a signé pour nous ; aucune : il ne se signale pas.
     pub fn parle(&self) -> Option<&Parle> {
         self.parle.as_ref()
     }
@@ -695,8 +695,8 @@ pub struct Ajoutee {
     pub inconnus: Inconnus,
 }
 
-/// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes :
-/// seulement non vides) : un coffre sans eux garde sa forme d'avant.
+/// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes : seulement non
+/// vides) : un coffre sans eux garde la même forme.
 #[derive(Clone, Default)]
 pub struct Prive {
     pub pass: Liste,
@@ -705,8 +705,8 @@ pub struct Prive {
     /// Première identité, écrite à la racine.
     pub premiere: Jeu,
     pub bloques: Vec<Ik>,
-    /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
-    /// (bloqué par le site).
+    /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir (bloqué par une app
+    /// ancienne).
     pub bloques_infos: Vec<Bloque>,
     /// Coches « Vu » coupées (D42-168) ; écrit seulement si vrai.
     pub vu_masque: bool,
@@ -997,7 +997,8 @@ impl Ajoutee {
     }
 }
 
-/// `id` uniques, une fixe et deux jetables au plus (la création n'en permet qu'une, D42-181), `fin` lisible par le site sans perte.
+/// `id` uniques, une fixe et deux jetables au plus (la création n'en permet qu'une, D42-181), `fin` lisible par le site
+/// sans perte.
 pub(crate) fn ajoutees(l: &[Ajoutee]) -> bool {
     let fixes = l.iter().filter(|a| a.duree == Duree::Fixe).count();
     fixes <= 1
@@ -1156,8 +1157,8 @@ pub enum Theme {
     Sombre,
 }
 
-/// Verrou d'ouverture ; absent du coffre : actif, 15 min dans les apps (5 min sur le site). Un délai hors de [`DELAIS_VERROU`]
-/// (version future) se lit et s'écrit comme ce défaut.
+/// Verrou d'ouverture ; absent du coffre : actif, 15 min dans les apps (5 min sur le site). Un délai hors de
+/// [`DELAIS_VERROU`] (version future) se lit et s'écrit comme ce défaut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Verrou {
     pub actif: bool,

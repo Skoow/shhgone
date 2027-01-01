@@ -1,6 +1,5 @@
-// Coffre de profil tenu par sa machine : les écritures du site (`ecrireProfil`, `ecrireTheme`,
-// `ecrireReglageVerrou` de `web/src/account/session.svelte.ts`) entre deux appareils, à travers un
-// faux serveur qui garde le JSON en clair (le chiffrement est le travail de l'app).
+// Coffre de profil tenu par sa machine : ses écritures, entre deux appareils, à travers un faux serveur qui garde le
+// JSON en clair (le chiffrement est le travail de l'app).
 use shhdrop_messagerie::coffres::{
     Action, Coffre, Echec, Ecrit, Erreur as Forme, ErreurEcriture as Erreur, Langue, Lu, PHOTO_MAX,
     Profil, Theme, Verrou,

@@ -1,5 +1,5 @@
-//! Contacts, parts 2 à 4 : inscription à l'annuaire, jetons, recherche, suggestions, QR et envoi
-//! d'une demande, face à un faux annuaire. Scénarios repris de `web/src/contacts/contacts.test.ts`, sous leurs noms.
+//! Contacts : inscription à l'annuaire, jetons, recherche, suggestions, QR et envoi d'une demande, face à un faux
+//! annuaire.
 use ed25519_dalek::SigningKey;
 use serde_json::{Value, json};
 use shhdrop_core::compte::CleRecup;
@@ -1624,7 +1624,7 @@ fn blocages_dans_l_enregistrement_de_l_appareil() {
     assert_eq!(c.etat(), v);
 }
 
-// ------------------------------------------------------------ part 3 : jetons, recherche, QR
+// ------------------------------------------------------------ jetons, recherche, QR
 
 /// Page du compte « alice » (déjà inscrit) sans réserve de jetons : celle d'une page jamais
 /// inscrite, ou dont le remplissage d'avance a raté. Journal et comptes du serveur remis à zéro.
@@ -2199,7 +2199,7 @@ fn remplissage_d_avance_rate_repli_a_la_depense() {
     assert_eq!((srv.emis, srv.compter(JETONS)), ([2, 6], 2));
 }
 
-// ------------------------------------------------------------ part 4 : envoi d'une demande
+// ------------------------------------------------------------ envoi d'une demande
 
 fn depots(srv: &Serveur, a: &App) -> usize {
     srv.depots.get(&a.boite()).map_or(0, Vec::len)
@@ -2817,7 +2817,7 @@ fn reserve_gardee_illisible_vide() {
     assert_eq!(srv.emis, emis);
 }
 
-// ------------------------------------------------------------ part 4b : demandes reçues
+// ------------------------------------------------------------ demandes reçues
 
 /// Les trames des boîtes circulent entre ces apps jusqu'au calme.
 fn echanger(srv: &mut Serveur, apps: &mut [&mut App]) {
@@ -3775,8 +3775,8 @@ fn contact_par_qr_nomme_par_son_entree_signee() {
     }
 }
 
-/// Lien d'invitation (D42-264) : il mène à une personne introuvable, une seule fois. Le contact est nommé des deux côtés,
-/// « vérifié » d'aucun : un lien se transfère. Le secret du lien ne part jamais.
+/// Lien d'invitation (D42-264) : il mène à une personne introuvable, une seule fois. Le contact est nommé des deux
+/// côtés, « vérifié » d'aucun : un lien se transfère. Le secret du lien ne part jamais.
 #[test]
 fn contact_par_lien_une_seule_fois_jamais_verifie() {
     let mut srv = Serveur::nouveau();
@@ -4027,7 +4027,7 @@ fn releve_sans_inscription_une_a_la_fois_fermee() {
     assert_eq!(srv.journal.len(), n);
 }
 
-// ------------------------------------------------------------ coffres, part 3 : le vrai coffre
+// ------------------------------------------------------------ le vrai coffre
 
 const RECULE: Erreur = Erreur::Coffre(ErreurEcriture::Recule);
 
@@ -5189,7 +5189,7 @@ fn categories_ecrites_par_une_version_d_avant() {
     assert!(garde(&a).contains(&"01".repeat(32)));
     a.classer(&mut srv, "Sport", &[]).unwrap();
     assert!(!garde(&a).contains(&"01".repeat(32)));
-    // Bloqué par le site : encore contact ici.
+    // Bloqué sans quitter les contacts : encore contact ici.
     ailleurs(&a.coffre, |p| p.bloques.push([2; 32]));
     assert!(a.categories()[2].1.is_empty());
 }
@@ -5673,7 +5673,8 @@ fn jetable_finie_jamais_rouverte() {
     assert_eq!((srv.corps.len(), srv.compter(SUPPRIMER)), (n + 1, 1));
 }
 
-/// « + 7 jours », une fois ; réponse perdue, la même reprend sans rien ajouter de plus ; une fixe ou une finie : refusée.
+/// « + 7 jours », une fois ; réponse perdue, la même reprend sans rien ajouter de plus ; une fixe ou une finie :
+/// refusée.
 #[test]
 fn jetable_prolongee_une_fois() {
     let mut srv = Serveur::nouveau();

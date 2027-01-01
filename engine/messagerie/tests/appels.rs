@@ -1,6 +1,5 @@
-//! Appels à deux : plusieurs appareils reliés par de fausses conversations (un message d'appel
-//! n'arrive qu'à un contact), faux relais, faux micro et faux WebRTC, horloge simulée. Reprend
-//! `web/src/messagerie/appels.test.ts` et, de `web/src/salon/appel.test.ts`, ce qui vaut à deux.
+//! Appels à deux : plusieurs appareils reliés par de fausses conversations (un message d'appel n'arrive qu'à un
+//! contact), faux relais, faux micro et faux WebRTC, horloge simulée.
 use shhdrop_messagerie::Relais;
 use shhdrop_messagerie::appels::{
     ABSENT_MS, APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Description,
@@ -2185,8 +2184,7 @@ fn son_a_debit_constant() {
     }
 }
 
-// ------------------------------------------------------------ audit offensif du 29 décembre 2026
-// Chaque attaque prouvée ce jour-là, repoussée depuis.
+// ------------------------------------------------------------ app modifiée, serveur menteur
 
 fn offre_avec(son: &str) -> String {
     courte("AB").replace(SON, son)

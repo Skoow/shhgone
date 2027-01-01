@@ -1,5 +1,4 @@
-//! Demandes de contact reçues : relève de la boîte de demandes, règles, décisions et renouvellement des KeyPackages, portés de `releverDemandes`, `trancher`,
-//! `accepter`, `refuser` et `bloquer` de `web/src/contacts/contacts.ts`.
+//! Demandes de contact reçues : relève de la boîte de demandes, règles, décisions et renouvellement des KeyPackages.
 
 use super::{
     Action, Commun, Ecriture, Erreur, INTERNE, INVALIDE, Identite, KP_ORDINAIRES, Mutation, Recue,
@@ -685,8 +684,8 @@ impl Identite {
         Ok(())
     }
 
-    /// La première demande qui prouve avoir scanné un QR encore bon l'use : celui en cours est remplacé au
-    /// coffre avant que rien ne soit montré, un précédent est oublié ; vrai : écriture en route. Sinon chaque demande dit si elle en
+    /// La première demande qui prouve avoir scanné un QR encore bon l'use : celui en cours est remplacé au coffre avant
+    /// que rien ne soit montré, un précédent est oublié ; vrai : écriture en route. Sinon chaque demande dit si elle en
     /// vient.
     fn remplacer_qr(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<bool, Erreur> {
         let now = commun.maintenant;

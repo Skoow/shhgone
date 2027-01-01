@@ -1,5 +1,5 @@
-//! Nom privé d'un lien de groupe (D42-303) : il reste au coffre de qui a posé le lien, sans un octet au serveur ni aux autres
-//! administrateurs.
+//! Nom privé d'un lien de groupe (D42-303) : il reste au coffre de qui a posé le lien, sans un octet au serveur ni aux
+//! autres administrateurs.
 
 use super::{Json, chaine, fixe, objet, tableau};
 use serde_json::value::RawValue;
@@ -51,7 +51,8 @@ pub(super) fn ecrire(j: &mut Json, l: &[NomLien]) {
     });
 }
 
-/// Nom posé, remplacé, ou retiré s'il est vide, de la longueur d'un nom de groupe au plus ; `heure` : celle du serveur. Faux : nom refusé.
+/// Nom posé, remplacé, ou retiré s'il est vide, de la longueur d'un nom de groupe au plus ; `heure` : celle du serveur.
+/// Faux : nom refusé.
 pub(crate) fn nommer(l: &mut Vec<NomLien>, neuf: &NomLien, heure: u32) -> bool {
     l.retain(|x| x.lien != neuf.lien && x.fin.saturating_add(DEMANDE_H) > heure);
     if neuf.nom.trim().is_empty() {

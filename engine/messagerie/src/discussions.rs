@@ -4,13 +4,11 @@
 //! passent par [`crate::conversations`] (réception, boîte d'envoi). Le transport, le chiffrement
 //! et le stockage n'y sont pas.
 //!
-//! **Tout message reçu est hostile.** L'autre ne peut que : ajouter un message ; modifier un des
-//! siens que je n'ai pas vu ; dire qu'il a enregistré une photo ou fait une capture ; réagir (une
-//! réaction, la même deux fois la retire, comme sur le site) ; épingler ; supprimer un message pour
-//! nous deux, ou nettoyer toute la discussion ; accuser la
-//! lecture d'un des miens ; répondre une fois à ma question ; juger ma réponse à la sienne ; me demander
-//! une preuve (une à la fois), répondre une fois à la mienne. Un
-//! identifiant déjà vu, une cible absente ou déjà effacée : rien ne se passe.
+//! **Tout message reçu est hostile.** L'autre ne peut que : ajouter un message ; modifier un des siens que je n'ai pas
+//! vu ; dire qu'il a enregistré une photo ou fait une capture ; réagir (une réaction, la même deux fois la retire) ;
+//! épingler ; supprimer un message pour nous deux, ou nettoyer toute la discussion ; accuser la lecture d'un des miens ;
+//! répondre une fois à ma question ; juger ma réponse à la sienne ; me demander une preuve (une à la fois), répondre
+//! une fois à la mienne. Un identifiant déjà vu, une cible absente ou déjà effacée : rien ne se passe.
 //!
 //! **Vie d'un message.** Pas vu : 7 jours après l'envoi. Vu : le minuteur part à la lecture, sans
 //! dépasser ces 7 jours. L'expéditeur part de l'heure de lecture dite par l'accusé, bornée entre
@@ -3163,7 +3161,8 @@ impl Discussions {
         self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
     }
 
-    /// Discussions où l'autre a un délai pour se prouver, ou où j'ai mis une épingle, et si ses boîtes sont crues à jour.
+    /// Discussions où l'autre a un délai pour se prouver, ou où j'ai mis une épingle, et si ses boîtes sont crues à
+    /// jour.
     pub fn attentes(&self) -> impl Iterator<Item = (Ik, bool)> {
         let attend = |d: &&Discussion| d.delais().next().is_some() || d.fil.epingle.is_some();
         let l = self.discussions.iter().filter(move |(_, d)| attend(d));

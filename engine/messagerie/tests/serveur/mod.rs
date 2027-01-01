@@ -141,7 +141,8 @@ pub struct Serveur {
     pub blocage: Value,
     pub contestees: Vec<Value>,
     pub jetons_signalement: usize,
-    /// Niveau de blocage des comptes : 403 `limited` à un lot qui porte « recherche » ou « demande » (dès 1), « identité » (dès 2).
+    /// Niveau de blocage des comptes : 403 `limited` à un lot qui porte « recherche » ou « demande » (dès 1),
+    /// « identité » (dès 2).
     pub limite: u8,
     /// Code du refus du prochain dépôt dans une boîte de conversation.
     pub depot_refuse: Option<u8>,

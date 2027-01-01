@@ -1,7 +1,7 @@
-//! Conversations à deux sur les boîtes, portées de `web/src/messagerie/conversations.ts`, sous la
-//! forme du transport : des [`Evenement`]s entrent par [`Conversations::traiter`], des [`Action`]s
-//! sortent. Cette machine tient le [`Transport`], l'état gardé et les conversations MLS du salon
-//! (dont l'aléa est celui d'OpenMLS : les identifiants et les trames ne sont pas reproductibles).
+//! Conversations à deux sur les boîtes, sous la forme du transport : des [`Evenement`]s entrent par
+//! [`Conversations::traiter`], des [`Action`]s sortent. Cette machine tient le [`Transport`], l'état gardé et les
+//! conversations MLS du salon (dont l'aléa est celui d'OpenMLS : les identifiants et les trames ne sont pas
+//! reproductibles).
 //!
 //! Une opération à la fois par boîte, dans l'ordre ; changement de l'état MLS, puis état gardé
 //! rangé d'un bloc ([`Action::Ranger`], réponse [`Evenement::Range`]), puis seulement dépôt
@@ -98,7 +98,7 @@ pub struct Cx {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Statut {
     Ouverte,
-    /// L'état gardé appartient à un autre (`autre_onglet` sur le site).
+    /// L'état gardé appartient à un autre.
     Conflit,
     /// Un autre appareil du compte a repris une conversation : rouvrir ici la reprend.
     AutreAppareil,
@@ -305,20 +305,20 @@ pub enum Evenement {
         remise: u64,
         ok: bool,
     },
-    /// Conversation acceptée (`S_conv` déjà au coffre avec le contact) : gardée avec le profil
-    /// dû (et avant lui `entree`, notre entrée d'annuaire signée, si l'autre a scanné notre QR), abonnée, profil déposé, puis mise à jour ; son `S_conv` est retenu comme ceux de
-    /// [`Ouverture::coffre`].
+    /// Conversation acceptée (`S_conv` déjà au coffre avec le contact) : gardée avec le profil dû (et avant lui
+    /// `entree`, notre entrée d'annuaire signée, si l'autre a scanné notre QR), abonnée, profil déposé, puis mise à
+    /// jour ; son `S_conv` est retenu comme ceux de [`Ouverture::coffre`].
     Rejoindre {
         demande: u64,
         conversation: Box<Conversation>,
         entree: Option<Vec<u8>>,
     },
-    /// Conversation créée pour une demande (`pseudo` : celui de la recherche, vide par un QR ;
-    /// `qr` : QR de l'autre scanné, `annuaire` : clé qui signe l'entrée qu'il enverra). `S_conv` au coffre ([`Action::Coffre`]), conversation gardée
-    /// « pas encore acceptée », boîte créée contre un jeton ([`Action::Jeton`]), demande déposée
-    /// ([`Action::DeposerDemande`]), puis abonnée, point posé. Coupure ou limite : création et
-    /// dépôt refaits, cinq fois au plus. Refus sans dépôt peut-être arrivé : `S_conv` retiré du
-    /// coffre ; dépôt peut-être arrivé : gardé, la demande reste en cours.
+    /// Conversation créée pour une demande (`pseudo` : celui de la recherche, vide par un QR ; `qr` : QR de l'autre
+    /// scanné, `annuaire` : clé qui signe l'entrée qu'il enverra). `S_conv` au coffre ([`Action::Coffre`]),
+    /// conversation gardée « pas encore acceptée », boîte créée contre un jeton ([`Action::Jeton`]), demande déposée
+    /// ([`Action::DeposerDemande`]), puis abonnée, point posé. Coupure ou limite : création et dépôt refaits, cinq fois
+    /// au plus. Refus sans dépôt peut-être arrivé : `S_conv` retiré du coffre ; dépôt peut-être arrivé : gardé, la
+    /// demande reste en cours.
     Creer {
         demande: u64,
         conversation: Box<Conversation>,
@@ -3879,8 +3879,8 @@ impl Conversations {
         None
     }
 
-    /// Lecteurs reposés (à deux ; ceux d'un groupe sont déjà en place) : gardés d'un bloc, la conversation, notre commit externe, puis nos
-    /// messages en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte, puis
+    /// Lecteurs reposés (à deux ; ceux d'un groupe sont déjà en place) : gardés d'un bloc, la conversation, notre
+    /// commit externe, puis nos messages en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte, puis
     /// notre profil s'il était dû ; puis abonnée, et déposés dans cet ordre.
     fn revenu(
         &mut self,

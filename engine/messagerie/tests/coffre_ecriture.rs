@@ -1,6 +1,5 @@
-// Lecture et écriture d'un coffre : scénarios repris de `web/src/account/vaults.test.ts`
-// (« écritures : fusion sur 409, gen plus petit refusé »). Le faux serveur garde le JSON en clair :
-// le chiffrement est le travail de l'app (`tests/coffres.rs`).
+// Lecture et écriture d'un coffre : fusion sur 409, numéro de version plus petit refusé. Le faux serveur garde le JSON
+// en clair : le chiffrement est le travail de l'app (`tests/coffres.rs`).
 use shhdrop_messagerie::coffres::{
     Action, Coffre, Contact, Contenu, Echec, Ecrit, Erreur as Forme, ErreurEcriture as Erreur,
     Evenement, Langue, Liste, Lu, Prive, Profil, VERSION_MAX,

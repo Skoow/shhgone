@@ -1,5 +1,4 @@
-//! Identifiants du relais d'appel (TURN « REST ») rendus par `0x08` : JSON vérifié champ par
-//! champ. Porté de `web/src/appel/relais.ts` (`lireRelais`), mêmes règles.
+//! Identifiants du relais d'appel (TURN « REST ») rendus par `0x08` : JSON vérifié champ par champ.
 use crate::protocole::ENTIER_MAX;
 use serde_json::Value;
 
@@ -58,7 +57,7 @@ fn credential(c: &str) -> bool {
     })
 }
 
-/// Entier ≥ 0 exact pour le site (`Number.isSafeInteger`) ; `14400.0` compte, comme en JavaScript.
+/// Entier ≥ 0, exact en JSON (2^53 − 1 au plus) ; `14400.0` compte.
 fn entier(v: &Value) -> Option<u64> {
     let f = v.as_f64()?;
     (f >= 0.0 && f.fract() == 0.0 && f <= ENTIER_MAX as f64).then_some(f as u64)

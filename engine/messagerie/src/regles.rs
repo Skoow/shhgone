@@ -1,6 +1,5 @@
-//! Règles d'une demande de contact reçue, pour une identité, portées de
-//! `web/src/contacts/regles.ts` (conception messagerie 2026-12-14 §6), jugées sur l'appareil
-//! seulement : le serveur ne connaît ni les contacts, ni les refus, ni les blocages.
+//! Règles d'une demande de contact reçue, pour une identité (conception messagerie §6), jugées sur l'appareil seulement :
+//! le serveur ne connaît ni les contacts, ni les refus, ni les blocages.
 
 pub type Ik = [u8; 32];
 

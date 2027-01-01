@@ -1,7 +1,6 @@
-//! Requêtes de l'annuaire et des demandes de contact, portées de `web/src/contacts/api.ts`
-//! (conception messagerie 2026-12-14 §6 ; serveur : `server/internal/api/handlers_annuaire.go`).
-//! Rien ne part d'ici : chaque fonction décrit une requête ([`Requete`]) que l'app envoie telle
-//! quelle, un seul essai, sans suivre de redirection ni garder de cache ; elle rend la réponse
+//! Requêtes de l'annuaire et des demandes de contact (conception messagerie §6 ; serveur :
+//! `server/internal/api/handlers_annuaire.go`). Rien ne part d'ici : chaque fonction décrit une requête ([`Requete`])
+//! que l'app envoie telle quelle, un seul essai, sans suivre de redirection ni garder de cache ; elle rend la réponse
 //! ([`Reponse`]), lue ici, strictement.
 //!
 //! - JSON strict, octets en base64url sans bourrage, rien de secret dans la route (la boîte de
@@ -12,7 +11,7 @@
 //! - Jeton (`Requete::jeton`) : `Authorization: PrivateToken token=<base64url>`.
 //! - Jour du serveur : en-tête `Date` de la réponse, que l'app donne en millisecondes depuis 1970
 //!   (`Reponse::date_ms`).
-//! - Écart avec le site, voulu : un entier écrit avec une partie décimale (`5.0`) ou un exposant
+//! - Un entier écrit avec une partie décimale (`5.0`) ou un exposant
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
 use crate::garde::Origine;
 use serde_json::{Map, Value, json};
@@ -27,7 +26,7 @@ use zeroize::Zeroizing;
 /// dernier.
 pub const LOT_DEMANDES: usize = 32;
 const JOUR_MS: u64 = 86_400_000;
-/// 2^53 − 1 : plus grand entier sûr du JSON du site.
+/// 2^53 − 1 : plus grand entier exact en JSON.
 const ENTIER_MAX: u64 = (1 << 53) - 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -225,7 +224,8 @@ pub fn ecrire_identite(e: &Ecriture, jeton: &[u8]) -> Requete {
     requete(Methode::Put, "identities".into(), false, Some(corps))
 }
 
-/// Prolonge de 7 jours la jetable de `s_boite`, pour la `fois`-ième fois (1 à 3, dans l'ordre) ; rejouable, [`lire_rien`].
+/// Prolonge de 7 jours la jetable de `s_boite`, pour la `fois`-ième fois (1 à 3, dans l'ordre) ; rejouable,
+/// [`lire_rien`].
 pub fn prolonger_identite(s_boite: &[u8; 32], fois: u8) -> Requete {
     let corps = json!({ "s_boite": b64u(s_boite), "fois": fois });
     let route = "identities/extend".into();
@@ -292,7 +292,8 @@ pub(crate) fn emettre_espace(jour: u32, requetes: &[Vec<u8>]) -> Requete {
     requete(Methode::Post, "directory/space".into(), true, Some(corps))
 }
 
-/// Places rendues contre des jetons neufs, sans session : `demandes` faites sous la clé du jour de chaque jeton ; [`lire_rendus`].
+/// Places rendues contre des jetons neufs, sans session : `demandes` faites sous la clé du jour de chaque jeton ;
+/// [`lire_rendus`].
 pub(crate) fn rendre_espace(jetons: &[Vec<u8>], demandes: &[Vec<u8>]) -> Requete {
     let corps = json!({ "jetons": liste(jetons), "demandes": liste(demandes) });
     requete(
@@ -417,7 +418,8 @@ pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32], garde: b
     requete(Methode::Post, route, false, Some(corps))
 }
 
-/// Lien d'invitation : son jeton rend le bloc scellé et la fiche une fois, pendant 24 h ; preuve `s_boite` ; [`lire_rien`].
+/// Lien d'invitation : son jeton rend le bloc scellé et la fiche une fois, pendant 24 h ; preuve `s_boite` ;
+/// [`lire_rien`].
 pub fn poser_lien(boite: &[u8; 16], s_boite: &[u8; 32], l: &LienNeuf) -> Requete {
     let corps = json!({ "s_boite": b64u(s_boite), "lien": b64u(&l.jeton), "bloc": b64u(&l.bloc) });
     let route = format!("requests/{}/link", b64u(boite));
