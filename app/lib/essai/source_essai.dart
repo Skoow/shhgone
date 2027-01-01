@@ -969,6 +969,14 @@ class SourceEssai extends Source {
     _direct?.change(gens: [..._direct!.gens, _personnes[personne]!], attendus: {..._direct!.attendus, personne}),
   );
 
+  /// Rien n'est vraiment enregistré : seulement ce que l'écran en montre.
+  @override
+  void enregistreAppel(bool oui) => _metAppel(_direct?.change(enregistre: (oui ? .parMoi : .non, null)));
+  @override
+  void refuseEnregistrement() => refuseParAutre(moi.id);
+  void refuseParAutre(String personne) => _metAppel(_direct?.change(enregistre: (.refuse, personne)));
+  void enregistrePar(String personne) => _metAppel(_direct?.change(enregistre: (.parAutre, personne)));
+
   /// Des syllabes rapides, des pauses entre les phrases ; à plusieurs, chacun son tour.
   @override
   double voix(String personne) {

@@ -581,6 +581,9 @@ class Appel {
 enum EtatDirect { entrant, sonne, enCours, sansReponse }
 
 /// L'appel du moment, un seul à la fois.
+/// Un appel s'enregistre à découvert : par moi, par quelqu'un d'autre, ou plus du tout une fois refusé.
+enum Enregistre { non, parMoi, parAutre, refuse }
+
 class AppelDirect {
   const AppelDirect({
     required this.avec,
@@ -595,6 +598,8 @@ class AppelDirect {
     this.camera = false,
     this.voix,
     this.repondeur,
+    this.enregistre = Enregistre.non,
+    this.qui,
   });
 
   /// La discussion d'où part l'appel.
@@ -613,6 +618,11 @@ class AppelDirect {
   final Voix? voix;
   final DateTime? repondeur;
 
+  final Enregistre enregistre;
+
+  /// Qui enregistre à ma place, ou qui a refusé que j'enregistre.
+  final String? qui;
+
   AppelDirect change({
     EtatDirect? etat,
     List<Personne>? gens,
@@ -623,6 +633,7 @@ class AppelDirect {
     bool? camera,
     Voix? Function()? voix,
     DateTime? repondeur,
+    (Enregistre, String?)? enregistre,
   }) => AppelDirect(
     avec: avec,
     etat: etat ?? this.etat,
@@ -636,6 +647,8 @@ class AppelDirect {
     camera: camera ?? this.camera,
     voix: voix == null ? this.voix : voix(),
     repondeur: repondeur ?? this.repondeur,
+    enregistre: enregistre?.$1 ?? this.enregistre,
+    qui: enregistre == null ? qui : enregistre.$2,
   );
 }
 

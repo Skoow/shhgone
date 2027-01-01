@@ -5,12 +5,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/glissiere.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
+import '../commun/reduis.dart';
 import '../commun/segments.dart';
 import '../commun/semis.dart';
 import '../modele/source.dart';
@@ -160,8 +162,12 @@ class _EcranMonThemeState extends State<EcranMonTheme> {
   }
 
   Future<void> _maPhoto() async {
-    final photo = await Donnees.lis(context).image(Piece.galerie);
-    if (photo != null && mounted) await _image(_t.avec(photo: () => photo));
+    final brute = await Donnees.lis(context).image(Piece.galerie);
+    if (brute == null) return;
+    final photo = await reduis(brute);
+    if (!mounted) return;
+    if (photo == null) return dit(context, 'Cette image ne peut pas être ouverte', icone: 'image');
+    await _image(_t.avec(photo: () => photo));
   }
 
   Nuance? get _nuance => _t.nuances[_cible];

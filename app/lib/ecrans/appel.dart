@@ -23,6 +23,7 @@ void appelle(BuildContext context, String discussion, {bool video = false}) {
   s.appelle(discussion, video: video);
 }
 
+const _enreg = Color(0xFFCF2B43);
 const _blanc = Color(0xFFFFFFFF), _vert = Color(0xFF1F9D57), _rouge = Color(0xFFD42C47);
 
 /// Au-dessus de toutes les pages : ouvre l'écran d'un appel qui commence, montre sa barre quand il est réduit, et vide
@@ -259,6 +260,60 @@ class _ChronoState extends State<_Chrono> {
   }
 }
 
+/// Sur l'écran de chacun tant que l'appel s'enregistre.
+class _Temoin extends StatelessWidget {
+  const _Temoin(this.texte);
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 28),
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.fromLTRB(11, 4, 13, 4),
+      decoration: BoxDecoration(color: _enreg, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 7,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(color: _blanc, shape: BoxShape.circle),
+            child: SizedBox.square(dimension: 9),
+          ),
+          Flexible(
+            child: Text(
+              texte,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style(13.5, 560, _blanc).copyWith(height: 1.3),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Un bouton barré.
+class _Barre45 extends CustomPainter {
+  _Barre45(this.couleur);
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) => z.drawLine(
+    Offset(t.width * .3, t.height * .7),
+    Offset(t.width * .7, t.height * .3),
+    Paint()
+      ..color = couleur
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round,
+  );
+
+  @override
+  bool shouldRepaint(_Barre45 o) => o.couleur != couleur;
+}
+
 class EcranAppel extends StatefulWidget {
   const EcranAppel({super.key});
   @override
@@ -268,13 +323,52 @@ class EcranAppel extends StatefulWidget {
 class _EcranAppelState extends State<EcranAppel> {
   // Gardé le temps que la page parte, une fois l'appel fini.
   late AppelDirect _a;
+  AppelDirect? _vu;
   var _plie = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final a = Donnees.of(context).appel;
+    final a = Donnees.of(context).appel, avant = _vu;
     if (a != null) _a = a;
+    _vu = a;
+    if (avant != null) _annonce(avant, a);
+  }
+
+  /// Ce que l'enregistrement est devenu.
+  void _annonce(AppelDirect avant, AppelDirect? a) {
+    if (avant.enregistre == a?.enregistre) return;
+    final s = Donnees.lis(context);
+    final mot = switch (a?.enregistre) {
+      null when avant.enregistre == Enregistre.parMoi => ('record', 'Enregistrement rangé dans Appels'),
+      Enregistre.non when avant.enregistre == Enregistre.parMoi => ('record', 'Enregistrement rangé dans Appels'),
+      Enregistre.parMoi => (
+        'record',
+        a!.gens.length > 1
+            ? "Tout le monde entend le son et le voit à l'écran"
+            : "${a.gens.first.nom} entend le son et le voit à l'écran",
+      ),
+      Enregistre.refuse when a!.qui == s.moi.id => ('prohibit', "Refusé. Rien n'est gardé, d'aucun côté"),
+      Enregistre.refuse => ('prohibit', "${s.personne(a!.qui!)?.nom ?? ''} a refusé. Rien n'est gardé"),
+      _ => null,
+    };
+    if (mot == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) dit(context, mot.$2, icone: mot.$1);
+    });
+  }
+
+  void _enregistre() {
+    final s = Donnees.lis(context);
+    if (_a.etat != EtatDirect.enCours) return dit(context, "Disponible une fois l'appel commencé", icone: 'record');
+    switch (_a.enregistre) {
+      case Enregistre.refuse:
+        dit(context, 'Refusé : aucun enregistrement pendant cet appel', icone: 'prohibit');
+      case Enregistre.parAutre:
+        break;
+      case Enregistre.non || Enregistre.parMoi:
+        s.enregistreAppel(_a.enregistre == Enregistre.non);
+    }
   }
 
   void _ajoute() {
@@ -330,6 +424,12 @@ class _EcranAppelState extends State<EcranAppel> {
     final sombre = c.nuit || a.camera, encre = sombre ? _blanc : c.encre;
     final d = s.discussion(a.avec), salle = !entrant && (a.gens.length > 1 || (d?.groupe ?? false));
 
+    final temoin = switch (a.enregistre) {
+      Enregistre.parMoi => 'Appel enregistré',
+      Enregistre.parAutre => "${s.personne(a.qui!)?.nom ?? ''} enregistre l'appel",
+      _ => null,
+    };
+
     final haut = Column(
       children: [
         if (!entrant)
@@ -350,44 +450,75 @@ class _EcranAppelState extends State<EcranAppel> {
                   ),
                 Expanded(
                   child: Center(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      padding: const EdgeInsets.fromLTRB(10, 4, 13, 4),
-                      decoration: BoxDecoration(
-                        color: sombre ? const Color(0x17FFFFFF) : const Color(0x99FFFFFF),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 5,
-                        children: [
-                          Ic('lock-simple!', taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
-                          Flexible(
-                            child: Text(
-                              'Chiffré de bout en bout',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style(13.5, 560, sombre ? const Color(0xD9FFFFFF) : c.gris).copyWith(height: 1.3),
+                    child: temoin != null
+                        ? _Temoin(temoin)
+                        : Container(
+                            constraints: const BoxConstraints(minHeight: 28),
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                            padding: const EdgeInsets.fromLTRB(10, 4, 13, 4),
+                            decoration: BoxDecoration(
+                              color: sombre ? const Color(0x17FFFFFF) : const Color(0x99FFFFFF),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                Ic('lock-simple!', taille: 13, couleur: sombre ? const Color(0xD9FFFFFF) : c.gris),
+                                Flexible(
+                                  child: Text(
+                                    'Chiffré de bout en bout',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: style(
+                                      13.5,
+                                      560,
+                                      sombre ? const Color(0xD9FFFFFF) : c.gris,
+                                    ).copyWith(height: 1.3),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
-                if (a.etat == EtatDirect.enCours)
-                  Rond(
-                    'record',
-                    nom: "Enregistrer l'appel",
-                    verre: false,
-                    fond: sombre ? const Color(0x24FFFFFF) : encre.withValues(alpha: .08),
-                    couleur: encre,
-                    onTap: () => aVenir(context),
+                if (!fini && s.sait(Fonction.enregistrement) && a.enregistre != Enregistre.parAutre)
+                  Opacity(
+                    opacity: a.enregistre == Enregistre.refuse ? .4 : 1,
+                    child: CustomPaint(
+                      foregroundPainter: a.enregistre == Enregistre.refuse ? _Barre45(encre) : null,
+                      child: Rond(
+                        'record',
+                        nom: switch (a.enregistre) {
+                          Enregistre.parMoi => "Arrêter l'enregistrement",
+                          Enregistre.refuse => 'Enregistrement refusé pour cet appel',
+                          _ => "Enregistrer l'appel",
+                        },
+                        verre: false,
+                        fond: a.enregistre == Enregistre.parMoi
+                            ? _rouge
+                            : (sombre ? const Color(0x24FFFFFF) : encre.withValues(alpha: .08)),
+                        couleur: a.enregistre == Enregistre.parMoi ? _blanc : encre,
+                        onTap: _enregistre,
+                      ),
+                    ),
                   )
                 else
                   const SizedBox(width: 44),
               ],
+            ),
+          ),
+        if (a.enregistre == Enregistre.parAutre)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Touche(
+              onTap: s.refuseEnregistrement,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 40),
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 9),
+                decoration: BoxDecoration(color: _enreg, borderRadius: BorderRadius.circular(20)),
+                child: Text('Refuser', style: style(15, 600, _blanc)),
+              ),
             ),
           ),
         const SizedBox(height: 12),

@@ -41,6 +41,7 @@ enum Fonction {
   // appels, Moments, carte
   appels,
   repondeur,
+  enregistrement,
   moments,
   carte,
   // le compte
@@ -181,6 +182,10 @@ abstract class Source extends ChangeNotifier {
   void coupeMicro(bool oui);
   void camera(bool oui);
   void ajouteAppel(String personne);
+
+  /// Chacun l'entend et le voit ; un seul refus arrête tout, efface tout, et vaut pour tout l'appel.
+  void enregistreAppel(bool oui) {}
+  void refuseEnregistrement() {}
 
   /// La force de la voix de quelqu'un en ce moment, de 0 à 1 ; lue à chaque image.
   double voix(String personne);

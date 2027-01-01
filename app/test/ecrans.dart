@@ -678,6 +678,20 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Caméra');
   },
   'appelgr': (t) => appel(t, 'famille'),
+  'enregistre': (t) async {
+    await appel(t, 'lina');
+    await touche(t, "Enregistrer l'appel");
+  },
+  'enregistrerefuse': (t) async {
+    await ecrans['enregistre']!(t);
+    source(t).refuseParAutre('lina');
+    await pose(t);
+  },
+  'enregistreautre': (t) async {
+    await appel(t, 'max');
+    source(t).enregistrePar('max');
+    await pose(t);
+  },
   'rate': (t) async {
     await appel(t, 'noe');
     source(t).sansReponse();
