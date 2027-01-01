@@ -304,7 +304,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .peau{transition:padding var(--t2) var(--vite)}
 /* message protégé : troisième coche verte une fois ouvert */
 .co.trois{width:29px}.co.une{width:11px}
-.vision>.droite{right:auto;left:14px}.champl>span{color:var(--gris)}
+.champl>span{color:var(--gris)}
 .duo .ok span{animation:none;box-shadow:none}
 /* répondeur */
 .chrono .rouge{display:inline-block;width:9px;height:9px;border-radius:50%;background:#FF5B76;margin-right:4px}

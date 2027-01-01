@@ -396,7 +396,7 @@ class App {
     if (Date.now() < this.sourd) return;
     if (this.glissee) { this.glissee = false; return; }
     if (this.long) { this.long = false; return; }
-    const vue = e.target.closest(".b.photo .vue"); if (vue) return this.gardee = vue.parentNode, vision(this, `<img src="${vue.src}" alt="${vue.alt}">${$(".lecv", vue.parentNode) ? `<div class="film"><i></i></div>` : ""}${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`, null, "", vue);
+    const vue = e.target.closest(".b.photo .vue"); if (vue) return this.gardee = vue.parentNode, vision(this, `<img src="${vue.src}" alt="${vue.alt}">${$(".lecv", vue.parentNode) ? `<div class="film"><i></i></div>` : ""}${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="telg" data-a="enregistre">${ic("download-simple")}Télécharger</button>`}`, null, "", vue);
     const z = e.target.closest(".films .caze:not(.moivu)"); if (z) return Date.now() - this.glisseZ < 400 || ACT.zoomcaze(this, z);
     const jl = e.target.closest(".jl"), og = e.target.closest(".idg.ouverte"); const bc = e.target.closest(".feuille .bcl"); if (!e.target.closest(".jl,.mode,.bcl")) this.finbulle?.(); if (bc) return ACT.infobulle(this, bc);
     if (jl && !jl.closest(".ctete")) return ACT.infobulle(this, jl); if (og && !e.target.closest(".ida")) return idouvre(og, false);
