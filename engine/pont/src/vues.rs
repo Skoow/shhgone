@@ -77,8 +77,9 @@ fn groupe(app: &App, ik: &Ik, f: &FicheGroupe) -> Value {
     let conv = app.contacts().and_then(|c| c.conversations());
     let la = |x: &Ik| f.membres.iter().any(|m| m.ik == *x);
     let proposes = conv.map_or(&[][..], |c| c.proposes(ik)).iter();
-    let candidats = app.discussions().into_iter().flat_map(|d| d.fil(ik));
-    let candidats = candidats.filter_map(|l| match (&l.corps, invitation(l)?) {
+    let candidats = app.discussions().into_iter().flat_map(|d| d.invitations());
+    let candidats = candidats.filter(|(de, _)| *de == ik);
+    let candidats = candidats.filter_map(|(_, l)| match (&l.corps, invitation(l)?) {
         (Corps::Invitation { nom, .. }, Invite::Candidat { ik, .. }) if !la(ik) => Some(
             json!({ "id": b64u(&l.id), "ik": b64u(ik), "pseudo": nom.as_str(),
                 "par": l.auteur.map(|a| b64u(&a)) }),
@@ -100,13 +101,9 @@ fn groupe(app: &App, ik: &Ik, f: &FicheGroupe) -> Value {
 
 /// Toutes les lignes d'invitation reçues, avec leur discussion et leur groupe.
 fn recues(app: &App) -> impl Iterator<Item = (Ik, Ik, &Ligne, &Invite)> {
-    let d = app.discussions();
-    let fils = d.map_or(Vec::new(), Discussions::liste).into_iter();
-    let lignes = fils.flat_map(move |r| {
-        d.into_iter()
-            .flat_map(move |d| d.fil(&r.ik).map(move |l| (r.ik, l)))
-    });
-    lignes.filter_map(|(ik, l)| {
+    let l = app.discussions().into_iter();
+    l.flat_map(Discussions::invitations).filter_map(|(ik, l)| {
+        let ik = *ik;
         let quoi = invitation(l)?;
         let groupe = match quoi {
             Invite::Recue { s_conv, .. } => id_groupe(s_conv.as_bytes()),

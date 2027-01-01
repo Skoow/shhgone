@@ -1741,6 +1741,9 @@ impl Discussion {
 
     /// Demandes vues restées sans réponse ; la deuxième de suite fait tomber la coche.
     fn preuves_manquees(&mut self, t: u64) {
+        if !self.fil.bilan().preuves {
+            return;
+        }
         let (mut manquees, mut avant) = (Vec::new(), None);
         for l in self.fil.lignes.values() {
             if let Corps::PreuvePosee {
@@ -1777,19 +1780,20 @@ impl Discussion {
 
     /// Heures jusqu'auxquelles l'autre peut se prouver.
     fn delais(&self) -> impl Iterator<Item = u64> {
-        let l = self.fil.lignes.values().filter_map(delai);
+        let l = self.fil.bilan().preuves.then(|| self.fil.lignes.values());
+        let l = l.into_iter().flatten().filter_map(delai);
         l.chain(self.fil.du.and_then(|d| d.limite))
     }
 
     /// Sa preuve a pu nous manquer (app fermée ou figée, pas de réseau) : ses délais repartent.
     fn relancer_delais(&mut self, cx: &Cx) {
         let fin = delai_preuve(cx);
-        for (n, l) in &mut self.fil.lignes {
-            if delai(l).is_some()
+        let l = self.fil.lignes.values().filter(|l| delai(l).is_some());
+        for id in l.map(|l| l.id).collect::<Vec<_>>() {
+            if let Some(l) = self.fil.changer(&id)
                 && let Corps::PreuvePosee { limite, .. } = &mut l.corps
             {
                 *limite = fin;
-                self.fil.touchees.insert(*n);
             }
         }
         if let Some(d) = self.fil.du.as_mut().filter(|d| d.limite.is_some()) {
@@ -1838,6 +1842,10 @@ impl Discussion {
     /// Messages échus.
     fn echus(&mut self, cx: &Cx) {
         let (t, maintenant_ms) = (cx.maintenant, cx.t);
+        let b = self.fil.bilan();
+        if t < b.fin && maintenant_ms < b.lecture {
+            return;
+        }
         let lu = |l: &Ligne| {
             matches!(&l.corps, Corps::Protege { lecture, .. }
                 if lecture.reste_ms(maintenant_ms) == Some(0))
@@ -1890,21 +1898,14 @@ impl Discussion {
     /// Prochaine heure (horloge monotone) où quelque chose est à faire.
     fn reveil(&self, cx: &Cx) -> Option<u64> {
         let monotone = |fin: u64| cx.t.saturating_add(fin.saturating_sub(cx.maintenant));
-        let ligne = |l: &Ligne| match &l.corps {
-            Corps::Protege {
-                lecture: Lecture::Ouvert { fin_ms: Some(f) },
-                ..
-            } => *f,
-            _ => monotone(l.fin()),
-        };
+        let b = self.fil.bilan();
         let epingles = [self.fil.epingle, self.fil.epingle_autre];
         let a_dire = self.vite || !self.fil.sortie.is_empty();
         let attente = a_dire && self.en_cours.is_none();
         let preuves = self.a_jour.then(|| self.delais()).into_iter().flatten();
-        self.fil
-            .lignes
-            .values()
-            .map(ligne)
+        let lignes = (!self.fil.lignes.is_empty()).then(|| b.lecture.min(monotone(b.fin)));
+        lignes
+            .into_iter()
             .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
             .chain(preuves.map(monotone))
             .chain(self.signature_attendue())
@@ -2378,7 +2379,7 @@ impl Discussions {
         let Some(&n) = d.fil.par_id.get(&id) else {
             return;
         };
-        let Some(l) = d.fil.lignes.get_mut(&n) else {
+        let Some(l) = d.fil.ligne_mut(n) else {
             return;
         };
         let Corps::Piece(p) = &mut l.corps else {
@@ -2435,7 +2436,7 @@ impl Discussions {
     /// Fichiers : un pas à chacun qui peut en faire un, les plus petits d'abord.
     fn transferer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let mut l: Vec<(u64, (Ik, Id))> = Vec::new();
-        for (ik, d) in &self.discussions {
+        for (ik, d) in self.discussions.iter().filter(|x| x.1.fil.bilan().en_route) {
             let routes = d.fil.lignes.values().filter(|l| l.en_route());
             l.extend(routes.filter_map(|l| Some((l.piece()?.taille, (*ik, l.id)))));
         }
@@ -2714,7 +2715,7 @@ impl Discussions {
         let resume = |(ik, d): (&'a Ik, &'a Discussion)| Resume {
             ik: *ik,
             epinglee: d.fil.epinglee,
-            non_lus: d.fil.lignes.values().filter(|l| l.non_lu).count(),
+            non_lus: d.fil.bilan().non_lus,
             activite: d.fil.activite,
             dernier: d.fil.lignes.values().next_back(),
         };
@@ -2795,6 +2796,14 @@ impl Discussions {
 
     pub fn ligne(&self, ik: &Ik, id: &Id) -> Option<&Ligne> {
         self.discussions.get(ik)?.fil.ligne(id)
+    }
+
+    /// Lignes des discussions où il y a des invitations.
+    pub fn invitations(&self) -> impl Iterator<Item = (&Ik, &Ligne)> {
+        let l = self.discussions.iter();
+        let l = l.filter(|x| x.1.fil.bilan().invitations);
+        let l = l.flat_map(|(ik, d)| d.fil.lignes.values().map(move |l| (ik, l)));
+        l.filter(|(_, l)| matches!(l.corps, Corps::Invitation { .. }))
     }
 
     /// Premier message pas encore vu (D42-128).

@@ -15,6 +15,7 @@ use shhdrop_salon::{
     AFFICHAGE_MS, Capture, Enveloppe, Error, Genre, Graine, Lecture, Message, QuestionPosee,
     QuestionRecue, Regle, SortePiece, decoder, delai_ms, effacer_json, encoder,
 };
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -787,9 +788,26 @@ pub(crate) struct Membre {
     pub discret: bool,
 }
 
+/// Ce que toutes les lignes d'un fil disent ensemble.
+#[derive(Clone, Copy)]
+pub(crate) struct Bilan {
+    pub non_lus: usize,
+    /// Première échéance (heure du serveur).
+    pub fin: u64,
+    /// Fin de la première lecture en cours (horloge monotone).
+    pub lecture: u64,
+    /// Une de mes demandes de preuve n'est pas jugée.
+    pub preuves: bool,
+    /// Un fichier à avancer.
+    pub en_route: bool,
+    pub invitations: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Fil {
     pub lignes: BTreeMap<u64, Ligne>,
+    /// Vidé par toute ligne qui change : rien ne relit tout le fil à chaque événement.
+    bilan: Cell<Option<Bilan>>,
     pub par_id: BTreeMap<Id, u64>,
     pub epinglee: bool,
     /// Dernier message (ms, heure du serveur).
@@ -833,7 +851,42 @@ impl Fil {
     pub fn changer(&mut self, id: &Id) -> Option<&mut Ligne> {
         let n = *self.par_id.get(id)?;
         self.touchees.insert(n);
+        self.ligne_mut(n)
+    }
+
+    /// Ligne `n`, à ranger ensuite si elle change.
+    pub fn ligne_mut(&mut self, n: u64) -> Option<&mut Ligne> {
+        self.bilan.take();
         self.lignes.get_mut(&n)
+    }
+
+    pub fn bilan(&self) -> Bilan {
+        if let Some(b) = self.bilan.get() {
+            return b;
+        }
+        let mut b = Bilan {
+            non_lus: 0,
+            fin: u64::MAX,
+            lecture: u64::MAX,
+            preuves: false,
+            en_route: false,
+            invitations: false,
+        };
+        for l in self.lignes.values() {
+            b.non_lus += usize::from(l.non_lu);
+            b.fin = b.fin.min(l.fin());
+            match &l.corps {
+                Corps::Protege {
+                    lecture: Lecture::Ouvert { fin_ms: Some(f) },
+                    ..
+                } => b.lecture = b.lecture.min(*f),
+                Corps::PreuvePosee { verdict: None, .. } => b.preuves = true,
+                Corps::Invitation { .. } => b.invitations = true,
+                _ => b.en_route |= l.en_route(),
+            }
+        }
+        self.bilan.set(Some(b));
+        b
     }
 
     pub fn passe(&mut self, id: Id) {
@@ -861,6 +914,7 @@ impl Fil {
         self.par_id.insert(l.id, n);
         let de = (l.moi, l.auteur);
         self.lignes.insert(n, l);
+        self.bilan.take();
         let memes = |l: &&Ligne| (l.moi, l.auteur) == de;
         if self.lignes.values().filter(memes).count() > LIGNES_MAX
             && let Some(id) = self.lignes.values().find(memes).map(|l| l.id)
@@ -879,6 +933,7 @@ impl Fil {
         }
         self.passe(*id);
         let l = self.lignes.remove(&n)?;
+        self.bilan.take();
         self.finir(&l.corps);
         Some(l)
     }
@@ -1052,6 +1107,7 @@ impl Fil {
         let l = de_octets(o, compte, Ligne::de_json)?;
         self.par_id.insert(l.id, n);
         self.lignes.insert(n, l);
+        self.bilan.take();
         Some(())
     }
 
