@@ -677,7 +677,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-181, gratuit ou abonnement** (remplace « tout ce qui protège est gratuit » de D42-174) : la protection de base est gratuite, l'anonymat en
   plus est dans l'abonnement.
   - Gratuit : messages, minuteurs, message protégé, appels, groupes, fichiers, 1 profil fixe, 1 jetable en même temps et 1 création par mois,
-    3 changements de pseudo par an, 3 thèmes, dossiers sans limite, icône discrète, bloquer, signaler, verrouiller, effacer.
+    1 changement de nom de compte par an (D42-306), 3 thèmes, dossiers sans limite, icône discrète, bloquer, signaler, verrouiller, effacer.
   - Abonnement : 2e profil fixe, 1 création de jetable par jour, changer sa voix, 1 changement de pseudo par mois, tout le reste de Confort.
   - **Abonnement arrêté** : le 2e profil fixe passe hors ligne (D42-141) : ni message, ni appel, ni notification. Rien n'est effacé ; il revient avec
     l'abonnement. Les messages reçus pendant ce temps attendent 7 jours au serveur, puis sont perdus. Les contacts ne sont pas prévenus et ne
@@ -927,8 +927,12 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), au mois seulement, pas d'offre à l'année ; renouvellement automatique
   dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.
-- **D42-179, pseudo** : choisi à l'inscription, puis tout changement compte dans les 3 par an, dès le premier jour ; plus de corrections
-  libres.
+- **D42-179, pseudo** : choisi à l'inscription, puis tout changement compte, dès le premier jour ; plus de corrections libres. Nombre de
+  changements : D42-306.
+- **D42-306, nom de compte** (1er janvier 2027) : **1 changement par an** en gratuit, à compter du dernier ; 1 par mois avec Confort ou Premium ;
+  l'ancien nom reste bloqué 30 jours. Le serveur décide seul (`offres.Offre.MoisPseudo`) : une app modifiée n'y change rien. Il ne connaît encore
+  l'abonnement de personne, donc la règle gratuite vaut pour tous jusqu'à l'achat intégré. Qui a déjà changé deux ou trois fois dans l'année
+  attend un an après son dernier changement. Écart assumé : un mois après le 31 janvier tombe le 3 mars.
 - **Verrou de l'app** : redemandé tout de suite, après 15 min, 1 h ou 6 h, ou désactivé. Au départ : 15 min (proposé). Jamais
   pendant un appel.
 - **« Notes pour moi »** : gardées jusqu'à ce qu'on les supprime, seule exception aux 7 jours.

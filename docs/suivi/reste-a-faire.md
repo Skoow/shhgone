@@ -277,7 +277,8 @@ développement seulement : regarder avant d'effacer.
   (`Abonnement.suite` ; différé chez Google, à la fin de la période chez Apple) ; aucun code de magasin n'existe.
 - **D42-306** (1er janvier 2027), remplace D42-305 sur deux points : l'âge d'une identité n'est pas sur la photo (place encore
   à choisir) ; une fois abonné, seule mon offre s'affiche, l'autre s'ouvre par « Passer à… » : vers Premium, ce qui s'ajoute ; vers Confort, ce qui est gardé et ce qui est retiré. Tableau des offres en
-  escalier : gratuit, puis ce qu'ajoute Confort, puis Premium. Nom de compte en gratuit : 1 changement par an (avant : 3), à faire tenir par le serveur.
+  escalier : gratuit, puis ce qu'ajoute Confort, puis Premium. Nom de compte en gratuit : 1 changement par an, tenu par le serveur.
+  Reste : 1 par mois pour Confort et Premium, quand le serveur connaîtra l'offre (`compte.ChangerPseudo`, `offres`).
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;

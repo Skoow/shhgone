@@ -222,12 +222,10 @@ func TestCroisesConnexionRateeGardeActivite(t *testing.T) {
 func TestCroisesCasseApresLimite(t *testing.T) {
 	b := nouveauBanc(t)
 	_, tok, _ := b.inscrire(t, "lea")
-	for i := range PseudoChangementsAn {
-		if err := b.s.ChangerPseudo(b.session(t, tok), []byte(lettres(i)), []byte(lettres(i))); err != nil {
-			t.Fatal(err)
-		}
+	nom := lettres(0)
+	if err := b.s.ChangerPseudo(b.session(t, tok), []byte(nom), []byte(nom)); err != nil {
+		t.Fatal(err)
 	}
-	nom := lettres(PseudoChangementsAn - 1)
 	if err := b.s.ChangerPseudo(b.session(t, tok), []byte(nom), []byte(strings.ToUpper(nom))); err != nil {
 		t.Fatal("autre casse :", err)
 	}

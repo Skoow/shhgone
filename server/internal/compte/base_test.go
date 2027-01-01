@@ -66,7 +66,7 @@ func TestSchemaComptes(t *testing.T) {
 		t.Fatalf("sqlite_master (blocages) = %s\nattendu %s", got, wantBlocages)
 	}
 	want := map[string]string{
-		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +
+		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +
 			"gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER,blob_profil:BLOB,blob_prive:BLOB",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,seule:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",

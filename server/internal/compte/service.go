@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/offres"
 	"github.com/skoow/shhdrop/server/internal/paris"
 	"github.com/skoow/shhdrop/server/internal/store"
 )
@@ -458,27 +459,17 @@ func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error)
 	return s.pseudoLibre(pCanon, exact)
 }
 
-// PseudoChangementsAn : changements de pseudo permis sur 12 mois glissants. Les jours des 3 derniers changements sont
-// gardés (pseudo_jour, pseudo_jour2, pseudo_jour3 : jamais d'heure ; 0 = aucun), rien de plus que ce qu'exige la
-// règle.
-const PseudoChangementsAn = 3
-
-// pseudoAttente : 0 si un changement est permis à now, sinon l'attente jusqu'au premier
-// jour où le plus ancien des 3 derniers changements sort des 12 mois glissants.
-func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duration {
-	for _, j := range jours {
-		if j == 0 || !now.Before(unAnApres(j)) {
-			return 0
-		}
+// pseudoAttente : 0 si l'offre o permet un changement de pseudo à now, sinon l'attente jusqu'au jour permis : celui du
+// dernier changement (0 : aucun), o.MoisPseudo mois plus tard (29 février → 1er mars), minuit UTC.
+func pseudoAttente(now time.Time, dernier int64, o offres.Offre) time.Duration {
+	if dernier == 0 {
+		return 0
 	}
-	return unAnApres(jours[PseudoChangementsAn-1]).Sub(now)
+	return max(0, time.Unix(dernier, 0).UTC().AddDate(0, o.MoisPseudo, 0).Sub(now))
 }
 
-// unAnApres : le même jour, un an plus tard (29 février → 1er mars), minuit UTC.
-func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
-
-// ChangerPseudo (app) : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste pris
-// pour les autres pendant PseudoGardeJours. Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris (le
+// ChangerPseudo (app) : un changement par an, au rythme de l'offre gratuite pour tous (D42-306) : le serveur ne
+// connaît l'abonnement de personne. L'ancien pseudo reste pris pour les autres pendant PseudoGardeJours. Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris (le
 // nouveau doit toujours être libre). Le sien dans une autre casse : pas un changement, sauf si c'est celui d'un
 // banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
@@ -499,10 +490,10 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	}
 	now := s.now()
 	err = s.txDe(c, func(tx *sql.Tx) error {
-		var jours [PseudoChangementsAn]int64
+		var dernier int64
 		var actuel []byte
-		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_exact FROM comptes WHERE h=?`, c.H[:]).
-			Scan(&jours[0], &jours[1], &jours[2], &actuel); err != nil {
+		if err := tx.QueryRow(`SELECT pseudo_jour, p_exact FROM comptes WHERE h=?`, c.H[:]).
+			Scan(&dernier, &actuel); err != nil {
 			return err
 		}
 		if permis && bytes.Equal(actuel, px[:]) {
@@ -514,7 +505,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 			}
 			return pseudoOublieTx(tx, c.H)
 		}
-		if d := pseudoAttente(now, jours); d > 0 {
+		if d := pseudoAttente(now, dernier, offres.Gratuit); d > 0 {
 			return ErrLimit{d}
 		}
 		// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier.
@@ -529,8 +520,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if err := libererPseudoTx(tx, now, c.H); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE comptes SET p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
-			px[:], jourDe(now), jours[0], jours[1], c.H[:]); err != nil {
+		if _, err := tx.Exec(`UPDATE comptes SET p_exact=?, pseudo_jour=? WHERE h=?`, px[:], jourDe(now), c.H[:]); err != nil {
 			return err
 		}
 		return pseudoOublieTx(tx, c.H)

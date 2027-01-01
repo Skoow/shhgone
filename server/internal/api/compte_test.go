@@ -313,21 +313,22 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		body: []byte(`{"p_canon":"connard","pseudo":"connard"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
-	// Dès l'inscription : 3 changements sur 12 mois glissants, le 4ᵉ attend (429).
+	// Un changement par an dès l'inscription, le 2e attend (429).
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
-		body: []byte(`{"p_canon":"lou","pseudo":"lou"}`)}), 200, `{}`)
+		body: []byte(`{"p_canon":"lou","pseudo":"lou"}`)}), 429, "")
 	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(s2), body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s2)}), 401, `{"error":"session"}`)
 	e.clk.Add(48 * time.Hour)
 	s3 := e.recup(t, "203.0.113.31:1", a)
-	for _, p := range []string{"zoe"} {
-		expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s3),
-			body: []byte(`{"p_canon":"` + p + `","pseudo":"` + p + `"}`)}), 200, `{}`)
-	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s3),
-		body: []byte(`{"p_canon":"zoa","pseudo":"zoa"}`)}), 429, "")
+		body: []byte(`{"p_canon":"zoe","pseudo":"zoe"}`)}), 429, "")
+	// Un an après : permis.
+	e.clk.Add(365 * 24 * time.Hour)
+	s4 := e.recup(t, "203.0.113.32:1", a)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s4),
+		body: []byte(`{"p_canon":"zoe","pseudo":"zoe"}`)}), 200, `{}`)
 }
 
 // JSON strict (§8.6) : clé inconnue, doublon, casse, longueur fausse, null → 400.

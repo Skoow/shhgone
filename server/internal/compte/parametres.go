@@ -31,15 +31,15 @@ type Etat struct {
 // ligneEtat : ce que l'état et l'export lisent du compte.
 type ligneEtat struct {
 	cree, vuMois int64
-	jours        [PseudoChangementsAn]int64
+	pseudo       int64 // jour du dernier changement, 0 : aucun
 	cle          int
 	genProfil    int64
 }
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.lecture.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle, gen_profil FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
-		&l.cree, &l.vuMois, &l.jours[0], &l.jours[1], &l.jours[2], &l.cle, &l.genProfil)
+	err := s.lecture.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, cle, gen_profil FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
+		&l.cree, &l.vuMois, &l.pseudo, &l.cle, &l.genProfil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
@@ -100,7 +100,7 @@ type TelephoneExport struct {
 // empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a déchiffré (profil, listes).
 type Export struct {
 	CreeLe, VuMois string
-	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord
+	PseudoChanges  []string // jour du dernier changement ; vide : aucun
 	SessionMois    string   // mois d'ouverture de cette session
 	Passkeys       []PasskeyExport
 	Telephone      *TelephoneExport // nil : aucun
@@ -134,10 +134,8 @@ func (s *Service) Export(c Courante) (Export, error) {
 	}
 	x := Export{CreeLe: dateJour(l.cree), Cle: l.cle, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
 		SessionMois: time.Unix(ouverte, 0).UTC().Format("2006-01"), PseudoChanges: []string{}, Passkeys: []PasskeyExport{}}
-	for _, j := range l.jours {
-		if j != 0 {
-			x.PseudoChanges = append(x.PseudoChanges, dateJour(j))
-		}
+	if l.pseudo != 0 {
+		x.PseudoChanges = append(x.PseudoChanges, dateJour(l.pseudo))
 	}
 	rows, err := s.lecture.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
 		cle_pub, sign_count, seule FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])

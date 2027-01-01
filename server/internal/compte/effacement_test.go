@@ -192,6 +192,8 @@ func TestPseudoLibereGarde(t *testing.T) {
 	if libre, err := b.s.pseudoLibre([]byte("lea"), []byte("lea")); err != nil || libre {
 		t.Fatal("ancien pseudo libre aussitôt :", err)
 	}
+	// Sans la limite de l'année, c'est bien le nom qui est refusé.
+	b.db.Exec(`UPDATE comptes SET pseudo_jour=0`)
 	if err := b.s.ChangerPseudo(b.session(t, j), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
 		t.Fatal("ancien pseudo repris :", err)
 	}

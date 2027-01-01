@@ -69,7 +69,7 @@ est, autant que possible, **donné par le serveur** (D42-178), sinon une app mod
 
 | Fonction | Qui l'accorde | Coût pour nous | Avis |
 |---|---|---|---|
-| Pseudo : 1 changement par mois au lieu de 3 par an | serveur | nul | **Confort**, déjà décidé |
+| Pseudo : 1 changement par mois au lieu de 1 par an (D42-306) | serveur | nul | **Confort**, déjà décidé |
 | Appels+ : partage d'écran en haute définition, fond flou ou en image | téléphone, relais en partie | quelques centimes | **Confort**, déjà décidé |
 | Envoyer plus tard, réponse d'absence | téléphone | nul | **Confort** |
 | Traduction sur le téléphone | téléphone | nul | **Confort** |

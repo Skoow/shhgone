@@ -14,11 +14,11 @@ import (
 // (attentes) et la fin d'un blocage (blocages, à l'heure ronde). La base survit aux redémarrages et est sauvegardée.
 //
 // comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_exact (empreinte à clé du pseudo affiché, casse
-// ignorée, D42-61, D42-183 : EmpreinteExacte) ; pseudo_jour, pseudo_jour2, pseudo_jour3 (jours des 3 derniers
-// changements de pseudo comptés, le plus récent d'abord ; 0 = aucun) ; v_r (SHA-256 de A_r, index unique : la clé de
-// récupération seule retrouve le compte) ; env_r (K_compte enveloppée par la clé de récupération, 60) ; coffres de
-// profil et privé au palier exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription
-// : « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
+// ignorée, D42-61, D42-183 : EmpreinteExacte) ; pseudo_jour (jour du dernier changement de pseudo compté ; 0 = aucun) ;
+// v_r (SHA-256 de A_r, index unique : la clé de récupération seule retrouve le compte) ; env_r (K_compte enveloppée par
+// la clé de récupération, 60) ; coffres de profil et privé au palier exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur
+// gen ; cree_jour (jour de l'inscription : « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de
+// passe, aucun TOTP, aucun séquestre.
 // Pas de WITHOUT ROWID, et les coffres en dernier : sinon SQLite relirait la ligne entière, coffres compris, à chaque
 // comparaison de clé. rowid au hasard (inscription) : l'ordre des lignes ne dit pas l'ordre des inscriptions.
 // passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8, −257) ; be (passkey
@@ -363,8 +363,8 @@ func coffreCheck(col string) string {
 
 // VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
 // numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
-// 27 : sessions sans persistante.
-const VersionBase = 27
+// 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo.
+const VersionBase = 28
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -385,13 +385,17 @@ ALTER TABLE cles_neuves RENAME TO annuaire_cles`
 const schemaSessions = `DELETE FROM sessions WHERE persistante=0;
 ALTER TABLE sessions DROP COLUMN persistante`
 
+// schemaPseudo : la règle (pseudoAttente) ne lit que le dernier changement de pseudo ; les deux jours d'avant s'effacent.
+const schemaPseudo = `ALTER TABLE comptes DROP COLUMN pseudo_jour2;
+ALTER TABLE comptes DROP COLUMN pseudo_jour3`
+
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace, schemaSessions)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}
