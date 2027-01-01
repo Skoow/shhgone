@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/app.dart';
+import 'package:shhgone/hote/gardes.dart' show crc32;
 import 'package:shhgone/hote/local.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -38,6 +40,19 @@ void main() {
       expect(Local.lis(x).enOctets(), Local().enOctets(), reason: x);
     }
     expect(Local.lis('{"reglages":{"teinte":"inconnue","choix":{"son":99}}}').reglages.rang(Choix.son), 0);
+  });
+
+  testWidgets('une photo illisible ou démesurée ne se montre pas', (t) async {
+    final bonne = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png').readAsBytesSync();
+    // Même fichier, mais son en-tête annonce 65 535 points de côté.
+    final geante = Uint8List.fromList(bonne)..setAll(16, [0, 0, 255, 255, 0, 0, 255, 255]);
+    final crc = ByteData(4)..setUint32(0, crc32(Uint8List.sublistView(geante, 12, 29)));
+    geante.setAll(29, crc.buffer.asUint8List());
+    await t.runAsync(() async {
+      expect(await montrable(bonne), isTrue);
+      expect(await montrable(geante), isFalse);
+      expect(await montrable(Uint8List.fromList(utf8.encode('pas une image'))), isFalse);
+    });
   });
 
   final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null);

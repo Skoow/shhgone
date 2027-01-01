@@ -50,7 +50,7 @@ class Gardes {
       final n = vue.getUint32(i), somme = vue.getUint32(i + 4);
       if (n > o.length - i - 8) return;
       final lot = Uint8List.sublistView(o, i + 8, i + 8 + n);
-      if (_crc(lot) != somme || !_applique(lot)) return;
+      if (crc32(lot) != somme || !_applique(lot)) return;
       i += 8 + n;
     }
   }
@@ -106,7 +106,7 @@ class Gardes {
   /// Écrit un lot à la suite, sans l'assurer : [assure] avant de dire qu'il est gardé.
   void ecris(List<Ecriture> l, {bool vide = false}) {
     final lot = _lot(l, vide: vide);
-    _f.writeFromSync([..._u32(lot.length), ..._u32(_crc(lot)), ...lot]);
+    _f.writeFromSync([..._u32(lot.length), ..._u32(crc32(lot)), ...lot]);
     _pose(l, vide: vide);
   }
 
@@ -122,7 +122,7 @@ class Gardes {
   void _recopie() {
     final neuf = File('${_dossier.path}/$_neuf'), lot = _lot(_l.entries.map((e) => (e.key, e.value)), vide: false);
     neuf.openSync(mode: FileMode.write)
-      ..writeFromSync([..._tete, ..._u32(lot.length), ..._u32(_crc(lot))])
+      ..writeFromSync([..._tete, ..._u32(lot.length), ..._u32(crc32(lot))])
       ..writeFromSync(lot)
       ..flushSync()
       ..closeSync();
@@ -143,4 +143,4 @@ final _table = Uint32List.fromList([
 ]);
 
 /// CRC-32 : écarte un lot coupé. Ce sont les sceaux du moteur qui écartent un lot falsifié.
-int _crc(Uint8List o) => o.fold(0xFFFFFFFF, (c, x) => _table[(c ^ x) & 0xFF] ^ (c >> 8)) ^ 0xFFFFFFFF;
+int crc32(Uint8List o) => o.fold(0xFFFFFFFF, (c, x) => _table[(c ^ x) & 0xFF] ^ (c >> 8)) ^ 0xFFFFFFFF;

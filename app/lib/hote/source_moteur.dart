@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show ImageDescriptor, ImmutableBuffer;
 
 import 'package:flutter/widgets.dart' hide Action;
 
@@ -13,6 +14,23 @@ import 'local.dart';
 import 'moteur.dart' show Action, horloge;
 import 'plateforme.dart';
 import 'sans_moteur.dart';
+
+/// Vient d'un autre téléphone : une image illisible, ou si grande qu'elle épuiserait la mémoire une fois
+/// dépliée, ne se montre pas. Seul son en-tête est lu.
+Future<bool> montrable(Uint8List photo) async {
+  const pixelsMax = 100000000;
+  final b = await ImmutableBuffer.fromUint8List(photo);
+  try {
+    final d = await ImageDescriptor.encoded(b);
+    final ok = d.width * d.height <= pixelsMax;
+    d.dispose();
+    return ok;
+  } on Exception {
+    return false;
+  } finally {
+    b.dispose();
+  }
+}
 
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
@@ -178,13 +196,13 @@ class SourceMoteur extends SansMoteur {
 
   Future<void> _ouvrePhoto(String ik, String id) async {
     try {
-      final o = (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets'] as Uint8List?;
-      if (!_photos.containsKey(id)) return;
+      final o = (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
+      if (!await montrable(o) || !_photos.containsKey(id)) return;
       _photos[id] = o;
       _messages.remove(ik);
       notifyListeners();
     } on Refus {
-      // Elle a disparu d'ici : la bulle reste vide.
+      // Elle n'est plus ici : la bulle reste vide.
     }
   }
 
