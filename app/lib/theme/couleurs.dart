@@ -46,6 +46,10 @@ class Couleurs {
     return Couleurs._base(h, c, moi, action, teinte: t, nuit: nuit);
   }
 
+  /// Une [Teinte] ou un [ThemeCree].
+  factory Couleurs.du(Object t, {required bool nuit}) =>
+      t is ThemeCree ? Couleurs.cree(t, nuit: nuit) : Couleurs(t as Teinte, nuit: nuit);
+
   /// Un thème créé. Aucun choix ne rend un message ni un bouton illisible.
   factory Couleurs.cree(ThemeCree t, {required bool nuit}) {
     final page = Color(nuit ? 0xFF08090C : 0xFFECEEF3);

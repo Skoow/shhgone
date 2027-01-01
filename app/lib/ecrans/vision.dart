@@ -6,6 +6,7 @@ import '../commun/abri.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
+import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/trace.dart';
@@ -13,8 +14,58 @@ import '../theme/trace.dart';
 const _blanc = Color(0xFFFFFFFF);
 
 /// Ce qui s'ouvre en grand, sur fond sombre. [mot] : ce qu'il en reste une fois fermé.
-Future<void> voisDocument(BuildContext context, Future<List<Uint8List>> pages, String nom, {String? mot}) =>
-    vision(context, (_) => mot == null ? _Pages(pages, nom, mot) : Abri(child: _Pages(pages, nom, mot)));
+/// [avant] : pas encore envoyé, on revient sur ses pas.
+Future<void> voisDocument(
+  BuildContext context,
+  Future<List<Uint8List>> pages,
+  String nom, {
+  String? mot,
+  bool avant = false,
+}) => vision(context, (_) {
+  final l = _Pages(pages, nom, mot, avant);
+  return mot == null ? l : Abri(child: l);
+});
+
+/// Une photo, ou la première image d'une vidéo, entière avant son envoi.
+Future<void> voisPhoto(BuildContext context, Photo p) => vision(
+  context,
+  (x) => ColoredBox(
+    color: const Color(0xFF05100F),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        InteractiveViewer(
+          maxScale: 4,
+          child: Image.memory(p.image!, fit: BoxFit.contain, semanticLabel: p.film == null ? 'Photo' : 'Vidéo'),
+        ),
+        const _Sortie(avant: true),
+      ],
+    ),
+  ),
+);
+
+/// Revenir à l'envoi, ou fermer.
+class _Sortie extends StatelessWidget {
+  const _Sortie({required this.avant});
+  final bool avant;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Positioned(
+      left: avant ? 14 : null,
+      right: avant ? null : 14,
+      top: margeHaut(context),
+      child: Rond(
+        avant ? 'caret-left' : 'x',
+        nom: avant ? 'Précédent' : 'Fermer',
+        fond: c.carte,
+        couleur: c.encre,
+        onTap: () => Navigator.of(context).pop(),
+      ),
+    );
+  }
+}
 
 /// Un écran sombre par-dessus le reste, aux couleurs de la nuit.
 Future<T?> vision<T>(BuildContext context, WidgetBuilder page) {
@@ -49,14 +100,14 @@ class _Vision<T> extends PageRoute<T> {
 }
 
 class _Pages extends StatelessWidget {
-  const _Pages(this.pages, this.nom, this.mot);
+  const _Pages(this.pages, this.nom, this.mot, this.avant);
   final Future<List<Uint8List>> pages;
   final String nom;
   final String? mot;
+  final bool avant;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
     return ColoredBox(
       color: const Color(0xFF05100F),
       child: Stack(
@@ -101,11 +152,7 @@ class _Pages extends StatelessWidget {
                     ),
                   ),
           ),
-          Positioned(
-            right: 14,
-            top: margeHaut(context),
-            child: Rond('x', nom: 'Fermer', fond: c.carte, couleur: c.encre, onTap: () => Navigator.of(context).pop()),
-          ),
+          _Sortie(avant: avant),
           if (mot != null)
             Positioned(
               left: 0,

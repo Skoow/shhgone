@@ -6,63 +6,97 @@ import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../commun/plan.dart';
 import '../commun/route.dart';
+import '../commun/segments.dart';
+import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-/// Deux envois différents, dits avant et après : ma position en direct, ou le lieu de maintenant, qui ne bouge plus.
-Future<void> envoieLieu(BuildContext context, Discussion d) {
-  final s = Donnees.lis(context), ici = s.position(s.moi.id);
-  return feuille(
-    context,
-    titre: 'Position',
-    contenu: (f) {
-      final c = Th.of(f);
-      if (ici == null) return Text('Position du téléphone indisponible.', style: style(15.5, 400, c.gris));
-      Widget ligne(String icone, String t, String sous, VoidCallback f2) => Touche(
-        retrait: .985,
-        onTap: () {
-          Navigator.of(f).pop();
-          f2();
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            spacing: 14,
+const _durees = [Duration(minutes: 15), Duration(hours: 1), Duration(hours: 8)];
+
+/// Deux envois différents, dits avant et après : ma position suivie pour un temps, ou un point qui ne bouge plus.
+Future<void> envoieLieu(BuildContext context, Discussion d) =>
+    feuille(context, titre: 'Position', contenu: (_) => _Envoi(d));
+
+class _Envoi extends StatefulWidget {
+  const _Envoi(this.d);
+  final Discussion d;
+  @override
+  State<_Envoi> createState() => _EnvoiState();
+}
+
+class _EnvoiState extends State<_Envoi> {
+  var _duree = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), s = Donnees.lis(context), d = widget.d, ici = s.position(s.moi.id);
+    if (ici == null) return Text('Position du téléphone indisponible.', style: style(15.5, 400, c.gris));
+    void puis(VoidCallback f) {
+      Navigator.of(context).pop();
+      f();
+    }
+
+    Widget mots(String icone, String t, String sous) => Row(
+      spacing: 13,
+      children: [
+        Ic(icone, taille: 25, couleur: c.action),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Ic(icone, couleur: c.encre),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t, style: style(16, 600, c.encre)),
-                    Text(sous, style: style(14, 400, c.gris).copyWith(height: 1.35)),
-                  ],
-                ),
-              ),
-              Ic('caret-right', taille: 17, couleur: c.gris),
+              Text(t, style: style(17, 600, c.encre).copyWith(height: 1.3)),
+              Text(sous, style: style(14, 400, c.gris).copyWith(height: 1.3)),
             ],
           ),
         ),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: SizedBox(height: 210, child: MiniCarte(ici.ou, qui: s.moi, direct: true)),
+      ],
+    );
+    final carte = BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(height: 150, child: MiniCarte(ici.ou, qui: s.moi, direct: true)),
+        ),
+        const SizedBox(height: 12),
+        if (!d.notes)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: carte,
+            child: Column(
+              spacing: 12,
+              children: [
+                mots('navigation-arrow!', 'Position en direct', 'Suivie pendant la durée choisie'),
+                Segments(
+                  [for (final x in _durees) dureeEnMots(x)],
+                  choisi: _duree,
+                  onChoix: (i) => setState(() => _duree = i),
+                ),
+                Gros('Partager en direct', onTap: () => puis(() => s.suisMoi(d.id, _durees[_duree]))),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          if (!d.groupe && !d.notes)
-            ligne('path', 'Partager ma position', "${d.nom} suit votre position jusqu'à l'arrêt du partage", () {
-              s.partage(d.id, true);
-              s.ecris(d.id, Lieu(ici.ou, direct: true));
-            }),
-          ligne('map-pin', 'Ce lieu seulement', 'Un point fixe, qui ne bouge plus', () => s.ecris(d.id, Lieu(ici.ou))),
-        ],
-      );
-    },
-  );
+        Touche(
+          retrait: .985,
+          onTap: () => puis(() => s.ecris(d.id, Lieu(ici.ou))),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 66),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: carte,
+            child: Row(
+              children: [
+                Expanded(child: mots('map-pin!', 'Ma position', 'Un point fixe, sans mise à jour')),
+                Ic('paper-plane-right', couleur: c.action),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Un bout de carte qui ne se tire pas, centré sur un point.
@@ -101,20 +135,23 @@ class _MiniCarteState extends State<MiniCarte> {
 
 /// Un lieu dans le fil. Envoyé, il ne bouge pas ; partagé, il suit la personne et s'arrête d'ici.
 class CarteLieu extends StatelessWidget {
-  const CarteLieu(this.x, {super.key, required this.discussion, required this.de, required this.actif});
+  const CarteLieu(this.x, {super.key, required this.discussion, required this.message, required this.actif});
   final Lieu x;
-  final String discussion, de;
+  final String discussion;
+  final Message message;
   final bool actif;
 
   @override
   Widget build(BuildContext context) {
     final k = encreDe(context);
-    final s = Donnees.of(context), moi = de == s.moi.id, qui = s.personne(de);
-    final vif = x.direct && (moi ? s.partageVers(discussion) : s.position(de) != null);
+    final s = Donnees.of(context), de = message.de, moi = de == s.moi.id, qui = s.personne(de);
+    final n = s.maintenant, vif = x.fin?.isAfter(n) ?? false;
     final ou = vif ? s.position(de)?.ou ?? x.ou : x.ou;
-    final (titre, sous) = x.direct
-        ? (vif ? ('Position partagée', 'Pendant le partage') : ('Partage terminé', null))
-        : ('Lieu ${moi ? 'envoyé' : 'reçu'}', 'Il ne bouge pas');
+    final (titre, sous) = switch (x.fin) {
+      _ when vif => ('Position en direct', null),
+      null => (moi ? 'Ma position' : 'Position', '${moi ? 'Envoyée' : 'Reçue'} à ${hm(message.heure)}'),
+      _ => ('Partage terminé', null),
+    };
     return SizedBox(
       width: 246,
       child: Column(
@@ -133,10 +170,10 @@ class CarteLieu extends StatelessWidget {
                       qui: qui,
                       direct: vif,
                       mot: vif
-                          ? (moi ? '${s.discussion(discussion)?.nom ?? ''} voit votre position' : 'Position partagée')
+                          ? (moi ? '${s.discussion(discussion)?.nom ?? ''} voit votre position' : 'Position en direct')
                           : x.direct
                           ? 'Partage terminé'
-                          : 'Lieu ${moi ? 'envoyé' : 'reçu'} : ce point ne bouge pas',
+                          : 'Un point fixe, sans mise à jour',
                     ),
                   ),
             child: ClipRRect(
@@ -168,14 +205,17 @@ class CarteLieu extends StatelessWidget {
                           Flexible(child: Text(titre, style: style(16, 700, k).copyWith(height: 1.3))),
                         ],
                       ),
-                      if (sous != null) Text(sous, style: style(14, 400, k).copyWith(height: 1.3)),
+                      if (vif)
+                        Text('Encore ${rebours(x.fin!.difference(n))}', style: style(14, 400, k).copyWith(height: 1.3))
+                      else if (sous != null)
+                        Text(sous, style: style(14, 400, k).copyWith(height: 1.3)),
                     ],
                   ),
                 ),
                 if (vif && moi)
                   Touche(
                     nom: 'Arrêter le partage',
-                    onTap: actif ? () => s.partage(discussion, false) : null,
+                    onTap: actif ? () => s.arreteSuivi(discussion, message.id) : null,
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 38),
                       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),

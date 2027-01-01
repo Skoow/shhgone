@@ -72,18 +72,19 @@ void main() {
     expect(l.last, endsWith('de la p'));
   });
 
-  testWidgets('choisir des messages : supprimer les miens chez tous, ceux des autres pour moi seul', (t) async {
+  testWidgets('choisir des messages : revus en petit, puis supprimés', (t) async {
     final s = await ouvre(t);
     await discussion(t, 'Lina');
     await menu(t, 'Parfait, merci\u202f!');
     await touche(t, find.text('Choisir'));
-    expect(find.bySemanticsLabel('1 message choisi'), findsOne);
+    expect(find.text('1 choisi'), findsOne);
     expect(find.byType(EditableText), findsNothing);
     final n = s.messages('lina').length;
     await touche(t, find.text(code, findRichText: true));
-    expect(find.bySemanticsLabel('2 messages choisis'), findsOne);
+    expect(find.text('2 choisis'), findsOne);
     await touche(t, 'Supprimer');
-    await pose(t);
+    expect(find.text('Supprimer 2 messages\u202f?'), findsOne);
+    await touche(t, find.text('Pour les deux'));
     expect(s.messages('lina'), hasLength(n - 2));
     expect(find.byType(EditableText), findsOne);
   });

@@ -21,6 +21,7 @@ import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/theme_cree.dart';
 import 'appel.dart';
 import 'appui_long.dart';
 import 'effacer.dart';
@@ -34,8 +35,10 @@ import 'lieu.dart';
 import 'pave.dart';
 import 'nouveau.dart';
 import 'nouveau_sondage.dart';
+import 'relecture.dart';
 import 'rendez_vous.dart';
 import 'saisie.dart';
+import 'theme_deux.dart';
 
 /// Ouvre une discussion, après le visage ou le code si elle est verrouillée.
 Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = false}) async {
@@ -48,26 +51,29 @@ Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = f
 /// À deux, avec quelqu'un que je n'ai pas en contact.
 bool horsContacts(Source s, Discussion d) => !d.groupe && !d.notes && !s.contacts.any((p) => p.id == d.id);
 
-class EcranConversation extends StatelessWidget {
+class EcranConversation extends StatefulWidget {
   const EcranConversation(this.id, {super.key});
   final String id;
+  @override
+  State<EcranConversation> createState() => _EcranConversationState();
+}
+
+class _EcranConversationState extends State<EcranConversation> {
+  /// Un thème proposé, essayé pour soi seul ; quitter la discussion l'oublie.
+  Object? _essai;
 
   @override
   Widget build(BuildContext context) {
     final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
-    final d = Donnees.of(context).discussion(id), cree = d?.theme, nuit = th.c.nuit;
-    final c = cree != null
-        ? Couleurs.cree(cree, nuit: nuit)
-        : d?.teinte != null
-        ? Couleurs(d!.teinte!, nuit: nuit)
-        : th.c;
-    final police = cree?.police ?? th.police;
+    final d = Donnees.of(context).discussion(widget.id), t = _essai ?? d?.theme ?? d?.teinte;
+    final c = t == null ? th.c : Couleurs.du(t, nuit: th.c.nuit);
+    final police = (t is ThemeCree ? t.police : null) ?? th.police;
     return Th(
       c: c.enConversation,
       police: police,
       child: DefaultTextStyle.merge(
         style: TextStyle(fontFamily: police),
-        child: _Conversation(id),
+        child: _Conversation(widget.id, essai: _essai, onEssai: (t) => setState(() => _essai = t)),
       ),
     );
   }
@@ -102,8 +108,10 @@ class _Lecture extends StatelessWidget {
 }
 
 class _Conversation extends StatefulWidget {
-  const _Conversation(this.id);
+  const _Conversation(this.id, {required this.essai, required this.onEssai});
   final String id;
+  final Object? essai;
+  final ValueChanged<Object?> onEssai;
   @override
   State<_Conversation> createState() => _ConversationState();
 }
@@ -414,10 +422,15 @@ class _ConversationState extends State<_Conversation> {
     },
   );
 
+  Future<void> _galerie(Discussion d) async {
+    if (!_s.sait(Fonction.relecture)) return _s.joins(d.id, Piece.galerie);
+    final p = await _s.choisisPhoto();
+    if (p != null && mounted) await relisPhoto(context, d, p);
+  }
+
   /// Ce qu'on peut joindre ici ; rien : pas de bouton.
   List<(String, String, VoidCallback)> _jointes(Discussion d) => [
-    if (_s.sait(Fonction.photos))
-      ('image', _s.sait(Fonction.videos) ? 'Photo, vidéo' : 'Photo', () => _s.joins(d.id, Piece.galerie)),
+    if (_s.sait(Fonction.photos)) ('image', _s.sait(Fonction.videos) ? 'Photo, vidéo' : 'Photo', () => _galerie(d)),
     if (_s.sait(Fonction.documents)) ('file-pdf', 'Document', () => envoieDocument(context, d)),
     if (_s.sait(Fonction.lieux)) ('map-pin', 'Position', () => envoieLieu(context, d)),
     if (_s.sait(Fonction.fiches)) ('user-circle-plus', 'Contact', () => _contact(d)),
@@ -570,6 +583,18 @@ class _ConversationState extends State<_Conversation> {
                                   a,
                                   onGeste: () => s.renvoie(d.id),
                                   onEfface: () => s.efface(d.id, x.id, partout: false),
+                                ),
+                              ),
+                              ThemePropose(:final theme) => Center(
+                                child: CarteTheme(
+                                  theme,
+                                  nom: d.nom,
+                                  essaie: widget.essai == theme,
+                                  onEssai: () => widget.onEssai(theme),
+                                  onRepond: (oui) {
+                                    widget.onEssai(null);
+                                    s.repondsTheme(d.id, x.id, accepte: oui);
+                                  },
                                 ),
                               ),
                               _ when _coches != null && !parti => LigneACocher(

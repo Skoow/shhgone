@@ -58,10 +58,23 @@ class Bulle extends StatelessWidget {
 
     void memeReaction(String e) => s.reagis(d.id, m.id, e);
     void qui() => quiReagit(context, d, m);
-    final pied = Pied(m, moi: moi, surPhoto: photo);
+    final pied = Pied(m, moi: moi, surPhoto: photo && x.mot.isEmpty);
 
     Widget corps;
     if (photo) {
+      final bas = Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (enGroupe)
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
+              ),
+            ),
+          pied,
+        ],
+      );
       corps = Stack(
         children: [
           Padding(
@@ -76,26 +89,25 @@ class Bulle extends StatelessWidget {
               child: ImagePhoto(x),
             ),
           ),
-          Positioned(
-            right: 9,
-            bottom: 10,
-            left: 8,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (enGroupe)
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
-                    ),
-                  ),
-                pied,
-              ],
-            ),
-          ),
+          if (x.mot.isEmpty) Positioned(right: 9, bottom: 10, left: 8, child: bas),
         ],
       );
+      if (x.mot.isNotEmpty) {
+        corps = SizedBox(
+          width: x.largeur + 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              corps,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 5, 14, 4),
+                child: Text.rich(avecEmojis(fine(x.mot), taille: 16.5)),
+              ),
+              Padding(padding: const EdgeInsets.fromLTRB(8, 0, 7, 5), child: bas),
+            ],
+          ),
+        );
+      }
     } else {
       final grand = x is Texte && queDesEmojis(x.texte);
       corps = Padding(
@@ -231,7 +243,11 @@ class Bulle extends StatelessWidget {
     Vocal() => _Vocal(x, moi: moi, fond: fond, vif: actif, pied: pied),
     FicheContact(:final personne) => _Contact(personne, moi: moi, fond: fond),
     Sondage() => CarteSondage(x, fond: fond, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),
-    Photo() => const _Unique('camera', 'Photo', 'À voir une seule fois'),
+    Photo(:final film) => _Unique(
+      film == null ? 'camera' : 'video-camera',
+      film == null ? 'Photo' : 'Vidéo',
+      'À voir une seule fois',
+    ),
     Protege() => CarteProtege(
       x,
       discussion: d.id,
@@ -256,9 +272,9 @@ class Bulle extends StatelessWidget {
               mot: x.vueUnique ? 'Effacé en fermant' : null,
             ),
     ),
-    Lieu() => CarteLieu(x, discussion: d.id, de: m.de, actif: actif),
+    Lieu() => CarteLieu(x, discussion: d.id, message: m, actif: actif),
     RendezVous() => CarteRendezVous(x, discussion: d.id, message: m.id, de: m.de, fond: fond, actif: actif),
-    Avis() => const SizedBox(),
+    Avis() || ThemePropose() => const SizedBox(),
   };
 }
 
@@ -343,13 +359,17 @@ class ImagePhoto extends StatelessWidget {
     final i = p.image;
     return Semantics(
       image: true,
-      label: 'Photo',
+      label: p.film == null ? 'Photo' : 'Vidéo',
       child: SizedBox(
         width: p.largeur,
         height: p.hauteur,
-        child: i == null
-            ? const ColoredBox(color: Color(0x33000000))
-            : Image.memory(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (i == null)
+              const ColoredBox(color: Color(0x33000000))
+            else
+              Image.memory(
                 i,
                 fit: BoxFit.cover,
                 // Le double : une photo plus allongée que la bulle y est rognée.
@@ -357,9 +377,42 @@ class ImagePhoto extends StatelessWidget {
                 gaplessPlayback: true,
                 excludeFromSemantics: true,
               ),
+            if (p.film case final d?) Film(d),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// Par-dessus la première image d'une vidéo : lire, et sa durée.
+class Film extends StatelessWidget {
+  const Film(this.duree, {super.key});
+  final Duration duree;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Center(
+        child: Container(
+          width: 54,
+          height: 54,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: Color(0x8C0B1D2A), shape: BoxShape.circle),
+          child: const Ic('play!', taille: 24, couleur: _blanc),
+        ),
+      ),
+      Positioned(
+        left: 9,
+        bottom: 9,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(color: const Color(0x8C0B1D2A), borderRadius: BorderRadius.circular(11)),
+          child: Text(chrono(duree), style: style(12.5, 600, _blanc)),
+        ),
+      ),
+    ],
+  );
 }
 
 /// La languette de l'épingle, en haut de la bulle.

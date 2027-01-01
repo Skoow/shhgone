@@ -30,13 +30,15 @@ class CarteProtege extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (x.etat) {
-    EtatProtege.envoye || EtatProtege.ouvert => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 11,
-      children: [
-        const _Cadenas(34),
-        Flexible(child: x.contenu == null ? const SizedBox() : Abri(child: contenu(x.contenu!))),
-      ],
+    EtatProtege.envoye => _ligne(
+      context,
+      x.essais == 0 ? _masque(context) : _rate(context, x.essais),
+      nom: 'Message protégé, fermé',
+    ),
+    EtatProtege.ouvert => _ligne(
+      context,
+      x.contenu == null ? const SizedBox() : Abri(child: contenu(x.contenu!)),
+      ouvert: true,
     ),
     EtatProtege.retenu => _retenu(context),
     EtatProtege.question => _question(context),
@@ -51,10 +53,7 @@ class CarteProtege extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(x.essais >= Protege.max ? 'Visage non reconnu' : 'Réponse refusée', style: style(15.5, 700)),
-              Text(
-                x.essais >= Protege.max ? '${Protege.max} essais sur ${Protege.max}, message effacé' : 'Message effacé',
-                style: style(14.5, 400),
-              ),
+              Text('Message effacé', style: style(14.5, 400)),
             ],
           ),
         ),
@@ -62,34 +61,63 @@ class CarteProtege extends StatelessWidget {
     ),
   };
 
-  /// Le cadenas, un petit titre, puis ce qu'il dit.
-  Widget _tete(BuildContext context, String titre, {String? texte, Widget? dessus}) => ConstrainedBox(
-    constraints: const BoxConstraints(minWidth: 236),
-    child: Row(
-      spacing: 12,
-      children: [
-        const _Cadenas(44),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 5,
-            children: [
-              ?dessus,
-              Text(
-                titre,
-                style: style(
-                  14,
-                  texte == null ? 500 : 600,
-                  texte == null ? null : _doux(context),
-                ).copyWith(height: 1.3),
-              ),
-              if (texte != null)
-                Text.rich(avecEmojis(fine(texte), taille: 15.5), style: style(15.5, 600).copyWith(height: 1.3)),
-            ],
-          ),
+  /// Le cadenas à gauche, et ce qu'on peut dire à côté ; ouvert, rien ne change de place.
+  Widget _ligne(BuildContext context, Widget dit, {String? nom, bool ouvert = false, Widget? droite}) => Semantics(
+    label: nom,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minWidth: ouvert ? 0 : 186),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 3, bottom: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            _Cadenas(ouvert: ouvert),
+            Flexible(fit: ouvert ? FlexFit.loose : FlexFit.tight, child: dit),
+            ?droite,
+          ],
         ),
-      ],
+      ),
     ),
+  );
+
+  Widget _phrase(String t) =>
+      Text.rich(avecEmojis(fine(t), taille: 15.5), style: style(15.5, 600).copyWith(height: 1.3));
+
+  /// Ce qui est écrit, en traits : la sorte se devine, rien d'autre.
+  Widget _masque(BuildContext context) {
+    final k = encreDe(context).withValues(alpha: .42), photo = x.forme == Forme.photo;
+    Widget trait(double part, {double haut = 8}) => FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: part,
+      child: Container(
+        height: haut,
+        decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(photo ? 6 : 4)),
+      ),
+    );
+    return SizedBox(
+      height: 22,
+      child: x.forme == Forme.texte
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 5,
+              children: [trait(1), trait(.62)],
+            )
+          : Row(
+              spacing: 8,
+              children: [
+                Ic(photo ? 'image' : 'microphone', taille: 20),
+                Expanded(child: trait(1, haut: photo ? 22 : 8)),
+              ],
+            ),
+    );
+  }
+
+  Widget _rate(BuildContext context, int n) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [_phrase('Visage non reconnu'), _Marques(n)],
   );
 
   Color _doux(BuildContext context) => encreDe(context).withValues(alpha: .86);
@@ -114,13 +142,15 @@ class CarteProtege extends StatelessWidget {
     ),
   );
 
-  Widget _reponse(BuildContext context, String titre) => Padding(
-    padding: const EdgeInsets.only(top: 10),
+  Widget _reponse(BuildContext context, String titre) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 9),
+    decoration: BoxDecoration(color: encreDe(context).withValues(alpha: .15), borderRadius: BorderRadius.circular(18)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(titre, style: style(14, 600, _doux(context)).copyWith(height: 1.3)),
-        Text.rich(avecEmojis(fine(x.reponse), taille: 16), style: style(16, 600).copyWith(height: 1.35)),
+        Text(titre, style: style(13.5, 500, _doux(context)).copyWith(height: 1.3)),
+        Text.rich(avecEmojis(fine(x.reponse), taille: 17), style: style(17, 650).copyWith(height: 1.3)),
       ],
     ),
   );
@@ -130,7 +160,7 @@ class CarteProtege extends StatelessWidget {
     return Touche(
       onTap: actif ? f : null,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 42),
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(color: plein ? k : k.withValues(alpha: .16), borderRadius: BorderRadius.circular(16)),
@@ -145,7 +175,7 @@ class CarteProtege extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _tete(context, 'Votre question', texte: x.question),
+        _ligne(context, _phrase(x.question)),
         if (x.reponse.isEmpty)
           _attend(context, 'En attente de sa réponse')
         else ...[
@@ -154,8 +184,8 @@ class CarteProtege extends StatelessWidget {
           Row(
             spacing: 7,
             children: [
-              Expanded(child: _bouton(context, 'Accepter', () => juge(true))),
               Expanded(child: _bouton(context, 'Refuser', plein: false, () => juge(false))),
+              Expanded(child: _bouton(context, 'Accepter', () => juge(true))),
             ],
           ),
         ],
@@ -166,7 +196,7 @@ class CarteProtege extends StatelessWidget {
   Widget _question(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _tete(context, 'Confirmer votre identité', texte: x.question),
+      _ligne(context, _phrase(x.question)),
       if (x.reponse.isEmpty)
         _Reponds(fond, actif ? (r) => Donnees.lis(context).reponds(discussion, message, r) : null)
       else ...[
@@ -177,95 +207,135 @@ class CarteProtege extends StatelessWidget {
   );
 
   Widget _ferme(BuildContext context) {
-    final k = encreDe(context), n = x.essais;
+    final k = encreDe(context);
     void ouvre() => Donnees.lis(context).ouvreProtege(discussion, message);
-    Widget bloc({double haut = 8, double part = 1}) => FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: part,
-      child: Container(
-        height: haut,
-        decoration: BoxDecoration(
-          color: k.withValues(alpha: .34),
-          borderRadius: BorderRadius.circular(haut > 8 ? 6 : 4),
+    if (x.essais > 0) {
+      return _ligne(
+        context,
+        _rate(context, x.essais),
+        droite: Rond(
+          'arrow-clockwise',
+          nom: 'Réessayer',
+          onTap: actif ? ouvre : null,
+          taille: 40,
+          verre: false,
+          fond: k,
+          couleur: fond,
         ),
-      ),
-    );
-    final tete = _tete(
-      context,
-      n == 0 ? 'Toucher pour ouvrir' : 'Message protégé',
-      dessus: SizedBox(
-        height: 24,
-        child: Row(
-          spacing: 8,
+      );
+    }
+    return Touche(
+      nom: 'Message protégé, toucher pour ouvrir',
+      retrait: .985,
+      onTap: actif ? ouvre : null,
+      child: _ligne(
+        context,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 5,
           children: [
-            Ic(const {Forme.texte: 'chat-text', Forme.photo: 'image', Forme.vocal: 'microphone'}[x.forme]!, taille: 20),
-            Expanded(
-              child: x.forme == Forme.texte
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 5,
-                      children: [bloc(), bloc(part: .62)],
-                    )
-                  : bloc(haut: 22),
-            ),
+            _masque(context),
+            Text('Toucher pour ouvrir', style: style(13, 500, _doux(context)).copyWith(height: 1.3)),
           ],
         ),
       ),
     );
-    if (n == 0) {
-      return Touche(
-        nom: 'Message protégé, toucher pour ouvrir',
-        retrait: .985,
-        onTap: actif ? ouvre : null,
-        child: tete,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        tete,
-        const SizedBox(height: 12),
-        const Center(child: Ic('user-focus', taille: 38)),
-        const SizedBox(height: 4),
-        Text('Visage non reconnu', textAlign: TextAlign.center, style: style(15, 600)),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 6,
-            children: [
-              for (var i = 0; i < Protege.max; i++)
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: k.withValues(alpha: i < n ? 1 : .3),
-                  ),
-                ),
-              Flexible(child: Text('$n essai${n > 1 ? 's' : ''} sur ${Protege.max}', style: style(13.5, 500))),
-            ],
-          ),
-        ),
-        Center(child: _bouton(context, 'Réessayer', ouvre)),
-      ],
+  }
+}
+
+/// Les trois essais : une croix pour chaque échec, un point plein pour ce qui reste.
+class _Marques extends StatelessWidget {
+  const _Marques(this.rates);
+  final int rates;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = encreDe(context), reste = Protege.max - rates;
+    return Semantics(
+      container: true,
+      label: '$reste essai${reste > 1 ? 's' : ''} sur ${Protege.max}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          for (var i = 0; i < Protege.max; i++)
+            Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < rates ? null : k,
+                border: i < rates ? Border.all(color: k.withValues(alpha: .6), width: 1.8) : null,
+              ),
+              child: i < rates ? const Ic('x', taille: 9) : null,
+            ),
+        ],
+      ),
     );
   }
 }
 
+/// Dans son rond ; l'anse se lève et bascule quand le message s'ouvre, et le rond passe au vert.
 class _Cadenas extends StatelessWidget {
-  const _Cadenas(this.taille);
-  final double taille;
+  const _Cadenas({required this.ouvert});
+  final bool ouvert;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: taille,
-    height: taille,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: encreDe(context).withValues(alpha: .15), shape: BoxShape.circle),
-    child: Ic('lock-simple', taille: taille > 40 ? 22 : 18),
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+    tween: Tween(end: ouvert ? 1.0 : 0.0),
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 420),
+    curve: vite,
+    builder: (_, v, _) {
+      final k = encreDe(context);
+      return Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Color.lerp(k.withValues(alpha: .17), const Color(0xFF35C98A), v),
+          shape: BoxShape.circle,
+        ),
+        child: CustomPaint(
+          size: const Size.square(23),
+          painter: _DessinCadenas(v, Color.lerp(k, const Color(0xFF06291A), v)!),
+        ),
+      );
+    },
   );
+}
+
+class _DessinCadenas extends CustomPainter {
+  _DessinCadenas(this.leve, this.couleur);
+  final double leve;
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) {
+    z
+      ..scale(t.width / 24)
+      ..translate(-2.6 * leve, leve);
+    final p = Paint()..color = couleur;
+    z
+      ..drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(5, 11, 14, 9.5), const Radius.circular(2.8)), p)
+      ..translate(16, -2.5 * leve)
+      ..scale(1 - 2 * leve, 1)
+      ..translate(-16, 0)
+      ..drawPath(
+        Path()
+          ..moveTo(8, 12)
+          ..lineTo(8, 7.5)
+          ..arcToPoint(const Offset(16, 7.5), radius: const Radius.circular(4))
+          ..lineTo(16, 12),
+        p
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_DessinCadenas o) => o.leve != leve || o.couleur != couleur;
 }
 
 class _Reponds extends StatefulWidget {
@@ -307,7 +377,7 @@ class _RepondsState extends State<_Reponds> {
           Expanded(
             child: Champ(
               texte: _texte,
-              indice: 'Saisir la réponse',
+              indice: 'Votre réponse',
               couleur: k,
               couleurIndice: k.withValues(alpha: .86),
               suggestions: false,

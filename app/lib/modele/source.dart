@@ -15,6 +15,7 @@ typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) b
 enum Fonction {
   // dans une discussion
   photos,
+  relecture,
   videos,
   camera,
   vocaux,
@@ -121,6 +122,9 @@ abstract class Source extends ChangeNotifier {
 
   /// Ouvre l'appareil photo ou la galerie du téléphone ; ce qui est choisi part dans la discussion.
   void joins(String discussion, Piece p);
+
+  /// Choisie dans la galerie, elle se revoit avant de partir par [ecris]. Rien : abandonné.
+  Future<Photo?> choisisPhoto() async => null;
 
   /// Le micro n'est ouvert que de [prendsVocal] à la pause, à l'envoi ou à l'abandon.
   ValueListenable<Prise?> get prise => _sansPrise;
@@ -294,6 +298,10 @@ abstract class Source extends ChangeNotifier {
   bool partageVers(String id);
   void partage(String id, bool oui);
 
+  /// Ma position suivie dans cette discussion, pour un temps, sans lien avec [partage] : elle s'arrête d'elle-même.
+  void suisMoi(String discussion, Duration pendant) {}
+  void arreteSuivi(String discussion, String message) {}
+
   // --- carte : une position n'arrive que si la personne la partage.
   Fond get fond;
   Position? position(String personne);
@@ -429,9 +437,16 @@ abstract class Source extends ChangeNotifier {
   List<Discussion> get archivees => const [];
   void archive(String discussion, bool oui) {}
 
-  /// Le thème de cette discussion, proposé à l'autre, qui l'accepte ou garde le sien.
-  bool memeTheme(String discussion) => false;
-  void proposeTheme(String discussion, bool oui) {}
+  /// Le thème à deux, une [Teinte] ou un [ThemeCree] : proposé, il attend ; accepté, il vaut chez les deux, et chacun
+  /// retrouve le sien quand il finit. [mien] : celui que j'avais avant.
+  ({Object theme, bool accepte, Object? mien})? themeDuo(String discussion) => null;
+
+  /// Le thème que l'autre a mis, et ceux déjà eus à deux.
+  Object? themeDeLAutre(String discussion) => null;
+  List<Object> themesDuo(String discussion) => const [];
+  void proposeTheme(String discussion, Object theme) {}
+  void finisThemeDuo(String discussion) {}
+  void repondsTheme(String discussion, String message, {required bool accepte}) {}
 
   // Mes identités, désignées par leur nom de compte ; la première de [identites] est celle du compte. Le serveur ne
   // sait pas qu'elles vont ensemble.

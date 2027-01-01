@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/ecrans/liste_discussions.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/theme/couleurs.dart';
 
 import 'ecrans.dart';
 import 'outils.dart';
@@ -116,12 +117,29 @@ void main() {
     expect(find.text('Hors contacts'), findsNothing);
   });
 
-  testWidgets('le même thème se propose à l’autre', (t) async {
+  testWidgets('thème à deux : proposé, accepté par l’autre, puis chacun le sien', (t) async {
     final s = await ouvre(t);
-    await ecrans['themed']!(t);
-    await touche(t, find.text('Le même chez Lina'));
-    expect(s.memeTheme('lina'), isTrue);
+    await ecrans['duo']!(t);
+    await touche(t, find.text('Océan'));
+    await touche(t, find.text('Proposer à Lina'));
+    expect(s.themeDuo('lina')!.accepte, isFalse);
+    expect(s.discussion('lina')!.teinte, isNull);
+    s.accepteTheme('lina');
+    await pose(t);
+    expect(s.discussion('lina')!.teinte, Teinte.ocean);
+    await touche(t, find.text('« Océan »').last);
+    expect((s.themeDuo('lina'), s.discussion('lina')!.teinte), (null, null));
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('un thème reçu s’essaie pour soi seul, puis s’accepte', (t) async {
+    final s = await ouvre(t);
+    await ecrans['duoessai']!(t);
+    expect(find.text('Visible par vous seul'), findsOne);
+    expect(s.discussion('sarah')!.teinte, isNull);
+    await touche(t, find.text('Accepter'));
+    expect(s.discussion('sarah')!.teinte, Teinte.foret);
+    expect(find.text('Thème synchronisé'), findsOne);
   });
 
   testWidgets('tenir l’onglet Discussions : en choisir plusieurs, les archiver, les supprimer ici', (t) async {
@@ -130,7 +148,7 @@ void main() {
     expect(find.text('2 choisies'), findsOne);
     await touche(t, 'Archiver');
     expect(s.archivees.map((d) => d.id), unorderedEquals(['lina', 'papa']));
-    expect(find.bySemanticsLabel('Discussions'), findsOne);
+    expect(find.bySemanticsLabel('Discussions'), findsWidgets);
     await touche(t, find.text('Annuler'));
     expect(s.archivees, isEmpty);
 
@@ -145,6 +163,20 @@ void main() {
     expect(find.text('Sur ce téléphone seulement'), findsOne);
     await touche(t, find.text('Supprimer').last);
     expect(s.discussion('max'), isNull);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('un thème créé depuis « à deux » revient se proposer', (t) async {
+    final s = await ouvre(t);
+    await ecrans['duo']!(t);
+    await touche(t, find.text('Créer un thème').last);
+    for (var i = 0; i < 4; i++) {
+      await touche(t, find.text('Continuer'));
+    }
+    await touche(t, find.text('Enregistrer'));
+    expect(find.text('Le nouveau'), findsOne);
+    await touche(t, find.text('Proposer à Lina'));
+    expect(s.themeDuo('lina')!.theme, s.themes.single);
     await t.pump(const Duration(seconds: 6));
   });
 }

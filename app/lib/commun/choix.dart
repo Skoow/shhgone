@@ -72,6 +72,12 @@ class LigneChoix extends StatelessWidget {
 
 String _heure(int m) => '${'${m ~/ 60}'.padLeft(2, '0')}:${'${m % 60}'.padLeft(2, '0')}';
 
+/// « 9:00 » ou « 9h00 », en minutes depuis minuit ; rien si ce n'est pas une heure.
+int? lisHeure(String t) {
+  final m = RegExp(r'^([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)$').firstMatch(t.trim());
+  return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+}
+
 /// « Ne pas déranger » : une plage toute faite, ou la sienne.
 class _Horaires extends StatefulWidget {
   const _Horaires();
@@ -92,14 +98,12 @@ class _HorairesState extends State<_Horaires> {
     super.dispose();
   }
 
-  static int? _lis(String t) {
-    final m = RegExp(r'^([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)$').firstMatch(t.trim());
-    return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), dernier = Choix.horaires.valeurs.length - 1, de = _lis(_de.text), a = _lis(_a.text);
+    final c = Th.of(context),
+        dernier = Choix.horaires.valeurs.length - 1,
+        de = lisHeure(_de.text),
+        a = lisHeure(_a.text);
     Widget heure(String nom, TextEditingController t) => Expanded(
       child: Case(
         child: Row(

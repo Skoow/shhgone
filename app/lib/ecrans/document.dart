@@ -11,6 +11,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/trace.dart';
+import 'relecture.dart';
 import 'vision.dart';
 
 const _blanc = Color(0xFFFFFFFF);
@@ -19,6 +20,7 @@ const _blanc = Color(0xFFFFFFFF);
 Future<void> envoieDocument(BuildContext context, Discussion d) async {
   final s = Donnees.lis(context), x = await s.choisisDocument();
   if (x == null || !context.mounted) return;
+  final pages = s.pages(x);
   await feuille<void>(
     context,
     titre: 'Envoyer un document',
@@ -31,56 +33,47 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
         children: [
-          Touche(
-            nom: 'Ouvrir ${x.nom}',
-            retrait: .985,
-            onTap: () => voisDocument(f, s.pages(x), x.nom),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
+          AOuvrir(
+            nom: x.nom,
+            onOuvre: () => voisDocument(f, pages, x.nom, avant: true),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _Tete(x, c.encre, c.carte),
-                  Text("Toucher pour l'ouvrir", style: style(14, 400, c.gris)),
+                  FutureBuilder(
+                    future: pages,
+                    builder: (_, r) => r.data?.firstOrNull == null
+                        ? SizedBox(
+                            height: 90,
+                            child: Center(child: Duo('file-pdf', taille: 58, couleur: c.action)),
+                          )
+                        : DecoratedBox(
+                            decoration: const BoxDecoration(
+                              boxShadow: [BoxShadow(color: Color(0x240B1A33), blurRadius: 26, offset: Offset(0, 10))],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(7),
+                              child: Image.memory(r.data!.first, width: 128, excludeFromSemantics: true),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    x.nom,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: style(17, 600, c.encre).copyWith(height: 1.3),
+                  ),
+                  Text(enOctets(x.octets), style: style(14, 400, c.gris).copyWith(height: 1.3)),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            spacing: 9,
-            children: [
-              Expanded(
-                child: Touche(
-                  nom: 'Envoyer, à voir une seule fois',
-                  onTap: () => part(true),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 54),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: c.creux,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: c.trait, width: 1.5),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: 8,
-                      children: [
-                        UneVue(taille: 23, couleur: c.action),
-                        Flexible(
-                          child: Text('Une seule vue', textAlign: TextAlign.center, style: style(15.5, 600, c.action)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(child: Gros('Envoyer', onTap: () => part(false))),
-            ],
-          ),
+          Envois(onUneFois: () => part(true), onEnvoie: () => part(false)),
         ],
       );
     },

@@ -48,21 +48,39 @@ void main() {
   testWidgets('partager sa position se dit dans le fil, et s’arrête de là', (t) async {
     final s = await ouvre(t);
     await ecrans['lieu']!(t);
-    await touche(t, find.text('Partager ma position'));
-    expect(s.partageVers('lina'), isTrue);
-    await touche(t, 'Arrêter le partage');
+    await touche(t, find.text('8 h'));
+    await touche(t, find.text('Partager en direct'));
+    expect((s.messages('lina').last.contenu as Lieu).fin, heure.add(const Duration(hours: 8)));
     expect(s.partageVers('lina'), isFalse);
+    await touche(t, 'Arrêter le partage');
+    expect((s.messages('lina').last.contenu as Lieu).fin, heure);
     expect(find.text('Partage terminé'), findsOne);
   });
 
-  testWidgets('un groupe ne reçoit qu’un point fixe', (t) async {
+  testWidgets('dans les notes, un point fixe seulement', (t) async {
     final s = await ouvre(t);
-    await discussion(t, 'Famille');
+    await ecrans['notes']!(t);
     await touche(t, 'Joindre');
     await touche(t, 'Position');
-    expect(find.text('Partager ma position'), findsNothing);
-    await touche(t, find.text('Ce lieu seulement'));
-    expect((s.messages('famille').last.contenu as Lieu).direct, isFalse);
+    expect(find.text('Partager en direct'), findsNothing);
+    await touche(t, find.text('Ma position').last);
+    expect((s.messages(Discussion.idNotes).last.contenu as Lieu).direct, isFalse);
+  });
+
+  testWidgets('une photo se revoit avant de partir, avec un mot ou à voir une fois', (t) async {
+    final s = await ouvre(t);
+    final n = s.messages('max').length;
+    await ecrans['envoiephoto']!(t);
+    await touche(t, 'Ouvrir la photo');
+    await touche(t, 'Précédent');
+    expect(s.messages('max'), hasLength(n));
+    await t.enterText(find.byType(EditableText).last, 'Vue du lac');
+    await touche(t, 'Envoyer');
+    expect((s.messages('max').last.contenu as Photo).mot, 'Vue du lac');
+    await touche(t, 'Joindre');
+    await touche(t, find.bySemanticsLabel(RegExp('^Photo')).last);
+    await touche(t, 'Envoyer, à voir une seule fois');
+    expect((s.messages('max').last.contenu as Photo).vueUnique, isTrue);
   });
 
   testWidgets('rendez-vous sûr : demandé, accepté, prolongé, fini', (t) async {
@@ -82,7 +100,7 @@ void main() {
     expect(find.text('+ 30 min'), findsNothing);
   });
 
-  testWidgets('sans dire où, rien ne commence ; accepter est à gauche', (t) async {
+  testWidgets('sans dire où, rien ne commence ; accepter est à droite', (t) async {
     await ouvre(t);
     await ecrans['rdv']!(t);
     await t.enterText(find.byType(EditableText).last, ' a ');
@@ -92,7 +110,7 @@ void main() {
 
     await ouvre(t);
     await discussion(t, 'Noé');
-    expect(t.getCenter(find.text('Je veille')).dx, lessThan(t.getCenter(find.text('Je ne peux pas')).dx));
+    expect(t.getCenter(find.text('Je veille')).dx, greaterThan(t.getCenter(find.text('Je ne peux pas')).dx));
     await touche(t, find.text('Je veille'));
     expect(find.text("Veille active jusqu'à 22:00"), findsOne);
   });

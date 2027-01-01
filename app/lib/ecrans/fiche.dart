@@ -19,6 +19,7 @@ import 'appel.dart';
 import 'conversation.dart';
 import 'groupe.dart';
 import 'signalement.dart';
+import 'theme_deux.dart';
 import 'themes.dart';
 
 /// Durées d'effacement proposées, comptées depuis la lecture.
@@ -317,6 +318,7 @@ class _Fiche extends StatelessWidget {
               onTap: () => s.partage(id, !s.partageVers(id)),
             ),
           _ligneTheme(context, d),
+          ?ligneThemeDeux(context, d),
         ]),
         Groupe(marge: 0, [
           if (ici && epingles.isNotEmpty)

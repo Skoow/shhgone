@@ -225,13 +225,13 @@ class CarteRendezVous extends StatelessWidget {
           child: Row(
             spacing: 7,
             children: [
-              _bouton('Je veille', () => s.repondsVeille(discussion, message, accepte: true), fond: k, encre: fond),
               _bouton(
                 'Je ne peux pas',
                 () => s.repondsVeille(discussion, message, accepte: false),
                 fond: k.withValues(alpha: .15),
                 encre: k,
               ),
+              _bouton('Je veille', () => s.repondsVeille(discussion, message, accepte: true), fond: k, encre: fond),
             ],
           ),
         ),

@@ -72,10 +72,23 @@ class Texte extends Contenu {
 }
 
 class Photo extends Contenu {
-  const Photo(this.image, {this.largeur = 232, this.hauteur = 164, this.vueUnique = false});
+  const Photo(this.image, {this.largeur = 232, this.hauteur = 164, this.vueUnique = false, this.mot = '', this.film});
+
+  /// La photo, ou la première image d'une vidéo de durée [film].
   final Uint8List? image;
+  final Duration? film;
   final double largeur, hauteur;
   final bool vueUnique;
+  final String mot;
+
+  Photo avec({bool? vueUnique, String? mot}) => Photo(
+    image,
+    largeur: largeur,
+    hauteur: hauteur,
+    film: film,
+    vueUnique: vueUnique ?? this.vueUnique,
+    mot: mot ?? this.mot,
+  );
 }
 
 class Vocal extends Contenu {
@@ -259,9 +272,12 @@ class Document extends Contenu {
 
 /// Un point fixe ou, [direct], ma position tant que je la partage.
 class Lieu extends Contenu {
-  const Lieu(this.ou, {this.direct = false});
+  const Lieu(this.ou, {this.fin});
   final Offset ou;
-  final bool direct;
+
+  /// Suivie en direct jusque-là ; rien : un point fixe.
+  final DateTime? fin;
+  bool get direct => fin != null;
 }
 
 enum EtatVeille { demandee, active, refusee, finie }
@@ -297,10 +313,25 @@ class Avis extends Contenu {
   final String geste;
 }
 
+/// Le thème de l'autre, proposé pour nous deux : une [Teinte] ou un [ThemeCree].
+class ThemePropose extends Contenu {
+  const ThemePropose(this.theme);
+  final Object theme;
+}
+
+String nomDuTheme(Object t) => t is ThemeCree ? t.nom : (t as Teinte).nom;
+
 /// Un contenu en quelques mots, pour un aperçu ou une réponse.
 String enMots(Contenu c) => switch (c) {
   Texte(:final texte) => texte,
-  Photo(:final vueUnique) => vueUnique ? 'Photo à vue unique' : 'Photo',
+  Photo(:final vueUnique, :final mot, :final film) =>
+    vueUnique
+        ? '${film == null ? 'Photo' : 'Vidéo'} à vue unique'
+        : mot.isNotEmpty
+        ? mot
+        : film == null
+        ? 'Photo'
+        : 'Vidéo',
   Vocal(:final nom, :final repondeur, :final ecouteUnique) =>
     nom.isNotEmpty
         ? nom
@@ -313,9 +344,10 @@ String enMots(Contenu c) => switch (c) {
   FicheContact(:final personne) => 'Contact : ${personne.nom}',
   Sondage(:final question) => question,
   Document(:final nom) => nom,
-  Lieu(:final direct) => direct ? 'Position partagée' : 'Lieu',
+  Lieu(:final direct) => direct ? 'Position en direct' : 'Lieu',
   RendezVous() => 'Rendez-vous sûr',
   Avis(:final texte) => texte,
+  ThemePropose(:final theme) => 'Thème « ${nomDuTheme(theme)} »',
 };
 
 /// Peut partir vers une autre discussion : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
@@ -325,7 +357,7 @@ bool seTransfere(Contenu c) => switch (c) {
   Lieu(:final direct) => !direct,
   Vocal(:final ecouteUnique) => !ecouteUnique,
   Texte() || FicheContact() => true,
-  Protege() || Sondage() || RendezVous() || Avis() => false,
+  Protege() || Sondage() || RendezVous() || Avis() || ThemePropose() => false,
 };
 
 class Message {

@@ -115,6 +115,7 @@ String rebours(Duration d) {
   return '${h > 0 ? '$h:${_deux(s ~/ 60 % 60)}' : s ~/ 60}:${_deux(s % 60)}';
 }
 
+String moisCourt(DateTime d) => _moisCourts[d.month - 1];
 String mois(DateTime d) => _mois[d.month - 1];
 
 /// « Jeu. ».

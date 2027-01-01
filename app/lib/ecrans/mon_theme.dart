@@ -54,9 +54,9 @@ const _arc = [
 const _etapes = ['Fond', 'Couleur', 'Bulles', 'Police', 'Nom'];
 
 /// Commence un thème aux couleurs de celui qui est mis, pour l'app ou pour une discussion.
-void creeTheme(BuildContext context, {String? discussion}) {
+Future<void> creeTheme(BuildContext context, {String? discussion}) {
   final s = Donnees.lis(context), c = Th.lis(context), n = s.themes.length;
-  va(
+  return va(
     context,
     (_) => EcranMonTheme(
       ThemeCree(

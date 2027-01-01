@@ -212,10 +212,10 @@ final Map<String, Chemin> ecrans = {
   },
   'lieuenvoye': (t) async {
     await ecrans['lieu']!(t);
-    await touche(t, find.text('Partager ma position'));
+    await touche(t, find.text('Partager en direct'));
     await touche(t, 'Joindre');
     await touche(t, 'Position');
-    await touche(t, find.text('Ce lieu seulement'));
+    await touche(t, find.text('Ma position').last);
   },
   'lieugrand': (t) async {
     await ecrans['lieuenvoye']!(t);
@@ -295,7 +295,10 @@ final Map<String, Chemin> ecrans = {
   'enrlit': (t) async {
     await onglet(t, 'Appels');
     await touche(t, find.text('Enregistrés'));
-    await touche(t, find.bySemanticsLabel("Lire l'enregistrement").hitTestable());
+    final lire = find.bySemanticsLabel("Lire l'enregistrement");
+    await t.ensureVisible(lire.first);
+    await pose(t);
+    await touche(t, lire.hitTestable());
     await touche(t, 'Pause');
   },
   'nomme': (t) async {
@@ -521,7 +524,34 @@ final Map<String, Chemin> ecrans = {
   },
   'programme': (t) async {
     await ecrans['plustard']!(t);
-    await touche(t, find.text('Ce soir à 20:00'));
+    await touche(t, find.bySemanticsLabel('Ce soir à 20:00'));
+  },
+  'jourheure': (t) async {
+    await ecrans['plustard']!(t);
+    await touche(t, find.text('Personnaliser'));
+  },
+  'maquestion': (t) async {
+    await ecrans['envoiquestion']!(t);
+    await touche(t, find.text('Poser ma propre question'));
+  },
+  'envoiephoto': (t) async {
+    await discussion(t, 'Max');
+    await touche(t, 'Joindre');
+    await touche(t, find.bySemanticsLabel(RegExp('^Photo')));
+  },
+  'duo': (t) async {
+    await ecrans['themed']!(t);
+    await touche(t, find.text('Thème à deux'));
+  },
+  'duofait': (t) async {
+    await ecrans['duo']!(t);
+    await touche(t, find.text('Proposer à Lina'));
+    source(t).accepteTheme('lina');
+    await pose(t);
+  },
+  'duoessai': (t) async {
+    await ecrans['sarahconv']!(t);
+    await touche(t, find.text('Essayer'));
   },
   'protege': (t) async {
     await ecrans['envoi']!(t);
@@ -529,8 +559,7 @@ final Map<String, Chemin> ecrans = {
   },
   'retenu': (t) async {
     await ecrans['envoiquestion']!(t);
-    await t.enterText(find.byType(EditableText).last, "Où s'est-on rencontrés ?");
-    await pose(t);
+    await touche(t, find.text("Où s'est-on rencontrés\u202F?"));
     await touche(t, 'Envoyer la question');
   },
   'jugement': (t) async {

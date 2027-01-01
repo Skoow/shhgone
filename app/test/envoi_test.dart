@@ -87,12 +87,32 @@ void main() {
   testWidgets('trois visages refusés effacent le message', (t) async {
     await ouvre(t);
     await ecrans['recuvisage']!(t);
-    expect(find.text('1 essai sur 3'), findsOneWidget);
-    await touche(t, find.text('Réessayer'));
-    expect(find.text('2 essais sur 3'), findsOneWidget);
-    await touche(t, find.text('Réessayer'));
-    expect(find.text('3 essais sur 3, message effacé'), findsOneWidget);
-    expect(find.text('Réessayer'), findsNothing);
+    expect(find.bySemanticsLabel('2 essais sur 3'), findsOneWidget);
+    await touche(t, find.bySemanticsLabel('Réessayer'));
+    expect(find.bySemanticsLabel('1 essai sur 3'), findsOneWidget);
+    await touche(t, find.bySemanticsLabel('Réessayer'));
+    expect(find.text('Message effacé'), findsOneWidget);
+    expect(find.bySemanticsLabel('Réessayer'), findsNothing);
+  });
+
+  testWidgets('envoyé, un message protégé ne se rouvre pas chez moi', (t) async {
+    await ouvre(t);
+    await ecrans['protege']!(t);
+    expect(find.textContaining('5520', findRichText: true), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Message protégé, toucher')), findsNothing);
+  });
+
+  testWidgets('envoyer plus tard : un jour, une heure, et rien dans le passé', (t) async {
+    final s = await ouvre(t);
+    await ecrans['jourheure']!(t);
+    await t.enterText(find.byType(EditableText).last, '8:30');
+    await pose(t);
+    await touche(t, find.text('Auj.'));
+    expect(find.text('Heure passée'), findsOne);
+    await touche(t, find.text('Demain'));
+    await touche(t, find.text('Envoyer demain à 8:30'));
+    final q = s.messages('lina').last.prevu!;
+    expect((q.difference(heure).inHours, q.hour, q.minute), (14, 8, 30));
   });
 
   testWidgets('un protégé ne se copie pas et ne se transfère pas', (t) async {

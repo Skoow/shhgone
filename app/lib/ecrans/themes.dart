@@ -16,11 +16,16 @@ import '../theme/theme_cree.dart';
 import 'bulle.dart';
 import 'confort.dart';
 import 'mon_theme.dart';
+import 'theme_deux.dart';
 
 /// Le thème d'une seule discussion.
 Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
   context,
-  titre: 'Thème de cette discussion',
+  titre: !d.groupe
+      ? 'Thème'
+      : d.canal
+      ? 'Thème du canal'
+      : 'Thème du groupe',
   contenu: (f) {
     final s = Donnees.of(f), ici = s.discussion(d.id);
     if (ici == null) return const SizedBox();
@@ -33,37 +38,50 @@ Future<void> choisisTheme(BuildContext context, Discussion d) => feuille(
           choisie: ici.theme ?? ici.teinte,
           onChoix: (t) => t is ThemeCree ? s.metsTheme(d.id, t) : s.changeTeinte(d.id, t as Teinte?),
         ),
-        if (s.sait(Fonction.themes))
-          Ligne(
-            null,
-            'Créer un thème',
-            marge: 0,
-            onTap: () {
-              Navigator.of(f).pop();
-              _cree(context, discussion: d.id);
-            },
-          ),
-        // Une photo à moi ne part pas chez l'autre avec le thème.
-        if (!d.groupe && !d.notes && ici.theme?.photo == null && s.sait(Fonction.memeTheme))
-          Ligne(
-            null,
-            'Le même chez ${d.nom}',
-            marge: 0,
-            coche: s.memeTheme(d.id),
-            onTap: () {
-              final oui = !s.memeTheme(d.id);
-              s.proposeTheme(d.id, oui);
-              if (oui) dit(f, '${d.nom} pourra accepter ou garder le sien', icone: 'palette');
-            },
-          ),
+        const SizedBox(height: 4),
+        Groupe(marge: 0, [
+          if (!d.groupe && !d.notes && s.sait(Fonction.memeTheme))
+            Ligne(
+              'users',
+              'Thème à deux',
+              valeur: switch (s.themeDuo(d.id)) {
+                null => null,
+                (accepte: true, theme: _, mien: _) => 'Synchronisé',
+                _ => 'Proposé',
+              },
+              onTap: s.themeDuo(d.id)?.accepte == false
+                  ? null
+                  : () {
+                      Navigator.of(f).pop();
+                      proposeThemeADeux(context, d);
+                    },
+            ),
+          if (s.sait(Fonction.themes))
+            Ligne(
+              'palette',
+              'Créer un thème',
+              onTap: () {
+                Navigator.of(f).pop();
+                creeOuOffre(context, discussion: d.id);
+              },
+            ),
+        ]),
       ],
     );
   },
 );
 
-void _cree(BuildContext context, {String? discussion}) => Donnees.lis(context).peutCreerTheme
-    ? creeTheme(context, discussion: discussion)
-    : va(context, (_) => const EcranConfort());
+/// Crée un thème, ou montre l'offre qui le permet. [puis] : ce qu'on fait du thème créé.
+Future<void> creeOuOffre(
+  BuildContext context, {
+  String? discussion,
+  void Function(BuildContext context, ThemeCree t)? puis,
+}) async {
+  final s = Donnees.lis(context), nav = Navigator.of(context), avant = s.themes.length;
+  if (!s.peutCreerTheme) return va(nav.context, (_) => const EcranConfort());
+  await creeTheme(context, discussion: discussion);
+  if (puis != null && s.themes.length > avant && nav.mounted) puis(nav.context, s.themes.first);
+}
 
 /// Les thèmes en vignettes : ceux de Confort mènent à l'offre tant qu'elle n'est pas prise.
 class _Vignettes extends StatelessWidget {
@@ -80,20 +98,7 @@ class _Vignettes extends StatelessWidget {
     Widget une(Object? t) {
       final ferme = t is Teinte && !t.libre && !confort;
       final oui = t is ThemeCree && choisie is ThemeCree ? t.id == (choisie! as ThemeCree).id : t == choisie;
-      final (nom, d) = switch (t ?? propre!) {
-        final ThemeCree x => (x.nom, Couleurs.cree(x, nuit: c.nuit)),
-        final Object x => ((x as Teinte).nom, Couleurs(x, nuit: c.nuit)),
-      };
-      final titre = t == null ? "Celui de l'app" : nom;
-      Widget trait(double gauche, double large, double haut, Color k) => Positioned(
-        left: gauche,
-        top: haut,
-        width: large,
-        height: 13.5,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      final titre = t == null ? "Celui de l'app" : nomDuTheme(t);
       return Touche(
         choisi: oui,
         nom: "$titre${ferme ? ', avec Confort' : ''}",
@@ -103,39 +108,10 @@ class _Vignettes extends StatelessWidget {
           child: Column(
             spacing: 8,
             children: [
-              Container(
+              SizedBox(
                 height: 104,
-                foregroundDecoration: oui
-                    ? BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: c.action, width: 2.5),
-                      )
-                    : null,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: d.fondConversation, borderRadius: BorderRadius.circular(22)),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Th(c: d, child: const Semis()),
-                    ),
-                    trait(7, 40, 16, d.recue),
-                    trait(22, 45, 37, d.envoyee),
-                    trait(7, 29, 58, d.recue),
-                    if (oui)
-                      Positioned(
-                        right: 6,
-                        bottom: 8,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
-                          child: Ic('check', taille: 16, couleur: c.sur),
-                        ),
-                      ),
-                    if (ferme) const Positioned(right: 6, top: 6, child: PastilleConfort()),
-                  ],
-                ),
+                width: double.infinity,
+                child: Vignette(t ?? propre!, choisie: oui, coin: ferme ? const PastilleConfort() : null),
               ),
               Text(titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(13, 600, c.encre)),
             ],
@@ -161,6 +137,67 @@ class _Vignettes extends StatelessWidget {
   }
 }
 
+/// Un thème en petit : son fond, et trois bulles.
+class Vignette extends StatelessWidget {
+  const Vignette(this.t, {super.key, this.choisie = false, this.rayon = 22, this.coin});
+  final Object t;
+  final bool choisie;
+  final double rayon;
+  final Widget? coin;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), d = Couleurs.du(t, nuit: c.nuit);
+    return LayoutBuilder(
+      builder: (_, b) {
+        final l = b.maxWidth, h = b.maxHeight;
+        Widget trait(double gauche, double large, double haut, Color k) => Positioned(
+          left: l * gauche,
+          top: h * haut,
+          width: l * large,
+          height: h * .13,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(10)),
+          ),
+        );
+        return Container(
+          foregroundDecoration: choisie
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(rayon),
+                  border: Border.all(color: c.action, width: 2.5),
+                )
+              : null,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: d.fondConversation, borderRadius: BorderRadius.circular(rayon)),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Th(c: d, child: const Semis()),
+              ),
+              trait(.09, .54, .16, d.recue),
+              trait(.29, .62, .36, d.envoyee),
+              trait(.09, .42, .56, d.recue),
+              if (choisie)
+                Positioned(
+                  right: 6,
+                  bottom: 8,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
+                    child: Ic('check', taille: 16, couleur: c.sur),
+                  ),
+                ),
+              if (coin != null) Positioned(right: 6, top: 6, child: coin!),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Réglages, Couleurs : un aperçu, les douze thèmes et les dessins du fond.
 class EcranThemes extends StatelessWidget {
   const EcranThemes({super.key});
@@ -179,7 +216,7 @@ class EcranThemes extends StatelessWidget {
           onChoix: (t) => s.regle(t is ThemeCree ? r.avec(theme: t) : r.avec(teinte: t! as Teinte)),
         ),
         Groupe(marge: 14, [
-          if (s.sait(Fonction.themes)) Ligne('plus', 'Créer un thème', onTap: () => _cree(context)),
+          if (s.sait(Fonction.themes)) Ligne('plus', 'Créer un thème', onTap: () => creeOuOffre(context)),
           if (r.theme case final t?) ...[
             Ligne(
               'pencil-simple',

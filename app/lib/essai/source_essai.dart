@@ -319,6 +319,7 @@ class SourceEssai extends Source {
           ),
         ),
         m('moi', 10, 0, const Texte("Je t'envoie l'adresse"), etat: EtatEnvoi.envoye),
+        m('sarah', 10, 2, const ThemePropose(Teinte.foret)),
       ],
     };
     _categories = [
@@ -545,13 +546,56 @@ class SourceEssai extends Source {
     _change(discussion, (d) => d.avec(heure: maintenant, apercu: Apercu(enMots(c)), nonLus: d.nonLus + 1));
   }
 
-  final _memes = <String>{};
+  final _duos = <String, ({Object theme, bool accepte, Object? mien})>{};
   @override
-  bool memeTheme(String discussion) => _memes.contains(discussion);
+  ({Object theme, bool accepte, Object? mien})? themeDuo(String discussion) => _duos[discussion];
   @override
-  void proposeTheme(String discussion, bool oui) {
-    oui ? _memes.add(discussion) : _memes.remove(discussion);
+  Object? themeDeLAutre(String discussion) => discussion == 'lina' ? Teinte.petale : Teinte.foret;
+  final _dejaDuo = <String, List<Object>>{
+    'lina': [Teinte.petale, Teinte.ocean],
+  };
+  @override
+  List<Object> themesDuo(String discussion) => _dejaDuo[discussion] ?? const [];
+
+  Object? _mien(String d) => _discussions[d]?.theme ?? _discussions[d]?.teinte;
+  void _habille(String d, Object? t) => t is ThemeCree ? metsTheme(d, t) : changeTeinte(d, t as Teinte?);
+
+  @override
+  void proposeTheme(String discussion, Object theme) {
+    finisThemeDuo(discussion);
+    _duos[discussion] = (theme: theme, accepte: false, mien: _mien(discussion));
     notifyListeners();
+    if (_fixe == null) Timer(const Duration(seconds: 3), () => accepteTheme(discussion));
+  }
+
+  /// L'autre accepte le thème proposé.
+  void accepteTheme(String discussion) {
+    final p = _duos[discussion];
+    if (p != null && !p.accepte) _aDeux(discussion, p.theme);
+  }
+
+  void _aDeux(String d, Object t) {
+    final mien = _mien(d);
+    _habille(d, t);
+    _duos[d] = (theme: t, accepte: true, mien: mien);
+    _dejaDuo[d] = [t, ...themesDuo(d).where((x) => x != t)];
+    _pose(d, Avis('palette', 'Thème synchronisé', '« ${nomDuTheme(t)} »'));
+  }
+
+  @override
+  void finisThemeDuo(String discussion) {
+    final p = _duos.remove(discussion);
+    if (p == null) return;
+    if (!p.accepte) return notifyListeners();
+    _habille(discussion, p.mien);
+    _pose(discussion, const Avis('palette', 'Chacun son thème', 'Désynchronisé par vous'));
+  }
+
+  @override
+  void repondsTheme(String discussion, String message, {required bool accepte}) {
+    final t = _fils[discussion]!.firstWhere((m) => m.id == message).contenu as ThemePropose;
+    efface(discussion, message, partout: false);
+    if (accepte) _aDeux(discussion, t.theme);
   }
 
   Discussion _ferme(Discussion d) =>
@@ -702,8 +746,10 @@ class SourceEssai extends Source {
   @override
   void changeNotif(String discussion, int? rang) => _change(discussion, (d) => d.avec(notif: () => rang));
   @override
-  void changeTeinte(String discussion, Teinte? t) =>
-      _change(discussion, (d) => d.avec(teinte: () => t, theme: () => null));
+  void changeTeinte(String discussion, Teinte? t) {
+    _duos.remove(discussion);
+    _change(discussion, (d) => d.avec(teinte: () => t, theme: () => null));
+  }
 
   @override
   bool get peutCreerTheme => true;
@@ -724,8 +770,10 @@ class SourceEssai extends Source {
   }
 
   @override
-  void metsTheme(String discussion, ThemeCree t) =>
-      _change(discussion, (d) => d.avec(teinte: () => null, theme: () => t));
+  void metsTheme(String discussion, ThemeCree t) {
+    _duos.remove(discussion);
+    _change(discussion, (d) => d.avec(teinte: () => null, theme: () => t));
+  }
 
   @override
   VoidCallback supprimeTheme(ThemeCree t) {
@@ -1111,6 +1159,13 @@ class SourceEssai extends Source {
     notifyListeners();
   }
 
+  @override
+  void suisMoi(String discussion, Duration pendant) =>
+      ecris(discussion, Lieu(position(moi.id)!.ou, fin: maintenant.add(pendant)));
+  @override
+  void arreteSuivi(String discussion, String message) =>
+      _message(discussion, message, (m) => m.avec(contenu: Lieu((m.contenu as Lieu).ou, fin: maintenant)));
+
   List<Message> _lus(String discussion) => [
     for (final m in _fils[discussion] ?? const <Message>[])
       if (m.fin?.isAfter(maintenant) ?? true) m,
@@ -1210,6 +1265,8 @@ class SourceEssai extends Source {
 
   @override
   void joins(String discussion, Piece p) => ecris(discussion, Photo(paysage));
+  @override
+  Future<Photo?> choisisPhoto() async => Photo(paysage);
 
   final _prise = ValueNotifier<Prise?>(null);
   Prise? _jetee;

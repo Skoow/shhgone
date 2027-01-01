@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/champ.dart';
+import '../commun/choix.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
@@ -56,7 +57,8 @@ List<_Choix> _choix(BuildContext context, Attente a) {
           "${d.nom} répond d'abord, puis il part",
           () => feuille<void>(
             context,
-            titre: 'Votre question à ${d.nom}',
+            titre: 'Question à ${d.nom}',
+            info: "Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.",
             contenu: (f) => _Question(a, onEnvoie: (q) => a.envoie(a.prends(), question: q)),
           ),
         ),
@@ -65,32 +67,191 @@ List<_Choix> _choix(BuildContext context, Attente a) {
 
 Future<void> _plusTard(BuildContext context, Attente a) {
   final n = Donnees.lis(context).maintenant;
+  void part(DateTime q) => a.envoie(a.prends(), quand: q);
   return feuille(
     context,
     titre: 'Envoyer plus tard',
     contenu: (f) {
-      DateTime le(int jours, int h) => DateTime(n.year, n.month, n.day + jours, h);
-      final heure = n.add(const Duration(hours: 1));
+      final c = Th.of(f);
+      Widget tuile(String icone, String jour, DateTime q) => Expanded(
+        child: Touche(
+          nom: '$jour à ${hm(q)}',
+          onTap: () {
+            Navigator.of(f).pop();
+            part(q);
+          },
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Ic(icone, taille: 28, couleur: c.action),
+                const SizedBox(height: 12),
+                Text(jour, style: style(15, 400, c.gris).copyWith(height: 1.35)),
+                FittedBox(child: Text('${q.hour}:00', style: style(27, 640, c.encre, -.5).copyWith(height: 1.1))),
+              ],
+            ),
+          ),
+        ),
+      );
       return Column(
+        spacing: 10,
         children: [
-          for (final (t, q) in [
-            ('dans 1 heure', heure),
-            for (final q in [if (n.hour < 20) le(0, 20), le(1, 9), DateTime(n.year + 1)]) (moment(q, n), q),
-          ])
-            Ligne(
-              null,
-              t[0].toUpperCase() + t.substring(1),
-              marge: 0,
+          Row(
+            spacing: 10,
+            children: [
+              if (n.hour < 20) tuile('sun-horizon', 'Ce soir', DateTime(n.year, n.month, n.day, 20)),
+              tuile('sun', 'Demain', DateTime(n.year, n.month, n.day + 1, 9)),
+            ],
+          ),
+          Container(
+            decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+            clipBehavior: Clip.antiAlias,
+            child: Ligne(
+              'calendar-dots',
+              'Personnaliser',
               onTap: () {
                 Navigator.of(f).pop();
-                a.envoie(a.prends(), quand: q);
+                feuille<void>(
+                  context,
+                  titre: 'Jour et heure',
+                  contenu: (_) => _JourHeure(n, onEnvoie: part),
+                );
               },
             ),
+          ),
         ],
       );
     },
   );
 }
+
+/// Un jour parmi les trente à venir, et l'heure ; le bouton redit les deux.
+class _JourHeure extends StatefulWidget {
+  const _JourHeure(this.maintenant, {required this.onEnvoie});
+  final DateTime maintenant;
+  final ValueChanged<DateTime> onEnvoie;
+  @override
+  State<_JourHeure> createState() => _JourHeureState();
+}
+
+class _JourHeureState extends State<_JourHeure> {
+  final _heure = TextEditingController(text: '09:00');
+  var _jour = 1;
+
+  @override
+  void dispose() {
+    _heure.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), n = widget.maintenant, h = lisHeure(_heure.text);
+    DateTime le(int j, [int minutes = 0]) => DateTime(n.year, n.month, n.day + j, minutes ~/ 60, minutes % 60);
+    final q = h == null ? null : le(_jour, h), passee = q != null && !q.isAfter(n);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(
+            spacing: 8,
+            children: [
+              for (var j = 0; j < 30; j++)
+                Touche(
+                  nom: '${jourSemaine(le(j))} ${le(j).day} ${mois(le(j))}',
+                  choisi: j == _jour,
+                  onTap: () => setState(() => _jour = j),
+                  child: _Jour(
+                    haut: const ['Auj.', 'Demain'].elementAtOrNull(j) ?? jourCourt(le(j)).toLowerCase(),
+                    le: le(j),
+                    choisi: j == _jour,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          margin: const EdgeInsets.only(top: 12, bottom: 14),
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(22)),
+          child: Row(
+            children: [
+              Expanded(child: Text('Heure', style: style(17, 400, c.encre))),
+              Container(
+                width: 104,
+                constraints: const BoxConstraints(minHeight: 46),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.action.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Champ(
+                  texte: _heure,
+                  indice: '00:00',
+                  nom: 'Heure',
+                  clavier: TextInputType.datetime,
+                  max: 5,
+                  taille: 22,
+                  graisse: 640,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Gros(
+          passee
+              ? 'Heure passée'
+              : q == null
+              ? 'Envoyer'
+              : 'Envoyer ${moment(q, n)}',
+          onTap: q == null || passee
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  widget.onEnvoie(q);
+                },
+        ),
+      ],
+    );
+  }
+}
+
+class _Jour extends StatelessWidget {
+  const _Jour({required this.haut, required this.le, required this.choisi});
+  final String haut;
+  final DateTime le;
+  final bool choisi;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), petit = style(13, 400, choisi ? c.sur : c.gris).copyWith(height: 1.3);
+    return AnimatedContainer(
+      duration: t2,
+      width: 64,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(color: choisi ? c.action : c.carte, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        children: [
+          FittedBox(child: Text(haut, style: petit)),
+          Text('${le.day}', style: style(22, 640, choisi ? c.sur : c.encre).copyWith(height: 1.25)),
+          FittedBox(child: Text(moisCourt(le), style: petit)),
+        ],
+      ),
+    );
+  }
+}
+
+const _questions = [
+  "Où s'est-on rencontrés\u202F?",
+  'Qui nous a présentés\u202F?',
+  "Où s'est-on vus la dernière fois\u202F?",
+];
 
 /// La personne n'est pas vérifiée : elle répond d'abord à une question, que je juge.
 class _Question extends StatefulWidget {
@@ -102,76 +263,126 @@ class _Question extends StatefulWidget {
 }
 
 class _QuestionState extends State<_Question> {
-  final _texte = TextEditingController();
+  final _texte = TextEditingController(), _foyer = FocusNode();
+  int? _choisie;
+  var _perso = false;
 
   @override
   void dispose() {
     _texte.dispose();
+    _foyer.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), texte = widget.a.texte, q = _texte.text.trim();
+    final c = Th.of(context), texte = widget.a.texte;
+    final q = _perso
+        ? _texte.text.trim()
+        : _choisie == null
+        ? ''
+        : _questions[_choisie!];
     void envoie() {
       Navigator.of(context).pop();
       widget.onEnvoie(q);
     }
 
+    Widget ligne(Widget child) => Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+      child: child,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Le message reste sur ce téléphone. Il est envoyé seulement si la réponse est validée.',
-          style: style(15.5, 400, c.gris).copyWith(height: 1.4),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          spacing: 14,
-          children: [
-            Expanded(child: Text('Votre message', style: style(14.5, 400, c.gris))),
-            Flexible(
-              flex: 2,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: c.envoyee,
-                  borderRadius: BorderRadius.circular(18).copyWith(bottomRight: const Radius.circular(5)),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 15, 8),
+            decoration: BoxDecoration(
+              color: c.envoyee,
+              borderRadius: BorderRadius.circular(19).copyWith(bottomRight: const Radius.circular(6)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 7,
+              children: [
+                Ic('lock-simple!', taille: 18, couleur: c.surEnvoyee),
+                if (texte == null) Ic('microphone', taille: 18, couleur: c.surEnvoyee),
+                Flexible(
+                  child: Text.rich(
+                    avecEmojis(fine(texte ?? 'Vocal'), taille: 16),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style(16, 400, c.surEnvoyee).copyWith(height: 1.3),
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 7,
+              ],
+            ),
+          ),
+        ),
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: Lignes(gauche: 18, [
+            for (final (i, t) in _questions.indexed)
+              Touche(
+                choisi: !_perso && i == _choisie,
+                retrait: .985,
+                onTap: () => setState(() {
+                  _choisie = i;
+                  _perso = false;
+                }),
+                child: ligne(
+                  Row(
+                    spacing: 12,
+                    children: [
+                      Expanded(child: Text(t, style: style(16.5, 500, c.encre))),
+                      Rad(!_perso && i == _choisie),
+                    ],
+                  ),
+                ),
+              ),
+            if (_perso)
+              ligne(
+                Row(
+                  spacing: 12,
                   children: [
-                    if (texte == null) Ic('microphone', taille: 18, couleur: c.surEnvoyee),
-                    Flexible(
-                      child: Text.rich(
-                        avecEmojis(fine(texte ?? 'Vocal'), taille: 15.5),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: style(15.5, 400, c.surEnvoyee),
+                    Ic('pencil-simple', taille: 21, couleur: c.action),
+                    Expanded(
+                      child: Champ(
+                        texte: _texte,
+                        foyer: _foyer,
+                        indice: 'Votre question',
+                        nom: 'Votre question',
+                        max: 80,
+                        onChanged: (_) => setState(() {}),
+                        onValide: q.isEmpty ? null : (_) => envoie(),
                       ),
                     ),
                   ],
                 ),
+              )
+            else
+              Touche(
+                retrait: .985,
+                onTap: () {
+                  setState(() => _perso = true);
+                  _foyer.requestFocus();
+                },
+                child: ligne(
+                  Row(
+                    spacing: 12,
+                    children: [
+                      Ic('pencil-simple', taille: 21, couleur: c.action),
+                      Expanded(child: Text('Poser ma propre question', style: style(16.5, 600, c.action))),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+          ]),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Text('Votre question', style: style(15, 600, c.encre)),
-        ),
-        Case(
-          child: Champ(
-            texte: _texte,
-            indice: "Où s'est-on rencontrés\u202F?",
-            nom: 'Votre question',
-            max: 80,
-            onChanged: (_) => setState(() {}),
-            onValide: q.isEmpty ? null : (_) => envoie(),
-          ),
-        ),
-        const SizedBox(height: 18),
         Gros('Envoyer la question', onTap: q.isEmpty ? null : envoie),
       ],
     );

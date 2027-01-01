@@ -8,6 +8,7 @@ import 'outils.dart';
 /// Chaque fonction de l'hôte, où la trouver, et ce qui ne doit pas s'y voir tant qu'elle n'est pas branchée.
 final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.photos: (ecrans['joindre']!, () => find.bySemanticsLabel(RegExp(r'^Photo(, vidéo)?$'))),
+  Fonction.relecture: (ecrans['envoiephoto']!, () => find.text('Toucher pour ouvrir')),
   Fonction.videos: (ecrans['joindre']!, () => _nom('Photo, vidéo')),
   Fonction.camera: (ecrans['conversation']!, () => _nom('Appareil photo')),
   Fonction.vocaux: (ecrans['conversation']!, () => _nom('Message vocal')),
@@ -32,7 +33,7 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.archives: (ecrans['glisse']!, () => _nom('Archiver')),
   Fonction.nettoyage: (ecrans['glisse']!, () => _nom('Nettoyer')),
   Fonction.demandeMot: (_ajoute, () => find.text('Envoyer la demande')),
-  Fonction.memeTheme: (ecrans['themed']!, () => find.text('Le même chez Lina')),
+  Fonction.memeTheme: (ecrans['themed']!, () => find.text('Thème à deux')),
   Fonction.suppression: (ecrans['menudisc']!, () => find.text('Supprimer')),
   Fonction.verrou: (ecrans['menudisc']!, () => find.text('Verrouiller')),
   Fonction.cachees: (ecrans['menudisc']!, () => find.text('Cacher')),
