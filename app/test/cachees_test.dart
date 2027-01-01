@@ -24,8 +24,12 @@ void main() {
     await pose(t);
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, 0);
+    await touche(t, find.text('Utiliser 6 chiffres'));
     await t.enterText(find.byType(EditableText), '4817');
     await pose(t);
+    await touche(t, 'Enregistrer');
+    expect(s.codeSecret, 0, reason: 'six cases, quatre chiffres');
+    await touche(t, find.text('Utiliser 4 chiffres'));
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, 4);
   });
@@ -38,19 +42,11 @@ void main() {
     await touche(t, find.text('Cacher'));
     expect(find.text('Papa'), findsNothing);
     expect(s.discussions.fold(0, (n, d) => n + d.nonLus), lessThan(n));
-<<<<<<< HEAD
-    await cherche(t, '4818');
-    expect(find.text('Aucun résultat.'), findsOne);
-    expect(find.text('Cachées'), findsNothing);
-    await cherche(t, '4817');
-    expect(find.text('Cachées'), findsOne);
-=======
     await cherche(t, '4818');
     expect(find.text('Aucun résultat'), findsOne);
     expect(find.text('Discussions cachées'), findsNothing);
     await cherche(t, '4817');
     expect(find.text('Discussions cachées'), findsOne);
->>>>>>> 57fff97 (App : discussions et gestes de la liste comme la maquette)
     expect(find.text('Papa'), findsOne);
     await onglet(t, 'Contacts');
     await onglet(t, 'Discussions');

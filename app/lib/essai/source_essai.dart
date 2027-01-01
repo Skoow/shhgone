@@ -1437,6 +1437,13 @@ class SourceEssai extends Source {
   void telechargePhoto(String discussion, String message) =>
       _message(discussion, message, (m) => m.avec(contenu: (m.contenu as Photo).avec(gardee: true)));
 
+  @override
+  void renvoieFichier(String discussion, String message) {
+    final a = messages(discussion).firstWhere((m) => m.id == message).contenu as Avis;
+    efface(discussion, message, partout: false);
+    ecris(discussion, Document(a.texte, 1900000000, ref: a.texte, fin: maintenant.add(const Duration(hours: 12))));
+  }
+
   final _arrivees = <String, Timer>{};
   @override
   void telecharge(String discussion, String message) {

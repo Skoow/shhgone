@@ -51,15 +51,15 @@ Future<void> voisPhoto(BuildContext context, Photo p, {bool avant = false, VoidC
                   onTelecharge();
                 },
                 child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(24)),
+                  height: 50,
+                  padding: const EdgeInsets.only(left: 19, right: 24),
+                  decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(25)),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 9,
                     children: [
-                      const Ic('download-simple', taille: 20, couleur: _blanc),
-                      Text('Télécharger', style: style(16, 600, _blanc)),
+                      const Ic('download-simple', taille: 21, couleur: Color(0xFF15171C)),
+                      Text('Télécharger', style: style(16, 600, const Color(0xFF15171C))),
                     ],
                   ),
                 ),
@@ -86,8 +86,8 @@ class _Sortie extends StatelessWidget {
       child: Rond(
         avant ? 'caret-left' : 'x',
         nom: avant ? 'Précédent' : 'Fermer',
-        fond: c.carte,
-        couleur: c.encre,
+        fond: avant ? c.carte : const Color(0x2EFFFFFF),
+        couleur: avant ? c.encre : _blanc,
         onTap: () => Navigator.of(context).pop(),
       ),
     );

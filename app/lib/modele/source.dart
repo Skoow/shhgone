@@ -357,6 +357,9 @@ abstract class Source extends ChangeNotifier {
   Future<List<Uint8List>> ouvreDocument(String discussion, String message) async => const [];
   void telecharge(String discussion, String message) {}
   void telechargePhoto(String discussion, String message) {}
+
+  /// Le gros fichier d'un [Avis.perdu], s'il est encore sur ce téléphone.
+  void renvoieFichier(String discussion, String message) {}
   void arreteTelechargement(String discussion, String message) {}
 
   /// Rendez-vous sûr : l'alerte part sans l'app de la personne, même téléphone éteint.

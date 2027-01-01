@@ -189,7 +189,8 @@ void main() {
     for (final k in s.categories) {
       expect(t.getRect(find.bySemanticsLabel(RegExp('^${k.nom}'))).right, lessThanOrEqualTo(320));
     }
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, find.text('Modifier'));
     await touche(t, 'Modifier Voisins');
     expect(find.bySemanticsLabel(RegExp(r'^(Bleu|Violet|Rose|Orange|Ambre|Vert|Turquoise|Gris)$')), findsNWidgets(3));

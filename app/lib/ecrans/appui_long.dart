@@ -178,7 +178,7 @@ class _Places extends MultiChildLayoutDelegate {
     final he = emojis ? e.height + 8 : 0.0;
     final p = layoutChild(
       _Id.panneau,
-      BoxConstraints(maxWidth: 236, maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
+      BoxConstraints(maxWidth: 276, maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
     );
     final h = min(r.height, max(0.0, bas - haut - he - p.height - 10));
     final y = max(haut + he, min(r.top, bas - p.height - 10 - h));
@@ -290,7 +290,8 @@ class _Panneau extends StatelessWidget {
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: _ombre),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: ColoredBox(
+        child: Container(
+          width: haut.length > 3 ? 276 : 236,
           color: c.carte,
           child: SingleChildScrollView(
             child: Column(

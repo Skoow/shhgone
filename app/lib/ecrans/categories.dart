@@ -29,19 +29,18 @@ int suisCategorie(List<Categorie> avant, List<Categorie> l, int rang) {
 }
 
 /// Toutes les catégories, en liste. Rend le rang choisi (0 : toutes), ou rien.
-Future<int?> choisisCategorie(BuildContext context, int choisie) => feuille<int>(
+Future<int?> choisisCategorie(BuildContext context) => feuille<int>(
   context,
   titre: 'Catégories',
   suite: Builder(
     builder: (x) =>
         Text('${Donnees.of(x).categories.length} sur ${Categorie.max}', style: style(14, 500, Th.of(x).gris, .1)),
   ),
-  contenu: (_) => _Liste(choisie),
+  contenu: (_) => const _Liste(),
 );
 
 class _Liste extends StatefulWidget {
-  const _Liste(this.choisie);
-  final int choisie;
+  const _Liste();
 
   @override
   State<_Liste> createState() => _ListeState();
@@ -49,15 +48,13 @@ class _Liste extends StatefulWidget {
 
 class _ListeState extends State<_Liste> {
   var _modifie = false;
-  late var _choisie = widget.choisie;
-  List<Categorie>? _avant;
 
   /// La rangée tenue : son rang, sa hauteur, et de combien le doigt l'a déplacée.
   int? _tenue;
   var _haut = 0.0, _dy = 0.0;
 
   Future<void> _ouvre([int? rang]) async {
-    final nouvelle = await _regleCategorie(context, rang);
+    final nouvelle = await regleCategorie(context, rang);
     if (nouvelle != null && mounted) Navigator.of(context).pop(nouvelle);
   }
 
@@ -95,8 +92,6 @@ class _ListeState extends State<_Liste> {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), l = s.categories, n = l.length;
-    if (_avant != null && !identical(_avant, l)) _choisie = suisCategorie(_avant!, l, _choisie);
-    _avant = l;
     Widget rangee(int i) {
       final (:contacts, :groupes, :nonLus) = _dedans(s, i == 0 ? null : l[i - 1]);
       return _Rangee(
@@ -106,14 +101,14 @@ class _ListeState extends State<_Liste> {
           if (groupes > 0) '$groupes groupe${groupes > 1 ? 's' : ''}',
         ].join(', '),
         nonLus: _modifie ? 0 : nonLus,
-        choisie: i == _choisie,
+        choisie: i == 0,
         onTap: () => Navigator.of(context).pop(i),
       );
     }
 
     return Column(
       children: [
-        _Case(choisie: _choisie == 0, child: rangee(0)),
+        _Case(choisie: true, child: rangee(0)),
         for (var i = 0; i < n; i++)
           Builder(
             key: ObjectKey(l[i]),
@@ -150,7 +145,6 @@ class _ListeState extends State<_Liste> {
                   curve: vite,
                   transform: Matrix4.translationValues(0, tenue ? _dy : place * _haut, 0),
                   child: _Case(
-                    choisie: _choisie == i + 1,
                     tenue: tenue,
                     enveloppe: (fond, e) =>
                         Tirer(fond: fond, rayon: 18, versDroite: supprime, versGauche: supprime, child: e),
@@ -209,7 +203,7 @@ class _ListeState extends State<_Liste> {
 
 /// Le fond d'une rangée : celui de la feuille, teinté si on la regarde, soulevé si on la tient.
 class _Case extends StatelessWidget {
-  const _Case({required this.choisie, this.tenue = false, this.enveloppe, required this.child});
+  const _Case({this.choisie = false, this.tenue = false, this.enveloppe, required this.child});
   final bool choisie, tenue;
   final Widget Function(Color fond, Widget child)? enveloppe;
   final Widget child;
@@ -344,7 +338,7 @@ void _supprimeCategorie(BuildContext context, int rang) {
 /// Les catégories d'une discussion, cochées sur place.
 Future<void> rangeDiscussion(BuildContext context, Discussion d) async {
   if (!Donnees.lis(context).categories.any((k) => k.auto == null)) {
-    await _regleCategorie(context, null, dedans: d.id);
+    await regleCategorie(context, null, dedans: d.id);
     return;
   }
   await feuille<void>(
@@ -383,7 +377,7 @@ Future<void> rangeDiscussion(BuildContext context, Discussion d) async {
             Touche(
               onTap: () {
                 Navigator.of(f).pop();
-                _regleCategorie(context, null, dedans: d.id);
+                regleCategorie(context, null, dedans: d.id);
               },
               child: Container(
                 constraints: const BoxConstraints(minHeight: 52),
@@ -406,7 +400,7 @@ Future<void> rangeDiscussion(BuildContext context, Discussion d) async {
 }
 
 /// Crée ou change une catégorie. Rend le rang de celle qui vient d'être créée.
-Future<int?> _regleCategorie(BuildContext context, int? rang, {String? dedans}) => feuille<int>(
+Future<int?> regleCategorie(BuildContext context, int? rang, {String? dedans}) => feuille<int>(
   context,
   titre: rang == null ? 'Nouvelle catégorie' : 'Modifier la catégorie',
   contenu: (_) => _Reglage(rang, dedans),

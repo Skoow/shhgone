@@ -11,12 +11,14 @@ import '../commun/page.dart';
 import '../commun/plan.dart' show distance;
 import '../commun/route.dart';
 import '../commun/segments.dart';
+import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
+import 'carte.dart' show recue;
 import 'conversation.dart';
 import 'groupe.dart';
 import 'lieu.dart' show EcranLieu, MiniCarte;
@@ -231,63 +233,82 @@ class ChoixDuree extends StatelessWidget {
 
 /// Ce contact me montre où il est : ici et dans la discussion, jamais dans la Carte.
 class _EnDirect extends StatelessWidget {
-  const _EnDirect(this.ou, this.p);
-  final Offset ou;
+  const _EnDirect(this.o, this.p);
+  final Position o;
   final Personne p;
 
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), moi = s.position(s.moi.id);
+    final vert = Color(c.nuit ? 0xFF4FD08C : 0xFF178A46), sur = Color(c.nuit ? 0xFF06180F : 0xFFFFFFFF);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Touche(
-        nom: 'En temps réel, agrandir la carte',
-        retrait: .985,
-        onTap: () => va(context, (_) => EcranLieu(ou, qui: p, direct: true, mot: 'En temps réel')),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: SizedBox(
-            height: 140,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                MiniCarte(ou, qui: p, direct: true),
-                Positioned(
-                  left: 10,
-                  bottom: 10,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(11, 6, 12, 6),
-                    decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(15)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          spacing: 6,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(color: Color(0xFF35C98A), shape: BoxShape.circle),
-                            ),
-                            Text(
-                              'En temps réel',
-                              style: style(14, 650, Color(c.nuit ? 0xFF5FD39B : 0xFF137A46)).copyWith(height: 1.3),
-                            ),
-                          ],
-                        ),
-                        if (moi != null)
-                          Text(
-                            'à ${distance(s.fond, moi.ou, ou)}',
-                            style: style(13, 500, c.gris).copyWith(height: 1.3),
+      padding: const EdgeInsets.only(top: 11, bottom: 16),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              border: Border.all(color: vert, width: 2),
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: Touche(
+              nom: 'Position en temps réel, agrandir la carte',
+              retrait: .985,
+              onTap: () => va(context, (_) => EcranLieu(o.ou, qui: p, direct: true, mot: 'En temps réel')),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  height: 140,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MiniCarte(o.ou, qui: p, direct: true),
+                      Positioned(
+                        left: 10,
+                        bottom: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(14)),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (moi != null)
+                                Text(
+                                  'à ${distance(s.fond, moi.ou, o.ou)}',
+                                  style: style(14, 600, c.encre).copyWith(height: 1.3),
+                                ),
+                              Text(recue(s, o), style: style(13, 400, c.gris).copyWith(height: 1.3)),
+                            ],
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+          Positioned(
+            top: -11,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+              decoration: BoxDecoration(color: vert, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                spacing: 7,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: sur, shape: BoxShape.circle),
+                  ),
+                  Text('En temps réel', style: style(13, 640, sur).copyWith(height: 1.35)),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -372,7 +393,7 @@ class _Fiche extends StatelessWidget {
         ),
         if (!ici) ...[Trio(joindre(context, id, ferme: true)), const SizedBox(height: 18)],
         if (s.sait(Fonction.carte))
-          if (s.position(id) case final o?) _EnDirect(o.ou, p),
+          if (s.position(id) case final o?) _EnDirect(o, p),
         ChoixDuree(d),
         const SizedBox(height: 8),
         Groupe(marge: 0, [

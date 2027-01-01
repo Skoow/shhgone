@@ -169,6 +169,22 @@ class _CarteDocumentState extends State<CarteDocument> {
                 ),
               ),
             ),
+          if (x.fin case final f? when x.etat == EtatFichier.aTelecharger || x.part == 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Ic('hourglass-medium', taille: 15, couleur: k),
+                  Flexible(
+                    child: Text(
+                      'Encore ${resteMinutes(f.difference(Donnees.of(context).maintenant))}',
+                      style: style(13.5, 600, k.withValues(alpha: .92)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

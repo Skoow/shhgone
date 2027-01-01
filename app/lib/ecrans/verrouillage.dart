@@ -9,7 +9,6 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
-import '../commun/segments.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -65,7 +64,7 @@ class EcranVerrouillage extends StatelessWidget {
 
 Future<void> _codeSecret(BuildContext context) => feuille(
   context,
-  titre: 'Mon code secret',
+  titre: 'Code secret',
   contenu: (_) => const Abri(child: _CodeSecret()),
 );
 
@@ -76,60 +75,72 @@ class _CodeSecret extends StatefulWidget {
 }
 
 class _CodeSecretState extends State<_CodeSecret> {
-  final _code = TextEditingController();
-  final _foyer = FocusNode()..requestFocus();
-  late var _long = Donnees.lis(context).codeSecret == 6 ? 6 : 4;
+  final _code = TextEditingController(), _foyer = FocusNode();
+  late var _cases = Donnees.lis(context).codeSecret == 6 ? 6 : 4;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _foyer.requestFocus());
+  }
 
   @override
   void dispose() {
-    _code.dispose();
     _foyer.dispose();
+    _code.dispose();
     super.dispose();
+  }
+
+  Future<void> _enregistre() async {
+    final nav = Navigator.of(context), fait = await Donnees.lis(context).poseCodeSecret(_code.text);
+    if (!mounted) return;
+    if (fait) nav.pop();
+    fait
+        ? dit(nav.context, 'Code enregistré', icone: 'check')
+        : dit(nav.context, 'Code non enregistré, à refaire', icone: 'warning');
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), code = _code.text;
+    final c = Th.of(context), n = _code.text.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 18,
       children: [
-        Segments(
-          const ['4 chiffres', '6 chiffres'],
-          choisi: _long == 4 ? 0 : 1,
-          fond: c.creux,
-          onChoix: (i) => setState(() {
-            _long = i == 0 ? 4 : 6;
-            _code.clear();
-          }),
+        Text(
+          'Pour revoir les discussions cachées, taper ce code dans Rechercher.',
+          style: style(15.5, 400, c.gris).copyWith(height: 1.45),
         ),
+        const SizedBox(height: 18),
         Stack(
-          alignment: Alignment.center,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: 8,
-              children: [
-                for (var i = 0; i < _long; i++)
-                  Container(
-                    width: 42,
-                    height: 52,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: c.creux,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: i == code.length ? c.action : c.creux, width: 1.5),
+            ExcludeSemantics(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 10,
+                children: [
+                  for (var i = 0; i < _cases; i++)
+                    Flexible(
+                      child: Container(
+                        height: 56,
+                        constraints: const BoxConstraints(maxWidth: 56),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: c.nuit ? c.creux : c.carte,
+                          borderRadius: BorderRadius.circular(16),
+                          border: i == n ? Border.all(color: c.action, width: 2) : null,
+                        ),
+                        child: AnimatedContainer(
+                          duration: t2,
+                          width: i < n ? 12 : 0,
+                          height: i < n ? 12 : 0,
+                          decoration: BoxDecoration(color: c.encre, shape: BoxShape.circle),
+                        ),
+                      ),
                     ),
-                    child: i < code.length
-                        ? Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(color: c.encre, shape: BoxShape.circle),
-                          )
-                        : null,
-                  ),
-              ],
+                ],
+              ),
             ),
+            // Le champ reçoit les chiffres sans jamais les écrire.
             Positioned.fill(
               child: Opacity(
                 opacity: 0,
@@ -138,31 +149,33 @@ class _CodeSecretState extends State<_CodeSecret> {
                   texte: _code,
                   foyer: _foyer,
                   indice: '',
-                  nom: 'Nouveau code, $_long chiffres',
+                  nom: 'Nouveau code, $_cases chiffres',
                   clavier: TextInputType.number,
-                  filtres: [FilteringTextInputFormatter.digitsOnly],
-                  max: _long,
+                  filtres: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(_cases)],
                   suggestions: false,
-                  centre: true,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
             ),
           ],
         ),
-        Gros(
-          'Enregistrer',
-          onTap: code.length < _long
-              ? null
-              : () async {
-                  final nav = Navigator.of(context), fait = await Donnees.lis(context).poseCodeSecret(code);
-                  if (!mounted) return;
-                  if (fait) nav.pop();
-                  fait
-                      ? dit(nav.context, 'Code enregistré', icone: 'check')
-                      : dit(nav.context, 'Code non enregistré, à refaire', icone: 'warning');
-                },
+        const SizedBox(height: 4),
+        Center(
+          child: Touche(
+            onTap: () => setState(() {
+              _cases = _cases == 4 ? 6 : 4;
+              if (n > _cases) _code.text = _code.text.substring(0, _cases);
+            }),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.center,
+              child: Text('Utiliser ${_cases == 4 ? 6 : 4} chiffres', style: style(15, 600, c.action)),
+            ),
+          ),
         ),
+        const SizedBox(height: 10),
+        Gros('Enregistrer', onTap: n == _cases ? _enregistre : null),
       ],
     );
   }

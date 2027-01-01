@@ -203,7 +203,7 @@ void main() {
 
   testWidgets('une catégorie ne montre que ses discussions', (t) async {
     await ouvre(t);
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, find.bySemanticsLabel(RegExp('^Travail,')));
     expect(find.text('Max'), findsOne);
     expect(find.text('Lina'), findsNothing);
@@ -211,7 +211,7 @@ void main() {
 
   testWidgets('répondre aux demandes', (t) async {
     final s = await ouvre(t);
-    await touche(t, find.text('3 demandes'));
+    await touche(t, '3 demandes');
     await touche(t, 'Refuser');
     await touche(t, 'Accepter');
     expect(s.demandes, hasLength(1));
@@ -239,7 +239,8 @@ void main() {
     expect(s.categories.last.discussions, {'awa'});
     // La liste s'ouvre sur la catégorie créée.
     expect(find.text('Lina'), findsNothing);
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, 'Modifier');
     await touche(t, find.bySemanticsLabel(RegExp('^Modifier Voisins')));
     await touche(t, find.text('Supprimer').last);
@@ -587,8 +588,6 @@ void main() {
   testWidgets('une catégorie tenue se déplace, tirée elle se supprime, et la vue la suit', (t) async {
     final s = await ouvre(t);
     await ecrans['categories']!(t);
-    await touche(t, find.bySemanticsLabel(RegExp('^Amis,')).last);
-    await touche(t, 'Toutes les catégories');
     List<String> noms() => [for (final k in s.categories) k.nom];
     final d = await t.startGesture(t.getCenter(find.text('Amis').last));
     await t.pump(const Duration(milliseconds: 420));
@@ -608,7 +607,12 @@ void main() {
     await pose(t);
     expect(noms(), ['Amis', 'Conversations', 'Groupes', 'Travail']);
     await touche(t, 'Fermer');
+    await touche(t, find.bySemanticsLabel(RegExp('^Amis,')));
     expect(find.text('Papa').hitTestable(), findsNothing);
+    await tiens(t, 'Amis');
+    await touche(t, find.text('Supprimer'));
+    expect(find.text('Papa').hitTestable(), findsOne);
+    await t.pump(const Duration(seconds: 6));
   });
 
   testWidgets("ranger une discussion depuis son appui long, puis choisir l'icône et la couleur", (t) async {

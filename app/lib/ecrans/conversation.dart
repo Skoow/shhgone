@@ -297,7 +297,6 @@ class _ConversationState extends State<_Conversation> {
       haut: [
         if (!protege) ...[
           if (ecrit) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
-          if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
           if (ecrit)
             Entree(
               epingle ? 'push-pin-slash' : 'push-pin',
@@ -305,6 +304,11 @@ class _ConversationState extends State<_Conversation> {
               () => _s.epingle(d.id, m.id, !epingle),
             ),
           Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
+          if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
+          if (x is Document && x.etat == EtatFichier.aTelecharger && !x.vueUnique)
+            Entree('download-simple', 'Télécharger', () => telecharge(context, d.id, m.id, x.nom)),
+          if (x is Photo && !moi && !x.vueUnique && !x.gardee && x.image != null && _s.sait(Fonction.telechargePhoto))
+            Entree('download-simple', 'Télécharger', () => _s.telechargePhoto(d.id, m.id)),
         ],
       ],
       bas: [
@@ -581,7 +585,7 @@ class _ConversationState extends State<_Conversation> {
                               final Avis a => Center(
                                 child: BulleAvis(
                                   a,
-                                  onGeste: () => s.renvoie(d.id),
+                                  onGeste: () => a.fichier ? s.renvoieFichier(d.id, x.id) : s.renvoie(d.id),
                                   onEfface: () => s.efface(d.id, x.id, partout: false),
                                 ),
                               ),
@@ -784,7 +788,7 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Tirer un message vers la droite pour y répondre.
+/// Tirer un message, d'un côté ou de l'autre, pour y répondre.
 class _Tire extends StatefulWidget {
   const _Tire({required this.onRepond, required this.child});
   final VoidCallback? onRepond;
@@ -795,7 +799,7 @@ class _Tire extends StatefulWidget {
 }
 
 class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
-  late final _x = AnimationController(vsync: this, upperBound: 400, duration: t3);
+  late final _x = AnimationController(vsync: this, lowerBound: -400, upperBound: 400, value: 0, duration: t3);
   var _dit = false;
 
   @override
@@ -805,7 +809,7 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
   }
 
   void _fin() {
-    if (_x.value > 56) widget.onRepond?.call();
+    if (_x.value.abs() > 56) widget.onRepond?.call();
     _dit = false;
     _x.animateTo(0, curve: vite);
   }
@@ -816,8 +820,8 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
     onHorizontalDragUpdate: widget.onRepond == null
         ? null
         : (g) {
-            _x.value = (_x.value + g.delta.dx).clamp(0, 400);
-            if (_x.value > 56 && !_dit) {
+            _x.value = (_x.value + g.delta.dx).clamp(-400, 400);
+            if (_x.value.abs() > 56 && !_dit) {
               _dit = true;
               HapticFeedback.lightImpact();
             }
@@ -828,15 +832,15 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
       animation: _x,
       child: widget.child,
       builder: (_, e) {
-        final x = _x.value;
+        final x = _x.value, l = x.abs();
         return Stack(
-          alignment: Alignment.centerLeft,
+          alignment: x < 0 ? Alignment.centerRight : Alignment.centerLeft,
           children: [
             // De plus en plus dur à tirer.
-            Transform.translate(offset: Offset(130 * x / (130 + x), 0), child: e),
-            if (x > 0)
+            Transform.translate(offset: Offset(130 * x / (130 + l), 0), child: e),
+            if (x != 0)
               Opacity(
-                opacity: min(1, x / 56),
+                opacity: min(1, l / 56),
                 child: Container(
                   width: 34,
                   height: 34,

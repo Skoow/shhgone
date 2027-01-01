@@ -256,9 +256,13 @@ class Document extends Contenu {
     this.part = 0,
     this.vueUnique = false,
     this.dossier = '',
+    this.fin,
   });
   final String nom;
   final int octets;
+
+  /// Un gros fichier : le serveur le garde jusque-là, compté depuis l'envoi.
+  final DateTime? fin;
 
   /// Ce qui désigne le fichier pour la source ; les écrans n'en font rien.
   final String ref;
@@ -279,6 +283,7 @@ class Document extends Contenu {
     part: part ?? this.part,
     vueUnique: vueUnique ?? this.vueUnique,
     dossier: dossier,
+    fin: fin,
   );
 }
 
@@ -318,11 +323,19 @@ class RendezVous extends Contenu {
 
 /// Une phrase de l'app elle-même dans la conversation.
 class Avis extends Contenu {
-  const Avis(this.icone, this.texte, [this.detail = '', this.geste = '']);
+  const Avis(this.icone, this.texte, [this.detail = '', this.geste = '']) : fichier = false;
+
+  /// Un gros fichier que j'ai envoyé, effacé du serveur sans avoir été téléchargé.
+  const Avis.perdu(this.texte)
+    : icone = 'hourglass-medium',
+      detail = 'Supprimé, non téléchargé',
+      geste = 'Renvoyer',
+      fichier = true;
   final String icone, texte, detail;
 
   /// Nom du seul geste proposé ; vide : aucun.
   final String geste;
+  final bool fichier;
 }
 
 /// Le thème de l'autre, proposé pour nous deux : une [Teinte] ou un [ThemeCree].

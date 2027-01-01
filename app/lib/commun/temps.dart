@@ -1,3 +1,5 @@
+import 'dart:math';
+
 const _jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const _mois = [
   'janvier',
@@ -66,6 +68,12 @@ String dureeAppel(Duration d) => d.inHours > 0
     : '${d.inSeconds} s';
 
 /// Temps restant, arrondi vers le haut : « 5 j », « 17 h », « 4 min ».
+/// Ce qui reste, à la minute : « 11 h 42 ».
+String resteMinutes(Duration d) {
+  final m = max(0, d.inMinutes);
+  return m < 60 ? '$m min' : '${m ~/ 60} h ${'${m % 60}'.padLeft(2, '0')}';
+}
+
 String reste(Duration d) {
   int haut(int unite) => (d.inSeconds + unite - 1) ~/ unite;
   return d.inSeconds > 47 * 3600

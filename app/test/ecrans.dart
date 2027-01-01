@@ -75,8 +75,8 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
   },
   'discussions': (_) async {},
-  'categories': (t) => touche(t, 'Toutes les catégories'),
-  'demandes': (t) => touche(t, find.text('3 demandes')),
+  'categories': (t) => touche(t, 'Tous. Toucher pour gérer les catégories'),
+  'demandes': (t) => touche(t, '3 demandes'),
   'appels': (t) => onglet(t, 'Appels'),
   'enregistres': (t) async {
     await onglet(t, 'Appels');
@@ -282,16 +282,16 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Lina');
   },
   'catmod': (t) async {
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, 'Modifier');
   },
   'catmodif': (t) async {
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, 'Modifier');
     await touche(t, find.bySemanticsLabel(RegExp('^Modifier Travail')));
   },
   'catnv': (t) async {
-    await touche(t, 'Toutes les catégories');
+    await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, 'Nouvelle');
   },
   'enrlit': (t) async {
@@ -560,6 +560,22 @@ final Map<String, Chemin> ecrans = {
     s.arriveMessage('noe', s.messages('lina').map((m) => m.contenu).whereType<Photo>().first);
     await discussion(t, 'Noé');
     await touche(t, find.bySemanticsLabel('Ouvrir la photo').last);
+  },
+  'gros': (t) async {
+    final s = source(t);
+    await discussion(t, 'Max');
+    final fin = s.maintenant.add(const Duration(hours: 11, minutes: 42));
+    s
+      ..arriveMessage('max', Document('Visite.mov', 1800000000, ref: 'v', etat: EtatFichier.aTelecharger, fin: fin))
+      ..arriveMessage('max', const Avis.perdu('Chantier.mov'));
+    await pose(t);
+  },
+  'menuphoto': (t) async {
+    final s = source(t);
+    s.arriveMessage('noe', s.messages('lina').map((m) => m.contenu).whereType<Photo>().first);
+    await discussion(t, 'Noé');
+    await t.longPress(find.bySemanticsLabel('Ouvrir la photo').last);
+    await pose(t);
   },
   'photogardee': (t) async {
     await ecrans['photovue']!(t);

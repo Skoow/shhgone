@@ -143,6 +143,19 @@ class LigneDiscussion extends StatelessWidget {
               ),
               child: ligne,
             )
+          : coche != null
+          ? Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: coche! ? melange(c.action, c.fondListe, .08) : null,
+                borderRadius: BorderRadius.circular(22),
+                border: coche!
+                    ? Border.all(color: c.action, width: 2, strokeAlign: BorderSide.strokeAlignCenter)
+                    : null,
+              ),
+              child: ligne,
+            )
           : neuf
           ? Container(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
@@ -156,14 +169,7 @@ class LigneDiscussion extends StatelessWidget {
             )
           : Stack(
               children: [
-                if (filet)
-                  Positioned(
-                    left: coche == null ? 90 : 128,
-                    right: 0,
-                    top: 0,
-                    height: 1,
-                    child: ColoredBox(color: c.trait),
-                  ),
+                if (filet) Positioned(left: 90, right: 0, top: 0, height: 1, child: ColoredBox(color: c.trait)),
                 Padding(padding: const EdgeInsets.fromLTRB(20, 9, 20, 9), child: ligne),
               ],
             ),

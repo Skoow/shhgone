@@ -79,7 +79,7 @@ class PageTitre extends StatelessWidget {
                         ),
                       ),
                     ),
-                    ?droite,
+                    if (droite != null) Padding(padding: const EdgeInsets.only(left: 12), child: droite),
                   ],
                 ),
               ),
