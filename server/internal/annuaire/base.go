@@ -36,7 +36,7 @@ func nulSiVide(s string) any {
 }
 
 // ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change
-// (ils sont signés par l'ancienne identité), et le mois repart alors à maintenant : une clé neuve n'hérite pas d'un âge. Boîte ou ik déjà tenue par une autre entrée, même échue :
+// (ils sont signés par l'ancienne identité) et son mois ne vaut que pour elle. Boîte ou ik déjà tenue par une autre entrée, même échue :
 // ErrBoitePrise, ErrClePrise. oublie :
 // un pseudo en clair a disparu (journal à vider, store.Vider).
 func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {

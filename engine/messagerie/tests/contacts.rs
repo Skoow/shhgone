@@ -4426,7 +4426,7 @@ fn pass_et_mois_de_la_cle_gardes_tels_quels_a_chaque_reecriture() {
     assert_eq!(avant.0, [pass]);
 }
 
-// ------------------------------------------------------------ décisions du 25 décembre
+// ------------------------------------------------------------ numéro, QR, identité
 
 /// Réponses que la machine se donne elle-même, envoyées par l'app pour tout numéro plausible.
 fn forger(a: &mut App) {
@@ -5937,7 +5937,7 @@ fn adieu_refuse_un_moment_est_refait() {
     }
 }
 
-/// Serveur menteur (audit du 26 décembre) : boîte dite inconnue, puis « bob » rendu avec une autre
+/// Serveur menteur : boîte dite inconnue, puis « bob » rendu avec une autre
 /// `IK`. Rien ne part sans que l'ancien contact soit retiré ; une demande reçue le dit aussi.
 #[test]
 fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {

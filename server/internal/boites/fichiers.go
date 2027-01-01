@@ -41,13 +41,13 @@ const (
 	JourDocument = 1
 	JoursMedia   = JoursTrames
 	// MorceauxCanal : morceaux d'un fichier de canal au plus ; au-delà, un fichier est « gros ». Palier de 50 Mo
-	// (engine/core/src/format.rs) : le serveur ne voit que le palier, jamais la taille (D42-289, D42-298).
+	// (engine/core/src/format.rs) : le serveur ne voit que le palier, jamais la taille.
 	MorceauxCanal = 800
 	// HeuresGros : attente d'un gros fichier depuis la fin de son envoi, quoi que dise l'app ; finLecture : une lecture
 	// plus récente garde le fichier au-delà, jusqu'à la fin de l'heure.
 	HeuresGros = 6
-	// GrosLecteurs : membres au plus, auteur compris, d'une boîte où passe un gros fichier : sa sortie réseau se compte par lecteur, et un
-	// groupe ne sert pas à diffuser des fichiers (D42-303).
+	// GrosLecteurs : membres au plus, auteur compris, d'une boîte où passe un gros fichier : chaque lecteur le
+	// télécharge en entier (D42-303).
 	GrosLecteurs = 10
 	finLecture   = 5 * time.Minute
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.

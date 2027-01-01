@@ -56,7 +56,7 @@ const ID_GROUPE: &[u8] = b"shhgone/v1/groupe/id";
 
 const JETON_MEMBRE: &str = "shhgone/v1/groupe/membre";
 const JETON_ACCES: &str = "shhgone/v1/groupe/acces";
-/// Liens d'avant gardés dans le contexte.
+/// Liens finis gardés dans le contexte ; les demandes faites par un plus ancien ne s'ouvrent plus.
 const LIENS_ANCIENS: usize = 20;
 const JETON_LIEN: &str = "shhgone/v1/groupe/lien/acces";
 
@@ -146,7 +146,6 @@ pub enum GesteGroupe {
     Accord(bool),
 }
 
-/// Lien dans le contexte du groupe.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LienPose {
     pub graine: Graine,
@@ -186,7 +185,7 @@ struct Contexte {
     membres_invitent: bool,
     accord: bool,
     lien: Option<LienPose>,
-    /// Liens d'avant, du plus récent au plus ancien, [`LIENS_ANCIENS`] au plus : leurs demandes en attente s'ouvrent encore.
+    /// Liens finis, du plus récent au plus ancien : leurs demandes en attente s'ouvrent encore.
     anciens: Vec<Graine>,
     admis: Vec<Admis>,
 }
@@ -603,7 +602,7 @@ impl Conversation {
         (self.administre_par(nous)).is_some_and(|c| c.lien.is_some() || !c.anciens.is_empty())
     }
 
-    /// Demande `o` de la ligne `l`, et la graine de son lien, d'aujourd'hui ou d'avant.
+    /// Demande `o` de la ligne `l`, et la graine de son lien, en cours ou fini.
     pub fn ouvrir_demande(
         &self,
         nous: &Ik,
@@ -1107,7 +1106,7 @@ mod tests {
         let commit = l[0].gerer(&[servi(4)]);
         tous(&mut l, &commit);
         assert_eq!(secret(&l[0]), None);
-        // Le premier s'ouvre encore tant qu'il est des vingt d'avant.
+        // Le premier s'ouvre encore tant qu'il est dans la liste des liens finis.
         for n in 1..=LIENS_ANCIENS as u8 {
             assert!(lue(&l[0], &un).is_some(), "{n}");
             let commit = l[0].gerer(&[GesteGroupe::Lien(Some(pose(100 + n, 9, false)))]);

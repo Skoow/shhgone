@@ -246,7 +246,7 @@ func TestIdentiteInconnue(t *testing.T) {
 	}
 }
 
-// Supprimer une identité (décision du propriétaire, 26 décembre) : elle seule ; le compte et ses
+// Supprimer une identité : elle seule ; le compte et ses
 // autres identités restent. Tout de suite introuvable, sans KeyPackage, demande ni pseudo en
 // clair ; rejouée : rien ; sa ligne part à la passe quotidienne, son pseudo reste pris.
 func TestSupprimerIdentiteSeule(t *testing.T) {

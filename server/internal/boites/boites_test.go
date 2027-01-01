@@ -610,7 +610,7 @@ func TestAcquitterAuDelaDuDernier(t *testing.T) {
 	}
 }
 
-// Trame du jour J gardée à J+6, effacée à J+7 (décision du propriétaire du 16 décembre) ; seul
+// Trame du jour J gardée à J+6, effacée à J+7 ; seul
 // le jour est rangé.
 func TestPurge7Jours(t *testing.T) {
 	if JoursTrames != 7 || JoursVide != 30 {

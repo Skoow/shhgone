@@ -8,7 +8,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Lien d'un groupe (D42-280, D42-299, D42-303 ; conception docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md §2) : mêmes
+// Lien d'un groupe (conception docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md §2) : mêmes
 // messages et mêmes corps que le lien d'un canal (canaux.go). Le lien ne donne aucun droit sur la boîte : il laisse une demande,
 // que seuls les administrateurs lisent ; personne n'entre sans la liste de l'un d'eux (Lister).
 // Le secret du groupe n'est pas dans l'accueil : un administrateur le donne dans sa réponse, scellée pour qui a demandé.
@@ -88,7 +88,7 @@ func (s *Service) lienDeGroupe(d Demande, humain func([]byte) bool) ([]byte, err
 func (s *Service) poserLienGroupe(a Acces, corps []byte) error {
 	var lien, accueil []byte
 	var fin, seul int64
-	var forme error // dite après le droit : le corps est peut-être celui d'un canal
+	var forme error // rendue après la vérification du droit : ce corps est peut-être celui d'un canal
 	if len(corps) > 0 {
 		c := champs{b: corps}
 		lien, fin, seul, accueil = c.pris(32), c.u32(), int64(c.u8()), c.b

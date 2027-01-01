@@ -1,5 +1,5 @@
 // Package boites : boîtes de conversation de la messagerie (conception docs/conception/specs/
-// 2026-12-14-messagerie-design.md §7 ; plan de l'étape 2, décisions 3 à 15). Une boîte par
+// 2026-12-14-messagerie-design.md §7). Une boîte par
 // conversation, auto-certifiée : le serveur tire v et l'identifiant du jeton d'écriture (Acces : ce qu'il faut
 // de plus dans un groupe), garde les
 // trames SHC4 telles que reçues, par rang, jusqu'à ce que tous les lecteurs les aient acquittées
@@ -33,7 +33,7 @@ const (
 	// MaxDepot : trames d'un dépôt au plus (un Commit découpé arrive d'un bloc).
 	MaxDepot = 16
 	// MaxTrames : trames gardées par boîte au plus (au-delà ErrPleine) : ≈ 26 Mo en attente par
-	// conversation (décision du propriétaire du 19 décembre ; multiple de MaxDepot).
+	// conversation (multiple de MaxDepot).
 	MaxTrames = 6288
 	// MaxLecteurs : lecteurs d'une boîte au plus.
 	MaxLecteurs = 200

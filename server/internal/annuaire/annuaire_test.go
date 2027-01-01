@@ -498,7 +498,7 @@ func TestEntreeFormat(t *testing.T) {
 	}
 }
 
-// Aucune limite d'écriture par compte (décision du propriétaire du 15 décembre) : 200 écritures
+// Aucune limite d'écriture par compte : 200 écritures
 // de suite (entrée, KeyPackages, effacement) dans la même heure passent.
 func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 	b := nouveauBanc(t)
@@ -575,7 +575,7 @@ func (b *banc) pseudoClair(t testing.TB, h [16]byte) (*string, *string) {
 	return pp, kk
 }
 
-// Suggestions en tapant (décision du propriétaire du 14 décembre ; route : tâche 6) : pseudo
+// Suggestions en tapant : pseudo
 // affiché et forme canonique gardés en clair au niveau « trouvable » seulement, tels qu'envoyés
 // (casse choisie) après vérification contre le compte ; vidés au niveau
 // « introuvable », et au changement de pseudo.

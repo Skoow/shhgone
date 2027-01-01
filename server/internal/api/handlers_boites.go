@@ -11,8 +11,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
-// WebSocket des boîtes de conversation (plan de l'étape 2 de la messagerie, tâche 7 ; lot de
-// corrections du 16 décembre, tâche 7), enregistré avec SHH_COMPTES=1 seulement (messagerie.db),
+// WebSocket des boîtes de conversation, enregistré avec SHH_COMPTES=1 seulement (messagerie.db),
 // sans session : il ne lit jamais X-Shh-Session (TestSessionJamaisLueBoites) ; un laissez-passer anonyme, signé pour une session
 // ouverte (annuaire/passes.go), l'ouvre et le garde. Toute opération qui
 // nomme une boîte (abonnement, dépôt, création, point, fichier) passe par lui, jamais par une route HTTP :

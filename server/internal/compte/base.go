@@ -152,7 +152,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
   lots INTEGER NOT NULL CHECK(lots BETWEEN 0 AND 6*supprime)) WITHOUT ROWID;
 ` + ddlAnnuaire
 
-// ddlAnnuaire (messagerie étape 1 ; conception de la messagerie §6 ; accès par
+// ddlAnnuaire (conception de la messagerie §6 ; accès par
 // internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le compte
 // (suppression, bannissement, purge des comptes inactifs : cascade) et que le changement de
 // pseudo remette cle_recherche à NULL dans la même transaction (ChangerPseudo).
@@ -165,8 +165,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
 // cert_cle (signature par ik du jour et de la clé, 64), vérifiés à l'écriture ; boite
 // (identifiant de la boîte de demandes, 16) ; pseudo_affiche
-// et canon (pseudo affiché, casse choisie, et le même en minuscules, pour les suggestions en tapant :
-// décision du propriétaire du 14 décembre) : seules colonnes TEXT de comptes.db, remplies au
+// et canon (pseudo affiché, casse choisie, et le même en minuscules, pour les suggestions en tapant) : seules colonnes TEXT de comptes.db, remplies au
 // niveau « trouvable » seulement (jamais sans clé de recherche), NULL au niveau
 // « introuvable » et au changement de pseudo. Aucun autre pseudo en clair, ni entrée signée
 // (rendue à l'appareil, jamais gardée), ni secret.
@@ -340,7 +339,7 @@ CREATE INDEX signalements_moments_m ON signalements_moments(m)`
 const TailleTexte = 16384
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
-// 0x0011 (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
+// 0x0011 (2 780 octets) : au moins les deux clés X-Wing (clé d'init et
 // clé de chiffrement de la feuille, 1 216 octets chacune), au plus 4 Kio. Le serveur ne lit pas
 // MLS : seulement ces bornes.
 const (
@@ -386,8 +385,8 @@ func coffreCheck(col string) string {
 // étape à OuvrirBase et ce numéro monte d'un (deploy/integrite.sh le lit ici).
 const VersionBase = 25
 
-// schemaProlongee (D42-299, D42-303) : combien de fois une identité jetable a été prolongée (annuaire.ProlongationsMax au plus) ;
-// mois de création de chaque identité, depuis janvier 1970 (0 : pas encore connu), que le serveur atteste (annuaire.Age).
+// schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
+// identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
 const schemaProlongee = `ALTER TABLE annuaire ADD COLUMN prolongee INTEGER NOT NULL DEFAULT 0 CHECK(prolongee IN (0, 1))
 ;ALTER TABLE annuaire ADD COLUMN mois INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mois)='integer' AND mois >= 0)`
 

@@ -143,8 +143,7 @@ fn signal_valide(x: &str) -> bool {
 /// Profils relayés par un message `carnet`, au plus (un carnet de 20 sièges part en 3 messages).
 pub const CARNET_MAX: usize = 8;
 
-/// Profil d'un siège relayé par un `carnet` (décision du propriétaire du 6 décembre, campagne
-/// d'essais : SALON-ACCES-5, proposition A) : pseudonyme et couleur, avec la signature Ed25519
+/// Profil d'un siège relayé par un `carnet` : pseudonyme et couleur, avec la signature Ed25519
 /// que ce siège en a faite lui-même (`Salon::signer_profil`, clé de sa feuille MLS). Le moteur
 /// de qui le reçoit ne garde que les profils dont la signature se vérifie avec la feuille
 /// actuelle de ce siège (`groupe.rs`) : celui qui relaie ne peut rien inventer.
@@ -212,7 +211,7 @@ pub enum Message {
         cible: IdMessage,
     },
     Ecrit,
-    /// « enregistre un vocal… », « envoie un fichier… » (lot 4, 12 décembre) : volatile, comme
+    /// « enregistre un vocal… », « envoie un fichier… » : volatile, comme
     /// `Ecrit`. Sorte à part : un moteur plus ancien l'ignore (sorte inconnue) au lieu de la refuser.
     Activite {
         a: Activite,
@@ -258,8 +257,7 @@ pub enum Message {
     },
     /// Appel audio ou vidéo (conception des appels) : « je suis dans l'appel `appel` »,
     /// envoyé à l'entrée puis à intervalle régulier ; `video` : caméra allumée ; `muet` : micro
-    /// coupé (campagne d'essais du 6 décembre, APPELS-4 : clé « muet » écrite seulement si vrai,
-    /// absente sinon ; un message sans elle reste celui d'avant, octet pour octet) ; `masque` : mon
+    /// coupé (clé « muet » écrite seulement si vrai) ; `masque` : mon
     /// adresse IP est masquée, donc l'appel passe par le relais des deux côtés (conversations ;
     /// clé « masque », écrite seulement si vrai).
     AppelPresent {
@@ -269,7 +267,7 @@ pub enum Message {
         masque: bool,
     },
     /// « Je quitte l'appel `appel`. » `gratuit` : l'appel gratuit (2 min) est fini pour moi
-    /// (APPELS-10 ; clé « gratuit » écrite seulement si vrai).
+    /// (clé « gratuit » écrite seulement si vrai).
     AppelFin {
         appel: IdMessage,
         gratuit: bool,
@@ -282,8 +280,7 @@ pub enum Message {
         pour: Vec<u8>,
     },
     /// « Je refuse l'appel `appel`. » `attente` : refus automatique, je ne peux pas rejoindre
-    /// pour le moment (attente des appels gratuits ; décision du propriétaire du 6 décembre,
-    /// campagne d'essais n° 28, APPELS-9 ; clé « attente » écrite seulement si vrai).
+    /// pour le moment (attente des appels gratuits ; clé « attente » écrite seulement si vrai).
     AppelRefus {
         appel: IdMessage,
         attente: bool,
@@ -300,8 +297,7 @@ pub enum Message {
         x: String,
     },
     /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `x` : texte de secours
-    /// que toute sorte future affichée porte (`"x"`, mêmes règles qu'un texte ; décision du
-    /// propriétaire du 20 décembre 2026), affiché comme un texte par une version plus ancienne ;
+    /// que toute sorte future affichée porte (`"x"`, mêmes règles qu'un texte), affiché comme un texte par une version plus ancienne ;
     /// absent ou invalide : ignorée (contrôle, signal).
     Inconnu {
         sorte: String,
@@ -1280,7 +1276,7 @@ mod tests {
         }
     }
 
-    /// Carnet des profils (campagne d'essais du 6 décembre, SALON-ACCES-5) : forme exacte, huit
+    /// Carnet des profils : forme exacte, huit
     /// profils au plus, sièges croissants sans doublon, pseudonymes nettoyés, signature de 64
     /// octets ; un carnet plein tient dans une trame ; il n'est pas volatil.
     #[test]

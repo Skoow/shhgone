@@ -7,7 +7,7 @@
 //! **Tout message reçu est hostile.** L'autre ne peut que : ajouter un message ; modifier un des
 //! siens que je n'ai pas vu ; dire qu'il a enregistré une photo ou fait une capture ; réagir (une
 //! réaction, la même deux fois la retire, comme sur le site) ; épingler ; supprimer un message pour
-//! nous deux, ou nettoyer toute la discussion (décisions du 16 et du 24 décembre) ; accuser la
+//! nous deux, ou nettoyer toute la discussion ; accuser la
 //! lecture d'un des miens ; répondre une fois à ma question ; juger ma réponse à la sienne ; me demander
 //! une preuve (une à la fois), répondre une fois à la mienne. Un
 //! identifiant déjà vu, une cible absente ou déjà effacée : rien ne se passe.
@@ -3025,8 +3025,7 @@ impl Discussions {
     // ------------------------------------------------------------ lectures
 
     /// Heure à laquelle l'autre a vu mon message, si elle se montre. [`Ligne::vu`] ne sert qu'à
-    /// l'effacement. Une demande de preuve le montre toujours, « Vu » coupé ou non (décision du
-    /// propriétaire, D42-197).
+    /// l'effacement. Une demande de preuve le montre toujours, « Vu » coupé ou non (D42-197).
     pub fn vu_montre(&self, l: &Ligne) -> Option<u64> {
         let preuve = matches!(l.corps, Corps::PreuvePosee { .. });
         l.vu.filter(|_| l.moi && (preuve || !l.vu_discret && !self.vu_masque))

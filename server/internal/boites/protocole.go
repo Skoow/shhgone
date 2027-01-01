@@ -7,8 +7,7 @@ import (
 	"slices"
 )
 
-// Protocole du WebSocket des boîtes (GET /api/boxes/ws ; plan de l'étape 2 de la messagerie,
-// tâche 7 ; lot de corrections du 16 décembre, tâche 7 ; octets d'exemple :
+// Protocole du WebSocket des boîtes (GET /api/boxes/ws ; octets d'exemple :
 // engine/vectors/boites-ws-v1.json) : messages binaires, entiers gros-boutistes, aucune session
 // ni accueil. Toute opération qui nomme une boîte passe par lui, jamais par le HTTP de la session.
 //

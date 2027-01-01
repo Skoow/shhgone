@@ -13,7 +13,7 @@ use shhdrop_salon::{
 
 type Lien = Zeroizing<[u8; 16]>;
 
-/// Durées d'un lien, en jours (D42-303) ; pour une personne : la première seulement.
+/// Durées d'un lien, en jours ; pour une personne, la première seulement (D42-303).
 pub const JOURS_LIEN: [u16; 2] = [7, 30];
 /// Demandes et réponses relues en gardant l'app ouverte.
 const RELEVE: u64 = 10 * 60_000;
@@ -495,7 +495,7 @@ impl Conversations {
         for l in refusees {
             self.refuser(cx, boite, l, None, out);
         }
-        // Le serveur ne le montre plus : notre écran non plus.
+        // Le serveur l'a consommé : il quitte l'écran des administrateurs.
         if let Some(g) = servi {
             let sorte = Sorte::Gerer(vec![GesteGroupe::LienServi(g)]);
             self.ajouter(cx, boite, sorte, Fin::Rien, out);

@@ -1,11 +1,10 @@
 // Package annuaire : annuaire de la messagerie (conception docs/conception/specs/
-// 2026-12-14-messagerie-design.md §6 ; plan de l'étape 1, tâche 5). Pour chaque compte qui l'a
+// 2026-12-14-messagerie-design.md §6). Pour chaque compte qui l'a
 // écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
 // demandes certifiée par ik avec son jour de création (clé tournante : l'appareil la change
 // chaque semaine), boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
 // signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et en
-// minuscules) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
-// propriétaire du 14 décembre) ; aux autres niveaux, seulement les empreintes du compte ;
+// minuscules) : niveau « trouvable » seulement, pour les suggestions en tapant ; aux autres niveaux, seulement les empreintes du compte ;
 // ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
 // fenetre.go, recherche.go ; boîte de demandes : boites.go ; identités ajoutées : identites.go.
 package annuaire
@@ -193,7 +192,7 @@ func (s *Service) entree(e Ecriture, jetable bool) []byte {
 	return s.sig.entree(e.Pseudo, e.IK, s.jour(), jetable)
 }
 
-// Age : mois de création de l'identité ik, attesté ; nil : inconnue, mois inconnu, ou jetable (D42-303).
+// Age : mois de création attesté de l'identité ik ; nil : identité ou mois inconnu, ou jetable (D42-303).
 func (s *Service) Age(ik [32]byte) ([]byte, error) {
 	var mois uint32
 	err := s.lecture.QueryRow(`SELECT mois FROM annuaire WHERE ik=? AND mois>0 AND coalesce(jetable, 0)=0`, ik[:]).Scan(&mois)

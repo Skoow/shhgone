@@ -1,11 +1,11 @@
 //! Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation
-//! QR (conception messagerie 2026-12-14 §6, étape 1, tâche 3). Aucune crypto ici : HPKE
+//! QR (conception messagerie 2026-12-14 §6). Aucune crypto ici : HPKE
 //! (RFC 9180) de la suite 0x0011 par le fournisseur d'OpenMLS (`openmls_rust_crypto`, hpke-rs sur
 //! RustCrypto : KEM X-Wing, HKDF-SHA-384, AES-256-GCM), Ed25519 (`ed25519-dalek`, `verify_strict`),
 //! HMAC-SHA-256 (`hmac`), HKDF-SHA-256 et SHA-256 du moteur (`shhdrop_core::kdf`), base64url de
 //! `shhdrop_core::encoding`.
 //!
-//! - **Clé de demandes** (tournante, 24 décembre 2026) : paire X-Wing tirée **au hasard**, jamais
+//! - **Clé de demandes** (tournante) : paire X-Wing tirée **au hasard**, jamais
 //!   de la graine d'identité : `DeriveKeyPair(aléa)` du KEM de la suite (hpke-rs 0.8.3,
 //!   draft-ietf-hpke-pq), `aléa` étant 32 octets du générateur du système donnés par l'appelant.
 //!   Clé publique : 1 216 octets. Le **trousseau** (`Trousseau`) garde l'aléa de la clé courante
@@ -31,7 +31,7 @@
 //!   1970 UTC. Valable pour une demande déposée de son jour − 1 à son jour + 2.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v3/demande/scellee »,
-//!   AAD = identifiant de la boîte de demandes visée (16 octets ; lot du 20 décembre 2026) : une
+//!   AAD = identifiant de la boîte de demandes visée (16 octets) : une
 //!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Clair (15 248 octets) : version (1, = 2) ‖ `ik` (32) ‖ preuve
 //!   « on s'est parlé » ([`Parle`], jour (4) ‖ signature (64)) ‖ présence de la preuve QR
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
@@ -67,8 +67,7 @@
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
 //! « identite/appareil », « boite-demandes », « annuaire », « age », « demande/qr », « qr-affiche », « lien/secret », « lien/jeton », « lien/cle », « cle-jetons »,
 //! « parle », « signalement », « texte/signalement », « texte/contestation » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
-//! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
-//! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante ; v4 (certificat seul) : lié à la boîte. Une
+//! de demandes**. Une
 //! clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre pas
 //! (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de suite ou de format est
 //! une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
@@ -544,8 +543,8 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
     })
 }
 
-/// Mois de création de l'identité `ik` (mois depuis janvier 1970 UTC), attesté par le serveur (D42-303) : mois (u32
-/// gros-boutiste) ‖ signature de « shhgone/v1/age », de l'`ik` et du mois (`verify_strict`) ; sinon `entree_invalide`.
+/// Mois de création attesté de l'identité `ik`, en mois depuis janvier 1970 UTC : mois (u32 gros-boutiste) ‖ signature du
+/// serveur sur « shhgone/v1/age », `ik` et mois. Refus : `entree_invalide`.
 pub fn lire_age(octets: &[u8], ik: &[u8; 32], cle_serveur: &[u8; 32]) -> Result<u32> {
     let refus = Error::EntreeInvalide;
     let (mois, sig) = octets.split_first_chunk::<4>().ok_or(refus)?;

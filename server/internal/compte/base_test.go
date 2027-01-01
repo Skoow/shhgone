@@ -50,7 +50,7 @@ func TestSchemaComptes(t *testing.T) {
 	const wantMaster = "index:appareils_cred,index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
-	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
+	// Annuaire : tables à part (internal/annuaire, TestRienDeSecretStocke).
 	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_boite,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:annuaire_liens,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%'
@@ -92,7 +92,6 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
 		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon",
-		// Ancienneté retirée (6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
 		"compte_des"}
 	for table, w := range want {
 		got := strings.Join(lignes(t, db, `SELECT name || ':' || type FROM pragma_table_info(?) ORDER BY cid`, table), ",")
@@ -101,7 +100,7 @@ func TestSchemaComptes(t *testing.T) {
 		}
 		for _, c := range strings.Split(got, ",") {
 			n, ty, _ := strings.Cut(c, ":")
-			// Seule exception (décision du propriétaire du 14 décembre, suggestions en tapant) : le
+			// Seule exception, pour les suggestions en tapant : le
 			// pseudo des comptes « trouvables » de l'annuaire, en clair (TestPseudoClairTrouvableSeul).
 			texte := table == "annuaire" && (n == "pseudo_affiche" || n == "canon")
 			if ty != "BLOB" && ty != "INTEGER" && !(texte && ty == "TEXT") {
