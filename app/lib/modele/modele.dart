@@ -520,19 +520,82 @@ class Discussion {
 
 /// Une catégorie de discussions. Les deux automatiques se remplissent seules.
 class Categorie {
-  const Categorie(this.nom, {this.auto, this.discussions = const {}});
-  static const max = 8;
+  const Categorie(this.nom, {this.icone = 0, this.couleur = 0, this.auto, this.discussions = const {}});
+  static const max = 8, nomMax = 20;
+
+  /// Listes fermées : le code est le rang plus un, gardé dans le coffre. On ajoute à la fin, on ne change ni ne retire rien.
+  static const icones = [
+    ('house', 'Maison'),
+    ('users-three', 'Famille'),
+    ('heart', 'Cœur'),
+    ('baby', 'Bébé'),
+    ('confetti', 'Fête'),
+    ('briefcase', 'Travail'),
+    ('graduation-cap', 'Études'),
+    ('book-open', 'Livre'),
+    ('buildings', 'Ville'),
+    ('laptop', 'Ordinateur'),
+    ('soccer-ball', 'Football'),
+    ('barbell', 'Musculation'),
+    ('bicycle', 'Vélo'),
+    ('mountains', 'Montagne'),
+    ('tent', 'Camping'),
+    ('airplane', 'Avion'),
+    ('suitcase-rolling', 'Valise'),
+    ('train', 'Train'),
+    ('car', 'Voiture'),
+    ('music-notes', 'Musique'),
+    ('guitar', 'Guitare'),
+    ('game-controller', 'Jeux'),
+    ('film-slate', 'Cinéma'),
+    ('camera', 'Photo'),
+    ('paint-brush', 'Dessin'),
+    ('first-aid-kit', 'Santé'),
+    ('hand-heart', 'Entraide'),
+    ('handshake', 'Accord'),
+    ('paw-print', 'Animaux'),
+    ('plant', 'Plante'),
+    ('flower', 'Fleur'),
+    ('cooking-pot', 'Cuisine'),
+    ('fork-knife', 'Restaurant'),
+    ('coffee', 'Café'),
+    ('wine', 'Vin'),
+    ('gift', 'Cadeau'),
+    ('shopping-bag', 'Courses'),
+    ('coins', 'Argent'),
+    ('scales', 'Justice'),
+    ('wrench', 'Bricolage'),
+    ('lightbulb', 'Idée'),
+    ('sun', 'Soleil'),
+    ('star', 'Étoile'),
+    ('chat-circle-dots', 'Conversation'),
+    ('users', 'Groupe'),
+  ];
+
+  /// Nom, teinte et force.
+  static const couleurs = [
+    ('Bleu', 258.0, 1.0),
+    ('Violet', 300.0, 1.0),
+    ('Rose', 350.0, 1.0),
+    ('Orange', 52.0, 1.0),
+    ('Ambre', 84.0, 1.0),
+    ('Vert', 150.0, 1.0),
+    ('Turquoise', 195.0, 1.0),
+    ('Gris', 260.0, 0.0),
+  ];
+
   final String nom;
+
+  /// 0, ou un code d'une version à venir : rien de choisi.
+  final int icone, couleur;
   final TypeAuto? auto;
   final Set<String> discussions;
 
-  static final _devant = RegExp(r'^([\u203C-\u3299\u{1F000}-\u{1FAFF}]\uFE0F?)?\s*(.*)$', unicode: true);
+  String get dessin => icone > 0 && icone <= icones.length ? icones[icone - 1].$1 : auto?.icone ?? 'tag';
+  int get teinte => couleur > 0 && couleur <= couleurs.length ? couleur : auto?.couleur ?? couleurs.length;
 
-  /// L'émoji devant le nom, s'il y en a un, et le nom seul.
-  (String?, String) get parts {
-    final m = _devant.firstMatch(nom)!;
-    return (m[1], m[2]!);
-  }
+  Categorie avec({required Set<String> discussions}) =>
+      Categorie(nom, icone: icone, couleur: couleur, auto: auto, discussions: discussions);
 
   bool contient(Discussion d) => switch (auto) {
     null => discussions.contains(d.id),
@@ -549,11 +612,12 @@ class Espace {
 }
 
 enum TypeAuto {
-  personnes('Conversations'),
-  groupes('Groupes');
+  personnes('Conversations', 'chat-circle-dots', 1),
+  groupes('Groupes', 'users', 2);
 
-  const TypeAuto(this.nom);
-  final String nom;
+  const TypeAuto(this.nom, this.icone, this.couleur);
+  final String nom, icone;
+  final int couleur;
 }
 
 enum SensAppel { entrant, sortant, manque, repondeur }

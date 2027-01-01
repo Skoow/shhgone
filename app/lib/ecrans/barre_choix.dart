@@ -1,78 +1,91 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../commun/composants.dart';
+import '../commun/feuille.dart';
+import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/oklch.dart';
 
-/// À la place de la saisie pendant qu'on choisit des messages : annuler, leur nombre, transférer, supprimer.
+/// En bas pendant un choix multiple : arrêter, ce qui est choisi, et les gestes.
 class BarreChoix extends StatelessWidget {
-  const BarreChoix(this.n, {super.key, required this.onAnnule, this.onTransfere, this.onSupprime});
-  final int n;
-  final VoidCallback onAnnule;
-
-  /// Rien : impossible avec ce choix.
-  final VoidCallback? onTransfere, onSupprime;
+  const BarreChoix(this.texte, {super.key, required this.onFini, this.tout, required this.gestes});
+  final String texte;
+  final VoidCallback onFini;
+  final VoidCallback? tout;
+  final List<GesteChoix> gestes;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
-    Widget bouton(String icone, String nom, VoidCallback? f) => Expanded(
-      child: Opacity(
-        opacity: f == null ? .35 : 1,
-        child: Touche(
-          nom: nom,
-          onTap: f,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: 3,
-              children: [
-                Ic(icone, taille: 23, couleur: c.action),
-                Text(nom, style: style(12.5, 600, c.encre)),
-              ],
+    final c = Th.of(context), ton = melange(c.action, c.carte, .11);
+    return Container(
+      height: 60,
+      margin: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: c.carte,
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: const [BoxShadow(color: Color(0x260B1A33), blurRadius: 24, offset: Offset(0, 6))],
+      ),
+      child: Row(
+        spacing: 6,
+        children: [
+          Rond('x', nom: 'Terminer', onTap: onFini, couleur: c.encre, verre: false),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(texte, style: style(16, 600, c.encre)),
+              ),
             ),
           ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Verre(
-        rayon: 32,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-          child: Row(
-            children: [
-              Touche(
-                nom: 'Annuler',
-                onTap: onAnnule,
-                child: SizedBox(
-                  width: 44,
-                  height: 52,
-                  child: Center(child: Ic('x', taille: 23, couleur: c.action)),
+          if (tout != null)
+            Touche(
+              onTap: tout,
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: ton, borderRadius: BorderRadius.circular(23)),
+                child: Text(
+                  'Tout',
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                  style: style(15, 600, c.action),
                 ),
               ),
-              Semantics(
-                liveRegion: true,
-                label: '$n message${n > 1 ? 's choisis' : ' choisi'}',
-                excludeSemantics: true,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 24),
-                  child: Text(n == 0 ? '' : '$n', textAlign: TextAlign.center, style: style(16.5, 700, c.encre)),
-                ),
+            ),
+          for (final g in gestes)
+            Opacity(
+              opacity: g.fait == null ? .35 : 1,
+              child: Rond(
+                g.icone,
+                nom: g.nom,
+                onTap: g.fait,
+                taille: 46,
+                fond: g.danger ? melange(c.danger, c.carte, .13) : ton,
+                couleur: g.danger ? c.danger : c.action,
+                verre: false,
               ),
-              bouton('share-fat', 'Transférer', onTransfere),
-              bouton('trash', 'Supprimer', onSupprime),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Un message à cocher : le rond est du côté libre de la bulle, toute la ligne se touche.
+/// Un geste sur ce qui est choisi ; sans [fait], impossible avec ce choix.
+class GesteChoix {
+  const GesteChoix(this.icone, this.nom, this.fait, {this.danger = false});
+  final String icone, nom;
+  final VoidCallback? fait;
+  final bool danger;
+}
+
+/// Un message à cocher : le rond à gauche, toute la ligne se touche.
 class LigneACocher extends StatelessWidget {
   const LigneACocher({
     super.key,
@@ -88,31 +101,130 @@ class LigneACocher extends StatelessWidget {
   final Widget child;
 
   @override
+  Widget build(BuildContext context) => Touche(
+    nom: 'Choisir ce message\u202F: $nom',
+    coche: coche,
+    retrait: 1,
+    onTap: onTap,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -12,
+          right: -12,
+          top: -2,
+          bottom: -2,
+          child: AnimatedContainer(
+            duration: t2,
+            color: Th.of(context).action.withValues(alpha: coche ? .1 : 0),
+          ),
+        ),
+        Row(
+          children: [
+            Rad(coche),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Align(
+                alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
+                child: IgnorePointer(child: child),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// Ce qui va partir, en petit ; au-delà de trois, la carte s'ouvre sur place et défile.
+class EnPetit extends StatefulWidget {
+  const EnPetit(this.l, {super.key});
+  final List<(Contenu, bool)> l;
+
+  @override
+  State<EnPetit> createState() => _EnPetitState();
+}
+
+class _EnPetitState extends State<EnPetit> {
+  var _tout = false;
+
+  @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
-    final rond = Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: coche ? c.action : c.carte,
-        shape: BoxShape.circle,
-        border: coche ? null : Border.all(color: c.gris, width: 2),
+    final c = Th.of(context), n = widget.l.length - 3, l = _tout ? widget.l : widget.l.take(3);
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(maxHeight: min(MediaQuery.sizeOf(context).height * .42, 380)),
+      decoration: BoxDecoration(color: melange(c.encre, c.fond, .05), borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            for (final (x, moi) in l)
+              FractionallySizedBox(
+                widthFactor: .82,
+                alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
+                child: Align(alignment: moi ? Alignment.centerRight : Alignment.centerLeft, child: _Petite(x, moi)),
+              ),
+            if (n > 0 && !_tout)
+              Touche(
+                onTap: () => setState(() => _tout = true),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Text('et $n autre${n > 1 ? 's' : ''}', style: style(15, 600, c.action)),
+                      Ic('caret-down', taille: 15, couleur: c.action),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      child: coche ? Ic('check', taille: 16, couleur: c.sur) : null,
     );
-    return Touche(
-      nom: 'Choisir ce message\u202F: $nom',
-      coche: coche,
-      retrait: 1,
-      onTap: onTap,
+  }
+}
+
+class _Petite extends StatelessWidget {
+  const _Petite(this.x, this.moi);
+  final Contenu x;
+  final bool moi;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), x = this.x;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      decoration: BoxDecoration(
+        color: moi ? c.envoyee : c.recue,
+        borderRadius: BorderRadius.circular(17).copyWith(
+          bottomRight: moi ? const Radius.circular(5) : null,
+          bottomLeft: moi ? null : const Radius.circular(5),
+        ),
+      ),
       child: Row(
-        mainAxisAlignment: moi ? MainAxisAlignment.end : MainAxisAlignment.start,
-        spacing: 10,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
         children: [
-          if (moi) rond,
-          Flexible(child: IgnorePointer(child: child)),
-          if (!moi) rond,
+          if (x case Photo(:final image?, vueUnique: false))
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(image, width: 34, height: 34, fit: BoxFit.cover),
+            ),
+          Flexible(
+            child: Text(
+              enMots(x),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style(15, 400, moi ? c.surEnvoyee : c.surRecue).copyWith(height: 1.3),
+            ),
+          ),
         ],
       ),
     );

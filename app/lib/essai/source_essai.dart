@@ -324,8 +324,8 @@ class SourceEssai extends Source {
     _categories = [
       const Categorie('Conversations', auto: TypeAuto.personnes),
       const Categorie('Groupes', auto: TypeAuto.groupes),
-      const Categorie('💼 Travail', discussions: {'max', 'noe'}),
-      const Categorie('🎉 Amis', discussions: {'lina', 'awa', 'club'}),
+      const Categorie('Travail', icone: 6, couleur: 5, discussions: {'max', 'noe'}),
+      const Categorie('Amis', icone: 5, couleur: 7, discussions: {'lina', 'awa', 'club'}),
     ];
     _appels = [
       Appel(
@@ -637,18 +637,10 @@ class SourceEssai extends Source {
   @override
   void nettoieIci(String discussion) => videDiscussion(discussion);
 
-  final _supprimees = <String, (Discussion, List<Message>)>{};
   @override
   void supprimeDiscussion(String discussion) {
-    _supprimees[discussion] = (_discussions.remove(discussion)!, _fils.remove(discussion) ?? const []);
-    notifyListeners();
-  }
-
-  @override
-  void remetsDiscussion(String discussion) {
-    final (d, l) = _supprimees.remove(discussion)!;
-    _discussions[discussion] = d;
-    _fils[discussion] = l;
+    _discussions.remove(discussion);
+    _fils.remove(discussion);
     notifyListeners();
   }
 

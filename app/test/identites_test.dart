@@ -53,7 +53,7 @@ void main() {
     await touche(t, find.text('1 jour'));
     await touche(t, 'Créer');
     expect((s.moi.nom, s.moi.jetable, id(s, 'Soirée').vie), ('Soirée', true, const Duration(days: 1)));
-    expect(find.text('Aucune discussion ici.'), findsOne);
+    expect(find.text('Aucune discussion'), findsOne);
   });
 
   testWidgets('deux identités ne portent jamais la même couleur', (t) async {

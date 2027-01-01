@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../commun/avatar.dart';
 import '../commun/coches.dart';
 import '../commun/composants.dart';
+import '../commun/feuille.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
@@ -19,6 +20,8 @@ class LigneDiscussion extends StatelessWidget {
     required this.onTap,
     this.onMenu,
     this.filet = false,
+    this.tenue = false,
+    this.coche,
   });
   final Discussion d;
   final String moi;
@@ -29,12 +32,19 @@ class LigneDiscussion extends StatelessWidget {
   /// Un filet au-dessus, entre deux lignes ordinaires.
   final bool filet;
 
+  /// Soulevée par un appui long.
+  final bool tenue;
+
+  /// Pendant un choix multiple : choisie ou non.
+  final bool? coche;
+
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), neuf = d.nonLus > 0, ton = d.systeme ? c.systeme : c.action;
     final a = d.apercu, encre = neuf ? c.encre : c.gris;
     final ligne = Row(
       children: [
+        if (coche case final oui?) Padding(padding: const EdgeInsets.only(right: 12), child: Rad(oui)),
         AvatarDiscussion(d, moi: moi),
         const SizedBox(width: 14),
         Expanded(
@@ -118,7 +128,22 @@ class LigneDiscussion extends StatelessWidget {
       onTap: onTap,
       onLongPress: onMenu,
       retrait: .985,
-      child: neuf
+      coche: coche,
+      child: tenue
+          ? Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: c.carte,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x1F0B1A33), blurRadius: 2, offset: Offset(0, 1)),
+                  BoxShadow(color: Color(0x330B1A33), blurRadius: 36, offset: Offset(0, 14)),
+                ],
+              ),
+              child: ligne,
+            )
+          : neuf
           ? Container(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
               padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 6.5),
@@ -131,7 +156,14 @@ class LigneDiscussion extends StatelessWidget {
             )
           : Stack(
               children: [
-                if (filet) Positioned(left: 90, right: 0, top: 0, height: 1, child: ColoredBox(color: c.trait)),
+                if (filet)
+                  Positioned(
+                    left: coche == null ? 90 : 128,
+                    right: 0,
+                    top: 0,
+                    height: 1,
+                    child: ColoredBox(color: c.trait),
+                  ),
                 Padding(padding: const EdgeInsets.fromLTRB(20, 9, 20, 9), child: ligne),
               ],
             ),

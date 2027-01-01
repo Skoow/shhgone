@@ -22,6 +22,8 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
+import 'appui_long.dart';
+import 'effacer.dart';
 import 'barre_choix.dart';
 import 'bulle.dart';
 import 'demande_mot.dart';
@@ -29,7 +31,6 @@ import 'document.dart';
 import 'emojis.dart';
 import 'fiche.dart';
 import 'lieu.dart';
-import 'menu_message.dart';
 import 'pave.dart';
 import 'nouveau.dart';
 import 'nouveau_sondage.dart';
@@ -260,15 +261,17 @@ class _ConversationState extends State<_Conversation> {
   void _menu(Message m, Discussion d) {
     final b = _cles[m.id]?.currentContext?.findRenderObject() as RenderBox?;
     if (b == null) return;
-    final moi = m.de == _s.moi.id, x = m.contenu;
+    final moi = m.de == _s.moi.id, x = m.contenu, ecrit = d.ecrit(_s.moi.id), epingle = m.epingle?.$1 == _s.moi.id;
+    // Un message protégé ne se copie, ne s'épingle ni ne se transfère : on peut seulement le supprimer.
+    final protege = x is Protege;
     HapticFeedback.mediumImpact();
     _foyer.unfocus();
     setState(() => _choisi = m.id);
-    menuMessage(
+    appuiLong(
       context,
       place: b.localToGlobal(Offset.zero) & b.size,
-      moi: moi,
-      bulle: Bulle(m, d: d, actif: false),
+      droite: moi,
+      objet: Bulle(m, d: d, actif: false),
       miennes: m.reactions[_s.moi.id] ?? const {},
       onReagit: (e) => _s.reagis(d.id, m.id, e),
       onAutres: () => feuille(
@@ -283,9 +286,20 @@ class _ConversationState extends State<_Conversation> {
           ),
         ),
       ),
-      entrees: [
-        if (d.ecrit(_s.moi.id)) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
-        if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
+      haut: [
+        if (!protege) ...[
+          if (ecrit) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
+          if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
+          if (ecrit)
+            Entree(
+              epingle ? 'push-pin-slash' : 'push-pin',
+              epingle ? 'Retirer' : 'Épingler',
+              () => _s.epingle(d.id, m.id, !epingle),
+            ),
+          Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
+        ],
+      ],
+      bas: [
         if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id, m.id)),
         if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {
@@ -295,15 +309,8 @@ class _ConversationState extends State<_Conversation> {
             });
             _foyer.requestFocus();
           }),
-        if (moi) Entree('info', 'Infos', () => _infos(m)),
-        if (d.ecrit(_s.moi.id))
-          Entree(
-            'push-pin',
-            m.epingle?.$1 == _s.moi.id ? "Retirer l'épingle" : 'Épingler 24 h',
-            () => _s.epingle(d.id, m.id, m.epingle?.$1 != _s.moi.id),
-          ),
-        Entree('check', 'Sélectionner', () => setState(() => _coches = {m.id})),
-        Entree('trash', 'Supprimer', () => _supprime(m, d), danger: true),
+        if (moi && !protege && !d.notes) Entree('info', 'Infos', () => _infos(m)),
+        Entree('trash', 'Supprimer', () => _supprime([m], d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
@@ -324,46 +331,59 @@ class _ConversationState extends State<_Conversation> {
         if (_coches!.contains(m.id)) m,
     ];
     return BarreChoix(
-      l.length,
-      onAnnule: () => setState(() => _coches = null),
-      onTransfere: l.isEmpty || !l.every((m) => seTransfere(m.contenu))
-          ? null
-          : () => _transfere(d, [for (final m in l) m.contenu]),
-      onSupprime: l.isEmpty
-          ? null
-          : () {
-              setState(() => _coches = null);
-              for (final m in l) {
-                _s.efface(d.id, m.id, partout: m.de == _s.moi.id);
-              }
-            },
+      l.isEmpty ? 'Choisir des messages' : '${l.length} choisi${l.length > 1 ? 's' : ''}',
+      onFini: () => setState(() => _coches = null),
+      gestes: [
+        GesteChoix(
+          'share-fat',
+          'Transférer',
+          l.isEmpty || !l.every((m) => seTransfere(m.contenu))
+              ? null
+              : () => _transfere(d, [for (final m in l) m.contenu]),
+        ),
+        GesteChoix('trash', 'Supprimer', l.isEmpty ? null : () => _supprime(l, d), danger: true),
+      ],
     );
   }
 
-  void _supprime(Message m, Discussion d) => feuille(
-    context,
-    titre: 'Supprimer ce message ?',
-    contenu: (f) {
-      Widget choix(String t, bool partout) => Touche(
-        onTap: () {
-          Navigator.of(f).pop();
-          _s.efface(d.id, m.id, partout: partout);
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          alignment: Alignment.centerLeft,
-          child: Text(t, style: style(16, 500, Th.of(f).danger)),
-        ),
-      );
-      return Column(
+  /// Ce qui va partir se revoit en petit, puis deux choix : chez soi, ou partout si la règle le permet.
+  void _supprime(List<Message> l, Discussion d) {
+    final moi = _s.moi.id, partout = !d.groupe || l.every((m) => m.de == moi);
+    void efface(BuildContext f, {required bool partout}) {
+      Navigator.of(f).pop();
+      setState(() => _coches = null);
+      for (final m in l) {
+        _s.efface(d.id, m.id, partout: partout);
+      }
+    }
+
+    feuille(
+      context,
+      titre: 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
+      contenu: (f) => Column(
         children: [
-          if (!d.notes && (!d.groupe || m.de == _s.moi.id))
-            choix(d.groupe ? 'Supprimer pour tous' : 'Supprimer pour les deux', true),
-          choix('Supprimer pour moi', false),
+          EnPetit([for (final m in l) (m.contenu, m.de == moi)]),
+          const SizedBox(height: 14),
+          OuEffacer(
+            groupe: d.groupe,
+            seul: d.notes,
+            ici: d.notes
+                ? ''
+                : d.groupe
+                ? 'Toujours visible par les autres'
+                : 'Toujours visible par ${d.nom}',
+            ailleurs: !partout
+                ? 'Seulement pour vos propres messages'
+                : d.groupe
+                ? 'Effacé chez tous les membres'
+                : 'Effacé aussi chez ${d.nom}',
+            onIci: () => efface(f, partout: false),
+            onPartout: partout ? () => efface(f, partout: true) : null,
+          ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 
   void _infos(Message m) => feuille(
     context,

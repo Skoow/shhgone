@@ -72,7 +72,7 @@ void main() {
 
     await menu(t, 'Avec plaisir');
     await touche(t, find.text('Supprimer'));
-    await touche(t, find.text('Supprimer pour les deux'));
+    await touche(t, find.text('Pour les deux'));
     await pose(t);
     await pose(t);
     expect(find.text('Avec plaisir', findRichText: true), findsNothing);
@@ -105,7 +105,7 @@ void main() {
       'moi': {'🙏'},
     });
     await menu(t, 'Le code de la porte\u202f: 4817');
-    await touche(t, find.text('Épingler 24 h'));
+    await touche(t, find.text('Épingler'));
     expect(s.messages('lina').last.epingle?.$1, 'moi');
   });
 
@@ -129,14 +129,17 @@ void main() {
     await pose(t);
     await menu(t, 'Le mien');
     await touche(t, find.text('Supprimer'));
-    expect(find.text('Supprimer pour tous'), findsOne);
+    expect(find.text('Effacé chez tous les membres'), findsOne);
     await t.tapAt(const Offset(200, 60));
     await pose(t);
     final autre = s.messages('famille').lastWhere((m) => m.de != 'moi' && m.contenu is Texte);
     await menu(t, enMots(autre.contenu));
     await touche(t, find.text('Supprimer'));
-    expect(find.text('Supprimer pour tous'), findsNothing);
-    expect(find.text('Supprimer pour moi'), findsOne);
+    expect(find.text('Seulement pour vos propres messages'), findsOne);
+    await touche(t, find.text('Pour tous'));
+    expect(s.messages('famille').map((m) => m.id), contains(autre.id));
+    await touche(t, find.text('Pour moi'));
+    expect(s.messages('famille').map((m) => m.id), isNot(contains(autre.id)));
   });
 
   testWidgets('un groupe pas créé est dit, et rien de la saisie ne se perd', (t) async {
@@ -239,7 +242,7 @@ void main() {
     await touche(t, 'Toutes les catégories');
     await touche(t, 'Modifier');
     await touche(t, find.bySemanticsLabel(RegExp('^Modifier Voisins')));
-    await touche(t, find.text('Supprimer la catégorie'));
+    await touche(t, find.text('Supprimer').last);
     expect(s.categories, hasLength(4));
   });
 
@@ -444,10 +447,10 @@ void main() {
     await touche(t, find.text('7 jours'));
     await touche(t, find.text('Partager').last);
     final m = s.mesMoments.single;
-    expect((m.pour, m.ecran.inSeconds, m.fin.difference(m.heure).inDays), ('🎉 Amis', 10, 7));
+    expect((m.pour, m.ecran.inSeconds, m.fin.difference(m.heure).inDays), ('Amis', 10, 7));
     expect(m.image.length, greaterThan(1000));
     await touche(t, 'Mon Moment');
-    await touche(t, 'Visible par 🎉 Amis. Changer');
+    await touche(t, 'Visible par Amis. Changer');
     await touche(t, 'Tous mes contacts, 6');
     expect(s.mesMoments.single.pour, isNull);
     await touche(t, 'Terminé');
@@ -584,9 +587,9 @@ void main() {
   testWidgets('une catégorie tenue se déplace, tirée elle se supprime, et la vue la suit', (t) async {
     final s = await ouvre(t);
     await ecrans['categories']!(t);
-    await touche(t, find.bySemanticsLabel(RegExp('^Amis,')));
+    await touche(t, find.bySemanticsLabel(RegExp('^Amis,')).last);
     await touche(t, 'Toutes les catégories');
-    List<String> noms() => [for (final k in s.categories) k.parts.$2];
+    List<String> noms() => [for (final k in s.categories) k.nom];
     final d = await t.startGesture(t.getCenter(find.text('Amis').last));
     await t.pump(const Duration(milliseconds: 420));
     await d.moveBy(const Offset(0, -60));
@@ -606,5 +609,31 @@ void main() {
     expect(noms(), ['Amis', 'Conversations', 'Groupes', 'Travail']);
     await touche(t, 'Fermer');
     expect(find.text('Papa').hitTestable(), findsNothing);
+  });
+
+  testWidgets("ranger une discussion depuis son appui long, puis choisir l'icône et la couleur", (t) async {
+    final s = await ouvre(t);
+    await ecrans['ranger']!(t);
+    await touche(t, 'Travail');
+    await touche(t, 'Amis');
+    expect(s.categories.skip(2).map((k) => k.contient(s.discussion('lina')!)), [true, false]);
+    await touche(t, find.text('Nouvelle catégorie'));
+    await t.enterText(find.byType(EditableText).last, 'Sorties');
+    await touche(t, 'Bébé');
+    await touche(t, 'Vert');
+    await touche(t, find.text('Créer'));
+    final k = s.categories.last;
+    expect((k.dessin, k.teinte, k.discussions.single), ('baby', 6, 'lina'));
+  });
+
+  testWidgets('les discussions cachées se referment, les archivées reviennent', (t) async {
+    final s = await ouvre(t);
+    await ecrans['cachees']!(t);
+    await touche(t, find.text('Masquer'));
+    expect(s.cachees, isEmpty);
+    await ecrans['archivespage']!(t);
+    final n = s.archivees.length;
+    await touche(t, find.bySemanticsLabel(RegExp('^Remettre Max')));
+    expect(s.archivees, hasLength(n - 1));
   });
 }

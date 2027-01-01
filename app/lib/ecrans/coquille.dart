@@ -36,6 +36,9 @@ class Coquille extends StatefulWidget {
 class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin {
   var _ici = Onglet.discussions;
   var _sens = 1;
+
+  /// On choisit plusieurs discussions : leur barre prend la place des onglets.
+  var _choisit = false;
   final _ouverts = {Onglet.discussions};
   late final _arrive = AnimationController(vsync: this, duration: t3, value: 1);
 
@@ -57,9 +60,23 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     if (!MediaQuery.disableAnimationsOf(context)) _arrive.forward(from: 0);
   }
 
+  /// Tenir un onglet : le geste rapide de sa page.
+  VoidCallback? _tient(Onglet o) {
+    final s = Donnees.of(context);
+    return switch (o) {
+      Onglet.reglages when s.sait(Fonction.identites) => () => mesIdentites(context),
+      Onglet.discussions when s.discussions.isNotEmpty && (s.sait(Fonction.archives) || s.sait(Fonction.suppression)) =>
+        () {
+          _va(o);
+          setState(() => _choisit = true);
+        },
+      _ => null,
+    };
+  }
+
   Widget _page(Onglet o) => switch (o) {
     Onglet.appels => const EnListe(EcranAppels()),
-    Onglet.discussions => const EnListe(EcranDiscussions()),
+    Onglet.discussions => EnListe(EcranDiscussions(choisit: _choisit, onFini: () => setState(() => _choisit = false))),
     Onglet.contacts => const EcranContacts(),
     Onglet.carte => const EcranCarte(),
     Onglet.reglages => const EcranReglages(),
@@ -103,12 +120,13 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
                   ),
                 ),
               ),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: margeBas(context),
-            child: _Barre(l, ici: _ici, onVa: _va),
-          ),
+          if (!_choisit)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: margeBas(context),
+              child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
+            ),
         ],
       ),
     );
@@ -116,10 +134,11 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
 }
 
 class _Barre extends StatelessWidget {
-  const _Barre(this.onglets, {required this.ici, required this.onVa});
+  const _Barre(this.onglets, {required this.ici, required this.onVa, required this.onTient});
   final List<Onglet> onglets;
   final Onglet ici;
   final ValueChanged<Onglet> onVa;
+  final VoidCallback? Function(Onglet) onTient;
 
   @override
   Widget build(BuildContext context) {
@@ -174,9 +193,7 @@ class _Barre extends StatelessWidget {
                                 },
                                 choisi: o == ici,
                                 onTap: () => onVa(o),
-                                onLongPress: o == Onglet.reglages && s.sait(Fonction.identites)
-                                    ? () => mesIdentites(context)
-                                    : null,
+                                onLongPress: onTient(o),
                                 child: o == Onglet.reglages
                                     ? _Moi(
                                         s.identites.firstWhere((i) => i.personne.id == s.moi.id),
@@ -230,6 +247,8 @@ class _Onglet extends StatelessWidget {
         Text(
           o.nom,
           maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
           textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
           style: style(10.5, 600, encre).copyWith(height: 1.4),
         ),

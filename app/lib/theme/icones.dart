@@ -22,6 +22,21 @@ class Ic extends StatelessWidget {
   );
 }
 
+/// Deux tons : la forme pleine, très claire, sous son trait.
+class Duo extends StatelessWidget {
+  const Duo(this.nom, {super.key, this.taille = 44, required this.couleur});
+  final String nom;
+  final double taille;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(taille),
+    painter: traces.containsKey('$nom!') ? _Pinceau('$nom!', couleur.withValues(alpha: couleur.a * .2)) : null,
+    foregroundPainter: _Pinceau(nom, couleur),
+  );
+}
+
 class _Pinceau extends CustomPainter {
   _Pinceau(this.nom, this.couleur);
   final String nom;

@@ -36,26 +36,27 @@ class SensDuree extends StatelessWidget {
       SensAppel.entrant => 'Entrant',
       SensAppel.sortant => 'Sortant',
     };
-    return Row(
-      children: [
-        Text(sens, style: style(14.5, 560, manque ? c.danger : c.encre.withValues(alpha: .78)).copyWith(height: 1.4)),
-        if (a.duree > Duration.zero) ...[
-          Container(
-            width: 9,
-            height: 1.5,
-            margin: const EdgeInsets.symmetric(horizontal: 7),
-            color: c.gris.withValues(alpha: .7),
-          ),
-          Flexible(
-            child: Text(
-              dureeAppel(a.duree),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style(14.5, 450, c.gris).copyWith(height: 1.4),
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: sens, style: style(14.5, 560, manque ? c.danger : c.encre.withValues(alpha: .78))),
+          if (a.duree > Duration.zero) ...[
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Container(
+                width: 9,
+                height: 1.5,
+                margin: const EdgeInsets.symmetric(horizontal: 7),
+                color: c.gris.withValues(alpha: .7),
+              ),
             ),
-          ),
+            TextSpan(text: dureeAppel(a.duree), style: style(14.5, 450, c.gris)),
+          ],
         ],
-      ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(height: 1.4),
     );
   }
 }

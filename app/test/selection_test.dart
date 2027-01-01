@@ -76,7 +76,7 @@ void main() {
     final s = await ouvre(t);
     await discussion(t, 'Lina');
     await menu(t, 'Parfait, merci\u202f!');
-    await touche(t, find.text('Sélectionner'));
+    await touche(t, find.text('Choisir'));
     expect(find.bySemanticsLabel('1 message choisi'), findsOne);
     expect(find.byType(EditableText), findsNothing);
     final n = s.messages('lina').length;
@@ -93,7 +93,7 @@ void main() {
     s.nomme('lina', s.messages('lina').firstWhere((m) => m.contenu is Vocal).id, 'Gare');
     await discussion(t, 'Lina');
     await menu(t, code);
-    await touche(t, find.text('Sélectionner'));
+    await touche(t, find.text('Choisir'));
     await touche(t, find.text('Gare'));
     await touche(t, 'Transférer');
     expect(find.text('@lina').hitTestable(), findsNothing);
@@ -109,7 +109,7 @@ void main() {
     await discussion(t, 'Awa');
     await t.longPress(find.text('À voir une seule fois').last);
     await pose(t);
-    await touche(t, find.text('Sélectionner'));
+    await touche(t, find.text('Choisir'));
     await touche(t, 'Transférer');
     expect(find.text('Transférer à'), findsNothing);
   });

@@ -130,23 +130,27 @@ class _IdentitesState extends State<_Identites> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   for (final (nom, c) in _palette)
-                    Touche(
-                      nom: nom,
-                      choisi: c == i.couleur,
-                      retrait: .9,
-                      onTap: () {
-                        final autre = l.where((x) => x != i && x.couleur == c).firstOrNull;
-                        if (autre != null) s.couleurIdentite(autre.personne.compte, i.couleur);
-                        s.couleurIdentite(i.personne.compte, c);
-                        setState(() => _colore = null);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: c == i.couleur ? Color(c) : const Color(0x00000000), width: 2),
+                    Flexible(
+                      child: FittedBox(
+                        child: Touche(
+                          nom: nom,
+                          choisi: c == i.couleur,
+                          retrait: .9,
+                          onTap: () {
+                            final autre = l.where((x) => x != i && x.couleur == c).firstOrNull;
+                            if (autre != null) s.couleurIdentite(autre.personne.compte, i.couleur);
+                            s.couleurIdentite(i.personne.compte, c);
+                            setState(() => _colore = null);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c == i.couleur ? Color(c) : const Color(0x00000000), width: 2),
+                            ),
+                            child: _Pastille(c, 26),
+                          ),
                         ),
-                        child: _Pastille(c, 26),
                       ),
                     ),
                 ],

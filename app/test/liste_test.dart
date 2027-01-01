@@ -64,15 +64,17 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('nettoyer : pour moi sans question, pour nous deux après accord', (t) async {
+  testWidgets('nettoyer : où, puis un accord ; rien ne part avant', (t) async {
     final s = await ouvre(t);
     await ecrans['nettoyer']!(t);
-    await touche(t, find.text('Pour nous deux'));
+    await touche(t, find.text('Pour les deux'));
+    expect(find.text('Ici et chez Max'), findsOne);
     await touche(t, find.text('Annuler'));
     expect(s.messages('max'), isNotEmpty);
     await glisse(t, 'Max');
     await touche(t, 'Nettoyer');
     await touche(t, find.text('Pour moi'));
+    await touche(t, find.text('Effacer'));
     expect(s.messages('max'), isEmpty);
     expect(s.discussion('max'), isNotNull);
   });
@@ -119,6 +121,30 @@ void main() {
     await ecrans['themed']!(t);
     await touche(t, find.text('Le même chez Lina'));
     expect(s.memeTheme('lina'), isTrue);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('tenir l’onglet Discussions : en choisir plusieurs, les archiver, les supprimer ici', (t) async {
+    final s = await ouvre(t);
+    await ecrans['choisir']!(t);
+    expect(find.text('2 choisies'), findsOne);
+    await touche(t, 'Archiver');
+    expect(s.archivees.map((d) => d.id), unorderedEquals(['lina', 'papa']));
+    expect(find.bySemanticsLabel('Discussions'), findsOne);
+    await touche(t, find.text('Annuler'));
+    expect(s.archivees, isEmpty);
+
+    await t.longPress(find.bySemanticsLabel('Discussions').last);
+    await pose(t);
+    await touche(t, find.text('Tout'));
+    expect(find.text('${s.discussions.length} choisies'), findsOne);
+    await touche(t, find.text('Tout'));
+    expect(find.text('Choisir'), findsOne);
+    await touche(t, find.text('Max'));
+    await touche(t, 'Supprimer');
+    expect(find.text('Sur ce téléphone seulement'), findsOne);
+    await touche(t, find.text('Supprimer').last);
+    expect(s.discussion('max'), isNull);
     await t.pump(const Duration(seconds: 6));
   });
 }

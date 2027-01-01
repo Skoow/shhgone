@@ -261,12 +261,7 @@ class _Pour extends StatelessWidget {
           un(null, const Text('Tous mes contacts'), 'Tous mes contacts', ids.length),
           for (final k in s.categories)
             if (k.auto == null)
-              un(
-                k.nom,
-                Text.rich(avecEmojis(k.nom, taille: 15.5)),
-                k.parts.$2,
-                k.discussions.where(ids.contains).length,
-              ),
+              un(k.nom, Text.rich(avecEmojis(k.nom, taille: 15.5)), k.nom, k.discussions.where(ids.contains).length),
         ],
       ),
     );
@@ -294,7 +289,7 @@ class _PartageState extends State<_Partage> {
   }
 
   void _partage() {
-    final vie = Duration(days: _vies[_vie]), nom = _pour == null ? _tous : Categorie(_pour!).parts.$2;
+    final vie = Duration(days: _vies[_vie]), nom = _pour == null ? _tous : _pour!;
     Donnees.lis(context).partageMoment(
       widget.r.image,
       legende: _legende.text.trim(),

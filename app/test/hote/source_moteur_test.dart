@@ -27,7 +27,7 @@ void main() {
         calme: (1, 2),
       )
       ..categories = [
-        const Categorie('🎲 Jeux', discussions: {'a'}),
+        const Categorie('Jeux', icone: 22, couleur: 3, discussions: {'a'}),
       ];
     l.favoris.add('a');
     l.minuteurs['a'] = 1;
@@ -35,6 +35,7 @@ void main() {
     l.teintes['a'] = Teinte.ocean;
     final r = Local.lis(utf8.decode(l.enOctets()));
     expect(r.enOctets(), l.enOctets());
+    expect((r.categories.single.dessin, r.categories.single.teinte), ('game-controller', 3));
     expect((r.reglages.teinte, r.reglages.actif(Cle.vibrations), r.reglages.rang(Choix.son)), (Teinte.foret, false, 2));
     for (final x in ['', '[', '3', '{"reglages":7,"categories":{"a":1},"favoris":3,"brouillons":[1]}']) {
       expect(Local.lis(x).enOctets(), Local().enOctets(), reason: x);

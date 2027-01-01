@@ -8,7 +8,7 @@ void main() {
   setUpAll(polices);
   for (final MapEntry(key: nom, value: va) in ecrans.entries) {
     testWidgets(nom, (t) async {
-      for (final taille in [moyen, petit]) {
+      for (final taille in [moyen, etroit]) {
         for (final (nuit, texte) in [(false, 1.0), (true, 1.0), (false, 1.5)]) {
           await ouvre(t, taille: taille, nuit: nuit, texte: texte);
           await va(t);

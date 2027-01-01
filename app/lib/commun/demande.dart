@@ -4,7 +4,7 @@ import '../theme/couleurs.dart';
 import 'composants.dart';
 import 'feuille.dart';
 
-/// Demande confirmation d'un geste qui ne se rattrape pas : le faire à gauche, revenir à droite.
+/// Demande confirmation d'un geste qui ne se rattrape pas : revenir à gauche, le faire à droite.
 Future<bool> sur(BuildContext context, String titre, String texte, String oui) async =>
     await feuille<bool>(
       context,
@@ -18,10 +18,10 @@ Future<bool> sur(BuildContext context, String titre, String texte, String oui) a
             spacing: 10,
             children: [
               Expanded(
-                child: Gros(oui, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
+                child: Gros('Annuler', petit: true, genre: Genre.doux, onTap: () => Navigator.of(f).pop(false)),
               ),
               Expanded(
-                child: Gros('Annuler', genre: Genre.doux, onTap: () => Navigator.of(f).pop(false)),
+                child: Gros(oui, petit: true, genre: Genre.danger, onTap: () => Navigator.of(f).pop(true)),
               ),
             ],
           ),

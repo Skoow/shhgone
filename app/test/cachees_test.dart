@@ -38,15 +38,23 @@ void main() {
     await touche(t, find.text('Cacher'));
     expect(find.text('Papa'), findsNothing);
     expect(s.discussions.fold(0, (n, d) => n + d.nonLus), lessThan(n));
+<<<<<<< HEAD
     await cherche(t, '4818');
     expect(find.text('Aucun résultat.'), findsOne);
     expect(find.text('Cachées'), findsNothing);
     await cherche(t, '4817');
     expect(find.text('Cachées'), findsOne);
+=======
+    await cherche(t, '4818');
+    expect(find.text('Aucun résultat'), findsOne);
+    expect(find.text('Discussions cachées'), findsNothing);
+    await cherche(t, '4817');
+    expect(find.text('Discussions cachées'), findsOne);
+>>>>>>> 57fff97 (App : discussions et gestes de la liste comme la maquette)
     expect(find.text('Papa'), findsOne);
     await onglet(t, 'Contacts');
     await onglet(t, 'Discussions');
-    expect(find.text('Cachées'), findsNothing);
+    expect(find.text('Discussions cachées'), findsNothing);
   });
 
   testWidgets('cachée : la personne quitte aussi Contacts et Appels', (t) async {
@@ -108,14 +116,14 @@ void main() {
     expect(s.messages('lina'), isEmpty);
   });
 
-  testWidgets('une discussion supprimée se remet', (t) async {
+  testWidgets('supprimer demande où, puis un accord', (t) async {
     final s = await ouvre(t);
-    final n = s.messages('papa').length;
     await tiens(t, 'Papa');
     await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Pour moi'));
+    expect(s.discussion('papa'), isNotNull);
+    await touche(t, find.text('Supprimer').last);
     expect(s.discussion('papa'), isNull);
-    await touche(t, 'Annuler');
-    expect(s.messages('papa'), hasLength(n));
   });
 
   testWidgets('signaler : des photos, sauf quand il ne faut pas en recevoir', (t) async {

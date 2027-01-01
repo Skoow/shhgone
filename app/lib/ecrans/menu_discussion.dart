@@ -8,51 +8,57 @@ import '../commun/route.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
+import 'appui_long.dart';
+import 'categories.dart';
+import 'effacer.dart';
 import 'groupe.dart';
 import 'ligne_discussion.dart';
-import 'menu_message.dart';
 import 'pave.dart';
 import 'verrouillage.dart';
 
 /// Une discussion tenue dans la liste. Rien de tout cela ne se sait chez l'autre, sauf quitter un groupe.
 Future<void> menuDiscussion(BuildContext context, Discussion d, GlobalKey ligne) {
   final s = Donnees.lis(context), b = ligne.currentContext!.findRenderObject()! as RenderBox;
-  return menuMessage(
+  return appuiLong(
     context,
     place: b.localToGlobal(Offset.zero) & b.size,
-    bulle: LigneDiscussion(d, moi: s.moi.id, maintenant: s.maintenant, onTap: () {}),
-    entrees: [
+    objet: LigneDiscussion(d, moi: s.moi.id, maintenant: s.maintenant, onTap: () {}, tenue: true),
+    haut: [
       Entree(
-        d.epinglee ? 'push-pin!' : 'push-pin',
-        d.epinglee ? 'Désépingler' : 'Épingler en haut',
+        d.epinglee ? 'push-pin-slash' : 'push-pin',
+        d.epinglee ? 'Retirer' : 'Épingler',
         () => s.epingleDiscussion(d.id, !d.epinglee),
       ),
       if (s.sait(Fonction.notifications))
         Entree(
           d.silence ? 'bell' : 'bell-slash',
-          d.silence ? 'Remettre le son' : 'Mettre en silence',
+          d.silence ? 'Son' : 'Silence',
           () => s.changeNotif(d.id, d.silence ? null : Discussion.muette),
         ),
+      if (!d.cachee) Entree('tag', 'Catégorie', () => rangeDiscussion(context, d)),
+    ],
+    bas: [
       if (s.sait(Fonction.verrou))
         d.verrouillee
-            ? Entree('lock-simple-open!', 'Retirer le verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
+            ? Entree('lock-simple-open', 'Retirer le verrou', () => s.retireVerrou(d.id, demandeCode(context, d.nom)))
             : Entree('lock-simple', 'Verrouiller', () => _verrouille(context, d.id)),
       // Toujours là, code ou pas : rien ne trahit des discussions cachées.
       if (s.sait(Fonction.cachees))
         d.cachee
             ? Entree('eye', 'Ne plus cacher', () => s.cacheDiscussion(d.id, false))
             : Entree('eye-slash', 'Cacher', () => _cache(context, d.id)),
+      // Un groupe se quitte, il ne se supprime pas.
       if (d.groupe)
-        Entree('sign-out', d.canal ? 'Quitter le canal' : 'Quitter le groupe', () => quitteGroupe(context, d)),
-      if (s.sait(Fonction.suppression))
-        Entree('trash', 'Supprimer', danger: true, () => supprimeDiscussion(context, d)),
+        Entree(
+          'sign-out',
+          d.canal ? 'Quitter le canal' : 'Quitter le groupe',
+          danger: true,
+          () => quitteGroupe(context, d),
+        )
+      else if (s.sait(Fonction.suppression))
+        Entree('trash', 'Supprimer', danger: true, () => effaceDiscussion(context, d, supprime: true)),
     ],
   );
-}
-
-void supprimeDiscussion(BuildContext context, Discussion d) {
-  final s = Donnees.lis(context)..supprimeDiscussion(d.id);
-  dit(context, 'Discussion supprimée', icone: 'trash', annule: () => s.remetsDiscussion(d.id));
 }
 
 Future<void> _verrouille(BuildContext context, String id) async {

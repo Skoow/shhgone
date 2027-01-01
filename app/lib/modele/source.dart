@@ -381,9 +381,8 @@ abstract class Source extends ChangeNotifier {
   Future<void> montreCachees(String saisi) async {}
   void recache() {}
 
-  /// Efface la discussion ici ; [remetsDiscussion] la rend, tant que l'annonce est à l'écran.
+  /// Efface la discussion et ses messages, sur ce téléphone seulement.
   void supprimeDiscussion(String discussion) {}
-  void remetsDiscussion(String discussion) {}
 
   /// Une image de 512 sur 512, déjà cadrée et sans donnée cachée.
   void changePhoto(Uint8List image) {}

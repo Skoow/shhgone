@@ -159,18 +159,28 @@ class Case extends StatelessWidget {
 
 /// La barre de recherche, en haut des discussions et des contacts.
 class Recherche extends StatelessWidget {
-  const Recherche({super.key, required this.texte, required this.indice, this.fond, this.onChanged, this.onValide});
+  const Recherche({
+    super.key,
+    required this.texte,
+    required this.indice,
+    this.fond,
+    this.fin,
+    this.onChanged,
+    this.onValide,
+  });
   final TextEditingController texte;
   final String indice;
   final Color? fond;
+
+  /// À droite du champ.
+  final Widget? fin;
   final ValueChanged<String>? onChanged, onValide;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    return Container(
+    final champ = Container(
       constraints: const BoxConstraints(minHeight: 44),
-      margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       decoration: BoxDecoration(color: fond ?? c.creux, borderRadius: BorderRadius.circular(22)),
       child: Row(
@@ -198,6 +208,18 @@ class Recherche extends StatelessWidget {
           ),
         ],
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: fin == null
+          ? champ
+          : Row(
+              spacing: 8,
+              children: [
+                Expanded(child: champ),
+                fin!,
+              ],
+            ),
     );
   }
 }

@@ -56,6 +56,8 @@ class Local {
         for (final x in l.whereType<Map<Object?, Object?>>())
           Categorie(
             '${x['nom']}',
+            icone: x['icone'] is int ? x['icone']! as int : 0,
+            couleur: x['couleur'] is int ? x['couleur']! as int : 0,
             auto: nom(TypeAuto.values, x['auto']),
             discussions: {...?(x['ids'] as List?)?.whereType<String>()},
           ),
@@ -84,6 +86,8 @@ class Local {
         for (final c in categories)
           {
             'nom': c.nom,
+            'icone': c.icone,
+            'couleur': c.couleur,
             'auto': ?c.auto?.name,
             'ids': [...c.discussions],
           },

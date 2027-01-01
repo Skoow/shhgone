@@ -25,7 +25,7 @@ void main() {
     expect((m.duree, m.etat), (null, EtatEnvoi.vu));
     await menu(t, 'Lait');
     await touche(t, find.text('Supprimer'));
-    expect(find.text('Supprimer pour les deux'), findsNothing);
+    expect(find.text('Pour les deux'), findsNothing);
   });
 
   testWidgets('tout effacer demande confirmation', (t) async {

@@ -134,6 +134,7 @@ final Map<String, Chemin> ecrans = {
   },
   'trajet': (t) async {
     await ecrans['proche']!(t);
+    await t.ensureVisible(find.text('Revoir son trajet'));
     await touche(t, find.text('Revoir son trajet'));
   },
   'etapes': (t) async {
@@ -177,7 +178,7 @@ final Map<String, Chemin> ecrans = {
   'tri': (t) async {
     await discussion(t, 'Lina');
     await menu(t, 'Parfait, merci\u202f!');
-    await touche(t, find.text('Sélectionner'));
+    await touche(t, find.text('Choisir'));
   },
   'transfere': (t) async {
     await ecrans['tri']!(t);
@@ -246,6 +247,30 @@ final Map<String, Chemin> ecrans = {
     await discussion(t, 'Famille');
     await touche(t, 'Joindre');
     await touche(t, 'Sondage');
+  },
+  'categorie': (t) async {
+    await t.ensureVisible(find.bySemanticsLabel('Travail'));
+    await pose(t);
+    await touche(t, 'Travail');
+  },
+  'choisir': (t) async {
+    await t.longPress(find.bySemanticsLabel('Discussions').last);
+    await pose(t);
+    await touche(t, find.text('Lina'));
+    await touche(t, find.text('Papa'));
+  },
+  'supplusieurs': (t) async {
+    await ecrans['choisir']!(t);
+    await touche(t, 'Supprimer');
+  },
+  'nettconf': (t) async {
+    await ecrans['nettoyer']!(t);
+    await touche(t, find.text('Pour les deux'));
+  },
+  'menugroupe': (t) => tiens(t, 'Famille'),
+  'ranger': (t) async {
+    await tiens(t, 'Lina');
+    await touche(t, 'Catégorie');
   },
   'nouveau': (t) => touche(t, 'Nouvelle discussion'),
   'nvgroupe': (t) async {
@@ -555,7 +580,7 @@ final Map<String, Chemin> ecrans = {
     await ecrans['vocalpause']!(t);
     await touche(t, 'Envoyer');
   },
-  'menudisc': (t) => tiens(t, 'Famille'),
+  'menudisc': (t) => tiens(t, 'Lina'),
   'coderequis': (t) async {
     await tiens(t, 'Papa');
     await touche(t, find.text('Cacher'));

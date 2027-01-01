@@ -12,7 +12,7 @@ import 'package:shhgone/modele/source.dart';
 /// L'heure des essais : un jeudi soir, pour des captures toujours pareilles.
 final heure = DateTime(2026, 12, 24, 18, 6);
 
-const petit = Size(360, 640), moyen = Size(390, 844), maquette = Size(393, 852);
+const etroit = Size(320, 640), petit = Size(360, 640), moyen = Size(390, 844), maquette = Size(393, 852);
 
 /// Les vraies polices : sans elles, un essai mesure des carrés.
 Future<void> polices() async {

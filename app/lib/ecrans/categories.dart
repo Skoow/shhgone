@@ -5,10 +5,10 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
+import '../commun/categorie.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
-import '../commun/emoji.dart';
 import '../commun/feuille.dart';
 import '../commun/gens.dart';
 import '../commun/tirer.dart';
@@ -32,7 +32,6 @@ int suisCategorie(List<Categorie> avant, List<Categorie> l, int rang) {
 Future<int?> choisisCategorie(BuildContext context, int choisie) => feuille<int>(
   context,
   titre: 'Catégories',
-  info: 'Maintenir une catégorie pour la déplacer. La glisser sur le côté pour la supprimer : les discussions restent.',
   suite: Builder(
     builder: (x) =>
         Text('${Donnees.of(x).categories.length} sur ${Categorie.max}', style: style(14, 500, Th.of(x).gris, .1)),
@@ -106,7 +105,7 @@ class _ListeState extends State<_Liste> {
           if (contacts > 0) '$contacts contact${contacts > 1 ? 's' : ''}',
           if (groupes > 0) '$groupes groupe${groupes > 1 ? 's' : ''}',
         ].join(', '),
-        nonLus: nonLus,
+        nonLus: _modifie ? 0 : nonLus,
         choisie: i == _choisie,
         onTap: () => Navigator.of(context).pop(i),
       );
@@ -160,7 +159,7 @@ class _ListeState extends State<_Liste> {
                         Expanded(child: rangee(i + 1)),
                         if (_modifie) ...[
                           Touche(
-                            nom: 'Modifier ${l[i].parts.$2}',
+                            nom: 'Modifier ${l[i].nom}',
                             onTap: () => _ouvre(i),
                             child: SizedBox.square(
                               dimension: 44,
@@ -168,7 +167,7 @@ class _ListeState extends State<_Liste> {
                             ),
                           ),
                           _Poignee(
-                            'Déplacer ${l[i].parts.$2}',
+                            'Déplacer ${l[i].nom}',
                             onPrend: () => _prend(x, i),
                             onTire: (d) => _tire(_dy + d, n),
                             onLache: () => _lache(n),
@@ -291,8 +290,7 @@ class _Rangee extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), bas = MediaQuery.sizeOf(context).height <= 740;
-    final (signe, nom) = k?.parts ?? (null, 'Toutes');
-    final cote = bas ? 36.0 : 40.0, dit = contient.isEmpty ? 'Vide' : contient;
+    final nom = k?.nom ?? 'Tous', dit = contient.isEmpty ? 'Vide' : contient;
     return Touche(
       choisi: choisie,
       nom: '$nom, $dit${nonLus > 0 ? ', $nonLus non lus' : ''}',
@@ -304,28 +302,7 @@ class _Rangee extends StatelessWidget {
         child: Row(
           spacing: 12,
           children: [
-            Container(
-              width: cote,
-              height: cote,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: choisie ? c.action : c.creux,
-                borderRadius: BorderRadius.circular(bas ? 12 : 14),
-              ),
-              child: signe != null
-                  ? Emoji(signe, taille: 22)
-                  : k != null && k!.auto == null
-                  ? Text(nom.characters.first.toUpperCase(), style: style(17, 650, choisie ? c.sur : c.action))
-                  : Ic(
-                      switch (k?.auto) {
-                        null => 'squares-four',
-                        TypeAuto.groupes => 'users',
-                        TypeAuto.personnes => 'chat-circle-dots',
-                      },
-                      taille: 21,
-                      couleur: choisie ? c.sur : c.action,
-                    ),
-            ),
+            CarreCategorie(k, taille: bas ? 36 : 40, pleine: choisie),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,20 +341,81 @@ void _supprimeCategorie(BuildContext context, int rang) {
   );
 }
 
+/// Les catégories d'une discussion, cochées sur place.
+Future<void> rangeDiscussion(BuildContext context, Discussion d) async {
+  if (!Donnees.lis(context).categories.any((k) => k.auto == null)) {
+    await _regleCategorie(context, null, dedans: d.id);
+    return;
+  }
+  await feuille<void>(
+    context,
+    titre: 'Catégories de ${d.nom}',
+    contenu: (f) {
+      final s = Donnees.of(f), c = Th.of(f), l = s.categories;
+      void range(int i, bool oui) => s.rangeCategories([
+        for (final (j, k) in l.indexed)
+          j == i ? k.avec(discussions: oui ? {...k.discussions, d.id} : ({...k.discussions}..remove(d.id))) : k,
+      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, k) in l.indexed)
+            if (k.auto == null)
+              Touche(
+                coche: k.contient(d),
+                nom: k.nom,
+                onTap: () => range(i, !k.contient(d)),
+                retrait: .985,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      CarreCategorie(k),
+                      Expanded(child: Text(k.nom, style: style(16.5, 600, c.encre))),
+                      Rad(k.contient(d)),
+                    ],
+                  ),
+                ),
+              ),
+          if (l.length < Categorie.max)
+            Touche(
+              onTap: () {
+                Navigator.of(f).pop();
+                _regleCategorie(context, null, dedans: d.id);
+              },
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.only(left: 14),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    Ic('plus', taille: 22, couleur: c.action),
+                    Expanded(child: Text('Nouvelle catégorie', style: style(16.5, 500, c.action))),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Gros('Terminé', onTap: () => Navigator.of(f).pop()),
+        ],
+      );
+    },
+  );
+}
+
 /// Crée ou change une catégorie. Rend le rang de celle qui vient d'être créée.
-Future<int?> _regleCategorie(BuildContext context, int? rang) => feuille<int>(
+Future<int?> _regleCategorie(BuildContext context, int? rang, {String? dedans}) => feuille<int>(
   context,
   titre: rang == null ? 'Nouvelle catégorie' : 'Modifier la catégorie',
-  info: 'Une catégorie classe les discussions, de façon privée : personne ne sait dans laquelle il se trouve.',
-  contenu: (_) => _Reglage(rang),
+  contenu: (_) => _Reglage(rang, dedans),
 );
 
-/// Les signes proposés au début d'un nom : tous dessinés par nous.
-const signesCategorie = ['🎉', '💼', '🏠', '❤', '⚽', '✈', '🎓'];
-
 class _Reglage extends StatefulWidget {
-  const _Reglage(this.rang);
+  const _Reglage(this.rang, this.dedans);
   final int? rang;
+  final String? dedans;
 
   @override
   State<_Reglage> createState() => _ReglageState();
@@ -387,19 +425,30 @@ class _ReglageState extends State<_Reglage> {
   late final Source _s = Donnees.lis(context);
   late final Categorie? _de = widget.rang == null ? null : _s.categories[widget.rang!];
   late final _nom = TextEditingController(text: _de?.nom);
-  late final _dedans = {...?_de?.discussions};
+  late final _dedans = {...?_de?.discussions, ?widget.dedans};
+
+  /// La première icône et la première couleur encore libres.
+  late var _icone = _de != null
+      ? _rang(_places.indexOf(_de.dessin))
+      : _libre(Categorie.icones.length, (k) => _places.indexOf(k.dessin) + 1);
+  late var _couleur = _de?.teinte ?? _libre(Categorie.couleurs.length, (k) => k.teinte);
+  late final _premiere = _icone;
+
+  static final _places = [for (final (i, _) in Categorie.icones) i];
+  static int _rang(int i) => i < 0 ? 1 : i + 1;
+  int _libre(int n, int Function(Categorie) code) {
+    final pris = _s.categories.map(code).toSet();
+    for (var i = 1; i <= n; i++) {
+      if (!pris.contains(i)) return i;
+    }
+    return 1;
+  }
 
   @override
   void dispose() {
     _nom.dispose();
     super.dispose();
   }
-
-  void _signe(String e) => setState(() {
-    final (deja, nom) = Categorie(_nom.text).parts;
-    _nom.text = (deja?.replaceAll('\uFE0F', '') == e) ? nom : '$e $nom';
-    _nom.selection = TextSelection.collapsed(offset: _nom.text.length);
-  });
 
   void _pose(Categorie k) {
     final l = [..._s.categories], i = widget.rang;
@@ -408,10 +457,8 @@ class _ReglageState extends State<_Reglage> {
     Navigator.of(context).pop(i == null ? l.length : null);
   }
 
-  void _supprime() {
-    _supprimeCategorie(context, widget.rang!);
-    Navigator.of(context).pop();
-  }
+  Categorie _faite() =>
+      Categorie(_nom.text.trim(), icone: _icone, couleur: _couleur, auto: _de?.auto, discussions: _dedans);
 
   @override
   Widget build(BuildContext context) {
@@ -421,7 +468,8 @@ class _ReglageState extends State<_Reglage> {
         for (final a in TypeAuto.values)
           if (!_s.categories.any((k) => k.auto == a)) a,
     ];
-    final pret = Categorie(_nom.text.trim()).parts.$2.isNotEmpty && (auto != null || _dedans.isNotEmpty);
+    final pret = _nom.text.trim().isNotEmpty && (auto != null || _dedans.isNotEmpty);
+    final tons = tonsCategorie(_couleur, nuit: c.nuit);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -435,36 +483,72 @@ class _ReglageState extends State<_Reglage> {
               onTap: () => _pose(Categorie(a.nom, auto: a)),
             ),
           ),
-        Case(
-          child: Champ(
-            texte: _nom,
-            indice: 'Nom : amis, sport, voisins…',
-            nom: 'Nom de la catégorie',
-            max: 20,
-            taille: 17,
-            onChanged: (_) => setState(() {}),
+        Row(
+          spacing: 12,
+          children: [
+            CarreCategorie(_faite(), taille: 56, pleine: true),
+            Expanded(
+              child: Case(
+                child: Champ(
+                  texte: _nom,
+                  indice: 'Nom',
+                  nom: 'Nom de la catégorie',
+                  max: Categorie.nomMax,
+                  taille: 17,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              // Celle d'ici d'abord ; les deux dernières sont celles des catégories automatiques.
+              for (final i in [
+                _premiere,
+                for (var i = 1; i <= Categorie.icones.length - 2; i++)
+                  if (i != _premiere) i,
+              ])
+                Touche(
+                  nom: Categorie.icones[i - 1].$2,
+                  choisi: i == _icone,
+                  retrait: .88,
+                  onTap: () => setState(() => _icone = i),
+                  child: AnimatedContainer(
+                    duration: t2,
+                    width: 44,
+                    margin: const EdgeInsets.only(right: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: i == _icone ? tons.clair : tons.clair.withValues(alpha: 0),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Ic(Categorie.icones[i - 1].$1, taille: 25, couleur: i == _icone ? tons.plein : c.gris),
+                  ),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            for (final e in signesCategorie)
-              Touche(
-                nom: tousEmojis[e]?.$1 ?? e,
-                onTap: () => _signe(e),
-                retrait: .88,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
-                  child: Emoji(e, taille: 24),
+            for (final (i, (nom, _, _)) in Categorie.couleurs.indexed)
+              Expanded(
+                child: Touche(
+                  nom: nom,
+                  choisi: i + 1 == _couleur,
+                  retrait: .88,
+                  onTap: () => setState(() => _couleur = i + 1),
+                  child: SizedBox(height: 44, child: Center(child: _Rond(i + 1, i + 1 == _couleur))),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         if (auto != null)
           Text(
             auto == TypeAuto.groupes
@@ -484,22 +568,53 @@ class _ReglageState extends State<_Reglage> {
               onTouche: (id) => setState(() => _dedans.remove(id) || _dedans.add(id)),
             ),
           ),
-        const SizedBox(height: 18),
-        Gros(
-          _de == null ? 'Créer' : 'Enregistrer',
-          onTap: pret ? () => _pose(Categorie(_nom.text.trim(), auto: auto, discussions: _dedans)) : null,
-        ),
-        if (_de != null)
-          Touche(
-            onTap: _supprime,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 54),
-              margin: const EdgeInsets.only(top: 8),
-              alignment: Alignment.centerLeft,
-              child: Text('Supprimer la catégorie', style: style(16, 500, c.danger)),
+        const SizedBox(height: 16),
+        Row(
+          spacing: 10,
+          children: [
+            if (_de != null)
+              Expanded(
+                child: Gros(
+                  'Supprimer',
+                  petit: true,
+                  genre: Genre.doux,
+                  onTap: () {
+                    _supprimeCategorie(context, widget.rang!);
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ),
+            Expanded(
+              child: Gros(
+                _de == null ? 'Créer' : 'Enregistrer',
+                petit: _de != null,
+                onTap: pret ? () => _pose(_faite()) : null,
+              ),
             ),
-          ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _Rond extends StatelessWidget {
+  const _Rond(this.code, this.oui);
+  final int code;
+  final bool oui;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), ton = tonsCategorie(code, nuit: c.nuit).plein;
+    return AnimatedContainer(
+      duration: t2,
+      width: oui ? 23 : 28,
+      height: oui ? 23 : 28,
+      decoration: BoxDecoration(
+        color: ton,
+        shape: BoxShape.circle,
+        boxShadow: oui ? [BoxShadow(color: ton, spreadRadius: 5.5), BoxShadow(color: c.fond, spreadRadius: 3)] : null,
+      ),
     );
   }
 }

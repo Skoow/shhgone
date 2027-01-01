@@ -2,8 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:shhgone/commun/emoji.dart';
-import 'package:shhgone/ecrans/categories.dart';
 import 'package:shhgone/ecrans/clef.dart';
 
 import 'ecrans.dart';
@@ -86,11 +84,5 @@ void main() {
     await change();
     expect(find.text('K7QF'), findsNothing);
     expect(find.text("La clé n'a pas changé"), findsOne);
-  });
-
-  test('chaque signe proposé pour une catégorie est dessiné par nous', () {
-    for (final e in signesCategorie) {
-      expect(tousEmojis, contains(e));
-    }
   });
 }
