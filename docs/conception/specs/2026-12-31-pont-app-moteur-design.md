@@ -134,6 +134,16 @@ invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
 8. Vote caché : avant la fin, le moteur ne rend que le nombre de votants et ma voix.
 9. Dernier administrateur parti : le moteur désigne son successeur, le même pour tous.
 
+Lien d'un groupe (1er janvier 2027, `2027-01-01-membres-et-lien-de-groupe-design.md`) : aucun écran ne s'en sert encore.
+
+1. `compte.groupes[]` : `membres_invitent` et `accord` ; aux administrateurs, `lien` (22 caractères, à mettre après `shhgone.com/g#`), `fin_lien`
+   (heures depuis 1970, 0 : sans fin ; passée, le lien ne marche plus) et `demandes` (`qui`, `ik`, `pseudo` vide si l'annuaire ne l'a pas
+   signé depuis 30 jours, `photo`). Photo d'une demande : `photo_de_groupe { ik, qui }`.
+2. `compte.entrees[]` (`ik`, `nom`) : nos demandes qui attendent. Une entrée qui disparaît sans que le groupe arrive a été refusée ou a fini.
+3. Demandes : `lien_groupe { ik, jours: 0|1|7|30, neuf }` (`neuf` : nouvelle adresse), `couper_groupe { ik }`, `repondre_groupe { ik, qui, oui }`,
+   `ouvrir_groupe { lien }` (rend `ik`, `nom`, avant de demander), `demander_groupe { lien }`, `membres_invitent { ik, oui }`, `accord_groupe { ik, oui }`.
+   Erreurs : `absent` (ce lien ne marche plus), `limite` (groupe ou file pleins), `deja` (déjà membre), `reseau`. Le nouveau lien se lit dans la vue.
+
 Canaux (1er janvier 2027, `2027-01-01-canaux-design.md`) : le pont les connaît, aucun écran ne s'en sert encore.
 
 1. `compte.canaux` : nom, photo (empreinte), durée, nombre de membres, `entre`, `suspendu`, `alerte`. Aux administrateurs seulement : `lien`,

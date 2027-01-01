@@ -18,6 +18,10 @@ Vecteurs de l'ancien service (partages, offres payantes : `v2.json`, `v2-limites
 
 Écrit par `fichier-v1.py` (Python et `cryptography`, sans le moteur), rejoué par `engine/core/tests/fichier.rs`. Pour chaque fichier (`nom`, `mime`, `taille`, graines `r` et `k`, clair décrit dans `about`) : `palier`, puis par segment sa `taille`, les `debut` premiers octets (`sha256_debut`, en-tête compris) et le morceau du manifeste (`sha256_fin`, dernier segment). Entre les deux, du bourrage au hasard. Format : `engine/core/src/fichier.rs`.
 
+# Lien d'un groupe (`lien-groupe-v1.json`)
+
+Formats du lien d'un groupe (`engine/salon/src/lien_groupe.rs`), écrits par `engine/salon/tests/lien_groupe.rs` (`SHH_GEN_LIEN_GROUPE=1`) : de la graine, le secret de l'adresse et le jeton du lien ; puis un accueil, une demande et une réponse, tirés au hasard à l'écriture, à ouvrir avec les clés données.
+
 # Canal (`canal-v1.json`)
 
 Formats d'un canal (`engine/salon/src/canal.rs`), écrits par `engine/salon/tests/canal.rs` (`SHH_GEN_CANAL=1`). En tête : identifiant, certificat, signature d'une publication et preuve d'un signalement, recalculés à part (Ed25519 et SHA-256 seuls) ; `bloc` nomme l'auteur au serveur seul, qui rejoue la preuve et l'ouvre avec la clé HPKE de `graine_serveur` (`server/internal/annuaire`). `scelles` : un exemplaire de chaque bloc chiffré, tiré au hasard à l'écriture, à ouvrir avec les clés données.

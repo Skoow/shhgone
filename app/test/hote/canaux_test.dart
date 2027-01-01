@@ -44,6 +44,10 @@ class Poste {
   Vue? get compte => (vue['compte'] as Map?)?.cast();
   List<Vue> get canaux => [for (final c in compte?['canaux'] as List? ?? const []) (c as Map).cast()];
   Vue? canal(String ik) => canaux.where((c) => c['ik'] == ik).firstOrNull;
+  Vue? groupe(String ik) =>
+      [for (final g in compte?['groupes'] as List? ?? const []) (g as Map).cast<String, Object?>()]
+          .where((g) => g['ik'] == ik)
+          .firstOrNull;
   List<Vue> demandes(String ik) => [for (final d in canal(ik)?['demandes'] as List? ?? const []) (d as Map).cast()];
   Vue? ligne(String ik, String texte) => fils[ik]?.values.where((l) => l['texte'] == texte).firstOrNull;
 
@@ -184,6 +188,92 @@ void main() {
           expect(contient(f.readAsBytesSync(), utf8.encode(x)), isFalse, reason: '$x lisible : ${f.path}');
         }
       }
+    },
+  );
+
+  test(
+    'un groupe par son lien, sur le vrai serveur : posé, demandé, accepté, refusé, remplacé, coupé',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final srv = await Serveur.lance();
+      addTearDown(srv.ferme);
+      final postes = <Poste>[];
+      for (final nom in ['alice_l', 'bruno_l', 'chloe_l']) {
+        final tel = await TelephoneEssai.allume(srv);
+        addTearDown(tel.eteins);
+        final p = await Poste.ouvre(srv, tel, nom);
+        addTearDown(p.hote.ferme);
+        postes.add(p);
+      }
+      final [a, b, c] = postes;
+      Future<void> voit(bool Function() quoi, String nom, List<Poste> qui) => attend(() {
+        if (quoi()) return true;
+        for (final p in qui) {
+          p.rouvre();
+        }
+        return false;
+      }, nom);
+
+      const nom = 'Randonnée du lundi';
+      final ik = (await a.fais('creer_groupe', {'texte': nom}))['ik']! as String;
+      await a.fais('lien_groupe', {'ik': ik, 'jours': 7, 'neuf': false});
+      await attend(() => a.groupe(ik)?['lien'] != null, 'lien posé');
+      final lien = a.groupe(ik)!['lien']! as String;
+      final heure = DateTime.now().millisecondsSinceEpoch ~/ 3600000;
+      expect(lien.length, 22);
+      expect(a.groupe(ik)!['fin_lien'], anyOf(heure + 168, heure + 167));
+
+      expect(await b.refuse('ouvrir_groupe', {'lien': 'pas un lien'}), 'absent');
+      expect(await b.refuse('ouvrir_groupe', {'lien': 'A' * 22}), 'absent');
+      expect((await b.fais('ouvrir_groupe', {'lien': lien}))['nom'], nom);
+      for (final p in [b, c]) {
+        await p.fais('demander_groupe', {'lien': lien});
+        expect(((p.compte!['entrees']! as List).single as Map)['nom'], nom);
+      }
+      List<Vue> demandes() => [for (final d in a.groupe(ik)!['demandes']! as List) (d as Map).cast()];
+      await voit(() => demandes().length == 2, 'demandes vues', [a]);
+      final par = {for (final d in demandes()) d['pseudo']: d['qui']};
+      expect(par.keys, unorderedEquals(['bruno_l', 'chloe_l']));
+      await a.fais('repondre_groupe', {'ik': ik, 'qui': par['bruno_l'], 'oui': true});
+      await a.fais('repondre_groupe', {'ik': ik, 'qui': par['chloe_l'], 'oui': false});
+      await voit(() => b.groupe(ik) != null, 'entré', [b]);
+      await voit(() => (c.compte!['entrees']! as List).isEmpty, 'refusée', [c]);
+      expect(demandes(), isEmpty);
+      expect(c.groupe(ik), isNull);
+      expect(await b.refuse('demander_groupe', {'lien': lien}), 'deja');
+
+      // Un membre ne voit ni le lien ni les demandes, et ne change rien.
+      final chezB = b.groupe(ik)!;
+      expect((chezB['lien'], chezB['fin_lien']), (null, null));
+      expect(chezB['demandes'], isEmpty);
+      await b.refuse('lien_groupe', {'ik': ik, 'jours': 0, 'neuf': true});
+      await b.refuse('accord_groupe', {'ik': ik, 'oui': false});
+
+      await a.fais('membres_invitent', {'ik': ik, 'oui': false});
+      await a.fais('accord_groupe', {'ik': ik, 'oui': false});
+      await attend(
+        () =>
+            '${[
+              for (final x in ['membres_invitent', 'accord']) b.groupe(ik)![x],
+            ]}' ==
+            '[false, false]',
+        'réglages reçus',
+      );
+      await a.fais('lien_groupe', {'ik': ik, 'jours': 0, 'neuf': true});
+      await attend(() => ![null, lien].contains(a.groupe(ik)!['lien']), 'lien remplacé');
+      final neuf = a.groupe(ik)!['lien']! as String;
+      expect(a.groupe(ik)!['fin_lien'], 0);
+      Future<String> ouvre(String l) async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        return c.refuse('ouvrir_groupe', {'lien': l});
+      }
+
+      while (await ouvre(neuf) != 'rien') {}
+      expect(await ouvre(lien), 'absent');
+      await a.fais('couper_groupe', {'ik': ik});
+      await attend(() => a.groupe(ik)!['lien'] == null, 'lien coupé');
+      while (await ouvre(neuf) != 'absent') {}
     },
   );
 }

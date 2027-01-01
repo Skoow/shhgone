@@ -86,7 +86,7 @@ const JETON_LIEN: &str = "shhgone/v1/canal/lien/jeton";
 const ACCUEIL: &str = "shhgone/v1/canal/accueil";
 
 type Cle = Zeroizing<[u8; 32]>;
-const REFUS: Error = Error::CanalInvalide;
+pub(crate) const REFUS: Error = Error::CanalInvalide;
 
 pub fn tirer_secret() -> Result<Cle> {
     let mut s = Zeroizing::new([0; 32]);
@@ -94,7 +94,7 @@ pub fn tirer_secret() -> Result<Cle> {
     Ok(s)
 }
 
-fn sceller(cle: &[u8; 32], ad: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn sceller(cle: &[u8; 32], ad: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
     let mut nonce = [0; NONCE_LEN];
     getrandom::fill(&mut nonce).map_err(|_| Error::MlsInterne)?;
     let mut o = Vec::with_capacity(NONCE_LEN + clair.len() + TAG_LEN);
@@ -103,21 +103,21 @@ fn sceller(cle: &[u8; 32], ad: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
     r.map(|()| o).map_err(|_| Error::MlsInterne)
 }
 
-fn ouvrir(cle: &[u8; 32], ad: &[u8], o: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn ouvrir(cle: &[u8; 32], ad: &[u8], o: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let (nonce, c) = o.split_first_chunk().ok_or(REFUS)?;
     let mut clair = Zeroizing::new(Vec::with_capacity(c.len()));
     let r = CleAes::new(cle).ouvrir(nonce, ad, c, &mut clair);
     r.map(|()| clair).map_err(|_| REFUS)
 }
 
-fn hpke_sceller(cle: &[u8], info: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn hpke_sceller(cle: &[u8], info: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
     let ct = RustCrypto::default()
         .hpke_seal(SUITE.hpke_config(), cle, info, &[], clair)
         .map_err(|_| REFUS)?;
     Ok([ct.kem_output.as_slice(), ct.ciphertext.as_slice()].concat())
 }
 
-fn hpke_ouvrir(alea: &[u8; 32], info: &[u8], o: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn hpke_ouvrir(alea: &[u8; 32], info: &[u8], o: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let (enc, c) = o.split_at_checked(TAILLE_ENC).ok_or(REFUS)?;
     let ct = HpkeCiphertext {
         kem_output: enc.to_vec().into(),
@@ -129,17 +129,17 @@ fn hpke_ouvrir(alea: &[u8; 32], info: &[u8], o: &[u8]) -> Result<Zeroizing<Vec<u
         .map_err(|_| REFUS)
 }
 
-fn verifier(cle: &[u8; 32], enonce: &[u8], sig: &[u8; 64]) -> Result<()> {
+pub(crate) fn verifier(cle: &[u8; 32], enonce: &[u8], sig: &[u8; 64]) -> Result<()> {
     let c = VerifyingKey::from_bytes(cle).map_err(|_| REFUS)?;
     let r = c.verify_strict(enonce, &Signature::from_bytes(sig));
     r.map_err(|_| REFUS)
 }
 
 /// Lecture en avançant ; tout manque est un refus.
-struct Lu<'a>(&'a [u8]);
+pub(crate) struct Lu<'a>(pub(crate) &'a [u8]);
 
 impl<'a> Lu<'a> {
-    fn n<const N: usize>(&mut self) -> Result<[u8; N]> {
+    pub(crate) fn n<const N: usize>(&mut self) -> Result<[u8; N]> {
         let (x, r) = self.0.split_first_chunk::<N>().ok_or(REFUS)?;
         self.0 = r;
         Ok(*x)
@@ -157,24 +157,24 @@ impl<'a> Lu<'a> {
         self.n().map(u64::from_be_bytes)
     }
 
-    fn octets(&mut self, n: usize) -> Result<&'a [u8]> {
+    pub(crate) fn octets(&mut self, n: usize) -> Result<&'a [u8]> {
         let (x, r) = self.0.split_at_checked(n).ok_or(REFUS)?;
         self.0 = r;
         Ok(x)
     }
 
-    fn champ(&mut self) -> Result<&'a [u8]> {
+    pub(crate) fn champ(&mut self) -> Result<&'a [u8]> {
         let n = self.u16()?;
         self.octets(n)
     }
 
     /// Le reste n'est que du bourrage.
-    fn fin(self) -> Result<()> {
+    pub(crate) fn fin(self) -> Result<()> {
         self.0.iter().all(|&b| b == 0).then_some(()).ok_or(REFUS)
     }
 }
 
-fn champ(o: &mut Vec<u8>, x: &[u8]) {
+pub(crate) fn champ(o: &mut Vec<u8>, x: &[u8]) {
     o.extend_from_slice(&(x.len() as u16).to_be_bytes());
     o.extend_from_slice(x);
 }
@@ -567,7 +567,7 @@ fn cle_avis(c: &Canal) -> Cle {
 }
 
 /// Clair complété : le scellé fait un multiple de [`BLOC`].
-fn bourrer(o: &mut Vec<u8>) -> Result<()> {
+pub(crate) fn bourrer(o: &mut Vec<u8>) -> Result<()> {
     let plein = (o.len() + NONCE_LEN + TAG_LEN).next_multiple_of(BLOC);
     if plein > BLOC_MAX {
         return Err(Error::TropGrand);

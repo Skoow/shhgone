@@ -14,7 +14,7 @@ use crate::transport::Raison;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::{
-    GesteGroupe, Minuteur, Motif, Parle, TAILLE_PREUVE_CANAL, TAILLE_TEXTE_SCELLE,
+    GesteGroupe, Graine, Minuteur, Motif, Parle, TAILLE_PREUVE_CANAL, TAILLE_TEXTE_SCELLE,
 };
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -94,6 +94,10 @@ pub struct Groupe {
     pub acces: Option<Jeton>,
     /// Comptes que nous avons proposés sans administrer, jusqu'à leur invitation.
     pub proposes: Vec<[u8; 32]>,
+    /// Lien ou nom changé par notre Commit, à dire au serveur.
+    pub lien_du: bool,
+    /// Réponses aux demandes acceptées, sous leur ligne, jusqu'à ce que le serveur les ait prises.
+    pub reponses: Vec<(Jeton, Vec<u8>)>,
 }
 
 impl Groupe {
@@ -110,6 +114,13 @@ impl Groupe {
             GesteGroupe::Renommer(nom) => json!(["renommer", nom]),
             GesteGroupe::Photo(p) => json!(["photo", p.as_ref().map(|p| b64u(p))]),
             GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
+            GesteGroupe::Lien(l) => {
+                let (graine, fin) = l.as_ref().map(|(g, fin)| (g, fin)).unzip();
+                json!(["lien", graine.map(|g: &Graine| b64u(g.as_bytes())), fin])
+            }
+            GesteGroupe::FinLien(fin) => json!(["fin_lien", fin]),
+            GesteGroupe::MembresInvitent(oui) => json!(["membres_invitent", oui]),
+            GesteGroupe::Accord(oui) => json!(["accord", oui]),
         };
         let mut j = json!({
             "gestes": self.gestes.iter().map(geste).collect::<Vec<_>>(),
@@ -126,6 +137,13 @@ impl Groupe {
         }
         if !self.proposes.is_empty() {
             j["proposes"] = self.proposes.iter().map(|ik| b64u(ik)).collect();
+        }
+        if self.lien_du {
+            j["lien_du"] = true.into();
+        }
+        if !self.reponses.is_empty() {
+            let l = self.reponses.iter();
+            j["reponses"] = l.map(|(l, o)| json!([b64u(l), b64u(o)])).collect();
         }
         j
     }
@@ -148,6 +166,14 @@ impl Groupe {
                 "renommer" => GesteGroupe::Renommer(x.as_str()?.to_owned()),
                 "photo" => GesteGroupe::Photo(if x.is_null() { None } else { Some(octets(x)?) }),
                 "minuteur" => GesteGroupe::Minuteur(Minuteur::depuis(entier(x)?.try_into().ok()?)?),
+                "lien" if x.is_null() => GesteGroupe::Lien(None),
+                "lien" => {
+                    let fin = entier(v.get(2)?)?.try_into().ok()?;
+                    GesteGroupe::Lien(Some((Graine::new(tab(x)?), fin)))
+                }
+                "fin_lien" => GesteGroupe::FinLien(entier(x)?.try_into().ok()?),
+                "membres_invitent" => GesteGroupe::MembresInvitent(x.as_bool()?),
+                "accord" => GesteGroupe::Accord(x.as_bool()?),
                 _ => return None,
             })
         };
@@ -167,6 +193,10 @@ impl Groupe {
             proposes: j
                 .get("proposes")
                 .map_or(Some(Vec::new()), |l| liste(l, tab))?,
+            lien_du: j.get("lien_du").map_or(Some(false), Value::as_bool)?,
+            reponses: j.get("reponses").map_or(Some(Vec::new()), |l| {
+                liste(l, |v| Some((tab(v.get(0)?)?, octets(v.get(1)?)?)))
+            })?,
         })
     }
 }
@@ -614,7 +644,7 @@ pub(crate) fn octets(v: &Value) -> Option<Vec<u8>> {
     unb64u(v.as_str()?).ok()
 }
 
-fn tab<const N: usize>(v: &Value) -> Option<[u8; N]> {
+pub(crate) fn tab<const N: usize>(v: &Value) -> Option<[u8; N]> {
     octets(v)?.try_into().ok()
 }
 

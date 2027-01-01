@@ -22,6 +22,7 @@ use shhdrop_messagerie::coffres::{
     donnees_authentifiees, json_du_clair, mois_de,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
+use shhdrop_messagerie::conversations::liens::Evenement as L;
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{
     self, Acte, Corps, Invite, Ligne, NOTES, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
@@ -715,9 +716,10 @@ impl Tete {
             }
             "photo_de_groupe" => {
                 let ik = octets(r.mot("ik"))?;
-                let f = self.groupes.get(&ik).and_then(|f| f.photo.clone());
-                let app = self.app.as_ref();
-                match f.or_else(|| vues::photo_de_canal(app?, &ik, octets(r.mot("qui")).as_ref())) {
+                let f = self.groupes.get(&ik).and_then(|(f, _)| f.photo.clone());
+                let (app, qui) = (self.app.as_ref(), octets(r.mot("qui")));
+                let f = f.filter(|_| qui.is_none());
+                match f.or_else(|| vues::photo_de_canal(app?, &ik, qui.as_ref())) {
                     Some(o) => self.rendre_octets(n, Zeroizing::new(o)),
                     None => self.rater(n, "absent"),
                 }
@@ -750,6 +752,7 @@ impl Tete {
                 gestes,
             }))
         };
+        let de_lien = |e| contact(C::Conversations(V::Lien(e)));
         let canal = |e| contact(C::Conversations(V::Canal(e)));
         let administrer = |g| {
             let (ik, gestes) = (ik()?, vec![g]);
@@ -917,6 +920,36 @@ impl Tete {
                 gerer(vec![GesteGroupe::Minuteur(m)])
             }
             "photo_groupe" => gerer(vec![GesteGroupe::Photo(photo)]),
+            "membres_invitent" => gerer(vec![GesteGroupe::MembresInvitent(r.vrai("oui")?)]),
+            "accord_groupe" => gerer(vec![GesteGroupe::Accord(r.vrai("oui")?)]),
+            // `jours` : 1, 7, 30, ou 0 sans fin ; `neuf` : l'adresse change.
+            "lien_groupe" => de_lien(L::Poser {
+                demande,
+                ik: ik()?,
+                jours: Some(r.entier("jours")?.try_into().ok()?),
+                neuf: r.vrai("neuf")?,
+            }),
+            "couper_groupe" => de_lien(L::Poser {
+                demande,
+                ik: ik()?,
+                jours: None,
+                neuf: false,
+            }),
+            "repondre_groupe" => de_lien(L::Repondre {
+                demande,
+                ik: ik()?,
+                l: octets(r.mot("qui"))?,
+                oui: r.vrai("oui")?,
+            }),
+            "ouvrir_groupe" | "demander_groupe" => match lire_lien(r.mot("lien")?) {
+                Ok(lien) if quoi == "ouvrir_groupe" => de_lien(L::Ouvrir { demande, lien }),
+                Ok(lien) => de_lien(L::Demander {
+                    demande,
+                    lien,
+                    entree: Vec::new(),
+                }),
+                Err(_) => return Some(Err("absent")),
+            },
             "admettre" => {
                 let (groupe, id) = (ik()?, id()?);
                 let d = self.app.as_ref().and_then(App::discussions);
@@ -2189,7 +2222,7 @@ impl Tete {
             if !self.groupes.contains_key(&ik)
                 && let Some(f) = c.fiche(&ik)
             {
-                self.groupes.insert(ik, f);
+                self.groupes.insert(ik, (f, c.lien_groupe(&ik)));
             }
         }
     }

@@ -19,7 +19,6 @@ use crate::protocole::{self, Code, Id, IdBoite, Jeton, SurCanal};
 use crate::regles::Ik;
 use crate::transport::{self, Etape, Issue, Resultat, SurFichier};
 use serde_json::Value;
-use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     ABONNES_MAX, ADMINISTRATEURS_MAX, Accueil, Avis, Canal, Chaine, CleIdentite, Cles,
     DemandeCanal, Error, Fiche, IdentiteCompte, Message, MessageConv, Minuteur, Recollage, Reponse,
@@ -1631,7 +1630,7 @@ fn poser_lien(
             let jeton = jeton_lien_canal(&secret_lien_canal(&e.c, &tirage));
             let accueil = sceller_accueil(&e.c, &e.ma_cle, &tirage, avis)?;
             [
-                &sha256(&[b"shhgone/v1/boite/lien", &jeton[..]].concat())[..],
+                &protocole::empreinte_lien(&jeton)[..],
                 &avis.fin_lien.to_be_bytes(),
                 &accueil,
             ]

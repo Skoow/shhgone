@@ -12,6 +12,8 @@ mod compte;
 mod demandes;
 #[path = "reel/fichier.rs"]
 mod fichier;
+#[path = "reel/groupe.rs"]
+mod groupe;
 #[path = "reel/relais.rs"]
 mod relais;
 #[path = "reel/serveur.rs"]

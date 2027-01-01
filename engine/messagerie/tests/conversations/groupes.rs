@@ -7,7 +7,7 @@ const C: usize = 2;
 
 impl Monde {
     /// A a une discussion avec chacun des `n - 1` autres, qui ne se connaissent pas.
-    fn etoile(n: usize) -> Self {
+    pub(super) fn etoile(n: usize) -> Self {
         let (mut m, _) = Self::nouveau();
         for i in 2..n {
             m.ajouter_ami(i);
@@ -40,7 +40,7 @@ impl Monde {
         assert_eq!(self.apps[i].reponses[&d], Ok(None));
     }
 
-    fn creer_groupe(&mut self, nom: &str) -> (Ik, IdBoite) {
+    pub(super) fn creer_groupe(&mut self, nom: &str) -> (Ik, IdBoite) {
         let nom = nom.to_owned();
         let d = self.ev(A, |demande| Evenement::CreerGroupe { demande, nom });
         assert_eq!(self.apps[A].reponses[&d], Ok(None));
@@ -49,7 +49,12 @@ impl Monde {
         (g, *cles_boite(&s).boite())
     }
 
-    fn gerer(&mut self, i: usize, g: Ik, gestes: Vec<GesteGroupe>) -> Result<Option<Id>, Erreur> {
+    pub(super) fn gerer(
+        &mut self,
+        i: usize,
+        g: Ik,
+        gestes: Vec<GesteGroupe>,
+    ) -> Result<Option<Id>, Erreur> {
         let d = self.ev(i, |demande| Evenement::Gerer {
             demande,
             ik: g,
@@ -82,7 +87,7 @@ impl Monde {
         assert_eq!(self.apps[i].reponses[&d], Ok(None));
     }
 
-    fn inviter_et_entrer(&mut self, g: Ik, qui: &[usize]) {
+    pub(super) fn inviter_et_entrer(&mut self, g: Ik, qui: &[usize]) {
         let gestes = qui.iter().map(|i| GesteGroupe::Inviter(ik(*i as u8 + 1)));
         assert_eq!(self.gerer(A, g, gestes.collect()), Ok(None));
         for i in qui {
@@ -128,7 +133,7 @@ impl Monde {
     }
 
     /// `i` écrit, chacun des `lecteurs` lit une fois, de lui.
-    fn dire_a(&mut self, i: usize, g: Ik, lecteurs: &[usize], texte: &str) {
+    pub(super) fn dire_a(&mut self, i: usize, g: Ik, lecteurs: &[usize], texte: &str) {
         assert!(self.ecrire_a(i, g, texte).is_ok());
         for j in lecteurs {
             assert_eq!(self.lu(*j, g, texte), [ik(i as u8 + 1)], "{texte} chez {j}");
@@ -140,7 +145,7 @@ impl Monde {
     }
 
     /// Numéro d'appareil, administrateur, présent.
-    fn membres(&self, i: usize, g: Ik) -> Vec<(usize, bool, bool)> {
+    pub(super) fn membres(&self, i: usize, g: Ik) -> Vec<(usize, bool, bool)> {
         let n = |x: &Ik| (0..self.apps.len()).find(|i| ik(*i as u8 + 1) == *x);
         let l = self.fiche(i, g).membres;
         l.iter()

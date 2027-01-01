@@ -1291,11 +1291,16 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
   reste. Dans les deux cas, personne n'administre plus : chacun peut écrire et partir, refaire un groupe règle le reste.
 - **Moyenne.** L'auteur d'un Commit coupé avant d'avoir posé le point : qui revient ou entre attend le Commit suivant.
 - **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
-  seul appareil par compte ; pas d'appel ni de lien d'invitation. Les canaux sont à part (`canaux.rs`, `docs/conception/specs/2027-01-01-canaux-design.md`).
+  seul appareil par compte ; pas d'appel. Les canaux sont à part (`canaux.rs`, `docs/conception/specs/2027-01-01-canaux-design.md`).
 
 Essais : `tests/conversations/groupes.rs`, 33 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
 passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ ; `tests/vrai_serveur.rs`, le
 même groupe face au vrai serveur, où l'app du membre retiré tente chaque demande.
+
+**Lien du groupe** (`src/conversations/liens.rs`, D42-280) : `Evenement::Lien` pose, remplace, prolonge ou coupe le lien, l'ouvre, demande à
+entrer et répond. Le lien et ses réponses à faire sont dans l'état gardé du groupe (`lien_du`, `reponses`) ; une demande faite a son propre
+enregistrement (`demande_groupe`), effacé à l'entrée ou au refus. Limites et formats : `docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md` §2.
+Essais : `tests/conversations/liens.rs` (faux serveur) et `tests/reel/groupe.rs` (vrai serveur, apps modifiées comprises).
 
 **Écrire à un membre hors contacts** (D42-256) : `Evenement::ChercherMembre { groupe, ik }` des contacts, puis `Demander` comme après
 une recherche. Chez lui, `Conversations::groupes_communs(&ik)` donne les groupes à nommer sur la demande (et sur une fiche).

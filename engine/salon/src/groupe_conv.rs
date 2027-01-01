@@ -5,8 +5,8 @@
 //! **Secret** : `S_conv` est tiré au hasard par le créateur et ne change pas. L'identifiant du
 //! groupe en est l'empreinte ([`id_groupe`]) : il se distingue d'une `IK` sans marque à part.
 //!
-//! **Contexte** (extension MLS, chiffrée comme le reste) : nom, photo en petit, minuteur proposé, et la liste des
-//! comptes admis, dans l'ordre d'admission, chacun administrateur ou non. Un compte de la liste
+//! **Contexte** (extension MLS, chiffrée comme le reste) : nom, photo en petit, minuteur proposé, deux réglages, lien
+//! (`lien_groupe.rs`) et la liste des comptes admis, dans l'ordre d'admission, chacun administrateur ou non. Un compte de la liste
 //! sans feuille dans l'arbre est **invité** : il entre lui-même, par un commit externe sur le point
 //! de reprise, donc jamais sans son accord. Le même chemin sert au retour d'un membre.
 //!
@@ -30,6 +30,8 @@ use crate::conversation::{
 use crate::demande::vignette_valide;
 use crate::error::{Error, Result};
 use crate::groupe::{SUITE, cles_en_retard, lire_group_info, serialiser, vie_sans_horloge};
+use crate::lien_groupe::{DemandeGroupe, LienGroupe};
+use crate::message::Graine;
 use crate::point::ouvrir_point_groupe;
 use crate::stockage::Fournisseur;
 use crate::texte::{nettoyer_nom_salon, verifier_pseudo};
@@ -49,11 +51,12 @@ pub(crate) const EPOQUES_GROUPE: usize = 4;
 const EXTENSION_GROUPE: ExtensionType = ExtensionType::Unknown(0xF5A3);
 /// Empreinte du jeton du membre (32 octets) puis pseudo, dits par le membre lui-même.
 const EXTENSION_MEMBRE: ExtensionType = ExtensionType::Unknown(0xF5A4);
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const ID_GROUPE: &[u8] = b"shhgone/v1/groupe/id";
 
 const JETON_MEMBRE: &str = "shhgone/v1/groupe/membre";
 const JETON_ACCES: &str = "shhgone/v1/groupe/acces";
+const JETON_LIEN: &str = "shhgone/v1/groupe/lien/acces";
 
 type Ik = [u8; 32];
 type Empreinte = [u8; 32];
@@ -75,15 +78,26 @@ fn deriver(cle: &[u8; 32], pour: &[u8; 32], info: &str) -> Zeroizing<[u8; 32]> {
 }
 
 impl IdentiteCompte {
-    /// Notre jeton dans la boîte du groupe `s_conv`, que personne d'autre ne sait calculer ; le même tant
-    /// que dure la clé d'appareil, gardée au coffre. SECRET.
-    pub fn jeton_membre(&self, s_conv: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>> {
-        // Premier champ de la paire telle que l'identité est gardée : la clé privée Ed25519.
+    /// Clé privée Ed25519 de l'appareil : premier champ de la paire telle que l'identité est gardée.
+    fn cle_privee(&self) -> Result<Zeroizing<[u8; 32]>> {
         let paire = en_postcard(&self.signataire)?;
         let (cle, _): (&[u8], _) =
             postcard::take_from_bytes(&paire).map_err(|_| Error::MlsInterne)?;
-        let cle = cle.try_into().map_err(|_| Error::MlsInterne)?;
-        Ok(deriver(cle, s_conv, JETON_MEMBRE))
+        cle.try_into()
+            .map(Zeroizing::new)
+            .map_err(|_| Error::MlsInterne)
+    }
+
+    /// Notre jeton dans la boîte du groupe `s_conv`, que personne d'autre ne sait calculer ; le même tant
+    /// que dure la clé d'appareil, gardée au coffre. SECRET.
+    pub fn jeton_membre(&self, s_conv: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(deriver(&*self.cle_privee()?, s_conv, JETON_MEMBRE))
+    }
+
+    /// Notre jeton d'accès au groupe `id`, dont nous n'avons que le lien : une demande refaite remplace la
+    /// précédente. SECRET.
+    pub fn jeton_lien(&self, id: &Ik) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(deriver(&*self.cle_privee()?, id, JETON_LIEN))
     }
 
     /// Jeton d'accès à la boîte du groupe `s_conv` pour `ik`, que nous invitons. SECRET.
@@ -118,6 +132,14 @@ pub enum GesteGroupe {
     Photo(Option<Vec<u8>>),
     /// Minuteur proposé pour les envois.
     Minuteur(Minuteur),
+    /// Lien neuf : sa graine et sa fin ; `None` : coupé.
+    Lien(Option<(Graine, u32)>),
+    /// Autre fin du même lien.
+    FinLien(u32),
+    /// Les membres proposent des invités.
+    MembresInvitent(bool),
+    /// Un administrateur accepte lui-même chaque proposition d'un membre ; sinon son app le fait.
+    Accord(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +156,10 @@ pub struct FicheGroupe {
     /// À redessiner par l'app avant de la montrer.
     pub photo: Option<Vec<u8>>,
     pub minuteur: Minuteur,
+    pub membres_invitent: bool,
+    pub accord: bool,
+    /// Fin du lien, en heures depuis 1970 ; 0 : sans fin.
+    pub lien: Option<u32>,
     /// Du plus ancien au plus récent.
     pub membres: Vec<Membre>,
 }
@@ -143,13 +169,20 @@ struct Contexte {
     nom: String,
     photo: Option<Vec<u8>>,
     minuteur: Minuteur,
+    membres_invitent: bool,
+    accord: bool,
+    lien: Option<(Graine, u32)>,
+    /// Lien d'avant, remplacé ou coupé : ses demandes en attente s'ouvrent encore.
+    ancien: Option<Graine>,
     admis: Vec<Admis>,
 }
 
 impl Contexte {
     fn octets(&self) -> Result<Vec<u8>> {
-        let minuteur = self.minuteur as u8;
-        let t = (VERSION, &self.nom, &self.photo, minuteur, &self.admis);
+        let lien = self.lien.as_ref().map(|(g, fin)| (g.as_bytes(), *fin));
+        let lien = (lien, self.ancien.as_ref().map(Graine::as_bytes));
+        let reglages = (self.minuteur as u8, self.membres_invitent, self.accord);
+        let t = (VERSION, &self.nom, &self.photo, reglages, lien, &self.admis);
         postcard::to_allocvec(&t).map_err(|_| Error::MlsInterne)
     }
 
@@ -171,12 +204,24 @@ impl Contexte {
             Extension::Unknown(..) => contenu(x, EXTENSION_GROUPE),
             _ => None,
         })?;
-        type Lu = (u8, String, Option<Vec<u8>>, u8, Vec<Admis>);
-        let (version, nom, photo, minuteur, admis): Lu = postcard::from_bytes(u).ok()?;
+        type Lu = (
+            u8,
+            String,
+            Option<Vec<u8>>,
+            (u8, bool, bool),
+            (Option<(Ik, u32)>, Option<Ik>),
+            Vec<Admis>,
+        );
+        let (version, nom, photo, reglages, lien, admis): Lu = postcard::from_bytes(u).ok()?;
+        let (minuteur, membres_invitent, accord) = reglages;
         let c = Contexte {
             nom,
             photo,
             minuteur: Minuteur::depuis(u16::from(minuteur))?,
+            membres_invitent,
+            accord,
+            lien: lien.0.map(|(g, fin)| (Graine::new(g), fin)),
+            ancien: lien.1.map(Graine::new),
             admis,
         };
         let mut iks: Vec<_> = c.admis.iter().map(|x| x.0).collect();
@@ -237,6 +282,15 @@ impl Contexte {
             GesteGroupe::Renommer(nom) => self.nom.clone_from(nom),
             GesteGroupe::Photo(p) => self.photo.clone_from(p),
             GesteGroupe::Minuteur(m) => self.minuteur = *m,
+            GesteGroupe::Lien(l) => {
+                let avant = self.lien.take().map(|x| x.0);
+                let change = |g: &Graine| l.as_ref().is_none_or(|l| l.0 != *g);
+                self.ancien = avant.filter(change).or(self.ancien.take());
+                self.lien.clone_from(l);
+            }
+            GesteGroupe::FinLien(fin) => self.lien.iter_mut().for_each(|l| l.1 = *fin),
+            GesteGroupe::MembresInvitent(oui) => self.membres_invitent = *oui,
+            GesteGroupe::Accord(oui) => self.accord = *oui,
         }
     }
 }
@@ -326,6 +380,10 @@ pub fn creer_groupe(id: &IdentiteCompte, pseudo: &str, nom: &str) -> Result<Conv
         nom: nettoyer_nom_salon(nom)?,
         photo: None,
         minuteur: Minuteur::UneHeure,
+        membres_invitent: true,
+        accord: true,
+        lien: None,
+        ancien: None,
         admis: vec![(*id.certificat().ik(), true, None)],
     };
     let l = empreinte_lecteur(&*id.jeton_membre(&s_conv)?);
@@ -493,7 +551,34 @@ impl Conversation {
             nom: c.nom,
             photo: c.photo,
             minuteur: c.minuteur,
+            membres_invitent: c.membres_invitent,
+            accord: c.accord,
+            lien: c.lien.map(|l| l.1),
         })
+    }
+
+    /// Lien du groupe et sa fin, pour un administrateur : tous le lisent dans le contexte, l'app ne le montre
+    /// qu'à eux.
+    pub fn lien(&self, nous: &Ik) -> Option<(LienGroupe, u32)> {
+        let (graine, fin) = self.administre_par(nous)?.lien?;
+        Some((LienGroupe::nouveau(*self.ik_autre(), &graine).ok()?, fin))
+    }
+
+    fn administre_par(&self, nous: &Ik) -> Option<Contexte> {
+        self.contexte().ok().filter(|c| c.administre(nous))
+    }
+
+    /// Des demandes d'entrée ont pu arriver, et nous administrons.
+    pub fn a_un_lien(&self, nous: &Ik) -> bool {
+        (self.administre_par(nous)).is_some_and(|c| c.lien.is_some() || c.ancien.is_some())
+    }
+
+    /// Demande `o` de la ligne `l`, faite par le lien d'aujourd'hui ou celui d'avant.
+    pub fn ouvrir_demande(&self, nous: &Ik, l: &[u8; 32], o: &[u8]) -> Option<DemandeGroupe> {
+        let c = self.administre_par(nous)?;
+        let graines = c.lien.map(|x| x.0).into_iter().chain(c.ancien);
+        let lus = graines.map(|g| LienGroupe::nouveau(*self.ik_autre(), &g)?.ouvrir(l, o));
+        lus.flatten().next()
     }
 
     /// Comptes que nous avons proposés, invités et pas encore entrés : nous leur devons le secret.
@@ -865,6 +950,12 @@ mod tests {
             (&photo, "photo"),
             (&role, "rôle"),
             (&invite, "invitation"),
+            (
+                &change(&|c| c.lien = Some((Graine::new([3; 32]), 0))),
+                "lien",
+            ),
+            (&change(&|c| c.membres_invitent = false), "qui invite"),
+            (&change(&|c| c.accord = false), "accord"),
         ] {
             let m = l[1].force(&[], Some(c));
             refuse(&mut l, 1, m, quoi);
@@ -923,6 +1014,51 @@ mod tests {
         let commit = l[0].gerer(&[GesteGroupe::Retirer(ik(3))]);
         assert_eq!(l[2].c.recevoir(&commit), Ok(Recu::Exclu));
         assert!(l[1].c.recevoir(&commit).is_ok());
+    }
+
+    /// Le lien et les deux réglages : les mêmes pour tous ; le secret du lien, pour les administrateurs seuls.
+    #[test]
+    fn lien_et_reglages() {
+        let mut l = groupe(2);
+        let f = l[1].fiche();
+        assert!(f.membres_invitent && f.accord && f.lien.is_none());
+        let graine = Graine::new([3; 32]);
+        let commit = l[0].gerer(&[
+            GesteGroupe::Lien(Some((graine.clone(), 500_000))),
+            GesteGroupe::MembresInvitent(false),
+            GesteGroupe::Accord(false),
+        ]);
+        tous(&mut l, &commit);
+        for x in &l {
+            let f = x.fiche();
+            assert!(!f.membres_invitent && !f.accord && f.lien == Some(500_000));
+        }
+        let secret = |x: &Compte| x.c.lien(&x.ik()).map(|(y, fin)| (*y.secret(), fin));
+        let attendu = LienGroupe::nouveau(*l[0].c.ik_autre(), &graine).unwrap();
+        assert_eq!(secret(&l[0]), Some((*attendu.secret(), 500_000)));
+        assert_eq!(secret(&l[1]), None);
+        // Autre durée : même adresse. Coupé : plus de fin à changer.
+        let commit = l[0].gerer(&[GesteGroupe::FinLien(0)]);
+        tous(&mut l, &commit);
+        assert_eq!(secret(&l[0]), Some((*attendu.secret(), 0)));
+        let commit = l[0].gerer(&[GesteGroupe::Lien(None)]);
+        tous(&mut l, &commit);
+        let Compte { id, c } = &mut l[0];
+        assert_eq!(c.gerer(id, &[GesteGroupe::FinLien(7)]), Ok(None));
+        // Une demande faite par le lien d'avant s'ouvre encore, chez un administrateur seulement.
+        let a = crate::ouvrir_accueil_groupe(&attendu.secret(), &attendu.accueil("x").unwrap());
+        let o = a
+            .unwrap()
+            .demander(&identite(7), &[5; 32], &graine, &[], None);
+        let (o, (un, deux)) = (o.unwrap(), (ik(1), ik(2)));
+        let lue = |x: &Compte, nous| x.c.ouvrir_demande(nous, &[5; 32], &o).map(|d| d.ik);
+        assert_eq!((lue(&l[0], &un), lue(&l[1], &deux)), (Some(ik(7)), None));
+        for (n, lisible) in [(4, true), (5, false)] {
+            let neuf = GesteGroupe::Lien(Some((Graine::new([n; 32]), 0)));
+            let commit = l[0].gerer(&[neuf]);
+            tous(&mut l, &commit);
+            assert_eq!(lue(&l[0], &un).is_some(), lisible);
+        }
     }
 
     /// Un administrateur retiré connaît les jetons qu'il a donnés : ses invitations en attente partent avec

@@ -14,6 +14,7 @@ mod error;
 mod groupe;
 mod groupe_conv;
 mod identite;
+mod lien_groupe;
 mod message;
 mod messages_conv;
 #[cfg(test)]
@@ -73,6 +74,11 @@ pub use groupe_conv::{
 pub use identite::{
     CODE_SECURITE_CHIFFRES, Certificat, CleIdentite, ETIQUETTE_CERTIFICAT, TAILLE_CERTIFICAT,
     certifier, code_securite, graine_identite_neuve, lire_certificat,
+};
+pub use lien_groupe::{
+    AccueilGroupe, DemandeGroupe, LienGroupe, TAILLE_DEMANDE_GROUPE, TAILLE_REPONSE_GROUPE,
+    graine_lien_groupe, jeton_lien_groupe, ouvrir_accueil_groupe, ouvrir_reponse_groupe,
+    sceller_reponse_groupe,
 };
 pub use message::{
     Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, PALIER_MAX, ProfilSigne,

@@ -23,6 +23,8 @@ use zeroize::Zeroizing;
 
 #[path = "conversations/groupes.rs"]
 mod groupes;
+#[path = "conversations/liens.rs"]
+mod liens;
 
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
@@ -131,6 +133,7 @@ struct Serveur {
     requetes: BTreeMap<u8, Retenue>,
     vues: BTreeMap<u8, usize>,
     en_attente: Vec<(usize, u64, Vec<u8>)>,
+    liens: liens::Liens,
 }
 
 impl Serveur {
@@ -227,6 +230,7 @@ impl Serveur {
                 let l: [u8; 32] = m[49..81].try_into().unwrap();
                 x.lecteurs.remove(&avant);
                 x.lecteurs.insert(l, x.rang);
+                self.liens.demandes.remove(&avant);
                 if x.administrateurs.remove(&avant) {
                     x.administrateurs.insert(l);
                 }
@@ -347,6 +351,8 @@ struct Part4 {
     relais: BTreeMap<u64, Result<Relais, Erreur>>,
     /// Conversation et auteur de chaque message reçu.
     auteurs: Vec<(Ik, Option<Ik>)>,
+    /// Où mènent les liens de groupe ouverts.
+    accueils: BTreeMap<u64, Result<(Ik, String), Erreur>>,
 }
 
 struct Monde {
@@ -682,7 +688,9 @@ impl Monde {
                 return;
             }
             match a {
-                Action::AccueilCanal { .. } => unreachable!("aucun canal"),
+                Action::AccueilCanal { demande, resultat } => {
+                    self.apps[i].p4.accueils.insert(demande, resultat);
+                }
                 Action::Connecter { connexion } => {
                     self.apps[i].connexions += 1;
                     if self.apps[i].en_ligne {
@@ -1089,6 +1097,7 @@ impl Monde {
                     }
                 }
             }
+            0x14 | 0x17 | 0x18 | 0x1A | 0x1B => self.du_lien(i, entier),
             _ => {}
         }
     }

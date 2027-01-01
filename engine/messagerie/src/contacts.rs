@@ -38,7 +38,9 @@ use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, GesteCategorie,
     IdIdentite, Inconnus, Jeu, Lu, Prive,
 };
-use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
+use crate::conversations::{
+    self, AuCoffre, Conversations, Cx, Enregistrement, liens, nom_de_l_entree,
+};
 use crate::garde::{Appareil, Blocage, Origine, PreuveCanal, Secret, Signale};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
@@ -1141,6 +1143,23 @@ impl Contacts {
         l.collect()
     }
 
+    /// Demandes d'entrée du groupe `ik`, pour [`liens::Evenement::Repondre`] : même vue que celles d'un canal.
+    pub fn demandes_groupe(&self, soi: Option<IdIdentite>, ik: &Ik) -> Vec<DemandeCanal<'_>> {
+        let m = soi.map_or_else(|| self.conversations(), |id| self.conversations_de(id));
+        let nom = |d: &shhdrop_salon::DemandeGroupe| {
+            let cle = self.commun.cle_serveur?;
+            nom_de_l_entree(self.commun.maintenant, &d.entree_signee, &cle, &d.ik)
+        };
+        let l = m.into_iter().flat_map(|m| m.demandes_groupe(ik));
+        let l = l.map(|(l, d)| DemandeCanal {
+            l: *l,
+            ik: d.ik,
+            pseudo: nom(d).unwrap_or_default(),
+            vignette: d.vignette.as_deref(),
+        });
+        l.collect()
+    }
+
     /// Conversations d'une identité ajoutée ouverte.
     pub fn conversations_de(&self, id: IdIdentite) -> Option<&Conversations> {
         let x = self.ajoutees.iter().find(|x| x.soi == Some(id));
@@ -2138,9 +2157,15 @@ impl Identite {
             }
             Evenement::Conversations(mut e) => {
                 use conversations::Evenement as C;
-                if let C::Canal(canaux::Evenement::Demander { entree, .. }) = &mut e {
+                let entree_signee = || {
                     let signee = commun.jeu(self.soi).and_then(|j| j.entree.clone());
-                    *entree = signee.unwrap_or_default();
+                    signee.unwrap_or_default()
+                };
+                if let C::Canal(canaux::Evenement::Demander { entree, .. }) = &mut e {
+                    *entree = entree_signee();
+                }
+                if let C::Lien(liens::Evenement::Demander { entree, .. }) = &mut e {
+                    *entree = entree_signee();
                 }
                 let tenu_ici = matches!(
                     e,

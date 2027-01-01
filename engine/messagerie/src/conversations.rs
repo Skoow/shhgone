@@ -29,6 +29,7 @@
 //!
 //! **Canaux** : tenus par [`crate::canaux`], sur la même connexion ; `ik` est alors l'identifiant du canal.
 mod groupes;
+pub mod liens;
 
 use self::groupes::{Succession, depart, pas_dus, periode};
 use crate::canaux::{self, Canaux, Moi, Sortie};
@@ -137,12 +138,12 @@ pub enum Erreur {
     FichierAbsent,
     /// Pas de place au serveur, ou un autre gros fichier y attend déjà dans cette conversation.
     FichierPlein,
-    /// Lien de canal retiré, remplacé ou fini.
+    /// Lien de canal ou de groupe retiré, remplacé ou fini ; demande d'entrée qui n'attend plus.
     LienInconnu,
-    /// Le canal a tous ses abonnés, ou trop de demandes attendent.
+    /// Le canal ou le groupe a tous ses membres, ou trop de demandes attendent.
     CanalPlein,
     DejaMembre,
-    /// Geste réservé aux administrateurs du canal.
+    /// Geste réservé aux administrateurs.
     NonAdministrateur,
     /// Le dernier administrateur en nomme un autre avant de partir, ou ferme le canal.
     DernierAdministrateur,
@@ -432,6 +433,7 @@ pub enum Evenement {
         par: Option<Secret>,
     },
     Canal(canaux::Evenement),
+    Lien(liens::Evenement),
     Fermer,
 }
 
@@ -534,7 +536,7 @@ pub enum Action {
         demande: u64,
         resultat: Result<Option<Id>, Erreur>,
     },
-    /// Réponse à [`canaux::Evenement::OuvrirLien`] : identifiant et nom du canal.
+    /// Réponse à [`canaux::Evenement::OuvrirLien`] ou [`liens::Evenement::Ouvrir`] : identifiant et nom.
     AccueilCanal {
         demande: u64,
         resultat: Result<(Ik, String), Erreur>,
@@ -616,6 +618,8 @@ enum Sorte {
     },
     MettreAJour,
     Gerer(Vec<GesteGroupe>),
+    /// Accepter la demande de cette ligne, avec sa réponse.
+    Admettre(GesteGroupe, Jeton, Vec<u8>),
     Partir,
     /// Groupe à garder, `S_conv` au coffre d'abord.
     Entrer(Box<Conv>, Zeroizing<[u8; 32]>),
@@ -642,6 +646,8 @@ enum Fin {
     Etape(u64),
     Creation(u64),
     Bloquer(u64),
+    /// Entrés par un lien : notre demande s'efface.
+    Entree(IdBoite),
 }
 
 struct Op {
@@ -661,6 +667,10 @@ enum Pas {
     /// Départ du groupe, là où il en est.
     Partir,
     Lecteurs,
+    /// Accueil du lien, à poser.
+    Lien,
+    /// Réponses aux demandes acceptées.
+    Reponses,
     /// Invitation au groupe de cette boîte, pour ce compte.
     Inviter(Ik),
     /// Lui proposer d'entrer, sans administrer.
@@ -806,6 +816,7 @@ struct Cours {
 pub struct Conversations {
     transport: Transport,
     canaux: Canaux,
+    liens: liens::Liens,
     identite: IdentiteCompte,
     cle: Option<CleIdentite>,
     pseudo: String,
@@ -1087,8 +1098,18 @@ fn nom_signe(cx: &Cx, donnees: &[u8], cle: &[u8; 32], ik: &Ik) -> Option<String>
     let MessageConv::Entree { signee } = decoder_conv(donnees).ok()??.message else {
         return None;
     };
-    let e = lire_entree_signee(&signee, cle).ok()?;
-    let recente = cx.maintenant / JOUR < u64::from(e.jour) + NOM_RESERVE_JOURS;
+    nom_de_l_entree(cx.maintenant, &signee, cle, ik)
+}
+
+/// De même, pour une entrée reçue ailleurs que dans une discussion.
+pub(crate) fn nom_de_l_entree(
+    maintenant: u64,
+    signee: &[u8],
+    cle: &[u8; 32],
+    ik: &Ik,
+) -> Option<String> {
+    let e = lire_entree_signee(signee, cle).ok()?;
+    let recente = maintenant / JOUR < u64::from(e.jour) + NOM_RESERVE_JOURS;
     (e.ik == *ik && recente).then_some(e.pseudo)
 }
 
@@ -1154,6 +1175,7 @@ impl Conversations {
         let mut m = Self {
             transport: Transport::new(),
             canaux: Canaux::nouveaux(o.compte.clone()),
+            liens: liens::Liens::default(),
             identite: o.identite,
             cle: o.cle,
             pseudo: o.pseudo,
@@ -1209,7 +1231,7 @@ impl Conversations {
                 pseudo: &m.pseudo,
                 vignette: None,
             };
-            if m.canaux.reprendre(&moi, &e.octets, e.version) {
+            if m.canaux.reprendre(&moi, &e.octets, e.version) || m.liens.reprendre(&m.compte, &e) {
                 continue;
             }
             m.versions.insert(e.boite, e.version);
@@ -1264,8 +1286,10 @@ impl Conversations {
                 m.ajouter(cx, boite, Sorte::Profil, Fin::Rien, &mut out);
             }
         }
-        // Conversations du coffre sans état ici : celles d'un contact reviennent par le point.
-        let l = m.coffre.iter().filter(|(ik, _)| m.contacts.contains(*ik));
+        // Conversations du coffre sans état ici : celles d'un contact reviennent par le point ; un groupe où nous
+        // entrions par un lien, par la réponse, encore au serveur.
+        let revient = |ik: &Ik| m.contacts.contains(ik) && !m.liens.attend(ik);
+        let l = m.coffre.iter().filter(|(ik, _)| revient(ik));
         let l = l.map(|(ik, s)| (*ik, *cles_boite(s).boite()));
         for (ik, boite) in l.collect::<Vec<_>>() {
             if !m.garde.convs.contains_key(&boite) {
@@ -1276,6 +1300,7 @@ impl Conversations {
             m.fermer_boite(cx, boite, ATTENTE_MIN, &mut out);
         }
         m.entretenir(cx, &mut out);
+        m.relire_liens(cx, &mut out);
         // Compte en cours de suppression : sans coffre, les canaux ne servent qu'à leurs adieux.
         if m.cle.is_some() {
             m.aux_canaux(cx, &mut out, |c, moi, l| c.coffre(cx, moi, &o.canaux, l));
@@ -1502,6 +1527,7 @@ impl Conversations {
             let devant = matches!(e, Evenement::PremierPlan);
             self.aux_canaux(cx, &mut out, |c, _, l| c.plan(cx, devant, l));
         }
+        let devant = ouverte && matches!(e, Evenement::PremierPlan);
         let pour_transport = match e {
             Evenement::Ouverte { connexion } => reseau(transport::Evenement::Ouverte { connexion }),
             Evenement::Recu { connexion, octets } => {
@@ -1559,7 +1585,7 @@ impl Conversations {
                 s_conv,
                 acces,
             } => {
-                self.entrer(cx, demande, s_conv, acces, &mut out);
+                self.entrer(cx, Fin::Reponse(demande), s_conv, acces, &mut out);
                 None
             }
             Evenement::Gerer {
@@ -1733,6 +1759,10 @@ impl Conversations {
                 }
                 None
             }
+            Evenement::Lien(e) => {
+                self.sur_lien(cx, e, &mut out);
+                None
+            }
             Evenement::Fermer => {
                 self.arreter(cx, Statut::Fermee, &mut out);
                 None
@@ -1740,6 +1770,9 @@ impl Conversations {
         };
         if let Some(e) = pour_transport {
             self.transport(cx, e, &mut out);
+        }
+        if devant {
+            self.relire_liens(cx, &mut out);
         }
         self.rendre(out)
     }
@@ -1876,6 +1909,7 @@ impl Conversations {
         if self.canaux.tient(&boite) {
             return self.aux_canaux(cx, out, |c, _, l| c.etape(cx, etape, &boite, quoi, l));
         }
+        let a_jour = matches!(quoi, Etape::AJour);
         let sorte = match quoi {
             Etape::Retirer { id, refus } => Sorte::Retirer { id, refus },
             Etape::Recevoir { rang, trame } => Sorte::Recevoir { rang, trame },
@@ -1920,6 +1954,9 @@ impl Conversations {
             }
         };
         self.ajouter(cx, boite, sorte, Fin::Etape(etape), out);
+        if a_jour {
+            self.relire_lien(cx, boite, out);
+        }
     }
 
     fn signaler(&mut self, cx: &Cx, s: Signal, out: &mut Vec<Action>) {
@@ -1989,6 +2026,7 @@ impl Conversations {
             });
         }
         self.aux_canaux(cx, out, |c, _, l| c.arreter(Erreur::Arretee(s), l));
+        self.arreter_liens(Erreur::Arretee(s), out);
         self.refermer.clear();
         self.verifs.clear();
         self.lecteurs.clear();
@@ -2192,6 +2230,7 @@ impl Conversations {
                 | Sorte::Profil
                 | Sorte::Vignette
                 | Sorte::MettreAJour
+                | Sorte::Admettre(..)
                 | Sorte::Gerer(_) => Err(Erreur::ConversationInconnue),
                 _ => Ok(Lance::Rien),
             };
@@ -2283,6 +2322,14 @@ impl Conversations {
                 None => Lance::Rien,
             }),
             Sorte::Gerer(gestes) => self.gerer_et_inviter(cx, boite, g, gestes),
+            Sorte::Admettre(geste, l, reponse) => {
+                let mut x = g;
+                if let Some(y) = &mut x.groupe {
+                    y.reponses.retain(|r| r.0 != l);
+                    y.reponses.push((l, reponse));
+                }
+                self.gerer_et_inviter(cx, boite, x, vec![geste])
+            }
             Sorte::Partir => {
                 let mut x = g;
                 if let Some(y) = x.groupe.as_mut().filter(|y| y.depart == Depart::Non) {
@@ -3152,6 +3199,9 @@ impl Conversations {
             }
             return self.aux_canaux(cx, out, |c, _, l| c.range(cx, ecriture, issue, l));
         }
+        if self.entree_rangee(cx, ecriture, issue, out) {
+            return;
+        }
         let attendue = |c: &Cours| matches!(c.attente, Attente::Rangement(n) if n == ecriture);
         let Some(boite) = self
             .cours
@@ -3251,6 +3301,14 @@ impl Conversations {
                     self.poser_lecteurs(cx, boite, out);
                     Ok(None)
                 }
+                Pas::Lien => {
+                    self.poser_lien(cx, boite, out);
+                    Ok(None)
+                }
+                Pas::Reponses => {
+                    self.envoyer_reponses(cx, boite, out);
+                    Ok(None)
+                }
                 Pas::Inviter(ik) => {
                     self.inviter(cx, boite, ik, out);
                     Ok(None)
@@ -3343,6 +3401,7 @@ impl Conversations {
             }),
             Fin::Etape(etape) => self.fait(cx, etape, Issue::Ok, out),
             Fin::Creation(d) => self.demander_jeton(d, out),
+            Fin::Entree(demande) => self.effacer_entree(demande, out),
             Fin::Bloquer(demande) => out.push(Action::Reponse {
                 demande,
                 resultat: Ok(None),
@@ -3372,7 +3431,8 @@ impl Conversations {
         }
         for fin in fins {
             match fin {
-                Fin::Rien => {}
+                // La réponse se relit au serveur.
+                Fin::Rien | Fin::Entree(_) => {}
                 Fin::Reponse(demande) | Fin::Bloquer(demande) => out.push(Action::Reponse {
                     demande,
                     resultat: Err(e),
@@ -3438,6 +3498,9 @@ impl Conversations {
         let Some(resultat) = self.aux_canaux(cx, out, aux_canaux) else {
             return;
         };
+        let Some(resultat) = self.lien_repondu(cx, id, resultat, out) else {
+            return;
+        };
         let pose = |p: &(u64, Pose)| matches!(p.1, Pose::Demande(i, _) if i == id);
         if let Some(boite) = self.points.iter().find(|(_, p)| pose(p)).map(|(b, _)| *b) {
             if resultat.is_ok()
@@ -3456,6 +3519,7 @@ impl Conversations {
                     if let Some(g) = self.garde.convs.get_mut(&boite) {
                         g.point_du = false;
                         self.ajouter(cx, boite, Sorte::Regarder, Fin::Rien, out);
+                        self.envoyer_reponses(cx, boite, out);
                     }
                 }
             }
@@ -4001,6 +4065,9 @@ impl Conversations {
         if canaux::NUMEROS.contains(&d) {
             return self.aux_canaux(cx, out, |c, moi, l| c.jeton(cx, moi, d, jeton, l));
         }
+        if self.entree_payee(cx, d, jeton.as_deref(), out) {
+            return;
+        }
         let attendu = |x: &(u64, Recreation)| matches!(x.1, Recreation::Jeton(n) if n == d);
         let boite = self.recreations.iter().find(|(_, x)| attendu(x));
         if let Some(boite) = boite.map(|(b, _)| *b) {
@@ -4168,6 +4235,7 @@ impl Conversations {
             }
         }
         self.transport(cx, transport::Evenement::Relire { boites }, out);
+        self.attendre_reponses(cx, out);
     }
 
     /// Boîte recréée contre un jeton, celle de l'autre s'il l'a fait avant : le serveur ne remplace alors
@@ -4225,8 +4293,12 @@ impl Conversations {
         out: &mut Vec<Action>,
     ) {
         if resultat.is_ok()
-            && let Some(g) = self.garde.convs.get(&boite)
+            && let Some(g) = self.garde.convs.get_mut(&boite)
         {
+            // Le lien a disparu avec l'ancienne base.
+            if let Some(y) = &mut g.groupe {
+                y.lien_du = true;
+            }
             self.recreations.remove(&boite);
             let e = transport::Evenement::Abonner {
                 boite,
@@ -4586,5 +4658,6 @@ impl Conversations {
         for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
             self.poser_lecteurs(cx, boite, out);
         }
+        self.entretenir_liens(cx, out);
     }
 }

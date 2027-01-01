@@ -1,6 +1,6 @@
 # Écrire à un membre d'un groupe, et lien d'un groupe (D42-280)
 
-**Codé : la partie serveur du lien (§2). Le reste est à faire. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
+**Codé : le lien (§2), serveur, moteur et pont, et l'état des deux réglages (§3). Le reste est à faire. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
 
 ## 1. Écrire à un membre hors contacts
 
@@ -54,17 +54,24 @@ Un lien inconnu, fini ou remplacé reçoit `RefusRequete` tant que les canaux so
 
 **Le secret du groupe n'est pas dans le lien.** Sinon, qui tient à la fois le lien et le serveur lirait la liste des membres dans le point de reprise. Le lien montre le nom ; le secret vient avec la réponse.
 
-**Formats, à coder dans le moteur** (mêmes fonctions que le canal, aucune nouvelle primitive) :
+**Formats** (`engine/salon/src/lien_groupe.rs`, mêmes fonctions que le canal, aucune nouvelle primitive ; vecteurs `engine/vectors/lien-groupe-v1.json`) :
 
-1. Une graine du lien (32 octets) et sa fin sont dans l'état signé du groupe : tous les administrateurs ont la même. Elle donne la clé HPKE des demandes, en suite hybride.
-2. Secret du lien, 16 octets, dans l'adresse : SHA-256 de l'étiquette, de l'identifiant du groupe, de l'empreinte de la clé des demandes et d'un tirage. Il engage cette clé : le serveur ne peut pas mettre la sienne.
+1. Une graine du lien (32 octets) et sa fin sont dans l'état signé du groupe : tous les administrateurs ont la même. Elle donne la clé HPKE des demandes, en suite hybride. L'état garde aussi la graine d'avant : les demandes reçues par un lien remplacé ou coupé se lisent encore ; remplacé deux fois, non.
+2. Secret du lien, 16 octets (22 caractères), dans l'adresse : SHA-256 de l'étiquette, de l'identifiant du groupe, de l'empreinte de la clé des demandes et d'un tirage. Il engage cette clé : le serveur ne peut pas mettre la sienne.
 3. Accueil : identifiant, nom, clé des demandes et tirage, scellés avec une clé tirée du secret du lien. Qui ouvre refait le secret.
 4. Demande, 12 288 octets, scellée vers la clé des demandes : certificat et signature de l'identité, entrée d'annuaire signée, photo, et un secret de réponse de 32 octets tiré au hasard. L'empreinte déposée est celle d'un jeton d'accès
-   propre à ce groupe.
-5. Accepter : `Admettre` avec cette empreinte, nouvelle liste au serveur, puis réponse de 512 octets : secret et nom du groupe, scellés avec le secret de réponse. Gardée à faire jusqu'à ce que le serveur l'ait prise.
+   propre à ce groupe. La signature couvre le groupe, la clé des demandes et cette empreinte : recopiée ailleurs ou sous une autre ligne, la demande ne s'ouvre pas.
+5. Accepter : `Admettre` avec cette empreinte, nouvelle liste au serveur, puis réponse de 512 octets : secret et nom du groupe, scellés avec le secret de réponse. Gardée à faire jusqu'à ce que le serveur l'ait prise, et envoyée une fois la liste et le point de reprise posés.
 6. Le demandeur vérifie que l'identifiant du groupe est bien l'empreinte du secret reçu, puis entre comme tout invité.
 
-**Limite** : la graine du lien est lisible par tous les membres, car l'état du groupe l'est. Un membre qui tiendrait aussi le serveur pourrait lire les demandes. Par l'app, même modifiée, il ne les reçoit pas.
+**Dans l'app** (`engine/messagerie/src/conversations/liens.rs`) : un administrateur relit les demandes quand l'app revient devant, puis toutes les dix minutes ; une demande illisible ou d'un membre déjà là est refusée d'office. Qui demande garde son secret de réponse sur le téléphone, avant que la demande parte, et relit de même sa réponse. Refusée ou échue, la demande disparaît de sa liste, sans message.
+
+**Limites** :
+
+- La graine du lien est lisible par tous les membres, car l'état du groupe l'est. Un membre qui tiendrait aussi le serveur pourrait lire les demandes (qui demande, son nom, sa photo). Par l'app, même modifiée, il ne les reçoit pas. Une correction existe, pas simple : une clé de demandes par administrateur, soit 1,2 Ko chacune dans l'état et l'accueil, à changer à chaque départ d'administrateur, ce qui romprait les liens imprimés. **Proposée, non retenue sans avis du propriétaire.**
+- Un membre à l'app modifiée peut lire le lien et le donner. Chaque arrivée reste acceptée par un administrateur.
+- Le nom montré par le lien n'est pas signé : qui tient le lien et le serveur peut en montrer un autre. La demande va quand même au vrai groupe.
+- Téléphone perdu entre l'accord et l'entrée : la place reste prise jusqu'à ce qu'un administrateur la retire.
 
 ## 3. Deux réglages d'administrateur
 
@@ -85,5 +92,5 @@ Le serveur ne connaît pas ces réglages. Il tient l'essentiel : **personne n'en
 1. Moteur : marque « hors contacts », réponse, appel ignoré ; vecteurs et essai face au vrai serveur.
 2. Moteur : les deux réglages.
 3. Serveur : lien et demandes pour une boîte de groupe ; banc de temps. **Fait** (1er janvier 2027).
-4. Moteur : poser, ouvrir, accepter, couper.
-5. Pont et app.
+4. Moteur : poser, ouvrir, accepter, couper. **Fait** (1er janvier 2027), essai face au vrai serveur compris.
+5. Pont : lien et réglages **faits**. App : à brancher.

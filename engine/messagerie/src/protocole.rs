@@ -1,6 +1,7 @@
 //! Messages du WebSocket des boîtes, côté client (`GET /api/boxes/ws` ;
 //! `server/internal/boites/protocole.go` ; octets d'exemple `engine/vectors/boites-ws-v1.json`) :
 //! messages binaires, entiers gros-boutistes. Porté de `web/src/messagerie/transport.ts`.
+use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{TAILLE_POINT, TAILLES4};
 
 pub type IdBoite = [u8; 16];
@@ -286,6 +287,19 @@ pub fn canal(id: &Id, ecriture: &Jeton, membre: &Jeton, quoi: SurCanal, corps: &
 /// `0x1A` : accueil du canal dont voici le jeton du lien.
 pub fn ouvrir_lien_canal(id: &Id, lien: &Jeton) -> Vec<u8> {
     message(0x1A, &[id, lien])
+}
+
+/// Premier octet d'un [`SurCanal::Lire`] : demandes d'entrée.
+pub const LIRE_DEMANDES: u8 = 3;
+
+/// Empreinte du jeton d'un lien, canal ou groupe, que garde le serveur.
+pub fn empreinte_lien(jeton: &Jeton) -> [u8; 32] {
+    sha256(&[b"shhgone/v1/boite/lien", &jeton[..]].concat())
+}
+
+/// `0x1A` : réponse à notre demande d'entrée dans un groupe, sous notre jeton d'accès.
+pub fn lire_reponse_groupe(id: &Id, acces: &Jeton) -> Vec<u8> {
+    message(0x1A, &[id, &[1], acces])
 }
 
 /// `0x1B` : demande d'entrée, `l` étant l'empreinte de notre jeton, contre un jeton « demande ».

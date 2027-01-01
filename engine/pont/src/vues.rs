@@ -7,7 +7,7 @@ use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::App;
 use shhdrop_messagerie::coffres::{Bouclier, Verrou};
-use shhdrop_messagerie::contacts::DemandeRecue;
+use shhdrop_messagerie::contacts::{DemandeCanal, DemandeRecue};
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{
     Corps, Discussions, Etat, Invite, Ligne, NOTES, Piece, Sondage,
@@ -15,8 +15,11 @@ use shhdrop_messagerie::discussions::{
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
 use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
 
-pub type Groupes = BTreeMap<Ik, FicheGroupe>;
+/// La fiche, le secret du lien et sa fin, ceux-ci aux administrateurs.
+pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32)>);
+pub type Groupes = BTreeMap<Ik, Groupe>;
 
 pub fn demande(d: &DemandeRecue) -> Value {
     json!({ "n": d.n, "ik": b64u(&d.ik), "pseudo": d.pseudo, "message": d.message, "qr": d.qr,
@@ -52,6 +55,8 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
             "dernier": r.dernier.and_then(|l| ligne(d?, conv, groupes, &r.ik, l, maintenant)) })
     });
     let canaux = conv.into_iter().flat_map(|c| c.canaux().canaux());
+    let entrees = conv.into_iter().flat_map(Conversations::demandes_faites);
+    let entrees = entrees.map(|(ik, nom)| json!({ "ik": b64u(ik), "nom": nom }));
     let verrou = app.profil().map(|p| p.verrou.unwrap_or(Verrou::DEFAUT));
     json!({
         "verrou": verrou.map(|v| json!([v.actif, v.delai])),
@@ -67,6 +72,7 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         "groupes": groupes.iter().map(|(ik, f)| groupe(app, ik, f)).collect::<Vec<_>>(),
         "canaux": canaux.map(|ik| canal(app, ik, membres == Some(ik), maintenant)).collect::<Vec<_>>(),
         "invitations": invitations(app),
+        "entrees": entrees.collect::<Vec<_>>(),
         "statut": conv.map(|c| format!("{:?}", c.statut()).to_lowercase()),
     })
 }
@@ -78,7 +84,7 @@ pub fn invitation(l: &Ligne) -> Option<&Invite> {
     }
 }
 
-fn groupe(app: &App, ik: &Ik, f: &FicheGroupe) -> Value {
+fn groupe(app: &App, ik: &Ik, (f, lien): &Groupe) -> Value {
     let conv = app.contacts().and_then(|c| c.conversations());
     let la = |x: &Ik| f.membres.iter().any(|m| m.ik == *x);
     let proposes = conv.map_or(&[][..], |c| c.proposes(ik)).iter();
@@ -95,13 +101,24 @@ fn groupe(app: &App, ik: &Ik, f: &FicheGroupe) -> Value {
         .membres
         .iter()
         .map(|m| json!({ "ik": b64u(&m.ik), "pseudo": m.pseudo, "admin": m.administrateur }));
+    let demandes = app.contacts().map(|c| c.demandes_groupe(None, ik));
+    let demandes = demandes.iter().flatten().filter(|d| !la(&d.ik));
     json!({
         "ik": b64u(ik), "nom": f.nom, "minuteur": f.minuteur as u8,
+        "membres_invitent": f.membres_invitent, "accord": f.accord,
+        "lien": lien.as_ref().map(|(s, _)| b64u(&**s)), "fin_lien": lien.as_ref().map(|l| l.1),
+        "demandes": demandes.map(arrivee).collect::<Vec<_>>(),
         "photo": f.photo.as_ref().map(|o| b64u(&sha256(o))),
         "membres": membres.collect::<Vec<_>>(),
         "proposes": proposes.filter(|x| !la(x)).map(|x| b64u(x)).collect::<Vec<_>>(),
         "candidats": candidats.collect::<Vec<_>>(),
     })
+}
+
+/// Qui demande à entrer par un lien.
+fn arrivee(d: &DemandeCanal) -> Value {
+    let photo = d.vignette.map(|o| b64u(&sha256(o)));
+    json!({ "qui": b64u(&d.l), "ik": b64u(&d.ik), "pseudo": d.pseudo, "photo": photo })
 }
 
 /// Un abonné n'apprend que des nombres ; `demandes`, `liste` et `lien` ne sont qu'aux administrateurs.
@@ -111,9 +128,7 @@ fn canal(app: &App, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
     let f = c.fiche(ik, maintenant)?;
     let empreinte = |o: &[u8]| b64u(&sha256(o));
     let demandes = contacts.demandes_canal(None, ik);
-    let demandes = demandes.iter().map(|d| {
-        json!({ "qui": b64u(&d.l), "ik": b64u(&d.ik), "pseudo": d.pseudo, "photo": d.vignette.map(empreinte) })
-    });
+    let demandes = demandes.iter().map(arrivee);
     let liste = c.membres(ik).filter(|_| liste).map(|l| {
         let un = l.iter().map(|m| {
             json!({ "qui": b64u(&m.l), "ik": b64u(&m.ik), "pseudo": m.pseudo, "admin": m.administre,
@@ -129,13 +144,14 @@ fn canal(app: &App, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
     }))
 }
 
-/// Photo du canal, ou de qui demande à y entrer.
+/// Photo du canal, ou de qui demande à entrer, dans un groupe aussi.
 pub fn photo_de_canal(app: &App, ik: &Ik, qui: Option<&[u8; 32]>) -> Option<Vec<u8>> {
     let contacts = app.contacts()?;
     let Some(qui) = qui else {
         return contacts.conversations()?.canaux().fiche(ik, 0)?.photo;
     };
-    let l = contacts.demandes_canal(None, ik);
+    let mut l = contacts.demandes_canal(None, ik);
+    l.extend(contacts.demandes_groupe(None, ik));
     l.iter().find(|d| d.l == *qui)?.vignette.map(<[u8]>::to_vec)
 }
 
@@ -382,7 +398,7 @@ fn ligne(
         _ => None,
     });
     // Dans un groupe, « vu » veut dire par tous ceux qui le disent : rien ne se montre s'il manque quelqu'un.
-    let presents = groupes.get(ik).map(|f| {
+    let presents = groupes.get(ik).map(|(f, _)| {
         let l = f.membres.iter().filter(|m| m.pseudo.is_some());
         l.count() - 1
     });
@@ -411,7 +427,7 @@ fn ligne(
                 let t = c.totaux(ik, &l.id).map(|t| &t.choix[..]);
                 vote_de_canal(s, moi, t, maintenant)
             }
-            None => vote(s, l, groupes.get(ik)?, conv?, maintenant),
+            None => vote(s, l, &groupes.get(ik)?.0, conv?, maintenant),
         }),
         _ => None,
     };

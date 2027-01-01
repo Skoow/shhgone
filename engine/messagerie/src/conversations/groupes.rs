@@ -47,9 +47,12 @@ pub(super) fn pas_dus(x: &Conv) -> VecDeque<Pas> {
     let Some(y) = &x.groupe else {
         return VecDeque::new();
     };
+    let reponses = !(y.reponses.is_empty() || y.lecteurs_dus || x.point_du);
     let dus = [
         (y.lecteurs_dus, Pas::Lecteurs),
+        (y.lien_du, Pas::Lien),
         (x.point_du, Pas::Point),
+        (reponses, Pas::Reponses),
         (y.gestes.len() > y.en_vol, Pas::Gerer),
         (y.depart != Depart::Non, Pas::Partir),
     ];
@@ -84,7 +87,7 @@ impl Conversations {
         self.groupes().copied().filter(la).collect()
     }
 
-    fn fiche_de(&self, boite: &IdBoite) -> Option<FicheGroupe> {
+    pub(super) fn fiche_de(&self, boite: &IdBoite) -> Option<FicheGroupe> {
         if let Some(c) = self.convs.get(boite) {
             return c.fiche();
         }
@@ -93,7 +96,7 @@ impl Conversations {
         Conversation::importer(&g.mls).ok()?.fiche()
     }
 
-    fn nous(&self) -> &Ik {
+    pub(super) fn nous(&self) -> &Ik {
         self.identite.certificat().ik()
     }
 
@@ -131,17 +134,22 @@ impl Conversations {
     pub(super) fn entrer(
         &mut self,
         cx: &Cx,
-        demande: u64,
+        fin: Fin,
         s_conv: Zeroizing<[u8; 32]>,
         acces: Jeton,
         out: &mut Vec<Action>,
     ) {
         let (ik, cles) = (id_groupe(&s_conv), cles_boite(&s_conv));
         let boite = *cles.boite();
-        let resultat = match self.garde.convs.get(&boite) {
-            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
-            _ if self.bloquees.contains(&boite) => Err(Erreur::ConversationInconnue),
-            Some(_) => Ok(None),
+        match self.garde.convs.get(&boite) {
+            _ if self.statut != Statut::Ouverte => {
+                let e = Erreur::Arretee(self.statut);
+                self.echouer(cx, boite, fin, true, e, out);
+            }
+            _ if self.bloquees.contains(&boite) => {
+                self.echouer(cx, boite, fin, true, Erreur::ConversationInconnue, out);
+            }
+            Some(_) => self.finir(cx, fin, None, out),
             None => {
                 self.finies.remove(&boite);
                 let g = Conv {
@@ -152,11 +160,10 @@ impl Conversations {
                     ..vierge(minimale(cx, ik, boite, *cles.ecriture()))
                 };
                 let entrer = Sorte::Entrer(Box::new(g), s_conv);
-                self.ajouter(cx, boite, entrer, Fin::Reponse(demande), out);
-                return self.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, out);
+                self.ajouter(cx, boite, entrer, fin, out);
+                self.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, out);
             }
-        };
-        out.push(Action::Reponse { demande, resultat });
+        }
     }
 
     pub(super) fn demander_gestes(
@@ -310,10 +317,18 @@ impl Conversations {
         if let Some(y) = &mut x.groupe {
             if de_nous {
                 x.retenus = None;
-                let mut faits = y.gestes.drain(..y.en_vol.min(y.gestes.len()));
-                use GesteGroupe::{Minuteur, Photo, Renommer};
-                let liste = |g| !matches!(g, Renommer(_) | Photo(_) | Minuteur(_));
-                y.lecteurs_dus |= faits.any(liste);
+                use GesteGroupe::{Admettre, FinLien, Inviter, Lien, Nommer, Renommer, Retirer};
+                let c = self.convs.get(&x.boite);
+                let a_un_lien = c.is_some_and(|c| c.a_un_lien(self.nous()));
+                for g in y.gestes.drain(..y.en_vol.min(y.gestes.len())) {
+                    match g {
+                        Inviter(_) | Admettre { .. } | Retirer(_) | Nommer { .. } => {
+                            y.lecteurs_dus = true;
+                        }
+                        Lien(_) | FinLien(_) | Renommer(_) => y.lien_du |= a_un_lien,
+                        _ => {}
+                    }
+                }
             }
             y.en_vol = 0;
             let admis =

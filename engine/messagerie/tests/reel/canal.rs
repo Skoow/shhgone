@@ -129,7 +129,7 @@ impl Monde {
     }
 
     /// App rouverte par la personne, toutes les demi-secondes au plus : elle relit ses canaux.
-    fn rouvrir(&mut self, v: Voix) {
+    pub(super) fn rouvrir(&mut self, v: Voix) {
         let t = self.t();
         if t - self.tels[v.tel].rouverte < 500 {
             return;

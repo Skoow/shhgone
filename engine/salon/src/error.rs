@@ -109,7 +109,7 @@ pub enum Error {
     /// du globe, heures pas croissantes d'au moins 10 s, lot vide ou trop long, point en avance
     /// sur l'horloge, fenêtre impossible. Aucun détail sur la cause.
     TrajetInvalide,
-    /// Canal (`canal.rs`) : avis, colis, publication, fiche, demande ou réponse refusés. Aucun détail sur la cause.
+    /// Canal (`canal.rs`) ou lien de groupe (`lien_groupe.rs`) : bloc, signature ou champ refusé. Aucun détail sur la cause.
     CanalInvalide,
 }
 
