@@ -1213,7 +1213,8 @@ sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner u
   ils sont oubliés.
 - **Quitter** (`QuitterGroupe`) : MLS ne permet pas de se retirer soi-même. Le membre dépose `depart`, puis tout s'efface chez
   lui ; l'app du premier administrateur en ligne le retire et change les clés. Dernier administrateur : le plus ancien membre
-  présent est nommé d'abord. Seul présent : la boîte est fermée. Compte ou identité supprimés : `depart` aussi.
+  présent est nommé d'abord. Seul présent : la boîte est fermée. Compte ou identité supprimés : la même chose, scellée
+  d'avance (`src/adieux.rs`) : nomination, liste, puis `depart`.
 - **Point** : morceaux « SHP2 » posés à la suite par l'auteur du Commit seulement (ceux de deux auteurs ne se recollent pas) ;
   relus depuis le premier si le point change en route.
 - **Droits sur la boîte** (D42-276, `docs/conception/specs/2026-12-31-boites-de-groupe-design.md`) : `S_conv` n'en donne aucun. Chaque
@@ -1249,7 +1250,10 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 - **Faible.** Entre le Commit d'un retrait et la liste, une requête s'écoule ; app de l'administrateur tuée là, la liste part à son
   retour.
 - **Moyenne.** Un départ attend un administrateur en ligne pour changer les clés ; d'ici là, l'app partie a tout effacé, une app
-  modifiée lit encore. Si le compte du dernier administrateur est supprimé, le groupe n'en a plus.
+  modifiée lit encore.
+- **Faible.** Compte du dernier administrateur supprimé : sa nomination est perdue si un autre Commit passe entre la relecture et le
+  dépôt (moins d'une seconde en ligne ; plus si le réseau manque à ce moment). Un administrateur qui n'ouvre plus jamais l'app le
+  reste. Dans les deux cas, personne n'administre plus : chacun peut écrire et partir, refaire un groupe règle le reste.
 - **Moyenne.** L'auteur d'un Commit coupé avant d'avoir posé le point : qui revient ou entre attend le Commit suivant.
 - **Faible.** Nom affiché d'un membre déclaré par lui, à comparer à celui des contacts ; les invités comptent dans les 200 ; un
   seul appareil par compte ; pas d'appel, de photo de groupe, de lien d'invitation ni de canal.

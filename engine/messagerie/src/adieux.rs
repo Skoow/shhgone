@@ -1,12 +1,13 @@
 //! Derniers messages d'une identité, scellés d'avance et déposés un à la fois sur une connexion à
 //! elle, sans les conversations, déjà effacées. Refait jusqu'à la réponse du serveur, de plus en plus
 //! tard.
-use crate::conversations::{Action, Adieu, Cx, Evenement};
+use crate::conversations::{Action, Adieu, Cx, DernierMot, Evenement};
 use crate::garde::Garde;
 use crate::protocole::Code;
 use crate::transport::{self, Contexte, Erreur, Transport};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_salon::boite_de;
 use std::collections::VecDeque;
 
 pub(crate) const ATTENTE_MIN: u64 = 60_000;
@@ -44,16 +45,36 @@ impl Adieux {
 
     pub fn en_json(&self) -> Value {
         let adieu = |a: &Adieu| {
-            let trames: Vec<String> = a.trames.iter().map(|t| b64u(t)).collect();
             let membre = a.membre.map(|m| b64u(&m));
-            json!({ "id": b64u(&a.id), "ecriture": b64u(&a.ecriture), "membre": membre, "trames": trames })
+            let mut v =
+                json!({ "id": b64u(&a.id), "ecriture": b64u(&a.ecriture), "membre": membre });
+            match &a.quoi {
+                DernierMot::Trames(l) => v["trames"] = l.iter().map(|t| b64u(t)).collect(),
+                DernierMot::Liste { epoque, membres } => {
+                    let l = membres.iter().map(|(l, chef)| json!([b64u(l), chef]));
+                    v["epoque"] = json!(epoque);
+                    v["liste"] = l.collect();
+                }
+                DernierMot::Fermer => v["fermer"] = json!(true),
+            }
+            v
         };
         self.l.iter().map(adieu).collect()
     }
 
     pub fn de_json(v: &Value) -> Option<Self> {
         let adieu = |v: &Value| {
-            let trames = v["trames"].as_array()?.iter().map(champ);
+            let quoi = if let Some(l) = v["trames"].as_array() {
+                DernierMot::Trames(l.iter().map(champ).collect::<Option<_>>()?)
+            } else if let Some(l) = v["liste"].as_array() {
+                let l = (l.iter()).map(|x| Some((champ(&x[0])?.try_into().ok()?, x[1].as_bool()?)));
+                DernierMot::Liste {
+                    epoque: v["epoque"].as_u64()?,
+                    membres: l.collect::<Option<_>>()?,
+                }
+            } else {
+                v["fermer"].as_bool().map(|_| DernierMot::Fermer)?
+            };
             Some(Adieu {
                 id: champ(&v["id"])?.try_into().ok()?,
                 ecriture: champ(&v["ecriture"])?.try_into().ok()?,
@@ -61,7 +82,7 @@ impl Adieux {
                     None | Some(Value::Null) => None,
                     Some(m) => Some(champ(m)?.try_into().ok()?),
                 },
-                trames: trames.collect::<Option<_>>()?,
+                quoi,
             })
         };
         let l = v.as_array()?.iter().map(adieu).collect::<Option<_>>()?;
@@ -79,11 +100,27 @@ impl Adieux {
         }
         self.reprise = None;
         if let Some(a) = self.l.front() {
-            let e = transport::Evenement::Deposer {
-                id: a.id,
-                ecriture: a.ecriture,
-                membre: a.membre,
-                trames: a.trames.clone(),
+            let (id, ecriture, membre) = (a.id, a.ecriture, a.membre);
+            let e = match &a.quoi {
+                DernierMot::Trames(l) => transport::Evenement::Deposer {
+                    id,
+                    ecriture,
+                    membre,
+                    trames: l.clone(),
+                },
+                DernierMot::Liste { epoque, membres } => transport::Evenement::Lister {
+                    id,
+                    ecriture,
+                    membre: membre.unwrap_or_default(),
+                    epoque: *epoque,
+                    membres: membres.clone(),
+                    jeton: Vec::new(),
+                },
+                DernierMot::Fermer => transport::Evenement::FermerBoite {
+                    id,
+                    boite: boite_de(&ecriture),
+                    lecture: membre.unwrap_or_default(),
+                },
             };
             self.en_vol = true;
             self.transport(cx, e, out);

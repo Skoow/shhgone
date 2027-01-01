@@ -26,6 +26,22 @@ pub(super) fn depart(cx: &Cx) -> Result<Secret, Error> {
     })
 }
 
+/// Départ du dernier administrateur (conception messagerie §8 bis).
+pub(super) enum Succession {
+    /// D'autres administrent.
+    Inutile,
+    /// Plus personne d'autre.
+    Seuls,
+    A(Ik),
+}
+
+fn nommer(ik: Ik) -> GesteGroupe {
+    GesteGroupe::Nommer {
+        ik,
+        administrateur: true,
+    }
+}
+
 /// Ce qu'un groupe doit encore, une fois à jour ; rien pour une discussion à deux.
 pub(super) fn pas_dus(x: &Conv) -> VecDeque<Pas> {
     let Some(y) = &x.groupe else {
@@ -268,6 +284,46 @@ impl Conversations {
         self.transport.pret(&boite).then_some(Pas::Gerer)
     }
 
+    /// Qui administrera après nous : le plus ancien des présents, si nous étions seuls à le faire.
+    pub(super) fn succession(&self, boite: &IdBoite) -> Succession {
+        let membres = self.fiche_de(boite).map_or(Vec::new(), |f| f.membres);
+        let (nous, autres): (Vec<_>, Vec<_>) = (membres.iter())
+            .filter(|m| m.pseudo.is_some())
+            .partition(|m| m.ik == *self.nous());
+        match autres.first() {
+            None => Succession::Seuls,
+            Some(m) if nous.iter().all(|m| m.administrateur) => {
+                let chef = autres.iter().any(|m| m.administrateur);
+                if chef {
+                    Succession::Inutile
+                } else {
+                    Succession::A(m.ik)
+                }
+            }
+            Some(_) => Succession::Inutile,
+        }
+    }
+
+    /// Commit qui nomme `ik`, puis la liste qui le dit au serveur, scellés d'avance : nous partons sans
+    /// attendre leur réponse. Un autre Commit arrivé avant le nôtre le rend sans effet.
+    pub(super) fn passer_la_main(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        ik: Ik,
+    ) -> Option<Vec<(Id, DernierMot)>> {
+        let c = self.convs.get_mut(&boite)?;
+        let rang = c.fiche()?.membres.iter().position(|m| m.ik == ik)?;
+        let mut membres = c.places().ok()?;
+        membres.get_mut(rang)?.1 = true;
+        let epoque = c.epoque() + 1;
+        let commit = c.gerer(&self.identite, &[nommer(ik)]).ok()??;
+        let envois = self.sceller(cx, boite, &commit).ok()?;
+        let liste = (nouvel_id().ok()?, DernierMot::Liste { epoque, membres });
+        let trames = |e: Envoi| (e.id, DernierMot::Trames(e.trames));
+        Some(envois.into_iter().map(trames).chain([liste]).collect())
+    }
+
     pub(super) fn partir(
         &mut self,
         cx: &Cx,
@@ -289,27 +345,19 @@ impl Conversations {
                 Ok(None)
             }
             Depart::Voulu => {
-                let nous = *self.nous();
-                let membres = self.fiche_de(&boite).map_or(Vec::new(), |f| f.membres);
-                let mut autres = membres
-                    .iter()
-                    .filter(|m| m.ik != nous && m.pseudo.is_some());
-                let chef = |m: &&shhdrop_salon::Membre| m.administrateur;
-                let nous_chef = membres.iter().any(|m| m.ik == nous && m.administrateur);
-                if nous_chef && !autres.clone().any(|m| chef(&m)) {
-                    let Some(ancien) = autres.next() else {
+                match self.succession(&boite) {
+                    Succession::Inutile => {}
+                    Succession::Seuls => {
                         self.terminer(cx, boite, Par::Purge, out);
                         return Ok(None);
-                    };
-                    let nommer = GesteGroupe::Nommer {
-                        ik: ancien.ik,
-                        administrateur: true,
-                    };
-                    let attendu = |y: &Groupe| y.gestes.contains(&nommer);
-                    if g.groupe.as_ref().is_some_and(attendu) {
-                        return Ok(None);
                     }
-                    return self.gerer(cx, boite, g, &[nommer]);
+                    Succession::A(ik) => {
+                        let nommer = nommer(ik);
+                        if y.is_some_and(|y| y.gestes.contains(&nommer)) {
+                            return Ok(None);
+                        }
+                        return self.gerer(cx, boite, g, &[nommer]);
+                    }
                 }
                 let clair = self::depart(cx).map_err(Erreur::Moteur)?;
                 let envoi = self.chiffrer(cx, boite, clair, SEPT_JOURS)?;

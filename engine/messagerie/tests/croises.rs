@@ -24,9 +24,9 @@ use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::suppression::{self, Suppression};
 use shhdrop_messagerie::{preuve, profil};
 use shhdrop_salon::{
-    Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, Graine,
-    IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, VIGNETTE_MAX, decoder,
-    encoder, nouvel_id,
+    Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, GesteGroupe,
+    Graine, IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, VIGNETTE_MAX,
+    decoder, encoder, nouvel_id,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -740,7 +740,7 @@ impl Tel {
                 self.arretee |= !matches!(s, Ouverte | Fermee);
                 return None;
             }
-            Q::Terminee { .. } | Q::Signaler(_) => return None,
+            Q::Terminee { .. } | Q::Signaler(_) | Q::Groupe { .. } => return None,
             _ => panic!("action de la machine rendue à l'app"),
         })
     }
@@ -4636,6 +4636,100 @@ fn compte_supprime_pendant_le_depart_d_une_identite() {
     // Cette identité était déjà partie : ses messages s'effacent chez l'autre à leur heure (D42-249).
     m.avancer(8 * 24 * 60 * MINUTE);
     m.verifier_parti(A, "départ");
+}
+
+impl Monde {
+    fn conv(&mut self, v: usize, e: impl FnOnce(u64) -> V) {
+        let d = self.contact(v, "groupe", |d| C::Conversations(e(d)));
+        self.calmer();
+        assert!(!self.tels[self.tel(v)].attendues.contains_key(&d));
+    }
+
+    /// Groupe créé par `v`, où chacun de `qui` est entré par l'invitation de leur discussion.
+    fn groupe(&mut self, v: usize, qui: &[usize]) -> Ik {
+        let nom = "Vacances".to_owned();
+        self.conv(v, |demande| V::CreerGroupe { demande, nom });
+        let ik = *self.conversations(v).unwrap().groupes().next().unwrap();
+        for w in qui {
+            let gestes = vec![GesteGroupe::Inviter(self.ik(*w))];
+            self.conv(v, |demande| V::Gerer {
+                demande,
+                ik,
+                gestes,
+            });
+            let recue = self.fil(*w, v).iter().find_map(|l| match &l.corps {
+                Corps::Invitation { s_conv, acces, .. } => {
+                    Some((*s_conv.as_bytes(), *acces.as_bytes()))
+                }
+                _ => None,
+            });
+            let (s, acces) = recue.expect("pas d'invitation");
+            self.conv(*w, |demande| V::EntrerGroupe {
+                demande,
+                s_conv: Zeroizing::new(s),
+                acces,
+            });
+        }
+        ik
+    }
+
+    /// Membres vus par `v`, et s'ils administrent.
+    fn membres(&self, v: usize, g: &Ik) -> Vec<(usize, bool)> {
+        let f = self.conversations(v).unwrap().fiche(g).unwrap();
+        let qui = |ik: &Ik| (0..self.voix.len()).find(|w| self.ik(*w) == *ik).unwrap();
+        let l = f.membres.iter().map(|m| (qui(&m.ik), m.administrateur));
+        l.collect()
+    }
+}
+
+/// Le dernier administrateur s'en va sans passer par « Quitter » : le plus ancien membre présent
+/// administre, pour le groupe et pour le serveur, même si l'app partie est tuée à chaque pas.
+#[test]
+fn compte_supprime_du_dernier_administrateur() {
+    const TROIS: usize = 2;
+    for tuee in [false, true] {
+        let mut m = Monde::contacts_faits(3, 5);
+        let g = m.groupe(A, &[TROIS, B]);
+        m.supprimer_compte(A);
+        if tuee {
+            m.couper(A);
+            m.avancer(MINUTE);
+            m.supprimer_compte(A);
+            m.rebrancher(A);
+        }
+        m.calmer();
+        m.avancer(2 * MINUTE);
+        m.verifier_parti(A, "dernier administrateur");
+        for v in [TROIS, B] {
+            assert_eq!(m.membres(v, &g), [(TROIS, true), (B, false)], "{tuee}");
+        }
+        // Le serveur le sait : la liste change à la demande du nouvel administrateur.
+        let places = |m: &Monde| {
+            let boite = m.srv.boites.values().find(|b| b.groupe.is_some()).unwrap();
+            (boite.lecteurs.len(), boite.administrateurs.len())
+        };
+        assert_eq!(places(&m), (2, 1));
+        let gestes = vec![GesteGroupe::Retirer(m.ik(B))];
+        m.conv(TROIS, |demande| V::Gerer {
+            demande,
+            ik: g,
+            gestes,
+        });
+        assert_eq!(places(&m), (1, 1));
+    }
+}
+
+/// Seul dans son groupe : il se ferme avec le compte.
+#[test]
+fn compte_supprime_seul_dans_son_groupe() {
+    let mut m = Monde::contacts_faits(2, 5);
+    m.groupe(A, &[]);
+    m.supprimer_compte(A);
+    m.calmer();
+    m.avancer(2 * MINUTE);
+    m.verifier_parti(A, "seul");
+    let boite = m.srv.boites.values().find(|b| b.groupe.is_some()).unwrap();
+    assert!(boite.fermee);
 }
 
 /// Seul le serveur qui dit « supprimé » déclenche l'ordre ; une note illisible est effacée.

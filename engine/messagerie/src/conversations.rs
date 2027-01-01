@@ -28,7 +28,7 @@
 //! `Conflit`.
 mod groupes;
 
-use self::groupes::{depart, pas_dus, periode};
+use self::groupes::{Succession, depart, pas_dus, periode};
 use crate::fil::SEPT_JOURS;
 use crate::garde::{Blocage, Conv, Depart, Envoi, EtatEnvoi, Garde, Groupe, Secret, echeance};
 use crate::protocole::{self, Code, Id, IdBoite, Jeton, Place};
@@ -507,13 +507,25 @@ pub enum Action {
     Statut(Statut),
 }
 
-/// Message `fin` ou `adieu` scellé, à déposer sans la conversation, dont l'état est effacé.
+/// Ce qui reste à dire d'une conversation dont l'état est effacé.
 pub struct Adieu {
     pub id: Id,
     pub ecriture: Jeton,
     /// Notre jeton dans un groupe.
     pub membre: Option<Jeton>,
-    pub trames: Vec<Vec<u8>>,
+    pub quoi: DernierMot,
+}
+
+pub enum DernierMot {
+    /// Scellé d'avance : message `fin`, `adieu` ou `depart`, ou Commit qui nomme notre remplaçant.
+    Trames(Vec<Vec<u8>>),
+    /// Liste d'un groupe, avec ce remplaçant.
+    Liste {
+        epoque: u64,
+        membres: Vec<(Jeton, bool)>,
+    },
+    /// Groupe où nous étions seuls.
+    Fermer,
 }
 
 /// Par qui une conversation finit.
@@ -2655,7 +2667,8 @@ impl Conversations {
     }
 
     /// L'identité finit : ce dernier message pour chaque conversation acceptée. Perdue, en retour par
-    /// le point ou bloquée : rien, l'autre garde une discussion muette.
+    /// le point ou bloquée : rien, l'autre garde une discussion muette. Groupe : notre départ, après la
+    /// nomination d'un remplaçant si nous étions seuls à administrer.
     pub(crate) fn adieux(&mut self, cx: &Cx, message: &MessageConv) -> Vec<Adieu> {
         let l = self.garde.convs.iter().filter(|(b, g)| {
             g.accepte && !g.perdue && g.retenus.is_none() && !self.bloquees.contains(*b)
@@ -2675,15 +2688,27 @@ impl Conversations {
             if !self.charger(&boite) {
                 return None;
             }
+            // Scellé avant le Commit, déposé après : lu à l'époque d'avant.
             let e = self.chiffrer(cx, boite, clair.ok()?, SEPT_JOURS).ok()?;
-            Some(Adieu {
-                id: e.id,
+            let depart = (e.id, DernierMot::Trames(e.trames));
+            let mots = match self.succession(&boite) {
+                Succession::Seuls if membre.is_some() => vec![(e.id, DernierMot::Fermer)],
+                Succession::A(ik) => {
+                    let mut l = self.passer_la_main(cx, boite, ik).unwrap_or_default();
+                    l.push(depart);
+                    l
+                }
+                _ => vec![depart],
+            };
+            let dit = |(id, quoi)| Adieu {
+                id,
                 ecriture,
                 membre,
-                trames: e.trames,
-            })
+                quoi,
+            };
+            Some(mots.into_iter().map(dit).collect::<Vec<_>>())
         };
-        l.into_iter().filter_map(adieu).collect()
+        l.into_iter().filter_map(adieu).flatten().collect()
     }
 
     /// Coffre, puis effacement. Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
