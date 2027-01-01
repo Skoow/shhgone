@@ -102,7 +102,10 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
     setState(() => _attend = true);
     final s = Donnees.lis(context), clef = await s.creeCompte(_nom.text);
     if (!mounted) return;
-    if (clef == null) return _va(_Temps.valider);
+    if (clef == null) {
+      dit(context, 'Compte non créé, à refaire', icone: 'x-circle');
+      return _va(_Temps.valider);
+    }
     await montreClef(context, clef);
     if (mounted) await va<void>(context, (_) => const EcranGuide());
     s.clefGardee();

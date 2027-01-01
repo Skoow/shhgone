@@ -15,8 +15,15 @@ import '../theme/couleurs.dart';
 Future<void> ecrisDemande(BuildContext context, Personne p) async {
   final s = Donnees.lis(context);
   if (s.sait(Fonction.demandeMot)) return feuille(context, contenu: (_) => _Demande(p));
-  s.demande(p);
-  dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus');
+  return demandeA(context, p);
+}
+
+Future<void> demandeA(BuildContext context, Personne p) async {
+  final partie = await Donnees.lis(context).demande(p);
+  if (!context.mounted) return;
+  partie
+      ? dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus')
+      : dit(context, 'Demande non envoyée', icone: 'x-circle');
 }
 
 class _Demande extends StatefulWidget {

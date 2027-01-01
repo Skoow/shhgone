@@ -614,7 +614,7 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<void> demande(Personne p) async {
+  Future<bool> demande(Personne p) async {
     _demandees.add(p.id);
     notifyListeners();
     // Un membre a dit son nom lui-même : c'est sa clé qu'on cherche, pas ce nom.
@@ -624,9 +624,10 @@ class SourceMoteur extends SansMoteur {
     final partie = commun == null
         ? _fais('ajouter', {'pseudo': p.compte})
         : _fais('ajouter_membre', {'groupe': commun.id, 'ik': p.id});
-    if (await partie) return;
+    if (await partie) return true;
     _demandees.remove(p.id);
     notifyListeners();
+    return false;
   }
 
   @override
@@ -650,7 +651,7 @@ class SourceMoteur extends SansMoteur {
   @override
   bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
   @override
-  void bloque(String id) => _fais('bloquer', {'ik': id});
+  Future<bool> bloque(String id) => _fais('bloquer', {'ik': id});
   @override
   Future<bool> verifie(String id) => _fais('reconnaitre', {'ik': id});
   @override
@@ -1194,14 +1195,17 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> prouve() => _fais('prouver');
   @override
-  void effaceTout() {
-    for (final d in _discussions) {
-      _fais('nettoyer', {'ik': d.id, 'oui': true});
-    }
+  Future<bool> effaceTout() async {
+    _local.brouillons.clear();
+    _note();
+    final faits = await [
+      for (final d in _discussions) _fais('nettoyer', {'ik': d.id, 'oui': true}),
+    ].wait;
+    return !faits.contains(false);
   }
 
   @override
-  void supprimeCompte() => _fais('supprimer');
+  Future<bool> supprimeCompte() => _fais('supprimer');
   @override
   void deconnecte() {
     _garde();

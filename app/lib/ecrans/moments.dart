@@ -775,9 +775,7 @@ Future<void> _vus(BuildContext context, Moment m) {
     contenu: (f) {
       final s = Donnees.of(f), c = Th.of(f), nav = Navigator.of(f), ids = {for (final p in s.contacts) p.id};
       void ajoute(Personne p) {
-        if (s.demandee(p.id)) return;
-        s.demande(p);
-        dit(f, 'Demande envoyée à ${p.nom}', icone: 'user-plus');
+        if (!s.demandee(p.id)) demandeA(f, p);
       }
 
       Widget ligne(Personne p, DateTime quand, bool premiere) {

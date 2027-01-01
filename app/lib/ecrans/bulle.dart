@@ -16,6 +16,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import '../theme/trace.dart';
+import 'demande_mot.dart';
 import 'document.dart';
 import 'lecteur.dart';
 import 'lieu.dart';
@@ -641,7 +642,7 @@ class _Contact extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: Touche(
               nom: 'Ajouter ${p.nom}',
-              onTap: () => s.demande(p),
+              onTap: () => demandeA(context, p),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 42),
                 alignment: Alignment.center,

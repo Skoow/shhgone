@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/choix.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
@@ -19,11 +20,11 @@ class EcranDonnees extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context);
-    Future<void> confirme(String titre, String texte, String oui, VoidCallback fait) async {
+    Future<void> confirme(String titre, String texte, String oui, String rate, Future<bool> Function() fait) async {
       final nav = Navigator.of(context);
       if (!await sur(context, titre, texte, oui) || !await s.prouve()) return;
       nav.popUntil((r) => r.isFirst);
-      fait();
+      if (!await fait() && nav.mounted) dit(nav.context, rate, icone: 'x-circle');
     }
 
     return PageTitre(
@@ -63,6 +64,7 @@ class EcranDonnees extends StatelessWidget {
               'Les messages envoyés sont effacés chez les autres, avec les discussions de ce téléphone et les groupes. '
                   'Le compte et les contacts restent.',
               'Tout effacer',
+              'Pas tout effacé, à refaire',
               s.effaceTout,
             ),
           ),
@@ -80,6 +82,7 @@ class EcranDonnees extends StatelessWidget {
               'Supprimer mon compte\u202F?',
               'Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.',
               'Supprimer',
+              'Compte non supprimé, à refaire',
               s.supprimeCompte,
             ),
           ),

@@ -484,5 +484,10 @@ Future<void> bloque(BuildContext context, Personne p) async {
   );
   if (!oui) return;
   nav.popUntil((r) => r.isFirst);
-  s.bloque(p.id);
+  if (nav.mounted) await bloqueDit(nav.context, s, p);
+}
+
+/// Bloquer vient d'être promis : un échec se dit.
+Future<void> bloqueDit(BuildContext context, Source s, Personne p) async {
+  if (!await s.bloque(p.id) && context.mounted) dit(context, '${p.nom} : blocage raté, à refaire', icone: 'x-circle');
 }

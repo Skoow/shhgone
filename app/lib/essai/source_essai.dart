@@ -488,16 +488,15 @@ class SourceEssai extends Source {
 
   final _demandees = <String>{};
   @override
-  void demande(Personne p) {
+  Future<bool> demande(Personne p) async {
+    if (refuse) return false;
     _demandees.add(p.id);
     notifyListeners();
+    return true;
   }
 
   @override
-  Future<bool> ecrisDemande(Personne p, String mot) async {
-    demande(p);
-    return true;
-  }
+  Future<bool> ecrisDemande(Personne p, String mot) => demande(p);
 
   @override
   bool demandee(String id) => _demandees.contains(id);
@@ -840,11 +839,13 @@ class SourceEssai extends Source {
     for (final MapEntry(:key, :value) in _bloques.entries) (_personnes[key]!, value),
   ];
   @override
-  void bloque(String id) {
+  Future<bool> bloque(String id) async {
+    if (refuse) return false;
     _bloques[id] = maintenant;
     _discussions.remove(id);
     _fils.remove(id);
     notifyListeners();
+    return true;
   }
 
   @override
@@ -1083,17 +1084,27 @@ class SourceEssai extends Source {
   }
 
   @override
-  void effaceTout() {
+  Future<bool> effaceTout() async {
+    if (refuse) return false;
+    _vide();
+    notifyListeners();
+    return true;
+  }
+
+  void _vide() {
     _discussions.clear();
     _fils.clear();
-    notifyListeners();
   }
 
   @override
-  void supprimeCompte() => deconnecte();
+  Future<bool> supprimeCompte() async {
+    if (!refuse) deconnecte();
+    return !refuse;
+  }
+
   @override
   void deconnecte() {
-    effaceTout();
+    _vide();
     _connu = null;
     _va(Porte.bienvenue);
   }

@@ -89,7 +89,8 @@ abstract class Source extends ChangeNotifier {
   void favori(String id, bool oui);
 
   /// Demande un contact ; il apparaît une fois la demande acceptée.
-  void demande(Personne p);
+  /// Faux : pas partie.
+  Future<bool> demande(Personne p);
   bool demandee(String id);
 
   List<Discussion> get discussions;
@@ -182,7 +183,7 @@ abstract class Source extends ChangeNotifier {
 
   // --- personnes
   /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.
-  void bloque(String id);
+  Future<bool> bloque(String id);
   void debloque(String id);
   List<(Personne, DateTime)> get bloques;
   void signale(String id, String motif, String texte);
@@ -260,8 +261,10 @@ abstract class Source extends ChangeNotifier {
 
   /// Faux si le serveur refuse le nom : pris, réservé, ou trop de changements.
   Future<bool> changeCompte(String compte);
-  void effaceTout();
-  void supprimeCompte();
+
+  /// Faux : pas fait, ou pas en entier.
+  Future<bool> effaceTout();
+  Future<bool> supprimeCompte();
   void deconnecte();
 
   // --- Moments : le serveur compte ceux du jour et les efface à leur fin.

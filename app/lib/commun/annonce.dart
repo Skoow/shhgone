@@ -27,7 +27,7 @@ void dit(BuildContext context, String texte, {required String icone, VoidCallbac
       child: _Annonce(texte, icone: icone, annule: annule, haut: m.padding.top, fini: ote),
     ),
   );
-  Overlay.of(context, rootOverlay: true).insert(e);
+  (Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context).overlay!).insert(e);
   SemanticsService.sendAnnouncement(View.of(context), texte, TextDirection.ltr);
 }
 

@@ -17,6 +17,7 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'conversation.dart';
+import 'demande_mot.dart';
 import 'fiche.dart';
 import 'signalement.dart';
 import 'themes.dart';
@@ -328,8 +329,7 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
                   ? null
                   : () {
                       nav.pop();
-                      s.demande(p);
-                      dit(context, 'Demande envoyée', icone: 'user-plus');
+                      demandeA(context, p);
                     },
             ),
           if (d.admins.contains(s.moi.id)) ...[

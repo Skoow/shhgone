@@ -10,6 +10,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import 'fiche.dart';
 
 /// Signaler une personne : un motif et une explication, avec des photos sauf pour les motifs où nous ne devons pas en
 /// recevoir.
@@ -28,8 +29,8 @@ Future<void> signale(BuildContext context, Personne p) {
           'Bloquer ${p.nom}',
           genre: Genre.danger,
           onTap: () {
-            Navigator.of(f).popUntil((r) => r.isFirst);
-            s.bloque(p.id);
+            final nav = Navigator.of(f)..popUntil((r) => r.isFirst);
+            bloqueDit(nav.context, s, p);
           },
         ),
       ],
@@ -82,7 +83,7 @@ class _SignalementState extends State<_Signalement> {
     s.signaleAvec(widget.p.id, _motifs[_motif!], _texte.text.trim(), _photos);
     if (_aussi) {
       nav.popUntil((r) => r.isFirst);
-      s.bloque(widget.p.id);
+      bloqueDit(nav.context, s, widget.p);
     } else {
       nav.pop();
     }

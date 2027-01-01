@@ -92,6 +92,12 @@ void main() {
     expect(await a.entreAvecClef(cle), Connexion.ouverte);
     await attend(() => a.porte == Porte.ouverte && lus(a, ib).length == 4, 'par la clé');
 
+    // « Tout effacer » prend aussi les brouillons.
+    expect(a.brouillon(ib), 'pas fini');
+    expect(await a.effaceTout(), isTrue);
+    expect(a.brouillon(ib), isEmpty);
+    await attend(() => lus(a, ib).isEmpty && !lus(b, ia).contains('avant un'), 'effacé des deux côtés');
+
     // Supprimer le compte efface vraiment tout ce qui était à lui.
     await a.prouve();
     a.supprimeCompte();
