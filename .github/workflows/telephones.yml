@@ -104,15 +104,19 @@ jobs:
             timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 2; done" \
               || { cat "$RUNNER_TEMP/emulateur.log"; exit 1; }
             app/outils/essai_android.sh emulator-5554 && issue=0 || issue=1
-            # L'émulateur tombe parfois tout seul : ce n'est pas l'app.
-            [ "$issue" = 0 ] || "$adb" -s emulator-5554 get-state > /dev/null 2>&1 || issue=2
+            # L'émulateur tombe parfois tout seul : ce n'est pas l'app. « get-state » le dit encore là un moment.
+            [ "$issue" = 0 ] || timeout 20 "$adb" -s emulator-5554 shell true > /dev/null 2>&1 || issue=2
             "$adb" -s emulator-5554 emu kill || true
             wait "$emulateur" || true
             return "$issue"
           }
           for api in 36 24; do
             essaie "$api" && continue || issue=$?
-            [ "$issue" = 1 ] || { echo "=== Émulateur tombé, un second essai" && essaie "$api" && continue; } || true
+            for _ in 1 2; do
+              [ "$issue" = 2 ] || break
+              echo "=== Émulateur tombé, encore un essai"
+              essaie "$api" && continue 2 || issue=$?
+            done
             rate=1
           done
           exit "$rate"
