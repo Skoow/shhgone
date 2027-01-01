@@ -54,6 +54,22 @@ updates:
     groups:
       wasm-bindgen:
         patterns: ["wasm-bindgen", "wasm-bindgen-futures", "js-sys"]
+  # App : outils de test seulement (app/pubspec.yaml), et de quoi compiler pour Android. Une montée de Gradle ou d'un
+  # de ses modules demande de relever leurs empreintes (workflow telephones, « empreintes »).
+  - package-ecosystem: pub
+    directory: /app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+  - package-ecosystem: gradle
+    directory: /app/android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -53,7 +53,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1" > /dev/null
           flutter build apk --debug --config-only
           rm -f android/gradle/verification-metadata.xml
-          (cd android && ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease)
+          (cd android && ./gradlew --no-daemon -Pempreintes --write-verification-metadata sha256 assembleDebug assembleRelease)
           echo "--- verification-metadata.xml.gz"
           gzip -9nc android/gradle/verification-metadata.xml | base64 -w 180
           echo "--- fin"
@@ -77,6 +77,9 @@ jobs:
         run: |
           flutter build apk --debug --no-pub
           unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep '\.so$'
+          # Sans la vraie clé, pas de version finale.
+          (cd android && ! ./gradlew --no-daemon --dry-run assembleRelease > "$RUNNER_TEMP/finale.log" 2>&1)
+          grep 'sans la vraie clé' "$RUNNER_TEMP/finale.log" || { cat "$RUNNER_TEMP/finale.log"; exit 1; }
       # Le plus récent, puis le plus ancien que l'app accepte (minSdk).
       - name: Essai sur deux émulateurs
         if: ${{ !inputs.empreintes }}
