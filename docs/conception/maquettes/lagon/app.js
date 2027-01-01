@@ -751,7 +751,7 @@ class App {
       this.raf = requestAnimationFrame(tic); }; this.raf = requestAnimationFrame(tic);
   }
   camera() {
-    if (this.salle) { const b = $("[data-a=camera]", this.el), on = b.getAttribute("aria-pressed") !== "true", c = $(".cazes", this.el); b.setAttribute("aria-pressed", on); c.classList.toggle("films", on); c.classList.remove("zoomee"); $$(".vid,.moivu", c).forEach((v) => v.remove()); if (on) { $$(".caze:not(.sonne)", c).forEach((z) => { z.classList.remove("zoom"); z.insertAdjacentHTML("afterbegin", `<i class="vid">${portrait("l")}</i>`); }); c.insertAdjacentHTML("beforeend", `<div class="caze moivu">${portrait("m")}<b>Toi</b></div>`); } return; }
+    if (this.salle) { const b = $("[data-a=camera]", this.el), on = b.getAttribute("aria-pressed") !== "true", c = $(".cazes", this.el); b.setAttribute("aria-pressed", on); c.classList.toggle("films", on); c.classList.remove("zoomee"); $$(".vid,.moivu", c).forEach((v) => v.remove()); if (on) { $$(".caze:not(.sonne)", c).forEach((z) => { z.classList.remove("zoom"); z.insertAdjacentHTML("afterbegin", `<i class="vid">${portrait("l")}</i>`); }); c.insertAdjacentHTML("beforeend", `<div class="caze moivu">${portrait("m")}<b>Vous</b></div>`); } return; }
     const e = $(".appel", this.el), b = $("[data-a=camera]", e), on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); this.filme = on;
     if (on) e.insertAdjacentHTML("afterbegin", `<div class="moimeme">${portrait("m")}<button data-a="retourne" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div>`); else $(".moimeme", e)?.remove();
   }
