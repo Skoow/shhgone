@@ -34,8 +34,8 @@ use crate::annuaire::{
     Signalement, Sorte,
 };
 use crate::coffres::{
-    self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus,
-    Jeu, Lu, Prive,
+    self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, GesteCategorie,
+    IdIdentite, Inconnus, Jeu, Lu, Prive,
 };
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret, Signale};
@@ -204,6 +204,8 @@ enum Ecriture {
     Depart { ik: Ik },
     /// Coches « Vu » coupées ou non.
     VuMasque(bool),
+    /// Catégories de l'identité ; refusée si le geste ne s'applique pas.
+    Categories(GesteCategorie),
     /// Identité ajoutée hors ligne ou non ; refusée si elle n'est plus au coffre.
     HorsLigne(bool),
     /// Identité ajoutée ; refusée s'il n'y a plus de place.
@@ -302,6 +304,7 @@ impl Ecriture {
                 p.vu_masque = *oui;
                 return true;
             }
+            Ecriture::Categories(geste) => return p.changer_categories(id, geste),
             Ecriture::HorsLigne(oui) => {
                 let a = p.identites.iter_mut().find(|a| Some(a.id) == id);
                 return a.map(|a| a.hors_ligne = *oui).is_some();
@@ -438,6 +441,7 @@ impl Ecriture {
             | Ecriture::Retrait
             | Ecriture::Deblocage { .. }
             | Ecriture::VuMasque(_)
+            | Ecriture::Categories(_)
             | Ecriture::HorsLigne(_) => {}
         }
         true
@@ -588,6 +592,9 @@ pub enum Evenement {
     /// Coches « Vu » coupées ou rallumées, dans les deux sens (D42-168). Fin :
     /// [`Action::CoffreModifie`].
     MasquerVu { demande: u64, oui: bool },
+    /// Catégories de cette identité (D42-268), à relire dans le coffre ([`Prive::categories`]). Geste
+    /// qui ne s'applique pas (voir [`GesteCategorie`]) : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
+    Categories { demande: u64, geste: GesteCategorie },
     /// Une personne reconnaît ce contact : bouclier posé, avec les clés de son téléphone et de son
     /// visage (D42-197). Pas un contact : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
     Reconnaitre { demande: u64, reconnue: Reconnue },
@@ -678,7 +685,7 @@ pub enum Action {
     /// ou `Retenir` ([`Evenement::CoffreRetenu`]) ; jamais `Fait`. Le JSON est SECRET.
     Coffre(coffres::Action),
     /// Fin d'un [`Evenement::Debloquer`], [`Evenement::Quitter`], [`Evenement::MasquerVu`],
-    /// [`Evenement::Reconnaitre`] ou [`Evenement::PerdreBouclier`].
+    /// [`Evenement::Categories`], [`Evenement::Reconnaitre`] ou [`Evenement::PerdreBouclier`].
     CoffreModifie {
         demande: u64,
         resultat: Result<(), Erreur>,
@@ -1162,6 +1169,9 @@ impl Contacts {
             }
             Evenement::MasquerVu { demande, oui } => {
                 self.modifier(id, demande, Ecriture::VuMasque(oui), out)
+            }
+            Evenement::Categories { demande, geste } => {
+                self.modifier(id, demande, Ecriture::Categories(geste), out)
             }
             Evenement::Reconnaitre { demande, reconnue } => {
                 let ik = *reconnue.ik();

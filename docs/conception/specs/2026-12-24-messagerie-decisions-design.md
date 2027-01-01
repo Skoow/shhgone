@@ -1537,7 +1537,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-268, sixième série de retouches du propriétaire (31 décembre 2026)**, visibles dans la maquette `lagon` :
   - **Mes listes** : dans Discussions, chacun crée ses listes (10 au plus, 20 lettres) et y range personnes et groupes. La
     barre glisse ; chaque liste porte son nombre de non lus, et ce qui dépasse s'annonce au bord. Elles vivent dans le
-    coffre chiffré : ni le serveur ni les personnes rangées ne les connaissent.
+    coffre chiffré : ni le serveur ni les personnes rangées ne les connaissent. Moteur : D42-281.
   - **Carte par groupes** (Famille, Amis… 5 groupes, 20 personnes chacun) : chaque groupe a ses réglages (position en
     direct, trajet de 72 h, arrivées, qui peut me chercher). Tout est éteint au départ. Chacun accepte d'entrer. Deux
     groupes différents ne se voient pas. L'appel à l'aide va toujours à la famille. Dans le moteur : un groupe chiffré
@@ -1792,3 +1792,13 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 
     Jamais coupés : messages et appels avec ses contacts, « Appeler à l'aide ».
   - **Encore ouvert** : lecture des signalements par le propriétaire seul, canaux dans la première version, recherche d'adresses.
+- **D42-281, catégories dans le coffre** (moteur, 1er janvier 2027 ; D42-268, D42-273, D42-280) : 8 au plus en plus de « Toutes », « Conversations » et
+  « Groupes » comprises ; nom de 20 lettres ; une icône et une couleur, en codes de deux listes fermées (codes 1 à 63 et 1 à 15 ; la maquette en dessine 45 et 8) que l'app dessine et dont un code ne
+  change jamais de sens. Chaque identité a les siennes, et elles partent avec elle. Forme et gestes : `engine/messagerie/README.md`.
+  - **Le nouveau téléphone** les retrouve avec le coffre. Deux appareils qui les changent en même temps gardent les deux changements ; une catégorie
+    supprimée d'un côté ne revient pas. Un contact bloqué ou quitté, un groupe quitté en sortent par l'écriture qui les retire.
+  - **Ce que voit le serveur** : rien de neuf. Un coffre a quatre tailles possibles ; avec 5, 40 ou 150 contacts, tous rangés, la sienne ne change pas. Passer à la
+    suivante arrive aussi en ajoutant un contact : il ne sait pas lequel des deux s'est produit. Une écriture du coffre se voit, comme pour un blocage ou le réglage « Vu », sans sa raison.
+  - **App modifiée** : elle ne change que son propre coffre. Un coffre déformé est refusé à la lecture par les autres appareils de la personne, comme avant.
+  - **Limite** : rangé dans une catégorie, un contact pèse 67 octets de plus. 200 contacts rangés dans les huit tiennent ; le coffre plein (256 Kio) refuse
+    l'ajout et le dit, comme pour les contacts.

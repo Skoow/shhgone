@@ -18,7 +18,11 @@
 //! gros-boutiste) ‖ nonce (12) ‖ chiffré ‖ étiquette (16) ; données authentifiées : en-tête ‖ `h`
 //! ‖ version ; clair : longueur (4) ‖ JSON ‖ zéros, au plus petit palier qui le contient.
 
+mod categories;
 mod ecriture;
+pub use categories::{
+    CATEGORIES_MAX, COULEURS, Categorie, GesteCategorie, ICONES, IdCategorie, NOM_CATEGORIE_MAX,
+};
 pub use ecriture::{
     Action, Coffre, Contenu, ESSAIS, Echec, Ecrit, Erreur as ErreurEcriture, Evenement, Lu,
     Modification,
@@ -544,7 +548,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 20] = [
+const CHAMPS: [&str; 21] = [
     "v",
     "pass",
     "cle_verifiee",
@@ -561,6 +565,7 @@ const CHAMPS: [&str; 20] = [
     "demandes",
     "bloque_par",
     "scannes",
+    "categories",
     "bloques_infos",
     "vu_masque",
     "identites",
@@ -568,7 +573,7 @@ const CHAMPS: [&str; 20] = [
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 18] = [
+const CHAMPS_AJOUTEE: [&str; 19] = [
     "id",
     "sorte",
     "fin",
@@ -587,6 +592,7 @@ const CHAMPS_AJOUTEE: [&str; 18] = [
     "demandes",
     "bloque_par",
     "scannes",
+    "categories",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -608,6 +614,8 @@ pub struct Jeu {
     pub bloque_par: Vec<Ik>,
     /// Ont scanné notre QR, pas encore acceptés ni refusés : la preuve a été jugée, puis le QR changé.
     pub scannes: Vec<Ik>,
+    /// Lues par [`Prive::categories`] ; absentes : jamais touchées, les deux automatiques.
+    pub categories: Option<Vec<Categorie>>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -755,7 +763,15 @@ impl Jeu {
             demandes: champ(o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
             bloque_par: champ(o, "bloque_par", iks)?.unwrap_or_default(),
             scannes: champ(o, "scannes", iks)?.unwrap_or_default(),
+            categories: champ(o, "categories", categories::lire)?,
         })
+    }
+
+    /// Contacts et conversations, groupes compris, sauf les bloqués.
+    fn discussions(&self, bloques: &[Ik]) -> BTreeSet<Ik> {
+        let l = self.contacts.iter().map(|c| c.ik);
+        let l = l.chain(self.conversations.iter().map(|c| c.ik));
+        l.filter(|ik| !bloques.contains(ik)).collect()
     }
 
     fn valide(&self) -> bool {
@@ -767,6 +783,7 @@ impl Jeu {
             && self.demandes.as_ref().is_none_or(|t| trousseau(t))
             && uniques(&self.bloque_par)
             && uniques(&self.scannes)
+            && self.categories.as_deref().is_none_or(categories::valides)
     }
 
     /// Chaque champ précédé d'une virgule ; `bloques` : ceux de la racine, écrits à leur place
@@ -818,6 +835,9 @@ impl Jeu {
         }
         j.iks("bloque_par", &self.bloque_par);
         j.iks("scannes", &self.scannes);
+        if let Some(l) = &self.categories {
+            categories::ecrire(j, l);
+        }
     }
 }
 
@@ -889,6 +909,41 @@ impl Prive {
 
     pub fn ajoutee(&self, id: IdIdentite) -> Option<&Ajoutee> {
         self.identites.iter().find(|a| a.id == id)
+    }
+
+    /// Catégories de l'identité, dans l'ordre choisi, réduites aux discussions qu'elle a encore ;
+    /// aucune si elle n'est plus au coffre.
+    pub fn categories(&self, id: Option<IdIdentite>) -> Vec<Categorie> {
+        let Some(j) = self.jeu(id) else {
+            return Vec::new();
+        };
+        let l = j.categories.clone();
+        let mut l = l.unwrap_or_else(categories::par_defaut);
+        categories::nettoyer(&mut l, &j.discussions(&self.bloques));
+        l
+    }
+
+    /// Faux : le geste ne s'applique pas.
+    pub(crate) fn changer_categories(
+        &mut self,
+        id: Option<IdIdentite>,
+        geste: &GesteCategorie,
+    ) -> bool {
+        self.jeu_mut(id).is_some_and(|j| {
+            let l = j.categories.get_or_insert_with(categories::par_defaut);
+            categories::appliquer(l, geste)
+        })
+    }
+
+    /// Un contact supprimé ou bloqué, un groupe quitté sortent des catégories.
+    pub(crate) fn nettoyer_categories(&mut self) {
+        let ajoutees = self.identites.iter_mut().map(|a| &mut a.jeu);
+        for j in ajoutees.chain([&mut self.premiere]) {
+            let ici = j.discussions(&self.bloques);
+            if let Some(l) = &mut j.categories {
+                categories::nettoyer(l, &ici);
+            }
+        }
     }
 
     /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.

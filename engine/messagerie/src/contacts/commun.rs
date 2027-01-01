@@ -191,7 +191,11 @@ impl Commun {
         let demande = self.suivant();
         let e = coffres::Evenement::Ecrire {
             demande,
-            modification: Box::new(move |p| quoi.appliquer(p, id)),
+            modification: Box::new(move |p| {
+                let applique = quoi.appliquer(p, id);
+                p.nettoyer_categories();
+                applique
+            }),
         };
         self.au_coffre(e, out);
         demande

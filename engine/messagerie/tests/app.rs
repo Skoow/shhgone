@@ -2654,12 +2654,25 @@ fn groupe_de_l_invitation_au_depart() {
     assert_eq!(m.textes(A, &g).len(), 2);
     assert_eq!(m.textes(B, &g).len(), 2);
 
+    let prive = |m: &Monde| m.tels[B].m.contacts().unwrap().prive().unwrap().clone();
+    let geste = coffres::GesteCategorie::Poser {
+        categorie: coffres::Categorie::nouvelle("Été".into(), vec![g, ika]).unwrap(),
+        rang: 0,
+    };
+    let r = m.fin(B, |demande| contacts::Evenement::Categories {
+        demande,
+        geste,
+    });
+    assert_eq!(r, Ok(()));
+    assert_eq!(prive(&m).categories(None)[0].membres, [g, ika]);
+
     let r = m.conv(B, |demande| conversations::Evenement::QuitterGroupe {
         demande,
         ik: g,
     });
     assert_eq!(r, Ok(()));
     m.avancer(60_000);
+    assert_eq!(prive(&m).categories(None)[0].membres, [ika]);
     assert!(m.textes(B, &g).is_empty());
     assert!(m.tels[B].fils.keys().all(|(ik, _)| *ik != g));
     for i in [A, B] {

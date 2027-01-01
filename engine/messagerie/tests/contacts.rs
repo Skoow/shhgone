@@ -7,7 +7,8 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Contestation, Corps, EtatLimite, Limite, Niveau};
 use shhdrop_messagerie::coffres::{
-    self, Bloque, Bouclier, Conversation, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
+    self, Bloque, Bouclier, CATEGORIES_MAX, COULEURS, Categorie, Conversation, Echec, Ecrit,
+    ErreurEcriture, GesteCategorie, ICONES, Liste, Lu, Prive,
 };
 use shhdrop_messagerie::contacts::{
     Action, Contacts, DemandeRecue, Erreur, Evenement, Geste, Ouverture, Resultat,
@@ -359,6 +360,27 @@ impl App {
         self.demande += 1;
         let demande = self.demande;
         self.modifier(srv, Evenement::Debloquer { demande, ik })
+    }
+
+    fn categorie(&mut self, srv: &mut Serveur, geste: GesteCategorie) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        self.modifier(srv, Evenement::Categories { demande, geste })
+    }
+
+    /// Catégorie neuve, en dernier ; son `id`.
+    fn classer(&mut self, srv: &mut Serveur, nom: &str, membres: &[Ik]) -> Result<Id, Erreur> {
+        let categorie = Categorie::nouvelle(nom.into(), membres.to_vec()).unwrap();
+        let id = categorie.id;
+        let rang = usize::MAX;
+        self.categorie(srv, GesteCategorie::Poser { categorie, rang })
+            .map(|()| id)
+    }
+
+    /// Nom et membres de chaque catégorie du coffre du serveur.
+    fn categories(&self) -> Vec<(String, Vec<Ik>)> {
+        let l = self.coffre().categories(None).into_iter();
+        l.map(|c| (c.nom, c.membres)).collect()
     }
 
     fn quitter(&mut self, srv: &mut Serveur, ik: Ik) -> Result<(), Erreur> {
@@ -4823,6 +4845,252 @@ fn debloquer_et_quitter_machine_fermee() {
     assert_eq!(a.debloquer(&mut srv, b.ik()), Err(Erreur::Ferme));
     assert_eq!(b.quitter(&mut srv, a.ik()), Err(Erreur::Ferme));
     assert_eq!(srv.journal.len(), n);
+}
+
+/// Compte aux trois contacts, sans rien échanger avec eux : ses catégories ne regardent que lui.
+fn aux_trois_contacts(srv: &mut Serveur) -> App {
+    let a = App::compte(srv, "alice");
+    ailleurs(&a.coffre, |p| {
+        for n in [1, 2, 3] {
+            let c = coffres::Contact::nouveau([n; 32], format!("c{n}"), false, 1);
+            p.premiere.contacts.push(c);
+        }
+    });
+    a.recharger_inscrit(srv)
+}
+
+#[test]
+fn categories_creer_modifier_deplacer_supprimer_et_remettre() {
+    use GesteCategorie as G;
+    let mut srv = Serveur::nouveau();
+    let mut a = aux_trois_contacts(&mut srv);
+    let n = srv.journal.len();
+    let travail = a
+        .classer(&mut srv, " 💼  Travail ", &[[1; 32], [9; 32]])
+        .unwrap();
+    assert_eq!(srv.journal[n..], ["coffre"], "rien d'autre au serveur");
+    let autos = [(String::new(), vec![]), (String::new(), vec![])];
+    // Un inconnu n'y entre pas.
+    let l = [&autos[..], &[("💼 Travail".into(), vec![[1; 32]])]].concat();
+    assert_eq!(a.categories(), l);
+
+    let modifier = |id, nom: Option<&str>, ajoutes: &[Ik], retires: &[Ik]| G::Modifier {
+        id,
+        nom: nom.map(str::to_owned),
+        icone: None,
+        couleur: None,
+        ajoutes: ajoutes.to_vec(),
+        retires: retires.to_vec(),
+    };
+    let g = modifier(
+        travail,
+        Some("Bureau"),
+        &[[1; 32], [2; 32], [3; 32], [2; 32]],
+        &[[1; 32]],
+    );
+    assert_eq!(a.categorie(&mut srv, g), Ok(()));
+    let g = modifier(Categorie::GROUPES, Some("Équipes"), &[[1; 32]], &[]);
+    assert_eq!(a.categorie(&mut srv, g), Ok(()));
+    let (id, rang) = (travail, 0);
+    assert_eq!(a.categorie(&mut srv, G::Deplacer { id, rang }), Ok(()));
+    let bureau = ("Bureau".to_owned(), vec![[2; 32], [3; 32]]);
+    let equipes = ("Équipes".to_owned(), vec![]);
+    let l = [bureau.clone(), autos[0].clone(), equipes.clone()];
+    assert_eq!(a.categories(), l);
+    let rang = usize::MAX;
+    assert_eq!(a.categorie(&mut srv, G::Deplacer { id, rang }), Ok(()));
+    assert_eq!(a.categories(), [autos[0].clone(), equipes, bureau.clone()]);
+
+    // « Annuler » : la même, à sa place.
+    let avant = a.categories();
+    let categorie = a.coffre().categories(None)[1].clone();
+    let id = categorie.id;
+    assert_eq!(a.categorie(&mut srv, G::Supprimer { id }), Ok(()));
+    assert_eq!(a.categories(), [autos[0].clone(), bureau]);
+    assert_eq!(a.categorie(&mut srv, G::Supprimer { id }), Ok(()));
+    let remettre = || G::Poser {
+        categorie: categorie.clone(),
+        rang: 1,
+    };
+    assert_eq!(a.categorie(&mut srv, remettre()), Ok(()));
+    assert_eq!(a.categorie(&mut srv, remettre()), Ok(()));
+    assert_eq!(a.categories(), avant);
+    // Le nouveau téléphone les retrouve.
+    let b = App::page("alice", a.coffre.clone(), None);
+    assert_eq!(b.coffre().categories(None), a.coffre().categories(None));
+}
+
+#[test]
+fn categories_refusees_sans_rien_ecrire() {
+    use GesteCategorie as G;
+    let mut srv = Serveur::nouveau();
+    let mut a = aux_trois_contacts(&mut srv);
+    let long = "é".repeat(20);
+    let premiere = a.classer(&mut srv, &long, &[[1; 32]]).unwrap();
+    a.classer(&mut srv, "👩‍❤️‍👩 dix-huit lettres", &[]).unwrap();
+    while a.categories().len() < CATEGORIES_MAX {
+        a.classer(&mut srv, "x", &[]).unwrap();
+    }
+    let n = srv.journal.len();
+    assert_eq!(a.classer(&mut srv, "de trop", &[]), Err(REFUSEE));
+    let id = premiere;
+    let nom = |id, nom: &str| G::Modifier {
+        id,
+        nom: Some(nom.into()),
+        icone: None,
+        couleur: None,
+        ajoutes: vec![],
+        retires: vec![],
+    };
+    let code = |icone, couleur| G::Modifier {
+        id,
+        nom: None,
+        icone,
+        couleur,
+        ajoutes: vec![],
+        retires: vec![],
+    };
+    for g in [
+        nom(id, ""),
+        nom(id, " \u{200D} "),
+        nom(id, &(long + "é")),
+        nom([5; 8], "absente"),
+        G::Deplacer {
+            id: [5; 8],
+            rang: 0,
+        },
+        code(Some(ICONES), None),
+        code(None, Some(COULEURS)),
+    ] {
+        assert_eq!(a.categorie(&mut srv, g.clone()), Err(REFUSEE), "{g:?}");
+    }
+    assert_eq!(srv.journal.len(), n);
+    // Une automatique seule se remet sans nom.
+    for id in [premiere, Categorie::GROUPES] {
+        assert_eq!(a.categorie(&mut srv, G::Supprimer { id }), Ok(()));
+    }
+    let poser = |categorie| G::Poser { categorie, rang: 9 };
+    let g = poser(Categorie::automatique(Categorie::GROUPES));
+    assert_eq!(a.categorie(&mut srv, g), Ok(()));
+    let sans_nom = Categorie::automatique([6; 8]);
+    let bonne = Categorie::nouvelle("a".into(), vec![]).unwrap();
+    let (icone, couleur) = (ICONES, COULEURS);
+    for c in [
+        sans_nom,
+        Categorie {
+            icone,
+            ..bonne.clone()
+        },
+        Categorie { couleur, ..bonne },
+    ] {
+        assert_eq!(a.categorie(&mut srv, poser(c)), Err(REFUSEE));
+    }
+}
+
+/// Deux téléphones changent les catégories en même temps : rien ne se perd, d'aucun côté.
+#[test]
+fn categories_changees_sur_deux_appareils_fusionnees() {
+    use GesteCategorie as G;
+    let mut srv = Serveur::nouveau();
+    let mut a = aux_trois_contacts(&mut srv);
+    let amis = a.classer(&mut srv, "Amis", &[[1; 32]]).unwrap();
+    let mut b = App::page("alice", a.coffre.clone(), None);
+    b.trouvable(&mut srv).unwrap();
+    b.classer(&mut srv, "Sport", &[[3; 32]]).unwrap();
+    let renommer = G::Modifier {
+        id: amis,
+        nom: Some("Copains".into()),
+        icone: Some(ICONES - 1),
+        couleur: None,
+        ajoutes: vec![[3; 32]],
+        retires: vec![],
+    };
+    assert_eq!(b.categorie(&mut srv, renommer), Ok(()));
+    // `a` n'a rien relu.
+    let ranger = G::Modifier {
+        id: amis,
+        nom: None,
+        icone: None,
+        couleur: Some(COULEURS - 1),
+        ajoutes: vec![[2; 32]],
+        retires: vec![[1; 32]],
+    };
+    assert_eq!(a.categorie(&mut srv, ranger.clone()), Ok(()));
+    let copains = ("Copains".to_owned(), vec![[3; 32], [2; 32]]);
+    let sport = ("Sport".to_owned(), vec![[3; 32]]);
+    assert_eq!(a.categories()[2..], [copains, sport.clone()]);
+    let c = &a.coffre().categories(None)[2];
+    assert_eq!((c.icone, c.couleur), (ICONES - 1, COULEURS - 1));
+    // Supprimée par l'autre : elle ne revient pas.
+    let g = G::Supprimer { id: amis };
+    assert_eq!(b.categorie(&mut srv, g), Ok(()));
+    assert_eq!(a.categorie(&mut srv, ranger), Err(REFUSEE));
+    assert_eq!(a.categories()[2..], [sport]);
+}
+
+/// Qui n'a plus de discussion quitte les catégories, par la même écriture.
+#[test]
+fn categories_sans_les_bloques_ni_les_partis() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b) = (App::compte(&mut srv, "alice"), App::compte(&mut srv, "bob"));
+    lier(&mut srv, &mut a, &mut b);
+    let (ika, ikb) = (a.ik(), b.ik());
+    for (x, ik) in [(&mut a, ikb), (&mut b, ika)] {
+        x.classer(&mut srv, "Amis", &[ik]).unwrap();
+        assert_eq!(x.categories()[2].1, [ik]);
+    }
+    let n = a.coffre.borrow().0;
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    assert_eq!((a.coffre.borrow().0, a.categories()[2].1.len()), (n + 1, 0));
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    // Bloqué, il garde la discussion, et sa place, jusqu'à ce qu'il la quitte.
+    assert_eq!(b.categories()[2].1, [a.ik()]);
+    assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
+    assert_eq!(b.categories()[2].1, [[0; 32]; 0]);
+}
+
+/// Un appareil pas à jour a retiré un contact sans connaître les catégories : elles n'en disent rien.
+#[test]
+fn categories_ecrites_par_une_version_d_avant() {
+    let mut srv = Serveur::nouveau();
+    let mut a = aux_trois_contacts(&mut srv);
+    a.classer(&mut srv, "Amis", &[[1; 32], [2; 32]]).unwrap();
+    ailleurs(&a.coffre, |p| {
+        p.premiere.contacts.retain(|c| *c.ik() != [1; 32])
+    });
+    assert_eq!(a.categories()[2].1, [[2; 32]]);
+    let garde = |a: &App| String::from_utf8(a.coffre.borrow().1.clone()).unwrap();
+    assert!(garde(&a).contains(&"01".repeat(32)));
+    a.classer(&mut srv, "Sport", &[]).unwrap();
+    assert!(!garde(&a).contains(&"01".repeat(32)));
+    // Bloqué par le site : encore contact ici.
+    ailleurs(&a.coffre, |p| p.bloques.push([2; 32]));
+    assert!(a.categories()[2].1.is_empty());
+}
+
+/// Chaque identité a les siennes ; elles partent avec elle.
+#[test]
+fn categories_d_une_identite_ajoutee() {
+    let mut srv = Serveur::nouveau();
+    srv.identite_unique = true;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
+    ailleurs(&a.coffre, avec_discussion);
+    let mut a = a.recharger_inscrit(&mut srv);
+    a.demande += 1;
+    let demande = a.demande;
+    let geste = GesteCategorie::Poser {
+        categorie: Categorie::nouvelle("Clients".into(), vec![[8; 32]]).unwrap(),
+        rang: 0,
+    };
+    let e = Evenement::De {
+        id,
+        evenement: Box::new(Evenement::Categories { demande, geste }),
+    };
+    assert_eq!(a.modifier(&mut srv, e), Ok(()));
+    let p = a.coffre();
+    assert_eq!(p.categories(Some(id))[0].membres, [[8; 32]]);
+    assert_eq!(p.categories(None).len(), 2);
 }
 
 /// « Conversation terminée » des deux côtés (boîte purgée), contacts gardés au coffre : une

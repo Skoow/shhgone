@@ -744,7 +744,14 @@ restent à l'app, comme pour l'état gardé, sauf les deux coffres neufs de l'in
   refusé (le site l'accepte, mais ne l'écrit jamais ainsi) ; un JSON précédé d'une marque d'ordre d'octets est
   refusé ; une entrée de liste est réécrite telle quelle, sans être remise en forme.
 
-Tests : `tests/coffres.rs`, 18 scénarios, dont les vecteurs communs du contenu, `engine/vectors/coffre-prive-v1.json`
+- **Catégories des discussions** (D42-268, D42-280 ; `src/coffres/categories.rs`) : champ facultatif `categories`, à la
+  racine après `scannes` et dans chaque identité ajoutée, qui a les siennes. Une entrée : `id` (8 octets au hasard), `nom`,
+  `icone`, `couleur` (codes des listes fermées de l'app, écrits s'ils ne sont pas 0), `membres` (`ik` d'une personne ou
+  d'un groupe), puis les champs d'une version future. `id` 1 et 2 : « Conversations » et « Groupes », automatiques, sans
+  membre ni nom obligatoire. Champ absent : jamais touchées, ces deux-là ; `[]` : toutes supprimées. À la lecture, un nom plus
+  long, un code inconnu ou plus de huit catégories ne rendent pas le coffre illisible ; un geste d'ici ne les écrit jamais.
+
+Tests : `tests/coffres.rs`, 22 scénarios, dont les vecteurs communs du contenu, `engine/vectors/coffre-prive-v1.json`
 (écrits ici, rejoués par le site), avec les champs `bloque_par` (comptes qui nous ont bloqués, après
 `demandes`) et `bloques_infos` (page « Personnes bloquées », en dernier : `ik`, `pseudo`, `nom`, `depuis`,
 ces quatre champs exactement, `ik` unique, écrit seulement s'il n'est pas vide). Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
@@ -840,6 +847,13 @@ déchiffrer ou à chiffrer.
   vers un compte qu'on a bloqué, de même (`Erreur::Bloque`, « débloque d'abord »). La demande reçue d'un
   compte qui nous a bloqués est montrée comme une première (`Nouvelle`) ; acceptée, la mention s'en va et
   l'ancien contact est remplacé (décisions du propriétaire, 25 décembre 2026).
+- **Catégories** (D42-268) : `Evenement::Categories { demande, geste }` ; gestes `Poser` (création avec
+  `Categorie::nouvelle`, « Annuler » une suppression, remettre une automatique), `Modifier` (nom, icône, couleur,
+  discussions ajoutées et retirées), `Supprimer`, `Deplacer`. Chacun ne dit que ce qu'il change et se rejoue après un conflit : deux
+  appareils gardent tous les deux leurs changements. `Coffre(Refusee)`, rien n'est envoyé : neuvième catégorie, nom vide
+  ou de plus de 20 lettres, code hors liste, catégorie supprimée ailleurs. `Prive::categories(identité)` les relit. Chaque
+  écriture du coffre en retire qui n'a plus de discussion : bloqué, discussion quittée, groupe quitté ou terminé. La lecture fait de même, pour
+  un coffre écrit par une version d'avant.
 - **Pass** et mois de la clé vérifiée : gardés tels quels à chaque réécriture, sans événement pour les modifier.
 - **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
   n'est jamais lu ; le coffre d'ici est remis (part 2). Sans copie gardée : `Coffre(Recule)`.

@@ -13,7 +13,7 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
 describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
   it("chaque coffre est lu puis réécrit octet pour octet", () => {
-    expect(V.prive.length).toBe(14);
+    expect(V.prive.length).toBe(15);
     for (const c of V.prive) expect(dec(priveEnJson(priveDeJson(enc(c.json)))), c.label).toBe(c.relu);
   });
 

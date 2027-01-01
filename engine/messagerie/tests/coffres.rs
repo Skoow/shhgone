@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::coffres::{
-    Ajoutee, Bloque, Bouclier, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste,
+    Ajoutee, Bloque, Bouclier, Categorie, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste,
     PhotoAjoutee, Prive, Profil, Sorte, Telephone, Theme, VERSION_MAX, Verrou, clair, decouper,
     donnees_authentifiees, json_du_clair, mois_de, sceller,
 };
@@ -984,6 +984,24 @@ fn coffre_prive_v1() -> Value {
             format!(r#"{{{racine},"niveau":"introuvable"}}"#),
             None,
         ),
+        cas(
+            "categories",
+            format!(
+                concat!(
+                    r#"{{{},"contacts":[{}],"conversations":[{{"ik":"{}","s_conv":"{}"}}]"#,
+                    r#","categories":[{{"id":"0707070707070707","nom":"💼 Travail","icone":4,"couleur":3,"membres":["{}","{}"],"x":3}}"#,
+                    r#",{{"id":"0000000000000002","nom":"Équipes","couleur":200}}]"#,
+                    r#","identites":[{{"id":"0101010101010101","sorte":"fixe","pseudo":"p","nom":"n","categories":[]}}]}}"#
+                ),
+                racine,
+                contact,
+                k(2),
+                "5c".repeat(32),
+                k(1),
+                k(2),
+            ),
+            None,
+        ),
     ];
     let profil = r#""v":1,"pseudo":"Léa","photo":"AQID","langue":"fr","reglages":{"proposer_profil":true,"theme":"dark"},"pass":null"#;
     let profils = vec![
@@ -1162,7 +1180,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (14, 24)
+        (15, 24)
     );
 }
 
@@ -1195,6 +1213,128 @@ fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
         ..Prive::default()
     };
     assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
+}
+
+/// Vecteur « categories » : une discussion et un groupe rangés, une automatique renommée, l'autre
+/// supprimée ; un champ d'une version future gardé.
+#[test]
+fn prive_categories_lues_rien_de_change_sans_elles() {
+    let v = coffre_prive_v1();
+    let cas = v["prive"].as_array().unwrap();
+    let cas = cas.iter().find(|c| c["label"] == "categories").unwrap();
+    let json = cas["json"].as_str().unwrap();
+    let p = Prive::de_json(json.as_bytes()).unwrap();
+    let l = p.categories(None);
+    let vues: Vec<_> = l.iter().map(|c| (c.id, c.nom.as_str())).collect();
+    let attendu = [([7; 8], "💼 Travail"), (Categorie::GROUPES, "Équipes")];
+    assert_eq!(vues, attendu);
+    assert_eq!(l[0].membres, [ik(1), ik(2)]);
+    let codes: Vec<_> = l.iter().map(|c| (c.icone, c.couleur)).collect();
+    assert_eq!(codes, [(4, 3), (0, 200)]);
+    assert!(l[1].est_automatique() && !l[0].est_automatique());
+    assert_eq!(texte(&p.en_json().unwrap()), json);
+
+    assert!(p.categories(Some([1; 8])).is_empty());
+
+    // Toutes supprimées : elles ne reviennent pas ; jamais touchées : les deux automatiques.
+    let vide = Prive::de_json(br#"{"v":1,"categories":[]}"#).unwrap();
+    assert!(vide.categories(None).is_empty());
+    assert_eq!(
+        texte(&vide.en_json().unwrap()),
+        r#"{"v":1,"categories":[]}"#
+    );
+    let ids = |p: &Prive| p.categories(None).iter().map(|c| c.id).collect::<Vec<_>>();
+    let autos = [Categorie::CONVERSATIONS, Categorie::GROUPES];
+    assert_eq!(ids(&Prive::default()), autos);
+    assert!(Prive::default().categories(Some([1; 8])).is_empty());
+}
+
+#[test]
+fn prive_categories_lecture_stricte() {
+    let lire = |l: &str| {
+        let j = format!(r#"{{"v":1,"categories":{l}}}"#);
+        Prive::de_json(j.as_bytes()).err()
+    };
+    let une = |id: &str, reste: &str| format!(r#"[{{"id":"{id}"{reste}}}]"#);
+    let (a, k) = ("07".repeat(8), hex(&ik(1)));
+    let bonne = format!(r#","nom":"a","membres":["{k}"]"#);
+    assert_eq!(lire(&une(&a, &bonne)), None);
+    assert_eq!(lire(&une("0000000000000001", "")), None);
+    // Plus longue, ou plus nombreuses : une version future, pas un coffre abîmé.
+    let long = format!(r#","nom":"{}""#, "a".repeat(60));
+    assert_eq!(lire(&une(&a, &long)), None);
+    let dix: Vec<_> = (0..10)
+        .map(|i| format!(r#"{{"id":"{i:016x}","nom":"a"}}"#))
+        .collect();
+    assert_eq!(lire(&format!("[{}]", dix.join(","))), None);
+    for l in [
+        "{}".to_owned(),
+        "[1]".to_owned(),
+        une("07", &bonne),
+        une(&a, ""),
+        une(&a, r#","nom":"""#),
+        une(&a, r#","nom":1"#),
+        une(&a, r#","nom":"a","icone":-1"#),
+        une(&a, r#","nom":"a","couleur":"3""#),
+        une(&a, &format!(r#","nom":"a","membres":["{k}","{k}"]"#)),
+        une(&a, r#","nom":"a","membres":["07"]"#),
+        une("0000000000000002", &format!(r#","membres":["{k}"]"#)),
+        format!("[{0},{0}]", une(&a, &bonne).trim_matches(['[', ']'])),
+    ] {
+        assert_eq!(lire(&l), Some(Erreur::Illisible), "{l}");
+    }
+}
+
+#[test]
+fn prive_categories_ecriture_refusee_comme_la_lecture() {
+    let c = Categorie::nouvelle("a".into(), vec![]).unwrap();
+    for l in [vec![c.clone(), c], vec![Categorie::automatique([7; 8])]] {
+        let categories = Some(l);
+        let p = jeu(Jeu {
+            categories,
+            ..Jeu::default()
+        });
+        assert_eq!(p.en_json().err(), Some(Erreur::Invalide));
+    }
+}
+
+/// Le serveur ne voit qu'un palier : pour un compte courant, le même avec et sans catégories.
+#[test]
+fn prive_categories_dans_le_palier_du_coffre() {
+    let palier = |contacts: u8, rangees: usize| {
+        let un = |i| Contact::nouveau(ik(i), "Camille".into(), false, 20_801);
+        let conv = |i| Conversation {
+            ik: ik(i),
+            s_conv: Zeroizing::new([i; 32]),
+        };
+        let p = jeu(Jeu {
+            contacts: (0..contacts).map(un).collect(),
+            conversations: (0..contacts).map(conv).collect(),
+            appareil: Some(Zeroizing::new(vec![1; 300])),
+            ..Jeu::default()
+        });
+        let j = p.en_json().unwrap();
+        let mut t = texte(&j).strip_suffix('}').unwrap().to_owned();
+        let membres: Vec<_> = (0..contacts)
+            .map(|i| format!("\"{}\"", hex(&ik(i))))
+            .collect();
+        let une = |i| {
+            let m = membres.join(",");
+            format!(
+                r#"{{"id":"{i:016x}","nom":"{}","membres":[{m}]}}"#,
+                "é".repeat(20)
+            )
+        };
+        let l: Vec<_> = (3..3 + rangees).map(une).collect();
+        t += &format!(r#","categories":[{}]}}"#, l.join(","));
+        let p = Prive::de_json(t.as_bytes()).unwrap();
+        clair(&p.en_json().unwrap()).unwrap().len()
+    };
+    for (contacts, attendu) in [(5, 4096), (40, 16384), (150, 65536)] {
+        assert_eq!([palier(contacts, 0), palier(contacts, 1)], [attendu; 2]);
+    }
+    // Huit catégories où tout le monde est rangé : 200 contacts tiennent encore.
+    assert_eq!(palier(200, 8), 262144);
 }
 
 fn ajoutee(n: u8, duree: Duree) -> Ajoutee {

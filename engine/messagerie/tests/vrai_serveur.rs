@@ -28,7 +28,7 @@ use shhdrop_core::kdf::hkdf;
 use shhdrop_messagerie::annuaire::{Contestation, EtatLimite, Niveau};
 use shhdrop_messagerie::app::Evenement;
 use shhdrop_messagerie::appels::{self, Etat, Lien, Qui, Vue};
-use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
+use shhdrop_messagerie::coffres::{Categorie, GesteCategorie, Jeu, Prive, Sorte};
 use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf};
@@ -1210,6 +1210,20 @@ fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
         let f = c.fiche(&ik);
         f.is_some_and(|f| f.membres.iter().all(|m| m.pseudo.is_some()))
     });
+    // Sa catégorie (D42-268) : le serveur n'en lit rien (`fouiller`).
+    let nom = "nom-repere-categorie";
+    m.textes.push(nom.into());
+    let range = |m: &Monde| {
+        let p = m.tels[b.tel].m.contacts().unwrap().prive().unwrap();
+        let l = p.categories(b.soi).into_iter().find(|c| c.nom == nom);
+        l.unwrap().membres
+    };
+    m.faire(b.tel, "catégorie", |demande| {
+        let categorie = Categorie::nouvelle(nom.into(), vec![ik, a.ik]).unwrap();
+        let geste = GesteCategorie::Poser { categorie, rang: 0 };
+        de(b.soi, C::Categories { demande, geste })
+    });
+    assert_eq!(range(m), [ik, a.ik]);
     m.ecrire(b, g(b), "texte-repere-groupe-b", SEPT_JOURS);
     m.attendre("lu dans le groupe", |m| {
         m.lus(a, g(a), false).contains(&"texte-repere-groupe-b")
@@ -1286,6 +1300,7 @@ fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
     m.attendre("B retiré", |m| {
         m.tels[b.tel].terminees.contains(&ik) && m.srv.sql("messagerie.db", &sa_boite).len() == 1
     });
+    m.attendre("B hors de sa catégorie", |m| range(m) == [a.ik]);
     m.attendre("point de A", |m| {
         let l = m.srv.sql("messagerie.db", &garde);
         l[0][0].as_u64() < Some(100) && l[0][1..] == [1, 1]
