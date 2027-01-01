@@ -69,13 +69,11 @@
 .app.crec .b:not(.moi) .dansb.dansb:not(.fait,.tempo){background:var(--rect)!important;color:var(--rec)!important}.app.crec .b:not(.moi) .voc>[data-a=ecoute]{background:var(--rect)!important;color:var(--rec)!important}
 /* Message épinglé : un rectangle à part sous l'en-tête, texte au centre, le temps qui reste dans le même contour que partout. Le toucher mène au message. */
 .app .conv{--ht:calc(max(10px,var(--sat,0px)) + 58px)}@media(min-width:701px){.app .conv{--ht:calc(var(--haut) + 54px)}}
-.app .conv .barrepin{z-index:2;top:var(--ht);left:10px;right:10px;height:42px;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:6px;padding:0 10px;border-radius:14px;font-size:15px;font-weight:500;background:color-mix(in srgb,var(--carte) 94%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 0 0 1px var(--trait),0 3px 12px #0000001a}
-.app .barrepin>.ic{width:18px;height:18px;margin-left:6px;color:var(--epingle)}.app .barrepin>span{text-align:center}.app .barrepin small{justify-self:end;position:relative;padding:1px 9px;border-radius:11px;font-size:12px;line-height:18px;color:var(--gris);font-variant-numeric:tabular-nums}
-.app .conv:has(.barrepin) .fil{padding-top:calc(var(--ht) + 54px)}.app .conv:has(.barrepin) :is(.horsl,.monte){top:calc(var(--ht) + 50px)}.app .conv:has(.barrepin):has(.horsl) .fil{padding-top:calc(var(--ht) + 100px)}
+
 /* Message pas encore parti : son état dans la bulle, à la place de la coche, qu'on touche pour relancer. */
 .app .relance{position:relative;order:2;display:flex;align-items:center;gap:5px;height:20px;padding:0 9px 0 6px;margin-right:-5px;border-radius:11px;font-size:12px;font-weight:600;line-height:18px;color:inherit;background:color-mix(in srgb,currentColor 16%,transparent)}.app .relance::after{content:"";position:absolute;inset:-14px -8px}.app .relance .ic{width:13px;height:13px;margin:0}.app .b:has(.relance) .co{display:none}
 .app .arret .relance{background:#fff;color:#C4203F}.relance.tourne .ic{animation:tourne .9s linear infinite}@keyframes tourne{to{rotate:1turn}}
-.app .barrepin{touch-action:none}.pote>.epi{display:none}
+
 /* Mes couleurs : du plus pâle au plus fort, unie ou en dégradé. */
 .app .b.moi .peau{background:linear-gradient(155deg,var(--bu1),var(--bu2))}.app.crec .b:not(.moi,.photo)>.peau{background:linear-gradient(155deg,var(--rec),var(--rec2))}
 .finesse{display:grid;gap:16px;padding:0 4px 28px}.finesse .seg{margin:0}.bouts{display:flex;justify-content:space-between;padding:7px;border-radius:24px}.bouts button{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border-radius:18px;font-size:14px;font-weight:600;background:var(--carte);color:var(--encre);opacity:.82}.bouts [aria-checked=true]{opacity:1;box-shadow:0 0 0 2.5px var(--encre)}.bouts i{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px #0000001f}
@@ -84,7 +82,7 @@
 .fausses{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;padding:150px 28px 0}.fausses i{aspect-ratio:1;border-radius:16px;background:#ffffff24}
 /* Le bas de l'écran reste net derrière le champ, même quand il est haut. */
 .app .conv .pose::before{content:"";position:absolute;z-index:-1;inset:-18px 0 0;pointer-events:none;background:linear-gradient(transparent,color-mix(in srgb,var(--fond) 92%,transparent) 26px)}
-.app .conv:has(.barrepin):has(.horsl) .monte{top:calc(var(--ht) + 102px)}
+
 .finesse .seg{grid-template-columns:1fr 1fr}.finesse .seg::before{width:calc(50% - 4px)}.app:is([data-ecran=apparence],[data-ecran=montheme]) .defile{padding-inline:14px}.apercu{position:relative;overflow:hidden;margin-inline:0;background:var(--fondp,oklch(93.5% calc(.003 + var(--c)*.06) var(--h)))}.nuit .apercu{background:var(--fondp,oklch(13% calc(.003 + var(--c)*.05) var(--h)));box-shadow:inset 0 0 0 1px var(--trait)}
 .apercu>*{position:relative;z-index:1}.apercu::before{content:"";position:absolute;inset:0;background:oklch(38% calc(var(--c)*.9) var(--h));opacity:.13;-webkit-mask:var(--motif) 50% 0/420px 630px;mask:var(--motif) 50% 0/420px 630px}.nuit .apercu::before{background:oklch(88% calc(var(--c)*.5) var(--h))}
 /* Thème : l'aperçu, une rangée de thèmes, une rangée de polices. */
@@ -478,7 +476,6 @@
 .adrx{display:flex;align-items:center;gap:12px;width:100%}.adrx>i{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--action) 13%,transparent);color:var(--action)}.app .adrx .ic{width:22px;height:22px}.adrx>span{display:grid;min-width:0;line-height:1.3}.adrx>span:nth-child(2){flex:1}.adrx b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app .adrx b{font-size:17px;font-weight:600}.adrx .adrd{text-align:right;flex:none}.app .detp:has(.adrx)>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:6px}.app .detp:has(.adrx)>div button{justify-content:center;min-height:48px;border-radius:24px}.app .detp .fdp.fdp{padding:6px 2px 8px}.app .suivip .detp{padding-top:8px}
 .app .adrx b{color:var(--encre)}.adrx>span:nth-child(2) b{white-space:normal}
 /* Fiche d'une personne hors contacts : ses Moments publics */
-
 
 .app .feuille .mprofil{gap:8px;overflow:visible;padding:0}.app .mprofil button{width:auto;flex:1;height:190px;border-radius:22px}.mprofil.n1 button{height:220px}.mprofil.n3{overflow-x:auto}.mprofil.n3 button{flex:0 0 40%}.mprofil span{display:grid;text-align:left;padding:30px 13px 12px}.mprofil span b{font-size:15.5px}.quim{flex:none;padding:0;border-radius:34%}
 .app .moment header>span:nth-child(2){min-width:0;overflow:hidden}@media(max-width:350px){.app .mprofil button{height:150px}}

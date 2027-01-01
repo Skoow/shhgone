@@ -127,8 +127,7 @@ Object.assign(ACT, {
   police(x, b) { x.coche(b); essaie(x, { police: +b.dataset.i }); },
   hasard(x) { const k = Object.keys(AU_CHOIX), de = (n) => Math.floor(Math.random() * n); essaie(x, { fd: ["degrade", "dessins"][de(2)], h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)], g: de(4) }); versEtape(x, etape); },
   // Les épingles rangées restent ici jusqu'à la fin de leur temps ; en toucher une y ramène et la remet en haut.
-  epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}<small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}</small></span>${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${b.dataset.epin ? dans(b.dataset.epin, 86400) : ""}</button>`).join("")}`); },
-  remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
+  remetpin(x, b) { const q = x.qui, m = x.epinglees(q)[b.dataset.i]; x.ferme(); if (x.nom !== "conversation") x.va("conversation", { qui: q }); setTimeout(() => x.montre(m), 60); },
 });
 
 // Thème à deux : chacun propose, l'autre essaie en aperçu puis accepte ou refuse. Synchronisé, la fiche le dit ; désynchroniser rend à chacun le sien.
@@ -152,3 +151,5 @@ Object.assign(ACT, {
   duonon(x, b) { const m = b.closest(".propt"), a = x.essaiT; x.sort(m, { opacity: 0 }); if (!a) return; x.essaiT = null; x.themes[a.q] = a.avant; fondu(() => x.teinte()); },
 });
 const proposeTheme = (k) => `<div class="sys propt" data-t="${sonTheme(k)}">${vignette(sonTheme(k))}<p><b>Thème ${nomT(sonTheme(k))}</b><small>Proposé par ${NOMS[k]}</small></p><div><button data-a="duonon">Refuser</button><button class="p" data-a="duoessai">Essayer</button></div></div>`;
+// Les messages épinglés d'une discussion, en haut de la fiche : ce que dit le message, où il ira, le temps qui reste. Toucher y ramène.
+const lignesPin = (x, q) => { x.filDe(q); const l = x.epinglees(q); return l.length ? gr(...l.map((b, i) => `<button class="deuxl pinl" data-a="remetpin" data-i="${i}">${ic("push-pin")}<span><b>${esc(x.resume(b))}</b><small>${notable(b) ? `Ensuite, dans ${b.matches(".mienne") ? "mes" : "ses"} notes` : `Épinglé par ${b.matches(".mienne") ? "moi" : NOMS[q]}`}</small></span>${dans(b.dataset.epin, 86400)}</button>`)) : ""; };

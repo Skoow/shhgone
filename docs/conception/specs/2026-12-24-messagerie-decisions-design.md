@@ -501,7 +501,7 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   « Télécharger », seul bouton (sans réponse, il s'efface avec le message), l'enregistre dans les fichiers du téléphone, et l'autre le voit (comme D42-166). Une seule vue : « Ouvrir » seulement,
   dans l'app, sans copie, partage ni impression, puis effacé des deux côtés en fermant. Limite : une copie enregistrée ne s'efface plus avec
   le message et n'est plus protégée par l'app ; et rien n'empêche de photographier l'écran avec un autre appareil.
-- **Message épinglé** (décision du propriétaire, 27 décembre 2026) : le bandeau est vu des deux. Glissé vers le haut, il est masqué ;
+- **Message épinglé** (décision du propriétaire, 27 décembre 2026 ; bandeau retiré par D42-302) : le bandeau est vu des deux. Glissé vers le haut, il est masqué ;
   vers la droite, il est retiré. Qui a mis l'épingle agit pour les deux ; l'autre, de son côté seulement, et rien ne prévient le premier.
   Une épingle masquée, ou retirée de son côté, se retrouve dans la fiche, « Épinglés », jusqu'à la fin de son temps. L'ordre de masquer
   ou de retirer voyage chiffré, comme un message ; l'app qui le reçoit vérifie qu'il vient bien de qui a mis l'épingle, car le serveur ne
@@ -2054,11 +2054,21 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     heure d'origine. Ce qu'on écrit soi-même dans ses notes est **à droite**. Sans réaction, sans coche, sans minuteur.
   - **Jamais dans les notes** : épingle retirée avant la fin ou remplacée par une autre ; message effacé par son auteur avant la fin ; message protégé, à vue unique, question, sondage, rendez-vous sûr, position en
     direct, contact, gros fichier pas encore téléchargé.
-  - **Les notes ne s'effacent jamais seules**, même si leur auteur est bloqué ensuite. Toucher une note ouvre son menu (répondre, choisir, copier, effacer) ; la fiche des notes les nettoie toutes.
+  - **Les notes ne s'effacent jamais seules**, même si leur auteur est bloqué ensuite. Toucher une note ouvre son menu (choisir, copier, supprimer, D42-302) ; la fiche des notes les nettoie toutes.
   - **L'auteur le sait** : l'épingle se voit sur sa bulle, et les infos du message disent « Épinglé par Lina », puis « Ensuite, dans ses notes ». Il peut effacer son message avant la fin : il n'entre alors pas dans les notes.
   - **Serveur** : il n'apprend rien. L'épingle voyage chiffrée et la note naît sur l'appareil, une seule fois, même si l'app était fermée à l'heure dite.
   - **Limite qui reste** : un message qui devait s'effacer peut donc être gardé par l'autre, et effacer la discussion après coup ne retire pas la note. Une capture d'écran ou une app modifiée le permettait déjà ; pour
     un texte qui ne doit jamais rester, il y a le message protégé et la vue unique, qui ne s'épinglent pas.
-- **D42-301, menu sur deux colonnes, effacer plusieurs appels** (demande du propriétaire, 1er janvier 2027) :
+- **D42-301, menu sur deux colonnes, effacer plusieurs appels** (demande du propriétaire, 1er janvier 2027 ; les deux colonnes sont remplacées par D42-302) :
   - **Menu d'un appui long**, sur un message, une note ou une discussion : un petit panneau de deux colonnes, l'icône puis son nom, du côté de la bulle ; ce qui efface en dernier, en rouge. Remplace la ligne de D42-299.
   - **Tenir l'onglet Appels** : on choisit plusieurs appels et on les supprime, comme tenir l'onglet Discussions. Sur ce téléphone seulement ; l'enregistrement d'un appel part avec lui, et la confirmation le dit.
+- **D42-302, la glace partout, l'épingle dans la fiche, des notes plus simples** (demandes du propriétaire, 1er janvier 2027) :
+  - **Une seule matière, la glace**, sur le modèle d'iOS 26, pour tout ce qui flotte : en-tête, barre de saisie, onglets, menus, réactions, feuilles, panneaux de la carte et de l'appel, petits mots. Le contenu (bulles,
+    listes, cartes) reste plein, et jamais de glace sur de la glace. Sur une photo, la glace claire. Le bouton principal est une glace teintée de la couleur du thème.
+  - **Tous les thèmes**, clairs, sombres et personnalisés : la glace se calcule à partir des couleurs du thème, sans réglage de plus. Personne ne peut donc faire un thème qui en sort.
+  - **Lisible d'abord** : la glace éclaircit le fond le jour et l'assombrit la nuit, pour que les mots se détachent ; elle devient pleine si le téléphone demande moins de transparence ou plus de contraste.
+  - **Menu d'un appui long** : une seule colonne étroite, l'icône puis le mot, ce qui efface en dernier, en rouge. Six variantes proposées ; la première est en place en attendant son choix.
+  - **Plus de bandeau d'épingle** en haut de la discussion. La bulle garde sa marque ; la fiche montre chaque message épinglé, le temps qui reste et où il ira (« Ensuite, dans mes notes »). Le toucher y ramène.
+  - **Notes** : pas de réponse. Menu : choisir, copier, supprimer. Glisser vers la droite supprime. Aucune question, « Annuler » pendant 5 s. Un nombre sur le bouton des notes dit les notes arrivées et pas encore vues ; il ne
+    quitte pas le téléphone.
+  - **Confirmer une suppression** (appels, discussions, nettoyage) : le même petit panneau, un titre, une ligne, deux boutons.

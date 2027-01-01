@@ -25,6 +25,7 @@ const hautFiche = (k, { nom = nomc(k) + pastille(k) + (k === "notes" ? "" : astr
 // Une explication reste fermée tant qu'on ne la demande pas, et se referme seule.
 const INFOT = 10000;
 const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
+const ouiNon = (t, s, a, p = "", mot = "Supprimer") => `<div class="confirme"><b>${t}</b><small>${s}</small></div><div class="deux"><button data-a="ferme">Annuler</button><button class="p danger" data-a="${a}" ${p}>${mot}</button></div>`;
 const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" ${p}>${t}</button>`;
 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
@@ -736,7 +737,7 @@ const ACT = {
   // Deux choix, chez moi ou chez nous deux, puis une confirmation qui redit ce qui part, et d'où. Notes : une seule personne, pas de choix.
   nettoyer(x, b, sup) { const g = GROUPES[x.qui], n = NOMS[x.qui], s = sup ? 'data-sup="1"' : ""; if (x.qui === "notes") return ACT.nettconf(x, { dataset: {} }); x.feuille(`<h2>${sup ? "Supprimer" : "Nettoyer"} la discussion</h2><div class="ouquoi">${ouEff("user", "Pour moi", g ? "Le groupe garde la sienne" : `${n} garde la sienne`, "nettconf", s)}${ouEff("users", g ? "Pour tous" : "Pour les deux", g ? "Vos messages, chez chacun" : `Tout s'efface aussi chez ${n}`, "nettconf", `data-tous="1" ${s}`)}</div>`); },
   nettconf(x, b) { const q = x.qui, g = GROUPES[q], tous = b.dataset.tous && q !== "notes", sup = b.dataset.sup, n = $$(".b:not(.efface)", x.filDe(q)).length, quoi = q === "notes" ? `${n} note${n > 1 ? "s" : ""}` : `${n} message${n > 1 ? "s" : ""}`;
-    x.feuille(`<h2>${sup ? "Supprimer la discussion ?" : q === "notes" ? "Nettoyer les notes ?" : "Tout effacer ?"}</h2><div class="dessinf">${duo2(sup ? "trash" : "broom")}<p><b>${quoi}</b>${q === "notes" ? "Sur ce téléphone" : !tous ? "Sur ce téléphone seulement" : g ? "Ici, et vos messages chez tous les membres" : `Ici et chez ${NOMS[q]}`}</p></div><div class="deux"><button data-a="ferme">Annuler</button><button class="p danger" data-a="vide" ${sup ? 'data-sup="1"' : ""}>${sup ? "Supprimer" : "Effacer"}</button></div>`); },
+    x.feuille(ouiNon(sup ? "Supprimer la discussion ?" : `Effacer ${quoi} ?`, q === "notes" ? "Sur ce téléphone" : !tous ? "Sur ce téléphone seulement" : g ? "Ici, et vos messages chez tous les membres" : `Ici et chez ${NOMS[q]}`, "vide", sup ? 'data-sup="1"' : "", sup ? "Supprimer" : "Effacer")); },
   medias(x) { x.feuille(`<h2>Photos et fichiers</h2><p class="aide">Ce qui n'est pas encore effacé.</p><div class="grillem">${[[scene, "52 min", .86], [scene, "23 h", .96], [`<span class="fichm">${rondf(fichier("Devis.pdf"))}Devis.pdf</span>`, "6 j", .85]].map(([c, r, p]) => `<span class="tuile">${c}<small class="reste"><i style="--p:${p}"></i>${r}</small></span>`).join("")}</div>`); },
   communs(x) { const q = x.qui, l = communs(q); x.feuille(`<h2>Groupes en commun</h2><div class="choixc">${l.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b></span></button>`).join("")}</div>${gros("Créer un groupe avec " + NOMS[q], "@nvgroupe")}`); },
   codeannule(x) { x.va(x.code.retour || "verrou", { retour: 1 }); },

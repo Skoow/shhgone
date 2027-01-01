@@ -227,6 +227,8 @@ const codeQR = (g = 0) => { const { n, d } = QR; let s = ""; const c = n / 2;
 // Deux tons : l'icône pleine, très claire, sous son trait.
 const duo2 = (n) => `<i class="duo2" aria-hidden="true">${ic(n + "!")}${ic(n)}</i>`;
 // Les demandes : un nombre sur l'onglet Contacts, puis, dans la page, sur le bouton qui les ouvre. Plus de demande, plus de nombre.
+let notesNeuves = 1;
+const nbNotes = () => notesNeuves ? `<b class="nb dnb" aria-label="${notesNeuves} nouvelle${notesNeuves > 1 ? "s" : ""} note${notesNeuves > 1 ? "s" : ""}">${notesNeuves}</b>` : "";
 const nbDem = () => demandes.length ? `<b class="nb dnb" aria-label="${demandes.length} demande${demandes.length > 1 ? "s" : ""}">${demandes.length}</b>` : "";
 // Une demande : accepter, refuser, bloquer. La même ligne dans la liste et quand elle arrive en direct.
 const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`;
@@ -282,7 +284,7 @@ const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !
 const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li ct" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${nomc(k, n)}${pastille(k)}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
 const sobre = (t) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9._]/g, "");
 const ECRANS = {
-  discussions: (x) => `<div class="ecran"><h1 class="vhid">Discussions</h1><div class="nappe"><div class="rech"><label class="cherche">${ic("magnifying-glass")}<input data-s="discus" enterkeyhint="search" placeholder="Rechercher" aria-label="Rechercher une conversation, un groupe, un message, un fichier ou un jour" autocomplete="off"></label><button class="notesr" data-a="mesnotes" aria-label="Mes notes, pour moi seul">${ic("notebook")}</button></div>${horsReseau()}${barreFiltres()}
+  discussions: (x) => `<div class="ecran"><h1 class="vhid">Discussions</h1><div class="nappe"><div class="rech"><label class="cherche">${ic("magnifying-glass")}<input data-s="discus" enterkeyhint="search" placeholder="Rechercher" aria-label="Rechercher une conversation, un groupe, un message, un fichier ou un jour" autocomplete="off"></label><button class="notesr" data-a="mesnotes" aria-label="Mes notes, pour moi seul">${ic("notebook")}${nbNotes()}</button></div>${horsReseau()}${barreFiltres()}
     <div class="defile"><div class="liste">${!rienIci() && revele && caches.size ? `<section class="cachees" aria-label="Discussions cachées"><header>${duo2("eye-slash")}<b>Discussions cachées</b><button data-a="refermec">Masquer</button></header>${listeDe(x, caches)}</section>` : ""}${!rienIci() && archives.size ? `<button class="arch" data-va="archives">${ic("archive")}<b>Archivées</b><span class="rangv">${[...archives].slice(0, 3).map((k) => av(k)).join("")}</span><small>${archives.size}</small>${ic("caret-right")}</button>` : ""}${(rienIci() ? [] : classees()).filter((l) => l[0] !== "notes" && !range(l[0]) && filtree(l)).map((l) => rangee(l, x)).join("") || (rienIci() ? vide("chat-circle-dots", "Aucune discussion", "Les discussions s'affichent ici, puis s'effacent.", "Nouvelle discussion", 'data-a="nouveau"') : `<p class="rien">${filtre ? "Cette catégorie est vide" : "Aucune discussion"}</p>`)}</div><div class="resul"></div></div></div></div>`,
   contacts: () => `<div class="ecran"><h1 class="vhid">Contacts</h1><div class="nappe"><div class="rech"><label class="cherche">${ic("magnifying-glass")}<input data-s="contact" placeholder="Rechercher" aria-label="Rechercher ou ajouter un contact" autocapitalize="off" autocomplete="off" spellcheck="false"><small aria-live="polite"></small></label><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button><button class="rond ajc" data-a="demandes" aria-label="Demandes de contact">${ic("user-plus")}${nbDem()}</button></div><div class="defile">${!mesContacts("") ? `<div class="liste"></div>` + vide("users", "Ajouter un contact", "Saisir un nom de compte en haut, ou scanner un QR code.", "Scanner un code", 'data-va="profil" data-dou="contacts"') : moments() + favoris() + `<div class="liste">${mesContacts("")}</div>`}<div class="resul"></div></div></div></div>`,
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
@@ -339,7 +341,7 @@ class App {
   plus(f, ms) { this.minuteries.push(setTimeout(f, ms)); }
   teinte(force, el = this.el, nom = this.nom) { const t = nom === "montheme" ? "essai" : (["conversation", "appel", "groupe"].includes(nom) && this.themes[this.qui]) || themeApp; if (el.dataset.teint === t && !force) return; el.dataset.teint = t; const f = $(".fondec", el).style; f.backgroundImage = `url(${fond(t, nuitOn())})`; peinsCouleurs(el, t); }
   // Une discussion garde son contenu ; ce qui a expiré pendant l'absence n'est plus là.
-  filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[k] && !BLOQUEPAR.has(k) ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); return d; })()); }
+  filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = k === "notes" ? "fil notes" : "fil"; d.innerHTML = FILS[k] && !BLOQUEPAR.has(k) ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); return d; })()); }
   ouvreFil() {
     const n = this.filDe(this.qui); $(".nonlus", n)?.remove();
     // Arrivée en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que l'écran, une bulle flottante
@@ -347,12 +349,11 @@ class App {
     const nb = vues.has(this.qui) || SYSTEMES.has(this.qui) ? 0 : rangees.find((l) => l[0] === this.qui)?.[5], neuf = nb > 0 && $$(".b:not(.moi)", n).slice(-nb)[0], s = nb > 1 ? "s" : "";
     if (neuf) neuf.insertAdjacentHTML("beforebegin", sys(`${nb} message${s} non lu${s}`, "", "nonlus")); vues.add(this.qui);
     $$(".b", n).forEach((b) => { if (finDe(b) < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $$(".b[data-de]", n).forEach((b) => { b.hidden = this.qui !== "notes" && bloquee(b.dataset.de); });
-    if (this.qui === "notes") n.onclick = (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button,a,.photo") && !$(".menu,.barchoix", this.el)) this.menu(b); }; $(".fil", this.el).replaceWith(n); this.barrePin(); n.scrollTop = n.scrollHeight; n.dataset.ht = n.clientHeight;
+    if (this.qui === "notes") notesNeuves = 0, n.onclick = (e) => { const b = e.target.closest(".b"); if (b && !this.glissee && !e.target.closest("button,a,.photo") && !$(".menu,.barchoix", this.el)) this.menu(b); }; $(".fil", this.el).replaceWith(n); n.scrollTop = n.scrollHeight; n.dataset.ht = n.clientHeight;
     $(".monte", this.el)?.remove(); if (neuf) { n.insertAdjacentHTML("beforebegin", `<button class="monte">${ic("arrow-up")}${nb} message${s} non lu${s}</button>`); $(".monte", this.el).onclick = () => n.scrollTo({ top: $(".nonlus", n).offsetTop - 130, behavior: "smooth" }); }
     this.descente(n);
     this.veille = setInterval(() => { $$(".sond[data-t],.rdv.bien[data-t]", n).forEach((s) => (s.matches(".rdv") || s.dataset.t < Date.now()) && this.tenu(s)); $$(".b[data-fin]:not(.efface,.epingle)", n).forEach((b) => finDe(b) < Date.now() && this.efface(b)); $$(".b.epingle[data-epin]:not(.efface)", n).forEach((b) => b.dataset.epin < Date.now() && this.finEpingle(b)); }, 200);
   }
-  // Le message épinglé : le mien d'abord, sinon celui de l'autre.
   epinglees(q = this.qui) { const l = this.fils[q] ? $$(".b.epingle:not(.efface)", this.fils[q]) : []; l.forEach((b) => { if (!b.dataset.epin) { b.dataset.epin = Date.now() + (b.matches(".mienne") ? 24 : 17) * 36e5; pose(b); } }); return l; }
   // Au bout des 24 h, le message quitte la discussion et entre dans les notes de qui a mis l'épingle, à gauche, avec le nom de son auteur.
   finEpingle(b) {
@@ -360,13 +361,10 @@ class App {
       const c = b.cloneNode(true), qui = b.matches(".moi") ? "moi" : b.dataset.de || this.qui, f = this.filDe("notes");
       c.className = `b ${b.matches(".photo") ? "photo" : ""} ${b.matches(".geant") ? "geant" : ""}`; Object.keys(c.dataset).forEach((k) => delete c.dataset[k]);
       $$(".epi,.reaction,.reacs,.co,.mince,.de", c).forEach((e) => e.remove()); $(".peau", c).insertAdjacentHTML("afterbegin", `<b class="de" style="--t0:${TEINTE[qui]}">${qui === "moi" ? "Moi" : NOMS[qui]}</b>`);
-      if ($$(".jour", f).at(-1)?.textContent !== "Aujourd'hui") f.insertAdjacentHTML("beforeend", jour("Aujourd'hui")); f.append(c); this.dit("Gardé dans mes notes", 0, 0, "notebook");
+      if ($$(".jour", f).at(-1)?.textContent !== "Aujourd'hui") f.insertAdjacentHTML("beforeend", jour("Aujourd'hui")); f.append(c); notesNeuves++; this.dit("Gardé dans mes notes", 0, 0, "notebook");
     }
     this.efface(b); }
-  depingle(b) { b.classList.remove("epingle", "mienne", "parautre"); delete b.dataset.epin; $(".epi", b)?.remove(); pose(b); this.barrePin(); }
-  pin() { const l = this.epinglees().filter((b) => !b.matches(".pmasq,.pote")); return l.find((b) => b.matches(".mienne")) || l.at(-1); }
-  barrePin() { $(".barrepin", this.el)?.remove(); const b = this.pin(); if (!b) return;
-    $(".ctete", this.el).insertAdjacentHTML("afterend", `<button class="barrepin" data-a="vaepingle" aria-label="Aller au message épinglé" data-r="86400" data-fin="${b.dataset.epin}">${ic("push-pin!")}<span>${esc(this.resume(b))}</span><small><em data-rebours="${b.dataset.epin}">${resteT(b.dataset.epin)}</em>${ANNEAU}</small></button>`); pose($(".barrepin", this.el)); }
+  depingle(b) { b.classList.remove("epingle", "mienne", "parautre"); delete b.dataset.epin; $(".epi", b)?.remove(); pose(b); }
   // Plus bas que l'écran : un bouton rond ramène au dernier message, avec le nombre de non lus qui restent à voir.
   descente(n) {
     const b = $(".descend", this.el); if (!b) return;
@@ -466,7 +464,7 @@ class App {
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
       coupe: () => { const c = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", c); b.innerHTML = `<span>${ic(c ? "microphone-slash!" : "microphone!")}</span>${c ? "Coupé" : "Micro"}`; },
       camera: () => this.camera(),
-      suppr: () => ACT.demandesup(this, [this.cible]),
+      suppr: () => { const c = this.cible; if (this.qui !== "notes") return ACT.demandesup(this, [c]); this.ferme(); this.oteNotes([c]); },
       supprime: () => { const l = this.supl; this.ferme(); ACT.finchoix(this); l.forEach((x, i) => setTimeout(() => b.dataset.tous ? partout(this, x, !x.matches(".moi") && GROUPES[this.qui] && $(".de", x)?.textContent) : this.efface(x, true), i * 70)); },
       autres: () => this.feuille(grilleEmo("reac")),
       emojis: () => { const n = $(".emoclav", this.el), f = $(".fil", this.el), bas = f.scrollHeight - f.scrollTop - f.clientHeight < 40; b.setAttribute("aria-expanded", !n); if (n) { n.remove(); f.style.paddingBottom = ""; } else { $("textarea", this.el).blur(); $(".saisie", this.el).insertAdjacentHTML("afterend", `<div class="emoclav">${grilleEmo("emo")}</div>`); f.style.paddingBottom = parseFloat(getComputedStyle(f).paddingBottom) + 300 + "px"; } if (bas) f.scrollTop = f.scrollHeight; },
@@ -475,14 +473,13 @@ class App {
       copie: () => this.fait(b, "Copié", this.nom === "bienvenue" ? null : () => this.ferme()),
       // Épinglé 24 h : tant que l'épingle est là, le message reste ; à la fin, le bandeau et le message partent ensemble, et le bandeau ne mène
       // jamais dans le vide. Retirée avant, le message reprend son propre temps, et part aussitôt s'il est déjà passé. Un seul message à la fois.
-      // Les deux voient le bandeau. Qui a mis l'épingle la masque ou la retire pour les deux ; l'autre, de son côté seulement.
+      // Rien ne s'affiche en haut de la discussion : la bulle porte sa marque, et la fiche garde l'épingle, qui ramène au message.
       epingle: () => {
         const b = this.cible, deja = b.matches(".mienne"), a = $(".b.mienne", this.el); this.ferme();
-        if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) this.depingle(a); } if (deja) return this.barrePin();
-        b.classList.add("epingle", "mienne"); b.classList.remove("pmasq", "pote"); delete b.dataset.epin; if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); this.barrePin(); if (notable(b)) this.dit("Dans mes notes après 24 h", 0, 0, "notebook");
+        if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) this.depingle(a); } if (deja) return;
+        b.classList.add("epingle", "mienne"); delete b.dataset.epin; if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); if (notable(b)) this.dit("Dans mes notes après 24 h", 0, 0, "notebook");
       },
       relance: () => this.relance(b.closest(".b"), 0),
-      vaepingle: () => this.montre(this.pin()),
       // Le message lui-même, avec ses coches, puis chaque étape à sa propre heure : sans réseau, elles peuvent être très éloignées.
       infos: () => { const x = this.cible, pin = x.matches(".epingle"), lu = !!$(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0], [recu, vu] = (x.dataset.hr || `${h},${h}`).split(","), r = +x.dataset.r, et = (i, t, d, c = "") => `<li class="${c}"><i>${ic(i)}</i><b>${t}</b><span>${d}</span></li>`;
         const c = x.cloneNode(true); c.inert = true; c.classList.remove("vient", "part", "choisi"); c.removeAttribute("data-fin"); $$(".epi,.reaction,.reacs", c).forEach((e) => e.remove());
@@ -524,10 +521,16 @@ class App {
     if (b.dataset.m === e) delete b.dataset.m; else b.dataset.m = e; this.poseReac(b, b.dataset.m); }
   poseReac(b, neuf) { $(".reaction", b)?.remove(); if (b.dataset.l || b.dataset.m) $(".peau", b).insertAdjacentHTML("beforeend", reaction(b.dataset, neuf ? "neuf" : "")); const f = b.parentNode; if (b === f.lastElementChild) f.scrollTop = f.scrollHeight; if (neuf) arrive(b); }
   recoit(b, e) { if (!b.isConnected || b.matches(".efface,[hidden]")) return; b.dataset.l = e; this.poseReac(b, e); }
+  // Une note ne concerne que soi : elle part sans question, « Annuler » la ramène à sa place.
+  oteNotes(l) {
+    const r = l.map((b) => { const c = b.cloneNode(true), ici = document.createComment(""); c.classList.remove("choisi", "tire"); c.style.transform = ""; b.before(ici); this.efface(b, true); return [ici, c]; });
+    this.dit(l.length > 1 ? `${l.length} notes supprimées` : "Note supprimée", true, 0, "trash"); this.defais = () => { r.forEach(([ici, c]) => ici.replaceWith(c)); return true; }; }
+  // Dans les notes, glisser vers la droite supprime ; ailleurs, d'un côté ou de l'autre, on répond.
   glisse(b, e0) {
+    const note = this.qui === "notes";
     const k = this.el.offsetWidth / this.el.getBoundingClientRect().width, a = allure(); let d = 0, x0 = 0, x1, s = 1;
-    suis(e0, (e) => { const v = (e.clientX - e0.clientX) * k; if (!d) { if (Math.abs(v) < 8 || Math.abs(e.clientY - e0.clientY) * k > Math.abs(v)) return; s = Math.sign(v); b.classList.toggle("versg", s < 0); } const x = v * s; clearTimeout(this.appui); x0 ||= x - 1; a.note(e.timeStamp, v); x1 = x - x0; d = s * Math.max(.1, resiste(Math.max(0, x1), 130)); b.style.transform = `translateX(${d}px)`; b.style.setProperty("--g", Math.min(1, x1 / 56)); b.classList.add("tire"); },
-      (e) => { if (!d) return; b.animate([{ transform: `translateX(${d}px)` }, { transform: "none" }], elan(d, -a.v(e.timeStamp), .8)); b.style.transform = ""; b.classList.remove("tire"); if (x1 > 56 && e.type === "pointerup") this.repond(b); });
+    suis(e0, (e) => { const v = (e.clientX - e0.clientX) * k; if (!d) { if (Math.abs(v) < 8 || Math.abs(e.clientY - e0.clientY) * k > Math.abs(v)) return; if (note && v < 0) return clearTimeout(this.appui); s = Math.sign(v); b.classList.toggle("versg", s < 0); } const x = v * s; clearTimeout(this.appui); x0 ||= x - 1; a.note(e.timeStamp, v); x1 = x - x0; d = s * Math.max(.1, resiste(Math.max(0, x1), 130)); b.style.transform = `translateX(${d}px)`; b.style.setProperty("--g", Math.min(1, x1 / 56)); b.classList.add("tire"); },
+      (e) => { if (note && Math.abs(e.clientX - e0.clientX) * k > 8) avale(this); if (!d) return; b.animate([{ transform: `translateX(${d}px)` }, { transform: "none" }], elan(d, -a.v(e.timeStamp), .8)); b.style.transform = ""; b.classList.remove("tire"); if (x1 > 56 && e.type === "pointerup") note ? this.oteNotes([b]) : this.repond(b); });
   }
   resume(b) { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.reacs,.trb,.orig,.de", c).forEach((x) => x.remove()); return sorteDe(b) || c.textContent.trim() || "Message"; }
   repond(b) { if (!$(".saisie", this.el)) return; this.cite = this.resume(b); this.citeDe = b.matches(".moi") ? "Vous" : NOMS[this.qui]; $(".cite", this.el)?.remove(); $(".saisie", this.el).insertAdjacentHTML("beforebegin", `<div class="cite"><div class="citation"><b></b><span></span></div><button class="rond" data-a="sansrep" aria-label="Annuler la réponse">${ic("x")}</button></div>`); const z = $(".cite", this.el); $("b", z).textContent = this.citeDe; $("span", z).textContent = this.cite; $(".champ textarea", this.el)?.focus({ preventScroll: true }); }
@@ -554,16 +557,16 @@ class App {
   ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.matches(".feuille") ? this.sort(x, { transform: "translateY(calc(100% + 8px))" }, T2, this.jet) : x.matches(".menu") ? this.sort(x, { opacity: 0, transform: "scale(.96)" }, T1) : (!fige() && $(".porte", x)?.animate([{}, { transform: "translateY(var(--dy))", boxShadow: "none" }], { duration: T2, easing: VITE, fill: "forwards" }), this.sort(x, { opacity: 0 }))); const f = this.alafin; if (f) { this.alafin = null; setTimeout(f); } $(".carre", this.el)?.remove(); $$(":is(.b,.li).choisi", this.el).forEach((x) => x.classList.remove("choisi")); }
   // Le plus utilisé, Copier ou Télécharger, est à droite, près du pouce. Glisser la bulle d'un côté ou de l'autre répond.
   menu(b) {
-    const moi = b.classList.contains("moi"), ecrit = $(".champ", this.el), texte = !b.matches(".photo") && !$(".voc,.cartec", b), mien = b.matches(".mienne");
+    const moi = b.classList.contains("moi"), ecrit = $(".champ", this.el), texte = !b.matches(".photo") && !$(".voc,.cartec", b), mien = b.matches(".mienne"), notes = this.qui === "notes";
     // Un message protégé ne se copie pas, ne s'épingle pas : on peut seulement le supprimer.
-    const prot = b.matches(".prot"), haut = prot ? [] : [ecrit && ["arrow-bend-up-left", "Répondre", "repondre"], this.qui !== "notes" && [mien ? "push-pin-slash" : "push-pin", mien ? "Retirer" : "Épingler", "epingle"], ["check-circle", "Choisir", "choisirmsg"], $(".docu", b) || b.matches(".photo") ? telechargeable(b) && ["download-simple", "Télécharger", "telmsg"] : texte && !$(".unique", b) && ["copy", "Copier", "copie"]];
-    const bas = [!prot && ecrit && moi && texte && !$(".co.lu", b) && ["pencil-simple", "Modifier", "modifie"], !prot && $(".voc", b) && ["pencil-simple", b.dataset.nom ? "Renommer" : "Nommer", "nommevoc"], !prot && moi && this.qui !== "notes" && ["info", "Infos", "infos"], ["trash", "Effacer", "suppr", 1]];
-    this.lache(); this.appuiLong(b, haut, bas, { droite: moi, emos: this.qui !== "notes" }); this.cible = b;
+    const prot = b.matches(".prot"), haut = prot ? [] : [ecrit && !notes && ["arrow-bend-up-left", "Répondre", "repondre"], !notes && [mien ? "push-pin-slash" : "push-pin", mien ? "Retirer" : "Épingler", "epingle"], ["check-circle", "Choisir", "choisirmsg"], $(".docu", b) || b.matches(".photo") ? telechargeable(b) && ["download-simple", "Télécharger", "telmsg"] : texte && !$(".unique", b) && ["copy", "Copier", "copie"]];
+    const bas = [!prot && ecrit && !notes && moi && texte && !$(".co.lu", b) && ["pencil-simple", "Modifier", "modifie"], !prot && $(".voc", b) && ["pencil-simple", b.dataset.nom ? "Renommer" : "Nommer", "nommevoc"], !prot && moi && !notes && ["info", "Infos", "infos"], ["trash", notes ? "Supprimer" : "Effacer", "suppr", 1]];
+    this.lache(); this.appuiLong(b, haut, bas, { droite: moi, emos: !notes }); this.cible = b;
   }
-  // Un appui long, partout le même dessin : ce que l'on tient reste net et se soulève ; ses gestes tiennent dans un petit panneau de deux colonnes, l'icône puis son nom ; ce qui efface en dernier, en rouge.
-  // L'élément ne se déplace que s'il manque de place ; un très long est coupé. Au retour, il reprend sa place.
+  // Un appui long, partout le même dessin : ce que l'on tient reste net et se soulève ; ses gestes tiennent dans une colonne étroite, l'icône puis son nom ; ce qui efface en dernier, en rouge.
+  // L'élément ne se déplace que s'il manque de place ; un très long est coupé. Sa taille est prise hors de l'animation d'arrivée. Au retour, il reprend sa place.
   appuiLong(b, haut, bas, { droite, emos, d = "" } = {}) {
-    this.ferme(); const r = this.boite(b), H = this.el.offsetHeight, g = ([i, t, a, rouge]) => `<button class="${rouge ? "d" : ""}" data-a="${a}" ${d}><i>${ic(i)}</i><span>${t}</span></button>`, l1 = [...haut, ...bas].filter(Boolean), cote = droite ? "dr" : "";
+    this.ferme(); const r = { ...this.boite(b), w: b.offsetWidth, h: b.offsetHeight }, H = this.el.offsetHeight, g = ([i, t, a, rouge]) => `<button class="${rouge ? "d" : ""}" data-a="${a}" ${d}><i>${ic(i)}</i><span>${t}</span></button>`, l1 = [...haut, ...bas].filter(Boolean), cote = droite ? "dr" : "";
     this.el.insertAdjacentHTML("beforeend", `<div class="voile flou net"></div>${emos ? `<div class="menu emop ${cote}"><div class="emos">${rapides().map((e, i) => `<button data-a="reac" data-e="${e}" aria-label="Réagir ${e}" style="--i:${i}">${emo(e)}</button>`).join("")}<button data-a="autres" style="--i:6" aria-label="Réagir avec un autre émoji">${ic("plus")}</button></div></div>` : ""}<div class="menu mapp ${cote}">${l1.map(g).join("")}</div>`);
     const m = $(".mapp", this.el), e = $(".emop", this.el), he = e ? e.offsetHeight + 8 : 0, h = Math.min(r.h, H - 72 - he - m.offsetHeight - 16), y = Math.max(60 + he, Math.min(r.y, H - 12 - m.offsetHeight - 10 - h));
     const c = b.cloneNode(true); c.classList.add("porte"); c.classList.remove("vient", "part"); c.inert = true; c.style.cssText += `;left:${r.x}px;top:${y}px;width:${Math.ceil(r.w) + 1}px;height:${h}px;--dy:${r.y - y}px`; if (h < r.h) c.classList.add("coupe"); $(".voile.net", this.el).append(c); b.classList.add("choisi");
@@ -615,7 +618,7 @@ class App {
   nettoie() { const q = this.qui, f = this.filDe(q); vues.add(q); $(".monte", this.el)?.remove(); if (this.nom !== "conversation") { f.replaceChildren(); return relit(this); }
     $$(".b", f).reverse().forEach((b, i) => setTimeout(() => this.efface(b), Math.min(i * 90, 900))); $$(":scope>:not(.b)", f).forEach((e) => this.sort(e, { opacity: 0 })); }
   efface(b, doux) {
-    if (!b?.isConnected || b.classList.contains("efface")) return; b.classList.add("efface"); if (b.matches(".epingle")) this.barrePin(); const p = $(".peau", b), calme = fige(), ms = calme ? 0 : doux ? T1 : 520;
+    if (!b?.isConnected || b.classList.contains("efface")) return; b.classList.add("efface"); const p = $(".peau", b), calme = fige(), ms = calme ? 0 : doux ? T1 : 520;
     if (doux && !calme) p.animate([{}, { opacity: 0, transform: "scale(.96)" }], { duration: T1, easing: FILE, fill: "forwards" });
     else if (!calme) { p.classList.add("passe"); const s = b.matches(".moi") ? 1 : -1; p.animate([{ maskPosition: s > 0 ? "100% 0" : "0% 0", transform: "none" }, { maskPosition: s > 0 ? "0% 0" : "100% 0", transform: `translateX(${s * 34}px)` }], { duration: ms, easing: "cubic-bezier(.4,0,.5,1)", fill: "forwards" }); }
     setTimeout(() => { p.style.visibility = "hidden"; b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, ms); setTimeout(() => b.remove(), ms + 320);
@@ -638,11 +641,6 @@ class App {
     f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.dataset.neuf = 1; nouvelle(this.qui, ""); nb.classList.add("part"); if (horsLigne && this.qui !== "notes") this.attend(nb, this.qui); else this.livre(nb, this.qui);
   }
   montre(b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); $(".peau", b).animate([{ outlineColor: "transparent" }, { outlineColor: "var(--epingle)", offset: .2 }, { outlineColor: "var(--epingle)", offset: .6 }, { outlineColor: "transparent" }], { duration: 1500, delay: 200 }); }
-  // Masquer garde la marque sur la bulle, retirer l'enlève. Mon épingle : pour nous deux ; la sienne : de mon côté, et la fiche la garde dans Épinglés.
-  rangePin(ote, jet) { const b = this.pin(), p = $(".barrepin", this.el), moi = b.matches(".mienne"), avant = b.className;
-    if (!ote) b.classList.add("pmasq"); else if (!moi) b.classList.add("pote"); else b.classList.remove("mienne", ...(b.matches(".parautre") ? [] : ["epingle"]));
-    p.animate({ transform: ote ? "translateX(110%)" : "translateY(-52px)", opacity: 0 }, { ...jet, fill: "forwards" }).onfinish = () => this.barrePin();
-    this.defais = () => { b.className = avant; this.barrePin(); return true; }; if (ote && moi) this.dit(`Retiré pour ${GROUPES[this.qui] ? "tous" : "vous deux"}`, true, 0, "push-pin"); }
   // Sans réseau : le message reste dans la discussion, son état dans la bulle. Il se relance seul 5 fois au plus, toutes les 30 s (6 s ici, pour
   // l'essai), puis attend ; la toucher le relance. Au retour du réseau, tout part sans attendre.
   attend(nb, qui, n = 0) { if (nb.matches(".efface")) return void this.retard.delete(nb); this.retard.set(nb, qui); $(".relance", nb)?.remove(); const fini = n >= ESSAIS; nb.classList.toggle("arret", fini);
@@ -672,9 +670,9 @@ class App {
   // Un groupe n'a qu'une page ; une personne, sa fiche.
   lafiche() { if (GROUPES[this.qui]) return this.nom === "groupe" ? this.ferme() : this.va("groupe");
     const q = this.qui, ici = this.nom === "conversation", n = NOMS[q], notes = q === "notes", th = this.themes[q];
-        this.feuille(`${hautFiche(q, notes ? { sous: "Pour soi seul", actes: [] } : HORSC[q] ? { actes: [["user-plus", "Ajouter", `data-a="ajouter" data-k="${q}"`]] } : ici ? { actes: [] } : {})}<div class="zcarte">${carteFiche(q)}</div>${HORSC[q] ? anciennete(q) : ""}${notes ? "" : choixDuree(this)}
+        this.feuille(`${hautFiche(q, notes ? { sous: "Pour soi seul", actes: [] } : HORSC[q] ? { actes: [["user-plus", "Ajouter", `data-a="ajouter" data-k="${q}"`]] } : ici ? { actes: [] } : {})}<div class="zcarte">${carteFiche(q)}</div>${HORSC[q] ? anciennete(q) : ""}${notes ? "" : choixDuree(this)}${lignesPin(this, q)}
           ${gr(notes ? "" : rg("bell", "Notifications", notifDe(this, q), "notifde"), COMPTE[q] ? ligneDirect(q) : "", rg("palette", "Thème", th ? THEMES[th].n : "Celui de l'app", "themes"), COMPTE[q] ? ligneSync(this) : "")}
-          ${COMPTE[q] ? gr(ici && this.epinglees(q).length ? rg("push-pin", "Épinglés", this.epinglees(q).length, "epinglees") : "", rg("image", "Photos et fichiers", 3, "medias"), rg("users", "Groupes en commun", communs(q).length, "communs"), rg("shield-check", `C'est bien ${n} ?`, VERIF.has(q) ? "Oui, vérifié" : PERDU.has(q) ? "À refaire" : "Pas encore sûr", "code")) : ""}
+          ${COMPTE[q] ? gr(rg("image", "Photos et fichiers", 3, "medias"), rg("users", "Groupes en commun", communs(q).length, "communs"), rg("shield-check", `C'est bien ${n} ?`, VERIF.has(q) ? "Oui, vérifié" : PERDU.has(q) ? "À refaire" : "Pas encore sûr", "code")) : ""}
           <div class="trio">${(notes ? [["broom", "Nettoyer", "nettoyer"]] : [...(ici ? [["broom", "Nettoyer", "nettoyer"]] : []), ["prohibit", "Bloquer", "bloquer"], ["flag", SIGNALES.has(this.qui) ? "Signalé" : "Signaler", "signaler"]]).map(([i, t, x]) => `<button class="${x === "nettoyer" ? "calme" : ""}" data-a="${x}" ${t === "Signalé" ? "disabled" : ""}>${ic(i)}${t}</button>`).join("")}</div>`); }
   // Vocal, dans la barre de saisie : jeter, le ruban de la voix avec sa durée dessous et l'œil « une seule écoute », pause, envoyer.
   // En pause, la barre devient grise, on se réécoute puis on reprend.

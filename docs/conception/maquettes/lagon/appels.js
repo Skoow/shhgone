@@ -35,6 +35,6 @@ Object.assign(ACT, {
   },
   cocheappel(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); ACT.compteappels(x); },
   compteappels(x) { const n = appelsChoisis(x).length; $(".bardisc b", x.el).textContent = n ? `${n} choisi${n > 1 ? "s" : ""}` : "Choisir"; $(".bardisc .dang", x.el).disabled = !n; },
-  suppappels(x) { const l = appelsChoisis(x), n = l.length, e = l.filter((h) => ENREGA.has(h)).length; x.feuille(`<h2 class="une">Supprimer ${n > 1 ? nbAppels(n) : "cet appel"} ?</h2><div class="dessinf">${duo2("trash")}<p><b>${nbAppels(n)}${e ? `, ${e} enregistré${e > 1 ? "s" : ""}` : ""}</b>Sur ce téléphone seulement</p></div><div class="deux"><button data-a="ferme">Annuler</button><button class="p danger" data-a="videappels">Supprimer</button></div>`); },
+  suppappels(x) { const l = appelsChoisis(x), n = l.length, e = l.filter((h) => ENREGA.has(h)).length; x.feuille(ouiNon(`Supprimer ${n > 1 ? nbAppels(n) : "cet appel"} ?`, `Sur ce téléphone${e ? `, avec ${e} enregistrement${e > 1 ? "s" : ""}` : " seulement"}`, "videappels")); },
   videappels(x) { appelsChoisis(x).forEach((h) => APPELSOTES.add(h)); x.ferme(); relit(x); },
 });

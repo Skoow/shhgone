@@ -1,0 +1,70 @@
+/* La glace, sur le modèle du « Liquid Glass » d'iOS 26. Un seul matériau pour tout ce qui flotte au-dessus du contenu : barres, boutons,
+   menus, feuilles, panneaux de carte, petits mots. Le contenu (bulles, listes, cartes blanches) reste plein, et jamais de glace sur de la glace.
+   Tout part des couleurs du thème (--carte, --action, --encre) : chaque thème, et le thème personnalisé, teinte sa propre glace.
+   Clair et sombre : mêmes règles, seuls le fond et les reflets changent. */
+:root,[data-teint]{
+  --gl:color-mix(in srgb,color-mix(in srgb,var(--action) 5%,var(--carte)) 58%,transparent);
+  --glf:color-mix(in srgb,color-mix(in srgb,var(--action) 3%,var(--fond)) 80%,transparent);
+  --glb:color-mix(in srgb,var(--encre) 7%,transparent);
+  --gt:color-mix(in srgb,var(--action) 88%,transparent);
+  --reflet:inset 1.1px 1.1px .8px -.5px #fffffff0,inset -1.1px -1.1px .8px -.5px #ffffffc4,inset 0 0 6px #ffffff3d,inset 0 0 0 .5px #ffffff80;
+  --portee:0 0 0 .5px #0b1a3312,0 2px 6px #0b1a330f,0 12px 34px #0b1a3326;
+  --eclat:brightness(1.12);--flou:blur(14px) saturate(1.9) var(--eclat);--flouf:blur(30px) saturate(1.9) var(--eclat)}
+:root.nuit,:root.nuit [data-teint]{
+  --gl:color-mix(in srgb,color-mix(in srgb,var(--action) 9%,color-mix(in srgb,#fff 9%,var(--carte))) 56%,transparent);
+  --glf:color-mix(in srgb,color-mix(in srgb,var(--action) 5%,color-mix(in srgb,#fff 7%,var(--fond))) 78%,transparent);
+  --glb:color-mix(in srgb,var(--encre) 11%,transparent);
+  --reflet:inset 1.1px 1.1px .8px -.5px #ffffff7a,inset -1.1px -1.1px .8px -.5px #ffffff42,inset 0 0 8px #ffffff0f,inset 0 0 0 .5px #ffffff24;
+  --portee:0 2px 8px #0006,0 14px 38px #0009;--eclat:brightness(.68);--flou:blur(14px) saturate(1.9) var(--eclat);--flouf:blur(30px) saturate(1.9) var(--eclat)}
+
+/* Ce qui flotte. Le filtre des bords (verre.js) remplace --flou là où le navigateur sait le faire. */
+.app.app :is(.onglets,.ctete>.rond,.ctete .qui,.ctete .paire,.tete .rond,.saisie .barre,.saisie>.rond:not(.fort),.saisie .rond.verre:not(.fort),.descend,.monte,.dit,.finb,.barchoix,.menu.mapp,.menu.emop,.croixf):not(.x),
+.app.app .vision :is(.titrecarte,.piedtrajet,.piedcercle,.adresse,.rond.verre):not(.x){background:var(--gl)!important;box-shadow:var(--reflet),var(--portee)!important;color:var(--encre)}
+.app.app :is(.monte,.dit,.finb,.barchoix,.menu.mapp,.menu.emop){-webkit-backdrop-filter:var(--flou)!important;backdrop-filter:var(--flou)!important}
+.app.app .vision :is(.titrecarte,.piedtrajet,.piedcercle,.adresse,.rond.verre){-webkit-backdrop-filter:var(--flou)!important;backdrop-filter:var(--flou)!important}
+.app.app :is(.monte,.descend){color:var(--action)!important}
+
+/* Les feuilles : plus grandes, donc plus épaisses. Le fond s'assombrit moins, pour que la glace ait quelque chose à laisser voir. */
+.app.app .feuille.verre{background:var(--glf)!important;-webkit-backdrop-filter:var(--flouf)!important;backdrop-filter:var(--flouf)!important;box-shadow:var(--reflet),0 -6px 40px #0b1a3329!important}
+.app .voile:not(.net,.flou,.haut){background:#0b1a3338}.nuit .app .voile:not(.net,.flou,.haut){background:#0000008c}
+.app.app .feuille.verre{--carte:#ffffffb8}.nuit .app.app .feuille.verre{--carte:#ffffff14;--creux:#ffffff1a}
+.app.app .feuille .croixf{background:var(--glb)!important;box-shadow:none!important}
+.app.app .emoclav{background:var(--glf);-webkit-backdrop-filter:var(--flouf);backdrop-filter:var(--flouf);border-top:0;box-shadow:inset 0 1px 0 #ffffff80}.nuit .app.app .emoclav{box-shadow:inset 0 1px 0 #ffffff24}
+
+/* Le bouton principal qui flotte : la même glace, teintée de la couleur du thème. */
+.app.app :is(.plus.verre,.saisie .fort){background:var(--gt)!important;box-shadow:inset 1.1px 1.1px .8px -.5px #ffffffa8,inset -1.1px -1.1px .8px -.5px #ffffff5c,inset 0 0 0 .5px #ffffff2e,var(--portee)!important;-webkit-backdrop-filter:var(--flou)!important;backdrop-filter:var(--flou)!important}
+
+/* Un appui long : le fond s'éloigne sans disparaître, le panneau de glace le laisse voir. */
+.app .voile.net::before{background:color-mix(in srgb,var(--fond) 22%,#3b475c2e);-webkit-backdrop-filter:blur(3px) saturate(1.15);backdrop-filter:blur(3px) saturate(1.15)}.nuit .app .voile.net::before{background:#0000006b}
+.app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 4%,var(--carte)) 76%,transparent);grid-template-columns:1fr;gap:0;min-width:0;padding:6px;border-radius:24px;--flou:blur(20px) saturate(2) var(--eclat)}
+.nuit .app.app .menu.mapp{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 8%,color-mix(in srgb,#fff 10%,var(--carte))) 60%,transparent)}
+.app.app .mapp.mapp>button{min-height:40px;gap:11px;padding:0 18px 0 11px;border-radius:18px;font-size:15.5px;font-weight:530}
+.app.app .mapp.mapp>button>i{width:22px;height:22px;background:none;color:var(--encre)}.app.app .mapp.mapp>button>i .ic{width:20px;height:20px}
+.app.app .mapp.mapp>.d.d,.app.app .mapp.mapp>.d.d>i{background:none;color:color-mix(in srgb,var(--danger) 86%,var(--encre))}
+.app.app .mapp.mapp>button:active{background:var(--glb)}
+.app.app .mapp.mapp>.d:not(:first-child){position:relative;margin-top:9px}.app.app .mapp.mapp>.d:not(:first-child)::before{content:"";position:absolute;left:11px;right:11px;top:-5px;height:1px;background:var(--glb)}
+.app.app .menu.emop .emos [data-a=autres] .ic{background:var(--glb)}
+
+/* Confirmer : deux lignes et deux boutons, rien de plus. */
+.app .feuille:has(>.confirme){padding-top:10px}.app .feuille:has(>.confirme)>.confirme{margin-top:-2px}.app .feuille:has(>.confirme)>.croixf{display:none}
+.confirme{margin:0 4px 14px;text-align:center}.confirme b{display:block;font-size:17px;font-weight:640;line-height:1.3}.confirme small{display:block;margin-top:2px;font-size:14px;line-height:1.35;color:var(--gris)}
+.app .confirme+.deux{margin:0}.app .confirme+.deux button{min-height:46px;height:46px}
+
+.app.app .monte{--gl:color-mix(in srgb,color-mix(in srgb,var(--action) 6%,var(--carte)) 78%,transparent)}
+/* Une note neuve : son nombre sur le bouton des notes. Deux jours qui se suivent sans note entre eux : le premier s'efface. */
+.app .rech .notesr{position:relative;overflow:visible}.app .notesr>.dnb.dnb{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;display:grid;place-items:center;font-size:12px;font-weight:650}
+.fil.notes>.jour:has(+.jour),.fil.notes>.jour:last-child{display:none}
+.fil.notes>.b.tire::before{background-color:var(--danger);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.500 7h15M10 11v6M14 11v6M6 7l1 12.500h10L18 7M9.500 7V4.500h5V7'/%3E%3C/svg%3E");background-size:18px}
+
+/* Lire d'abord : moins de transparence ou plus de contraste demandé par le téléphone, la glace devient pleine. */
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root,[data-teint],:root.nuit,:root.nuit [data-teint]{--gl:var(--carte);--glf:var(--fond);--gt:var(--action);--flou:none;--flouf:none}.app.app .menu.mapp{--gl:var(--carte);--flou:none}}
+
+/* L'épingle dans la fiche. */
+.pinl>span{min-width:0}.pinl>span>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit}.app .pinl .tps{flex:none}
+
+/* Sur une feuille, pas de deuxième glace : les petits boutons y sont de simples creux. */
+.app.app .feuille :is(.rond:not(.fort,.oui),.idb){background:var(--glb)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* Sur une photo ou un appel, la glace claire d'iOS : presque tout passe, un voile sombre garde le texte lisible. */
+.app.app .moment :is(input,.rond.verre){background:#0000004d!important;border:0;box-shadow:inset 1.1px 1.1px .8px -.5px #ffffff8c,inset -1.1px -1.1px .8px -.5px #ffffff4d,inset 0 0 0 .5px #ffffff33!important;-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8)}
+.app.app .appel:not(:has(.vfond,.films,.moimeme)) :is(.reduit,.enrb:not(.on),.touches.verre){background:var(--gl)!important;box-shadow:var(--reflet),var(--portee)!important;color:var(--encre)!important}
+.app.app .appel:not(:has(.vfond,.films,.moimeme)) .touches button:not(.fin,[aria-pressed=true])>span{background:var(--glb)!important;box-shadow:none!important}
