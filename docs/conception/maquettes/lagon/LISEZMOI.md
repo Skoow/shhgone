@@ -18,7 +18,7 @@ d'exemple.
   tout effacer, bloquer (quitter pour un groupe), signaler. Le « + » ne sert qu'à envoyer : photos, document,
   position (un lieu, une fois), contact, rendez-vous sûr, et sondage dans un groupe ; l'appareil photo et le micro
   sont deux boutons à part, à droite de la barre.
-- **Demandes de contact** : une ligne par personne, Accepter à gauche, Refuser à droite ; bloquer ou signaler en touchant la personne ; un refus s'annule pendant 5 s.
+- **Demandes de contact** : une ligne par personne, accepter ou refuser ; la toucher ouvre sa demande : photo, mot, Accepter, Refuser, Bloquer.
 - **Écrans de l'étape 2** (`ecrans.js`, lancés par `lancement.js`) : groupe (créer, gérer, demandes d'entrée, lien,
   sondage), document (« Télécharger ? », ouvert puis effacé), photo à vue unique, position, contact à ajouter avec
   quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou (Face ID, sinon le code du téléphone), « Tout effacer »,
@@ -183,7 +183,7 @@ d'exemple.
   bouton visible. Sous le nom : le nom de compte, puis le type ou le temps restant. Sur la ligne du nom, le logo du mode (en ligne, hors
   ligne, ne pas déranger) ; touché, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
   long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
-  le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+  le geste. 2 fixes et 1 jetable, 3 et 2 avec Premium (D42-280) ; les boutons de création ne s'affichent que s'il reste une place.
 - 27 décembre (choix du propriétaire : « tout Apple », parmi trois apparences) : `apple.css`, chargé après `style.css`. Fond blanc ou gris
   neutre, une seule couleur vive, celle du thème, gardée pour les actions ; listes séparées d'un filet au lieu d'une carte par ligne ;
   boutons pleins sans contour ; bulles reçues dans un voile très clair du thème ; 
@@ -310,6 +310,7 @@ d'exemple.
 - 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;
+  `lien.html` : la page ouverte par le lien d'un groupe ou d'un canal sans l'app (le nom se lit après « # ») ;
   `minuteurs.html` : les huit idées de minuteur, la 2 est choisie.
 - 31 décembre : ouverture de l'app dans `envol.js` (D42-266) ; elle se revoit en touchant le signe en bas des Réglages.
 - 31 décembre, soir (D42-268) : `listes.js` (mes listes de discussions), `retouche.js` (modifier une prise), `famille.js` refait par groupes.
@@ -319,3 +320,6 @@ d'exemple.
 - 1er janvier 2027 (D42-280), Moments et Carte : `momentneuf` ouvre l'appareil photo à trois modes (`viseurm`), jamais la galerie ; la fiche
   d'une personne hors contacts porte sa coquille d'ancienneté (`anciennete`). Carte : qui voit ma position se règle dans la liste de la page ;
   un endroit se place en glissant la carte sous le repère, avec un cercle de 50, 100 ou 200 m.
+- 1er janvier 2027 (D42-280) : « Abonnement », deux cartes à glisser (Confort 3,50 €, Premium 5,50 €) et un tableau ; clé de récupération
+  copiée puis vérifiée par un groupe retapé au hasard ; jetable de 7 jours, prolongée trois fois au plus ; groupe : réglages des administrateurs
+  grisés pour les autres, demandes d'entrée sur leur page, lien de 1 jour à toujours ; nom de compte cherché seul, exact, après une pause.

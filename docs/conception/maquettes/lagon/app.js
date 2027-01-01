@@ -26,9 +26,9 @@ const TRAIT = (x) => `<path d="m${x} 6.6 2.900 3.200 5.500-7.400"/>`;
 const troisCoches = () => `${TRAIT(1.2)}${TRAIT(10.2)}<g class="claire">${TRAIT(19.2)}</g>`;
 const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 20 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 29 12" role="img" aria-label="Vu et ouvert">${troisCoches()}</svg>` : `<svg class="co ${{ lu: "lu", envoye: "une" }[e] || ""}" viewBox="${e === "envoye" ? "9 0 11 12" : "0 0 20 12"}" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? "" : TRAIT(1.2)}${TRAIT(10.2)}</svg>`;
 const TEINTE = { lina: 62, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280, leo_v: 45 }, NOMS = { lina: "Lina", leo_v: "Léo", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
-const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] },
-  rando: { m: ["lina", "awa", "max"], a: ["lina"], d: [] },
-  lac: { m: ["moi", "lina", "noe", "awa", "ines24"], a: ["moi"], d: [], vie: 2, fin: Date.now() + 1.9 * 864e5 }, club: { m: ["sarah", "max", "awa", "lina", "noe", "moi"], a: ["sarah"], d: [], canal: 1 } };
+const GROUPES = { famille: { inv: true, m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", "Par le lien"], ["marius", "Retiré le 2 décembre"]] },
+  rando: { inv: true, m: ["lina", "awa", "max"], a: ["lina"], d: [] },
+  lac: { inv: true, m: ["moi", "lina", "noe", "awa", "ines24"], a: ["moi"], d: [], vie: 2, fin: Date.now() + 1.9 * 864e5 }, club: { m: ["sarah", "max", "awa", "lina", "noe", "moi"], a: ["sarah"], d: [], canal: 1 } };
 // Un groupe à durée de vie s'efface chez tous à la fin ; l'anneau autour de son image montre ce qui lui reste.
 const VIES = [["Toujours"], ["1 jour", 1], ["3 jours", 3], ["7 jours", 7], ["30 jours", 30]];
 // Un compte à rebours vivant : l'élément porte sa fin (data-rebours), l'écrit chaque seconde.
@@ -219,7 +219,7 @@ const codeQR = (g = 0) => { const { n, d } = QR; let s = ""; const c = n / 2;
 const duo2 = (n) => `<i class="duo2" aria-hidden="true">${ic(n + "!")}${ic(n)}</i>`;
 const pileDem = () => `<span class="piled">${demandes.slice(0, 3).map((d) => av(d[0])).join("")}</span>`;
 // Une demande : accepter, refuser, bloquer. La même ligne dans la liste et quand elle arrive en direct.
-const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? "" : `<button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button>`}<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`;
+const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`;
 const choixDuree = (x) => `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Fonctionnement">i</button></p><div class="seg" style="--k:${x.durees[x.qui] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (x.durees[x.qui] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`;
 const communs = (q) => Object.keys(GROUPES).filter((k) => seVoient(GROUPES[k]).includes(q) && !partis.has(k) && rangees.some((l) => l[0] === k));
 let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 3]];
@@ -425,8 +425,8 @@ class App {
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Nom affiché aux contacts. Modifiable à tout moment et chiffré.</dd><dt>Nom de compte</dt><dd>Nom unique, utilisé pour trouver ce compte.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
-      demandes: () => { const lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map((x) => ligneDem(x)).join("")}</div>` : "";
-        this.feuille(`<h2>Demandes</h2>${lot("Des contacts", demandes.filter((d) => d[4])) + lot("Personnes inconnues", demandes.filter((d) => !d[4])) || `<p class="vide">Aucune demande</p>`}`); },
+      demandes: () => { const lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3><div class="gr">${d.map((x) => ligneDem(x)).join("")}</div></div>` : "";
+        this.feuille(`<h2>Demandes</h2>${lot("Des contacts", demandes.filter((d) => d[4])) + lot("Hors contacts", demandes.filter((d) => !d[4])) || `<p class="vide">Aucune demande</p>`}`); },
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       vocune: () => this.vocune(), vocpause: () => this.vocpause(),
       annule: () => { if (this.defais) { const fait = this.defais(); this.defais = null; $(".dit", this.el)?.remove(); return fait || relit(this); } },
@@ -466,15 +466,16 @@ class App {
       infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd>${x.matches(".parautre") ? `<dt>Épinglé</dt><dd>Par ${NOMS[this.qui]}, 24 h</dd>` : ""}</dl>`); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; x.classList.add("encours"); this.el.classList.add("edition"); $(".saisie .barre", this.el).insertAdjacentHTML("afterbegin", `<p class="edith">Modifier le message<button data-a="finedite">Annuler</button></p>`); const i = $(".champ textarea", this.el); i.value = morceaux(x).map(avecEmo).join(""); this.bouton(); i.focus({ preventScroll: true }); },
       // Touchée, la demande s'ouvre sur place : le mot entier, ou les membres du groupe. Rien ne couvre l'écran.
-      voirdem: () => { const l = b.closest(".dem"), k = l.dataset.k, d = demandes.find((x) => x[0] === k), g = GROUPES[k], h = l.offsetHeight, on = l.classList.toggle("grand"); $(".detaild", l)?.remove(); if (on) l.insertAdjacentHTML("beforeend", `<div class="detaild">${g ? `<div class="gens">${g.m.map((m) => `<span class="g">${av(m)}${NOMS[m]}${m === d[4] ? "<small>propose</small>" : ""}</span>`).join("")}</div>` : `<p>${d[2]}</p><p class="garde">${ic("shield-check")}${JETABLES.has(k) ? "Identité jetable. " : ""}Ne donner ni argent ni code</p>`}</div>`); if (!fige()) l.animate([{ height: h + "px" }, { height: l.offsetHeight + "px" }], { duration: T3, easing: VITE }); },
+      voirdem: () => ACT.demande(this, b.closest(".dem").dataset.k),
       bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" })]); this.repondDemande(b, false); },
       unique: () => vision(this, `<img src="${paysage}" alt="${b.dataset.video ? "Vidéo" : "Photo"} à vue unique">${marqueGrand(b.closest(".b"))}${b.dataset.video ? `<div class="film"><i></i></div>` : ""}`, b.closest(".b"), "Effacée en fermant"),
     })[a]?.();
     ACT[a]?.(this, b);
   }
   repondDemande(b, oui) {
-    const l = b.closest(".dem"), k = l.dataset.k, n = demandes.find((d) => d[0] === k)[1]; l.inert = true; demandes = demandes.filter((d) => d[0] !== k);
-    l.classList.add(oui ? "oui" : "non"); this.plus(() => replie(l, () => { l.remove(); if (!demandes.length) this.ferme(); }), oui ? 520 : 0);
+    const l = b.closest(".dem"), k = (l || b).dataset.k, n = demandes.find((d) => d[0] === k)[1]; demandes = demandes.filter((d) => d[0] !== k);
+    if (!l) { this.ferme(); if (!oui && demandes.length) this.clic({ target: $(".demx", this.el) }); }
+    else { l.inert = true; l.classList.add(oui ? "oui" : "non"); } if (l) this.plus(() => replie(l, () => { l.remove(); if (!demandes.length) this.ferme(); }), oui ? 520 : 0);
     if (oui && GROUPES[k]) { GROUPES[k].m.push("moi"); nouvelle(k, jour("Aujourd'hui") + evt("users-three", "Bienvenue dans le groupe")); }
     this.compte(); if (oui) this.dit(GROUPES[k] ? `Groupe « ${n} » rejoint` : `${n} a été ajouté aux contacts`);
   }

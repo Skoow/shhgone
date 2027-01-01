@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Invitation, Shhgone</title>
+<style>
+@font-face{font-family:Titre;src:url(onest.woff2) format("woff2");font-weight:300 800}
+:root{--fond:#F2F2F6;--carte:#fff;--encre:#111318;--gris:#5E6470;--trait:#1113181a;--bleu:#1450BE;--sur:#fff;--point:#1450be2b}
+@media(prefers-color-scheme:dark){:root{--fond:#0A0C12;--carte:#1A1C22;--encre:#F4F5F8;--gris:#A3A9B5;--trait:#ffffff1f;--bleu:#96C5FF;--sur:#0A1830;--point:#96c5ff24}}
+*{box-sizing:border-box;margin:0}body{min-height:100svh;display:grid;grid-template-rows:auto 1fr;font:450 17px/1.45 Titre,sans-serif;color:var(--encre);background:radial-gradient(circle at 50% 50%,var(--point) 1.3px,#0000 1.8px) 50% 0/15px 15px,var(--fond);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}svg{display:block}:focus-visible{outline:3px solid var(--bleu);outline-offset:3px}
+header{display:flex;justify-content:center;padding:max(22px,env(safe-area-inset-top)) 20px 0}header a{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:650;font-size:20px;letter-spacing:-.02em}header span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#1450BE;color:#fff}.logo{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:13;stroke-linecap:round}.logo circle{fill:currentColor;stroke:none}
+main{display:grid;align-content:center;justify-items:center;padding:22px 16px max(28px,env(safe-area-inset-bottom))}
+.carte{width:100%;max-width:400px;padding:30px 22px 20px;border-radius:32px;background:var(--carte);text-align:center}
+.photo{display:grid;place-items:center;width:84px;height:84px;margin:0 auto 18px;border-radius:28px;color:#fff;font-size:34px;font-weight:650;background:radial-gradient(circle,#ffffff2e 1.5px,#0000 2px) 0 0/8px 8px,#6B3FA8}
+.carte p:first-of-type{color:var(--gris);font-size:16px}h1{margin:2px 0 10px;font-size:30px;line-height:1.15;font-weight:680;letter-spacing:-.03em;overflow-wrap:anywhere;text-wrap:balance}
+.app1{display:grid;gap:8px;margin-top:22px}.app1 a,.ouvre{display:grid;place-items:center;min-height:54px;border-radius:18px;font-weight:620}.app1 a{background:var(--bleu);color:var(--sur)}.app1 a.autre{background:none;color:var(--gris);min-height:44px;font-weight:500;font-size:15.5px}.ouvre{margin-top:8px;color:var(--bleu)}
+ol{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;padding-top:18px;border-top:1px solid var(--trait);text-align:left;font-size:15.5px}li{display:flex;gap:12px;align-items:baseline;counter-increment:n}li::before{content:counter(n);flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13.5px;font-weight:650;background:color-mix(in srgb,var(--bleu) 14%,transparent);color:var(--bleu)}
+.note{max-width:400px;margin-top:16px;font-size:14px;color:var(--gris);text-align:center;text-wrap:balance}
+.qr{display:none}[hidden]{display:none!important}
+@media(min-width:760px){.carte:not(.fin){max-width:760px;display:grid;grid-template-columns:1fr 264px;gap:0 44px;align-items:center;padding:44px;text-align:left}.photo{margin-inline:0}.fin .photo{margin-inline:auto}h1{font-size:38px}.qr{display:grid;gap:14px;text-align:center;font-size:15px;color:var(--gris)}.qr div{padding:18px;border-radius:28px;background:#fff;box-shadow:0 0 0 1px var(--trait)}.qr svg{width:100%;fill:#111318}.carte:not(.fin) .app1{grid-template-columns:1fr 1fr}.app1 a,.app1 a.autre{min-height:50px;font-size:16px;font-weight:600;background:color-mix(in srgb,var(--bleu) 12%,transparent);color:var(--bleu)}.ouvre{display:none}.note{max-width:620px}}
+</style>
+</head>
+<body>
+<header><a href="accueil.html"><span><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path/><circle cx="23.5" cy="78" r="7.5"/></svg></span>Shhgone</a></header>
+<main>
+  <section class="carte"><div>
+    <div class="photo" aria-hidden="true"></div><p></p><h1></h1>
+    <div class="app1"><a href="#" data-os="iphone">Installer sur iPhone</a><a href="#" data-os="android">Installer sur Android</a></div>
+    <ol><li>Installer Shhgone et créer un compte.</li><li>Rouvrir ce lien : la demande d'entrée part.</li><li>Un administrateur l'accepte.</li></ol>
+    <a class="ouvre" href="#">Shhgone est déjà installée</a>
+  </div><div class="qr"><div></div>Ouvrir sur un téléphone</div></section>
+  <p class="note">Le nom se lit dans le lien, sur cet appareil. Notre serveur ne le reçoit pas.</p>
+</main>
+<script src="qr.js"></script>
+<script>
+// Le nom vient de la partie du lien après « # », que le navigateur n'envoie jamais. Sans nom lisible : lien terminé.
+const $ = (s) => document.querySelector(s), TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47", [, type, nom] = decodeURIComponent(location.hash || "#c.Club photo").match(/^#([cg])\.(.{1,40})$/) || [];
+$(".logo path").setAttribute("d", TRACE);
+if (nom) { $(".photo").textContent = nom[0].toUpperCase(); $(".carte p").textContent = type === "c" ? "Invitation au canal" : "Invitation au groupe"; $("h1").textContent = nom; }
+else { $(".carte").classList.add("fin"); $(".photo").textContent = "?"; $(".carte p").textContent = "Invitation"; $("h1").textContent = "Ce lien ne marche plus"; for (const e of document.querySelectorAll(".app1,ol,.ouvre,.qr,.note")) e.hidden = true; $(".carte div").insertAdjacentHTML("beforeend", `<p>En demander un nouveau à la personne qui l'a partagé.</p>`); }
+// Le magasin du téléphone d'abord ; l'autre reste à portée.
+const os = /android/i.test(navigator.userAgent) ? "android" : "iphone", l = $(".app1"); l.prepend(l.querySelector(`[data-os=${os}]`)); l.lastElementChild.classList.add("autre");
+const { n, d } = QR; $(".qr div").innerHTML = `<svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code de ce lien"><path d="${[...d].map((v, i) => v === "1" ? `M${i % n} ${i / n | 0}h1v1h-1z` : "").join("")}"/></svg>`;
+</script>
+</body>
+</html>

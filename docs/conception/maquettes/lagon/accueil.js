@@ -38,7 +38,7 @@ const camera = $("[data-video]"); let film = false;
 camera.onclick = () => { film = !film; app.va("appel", { qui: "lina", video: film }); camera.textContent = film ? "Couper la caméra" : "Allumer la caméra"; };
 
 // Chaque fonction en plus ouvre la vraie conversation qui la montre ; le défilement les passe, un toucher choisit.
-const EN_PLUS = [["Message protégé", "Il s'ouvre avec Face ID ou la réponse à ta question.", "max"], ["Vue unique", "Une photo ou un vocal, une seule fois.", "awa"], ["Répondeur", "On ne répond pas ? Laisse un vocal, comme avant.", "sarah"], ["Groupe à durée de vie", "Le groupe entier s'efface à la fin du week-end.", "lac"], ["Rendez-vous sûr", "Un proche veille sur toi jusqu'à l'heure dite.", "noe"]];
+const EN_PLUS = [["Message protégé", "Il s'ouvre avec Face ID ou la réponse à votre question.", "max"], ["Vue unique", "Une photo ou un vocal, une seule fois.", "awa"], ["Répondeur", "On ne répond pas ? Laisser un vocal, comme avant.", "sarah"], ["Groupe à durée de vie", "Le groupe entier s'efface à la fin du week-end.", "lac"], ["Rendez-vous sûr", "Un proche veille sur vous jusqu'à l'heure dite.", "noe"]];
 const listePlus = $(".enplus"); let vu = -1, choix = false;
 listePlus.innerHTML = EN_PLUS.map(([n, d], i) => `<button role="radio" data-i="${i}">${n}<small>${d}</small></button>`).join("");
 const montre = (i) => { if (i === vu) return; vu = i; $$("button", listePlus).forEach((b, j) => b.setAttribute("aria-checked", i === j)); app.libre = EN_PLUS[i][2]; app.va("conversation", { qui: EN_PLUS[i][2] }); $(".fil", app.el).scrollTop = 0; };
@@ -72,7 +72,7 @@ $(".nuancier").onclick = (e) => e.target.dataset.teint && theme(e.target.dataset
 
 const etat = () => { for (const a of $$("[data-tot]")) a.textContent = sorti ? a.dataset.sorti : a.dataset.tot; $("[data-m=etat]").textContent = sorti ? "Maquette : apps sorties" : "Maquette : avant la sortie";
   const mobile = matchMedia("(max-width:900px)").matches; $(".depart p").textContent = sorti ? "Gratuit, sur iPhone et Android." : "Bientôt sur iPhone et Android.";
-  $(".magasins").innerHTML = !sorti ? `<a class="bouton attente" href="#haut">Envoyer un fichier par lien</a>` : mobile ? `<a class="bouton" href="#fin">Installer Shhgone</a>` : `${codeQR()}<small>Vise ce code avec ton téléphone : il ouvre le bon magasin.</small>`; };
+  $(".magasins").innerHTML = !sorti ? `<a class="bouton attente" href="#haut">Envoyer un fichier par lien</a>` : mobile ? `<a class="bouton" href="#fin">Installer Shhgone</a>` : `${codeQR()}<small>Viser ce code avec le téléphone : il ouvre le bon magasin.</small>`; };
 $("[data-m=etat]").onclick = () => { sorti = !sorti; etat(); };
 const nuit = (v) => { racine.classList.toggle("nuit", v); $("[data-m=nuit]").textContent = v ? "Nuit" : "Jour"; app.teinte(true); };
 $("[data-m=nuit]").onclick = () => nuit(!racine.classList.contains("nuit"));
