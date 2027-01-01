@@ -155,3 +155,7 @@
 /* Une feuille ouverte depuis Discussions a le même fond que partout ailleurs. */
 :root:not(.nuit) .app[data-ecran=discussions] .feuille{--fond:#F2F2F6}
 .app .sond .rst em{font:inherit;letter-spacing:0}.app .feuille .ligne .tps{flex:none;width:auto}
+/* Carte : même écart entre la photo et le nom que dans les autres listes ; une adresse longue passe à la ligne au lieu d'être coupée. */
+.app .lpr.lpr{gap:0}.app .lpr.lpr>button:nth-child(2){padding-right:6px}.app .lpr.lpr small{white-space:normal}.app .lpr.lpr em{margin-left:6px}
+.app .feuille .idr .li .m>span:last-child{display:block}
+@media(max-width:350px){.app .lpr.lpr em{display:block;margin:0}.app .lpr.lpr>button{padding-block:8px}.app .tete:has(.hasard){gap:8px;padding-inline:16px}.app .tete:has(.hasard) h1{font-size:24px}.app .tete .hasard.hasard{margin-right:0}}

@@ -107,9 +107,6 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   une heure au plus, un seul des deux suffit à arrêter, et la rencontre arrête tout. Le tracé de la route entre les deux demande un calcul d'itinéraire : absent.
 - Faible, **Suis-je trouvable** : recherche et messages des groupes suivent les réglages ; l'état du lien et sa coupure (`Fonction.coupeLien`) manquent au moteur ; « Nouveaux
   Moments : tout le monde » ne fait que préparer le choix du partage.
-- À trancher : la maquette annonce les rappels du rendez-vous sûr à 5 minutes puis 1 minute avant ; la spécification et le moteur, à 5 minutes avant puis à l'heure, l'alerte
-  10 minutes après. L'app dit ce que fait le moteur. Suspendu, la maquette change (D42-299) : forme du décompte, barre du haut des
-  discussions, place des demandes, infos et menu d'un message, emblème de l'âge.
 - Faible, **Moments publics** d'une personne hors contacts, sur sa fiche, et leur signalement : dans la maquette, pas dans l'app.
 - Moyen, **public d'un Moment** : réduire le public d'un Moment déjà partagé ne protège rien tant que le moteur et le serveur ne retirent pas les clés déjà remises.
 - Un bouton dont la fonction n'est pas branchée ne se montre plus avec le vrai moteur : `Fonction` et `branchees` dans `app/lib/modele/source.dart`, un essai pour
