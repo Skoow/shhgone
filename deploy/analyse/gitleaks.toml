@@ -32,6 +32,8 @@ regexes = [
   # Faux secrets des bancs d'essai (deploy/test-urgence.sh ; le second seulement dans l'historique).
   '''SECRET-ESSAI-0123456789''',
   '''secret-de-gestion-0123456789''',
+  # Faux secret d'essai, seulement dans l'historique (c20f24d, server/cmd/shhlire/panneau_test.go).
+  '''"0123456789abcdef0123456789abcdef0123456789a"''',
   # Ancien texte de l'interface, dans l'historique : « passkey … password to remember ».
   '''"salon\.vitrine\.p2\.d": "A passkey is enough''',
 ]

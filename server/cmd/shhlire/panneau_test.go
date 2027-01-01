@@ -22,7 +22,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/lecture"
 )
 
-const secret = "0123456789abcdef0123456789abcdef0123456789a"
+var secret = strings.Repeat("0123456789a", 4)[:43]
 
 // bancP : le panneau devant un serveur tenu par l'essai, qui note tout ce qu'il reçoit.
 type bancP struct {
