@@ -971,7 +971,7 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  AppelDirect? get appel => _carnet.ecran(personne, hautParleur: _hautParleur);
+  AppelDirect? get appel => _carnet.ecran(personne, moi: moi.id, hautParleur: _hautParleur);
 
   Action _avec(String ik, bool video) => {'ik': ik, 'video': video, 'direct': !reglages.actif(Cle.ip)};
   @override
@@ -1014,6 +1014,19 @@ class SourceMoteur extends SansMoteur {
     if (_carnet.vif case final v?) _fais('camera', {'ik': v.ik, 'oui': oui});
   }
 
+  @override
+  void enregistreAppel(bool oui) {
+    if (_carnet.vif case final v?) _fais('enregistrer', {'ik': v.ik, 'oui': oui});
+  }
+
+  void _accorde(bool oui) {
+    if (_carnet.vif case final v?) _fais('accorder', {'ik': v.ik, 'oui': oui});
+  }
+
+  @override
+  void accepteEnregistrement() => _accorde(true);
+  @override
+  void refuseEnregistrement() => _accorde(false);
   @override
   double voix(String personne) => _voix;
   @override

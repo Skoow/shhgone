@@ -264,6 +264,7 @@ pub enum Message {
         video: bool,
         muet: bool,
         masque: bool,
+        enr: Enregistrement,
     },
     /// « Je quitte l'appel `appel`. » `gratuit` : l'appel gratuit (2 min) est fini pour moi
     /// (clé « gratuit » écrite seulement si vrai).
@@ -302,6 +303,17 @@ pub enum Message {
         sorte: String,
         x: Option<String>,
     },
+}
+
+/// Où j'en suis de l'enregistrement de l'appel. Dit avec chaque présence : une trame perdue se rattrape à la suivante.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Enregistrement {
+    /// Numéro de ma demande en cours, de 1 à 255 ; 0 : aucune.
+    pub demande: u8,
+    /// Numéro de la demande de l'autre que j'accepte ; 0 : aucune.
+    pub accord: u8,
+    /// J'ai refusé, pour tout l'appel.
+    pub refus: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -576,6 +588,7 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             video,
             muet,
             masque,
+            enr,
         } => {
             k(w, "appel_present")?;
             cle_id(w, "c", appel)?;
@@ -585,6 +598,14 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             }
             if *masque {
                 w.write_all(b",\"masque\":true")?;
+            }
+            for (cle, n) in [("demande", enr.demande), ("accord", enr.accord)] {
+                if n > 0 {
+                    write!(w, ",\"{cle}\":{n}")?;
+                }
+            }
+            if enr.refus {
+                w.write_all(b",\"refus\":true")?;
             }
         }
         Message::AppelFin { appel, gratuit } => {
@@ -842,6 +863,15 @@ fn drapeau(o: &mut Map<String, Value>, cle: &str) -> Result<bool> {
     }
 }
 
+/// Écrit seulement s'il n'est pas nul.
+fn numero(o: &mut Map<String, Value>, cle: &str) -> Result<u8> {
+    if !o.contains_key(cle) {
+        return Ok(0);
+    }
+    let n = u8::try_from(entier(o, cle)?).ok();
+    n.filter(|n| *n > 0).map_or_else(invalide, Ok)
+}
+
 pub(crate) fn sans_reste(o: &Map<String, Value>) -> Result<()> {
     if o.is_empty() { Ok(()) } else { invalide() }
 }
@@ -964,6 +994,11 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             },
             muet: drapeau(o, "muet")?,
             masque: drapeau(o, "masque")?,
+            enr: Enregistrement {
+                demande: numero(o, "demande")?,
+                accord: numero(o, "accord")?,
+                refus: drapeau(o, "refus")?,
+            },
         },
         "appel_fin" => Message::AppelFin {
             appel: id(o, "c")?,
@@ -1786,6 +1821,11 @@ mod tests {
                 video: false,
                 muet: true,
                 masque: true,
+                enr: Enregistrement {
+                    demande: 255,
+                    accord: 1,
+                    refus: true,
+                },
             },
             Message::AppelFin {
                 appel: c,
@@ -1828,6 +1868,18 @@ mod tests {
             (
                 format!(r#""k":"appel_present",{id},"video":true,"masque":true"#),
                 true,
+            ),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"demande":1"#),
+                true,
+            ),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"demande":0"#),
+                false,
+            ),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"accord":256"#),
+                false,
             ),
             (format!(r#""k":"appel_fin",{id},"gratuit":true"#), true),
             (format!(r#""k":"appel_fin",{id},"gratuit":"oui""#), false),

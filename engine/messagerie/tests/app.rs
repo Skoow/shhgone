@@ -721,6 +721,7 @@ impl Tel {
             P::Son(s) => return self.sons.push(s),
             P::Permis { jusqu_a } => return self.bail = jusqu_a,
             P::Manque { qui, .. } => return self.manques.push(qui.ik),
+            P::Copier { .. } => return,
             P::Change { .. } => return,
         };
         self.file.push_back(Evenement::Appels(e));

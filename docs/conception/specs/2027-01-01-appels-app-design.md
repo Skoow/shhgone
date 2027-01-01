@@ -19,7 +19,7 @@ Sans média, `Fonction.appels` est fermée : aucun bouton, aucune sonnerie, aucu
 1. **Fait.** Appeler, recevoir, accepter, refuser, raccrocher, manqué, occupé, instant où l'autre décroche, micro, caméra,
    haut-parleur, historique de 30 jours et sa suppression. Essai à trois téléphones face au vrai serveur
    (`app/test/hote/appels_test.dart`).
-2. Demande d'enregistrement acceptée par l'autre (§4).
+2. **Fait.** Demande d'enregistrement, accord et refus (§4) ; la copie elle-même vient avec le média.
 3. Le média, une fois la bibliothèque choisie, puis un appel entre deux vraies piles par le vrai relais.
 4. Son et sonnerie du système, app fermée (notification vide, CallKit, service Android), caméra, appels de groupe.
 
@@ -35,6 +35,7 @@ Le pont donne des ordres `media`, faits un par un ; `quoi` :
 | `son { son }` | `retour`, `sonnerie`, `occupe`, `fin` ; rien : silence |
 | `paire { ik, paire, essai, urls, nom, passe, cle, direct, offre }` | connexion neuve ; `direct` faux : relais seulement |
 | `distante { ik, paire, offre, sdp, cle }`, `candidat { … }`, `fermer` | pour cette connexion |
+| `copier { essai, faire }` | `commencer`, `garder`, `jeter` (§4) |
 | `couper { micro, camera, son, force }` | ce que le téléphone fait de trop ; `force` : tout rendre au système |
 
 Le média répond `media`, `decrit`, `candidat`, `lien { etat }` et `constat { micro, camera, son }` : ce que le système fait
@@ -45,10 +46,17 @@ Dart ne s'efface pas à la demande (même limite que le texte affiché, concepti
 
 **Historique** : sur ce téléphone, scellé avec ses réglages, 30 jours, effacé quand on bloque la personne. Le serveur ne l'a pas.
 
-## 4. Demande d'enregistrement (à faire)
+## 4. Demande d'enregistrement
 
-Rien ne s'enregistre avant l'accord de l'autre, demandé et donné par des messages de l'appel, donc signés et chiffrés. Un refus
-vaut pour tout l'appel. Chacun enregistre ce qu'il entend, sur son téléphone.
+Rien ne s'enregistre avant l'accord de l'autre (D42-303). La demande et la réponse voyagent dans la présence (`appel_present`),
+donc chiffrées et signées : elle se redit, une trame perdue se rattrape.
+
+- `demande` : un numéro, de 1 à 255, neuf à chaque demande ; `accord` : le numéro accepté ; `refus` : vaut pour tout l'appel,
+  même après un accord, et la copie s'efface.
+- Le moteur donne l'ordre `copier { essai, faire }` : `commencer`, `garder` ou `jeter`, à qui a demandé seulement.
+- L'autre parti ou disparu : la copie s'arrête et se garde.
+
+`Fonction.enregistrement` reste fermée tant que le média n'écrit rien.
 
 ## 5. Ce que peut faire une app modifiée
 
@@ -60,6 +68,7 @@ vaut pour tout l'appel. Chacun enregistre ce qu'il entend, sur son téléphone.
 | Me faire ouvrir le micro ou la caméra | mon app : jamais avant ma réponse ; la caméra, seulement si l'appel montré était en vidéo |
 | Faire sonner sans arrêt | rien ne limite les rappels (D42-219) ; une sonnerie dure 30 s, « Bloquer » l'arrête |
 | Affaiblir le chiffrement par une fausse offre | mon moteur : un son, une image, DTLS et une empreinte, sinon refusée |
+| Faire croire à mon accord, ou à une demande que je n'ai pas faite | mon app : un accord ne vaut que pour le numéro que j'ai donné, un refus reste jusqu'à la fin |
 | Enregistrer sans le dire | **personne** : rien n'empêche quelqu'un d'enregistrer ce qu'il entend. L'accord demandé protège entre apps non modifiées |
 
 Le relais voit l'adresse de chacun, l'heure, la durée et le débit, constant pour le son ; le serveur, des trames courtes et

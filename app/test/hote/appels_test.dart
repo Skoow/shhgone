@@ -100,6 +100,19 @@ void main() {
         final bail = ma.bail!;
         await attend(() => ma.bail! > bail, 'bail redonné');
 
+        // Enregistrer : rien avant l'accord ; un refus efface, et vaut pour tout l'appel.
+        a.enregistreAppel(true);
+        await attend(() => b.appel!.enregistre == Enregistre.demande, 'demandé');
+        expect((a.appel!.enregistre, ma.ordres('copier').length), (Enregistre.attend, 0));
+        b.accepteEnregistrement();
+        await attend(() => a.appel!.enregistre == Enregistre.parMoi, 'accepté');
+        expect((b.appel!.enregistre, b.appel!.qui), (Enregistre.parAutre, ia));
+        b.refuseEnregistrement();
+        await attend(() => a.appel!.enregistre == Enregistre.refuse, 'refusé ensuite');
+        expect((a.appel!.qui, b.appel!.qui), (ib, ib));
+        expect(ma.ordres('copier').map((x) => x['faire']), ['commencer', 'jeter']);
+        expect(mb.ordres('copier'), isEmpty);
+
         // Occupé : Chloé lit la fin, Alice a un appel manqué.
         c.appelle(ia);
         await attend(() => etat(c) == EtatDirect.sansReponse, 'occupé');

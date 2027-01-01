@@ -2,13 +2,14 @@
 //! contact), faux relais, faux micro et faux WebRTC, horloge simulée.
 use shhdrop_messagerie::Relais;
 use shhdrop_messagerie::appels::{
-    ABSENT_MS, APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Description,
-    ENTREE_MS, Erreur, Etat, EtatLien, Evenement, Fin, Issue, Lien, MORCEAU, PRESENCE_MS,
-    PRESENCE_PERDUE_MS, Paire, Qui, SEUL_MS, SONNERIE_MS, Son, Vue, description_saine, filtrer_sdp,
+    ABSENT_MS, APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Copie,
+    Description, ENTREE_MS, Enregistre, Erreur, Etat, EtatLien, Evenement, Fin, Issue, Lien,
+    MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS, Paire, Qui, SEUL_MS, SONNERIE_MS, Son, Vue,
+    description_saine, filtrer_sdp,
 };
 use shhdrop_messagerie::contrats::{self, Micro};
 use shhdrop_messagerie::conversations::Cx;
-use shhdrop_salon::{Message, SorteSignal};
+use shhdrop_salon::{Enregistrement, Message, SorteSignal};
 use std::collections::{BTreeSet, VecDeque};
 
 const HOTE: &str = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
@@ -127,6 +128,7 @@ struct Bout {
     tenus: Vec<u64>,
     /// Bail du micro et de la caméra.
     bail: Option<u64>,
+    copies: Vec<Copie>,
 }
 
 struct Monde {
@@ -167,6 +169,7 @@ impl Monde {
             tenir: false,
             tenus: Vec::new(),
             bail: None,
+            copies: vec![],
         };
         Self {
             t: 1000,
@@ -348,6 +351,10 @@ impl Monde {
                 assert!(jusqu_a.map_or(b.bail.is_some(), |a| a == self.t + BAIL_MS));
                 b.bail = jusqu_a;
             }
+            Action::Copier { essai, quoi } => {
+                assert!(b.ouverts.contains(&essai) && !b.laches.contains(&essai));
+                b.copies.push(quoi);
+            }
             Action::Manque { qui, video } => b.manques.push((qui, video)),
             Action::Change { .. } => b.changes += 1,
             Action::Reveiller { a } => {
@@ -431,6 +438,7 @@ impl Monde {
             fin_proche: false,
             micro: true,
             camera: false,
+            enregistre: None,
         };
         self.bouts[i].m.de(&qui(j), self.t).unwrap_or(rien)
     }
@@ -814,6 +822,7 @@ fn deux_appels_croises_deja_dans_l_appel_tous_se_rallient_au_plus_petit_identifi
         video: false,
         muet: false,
         masque: false,
+        enr: Default::default(),
     };
     m.forger(gagnant, perdant, present([0; 16]));
     // Un plus grand ne l'emporte jamais.
@@ -1652,6 +1661,123 @@ fn reveil_unique_redemande_apres_chaque_heure_une_heure_en_avance_ne_fait_rien()
     assert_eq!(m.bouts[A].reveils, reveils);
 }
 
+// ------------------------------------------------------------ enregistrement
+
+impl Monde {
+    fn demander(&mut self, i: usize, j: usize, oui: bool) {
+        self.ev(i, Evenement::Enregistrer { qui: qui(j), oui });
+    }
+
+    fn accorder(&mut self, i: usize, j: usize, oui: bool) {
+        self.ev(i, Evenement::Accorder { qui: qui(j), oui });
+    }
+
+    fn copies(&self) -> [Option<Enregistre>; 2] {
+        [self.vue(A, B).enregistre, self.vue(B, A).enregistre]
+    }
+}
+
+/// Rien ne s'enregistre avant l'accord ; arrêté, il faut le redemander.
+#[test]
+fn enregistrement_apres_l_accord_de_l_autre() {
+    use Enregistre::*;
+    let mut m = Monde::nouveau(2);
+    m.demander(A, B, true);
+    m.a_deux();
+    m.lier();
+    assert_eq!(m.copies(), [None; 2]);
+    // Un accord donné sans demande ne vaut pas pour la suivante.
+    m.accorder(B, A, true);
+    m.demander(A, B, true);
+    assert_eq!(m.copies(), [Some(Attend), Some(Demande)]);
+    assert!(m.bouts[A].copies.is_empty());
+    m.accorder(B, A, true);
+    assert_eq!(m.copies(), [Some(Moi), Some(Autre)]);
+    assert_eq!(m.bouts[A].copies, [Copie::Commencer]);
+    m.demander(A, B, false);
+    assert_eq!(m.copies(), [None; 2]);
+    assert_eq!(m.bouts[A].copies, [Copie::Commencer, Copie::Garder]);
+    m.demander(A, B, true);
+    assert_eq!(m.copies(), [Some(Attend), Some(Demande)]);
+    m.accorder(B, A, true);
+    // Raccroché : gardé, puis le micro rendu.
+    m.raccrocher(B, A);
+    assert_eq!(m.bouts[A].copies.len(), 4);
+    assert_eq!(m.bouts[A].copies[3], Copie::Garder);
+    assert!(m.bouts[B].copies.is_empty(), "l'autre n'enregistre rien");
+    // L'appel suivant repart de rien.
+    m.a_deux();
+    assert_eq!(m.copies(), [None; 2]);
+}
+
+/// Refusé avant ou après l'accord : rien n'est gardé, et personne ne redemande pendant cet appel.
+#[test]
+fn enregistrement_refuse_pour_tout_l_appel() {
+    use Enregistre::*;
+    for d_abord_oui in [false, true] {
+        let mut m = Monde::nouveau(2);
+        m.a_deux();
+        m.lier();
+        m.demander(A, B, true);
+        if d_abord_oui {
+            m.accorder(B, A, true);
+        }
+        m.accorder(B, A, false);
+        let refus = [Some(RefusAutre), Some(RefusMoi)];
+        assert_eq!(m.copies(), refus);
+        let faits: &[Copie] = if d_abord_oui {
+            &[Copie::Commencer, Copie::Jeter]
+        } else {
+            &[]
+        };
+        assert_eq!(m.bouts[A].copies, faits);
+        m.demander(A, B, true);
+        m.demander(B, A, true);
+        m.accorder(B, A, true);
+        assert_eq!(m.copies(), refus);
+        assert_eq!(m.bouts[A].copies, faits);
+        m.raccrocher(A, B);
+        // Le débit des messages d'appel est borné.
+        m.avancer(10_000);
+        m.a_deux();
+        m.demander(B, A, true);
+        assert_eq!(m.copies(), [Some(Demande), Some(Attend)]);
+    }
+}
+
+/// Une app modifiée ne fait pas enregistrer la nôtre, ni croire à un accord sans demande. L'autre disparu : arrêté.
+#[test]
+fn enregistrement_hostile() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.lier();
+    let appel = m.id(A);
+    let dit = |demande, accord| Message::AppelPresent {
+        appel,
+        video: false,
+        muet: false,
+        masque: false,
+        enr: Enregistrement {
+            demande,
+            accord,
+            refus: false,
+        },
+    };
+    for n in [1, 7, 255] {
+        m.forger(B, A, dit(0, n));
+        assert_eq!(m.vue(A, B).enregistre, None);
+    }
+    m.demander(A, B, true);
+    m.forger(B, A, dit(0, 2));
+    assert_eq!(m.vue(A, B).enregistre, Some(Enregistre::Attend));
+    m.forger(B, A, dit(0, 1));
+    assert_eq!(m.bouts[A].copies, [Copie::Commencer]);
+    m.bouts[B].muet = true;
+    m.lien(A, B, EtatLien::Coupe);
+    m.avancer(ABSENT_MS);
+    assert_eq!(m.bouts[A].copies, [Copie::Commencer, Copie::Garder]);
+}
+
 // ------------------------------------------------------------ cas limites
 
 fn present(appel: [u8; 16]) -> Message {
@@ -1660,6 +1786,7 @@ fn present(appel: [u8; 16]) -> Message {
         video: false,
         muet: false,
         masque: false,
+        enr: Default::default(),
     }
 }
 

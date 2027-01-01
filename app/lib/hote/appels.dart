@@ -134,7 +134,8 @@ class Carnet {
     return la;
   }
 
-  AppelDirect? ecran(Personne? Function(String) personne, {required bool hautParleur}) {
+  /// [moi] : mon identité.
+  AppelDirect? ecran(Personne? Function(String) personne, {required String moi, required bool hautParleur}) {
     final s = _suivi, v = _vue, p = personne(_sansReponse?.ik ?? s?.ik ?? '');
     if (p == null) return null;
     if (_sansReponse case final r?) {
@@ -157,6 +158,15 @@ class Carnet {
       hautParleur: hautParleur,
       coupe: v['micro'] != true,
       camera: v['camera'] == true,
+      enregistre: switch (v['enregistre']) {
+        'attend' => Enregistre.attend,
+        'demande' => Enregistre.demande,
+        'moi' => Enregistre.parMoi,
+        'autre' => Enregistre.parAutre,
+        'refus_moi' || 'refus_autre' => Enregistre.refuse,
+        _ => Enregistre.non,
+      },
+      qui: v['enregistre'] == 'refus_moi' ? moi : s.ik,
     );
   }
 }

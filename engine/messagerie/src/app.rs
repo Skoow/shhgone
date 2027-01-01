@@ -646,6 +646,8 @@ impl App {
                         | A::Raccrocher { .. }
                         | A::Micro { .. }
                         | A::Camera { .. }
+                        | A::Enregistrer { .. }
+                        | A::Accorder { .. }
                         | A::Media { .. }
                         | A::Decrit { .. }
                         | A::Candidat { .. }

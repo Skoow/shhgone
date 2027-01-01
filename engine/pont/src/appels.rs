@@ -7,8 +7,8 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::app::{App, Evenement as E};
 use shhdrop_messagerie::appels::{
-    Action, Autre, Candidat, Description, Etat, EtatLien, Evenement, Fin, Issue, Lien, Paire, Qui,
-    Son, Vue,
+    Action, Autre, Candidat, Copie, Description, Enregistre, Etat, EtatLien, Evenement, Fin, Issue,
+    Lien, Paire, Qui, Son, Vue,
 };
 use shhdrop_messagerie::contrats::{Constat, Coupe, Micro};
 use zeroize::Zeroizing;
@@ -116,6 +116,14 @@ pub fn geste(demande: u64, quoi: &str, r: &Recu) -> Option<Evenement> {
             qui,
             active: r.vrai("oui")?,
         },
+        "enregistrer" => Evenement::Enregistrer {
+            qui,
+            oui: r.vrai("oui")?,
+        },
+        "accorder" => Evenement::Accorder {
+            qui,
+            oui: r.vrai("oui")?,
+        },
         _ => return None,
     })
 }
@@ -139,6 +147,14 @@ impl Appels {
             }
             Action::Lacher { essai } => json!({ "quoi": "lacher", "essai": essai }),
             Action::Permis { jusqu_a } => json!({ "quoi": "permis", "jusqu_a": jusqu_a }),
+            Action::Copier { essai, quoi } => {
+                let faire = match quoi {
+                    Copie::Commencer => "commencer",
+                    Copie::Garder => "garder",
+                    Copie::Jeter => "jeter",
+                };
+                json!({ "quoi": "copier", "essai": essai, "faire": faire })
+            }
             Action::Son(x) => json!({ "quoi": "son", "son": x.map(son) }),
             Action::Paire { qui, paire, quoi } => {
                 let mut v = match quoi {
@@ -243,7 +259,15 @@ fn vue(ik: &Ik, v: &Vue) -> Value {
         Fin::Duree => "duree",
         Fin::Seul => "seul",
     });
-    json!({ "ik": b64u(ik), "etat": etat, "sonnerie": v.sonnerie, "appele": v.appele,
+    let enregistre = v.enregistre.map(|e| match e {
+        Enregistre::Attend => "attend",
+        Enregistre::Demande => "demande",
+        Enregistre::Moi => "moi",
+        Enregistre::Autre => "autre",
+        Enregistre::RefusMoi => "refus_moi",
+        Enregistre::RefusAutre => "refus_autre",
+    });
+    json!({ "ik": b64u(ik), "etat": etat, "enregistre": enregistre, "sonnerie": v.sonnerie, "appele": v.appele,
         "autre": v.autre.map(autre), "issue": issue, "erreur": erreur, "debut": v.debut,
         "fin_proche": v.fin_proche, "micro": v.micro, "camera": v.camera })
 }

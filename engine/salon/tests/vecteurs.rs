@@ -14,12 +14,12 @@ use shhdrop_core::format::MAX_SAFE;
 use shhdrop_core::kdf::sha256;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    ClesSalon, EN_TETE_CONTROLE, EnTete, Enveloppe, Error, Etat, Graine, JSON_MAX, MAX_CHARGE,
-    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_O, TAILLE_TRAME,
-    cle_acces, cle_maitre, cle_publique_role, cle_unicite, cles_depuis_maitre, cles_salon,
-    code_verification, decoder, en_tete_coherent, en_tete_de, encoder, etat, extensions_nom,
-    jeton_gestion, lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir, sceller,
-    verifier_pseudo,
+    ClesSalon, EN_TETE_CONTROLE, EnTete, Enregistrement, Enveloppe, Error, Etat, Graine, JSON_MAX,
+    MAX_CHARGE, Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_O,
+    TAILLE_TRAME, cle_acces, cle_maitre, cle_publique_role, cle_unicite, cles_depuis_maitre,
+    cles_salon, code_verification, decoder, en_tete_coherent, en_tete_de, encoder, etat,
+    extensions_nom, jeton_gestion, lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir,
+    sceller, verifier_pseudo,
 };
 use shhdrop_salon::{
     TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION, cle_retour, decoder_carnet,
@@ -606,6 +606,11 @@ fn env_de(v: &Value) -> Enveloppe {
             video: m["video"].as_bool().unwrap(),
             muet: m["muet"].as_bool().unwrap_or(false),
             masque: m["masque"].as_bool().unwrap_or(false),
+            enr: Enregistrement {
+                demande: m["demande"].as_u64().unwrap_or(0) as u8,
+                accord: m["accord"].as_u64().unwrap_or(0) as u8,
+                refus: m["refus"].as_bool().unwrap_or(false),
+            },
         },
         "appel_fin" => Message::AppelFin {
             appel: id16(&m["appel"]),
@@ -711,6 +716,7 @@ fn env_vers(e: &Enveloppe) -> Value {
             video,
             muet,
             masque,
+            enr,
         } => {
             let mut v = json!({ "k": "appel_present", "appel": hex(appel), "video": video });
             if *muet {
@@ -718,6 +724,14 @@ fn env_vers(e: &Enveloppe) -> Value {
             }
             if *masque {
                 v["masque"] = json!(true);
+            }
+            for (cle, n) in [("demande", enr.demande), ("accord", enr.accord)] {
+                if n > 0 {
+                    v[cle] = json!(n);
+                }
+            }
+            if enr.refus {
+                v["refus"] = json!(true);
             }
             v
         }

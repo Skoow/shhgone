@@ -34,6 +34,8 @@
 //! - Micro et caméra : permis par un bail de 3 s ([`Action::Permis`]), redonné chaque seconde tant
 //!   que l'appel vit. À son échéance l'app coupe seule le son et l'image, et les rend au bail suivant ; elle ne
 //!   lâche le micro qu'à l'ordre final.
+//! - Enregistrer : rien avant l'accord de l'autre, demandé et donné dans la présence. L'accord vaut pour une demande, un
+//!   refus pour tout l'appel. Une app modifiée peut enregistrer sans demander : rien ne l'empêche.
 //! - Rien n'est gardé de l'appel, sauf son dernier mot, chiffré, tant que l'autre ne l'a pas lu
 //!   (une heure au plus ici, sept jours sur le serveur, comme un message). Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
@@ -42,7 +44,9 @@ use crate::conversations::Cx;
 use crate::regles::Ik;
 use crate::relais::Relais;
 use serde_json::{Value, json};
-use shhdrop_salon::{IdMessage, Message, SIGNAL_MAX, SIGNAL_MORCEAUX, SorteSignal, nouvel_id};
+use shhdrop_salon::{
+    Enregistrement, IdMessage, Message, SIGNAL_MAX, SIGNAL_MORCEAUX, SorteSignal, nouvel_id,
+};
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
 
@@ -147,6 +151,28 @@ pub enum Son {
     Fin,
 }
 
+/// Où en est l'enregistrement de l'appel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Enregistre {
+    /// J'attends l'accord de l'autre.
+    Attend,
+    /// L'autre attend le mien.
+    Demande,
+    Moi,
+    Autre,
+    RefusMoi,
+    RefusAutre,
+}
+
+/// Ce que l'app fait de la copie du son et de l'image.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Copie {
+    Commencer,
+    Garder,
+    /// Refusée : effacée.
+    Jeter,
+}
+
 /// Notre dernier mot sur un appel fini pour nous.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reponse {
@@ -184,6 +210,7 @@ pub struct Vue {
     pub fin_proche: bool,
     pub micro: bool,
     pub camera: bool,
+    pub enregistre: Option<Enregistre>,
 }
 
 /// Candidat ICE (`candidate:…`), sa ligne média (`sdpMid`, `sdpMLineIndex`).
@@ -251,6 +278,10 @@ pub enum Evenement {
     Micro { qui: Qui, actif: bool },
     /// Caméra allumée ou éteinte par l'app (ou arrêtée d'elle-même) : l'autre le voit.
     Camera { qui: Qui, active: bool },
+    /// Demande à enregistrer l'appel, ou y met fin.
+    Enregistrer { qui: Qui, oui: bool },
+    /// Accepte la demande de l'autre, ou refuse pour tout l'appel, même après l'avoir acceptée.
+    Accorder { qui: Qui, oui: bool },
     /// Message d'appel du contact `qui` (`conversations::Action::Appel`).
     Recu { qui: Qui, message: Box<Message> },
     /// Sonnerie arrivée trop tard : elle ne sonne pas, l'appel manqué est dit.
@@ -338,6 +369,8 @@ pub enum Action {
     },
     /// Pour la connexion `paire` avec `qui` ; à faire dans l'ordre, chacune finie avant la suivante.
     Paire { qui: Qui, paire: u64, quoi: Paire },
+    /// Copie de l'appel de l'entrée `essai`, chez qui l'a demandée.
+    Copier { essai: u64, quoi: Copie },
     /// Son à jouer à la place du précédent, un seul à la fois ; aucun : silence.
     Son(Option<Son>),
     /// Micro et caméra permis jusqu'à `jusqu_a` (horloge monotone), à la place du bail d'avant :
@@ -589,6 +622,7 @@ struct Present {
     video: bool,
     muet: bool,
     masque: bool,
+    enr: Enregistrement,
     /// Reprises rapides d'une connexion ratée.
     reprises: u8,
 }
@@ -662,6 +696,13 @@ struct Appel {
     masquer: bool,
     micro: bool,
     camera: bool,
+    enr: Enregistrement,
+    /// Dernier numéro de demande donné.
+    demandes: u8,
+    /// L'autre a refusé.
+    refus: bool,
+    /// Une copie est en cours ici.
+    copie: bool,
     erreur: Option<Fin>,
     issue: Option<Issue>,
     fin_proche: bool,
@@ -714,6 +755,10 @@ impl Appel {
             masquer: false,
             micro: true,
             camera: false,
+            enr: Enregistrement::default(),
+            demandes: 0,
+            refus: false,
+            copie: false,
             erreur: None,
             issue: None,
             fin_proche: false,
@@ -867,6 +912,7 @@ impl Appel {
             video: self.camera,
             muet: !self.micro,
             masque: self.masquer,
+            enr: self.enr,
         };
         let reste = std::mem::take(&mut self.file).into_iter();
         let (fins, reste): (Vec<_>, Vec<_>) = reste
@@ -1217,6 +1263,8 @@ impl Appel {
         if !self.dans {
             return;
         }
+        self.copier(s.out, false);
+        (self.enr, self.demandes, self.refus) = Default::default();
         (self.proche_a, self.duree_a, self.reprise) = (None, None, None);
         self.fin_proche = false;
         (self.debut, self.delie) = (None, None);
@@ -1267,7 +1315,18 @@ impl Appel {
                 video,
                 muet,
                 masque,
-            } => self.present(s, appel, video, muet, masque),
+                enr,
+            } => {
+                let la = Present {
+                    vu: s.t,
+                    video,
+                    muet,
+                    masque,
+                    enr,
+                    reprises: 0,
+                };
+                self.present(s, appel, la);
+            }
             Message::AppelSonne { appel, video, pour } => {
                 if self.id == Some(appel) {
                     // Il ne nous sait pas encore dans l'appel.
@@ -1342,18 +1401,19 @@ impl Appel {
         true
     }
 
-    fn present(&mut self, s: &mut Sortie, appel: IdMessage, video: bool, muet: bool, masque: bool) {
+    fn present(&mut self, s: &mut Sortie, appel: IdMessage, la: Present) {
         if !self.adopter(s, appel) {
             return;
         }
         let avant = self.autre.take();
         let nouveau = avant.is_none();
+        if la.enr.refus {
+            self.refus = true;
+            (self.enr.demande, self.enr.accord) = (0, 0);
+        }
         self.autre = Some(Present {
-            vu: s.t,
-            video,
-            muet,
-            masque,
             reprises: avant.map_or(0, |a| a.reprises),
+            ..la
         });
         self.appele = None;
         if self.dans {
@@ -1524,6 +1584,62 @@ impl Appel {
         self.dans || self.entree.as_ref().is_some_and(ouvre)
     }
 
+    /// Notre demande, ou notre réponse à celle de l'autre.
+    fn enregistrer(&mut self, s: &mut Sortie, demande: bool, oui: bool) {
+        let Some(la) = self.autre.as_ref().map(|a| a.enr).filter(|_| self.dans) else {
+            return;
+        };
+        if self.enr.refus || self.refus {
+            return;
+        }
+        match (demande, oui) {
+            (true, true) if self.enr.demande == 0 && self.demandes < u8::MAX => {
+                self.demandes += 1;
+                self.enr.demande = self.demandes;
+            }
+            (true, false) => self.enr.demande = 0,
+            (false, true) => self.enr.accord = la.demande,
+            (false, false) if la.demande > 0 => {
+                self.enr = Enregistrement {
+                    refus: true,
+                    ..Default::default()
+                }
+            }
+            _ => return,
+        }
+        self.annoncer(s, true);
+        self.change = true;
+    }
+
+    fn enregistre(&self) -> Option<Enregistre> {
+        let (moi, lui) = (self.enr, self.autre.as_ref().map(|a| a.enr));
+        let lui = lui.unwrap_or_default();
+        match () {
+            _ if moi.refus => Some(Enregistre::RefusMoi),
+            _ if self.refus => Some(Enregistre::RefusAutre),
+            _ if moi.demande > 0 && lui.accord == moi.demande => Some(Enregistre::Moi),
+            _ if lui.demande > 0 && moi.accord == lui.demande => Some(Enregistre::Autre),
+            _ if lui.demande > 0 => Some(Enregistre::Demande),
+            _ if moi.demande > 0 => Some(Enregistre::Attend),
+            _ => None,
+        }
+    }
+
+    /// Commence ou finit la copie ; `oui` faux : l'appel se termine.
+    fn copier(&mut self, out: &mut Vec<Action>, oui: bool) {
+        let oui = oui && self.enregistre() == Some(Enregistre::Moi);
+        let (Some(essai), true) = (self.media, oui != self.copie) else {
+            return;
+        };
+        self.copie = oui;
+        let quoi = match oui {
+            true => Copie::Commencer,
+            false if self.refus || self.enr.refus => Copie::Jeter,
+            false => Copie::Garder,
+        };
+        out.push(Action::Copier { essai, quoi });
+    }
+
     fn vue(&self, t: u64) -> Vue {
         let lien = |a: &Present| match &self.paire {
             _ if t - a.vu > PRESENCE_DOUTE_MS && !self.lie() => Lien::Coupe,
@@ -1552,6 +1668,7 @@ impl Appel {
             fin_proche: self.fin_proche,
             micro: self.micro,
             camera: self.camera,
+            enregistre: self.enregistre(),
         }
     }
 }
@@ -1726,6 +1843,16 @@ impl Appels {
                     a.change = true;
                 }
             }
+            Evenement::Enregistrer { qui, oui } => {
+                if let Some(a) = self.appels.get_mut(&qui) {
+                    a.enregistrer(&mut s, true, oui);
+                }
+            }
+            Evenement::Accorder { qui, oui } => {
+                if let Some(a) = self.appels.get_mut(&qui) {
+                    a.enregistrer(&mut s, false, oui);
+                }
+            }
             Evenement::Recu { qui, message } => {
                 let Some(nous) = self.nous.get(&qui.identite) else {
                     return out;
@@ -1873,6 +2000,7 @@ impl Appels {
             out.push(Action::Change { qui });
         }
         for a in self.appels.values_mut() {
+            a.copier(out, true);
             bref = a.bref.take().or(bref);
         }
         let entrant = |a: &Appel| a.sonnerie.is_some();

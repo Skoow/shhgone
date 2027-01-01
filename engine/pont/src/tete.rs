@@ -725,7 +725,8 @@ impl Tete {
                 return Some(Ok(()));
             }
             "joindre" => return self.joindre(n, r),
-            "appeler" | "decrocher" | "refuser" | "raccrocher" | "micro" | "camera" => {
+            "appeler" | "decrocher" | "refuser" | "raccrocher" | "micro" | "camera"
+            | "enregistrer" | "accorder" => {
                 return self.appeler(n, quoi, r);
             }
             "renvoyer_gros" => return self.renvoyer_gros(n, r),
