@@ -1,7 +1,7 @@
 //! Vie de la session de ce téléphone (conception du compte par passkey §3.7, §3.8) : ce que le serveur
 //! ordonne, la demande faite depuis le site, et 24 h sans réseau. Le serveur décide ; ici, on obéit.
 use crate::annuaire::Reponse;
-use crate::compte::{Demande, Geste, lire_etat};
+use crate::compte::{Demande, Etat, Geste, lire_etat};
 use crate::garde::JOUR;
 use crate::suppression::annoncee;
 use serde_json::{Value, json};
@@ -46,6 +46,8 @@ pub struct Veille {
     demande: Option<Demande>,
     /// Heure du serveur (ms) de sa dernière réponse lue.
     joint: Option<u64>,
+    /// [`crate::compte::Etat::cree`].
+    pub cree: Option<String>,
 }
 
 impl Veille {
@@ -55,12 +57,13 @@ impl Veille {
         Self {
             demande: Demande::lire(&v["demande"]).ok(),
             joint: v["joint"].as_u64(),
+            cree: v["cree"].as_str().map(str::to_owned),
         }
     }
 
     pub fn en_octets(&self) -> Vec<u8> {
         let demande = self.demande.as_ref().map(Demande::json);
-        let v = json!({ "demande": demande, "joint": self.joint });
+        let v = json!({ "demande": demande, "joint": self.joint, "cree": self.cree });
         v.to_string().into_bytes()
     }
 
@@ -91,7 +94,8 @@ impl Veille {
         if let Some(ordre) = refusee(r.statut, r.corps) {
             return Some(ordre);
         }
-        let demande = lire_etat(r).ok()?.demande;
+        let Etat { demande, cree, .. } = lire_etat(r).ok()?;
+        self.cree = cree;
         self.joint = heure.or(self.joint);
         let neuve = demande != self.demande && demande.as_ref().is_some_and(|d| !d.accord);
         self.demande = demande;

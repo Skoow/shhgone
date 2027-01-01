@@ -422,6 +422,6 @@ fn ligne(
         "sondage": sondage,
         "epingle_de": d.epingle_de(ik).filter(|_| epingles[1]).map(|a| b64u(&a)),
         "modifie": l.modifie, "non_lu": l.non_lu, "ma": l.ma_reaction, "sa": l.sa_reaction,
-        "epingles": epingles,
+        "epingles": epingles, "epingle": l.epingle,
     }))
 }

@@ -86,6 +86,13 @@ void main() {
       await attend(() => un_(a).reactions.length == 2, 'réactions');
       c.epingle(g, un_(c).id, true);
       await attend(() => un_(b).epingle?.$1 == ic, 'épinglé');
+      // 24 h depuis l'épingle, pas depuis le message ; la même fin des deux côtés.
+      final fin = un_(c).epingle!.$2;
+      expect(fin.isAfter(un_(c).heure.add(Message.dureeEpingle)), isTrue);
+      expect(un_(b).epingle!.$2.difference(fin).abs(), lessThan(const Duration(seconds: 2)));
+      // L'âge de mon compte, au mois près ; jamais celui d'un autre.
+      final mois = DateTime.now().toUtc();
+      expect((c.moi.depuis, c.personne(ib)!.depuis), (DateTime(mois.year, mois.month), null));
       expect(un_(b).reactions, {
         ib: {'👍'},
         ic: {'👍'},

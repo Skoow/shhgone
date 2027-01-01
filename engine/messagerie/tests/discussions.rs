@@ -997,7 +997,8 @@ fn epingle_tient_le_message() {
     let fin = m.ligne(A, &un).unwrap().heure + MIN + JOUR;
     m.avancer(2 * HEURE);
     // L'heure gardée n'est pas celle du redémarrage.
-    (m.relancer(A), m.relancer(B));
+    m.relancer(A);
+    m.relancer(B);
     m.avancer(0);
     for i in [A, B] {
         assert_eq!(m.ligne(i, &un).unwrap().fin(), fin);

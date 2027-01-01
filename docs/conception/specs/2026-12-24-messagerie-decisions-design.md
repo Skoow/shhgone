@@ -2039,6 +2039,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Codé, serveur et moteur** (1er janvier 2027) : document, 7 jours, imposés par le serveur, qui ne distingue plus un document d'une photo ; session du téléphone, 13 mois sans
     l'ouvrir, sans autre plafond (celle du site ne change pas : 30 jours, 90 au plus) ; identité jetable, 7 jours et trois prolongations, comptées par le serveur ; gros fichier refusé au-delà
     de 20 membres, auteur et invités en attente compris.
+  - **Codé, moteur et pont** (1er janvier 2027) :
+    - **épingle** : un message vu et épinglé reste jusqu'à la fin de l'épingle, 24 h après l'heure où elle a été posée, la même des deux côtés. Retirée avant, il reprend son heure, et part aussitôt si elle est passée.
+      Si sa propre durée finit après l'épingle, seule l'épingle part. **Une app modifiée** qui épingle sans fin ne retient pas le message de l'autre au-delà de 8 jours après l'envoi : c'est le téléphone de
+      l'autre qui compte. Une heure dans le futur est ramenée à l'heure de réception ; une heure trop ancienne n'épingle rien. Le serveur ne voit ni l'épingle ni sa fin. Limite, comme avant : rien n'empêche
+      une app modifiée de garder sa propre copie. Dans un groupe, chacun ne retient que la dernière épingle des autres : une plus ancienne ne tient plus le message que chez son auteur ;
+    - **âge du compte** : pour soi, sur son propre profil, au mois près. Le serveur disait déjà cette date à la session du compte (« Membre depuis ») ; il n'apprend rien. **Pas pour les contacts** : elle n'existe chez eux
+      nulle part, et la leur donner leur apprendrait quelque chose, donc pas d'hexagone sur la fiche d'un contact tant que le propriétaire n'en décide pas ;
+    - **prolonger une jetable** : serveur et moteur seulement. Le pont ne sait encore ni créer ni ouvrir une seconde identité.
   - **Limite de la session longue** : un jeton volé dans un téléphone ouvert vaut aussi longtemps qu'il sert. La déconnexion du téléphone depuis « Mon compte » le coupe aussitôt.
 - **D42-300, l'épingle finit dans les notes, aucun transfert** (décision du propriétaire, 1er janvier 2027 ; complète D42-127 et D42-299) :
   - **Aucun transfert** d'un message vers quelqu'un d'autre : ce qui est écrit à une personne reste avec elle. « Transférer » est retiré de la sélection de messages. Copier un texte reste possible.

@@ -492,9 +492,7 @@ class SourceMoteur extends SansMoteur {
       fin: fin == null ? null : _date(fin),
       duree: _durees[l['minuteur']],
       reactions: reactions,
-      epingle: mien || sien
-          ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, heure.add(const Duration(days: 1)))
-          : null,
+      epingle: mien || sien ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, _date(l['epingle']! as int)) : null,
       modifie: l['modifie'] == true,
       repond: cite == null ? null : (cite[0] == true ? moi.id : cite[2] as String? ?? ik, cite[1] as String),
     );
@@ -611,7 +609,8 @@ class SourceMoteur extends SansMoteur {
   @override
   Personne get moi {
     final nom = _compte['pseudo'] as String? ?? _connu?.compte ?? '';
-    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom);
+    final depuis = DateTime.tryParse('${_compte['depuis']}-01');
+    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom, depuis: depuis);
   }
 
   @override
