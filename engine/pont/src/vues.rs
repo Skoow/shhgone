@@ -2,7 +2,9 @@
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Ik;
+use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::App;
+use shhdrop_messagerie::coffres::Verrou;
 use shhdrop_messagerie::contacts::DemandeRecue;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Ligne};
@@ -38,7 +40,11 @@ pub fn compte(app: &App, maintenant: u64) -> Value {
             "activite": r.activite, "pseudo": app.nom_garde(&r.ik),
             "dernier": r.dernier.and_then(|l| ligne(d?, conv, &r.ik, l, maintenant)) })
     });
+    let verrou = app.profil().map(|p| p.verrou.unwrap_or(Verrou::DEFAUT));
     json!({
+        "verrou": verrou.map(|v| json!([v.actif, v.delai])),
+        "vu_masque": prive.is_some_and(|p| p.vu_masque),
+        "introuvable": jeu.is_some_and(|j| j.niveau == Some(Niveau::Introuvable)),
         "ik": conv.map(|c| b64u(c.identite().certificat().ik())),
         "pseudo": app.profil().map(|p| &p.pseudo),
         "contacts": amis.collect::<Vec<_>>(),
@@ -108,13 +114,14 @@ fn ligne(
         _ => None,
     });
     let vu = d.vu_montre(l);
-    let epingle = d.epingle(ik).is_some_and(|e| e.id == l.id);
+    let est = |e: Option<&Ligne>| e.is_some_and(|e| e.id == l.id);
+    let epingles = [est(d.epingle(ik)), est(d.epingle_autre(ik))];
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": l.minuteur, "etat": etat(conv, l, vu.is_some(), maintenant),
         // Lu, le compte à rebours se montre ; la lecture tue par l'autre ne se devine pas.
         "fin": vu.or(l.vu.filter(|_| !l.moi)).map(|_| l.fin()),
         "modifie": l.modifie, "non_lu": l.non_lu, "ma": l.ma_reaction, "sa": l.sa_reaction,
-        "epingle": epingle,
+        "epingles": epingles,
     }))
 }

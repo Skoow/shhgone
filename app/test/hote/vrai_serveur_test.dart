@@ -147,6 +147,11 @@ void main() {
       // Le réseau tombe, le serveur aussi ; ce qui est écrit part à son retour, une fois.
       await srv.tue();
       srv.coupe();
+      // Rouverte sans réseau : la passkey suffit, et tout se lit.
+      await a.h.ferme();
+      await a.ouvre();
+      await a.h.demande('entrer');
+      await a.attend(() => a.textes(ikB).contains(trois));
       const quatre = 'Écrit sans réseau';
       await a.h.demande('ecrire', {'ik': ikB, 'texte': quatre, 'minuteur': 3});
       await a.attend(() => a.fils[ikB]!.last['etat'] == 'attente');

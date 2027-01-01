@@ -1,0 +1,479 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' hide Action;
+
+import '../modele/modele.dart';
+import '../modele/reglages.dart';
+import '../theme/couleurs.dart';
+import 'hote.dart';
+import 'local.dart';
+import 'moteur.dart' show Action, horloge;
+import 'plateforme.dart';
+import 'sans_moteur.dart';
+
+/// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
+/// demande, et l'écran ne change que quand le moteur l'a faite.
+class SourceMoteur extends SansMoteur {
+  SourceMoteur._();
+
+  /// Prête quand l'app sait quelle porte montrer.
+  static Future<SourceMoteur> ouvre({required Uri site, required Plateforme plateforme, String? bibliotheque}) async {
+    final s = SourceMoteur._();
+    s._hote = await Hote.lance(site: site, plateforme: plateforme, bibliotheque: bibliotheque, vue: s._recois);
+    await s._prete.future;
+    s._vie = AppLifecycleListener(onHide: () => s._hote.dis('arriere'), onShow: () => s._hote.dis('avant'));
+    return s;
+  }
+
+  late final Hote _hote;
+  late final AppLifecycleListener _vie;
+  final _prete = Completer<void>();
+  Timer? _aGarder;
+
+  /// Ce que dit le moteur ; vide, porte fermée.
+  Action _compte = const {};
+  var _local = Local();
+  var _gens = <String, Personne>{};
+  var _demandes = <Demande, int>{};
+  var _discussions = <Discussion>[];
+  final _lignes = <String, List<Action>>{};
+  final _messages = <String, List<Message>>{}, _demandees = <String>{};
+  int? _ecart;
+
+  Future<void> ferme() async {
+    _garde();
+    _vie.dispose();
+    await _hote.ferme();
+  }
+
+  // ------------------------------------------------------------ vues
+
+  void _recois(Action a) {
+    switch (a['a']) {
+      case 'heure':
+        _ecart = a['ecart']! as int;
+      case 'fil':
+        final ik = a['ik']! as String;
+        _lignes[ik] = _liste(a['lignes']);
+        _messages.remove(ik);
+      case 'vue':
+        _lisVue(a);
+        if (!_prete.isCompleted) _prete.complete();
+    }
+    notifyListeners();
+  }
+
+  static List<Action> _liste(Object? l) => (l! as List).cast();
+
+  void _lisVue(Action v) {
+    final avant = porte;
+    _porte = Porte.values.byName(v['porte']! as String);
+    final nom = v['connu'] as String?;
+    _connu = nom == null || nom.isEmpty ? null : Personne(id: 'moi', nom: nom, compte: nom);
+    if (_porte != Porte.ouverte) {
+      // Rien du compte ne reste derrière la porte.
+      _aGarder?.cancel();
+      _aGarder = null;
+      _compte = const {};
+      _local = Local();
+      _gens = {};
+      _demandes = {};
+      _discussions = [];
+      _lignes.clear();
+      _messages.clear();
+      _demandees.clear();
+      return;
+    }
+    if (avant != Porte.ouverte) _local = Local.lis(v['local'] as String? ?? '');
+    _compte = v['compte']! as Action;
+    _range(_liste(v['demandes']));
+  }
+
+  void _range(List<Action> demandes) {
+    Personne gens(Action x, {bool aRevoir = false}) => Personne(
+      id: x['ik']! as String,
+      nom: x['pseudo'] as String? ?? '',
+      compte: x['pseudo'] as String? ?? '',
+      verifiee: x['verifie'] == true,
+      jetable: x['jetable'] == true,
+      aRevoir: aRevoir,
+      favori: _local.favoris.contains(x['ik']),
+    );
+    final fils = _liste(_compte['discussions']);
+    _demandes = {
+      for (final d in demandes)
+        Demande(gens(d, aRevoir: d['ik_change'] == true), d['message']! as String): d['n']! as int,
+    };
+    _gens = {
+      for (final x in [...fils, ..._liste(_compte['bloques']), ..._liste(_compte['contacts'])])
+        x['ik']! as String: gens(x),
+    };
+    for (final d in _demandes.keys) {
+      _gens.putIfAbsent(d.personne.id, () => d.personne);
+    }
+    _gens[moi.id] = moi;
+    _messages.clear();
+    _discussions = [for (final f in fils) _enDiscussion(f['ik']! as String, f)];
+  }
+
+  Discussion _enDiscussion(String ik, [Action f = const {}]) {
+    final p = _gens[ik]!, l = f['dernier'] as Action?;
+    return Discussion(
+      id: ik,
+      nom: p.nom,
+      membres: [p],
+      heure: _date(f['activite'] as int? ?? 0),
+      nonLus: f['non_lus'] as int? ?? 0,
+      epinglee: f['epinglee'] == true,
+      apercu: l == null ? const Apercu('') : Apercu(enMots(_contenu(l)), etat: l['moi'] == true ? _etat(l) : null),
+      notif: _local.notifs[ik],
+      teinte: _local.teintes[ik],
+      duree: _durees[_minuteur(ik)]!,
+    );
+  }
+
+  static DateTime _date(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
+
+  /// Le modèle n'a pas d'état « pas parti » : l'horloge dit au moins que l'autre ne l'a pas.
+  static EtatEnvoi _etat(Action l) => switch (l['etat']) {
+    'vu' || 'recu' => EtatEnvoi.vu,
+    'envoye' || 'non_vu' => EtatEnvoi.envoye,
+    _ => EtatEnvoi.attente,
+  };
+
+  static Contenu _contenu(Action l) {
+    final texte = l['texte']! as String;
+    return switch (l['sorte']) {
+      'texte' => Texte(texte),
+      'fichier' => Avis('image', 'Fichier', texte),
+      'invitation' => Avis('users-three', 'Invitation dans un groupe', texte),
+      'sondage' => Avis('chart-bar', 'Sondage', texte),
+      'protege' => const Avis('lock-simple', 'Message protégé'),
+      'question' || 'preuve' => const Avis('shield-check', "Vérification d'identité"),
+      'capture' => const Avis('camera', "Capture d'écran"),
+      _ => const Avis('info', "Message d'une version plus récente"),
+    };
+  }
+
+  Message _message(String ik, Action l) {
+    final qui = l['moi'] == true ? moi.id : ik, cite = l['cite'] as List?, fin = l['fin'] as int?;
+    final [bool mien, bool sien] = l['epingles']! as List;
+    final heure = _date(l['heure']! as int);
+    return Message(
+      id: l['id']! as String,
+      de: qui,
+      heure: heure,
+      contenu: _contenu(l),
+      etat: _etat(l),
+      fin: fin == null ? null : _date(fin),
+      duree: _durees[l['minuteur']],
+      reactions: {moi.id: ?l['ma'] as String?, ik: ?l['sa'] as String?},
+      epingle: mien || sien ? (mien ? moi.id : ik, heure.add(const Duration(days: 1))) : null,
+      modifie: l['modifie'] == true,
+      repond: cite == null ? null : (cite[0] == true ? moi.id : ik, cite[1] as String),
+    );
+  }
+
+  /// Une demande dont l'échec ne se dit pas à l'écran.
+  Future<bool> _fais(String quoi, [Action champs = const {}]) async {
+    try {
+      await _hote.demande(quoi, champs);
+      return true;
+    } on Refus {
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------ cet appareil
+
+  void _note() {
+    if (_porte != Porte.ouverte) return;
+    _aGarder ??= Timer(const Duration(milliseconds: 400), _garde);
+    _range([
+      for (final e in _demandes.entries)
+        {
+          'ik': e.key.personne.id,
+          'pseudo': e.key.personne.compte,
+          'message': e.key.mot,
+          'jetable': e.key.personne.jetable,
+          'ik_change': e.key.personne.aRevoir,
+          'n': e.value,
+        },
+    ]);
+    notifyListeners();
+  }
+
+  void _garde() {
+    if (_aGarder == null) return;
+    _aGarder!.cancel();
+    _aGarder = null;
+    unawaited(_hote.demande('local', const {}, _local.enOctets()).then((_) {}, onError: (_) {}));
+  }
+
+  static const _delais = [0, 900000, 3600000, 21600000];
+
+  /// Le verrou, les accusés de lecture et la recherche suivent la personne : le moteur les tient.
+  @override
+  Reglages get reglages {
+    final r = _local.reglages, v = _compte['verrou'] as List?;
+    if (v == null) return r;
+    final rang = v[0] == true ? _delais.indexOf(v[1] as int) : _delais.length;
+    return r.avec(
+      choix: {
+        ...r.choix,
+        Choix.delai: rang < 0 ? Choix.delai.defaut : rang,
+        if (!r.strict) Choix.demandes: _compte['introuvable'] == true ? 1 : 0,
+      },
+      bascules: {...r.bascules, if (!r.strict) Cle.vu: _compte['vu_masque'] != true},
+    );
+  }
+
+  @override
+  void regle(Reglages r) {
+    final avant = reglages, delai = r.rang(Choix.delai);
+    _local.reglages = r;
+    if (delai != avant.rang(Choix.delai)) {
+      final actif = delai < _delais.length;
+      _fais('verrou', {'oui': actif, 'delai': actif ? _delais[delai] : _delais[1]});
+    }
+    if (r.actif(Cle.vu) != avant.actif(Cle.vu)) _fais('masquer_vu', {'oui': !r.actif(Cle.vu)});
+    if (r.rang(Choix.demandes) != avant.rang(Choix.demandes)) {
+      _fais('introuvable', {'oui': r.rang(Choix.demandes) == 1});
+    }
+    _note();
+  }
+
+  @override
+  void favori(String id, bool oui) {
+    oui ? _local.favoris.add(id) : _local.favoris.remove(id);
+    _note();
+  }
+
+  @override
+  List<Categorie> get categories => _local.categories;
+  @override
+  void rangeCategories(List<Categorie> l) {
+    _local.categories = l;
+    _note();
+  }
+
+  /// Durées des minuteurs du moteur ; un numéro inconnu vaut 7 jours, le plus long.
+  static const _durees = {1: Duration(seconds: 30), 3: Duration(hours: 1), 4: Duration(days: 1), 5: Duration(days: 7)};
+  int _minuteur(String ik) => _durees.containsKey(_local.minuteurs[ik]) ? _local.minuteurs[ik]! : 3;
+
+  @override
+  void changeDuree(String discussion, Duration d) {
+    _local.minuteurs[discussion] = _durees.entries.firstWhere((e) => e.value == d).key;
+    _note();
+  }
+
+  @override
+  void changeNotif(String discussion, int? rang) {
+    rang == null ? _local.notifs.remove(discussion) : _local.notifs[discussion] = rang;
+    _note();
+  }
+
+  @override
+  void changeTeinte(String discussion, Teinte? t) {
+    t == null ? _local.teintes.remove(discussion) : _local.teintes[discussion] = t;
+    _note();
+  }
+
+  @override
+  String brouillon(String discussion) => _local.brouillons[discussion] ?? '';
+  @override
+  void gardeBrouillon(String discussion, String texte) {
+    texte.isEmpty ? _local.brouillons.remove(discussion) : _local.brouillons[discussion] = texte;
+    _note();
+  }
+
+  // ------------------------------------------------------------ personnes
+
+  @override
+  DateTime get maintenant => _ecart == null ? DateTime.now() : _date(horloge() + _ecart!);
+  @override
+  Personne get moi {
+    final nom = _compte['pseudo'] as String? ?? _connu?.compte ?? '';
+    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom);
+  }
+
+  @override
+  List<Identite> get identites => [Identite(moi, 'Principale', 0)];
+  @override
+  List<Personne> get contacts => [for (final c in _liste(_compte['contacts'] ?? const [])) _gens[c['ik']]!];
+  @override
+  Personne? personne(String id) => _gens[id];
+  @override
+  List<Demande> get demandes => [..._demandes.keys];
+
+  /// Cherche les demandes arrivées ; se fait aussi seul, chaque minute.
+  void releve() => _fais('relever');
+  @override
+  void repondsDemande(Demande d, {required bool accepte}) =>
+      _fais(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]});
+
+  @override
+  Future<void> demande(Personne p) async {
+    _demandees.add(p.id);
+    notifyListeners();
+    if (await _fais('ajouter', {'pseudo': p.compte})) return;
+    _demandees.remove(p.id);
+    notifyListeners();
+  }
+
+  @override
+  bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
+  @override
+  void bloque(String id) => _fais('bloquer', {'ik': id});
+  @override
+  void debloque(String id) => _fais('debloquer', {'ik': id});
+  @override
+  List<(Personne, DateTime)> get bloques => [
+    for (final b in _liste(_compte['bloques'] ?? const []))
+      (_gens[b['ik']]!, _date((b['jour'] as int? ?? 0) * Duration.millisecondsPerDay)),
+  ];
+
+  // ------------------------------------------------------------ discussions
+
+  @override
+  List<Discussion> get discussions => _discussions;
+
+  /// Un contact sans message a déjà sa discussion, vide.
+  @override
+  Discussion? discussion(String id) =>
+      _discussions.where((d) => d.id == id).firstOrNull ??
+      (_gens.containsKey(id) && id != moi.id ? _enDiscussion(id) : null);
+
+  @override
+  List<Message> messages(String discussion) =>
+      _messages[discussion] ??= [for (final l in _lignes[discussion] ?? const <Action>[]) _message(discussion, l)];
+
+  @override
+  void marqueLue(String discussion) {
+    final ids = [
+      for (final l in _lignes[discussion] ?? const <Action>[])
+        if (l['non_lu'] == true) l['id'],
+    ];
+    if (ids.isNotEmpty) _fais('lus', {'ik': discussion, 'ids': ids});
+  }
+
+  @override
+  void epingleDiscussion(String discussion, bool oui) => _fais('epingler_fil', {'ik': discussion, 'oui': oui});
+
+  /// Refusé, le texte revient dans la zone de saisie : rien ne se perd sans se voir.
+  @override
+  Future<void> ecris(String discussion, Contenu c, {String? repond}) async {
+    if (c is! Texte) return;
+    final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
+    if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
+  }
+
+  Action? _ligne(String discussion, String message) =>
+      _lignes[discussion]?.where((l) => l['id'] == message).firstOrNull;
+
+  @override
+  bool modifie(String discussion, String message, String texte) {
+    final l = _ligne(discussion, message);
+    if (l == null || l['etat'] == 'vu' || l['etat'] == 'echec') return false;
+    _fais('modifier', {'ik': discussion, 'id': message, 'texte': texte});
+    return true;
+  }
+
+  @override
+  void efface(String discussion, String message, {required bool partout}) =>
+      _fais('effacer', {'ik': discussion, 'id': message, 'oui': partout});
+
+  /// Le moteur bascule : redire la même réaction la retire.
+  @override
+  void reagis(String discussion, String message, String? emoji) {
+    final e = emoji ?? _ligne(discussion, message)?['ma'];
+    if (e != null) _fais('reagir', {'ik': discussion, 'id': message, 'texte': e});
+  }
+
+  @override
+  void epingle(String discussion, String message, bool oui) =>
+      _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui});
+
+  // ------------------------------------------------------------ porte et compte
+
+  var _porte = Porte.bienvenue;
+  Personne? _connu;
+  @override
+  Porte get porte => _porte;
+  @override
+  Personne? get connu => _connu;
+
+  @override
+  Future<bool> compteLibre(String compte) async {
+    try {
+      return (await _hote.demande('libre', {'pseudo': compte}))['libre']! as bool;
+    } on Refus {
+      return false;
+    }
+  }
+
+  Future<String?> _cle(String quoi) async {
+    try {
+      return (await _hote.demande(quoi))['cle']! as String;
+    } on Refus {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> creeCompte(String compte) => _cle('creer');
+
+  /// La clé est déjà montrée : sans réseau, la création se refait jusqu'à ce qu'elle aboutisse.
+  @override
+  Future<void> clefGardee() async {
+    for (;;) {
+      try {
+        await _hote.demande('gardee');
+        return;
+      } on Refus catch (e) {
+        if (e.mot != 'reseau' && e.mot != 'limite') return;
+        await Future<void>.delayed(const Duration(seconds: 5));
+      }
+    }
+  }
+
+  @override
+  Future<bool> entre({bool autre = false}) => _fais('entrer', {'autre': autre});
+  @override
+  Future<bool> entreAvecClef(String clef) => _fais('cle', {'cle': clef});
+  @override
+  Future<String?> changeClef() => _cle('nouvelle_cle');
+  @override
+  Future<String> codeTelephone() async {
+    try {
+      return (await _hote.demande('code_telephone'))['code']! as String;
+    } on Refus {
+      return '';
+    }
+  }
+
+  /// Un lien neuf par ouverture : celui préparé la fois d'avant. Le premier se prépare à la première.
+  @override
+  String monLien() {
+    final l = _lien;
+    _lien = '';
+    _hote.demande('lien').then((r) => _lien = r['texte']! as String, onError: (_) => '');
+    return l;
+  }
+
+  var _lien = '';
+
+  @override
+  Future<bool> prouve() => _fais('prouver');
+  @override
+  void effaceTout() {
+    for (final d in _discussions) {
+      _fais('nettoyer', {'ik': d.id, 'oui': true});
+    }
+  }
+
+  @override
+  void supprimeCompte() => _fais('supprimer');
+  @override
+  void deconnecte() => _fais('deconnecter');
+}

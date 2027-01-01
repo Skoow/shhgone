@@ -62,16 +62,17 @@ class Serveur {
         'SHH_TURN_URLS': 'turn:127.0.0.1:9?transport=udp',
         'SHH_TURN_SECRET_FILE': '$s/turn',
         'SHH_FICHIERS': '1',
-        'SHH_STORAGE_MAX': '4294967296',
+        'SHH_STORAGE_MAX': '268435456',
       },
     );
-    final pret = Completer<void>();
+    final pret = Completer<void>(), dit = StringBuffer();
     for (final f in [_proc.stdout, _proc.stderr]) {
       f.transform(utf8.decoder).listen((x) {
-        if (x.contains('SHH_LISTENING ') && !pret.isCompleted) pret.complete();
+        dit.write(x);
+        if (!pret.isCompleted && dit.toString().contains('SHH_LISTENING ')) pret.complete();
       });
     }
-    await pret.future.timeout(const Duration(seconds: 10));
+    await pret.future.timeout(const Duration(seconds: 30), onTimeout: () => throw StateError('serveur muet : $dit'));
   }
 
   /// Arrêt brutal.

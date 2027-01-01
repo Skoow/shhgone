@@ -446,6 +446,19 @@ pub async fn nouvelle_cle(l: Lien, h: [u8; 16], k: Cle) -> Resultat<Zeroizing<St
     Ok(montree)
 }
 
+/// Supprime le compte, sans retour. Après un geste.
+pub async fn supprimer(l: Lien) -> Resultat<()> {
+    let q = Requete {
+        methode: Methode::Post,
+        route: "account/delete".to_owned(),
+        session: true,
+        corps: Corps::Json(Zeroizing::new(b"{}".to_vec())),
+        jeton: None,
+    };
+    let r = recue(l.http(q).await)?;
+    annuaire::lire_rien(&r.lue()).map_err(|e| mot(&e))
+}
+
 /// Code pour connecter un autre téléphone. Après un geste.
 pub async fn code(l: Lien) -> Resultat<(String, u64)> {
     let r = recue(l.http(compte::code_telephone()).await)?;

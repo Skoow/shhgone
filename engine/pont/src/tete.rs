@@ -12,7 +12,7 @@ use shhdrop_core::cles::{self, Enveloppe, ouvrir_contenu, sceller_contenu};
 use shhdrop_core::compte::{cle_prive, cle_profil};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
-use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Requete};
+use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::coffres::{
     self, Coffre, Echec, Ecrit, Lu, Sorte, Telephone, Verrou, clair, decouper,
@@ -133,6 +133,7 @@ enum Fini {
     Passkey(Option<u64>, Result<(Vec<u8>, Vec<Enveloppe>), Mot>),
     Cle(u64, Result<Zeroizing<String>, Mot>),
     CodeDonne(u64, Result<(String, u64), Mot>),
+    Supprime(u64, Result<(), Mot>),
     Etat(Option<Recue>),
     Partie(Option<u64>),
 }
@@ -176,6 +177,8 @@ pub struct Tete {
     attendus: BTreeMap<u64, Pour>,
     demandes: BTreeMap<u64, Demande>,
     file: VecDeque<Evenement>,
+    /// Demandes qui veulent une ouverture finie.
+    retenus: VecDeque<Evenement>,
     versions: BTreeMap<Id, u64>,
     /// Lignes de discussion gardées, pour effacer toutes celles d'une personne.
     noms: BTreeSet<String>,
@@ -183,6 +186,8 @@ pub struct Tete {
     coffres: [(u64, Vec<u8>); 2],
     ouverte: bool,
     recues: Vec<DemandeRecue>,
+    /// Réponses à l'écran, dites après la vue qu'elles ont changée.
+    fins: Vec<Value>,
     local: Option<Secret>,
 
     reveil_app: Option<u64>,
@@ -248,7 +253,7 @@ fn octets<const N: usize>(s: Option<&str>) -> Option<[u8; N]> {
 fn mot_contact(e: &contacts::Erreur) -> Mot {
     use contacts::Erreur as E;
     match e {
-        E::Reseau => "reseau",
+        E::Reseau | E::Coffre(_) => "reseau",
         E::Annuaire(e) => porte::mot(e),
         E::Rangement => "stockage",
         E::Absent | E::DemandeInconnue => "absent",
@@ -304,11 +309,13 @@ impl Tete {
             attendus: BTreeMap::new(),
             demandes: BTreeMap::new(),
             file: VecDeque::new(),
+            retenus: VecDeque::new(),
             versions: BTreeMap::new(),
             noms: BTreeSet::new(),
             coffres: Default::default(),
             ouverte: false,
             recues: Vec::new(),
+            fins: Vec::new(),
             local: None,
             reveil_app: None,
             a_ouvrir: None,
@@ -382,6 +389,9 @@ impl Tete {
             }
         }
         self.montrer();
+        for f in std::mem::take(&mut self.fins) {
+            self.dire(f);
+        }
         let mut p = self.lien.prendre();
         let l = [
             self.reveil_app,
@@ -485,6 +495,7 @@ impl Tete {
                 | "nouvelle_cle"
                 | "code_telephone"
                 | "deconnecter"
+                | "supprimer"
         ) && self.occupe
         {
             return Some(Err("deja"));
@@ -551,6 +562,7 @@ impl Tete {
                 let h = c.h;
                 Box::pin(async move { Fini::Cle(n, porte::nouvelle_cle(l, h, k).await) })
             }
+            "supprimer" => Box::pin(async move { Fini::Supprime(n, porte::supprimer(l).await) }),
             "code_telephone" => Box::pin(async move { Fini::CodeDonne(n, porte::code(l).await) }),
             "deconnecter" => {
                 self.partir(Some(n));
@@ -632,6 +644,25 @@ impl Tete {
                 contact(C::Conversations(V::Bloquer { demande, ik, nom }))
             }
             "debloquer" => contact(C::Debloquer { demande, ik: ik()? }),
+            "introuvable" => {
+                let niveau = if r.vrai("oui")? {
+                    Niveau::Introuvable
+                } else {
+                    Niveau::Trouvable
+                };
+                contact(C::Inscrire { demande, niveau })
+            }
+            "verrou" => {
+                let verrou = Verrou {
+                    actif: r.vrai("oui")?,
+                    delai: r.entier("delai")?.try_into().ok()?,
+                };
+                let quoi = profil::Changement::Verrou(verrou);
+                Some(Evenement::Profil(profil::Evenement::Changer {
+                    demande,
+                    quoi,
+                }))
+            }
             "masquer_vu" => contact(C::MasquerVu {
                 demande,
                 oui: r.vrai("oui")?,
@@ -672,19 +703,24 @@ impl Tete {
             }
             _ => return None,
         };
+        let e = e?;
         self.demandes.insert(demande, suite);
-        self.file.push_back(e?);
+        if self.ouverte || matches!(e, Evenement::Discussions(_)) {
+            self.file.push_back(e);
+        } else {
+            // L'ouverture finit d'abord, réussie ou non : elle se refait sans attendre son heure.
+            self.retenus.push_back(e);
+            self.a_ouvrir = self.a_ouvrir.map(|_| self.t());
+        }
         Some(Ok(()))
     }
 
     fn reussir(&mut self, n: u64, r: Value) {
-        let mut p = self.lien.prendre();
-        p.sortie.dire(json!({ "a": "fin", "n": n, "ok": r }));
+        self.fins.push(json!({ "a": "fin", "n": n, "ok": r }));
     }
 
     fn rater(&mut self, n: u64, e: Mot) {
-        let mut p = self.lien.prendre();
-        p.sortie.dire(json!({ "a": "fin", "n": n, "erreur": e }));
+        self.fins.push(json!({ "a": "fin", "n": n, "erreur": e }));
     }
 
     fn rendre<T>(&mut self, n: u64, r: Result<T, Mot>, v: impl FnOnce(T) -> Value) {
@@ -767,6 +803,9 @@ impl Tete {
             Fini::CodeDonne(n, r) => {
                 self.rendre(n, r, |(code, fin)| json!({ "code": code, "fin": fin }));
             }
+            // Le compte n'existe plus : ce téléphone ne garde rien.
+            Fini::Supprime(n, Ok(())) => self.partir(Some(n)),
+            Fini::Supprime(n, Err(e)) => self.rater(n, e),
             Fini::Etat(r) => self.etat(r.as_ref()),
             Fini::Partie(n) => {
                 self.chercher_preuve();
@@ -1018,6 +1057,7 @@ impl Tete {
         self.app = None;
         self.ouverte = false;
         self.file.clear();
+        self.retenus.clear();
         self.attendus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
@@ -1226,6 +1266,7 @@ impl Tete {
             }
             Action::Reveiller { a } => self.reveil_app = Some(a),
             Action::Profil(K::Fait { demande, resultat }) => {
+                self.profil_lu();
                 self.rendu(demande, resultat.map_err(|_| "refuse"));
             }
             Action::Profil(a) => self.coffre(Sorte::Profil, a),
@@ -1251,6 +1292,7 @@ impl Tete {
         let t = self.t();
         match r {
             Ok(()) => {
+                self.file.append(&mut self.retenus);
                 self.ouverte = true;
                 self.essais = 0;
                 self.a_relever = self.partie.is_none().then_some(t);
@@ -1259,6 +1301,7 @@ impl Tete {
             }
             Err(app::Erreur::Ferme | app::Erreur::EnCours) => {}
             Err(_) => {
+                self.file.append(&mut self.retenus);
                 self.essais += 1;
                 let attente = (REFAIRE * self.essais).min(REFAIRE_MAX);
                 // Sans heure : la première réponse du serveur la donne.
