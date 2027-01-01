@@ -133,7 +133,7 @@ enum Demande {
     Relever,
     /// Recherche d'un compte, puis demande de contact avec ce message.
     Ajouter(u64, String, bool),
-    /// Création d'un groupe ou d'un canal ; ceux d'avant, pour reconnaître le neuf.
+    /// Création d'un groupe ou d'un canal ; ceux déjà là, pour reconnaître le nouveau.
     Creer(u64, BTreeSet<Ik>),
     /// Pièce copiée ici, puis message : la pièce appartient à personne jusque-là.
     Joindre(u64, Ik, Id),
@@ -830,7 +830,7 @@ impl Tete {
                 contact(C::Conversations(V::Bloquer { demande, ik, nom }))
             }
             "debloquer" => contact(C::Debloquer { demande, ik: ik()? }),
-            // Le téléphone d'où il a écrit en dernier ; son visage ne se demande pas encore.
+            // Le téléphone d'où il a écrit en dernier.
             "reconnaitre" => {
                 let ik = ik()?;
                 let d = self.app.as_ref().and_then(App::discussions);
@@ -864,7 +864,7 @@ impl Tete {
                 oui: r.vrai("oui")?,
             }),
             "creer_groupe" | "creer_canal" => {
-                // Le moteur ne dit pas lequel est né : un seul à la fois.
+                // Le moteur ne dit pas lequel vient d'être créé : une seule création à la fois.
                 let d = self.demandes.values();
                 if { d }.any(|d| matches!(d, Demande::Creer(..))) {
                     return Some(Err("limite"));
@@ -1233,7 +1233,7 @@ impl Tete {
     }
 
     fn copiee(&mut self, n: u64, ik: Ik, piece: Id, quoi: Option<Neuf>, minuteur: u8) {
-        // « Se déconnecter » est passé par là.
+        // Une déconnexion a pu se glisser pendant la copie.
         if !self.copiees.contains(&(ik, piece)) {
             return self.rater(n, "absent");
         }
@@ -2037,7 +2037,7 @@ impl Tete {
                 self.garder_ferme(ANCRE, &octets);
                 self.ancre = Some(octets);
             }
-            // Ni appel ni identité ajoutée n'est encore branché : aucun micro n'est jamais pris.
+            // Les appels et les identités ajoutées ne passent pas par le pont : aucun micro n'est pris.
             Action::Appels(_) | Action::DiscussionsDe { .. } | Action::Couper(_) => {}
         }
     }
@@ -2212,7 +2212,7 @@ impl Tete {
                 }
             }
             Q::Conversations(a) => self.boite(a),
-            // Identités ajoutées, photos d'un signalement : pas encore branchées. Le reste ne sort jamais de la machine.
+            // Le pont ne gère ni les identités ajoutées ni les photos d'un signalement. Le reste ne sort jamais de la machine.
             Q::Identite { .. }
             | Q::De { .. }
             | Q::Depart { .. }

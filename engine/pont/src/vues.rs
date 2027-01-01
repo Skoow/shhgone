@@ -483,8 +483,8 @@ mod tests {
     use shhdrop_messagerie::conversations::Cx;
     use shhdrop_messagerie::discussions::{Action, Enregistrement, Evenement, Neuf};
 
-    /// Une note venue d'une épingle ne dit pas son auteur, même écrite par une version d'avant ; ni fin, ni
-    /// minuteur.
+    /// Une note venue d'une épingle ne dit pas son auteur, quelle que soit la version qui l'a
+    /// écrite ; ni fin, ni minuteur.
     #[test]
     fn notes() {
         let cx = Cx {
