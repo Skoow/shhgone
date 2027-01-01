@@ -364,9 +364,10 @@ abstract class Source extends ChangeNotifier {
   Future<bool> ouvreVerrou(String discussion, DemandeCode demande) async => false;
   void refermeVerrou(String discussion) {}
 
-  bool get codeSecret => false;
+  /// Chiffres du code des discussions cachées ; 0 : aucun code.
+  int get codeSecret => 0;
 
-  /// 4 à 6 chiffres ; faux : pas enregistré.
+  /// 4 ou 6 chiffres ; faux : pas enregistré.
   Future<bool> poseCodeSecret(String code) async => false;
   void cacheDiscussion(String discussion, bool oui) {}
 

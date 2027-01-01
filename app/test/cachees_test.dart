@@ -22,13 +22,12 @@ void main() {
     await vers(t, find.text('Code secret'));
     await t.enterText(find.byType(EditableText), '48');
     await pose(t);
-    expect(find.text('encore 2'), findsOne);
     await touche(t, 'Enregistrer');
-    expect(s.codeSecret, isFalse);
+    expect(s.codeSecret, 0);
     await t.enterText(find.byType(EditableText), '4817');
     await pose(t);
     await touche(t, 'Enregistrer');
-    expect(s.codeSecret, isTrue);
+    expect(s.codeSecret, 4);
   });
 
   testWidgets('cachée : ni liste, ni non-lus, ni choix ; un mauvais code ressemble à une recherche vide', (t) async {

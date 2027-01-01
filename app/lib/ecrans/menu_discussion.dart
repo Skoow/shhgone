@@ -69,7 +69,7 @@ Future<void> _verrouille(BuildContext context, String id) async {
 
 void _cache(BuildContext context, String id) {
   final s = Donnees.lis(context);
-  if (s.codeSecret) {
+  if (s.codeSecret > 0) {
     s.cacheDiscussion(id, true);
     return dit(context, "Cachée. Pour l'afficher\u202F: saisir le code dans Rechercher", icone: 'eye-slash');
   }

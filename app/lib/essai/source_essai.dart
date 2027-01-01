@@ -588,7 +588,7 @@ class SourceEssai extends Source {
   void refermeVerrou(String discussion) => _ouverte = _ouverte == discussion ? null : _ouverte;
 
   @override
-  bool get codeSecret => _codeSecret != null;
+  int get codeSecret => _codeSecret?.length ?? 0;
   @override
   Future<bool> poseCodeSecret(String code) async {
     _codeSecret = code;

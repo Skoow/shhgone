@@ -632,7 +632,7 @@ impl Tete {
         match quoi {
             "cacher" => {
                 let (ik, oui) = (octets(r.mot("ik"))?, r.vrai("oui")?);
-                if oui && !self.cachees.a_un_code() {
+                if oui && self.cachees.chiffres() == 0 {
                     return Some(Err("refuse"));
                 }
                 let qui = &mut self.cachees.qui;
@@ -2297,7 +2297,7 @@ impl Tete {
             v["local"] = json!(local.and_then(|o| str::from_utf8(o).ok()));
             let c = &self.cachees;
             let qui: Vec<_> = c.qui.iter().map(|ik| b64u(ik)).collect();
-            v["cachees"] = json!({ "qui": qui, "code": c.a_un_code(), "montrees": c.montrees });
+            v["cachees"] = json!({ "qui": qui, "code": c.chiffres(), "montrees": c.montrees });
         }
         let empreinte = sha256(v.to_string().as_bytes());
         if empreinte != self.montre {

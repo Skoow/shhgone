@@ -14,17 +14,17 @@ const PAUSE_MAX: u64 = 60;
 #[derive(Default)]
 pub struct Cachees {
     pub qui: BTreeSet<Ik>,
-    /// Sel et empreinte : le code sert peut-être ailleurs.
-    code: Option<([u8; 16], [u8; 32])>,
+    /// Sel, empreinte (il sert peut-être ailleurs) et nombre de chiffres, pour autant de cases.
+    code: Option<([u8; 16], [u8; 32], u8)>,
     faux: u32,
     /// Fin de la pause, à l'heure du serveur.
     jusque: u64,
     pub montrees: bool,
 }
 
-/// 4 à 6 chiffres.
+/// 4 ou 6 chiffres.
 pub fn valable(code: &str) -> bool {
-    (4..=6).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_digit())
+    matches!(code.len(), 4 | 6) && code.bytes().all(|c| c.is_ascii_digit())
 }
 
 impl Cachees {
@@ -36,7 +36,10 @@ impl Cachees {
         let code = &v["code"];
         Some(Self {
             qui: v["qui"].as_array()?.iter().filter_map(de).collect(),
-            code: de(&code[0]).zip(de(&code[1])),
+            code: de(&code[0])
+                .zip(de(&code[1]))
+                .zip(code[2].as_u64())
+                .map(|((sel, e), n)| (sel, e, n as u8)),
             faux: v["faux"].as_u64()?.try_into().ok()?,
             jusque: v["jusque"].as_u64()?,
             montrees: false,
@@ -45,18 +48,21 @@ impl Cachees {
 
     pub fn en_octets(&self) -> Vec<u8> {
         let qui: Vec<_> = self.qui.iter().map(|ik| b64u(ik)).collect();
-        let code = self.code.as_ref().map(|(sel, e)| [b64u(sel), b64u(e)]);
+        let code = self
+            .code
+            .map(|(sel, e, n)| serde_json::json!([b64u(&sel), b64u(&e), n]));
         serde_json::json!({ "qui": qui, "code": code, "faux": self.faux, "jusque": self.jusque })
             .to_string()
             .into_bytes()
     }
 
-    pub fn a_un_code(&self) -> bool {
-        self.code.is_some()
+    /// Chiffres du code ; 0 : aucun code.
+    pub fn chiffres(&self) -> u8 {
+        self.code.map_or(0, |(_, _, n)| n)
     }
 
     pub fn poser(&mut self, code: &str, sel: [u8; 16]) -> Result<(), Error> {
-        self.code = Some((sel, *argon2id(code.as_bytes(), &sel)?));
+        self.code = Some((sel, *argon2id(code.as_bytes(), &sel)?, code.len() as u8));
         (self.faux, self.jusque) = (0, 0);
         Ok(())
     }
@@ -78,7 +84,7 @@ impl Cachees {
     pub fn essayer(&mut self, code: &str) -> bool {
         let bon = self
             .code
-            .is_some_and(|(sel, e)| argon2id(code.as_bytes(), &sel).is_ok_and(|x| *x == e));
+            .is_some_and(|(sel, e, _)| argon2id(code.as_bytes(), &sel).is_ok_and(|x| *x == e));
         if bon {
             (self.faux, self.jusque, self.montrees) = (0, 0, true);
         }
@@ -97,10 +103,11 @@ mod tests {
     }
 
     #[test]
-    fn de_4_a_6_chiffres() {
+    fn de_4_ou_6_chiffres() {
         for (code, oui) in [
             ("1234", true),
             ("123456", true),
+            ("12345", false),
             ("123", false),
             ("1234567", false),
             ("12a4", false),
@@ -144,6 +151,6 @@ mod tests {
         let o = c.en_octets();
         assert!(!o.windows(6).any(|x| x == b"481736"));
         let d = relue(&c);
-        assert!(d.qui == c.qui && d.a_un_code());
+        assert!(d.qui == c.qui && d.chiffres() == 6);
     }
 }

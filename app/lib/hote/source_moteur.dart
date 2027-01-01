@@ -737,7 +737,7 @@ class SourceMoteur extends SansMoteur {
   bool _estCachee(String ik) => (_cachees['qui'] as List? ?? const []).contains(ik);
 
   @override
-  bool get codeSecret => _cachees['code'] == true;
+  int get codeSecret => _cachees['code'] as int? ?? 0;
   @override
   Future<bool> poseCodeSecret(String code) => _fais('code_cachees', {'code': code});
   @override

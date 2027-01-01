@@ -1772,7 +1772,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Groupe et canal** : on quitte, on ne supprime pas ; quitter retire la discussion de la liste. Membres visibles dans un groupe, jamais
     dans un canal. Une seule durée d'effacement. Thème du groupe ou du canal : celui des administrateurs, ou celui par défaut.
   - **Identité jetable** : 7 jours, prolongée trois fois au plus (28 jours), puis supprimée.
-  - **Code des discussions cachées** : remplacé par D42-285 (4 à 6 chiffres) ; il se tape dans la recherche de Discussions.
+  - **Code des discussions cachées** : remplacé par D42-285 (4 ou 6 chiffres) ; il se tape dans la recherche de Discussions.
   - **Clé de récupération** : plus jamais effacée du presse-papiers par l'app ; affichée de nouveau ou remplacée dans les réglages, après le
     visage ou l'empreinte.
   - **Notes pour moi** : sans coches. **Répondeur** : écouté dans la discussion. **Thème personnalisé** : pour soi, ou le même pour les deux dans une
@@ -1861,7 +1861,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     Panneau : « Maintenir » et « Débloquer » remplacent « Garder » et « Lever » ; pour un Moment, « Laisser en ligne ».
   - **Validé** : échelle des blocages ; lecture des signalements par le propriétaire seul ; canaux dans la première version, membres cachés ; nom du groupe
     visible dans son lien ; noms qui se ressemblent autorisés, sans avertissement ; une nouvelle identité par jour.
-  - **Discussions cachées** : code de 4 à 6 chiffres, au choix (remplace D42-280). La personne n'apparaît plus sur la Carte ; un groupe « Cachées » s'y montre
+  - **Discussions cachées** : code de 4 ou 6 chiffres, au choix (remplace D42-280). La personne n'apparaît plus sur la Carte ; un groupe « Cachées » s'y montre
     avec le code, pour voir et arrêter le partage. Codé le 1er janvier 2027 (pont) : au 5e code faux de suite, une pause de 1 min, doublée à chaque faux, 1 h au
     plus, gardée après un redémarrage et jamais montrée.
   - **Message protégé** : 3 à 5 questions prêtes et la sienne ; trois essais montrés par des marques ; ouvert, un cadenas ouvert. L'expéditeur ne voit plus le
@@ -1904,7 +1904,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Espace en ligne** : 3, 10 et 20 Go (remplace D42-285 ; choisi parmi les trois répartitions qu'il proposait). Y comptent les messages et fichiers envoyés, jusqu'à leur
     réception (7 jours au plus), et les Moments en ligne. Rien de ce qui est reçu ou gardé sur le téléphone n'y compte.
   - **Identités Premium** : 2 profils et 1 jetable. **Vidéo filmée dans une discussion** : 3 min ; Moment : 1 min.
-  - **Code des discussions cachées** : 4 à 6 chiffres ; après 5 codes faux, une pause qui s'allonge, sans rien afficher.
+  - **Code des discussions cachées** : 4 ou 6 chiffres (jamais 5), autant de cases que le code en a ; après 5 codes faux, une pause qui s'allonge, sans rien afficher.
   - **Canaux** : 1 000 abonnés ; l'administrateur voit les demandes et accepte ou non, comme dans un groupe ; il voit les membres et leur profil ; chacun voit le nombre de membres,
     jamais qui ils sont. Pas de relecture extérieure payée : relecture par nous, comme le reste. Limite à écrire : notre propre relecture ne vaut pas un regard extérieur sur un
     chiffrement nouveau.

@@ -36,8 +36,8 @@ void main() {
       // Sans code, rien ne se cache : il n'y aurait plus moyen de la revoir.
       a.cacheDiscussion(ib, true);
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect((a.codeSecret, a.cachee(ib)), (false, false));
-      for (final faux in ['123', '1234567', 'bateau']) {
+      expect((a.codeSecret, a.cachee(ib)), (0, false));
+      for (final faux in ['123', '12345', '1234567', 'bateau']) {
         expect(await a.poseCodeSecret(faux), isFalse, reason: faux);
       }
       expect(await a.poseCodeSecret('4817'), isTrue);
@@ -50,7 +50,7 @@ void main() {
         await a.ferme();
         a = await ouvre(0);
         if (a.porte != Porte.ouverte) await a.entre();
-        await attend(() => a.porte == Porte.ouverte && a.codeSecret, 'relancée');
+        await attend(() => a.porte == Porte.ouverte && a.codeSecret == 4, 'relancée');
         // Le serveur a redonné l'heure.
         await Future<void>.delayed(const Duration(seconds: 2));
       }
@@ -77,7 +77,8 @@ void main() {
       await a.montreCachees('4817');
       expect(vue(), isFalse, reason: 'la pause survit à l’app');
       // Une recherche ordinaire, elle, répond toujours pareil.
-      expect(a.codeSecret, isTrue);
+      expect(await a.poseCodeSecret('481736'), isTrue);
+      await attend(() => a.codeSecret == 6, 'six cases');
       await a.ferme();
     },
     timeout: const Timeout(Duration(minutes: 2)),

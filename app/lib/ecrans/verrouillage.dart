@@ -9,6 +9,7 @@ import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
+import '../commun/segments.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -51,7 +52,7 @@ class EcranVerrouillage extends StatelessWidget {
                   'Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la '
                   'touche Rechercher du clavier. Après 5 codes faux de suite, il ne répond plus pendant une minute, puis '
                   'de plus en plus longtemps, 1 h au plus.',
-              valeur: s.codeSecret ? 'Défini' : 'Non défini',
+              valeur: s.codeSecret > 0 ? '${s.codeSecret} chiffres' : 'Non défini',
               onTap: () async {
                 if (await s.prouve() && context.mounted) await _codeSecret(context);
               },
@@ -75,44 +76,83 @@ class _CodeSecret extends StatefulWidget {
 }
 
 class _CodeSecretState extends State<_CodeSecret> {
-  static const _min = 4, _max = 6;
   final _code = TextEditingController();
+  final _foyer = FocusNode()..requestFocus();
+  late var _long = Donnees.lis(context).codeSecret == 6 ? 6 : 4;
 
   @override
   void dispose() {
     _code.dispose();
+    _foyer.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final code = _code.text, manque = _min - code.length;
+    final c = Th.of(context), code = _code.text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 18,
       children: [
-        Case(
-          child: Row(
-            children: [
-              Expanded(
+        Segments(
+          const ['4 chiffres', '6 chiffres'],
+          choisi: _long == 4 ? 0 : 1,
+          fond: c.creux,
+          onChoix: (i) => setState(() {
+            _long = i == 0 ? 4 : 6;
+            _code.clear();
+          }),
+        ),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 8,
+              children: [
+                for (var i = 0; i < _long; i++)
+                  Container(
+                    width: 42,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.creux,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: i == code.length ? c.action : c.creux, width: 1.5),
+                    ),
+                    child: i < code.length
+                        ? Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(color: c.encre, shape: BoxShape.circle),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0,
+                alwaysIncludeSemantics: true,
                 child: Champ(
                   texte: _code,
-                  indice: '4 à 6 chiffres',
-                  nom: 'Nouveau code',
+                  foyer: _foyer,
+                  indice: '',
+                  nom: 'Nouveau code, $_long chiffres',
                   clavier: TextInputType.number,
                   filtres: [FilteringTextInputFormatter.digitsOnly],
-                  max: _max,
+                  max: _long,
                   suggestions: false,
+                  centre: true,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              if (code.isNotEmpty && manque > 0) Text('encore $manque', style: style(14, 500, Th.of(context).gris)),
-            ],
-          ),
+            ),
+          ],
         ),
         Gros(
           'Enregistrer',
-          onTap: manque > 0
+          onTap: code.length < _long
               ? null
               : () async {
                   final nav = Navigator.of(context), fait = await Donnees.lis(context).poseCodeSecret(code);
