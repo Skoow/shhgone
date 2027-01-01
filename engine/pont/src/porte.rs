@@ -60,7 +60,12 @@ enum Moyen {
 pub enum Passage {
     Entre(Entre),
     Code(Attente),
+    /// Le serveur n'a plus ce compte, ou l'a banni : ce que ce téléphone garde se rouvre, sans lui (D42-303).
+    Ici(Cle),
 }
+
+/// De quoi rouvrir ce que ce téléphone garde : le compte, sa passkey et ses enveloppes.
+pub type Gardee = ([u8; 16], (Vec<u8>, Vec<Enveloppe>));
 
 pub fn mot(e: &Erreur) -> Mot {
     match e {
@@ -274,7 +279,7 @@ pub async fn finir(
 
 // ---------------------------------------------------------------- entrer
 
-async fn connexion(l: &Lien, r: &Reglage) -> Resultat<(Entree, Secret)> {
+async fn connexion(l: &Lien, r: &Reglage) -> Resultat<(Recue, Secret)> {
     let c = recue(l.http(compte::connecter()).await)?;
     let c = compte::lire_ceremonie(&c.lue()).map_err(|e| mot(&e))?;
     let cred = l.passkey("obtenir", &avec_prf(&c.options)?).await;
@@ -282,20 +287,27 @@ async fn connexion(l: &Lien, r: &Reglage) -> Resultat<(Entree, Secret)> {
     let p = preuve(l).await?;
     let a = appareil(l, r, &c.etape).await?;
     let q = compte::connecter_fin(&c.etape, &cred, &champs(&p), &a).map_err(|_| "interne")?;
-    let e = recue(l.http(q).await)?;
-    Ok((compte::lire_entree(&e.lue()).map_err(|e| mot(&e))?, cred))
+    Ok((recue(l.http(q).await)?, cred))
 }
 
 async fn connecter(l: &Lien, r: &Reglage) -> Resultat<(Box<Ouverte>, Secret)> {
-    match connexion(l, r).await? {
-        (Entree::Ouverte(o), cred) => Ok((o, cred)),
-        (Entree::Code { .. }, _) => Err("code"),
+    let (e, cred) = connexion(l, r).await?;
+    match compte::lire_entree(&e.lue()).map_err(|e| mot(&e))? {
+        Entree::Ouverte(o) => Ok((o, cred)),
+        Entree::Code { .. } => Err("code"),
     }
 }
 
-/// Par la passkey, avec le serveur.
-pub async fn par_passkey(l: Lien, r: Reglage) -> Resultat<Passage> {
+/// Par la passkey, avec le serveur ; `ici` : le compte de ce téléphone.
+pub async fn par_passkey(l: Lien, r: Reglage, ici: Option<Gardee>) -> Resultat<Passage> {
     let (e, cred) = connexion(&l, &r).await?;
+    let e = match compte::lire_entree(&e.lue()) {
+        Err(Erreur::Serveur { code, .. }) if matches!(&*code, "identifiants" | "banni") => {
+            let k = ici.and_then(|(h, (_, enveloppes))| compte::rouvrir(&h, &cred, &enveloppes));
+            return k.map(Passage::Ici).ok_or("refuse");
+        }
+        e => e.map_err(|e| mot(&e))?,
+    };
     passer(e, Moyen::Passkey(cred))
 }
 

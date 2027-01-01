@@ -109,6 +109,42 @@ void main() {
     expect(etiquettes(), hasLength(1), reason: 'il reste chloe_d, chiffrée');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  // D42-303 : 13 mois sans ouvrir l'app, ou un bannissement définitif. Ici, un serveur reparti de rien.
+  test('compte effacé du serveur : les notes et les messages gardés se rouvrent', skip: sauf, () async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final tel = await TelephoneEssai.allume(srv);
+    addTearDown(tel.eteins);
+    Future<SourceMoteur> ouvre() => SourceMoteur.ouvre(site: srv.site, plateforme: tel, bibliotheque: pont);
+    var a = await ouvre();
+    expect(await a.compteLibre('alice_f'), isTrue);
+    await a.creeCompte('alice_f');
+    await a.clefGardee();
+    await attend(() => a.porte == Porte.ouverte && a.moi.compte == 'alice_f', 'compte');
+    await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+    String? note(SourceMoteur s) => switch (s.messages(Discussion.idNotes).lastOrNull?.contenu) {
+      Texte(:final texte) => texte,
+      _ => null,
+    };
+    await attend(() => note(a) != null, 'note');
+    await a.prouve();
+
+    await srv.tue();
+    srv.donnees
+      ..deleteSync(recursive: true)
+      ..createSync();
+    await srv.relance();
+    await attend(() => a.porte == Porte.verrouillee, 'la session ne vaut plus rien');
+    expect(note(a), isNull);
+    // La première preuve anti-robot, cherchée d'avance, venait de l'ancien serveur.
+    await a.entre();
+    expect(await a.entre(), Connexion.ouverte);
+    await attend(() => a.porte == Porte.ouverte && note(a) == 'Code du garage', 'rouverte');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    expect((a.porte, note(a)), (Porte.ouverte, 'Code du garage'), reason: 'elle reste ouverte');
+    await a.ferme();
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('passé par un autre téléphone entre-temps', skip: sauf, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);

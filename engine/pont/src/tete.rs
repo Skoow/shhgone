@@ -596,17 +596,17 @@ impl Tete {
                 })
             }
             "entrer" => {
-                let ici = self.compte.as_ref().filter(|_| !self.session_finie);
+                let ici = self.compte.as_ref();
                 let ici = ici.and_then(|c| Some((c.h, c.passkey.clone()?)));
-                match ici.filter(|_| r.vrai("autre") != Some(true)) {
+                let ici = ici.filter(|_| r.vrai("autre") != Some(true));
+                let gardee = ici.clone();
+                match ici.filter(|_| !self.session_finie) {
                     Some((h, passkey)) => Box::pin(async move {
                         Fini::Deverrouillee(n, porte::deverrouiller(l, reglage, h, passkey).await)
                     }),
-                    None => {
-                        Box::pin(
-                            async move { Fini::Passee(n, porte::par_passkey(l, reglage).await) },
-                        )
-                    }
+                    None => Box::pin(async move {
+                        Fini::Passee(n, porte::par_passkey(l, reglage, gardee).await)
+                    }),
                 }
             }
             "cle" => {
@@ -1373,6 +1373,10 @@ impl Tete {
                 self.attente = Some(a);
                 self.rater(n, "code");
             }
+            Fini::Passee(n, Ok(Passage::Ici(k))) => match self.rouvrir(k) {
+                Ok(()) => self.reussir(n, json!({})),
+                Err(e) => self.rater(n, e),
+            },
             Fini::Passee(n, Err(e)) => {
                 self.chercher_preuve();
                 self.rater(n, e);
@@ -2587,6 +2591,7 @@ impl Tete {
                 heure.unwrap_or(0),
             );
             v["compte"]["depuis"] = json!(self.veille.cree);
+            v["compte"]["seul"] = json!(self.session_finie);
             v["demandes"] = (self.recues.iter())
                 .map(|d| vues::demande(d, &self.groupes))
                 .collect();
