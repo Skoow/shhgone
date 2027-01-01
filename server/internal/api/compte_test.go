@@ -305,7 +305,7 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})})
 	expect(t, w, 409, `{"error":"conflict","gen":2}`)
 	s2 := e.recup(t, "203.0.113.30:1", a)
-	// Un seul appareil par compte (13 décembre) : la nouvelle session ferme la précédente.
+	// Un seul appareil par compte : la nouvelle session ferme la précédente.
 	expect(t, e.do(req{method: "GET", path: "/api/account/vault/profile", hdr: sess(a.session)}), 401, `{"error":"session"}`)
 	// Pseudo.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
@@ -427,7 +427,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false}))}), 403, `{"error":"identifiants"}`)
 }
 
-// TestPseudoVerifierParConnexion (audit du 5 décembre) : ouvrir plusieurs étapes d'inscription
+// TestPseudoVerifierParConnexion : ouvrir plusieurs étapes d'inscription
 // ne multiplie pas les vérifications de pseudo. Plafond par connexion (PseudoAdressePer64), en
 // plus du plafond par étape ; une autre connexion garde les siennes.
 func TestPseudoVerifierParConnexion(t *testing.T) {
@@ -465,7 +465,7 @@ func TestPseudoVerifierParConnexion(t *testing.T) {
 		body: mustJSON(map[string]any{"etape": e4, "p_canon": "autre2", "pseudo": "autre2"})}), 200, `{"libre":true}`)
 }
 
-// Audit R2 (5 décembre) : le serveur recalcule p_canon depuis le pseudo affiché qu'il reçoit déjà
+// Le serveur recalcule p_canon depuis le pseudo affiché qu'il reçoit déjà
 // (compte.CanonCorrespond) ; vérification, inscription (passkey_test.go) et changement de
 // pseudo refusent (400) un p_canon qui n'est pas celui du pseudo, sans compter la
 // requête ni rien changer. Un client honnête (p_canon du moteur) passe.
@@ -646,6 +646,7 @@ func TestSiteSansMessagerie(t *testing.T) {
 		{"POST", "/api/directory/keypackages", map[string]any{"kps": []string{enc.EncodeToString(rnd(300))}, "dernier_recours": 0}},
 		{"POST", "/api/directory/tokens", map[string]any{"recherche": []string{enc.EncodeToString(rnd(259))}}},
 		{"POST", "/api/directory/passes", map[string]any{"periode": 0, "requetes": []string{}}},
+		{"POST", "/api/directory/space", map[string]any{"jour": "2026-11-04", "requetes": []string{}}},
 		{"PUT", "/api/account/vault/private", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)}},
 		{"PUT", "/api/account/vault/profile", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-PROF1", 2)}},
 		{"POST", "/api/account/username", map[string]any{"p_canon": "zoe", "pseudo": "zoe"}},

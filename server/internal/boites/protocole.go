@@ -28,7 +28,7 @@ import (
 //   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
 //     RefusBoite ; définitif ; déjà fermée : même résultat) ;
 //   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 ‖ jours u8 (1 ou 7,
-//     sans effet : gardé 7 jours ; id : aussi l'identifiant du fichier ; rejouable) ;
+//     sans effet : gardé 7 jours) ‖ 0 à JetonsMax jetons d'espace de 354 (id : aussi l'identifiant du fichier ; rejouable) ;
 //   - 0x0B ouvrir un fichier : id ‖ boite 16 ‖ lecture 32 ‖ fichier 16 (par son auteur, pour
 //     reprendre l'envoi, ou par un lecteur attendu d'un fichier prêt, sinon RefusFichier) ;
 //   - 0x0C finir un fichier : comme 0x0B (auteur : effacé pour tous ; lecteur : effacé quand il
@@ -65,7 +65,8 @@ import (
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
-//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x10, 0x11 : boite 16 ; 0x0A, 0x0B : EnrFichierDe ;
+//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x10, 0x11 : boite 16 ; 0x0A, 0x0B : EnrFichierDe,
+//     ou pour 0x0A 2 ‖ n u8 : rien n'est créé, il manque n jetons d'espace ;
 //     0x12 : boite 16 ; 0x14, 0x1A : canaux.go ; autres du canal : rien) ;
 //   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
@@ -136,7 +137,7 @@ const (
 	MaxAbonnements       = 1024
 
 	tailleAbonnement = 16 + 32 + 8
-	taillePasse      = 354 // jeton Privacy Pass de type 2
+	tailleJeton      = 354 // jeton Privacy Pass de type 2
 )
 
 // Codes de fermeture du WebSocket des boîtes (mêmes valeurs que ceux du salon).
@@ -179,6 +180,7 @@ type Demande struct {
 	Epoque      uint64       // 0x10
 	Membres     []Membre     // 0x10
 	Place       [32]byte     // 0x11
+	Jetons      [][]byte     // 0x0A ; sous-tranches du message
 	Jeton       []byte       // 0x05, 0x10 (nil : remplacement) ; sous-tranche du message
 	Point       []byte       // 0x06 ; sous-tranche du message
 	Morceau     byte         // 0x07 (0 : le point, ou son premier morceau)
@@ -344,7 +346,7 @@ func lireDemande(b []byte, membre bool) (Demande, error) {
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
 	case DemPasse:
-		if len(p) != taillePasse {
+		if len(p) != tailleJeton {
 			return Demande{}, ErrProtocole
 		}
 		d.Jeton = p
@@ -354,11 +356,14 @@ func lireDemande(b []byte, membre bool) (Demande, error) {
 		}
 		d.Id, d.Boite, d.Lecture = [16]byte(p), [16]byte(p[16:]), [32]byte(p[32:])
 	case DemCreerFic:
-		if len(p) != 85 {
+		if len(p) < 85 || (len(p)-85)%tailleJeton != 0 || len(p) > 85+JetonsMax*tailleJeton {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture, d.Lecture, d.Morceaux = [16]byte(p), [32]byte(p[16:]), [32]byte(p[48:]), binary.BigEndian.Uint32(p[80:])
 		d.Jours = p[84]
+		for p = p[85:]; len(p) > 0; p = p[tailleJeton:] {
+			d.Jetons = append(d.Jetons, p[:tailleJeton])
+		}
 	case DemOuvrirFic, DemFinirFic:
 		if len(p) != 80 {
 			return Demande{}, ErrProtocole

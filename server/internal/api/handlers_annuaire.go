@@ -42,6 +42,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/directory/token-keys", a.clesJetons)
 	mux.HandleFunc("POST /api/directory/tokens", a.jetons)
 	mux.HandleFunc("POST /api/directory/passes", a.passes)
+	mux.HandleFunc("POST /api/directory/space", a.espace)
 	mux.HandleFunc("POST /api/directory/window", a.ouvrirFenetre)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
@@ -248,34 +249,47 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 
 // clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour
 // tous), chacune signée par la clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur,
-// cles: [{ jour, sorte: « recherche » | « demande » | « identite », spki, sig }] }.
+// cles: [{ jour, sorte: « recherche » | « demande » | « identite » | « signalement », spki, sig }], espace?: [{ jour, spki, sig }] } ;
+// espace : fichiers ouverts, les jours dont les jetons d'espace valent encore.
 func (a annuaireAPI) clesJetons(w http.ResponseWriter, r *http.Request) {
 	cl, err := a.a.Cles(r.Context())
 	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}
+	ce, err := a.a.ClesEspace(r.Context())
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
 	type cle struct {
 		Jour  string `json:"jour"`
-		Sorte string `json:"sorte"`
+		Sorte string `json:"sorte,omitempty"`
 		SPKI  string `json:"spki"`
 		Sig   string `json:"sig"`
 	}
-	out := make([]cle, len(cl))
-	for i, c := range cl {
-		out[i] = cle{time.Unix(c.Jour, 0).UTC().Format("2006-01-02"), c.Sorte.String(), b64.EncodeToString(c.SPKI),
-			b64.EncodeToString(c.Sig)}
+	ecrire := func(cl []annuaire.CleDuJour) []cle {
+		out := make([]cle, len(cl))
+		for i, c := range cl {
+			out[i] = cle{time.Unix(c.Jour, 0).UTC().Format(time.DateOnly), c.Sorte.String(), b64.EncodeToString(c.SPKI),
+				b64.EncodeToString(c.Sig)}
+		}
+		return out
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V        int    `json:"v"`
 		Emetteur string `json:"emetteur"`
 		Cles     []cle  `json:"cles"`
-	}{1, a.a.Emetteur(), out})
+		Espace   []cle  `json:"espace,omitempty"`
+	}{1, a.a.Emetteur(), ecrire(cl), ecrire(ce)})
 }
 
 // maxJetonsJSON : 100 + 150 + 1 + 3 demandes de 259 octets (348 caractères base64url, 351 avec
 // guillemets et virgule) et l'enveloppe.
 const maxJetonsJSON = 96 << 10
+
+// maxEspaceJSON : 14 demandes de 351 caractères et l'enveloppe.
+const maxEspaceJSON = 8 << 10
 
 // jetons : { recherche?: [TokenRequest], demande?: […], identite?: […], signalement?: […] } → { recherche, demande, identite, signalement? }
 // (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande, 1 d'identité et 3 de signalement par compte et
@@ -315,6 +329,37 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 		Identite    []string `json:"identite"`
 		Signalement []string `json:"signalement,omitempty"`
 	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2]), encoderTous(s[3])})
+}
+
+// espace : { jour, requetes: [annuaire.LotEspace TokenRequest] } → { signatures } ; jetons d'espace de ce jour, limits.LotsEspace fois
+// par compte (429 ensuite) ; 400 si les fichiers sont fermés ; 503 si les places de signature sont prises.
+func (a annuaireAPI) espace(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Jour     string   `json:"jour"`
+		Requetes []string `json:"requetes"`
+	}
+	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxEspaceJSON) })
+	if err == nil {
+		err = a.c.Attestee(c)
+	}
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	jour, err1 := time.Parse(time.DateOnly, b.Jour)
+	reqs, err2 := decoderTous(b.Requetes)
+	if errors.Join(err1, err2) != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	sigs, err := a.a.EmettreEspace(r.Context(), c, jour.Unix(), reqs)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Signatures []string `json:"signatures"`
+	}{encoderTous(sigs)})
 }
 
 // passes : { periode, requetes: [0 ou annuaire.LotPasses TokenRequest] } → { periode, reste_s, cles: [spki de la

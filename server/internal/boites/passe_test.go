@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func msgPasse(j [taillePasse]byte) []byte { return append([]byte{DemPasse}, j[:]...) }
+func msgPasse(j [tailleJeton]byte) []byte { return append([]byte{DemPasse}, j[:]...) }
 
 // passesFaux : un laissez-passer vaut autant de minutes que son premier octet ; 0 : refusé, 255 : panne.
 type passesFaux struct{ annonces, verifies atomic.Int64 }
@@ -33,7 +33,7 @@ func (p *passesFaux) VerifierPasse(j []byte) (time.Duration, error) {
 }
 
 func passeDe(minutes byte) []byte {
-	var j [taillePasse]byte
+	var j [tailleJeton]byte
 	rand.Read(j[1:])
 	j[0] = minutes
 	return msgPasse(j)

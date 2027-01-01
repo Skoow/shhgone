@@ -8,7 +8,7 @@ d'essai partagée (4 cœurs à 2,3 GHz). Le reste est un calcul, avec ses hypoth
 - **Durées** : une cinquantaine aujourd'hui, neuf défauts. Cinq durées suffisent pour tout ce que voit une personne : **6 h, 24 h, 7 jours, 30 jours, 13 mois**, plus celles des Moments (3, 7 ou 15 jours).
 - **Place** : sur 500 Go, environ 240 Go pour les fichiers. **72 personnes** suffisent à les remplir si chacune remplit son espace ; un usage ordinaire en porte environ **60 000 actives par jour**.
 - **La vraie limite** : 20 000 téléphones connectés en même temps, atteinte à peu près au même moment que le disque.
-- **Le danger** n'est pas l'usage ordinaire, mais une centaine de faux comptes. Le serveur le freine maintenant ; il faut encore les jetons d'espace et l'attestation de l'app (§4).
+- **Le danger** n'est pas l'usage ordinaire, mais une centaine de faux comptes. Le serveur le freine maintenant ; les jetons d'espace bornent chaque compte ; il faut encore l'attestation de l'app obligatoire (§4).
 
 ## 1. Toutes les durées
 
@@ -83,7 +83,7 @@ Les délais techniques (attestation 35 min, captcha 10 min, laissez-passer 1 h, 
 2. **Un document attend 24 h, une photo 7 jours.** Un proche absent un week-end perd le document et garde la photo. De plus, le serveur apprend ainsi que c'est un document. Une seule durée supprime les deux problèmes.
 3. **D42-257 se contredit** : « 24 h au plus » pour les fichiers, puis 7 jours pour les photos, vocaux et vidéos.
 4. **Identité jetable, vidéos, Moments** : chaque fois deux ou trois durées selon le texte lu. Corrigé par D42-298 et D42-299 : 7 jours, prolongeable ; 5 et 3 min ; 3, 7 ou 15 jours.
-5. **Espace** : 5 Go par personne **et par conversation** dans le code ; plusieurs répartitions dans les conceptions. 3, 5 et 10 Go décidés.
+5. **Espace** : 5 Go par compte en sept jours, pour tous (`2027-01-01-gros-fichiers-et-espace-design.md` §3).
 6. **Durée d'un fichier arrondie à l'heure vers le bas** : un document vit entre 23 et 24 h. Sans gravité ; corrigé pour les gros fichiers.
 7. **Minuteurs de 5 min et de 30 jours** : encore lus par le moteur, plus jamais proposés. Sans danger ; à retirer avec le prochain format.
 8. **Trajet** : gardé 72 h, montré sur 24 h au plus.
@@ -198,7 +198,7 @@ Une app modifiée, ou beaucoup de faux comptes. « Ajouté » : codé avec cette
 
 | Attaque | Ce qui bloque | Ce qui manque |
 |---|---|---|
-| Réserver des fichiers sans rien envoyer | **Ajouté** : 30 Go créés par jour et par connexion, 100 Go par adresse IPv4 ou /48 (`limits/compte.go`) ; envoi muet effacé après 1 h (`boites/fichiers.go`) | rien ne borne un **compte** : les jetons d'espace le feront |
+| Réserver des fichiers sans rien envoyer | **Ajouté** : 30 Go créés par jour et par connexion, 100 Go par adresse IPv4 ou /48 (`limits/compte.go`) ; envoi muet effacé après 1 h (`boites/fichiers.go`) | un compte : 5 Go en sept jours, 10 Go au pire avec une app modifiée (`2027-01-01-gros-fichiers-et-espace-design.md` §3) |
 | Remplir la place des fichiers | plafond `SHH_STORAGE_MAX`, place réservée avant le premier octet. **Ajouté** : le dernier quart refuse les gros fichiers ; un seul gros par personne et par conversation | avec les jetons, il faudra encore environ 80 comptes gratuits. Seule l'attestation de l'app rend ces comptes chers |
 | Remplir la place des messages | 256 Mio par jour et par connexion, 768 Mio par IPv4 ou /48 ; 26 Mo par conversation ; un jeton par conversation créée | rien : 80 adresses pendant un jour entier, et l'alerte part avant |
 | Remplir la place des Moments | 10 photos et 10 vidéos par jour et par identité ; place à part. **Ajouté** : mêmes 30 et 100 Go que les fichiers | les compter dans l'espace (jetons) |
@@ -245,7 +245,7 @@ Rien n'est codé. À tenir dès le départ : une notification par conversation e
 ### Ce qui reste vrai
 
 Un attaquant qui a beaucoup d'adresses et beaucoup de vrais téléphones ralentit ou remplit le serveur. Les limites rendent l'attaque chère, longue et visible ; elles ne la rendent pas impossible. Dans l'ordre, pour
-l'ouverture : attestation obligatoire, jetons d'espace, puis protection de l'hébergeur vérifiée au contrat.
+l'ouverture : attestation obligatoire, puis protection de l'hébergeur vérifiée au contrat.
 
 Limite des ajouts : une adresse IPv4 partagée par des milliers de téléphones (réseau mobile) partage ses 100 Go. À 4 Mo de photos et de documents par personne, elle en porte 25 000 ; avec les gros
 fichiers, 5 000.

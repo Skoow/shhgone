@@ -457,7 +457,7 @@ func TestRechercheSansSession(t *testing.T) {
 			}
 		}
 	}
-	permis := map[string]bool{"ecrire": true, "effacer": true, "keyPackages": true, "jetons": true, "passes": true}
+	permis := map[string]bool{"ecrire": true, "effacer": true, "keyPackages": true, "jetons": true, "espace": true, "passes": true}
 	for _, sf := range serverSources(t) {
 		if filepath.Base(sf.path) != "handlers_annuaire.go" {
 			continue

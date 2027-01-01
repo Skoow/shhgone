@@ -560,9 +560,13 @@ func (c *connexion) fichier(d Demande, lim Limites) int {
 			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}
 		d.Fichier = d.Id
-		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux), int(d.Jours))
+		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux), int(d.Jours), d.Jetons...)
 		if err != nil {
 			rendre()
+		}
+		var manque EspaceManque
+		if errors.As(err, &manque) {
+			return c.repondre(EnrResultatDe(d.Id, []byte{2, byte(manque)}))
 		}
 	} else {
 		x, err = c.s.OuvrirFichier(d.Boite, d.Lecture, d.Fichier)

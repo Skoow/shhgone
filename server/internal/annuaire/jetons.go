@@ -14,13 +14,13 @@ import (
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// Jetons anonymes de l'annuaire (conception de la messagerie §6 ; plan de l'étape 1, tâche 6) :
+// Jetons anonymes de l'annuaire (conception de la messagerie §6) :
 // Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/core/src/jetons.rs), émis gratuitement à un compte
 // connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
 // Paris, la même pour tous, tirée d'avance et gardée dans comptes.db
 // (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance
 // et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
-// clé ainsi signée et ne garde pas les clés vues (limite de l'étape 1 : liste à faire, §3). Un
+// clé ainsi signée et ne garde pas les clés vues (limite, §3). Un
 // jeton vaut le jour de sa clé et le lendemain ; son empreinte dépensée est gardée deux jours.
 
 // Sorte : usage d'un jeton, chacune avec ses clés (un jeton de recherche n'ouvre pas une boîte).
@@ -33,7 +33,8 @@ const (
 	Demande Sorte = 2
 	// Identite : création d'une identité ajoutée (CreerIdentite).
 	Identite Sorte = 3
-	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 : laissez-passer.
+	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 : laissez-passer ;
+	// 6 : espace (espace.go).
 	SorteSignalement Sorte = 5
 )
 
@@ -130,11 +131,12 @@ const purgeLot = 1000
 const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
 
 // Purger (janitor.Cles, à chaque passage) : liens d'invitation et blocages échus, clés et jetons dépensés d'avant la veille, qui ne
-// servent plus.
+// servent plus (espace : sept jours).
 func (s *Service) Purger() error {
 	j := s.jetons
 	veille := paris.Etiquette(j.now()) - jourS
-	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < ?`, veille); err != nil {
+	espace := premierEspace(veille + jourS)
+	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < iif(sorte=6, ?, ?)`, espace, veille); err != nil {
 		return err
 	}
 	if _, err := j.db.Exec(sqlLiensEchus, j.now().Unix()); err != nil {
@@ -154,7 +156,7 @@ func (s *Service) Purger() error {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.cache = slices.DeleteFunc(j.cache, func(c cleJeton) bool { return c.jour < veille })
+	j.cache = slices.DeleteFunc(j.cache, func(c cleJeton) bool { return c.jour < veille && (c.sorte != sorteEspace || c.jour < espace) })
 	return nil
 }
 

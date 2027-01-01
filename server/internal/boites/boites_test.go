@@ -829,6 +829,7 @@ func TestColonnesBoites(t *testing.T) {
 		"cles_canal":      {"cle", "boite", "fin"},
 		"signales_canal":  {"publication", "boite", "jour", "motif", "texte"},
 		"demandes_canal":  {"boite", "l", "marque", "jour", "demande"},
+		"places":          {"h", "boite", "l", "jour"},
 		"morceaux_point":  {"boite", "epoque", "administre", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
@@ -846,7 +847,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 16 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 17 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

@@ -8,7 +8,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Schéma de messagerie.db (plan de l'étape 2 de la messagerie, décisions 11 à 14).
+// Schéma de messagerie.db.
 // PRAGMA de store.Pragmas (secure_delete compris), 0600, jamais sauvegardée
 // (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
@@ -22,7 +22,7 @@ import (
 // administrateur anonyme d'un groupe). Une invitation en attente a la ligne d'un membre.
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
-// fichiers, attendus : fichiers.go.
+// fichiers, attendus : fichiers.go ; places : places.go.
 // morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf grand groupe) de
 // l'époque gardée, et morceaux d'un autre pas encore entier. administre (1 : posé par un administrateur d'un
 // groupe) ; boites.point_administre : celui du point gardé ; les deux repassent à 0 quand un administrateur perd
@@ -158,14 +158,14 @@ CREATE INDEX demandes_canal_jour ON demandes_canal(jour);`
 // VersionBase : PRAGMA user_version de messagerie.db ; 4 : le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
-const VersionBase = 8
+const VersionBase = 9
 
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux, schemaLienGroupe)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux, schemaLienGroupe, schemaPlaces)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

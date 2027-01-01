@@ -503,11 +503,19 @@ fn boites_et_jetons_de_transport_v1() {
 fn fichiers() {
     let v = fichier("boites-fichiers-ws-v1.json");
     let c = |label| Vecteur::de(&v, "client", label);
-    let x = c("créer un fichier");
-    let (morceaux, jours) = (x.n("morceaux") as u32, x.n("jours") as u8);
-    let (id, ecriture, lecture) = (x.t("id"), x.t("ecriture"), x.t("lecture"));
-    let m = protocole::creer_fichier(&id, &ecriture, &lecture, morceaux, jours);
-    assert_eq!(m, x.m);
+    for label in ["créer un fichier", "créer un fichier, deux jetons d'espace"] {
+        let x = c(label);
+        let (morceaux, jours) = (x.n("morceaux") as u32, x.n("jours") as u8);
+        let (id, ecriture, lecture) = (x.t("id"), x.t("ecriture"), x.t("lecture"));
+        let jetons = ["jeton_0", "jeton_1"].into_iter();
+        let jetons: Vec<_> = (jetons.filter(|k| x.champs.get(k).is_some()))
+            .map(|k| x.o(k))
+            .collect();
+        let m = protocole::creer_fichier(&id, &ecriture, &lecture, morceaux, jours, &jetons);
+        assert_eq!(m, x.m, "{label}");
+    }
+    let x = Vecteur::de(&v, "serveur", "il manque deux jetons d'espace");
+    assert_eq!(x.m[17..], [2, 2]);
     for (label, finir) in [("ouvrir un fichier", false), ("finir un fichier", true)] {
         let x = c(label);
         let (id, boite, lecture) = (x.t("id"), x.t("boite"), x.t("lecture"));

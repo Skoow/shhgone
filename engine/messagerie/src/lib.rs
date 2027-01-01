@@ -15,6 +15,7 @@ pub mod contacts;
 pub mod contrats;
 pub mod conversations;
 pub mod discussions;
+mod espace;
 pub mod fichiers;
 mod fil;
 mod garde;

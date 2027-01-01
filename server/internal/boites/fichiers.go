@@ -61,9 +61,6 @@ const (
 	heureS = 3600
 )
 
-// PlaceAuteur : octets gardés au plus des fichiers d'un même lecteur dans une boîte.
-var PlaceAuteur = segments.TotalSize(MorceauxMax)
-
 // ErrFichier : fichier inconnu, effacé, d'une autre boîte, ou qui n'attend pas ce lecteur.
 var ErrFichier = segments.ErrNotFound
 
@@ -88,8 +85,9 @@ CREATE TABLE attendus(
 type fichiers struct {
 	st *blob.Store // nil : aucun fichier (OuvrirFichiers jamais appelée)
 	// gele : nouveaux fichiers refusés par l'exploitant (reprise et lecture permises).
-	gele func() bool
-	max  int64
+	gele   func() bool
+	max    int64
+	espace Espace
 	// placeMu : « place libre ? » et la réservation, une création à la fois.
 	placeMu sync.Mutex
 	flux    segments.Streams // lectures en cours, par nom de fichier
@@ -112,10 +110,10 @@ var reserverFichier = (*blob.Store).Reserve
 func nomBlob(id [16]byte) string { return base64.RawURLEncoding.EncodeToString(id[:]) }
 
 // OuvrirFichiers : fichiers rangés dans st, sous le plafond max, messages compris ;
-// gele : nouveaux fichiers refusés (reprise et lecture permises). À appeler avant de servir : lignes sans fichier effacées, puis premier
+// gele : nouveaux fichiers refusés (reprise et lecture permises) ; espace : vérifie un jeton d'espace. À appeler avant de servir : lignes sans fichier effacées, puis premier
 // passage de PurgerFichiers.
-func (s *Service) OuvrirFichiers(st *blob.Store, gele func() bool, max int64) error {
-	s.fic.st, s.fic.gele, s.fic.max = st, gele, max
+func (s *Service) OuvrirFichiers(st *blob.Store, gele func() bool, max int64, espace Espace) error {
+	s.fic.st, s.fic.gele, s.fic.max, s.fic.espace = st, gele, max, espace
 	noms, err := st.List()
 	if err != nil {
 		return err
@@ -215,13 +213,18 @@ type EtatFichier struct {
 }
 
 // CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
-// lecteur de jeton j, gardé JoursMedia jours au plus (gros : HeuresGros) ; place réservée sur le disque. Même demande rejouée :
+// lecteur de jeton j, qui dépose ces jetons d'espace, gardé JoursMedia jours au plus (gros : HeuresGros) ; place réservée sur le disque. Même demande rejouée :
 // l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au plus ; lu par tout membre jusqu'à sa
 // fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte, ou trop de monde pour un gros fichier) ; ErrBoite ;
-// ErrFermee ; ErrPleine (PlaceAuteur, un autre gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le disque).
-func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) (EtatFichier, error) {
+// ErrFermee ; ErrPleine (un autre gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le disque) ;
+// ErrJeton ; EspaceManque. Un refus ne dépense aucun jeton, sauf le disque plein : leur place reste à l'auteur.
+func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int, jetons ...[]byte) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
 		return EtatFichier{}, ErrRequete
+	}
+	deposes, err := s.verifierEspace(jetons)
+	if err != nil {
+		return EtatFichier{}, err
 	}
 	v, boite := deriver(e)
 	l := lecteur(j)
@@ -234,7 +237,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 	}
 	plein := s.fic.gele() || s.Place()+taille > plafond
 	existe := false
-	err := s.tx(func(tx *store.Tx) error {
+	err = s.tx(func(tx *store.Tx) error {
 		var g []byte
 		var fermee, canal bool
 		err := tx.QueryRow(`SELECT v, fermee, canal FROM boites WHERE boite=?`, boite[:]).Scan(&g, &fermee, &canal)
@@ -265,13 +268,15 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		var n, m, gros int64
-		if err := tx.QueryRow(`SELECT count(*), coalesce(sum(morceaux), 0), count(*) FILTER (WHERE morceaux>?) FROM fichiers WHERE boite=? AND auteur=?`,
-			MorceauxCanal, boite[:], l[:]).Scan(&n, &m, &gros); err != nil {
+		var gros int
+		if err := tx.QueryRow(`SELECT count(*) FROM fichiers WHERE boite=? AND auteur=? AND morceaux>?`, boite[:], l[:], MorceauxCanal).Scan(&gros); err != nil {
 			return err
 		}
-		if plein || morceaux > MorceauxCanal && gros > 0 || n*segments.Header+m*segments.ChunkCT+taille > PlaceAuteur {
+		if plein || morceaux > MorceauxCanal && gros > 0 {
 			return ErrPleine
+		}
+		if err := s.placer(tx, boite, l, deposes, morceaux); err != nil {
+			return err
 		}
 		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, jours, fin, masque) VALUES(?,?,?,?,?,?,?)`,
 			id[:], boite[:], l[:], morceaux, jours, s.finFichier(), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
@@ -415,6 +420,9 @@ func (s *Service) PurgerFichiers() error {
 		return err
 	}
 	s.retirerFichiers(effaces)
+	if _, err := s.db.Exec(`DELETE FROM places WHERE jour < ?`, s.premierJour()); err != nil {
+		return err
+	}
 	envois, err := idsFichiers(s.lecture, `SELECT fichier FROM fichiers WHERE masque IS NOT NULL`)
 	if err != nil {
 		return err

@@ -160,6 +160,7 @@ pub enum Evenement {
         fichier: Id,
         quoi: SurFichier,
         acces: Option<(Jeton, Jeton)>,
+        jetons: Vec<Vec<u8>>,
     },
     /// Ferme la boîte pour de bon (blocage) ; `lecture` : notre jeton, boîte abonnée ou non.
     FermerBoite {
@@ -317,6 +318,8 @@ pub enum Resultat {
     PointInconnu,
     Relais(Relais),
     Fichier(Place),
+    /// Fichier pas créé : il manque ce nombre de jetons d'espace.
+    EspaceManque(u8),
     FichierFini,
     BoiteFermee,
     Canal(Vec<u8>),
@@ -655,6 +658,7 @@ impl Transport {
                 fichier,
                 quoi,
                 acces,
+                jetons,
             } => match acces.or_else(|| {
                 let c = cx.garde.convs.get(&boite)?;
                 Some((c.ecriture, c.lecture))
@@ -663,7 +667,9 @@ impl Transport {
                     let (sorte, m) = match quoi {
                         SurFichier::Creer { morceaux, jours } => (
                             Sorte::Fichier,
-                            protocole::creer_fichier(&id, &ecriture, &lecture, morceaux, jours),
+                            protocole::creer_fichier(
+                                &id, &ecriture, &lecture, morceaux, jours, &jetons,
+                            ),
                         ),
                         _ => {
                             let finir = quoi == SurFichier::Finir;
@@ -1087,6 +1093,7 @@ impl Transport {
                 Err(invalide)
             }
             (Ok(d), Sorte::Canal) => Ok(Resultat::Canal(d.to_vec())),
+            (Ok([2, n]), Sorte::Fichier) => Ok(Resultat::EspaceManque(*n)),
             (Ok(d), Sorte::Fichier) => {
                 (protocole::lire_place(d).map(Resultat::Fichier)).ok_or(invalide)
             }

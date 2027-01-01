@@ -1,6 +1,6 @@
-# Gros fichiers, et espace de 3, 5 et 10 Go (D42-289, D42-294, D42-298)
+# Gros fichiers, et espace de 5 Go (D42-289, D42-294, D42-298, D42-303)
 
-**Codé : serveur, durée, taille et un seul gros fichier par conversation (§1) ; moteur et app, envoi et réception sans copie (§5). Conception seulement : permis (§2) et jetons d'espace (§3).** Les fichiers restent fermés (`SHH_FICHIERS=0`).
+**Codé : serveur, durée, taille et un seul gros fichier par conversation (§1) ; moteur et app, envoi et réception sans copie (§5) ; jetons d'espace, serveur et moteur (§3). Conception seulement : permis (§2).** Les fichiers restent fermés (`SHH_FICHIERS=0`).
 Chiffres et hypothèses : `docs/conception/etudes/2027-01-01-durees-et-place.md`.
 
 ## 1. Un gros fichier
@@ -26,45 +26,50 @@ Aujourd'hui le serveur tient « un seul » par personne **et par conversation** 
 
 Le permis rendu ne se relie ni au fichier d'avant, ni au compte. Aucun plafond par jour. Deux gros fichiers au plus autour d'un changement de période. Téléphone perdu : un permis neuf à la période suivante.
 
-## 3. L'espace : des jetons, tenus par le serveur
+## 3. L'espace : 5 Go pour tous, des jetons tenus par le serveur (codé, D42-303)
 
-L'app seule ne suffit pas : une app modifiée ne compterait pas (décision du propriétaire, D42-298). Au plus simple :
+Il n'est dans aucune offre et l'app n'en parle que plein : « attendez que le fichier précédent soit reçu ». Il protège le disque du serveur.
 
-1. **Un jeton vaut 50 Mo pendant 7 jours.** Gratuit : 60. Confort : 100. Premium : 200. Le serveur sait combien il en a donné à un compte ces 7 derniers jours, et n'en donne pas plus.
-2. L'app **dépose** un jeton dans une conversation quand elle en a besoin : elle y a 50 Mo de place pendant 7 jours. Un gros fichier en demande autant que sa taille : 60 pour 3 Go.
-3. Dans cette conversation, un fichier effacé **rend sa place aussitôt**, sans rien demander. Cinquante photos tiennent donc dans un seul jeton.
-4. À 7 jours, la place disparaît et le compte a droit à un jeton neuf.
+1. **Un jeton donne 50 Mo de place dans une conversation** (800 morceaux), jusqu'à sept jours après le jour de sa clé, ce jour compris. Il est anonyme : signé en aveugle pour le compte, vérifié par la connexion des
+   conversations, qui ne dit pas le compte (Privacy Pass, même bibliothèque que les autres jetons, sorte 6, une clé par jour).
+2. **Un lot de 14 par jour**, toujours entier et pris que l'on envoie ou non : le prendre ne dit rien des envois. Un compte neuf, ou un téléphone resté éteint, prend les lots des sept derniers jours : 98 jetons, **5,1 Go**.
+3. L'app envoie un fichier sans jeton. S'il manque de la place, le serveur répond combien de jetons, ne crée rien, et l'app refait la demande avec eux, les plus anciens d'abord : 1 pour une photo dans une nouvelle
+   conversation, 41 pour 2 Go.
+4. Dans cette conversation, un fichier effacé **rend sa place aussitôt**. Cinquante photos tiennent donc dans un seul jeton.
 
-**Ce qui est relié** : rien de plus qu'aujourd'hui. Le serveur sait déjà que tel lecteur anonyme a envoyé tels fichiers dans telle conversation ; la place est comptée à cet endroit, et nulle part ailleurs. Les casiers de
-`2026-12-31-espace-en-ligne-design.md`, qui reliaient les conversations entre elles, sont abandonnés.
+| Élément | Où |
+|---|---|
+| Lots | `POST /api/directory/space`, session du compte (`annuaire/espace.go`) ; clés signées dans `GET /api/directory/token-keys`, champ `espace`, absentes quand les fichiers sont fermés |
+| Dépôt | demande `0x0A`, 0 à 41 jetons à la fin ; réponse `0x87` `2 ‖ n` : il en manque n (`boites/places.go`) |
+| App | `engine/messagerie/src/espace.rs` ; jetons gardés dans la réserve chiffrée du téléphone, effacés par « Se déconnecter » |
+
+**Ce que le serveur garde** : l'empreinte de chaque jeton déposé, la boîte, le lecteur anonyme et le jour de la clé, sept jours au plus. Il sait déjà que ce lecteur envoie dans cette boîte ; rien ne relie deux boîtes entre elles
+ni au compte. L'app y veille : elle retire un jeton de sa réserve avant de le présenter, et ne le présente jamais ailleurs. Le nombre de lots pris par un compte n'est qu'en mémoire, sous une empreinte à clé.
 
 | App modifiée | Ce qui se passe |
 |---|---|
 | Ne pas compter | le serveur refuse le fichier sans place |
-| Rejouer un jeton | empreinte des jetons dépensés, gardée 7 jours |
-| Demander plus de jetons | le nombre vient de l'offre connue du serveur |
+| Rejouer un jeton, même dans vingt boîtes en même temps | empreinte unique en base : une seule boîte le garde |
+| Demander plus de jetons | deux lots par jour et par compte : le second sert après une déconnexion ou une réponse perdue. Au pire **10 Go** au lieu de 5 |
+| Redémarrage du serveur | les lots se redemandent : 10 Go de plus, une fois par redémarrage |
+| Inventer un jeton, ou en présenter d'une autre sorte | signature vérifiée sous la clé d'espace du jour |
 | Prêter ses jetons | sans gain : le total ne change pas |
-| Attendre le dernier jour pour déposer | deux fois l'espace au plus, pendant quelques jours |
+| Déposer le dernier jour | le fichier reste jusqu'à sa propre échéance : deux fois l'espace au plus, quelques jours |
+| Créer des comptes | l'attestation de l'app, un compte par téléphone ; c'est le vrai plafond |
 
-- **Téléphone perdu, ou jetons perdus** : la place revient seule, au plus tard 7 jours après.
-- **Messages écrits** : hors de l'espace. Un plafond par conversation suffit (60 par minute, 26 Mo en attente), déjà codé.
-- **Moments publics** : le serveur connaît leur taille et leur identité, mais pas toujours le compte. L'app y dépose des jetons comme dans une conversation ; leur durée suit celle du Moment (3, 7 ou 15 jours), donc un jeton pour
-  15 jours en coûte deux ou trois. À préciser avant de coder.
-- **Limite à dire** : la place est par tranches de 50 Mo **par conversation**. Un compte gratuit peut envoyer des photos dans 60 conversations différentes en 7 jours, pas plus. Des jetons de 20 Mo en permettraient 150, pour
-  deux fois et demie le calcul : proposé si 60 paraît court.
+**Limites**
+
+- **La place reste dans sa conversation** jusqu'à l'échéance du jeton, même vide. Qui envoie 2 Go à deux personnes dans la semaine, puis à une troisième, attend des jetons neufs, même si tout est reçu. De même, 98
+  conversations au plus reçoivent un fichier en sept jours. Rendre une place vide contre des jetons neufs, signés en aveugle, est possible : à coder si l'usage le montre.
+- **Troisième déconnexion en sept jours** : plus de lot pour les jours déjà pris deux fois ; au plus tard le lendemain, 14 jetons.
+- **App tuée** entre la sortie d'un jeton de la réserve et l'envoi : ce jeton est perdu.
+- **Messages écrits** : hors de l'espace. Un plafond par conversation suffit (60 par minute, 26 Mo en attente).
+- **Moments** : pas comptés. Ils ont leur place à part, et 10 photos et 10 vidéos par jour et par identité. À décider.
 
 ### Coût
 
-Mesuré sur la machine d'essai partagée : 4,3 ms par signature (2,5 à 3 ms sur une machine libre), 0,08 ms pour en vérifier une.
-
-| | Jetons en 7 jours | Processeur par compte |
-|---|---|---|
-| Usage ordinaire, 10 conversations avec photos | 10 | 0,04 s |
-| Gratuit, tout pris | 60 | 0,26 s |
-| Premium, tout pris | 200 | 0,86 s |
-
-170 000 comptes qui prendraient tout à 60 jetons : 17 signatures par seconde, soit **7 % d'un cœur**. L'app prend ses jetons d'avance, par petits lots : aucun envoi n'attend une signature. Sur le disque : 32 octets par
-jeton dépensé, et une ligne par conversation où l'on envoie.
+Machine d'essai partagée : un lot prend 55 ms, la vérification d'un jeton 0,05 à 0,08 ms. Créer un fichier prend 1,0 ms sans jeton, 1,2 ms avec un et 14 ms avec 41, 100 000 places déjà gardées. 170 000 comptes qui
+prennent tous leur lot : 28 signatures par seconde en moyenne, soit 11 % d'un cœur. Les premières ouvertures du jour se suivent, et la file des signatures les étale.
 
 ## 4. Fin d'abonnement et deuxième profil (étude, rien n'est codé)
 

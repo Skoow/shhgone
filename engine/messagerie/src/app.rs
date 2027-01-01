@@ -31,7 +31,7 @@
 //!   des dates reçues, plus le temps passé depuis à l'horloge monotone : une réponse lente ou
 //!   rejouée ne la recule pas ; un saut de plus de 5 min attend d'être confirmé. Rien n'est ouvert
 //!   avant la première.
-//! - **Sans réseau après une relance** (30 décembre 2026) : l'app garde cette heure avec le compteur du
+//! - **Sans réseau après une relance** : l'app garde cette heure avec le compteur du
 //!   téléphone et l'identifiant de son démarrage ([`Action::Ancre`]). Même démarrage : l'heure est
 //!   exacte, les fils gardés se lisent dès [`Evenement::Ouvrir`], ce qui est échu en est parti avant,
 //!   le reste part à son heure ; ce qu'on écrit attend l'ouverture. Téléphone redémarré, ou compteur
@@ -1364,6 +1364,7 @@ impl App {
                     ik,
                     fichier: piece,
                     quoi,
+                    jetons: Vec::new(),
                 },
                 // Redite, l'invitation reste dans le fil : sa réponse ne sert à personne.
                 D::Entrer { s_conv, acces } => V::EntrerGroupe {

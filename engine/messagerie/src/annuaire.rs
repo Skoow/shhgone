@@ -286,6 +286,12 @@ pub(crate) fn emettre_passes(periode: u64, requetes: &[Vec<u8>]) -> Requete {
     requete(Methode::Post, "directory/passes".into(), true, Some(corps))
 }
 
+/// Jetons d'espace du jour `jour` (session) : [`crate::espace::LOT`] demandes faites sous sa clé ; [`lire_espace`].
+pub(crate) fn emettre_espace(jour: u32, requetes: &[Vec<u8>]) -> Requete {
+    let corps = json!({ "jour": date_iso(jour.into()), "requetes": liste(requetes) });
+    requete(Methode::Post, "directory/space".into(), true, Some(corps))
+}
+
 /// Signalement de `vise`, sur la foi de `origine`.
 pub struct Signalement<'a> {
     pub vise: &'a [u8; 32],
@@ -668,6 +674,26 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
     Ok((emetteur.to_owned(), cles?))
 }
 
+/// Jour, clé publique, signature du serveur.
+pub(crate) type CleEspace = (u32, Vec<u8>, [u8; 64]);
+
+/// Clés des jetons d'espace de la même réponse ; fichiers fermés : aucune.
+pub(crate) fn lire_cles_espace(r: &Reponse) -> Resultat<Vec<CleEspace>> {
+    let o = objet(r)?;
+    let Some(l) = o.get("espace").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    let cle = |c: &Value| {
+        let jour = c.get("jour").and_then(Value::as_str).and_then(jour_iso);
+        Ok((
+            jour.ok_or(INVALIDE)?,
+            dec(c.get("spki"))?,
+            tab(c.get("sig"))?,
+        ))
+    };
+    l.iter().map(cle).collect()
+}
+
 /// Signatures aveugles des demandes de jetons, dans l'ordre : `n` de chaque [`Sorte`].
 pub fn lire_jetons(r: &Reponse, n: [usize; 4]) -> Resultat<[Signatures; 4]> {
     let o = objet(r)?;
@@ -691,6 +717,13 @@ pub(crate) struct Passes {
     pub reste_ms: u64,
     pub cles: [Vec<u8>; 2],
     pub signatures: Signatures,
+}
+
+/// Signatures aveugles des demandes d'espace, dans l'ordre.
+pub(crate) fn lire_espace(r: &Reponse) -> Resultat<Signatures> {
+    let o = objet(r)?;
+    let l = o.get("signatures").and_then(Value::as_array);
+    l.ok_or(INVALIDE)?.iter().map(|v| dec(Some(v))).collect()
 }
 
 pub(crate) fn lire_passes(r: &Reponse) -> Resultat<Passes> {

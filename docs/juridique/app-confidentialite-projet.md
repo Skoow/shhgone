@@ -37,6 +37,7 @@ Nous écrire : contact@shhgone.com. Nous n'avons pas de délégué à la protect
 | **Une demande de contact** : chiffrée, avec son jour d'arrivée | la remettre à la bonne personne | jusqu'à la réponse, 30 jours au plus |
 | **Un message en attente** : chiffré, avec son jour d'arrivée | le remettre | jusqu'à ce que tous l'aient reçu, 7 jours au plus |
 | **Un fichier en attente** : chiffré | le remettre | jusqu'à la réception ; au plus 7 jours, ou 6 heures environ pour un fichier de plus de 50 Mo |
+| **La place de tes fichiers** : des jetons anonymes, sans ton compte | éviter qu'une seule personne remplisse nos disques | au plus 7 jours |
 | **La boîte de chaque conversation** : un numéro sans nom ni compte, un code par membre et, pour un groupe, lesquels de ces codes l'administrent, des jours d'activité, si elle est fermée, un point de reprise chiffré | faire passer les messages | 430 à 437 jours après sa dernière activité ; 30 jours si elle n'a jamais servi |
 | **Un lien d'invitation** : un code tiré du lien et son heure de fin, pas pour qui il est | qu'il ne serve qu'une fois | jusqu'à son ouverture, 25 heures au plus |
 | **L'adresse de notification** de ton téléphone | te prévenir | tant que tu acceptes les notifications `[À CONFIRMER : durée et effacement, à concevoir]` |

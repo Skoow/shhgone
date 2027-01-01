@@ -55,7 +55,7 @@ func vecteursAttendus() vecteursWS {
 	vol := append([]byte("SHC4\x01"), remplir("volatile", TailleTrame-5)...)
 	pt := append(append([]byte("SHP1"), binary.BigEndian.AppendUint64(nil, 7)...), remplir("point", TaillePoint-12)...)
 	h1 := h16("retire")
-	ps, an := remplir("passe", taillePasse), AnnoncePasses{Periode: 994000, Kids: [3][32]byte{{}, h32("kid"), h32("kid-suivant")}}
+	ps, an := remplir("passe", tailleJeton), AnnoncePasses{Periode: 994000, Kids: [3][32]byte{{}, h32("kid"), h32("kid-suivant")}}
 	l2, j := h32("lecture-2"), remplir("jeton", 70)
 	relais := []byte(`{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"bbbbbbbbbbbbbbbbbbbbbbbbbbb=","ttl_s":14400}`)
 	ma := Membre{lecteur(l), true}
@@ -65,8 +65,8 @@ func vecteursAttendus() vecteursWS {
 		return messageWS{champs, label, x(b), int(t)}
 	}
 	return vecteursWS{
-		About: "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; " +
-			"lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, " +
+		About: "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go), " +
+			"écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, " +
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
 			"par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +

@@ -1,5 +1,4 @@
-//! Contacts de la messagerie, portés de `web/src/contacts/contacts.ts` (conception messagerie
-//! 2026-12-14 §5, §6). Même forme que les conversations, qu'elle tient :
+//! Contacts de la messagerie (conception messagerie 2026-12-14 §5, §6). Même forme que les conversations, qu'elle tient :
 //! `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`. L'app envoie les requêtes décrites
 //! ([`Action::Requete`], [`crate::annuaire`]), lit et écrit le coffre privé du serveur, dont elle
 //! ne voit que des octets à déchiffrer ou à chiffrer ([`Action::Coffre`]), écrit l'enregistrement
@@ -11,7 +10,7 @@
 //! modification rejouée sur le coffre du serveur s'il a changé ailleurs ; celles que les
 //! conversations demandent y passent aussi. Lu une première fois à l'inscription, relu sur [`Evenement::RelireCoffre`].
 //!
-//! Part 2 : **inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
+//! **Inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
 //! 1. identité, boîte de demandes et secret du QR tirés s'ils manquent, écrits au coffre avec le
 //!    niveau, avant toute requête ;
 //! 2. trousseau des clés de demandes tourné au jour de l'appareil (neuf s'il manque), gardé au
@@ -1238,8 +1237,12 @@ impl Contacts {
         let (mut out, mut actions) = (Vec::new(), Vec::new());
         self.commun.jour = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         self.commun.maintenant = cx.maintenant;
-        for e in self.commun.entrer(cx, e, &mut out) {
-            self.donner(cx, None, e, &mut actions);
+        let mut reste = vec![e];
+        while let Some(e) = reste.pop() {
+            for e in self.commun.entrer(cx, e, &mut out) {
+                self.donner(cx, None, e, &mut actions);
+            }
+            reste.append(&mut self.commun.repartis);
         }
         while let Some(f) = self.commun.finis.pop_front() {
             match f {
@@ -2027,7 +2030,7 @@ fn mon_ik(commun: &Commun, id: Option<IdIdentite>) -> Result<Ik, Erreur> {
     ma_cle(commun, id).map(|c| c.ik())
 }
 
-/// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
+/// Graine d'identité, `s_boite` et trousseau du coffre.
 fn secrets(
     commun: &Commun,
     id: Option<IdIdentite>,

@@ -41,7 +41,7 @@ import (
 
 func main() {
 	// Une panique non rattrapée n'écrit aucune pile ni valeur sur stderr (journaux) : une
-	// variable locale peut contenir un identifiant de compte ou un jeton (audit du 5 décembre).
+	// variable locale peut contenir un identifiant de compte ou un jeton.
 	debug.SetTraceback("none")
 	os.Exit(runCmd(os.Args, os.Stdout, os.Stderr))
 }
@@ -264,7 +264,9 @@ const (
 func ouvrirFichiers(cfg config.Config, cpt *comptes, gate *blob.Gate) error {
 	st := &blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate}
 	gels := maintenance.Gels(cfg.DataDir)
-	if err := cpt.boites.OuvrirFichiers(st, func() bool { return gels.Gele(maintenance.Fichiers) }, cfg.StorageMaxBytes); err != nil {
+	// L'annuaire s'ouvre après les fichiers.
+	espace := func(j []byte) (int64, error) { return cpt.annuaire.VerifierEspace(j) }
+	if err := cpt.boites.OuvrirFichiers(st, func() bool { return gels.Gele(maintenance.Fichiers) }, cfg.StorageMaxBytes, espace); err != nil {
 		return err
 	}
 	// Sondes laissées par un arrêt brutal pendant CheckAllocate.
@@ -423,7 +425,7 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, gate 
 		}
 		cpt.svc = svc
 		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
-			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments}); err != nil {
+			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments, Fichiers: cfg.Fichiers}); err != nil {
 			return err
 		}
 		if cfg.Canaux {
@@ -578,7 +580,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		defer ad.hist.Close()
 	}
 	defer startAdmin(cfg, out, ad)()
-	// Entretien hors de ctx (revue finale) : à l'arrêt (SIGTERM), srv.Shutdown laisse jusqu'à
+	// Entretien hors de ctx : à l'arrêt (SIGTERM), srv.Shutdown laisse jusqu'à
 	// shutdownTimeout aux requêtes en cours ; l'entretien (vidages du WAL) tourne jusqu'au bout.
 	// Arrêté par jcancel (defer ci-dessous), donc après srv.Shutdown et la fin de Serve, ou au
 	// retour sur une erreur de Serve.
@@ -607,7 +609,8 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 				// Les laissez-passer d'abord : la connexion des boîtes les attend.
 				passes := cpt.annuaire.TirerPasses(ctx)
 				_, err := cpt.annuaire.Cles(ctx)
-				return errors.Join(passes, err, cpt.annuaire.Purger())
+				_, errEspace := cpt.annuaire.ClesEspace(ctx)
+				return errors.Join(passes, err, errEspace, cpt.annuaire.Purger())
 			}, time.Hour)
 		})
 		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).

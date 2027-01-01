@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -85,6 +86,19 @@ func TestDisquePleinAuRedemarrage(t *testing.T) {
 	startServe(t, cfg)
 }
 
+// donnerPlace : à chaque lecteur la place d'un fichier de 50 Mo, comme un jeton d'espace déposé.
+func donnerPlace(t *testing.T, cfg config.Config) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(cfg.DataDir, "messagerie.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO places SELECT randomblob(32), boite, l, 86400000000 FROM lecteurs`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Fichiers de la messagerie, branchés comme par serve : dans fichiers/, sous SHH_STORAGE_MAX moins
 // la place des messages, et aucun nouveau pendant un gel.
 func TestFichiersSousLePlafond(t *testing.T) {
@@ -107,6 +121,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 	if _, err := cpt.boites.Creer(e, [][32]byte{a, b}, nil); err != nil {
 		t.Fatal(err)
 	}
+	donnerPlace(t, cfg)
 	if err := freeze(maintenance.Gels(cfg.DataDir).Fichier(maintenance.Fichiers)); err != nil {
 		t.Fatal(err)
 	}

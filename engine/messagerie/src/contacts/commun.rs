@@ -1,10 +1,11 @@
 //! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé
-//! de l'annuaire, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
+//! de l'annuaire, laissez-passer, espace en ligne, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
 use super::{Action, Ecriture, Erreur, Evenement, INVALIDE, Recue, Vignettes};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{self, ErreurEcriture, IdIdentite, Jeu, Prive};
-use crate::conversations::{Cx, Evenement as C};
+use crate::conversations::{Action as A, Cx, Evenement as C};
+use crate::espace::Espace;
 use crate::garde::Secret;
 use crate::passes::{Passes, Sortie};
 use serde_json::{Value, json};
@@ -92,16 +93,22 @@ pub(super) struct Commun {
     /// Un besoin à la fois, dans l'ordre.
     en_cours: Option<(Besoin, Attente)>,
     passes: Passes,
+    espace: Espace,
+    /// Envois qui repartent, à traiter avant de rendre la main.
+    pub repartis: Vec<Evenement>,
     /// Photo de chaque identité en petit, si l'app l'a dite.
     pub vignettes: Option<Vignettes>,
 }
 
 impl Commun {
     pub fn ouvrir(coffre: coffres::Coffre<Prive>, hote: String, jetons: Option<Secret>) -> Self {
-        let (reserve, passes) = jetons.and_then(lire_reserve).unzip();
+        let (reserve, mut gardes) = jetons.and_then(lire_reserve).unzip();
+        let mut garde = |cle| gardes.as_mut()?.get_mut(cle).map(Value::take);
         Self {
             coffre,
-            passes: Passes::nouveau(hote.clone(), passes.flatten().as_ref()),
+            passes: Passes::nouveau(hote.clone(), garde("passes").as_ref()),
+            espace: Espace::nouveau(hote.clone(), garde("espace").as_ref()),
+            repartis: Vec::new(),
             cle_serveur: None,
             jour: 0,
             maintenant: 0,
@@ -140,6 +147,7 @@ impl Commun {
         self.au_coffre(coffres::Evenement::Fermer, out);
         self.reserve = Reserve::default();
         self.passes.vider();
+        self.espace.vider();
         self.besoins.clear();
         (self.en_cours, self.regarnir) = (None, None);
     }
@@ -310,7 +318,9 @@ impl Commun {
         }
         let sorte = match besoin {
             Besoin::Jeton(_, s) => s,
-            Besoin::Regarnir if self.manque() != [0; 4] => return self.remplir(out),
+            Besoin::Regarnir if self.manque() != [0; 4] || self.espace.en_retard(self.jour) => {
+                return self.remplir(out);
+            }
             Besoin::Regarnir if self.a_garder => return self.garder_jetons(None, out),
             Besoin::Regarnir => return self.finir(cx, Ok(Vec::new()), out),
         };
@@ -346,8 +356,10 @@ impl Commun {
             v["signalement"] = b64(s).into();
         }
         v["passes"] = self.passes.en_json();
+        v["espace"] = self.espace.en_json();
         let ecriture = self.suivant();
         (self.a_garder, self.passes.a_garder) = (false, false);
+        self.espace.ecriture(ecriture);
         out.push(Action::Jetons {
             ecriture,
             octets: Zeroizing::new(v.to_string().into_bytes()),
@@ -355,7 +367,7 @@ impl Commun {
         ecriture
     }
 
-    // ------------------------------------------------------------ laissez-passer des boîtes
+    // ------------------------------------------------------------ laissez-passer des boîtes, espace
 
     /// Événement tel que les identités doivent le recevoir ; aucun : il n'était que pour les
     /// laissez-passer.
@@ -364,6 +376,11 @@ impl Commun {
             Evenement::Reponse { requete, reponse } if self.passes.attend(requete) => {
                 let r = reponse.as_ref().map(|r| r.http(cx));
                 self.passes.reponse(cx, r.as_ref());
+                return Vec::new();
+            }
+            Evenement::Reponse { requete, reponse } if self.espace.attend(requete) => {
+                let r = reponse.as_ref().map(|r| r.http(cx));
+                self.espace.reponse(r.as_ref());
                 return Vec::new();
             }
             Evenement::Conversations(e) => (None, e),
@@ -378,30 +395,23 @@ impl Commun {
         };
         if matches!(e, C::ReseauRevenu | C::PremierPlan) {
             self.passes.reessayer();
+            self.espace.reessayer();
         }
+        let e = self.espace.entrer(soi, e);
         let mut l = Vec::new();
         let entres = self.passes.entrer(cx, soi, e, &mut l);
         out.extend(l.into_iter().map(vers_l_app));
-        let du = |e| match soi {
-            None => Evenement::Conversations(e),
-            Some(id) => {
-                let evenement = Box::new(Evenement::Conversations(e));
-                Evenement::De { id, evenement }
-            }
-        };
-        entres.into_iter().map(du).collect()
+        entres.into_iter().map(|e| de(soi, e)).collect()
     }
 
     /// Actions telles que l'app doit les recevoir, à la suite de `out`.
     pub fn sortir(&mut self, cx: &Cx, actions: Vec<Action>, out: &mut Vec<Action>) {
         for a in actions {
             out.extend(match a {
-                Action::Conversations(a) => {
-                    self.passes.sortir(cx, None, a).map(Action::Conversations)
-                }
+                Action::Conversations(a) => self.de_soi(cx, None, a).map(Action::Conversations),
                 Action::De { id, action } => match *action {
                     Action::Conversations(a) => {
-                        let a = self.passes.sortir(cx, Some(id), a);
+                        let a = self.de_soi(cx, Some(id), a);
                         a.map(|a| vers_l_app(Sortie::Boites(Some(id), a)))
                     }
                     a => {
@@ -415,12 +425,30 @@ impl Commun {
         let mut l = Vec::new();
         self.passes.avancer(cx, &mut self.numero, &mut l);
         out.extend(l.into_iter().map(vers_l_app));
-        if self.passes.a_garder {
+        let suivant = || {
+            self.numero += 1;
+            self.numero
+        };
+        if let Some((requete, quoi)) = self.espace.avancer(suivant) {
+            out.push(Action::Requete { requete, quoi });
+        }
+        if self.passes.a_garder || self.espace.a_garder || self.espace.a_ranger() {
             self.ranger(out);
         }
     }
 
+    fn de_soi(&mut self, cx: &Cx, soi: Option<IdIdentite>, a: A) -> Option<A> {
+        let a = self.espace.sortir(self.jour, soi, a)?;
+        self.passes.sortir(cx, soi, a)
+    }
+
     pub fn jetons_ranges(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+        for (soi, x) in self.espace.rangee(ecriture, ok) {
+            match x {
+                Ok(e) => self.repartis.push(de(soi, e)),
+                Err(a) => out.push(vers_l_app(Sortie::Boites(soi, a))),
+            }
+        }
         let Some((_, a)) = &mut self.en_cours else {
             return;
         };
@@ -540,6 +568,8 @@ impl Commun {
                 if auj != self.reserve.jour {
                     self.tourner(auj);
                 }
+                let espace = annuaire::lire_cles_espace(r).map_err(Erreur::Annuaire)?;
+                self.espace.publiees(&cle_serveur, espace);
                 let mut requetes = [const { Vec::new() }; 4];
                 let mut sortes: [Demandes; 4] = Default::default();
                 let manque = self.manque();
@@ -598,6 +628,17 @@ impl Commun {
     }
 }
 
+fn de(soi: Option<IdIdentite>, e: C) -> Evenement {
+    let e = Evenement::Conversations(e);
+    match soi {
+        None => e,
+        Some(id) => Evenement::De {
+            id,
+            evenement: Box::new(e),
+        },
+    }
+}
+
 fn vers_l_app(s: Sortie) -> Action {
     match s {
         Sortie::Boites(None, a) => Action::Conversations(a),
@@ -610,12 +651,11 @@ fn vers_l_app(s: Sortie) -> Action {
     }
 }
 
-/// Réserve gardée : `{ jour, recherche, demande, identite?, signalement?, passes? }`, jetons en base64url
-/// (`identite` : ceux du jour sont pris, vide s'il a servi ; `passes` : [`Passes::en_json`]) ; autre
-/// forme : rien.
-fn lire_reserve(octets: Secret) -> Option<(Reserve, Option<Value>)> {
-    let mut v = serde_json::from_slice::<Value>(&octets).ok()?;
-    let passes = v.get_mut("passes").map(Value::take);
+/// Réserve gardée : `{ jour, recherche, demande, identite?, signalement?, passes?, espace? }`, jetons en base64url
+/// (`identite` : ceux du jour sont pris, vide s'il a servi ; `passes` : [`Passes::en_json`] ; `espace` : [`Espace::en_json`]) ;
+/// autre forme : rien.
+fn lire_reserve(octets: Secret) -> Option<(Reserve, Value)> {
+    let v = serde_json::from_slice::<Value>(&octets).ok()?;
     let liste = |v: &Value| {
         let l = v.as_array()?.iter();
         l.map(|j| {
@@ -636,5 +676,5 @@ fn lire_reserve(octets: Secret) -> Option<(Reserve, Option<Value>)> {
         jour: u32::try_from(v.get("jour")?.as_u64()?).ok()?,
         du_jour_pris: identite.is_some(),
     };
-    Some((reserve, passes))
+    Some((reserve, v))
 }

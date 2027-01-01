@@ -224,13 +224,13 @@ func TestTelephoneBanniApple(t *testing.T) {
 	sans := iphone(lea.etape, lea.cle, "", "")
 	delete(sans, "telephone")
 	expect(t, lea.finir(sans), 403, requise)
-	autre := iphone(lea.etape, lea.cle, "A:1", "")
-	autre["telephone"] = enc.EncodeToString([]byte("B:1"))
+	autre := iphone(lea.etape, lea.cle, "A:jeton-1", "")
+	autre["telephone"] = enc.EncodeToString([]byte("B:jeton-1"))
 	expect(t, lea.finir(autre), 403, refusee)
 	if f.appels != 0 || compter(t, e, "comptes") != 0 {
 		t.Fatal(f.appels, "appels")
 	}
-	w := lea.finir(iphone(lea.etape, lea.cle, "A:1", ""))
+	w := lea.finir(iphone(lea.etape, lea.cle, "A:jeton-1", ""))
 	expect(t, w, 201, "")
 	if f.appels != 1 {
 		t.Fatal(f.appels, "appels")
@@ -242,42 +242,42 @@ func TestTelephoneBanniApple(t *testing.T) {
 	if _, y := jsonOf(t, r)["jeton"]; y {
 		t.Fatal("jeton pour un compte pas banni")
 	}
-	expect(t, e.marquer(lea.etape, lea.cle, iphone(lea.etape, lea.cle, "A:2", "")), 404, inconnu)
+	expect(t, e.marquer(lea.etape, lea.cle, iphone(lea.etape, lea.cle, "A:jeton-2", "")), 404, inconnu)
 	eva := e.commencer(t, "eva")
-	expect(t, e.marquer(eva.etape, eva.cle, iphone(eva.etape, eva.cle, "A:2", "")), 404, inconnu)
+	expect(t, e.marquer(eva.etape, eva.cle, iphone(eva.etape, eva.cle, "A:jeton-2", "")), 404, inconnu)
 
 	id := e.bannirH(t, w)
 	j := jetonBan(t, lea.connexion(t))
-	expect(t, e.marquer(j, lea.cle, iphone(lea.etape, lea.cle, "A:1", "")), 403, refusee) // preuve rejouée
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:3", "")), 404, inconnu)         // jeton déjà servi
+	expect(t, e.marquer(j, lea.cle, iphone(lea.etape, lea.cle, "A:jeton-1", "")), 403, refusee) // preuve rejouée
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-3", "")), 404, inconnu)         // jeton déjà servi
 	if len(f.marques) != 0 {
 		t.Fatal("marqué sans preuve juste", f.marques)
 	}
 	j = jetonBan(t, lea.recup(t))
 	f.panne = "/v1/update"
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:3", "")), 503, "")
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-3", "")), 503, "")
 	f.panne = ""
 	j = jetonBan(t, lea.recup(t))
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:3", "")), 204, "")
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-3", "")), 204, "")
 	if !f.marques["A"] {
 		t.Fatal("téléphone pas marqué")
 	}
 	// Déjà marqué : pas compté une fois de plus.
 	j = jetonBan(t, lea.recup(t))
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:6", "")), 204, "")
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-6", "")), 204, "")
 
 	// App réinstallée (autre clé d'appareil) : ce téléphone est refusé, un autre passe.
 	zoe := e.commencer(t, "zoe")
-	expect(t, zoe.finir(iphone(zoe.etape, zoe.cle, "A:4", "")), 403, telBanni)
-	expect(t, zoe.finir(iphone(zoe.etape, zoe.cle, "A:4", id)), 403, telBanni) // pas encore levé
+	expect(t, zoe.finir(iphone(zoe.etape, zoe.cle, "A:jeton-4", "")), 403, telBanni)
+	expect(t, zoe.finir(iphone(zoe.etape, zoe.cle, "A:jeton-4", id)), 403, telBanni) // pas encore levé
 	if compter(t, e, "comptes") != 1 {
 		t.Fatal("compte créé")
 	}
 	// Apple en panne : aucun compte créé, l'étape reste ; les comptes existants ne voient rien.
 	f.panne = "/"
-	expect(t, eva.finir(iphone(eva.etape, eva.cle, "B:1", "")), 503, "")
+	expect(t, eva.finir(iphone(eva.etape, eva.cle, "B:jeton-1", "")), 503, "")
 	f.panne = ""
-	expect(t, eva.finir(iphone(eva.etape, eva.cle, "B:1", "")), 201, "")
+	expect(t, eva.finir(iphone(eva.etape, eva.cle, "B:jeton-1", "")), 201, "")
 	f.panne = "/"
 	expect(t, eva.recup(t), 200, "")
 	expect(t, eva.connexion(t), 200, "")
@@ -289,32 +289,32 @@ func TestTelephoneBanniApple(t *testing.T) {
 	}
 	lea.cle = nouvelleCle()
 	j = jetonBan(t, lea.connexion(t))
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "C:1", "")), 204, "")
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "C:jeton-1", "")), 204, "")
 	j = jetonBan(t, lea.connexion(t))
 	e.lever(t, id)
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "D:1", "")), 404, inconnu) // levé entre-temps
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "D:jeton-1", "")), 404, inconnu) // levé entre-temps
 	if !f.marques["C"] || f.marques["D"] {
 		t.Fatal(f.marques)
 	}
 
 	// Levé : le numéro du bannissement efface la marque, une fois par téléphone marqué (le raté compris).
 	hugo := e.commencer(t, "hugo")
-	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:5", "")), 403, telBanni)
-	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:5", "B-0000-0000-00000")), 403, telBanni)
-	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:5", "x")), 403, telBanni)
+	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:jeton-5", "")), 403, telBanni)
+	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:jeton-5", "B-0000-0000-00000")), 403, telBanni)
+	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:jeton-5", "x")), 403, telBanni)
 	f.panne = "/v1/update"
 	for range 4 { // une panne ne coûte aucune levée
-		expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:5", id)), 503, "")
+		expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:jeton-5", id)), 503, "")
 	}
 	f.panne = ""
-	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:5", id)), 201, "")
+	expect(t, hugo.finir(iphone(hugo.etape, hugo.cle, "A:jeton-5", id)), 201, "")
 	if f.marques["A"] {
 		t.Fatal("marque gardée")
 	}
 	for i, pseudo := range []string{"lou", "paco", "noa"} {
 		f.marques["C"] = true
 		n := e.commencer(t, pseudo)
-		w := n.finir(iphone(n.etape, n.cle, "C:2", id))
+		w := n.finir(iphone(n.etape, n.cle, "C:jeton-2", id))
 		if i < 2 {
 			expect(t, w, 201, "")
 		} else {
@@ -324,7 +324,7 @@ func TestTelephoneBanniApple(t *testing.T) {
 	if _, err := e.svc.Effacer(e.clk.Now()); err != nil || compter(t, e, "bans_leves") != 0 {
 		t.Fatal("levée épuisée gardée")
 	}
-	e.rienSurDisque(t, "A:3", "C:1", "apple", iphone(j, lea.cle, "D:1", "")["preuve"])
+	e.rienSurDisque(t, "A:jeton-3", "C:jeton-1", "apple", iphone(j, lea.cle, "D:jeton-1", "")["preuve"])
 }
 
 func (e envCompte) rienSurDisque(t *testing.T, textes ...string) {
@@ -395,9 +395,9 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 		c, err := e.svc.Session([32]byte(j))
 		return err == nil && e.svc.Attestee(c) == nil
 	}
-	for pseudo, tel := range map[string]string{"hugo": "A:2", "zoe": ""} { // iPhone, Android
+	for pseudo, tel := range map[string]string{"hugo": "A:jeton-2", "zoe": ""} { // iPhone, Android
 		n := e.commencer(t, pseudo)
-		expect(t, n.finir(iphone(n.etape, n.cle, "B:1", "")), 201, "")
+		expect(t, n.finir(iphone(n.etape, n.cle, "B:jeton-1", "")), 201, "")
 		chezLui := ouverte(t, n.connexion(t))
 		banni := n
 		banni.cle = nouvelleCle()
@@ -423,7 +423,7 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 			t.Fatal(m)
 		}
 		chezLui = ouverte(t, e.parCode(t, n.recup(t), site))
-		expect(t, n.attester(chezLui, "B:3", ""), 204, "")
+		expect(t, n.attester(chezLui, "B:jeton-3", ""), 204, "")
 		if !droit(chezLui) {
 			t.Fatal("le compte est gêné sur un autre téléphone")
 		}
@@ -431,7 +431,7 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 		// Attesté avant d'être marqué : il perd aussi ses droits, même si l'app rouvre une session
 		// sans plus rien prouver.
 		f.marques["B"] = true
-		expect(t, n.attester(chezLui, "B:2", ""), 403, telBanni)
+		expect(t, n.attester(chezLui, "B:jeton-2", ""), 403, telBanni)
 		if S := ouverte(t, n.recup(t)); vivante(chezLui) != 401 || droit(S) {
 			t.Fatal("droits gardés")
 		}
@@ -443,16 +443,16 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 func TestTelephoneLeveCompteRendu(t *testing.T) {
 	e, f := newEnvTelephone(t, true)
 	lea := e.commencer(t, "lea")
-	w := lea.finir(iphone(lea.etape, lea.cle, "A:1", ""))
+	w := lea.finir(iphone(lea.etape, lea.cle, "A:jeton-1", ""))
 	expect(t, w, 201, "")
 	id := e.bannirH(t, w)
 	j := jetonBan(t, lea.recup(t))
-	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:2", "")), 204, "")
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-2", "")), 204, "")
 	e.lever(t, id)
-	expect(t, lea.attester(ouverte(t, lea.recup(t)), "A:3", ""), 403, telBanni)
+	expect(t, lea.attester(ouverte(t, lea.recup(t)), "A:jeton-3", ""), 403, telBanni)
 	if S := ouverte(t, lea.recup(t)); !f.marques["A"] {
 		t.Fatal("marque effacée sans numéro")
-	} else if expect(t, lea.attester(S, "A:3", id), 204, ""); f.marques["A"] {
+	} else if expect(t, lea.attester(S, "A:jeton-3", id), 204, ""); f.marques["A"] {
 		t.Fatal("marque gardée")
 	}
 }
@@ -463,7 +463,7 @@ func TestTelephoneEteint(t *testing.T) {
 	for nom, e := range map[string]envCompte{"mesure": mesure, "éteint": newEnvCompte(t),
 		"sans marque": newEnvAttestation(t, &compte.Attestation{Exigee: true, Verifier: verifierTest})} {
 		lea := e.commencer(t, "lea")
-		w := lea.finir(iphone(lea.etape, lea.cle, "A:1", ""))
+		w := lea.finir(iphone(lea.etape, lea.cle, "A:jeton-1", ""))
 		expect(t, w, 201, "")
 		zoe := e.commencer(t, "zoe")
 		expect(t, zoe.finir(android(zoe.etape, zoe.cle, "m", "")), 201, "")
@@ -473,7 +473,7 @@ func TestTelephoneEteint(t *testing.T) {
 		if _, y := jsonOf(t, w)["jeton"]; y {
 			t.Error(nom, ": jeton donné")
 		}
-		expect(t, e.marquer(lea.etape, lea.cle, iphone(lea.etape, lea.cle, "A:1", "")), 404, inconnu)
+		expect(t, e.marquer(lea.etape, lea.cle, iphone(lea.etape, lea.cle, "A:jeton-1", "")), 404, inconnu)
 	}
 	if f.appels != 0 {
 		t.Error(f.appels, "requêtes sortantes")
@@ -483,7 +483,7 @@ func TestTelephoneEteint(t *testing.T) {
 func BenchmarkRouteBannirTelephone(b *testing.B) {
 	e, _ := newEnvTelephone(b, true)
 	lea := e.commencer(b, "lea")
-	e.bannirH(b, lea.finir(iphone(lea.etape, lea.cle, "A:1", "")))
+	e.bannirH(b, lea.finir(iphone(lea.etape, lea.cle, "A:jeton-1", "")))
 	for i := range b.N {
 		b.StopTimer()
 		if i%8 == 0 {
@@ -491,7 +491,7 @@ func BenchmarkRouteBannirTelephone(b *testing.B) {
 		}
 		j, _ := jsonOf(b, lea.recup(b))["jeton"].(string)
 		b.StartTimer()
-		if w := e.marquer(j, lea.cle, iphone(j, lea.cle, "A:2", "")); w.Code != 204 {
+		if w := e.marquer(j, lea.cle, iphone(j, lea.cle, "A:jeton-2", "")); w.Code != 204 {
 			b.Fatal(i, w.Code, w.Body.String())
 		}
 	}

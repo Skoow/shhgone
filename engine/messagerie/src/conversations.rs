@@ -129,7 +129,7 @@ pub enum Erreur {
     /// Création de la boîte ou dépôt de la demande refusés (pas de jeton compris) ; relais
     /// refusé.
     Refuse,
-    /// Jeton refusé par le serveur à la création de la boîte.
+    /// Jeton refusé par le serveur à la création de la boîte ou d'un fichier.
     Jeton,
     /// Message d'appel qui ne peut pas partir maintenant (hors ligne, rattrapage, retour) :
     /// l'app réessaie.
@@ -138,6 +138,8 @@ pub enum Erreur {
     FichierAbsent,
     /// Pas de place au serveur, ou un autre gros fichier y attend déjà dans cette conversation.
     FichierPlein,
+    /// Il manque ce nombre de jetons d'espace : les contacts refont l'envoi avec eux.
+    EspaceManque(u8),
     /// Lien de canal ou de groupe retiré, remplacé ou fini ; demande d'entrée qui n'attend plus.
     LienInconnu,
     /// Le canal ou le groupe a tous ses membres, ou trop de demandes attendent dans ce canal.
@@ -418,6 +420,8 @@ pub enum Evenement {
         ik: Ik,
         fichier: Id,
         quoi: SurFichier,
+        /// Jetons d'espace, mis par les contacts pour [`SurFichier::Creer`].
+        jetons: Vec<Vec<u8>>,
     },
     /// Message (enveloppe du salon) pour `ik`, minuteur de [`MINUTEURS_ENVOI`] ; retenu pendant
     /// un retour.
@@ -1692,6 +1696,7 @@ impl Conversations {
                 ik,
                 fichier,
                 quoi,
+                jetons,
             } => {
                 let id = match quoi {
                     SurFichier::Creer { .. } => Ok(fichier),
@@ -1713,6 +1718,7 @@ impl Conversations {
                             fichier,
                             quoi,
                             acces,
+                            jetons,
                         };
                         self.transport(cx, e, &mut out);
                         None
@@ -3593,11 +3599,13 @@ impl Conversations {
             use transport::Erreur::{Refus, Reseau};
             let resultat = match resultat {
                 Ok(Resultat::Fichier(place)) => Ok(Some(place)),
+                Ok(Resultat::EspaceManque(n)) => Err(Erreur::EspaceManque(n)),
                 Ok(_) => Ok(None),
                 Err(Reseau) => Err(Erreur::Reseau),
                 Err(Refus(Code::Fichier)) => Err(Erreur::FichierAbsent),
                 Err(Refus(Code::BoitePleine)) => Err(Erreur::FichierPlein),
                 Err(Refus(Code::Requete)) => Err(Erreur::Refuse),
+                Err(Refus(Code::Jeton)) => Err(Erreur::Jeton),
                 Err(Refus(Code::Fermee)) => Err(Erreur::Perdue),
                 Err(_) => Err(Erreur::PasMaintenant),
             };

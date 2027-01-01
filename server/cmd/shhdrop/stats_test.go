@@ -430,6 +430,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	verifier("un message")
 
 	// Un fichier d'un morceau, envoyé puis lu.
+	donnerPlace(t, b.cfg)
 	fic := alea(16)
 	r := b.demande(c, boites.EnrResultat, []byte{boites.DemCreerFic}, fic, b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1, 1})
 	b.segment("PUT", jetonFichier(r), 0, alea(segments.SegmentSize(1, 0)), 204)

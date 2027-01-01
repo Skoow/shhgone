@@ -175,7 +175,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
 // oublié au premier lot qui ne les contient plus, ou avec l'entrée.
 // annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
-// et par sorte (1 recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
+// et par sorte (1 recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure ; 6 espace, gardée sept jours), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
 // annuaire_liens (D42-264, D42-282) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, son bloc scellé
@@ -381,14 +381,24 @@ func coffreCheck(col string) string {
 }
 
 // VersionBase : PRAGMA user_version de comptes.db. 24 : schéma de départ (remise à zéro, D42-221) ; la
-// 1.0.7 est au schéma 11, les versions 12 à 23 n'ont jamais été en ligne ; 25 : annuaire.prolongee. Une version suivante ajoute son
+// 1.0.7 est au schéma 11, les versions 12 à 23 n'ont jamais été en ligne ; 25 : annuaire.prolongee ; 26 : clés des jetons d'espace. Une version suivante ajoute son
 // étape à OuvrirBase et ce numéro monte d'un (deploy/integrite.sh le lit ici).
-const VersionBase = 25
+const VersionBase = 26
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
 const schemaProlongee = `ALTER TABLE annuaire ADD COLUMN prolongee INTEGER NOT NULL DEFAULT 0 CHECK(prolongee IN (0, 1))
 ;ALTER TABLE annuaire ADD COLUMN mois INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mois)='integer' AND mois >= 0)`
+
+// schemaEspace : annuaire_cles accepte la sorte 6 ; SQLite ne sait pas changer un CHECK en place.
+const schemaEspace = `CREATE TABLE cles_neuves(
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % iif(sorte=4, 1800, 86400) = 0),
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3,4,5,6)),
+  sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
+  PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
+INSERT INTO cles_neuves SELECT * FROM annuaire_cles;
+DROP TABLE annuaire_cles;
+ALTER TABLE cles_neuves RENAME TO annuaire_cles`
 
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
@@ -396,7 +406,7 @@ var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shh
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

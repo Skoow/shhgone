@@ -39,13 +39,14 @@ func bancFichiers(t testing.TB) *bancF {
 		a: alea32(), b: alea32(), c: alea32()}
 	f.s = f.service(t, 1<<20)
 	f.ouvrirFichiers(t)
+	placeLibre(t, f.db)
 	f.e, f.boite = f.banc.boite(t, f.a, f.b, f.c)
 	return f
 }
 
 func (f *bancF) ouvrirFichiers(t testing.TB) {
 	t.Helper()
-	if err := f.s.OuvrirFichiers(f.st, func() bool { return f.gele }, f.max); err != nil {
+	if err := f.s.OuvrirFichiers(f.st, func() bool { return f.gele }, f.max, espaceFaux); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -426,14 +427,9 @@ func TestFichierOctetsBornes(t *testing.T) {
 	}
 }
 
-// Place : 2 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
+// Plafond commun, disque plein : un refus ne laisse rien.
 func TestFichierPlace(t *testing.T) {
 	f := bancFichiers(t)
-	defer func(n int64) { PlaceAuteur = n }(PlaceAuteur)
-	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 2<<30 {
-		t.Fatal("un fichier de 2 Go doit tenir")
-	}
-	PlaceAuteur = segments.TotalSize(16)
 	refus := func(nom string, j [32]byte, morceaux int) {
 		t.Helper()
 		avant, lignes := f.s.OctetsFichiers(), f.compter(t, `SELECT count(*) FROM fichiers`)
@@ -444,18 +440,7 @@ func TestFichierPlace(t *testing.T) {
 			t.Fatal(nom, ": reste après un refus")
 		}
 	}
-	id, _ := f.envoyer(t, 10)
-	refus("place de l'auteur", f.a, 7)
-	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 16, 1); err != nil {
-		t.Fatal("la place d'un autre lecteur :", err)
-	}
-	if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 16, 1); err != nil {
-		t.Fatal("place non rendue :", err)
-	}
-
+	f.envoyer(t, 10)
 	// Plafond : à l'octet près, messages compris.
 	f.max = f.s.Place() + segments.TotalSize(1) - 1
 	f.ouvrirFichiers(t)
@@ -466,7 +451,7 @@ func TestFichierPlace(t *testing.T) {
 	f.gele = true
 	refus("gel", f.c, 1)
 	f.gele = false
-	id = id16()
+	id := id16()
 	if _, err := f.s.CreerFichier(f.e, f.c, id, 1, 1); err != nil {
 		t.Fatal("sous le plafond :", err)
 	}
@@ -627,9 +612,9 @@ func TestFichierCompteurOrphelin(t *testing.T) {
 	}
 }
 
-func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32, jours byte) []byte {
+func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32, jours byte, jetons ...[]byte) []byte {
 	b := append(append(append([]byte{DemCreerFic}, id[:]...), e[:]...), l[:]...)
-	return append(binary.BigEndian.AppendUint32(b, morceaux), jours)
+	return append(append(binary.BigEndian.AppendUint32(b, morceaux), jours), bytes.Join(jetons, nil)...)
 }
 
 func msgFichier(dem byte, id, boite [16]byte, l [32]byte, fichier [16]byte) []byte {
@@ -697,6 +682,7 @@ func TestVecteursFichiersWS(t *testing.T) {
 	const nom = "boites-fichiers-ws-v1.json"
 	e, l, req, boite, fic := h32("ecriture"), h32("lecture"), h16("id"), h16("boite"), h16("fichier")
 	jeton := "amV0b24.c2lnbmF0dXJl"
+	j0, j1 := remplir("jeton-espace-0", tailleJeton), remplir("jeton-espace-1", tailleJeton)
 	champs := map[string]string{"id": x(req[:]), "boite": x(boite[:]), "lecture": x(l[:]), "fichier": x(fic[:])}
 	resultat := func(label string, etat EtatFichier, jeton string) messageWS {
 		pret := "0"
@@ -715,6 +701,8 @@ func TestVecteursFichiersWS(t *testing.T) {
 		Client: []messageWS{
 			{map[string]string{"id": x(fic[:]), "ecriture": x(e[:]), "lecture": x(l[:]), "morceaux": "130", "jours": "7"}, "créer un fichier",
 				x(msgCreerFichier(fic, e, l, 130, 7)), DemCreerFic},
+			{map[string]string{"id": x(fic[:]), "ecriture": x(e[:]), "lecture": x(l[:]), "morceaux": "801", "jours": "7", "jeton_0": x(j0), "jeton_1": x(j1)},
+				"créer un fichier, deux jetons d'espace", x(msgCreerFichier(fic, e, l, 801, 7, j0, j1)), DemCreerFic},
 			{champs, "ouvrir un fichier", x(msgFichier(DemOuvrirFic, req, boite, l, fic)), DemOuvrirFic},
 			{champs, "finir un fichier", x(msgFichier(DemFinirFic, req, boite, l, fic)), DemFinirFic},
 		},
@@ -722,6 +710,7 @@ func TestVecteursFichiersWS(t *testing.T) {
 			resultat("envoi à continuer, segments 0 et 2 reçus", EtatFichier{Morceaux: 130, Masque: []byte{5}}, jeton),
 			resultat("prêt, pour un lecteur attendu", EtatFichier{Morceaux: 130, Pret: true}, jeton),
 			resultat("prêt, pour son auteur", EtatFichier{Morceaux: 130, Pret: true}, ""),
+			{map[string]string{"id": x(req[:]), "manque": "2"}, "il manque deux jetons d'espace", x(EnrResultatDe(req, []byte{2, 2})), EnrResultat},
 			{map[string]string{"id": x(req[:]), "code": "10"}, "refus, fichier", x(EnrRefusDe(req, RefusFichier)), EnrRefus},
 		},
 	}
@@ -744,7 +733,7 @@ func TestVecteursFichiersWS(t *testing.T) {
 		if err != nil || int(d.Type) != m.Type || d.Lecture != l {
 			t.Fatal(m.Label, err)
 		}
-		if i == 0 && (d.Id != fic || d.Ecriture != e || d.Morceaux != 130 || d.Jours != 7) || i > 0 && (d.Id != req || d.Boite != boite || d.Fichier != fic) {
+		if i < 2 && (d.Id != fic || d.Ecriture != e || d.Morceaux != []uint32{130, 801}[i] || d.Jours != 7 || len(d.Jetons) != 2*i) || i > 1 && (d.Id != req || d.Boite != boite || d.Fichier != fic) {
 			t.Errorf("%s : champs relus différents", m.Label)
 		}
 	}

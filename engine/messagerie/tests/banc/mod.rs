@@ -376,7 +376,9 @@ fn json_resultat(r: &Resultat) -> Value {
         Resultat::PointAbsent => json!("point_absent"),
         Resultat::PointInconnu => json!("point_inconnu"),
         Resultat::BoiteFermee => json!("boite_fermee"),
-        Resultat::Fichier(_) | Resultat::FichierFini => panic!("{SANS_FICHIER}"),
+        Resultat::Fichier(_) | Resultat::EspaceManque(_) | Resultat::FichierFini => {
+            panic!("{SANS_FICHIER}")
+        }
         Resultat::Canal(_) => panic!("aucun canal ici"),
         Resultat::Relais(r) => json!({ "relais": {
             "urls": r.urls, "username": r.username, "credential": r.credential,

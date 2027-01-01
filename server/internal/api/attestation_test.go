@@ -114,6 +114,7 @@ func TestAttestationExigee(t *testing.T) {
 		for _, r := range []req{{method: "PUT", path: "/api/directory/entry", body: mustJSON(c)},
 			{method: "POST", path: "/api/directory/keypackages", body: mustJSON(map[string]any{"kps": []string{enc.EncodeToString(rnd(2780))}, "dernier_recours": 0})},
 			{method: "POST", path: "/api/directory/passes", body: []byte(`{"periode":0,"requetes":[]}`)},
+			{method: "POST", path: "/api/directory/space", body: []byte(`{"jour":"2026-11-04","requetes":[]}`)},
 			{method: "POST", path: "/api/directory/tokens", body: []byte(`{}`)}} {
 			r.hdr = sess(s)
 			w := e.do(r)

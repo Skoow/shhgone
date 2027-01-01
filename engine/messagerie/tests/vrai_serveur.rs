@@ -43,7 +43,7 @@ use shhdrop_salon::{
     GesteGroupe, IdentiteCompte, Motif, SortePiece, TAILLE_TEXTE_SCELLE, TAILLES4, boite_demandes,
     cles_boite, empreinte_lecteur, sceller_photo, taille4,
 };
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 use telephone::{ADRESSE, Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
 use zeroize::Zeroizing;
@@ -1557,6 +1557,7 @@ fn fouiller(m: &Monde, a: Voix, velo: Voix, temoin: Voix, fichier: &[Aiguille]) 
     sans_session(&m.srv);
     boites_sans_compte(m, velo);
     laissez_passer(m, a, velo);
+    espace(m);
 }
 
 /// Un segment ne porte que son jeton : ni compte, ni session, ni boîte.
@@ -1680,6 +1681,10 @@ fn base_des_boites(srv: &Serveur) {
             "partis.boite",
             "partis.l",
             "partis.fiche",
+            "places.h",
+            "places.boite",
+            "places.l",
+            "places.jour",
             "signales_canal.publication",
             "signales_canal.boite",
             "signales_canal.jour",
@@ -1749,8 +1754,8 @@ fn formats(srv: &Serveur) {
 
 /// La session ne va qu'au compte et à ce que l'annuaire fait écrire ; jamais de cookie.
 fn sans_session(srv: &Serveur) {
-    let permises =
-        ["entry", "keypackages", "tokens", "passes"].map(|x| format!("/api/directory/{x}"));
+    let permises = ["entry", "keypackages", "tokens", "passes", "space"]
+        .map(|x| format!("/api/directory/{x}"));
     for e in srv.http.borrow().iter() {
         let permise = e.chemin.starts_with("/api/account/") || permises.contains(&e.chemin);
         assert!(permise || !e.session, "session sur {}", e.chemin);
@@ -1825,6 +1830,44 @@ fn laissez_passer(m: &Monde, a: Voix, velo: Voix) {
         ["aléa", "signature"]
             .map(|x| format!("WebSocket : {x}"))
             .into()
+    );
+}
+
+/// Chaque compte prend les jetons d'espace de sept jours, un lot entier à la fois. Un fichier part avec un seul, demandé
+/// par le serveur ; rien de ce jeton n'est dans la demande signée pour le compte, sur le disque ni dans les sorties.
+fn espace(m: &Monde) {
+    let demandes = m.srv.http.borrow();
+    let lots = demandes.iter().filter(|e| {
+        let r = e.reponse().map(|r| r.json());
+        e.chemin == "/api/directory/space"
+            && r.is_some_and(|v| v["signatures"].as_array().is_some_and(|l| l.len() == 14))
+    });
+    assert!(lots.count() >= 7 * m.tels.len());
+    let trames = m.srv.trames.borrow();
+    let creations = trames.iter().filter(|t| t.octets[0] == 0x0A);
+    let mut jetons = BTreeMap::<Vec<u8>, BTreeSet<Vec<u8>>>::new();
+    let (mut sans, mut avec) = (0, 0);
+    for t in creations {
+        let (boite, suite) = (t.octets[17..49].to_vec(), &t.octets[86..]);
+        sans += usize::from(suite.is_empty());
+        avec += usize::from(suite.len() == 354);
+        for j in suite.chunks(354) {
+            jetons.entry(j.to_vec()).or_default().insert(boite.clone());
+        }
+    }
+    assert!(sans > 0 && avec > 0, "{sans} {avec}");
+    assert!(
+        jetons.values().all(|b| b.len() == 1),
+        "jeton dans deux boîtes"
+    );
+    let l: Vec<Aiguille> = jetons
+        .keys()
+        .flat_map(|j| [&j[2..34], &j[98..130]])
+        .map(|o| Aiguille::octets("jeton d'espace", o))
+        .collect();
+    assert_eq!(
+        m.srv.fouiller(&l),
+        ["WebSocket : jeton d'espace".into()].into()
     );
 }
 

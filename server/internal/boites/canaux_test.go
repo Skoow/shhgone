@@ -695,7 +695,7 @@ func TestCanalFichiers(t *testing.T) {
 		t.Error("trop grand :", err)
 	}
 	id := id16()
-	if _, err := s.CreerFichier(c.e, c.chef, id, 1, JoursMedia); err != nil {
+	if _, err := s.CreerFichier(c.e, c.chef, id, 1, JoursMedia, f.jetons(1)...); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.OuvrirFichier(c.id, c.membre, id); !errors.Is(err, ErrFichier) {

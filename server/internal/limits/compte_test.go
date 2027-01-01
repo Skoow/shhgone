@@ -73,8 +73,7 @@ func allowN(t *testing.T, nom string, n int, f func() bool) {
 	}
 }
 
-// connexion/debut 60 par minute (conception §7.2). inscription/debut n'a plus de limite
-// (décision du propriétaire du 16 décembre).
+// connexion/debut 60 par minute (conception §7.2). inscription/debut n'a pas de limite.
 func TestDebutsDeCeremonie(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -156,7 +155,7 @@ func TestAllowRecup(t *testing.T) {
 	}
 }
 
-// passkeys/debut : 5 par jour de Paris et par compte (décision du propriétaire du 15 décembre),
+// passkeys/debut : 5 par jour de Paris et par compte,
 // toujours refusé à l'heure suivante, rendu à minuit ; un autre compte n'est pas touché ; rien
 // de pris aux écritures des coffres.
 func TestAjoutPasskeyCinqParJour(t *testing.T) {
@@ -342,8 +341,7 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 }
 
 // TestAucuneAdresseGardee : aucune clé de map du limiteur ne contient le h, l'adresse IP ou son
-// préfixe, en clair ou en hexadécimal ; les clés sont des HMAC sous le secret du jour (qui
-// tourne à minuit). Toutes les maps sont lues par réflexion : une map neuve qui reste vide ici
+// préfixe, en clair ou en hexadécimal ; les clés sont des HMAC sous un secret gardé en mémoire. Toutes les maps sont lues par réflexion : une map neuve qui reste vide ici
 // fait échouer le test.
 func TestAucuneAdresseGardee(t *testing.T) {
 	now := t0
@@ -356,6 +354,7 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowConnexionDebut(a)
 	l.AllowEcritureCoffre(h)
 	l.AllowAjoutPasskey(h)
+	l.AllowEspace(h, paris.Jour(t0))
 	l.AllowPseudoVerifier(h[:])
 	l.AllowPoint(a)
 	l.AllowRequest(a)
@@ -433,7 +432,7 @@ func TestConnexionDebutPar48(t *testing.T) {
 	}
 }
 
-// Essais simultanés (audit du 12 décembre) : jamais plus de 20 passent dans l'heure, même tous en
+// Essais simultanés : jamais plus de 20 passent dans l'heure, même tous en
 // même temps ; un essai rendu (connexion réussie) libère sa place, une seule fois.
 func TestReserverEchecConnexion(t *testing.T) {
 	now := t0
@@ -483,7 +482,7 @@ func TestReserverEchecConnexion(t *testing.T) {
 	}
 }
 
-// Jetons anonymes de l'annuaire (lot du 16 décembre, décision 17) : 100 de recherche et 150 de
+// Jetons anonymes de l'annuaire : 100 de recherche et 150 de
 // demande par compte et par jour de Paris, tout ou rien ; un refus ne compte rien.
 func TestAllowJetonsAnnuaire(t *testing.T) {
 	now := t0
@@ -635,5 +634,29 @@ func TestAllowPasses(t *testing.T) {
 	now = t0.Add(time.Hour)
 	if !l.AllowPasses(hDe("a")) {
 		t.Fatal("heure suivante refusée")
+	}
+}
+
+// Lots d'espace : deux par jour, puis jamais un jour d'avant, gardé après minuit, oublié quand il ne vaut plus rien.
+func TestAllowEspace(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a, j := hDe("a"), paris.Jour(t0)
+	for range LotsEspace {
+		if !l.AllowEspace(a, j-6) || !l.AllowEspace(a, j) {
+			t.Fatal("lot refusé")
+		}
+	}
+	if LotsEspace != 2 || l.AllowEspace(a, j-6) || l.AllowEspace(a, j) || l.AllowEspace(a, j-1) || !l.AllowEspace(hDe("b"), j) {
+		t.Fatal("deux lots par compte et par jour")
+	}
+	now = now.Add(24 * time.Hour)
+	if l.AllowEspace(a, j) || !l.AllowEspace(a, j+1) {
+		t.Fatal("oublié à minuit")
+	}
+	now = now.Add(8 * 24 * time.Hour)
+	l.AllowEspace(hDe("c"), j+9)
+	if len(l.espace) != 1 {
+		t.Fatal(len(l.espace), "comptes gardés")
 	}
 }

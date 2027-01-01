@@ -59,7 +59,12 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gels(e.dir).Gele(maintenance.Fichiers) }, 1<<42); err != nil {
+	// Chaque lecteur a la place de huit fichiers de 50 Mo.
+	if _, err := db.Exec(`CREATE TRIGGER place_libre AFTER INSERT ON lecteurs BEGIN
+		INSERT INTO places SELECT randomblob(32), new.boite, new.l, 86400000000 FROM (VALUES(1),(2),(3),(4),(5),(6),(7),(8)); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gels(e.dir).Gele(maintenance.Fichiers) }, 1<<42, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Passes: passesLibres{}, Fichiers: true, Turn: turnEssai(e.clk.Now)})
@@ -259,7 +264,7 @@ func TestLimiteDepots(t *testing.T) {
 	}
 }
 
-// Anti-spam (décision du propriétaire du 16 décembre) : 60 messages par minute et par
+// Anti-spam : 60 messages par minute et par
 // conversation, quelle que soit la connexion : deux connexions en déposent 30 chacune, le 61e
 // est refusé (0x83 code 4, rien de rangé) même sur une troisième ; une seconde plus tard, un de
 // plus passe ; une autre boîte n'est pas touchée.

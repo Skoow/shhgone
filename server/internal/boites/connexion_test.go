@@ -90,7 +90,7 @@ func (passesLibres) AnnoncePasses() (AnnoncePasses, error)       { return Annonc
 func (passesLibres) VerifierPasse([]byte) (time.Duration, error) { return 1000 * time.Hour, nil }
 
 // passeNeuf : laissez-passer jamais présenté.
-func passeNeuf() []byte { return msgPasse([taillePasse]byte(remplir(rand.Text(), taillePasse))) }
+func passeNeuf() []byte { return msgPasse([tailleJeton]byte(remplir(rand.Text(), tailleJeton))) }
 
 func toujours() bool { return true }
 

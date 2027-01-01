@@ -2,9 +2,9 @@
 //
 // Tout est en mémoire. Les compteurs sont indexés par HMAC-SHA-256(secret du jour, préfixe IP) :
 // données pseudonymisées, jamais écrites sur disque. À minuit à Paris (Europe/Paris, heure
-// d'été comprise ; jour civil de Paris, paquet paris, point 14 du 4 décembre), un nouveau secret
-// aléatoire est tiré et tous les compteurs sont effacés. Seules les places des connexions ouvertes gardent leur clé
-// (KeyConnexion).
+// d'été comprise ; paquet paris), un nouveau secret
+// aléatoire est tiré et tous les compteurs sont effacés. Seules gardent leur clé, jusqu'au redémarrage, les places des
+// connexions ouvertes (KeyConnexion) et les lots d'espace déjà pris (AllowEspace).
 package limits
 
 import (
@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"net/netip"
 	"sync"
 	"time"
@@ -20,13 +21,11 @@ import (
 )
 
 const (
-	// RequestsPerMin : requêtes par minute et par connexion (décision du propriétaire du
-	// 7 décembre : une limite anti-abus est au moins 10 fois au-dessus de l'usage le plus
-	// intense d'un humain ; 60 était atteint par une personne qui naviguait vite). Refus :
-	// 429 {"error":"rate"}.
+	// RequestsPerMin : requêtes par minute et par connexion, au moins 10 fois l'usage
+	// le plus intense d'une personne. Refus : 429 {"error":"rate"}.
 	RequestsPerMin = 600
 	// RequestsPer48Min : requêtes par minute et par bloc /48 (un /56 résidentiel donne 256
-	// /64 ; sans ce plafond la limite par connexion ne bornait rien), 10 fois la connexion.
+	// /64 ; sans ce plafond la limite par connexion ne bornerait rien), 10 fois la connexion.
 	RequestsPer48Min = 6000
 	// PagesPerMin, PagesPer48Min : pages et fichiers du site (hors /api) par minute, par
 	// connexion et par /48 ou IPv4 (AllowPage), à part des requêtes de l'API : une ouverture du
@@ -35,8 +34,7 @@ const (
 	PagesPer48Min = 15000
 	// SegmentsPerMin : requêtes de segments à jeton valide par minute et par connexion,
 	// compteur à part ; valeur par défaut, réglable (SetSegmentsPerMin, SHH_SEGMENTS_PER_MIN).
-	// 1 500 segments de 4 Mio par minute ≈ 840 Mbit/s par expéditeur (600 plafonnait un envoi
-	// sur la fibre à ≈ 335 Mbit/s).
+	// 1 500 segments de 4 Mio par minute ≈ 840 Mbit/s par expéditeur.
 	SegmentsPerMin = 1500
 	// SegmentsPer48Min : même compteur par bloc /48 (10 × la connexion), pour qu'un /48
 	// découpé en /64 ne multiplie pas le débit par 65 536.
@@ -48,7 +46,7 @@ const (
 	SegmentsPer48Jour = 200000
 	// PseudoAdressePer64, PseudoAdressePer48 : vérifications de pseudo pendant une inscription par
 	// heure (fenêtre fixe UTC), par connexion et par /48 : borne l'énumération des pseudos des
-	// comptes (300 par étape seulement, sinon : une nouvelle étape en donnait 300 de plus).
+	// comptes (une nouvelle étape en donne 300 de plus).
 	PseudoAdressePer64 = 300
 	PseudoAdressePer48 = 1000
 	hour               = 3600
@@ -111,6 +109,7 @@ type Limiter struct {
 	// (AllowJetonsAnnuaire, HMAC du jour de h), ajouts de passkey ; rech64, rech48 : requêtes sans session de
 	// l'annuaire de l'heure (AllowRecherche).
 	jetonsJour     map[string]int
+	espace         map[string]int64 // plus récent jour pris par un compte, par rang (AllowEspace)
 	rech64, rech48 map[string]int
 	bannirHeure    int // global, aucune clé
 	// pointBoite, pointBoite48 : seaux du point de reprise (compte.go), vidés à minuit à Paris ;
@@ -136,7 +135,7 @@ func (l *Limiter) SetSegmentsPerMin(n int) {
 
 func New(now func() time.Time) *Limiter {
 	l := &Limiter{now: now, day: -1, minute: -1, hour: -1, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min,
-		messages: map[string]*seau{}, connexions: make([]byte, 32)}
+		messages: map[string]*seau{}, connexions: make([]byte, 32), espace: map[string]int64{}}
 	if _, err := rand.Read(l.connexions); err != nil {
 		panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
 	}
@@ -164,6 +163,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.boite64, l.boite48 = map[string]int{}, map[string]int{}
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
 		l.jetonsJour = map[string]int{}
+		maps.DeleteFunc(l.espace, func(_ string, jour int64) bool { return jour < d-joursEspace })
 		l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}
 		l.depot64, l.depot48 = map[string]int64{}, map[string]int64{}
 		l.place64, l.place48 = map[string]int64{}, map[string]int64{}
@@ -217,7 +217,7 @@ func keys(secret []byte, ip netip.Addr) (k64, k48 string) {
 
 // atteint : la connexion ou son bloc est à son plafond. Une adresse IPv4 (k64 == k48) est souvent
 // partagée par toute une famille, une école ou un opérateur mobile : seul le plafond du bloc vaut
-// pour elle (décision du propriétaire, 22 décembre 2026).
+// pour elle.
 func atteint(c64, c48 map[string]int, k64, k48 string, max64, max48 int) bool {
 	return c48[k48] >= max48 || k64 != k48 && c64[k64] >= max64
 }

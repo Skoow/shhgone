@@ -441,6 +441,9 @@ func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 		if retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? AND auteur=? RETURNING fichier`, id[:], avant[:]); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`UPDATE places SET l=? WHERE boite=? AND l=?`, l[:], id[:], avant[:]); err != nil {
+			return err
+		}
 		sans, err := fichiersSansLecteur(tx, id)
 		retires = append(retires, sans...)
 		return err
