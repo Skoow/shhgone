@@ -22,6 +22,9 @@ Tant qu'il est là, tout message d'appel est jeté, dans les deux sens. Un conta
 **Jusqu'à la réponse, un seul message.** L'app de qui écrit le dit : « En attente d'une réponse ». C'est ce qui permet au serveur de tenir la limite : tant que personne n'a répondu, il n'existe aucune discussion où écrire, et
 chaque message de plus coûterait une demande.
 
+**Ce message reste**, app verrouillée ou relancée : chez qui l'a écrit, 30 jours au plus, la vie d'une demande ; une réponse donnée, il suit chez les deux la durée de la discussion, comptée depuis cette réponse. Il est gardé
+sur l'appareil, scellé avec les réglages de l'app (`local.dart`), et part avec la discussion.
+
 | App modifiée | Qui l'arrête |
 |---|---|
 | Se dire membre d'un groupe commun | l'app qui reçoit : elle lit la liste signée du groupe, pas ce que dit la demande. Sinon, c'est une demande ordinaire |

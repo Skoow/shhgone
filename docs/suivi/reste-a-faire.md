@@ -128,6 +128,11 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Faible : thèmes créés à garder dans le coffre. La photo de fond est ramenée à 1 600 points et perd son lieu et sa date (`app/lib/commun/reduis.dart`).
 - Faible : Flutter seul n'écrit que du PNG, lourd pour une photo (fond d'un thème, photo de profil). Sans bibliothèque : une fonction `compresse` de plus dans
   `Plateforme.kt` (`Bitmap.compress`, WebP) et `Plateforme.swift` (`jpegData`), avant que ces photos partent sur le réseau.
+- Faible : thème d'un groupe choisi par ses administrateurs, le même chez tous les membres.
+- Moyen, **position** : le moteur n'en porte aucune, ni pour un temps ni en permanence ; rien n'est envoyé. Le jour où il le fera, chaque partage aura sa fin et son arrêt par
+  personne, cachée ou non. L'écran « Qui voit ma position » ne montre pas encore un contact caché une fois le code donné : il lit `Source.visibles`.
+- Moyen, **identités ajoutées dans le pont** : le moteur sait créer, ouvrir, prolonger et supprimer (`De { id, … }`) ; le pont n'en tient qu'une. Il faut, dans cet ordre : une clé de puce par nom dans
+  `Plateforme.kt` et `Plateforme.swift` ; l'identité dans chaque action et chaque vue du pont ; les enregistrements du téléphone rangés par identité ; puis `choisisIdentite` et les autres dans `source_moteur.dart`.
 - Faible : pages d'un document (PDF) à rendre par le téléphone.
 - Dans la maquette, pas dans l'app : se réécouter avant d'envoyer un vocal, tenir le micro et glisser, ouvrir une photo ou un vocal reçu à vue unique (attendent la lecture
   du son et des photos par l'hôte) ; proposition « On dirait un code » au-dessus de la saisie ; photo protégée avant l'envoi.
