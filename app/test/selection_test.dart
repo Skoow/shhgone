@@ -93,7 +93,7 @@ void main() {
     await touche(t, 'Transférer');
     expect(find.text('@lina').hitTestable(), findsNothing);
     await touche(t, find.text('Noé').hitTestable());
-    final l = s.messages('noe').skip(1).map((m) => m.contenu).toList();
+    final l = s.messages('noe').skip(2).map((m) => m.contenu).toList();
     expect((l[0] as Vocal).nom, '');
     expect((l[1] as Texte).texte, 'Le code de la porte : 4817');
     expect(find.bySemanticsLabel(RegExp('^Noé.*voir la fiche')), findsOne);

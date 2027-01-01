@@ -50,24 +50,6 @@ abstract class Source extends ChangeNotifier {
   /// Ouvre l'appareil photo, la galerie ou le micro du téléphone ; ce qui est choisi part dans la discussion.
   void joins(String discussion, Piece p);
 
-  /// Laisse choisir un document du téléphone, sans l'envoyer. Rien : abandonné.
-  Future<Document?> choisisDocument();
-
-  /// Les pages d'un document choisi, dessinées par le téléphone ; vide : il ne sait pas le lire.
-  Future<List<Uint8List>> pages(Document d);
-
-  /// Celles d'un document reçu ou envoyé. À vue unique, l'ouvrir le retire de la discussion.
-  Future<List<Uint8List>> ouvreDocument(String discussion, String message);
-  void telecharge(String discussion, String message);
-  void arreteTelechargement(String discussion, String message);
-
-  // --- rendez-vous sûr : l'alerte part sans l'app de la personne, même téléphone éteint.
-  void prolonge(String discussion, String message, Duration d);
-  void jeVaisBien(String discussion, String message);
-
-  /// Veiller donne la position de la personne et le droit de la chercher, jusqu'à la fin.
-  void repondsVeille(String discussion, String message, {required bool accepte});
-
   /// Refusé (faux) si le message a déjà été lu.
   bool modifie(String discussion, String message, String texte);
   void efface(String discussion, String message, {required bool partout});
@@ -218,4 +200,24 @@ abstract class Source extends ChangeNotifier {
   void nommeEnregistrement(String appel, String nom);
   void effaceEnregistrement(String appel);
   void remetsEnregistrement(String appel, Vocal v);
+
+  // --- pas encore branché au moteur : sans effet tant que la source réelle ne le reprend pas.
+
+  /// Laisse choisir un document du téléphone, sans l'envoyer. Rien : abandonné.
+  Future<Document?> choisisDocument() async => null;
+
+  /// Les pages d'un document choisi, dessinées par le téléphone ; vide : il ne sait pas le lire.
+  Future<List<Uint8List>> pages(Document d) async => const [];
+
+  /// Celles d'un document reçu ou envoyé. À vue unique, l'ouvrir le retire de la discussion.
+  Future<List<Uint8List>> ouvreDocument(String discussion, String message) async => const [];
+  void telecharge(String discussion, String message) {}
+  void arreteTelechargement(String discussion, String message) {}
+
+  /// Rendez-vous sûr : l'alerte part sans l'app de la personne, même téléphone éteint.
+  void prolonge(String discussion, String message, Duration d) {}
+  void jeVaisBien(String discussion, String message) {}
+
+  /// Veiller donne la position de la personne et le droit de la chercher, jusqu'à la fin.
+  void repondsVeille(String discussion, String message, {required bool accepte}) {}
 }
