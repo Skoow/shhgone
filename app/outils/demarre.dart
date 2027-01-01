@@ -71,7 +71,8 @@ Future<void> _vocal(Medias m) async {
     final x = await m.niveau();
     _verifie(x != null && x >= 0 && x <= 1, 'niveau $x');
     final o = await m.finis();
-    _verifie(o.length > 500 && o[0] == 0xff && o[1] & 0xf6 == 0xf0, 'vocal, ${o.length} octets');
+    // Un silence tient en peu : une trame toutes les 43 ms, d'une dizaine d'octets.
+    _verifie(o.length > 200 && o[0] == 0xff && o[1] & 0xf6 == 0xf0, 'vocal, ${o.length} octets');
     l.addAll(o);
   }
   _verifie(await m.niveau() == null && (await m.finis()).isEmpty, 'micro fermé');
