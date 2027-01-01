@@ -2,12 +2,12 @@
 
 **Messagerie chiffrée de bout en bout, sans numéro de téléphone ni adresse e-mail : une app en cours de développement, pas encore disponible.**
 
-L'ancien service (partages par lien, salons du site, offres Plus et Pro) est retiré du code depuis le 30 décembre 2026 (D42-216) ; il s'arrête en ligne à l'installation de la prochaine version. Le site ne garde que la présentation, les pages d'information et « Mon compte ».
+Le site présente l'app, donne les pages d'information et « Mon compte ».
 
 - Site : [shhgone.com](https://shhgone.com)
 - Licence : [GNU AGPL-3.0](LICENSE)
 
-> Projet en développement actif. L'app n'existe pas encore ; aucune offre payante n'est en vente.
+> Projet en développement actif. L'app n'est pas encore publiée ; aucune offre payante n'est en vente.
 
 ---
 
@@ -26,8 +26,9 @@ L'ancien service (partages par lien, salons du site, offres Plus et Pro) est ret
 
 ## Où en est le projet
 
-- **Codé** : le moteur de l'app (discussions et appels à deux), le serveur (comptes, annuaire, demandes de contact, messages, fichiers) ; les fichiers de la messagerie sont encore fermés.
-- **Pas encore fait** : les écrans de l'app iOS et Android, les groupes.
+- **Codé** : le moteur commun (discussions, groupes, fichiers, appels à deux) et le serveur (comptes, annuaire, demandes de contact, messages, fichiers). Certaines fonctions, dont les fichiers, sont fermées par défaut sur le serveur.
+- **En cours** : l'app iPhone et Android (Flutter). Ses écrans existent ; tous ne sont pas encore branchés au moteur.
+- **Suite** : [reste à faire](docs/suivi/reste-a-faire.md).
 - **Sur le site** : « Mon compte », pour qui a déjà un compte. Connexion par passkey ou par clé de récupération, passkeys, pseudo, suppression du compte. On ne crée pas de compte sur le site.
 
 ## Ce que le serveur voit, et ce qu'il ne voit pas
@@ -44,7 +45,7 @@ Exception : en cas de piratage présumé du serveur, les traces prises pour l'en
 
 Aucune ressource tierce sur le site (ni CDN, ni police externe, ni statistiques, ni traceur), une politique de sécurité du contenu stricte, des empreintes d'intégrité (SRI) sur chaque script, et des tests automatiques « le serveur ne voit rien », qui bloquent toute mise en ligne.
 
-Ces mesures réduisent fortement les risques ; aucune ne rend un service invulnérable. Les limites connues sont écrites dans la [conception de la messagerie](docs/conception/specs/2026-12-14-messagerie-design.md) (§11).
+Ces mesures réduisent fortement les risques ; aucune ne rend un service invulnérable. Les limites connues sont écrites dans la [conception de la messagerie](docs/conception/specs/2026-12-14-messagerie-design.md) ; son §11 détaille ce que le serveur voit.
 
 ## Chiffrement
 
@@ -54,8 +55,9 @@ Aucune cryptographie maison : WebCrypto sur le site pour AES-GCM et l'aléa, bib
 
 ```
 web/      site : Svelte 5, Vite, TypeScript ; présentation, pages d'information, « Mon compte »
+app/      app iPhone et Android en Flutter : écrans, réseau et stockage autour du moteur
 engine/   moteur commun en Rust : core (chiffrement, compte), salon (MLS), messagerie (l'app),
-          wasm (site), vecteurs de test communs
+          pont (liaison C pour Flutter), wasm (site), vecteurs de test communs
 server/   serveur en Go : comptes, annuaire, messagerie, stockage SQLite, limites, nettoyage
 deploy/   Caddy (TLS 1.3), relais des appels, Docker, installation, sauvegarde et contrôle
 docs/     conceptions, revues, suivi et documents juridiques
@@ -63,7 +65,7 @@ docs/     conceptions, revues, suivi et documents juridiques
 
 ## Développer
 
-Prérequis : Node (voir `web/.node-version`), Rust (voir `engine/rust-toolchain.toml`) avec la cible `wasm32-unknown-unknown` et `wasm-bindgen-cli`, Go (voir `server/go.mod`).
+Prérequis : Node (voir `web/.node-version`), Rust (voir `engine/rust-toolchain.toml`) avec la cible `wasm32-unknown-unknown` et `wasm-bindgen-cli` (même version que dans `engine/Cargo.lock`), Go (voir `server/go.mod`). L'app : Flutter (voir [app/README.md](app/README.md)).
 
 ```bash
 cd web && npm ci && npm run build:engine && npx vite
@@ -79,9 +81,9 @@ make test
 
 - [Conception de la messagerie](docs/conception/specs/2026-12-14-messagerie-design.md) et [décisions](docs/conception/specs/2026-12-24-messagerie-decisions-design.md) (les décisions priment)
 - [Compte par passkey](docs/conception/specs/2026-11-22-compte-passkey-design.md), [identités](docs/conception/specs/2026-12-25-identites-design.md)
-- [Spécification principale](docs/conception/specs/2026-11-03-shhdrop-design.md) : écrite pour l'ancien service ; reste la référence pour le site, le serveur et la mise en ligne
+- [Spécification d'origine](docs/conception/specs/2026-11-03-shhdrop-design.md) : référence pour le site, le serveur et la mise en ligne
 - [Moteur Rust](docs/conception/specs/2026-11-10-moteur-rust-1-chiffrement-design.md) et [vecteurs de test](engine/vectors/README.md)
-- [Retrait de l'ancien service](docs/plans/2026-12-30-retrait-ancien-service.md), [reste à faire](docs/suivi/reste-a-faire.md)
+- [L'app](app/README.md), [moteur de la messagerie](engine/messagerie/README.md)
 - [Déploiement](deploy/README.md)
 
 ## Signaler une faille

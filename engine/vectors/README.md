@@ -1,288 +1,164 @@
 # Vecteurs de test communs
 
-Référence octet pour octet du chiffrement et des protocoles : le site, les apps et le serveur doivent redonner chaque sortie à partir des seules entrées du fichier.
+Référence octet pour octet du chiffrement et des protocoles : le moteur, le site et le serveur redonnent chaque sortie à partir des
+seules entrées du fichier. Un format est décrit une fois, en tête du module cité ; ici, qui écrit chaque fichier, qui le rejoue, et
+comment le lire.
 
-## Conventions
+## Règles
 
-- Octets en hexadécimal minuscule ; JSON avec LF final. Erreur attendue : `{ "error": "<message exact>" }` à la place du résultat.
-- **Règle anti-détecteur de secrets** : pas de chaîne base64url courte (40 à 100 caractères) qui code des octets, sauf là où le format est lui-même du texte. Le base64url d'un en-tête de 48 octets a la forme d'un jeton Dropbox, et GitHub refuse alors le push. Avant chaque commit, vérifier qu'aucune chaîne bornée ne correspond à `[A-Za-z0-9_-]{11}AAAAAAAAAA[A-Za-z0-9_-]{43}`.
-- Un changement voulu d'un format demande un nouveau fichier ; régénérer n'est permis que pour ajouter des cas, après relecture du diff.
+- **Un seul auteur par fichier.** Son test échoue si le fichier n'est plus exactement le sien. Les valeurs de contrôle viennent d'un
+  programme à part, d'une norme, ou d'un calcul refait dans le test sans le code du moteur.
+- **Un changement voulu d'un format demande un nouveau fichier.** Régénérer n'est permis que pour ajouter des cas, après relecture du
+  diff.
+- Octets en hexadécimal minuscule, sauf mention ; JSON avec LF final. Erreur attendue : `{ "error": "<message exact>" }` à la place
+  du résultat.
+- Les entrées fixes viennent de SHA-256(`<préfixe>` + étiquette), tronqué ou répété ; les valeurs sont écrites dans chaque cas.
+- **Détecteur de secrets de GitHub** : pas de chaîne base64url de 40 à 100 caractères qui code des octets, sauf si le format est
+  lui-même du texte. Avant un commit, aucune chaîne bornée ne doit correspondre à `[A-Za-z0-9_-]{11}AAAAAAAAAA[A-Za-z0-9_-]{43}` :
+  elle a la forme d'un jeton Dropbox et le push est refusé.
 
-Vecteurs de l'ancien service (partages, offres payantes : `v2.json`, `v2-limites.json`, `v2-titre.json`, `v2-empreinte.json`, `v5-paliers.json`, `v7-sans-bourrage.*`, `v8-empaquetage.*`) : retirés le 31 décembre 2026 avec le code qui les rejouait (D42-216) ; dernier commit qui les contient : `efd2687`.
+## Fichiers
 
-# Primitives (`primitives-v1.json`)
+Écrits par un test Rust, depuis `engine/` :
 
-`argon2id` (64 Mio, 3 passes), `encoding` (base64url strict), `hkdf` (HKDF-SHA-256 à sel vide, RFC 5869 A.3 comprise), `sha256`. Reprises telles quelles de `v2.json`, écrit par l'ancien moteur TypeScript, donc indépendantes du moteur Rust. Rejouées par `engine/core/tests/primitives.rs`.
+| Fichier | Contenu ; format | Écrit par | Rejoué aussi par |
+|---|---|---|---|
+| `compte-v3.json` | enveloppes, clé de récupération, coffres, pseudo ; `core/src/compte.rs` | `SHH_GEN_COMPTE_V3=1 cargo test -p shhdrop-core --test compte_v3` | site, serveur |
+| `privacypass.json` | jeton anonyme, RFC 9578 type 2 ; `core/src/jetons.rs` | `SHH_GEN_JETONS=1 cargo test -p shhdrop-core --features jetons --test jetons -- --nocapture` | serveur |
+| `salon-v4.json` | clés, trames et messages communs, texte, pseudonyme ; `salon/src/message.rs`, `salon/src/texte.rs` | `SHH_GEN_SALON=1 cargo test -p shhdrop-salon --test vecteurs` | serveur (pseudo) |
+| `identite-v1.json` | clé d'identité, certificat d'appareil, code de sécurité ; `salon/src/identite.rs` | `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite` | |
+| `demande-v3.json` | demande de contact, clé de demandes, entrée d'annuaire, QR, lien ; `salon/src/demande.rs` | `SHH_GEN_DEMANDE=1 cargo test -p shhdrop-salon --test demande` | serveur |
+| `transport-v1.json` | secrets d'une boîte ; `salon/src/transport.rs` | `SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --test transport` | serveur |
+| `shc4-v1.json` | trame des boîtes ; `salon/src/trame4.rs` | `SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --lib trame4` | serveur (en-tête) |
+| `protege-v1.json` | messages des apps, message protégé, question ; `salon/src/messages_conv.rs` | `SHH_GEN_PROTEGE=1 cargo test -p shhdrop-salon --lib messages_conv` | |
+| `retrogradation-v1.json` | KeyPackage d'une suite plus faible, à refuser | `SHH_GEN_RETROGRADATION=1 cargo test -p shhdrop-salon --test compte_mls`, fichier effacé d'abord | vrai serveur |
+| `lien-groupe-v1.json` | lien d'un groupe ; `salon/src/lien_groupe.rs` | `SHH_GEN_LIEN_GROUPE=1 cargo test -p shhdrop-salon --test lien_groupe` | |
+| `canal-v1.json` | canal ; `salon/src/canal.rs` | `SHH_GEN_CANAL=1 cargo test -p shhdrop-salon --test canal` | serveur |
+| `signalement-v1.json` | preuve « on s'est parlé », signalement, contestation ; `salon/src/signalement.rs` | `SHH_GEN_SIGNALEMENT=1 cargo test -p shhdrop-salon --test signalement` | serveur |
+| `texte-scelle-v1.json` | texte et photo scellés pour l'exploitant ; `salon/src/signalement.rs` | `SHH_GEN_TEXTE=1 cargo test -p shhdrop-salon --test texte_scelle` | serveur, `shhlire` |
+| `trajet-v1.json` | points, étapes et purge d'un trajet ; `salon/src/trajet.rs` | `SHH_GEN_TRAJET=1 cargo test -p shhdrop-salon --test trajet` | |
+| `client-transport-v1.json` | suites d'événements et d'actions du transport ; `messagerie/src/transport.rs` | `SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport` | |
+| `etat-messagerie-v1.json` | état gardé sur l'appareil ; `messagerie/src/garde.rs` | `SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat` | |
+| `coffre-prive-v1.json` | JSON des deux coffres ; `messagerie/src/coffres.rs` | `SHH_GEN_COFFRE_PRIVE=1 cargo test -p shhdrop-messagerie --test coffres` | site |
 
-# Fichier d'une conversation (`fichier-v1.json`)
+Écrits par le serveur, depuis `server/`, avec `SHH_GEN_BOITES_WS=1 go test ./internal/boites/` :
 
-Écrit par `fichier-v1.py` (Python et `cryptography`, sans le moteur), rejoué par `engine/core/tests/fichier.rs`. Pour chaque fichier (`nom`, `mime`, `taille`, graines `r` et `k`, clair décrit dans `about`) : `palier`, puis par segment sa `taille`, les `debut` premiers octets (`sha256_debut`, en-tête compris) et le morceau du manifeste (`sha256_fin`, dernier segment). Entre les deux, du bourrage au hasard. Format : `engine/core/src/fichier.rs`.
+| Fichier | Contenu | Rejoué aussi par |
+|---|---|---|
+| `boites-ws-v1.json` | chaque message du WebSocket des boîtes et les codes de refus ; `server/internal/boites/protocole.go` | moteur |
+| `boites-fichiers-ws-v1.json` | de même pour les fichiers (`0x0A` à `0x0C`) | moteur |
 
-# Lien d'un groupe (`lien-groupe-v1.json`)
+Écrits sans le moteur ni le serveur ; ceux sans commande ne se régénèrent pas :
 
-Formats du lien d'un groupe (`engine/salon/src/lien_groupe.rs`), écrits par `engine/salon/tests/lien_groupe.rs` (`SHH_GEN_LIEN_GROUPE=1`) : de la graine, le secret de l'adresse et le jeton du lien ; puis un accueil, une demande et une réponse, tirés au hasard à l'écriture, à ouvrir avec les clés données.
+| Fichier | Contenu ; format | Écrit par | Rejoué par |
+|---|---|---|---|
+| `fichier-v1.json` | fichier d'une conversation, par segments ; `core/src/fichier.rs` | `python3 -I engine/vectors/fichier-v1.py > engine/vectors/fichier-v1.json` | moteur, serveur |
+| `age-v1.json` | mois de création signé d'une identité ; `salon/src/demande.rs` | `python3 -I engine/vectors/age-v1.py > engine/vectors/age-v1.json` | moteur, serveur |
+| `primitives-v1.json` | Argon2id, base64url strict, HKDF-SHA-256, SHA-256 | | moteur |
+| `contenu-v1.json` | clé du contenu d'un appareil ; `core/src/cles.rs` | | moteur |
+| `etiquette-v2.json` | nom scellé d'une passkey ou d'une session | | moteur, site |
+| `moment-public-v1.json` | Moment public signé et scellé ; `salon/src/moment.rs` | | moteur, serveur |
+| `attestation-v1.json` | ce que signe l'attestation de l'app ([conception](../../docs/conception/specs/2026-12-25-attestation-design.md) §4) | | serveur |
+| `telephone-v1.json` | téléphone déclaré au coffre de profil ([conception](../../docs/conception/specs/2026-11-22-compte-passkey-design.md) §3.7) | | moteur, site |
 
-# Canal (`canal-v1.json`)
+**Parts tirées au hasard.** HPKE et MLS tirent leur aléa eux-mêmes : les demandes scellées, le colis de `salon-v4.json`, les blocs
+`scelles`, les textes scellés et le KeyPackage de `retrogradation-v1.json` ont été tirés une fois, puis gardés. Un rejeu les ouvre ; il
+ne scelle jamais pour comparer.
 
-Formats d'un canal (`engine/salon/src/canal.rs`), écrits par `engine/salon/tests/canal.rs` (`SHH_GEN_CANAL=1`). En tête : identifiant, certificat, signature d'une publication et preuve d'un signalement, recalculés à part (Ed25519 et SHA-256 seuls) ; `bloc` nomme l'auteur au serveur seul, qui rejoue la preuve et l'ouvre avec la clé HPKE de `graine_serveur` (`server/internal/annuaire`). `scelles` : un exemplaire de chaque bloc chiffré, tiré au hasard à l'écriture, à ouvrir avec les clés données.
+**MLS n'a pas de vecteurs** : la même version d'OpenMLS des deux côtés garantit l'identité, et `engine/salon/tests/redteam.rs`
+prouve les règles d'envoi et de réception.
 
-# Vecteurs du salon (`salon-v4.json`)
+## Lire `salon-v4.json`
 
-Référence octet pour octet du moteur du salon (`engine/salon`) : clés, trames, messages, texte, pseudonymes, effacement, codes de vérification. **Produit par le moteur Rust** : `engine/salon/tests/vecteurs.rs` l'écrit (`SHH_GEN_SALON=1 cargo test -p shhdrop-salon --test vecteurs`), de façon déterministe, puis le relit. Sans la variable, le test échoue si le fichier n'est plus exactement celui que le moteur produit, et rejoue chaque cas à partir de ses seules entrées. Le site (WebAssembly) et les apps doivent le rejouer. Un changement voulu du format demande un nouveau fichier (`salon-v5.json`) ; régénérer celui-ci n'est permis que pour ajouter des cas, après relecture du diff.
+Préfixe des entrées : `shhdrop/vecteurs/salon-v3/`, blocs numérotés sur 4 octets gros-boutistes.
 
-**`salon-v4.json` remplace `salon-v3.json` depuis le 24 décembre 2026** (OpenMLS 0.10.0, suite 0x0011 ; revue `docs/conception/revues/2026-12-24-revue-openmls-0-10.md`). Seuls changent, dans `retour`, les quatre `cle_retour` et leur `enonce_sha256` (`DeriveKeyPair` de draft-ietf-hpke-pq) et, dans `colis`, le colis scellé, tiré de nouveau ; tous les autres cas sont identiques à l'octet. Les étiquettes des entrées dérivées gardent `salon-v3` (ci-dessous) : les entrées sont les mêmes.
-
-**Régénéré le 23 décembre** : ajouts seulement, dans `messages.encode` et `messages.decode` : drapeaux facultatifs des appels `muet`, `gratuit` et `attente` (écrits seulement quand ils sont vrais, refusés s'ils sont écrits faux ou d'un autre type) et sorte `carnet` (`p` : 1 à 8 profils signés, sièges croissants) ; aucun cas existant ne change.
-
-**Régénéré le 2 décembre (D42-67)** : ajouts seulement, sortes `appel_sonne` (`c`, `video`, `pour` : sièges croissants, sans doublon, 1 à 50, ≤ 254) et `appel_refus` (`c`) dans `messages.encode` et `messages.decode` ; aucun cas existant ne change.
-
-**Régénéré le 30 décembre 2026.** Section `pseudo` seulement : la règle du compte (3 caractères au moins, sans `-`) vaut aussi ici ; « Al » refusé, trois entrées allongées à 3 caractères ou plus. Rien d'autre ne change d'un octet.
-
-**Régénéré le 13 novembre.** Aucun cas existant de `cles`, `trames`, `messages`, `texte`, `pseudo` ou `effacement` ne change d'un octet. Ajouts : `cles[].k_maitre` ; sorte de message `rotation` (`messages.encode` : `rotation`, `rotation_n_max` ; `messages.decode` : `rotation_*` ; `trames.coherence` : `rotation_e0_*`, 56 cas au lieu de 48). **Un changement** : `empreinte`, le code de vérification passe de 4 à 5 groupes de 5 chiffres (les quatre premiers groupes sont ceux d'avant) ; comme pour `effacement` le même jour, c'est une fonction pure d'affichage, pas un format sur le fil, d'où un remplacement ici plutôt qu'un nouveau fichier.
-
-Conventions (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit : tout est en hex, y compris les trames, et les messages ne donnent leurs octets qu'en hex). Les entrées « dérivées » viennent de SHA-256 d'une étiquette : bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/salon-v3/` + étiquette) ‖ i sur 4 octets gros-boutistes), blocs mis bout à bout ; les valeurs obtenues sont écrites dans chaque cas.
-
-Octets décrits (`charge`, `bytes`, `in`) : `{"hex"}`, `{"utf8"}`, `{"repeat": {"unit" (hex), "n", "then" (hex, facultatif)}}` ou `{"xorshift32": {"seed", "len"}}` (x ^= x << 13, x ^= x >>> 17, x ^= x << 5 sur 32 bits, état initial `seed` ; chaque nouvel état donne 4 octets petit-boutistes). Les textes sont en hex UTF-8 : les invisibles et les caractères de contrôle restent lisibles. Une sortie de texte est `out_hex`, ou `out_len` et `out_sha256` quand elle dépasse 256 octets.
-
-| Clé | Contenu |
-|---|---|
-| `constants` | Tailles (trame 4 140, `O` 4 095, charge 4 093, JSON 3 900), bornes du texte et du pseudonyme, et **`unicode`** : version d'Unicode de chaque table (`unicode-normalization`, `unicode-segmentation`, `unicode-script`, `unicode-security` : leur constante `UNICODE_VERSION` ; liste emoji `emoji-test` 15.0 ; tables écrites à la main 15.1 ; tables `char` de la bibliothèque standard de la chaîne d'outils épinglée). Le test compare ces valeurs aux crates : monter l'une d'elles, c'est relire les cas `texte` et `pseudo` avant de régénérer. |
-| `cles` | `k_lien`, `k_mdp` → `k_maitre` (`cle_maitre` : `K_maître_s`, la seule clé distribuée à une rotation de l'invitation), `k_acces`, `v_acces`, `k_preuve`, `v_preuve`, `k_trame`, `tag`. `cles_depuis_maitre(k_maitre)` doit redonner les mêmes `k_preuve`, `k_trame` et `tag` que `cles_salon(k_lien, k_mdp)` : chaque consommateur le vérifie (le site, qui ne voit pas `K_trame`, scelle une trame sous les unes et l'ouvre sous les autres). |
-| `trames.seal` | Clés, `en_tete` (`volatile`, `regle` 0 à 3 : les huit combinaisons), `charge`, `nonce` → `seal.trame_hex` (ou `trop_grand`), puis `read_header` et `open` de la trame obtenue (charge rendue en `charge_hex`). Le test natif scelle à part, d'après la spécification (XChaCha20-Poly1305 de RustCrypto), et vérifie que le moteur (`sceller`, nonce tiré) ouvre sur la même charge ; la forme du moteur à nonce donné, interne, est comparée à ces trames par son test unitaire. Le site ne peut pas choisir de nonce : il rejoue `read_header` et `open`. |
-| `trames.reject` | Une trame de `trames.seal` (`from`) altérée (`mutation` : `xor` d'un octet, dont les sept autres valeurs des drapeaux, `truncate`, `append`, `autre_mdp`) → `read_header` (`en_tete_invalide` si l'en-tête est illisible) et `open` (toujours `trame_corrompue`). |
-| `trames.coherence` | `en_tete` et `contenu` (`"controle"` pour un Commit, un Welcome ou un KeyPackage, sinon une enveloppe au format de `messages.encode`) → `ok` ou `message_invalide` (`en_tete_coherent`, ce que vérifie `recevoir_trame`) : contrôle seulement sous non volatil et désactivé ; une enveloppe sous son bit volatil (`ecrit`, `recu`, `vu`) et sa règle ; une sorte inconnue sous sa règle, bit volatil libre. |
-| `messages.encode` | Enveloppe `{id, t, e, message}` (identifiants et graines en hex ; sur le fil, ils sont en base64url) → `encoded_hex` et `len`, ou erreur ; le test relit l'octet obtenu avec le décodeur et retrouve l'enveloppe. Refus : texte non nettoyé, JSON de plus de 3 900 octets (échappement des guillemets), valeurs hors bornes. Sorte `rotation` : `n` (numéro de rotation, 32 bits) et `cle` (`K_maître_s'`, 32 octets, en hex ici, en base64url sur le fil). |
-| `messages.decode` | Octets → `envelope` (`k: "inconnu"` pour une sorte inconnue, ignorée sans erreur) ou `message_invalide` (clé répétée, champ en trop ou manquant, version, type, UTF-8, octets après l'objet, plus de 4 093 octets…). |
-| `texte` | `nettoyer_texte` : NFC, au moins un caractère visible (ni espace, ni invisible, ni marque au sens de la segmentation en graphèmes : Extend, SpacingMark, ZWJ, dont une teinte de peau seule, ni U+2800), retraits (inversions de sens U+202E…, contrôles, étiquettes sauf dans un drapeau de la liste emoji 15.0), limites de 2 000 graphèmes et 3 500 octets. |
-| `pseudo` | `verifier_pseudo` et `cle_unicite` (`key_hex`) ; les cas **acceptés** d'un même `same_key_as` donnent la même clé, et seulement eux (ou ceux qui donnent le même pseudonyme) ; un cas refusé (`error`) n'a pas de clé, même s'il porte l'étiquette. |
-| `effacement` | `etat` : `regle`, `maintenant_ms`, `vu_par_moi_ms` (instant où cet appareil l'a vu, ou `null`), `efface_par_serveur` (`0x0E` reçu) → `visible`, `rebours` (`fin_ms`, compte à rebours local) ou `efface` ; règle 0 jamais effacée ici (fin ou renouvellement) ; règles 1 à 3 effacées seulement au `0x0E` (1 min, 5 min, 1 h après la dernière lecture : le serveur fait foi). Cas nommés (bornes à ± 1 ms, saturation) puis grille complète. Section remplacée le 13 novembre (nouvelle règle d'effacement) : les bits du format ne changent pas, seule cette fonction pure change, d'où un remplacement dans `salon-v4.json` plutôt qu'un `salon-v4.json`. |
-| `empreinte` | Clé publique Ed25519 → code de vérification (`code_verification`, 5 groupes de 5 chiffres depuis le 13 novembre ; 4 avant). |
-| `role` | Ajouté le 14 novembre (rôle du créateur lié à `S_gestion`, spec salon v3 §15.2). Entrées `s_gestion`, `tag`, `siege` → `graine_role` = HKDF(`S_gestion`, « shhdrop/v2/salon/role »), `cle_role` = clé publique Ed25519 de cette graine (RFC 8032 ; recoupée avec OpenSSL), `code` (son code de vérification), `jeton_gestion` = HKDF(`S_gestion`, « shhdrop/v2/salon/gestion-serveur ») (seul envoyé au serveur), `id_groupe` = `tag` ‖ siège ‖ `cle_role` (49 octets). Aucun autre cas du fichier ne change. |
-| `nom` | Ajouté le 3 décembre (nom du salon, D42-69). Entrée `in_hex` (UTF-8) → `out_hex`, le nom nettoyé (`nettoyer_nom_salon` : règle du nom d'un partage, NFC, sans contrôle ni bidi, espaces resserrés, 1 à 40 points de code) et `extensions_hex`, les extensions du contexte du groupe MLS telles que le moteur les pose (`RequiredCapabilities` avec `0xF5A1`, puis l'extension `0xF5A1` dont le contenu est le nom en UTF-8), `extensions_v4_hex` (ajouté le 9 décembre, salon à entrée libre, D42-113 : `RequiredCapabilities` avec `0xF5A1` et `0xF5A2`, l'extension `0xF5A1`, puis l'extension vide `0xF5A2` qui marque un groupe v4), ou `{ "error": "nom_salon_invalide" }` (vide, trop long, seulement des caractères retirés). Aucun autre cas du fichier ne change. |
-| `cles` (`k_desc`) | Ajouté le 9 décembre (D42-113) : `K_desc` = HKDF(`K_salon`, « shhdrop/v4/salon/description »), clé de la description. Les autres sorties ne changent pas. |
-| `description.scelle` | Ajouté le 9 décembre (salon à entrée libre, conception `2026-12-08-salon-entree-libre-design.md` §6, D42-113). Entrées `k_lien`, `k_mdp` (d'où `K_desc` et le tag), `r_d`, `nonce` (24), `group_info` (octets décrits ; pas un vrai GroupInfo : la description ne le lit pas), `carnet_hex`, `o_xor` facultatif (altération de `O` avant scellement) → `description_sha256` de la description (65 536 octets : `"SHD4"` ‖ nonce ‖ XChaCha20-Poly1305(`K_desc`, nonce, `O`, AD = « shhdrop/v4/salon/description » ‖ tag ‖ `R_d` sur 8 octets gros-boutistes), `O` = longueur du GroupInfo (4) ‖ GroupInfo ‖ longueur du carnet (2) ‖ carnet ‖ zéros, 65 492 octets), scellée par le test indépendamment du moteur, et `ouverture` par le moteur (`group_info_len`, `group_info_sha256`, `carnet_hex`, ou `description_invalide` : remplissage non nul, longueurs impossibles) ; `trop_grand` si `O` déborde. `contexte_v4_sans_nom_hex` : extensions du contexte d'un groupe v4 sans nom. |
-| `description.ouverture` | La description du cas `from`, altérée (`mutation`, comme `trames.refus`), ouverte avec `r_d` et les clés du cas → `ouverture` (refus : autre `R_d`, autre mot de passe, magie, nonce, chiffré, étiquette, taille). |
-| `description.carnet` | `profils` (siège, pseudonyme, couleur, signature) → `carnet_hex` (nombre (1) puis, par profil, siège ‖ couleur ‖ longueur (1) ‖ pseudonyme UTF-8 ‖ signature (64)) ; `in_hex` → `profils` ou `description_invalide`. |
-| `retour` | Ajouté le 9 décembre (D42-113). `graine` (32), `cle_role`, `siege`, `nonce_arrivee` → `cle_retour` (clé publique HPKE X-Wing, 1 216 octets, de la paire `DeriveKeyPair`(HKDF(graine, « shhdrop/v4/salon/retour/hpke »)) de la suite 0x0011) et l'énoncé signé par la feuille du titulaire (« shhdrop/v4/salon/retour » ‖ 0x00 ‖ clé de rôle ‖ siège ‖ nonce ‖ clé ; `enonce_len`, `enonce_sha256`). |
-| `colis` | Ajouté le 9 décembre (D42-113). `colis_hex` (1 236 octets : enc X-Wing (1 120) ‖ HPKE mode base, info = « shhdrop/v4/salon/colis » ‖ clé de rôle ‖ siège ‖ `n`, clair `n` ‖ `K_maître_s'` (52) ‖ Ed25519 de la clé de rôle de `s_gestion` sur « shhdrop/v4/salon/colis-signe » ‖ 0x00 ‖ clé de rôle ‖ siège ‖ `n` ‖ enc ‖ chiffré) est une **entrée** : HPKE tire son aléa, le colis a été scellé une fois par le test (indépendamment du moteur) pour `k_maitre_scelle` et il est gardé d'une régénération à l'autre. `ouverture` : `graine`, `cle_role`, `siege`, `n`, `mutation` → `k_maitre` ou `colis_invalide` (autre siège, `n`, graine, clé de rôle ; octet altéré ; taille). |
-
-MLS n'est pas dans le fichier (aléa interne d'OpenMLS) : la même version d'OpenMLS dans le site et les apps garantit l'identité ; un test croisé natif ↔ WebAssembly le prouve (trames faites et lues par `Salon` des deux côtés, arrivants qui gardent les trames d'avant leur Welcome). Les règles d'envoi et de réception du groupe (envoi refusé pendant un Commit en attente ou avec un siège exclu dans l'arbre, `rotation` à l'époque courante seulement, `refonder`) ne sont pas des vecteurs non plus : les apps partagent le même moteur Rust, et `engine/salon/tests/redteam.rs` les prouve. `emoji_valide` n'est pas exposée : elle est couverte par les cas `reaction_*` de `messages.encode`.
-
-# Vecteurs du compte par passkey (`compte-v3.json`)
-
-Référence du compte par passkey et clé de récupération (conception `docs/conception/specs/2026-11-22-compte-passkey-design.md` §5, §14). Nouveau fichier (le format change : plus d'adresse, de mot de passe ni de séquestre ; `K_profil` tirée de `K_compte`). Il remplace `compte.json` (compte par e-mail), retiré avec le code v2 du moteur le 22 novembre.
-
-**Un seul auteur** : le moteur Rust écrit tout le fichier (`engine/core/tests/compte_v3.rs`, `SHH_GEN_COMPTE_V3=1 cargo test -p shhdrop-core --test compte_v3`), enveloppes et coffres compris, avec l'AES-256-GCM natif de RustCrypto (celui des apps) à nonces fixés. Le site refait chaque chiffré avec WebCrypto et doit trouver les mêmes octets (`web/src/engine/compte-v3.test.ts`, qui rejoue aussi toutes les dérivations par le build WebAssembly et les recalcule à part avec HKDF de WebCrypto et SHA-256 de `node:crypto`) ; le serveur Go rejoue `recup.v_r` = SHA-256(`a_r`), les longueurs, la forme des coffres et les `p_canon` de `pseudo` (`server/internal/compte/vecteurs_v3_test.go`). Sans la variable, le test Rust échoue si le fichier n'est plus exactement celui que produit le moteur. Les textes de référence de la clé de récupération, `entree_prf` et `sel_prf` ont été calculés par un programme indépendant (Python : `hashlib`, entiers) et sont écrits dans le test. Régénérer n'est permis que pour ajouter des cas, après relecture du diff ; un changement voulu du format demande un nouveau fichier.
-
-**Régénéré le 1er décembre (D42-47).** Section `pseudo` seulement : 10 cas ajoutés (`-` et `_` entre deux lettres ou chiffres, et leurs refus) ; un cas changé, `reserve_espace_et_tiret` (« Shh-Drop » : `pseudo_caracteres` avant, réservé maintenant). Règle d'affichage du pseudo, pas un format sur le fil : remplacement ici plutôt qu'un nouveau fichier. Aucun `p_canon` d'un pseudo déjà acceptable ne change. Rien d'autre ne change d'un octet.
-
-**Régénéré le 16 décembre (verrou d'ouverture).** Section `coffre_profil` seulement : un cas ajouté (`reglages_verrou`), le JSON du profil tel que le site l'écrit avec le réglage du verrou d'ouverture (`reglages.verrou` = `{ "actif": booléen, "delai": ms }`, délai parmi 0, 60 000, 300 000, 900 000, 3 600 000 ; écrit seulement s'il est choisi ; absent = actif, 300 000 sur le site, 900 000 dans les apps depuis le 30 décembre 2026 ; délai inconnu = absent). Rien d'autre ne change d'un octet.
-
-**Régénéré le 25 décembre (D42-159, D42-160).** `cle_recup`, `recup.texte` et `constants.recup` : texte de 32 caractères (4 octets de contrôle) ; l'ancien texte de 27 caractères, sous `ancien`, est toujours lu (ses cas de saisie sont gardés, les nouveaux commencent par `n_`). `r`, `a_r`, `v_r`, `kek_r` et `env_r` ne changent pas. `pseudo` : champ `nouveau` ; `_` permis partout sauf en premier. Aucun `p_canon` d'un pseudo déjà acceptable ne change.
-
-**Régénéré le 30 décembre 2026.** `pseudo` : une seule règle, 3 à 24 caractères sans `-` (D42-159, D42-188) ; champ `nouveau` retiré, tirets et deux caractères refusés. `coffre_prive`, cas `petit` : les listes `salons`, `recus`, `rejoints` et `envois` de l'ancien service sont retirées (comptes remis à zéro, aucun ancien coffre à lire).
-
-Conventions (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Entrées fixes : SHA-256(UTF-8(`shhdrop/vecteurs/compte-v3/` + étiquette)), tronqué (`prf/a`, `k_compte/a` sur 32 octets ; `recup/a`, `h/a` sur 16 ; `nonce/prf/a`, `nonce/recup/a`, `nonce/SHH-PROF1/petit` sur 12…).
+Octets décrits (`charge`, `bytes`, `in`) : `{"hex"}`, `{"utf8"}`, `{"repeat": {"unit", "n", "then"}}` (`unit` et `then` en hex,
+`then` facultatif) ou `{"xorshift32": {"seed", "len"}}` (x ^= x << 13, x ^= x >>> 17, x ^= x << 5 sur 32 bits ; chaque état donne 4 octets
+petit-boutistes). Une sortie de plus de 256 octets est donnée par `out_len` et `out_sha256`.
 
 | Clé | Contenu |
 |---|---|
-| `constants` | `entree_prf` = SHA-256(« shhdrop/v3/compte/prf/1 ») (`prf.eval.first`) ; `sel_prf` = SHA-256(« WebAuthn PRF » ‖ 0x00 ‖ `entree_prf`) (ce que reçoit l'authentificateur en `hmac-secret` ; pour les API natives, conception §10.1) ; étiquettes HKDF ; `enveloppe_len` 60 ; `cred_id_max` 1 023 ; alphabet de la clé de récupération (base32 de Crockford, valeurs 0 à 31) et des symboles de contrôle (0 à 36 : les 32 mêmes, puis `*~$=U`), groupes affichés ; paliers des coffres ; bornes et mots réservés du pseudo. |
-| `enveloppe_prf` | Sortie PRF `p` → `kek` = HKDF(`p`, « shhdrop/v3/compte/enveloppe/prf ») ; `ad` = « SHH-CENV2 » ‖ `h` ‖ SHA-256(`cred_id`) (57 octets) ; `env` = nonce (12) ‖ AES-256-GCM(`kek`, nonce, `k_compte`, `ad`) : 60 octets. `cred_id` de 1, 16, 64 et 1 023 octets ; vide ou de 1 024 octets → `cred_id_invalide` (`cred_id_len`). |
-| `cle_recup.texte` | `r` (16 octets) → `texte` : 32 caractères de base32 de Crockford de `r` ‖ les 4 premiers octets de SHA-256(« shhdrop/v3/compte/recup/controle » ‖ `r`) ; `affichage` : 8 groupes de 4 séparés par « - » ; `ancien` : texte d'avant le 25 décembre, 26 caractères de `r` décalé de 2 bits (bourrage nul) puis le symbole de contrôle de `r` mod 37 (chaque symbole propre `*`, `~`, `$`, `=`, `U` y figure). |
-| `cle_recup.saisie` | Saisie (`entree_hex`) → `r`, ou `cle_recup_longueur` (ni 32 ni 27 caractères une fois retirés les blancs Unicode et les tirets « - », U+2010 à U+2014, U+2212 ; ou plus de 1 024 octets), `cle_recup_caractere` (hors alphabet ; `U` et `*~$=` seulement en dernière position d'un ancien texte ; minuscules, `I`/`L` → `1`, `O` → `0` acceptés), `cle_recup_controle` (contrôle faux, ou bourrage non nul d'un ancien texte : substitution, transposition). Dans cet ordre. |
-| `recup` | `r` → `texte`, `a_r` = HKDF(`r`, « shhdrop/v3/compte/recup/acces ») (seul envoyé, à `recup`), `v_r` = SHA-256(`a_r`) (seul gardé par le serveur), `kek_r` = HKDF(`r`, « shhdrop/v3/compte/recup/enveloppe ») ; `ad` = « SHH-CENV2 » ‖ `h` ‖ « recup » (30 octets) ; `env_r` = nonce ‖ AES-256-GCM(`kek_r`, nonce, `k_compte`, `ad`) : 60 octets. |
-| `cles` | `k_compte` → `k_prive` (« shhdrop/v2/compte/blob », inchangée), `k_profil` (« shhdrop/v3/compte/profil », **tirée de `K_compte`** : plus de séquestre), `k_etiquette` (« shhdrop/v2/compte/appareil », inchangée ; nom d'appareil et libellé de passkey). |
-| `coffre_profil`, `coffre_prive` | « SHH-ACCT1 » ou « SHH-PROF1 » (9) ‖ `gen` (8, gros-boutiste) ‖ nonce (12) ‖ AES-256-GCM(`cle`, nonce, clair, AD = magie ‖ `h` ‖ `gen`) ; clair = longueur du JSON (4, gros-boutiste) ‖ JSON ‖ zéros, **de la taille exacte du palier** (4, 16, 64 ou 256 Kio : le plus petit qui contient 4 + JSON) ; coffre = palier + 45 octets ; clé de `cles` (`cles` : étiquette du cas) ; `blob` en entier pour les cas de 4 Kio, sinon `blob_len` et `blob_sha256`. |
-| `pseudo` | Entrée → `affiche_hex`, `p_canon_hex`, `reserve`, ou `pseudo_longueur` / `pseudo_caracteres` (cas de `engine/core/tests/support/pseudo.rs`). Règle de `shhdrop_core::texte`, la même que le salon (`salon-v4.json`, section `pseudo`, qui ramène les deux erreurs à `pseudo_invalide`). `p_canon` passe par le squelette UTS #39 : « m » devient « rn », d'où `adrnin` pour « admin ». **Monter la version d'`unicode-security` ou d'`unicode-normalization` change des `p_canon` déjà gardés en empreinte par le serveur** : à relire contre ces cas avant toute mise à jour. |
+| `constants` | tailles et bornes, et `unicode` : la version d'Unicode de chaque table. Monter l'une d'elles demande de relire `texte` et `pseudo` |
+| `cles` | `k_lien`, `k_mdp` → les clés ; `cles_depuis_maitre(k_maitre)` redonne les mêmes `k_preuve`, `k_trame` et `tag` |
+| `trames.seal` | `en_tete`, `charge`, `nonce` → trame, puis `read_header` et `open` |
+| `trames.reject` | trame `from` altérée par `mutation` (`xor`, `truncate`, `append`, `autre_mdp`) → refus |
+| `trames.coherence` | `en_tete` et `contenu` → `ok` ou `message_invalide` |
+| `messages.encode`, `messages.decode` | enveloppe ↔ octets ; `k: "inconnu"` : sorte inconnue, ignorée sans erreur |
+| `texte` | `nettoyer_texte` |
+| `pseudo` | `verifier_pseudo` et `cle_unicite` ; les cas acceptés d'un même `same_key_as` donnent la même clé, et eux seuls |
+| `effacement` | `regle`, `maintenant_ms`, `vu_par_moi_ms`, `efface_par_serveur` → `visible`, `rebours` ou `efface` |
+| `empreinte` | clé Ed25519 → code de vérification, 5 groupes de 5 chiffres |
+| `role`, `nom`, `description`, `retour`, `colis` | formats du groupe du salon ; `salon/src/description.rs`, `salon/src/groupe.rs` |
 
-# Clé du contenu (`contenu-v1.json`)
+## Lire `compte-v3.json`
 
-Clé sous laquelle un appareil range son contenu, scellée par la clé du compte (D42-251). **Auteur indépendant du moteur** (Python : `hashlib`, `hmac`, `cryptography`) ; le fichier ne change pas, un autre format demande un autre fichier. Entrées : SHA-256(UTF-8(`shhgone/vecteurs/contenu-v1/` + étiquette)). Rejoué par `engine/core/tests/cles.rs`.
-
-- `cas` : `kek` = HKDF-SHA-256(`k_compte`, sel vide, « shhgone/v1/compte/contenu ») ; `scellee` = `nonce` (12) ‖ AES-256-GCM(`kek`, `nonce`, `k_contenu`, AD = « SHH-CCNT1 » ‖ `h`), 60 octets.
-- `refus` : autre compte, autre clé, octets changés, autre version ; rien ne s'ouvre.
-
-# Identité du compte (`identite-v1.json`)
-
-Clé d'identité du compte, certificat d'appareil et code de sécurité (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5). **Un seul auteur** : le moteur Rust (`engine/salon/tests/identite.rs`, `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées (signature revérifiée sur l'énoncé écrit à part, code recalculé avec SHA-512 directement). Un certificat et deux codes ont été calculés par un programme indépendant (Python : `cryptography`, `hashlib`) et sont écrits dans le test, avec le cas 1 de la RFC 8032 §7.1. Conventions (hex minuscule, clés triées, 2 espaces, LF final, `{ "error": … }`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/identite-v1/` + étiquette)). La construction exacte est rappelée dans `about`.
+Préfixe : `shhdrop/vecteurs/compte-v3/`. Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Étiquettes, constructions et tailles :
+[conception du compte](../../docs/conception/specs/2026-11-22-compte-passkey-design.md) §5.
 
 | Clé | Contenu |
 |---|---|
-| `constants` | Étiquette signée « shhgone/v1/identite/appareil », taille du certificat (132), version (0), itérations (5 200) et longueur (60) du code. |
-| `cles` | `graine` (32) → `ik` (Ed25519, RFC 8032). |
-| `certificats` | `graine`, `appareil`, `jour` (u32) → `octets` = `ik` ‖ `appareil` ‖ `jour` (gros-boutiste) ‖ Ed25519(« shhgone/v1/identite/appareil » ‖ `ik` ‖ `appareil` ‖ `jour`) ; jours 0 et 2^32 − 1 compris. |
-| `refus` | `octets` → `certificat_invalide` : tailles fausses, bit changé dans chaque champ, `ik` d'un autre compte, `S` non canonique (`S` + `L`), `ik` de petit ordre (refusée par `verify_strict`, acceptée par une vérification simple), `ik` hors de la courbe. |
-| `codes` | `ik_a`, `ik_b` → `code` (60 chiffres) : par côté, h = 0x0000 ‖ ik puis 5 200 fois h = SHA-512(h ‖ ik), 30 premiers octets en 6 entiers de 40 bits gros-boutistes mod 100 000 sur 5 chiffres ; les deux côtés triés puis mis bout à bout (`code(a, b)` = `code(b, a)`). |
+| `constants` | entrée et sel PRF, étiquettes HKDF, alphabet de la clé de récupération, paliers des coffres, mots réservés |
+| `enveloppe_prf`, `recup` | clé du compte scellée par la sortie PRF, et par la clé de récupération ; `a_r` est seul envoyé, `v_r` seul gardé par le serveur |
+| `cle_recup.texte`, `cle_recup.saisie` | clé → texte ; saisie → clé, ou la première erreur parmi longueur, caractère, contrôle. `ancien` : texte de 27 caractères, lu seulement |
+| `cles` | clé du compte → clés des coffres et des étiquettes |
+| `coffre_profil`, `coffre_prive` | coffre scellé au palier exact ; au-delà de 4 Kio, `blob_len` et `blob_sha256` |
+| `pseudo` | entrée → `affiche_hex`, `p_canon_hex`, `reserve`, ou l'erreur |
 
-# Signalement (`signalement-v1.json`)
+`p_canon` passe par le squelette UTS #39 (« m » devient « rn », d'où `adrnin`). Monter `unicode-security` ou
+`unicode-normalization` peut changer des `p_canon` dont le serveur garde l'empreinte : relire ces cas d'abord.
 
-Attestation « on s'est parlé » et signalement (conception `docs/conception/specs/2026-12-31-blocages-design.md` §1) : énoncés et signatures, réécrits à part par `engine/salon/tests/signalement.rs` (`SHH_GEN_SIGNALEMENT=1` refait le fichier) et rejoués par le serveur (`TestVecteursSignalement`). Texte scellé : `taille_texte` fois `octet_texte`.
+## Lire `demande-v3.json`
 
-# Texte scellé pour le propriétaire (`texte-scelle-v1.json`)
+Préfixe : `shhgone/vecteurs/demande-v1/`. Demandes scellées en base64url (`blob_b64u`) ; jours en u32 depuis 1970. Un nom de section
+`refus_…` donne des entrées à refuser avec `error`.
 
-Un signalement (avec une photo : `photo_r`, sa graine, `photo_taille`) et une contestation scellés par le moteur (`engine/salon/tests/texte_scelle.rs`), ouverts aussi par `server/internal/lecture` et `shhlire`. L'encapsulation est
-tirée au hasard : `SHH_GEN_TEXTE=1` change les octets scellés, jamais ce qu'ils contiennent. La clé est celle des essais, jamais celle du propriétaire.
+- `ouvertures` : demande scellée et `trousseau` du destinataire → contenu et empreinte ; `ancienne_cle` s'ouvre par la clé d'avant la
+  rotation.
+- `refus_ouverture` part de la demande n° `ouverture`, changée par `xor_octet`, `longueur`, une autre boîte ou un autre trousseau.
+- `verifications`, `refus_age_entree` : l'entrée d'annuaire jugée au jour du dépôt (`jour_depot`).
+- `rotation` : vie d'un trousseau, étape par étape (`nouveau`, `tourner`, `publiee`).
+- `entrees` donne la graine du serveur des vecteurs : le serveur doit produire les mêmes signatures, aussi pour `cles_jetons`.
 
-# Demande de contact et invitation QR (`demande-v3.json`)
+Rien n'est authentifié par l'ouverture seule : `ik`, entrée, message et preuve ne valent qu'après `verifier_demande` et l'entrée dans
+la conversation.
 
-Demande de contact scellée, clé de demandes tournante et certifiée, entrée d'annuaire signée et invitation QR (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §6). **`demande-v3.json` remplace `demande-v2.json` depuis le 24 décembre 2026** (clé de demandes tournante : tirée au hasard et non plus de la graine d'identité, certificat avec le jour de création, étiquettes `shhgone/v3/…` ; les entrées fixes gardent leur étiquette `demande-v1`) ; certificat lié à la boîte depuis le 1er janvier 2027 (étiquette `shhgone/v4/cle-demandes`, D42-278) ; clair en version 2 depuis le 1er janvier 2027 (preuve « on s'est parlé » après `ik`). Les anciens formats sont refusés : cas `certificat_version_2` (`refus_cle_demandes`, `refus_scellement`) et `format_version_2` (`refus_ouverture`). **Un seul auteur** : le moteur Rust (`engine/salon/tests/demande.rs`, `SHH_GEN_DEMANDE=1 cargo test -p shhdrop-salon --test demande`). Sans la variable, le test refait tout à l'identique sauf les demandes scellées, échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas ; HMAC, énoncés signés, boîte, état gardé du trousseau et forme du QR y sont recalculés à part (SHA-256 et Ed25519 directement, sans le code du moteur). Mêmes conventions que `v2.json` ; demandes scellées en base64url (`blob_b64u`, gros blocs chiffrés), textes en hex UTF-8 (`in_hex`, `out_hex`, `message_hex`, `pseudo_hex`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/demande-v1/` + étiquette)), répété (dernier tronqué) pour les octets plus longs, 16 premiers octets pour les secrets. La construction exacte est rappelée dans `about`.
+## Lire `shc4-v1.json`
 
-**Demandes scellées aléatoires** : le scellement HPKE tire son aléa d'encapsulation dans le fournisseur (hpke-rs n'accepte un aléa choisi qu'avec sa feature de test, jamais activée). Les blobs de `ouvertures` (et celui de `format_version_2` dans `refus_ouverture`) ont été tirés une fois et sont **gardés** ; le site, les apps et tout autre rejeu doivent seulement les **ouvrir** (contenu et empreinte), jamais resceller et comparer. Régénérer change ces blobs (et leurs empreintes), rien d'autre.
+`refus[].couche` dit qui refuse : `en-tete` sans aucune clé (le serveur rejoue ces cas), `aead` sous les clés de `s_conv` (invisible du
+serveur). Toute ouverture ratée donne `trame_corrompue`. Les minuteurs 2 et 6 s'ouvrent encore et ne s'envoient pas.
 
-**Format** :
-- Clé de demandes : paire X-Wing tirée **au hasard**, jamais de la graine d'identité : `DeriveKeyPair(aléa)` du KEM de la suite MLS 0x0011 (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(aléa ‖ « HPKE-v1 » ‖ « KEM » ‖ 0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)), l'aléa (32 octets du générateur du système) étant donné par l'appelant. Clé publique : 1 216 octets.
-- Trousseau (clés de demandes d'un compte, la courante d'abord) : `tourner(aléa, auj)` efface les anciennes dont la remplaçante est publiée depuis plus de 31 jours, puis fait une clé neuve du jour `auj` si la courante a 7 jours ou plus (ou est datée de plus d'un jour dans l'avenir) ; `publiee(auj)` note le jour où le serveur a accepté la clé courante, pour les anciennes qui l'attendaient ; une ancienne dont la remplaçante n'est pas encore publiée n'est jamais effacée. État gardé (secret) : `0x01` ‖ nombre de clés (u8, 1 à 255) ‖ par clé : aléa (32) ‖ jour (u32 gros-boutiste, jours depuis 1970 UTC) ‖ jour de publication de la remplaçante (u32 ; `0xFFFFFFFF` : pas encore, toujours pour la courante) ; sinon `etat_illisible`. Une demande s'ouvre par la clé courante puis par les anciennes gardées. Le jour est celui de l'horloge de l'appareil.
-- Certificat de la clé de demandes : `sig` = Ed25519(`IK`, « shhgone/v4/cle-demandes » ‖ boîte de demandes (16) ‖ jour de création (u32 gros-boutiste) ‖ clé de demandes). `sceller_demande(demande, ik_b, cle_b = { clé, jour, sig }, boite_b, auj)` le vérifie lui-même (`verify_strict`, clé de 1 216 octets exactement, `IK` attendue, boîte où la demande ira) avant tout autre contrôle : il n'y a pas d'autre chemin de scellement ; sinon `cle_demandes_invalide`. Puis l'âge, au jour `auj` de l'appareil qui scelle (jamais un jour donné par le serveur) : `auj` − 31 ≤ jour ≤ `auj` + 1 (30 jours de validité, 1 jour d'écart d'horloge), sinon `cle_demandes_perimee`. Le serveur, lui, refuse à l'écriture une clé de plus de 8 jours ou de plus d'un jour dans l'avenir, et ne sert plus une clé de plus de 31 jours.
-- Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ `s_boite` (32))[..16].
-- Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ `sig` (64), `sig` = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour), `verify_strict` ; pseudo refusé si `preparer_texte` le changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non NFC) ou s'il garde un saut de ligne ; sinon `entree_invalide`. La section `entrees` donne la graine de serveur des vecteurs : le serveur Go doit produire les mêmes octets (`server/internal/annuaire/signature_test.go` rejoue `entrees`, `refus_entree`, `cles_demandes` et `refus_cle_demandes` ; le serveur ne signe que des pseudos de compte, ASCII, qui remplissent la règle du pseudo sans tables Unicode). `verifier_demande(demande, cle_serveur, jour_depot)` : entrée valide, `ik` de l'entrée = `ik` de la demande **et** jour de l'entrée de `jour_depot` − 2 à `jour_depot` + 1 (`jour_depot` : jour du dépôt, rendu par le relevé de la boîte ; un pseudo quitté est libéré aussitôt, une vieille entrée ne doit plus le faire passer pour vérifié). Entrée vide, fausse ou hors d'âge : même erreur ; l'interface montre « non vérifié » sans rejeter la demande.
-- Clé de jetons de l'annuaire (sorte 1 : recherche, 2 : demande ; jour en jours depuis 1970 du jour de Paris) : `sig` = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), `verify_strict` ; sinon `cle_jetons_invalide`. L'appareil n'utilise une clé de jetons qu'après `verifier_cle_jetons`.
-- Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ `ik` de l'expéditeur), comparée à temps constant.
-- Demande scellée, 16 384 octets toujours : `enc` (1 120) ‖ chiffré (15 248 + 16). HPKE RFC 9180, mode base, KEM X-Wing, HKDF-SHA-384, AES-256-GCM (HPKE de la suite 0x0011), `info` = « shhgone/v3/demande/scellee », AAD = identifiant (16 octets) de la boîte de demandes où elle est déposée.
-- Clair, 15 248 octets : version (`0x01`) ‖ `ik` (32) ‖ présence de la preuve QR (`0x00` ou `0x01`) ‖ preuve (32 ; zéros si absente) ‖ longueur (u16 gros-boutiste) ‖ entrée signée (vide permis : pseudo « non vérifié ») ‖ longueur (u16) ‖ Welcome MLS (non vide) ‖ longueur (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte ; sinon `demande_invalide`, sans détail. **Rien n'est authentifié par l'ouverture seule** : `ik`, entrée, message et preuve ne valent qu'après `verifier_demande` **et** l'entrée dans la conversation par le Welcome avec `ik_attendue` = `ik` de la demande.
-- Empreinte d'une demande = SHA-256 des 16 384 octets scellés (demande rejouée reconnue).
-- Message : vide (aucun message), ou `preparer_texte` du salon (NFC, contrôles sauf `\n`, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis `texte_invalide` s'il reste un contrôle (`\n` : une seule ligne), `lien_interdit` si la forme NFKC en minuscules contient `://` ou `www.`, `texte_trop_long` au-delà de 200 graphèmes (UAX #29). Au scellement, la demande porte le texte nettoyé.
-- Invitation QR : `shg1:` ‖ base64url sans bourrage (strict) de `ik` (32) ‖ boîte (16) ‖ secret à usage unique (16) : 64 octets, 91 caractères. Qui scanne demande au serveur la clé de demandes et son certificat par la boîte, et les vérifie avec l'`ik` du QR. Lecture : préfixe exact (minuscules), 64 octets pile, `ik` point de la courbe ; sinon `invitation_invalide`. Ni clé d'appareil ni rien qui ouvre une liaison d'appareil. (Texte du format lui-même : base64url permis ; motif anti-détecteur vérifié absent.)
+## Lire `protege-v1.json`
 
 | Clé | Contenu |
 |---|---|
-| `constants` | Étiquettes, tailles (demande, clair, en-tête du clair, `enc`, clé, QR), version du clair et du trousseau, durées de la clé de demandes en jours (rotation 7, validité 30, écart d'horloge 1, garde 31), bornes du message et du pseudo. |
-| `cles_demandes` | `ik`, `cle_demandes`, `boite`, `jour`, `sig`, `auj` → acceptée, ou `error` = `cle_demandes_perimee` : clés de A, de B et l'ancienne de B ; bornes acceptées (clé du lendemain, de 30 et de 31 jours, jour 2^32 − 1) et refusées (du surlendemain, de 32 jours, bornes de u32). Toutes sont bien certifiées : le serveur Go vérifie le certificat de chacune et la même fenêtre. |
-| `refus_cle_demandes` | `ik`, `cle_demandes`, `boite`, `jour`, `sig`, `auj` → `cle_demandes_invalide` : certificats des versions 2 (sans jour) et 3 (sans boîte), étiquette de la version 4 sans le jour ou sans la boîte, autre boîte, autre jour que celui signé, signature ou clé d'une autre `IK`, autre `IK` attendue, clé ou signature modifiée, clé de 1 215 ou 1 217 octets, `ik` hors de la courbe, `ik` de petit ordre (point neutre, R = B, S = 1 : acceptée par une vérification Ed25519 sans contrôle du petit ordre, comme `ed25519.Verify` de Go, que le serveur complète). |
-| `rotation` | Vie d'un trousseau, étape par étape : `op` (`nouveau`, `tourner`, `publiee`), `jour`, `alea` → `tourne` (une clé a été faite), `etat` (état gardé), `a_publier`, `cle` (clé courante certifiée par « graine/b » : `jour`, `cle_demandes`, `sig`). Rien avant 7 jours, clé neuve au 7e, ancienne gardée tant que la neuve n'est pas publiée puis 31 jours, effacée le 32e, horloge reculée. |
-| `refus_trousseau` | `etat` → `etat_illisible` : vide, version seule, aucune clé, version 2, ± 1 octet, nombre de clés faux, clé courante marquée remplacée. |
-| `boites` | `s_boite` → `boite`. |
-| `preuves_qr` | `secret`, `ik` → `preuve`. |
-| `entrees` | `serveur_graine`, `serveur_cle` ; `cas` : `pseudo_hex`, `ik`, `jour` → `octets` (pseudo de 1, 6 et 64 octets ; jours 0 et 2^32 − 1). |
-| `refus_entree` | `octets` → `entree_invalide` : vide, ± 1 octet, bit changé dans chaque champ, autre serveur, pseudo vide, de 65 octets, non UTF-8, avec un contrôle ou une inversion de sens (signés pour de bon). |
-| `cles_jetons` | `sorte`, `jour`, `spki` → `sig` (clé de serveur de `entrees`, refaite à l'identique par le serveur Go : `TestCleJetonsVecteurs`). |
-| `refus_cles_jetons` | `sorte`, `jour`, `spki`, `sig` → `cle_jetons_invalide` : autre sorte, autre jour, SPKI ou signature modifiés, autre serveur. |
-| `messages` | `in_hex` → `out_hex` ou `error`. |
-| `ouvertures` | Demande scellée (aléatoire, `blob_b64u`) et `trousseau` (état gardé du destinataire) → `demande` ouverte (dont `preuve_qr`, `null` si absente) et `empreinte` ; avec et sans preuve, sans message ni entrée, clair rempli à l'octet près, pour la clé courante ; `ancienne_cle` : pour la clé d'avant la rotation, ouverte par le même trousseau. |
-| `verifications` | `demande`, `jour_depot` → `entree` (`verifier_demande`) ou `entree_invalide` (entrée vide, entrée valide d'une autre `IK`) ; bornes acceptées : entrée de 2 jours, entrée du lendemain. |
-| `refus_age_entree` | `demande`, `jour_depot` → `entree_invalide` : entrée valide mais de 3 jours ou plus, ou de 2 jours ou plus dans le futur (jour 0, jour 2^32 − 1). |
-| `refus_ouverture` | Demande n° `ouverture` (ou `blob_b64u`), `trousseau`, `boite` → `demande_invalide` : octet `xor_octet` changé par XOR `xor` (dont le bit haut du dernier octet de `enc`), taille changée (`longueur`), trousseau d'un autre compte, trousseau d'avant la rotation, trousseau qui a effacé l'ancienne clé, autre boîte, demande de l'ancien format (`format_version_2` : `info` de la version 2, pour la clé courante). |
-| `refus_scellement` | `demande`, `ik`, `cle_demandes`, `jour`, `sig`, `boite`, `auj` → `error` (refus avant tout chiffrement) : certificat faux ou de la version 2, autre boîte, jour modifié, clé substituée (avec son certificat ou celui de B), autre `IK` attendue, clé de mauvaise taille (`cle_demandes_invalide`) ; clé de 32 jours ou du surlendemain (`cle_demandes_perimee`) ; un octet de trop (`trop_grand`), Welcome vide (`demande_invalide`), message hors règle. |
-| `qr` | `graine`, `boite`, `secret` → `qr`, et `jeton_qr` posé au serveur (HMAC-SHA-256 du secret). |
-| `lien` | `graine`, `boite`, `tirage` → `lien` (22 caractères : SHA-256(« shhgone/v1/lien/secret » ‖ `ik` ‖ boîte ‖ tirage), 16 premiers octets), `jeton` (HKDF-SHA-256, « shhgone/v1/lien/jeton ») et `bloc` (80 octets : AES-256-GCM sous HKDF « shhgone/v1/lien/cle », nonce nul, de `ik` ‖ boîte ‖ tirage) ; `refus_bloc` → `invitation_invalide` : altéré, d'un autre lien, 79 et 81 octets. Le test refait ce calcul à part. |
-| `refus_qr` | `qr` → `invitation_invalide` : vide, préfixe seul, absent, en majuscules, autre version, espace, saut de ligne, bourrage, alphabet standard (`+` en trop, `+` ou `/` dans le corps à longueur gardée), bits de bourrage non nuls, 63 et 65 octets, `ik` hors de la courbe. |
+| `coffres`, `ouvertures` | message protégé par un code : sceller, ouvrir ; même réponse à toute altération et à un code faux |
+| `messages.valides` | `json` lu puis réécrit octet pour octet ; `secours` : ce qu'en montre un moteur qui ne connaît pas la sorte |
+| `messages.refuses`, `messages.autres` | à refuser ; à laisser à un autre module |
+| `lectures`, `questions`, `coches` | gestes joués dans l'ordre → état après chacun |
 
-# Secrets de transport (`transport-v1.json`)
+## Lire `client-transport-v1.json`
 
-Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5 et §7 ; plan `docs/superpowers/plans/2026-12-15-messagerie-etape2-transport.md`, décisions 3 et 4). **Un seul auteur** : le moteur Rust (`engine/salon/tests/transport.rs`, `SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --test transport`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas avec HKDF et HMAC refaits à part (sur `hmac` directement). Un cas (`S_conv` = 32 × `0x01`, clé de feuille = 32 × `0x02`) a été calculé par un programme indépendant (Python : `hmac`, `hashlib`) et est écrit dans le test. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/transport-v1/` + étiquette)).
+Chaque scénario part d'un transport neuf et d'un état gardé vide ; chaque pas est un appel à la machine.
 
-| Clé | Contenu |
+| Clé d'un pas | Contenu |
 |---|---|
-| `constants` | Infos HKDF (« shhgone/v1/boite/trame », « …/point », « …/ecriture », « …/lecture ») et préfixes hachés (« …/verif », « …/id », « …/lecteur »). |
-| `boites` | `s_conv` → `k_trame`, `k_point`, `ecriture` (HKDF-SHA-256 sans sel, 32 octets), `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), `boite` = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16]. Le serveur rejoue `ecriture` → `v` → `boite`. |
-| `lecteurs` | `s_conv`, `cle_signature` (clé de signature de la feuille MLS) → `jeton` = HMAC-SHA-256(HKDF(`s_conv`, « shhgone/v1/boite/lecture »), `cle_signature`), `empreinte` = SHA-256(« shhgone/v1/boite/lecteur » ‖ `jeton`). |
+| `t`, `alea` | horloge monotone en ms ; tirage u16, pour le délai de reconnexion : attente − ⌈alea × (attente / 2) / 65 536⌉ ms |
+| `garde` | absent, ou l'état gardé remplacé en entier avant le pas |
+| `evenement`, `actions` | ce qui entre ; ce qui doit sortir, dans l'ordre |
 
-Rejoué par le serveur Go (`server/internal/boites/boites_test.go` : `ecriture` → `v` → `boite`, empreinte du lecteur).
+Octets en hex, morceaux séparés par une espace ; `xx*n` : l'octet `xx` répété `n` fois (`"010001 b1*16 d1*32 00*8"`).
 
-# Trajet des proches (`trajet-v1.json`)
+## Lire `etat-messagerie-v1.json` et `coffre-prive-v1.json`
 
-Format des points, purge à 72 h, étapes, arrêts et relecture d'un trajet (conception `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §9 bis, D42-153, D42-262 ; code `engine/salon/src/trajet.rs`). **Un seul auteur** : le moteur Rust (`engine/salon/tests/trajet.rs`, `SHH_GEN_TRAJET=1 cargo test -p shhdrop-salon --test trajet`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur. Les mêmes cas sont vérifiés à part dans le test : valeurs écrites à la main (heures des étapes, positions du marqueur, octets d'une suite recalculés en Python avec `struct`) et distances comparées à la formule de haversine. Rien de secret : positions inventées. Le site ne rejoue pas ce fichier (pas de trajet sur le site) ; les apps le rejouent par le moteur.
+`json` → `relu` : ce qui est réécrit après lecture. Un champ absent d'un enregistrement prend sa valeur par défaut.
 
-- Point : `[heure, latitude, longitude, précision, mode]` : secondes Unix, 1e-7 degré, mètres, mode de 0 à 5 (`constantes.modes`). Octets (`octets`, `enregistre`) : `0x01` ‖ 14 octets gros-boutistes par point.
-- Erreur attendue : `"error": "trajet_invalide"`, la seule du module.
-- `suites` : lots écrits et relus ; lots refusés (version, taille, mode, globe, heures, 201 points).
-- `distances` : en millimètres. Les nombres flottants ne passent que par +, −, ×, ÷ et la racine carrée (cosinus : série de Taylor écrite dans le moteur) : mêmes bits sur tout appareil. Un moteur qui appellerait le cosinus du système pourrait différer au dernier chiffre.
-- `collecte` : faut-il noter ce point (`a_noter`).
-- `ajouts` : trajet `avant`, lot reçu à `maintenant`, trajet `apres` ; dont la purge à 72 h pile, le lot en retard, le point imprécis écarté, l'avance d'horloge de 120 s et de 121 s, et les refus, qui n'ajoutent rien.
-- `fenetres` : « aujourd'hui », « cet après-midi » et « 72 h » pour plusieurs décalages horaires (après-midi pas commencé : `debut` > `fin`).
-- `relectures` : `trace` (tracé simplifié), `etapes` (indices dans `trace`), `depart`, `arrivee`, `suivi` à l'heure `a`, `curseurs` (marqueur à l'heure `t`, `null` hors du trajet). `journee` enchaîne marche, arrêt, tram avec un flottement de mode, 20 min sans données, vélo avec un virage et arrêt final.
-- `message_position` : le texte d'un message `position`, lu comme une sorte inconnue par un moteur plus ancien.
+- État gardé : octets en base64url, identifiants en hex. `echeances` : échéance de chaque minuteur ; `purges` et `sorties` : l'état
+  après l'effacement des copies échues, et après le départ d'un envoi. `refus_moteur` : tailles et formes jamais écrites.
+- Coffres : le site et le moteur réécrivent les mêmes octets. Écart connu : une entrée de liste à la forme inhabituelle (espaces, nombres
+  non canoniques) est remise en forme par le site et gardée telle quelle par le moteur ; un secret en hex échappé, ou un JSON précédé
+  d'une marque d'ordre d'octets, est lu par le site et refusé par le moteur. Aucun des deux n'écrit ces formes.
 
-# Trame `SHC4` (`shc4-v1.json`)
+## Lire `trajet-v1.json`
 
-Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §8 ; plan de l'étape 2, décisions 6 et 7) : 4 140 octets, `"SHC4"` ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(`k_trame`, nonce, `O`), données authentifiées `"SHC4"` ‖ drapeaux ‖ `boite` ; `k_trame` et `boite` viennent de `s_conv` (`transport-v1.json`). En clair, seul le bit 0 des drapeaux (volatil) ; bits 1-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre) : `O` (4 095 octets) = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur 0 à 6 : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours ; 2 et 6 retirés par le propriétaire le 16 décembre : le site ne les envoie plus, le moteur les ouvre encore ; bits 0-11 `len`) ‖ charge ‖ zéros ; minuteur 7, et volatil avec le minuteur 0, refusés à l'ouverture. **Un seul auteur** : le moteur Rust, test unitaire `trame4::tests::vecteurs_ecrits` (`SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --lib trame4` ; la forme à nonce donné est interne) ; `engine/salon/tests/trame4.rs` refait chaque trame avec XChaCha20-Poly1305 appelé directement et parcourt chaque refus. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/shc4-v1/` + étiquette)).
-
-| Clé | Contenu |
-|---|---|
-| `constants` | Tailles (trame 4 140, `O` 4 095, charge 4 093) et marque. |
-| `trames` | `s_conv`, `en_tete` (`volatile`, `minuteur`), `drapeaux` (octet en clair : 0 ou 1), `nonce`, `charge` → `boite`, `trame`. Le site et les apps, qui ne choisissent pas le nonce, rejouent la lecture de l'en-tête et l'ouverture. |
-| `refus` | `s_conv`, `trame` → `error`, avec `couche` : `en-tete` (refusée sans clé, `en_tete_invalide` : taille, marque, bits 1-7 ; le serveur les rejoue toutes) ou `aead` (en-tête valide, ouverture refusée sous les clés de `s_conv` : autre boîte, autre conversation, altérations, minuteur 7, bit 15, volatil avec le minuteur 0, `len` impossible, bourrage ; invisibles du serveur). Toute ouverture ratée donne `trame_corrompue`. |
-
-Les `trames` ont été vérifiées par une seconde écriture du calcul (XChaCha20-Poly1305 de `node:crypto`, client web d'essai, retiré le 30 décembre 2026). Rejoué par le serveur Go (`server/internal/boites/boites_test.go` : refus de la couche `en-tete`, au dépôt). Hors des vecteurs (règle de réception du moteur, `Conversation::recevoir_trame`) : le contenu suit l'en-tête (Commit en trames de contrôle seulement, message applicatif jamais), et un morceau n'est recollé que dans une trame de contrôle (dans une autre, volatile comprise : `en_tete_invalide`).
-
-# Rétrogradation (`retrogradation-v1.json`)
-
-KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; l'essai contre le vrai serveur le sert par une réponse d'annuaire interceptée (`engine/messagerie/tests/reel/demandes.rs`, B créé avec la graine du vecteur ; le serveur refuse tout KeyPackage de moins de 2 432 octets) : A refuse, sans boîte créée ni jeton dépensé. **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois puis gardé (pour le refaire : effacer le fichier, puis `SHH_GEN_RETROGRADATION=1 cargo test -p shhdrop-salon --test compte_mls`) ; le test le relit et vérifie le refus, et échoue si le fichier manque. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
-
-# WebSocket des boîtes (`boites-ws-v1.json`)
-
-Protocole du WebSocket des boîtes de conversation (`GET /api/boxes/ws`, `server/internal/boites/protocole.go` ; lot de corrections du 16 décembre 2026, tâche 7) : octets exacts de chaque message du client (`0x01` abonner, `0x02` déposer, `0x03` lu, `0x04` volatil, `0x05` créer ou remplacer les lecteurs, `0x06` poser le point, `0x07` lire le point, `0x08` relais d'appel, `0x09` fermer, `0x0E` laissez-passer, `0x0F` au nom du membre d'un groupe, suivi du message entier, `0x10` liste d'un groupe, `0x11` prendre sa place ; les trois depuis le 31 décembre 2026, D42-276) et du serveur (`0x81` à `0x8A`), champs en hex, et la table unique des codes de refus de `0x83` (`codes`). Identifiant de requête de 16 octets choisi par le client, le même pour `0x02` et `0x05` à `0x09`. `0x86` (trou) peut arriver à tout moment, avant ou après `0x85`. `0x88` (boîte fermée par un de ses lecteurs, définitif ; ajouté le 24 décembre 2026, D42-150) arrive à la place de `0x85` à l'abonnement ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte ; code de refus `fermee` (9). `0x89` (ajouté le 30 décembre 2026) est le premier message de chaque connexion : l'identifiant de la base des boîtes, tiré à sa création, le même pour tous ; un autre identifiant dit que la base a été perdue. `0x8A` (D42-247) le suit : la période et les empreintes des clés des laissez-passer, d'avant, en cours et suivante, les mêmes pour tous ; `0x0E` est le premier message du client. Premier fichier de ce protocole, d'où `v1`. **Un seul auteur** : le serveur Go (`server/internal/boites/vecteurs_ws_test.go`, `SHH_GEN_BOITES_WS=1` pour l'écrire ; sinon il vérifie que le fichier est exactement le sien et relit chaque message du client par `LireDemande`). Rejoué par le moteur Rust pour les apps (`engine/messagerie/tests/vecteurs.rs` : chaque message du client refait par le codec à partir de ses champs, chaque message du serveur lu, puis les scénarios sur la machine du transport); la suite d'événements et d'actions du transport lui-même est dans `client-transport-v1.json`. Octets d'exemple : SHA-256(UTF-8(`shhgone/vecteurs/boites-ws-v1/` + étiquette)) répété.
-
-# Fichiers de la messagerie (`boites-fichiers-ws-v1.json`)
-
-Suite du protocole ci-dessus pour les fichiers de la messagerie (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §9) : `0x0A` créer, `0x0B` ouvrir (reprise de l'envoi, ou relève), `0x0C` finir, les résultats `0x87` de `0x0A` et `0x0B` (jeton des segments et masque de ceux déjà reçus) et le refus `fichier` (10). **Un seul auteur** : le serveur Go (`server/internal/boites/fichiers_test.go`, `SHH_GEN_BOITES_WS=1`), mêmes conventions et mêmes octets d'exemple que `boites-ws-v1.json`. Rejoué par le moteur Rust (`engine/messagerie/tests/vecteurs.rs`).
-
-# Message protégé et question (`protege-v1.json`)
-
-Message protégé (Face ID ou code de 4 chiffres) et question jugée par l'expéditeur (conception `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §3 et §3 bis ; module `engine/salon/src/messages_conv.rs`). **Un seul auteur** : le moteur Rust (`engine/salon/src/messages_conv/tests.rs`, `SHH_GEN_PROTEGE=1 cargo test -p shhdrop-salon --lib messages_conv`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées. Un coffre à code (clé Argon2id et chiffré) a été calculé par un programme indépendant (Python : `cryptography` pour Argon2id, PyNaCl pour XChaCha20-Poly1305) et est écrit dans le test (`reference_independante`). Conventions (hex minuscule, clés triées, 2 espaces, LF final) ; les messages sont du texte (`json`, octets UTF-8 exacts). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/protege-v1/` + étiquette)), tronqué à la taille voulue. Pas de lecture par le site ni par le serveur : la messagerie ne vit que dans les apps (décision du 24 décembre), qui passent par ce moteur.
-
-| Clé | Contenu |
-|---|---|
-| `constants` | Tentatives (3), durée d'affichage (30 000 ms), taille du code, étiquette des données authentifiées, paramètres Argon2id, `json_max`. |
-| `coffres` | `id`, `genre`, `code`, `sel`, `nonce`, `clair` (contenu, texte exact) → `cle` (Argon2id du code) et `chiffre` (XChaCha20-Poly1305 ‖ tag). Rejoué dans les deux sens (sceller à sel et nonce donnés, ouvrir). |
-| `ouvertures` | Coffre, `id`, `genre`, `code` → `attendu` : `ouvert`, `mauvais_code` (code faux, octet changé du chiffré, du tag, du sel ou du nonce, autre message, autre genre : même réponse) ou `message_invalide` (code qui n'est pas 4 chiffres ASCII, ce qui n'est pas un essai ; contenu déchiffré hors des règles). |
-| `messages.valides` | `json` → lu par `decoder_conv`, réécrit octet pour octet ; depuis le 25 décembre 2026, aussi `epingle` et `nettoyage`, depuis le 26 `vu_discret` et `capture`, depuis le 27 `fin`, depuis le 30 `adieu`, depuis le 31 `groupe`, `sondage` et `vote`, et depuis le 29 `capture` dit la sorte (`q`), la nature (`g` : message, photo, video, document, vocal) et l'issue (`r`) ; `secours` : texte que `decoder` (un moteur qui ne connaît pas la sorte) en tire, `null` pour le verdict, l'échec, l'épingle, le nettoyage, l'accusé discret, la capture, la fin et l'adieu. |
-| `messages.refuses` | `json` → `message_invalide` : clé en trop, absente ou répétée, genre ou verrou inconnu, durée hors d'un vocal, contenu d'un autre genre, sel ou nonce de mauvaise taille, chiffré vide ou réduit au tag, verdict qui n'est pas un booléen, 0 ou plus de 50 accusés. |
-| `messages.autres` | Sortes des autres modules → « rien » (`None`), à lire par `decoder`. |
-| `lectures` | `genre`, `gestes` (`code_faux`, `ouvert@<ms>`, `horloge@<ms>`, `termine`, `quitte`) joués depuis `ferme:0` → `etats` après chaque geste (`ferme:<ratés>`, `ouvert:<fin en ms>` pour un texte, `ouvert` pour un vocal ou une photo, `efface`, `echec`). |
-| `questions` | `posee` : `coche` de départ, `gestes` (`reponse`, `juger:oui`, `juger:non`) → `etats` (`attente`, `a_juger`, `effacee`, suivi de `/coche`) ; `recue` : `gestes` (`repondre`, `verdict:oui`, `verdict:non`) → `etats` (`attente`, `repondue`, `acceptee`, `refusee`). |
-| `coches` | Coche après une action suspecte : seule la verte devient grise. |
-
-# Transport des boîtes côté client (`client-transport-v1.json`)
-
-Comportement du client sur le WebSocket des boîtes : la machine pure `engine/messagerie/src/transport.rs` (`engine/messagerie/README.md`), portée du client web, retiré, pour les apps. Le fichier ne donne pas des octets isolés (c'est `boites-ws-v1.json`) mais des **suites d'événements et les actions attendues** : abonnements par lots de 64 et plafond de 1 024, dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes à identifiant, reprise après coupure et ses attentes, refus, fermetures 4003 et 4007, suspension d'une boîte et sa levée au retour au premier plan, connexion renouvelée plutôt qu'un second abonnement ou qu'un plafond atteint par des boîtes lâchées, boîte fermée (`0x09`, `0x88`, refus 9 ; conception du 24 décembre §7), arrêt. Premier fichier de cette forme, d'où `v1`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/transport.rs`, `SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport`). Chaque scénario est un test de ce fichier, repris sous le même nom de `transport.test.ts` avec les mêmes attentes écrites à la main (sauf `echecs_comptes_de_suite_seulement`, les cinq scénarios de la boîte fermée et `suspension_levee_au_premier_plan`, `reabonnee_sur_la_meme_connexion`, `plafond_atteint_par_des_boites_lachees`, que le site n'a pas ; `boite_oubliee_pendant_un_recevoir_rejete` finit autrement que sur le site : connexion renouvelée) ; ses pas sont enregistrés tels quels. Sans la variable, le test échoue si le fichier n'est plus exactement celui des scénarios, puis le rejoue à partir de ses seules entrées, par une lecture écrite à part (`tests/banc`). Le scénario de volume `acquittements_d_un_coup` (700 boîtes) n'y est pas.
-
-| Clé | Contenu |
-|---|---|
-| `scenarios[].nom` | nom du scénario (celui du test Rust, et du test du site quand il existe) |
-| `scenarios[].pas[]` | un appel à la machine, dans l'ordre ; chaque scénario part d'un transport neuf et d'un état gardé vide |
-| `pas.t` | horloge monotone, en ms |
-| `pas.alea` | tirage (u16) ; ne sert qu'au délai de reconnexion : attente − ⌈alea × (attente / 2) / 65 536⌉ ms |
-| `pas.garde` | absent, ou conversations de l'état gardé **remplacées en entier avant le pas** : `boite`, `ecriture`, `envois` (`id`, `depuis`, `trames`). Après une étape `retirer`, l'envoi n'y est plus |
-| `pas.evenement` | `type` : `abonner`, `envoyer`, `oublier`, `volatil`, `creer`, `deposer` (sans abonnement : `id`, `ecriture`, `trames`), `poser_point`, `lire_point`, `relais`, `ouverte`, `recu`, `fermee`, `heure`, `reseau_revenu`, `arriere_plan`, `premier_plan`, `fermer_boite` (`id`, `boite`, `lecture`), `fait` (`etape`, `issue` : `ok`, `echec`, `reseau`, `conflit`), `fermer` |
-| `pas.actions[]` | `type` : `connecter`, `fermer`, `envoyer` (`connexion`, `octets`), `reveiller` (`a`), `etape` (`etape` : son numéro, `quoi.sorte` : `retirer`, `recevoir`, `volatile`, `a_jour`, `trou`, `refus`, `trop_de_boites`, `envoi_refuse`), `signaler` (`boite_suspendue`, `boite_fermee`, `fermeture`, `conflit`), `reponse` (`resultat` ou `erreur`), `envoi_rejete`, `volatil_perdu` |
-
-Conventions propres à ce fichier : un pas par ligne ; **octets** en hex minuscule, où une suite de 8 octets égaux ou plus s'écrit `xx*n` (l'octet en hex, `*`, le nombre en décimal) et où les morceaux sont séparés par une espace (`"010001 b1*16 d1*32 00*8"`), pour que les trames de 4 140 octets et le point de 65 536 octets restent lisibles ; entiers en nombres JSON (tous sous 2^53). Erreurs : les mots du site (`reseau`, `ferme`, `reponse_invalide`, `non_abonne`, `envoi_absent`, `boite_fermee`, et les codes de refus `boite_inconnue`, `boite_pleine`, `trame`, `limite`, `jeton`, `perime`, `no_point`, `requete`, `fermee`), sauf `conflit`, qui est `autre_onglet` sur le site.
-
-Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la messagerie du site). Vérification faite une fois, le 24 décembre 2026, hors dépôt, avant l'ajout de la boîte fermée : les 44 scénarios d'alors rejoués sur `ouvrirTransport` du site (faux WebSocket, horloge simulée) donnent à chaque pas les mêmes connexions, octets envoyés, étapes, signaux et réponses (ordre comparé dans chaque sorte d'action, pas entre sortes : il dépend des microtâches du site) ; seul écart, voulu : `creer` avec plus de 255 lecteurs, refusé sur place par le moteur.
-
-## Contenu du coffre privé (`coffre-prive-v1.json`)
-
-JSON du coffre privé du compte (`v: 1`), champs de la messagerie et identités ajoutées compris, et JSON du coffre de profil avec leurs photos (`profil`) : `web/src/account/vaults.ts` et `engine/messagerie/src/coffres.rs` (`Prive`, `Profil`). Les identités mal formées ne sont pas dans `refus` : le site les garde sans les lire, seul le moteur les refuse. La forme scellée (en-tête, paliers, AES-256-GCM) reste prouvée par `compte-v3.json`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/coffres.rs`, `SHH_GEN_COFFRE_PRIVE=1 cargo test -p shhdrop-messagerie --test coffres`) ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue. Le site le rejoue aussi (`web/src/account/coffre-prive-vecteurs.test.ts`). Secrets en hex minuscule, valeurs de test répétées.
-
-| Section | Contenu |
-|---|---|
-| `prive` | `json` (texte du coffre) → `relu` : texte réécrit après lecture, octet pour octet, par le site et par le moteur. Coffre vide, coffre ancien (`pass`, `cle_verifiee`), tous les champs de la messagerie dans l'ordre d'écriture (dont `bloque_par`, ajouté le 25 décembre 2026 pour les apps : comptes qui nous ont bloqués, écrit après `demandes`, seulement s'il n'est pas vide ; et `vu_masque`, ajouté le 26 : coches « Vu » coupées, D42-168, écrit seulement si vrai, gardé par le site comme un champ inconnu), champ inconnu d'un contact gardé, champ inconnu de la racine perdu, listes vides non écrites. |
-| `refus` | `json` refusé par les deux (`coffre_illisible`, ou `erreur` : `coffre_version`) : entrée sans `id`, secret de mauvaise taille ou en majuscules, niveau ou code faux, doublons, conversation mal formée, `bloque_par` mal formé. |
-
-Hors vecteurs, écarts connus : une entrée de liste écrite avec des espaces ou des nombres non canoniques est remise en forme par le site (`JSON.stringify`) et gardée telle quelle par le moteur ; un secret en hex écrit avec des échappements JSON, ou un JSON précédé d'une marque d'ordre d'octets, est lu par le site et refusé par le moteur. Ni l'un ni l'autre n'écrit ces formes.
-
-**Régénéré le 30 décembre 2026** : listes `salons`, `recus`, `rejoints` et `envois` retirées de tous les cas ; cas `liste_absente` retiré.
-
-## État gardé de la messagerie (`etat-messagerie-v1.json`)
-
-Ce que la messagerie garde sur l'appareil, par conversation et pour l'appareil : `engine/messagerie/src/garde.rs`, porté du client web, retiré, même forme JSON. Premier fichier de cette forme, d'où `v1`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/etat.rs`, `SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat`), attentes écrites à la main dans le test ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue à partir de ses seules entrées. Un cas par ligne. Octets en base64url sans bourrage, identifiants en hex minuscule.
-
-| Section | Contenu |
-|---|---|
-| `echeances` | `minuteur` (0 à 6), `depuis` → `echeance` (0 : Commit ; 1 « Dès lu » : 30 jours, borne de la boîte d'envoi ; 5 min, 1 h, 1 jour, 7 jours, 30 jours). |
-| `conversations` | `json` (enregistrement d'une conversation, sans l'empreinte du compte `c`) → `relu` : ce qui est réécrit après lecture. Champs absents d'un enregistrement ancien : `echeance` d'un envoi = celle de son minuteur, `profil` faux, `expires` et `refuses` vides, `perdue` fausse, `cree` = `maj`, `retour_depuis` nul ; clés inconnues ignorées ; enregistrement minimal d'un retour par le point (`mls` et `lecture` vides), ajouté le 24 décembre 2026 avec la part 2 des conversations. |
-| `appareils` | De même pour l'appareil (`identite`, `kps`, `vues`, `decisions`, `publies`, et `blocages` : boîtes à fermer avec notre jeton de lecture, ajoutée le 25 décembre 2026 pour les apps ; clé absente : aucune, et elle n'est écrite que s'il y en a). |
-| `refus` | `sorte` (`conversation` ou `appareil`), `json` → enregistrement illisible, sur le site comme dans le moteur : champ absent, type faux, entier négatif, fractionnaire ou au-delà de 2^53 − 1, base64 standard, bourré, de longueur ≡ 1 mod 4 ou aux bits de bourrage non nuls, minuteur inconnu, raison de refus inconnue. |
-| `refus_moteur` | Refusés par le moteur seulement (le site les lit, mais ne les écrit jamais) : jeton ou `IK` qui n'a pas 32 octets (sauf `lecture` vide avec `mls` vide, que le site écrit), boîte qui n'en a pas 16, identifiant qui n'est pas 16 octets en hex minuscule, empreinte qui n'est pas en hex minuscule, entier écrit `7.0`. |
-| `purges` | `conv`, `t` → `attendu` (`null` : rien d'échu, rien ne change) : clair retiré des envois échus (trames gardées), récents et retenus échus retirés, « Dès lu » jamais dans les récents ni dans les retenus une fois sorti de la boîte d'envoi (sauf le profil). |
-| `sorties` | `conv`, `id`, `refus` (`null`, `boite` ou `trame`) → `attendu` : envoi sorti de la file ; refusé par le serveur, ses copies en clair aussi et le refus gardé (les 100 derniers). |
-
-Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la messagerie du site). Vérification faite une fois, le 24 décembre 2026, hors dépôt : toutes les sections rejouées sur `etat.ts` du site, à travers `ouvrirEtat` (fausse base, enregistrements écrits tels quels puis relus et réécrits), donnent les mêmes résultats ; les cas de `refus_moteur` y sont lus. Le cas `minimale_sans_lecture_ni_mls`, ajouté ensuite, n'y a pas été rejoué : c'est la forme qu'écrit `minimale()` de `conversations.ts`.
-
-## Attestation de l'app (`attestation-v1.json`)
-
-`cas` : `defi` (32 octets) et `cle` (clé publique d'appareil, 65 octets) → `d` = SHA-256(« shhdrop/v3/compte/attestation » ‖ 0x00 ‖ `defi` ‖ `cle`), suivi de SHA-256(`telephone`) avant le hachage quand un jeton DeviceCheck est joint (D42-208), ce que l'app fait signer par Apple ou Google (conception `docs/conception/specs/2026-12-25-attestation-design.md` §4). Rejoué par le serveur ; le moteur le rejouera quand l'app attestera.
-
-## Téléphone déclaré par l'app (`telephone-v1.json`)
-
-Champ `telephone` du coffre de profil (conception `2026-11-22-compte-passkey-design.md` §3.7), écrit par l'app seule. `cas` : `telephone` tel qu'il est dans le JSON → `attendu`, ce que le site en garde au moment `maintenant` (`null` : rien ; champ faux : `null`), et `affiche`, le nom montré. Rejoué par le site (`web/src/account/telephone.test.ts`) et, texte par texte, par le moteur qui l'écrit (`engine/messagerie/tests/coffres.rs`), sauf l'avance d'horloge, jugée par le site seul.
+Point, octets et constantes : `about` du fichier. Les distances ne passent que par +, −, ×, ÷ et la racine carrée : un moteur qui
+appellerait le cosinus du système pourrait différer au dernier chiffre. Positions inventées.

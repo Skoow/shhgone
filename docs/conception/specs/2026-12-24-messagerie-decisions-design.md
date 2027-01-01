@@ -1,7 +1,7 @@
 # Messagerie Shhgone : décisions du 22 au 24 décembre 2026
 
 Statut : **décisions du propriétaire, prises sur la maquette** (`docs/conception/maquettes/lagon`, journal dans son
-`LISEZMOI.md`). **Rien de ce document n'est encore codé** dans le produit, sauf la logique et le format du §3 bis
+`journal.md`). **Rien de ce document n'est encore codé** dans le produit, sauf la logique et le format du §3 bis
 (moteur Rust, sans écran) ; aucun écran n'a été vérifié sur ordinateur.
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.

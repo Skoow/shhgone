@@ -226,7 +226,7 @@ développement seulement : regarder avant d'effacer.
 
 ## 4. Messagerie (ordre de construction)
 
-Écrans dessinés en maquette et validés avant tout code (`docs/conception/maquettes/lagon/`, journal, 22 décembre).
+Écrans dessinés en maquette et validés avant tout code (`docs/conception/maquettes/lagon/journal.md`).
 
 1. Conversation à deux : écran, réponses, réactions, modifier, supprimer pour moi ou pour les deux, recherche sur
    l'appareil (MSG §8 ; DEC §1 à §3). Contenu codé dans le moteur des apps (`engine/messagerie/src/fil.rs`,
