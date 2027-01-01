@@ -432,8 +432,10 @@ pub async fn ajouter_passkey(l: Lien, h: [u8; 16], k: Cle) -> Resultat<(Vec<u8>,
     Ok((id, vec![env]))
 }
 
-/// Clé de récupération neuve ; l'ancienne ne vaut plus rien. Après un geste.
-pub async fn nouvelle_cle(l: Lien, h: [u8; 16], k: Cle) -> Resultat<Zeroizing<String>> {
+/// Clé de récupération neuve ; l'ancienne ne vaut plus rien. Après un geste. Une réponse perdue se
+/// redemande : le serveur accepte une clé qu'il a déjà. Faux : toujours sans réponse, il a pu la prendre ;
+/// la personne garde les deux.
+pub async fn nouvelle_cle(l: Lien, h: [u8; 16], k: Cle) -> Resultat<(Zeroizing<String>, bool)> {
     let (q, montree) = {
         let p = hasard();
         let recup = CleRecup::new(cles::tirer(&p).map_err(|_| "interne")?);
@@ -441,9 +443,17 @@ pub async fn nouvelle_cle(l: Lien, h: [u8; 16], k: Cle) -> Resultat<Zeroizing<St
         let q = compte::renouveler_cle(&recup.verificateur(), &env);
         (q, recup.affichage())
     };
-    let r = recue(l.http(q).await)?;
-    annuaire::lire_rien(&r.lue()).map_err(|e| mot(&e))?;
-    Ok(montree)
+    for essai in 1..=ESSAIS {
+        let r = l.http(q.clone()).await;
+        match r.map(|r| annuaire::lire_rien(&r.lue())) {
+            Some(Ok(_)) => return Ok((montree, true)),
+            Some(Err(e)) if essai == 1 && mot(&e) != "reseau" => return Err(mot(&e)),
+            _ => {}
+        }
+        let t = l.prendre().t;
+        l.attendre(t + essai * 1_000).await;
+    }
+    Ok((montree, false))
 }
 
 /// Supprime le compte, sans retour. Après un geste.

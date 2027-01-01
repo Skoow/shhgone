@@ -17,22 +17,23 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
 /// Montre une clé de récupération neuve, la seule fois où elle se voit.
-Future<void> montreClef(BuildContext context, String clef) => feuille(
+Future<void> montreClef(BuildContext context, String clef, {bool confirmee = true}) => feuille(
   context,
   titre: 'Clé de récupération',
   info:
       "Elle ouvre le compte en cas de perte du téléphone. Nous n'y avons pas accès\u202F: sans elle ni passkey, le compte "
       'est perdu.',
   retient: true,
-  contenu: (_) => _Montre(clef.split('-')),
+  contenu: (_) => _Montre(clef.split('-'), confirmee: confirmee),
 );
 
 enum _Pas { neuve, copiee, groupe }
 
 /// La clé, puis un de ses groupes à retaper : la preuve qu'elle est gardée.
 class _Montre extends StatefulWidget {
-  const _Montre(this.clef);
+  const _Montre(this.clef, {required this.confirmee});
   final List<String> clef;
+  final bool confirmee;
   @override
   State<_Montre> createState() => _MontreState();
 }
@@ -85,8 +86,18 @@ class _MontreState extends State<_Montre> {
             ),
           ),
           _Erreur(_faux ? 'Ce groupe ne correspond pas' : null),
-        ] else
+        ] else ...[
+          if (!widget.confirmee)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(
+                "À confirmer\u202F: la réponse du serveur s'est perdue. Garder aussi l'ancienne clé, une seule des deux "
+                'ouvre le compte.',
+                style: style(15.5, 500, Th.of(context).danger).copyWith(height: 1.4),
+              ),
+            ),
           _Huit([for (final g in widget.clef) Text(g, style: _lettres(context))]),
+        ],
         const SizedBox(height: 18),
         switch (_pas) {
           _Pas.neuve => deux(
@@ -124,7 +135,9 @@ Future<void> changeClef(BuildContext context) async {
   );
   if (!oui || !await s.prouve()) return;
   final clef = await s.changeClef();
-  if (clef != null && context.mounted) await montreClef(context, clef);
+  if (!context.mounted) return;
+  if (clef == null) return dit(context, "La clé n'a pas changé", icone: 'x');
+  await montreClef(context, clef.cle, confirmee: clef.confirmee);
 }
 
 /// Demande la clé pour entrer, puis le code de l'ancien téléphone s'il y en a un.

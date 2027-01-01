@@ -86,6 +86,10 @@ class Serveur {
     await _proc.exitCode;
   }
 
+  /// Requêtes dont le serveur fait ce qu'elles demandent, mais dont la réponse se perd : un mot de leur chemin, et
+  /// combien.
+  (String, int)? avale;
+
   /// Le réseau tombe : toutes les connexions sont coupées.
   void coupe() {
     for (final s in _ouvertes.toList()) {
@@ -103,6 +107,7 @@ class Serveur {
       return;
     }
     _ouvertes.add(b);
+    var perdue = false;
     void lie(Socket de, Socket vers) {
       void fin() {
         vers.destroy();
@@ -112,6 +117,14 @@ class Serveur {
       de.listen(
         (o) {
           _sonde.addAll(o);
+          if (avale case (final mot, final n) when n > 0) {
+            if (de == a && contient(o, mot.codeUnits)) perdue = true;
+            if (de == b && perdue) {
+              avale = (mot, n - 1);
+              a.destroy();
+              return b.destroy();
+            }
+          }
           vers.add(o);
         },
         onError: (_) => fin(),

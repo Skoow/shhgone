@@ -234,8 +234,9 @@ abstract class Source extends ChangeNotifier {
   Future<Connexion> entreAvecCode(String code);
 
   // --- compte
-  /// Remplace la clé de récupération et rend la nouvelle ; l'ancienne ne vaut plus rien.
-  Future<String?> changeClef();
+  /// Remplace la clé de récupération et rend la nouvelle ; l'ancienne ne vaut plus rien. Pas [confirmee] : la réponse
+  /// du serveur s'est perdue, une seule des deux ouvre le compte. Rien : refusé, l'ancienne sert toujours.
+  Future<({String cle, bool confirmee})?> changeClef();
 
   /// Un code à taper sur le nouveau téléphone, valable deux minutes.
   Future<String> codeTelephone();

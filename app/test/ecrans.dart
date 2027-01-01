@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:shhgone/ecrans/clef.dart';
 import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -746,6 +747,12 @@ final Map<String, Chemin> ecrans = {
   'clemontree': (t) async {
     await ecrans['valider']!(t);
     await touche(t, 'Créer mon compte');
+  },
+  'cleperdue': (t) async {
+    source(t).perdue = true;
+    changeClef(contexte(t));
+    await pose(t);
+    await touche(t, 'Changer');
   },
   'clecopiee': (t) async {
     await ecrans['clemontree']!(t);

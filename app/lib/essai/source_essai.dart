@@ -31,6 +31,9 @@ class SourceEssai extends Source {
   /// Ce qui demande le réseau ou l'autre téléphone échoue.
   var refuse = false;
 
+  /// La réponse au changement de clé se perd.
+  var perdue = false;
+
   final DateTime? _fixe;
   @override
   DateTime get maintenant => _fixe ?? DateTime.now();
@@ -1039,7 +1042,7 @@ class SourceEssai extends Source {
   @override
   Future<Connexion> entreAvecCode(String code) async => code == '79136865' ? entre() : Connexion.code;
   @override
-  Future<String?> changeClef() async => _clef;
+  Future<({String cle, bool confirmee})?> changeClef() async => refuse ? null : (cle: _clef, confirmee: !perdue);
   @override
   Future<String> codeTelephone() async => _fixe != null ? '79136865' : '${10000000 + _hasard.nextInt(89999999)}';
   final _hasard = Random();

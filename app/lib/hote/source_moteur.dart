@@ -1063,16 +1063,14 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
-  Future<String?> _cle(String quoi) async {
+  @override
+  Future<String?> creeCompte(String compte) async {
     try {
-      return (await _hote.demande(quoi))['cle']! as String;
+      return (await _hote.demande('creer'))['cle']! as String;
     } on Refus {
       return null;
     }
   }
-
-  @override
-  Future<String?> creeCompte(String compte) => _cle('creer');
 
   /// La clé est déjà montrée : sans réseau, la création se refait jusqu'à ce qu'elle aboutisse.
   @override
@@ -1111,7 +1109,15 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<String?> changeClef() => _cle('nouvelle_cle');
+  Future<({String cle, bool confirmee})?> changeClef() async {
+    try {
+      final r = await _hote.demande('nouvelle_cle');
+      return (cle: r['cle']! as String, confirmee: r['confirmee']! as bool);
+    } on Refus {
+      return null;
+    }
+  }
+
   @override
   Future<String> codeTelephone() async {
     try {

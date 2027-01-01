@@ -65,6 +65,29 @@ void main() {
     expect(finie, isTrue);
   });
 
+  testWidgets("clé changée : la réponse perdue se dit, le refus aussi", (t) async {
+    final s = await ouvre(t);
+    Future<void> change() async {
+      changeClef(contexte(t));
+      await pose(t);
+      await touche(t, 'Changer');
+      await pose(t);
+    }
+
+    s.perdue = true;
+    await change();
+    expect(find.textContaining("Garder aussi l'ancienne clé"), findsOne);
+    await gardeClef(t);
+    s.perdue = false;
+    await change();
+    expect(find.textContaining("Garder aussi l'ancienne clé"), findsNothing);
+    await gardeClef(t);
+    s.refuse = true;
+    await change();
+    expect(find.text('K7QF'), findsNothing);
+    expect(find.text("La clé n'a pas changé"), findsOne);
+  });
+
   test('chaque signe proposé pour une catégorie est dessiné par nous', () {
     for (final e in signesCategorie) {
       expect(tousEmojis, contains(e));

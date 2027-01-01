@@ -146,7 +146,7 @@ enum Fini {
     /// Passkey rouverte sans réseau.
     Deverrouillee(u64, Result<Cle, Mot>),
     Passkey(Option<u64>, Result<(Vec<u8>, Vec<Enveloppe>), Mot>),
-    Cle(u64, Result<Zeroizing<String>, Mot>),
+    Cle(u64, Result<(Zeroizing<String>, bool), Mot>),
     CodeDonne(u64, Result<(String, u64), Mot>),
     Supprime(u64, Result<(), Mot>),
     Copiee(u64, Ik, Neuf, u8, bool),
@@ -1097,7 +1097,11 @@ impl Tete {
                     self.rendre(n, r, |_| json!({}));
                 }
             }
-            Fini::Cle(n, r) => self.rendre(n, r, |cle| json!({ "cle": *cle })),
+            Fini::Cle(n, r) => self.rendre(
+                n,
+                r,
+                |(cle, confirmee)| json!({ "cle": *cle, "confirmee": confirmee }),
+            ),
             Fini::CodeDonne(n, r) => {
                 self.rendre(n, r, |(code, fin)| json!({ "code": code, "fin": fin }));
             }
