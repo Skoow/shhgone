@@ -1,6 +1,6 @@
 //! Groupes à administrateurs (README, « Groupes » ; règles d'un Commit : `groupe_conv.rs` d'`engine/salon`).
 use super::*;
-use shhdrop_salon::{FicheGroupe, Graine, creer_groupe, empreinte_lecteur};
+use shhdrop_salon::{FicheGroupe, Graine, MEMBRES_MAX, creer_groupe, empreinte_lecteur};
 
 /// Notre clé d'un groupe est renouvelée une fois par jour, pas chaque heure : 200 membres le font.
 pub(super) fn periode(g: &Conv) -> u64 {
@@ -203,6 +203,8 @@ impl Conversations {
         if (g.groupe.as_ref()).is_none_or(|y| y.depart != Depart::Non) {
             return Err(Erreur::ConversationInconnue);
         }
+        let inviter = |x: &GesteGroupe| matches!(x, GesteGroupe::Inviter(_));
+        let propose = !self.administrons(&boite) && gestes.iter().all(inviter);
         let presents = self.fiche_de(&boite).map_or(Vec::new(), |f| f.membres);
         let present = |ik: &Ik| (presents.iter()).any(|m| m.ik == *ik && m.pseudo.is_some());
         let invites: Vec<Pas> = (gestes.iter())
@@ -211,12 +213,48 @@ impl Conversations {
                 _ => None,
             })
             .collect();
+        if propose {
+            return Ok(self.proposer_tous(boite, g, invites));
+        }
         let (x, mut pas) = match self.gerer(cx, boite, &g, &gestes)? {
             Some(fait) => fait,
             None => (g, VecDeque::new()),
         };
         pas.extend(invites);
         Ok(Lance::Ranger(Box::new(x), None, pas))
+    }
+
+    /// Déjà admis par un administrateur : l'invitation part, ou repart.
+    fn proposer_tous(&self, boite: IdBoite, mut g: Conv, invites: Vec<Pas>) -> Lance {
+        let admis = (self.convs.get(&boite)).map_or(Vec::new(), |c| c.proposes_par(self.nous()));
+        let mut pas = VecDeque::new();
+        for p in invites {
+            match (p, g.groupe.as_mut()) {
+                (Pas::Inviter(ik), Some(y)) if !admis.contains(&ik) => {
+                    y.proposes.retain(|x| *x != ik);
+                    y.proposes.push(ik);
+                    let trop = y.proposes.len().saturating_sub(MEMBRES_MAX);
+                    y.proposes.drain(..trop);
+                    pas.push_back(Pas::Proposer(ik));
+                }
+                (p, _) => pas.push_back(p),
+            }
+        }
+        Lance::Ranger(Box::new(g), None, pas)
+    }
+
+    /// Boîte du groupe où nous avons proposé à `ik` d'entrer.
+    pub(super) fn a_propose(&self, groupe: &Ik, ik: &Ik) -> Option<IdBoite> {
+        let boite = self.boite_de(groupe)?;
+        let y = self.garde.convs.get(&boite)?.groupe.as_ref()?;
+        y.proposes.contains(ik).then_some(boite)
+    }
+
+    /// Comptes proposés par nous au groupe `ik`, qui attendent leur accord ou celui d'un administrateur.
+    pub fn proposes(&self, ik: &Ik) -> &[Ik] {
+        let g = self.boite_de(ik).and_then(|b| self.garde.convs.get(&b));
+        let y = g.and_then(|g| g.groupe.as_ref());
+        y.map_or(&[], |y| &y.proposes)
     }
 
     /// Commit de tous les gestes gardés et de `neufs` ; `None` : rien à changer. Refusés par les
@@ -258,6 +296,7 @@ impl Conversations {
         abandonne: bool,
     ) -> VecDeque<Pas> {
         x.point_du = de_nous;
+        let mut pas = VecDeque::from([Pas::Fiche]);
         if let Some(y) = &mut x.groupe {
             if de_nous {
                 x.retenus = None;
@@ -266,12 +305,18 @@ impl Conversations {
                 y.lecteurs_dus |= faits.any(liste);
             }
             y.en_vol = 0;
+            let admis =
+                (self.convs.get(&x.boite)).map_or(Vec::new(), |c| c.proposes_par(self.nous()));
+            let (invites, attendent) = y.proposes.iter().partition(|ik| admis.contains(ik));
+            y.proposes = attendent;
+            let invites: Vec<Ik> = invites;
+            pas.extend(invites.into_iter().map(Pas::Inviter));
         }
         if abandonne {
             x.actif = true;
             x.envois.retain(|e| e.minuteur != 0);
         }
-        [Pas::Fiche].into()
+        pas
     }
 
     /// Le membre `ik` dit qu'il part : un administrateur le retire.
@@ -376,14 +421,50 @@ impl Conversations {
     // ------------------------------------------------------------ invitation, lecteurs
 
     pub(super) fn inviter(&mut self, cx: &Cx, boite: IdBoite, ik: Ik, out: &mut Vec<Action>) {
-        let c = self.convs.get(&boite);
-        let invitation = c.and_then(|c| {
+        let message = self.convs.get(&boite).and_then(|c| {
             let acces = self.identite.jeton_acces(c.s_conv(), &ik).ok()?;
-            let message = MessageConv::Groupe {
+            Some(MessageConv::Groupe {
                 s_conv: Graine::new(*c.s_conv()),
                 acces: Graine::new(*acces),
                 nom: c.fiche()?.nom,
-            };
+            })
+        });
+        self.dire(cx, self.boite_de(&ik), message, out);
+    }
+
+    pub(super) fn proposer(&mut self, cx: &Cx, boite: IdBoite, ik: Ik, out: &mut Vec<Action>) {
+        let c = self.convs.get(&boite);
+        let message = c.and_then(|c| {
+            Some(MessageConv::GroupeProposition {
+                groupe: *c.ik_autre(),
+                nom: c.fiche()?.nom,
+            })
+        });
+        self.dire(cx, self.boite_de(&ik), message, out);
+    }
+
+    /// `g` : notre discussion avec lui. Son jeton d'accès reste entre nous : le groupe n'en a que l'empreinte.
+    pub(super) fn presenter(&mut self, cx: &Cx, boite: IdBoite, g: &Conv, out: &mut Vec<Action>) {
+        self.charger(&boite);
+        let message = self.convs.get(&boite).and_then(|c| {
+            let acces = self.identite.jeton_acces(c.s_conv(), &g.ik_autre).ok()?;
+            Some(MessageConv::GroupeCandidat {
+                ik: g.ik_autre,
+                acces: empreinte_lecteur(&acces),
+                nom: g.pseudo.clone(),
+            })
+        });
+        self.dire(cx, Some(boite), message, out);
+    }
+
+    fn dire(
+        &mut self,
+        cx: &Cx,
+        boite: Option<IdBoite>,
+        message: Option<MessageConv>,
+        out: &mut Vec<Action>,
+    ) {
+        let donnees = message.and_then(|message| {
             encoder_conv(&EnveloppeConv {
                 id: nouvel_id().ok()?,
                 heure_ms: cx.maintenant,
@@ -392,7 +473,7 @@ impl Conversations {
             })
             .ok()
         });
-        if let (Some(donnees), Some(a)) = (invitation, self.boite_de(&ik)) {
+        if let (Some(donnees), Some(a)) = (donnees, boite) {
             let sorte = Sorte::Ecrire {
                 donnees,
                 minuteur: SEPT_JOURS,

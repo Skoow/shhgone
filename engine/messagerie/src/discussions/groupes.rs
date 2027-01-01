@@ -8,7 +8,7 @@
 //! du message l'ont vu, 7 jours au plus. Un accusé vaut « vu jusque-là » : le dernier message vu de
 //! chaque auteur. Un membre parti ne compte plus.
 use super::*;
-use crate::fil::{Membre, Sondage};
+use crate::fil::{Invite, Membre, Sondage};
 use shhdrop_salon::{self as salon, VOTE_MAX_MS};
 
 /// Sortes de réactions gardées par message.
@@ -370,6 +370,26 @@ impl Discussion {
     fn recu_conv(&mut self, cx: &Cx, de: Auteur, e: EnveloppeConv, minuteur: u8) {
         match e.message {
             MessageConv::VuDiscret { ids } => self.lus_groupe(cx, de, &ids, e.heure_ms, true),
+            MessageConv::GroupeCandidat { ik, acces, nom } if !de.bloque => {
+                let du_meme = |l: &&Ligne| {
+                    let quoi = match &l.corps {
+                        Corps::Invitation { quoi, .. } => quoi,
+                        _ => return false,
+                    };
+                    l.auteur == Some(de.ik)
+                        && matches!(quoi, Invite::Candidat { ik: k, .. } if *k == ik)
+                };
+                let avant = self.fil.lignes.values().find(du_meme).map(|l| l.id);
+                if !self.connue(&e.id)
+                    && let Some(id) = avant
+                {
+                    self.retirer(&id);
+                }
+                let nom = Zeroizing::new(nom);
+                let quoi = Invite::Candidat { ik, acces };
+                let corps = Corps::Invitation { nom, quoi };
+                self.arrivee_de(cx, de, e.id, e.heure_ms, corps, minuteur);
+            }
             MessageConv::Nettoyage => {
                 let siennes = self.fil.lignes.values().filter(|l| self.sien(de, &l.id));
                 for id in siennes.map(|l| l.id).collect::<Vec<_>>() {

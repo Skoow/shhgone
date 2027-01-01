@@ -161,6 +161,21 @@ fn invitation(nom: &str) -> MessageConv {
     MessageConv::Groupe { s_conv, acces, nom }
 }
 
+fn candidat(nom: &str) -> MessageConv {
+    MessageConv::GroupeCandidat {
+        ik: derive("candidat"),
+        acces: derive("groupe-acces"),
+        nom: nom.into(),
+    }
+}
+
+fn proposition(nom: &str) -> MessageConv {
+    MessageConv::GroupeProposition {
+        groupe: derive("id/groupe"),
+        nom: nom.into(),
+    }
+}
+
 #[test]
 fn invitation_sondage_et_vote_bornes() {
     let fin = T + VOTE_MAX_MS;
@@ -168,6 +183,9 @@ fn invitation_sondage_et_vote_bornes() {
     let six = [longue.as_str(); REPONSES_MAX];
     for m in [
         invitation("Vacances 🌊"),
+        proposition("Vacances 🌊"),
+        candidat("Carole"),
+        candidat(""),
         sondage(&["Le lac", "Un ciné"], T + 1),
         sondage(&six, fin),
         vote(&[]),
@@ -180,6 +198,8 @@ fn invitation_sondage_et_vote_bornes() {
     for m in [
         invitation(""),
         invitation(" a"),
+        proposition(""),
+        candidat(" a"),
         sondage(&["seule"], fin),
         sondage(&["a"; REPONSES_MAX + 1], fin),
         sondage(&["a", ""], fin),
@@ -564,6 +584,23 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ("vignette", env("vignette", vignette(Some(jpeg(2_000))))),
         ("vignette_retiree", env("vignette_retiree", vignette(None))),
         ("groupe", env("groupe", invitation("Vacances 🌊"))),
+        (
+            "groupe_proposition",
+            env("groupe_proposition", proposition("Vacances 🌊")),
+        ),
+        (
+            "groupe_accord",
+            env(
+                "groupe_accord",
+                MessageConv::GroupeAccord {
+                    groupe: derive("id/groupe"),
+                },
+            ),
+        ),
+        (
+            "groupe_candidat",
+            env("groupe_candidat", candidat("Carole")),
+        ),
         (
             "sondage",
             env("sondage", sondage(&["Le lac", "Un ciné"], T + VOTE_MAX_MS)),

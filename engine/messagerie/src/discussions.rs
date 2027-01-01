@@ -35,7 +35,7 @@ use crate::fichiers::{A_LA_FOIS, Pas, Transfert, Transit};
 use crate::fil::{
     Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
 };
-pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Sondage, Texte};
+pub use crate::fil::{Corps, Etat, Invite, LIGNES_MAX, Ligne, Piece, Sondage, Texte};
 use crate::garde::{JOUR, Secret};
 use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
@@ -49,8 +49,8 @@ use shhdrop_core::format::bucket_for;
 use shhdrop_salon::{
     Capture, Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Graine, Lecture, Message,
     MessageConv, PALIER_MAX, QuestionPosee, QuestionRecue, Regle, SortePiece, TENTATIVES,
-    cle_recherche, code_valide, decoder, decoder_conv, encoder_conv, nettoyer_nom, nouvel_id,
-    ouvrir_code, preparer_texte, sceller_code,
+    cle_recherche, code_valide, decoder, decoder_conv, encoder_conv, id_groupe, nettoyer_nom,
+    nouvel_id, ouvrir_code, preparer_texte, sceller_code,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -173,6 +173,8 @@ pub enum Acte {
     Repondre(Texte),
     /// Réponse reçue à ma question : acceptée ou refusée.
     Juger(bool),
+    /// Proposition d'entrer dans un groupe : oui. Un refus se tait : la supprimer suffit.
+    Accepter,
 }
 
 pub enum Evenement {
@@ -367,6 +369,9 @@ pub enum Action {
     /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
     /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
     Suspect { ik: Ik },
+    /// Invitation dans un groupe déjà accepté : [`conversations::Evenement::EntrerGroupe`], que
+    /// [`crate::app`] fait elle-même. Sa ligne reste, à toucher si l'app est tuée avant.
+    Entrer { s_conv: Graine, acces: Graine },
     /// Mon geste ne partira jamais, à dire à la personne. Modification ou réaction : le message
     /// `id` est redevenu comme avant ; un autre geste n'est pas défait.
     GestePerdu {
@@ -424,6 +429,7 @@ enum Apres {
     Reponse(u64, Result<Option<Id>, Refus>),
     Contenu(u64, Id, Contenu),
     GestePerdu(Option<Id>, GestePerdu),
+    Entrer(Graine, Graine),
 }
 
 /// Rangement en cours.
@@ -952,6 +958,24 @@ impl Discussion {
                     *etat = suite;
                 }
             }
+            Acte::Accepter => {
+                let Some(Ligne {
+                    corps:
+                        Corps::Invitation {
+                            quoi: Invite::Proposee { groupe, acceptee },
+                            ..
+                        },
+                    ..
+                }) = self.fil.changer(&id)
+                else {
+                    return Err(Refus::Interdit);
+                };
+                if !std::mem::replace(acceptee, true) {
+                    let accord = MessageConv::GroupeAccord { groupe: *groupe };
+                    let accord = geste(cx, accord)?;
+                    self.fil.sortir(None, accord);
+                }
+            }
             Acte::Juger(accepte) => {
                 let Corps::QuestionPosee { etat, .. } = &self.ligne(&id)?.corps else {
                     return Err(Refus::Interdit);
@@ -1453,9 +1477,30 @@ impl Discussion {
             }
             MessageConv::Groupe { s_conv, acces, nom } => {
                 let nom = Zeroizing::new(nom);
-                let corps = Corps::Invitation { s_conv, acces, nom };
+                let groupe = id_groupe(s_conv.as_bytes());
+                let attendue = self.fil.lignes.values().find(|l| {
+                    let acceptee = true;
+                    let quoi = Invite::Proposee { groupe, acceptee };
+                    matches!(&l.corps, Corps::Invitation { quoi: q, .. } if *q == quoi)
+                });
+                if let Some(id) = attendue.map(|l| l.id) {
+                    self.retirer(&id);
+                    self.apres
+                        .push(Apres::Entrer(s_conv.clone(), acces.clone()));
+                }
+                let quoi = Invite::Recue { s_conv, acces };
+                let corps = Corps::Invitation { nom, quoi };
                 self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
             }
+            MessageConv::GroupeProposition { groupe, nom } => {
+                let nom = Zeroizing::new(nom);
+                let acceptee = false;
+                let quoi = Invite::Proposee { groupe, acceptee };
+                let corps = Corps::Invitation { nom, quoi };
+                self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
+            }
+            // L'accord est pour les conversations, un candidat ne se présente que dans un groupe.
+            MessageConv::GroupeAccord { .. } | MessageConv::GroupeCandidat { .. } => {}
             MessageConv::Sondage(_) | MessageConv::Vote { .. } => {}
             MessageConv::Question { x } => {
                 let corps = Corps::QuestionRecue {
@@ -2437,6 +2482,7 @@ impl Discussions {
                 },
             },
             Apres::GestePerdu(id, geste) => Action::GestePerdu { ik, id, geste },
+            Apres::Entrer(s_conv, acces) => Action::Entrer { s_conv, acces },
         });
     }
 

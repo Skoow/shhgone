@@ -633,7 +633,10 @@ fn invitation_dans_la_discussion_a_deux() {
     m.dire(B, e);
     m.relancer(B);
     let l = m.tels[B].m.fil(&ik(A)).next().unwrap();
-    let Corps::Invitation { s_conv, acces, nom } = &l.corps else {
+    let Corps::Invitation { nom, quoi } = &l.corps else {
+        panic!("pas une invitation");
+    };
+    let Invite::Recue { s_conv, acces } = quoi else {
         panic!("pas une invitation");
     };
     assert_eq!((s_conv.as_bytes(), nom.as_str()), (&[5; 32], "Vacances"));

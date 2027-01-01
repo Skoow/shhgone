@@ -61,6 +61,7 @@ use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::effacer_json;
 use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
 
 /// Numéros de la machine : messages d'appel et identifiants du relais demandés aux
 /// conversations.
@@ -1312,6 +1313,12 @@ impl App {
                     ik,
                     fichier: piece,
                     quoi,
+                },
+                // Redite, l'invitation reste dans le fil : sa réponse ne sert à personne.
+                D::Entrer { s_conv, acces } => V::EntrerGroupe {
+                    demande: FIL,
+                    s_conv: Zeroizing::new(*s_conv.as_bytes()),
+                    acces: *acces.as_bytes(),
                 },
                 D::Reveiller { a } => {
                     self.reveils_fil.insert(soi, a);

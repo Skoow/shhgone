@@ -306,6 +306,7 @@ impl Monde {
                     x.contenus.insert(demande, contenu);
                 }
                 Action::Suspect { .. } => x.suspects += 1,
+                Action::Entrer { .. } => panic!("aucun groupe ici"),
                 Action::GestePerdu { id, geste, .. } => x.perdus.push((id, geste)),
                 Action::Signer {
                     demande, enonce, ..

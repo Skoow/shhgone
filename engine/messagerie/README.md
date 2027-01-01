@@ -606,7 +606,7 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
 - Limites : conception du 14 décembre, §11 (quotas du serveur, repli au dernier moment, jetons de la veille
   jetés, réserve jetée réécrite à l'écriture suivante).
 
-Tests : 28 scénarios de plus dans `tests/contacts.rs` ; le faux annuaire signe les demandes de
+Tests : 29 scénarios de plus dans `tests/contacts.rs` ; le faux annuaire signe les demandes de
 jetons avec la clé des vecteurs communs `privacypass.json` (dépendance de test `blind-rsa-signatures`, même
 version épinglée) et vérifie chaque jeton dépensé avec la clé publique. Repris de `contacts.test.ts` : les 7
 de « recherche », « émetteur des jetons autre que l'hôte du site… », « jeton refusé : la réserve est jetée… »,
@@ -1203,6 +1203,10 @@ sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner u
 - **Inviter** (`Gerer`, geste `Inviter`) : le compte est ajouté à la liste des admis, puis reçoit `S_conv` et le nom dans
   notre discussion à deux (message `groupe`), qui doit exister, avec un jeton d'accès à la boîte. Tant qu'il n'a pas accepté, il
   n'a aucune clé du groupe. Il ne lira jamais ce qui précède son entrée. Redemandé pour un invité : l'invitation repart.
+- **Proposer un contact** (D42-265) : le même `Inviter`, d'un membre qui n'administre pas. Le contact reçoit une ligne
+  `Invite::Proposee` ; `Acte::Accepter` répond oui, rien d'autre ne répond non. Le groupe reçoit alors une ligne `Invite::Candidat`,
+  que n'importe quel administrateur admet (`Gerer`, geste `Admettre { ik, acces, par }` : `ik` et `acces` de la ligne, `par` son auteur).
+  L'invitation part du membre et le contact entre sans rien retoucher. `proposes(ik)` : ce qui attend encore.
 - **Accepter** (`EntrerGroupe`, `S_conv` et `acces` du message) : jeton d'accès échangé contre le sien, point lu, Commit d'entrée ;
   `Rentre` quand c'est fait, `Terminee` si
   l'invitation a été retirée (trois lectures du point qui ne nous admettent pas). Refuser : ne rien faire.
@@ -1241,6 +1245,8 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 
 **Limites :**
 
+- **Faible.** App d'un membre tuée dans la seconde où il transmet l'accord ou l'invitation de son contact : il refait `Inviter`. Proposition
+  effacée (7 jours) avant qu'un administrateur réponde : le contact touche l'invitation lui-même.
 - **Moyenne.** Point inventé par un membre en place : qui revient par le point croit l'état signé par un membre de cet état. Un ancien
   membre ne peut plus en poser.
 - **Moyenne.** Un administrateur en place peut fermer la boîte, ou bloquer la liste par une époque énorme : il pouvait déjà vider le
@@ -1274,7 +1280,7 @@ membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `
   Un accusé donne le dernier message vu de chaque auteur et vaut pour ce qui précède : un accusé par lecture, pas par
   message. Un membre parti ne compte plus. « Vu » coupé : compté, jamais nommé (`vu_par`).
 - **Bloqué dans le même groupe** (D42-151) : ses messages, réactions et votes ne se montrent pas ; ce qu'il a vu compte.
-- **Invitation** : `Corps::Invitation` dans la discussion à deux ; l'app donne son `s_conv` et son `acces` à `EntrerGroupe`.
+- **Invitation** : `Corps::Invitation` dans la discussion à deux ; l'app donne le `s_conv` et l'`acces` d'une `Invite::Recue` à `EntrerGroupe`.
 - **Sondage** (D42-273) : 2 à 6 réponses (60 caractères, question 120), une ou plusieurs, 7 jours au plus. Jamais effacé avant la fin ;
   ensuite, le minuteur part quand tous, l'auteur compris, ont vu le résultat, 7 jours après la fin au plus. Un vote écrit avant
   la fin et livré après compte.

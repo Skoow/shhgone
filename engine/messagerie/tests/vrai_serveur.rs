@@ -29,7 +29,7 @@ use shhdrop_messagerie::appels::{self, Etat, Lien, Qui, Vue};
 use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
 use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::suppression::annoncee;
 use shhdrop_salon::{
@@ -953,9 +953,10 @@ fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
     let mut recu = None;
     m.attendre("invitation", |m| {
         recu = m.fil(b, a).iter().find_map(|l| match &l.corps {
-            Corps::Invitation { s_conv, acces, .. } => {
-                Some((*s_conv.as_bytes(), *acces.as_bytes()))
-            }
+            Corps::Invitation {
+                quoi: Invite::Recue { s_conv, acces },
+                ..
+            } => Some((*s_conv.as_bytes(), *acces.as_bytes())),
             _ => None,
         });
         recu.is_some()

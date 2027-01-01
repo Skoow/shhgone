@@ -22,7 +22,7 @@
 //! **Boîte** : `S_conv` n'y donne aucun droit (conception `2026-12-31-boites-de-groupe-design.md`). Chaque
 //! membre a son jeton, connu de lui seul ([`IdentiteCompte::jeton_membre`]) ; sa feuille en porte
 //! l'empreinte. Un invité en reçoit un de l'administrateur qui l'invite, dont l'empreinte est dans le
-//! contexte ; ses invitations partent avec cet administrateur. [`Conversation::places`] en tire la liste
+//! contexte ; ses invitations partent avec cet administrateur, et avec le membre qui l'a proposé, s'il y en a un. [`Conversation::places`] en tire la liste
 //! que garde le serveur.
 use crate::conversation::{
     Avec, Conversation, IdentiteCompte, TAILLE_ID_CONVERSATION, en_postcard, lire_credential_compte,
@@ -56,9 +56,15 @@ const JETON_ACCES: &str = "shhgone/v1/groupe/acces";
 
 type Ik = [u8; 32];
 type Empreinte = [u8; 32];
-/// Compte, administrateur, et tant qu'il n'est pas entré : empreinte de son jeton d'accès et
-/// administrateur qui l'invite.
-type Admis = (Ik, bool, Option<(Empreinte, Ik)>);
+/// Empreinte du jeton d'accès, administrateur qui invite, membre qui a proposé (il connaît le jeton).
+type Invitation = (Empreinte, Ik, Option<Ik>);
+/// Compte, administrateur, et son invitation tant qu'il n'est pas entré.
+type Admis = (Ik, bool, Option<Invitation>);
+
+/// L'invitation tient à `ik` : elle part avec lui.
+fn tient_a(i: &Invitation, ik: &Ik) -> bool {
+    i.1 == *ik || i.2 == Some(*ik)
+}
 
 fn deriver(cle: &[u8; 32], pour: &[u8; 32], info: &str) -> Zeroizing<[u8; 32]> {
     let mut ikm = Zeroizing::new([0u8; 64]);
@@ -94,6 +100,12 @@ pub fn id_groupe(s_conv: &[u8; 32]) -> Ik {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GesteGroupe {
     Inviter(Ik),
+    /// Inviter le compte que propose le membre `par`, qui lui donnera le jeton d'empreinte `acces`.
+    Admettre {
+        ik: Ik,
+        acces: [u8; 32],
+        par: Ik,
+    },
     /// Un membre, ou une invitation pas encore acceptée.
     Retirer(Ik),
     Nommer {
@@ -166,7 +178,11 @@ impl Contexte {
             && nettoyer_nom_salon(&c.nom).as_deref() == Ok(&c.nom)
             && (1..=MEMBRES_MAX).contains(&iks.len())
             && iks.windows(2).all(|x| x[0] != x[1])
-            && (c.admis.iter()).all(|x| x.2.is_none_or(|(_, par)| c.admis(&par)))
+            && (c.admis.iter()).all(|x| {
+                x.2.is_none_or(|(_, par, propose)| {
+                    c.admis(&par) && propose.is_none_or(|p| c.admis(&p))
+                })
+            })
             && c.extensions().ok()? == *e;
         valide.then_some(c)
     }
@@ -186,17 +202,22 @@ impl Contexte {
 
     /// `nous` fait `g` ; `acces` : empreinte du jeton que nous donnons à un invité.
     fn faire(&mut self, g: &GesteGroupe, nous: &Ik, acces: Empreinte) {
-        let invitation = Some((acces, *nous));
+        let invitation = Some(match g {
+            GesteGroupe::Admettre { acces, par, .. } => (*acces, *nous, Some(*par)),
+            _ => (acces, *nous, None),
+        });
         match g {
-            GesteGroupe::Inviter(ik) => match self.admis.iter_mut().find(|x| x.0 == *ik) {
-                None => self.admis.push((*ik, false, invitation)),
-                // Invité par un autre : la dernière invitation est la bonne.
-                Some(x) if x.2.is_some() => x.2 = invitation,
-                Some(_) => {}
-            },
-            // Les invitations qu'il a faites partent avec lui.
+            GesteGroupe::Inviter(ik) | GesteGroupe::Admettre { ik, .. } => {
+                match self.admis.iter_mut().find(|x| x.0 == *ik) {
+                    None => self.admis.push((*ik, false, invitation)),
+                    // Invité par un autre : la dernière invitation est la bonne.
+                    Some(x) if x.2.is_some() => x.2 = invitation,
+                    Some(_) => {}
+                }
+            }
+            // Les invitations qu'il a faites ou proposées partent avec lui.
             GesteGroupe::Retirer(ik) => {
-                let garde = |x: &Admis| x.0 != *ik && x.2.is_none_or(|(_, par)| par != *ik);
+                let garde = |x: &Admis| x.0 != *ik && !x.2.is_some_and(|i| tient_a(&i, ik));
                 self.admis.retain(garde);
             }
             GesteGroupe::Nommer { ik, administrateur } => {
@@ -282,7 +303,7 @@ fn coherent(c: &Contexte, feuilles: &[Ik]) -> bool {
 fn suit(avant: &Contexte, apres: &Contexte, auteur: Option<&Ik>) -> bool {
     let garde: Vec<&Admis> = (avant.admis.iter()).filter(|x| apres.admis(&x.0)).collect();
     let (memes, neufs) = apres.admis.split_at(garde.len());
-    let de_lui = |x: &Admis| x.2.is_none_or(|(_, par)| Some(&par) == auteur);
+    let de_lui = |x: &Admis| x.2.is_none_or(|(_, par, _)| Some(&par) == auteur);
     (memes.iter().zip(garde)).all(|(x, y)| x.0 == y.0 && (x.2 == y.2 || de_lui(x)))
         && neufs.iter().all(|x| !x.1 && de_lui(x))
 }
@@ -436,7 +457,7 @@ impl Conversation {
         let feuilles = self.feuilles()?;
         let l = |x: &Admis| {
             let f = feuilles.iter().find(|f| f.1.ik == x.0);
-            f.map(|f| f.1.l).or(x.2.map(|(l, _)| l))
+            f.map(|f| f.1.l).or(x.2.map(|i| i.0))
         };
         let c = self.contexte()?;
         Ok((c.admis.iter())
@@ -461,6 +482,17 @@ impl Conversation {
             nom: c.nom,
             minuteur: c.minuteur,
         })
+    }
+
+    /// Comptes que nous avons proposés, invités et pas encore entrés : nous leur devons le secret.
+    pub fn proposes_par(&self, nous: &[u8; 32]) -> Vec<[u8; 32]> {
+        let l = self.contexte().map_or(Vec::new(), |c| c.admis);
+        let feuilles = self.feuilles().unwrap_or_default();
+        l.into_iter()
+            .filter(|x| x.2.is_some_and(|i| i.2 == Some(*nous)))
+            .map(|x| x.0)
+            .filter(|ik| !feuilles.iter().any(|f| f.1.ik == *ik))
+            .collect()
     }
 
     /// Compte de la feuille `i`.
@@ -804,7 +836,7 @@ mod tests {
         // Membre ordinaire : renommer, se nommer, inviter, retirer.
         let nom = change(&|c| c.nom = "Pris".into());
         let role = change(&|c| c.admis[1].1 = true);
-        let invite = change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2))))));
+        let invite = change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2), None)))));
         let sans = change(&|c| c.admis.retain(|x| x.0 != ik(3)));
         for (c, quoi) in [(&nom, "nom"), (&role, "rôle"), (&invite, "invitation")] {
             let m = l[1].force(&[], Some(c));
@@ -824,7 +856,7 @@ mod tests {
             (change(&|c| c.admis[0].1 = false), "aucun administrateur"),
             (change(&|c| c.admis.swap(1, 2)), "ordre"),
             (
-                change(&|c| c.admis.push((ik(9), true, Some(([9; 32], ik(1)))))),
+                change(&|c| c.admis.push((ik(9), true, Some(([9; 32], ik(1), None))))),
                 "invité administrateur",
             ),
             (change(&|c| c.admis.push((ik(2), false, None))), "doublon"),
@@ -833,15 +865,15 @@ mod tests {
                 "admis sans invitation",
             ),
             (
-                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2)))))),
+                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2), None))))),
                 "invitation au nom d'un autre",
             ),
             (
-                change(&|c| c.admis[2].2 = Some(([9; 32], ik(2)))),
+                change(&|c| c.admis[2].2 = Some(([9; 32], ik(2), None))),
                 "invitation d'un membre au nom d'un autre",
             ),
             (
-                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(8)))))),
+                change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(8), None))))),
                 "invitation d'un absent",
             ),
             (change(&|c| c.nom = " x ".into()), "nom"),
@@ -849,7 +881,7 @@ mod tests {
             (change(&|c| c.minuteur = Minuteur::CinqMinutes), "minuteur"),
             (
                 change(&|c| {
-                    let neufs = (0..198u8).map(|i| ([i; 32], false, Some(([i; 32], ik(1)))));
+                    let neufs = (0..198u8).map(|i| ([i; 32], false, Some(([i; 32], ik(1), None))));
                     c.admis.extend(neufs);
                 }),
                 "plus de 200",
@@ -893,6 +925,46 @@ mod tests {
         let commit = l[0].gerer(&[GesteGroupe::Inviter(ik(4))]);
         tous(&mut l, &commit);
         assert!(!inscrit(&l[0]) && l[0].c.places().unwrap().len() == 3);
+    }
+
+    /// Un membre propose, un administrateur invite sous le jeton du membre : l'invitation tombe si l'un des
+    /// deux part, et personne d'autre qu'un administrateur ne peut l'inscrire.
+    #[test]
+    fn invitation_proposee() {
+        let mut l = groupe(3);
+        let s = *l[0].c.s_conv();
+        let acces = empreinte_lecteur(&l[1].id.jeton_acces(&s, &ik(4)).unwrap());
+        let par = ik(2);
+        let admettre = || GesteGroupe::Admettre {
+            ik: ik(4),
+            acces,
+            par,
+        };
+        let Compte { id, c } = &mut l[1];
+        assert_eq!(c.gerer(id, &[admettre()]), Err(Error::CommitRefuse));
+        let absent = GesteGroupe::Admettre {
+            ik: ik(4),
+            acces,
+            par: ik(9),
+        };
+        let Compte { id, c } = &mut l[0];
+        assert_eq!(c.gerer(id, &[absent]), Err(Error::CommitRefuse));
+        let commit = l[0].gerer(&[admettre()]);
+        tous(&mut l, &commit);
+        assert_eq!(l[1].c.proposes_par(&par), [ik(4)]);
+        assert!(l[2].c.places().unwrap().contains(&(acces, false)));
+        let commit = l[0].gerer(&[GesteGroupe::Retirer(par)]);
+        tous(&mut l, &commit);
+        assert_eq!(l[2].fiche().membres.len(), 2);
+
+        let mut l = groupe(3);
+        let commit = l[0].gerer(&[admettre()]);
+        tous(&mut l, &commit);
+        entrer(&mut l, 4).unwrap();
+        assert!(l[1].c.proposes_par(&par).is_empty());
+        let commit = l[0].gerer(&[GesteGroupe::Retirer(par)]);
+        tous(&mut l, &commit);
+        assert_eq!(l[2].fiche().membres.len(), 3);
     }
 
     /// Le jeton vient de la clé privée de l'appareil : relue du coffre, la même ; il ne se tire ni de

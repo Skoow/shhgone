@@ -108,16 +108,64 @@ pub enum Corps {
     /// L'autre est revenu dans la discussion, peut-être depuis un autre téléphone (D42-209) :
     /// écrite par ma propre app, bouclier ou non.
     Retour,
-    /// Invitation dans un groupe : `s_conv` et `acces` sont à donner à
-    /// [`crate::conversations::Evenement::EntrerGroupe`] si la personne accepte.
+    /// `nom` : celui du groupe ; d'un candidat, son pseudo.
     Invitation {
-        s_conv: Graine,
-        acces: Graine,
         nom: Texte,
+        quoi: Invite,
     },
     Sondage(Box<Sondage>),
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum Invite {
+    /// À donner à [`crate::conversations::Evenement::EntrerGroupe`] si la personne accepte.
+    Recue { s_conv: Graine, acces: Graine },
+    /// Un membre propose d'entrer : acceptée par [`super::discussions::Acte::Accepter`], elle attend un
+    /// administrateur, puis l'entrée se fait seule.
+    Proposee { groupe: Ik, acceptee: bool },
+    /// Dans un groupe : l'auteur de la ligne propose `ik`. Un administrateur l'admet par
+    /// [`shhdrop_salon::GesteGroupe::Admettre`], avec cet `acces` et cet auteur.
+    Candidat { ik: Ik, acces: [u8; 32] },
+}
+
+impl Invite {
+    fn en_json(&self, nom: &str) -> Value {
+        match self {
+            Invite::Recue { s_conv, acces } => json!({
+                "k": "invitation",
+                "s": b64u(s_conv.as_bytes()),
+                "a": b64u(acces.as_bytes()),
+                "x": nom,
+            }),
+            Invite::Proposee { groupe, acceptee } => {
+                json!({ "k": "invitation", "g": b64u(groupe), "oui": acceptee, "x": nom })
+            }
+            Invite::Candidat { ik, acces } => {
+                json!({ "k": "invitation", "c": b64u(ik), "a": b64u(acces), "x": nom })
+            }
+        }
+    }
+
+    fn de_json(c: &Value) -> Option<Self> {
+        Some(if let Some(s) = c.get("s") {
+            Invite::Recue {
+                s_conv: Graine::new(fixe(s)?),
+                acces: Graine::new(fixe(c.get("a")?)?),
+            }
+        } else if let Some(g) = c.get("g") {
+            Invite::Proposee {
+                groupe: fixe(g)?,
+                acceptee: c.get("oui")?.as_bool()?,
+            }
+        } else {
+            Invite::Candidat {
+                ik: fixe(c.get("c")?)?,
+                acces: fixe(c.get("a")?)?,
+            }
+        })
+    }
 }
 
 /// Sondage d'un groupe (D42-273). Il ne s'efface jamais avant la fin du vote.
@@ -403,12 +451,7 @@ impl Ligne {
                 }
             },
             Corps::Retour => json!({ "k": "retour" }),
-            Corps::Invitation { s_conv, acces, nom } => json!({
-                "k": "invitation",
-                "s": b64u(s_conv.as_bytes()),
-                "a": b64u(acces.as_bytes()),
-                "x": nom.as_str(),
-            }),
+            Corps::Invitation { nom, quoi } => quoi.en_json(nom),
             Corps::Sondage(s) => s.en_json(),
             Corps::Vide => json!({ "k": "vide" }),
         };
@@ -540,9 +583,8 @@ impl Ligne {
             },
             "retour" => Corps::Retour,
             "invitation" => Corps::Invitation {
-                s_conv: Graine::new(fixe(c.get("s")?)?),
-                acces: Graine::new(fixe(c.get("a")?)?),
                 nom: texte(c.get("x")?)?,
+                quoi: Invite::de_json(c)?,
             },
             "sondage" => Corps::Sondage(Box::new(Sondage::de_json(c)?)),
             "vide" => Corps::Vide,

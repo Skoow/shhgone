@@ -218,6 +218,49 @@ fn invitation_retiree() {
     m.dire_a(B, g, &[A], "me voilà");
 }
 
+/// Une app modifiée qui se dit d'accord sans qu'on lui ait rien proposé n'est présentée à personne ;
+/// proposée, elle l'est une fois.
+#[test]
+fn accord_sans_proposition() {
+    let mut m = Monde::etoile(3);
+    let (groupe, _) = m.creer_groupe("Vacances");
+    m.inviter_et_entrer(groupe, &[B]);
+    let accord = |m: &mut Monde, n: u8| {
+        let donnees = encoder_conv(&EnveloppeConv {
+            id: [n; 16],
+            heure_ms: T0 + m.t,
+            regle: Regle::Desactive,
+            message: MessageConv::GroupeAccord { groupe },
+        });
+        let d = m.ev(C, |demande| Evenement::Ecrire {
+            demande,
+            ik: ik(1),
+            donnees: donnees.unwrap(),
+            minuteur: 5,
+            retire: None,
+        });
+        assert!(m.apps[C].reponses[&d].is_ok());
+        let candidat = |d: &[u8]| {
+            let e = decoder_conv(d).unwrap();
+            matches!(e, Some(e) if matches!(e.message, MessageConv::GroupeCandidat { .. }))
+        };
+        m.apps[B].recus.iter().filter(|(d, _)| candidat(d)).count()
+    };
+    assert_eq!(accord(&mut m, 1), 0);
+    // A n'administre plus : il propose, comme tout membre.
+    let nommer = |n, administrateur| GesteGroupe::Nommer {
+        ik: ik(n),
+        administrateur,
+    };
+    let gestes = vec![nommer(2, true), nommer(1, false)];
+    m.gerer(A, groupe, gestes).unwrap();
+    m.gerer(A, groupe, vec![GesteGroupe::Inviter(ik(3))])
+        .unwrap();
+    assert_eq!(m.membres(A, groupe).len(), 2);
+    assert_eq!(accord(&mut m, 2), 1);
+    assert_eq!(accord(&mut m, 2), 1);
+}
+
 #[test]
 fn nom_et_administrateurs() {
     let (mut m, g, _) = Monde::trio();

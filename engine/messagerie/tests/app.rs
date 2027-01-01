@@ -16,7 +16,9 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Coupe, ECARTS_MAX, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
+use shhdrop_messagerie::discussions::{
+    self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf, Refus,
+};
 use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::profil::{self, Changement};
 use shhdrop_salon::{Contenu, Genre, GesteGroupe, Graine, Message};
@@ -614,6 +616,7 @@ impl Tel {
                 E::Fichier { demande, reponse }
             }
             D::Remis { .. }
+            | D::Entrer { .. }
             | D::Ecrire { .. }
             | D::Oublier { .. }
             | D::Serveur { .. }
@@ -2568,9 +2571,10 @@ impl Monde {
 
         let d = m.tels[B].m.discussions().unwrap();
         let invitation = d.fil(&ika).find_map(|l| match &l.corps {
-            Corps::Invitation { s_conv, acces, nom } => {
-                Some((*s_conv.as_bytes(), *acces.as_bytes(), nom.to_string()))
-            }
+            Corps::Invitation {
+                nom,
+                quoi: Invite::Recue { s_conv, acces },
+            } => Some((*s_conv.as_bytes(), *acces.as_bytes(), nom.to_string())),
             _ => None,
         });
         let (s, acces, nom) = invitation.expect("pas d'invitation");

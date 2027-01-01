@@ -18,7 +18,7 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Invite, Ligne, Neuf};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::suppression::{self, Suppression};
@@ -4659,9 +4659,10 @@ impl Monde {
                 gestes,
             });
             let recue = self.fil(*w, v).iter().find_map(|l| match &l.corps {
-                Corps::Invitation { s_conv, acces, .. } => {
-                    Some((*s_conv.as_bytes(), *acces.as_bytes()))
-                }
+                Corps::Invitation {
+                    quoi: Invite::Recue { s_conv, acces },
+                    ..
+                } => Some((*s_conv.as_bytes(), *acces.as_bytes())),
                 _ => None,
             });
             let (s, acces) = recue.expect("pas d'invitation");
@@ -4718,6 +4719,66 @@ fn compte_supprime_du_dernier_administrateur() {
         });
         assert_eq!(places(&m), (1, 1));
     }
+}
+
+/// Un membre propose un de ses contacts : accord du contact, puis d'un administrateur, et il entre seul.
+#[test]
+fn membre_qui_propose() {
+    let mut m = Monde::contacts_faits(3, 5);
+    let g = m.groupe(A, &[B]);
+    let (ikb, ikc) = (m.ik(B), m.ik(2));
+    let inviter = |demande| V::Gerer {
+        demande,
+        ik: g,
+        gestes: vec![GesteGroupe::Inviter(ikc)],
+    };
+    m.conv(B, inviter);
+    let trouve = |m: &Monde, v: usize, ik: &Ik| {
+        m.discussions(v)
+            .unwrap()
+            .fil(ik)
+            .find_map(|l| match &l.corps {
+                Corps::Invitation { quoi, .. } => Some((l.id, l.auteur, quoi.clone())),
+                _ => None,
+            })
+    };
+    let (id, _, quoi) = trouve(&m, 2, &ikb).expect("pas de proposition");
+    let groupe = g;
+    assert!(
+        quoi == Invite::Proposee {
+            groupe,
+            acceptee: false
+        }
+    );
+    // Rien ne se passe sans l'accord de C, ni sans celui d'un administrateur.
+    assert_eq!(m.membres(A, &g).len(), 2);
+    assert_eq!(m.conversations(B).unwrap().proposes(&g), [ikc]);
+    m.agir(2, B, id, Acte::Accepter);
+    m.calmer();
+    let (_, auteur, quoi) = trouve(&m, A, &g).expect("pas de candidat");
+    assert_eq!((auteur, m.membres(A, &g).len()), (Some(ikb), 2));
+    let Invite::Candidat { ik, acces } = quoi else {
+        panic!("pas un candidat");
+    };
+    assert!(ik == ikc && m.conversations(2).unwrap().groupes().next().is_none());
+    let par = ikb;
+    let gestes = vec![GesteGroupe::Admettre { ik, acces, par }];
+    m.conv(A, |demande| V::Gerer {
+        demande,
+        ik: g,
+        gestes,
+    });
+    // L'invitation peut arriver avant que le serveur ait la nouvelle liste : l'entrée est alors refaite.
+    m.avancer(MINUTE / 6);
+    for v in [A, B, 2] {
+        assert_eq!(m.membres(v, &g), [(A, true), (B, false), (2, false)]);
+        assert!(
+            m.conversations(v).unwrap().fiche(&g).unwrap().membres[2]
+                .pseudo
+                .is_some()
+        );
+    }
+    assert!(m.conversations(B).unwrap().proposes(&g).is_empty());
 }
 
 /// Seul dans son groupe : il se ferme avec le compte.

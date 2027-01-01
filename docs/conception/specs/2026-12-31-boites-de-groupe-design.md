@@ -63,6 +63,9 @@ Plus de code, plus de cas rares, moins de protection.
 | Membre : saturer la boîte | Serveur : 60 dépôts par minute, changer de jeton n'y change rien ; puis retrait |
 | Administrateur retiré : se servir des invitations qu'il a faites | Retirées avec lui ; un Commit qui en garde une est refusé par chaque membre |
 | Administrateur : attribuer son invitation à un autre, pour qu'elle lui survive | Chaque membre : Commit refusé |
+| Membre qui a proposé quelqu'un, puis retiré : se servir du jeton qu'il lui a donné | L'invitation porte aussi son nom : elle part avec lui |
+| Membre : dire qu'un contact est d'accord alors qu'il ne l'est pas | Rien à gagner : le contact entre lui-même ou n'entre pas |
+| Contact : se dire d'accord sans qu'on lui ait rien proposé | L'app du membre l'ignore ; sans administrateur, rien ne s'ouvre |
 | Rejouer une ancienne liste | Serveur : époque dépassée |
 | Rôle ou retrait annoncé au serveur, pas au groupe | Sans effet sur le groupe : MLS seul décide des membres et des clés |
 
@@ -88,6 +91,14 @@ Plus de code, plus de cas rares, moins de protection.
 - **Entrée pendant un retrait** : une liste partie avant l'entrée peut écarter le nouveau membre ; elle porte encore son
   invitation, qu'il échange de nouveau.
 - **Base du serveur perdue** : un administrateur recrée la boîte avec la liste ; les autres attendent.
+
+- **Dernier administrateur dont le compte est supprimé** : la nomination de son remplaçant, la liste et le départ sont scellés
+  d'avance et déposés dans cet ordre, même si l'app est fermée entre-temps.
+- **Membre qui propose un contact (D42-265)** : il lui propose le groupe dans leur discussion, sans rien qui l'ouvre. Le contact accepte ;
+  le membre le présente alors au groupe, avec l'empreinte du jeton d'accès qu'il lui donnera. Un administrateur l'admet : l'invitation
+  est au nom des deux, administrateur et membre, et tombe si l'un part. Le membre envoie `S_conv` et le jeton, le contact entre seul. Ni
+  le secret ni le jeton ne passent par le groupe ; l'administrateur n'a pas besoin de connaître le contact. Le serveur ne voit que des
+  messages ordinaires, puis une liste.
 
 ## 6. Protocole
 

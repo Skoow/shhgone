@@ -299,7 +299,8 @@ pub enum Evenement {
     },
     /// Gestes d'administrateur, d'un seul Commit ; gardés et refaits jusqu'à ce qu'il passe. Un
     /// compte invité reçoit l'invitation dans notre discussion à deux, qui doit exister (redite
-    /// s'il est déjà invité).
+    /// s'il est déjà invité). Sans administrer : chaque [`GesteGroupe::Inviter`] devient une proposition au
+    /// compte ; son accord le présente aux administrateurs, et l'invitation part une fois l'un d'eux d'accord.
     Gerer {
         demande: u64,
         ik: Ik,
@@ -618,6 +619,10 @@ enum Pas {
     Lecteurs,
     /// Invitation au groupe de cette boîte, pour ce compte.
     Inviter(Ik),
+    /// Lui proposer d'entrer, sans administrer.
+    Proposer(Ik),
+    /// L'autre est d'accord : le présenter aux administrateurs du groupe de cette boîte.
+    Presenter(IdBoite),
     /// Dire [`Action::Groupe`].
     Fiche,
     /// Dire [`Action::Rentre`] : la conversation reprise est rangée.
@@ -1052,6 +1057,14 @@ fn noter_vu(x: &mut Conv, id: Id) {
 
 fn est(donnees: &[u8], message: &MessageConv) -> bool {
     matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == *message)
+}
+
+/// Groupe où il est d'accord pour entrer.
+fn accord(donnees: &[u8]) -> Option<Ik> {
+    match decoder_conv(donnees).ok()??.message {
+        MessageConv::GroupeAccord { groupe } => Some(groupe),
+        _ => None,
+    }
 }
 
 /// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications ;
@@ -2569,6 +2582,13 @@ impl Conversations {
                     if self.contacts.contains(&g.ik_autre) && !self.bloquees.contains(&boite) {
                         pas.push_back(Pas::Appel(Box::new(mot), false));
                     }
+                } else if g.accepte
+                    && let Some(groupe) = accord(&donnees)
+                {
+                    let sur =
+                        self.contacts.contains(&g.ik_autre) && !self.bloquees.contains(&boite);
+                    let groupe = self.a_propose(&groupe, &g.ik_autre).filter(|_| sur);
+                    pas.extend(groupe.filter(|_| !doublon).map(Pas::Presenter));
                 } else if !doublon && !profil && g.accepte {
                     let minuteur = minuteur.map_or(0, |m| m as u8);
                     avant = Some(Avant::Message(g.ik_autre, None, donnees, minuteur));
@@ -3060,6 +3080,14 @@ impl Conversations {
                 }
                 Pas::Inviter(ik) => {
                     self.inviter(cx, boite, ik, out);
+                    Ok(None)
+                }
+                Pas::Proposer(ik) => {
+                    self.proposer(cx, boite, ik, out);
+                    Ok(None)
+                }
+                Pas::Presenter(groupe) => {
+                    self.presenter(cx, groupe, &g, out);
                     Ok(None)
                 }
                 Pas::Fiche => {

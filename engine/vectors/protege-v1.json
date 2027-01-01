@@ -707,6 +707,21 @@
         "secours": "Vacances 🌊"
       },
       {
+        "json": "{\"v\":3,\"id\":\"0xoFIINcAC5A8NgYs3_U5A\",\"t\":1798070400000,\"e\":3,\"k\":\"groupe_proposition\",\"g\":\"NKuwraJejqMwhi3KifKP63JUtiV2oELuzk-9iffArJo\",\"x\":\"Vacances 🌊\"}",
+        "label": "groupe_proposition",
+        "secours": "Vacances 🌊"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"PA9snUE0FBb4FPwoQSz38A\",\"t\":1798070400000,\"e\":3,\"k\":\"groupe_accord\",\"g\":\"NKuwraJejqMwhi3KifKP63JUtiV2oELuzk-9iffArJo\"}",
+        "label": "groupe_accord",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"boP0eL4BigvyuAafsIOqmQ\",\"t\":1798070400000,\"e\":3,\"k\":\"groupe_candidat\",\"c\":\"hLnLd6l7b-vGDkHiZ7H6CgkaW_jLFnYweivXk47bU9o\",\"a\":\"2L2WIsKn-h9nhk1hzKtMCMQcAUYP0rxHsveNEMaEa5A\",\"x\":\"Carole\"}",
+        "label": "groupe_candidat",
+        "secours": "Carole"
+      },
+      {
         "json": "{\"v\":3,\"id\":\"UDb3X7FflBTmxRvwQImi7Q\",\"t\":1798070400000,\"e\":3,\"k\":\"sondage\",\"x\":\"Dimanche, on fait quoi ?\",\"r\":[\"Le lac\",\"Un ciné\"],\"m\":true,\"c\":false,\"f\":1798675200000}",
         "label": "sondage",
         "secours": "Dimanche, on fait quoi ?"

@@ -37,6 +37,10 @@
 //!   personne (D42-199).
 //! - `groupe` : `"s":<b64u 43>,"x":<nom>` : invitation dans un groupe, avec son `S_conv` (conception §8 bis) : dans une
 //!   discussion à deux seulement. Entrer demande encore que le compte soit dans la liste du groupe.
+//! - `groupe_proposition` : `"g":<b64u 43>,"x":<nom>` : un membre propose d'entrer dans le groupe d'identifiant `g`,
+//!   sans rien qui l'ouvre ; `groupe_accord` : `"g":<b64u 43>` : oui.
+//! - `groupe_candidat` : `"c":<b64u 43>,"a":<b64u 43>,"x":<pseudo ou vide>` : dans un groupe, le compte `c` que propose son
+//!   auteur, et l'empreinte du jeton d'accès qu'il lui donnera.
 //! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
 //!   permises, résultats cachés jusqu'à la fin `f` (ms, 7 jours au plus après l'heure du message).
 //! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote d'avant ; vide : retiré.
@@ -52,7 +56,7 @@ use crate::message::{
     effacer, entier, entier_borne, graine, id, ids, invalide, liste_ids, mime_valide,
     palier_valide, prendre, propre, regle_depuis, sans_reste, texte, u32_de,
 };
-use crate::texte::{nettoyer_nom_salon, nettoyer_texte};
+use crate::texte::{nettoyer_nom_salon, nettoyer_texte, verifier_pseudo};
 use crate::trame::{MAX_CHARGE, Regle};
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
@@ -274,6 +278,19 @@ pub enum MessageConv {
         acces: Graine,
         nom: String,
     },
+    GroupeProposition {
+        groupe: [u8; 32],
+        nom: String,
+    },
+    GroupeAccord {
+        groupe: [u8; 32],
+    },
+    GroupeCandidat {
+        ik: [u8; 32],
+        acces: [u8; 32],
+        /// Dit par le membre qui le propose, pas vérifié.
+        nom: String,
+    },
     Sondage(Sondage),
     /// Rangs croissants des réponses choisies.
     Vote {
@@ -351,7 +368,11 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         MessageConv::Question { x } | MessageConv::QuestionReponse { x, .. } => {
             propre(x, nettoyer_texte)
         }
-        MessageConv::Groupe { nom, .. } => propre(nom, nettoyer_nom_salon),
+        MessageConv::Groupe { nom, .. } | MessageConv::GroupeProposition { nom, .. } => {
+            propre(nom, nettoyer_nom_salon)
+        }
+        MessageConv::GroupeCandidat { nom, .. } if nom.is_empty() => Ok(()),
+        MessageConv::GroupeCandidat { nom, .. } => propre(nom, verifier_pseudo),
         MessageConv::Sondage(s) => {
             let ligne = |x: &str, max| {
                 propre(x, nettoyer_texte)?;
@@ -380,6 +401,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
+        | MessageConv::GroupeAccord { .. }
         | MessageConv::Capture(_)
         | MessageConv::Fin
         | MessageConv::Adieu
@@ -580,6 +602,21 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             cle_graine(w, "a", acces)?;
             cle_texte(w, "x", nom)?;
         }
+        MessageConv::GroupeProposition { groupe, nom } => {
+            k(w, "groupe_proposition")?;
+            cle_id(w, "g", groupe)?;
+            cle_texte(w, "x", nom)?;
+        }
+        MessageConv::GroupeAccord { groupe } => {
+            k(w, "groupe_accord")?;
+            cle_id(w, "g", groupe)?;
+        }
+        MessageConv::GroupeCandidat { ik, acces, nom } => {
+            k(w, "groupe_candidat")?;
+            cle_id(w, "c", ik)?;
+            cle_id(w, "a", acces)?;
+            cle_texte(w, "x", nom)?;
+        }
         MessageConv::Vignette { image } => {
             k(w, "vignette")?;
             match image {
@@ -767,6 +804,18 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         "groupe" => MessageConv::Groupe {
             s_conv: graine(o, "s")?,
             acces: graine(o, "a")?,
+            nom: texte(o, "x")?,
+        },
+        "groupe_proposition" => MessageConv::GroupeProposition {
+            groupe: *graine(o, "g")?.as_bytes(),
+            nom: texte(o, "x")?,
+        },
+        "groupe_accord" => MessageConv::GroupeAccord {
+            groupe: *graine(o, "g")?.as_bytes(),
+        },
+        "groupe_candidat" => MessageConv::GroupeCandidat {
+            ik: *graine(o, "c")?.as_bytes(),
+            acces: *graine(o, "a")?.as_bytes(),
             nom: texte(o, "x")?,
         },
         "vignette" => MessageConv::Vignette {

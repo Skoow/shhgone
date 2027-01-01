@@ -90,12 +90,17 @@ pub struct Groupe {
     /// Jeton d'accès reçu avec l'invitation, à échanger contre le nôtre ; gardé : une liste partie avant
     /// notre entrée le remet en place.
     pub acces: Option<Jeton>,
+    /// Comptes que nous avons proposés sans administrer, jusqu'à leur invitation.
+    pub proposes: Vec<[u8; 32]>,
 }
 
 impl Groupe {
     fn en_json(&self) -> Value {
         let geste = |g: &GesteGroupe| match g {
             GesteGroupe::Inviter(ik) => json!(["inviter", b64u(ik)]),
+            GesteGroupe::Admettre { ik, acces, par } => {
+                json!(["admettre", b64u(ik), b64u(acces), b64u(par)])
+            }
             GesteGroupe::Retirer(ik) => json!(["retirer", b64u(ik)]),
             GesteGroupe::Nommer { ik, administrateur } => {
                 json!(["nommer", b64u(ik), administrateur])
@@ -116,6 +121,9 @@ impl Groupe {
         if let Some(a) = &self.acces {
             j["acces"] = b64u(a).into();
         }
+        if !self.proposes.is_empty() {
+            j["proposes"] = self.proposes.iter().map(|ik| b64u(ik)).collect();
+        }
         j
     }
 
@@ -124,6 +132,11 @@ impl Groupe {
             let x = v.get(1)?;
             Some(match v.get(0)?.as_str()? {
                 "inviter" => GesteGroupe::Inviter(tab(x)?),
+                "admettre" => GesteGroupe::Admettre {
+                    ik: tab(x)?,
+                    acces: tab(v.get(2)?)?,
+                    par: tab(v.get(3)?)?,
+                },
                 "retirer" => GesteGroupe::Retirer(tab(x)?),
                 "nommer" => GesteGroupe::Nommer {
                     ik: tab(x)?,
@@ -147,6 +160,9 @@ impl Groupe {
                 Some(a) => Some(tab(a)?),
                 None => None,
             },
+            proposes: j
+                .get("proposes")
+                .map_or(Some(Vec::new()), |l| liste(l, tab))?,
         })
     }
 }
