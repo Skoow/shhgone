@@ -17,8 +17,8 @@ const vuAppels = (x) => { if (apercus.has("appels") || !$(".lia.rate", x.el)) re
 const ligneEnr = (h, t, d) => `<div class="enrl" data-h="${h}" data-t="${t}" data-d="${d}">${pisteEnr(h, d, t)}</div>`;
 ECRANS.histo = (x) => {
   const k = x.qui, l = [...APPELS.filter((a) => a[0] === k).map(([, , s, t, h, j, v]) => [s, t, h, j, v]), ...(AVANT[k] || [])].filter(([, , h, j]) => !APPELSOTES.has(j + h)), e = l.filter(([, , h, j]) => ENREGA.has(j + h));
-  return page("Appels", `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nomc(k)}${pastille(k)}</h2><small>${l.length} appel${l.length > 1 ? "s" : ""}${e.length ? `, ${e.length} enregistré${e.length > 1 ? "s" : ""}` : ""}</small><div class="trio joindre3">${[["phone!", "Appeler", "appel"], ["chat-circle-dots!", "Message", "conversation"], ["video-camera!", "Vidéo", "appel", 1]].map(([i, t, v, d]) => `<button data-va="${v}" data-q="${k}" ${d ? 'data-video="1"' : ""}>${ic(i)}${t}</button>`).join("")}</div></div>
-    ${e.length ? section("Enregistrés", ...e.map(([, t, h, j]) => ligneEnr(j + h, `${j}, ${h}`, t))) : ""}
-    ${section("Tous les appels", ...l.map(([s, t, h, j, v]) => `<div class="deuxl hist"><span>${j}, ${h}${sensDe(s, t)}</span><i class="${s}" role="img" aria-label="${motAppel(s, v)}">${icAppel(s, v)}</i></div>`))}`, "appels");
+  return page("Appels", `${hautFiche(k, GROUPES[k] && { sous: `${GROUPES[k].m.length} membres` })}
+    ${e.length ? section(`Enregistrés<em>${e.length}</em>`, ...e.map(([, t, h, j]) => ligneEnr(j + h, `${j}, ${h}`, t))) : ""}
+    ${section(`Tous les appels<em>${l.length}</em>`, ...l.map(([s, t, h, j, v]) => `<div class="deuxl hist"><span>${j}, ${h}${sensDe(s, t)}</span><i class="${s}" role="img" aria-label="${motAppel(s, v)}">${icAppel(s, v)}</i></div>`))}`, "appels");
 };
 ACT.histo = (x, b) => { x.qui = b.dataset.q; x.va("histo"); };

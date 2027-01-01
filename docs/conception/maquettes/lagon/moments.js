@@ -51,7 +51,7 @@ Object.assign(ACT, {
   // Le profil d'une personne hors contacts : l'ajouter, lui écrire, voir ses Moments publics.
   vuprofil(x, b) {
     const k = b.dataset.k; if (CONTACTS.includes(k)) { x.qui = k; return x.lafiche(); } const l = momentsDe(k);
-    x.feuille(`<div class="ficha"><span class="cadrea">${av(k)}</span><h2>${NOMS[k]}</h2><small>@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}</small><div class="trio joindre3 deux2"><button data-a="vuajoute" data-k="${k}">${ic("user-plus")}Ajouter</button><button data-a="vuecrit" data-k="${k}">${ic("chat-circle-dots!")}Écrire</button></div></div><h3 class="titreg">Moments publics</h3>${l.length ? `<div class="mprofil">${l.map((m, i) => `<button data-a="momentde" data-k="${k}" data-i="${i}" aria-label="Moment ${i + 1}">${imageM(m)}<span>${m[2]}</span></button>`).join("")}</div>` : `<p class="rien">Aucun Moment public</p>`}`);
+    x.feuille(`${hautFiche(k, { actes: [["user-plus", "Ajouter", `data-a="vuajoute" data-k="${k}"`], ["chat-circle-dots!", "Écrire", `data-a="vuecrit" data-k="${k}"`]] })}<h3 class="titreg">Moments publics</h3>${l.length ? `<div class="mprofil">${l.map((m, i) => `<button data-a="momentde" data-k="${k}" data-i="${i}" aria-label="Moment ${i + 1}">${imageM(m)}<span>${m[2]}</span></button>`).join("")}</div>` : `<p class="rien">Aucun Moment public</p>`}`);
   },
   momentde(x, b) { ACT.fermemoment(x); x.ferme(); ACT.moment(x, b); },
   fermemoment(x) { const v = $(".moment", x.el); if (!v) return; v.remove(); if (x.nom === "contacts") relit(x); },

@@ -1,0 +1,11 @@
+/* Le haut d'une fiche, le même partout : photo dans son cadre, nom, nom de compte, gestes. Dans une page, il est posé sur une carte ; dans une fenêtre, la fenêtre est sa carte. */
+.app .ficha{position:relative;display:grid;justify-items:center;margin:4px 16px 18px;padding:24px 16px 16px;border-radius:26px;background:var(--carte);text-align:center}
+.app .feuille .ficha{margin:4px 0 10px;padding:4px 0 0;background:none}
+.app .ficha .cadrea{margin:0;padding:5px;border-radius:33px;background:none}.cadrea::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--action);pointer-events:none}.app .ficha .cadrea>.avs>.av{--t:84px}
+.app .ficha h2{justify-content:center;max-width:100%;margin:12px 0 0;padding:0;font-size:24px;overflow-wrap:anywhere}
+.app .ficha>small{margin:3px 0 0;font-size:15px;line-height:1.35;color:var(--gris)}
+.app .ficha .joindre3{width:100%;margin:14px 0 0!important;grid-auto-columns:1fr;grid-template-columns:none}
+.app .ficha .etoile{position:absolute;right:10px;top:10px;margin:0;width:44px;height:44px;border-radius:50%;background:var(--creux)}.app .feuille .ficha .etoile{right:0;top:4px}
+/* Un groupe, ou une identité jetable qui porte déjà son trait : pas de cadre. */
+.cadrea:has(.grp,.jet)::before{content:none}.app .ficha .av.grp .av{--t:58px}
+.nomg{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-radius:16px;transition:background var(--t2)}.nomg input{min-width:2ch;max-width:230px;height:44px;field-sizing:content;font:inherit;text-align:center;outline:0;background:none;user-select:text;-webkit-user-select:text}.nomg .ic{width:19px;height:19px;color:var(--gris)}.nomg:focus-within{background:var(--creux)}.app .ficha h2:has(.nomg){margin-top:4px}.app .ficha h2:has(.nomg)+small{margin-top:-4px}

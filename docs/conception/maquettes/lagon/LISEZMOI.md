@@ -315,3 +315,4 @@ d'exemple.
 - 31 décembre, soir (D42-268) : `listes.js` (mes listes de discussions), `retouche.js` (modifier une prise), `famille.js` refait par groupes.
 - 31 décembre, soir (D42-269) : `enregistre.js` (enregistrer un appel ; appeler Max pour voir son enregistrement annoncé), `moments.js`.
 - 31 décembre, nuit (D42-270) : `appels.js` (page Appels et fiche d'une personne).
+- 1er janvier 2027 (D42-280) : `fiches.css` et `hautFiche` (`ecrans.js`), le haut commun de toutes les fiches : contact, proche, appel, membre, groupe, canal.

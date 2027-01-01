@@ -27,6 +27,10 @@ const INFOS = {
 const pi = (k) => `<span class="info" role="button" tabindex="0" data-a="voir" data-v="${k}" aria-label="En savoir plus">i</span>`;
 // Le titre d'une option et son « i », toujours sur la même ligne.
 const ti = (t, k) => INFOS[k] ? `<span class="lt">${t}${pi(k)}</span>` : t;
+// Le haut d'une fiche, le même partout : contact, appel, proche, membre, groupe, canal. Photo, nom, nom de compte, puis au plus trois gestes [icône, mot, attributs].
+const joindre = (k) => [["phone!", "Appeler", `data-va="appel" data-q="${k}"`], ["chat-circle-dots!", "Message", `data-va="conversation" data-q="${k}"`], ["video-camera!", "Vidéo", `data-va="appel" data-q="${k}" data-video="1"`]];
+const etoile = (k) => CONTACTS.includes(k) ? `<button class="etoile" role="switch" aria-checked="${FAVORIS.has(k)}" data-a="favori" data-k="${k}" aria-label="Favori">${ic("star")}${ic("star!")}</button>` : "";
+const hautFiche = (k, { nom = nomc(k) + pastille(k), sous = `@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}`, actes = joindre(k), coin = etoile(k) } = {}) => `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nom}</h2>${coin}<small>${sous}</small>${actes.length ? `<div class="trio joindre3">${actes.map(([i, t, d]) => `<button ${d}>${ic(i)}${t}</button>`).join("")}</div>` : ""}</div>`;
 const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
 const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" ${p}>${t}</button>`;
 
@@ -241,7 +245,7 @@ Object.assign(ECRANS, {
   verrou: () => page("Verrouillage", entete("lock-simple!", OPT.delai[3] === 4 ? "Verrouillage désactivé" : OPT.delai[3] ? `Verrouillée ${OPT.delai[2][OPT.delai[3]].toLowerCase()}` : "Verrouillée dès la sortie", OPT.delai[3] === 4 ? "Toute personne qui tient le téléphone peut lire les discussions." : "Face ID, empreinte ou code du téléphone à l'ouverture.", OPT.delai[3] === 4 ? "grave" : "", [0, .25, .5, .8, 1][OPT.delai[3]]) + section("Application", rOpt("delai")) + section("Discussions verrouillées", rOpt("verdisc")) + section("Discussions cachées", rg("eye-slash", ti("Code secret", "cachees"), codePrive ? "Défini" : "Non défini", "codeprive"))),
   // Tout ce qui touche au compte est derrière Face ID : une personne qui trouve le téléphone ouvert n'y entre pas.
   compte: () => page("Mes données", placeL() + section("Mon compte", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom"), rg("device-mobile", "Changer de téléphone", "", "nouvtel"), rg("key", "Changer ma clé de récupération", "", "nouvcle")) + section("Urgence", rg("trash", ti("Tout effacer", "tout"), "", "toutsur", "d"), rSw("volume")) + section("Suppression", rg("trash", ti("Supprimer mon compte", "suppr"), "", "supprcompte", "d"))),
-  groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); return page(g.canal ? "Canal" : "Groupe", `<div class="carte">${av(x.qui)}<label>${adm ? `<input data-s="nomgroupe" value="${NOMS[x.qui]}" aria-label="Nom du groupe" maxlength="40">` : `<b>${NOMS[x.qui]}</b>`}</label>${g.fin ? `<p>S'efface dans ${tempsGr(g)}</p>` : ""}</div>
+  groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); return page(g.canal ? "Canal" : "Groupe", `${hautFiche(x.qui, { nom: adm ? `<label class="nomg"><input data-s="nomgroupe" value="${NOMS[x.qui]}" aria-label="Nom du ${g.canal ? "canal" : "groupe"}" maxlength="40">${ic("pencil-simple")}</label>` : NOMS[x.qui], sous: `${g.m.length} membres${g.fin ? `, encore ${reste(g)}` : ""}`, coin: "", actes: [] })}
     ${choixDuree(x)}${gr(`${rg("bell", "Notifications", notifDe(x, x.qui), "notifde")}`, rg("palette", "Thème", x.themes[x.qui] ? THEMES[x.themes[x.qui]].n : "Celui de l'app", "themes"))}
     ${section("Pour tout le groupe", adm ? rOpt("duree") : rOpt("duree").replace("<button", "<button disabled"))}${section("Inviter", rg("user-plus", adm ? "Inviter mes contacts" : ti("Inviter mes contacts", "invite"), "", "ajoutm"), rg("link", "Lien d'invitation", "", "liengroupe"))}
     ${adm && g.d.length ? `<h3 class="titreg">Demandes d'entrée<button data-a="toutaccepter">Tout accepter</button></h3><div class="gr">${g.d.map(([k, note]) => `<div class="dem" data-k="${k}"><button class="p" data-a="demgroupe" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}<small>@${compte(k)}</small></b>${note ? `<span><span>${note}</span></span>` : ""}</span></button><button class="rond oui" data-a="entre" aria-label="Accepter ${NOMS[k]}">${ic("check")}</button><button class="rond non" data-a="entrepas" aria-label="Refuser ${NOMS[k]}">${ic("x")}</button></div>`).join("")}</div>` : ""}
@@ -255,7 +259,7 @@ Object.assign(ECRANS, {
 });
 
 // --- actions
-const nomPersonne = (k) => `<div class="fiche">${av(k)}<h2>${NOMS[k]}<small>@${compte(k)}</small></h2></div>`;
+const nomPersonne = (k) => hautFiche(k, { actes: [], coin: "" });
 const mots = (id, t = "") => `<div class="mots"><textarea data-s="mots" id="${id}" maxlength="200" rows="3" placeholder="Présentez-vous" aria-label="Votre message">${t}</textarea><small>${t.length}/200</small></div>`;
 // Un lien est prêt dès l'ouverture : 24 h, une seule personne. Le copier est dans son champ, l'envoyer juste dessous.
 const hasard = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => "abcdefghjkmnpqrstuvwxyz23456789"[v % 31]).join("");
@@ -514,7 +518,7 @@ const ACT = {
   // la place entre deux lignes, elles s'écartent. Logo du mode : au-dessus de la ligne ; logo jetable : en dessous.
   infobulle(x, b) {
     const meme = x.bulle === b; x.finbulle?.(); if (meme) return;
-    const g = b.closest(".idg") || b.closest(".dem") || b.closest(".li,.fiche"); if (!g) return;
+    const g = b.closest(".idg") || b.closest(".dem") || b.closest(".li,.ficha"); if (!g) return;
     const haut = !b.matches(".jl,.bcl"), cote = haut ? "marginTop" : "marginBottom", z = x.el.getBoundingClientRect(), k = x.el.offsetWidth / z.width, n = document.createElement("span");
     n.className = "bulleid" + (haut ? "" : " dessous"); n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); x.el.append(n);
     let v = g, bord; do { let f = v; while ((f = haut ? f.previousElementSibling : f.nextElementSibling) && !f.offsetHeight); if (f) bord = f.getBoundingClientRect()[haut ? "bottom" : "top"]; else v = v.parentNode; } while (bord === undefined && !v.matches(".feuille,.defile")); bord ??= v.getBoundingClientRect()[haut ? "top" : "bottom"];
@@ -585,7 +589,7 @@ const ACT = {
   essaicam(x) { x.va("appel", { qui: "lina" }); setTimeout(() => x.nom === "appel" && x.sacamera(), 1500); },
   essaidemande(x) { x.va("discussions"); setTimeout(() => arriveDemande(x, ["leo_v", "Léo", "Salut, c'est Léo du bureau"]), 900); },
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
-  favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus : retires-en un d'abord`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
+  favori(x, b) { const k = b.dataset.k; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
   reduire(x) { x.reduit = true; x.va("conversation"); },
   laissevocal(x) {
     const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };
