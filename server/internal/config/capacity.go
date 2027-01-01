@@ -41,8 +41,8 @@ const (
 	uploadCost = 4 * mib
 	// downloadCost : tampon d'un GET en flux.
 	downloadCost = 256 << 10
-	// telephoneCost : mémoire budgétée par WebSocket des boîtes (≈ 50 Kio mesurés au repos avec
-	// 7 502 connexions, 26 décembre 2026), files d'écriture à part (BoitesMem).
+	// telephoneCost : mémoire budgétée par WebSocket des boîtes (≈ 50 Kio mesurés au repos avec 7 502 connexions),
+	// files d'écriture à part (BoitesMem).
 	telephoneCost     = 64 << 10
 	defaultTelephones = 10000
 	// telephonesMax : Caddy joint le serveur depuis une seule adresse, donc 28 232 connexions au plus,
@@ -94,25 +94,23 @@ func checkThreads(c Capacity, pids int) error {
 	return nil
 }
 
-// computeCapacity : valeurs par défaut pour une limite de mémoire mem (math.MaxInt64 : aucune)
-// et nofile descripteurs (0 : inconnu).
+// computeCapacity : valeurs par défaut pour une limite de mémoire mem (math.MaxInt64 : aucune) et nofile descripteurs
+// (0 : inconnu).
 //
 // Budgets mémoire, tirés d'un seul GOMEMLIMIT et pensés pour ne pas se recouvrir :
 //
-//   - Envois : 30 % de GOMEMLIMIT, à 4 Mio par envoi. Le ramasse-miettes peut doubler le tas
-//     vivant (GOGC=100) : 60 % au pire. 900 Mio → 67 places (64 avant).
+//   - Envois : 30 % de GOMEMLIMIT, à 4 Mio par envoi. Le ramasse-miettes peut doubler le tas vivant (GOGC=100) : 60 %
+//     au pire. 900 Mio → 67 places.
 //   - Lectures : 10 % de GOMEMLIMIT à 256 Kio par lecture (900 Mio → 360).
 //   - Files des WebSocket des boîtes : 10 % (BoitesMem ; 900 Mio → 90 Mio).
-//   - Téléphones connectés (WebSocket des boîtes) : 20 % à 64 Kio, 20 000 au plus (900 Mio → 2 880 ; 3 686 Mio
-//     → 11 795 ; 10 000 fixes avant le 29 décembre 2026, que 900 Mio ne portaient pas).
-//   - Ces parts sont des maxima, jamais atteints ensemble : SQLite vit sur
-//     ce qu'elles laissent. Avec GOMEMLIMIT, le
-//     ramasse-miettes passe plus souvent quand le tas vivant approche de la limite, au lieu de
-//     le laisser doubler.
-//   - Descripteurs : chaque catégorie a au plus nofile / 8 places (lectures et envois : 2
-//     descripteurs chacun), et les téléphones 3/16 de la limite ; le reste pour la base et la marge.
-//   - Une valeur réglée (SHH_UPLOADS_MAX, SHH_DOWNLOADS_MAX) au-delà de son budget de mémoire refuse
-//     le démarrage (checkTransferts).
+//   - Téléphones connectés (WebSocket des boîtes) : 20 % à 64 Kio, 20 000 au plus (900 Mio → 2 880 ; 3 686 Mio → 11
+//     795).
+//   - Ces parts sont des maxima, jamais atteints ensemble : SQLite vit sur ce qu'elles laissent. Avec GOMEMLIMIT, le
+//     ramasse-miettes passe plus souvent quand le tas vivant approche de la limite, au lieu de le laisser doubler.
+//   - Descripteurs : chaque catégorie a au plus nofile / 8 places (lectures et envois : 2 descripteurs chacun), et
+//     les téléphones 3/16 de la limite ; le reste pour la base et la marge.
+//   - Une valeur réglée (SHH_UPLOADS_MAX, SHH_DOWNLOADS_MAX) au-delà de son budget de mémoire refuse le démarrage
+//     (checkTransferts).
 func computeCapacity(mem int64, nofile uint64) Capacity {
 	c := Capacity{Uploads: defaultUploads, Downloads: defaultDownloads, DiskOps: defaultDiskOps,
 		SegmentsPerMin: defaultSegmentsPerMin, BoitesMem: defaultBoitesMem,
@@ -177,12 +175,10 @@ func capacityFromEnv(mem int64, nofile uint64) (Capacity, error) {
 	return c, nil
 }
 
-// checkTransferts refuse un SHH_UPLOADS_MAX ou un SHH_DOWNLOADS_MAX que la mémoire ne porte pas
-// (revue finale ; aucun contrôle avant, seulement la règle de sûreté du README) : envois à
-// uploadCost dans 30 % de GOMEMLIMIT, lectures à downloadCost dans 10 %, les budgets des
-// valeurs calculées (sans limite connue : pas de contrôle). Les planchers calculés (8 envois,
-// 16 lectures) restent permis. Au-delà, des envois simultanés feraient tuer le processus faute
-// de mémoire (le ramasse-miettes peut doubler le tas vivant), envois en cours et conversations avec lui.
+// checkTransferts refuse un SHH_UPLOADS_MAX ou SHH_DOWNLOADS_MAX que la mémoire ne porte pas : envois à uploadCost
+// dans 30 % de GOMEMLIMIT, lectures à downloadCost dans 10 % (sans limite connue : pas de contrôle). Les planchers
+// calculés (8 envois, 16 lectures) restent permis. Au-delà, des envois simultanés feraient tuer le processus faute de
+// mémoire (le ramasse-miettes peut doubler le tas vivant), envois en cours et conversations avec lui.
 func checkTransferts(c Capacity, mem int64) error {
 	if mem <= 0 || mem == math.MaxInt64 {
 		return nil

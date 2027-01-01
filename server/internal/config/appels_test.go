@@ -56,8 +56,7 @@ func TestLireSecretTurn(t *testing.T) {
 	if b, err := LireSecretTurn(ecrire("ok", bon+"\n", 0o600)); err != nil || string(b) != bon {
 		t.Fatalf("secret valable : %q %v", b, err)
 	}
-	// 0440 : ce que deploy.sh pose (serveur 65532 et relais 65533 du groupe 65532). Refusé
-	// jusqu'au 8 décembre 2026 : serveur arrêté au premier déploiement avec les appels.
+	// 0440 : ce que deploy.sh pose (serveur 65532 et relais 65533 du groupe 65532).
 	if b, err := LireSecretTurn(ecrire("groupe", bon+"\n", 0o440)); err != nil || string(b) != bon {
 		t.Fatalf("secret en 0440 (deploy.sh) : %q %v", b, err)
 	}

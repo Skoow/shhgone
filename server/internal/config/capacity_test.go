@@ -59,11 +59,10 @@ func TestCapaciteReglee(t *testing.T) {
 	}
 }
 
-// Revue finale : SHH_UPLOADS_MAX (4 Mio par envoi, ≤ 30 % de GOMEMLIMIT) et SHH_DOWNLOADS_MAX
-// (256 Kio par lecture, ≤ 10 %) sont contrôlés contre la mémoire : une valeur
-// réglée au-delà refuse le démarrage, avec un message qui dit quoi changer. Les valeurs
-// calculées passent toujours, y compris au plancher de D42-51 (GOMEMLIMIT = 90 % du quart de
-// la RAM, au moins 1 Gio) et sur une très petite mémoire (planchers de 8 et 16 places).
+// SHH_UPLOADS_MAX (4 Mio par envoi, ≤ 30 % de GOMEMLIMIT) et SHH_DOWNLOADS_MAX (256 Kio par lecture, ≤ 10 %) sont
+// contrôlés contre la mémoire : une valeur réglée au-delà refuse le démarrage, avec un message qui dit quoi changer.
+// Les valeurs calculées passent toujours, y compris au plancher de D42-51 (GOMEMLIMIT = 90 % du quart de la RAM, au
+// moins 1 Gio) et sur une très petite mémoire (planchers de 8 et 16 places).
 func TestEnvoisEtLecturesContreMemoire(t *testing.T) {
 	for _, mem := range []int64{8 << 20, 100 << 20, 900 << 20, 1 << 30, 3600 << 20, 14 << 30, 64 << 30, math.MaxInt64} {
 		for _, nofile := range []uint64{0, 1024, 65536} {
