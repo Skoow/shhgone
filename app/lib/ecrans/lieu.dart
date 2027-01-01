@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/composants.dart';
+import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
@@ -9,6 +10,7 @@ import '../commun/route.dart';
 import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
@@ -79,6 +81,25 @@ class _EnvoiState extends State<_Envoi> {
               ],
             ),
           ),
+        if (!d.notes && !d.groupe && s.sait(Fonction.rejoint))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Touche(
+              retrait: .985,
+              onTap: () => puis(() => s.rejoins(d.id)),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 66),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: carte,
+                child: Row(
+                  children: [
+                    Expanded(child: mots('handshake', 'On se rejoint', "En direct jusqu'à la rencontre")),
+                    Ic('paper-plane-right', couleur: c.action),
+                  ],
+                ),
+              ),
+            ),
+          ),
         Touche(
           retrait: .985,
           onTap: () => puis(() => s.ecris(d.id, Lieu(ici.ou))),
@@ -135,10 +156,18 @@ class _MiniCarteState extends State<MiniCarte> {
 
 /// Un lieu dans le fil. Envoyé, il ne bouge pas ; partagé, il suit la personne et s'arrête d'ici.
 class CarteLieu extends StatelessWidget {
-  const CarteLieu(this.x, {super.key, required this.discussion, required this.message, required this.actif});
+  const CarteLieu(
+    this.x, {
+    super.key,
+    required this.discussion,
+    required this.message,
+    required this.fond,
+    required this.actif,
+  });
   final Lieu x;
   final String discussion;
   final Message message;
+  final Color fond;
   final bool actif;
 
   @override
@@ -148,9 +177,9 @@ class CarteLieu extends StatelessWidget {
     final n = s.maintenant, vif = x.fin?.isAfter(n) ?? false;
     final ou = vif ? s.position(de)?.ou ?? x.ou : x.ou;
     final (titre, sous) = switch (x.fin) {
-      _ when vif => ('Position en direct', null),
+      _ when vif => ('Position en direct', moi ? '${s.discussion(discussion)?.nom ?? ''} me voit' : null),
       null => (moi ? 'Ma position' : 'Position', '${moi ? 'Envoyée' : 'Reçue'} à ${hm(message.heure)}'),
-      _ => ('Partage terminé', null),
+      final f => ('Partage terminé', 'à ${hm(f)}'),
     };
     return SizedBox(
       width: 246,
@@ -205,30 +234,32 @@ class CarteLieu extends StatelessWidget {
                           Flexible(child: Text(titre, style: style(16, 700, k).copyWith(height: 1.3))),
                         ],
                       ),
-                      if (vif)
-                        Text('Encore ${rebours(x.fin!.difference(n))}', style: style(14, 400, k).copyWith(height: 1.3))
-                      else if (sous != null)
-                        Text(sous, style: style(14, 400, k).copyWith(height: 1.3)),
+                      if (sous != null) Text(sous, style: style(14, 400, k).copyWith(height: 1.3)),
                     ],
                   ),
                 ),
-                if (vif && moi)
-                  Touche(
-                    nom: 'Arrêter le partage',
-                    onTap: actif ? () => s.arreteSuivi(discussion, message.id) : null,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: k.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(19),
-                      ),
-                      child: Text('Arrêter', style: style(14, 600, k)),
-                    ),
-                  ),
               ],
             ),
           ),
+          if (vif)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: moi
+                  ? Decompte(
+                      'Arrêter',
+                      nom: 'Arrêter le partage',
+                      fin: x.fin!,
+                      duree: x.fin!.difference(message.heure),
+                      onTap: actif ? () => s.arreteSuivi(discussion, message.id) : null,
+                      fond: k,
+                      encre: fond,
+                      contour: k,
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 2, bottom: 2),
+                      child: Text('Encore ${rebours(x.fin!.difference(n))}', style: style(14, 400, k)),
+                    ),
+            ),
         ],
       ),
     );

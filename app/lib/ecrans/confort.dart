@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
-import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -269,8 +268,8 @@ class _Comparer extends StatelessWidget {
   const _Comparer({this.choisie});
   final Offre? choisie;
 
-  static const _lignes = [
-    ('Espace en ligne', ['3 Go', '10 Go', '20 Go']),
+  static final _lignes = [
+    ('Espace en ligne', ['$goGratuit Go', for (final o in Offre.values) '${o.go} Go']),
     ('Profils', ['1', '2', '2']),
     ('Identité jetable', [_non, _non, _oui]),
     ('Moments', ['3 j', '7 j', '15 j']),
@@ -281,7 +280,6 @@ class _Comparer extends StatelessWidget {
     ('Traduction', [_non, _oui, _oui]),
     ('Envoi programmé', [_non, _oui, _oui]),
     ('Modifier sa voix', [_non, _non, _oui]),
-    ('Confort à offrir', [_non, _non, '1']),
   ];
   static const _non = 'non', _oui = 'oui', _noms = ['Gratuit', 'Confort', 'Premium'];
 
@@ -664,23 +662,18 @@ class _Gestion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), o = a.offre;
+    final o = a.offre;
     return Groupe([
-      if (o == Offre.premium)
-        Ligne(
-          'gift',
-          'Confort offert',
-          valeur: a.offert == null ? 'À un contact' : s.personne(a.offert!)?.nom ?? '',
-          onTap: () => a.offert == null ? _offre(context) : _offert(context, s.personne(a.offert!)),
-        )
-      else
-        Ligne(null, 'Passer à Premium', tete: const LogoConfort(), onTap: () => _monte(context)),
+      if (o == Offre.confort) Ligne(null, 'Passer à Premium', tete: const LogoConfort(), onTap: () => _monte(context)),
       Ligne(
         'scales',
         'Comparer les offres',
         onTap: () => feuille<void>(context, titre: 'Comparer les offres', contenu: (_) => const _Comparer()),
       ),
-      if (!a.arrete) Ligne('x-circle', 'Arrêter ${o.nom}', onTap: () => _arrete(context, a)),
+      if (a.arrete)
+        Ligne('calendar-dots', 'Après le ${_leJour(a.fin)}', onTap: () => _apresFin(context, a))
+      else
+        Ligne('x-circle', 'Arrêter ${o.nom}', onTap: () => _arrete(context, a)),
     ]);
   }
 }
@@ -692,13 +685,12 @@ Future<void> _monte(BuildContext context) => feuille<void>(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 14,
     children: [
-      const Groupe(marge: 0, [
-        Ligne('user-sound', 'Modifier sa voix'),
-        Ligne('timer', 'Une identité jetable'),
-        Ligne('palette', 'Créer ses thèmes'),
-        Ligne('floppy-disk', '20 Go en ligne'),
-        Ligne('hourglass-medium', 'Moments visibles 15 jours'),
-        Ligne('gift', 'Confort à offrir à un contact'),
+      Groupe(marge: 0, [
+        const Ligne('user-sound', 'Modifier sa voix'),
+        const Ligne('timer', 'Une identité jetable'),
+        const Ligne('palette', 'Créer ses thèmes'),
+        Ligne('floppy-disk', '${Offre.premium.go} Go en ligne'),
+        Ligne('hourglass-medium', 'Moments visibles ${Offre.premium.joursMoment} jours'),
       ]),
       Gros(
         'Continuer',
@@ -711,28 +703,14 @@ Future<void> _monte(BuildContext context) => feuille<void>(
   ),
 );
 
-/// Ce qui change, et quand. Rien ne s'arrête avant la date payée.
-Future<void> _arrete(BuildContext context, Abonnement a) => feuille<void>(
-  context,
-  contenu: (f) {
-    final c = Th.of(f), o = a.offre;
-    Widget change(String i, String t, String avant, String apres) => Semantics(
-      container: true,
-      label: '$t : $avant, puis $apres',
-      excludeSemantics: true,
-      child: Ligne(
-        i,
-        t,
-        droite: Row(
-          spacing: 10,
-          children: [
-            Text(avant, style: style(15.5, 400, c.gris)),
-            Ic('caret-right', taille: 14, couleur: c.gris),
-            Text(apres, style: style(15.5, 620, c.encre)),
-          ],
-        ),
-      ),
-    );
+/// Après la fin : ce qui reste, ce qui redevient gratuit, ce qui attend. Rien ne s'arrête avant la date payée.
+class _Apres extends StatelessWidget {
+  const _Apres(this.a);
+  final Abonnement a;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), o = a.offre, premium = o == Offre.premium;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -750,7 +728,7 @@ Future<void> _arrete(BuildContext context, Abonnement a) => feuille<void>(
             Flexible(
               child: Semantics(
                 header: true,
-                child: Text('Arrêter ${o.nom}\u202F?', style: style(21, 650, c.encre, -.4)),
+                child: Text('Après le ${_leJour(a.fin)}', style: style(21, 650, c.encre, -.4)),
               ),
             ),
           ],
@@ -775,151 +753,67 @@ Future<void> _arrete(BuildContext context, Abonnement a) => feuille<void>(
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text("Aujourd'hui", style: style(14, 400, c.gris)),
-                Text(_leJour(a.fin), style: style(14, 400, c.gris)),
+                Flexible(child: Text('${o.nom} jusque-là', style: style(14, 400, c.gris))),
+                Flexible(child: Text('Gratuit ensuite', style: style(14, 400, c.gris))),
               ],
             ),
           ],
         ),
         Groupe(marge: 0, [
-          change('users', 'Profils', '2', '1'),
-          change('floppy-disk', 'Espace en ligne', '${o.go} Go', '3 Go'),
-          if (o == Offre.premium)
-            change('hourglass-medium', 'Moments', '${o.joursMoment} j', '3 j')
-          else
-            change('palette', 'Thèmes', 'Tous', '3'),
-        ]),
-        Text(
-          "Rien n'est effacé : le deuxième profil est mis en pause. Le magasin d'apps demande ensuite de confirmer.",
-          style: style(15, 400, c.gris).copyWith(height: 1.4),
-        ),
-        Row(
-          spacing: 9,
-          children: [
-            Expanded(
-              child: Gros('Garder', genre: Genre.doux, petit: true, onTap: () => Navigator.of(f).pop()),
-            ),
-            Expanded(
-              child: Gros(
-                'Arrêter',
-                genre: Genre.danger,
-                petit: true,
-                onTap: () {
-                  Navigator.of(f).pop();
-                  _demande(context, Donnees.lis(context).arreteOffre);
-                },
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  },
-);
-
-Future<void> _offert(BuildContext context, Personne? p) => feuille<void>(
-  context,
-  titre: 'Confort offert',
-  contenu: (f) => Column(
-    spacing: 12,
-    children: [
-      if (p != null) Avatar(p, taille: 78),
-      Text(
-        'À ${p?.nom ?? 'un contact'}, tant que dure mon Premium.',
-        textAlign: TextAlign.center,
-        style: style(16, 450, Th.of(f).encre),
-      ),
-    ],
-  ),
-);
-
-/// Un seul contact, et le choix ne se change pas.
-Future<void> _offre(BuildContext context) async {
-  final s = Donnees.lis(context);
-  final id = await feuille<String>(context, titre: 'Offrir Confort', contenu: (_) => const _Offrir());
-  if (id == null || !context.mounted) return;
-  final oui = await s.offreConfort(id);
-  if (!context.mounted) return;
-  oui
-      ? dit(context, 'Confort offert à ${s.personne(id)?.nom ?? ''}', icone: 'gift')
-      : dit(context, 'Confort pas encore offert, à refaire', icone: 'warning');
-}
-
-class _Offrir extends StatefulWidget {
-  const _Offrir();
-  @override
-  State<_Offrir> createState() => _OffrirState();
-}
-
-class _OffrirState extends State<_Offrir> {
-  String? _a;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        Text(
-          'À un seul contact. Ce choix vaut tant que dure mon Premium.',
-          style: style(15, 400, c.gris).copyWith(height: 1.4),
-        ),
-        LayoutBuilder(
-          builder: (_, b) => Wrap(
-            runSpacing: 12,
-            children: [
-              for (final p in s.contacts)
-                if (!p.jetable && !s.cachee(p.id))
-                  SizedBox(
-                    width: b.maxWidth / 4 - .01,
-                    child: Touche(
-                      nom: p.nom,
-                      choisi: p.id == _a,
-                      onTap: () => setState(() => _a = p.id),
-                      child: Column(
-                        spacing: 6,
-                        children: [
-                          Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Avatar(p, taille: 62, bouclier: false),
-                              if (p.id == _a)
-                                Positioned(
-                                  right: -4,
-                                  bottom: -4,
-                                  child: Container(
-                                    width: 26,
-                                    height: 26,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: c.action,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: c.fond, width: 2),
-                                    ),
-                                    child: Ic('check', taille: 15, couleur: c.sur),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          Text(
-                            p.nom,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style(14, p.id == _a ? 650 : 500, c.encre),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-            ],
+          const Ligne('check-circle', "Rien n'est effacé", valeur: 'Messages, contacts et réglages restent'),
+          const Ligne('users', 'Deuxième profil', valeur: 'Lire et répondre. Ni contact ni Moment nouveaux'),
+          if (premium) const Ligne('timer', 'Identité jetable', valeur: "Va jusqu'à sa fin, sans prolongation"),
+          Ligne(
+            'hard-drives',
+            'En ligne : ${o.go} Go, puis $goGratuit Go',
+            valeur: 'Au-delà, ni fichier ni Moment. Les messages écrits passent',
           ),
-        ),
-        Gros('Offrir', onTap: _a == null ? null : () => Navigator.of(context).pop(_a)),
+          Ligne(
+            'palette',
+            premium ? 'Couleurs, thèmes et voix' : 'Couleurs et thèmes',
+            valeur: premium ? 'Ceux du gratuit. Mon thème est gardé pour un retour' : 'Ceux du gratuit',
+          ),
+        ]),
       ],
     );
   }
 }
+
+Future<void> _apresFin(BuildContext context, Abonnement a) => feuille<void>(context, contenu: (_) => _Apres(a));
+
+Future<void> _arrete(BuildContext context, Abonnement a) => feuille<void>(
+  context,
+  contenu: (f) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
+    children: [
+      _Apres(a),
+      Text(
+        "Le magasin d'apps demande ensuite de confirmer.",
+        style: style(15, 400, Th.of(f).gris).copyWith(height: 1.4),
+      ),
+      Row(
+        spacing: 9,
+        children: [
+          Expanded(
+            child: Gros('Garder', genre: Genre.doux, petit: true, onTap: () => Navigator.of(f).pop()),
+          ),
+          Expanded(
+            child: Gros(
+              'Arrêter',
+              genre: Genre.danger,
+              petit: true,
+              onTap: () {
+                Navigator.of(f).pop();
+                _demande(context, Donnees.lis(context).arreteOffre);
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  ),
+);
 
 /// Le S de Confort, en pastille de ligne.
 class LogoConfort extends StatelessWidget {

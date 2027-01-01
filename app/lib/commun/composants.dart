@@ -393,6 +393,15 @@ class Info extends StatelessWidget {
   }
 }
 
+/// L'heure d'une ligne : petite, grise, en bas à droite, la même partout.
+class Heure extends StatelessWidget {
+  const Heure(this.texte, {super.key});
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) => Text(texte, style: style(12.5, 400, Th.of(context).gris).copyWith(height: 1.3));
+}
+
 /// Un titre de section : petit, léger, gris.
 class Titre extends StatelessWidget {
   const Titre(this.texte, {super.key, this.marge = const EdgeInsets.fromLTRB(32, 20, 32, 8), this.suite});

@@ -9,14 +9,8 @@ import '../commun/segments.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 
-Future<void> nouveauSondage(BuildContext context, Discussion d) => feuille(
-  context,
-  titre: 'Nouveau sondage',
-  info:
-      "Le sondage reste affiché jusqu'à la fin du vote, même si les messages s'effacent avant. "
-      "Il s'efface ensuite comme les autres.",
-  contenu: (_) => _Sondage(d),
-);
+Future<void> nouveauSondage(BuildContext context, Discussion d) =>
+    feuille(context, titre: 'Nouveau sondage', contenu: (_) => _Sondage(d));
 
 class _Sondage extends StatefulWidget {
   const _Sondage(this.d);

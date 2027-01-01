@@ -263,9 +263,9 @@ void main() {
     final s = await ouvre(t);
     s.regle(s.reglages.bascule(Cle.saisie));
     await ecrans['strict']!(t);
-    expect(find.text('Introuvable'), findsOne);
+    expect(find.text('Uniquement par mon QR code'), findsOne);
     expect([s.reglages.actif(Cle.enLigne), s.reglages.rang(Choix.demandes)], [false, 1]);
-    await touche(t, find.text('Demandes de contact'));
+    await touche(t, find.text('Invitations aux groupes'));
     expect(find.text('Verrouillé par le mode strict'), findsOne);
     await touche(t, find.text('Mode strict'));
     expect(
@@ -562,12 +562,12 @@ void main() {
     expect(s.cercles.first.endroits, contains(s.endroits.last.id));
   });
 
-  testWidgets('tirer une ligne retire quelqu\'un de ma position, et cela se rattrape', (t) async {
+  testWidgets('ne plus partager ma position avec quelqu’un, et cela se rattrape', (t) async {
     final s = await ouvre(t);
-    await ecrans['position']!(t);
-    await t.drag(find.text('Papa').last, const Offset(-160, 0));
-    await pose(t);
+    await ecrans['confid']!(t);
+    await touche(t, 'Ne plus partager ma position avec Papa');
     expect(s.partageVers('papa'), isFalse);
+    expect(find.text('Personne'), findsOne);
     await touche(t, find.text('Annuler'));
     expect(s.partageVers('papa'), isTrue);
   });

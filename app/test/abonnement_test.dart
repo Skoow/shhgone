@@ -32,7 +32,7 @@ void main() {
   testWidgets("arrêter dit ce qui change et quand, garde l'offre jusque-là, et se reprend", (t) async {
     final s = await ouvre(t);
     await ecrans['arreter']!(t);
-    expect(find.bySemanticsLabel('Espace en ligne : 20 Go, puis 3 Go'), findsOne);
+    expect(find.text('En ligne : 10 Go, puis 3 Go'), findsOne);
     await touche(t, 'Garder');
     expect(s.abonnement!.arrete, isFalse);
     await vers(t, find.text('Arrêter Premium'));
@@ -43,20 +43,6 @@ void main() {
     await pose(t);
     await touche(t, find.text('Reprendre'));
     expect(s.abonnement!.arrete, isFalse);
-  });
-
-  testWidgets('Confort offert à un contact : un seul, et sans retour', (t) async {
-    final s = await ouvre(t);
-    await ecrans['offrir']!(t);
-    await touche(t, 'Offrir');
-    expect(s.abonnement!.offert, isNull);
-    await touche(t, 'Lina');
-    await touche(t, 'Offrir');
-    expect(s.abonnement!.offert, 'lina');
-    await t.pump(const Duration(seconds: 6));
-    await vers(t, find.text('Confort offert'));
-    expect(find.text('À Lina, tant que dure mon Premium.'), findsOne);
-    expect(find.bySemanticsLabel('Offrir'), findsNothing);
   });
 
   testWidgets('les couleurs se voient sur mon nom', (t) async {

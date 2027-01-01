@@ -164,7 +164,7 @@ class Recherche extends StatelessWidget {
     required this.texte,
     required this.indice,
     this.fond,
-    this.fin,
+    this.fins = const [],
     this.onChanged,
     this.onValide,
   });
@@ -173,7 +173,7 @@ class Recherche extends StatelessWidget {
   final Color? fond;
 
   /// À droite du champ.
-  final Widget? fin;
+  final List<Widget> fins;
   final ValueChanged<String>? onChanged, onValide;
 
   @override
@@ -211,13 +211,13 @@ class Recherche extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: fin == null
+      child: fins.isEmpty
           ? champ
           : Row(
               spacing: 8,
               children: [
                 Expanded(child: champ),
-                fin!,
+                ...fins,
               ],
             ),
     );

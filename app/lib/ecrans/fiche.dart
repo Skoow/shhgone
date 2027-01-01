@@ -208,13 +208,10 @@ class ChoixDuree extends StatelessWidget {
               onTap: () => feuille<void>(
                 context,
                 titre: 'Effacer mes messages',
-                contenu: (_) => const Definitions([
-                  (
-                    'Après lecture',
-                    "Le contour de l'heure montre le temps qui reste. À zéro, il disparaît sur les deux téléphones.",
-                  ),
-                  ('Pas ouvert', 'Effacé au bout de 7 jours.'),
-                  ('Pâle, avec un sablier', "Son téléphone est éteint : il l'effacera dès son retour."),
+                contenu: (_) => const Idees([
+                  ('eye', 'Après lecture,', "le contour de l'heure montre le temps qui reste"),
+                  ('clock', 'Jamais ouvert :', 'effacé au bout de 7 jours'),
+                  ('hourglass-medium', 'Sablier :', "l'autre téléphone est éteint, il effacera à son retour"),
                 ]),
               ),
             ),
@@ -240,18 +237,17 @@ class _EnDirect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), moi = s.position(s.moi.id);
-    final vert = Color(c.nuit ? 0xFF4FD08C : 0xFF178A46), sur = Color(c.nuit ? 0xFF06180F : 0xFFFFFFFF);
+    final vert = Color(c.nuit ? 0xFF4FD08C : 0xFF178A46);
     return Padding(
       padding: const EdgeInsets.only(top: 11, bottom: 16),
       child: Stack(
         clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
         children: [
           Container(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              border: Border.all(color: vert, width: 2),
-              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: c.action.withValues(alpha: .34)),
+              borderRadius: BorderRadius.circular(27),
             ),
             child: Touche(
               nom: 'Position en temps réel, agrandir la carte',
@@ -291,19 +287,20 @@ class _EnDirect extends StatelessWidget {
             ),
           ),
           Positioned(
+            left: 22,
             top: -11,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
-              decoration: BoxDecoration(color: vert, borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              color: c.fond,
               child: Row(
                 spacing: 7,
                 children: [
                   Container(
                     width: 7,
                     height: 7,
-                    decoration: BoxDecoration(color: sur, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: vert, shape: BoxShape.circle),
                   ),
-                  Text('En temps réel', style: style(13, 640, sur).copyWith(height: 1.35)),
+                  Text('En temps réel', style: style(13, 600, c.gris).copyWith(height: 1.35)),
                 ],
               ),
             ),
@@ -326,9 +323,6 @@ Future<void> choisisNotif(BuildContext context, Discussion d) {
   return feuille(
     context,
     titre: 'Notifications',
-    info:
-        'Seulement pour ${d.nom}. « Par défaut » suit le choix fait pour tout le monde dans Réglages, Notifications : '
-        "aujourd'hui, « ${s.reglages.valeur(Choix.notification).toLowerCase()} ». Le mode strict passe avant.",
     contenu: (_) => ListeChoix(
       valeurs: ['Par défaut', ...l, 'Aucune notification'],
       choisi: (d.notif ?? -1) + 1,
@@ -403,6 +397,7 @@ class _Fiche extends StatelessWidget {
             Ligne(
               'map-pin',
               'Partager ma position',
+              valeur: s.partageVers(id) ? '${p.nom} voit où je suis' : '${p.nom} ne voit pas où je suis',
               coche: s.partageVers(id),
               onTap: () => s.partage(id, !s.partageVers(id)),
             ),

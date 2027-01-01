@@ -816,9 +816,6 @@ Future<int?> _etapes(BuildContext context, Chemin x, double debut, Personne p) {
   return feuille<int>(
     context,
     titre: 'Étapes',
-    info:
-        'Position à quelques mètres près. Batterie et réseau lus par le téléphone de ${p.nom}. Toucher une étape pour '
-        'la voir sur la carte. En vert : une adresse que ${p.nom} a enregistrée.',
     contenu: (f) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1032,7 +1029,6 @@ void _envoie(BuildContext context) => feuille<void>(
 Future<void> trajetsGardes(BuildContext context) => feuille(
   context,
   titre: 'Trajets enregistrés',
-  info: "Conservés chiffrés sur ce téléphone, jusqu'à suppression manuelle.",
   contenu: (f) {
     final s = Donnees.of(f), c = Th.of(f), l = s.trajetsGardes;
     if (l.isEmpty) {

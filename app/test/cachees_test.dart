@@ -24,12 +24,12 @@ void main() {
     await pose(t);
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, 0);
-    await touche(t, find.text('Utiliser 6 chiffres'));
-    await t.enterText(find.byType(EditableText), '4817');
+    await t.enterText(find.byType(EditableText), '48173');
     await pose(t);
     await touche(t, 'Enregistrer');
-    expect(s.codeSecret, 0, reason: 'six cases, quatre chiffres');
-    await touche(t, find.text('Utiliser 4 chiffres'));
+    expect(s.codeSecret, 0, reason: 'le cinquième chiffre en demande six');
+    await t.enterText(find.byType(EditableText), '4817');
+    await pose(t);
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, 4);
   });

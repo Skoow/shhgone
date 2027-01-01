@@ -20,9 +20,7 @@ void maVoix(BuildContext context, {bool pourAppel = false}) {
   feuille<void>(
     context,
     titre: 'Ma voix',
-    info:
-        "La voix est modifiée sur le téléphone, avant le chiffrement. L'autre personne voit « Voix modifiée ». "
-        "En appel, le changement ne vaut que pour l'appel en cours.",
+    info: const [('user-sound', "Dit à l'autre :", "« Voix modifiée » s'affiche")],
     contenu: (_) => _Voix(pourAppel),
   );
 }
@@ -33,7 +31,7 @@ Future<Voix?> voixDuVocal(BuildContext context) {
   return feuille<Voix>(
     context,
     titre: 'Ma voix',
-    info: "La voix est modifiée sur le téléphone, avant le chiffrement. L'autre personne voit « Voix modifiée ».",
+    info: const [('user-sound', "Dit à l'autre :", "« Voix modifiée » s'affiche")],
     contenu: (f) => _Liste(null, onChoix: (v) => Navigator.of(f).pop(v)),
   );
 }
@@ -65,7 +63,11 @@ class _VoixState extends State<_Voix> {
           Ligne(
             'user-sound',
             'Changer ma voix',
-            valeur: widget.pourAppel ? 'Pour cet appel' : 'Appels, vocaux et vidéos',
+            valeur: voix == null
+                ? 'On entend ma vraie voix'
+                : widget.pourAppel
+                ? 'Pour cet appel'
+                : 'Appels, vocaux et vidéos',
             coche: voix != null,
             onTap: () => pose(voix == null ? _gardee : null),
           ),

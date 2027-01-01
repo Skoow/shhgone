@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../modele/reglages.dart' show Idee;
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
@@ -24,6 +25,7 @@ class PageTitre extends StatelessWidget {
     super.key,
     required this.titre,
     required this.enfants,
+    this.muet = false,
     this.retour = false,
     this.onRetour,
     this.droite,
@@ -33,6 +35,9 @@ class PageTitre extends StatelessWidget {
     this.plus,
   });
   final String titre;
+
+  /// Un onglet : la barre du bas dit déjà où l'on est. Le titre reste pour le lecteur d'écran.
+  final bool muet;
   final bool retour;
 
   /// Sans rien, « Retour » quitte la page.
@@ -60,29 +65,44 @@ class PageTitre extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), 26, 4),
-                child: Row(
-                  children: [
-                    if (retour)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: Rond('caret-left', nom: 'Retour', onTap: onRetour ?? () => Navigator.of(context).pop()),
-                      ),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(titre, style: style(retour ? 31 : 34, 600, c.encre, -.75).copyWith(height: 1.1)),
+              if (muet)
+                Semantics(
+                  container: true,
+                  header: true,
+                  label: titre,
+                  child: SizedBox(height: margeHaut(context)),
+                )
+              else
+                Padding(
+                  padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), 26, 4),
+                  child: Row(
+                    children: [
+                      if (retour)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Rond(
+                            'caret-left',
+                            nom: 'Retour',
+                            onTap: onRetour ?? () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              titre,
+                              style: style(retour ? 31 : 34, 600, c.encre, -.75).copyWith(height: 1.1),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    if (droite != null) Padding(padding: const EdgeInsets.only(left: 12), child: droite),
-                  ],
+                      if (droite != null) Padding(padding: const EdgeInsets.only(left: 12), child: droite),
+                    ],
+                  ),
                 ),
-              ),
               ?sous,
               Expanded(
                 child: Fondu(
@@ -204,11 +224,13 @@ class EnTete extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(titre, textAlign: TextAlign.center, style: style(19, 700, c.encre).copyWith(height: 1.4)),
-          const SizedBox(height: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 270),
-            child: Text(texte, textAlign: TextAlign.center, style: style(14.5, 400, c.gris).copyWith(height: 1.4)),
-          ),
+          if (texte.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 270),
+              child: Text(texte, textAlign: TextAlign.center, style: style(14.5, 400, c.gris).copyWith(height: 1.4)),
+            ),
+          ],
         ],
       ),
     );
@@ -249,9 +271,14 @@ const _tons = {
     'chat-circle-dots',
     'pencil-simple',
     'clock-countdown',
+    'check-circle',
   },
   300: {
     'user-focus',
+    'house',
+    'magnifying-glass',
+    'qr-code',
+    'x-circle',
     'binoculars',
     'user-plus',
     'users-three',
@@ -267,9 +294,10 @@ const _tons = {
     'export',
     'file',
   },
-  75: {'bell', 'speaker-high', 'vibrate', 'moon', 'timer', 'hourglass-medium'},
+  75: {'bell', 'scales', 'calendar-dots', 'speaker-high', 'vibrate', 'moon', 'timer', 'hourglass-medium'},
   215: {
     'palette',
+    'hard-drives',
     'globe-simple',
     'map-pin',
     'path',
@@ -334,7 +362,8 @@ class Ligne extends StatefulWidget {
   });
   final String? icone;
   final String titre;
-  final String? valeur, info;
+  final String? valeur;
+  final List<Idee>? info;
 
   /// Interrupteur, s'il y en a un.
   final bool? coche;
@@ -410,10 +439,7 @@ class _LigneState extends State<Ligne> {
         if (w.info != null)
           Deplie(
             ouvert: _dit,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(60, 0, 16, 14),
-              child: Text(w.info!, style: style(14.5, 400, c.gris).copyWith(height: 1.4)),
-            ),
+            child: Padding(padding: const EdgeInsets.fromLTRB(60, 0, 16, 14), child: Idees(w.info!, nu: true)),
           ),
       ],
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../modele/reglages.dart' show Idee;
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'composants.dart';
@@ -8,7 +9,7 @@ import 'composants.dart';
 Future<T?> feuille<T>(
   BuildContext context, {
   String? titre,
-  String? info,
+  List<Idee>? info,
   Widget? suite,
   bool retient = false,
   required WidgetBuilder contenu,
@@ -70,7 +71,8 @@ class _Feuille<T> extends PopupRoute<T> {
 
 class _Corps extends StatefulWidget {
   const _Corps({this.titre, this.info, this.suite, this.retient = false, required this.contenu});
-  final String? titre, info;
+  final String? titre;
+  final List<Idee>? info;
   final Widget? suite;
   final bool retient;
   final WidgetBuilder contenu;
@@ -153,10 +155,7 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                       ),
                     Deplie(
                       ouvert: _dit,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(widget.info ?? '', style: style(15, 400, c.gris).copyWith(height: 1.4)),
-                      ),
+                      child: Padding(padding: const EdgeInsets.only(bottom: 14), child: Idees(widget.info ?? const [])),
                     ),
                     widget.contenu(context),
                   ],
@@ -181,6 +180,48 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Ce que dit un « i » : une idée par ligne.
+class Idees extends StatelessWidget {
+  const Idees(this.l, {super.key, this.nu = false});
+  final List<Idee> l;
+
+  /// Sous une ligne de réglage, sans cadre.
+  final bool nu;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Container(
+      padding: nu ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+      decoration: nu ? null : BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        spacing: nu ? 8 : 10,
+        children: [
+          for (final (icone, fort, suite) in l)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 11,
+              children: [
+                Ic(icone, taille: 20, couleur: c.action),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: fort, style: style(15, 620, c.encre)),
+                        TextSpan(text: ' $suite', style: style(15, 400, c.gris)),
+                      ],
+                    ),
+                    style: const TextStyle(height: 1.35),
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }

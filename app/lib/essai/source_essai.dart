@@ -132,7 +132,7 @@ class SourceEssai extends Source {
         nonLus: 1,
         systeme: true,
         heure: le(0, 18, 2),
-        apercu: const Apercu('A consulté ma position', icone: 'map-pin'),
+        apercu: const Apercu('A vu ma position', icone: 'map-pin'),
       ),
       Discussion(
         id: 'famille',
@@ -292,7 +292,7 @@ class SourceEssai extends Source {
       'papa': [
         m('papa', 17, 40, const Texte('Tu rentres dîner ?'), reste: .7),
         m('moi', 17, 52, const Texte('Oui, je pars à 18 h'), reste: .8),
-        m('papa', 18, 2, const Avis('map-pin', 'Papa a regardé votre position', 'À 18:02')),
+        m('papa', 18, 2, const Avis('map-pin', 'Papa a vu ma position')),
       ],
       'lac': [
         m('noe', 17, 19, const Avis('hourglass-medium', 'Groupe éphémère', 'effacé chez tous à la fin')),
@@ -1100,7 +1100,21 @@ class SourceEssai extends Source {
   }
 
   @override
-  Future<String?> monLien() async => refuse ? null : 'shhgone.com/i#d5bdtxjcv2fhgnw3k8r_-7';
+  Future<String?> monLien() async {
+    if (refuse) return null;
+    _lienFin = maintenant.add(const Duration(hours: 24));
+    notifyListeners();
+    return 'shhgone.com/i#d5bdtxjcv2fhgnw3k8r_-7';
+  }
+
+  DateTime? _lienFin;
+  @override
+  DateTime? get lienFin => _lienFin;
+  @override
+  void coupeLien() {
+    _lienFin = null;
+    notifyListeners();
+  }
 
   /// Le premier vient de la maquette ; les suivants ne font que montrer le changement.
   @override
@@ -1124,11 +1138,10 @@ class SourceEssai extends Source {
     return true;
   }
 
-  Abonnement _avec({Offre? offre, bool arrete = false, String? offert}) => Abonnement(
+  Abonnement _avec({Offre? offre, bool arrete = false}) => Abonnement(
     offre ?? _abonnement!.offre,
     _abonnement?.fin ?? maintenant.add(const Duration(days: 32)),
     arrete: arrete,
-    offert: offert ?? _abonnement?.offert,
   );
   @override
   Future<bool> prendsOffre(Offre o) => _abonne(_avec(offre: o));
@@ -1136,8 +1149,6 @@ class SourceEssai extends Source {
   Future<bool> arreteOffre() => _abonne(_avec(arrete: true));
   @override
   Future<bool> reprendsOffre() => _abonne(_avec());
-  @override
-  Future<bool> offreConfort(String contact) => _abonne(_avec(offert: contact));
   @override
   void metsCouleurs(Confort c) {
     _personnes[moi.id] = _moi = _moi.avec(confort: c);
@@ -1150,7 +1161,7 @@ class SourceEssai extends Source {
     messages: _go * 3 ~/ 10,
     fichiers: _go * 5 ~/ 10,
     moments: _go * 4 ~/ 10,
-    total: (abonnement?.offre.go ?? 3) * _go,
+    total: (abonnement?.offre.go ?? goGratuit) * _go,
   );
 
   @override
@@ -1476,11 +1487,61 @@ class SourceEssai extends Source {
   void telechargePhoto(String discussion, String message) =>
       _message(discussion, message, (m) => m.avec(contenu: (m.contenu as Photo).avec(gardee: true)));
 
+  /// Le fichier d'origine n'est plus sur le téléphone.
+  bool sansOriginal = false;
   @override
-  void renvoieFichier(String discussion, String message) {
+  Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async {
+    if (sansOriginal && choisi == null) return false;
     final a = messages(discussion).firstWhere((m) => m.id == message).contenu as Avis;
     efface(discussion, message, partout: false);
-    ecris(discussion, Document(a.texte, 1900000000, ref: a.texte, fin: maintenant.add(const Duration(hours: 12))));
+    _envoieGros(discussion, choisi ?? Document(a.texte, 1800000000, ref: a.texte));
+    return true;
+  }
+
+  void _envoieGros(String discussion, Document d) {
+    ecris(discussion, d.avec(etat: EtatFichier.envoi, part: _fixe == null ? 0 : .35));
+    final id = messages(discussion).last.id;
+    if (_fixe != null) return;
+    var p = 0.0;
+    _arrivees[id] = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      if ((p += .0125) < 1) return _document(discussion, id, (d) => d.avec(part: p));
+      t.cancel();
+      envoiFini(discussion, id);
+    });
+  }
+
+  void envoiFini(String discussion, String id) =>
+      _document(discussion, id, (d) => d.avec(etat: EtatFichier.attente, fin: maintenant.add(grosFichierGarde)));
+
+  @override
+  void arreteEnvoi(String discussion, String message) {
+    _arrivees.remove(message)?.cancel();
+    efface(discussion, message, partout: true);
+  }
+
+  void _rejoint(String discussion, String message, Rejoint r) =>
+      _message(discussion, message, (m) => m.avec(contenu: r));
+  @override
+  void rejoins(String discussion) {
+    ecris(discussion, const Rejoint());
+    if (_fixe != null) return;
+    final id = messages(discussion).last.id;
+    Timer(const Duration(milliseconds: 2600), () => repondsRejoint(discussion, id, accepte: true));
+  }
+
+  @override
+  void repondsRejoint(String discussion, String message, {required bool accepte}) => _rejoint(
+    discussion,
+    message,
+    accepte
+        ? Rejoint(etat: EtatRejoint.active, quand: maintenant.add(Rejoint.duree))
+        : Rejoint(etat: EtatRejoint.refusee, quand: maintenant),
+  );
+  @override
+  void arreteRejoint(String discussion, String message) {
+    final r = messages(discussion).firstWhere((m) => m.id == message).contenu as Rejoint;
+    final etat = r.etat == EtatRejoint.demandee ? EtatRejoint.annulee : EtatRejoint.terminee;
+    _rejoint(discussion, message, Rejoint(etat: etat, quand: maintenant));
   }
 
   final _arrivees = <String, Timer>{};

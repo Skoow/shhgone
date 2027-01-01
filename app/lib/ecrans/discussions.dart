@@ -120,16 +120,17 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
             Recherche(
               texte: _cherche,
               indice: 'Rechercher',
-              fin: s.sait(Fonction.notes)
-                  ? Rond(
-                      'notebook',
-                      nom: 'Mes notes, pour moi seul',
-                      onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-                      fond: c.creux,
-                      couleur: c.gris,
-                      verre: false,
-                    )
-                  : null,
+              fins: [
+                if (s.sait(Fonction.notes))
+                  Rond(
+                    'notebook',
+                    nom: 'Mes notes, pour moi seul',
+                    onTap: () => ouvreDiscussion(context, Discussion.idNotes),
+                    fond: c.creux,
+                    couleur: c.gris,
+                    verre: false,
+                  ),
+              ],
               onChanged: (_) => setState(() {}),
               onValide: (t) async {
                 await s.montreCachees(t.trim());
@@ -303,7 +304,7 @@ class _PastilleDemandes extends StatelessWidget {
   }
 }
 
-/// Les catégories : grises au repos, la choisie prend sa couleur. Toutes se voient : si la place manque, le nom de la
+/// Les catégories : un logo en couleur, la choisie en est remplie. Toutes se voient : si la place manque, le nom de la
 /// choisie s'efface. Toucher « Tous » déjà choisi ouvre leur gestion.
 class BarreCategories extends StatelessWidget {
   const BarreCategories({
@@ -437,7 +438,7 @@ class _Puce extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (k != null)
-                  Ic(k!.dessin, taille: serre && petit ? 18 : (choisie ? 23 : 20), couleur: choisie ? sur : c.gris),
+                  Ic(k!.dessin, taille: serre && petit ? 18 : (choisie ? 23 : 20), couleur: choisie ? sur : ton),
                 if (choisie && k != null && !serre) const SizedBox(width: 8),
                 if (k == null || choisie && !serre)
                   Text(nom, style: style(choisie ? 16 : 14.5, 600, choisie ? sur : c.gris).copyWith(height: 1.2)),

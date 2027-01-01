@@ -1,6 +1,9 @@
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
 
+/// Un « i » ouvert : une idée par ligne, trois au plus. L'icône, le mot fort, la suite.
+typedef Idee = (String icone, String fort, String suite);
+
 enum Jour { auto, jour, nuit }
 
 /// Les réglages de la personne, gardés dans son coffre chiffré.
@@ -94,142 +97,147 @@ enum Voix {
   final bool utile;
 }
 
+/// Le titre dit quoi, la ligne dit l'effet de l'état actuel.
 enum Cle {
   strict(
     'eye-slash',
     'Mode strict',
     false,
-    info:
-        'Protection maximale : compte introuvable, présence masquée, notifications sans nom. '
-        'Les réglages concernés sont verrouillés, puis rétablis à la désactivation.',
+    'Introuvable, présence et noms masqués',
+    "Mes réglages s'appliquent",
+    info: [
+      ('magnifying-glass', 'Introuvable', 'par mon nom de compte'),
+      ('eye-slash', 'Présence,', 'saisie et lecture masquées'),
+      ('bell', 'Notifications', 'sans nom ni message'),
+    ],
   ),
   accord(
     'check',
     "Accord avant d'entrer",
     true,
-    info: "Un groupe n'est jamais rejoint sans accord, même sur invitation d'un contact.",
+    "J'accepte avant d'entrer dans un groupe",
+    "J'entre dès qu'on m'invite",
   ),
   enLigne(
     'eye',
     'Statut en ligne',
     true,
+    'Mes contacts voient quand je suis là',
+    'Caché, pour eux comme pour moi',
     enStrict: false,
-    info:
-        "La présence, la saisie et la lecture sont réciproques : ce qui est masqué aux autres ne s'affiche plus pour "
-        "soi. Une vérification d'identité affiche toujours la lecture.",
   ),
-  saisie('pencil-simple', 'Indicateur de saisie', true, enStrict: false),
-  vu('chat-circle-dots', 'Confirmations de lecture', true, enStrict: false),
+  saisie(
+    'pencil-simple',
+    'Indicateur de saisie',
+    true,
+    "Mes contacts voient quand j'écris",
+    'Caché, pour eux comme pour moi',
+    enStrict: false,
+  ),
+  vu(
+    'chat-circle-dots',
+    'Confirmations de lecture',
+    true,
+    "Mes contacts voient que j'ai lu",
+    'Cachées, pour eux comme pour moi',
+    enStrict: false,
+  ),
   apercu(
     'link',
     'Aperçu des liens',
     true,
+    'Un lien envoyé montre son titre et son image',
+    'Un lien envoyé montre son adresse seule',
     enStrict: false,
-    info: "Le titre et l'image d'un lien sont préparés sur le téléphone qui l'envoie, puis chiffrés.",
   ),
   ip(
     'shield-check',
     "Masquer l'adresse IP",
     true,
+    'Personne ne la voit pendant un appel',
+    "Visible par l'autre pendant un appel",
     enStrict: true,
-    info:
-        "Les appels passent par un relais au lieu d'une liaison directe. L'adresse IP reste masquée et le son reste "
-        "chiffré : le relais n'a accès à rien.",
   ),
   demandesNotif(
     'user-plus',
     'Nouvelles demandes',
     true,
-    info: 'Désactivé, seul le nombre de demandes augmente, en haut des discussions.',
+    'Une notification à chaque demande',
+    "Visibles dans l'app, sans notification",
   ),
-  vibrations('vibrate', 'Vibrations', true),
-  dessins('image', 'Dessins en fond', true),
+  vibrations(
+    'vibrate',
+    'Vibrations',
+    true,
+    'Le téléphone vibre aux messages et appels',
+    'Le téléphone ne vibre jamais',
+  ),
+  dessins('image', 'Dessins en fond', true, 'Derrière les messages', 'Fond uni'),
   volume(
     'speaker-high',
     'Effacement par volume',
     false,
-    info:
-        'Cinq appuis rapides sur le bouton de volume bas ouvrent « Tout effacer », même téléphone verrouillé. '
-        'Une confirmation est toujours demandée.',
+    '5 appuis sur le volume bas effacent tout',
+    "Les boutons de volume n'effacent rien",
   );
 
-  const Cle(this.icone, this.titre, this.defaut, {this.enStrict, this.info});
-  final String icone, titre;
+  const Cle(this.icone, this.titre, this.defaut, this.oui, this.non, {this.enStrict, this.info});
+  final String icone, titre, oui, non;
   final bool defaut;
   final bool? enStrict;
-  final String? info;
+  final List<Idee>? info;
 }
 
 enum Choix {
-  demandes(
-    'user-plus',
-    'Demandes de contact',
-    ['Tout le monde', 'Personne'],
-    0,
-    'Personnes autorisées à trouver ce compte et à envoyer une demande, toujours soumise à acceptation. Personne : le '
-        "compte est introuvable. L'ajout reste possible par QR code ou par lien.",
-    enStrict: 1,
-  ),
-  groupes(
-    'users-three',
-    'Invitations aux groupes',
-    ['Tout le monde', 'Contacts uniquement'],
-    1,
-    "Personnes autorisées à proposer d'entrer dans un groupe.",
-    enStrict: 1,
-  ),
-  horsContacts(
-    'chat-circle-dots',
-    'Messages hors contacts',
-    ['Autorisés', 'Contacts uniquement'],
-    0,
-    "Autorisés : un membre d'un groupe commun peut écrire en privé, sans appeler. Contacts uniquement : une demande de "
-        'contact est nécessaire.',
-    enStrict: 1,
-  ),
+  demandes('user-plus', 'Demandes de contact', ['Tout le monde', 'Personne'], 0, enStrict: 1),
+  groupes('users-three', 'Invitations aux groupes', ['Tout le monde', 'Contacts uniquement'], 1, enStrict: 1),
+  horsContacts('chat-circle-dots', 'Messages hors contacts', ['Autorisés', 'Contacts uniquement'], 0, enStrict: 1),
   notification(
     'bell',
     'Contenu affiché',
     ['Nom et message', 'Nom uniquement', 'Aucun détail'],
     1,
-    "Nom et message : le texte apparaît sur l'écran verrouillé, et le téléphone peut en garder une trace. Un message "
-        'protégé ou à vue unique ne montre jamais son contenu. Aucun détail : « Nouveau message » seulement. Réglage '
-        'général, modifiable pour chaque personne dans sa fiche.',
     enStrict: 2,
+    info: [
+      ('eye', 'Nom et message :', "lisibles sur l'écran verrouillé"),
+      ('lock-simple', 'Message protégé :', 'jamais montré'),
+      ('user', 'Une personne', 'peut avoir son propre réglage, dans sa fiche'),
+    ],
   ),
   son(
     'speaker-high',
     'Son des messages',
     ['Navette', 'Comète', 'Satellite', 'Aucun'],
     0,
-    'Joué quand les deux personnes sont dans la discussion. Jamais en mode silencieux ni dans une discussion en sourdine.',
+    info: [
+      ('chats-circle', 'Dans la discussion,', 'quand les deux personnes y sont'),
+      ('bell-slash', 'Jamais', 'en mode silencieux ni en sourdine'),
+    ],
   ),
   horaires(
     'moon',
     'Ne pas déranger',
     ['Désactivé', 'Selon le téléphone', '22 h à 7 h', '23 h à 9 h', 'Personnalisé'],
     1,
-    'Selon le téléphone : suit son mode « Ne pas déranger ». Pendant la plage choisie, aucun appel ni son ; tout reste '
-        'disponible ensuite.',
+    info: [
+      ('moon', 'Selon le téléphone :', 'suit son mode Ne pas déranger'),
+      ('bell-slash', 'Ni appel ni son', 'pendant ce temps'),
+      ('tray', 'Tout est là', "ensuite, rien n'est perdu"),
+    ],
   ),
-  delai(
-    'clock-countdown',
-    'Verrouillage automatique',
-    ['Immédiat', 'Après 15 min', 'Après 1 h', 'Après 6 h', 'Désactivé'],
-    1,
-    "Délai sans utiliser l'app, ouverte ou non, avant de redemander Face ID. « Immédiat » : dès que l'app est quittée. "
-        "Jamais pendant un appel, un vocal ou une vidéo. En cas d'échec, le code du téléphone ouvre l'app.",
-  ),
-  ouverture(
-    'lock-simple',
-    "Méthode d'ouverture",
-    ['Face ID', 'Code', 'Face ID et code'],
-    0,
-    'Méthode demandée pour ouvrir une discussion verrouillée.',
-  );
+  delai('clock-countdown', 'Verrouillage automatique', [
+    'Immédiat',
+    'Après 15 min',
+    'Après 1 h',
+    'Après 6 h',
+    'Désactivé',
+  ], 1),
+  ouverture('lock-simple', "Méthode d'ouverture", ['Face ID', 'Code', 'Face ID et code'], 0),
+  moments('globe-simple', 'Nouveaux Moments', ['Mes contacts', 'Public'], 0, enStrict: 0);
 
-  const Choix(this.icone, this.titre, this.valeurs, this.defaut, this.info, {this.enStrict});
-  final String icone, titre, info;
+  const Choix(this.icone, this.titre, this.valeurs, this.defaut, {this.enStrict, this.info});
+  final String icone, titre;
+  final List<Idee>? info;
   final List<String> valeurs;
   final int defaut;
   final int? enStrict;

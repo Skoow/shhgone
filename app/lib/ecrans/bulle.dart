@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../commun/anneau.dart';
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/coches.dart';
 import '../commun/composants.dart';
@@ -24,6 +25,7 @@ import 'lieu.dart';
 import 'mots.dart';
 import 'protege.dart';
 import 'reactions.dart';
+import 'rejoint.dart';
 import 'rendez_vous.dart';
 import 'sondage.dart';
 import 'vision.dart';
@@ -291,7 +293,14 @@ class Bulle extends StatelessWidget {
       x,
       fond: fond,
       onTelecharge: actif ? () => telecharge(context, d.id, m.id, x.nom) : null,
-      onArrete: actif ? () => Donnees.lis(context).arreteTelechargement(d.id, m.id) : null,
+      onArrete: !actif
+          ? null
+          : x.etat == EtatFichier.envoi || x.etat == EtatFichier.attente
+          ? () {
+              Donnees.lis(context).arreteEnvoi(d.id, m.id);
+              dit(context, 'Envoi annulé', icone: 'x');
+            }
+          : () => Donnees.lis(context).arreteTelechargement(d.id, m.id),
       onOuvre: !actif
           ? null
           : () => voisDocument(
@@ -302,8 +311,9 @@ class Bulle extends StatelessWidget {
               mot: x.vueUnique ? 'Effacé en fermant' : null,
             ),
     ),
-    Lieu() => CarteLieu(x, discussion: d.id, message: m, actif: actif),
-    RendezVous() => CarteRendezVous(x, discussion: d.id, message: m.id, de: m.de, fond: fond, actif: actif),
+    Lieu() => CarteLieu(x, discussion: d.id, message: m, fond: fond, actif: actif),
+    Rejoint() => CarteRejoint(x, discussion: d.id, message: m, fond: fond, actif: actif),
+    RendezVous() => CarteRendezVous(x, discussion: d.id, message: m, fond: fond, actif: actif),
     Avis() || ThemePropose() => const SizedBox(),
   };
 }
@@ -972,8 +982,9 @@ class _VocalState extends State<_Vocal> {
 
 /// Une nouvelle de l'app, au milieu du fil.
 class BulleAvis extends StatelessWidget {
-  const BulleAvis(this.a, {super.key, required this.onGeste, required this.onEfface});
+  const BulleAvis(this.a, {super.key, required this.heure, required this.onGeste, required this.onEfface});
   final Avis a;
+  final DateTime heure;
   final VoidCallback onGeste, onEfface;
 
   @override
@@ -1004,6 +1015,9 @@ class BulleAvis extends StatelessWidget {
               ],
             ),
           ),
+          // En bas à droite, comme partout ; un détail prend sa place.
+          if (a.geste.isEmpty && a.detail.isEmpty)
+            Padding(padding: const EdgeInsets.only(left: 8, top: 12), child: Heure(hm(heure))),
           if (a.geste.isNotEmpty)
             Touche(
               onTap: onGeste,

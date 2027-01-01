@@ -99,9 +99,17 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Moyen, **caméra** : l'écran seul existe (`ouvreCamera` de `Source`). Il faut du code natif (Android CameraX ou Camera2, iOS AVFoundation), sans rien écrire dans la
   galerie ni garder le lieu, et arrêter la caméra quand l'app quitte l'écran. Manquent avec elle : la bande des dernières photos du téléphone (demande l'accès à la
   galerie), le refus de la marque « Prise à l'instant » devant un écran, le visage à flouter avant un Moment public, la lecture d'une vidéo.
-- Moyen, **abonnement** : l'écran seul existe. Prix, dates et offre doivent venir du magasin d'apps et du serveur ; les prix écrits dans l'app sont à
-  remplacer par ceux du magasin. L'espace (3, 5 et 10 Go) n'est pas encore tenu par le serveur ; l'écran annonce 3, 10 et 20 Go.
-- Faible, **gros fichiers** : bulle « Encore 11 h 42 » et avis « Renvoyer » dessinés, sans durée ni taille annoncées (6 h et 3 Go, D42-298).
+- Moyen, **abonnement** : l'écran seul existe. Prix, dates et offre doivent venir du magasin d'apps et du serveur ; les prix écrits dans l'app sont à remplacer par
+  ceux du magasin. L'écran annonce 3, 5 et 10 Go (constantes `goGratuit` et `Offre.go`) : le serveur doit compter par offre (D42-298). Confort offert est abandonné.
+- Moyen, **gros fichiers** (50 Mo et plus, 3 Go au plus, 6 h ; constantes dans `modele.dart`) : bulles d'envoi, d'attente et « Renvoyer » faites. Reste : les relier au pont,
+  choisir de nouveau un original perdu, envoyer en gardant le reste de la discussion libre.
+- Moyen, **On se rejoint** : écrans seuls (`Fonction.rejoint`). Le moteur doit porter la demande, l'accord, les deux positions et la fin : rien ne part avant l'accord,
+  une heure au plus, un seul des deux suffit à arrêter, et la rencontre arrête tout. Le tracé de la route entre les deux demande un calcul d'itinéraire : absent.
+- Faible, **Suis-je trouvable** : recherche et messages des groupes suivent les réglages ; l'état du lien et sa coupure (`Fonction.coupeLien`) manquent au moteur ; « Nouveaux
+  Moments : tout le monde » ne fait que préparer le choix du partage.
+- À trancher : la maquette annonce les rappels du rendez-vous sûr à 5 minutes puis 1 minute avant ; la spécification et le moteur, à 5 minutes avant puis à l'heure, l'alerte
+  10 minutes après. L'app dit ce que fait le moteur. Suspendu, la maquette change (D42-299) : forme du décompte, barre du haut des
+  discussions, place des demandes, infos et menu d'un message, emblème de l'âge.
 - Faible, **Moments publics** d'une personne hors contacts, sur sa fiche, et leur signalement : dans la maquette, pas dans l'app.
 - Moyen, **public d'un Moment** : réduire le public d'un Moment déjà partagé ne protège rien tant que le moteur et le serveur ne retirent pas les clés déjà remises.
 - Un bouton dont la fonction n'est pas branchée ne se montre plus avec le vrai moteur : `Fonction` et `branchees` dans `app/lib/modele/source.dart`, un essai pour

@@ -7,7 +7,6 @@ import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
-import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
@@ -24,7 +23,6 @@ Future<void> monLien(BuildContext context) {
   return feuille<void>(
     context,
     titre: 'Mon lien',
-    info: "La personne qui l'ouvre devient un contact. Lien à usage unique, renouvelé à chaque ouverture de cette fenêtre.",
     contenu: (f) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -164,9 +162,9 @@ class _EcranProfilState extends State<EcranProfil> {
                           onTap: () => feuille<void>(
                             context,
                             titre: 'Deux noms',
-                            contenu: (_) => const Definitions([
-                              ('Nom affiché', 'Nom affiché aux contacts. Modifiable à tout moment et chiffré.'),
-                              ('Nom de compte', 'Nom unique, utilisé pour trouver ce compte.'),
+                            contenu: (_) => const Idees([
+                              ('user', 'Nom affiché :', 'ce que voient mes contacts'),
+                              ('magnifying-glass', 'Nom de compte :', 'unique, il sert à me trouver'),
                             ]),
                           ),
                         ),

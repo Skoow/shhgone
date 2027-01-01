@@ -137,7 +137,6 @@ class _EcranGroupeState extends State<EcranGroupe> {
                 : () => feuille<void>(
                     context,
                     titre: 'Durée proposée aux membres',
-                    info: 'Durée proposée à tout le groupe. Chaque membre peut en choisir une autre pour ses messages.',
                     contenu: (_) => ListeChoix(
                       valeurs: [for (final (n, _) in durees) n],
                       choisi: durees.indexWhere((x) => x.$2 == d.dureeProposee),
@@ -147,14 +146,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
           ),
         ]),
         Groupe(titre: 'Inviter', [
-          Ligne(
-            'user-plus',
-            'Inviter mes contacts',
-            info: admin
-                ? null
-                : "Un membre peut proposer une invitation. Une fois acceptée, un administrateur valide l'entrée.",
-            onTap: () => _invite(context, d),
-          ),
+          Ligne('user-plus', 'Inviter mes contacts', onTap: () => _invite(context, d)),
           if (s.sait(Fonction.lienGroupe))
             Ligne('link', "Lien d'invitation", onTap: () => _lien(context, s.lienGroupe(d.id))),
         ]),
@@ -403,9 +395,10 @@ Future<void> _invite(BuildContext context, Discussion d) {
 Future<void> _lien(BuildContext context, String lien) => feuille(
   context,
   titre: "Lien d'invitation",
-  info:
-      'Pour une personne hors contacts, par SMS ou e-mail. Ce lien ne donne pas accès au groupe : il crée une demande '
-      "d'entrée, à valider par un administrateur.",
+  info: const [
+    ('user-plus', 'Chaque entrée', 'est acceptée par un administrateur'),
+    ('eye', 'Le nom du groupe', 'est visible avec le lien'),
+  ],
   contenu: (f) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -551,9 +544,10 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
                     onTap: () => feuille<void>(
                       context,
                       titre: 'Durée du $_quoi',
-                      info:
-                          "Se choisit maintenant et ne change plus. À la fin, le $_quoi et tout ce qu'il contient "
-                          "s'effacent chez tout le monde. Le trait autour de sa photo montre le temps qui reste.",
+                      info: const [
+                        ('lock-simple', 'Choisie maintenant,', 'elle ne change plus'),
+                        ('hourglass-medium', 'À la fin,', "tout s'efface chez tout le monde"),
+                      ],
                       contenu: (_) => ListeChoix(
                         valeurs: [for (final (n, _) in _vies) n],
                         choisi: _vie,
@@ -565,6 +559,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
                   Ligne(
                     'eye-slash',
                     'Cacher les noms de compte',
+                    valeur: _cache ? 'Visibles par les administrateurs seulement' : 'Visibles par tous les membres',
                     coche: _cache,
                     onTap: () => setState(() => _cache = !_cache),
                   ),

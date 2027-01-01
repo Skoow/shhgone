@@ -42,8 +42,9 @@ class _EcranAppelsState extends State<EcranAppels> {
     void trie(_Tri t) => setState(() => _tri = t);
     return PageTitre(
       titre: 'Appels',
+      muet: true,
       sous: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -164,7 +165,7 @@ class _LigneAppel extends StatelessWidget {
                     child: Ic(iconeAppel(a), taille: 18, couleur: ton),
                   ),
                 ),
-                Text(hm(a.heure), style: style(12.5, 400, c.gris).copyWith(height: 1.2)),
+                Heure(hm(a.heure)),
               ],
             ),
           ],

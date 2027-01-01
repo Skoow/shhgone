@@ -119,7 +119,7 @@ class LigneDiscussion extends StatelessWidget {
                   : null,
             ),
             const SizedBox(height: 4),
-            Text(quand(d.heure, maintenant), style: style(13.5, 400, c.gris).copyWith(height: 1.4)),
+            Heure(quand(d.heure, maintenant)),
           ],
         ),
       ],

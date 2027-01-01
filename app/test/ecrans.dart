@@ -99,15 +99,6 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Carte');
     await vers(t, find.bySemanticsLabel('Fiche de Papa'));
   },
-  'position': (t) async {
-    await onglet(t, 'Réglages');
-    await vers(t, find.text('Confidentialité'));
-    await vers(t, find.text('Ma position partagée'));
-  },
-  'posplus': (t) async {
-    await ecrans['position']!(t);
-    await touche(t, find.text('Ajouter'));
-  },
   'urgences': (t) async {
     await onglet(t, 'Carte');
     await vers(t, find.text("Recherche d'urgence"));
@@ -227,8 +218,33 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Ma position').last);
   },
   'lieugrand': (t) async {
-    await ecrans['lieuenvoye']!(t);
+    final s = source(t);
+    await discussion(t, 'Papa');
+    s.suisMoi('papa', const Duration(hours: 1));
+    await pose(t);
     await touche(t, find.bySemanticsLabel('Ouvrir la carte').hitTestable().last);
+  },
+  'rejoint': (t) async {
+    await ecrans['lieu']!(t);
+    await touche(t, find.text('On se rejoint'));
+  },
+  'rejointrecu': (t) async {
+    final s = source(t);
+    await discussion(t, 'Papa');
+    s.arriveMessage('papa', const Rejoint());
+    await pose(t);
+  },
+  'rejointvif': (t) async {
+    await ecrans['rejointrecu']!(t);
+    await touche(t, find.text('Accepter'));
+  },
+  'rejointgrand': (t) async {
+    await ecrans['rejointvif']!(t);
+    await touche(t, find.bySemanticsLabel('Ouvrir la carte').hitTestable().last);
+  },
+  'rejointfini': (t) async {
+    await ecrans['rejointvif']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^Arrêter le partage')).last);
   },
   'rdv': (t) async {
     await discussion(t, 'Lina');
@@ -570,10 +586,24 @@ final Map<String, Chemin> ecrans = {
     await discussion(t, 'Noé');
     await touche(t, find.bySemanticsLabel('Ouvrir la photo').last);
   },
+  'grosenvoi': (t) async {
+    await ecrans['gros']!(t);
+    await touche(t, find.text('Renvoyer').last);
+  },
+  'grosattente': (t) async {
+    await ecrans['grosenvoi']!(t);
+    final s = source(t);
+    s.envoiFini('max', s.messages('max').last.id);
+    await pose(t);
+  },
+  'grosabsent': (t) async {
+    source(t).sansOriginal = true;
+    await ecrans['grosenvoi']!(t);
+  },
   'gros': (t) async {
     final s = source(t);
     await discussion(t, 'Max');
-    final fin = s.maintenant.add(const Duration(hours: 11, minutes: 42));
+    final fin = s.maintenant.add(const Duration(hours: 5, minutes: 42));
     s
       ..arriveMessage('max', Document('Visite.mov', 1800000000, ref: 'v', etat: EtatFichier.aTelecharger, fin: fin))
       ..arriveMessage('max', const Avis.perdu('Chantier.mov'));
@@ -687,6 +717,10 @@ final Map<String, Chemin> ecrans = {
     await vers(t, find.text('Thème'));
   },
   'confid': (t) => reglage(t, 'Confidentialité'),
+  'trouvable': (t) async {
+    await reglage(t, 'Confidentialité');
+    await touche(t, find.text('Suis-je trouvable\u202f?'));
+  },
   'confidbas': (t) async {
     await reglage(t, 'Confidentialité');
     await enBas(t);
@@ -753,10 +787,6 @@ final Map<String, Chemin> ecrans = {
     await amene(t, 'Arrêter');
     await t.dragFrom(const Offset(180, 200), const Offset(0, 1500));
     await pose(t);
-  },
-  'offrir': (t) async {
-    await ecrans['premium']!(t);
-    await vers(t, find.text('Confort offert'));
   },
   'cle': (t) async {
     await reglage(t, 'Mes données');

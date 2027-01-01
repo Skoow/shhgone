@@ -24,6 +24,7 @@ enum Fonction {
   vueUnique,
   documents,
   lieux,
+  rejoint,
   fiches,
   sondages,
   rendezVous,
@@ -33,6 +34,7 @@ enum Fonction {
   groupes,
   canaux,
   lienGroupe,
+  coupeLien,
   groupeEphemere,
   comptesCaches,
   demandeMot,
@@ -266,6 +268,10 @@ abstract class Source extends ChangeNotifier {
 
   /// Un lien neuf, à usage unique, valable 24 h ; un QR code neuf, d'une minute. Rien : pas de réseau.
   Future<String?> monLien();
+
+  /// Jusqu'à quand mon dernier lien peut servir ; rien : aucun. [coupeLien] l'annule.
+  DateTime? get lienFin => null;
+  void coupeLien() {}
   Future<CodeQr?> monCode();
 
   /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.
@@ -320,6 +326,7 @@ abstract class Source extends ChangeNotifier {
 
   /// Un membre nouveau reçoit une demande, et n'entre que s'il l'accepte.
   void rangeCercles(List<Cercle> l);
+
   List<Endroit> get endroits;
   void poseEndroit(Endroit e);
   void retireEndroit(String id);
@@ -365,8 +372,16 @@ abstract class Source extends ChangeNotifier {
   void telechargePhoto(String discussion, String message) {}
 
   /// Le gros fichier d'un [Avis.perdu], s'il est encore sur ce téléphone.
-  void renvoieFichier(String discussion, String message) {}
+
+  /// Un envoi neuf depuis ce téléphone. Faux : le fichier n'y est plus, il faut le choisir de nouveau.
+  Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async => false;
+  void arreteEnvoi(String discussion, String message) {}
   void arreteTelechargement(String discussion, String message) {}
+
+  /// « On se rejoint » : la demande, la réponse, et l'arrêt par l'un des deux.
+  void rejoins(String discussion) {}
+  void repondsRejoint(String discussion, String message, {required bool accepte}) {}
+  void arreteRejoint(String discussion, String message) {}
 
   /// Rendez-vous sûr : l'alerte part sans l'app de la personne, même téléphone éteint.
   void prolonge(String discussion, String message, Duration d) {}
@@ -417,7 +432,6 @@ abstract class Source extends ChangeNotifier {
   Future<bool> prendsOffre(Offre o) async => false;
   Future<bool> arreteOffre() async => false;
   Future<bool> reprendsOffre() async => false;
-  Future<bool> offreConfort(String contact) async => false;
 
   /// Mes couleurs, montrées à mes contacts tant que je suis abonné.
   void metsCouleurs(Confort c) {}

@@ -32,7 +32,7 @@ class CarteProtege extends StatelessWidget {
   Widget build(BuildContext context) => switch (x.etat) {
     EtatProtege.envoye => _ligne(
       context,
-      x.essais == 0 ? _masque(context) : _rate(context, x.essais),
+      x.essais == 0 ? _masque(context) : _rate(x.essais),
       nom: 'Message protégé, fermé',
     ),
     EtatProtege.ouvert => _ligne(
@@ -62,7 +62,7 @@ class CarteProtege extends StatelessWidget {
   };
 
   /// Le cadenas à gauche, et ce qu'on peut dire à côté ; ouvert, rien ne change de place.
-  Widget _ligne(BuildContext context, Widget dit, {String? nom, bool ouvert = false}) => Semantics(
+  Widget _ligne(BuildContext context, Widget dit, {String? nom, bool ouvert = false, bool encore = false}) => Semantics(
     label: nom,
     child: ConstrainedBox(
       constraints: BoxConstraints(minWidth: ouvert ? 0 : 186),
@@ -72,7 +72,7 @@ class CarteProtege extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            _Cadenas(ouvert: ouvert),
+            if (encore) const _Encore() else _Cadenas(ouvert: ouvert),
             Flexible(fit: ouvert ? FlexFit.loose : FlexFit.tight, child: dit),
           ],
         ),
@@ -119,21 +119,10 @@ class CarteProtege extends StatelessWidget {
     );
   }
 
-  Widget _rate(BuildContext context, int n, {bool encore = false}) => Column(
+  Widget _rate(int n) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
-    children: [
-      _phrase('Visage non reconnu'),
-      Wrap(
-        spacing: 14,
-        runSpacing: 5,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (encore) Text('Toucher pour réessayer', style: style(13, 500, _doux(context)).copyWith(height: 1.3)),
-          _Marques(n),
-        ],
-      ),
-    ],
+    children: [_phrase('Visage non reconnu'), _Marques(n)],
   );
 
   Color _doux(BuildContext context) => encreDe(context).withValues(alpha: .86);
@@ -229,7 +218,7 @@ class CarteProtege extends StatelessWidget {
         nom: 'Visage non reconnu, ${_essais(Protege.max - x.essais)}. Réessayer',
         retrait: .985,
         onTap: actif ? ouvre : null,
-        child: _ligne(context, _rate(context, x.essais, encore: true)),
+        child: _ligne(context, _rate(x.essais), encore: true),
       );
     }
     return Touche(
@@ -284,6 +273,26 @@ class _Marques extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Le visage n'a pas été reconnu : la flèche remplace le cadenas, on touche pour réessayer.
+class _Encore extends StatelessWidget {
+  const _Encore();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(color: Color(0xFFFFFFFF), shape: BoxShape.circle),
+    child: TweenAnimationBuilder(
+      tween: Tween(begin: -1.0, end: 0.0),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 420),
+      curve: vite,
+      builder: (_, v, e) => Transform.rotate(angle: v * 3, child: e),
+      child: const Ic('arrow-clockwise', taille: 23, couleur: Color(0xFF1B2A44)),
+    ),
+  );
 }
 
 /// Dans son rond ; l'anse se lève et bascule quand le message s'ouvre, et le rond passe au blanc.

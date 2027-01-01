@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
 import '../commun/temps.dart';
@@ -135,19 +136,18 @@ class _EcranHistoriqueState extends State<EcranHistorique> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 1,
                         children: [
-                          Text(
-                            '${jour(a.heure, s.maintenant)}, ${hm(a.heure)}',
-                            style: style(16, 500, c.encre).copyWith(height: 1.28),
-                          ),
+                          Text(jour(a.heure, s.maintenant), style: style(16, 500, c.encre).copyWith(height: 1.28)),
                           SensDuree(a, groupe: d.groupe),
                         ],
                       ),
                     ),
-                    SizedBox(
-                      width: 34,
-                      child: Center(
-                        child: Ic(iconeAppel(a), taille: 21, couleur: a.sens == SensAppel.manque ? c.danger : c.gris),
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: 3,
+                      children: [
+                        Ic(iconeAppel(a), taille: 21, couleur: a.sens == SensAppel.manque ? c.danger : c.gris),
+                        Heure(hm(a.heure)),
+                      ],
                     ),
                   ],
                 ),

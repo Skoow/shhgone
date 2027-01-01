@@ -14,14 +14,18 @@ import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import '../theme/trace.dart';
 
+String iconeEndroit(String nom) => switch (nom.toLowerCase()) {
+  'maison' => 'house',
+  'travail' => 'briefcase',
+  'chez mamie' => 'heart',
+  final n when RegExp('coll[èe]ge|lyc[ée]e|[ée]cole').hasMatch(n) => 'notebook',
+  _ => 'map-pin',
+};
+
 /// Où le groupe apprend que j'arrive.
 Future<void> ouvreEndroits(BuildContext context, String cercle) => feuille(
   context,
   titre: "Dire quand j'arrive",
-  info:
-      "Le groupe est informé de l'arrivée aux endroits activés uniquement. L'arrivée est comptée à 50 m de l'adresse, "
-      "après 2 min sur place. Si le GPS est imprécis, le cercle s'élargit seul, jusqu'à 100 m. Nombre d'endroits "
-      'illimité. Les adresses restent chiffrées sur le téléphone.',
   contenu: (f) {
     final s = Donnees.of(f), c = Th.of(f), z = s.cercles.firstWhere((x) => x.id == cercle);
     void met(String id, bool oui) => s.rangeCercles([
@@ -45,7 +49,7 @@ Future<void> ouvreEndroits(BuildContext context, String cercle) => feuille(
                       child: Row(
                         spacing: 14,
                         children: [
-                          Ic('map-pin', taille: 24, couleur: c.action),
+                          Ic(iconeEndroit(e.nom), taille: 24, couleur: c.action),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

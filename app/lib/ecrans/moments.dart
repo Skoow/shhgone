@@ -13,10 +13,10 @@ import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../commun/tirer.dart';
 import '../modele/modele.dart';
+import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
-import '../theme/oklch.dart';
 import '../commun/categorie.dart';
 import 'camera.dart';
 import 'conversation.dart';
@@ -253,7 +253,7 @@ class _Pour extends StatelessWidget {
     Widget un(Categorie? k, int n) {
       final t = k == null ? null : tonsCategorie(k.teinte, nuit: c.nuit);
       final oui = k == null ? v.pour.isEmpty : v.pour.contains(k.nom);
-      final encre = !oui ? c.encre : t?.sur ?? c.action;
+      final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, nu = k != null && !oui;
       return Touche(
         nom: '${k?.nom ?? 'Tous'}, $n',
         coche: oui,
@@ -267,20 +267,24 @@ class _Pour extends StatelessWidget {
         )),
         child: AnimatedContainer(
           duration: t2,
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-          decoration: BoxDecoration(
-            color: oui ? t?.plein ?? melange(c.action, c.carte, .14) : c.carte,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: oui ? t?.plein ?? c.action : c.carte, width: 1.8),
-          ),
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          padding: nu ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(color: oui ? ton : c.carte, borderRadius: BorderRadius.circular(22)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             spacing: 7,
             children: [
-              if (k != null) Ic(k.dessin, taille: 19, couleur: oui ? encre : t!.plein),
-              Flexible(child: Text.rich(avecEmojis(k?.nom ?? 'Tous', taille: 15.5), style: style(15.5, 560, encre))),
-              Text('$n', style: style(14, 500, oui ? encre : c.gris)),
+              if (k != null) Ic(k.dessin, taille: oui ? 22 : 20, couleur: oui ? sur : ton),
+              if (!nu) ...[
+                Flexible(
+                  child: Text.rich(
+                    avecEmojis(k?.nom ?? 'Tous', taille: 15.5),
+                    style: style(15.5, 600, oui ? sur : c.encre),
+                  ),
+                ),
+                Text('$n', style: style(14, 500, oui ? sur : c.gris)),
+              ],
             ],
           ),
         ),
@@ -342,7 +346,7 @@ class _Partage extends StatefulWidget {
 
 class _PartageState extends State<_Partage> {
   final _legende = TextEditingController();
-  _Public _pour = (pour: const [], public: false);
+  late _Public _pour = (pour: const [], public: Donnees.lis(context).reglages.rang(Choix.moments) == 1);
 
   @override
   void dispose() {

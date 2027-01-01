@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/choix.dart';
 import '../commun/composants.dart';
@@ -7,11 +8,11 @@ import '../commun/donnees.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
+import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
-import 'carte.dart' show maPosition;
-import '../theme/icones.dart';
+import 'trouvable.dart';
 
 class EcranConfidentialite extends StatelessWidget {
   const EcranConfidentialite({super.key});
@@ -19,37 +20,26 @@ class EcranConfidentialite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), n = s.bloques.length;
-    final voient = [
-      for (final p in s.contacts)
-        if (s.partageVers(p.id)) p.nom,
-    ];
     return PageTitre(
       titre: 'Confidentialité',
       retour: true,
       onglets: false,
       enfants: [
-        const _VueDeMoi(),
+        Groupe([
+          Ligne(
+            'magnifying-glass',
+            'Suis-je trouvable ?',
+            valeur: moyensDits(s),
+            onTap: () => va(context, (_) => const EcranTrouvable()),
+          ),
+        ]),
         const Groupe([LigneCle(Cle.strict)]),
-        const Groupe(titre: 'Compte', [LigneChoix(Choix.demandes)]),
-        if (s.sait(Fonction.groupes))
-          const Groupe(titre: 'Groupes', [
-            LigneChoix(Choix.groupes),
-            LigneChoix(Choix.horsContacts),
-            LigneCle(Cle.accord),
-          ]),
+        if (s.sait(Fonction.carte)) const _QuiMeVoit(),
+        if (s.sait(Fonction.groupes)) const Groupe(titre: 'Groupes', [LigneChoix(Choix.groupes), LigneCle(Cle.accord)]),
         Groupe(titre: 'Présence', [
           if (s.sait(Fonction.presence)) ...const [LigneCle(Cle.enLigne), LigneCle(Cle.saisie)],
           const LigneCle(Cle.vu),
         ]),
-        if (s.sait(Fonction.carte))
-          Groupe(titre: 'Position', [
-            Ligne(
-              'map-pin',
-              'Ma position partagée',
-              valeur: voient.isEmpty ? 'Non partagée' : 'Partagée avec ${voient.join(', ')}',
-              onTap: () => maPosition(context),
-            ),
-          ]),
         Groupe(titre: 'Liens et appels', [
           if (s.sait(Fonction.liens)) const LigneCle(Cle.apercu),
           if (s.sait(Fonction.appels)) const LigneCle(Cle.ip),
@@ -67,98 +57,61 @@ class EcranConfidentialite extends StatelessWidget {
   }
 }
 
-/// Ce que les autres voient de moi, à jour à chaque réglage.
-class _VueDeMoi extends StatelessWidget {
-  const _VueDeMoi();
+void _arrete(BuildContext context, Personne p) {
+  final s = Donnees.lis(context)..partage(p.id, false);
+  dit(context, '${p.nom} ne voit plus ma position', icone: 'map-pin', annule: () => s.partage(p.id, true));
+}
+
+/// Chaque partage de ma position, permanent ou pour un temps, s'arrête ici.
+class _QuiMeVoit extends StatelessWidget {
+  const _QuiMeVoit();
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi;
-    final introuvable = r.rang(Choix.demandes) == 1, presente = s.sait(Fonction.presence);
-    final enLigne = presente && r.actif(Cle.enLigne);
-    final presence = [
-      if (enLigne) 'En ligne',
-      if (presente && r.actif(Cle.saisie)) 'écrit…',
-      if (r.actif(Cle.vu)) 'Vu',
-    ].join(', ');
-    Widget vu(String qui, Widget image, String nom, String sous) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 13),
-        decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
-        child: Column(
-          children: [
-            Text(qui, textAlign: TextAlign.center, style: style(13, 400, c.gris, .1)),
-            const SizedBox(height: 11),
-            SizedBox(width: 62, height: 62, child: Center(child: image)),
-            const SizedBox(height: 7),
-            Text(
-              nom,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style(16, 700, c.encre).copyWith(height: 1.4),
-            ),
-            Text(
-              sous,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style(13, 400, c.gris).copyWith(height: 1.4),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 9),
-      child: Row(
-        spacing: 10,
-        children: [
-          introuvable
-              ? vu(
-                  'Un inconnu voit',
-                  Container(
-                    width: 58,
-                    height: 58,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(21)),
-                    child: Ic('eye-slash', taille: 26, couleur: c.gris),
-                  ),
-                  'Introuvable',
-                  'Aucun résultat',
-                )
-              : vu('Un inconnu voit', Avatar(moi, taille: 58, bouclier: false), moi.nom, '@${moi.compte}'),
-          vu(
-            'Un contact voit',
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Avatar(moi, taille: 58, bouclier: false),
-                if (enLigne)
-                  Positioned(
-                    right: -3,
-                    bottom: -3,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E9E5A),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.carte, width: 3),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            moi.nom,
-            presence.isEmpty ? 'Aucune présence' : presence,
+    final s = Donnees.of(context), c = Th.of(context), n = s.maintenant;
+    (DateTime, VoidCallback)? court(Discussion d, Message m) => switch (m.contenu) {
+      Lieu(:final fin?) when m.de == s.moi.id && fin.isAfter(n) => (fin, () => s.arreteSuivi(d.id, m.id)),
+      Rejoint(etat: EtatRejoint.active, :final quand?) => (quand, () => s.arreteRejoint(d.id, m.id)),
+      _ => null,
+    };
+    final l = <(Discussion, String, VoidCallback)>[
+      for (final d in s.discussions)
+        for (final m in s.messages(d.id))
+          if (court(d, m) case (final fin, final arrete)?) (d, 'Encore ${rebours(fin.difference(n))}', arrete),
+      for (final p in s.contacts)
+        if (s.partageVers(p.id))
+          if (s.discussion(p.id) case final d?) (d, "Jusqu'à l'arrêt", () => _arrete(context, p)),
+    ];
+    return Groupe(titre: 'Qui voit ma position', filet: 75, [
+      if (l.isEmpty) const Ligne('map-pin', 'Personne'),
+      for (final (d, sous, arrete) in l)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 9, 14, 9),
+          child: Row(
+            children: [
+              AvatarDiscussion(d, moi: s.moi.id, taille: 46),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d.nom, style: style(16, 500, c.encre).copyWith(height: 1.3)),
+                    Text(sous, style: style(14.5, 450, c.gris).copyWith(height: 1.3)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _Petit('Arrêter', nom: 'Ne plus partager ma position avec ${d.nom}', danger: true, onTap: arrete),
+            ],
           ),
-        ],
-      ),
-    );
+        ),
+    ]);
   }
 }
 
 class _Petit extends StatelessWidget {
-  const _Petit(this.texte, {required this.nom, required this.onTap});
+  const _Petit(this.texte, {required this.nom, required this.onTap, this.danger = false});
+  final bool danger;
   final String texte, nom;
   final VoidCallback onTap;
 
@@ -174,7 +127,7 @@ class _Petit extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 38),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(16)),
-          child: Text(texte, style: style(14.5, 600, c.encre)),
+          child: Text(texte, style: style(14.5, 600, danger ? c.danger : c.encre)),
         ),
       ),
     );

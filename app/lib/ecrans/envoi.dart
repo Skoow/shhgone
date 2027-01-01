@@ -58,7 +58,10 @@ List<_Choix> _choix(BuildContext context, Attente a) {
           () => feuille<void>(
             context,
             titre: 'Question à ${d.nom}',
-            info: "Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.",
+            info: const [
+              ('chat-text', "La réponse arrive d'abord,", 'le message attend'),
+              ('check', 'Acceptée,', 'le message part'),
+            ],
             contenu: (f) => _Question(a, onEnvoie: (q) => a.envoie(a.prends(), question: q)),
           ),
         ),

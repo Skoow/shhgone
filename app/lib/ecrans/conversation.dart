@@ -595,7 +595,9 @@ class _ConversationState extends State<_Conversation> {
                               final Avis a => Center(
                                 child: BulleAvis(
                                   a,
-                                  onGeste: () => a.fichier ? s.renvoieFichier(d.id, x.id) : s.renvoie(d.id),
+                                  heure: x.heure,
+                                  onGeste: () =>
+                                      a.fichier ? renvoieGros(context, d.id, x.id, a.texte) : s.renvoie(d.id),
                                   onEfface: () => s.efface(d.id, x.id, partout: false),
                                 ),
                               ),

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
+import '../commun/decompte.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/segments.dart';
@@ -21,11 +22,11 @@ const _sursis = Duration(minutes: 10);
 Future<void> nouveauRendezVous(BuildContext context, Discussion d) => feuille(
   context,
   titre: 'Rendez-vous sûr',
-  info:
-      '${d.groupe ? 'Le groupe' : d.nom} reçoit la demande et confirme. ${d.groupe ? 'La personne qui accepte' : d.nom} '
-      "voit alors la position et peut lancer une recherche. À l'heure prévue, l'app demande une confirmation\u202F; sans "
-      "réponse après 10 minutes, l'alerte est envoyée. «\u00A0Je vais bien\u00A0» arrête tout, partage compris. "
-      'Téléphone éteint\u202F: dernière position connue.',
+  info: const [
+    ('bell', 'Deux rappels,', "5 minutes avant, puis à l'heure"),
+    ('map-pin', 'Sans réponse après 10 minutes,', 'ma position part en direct'),
+    ('user', 'Moi seul', "peux l'arrêter"),
+  ],
   contenu: (_) => _Nouveau(d),
 );
 
@@ -93,12 +94,12 @@ class CarteRendezVous extends StatelessWidget {
     super.key,
     required this.discussion,
     required this.message,
-    required this.de,
     required this.fond,
     required this.actif,
   });
   final RendezVous x;
-  final String discussion, message, de;
+  final String discussion;
+  final Message message;
   final Color fond;
   final bool actif;
 
@@ -106,10 +107,10 @@ class CarteRendezVous extends StatelessWidget {
     child: Touche(
       onTap: actif ? f : null,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 42),
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(22)),
         child: Text(t, textAlign: TextAlign.center, style: style(15, 600, encre)),
       ),
     ),
@@ -118,7 +119,7 @@ class CarteRendezVous extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = encreDe(context);
-    final s = Donnees.of(context), moi = de == s.moi.id;
+    final s = Donnees.of(context), moi = message.de == s.moi.id;
     return SizedBox(
       width: 250,
       child: Column(
@@ -138,18 +139,34 @@ class CarteRendezVous extends StatelessWidget {
   }
 
   List<Widget> _mien(BuildContext context, Color k) {
-    final s = Donnees.of(context), c = Th.of(context), d = s.discussion(discussion);
+    final s = Donnees.of(context), d = s.discussion(discussion);
     final v = x.veilleur == null ? null : s.personne(x.veilleur!), fini = x.etat == EtatVeille.finie;
     final grand = style(36, 640, k, -1).copyWith(height: 1.1, fontFeatures: const [FontFeature.tabularFigures()]);
     return [
       const SizedBox(height: 12),
       Text(fini ? 'Réponse envoyée à' : 'Réponse avant', style: style(14, 400, k.withValues(alpha: .8))),
-      Text(hm(x.reponse ?? x.fin), style: grand),
-      if (!fini)
-        Text(
-          rebours(x.fin.difference(s.maintenant)),
-          style: style(16, 600, k.withValues(alpha: .85)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-        ),
+      Row(
+        children: [
+          Expanded(child: Text(hm(x.reponse ?? x.fin), style: grand)),
+          if (!fini)
+            Touche(
+              nom: '30 minutes de plus',
+              onTap: actif ? () => s.prolonge(discussion, message.id, const Duration(minutes: 30)) : null,
+              child: SizedBox(
+                height: 44,
+                child: Center(
+                  child: Container(
+                    height: 36,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
+                    decoration: BoxDecoration(color: k.withValues(alpha: .14), borderRadius: BorderRadius.circular(18)),
+                    child: Text('+ 30 min', style: style(14.5, 600, k)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
@@ -192,19 +209,15 @@ class CarteRendezVous extends StatelessWidget {
             ),
           ),
         ),
-        Row(
-          spacing: 7,
-          children: [
-            _bouton('Je vais bien', () => s.jeVaisBien(discussion, message), fond: c.action, encre: c.sur),
-            _bouton(
-              '+ 30 min',
-              () => s.prolonge(discussion, message, const Duration(minutes: 30)),
-              fond: k,
-              encre: fond,
-            ),
-          ],
+        Decompte(
+          'Je vais bien',
+          fin: x.fin,
+          duree: x.fin.difference(message.heure),
+          onTap: actif ? () => s.jeVaisBien(discussion, message.id) : null,
+          fond: k,
+          encre: fond,
+          contour: k,
         ),
-        const SizedBox(height: 3),
       ],
     ];
   }
@@ -214,7 +227,7 @@ class CarteRendezVous extends StatelessWidget {
     return [
       const SizedBox(height: 3),
       Text(switch (x.etat) {
-        EtatVeille.demandee => "${s.personne(de)?.nom ?? ''} demande une veille jusqu'à $h",
+        EtatVeille.demandee => "${s.personne(message.de)?.nom ?? ''} demande une veille jusqu'à $h",
         EtatVeille.active => "Veille active jusqu'à $h",
         EtatVeille.refusee => 'Veille refusée',
         EtatVeille.finie => 'Tout va bien',
@@ -227,11 +240,11 @@ class CarteRendezVous extends StatelessWidget {
             children: [
               _bouton(
                 'Je ne peux pas',
-                () => s.repondsVeille(discussion, message, accepte: false),
+                () => s.repondsVeille(discussion, message.id, accepte: false),
                 fond: k.withValues(alpha: .15),
                 encre: k,
               ),
-              _bouton('Je veille', () => s.repondsVeille(discussion, message, accepte: true), fond: k, encre: fond),
+              _bouton('Je veille', () => s.repondsVeille(discussion, message.id, accepte: true), fond: k, encre: fond),
             ],
           ),
         ),

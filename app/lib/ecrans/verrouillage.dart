@@ -40,17 +40,18 @@ class EcranVerrouillage extends StatelessWidget {
           alerte: jamais,
           part: const [0.0, .25, .5, .8, 1.0][i],
         ),
-        const Groupe(titre: 'Application', [LigneChoix(Choix.delai, info: true)]),
+        const Groupe(titre: 'Application', [LigneChoix(Choix.delai)]),
         if (s.sait(Fonction.verrou)) const Groupe(titre: 'Discussions verrouillées', [LigneChoix(Choix.ouverture)]),
         if (s.sait(Fonction.cachees))
           Groupe(titre: 'Discussions cachées', [
             Ligne(
               'eye-slash',
               'Code secret',
-              info:
-                  'Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la '
-                  'touche Rechercher du clavier. Après 5 codes faux de suite, il ne répond plus pendant une minute, puis '
-                  'de plus en plus longtemps, 1 h au plus.',
+              info: const [
+                ('eye-slash', 'Cachée partout :', 'discussions, contacts, appels'),
+                ('magnifying-glass', 'Pour la revoir,', 'taper le code dans Rechercher'),
+                ('clock', '5 codes faux :', "une pause, qui s'allonge"),
+              ],
               valeur: s.codeSecret > 0 ? '${s.codeSecret} chiffres' : 'Non défini',
               onTap: () async {
                 if (await s.prouve() && context.mounted) await _codeSecret(context);
@@ -76,7 +77,6 @@ class _CodeSecret extends StatefulWidget {
 
 class _CodeSecretState extends State<_CodeSecret> {
   final _code = TextEditingController(), _foyer = FocusNode();
-  late var _cases = Donnees.lis(context).codeSecret == 6 ? 6 : 4;
 
   @override
   void initState() {
@@ -102,7 +102,7 @@ class _CodeSecretState extends State<_CodeSecret> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), n = _code.text.length;
+    final c = Th.of(context), n = _code.text.length, cases = n > 4 ? 6 : 4;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -118,7 +118,7 @@ class _CodeSecretState extends State<_CodeSecret> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 10,
                 children: [
-                  for (var i = 0; i < _cases; i++)
+                  for (var i = 0; i < cases; i++)
                     Flexible(
                       child: Container(
                         height: 56,
@@ -149,9 +149,9 @@ class _CodeSecretState extends State<_CodeSecret> {
                   texte: _code,
                   foyer: _foyer,
                   indice: '',
-                  nom: 'Nouveau code, $_cases chiffres',
+                  nom: 'Nouveau code, 4 ou 6 chiffres',
                   clavier: TextInputType.number,
-                  filtres: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(_cases)],
+                  filtres: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
                   suggestions: false,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -159,23 +159,8 @@ class _CodeSecretState extends State<_CodeSecret> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Center(
-          child: Touche(
-            onTap: () => setState(() {
-              _cases = _cases == 4 ? 6 : 4;
-              if (n > _cases) _code.text = _code.text.substring(0, _cases);
-            }),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.center,
-              child: Text('Utiliser ${_cases == 4 ? 6 : 4} chiffres', style: style(15, 600, c.action)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Gros('Enregistrer', onTap: n == _cases ? _enregistre : null),
+        const SizedBox(height: 18),
+        Gros('Enregistrer', onTap: n == cases ? _enregistre : null),
       ],
     );
   }

@@ -32,11 +32,11 @@ const _palette = [
 Future<void> mesIdentites(BuildContext context) => feuille(
   context,
   titre: 'Mes identités',
-  info:
-      'Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent '
-      'pas voir que deux identités sont la même personne. Toutes tiennent au même compte\u202F: même passkey, même clé '
-      'de récupération. Hors ligne\u202F: ni message, ni appel, ni notification pour cette identité. La première '
-      'identité ne se supprime jamais et ne se met pas hors ligne\u202F: elle a «\u00A0Ne pas déranger\u00A0».',
+  info: const [
+    ('users', 'Séparées :', 'noms, contacts et discussions'),
+    ('eye-slash', 'Les autres', "ne voient pas qu'elles sont à la même personne"),
+    ('timer', 'Jetable :', 'une à la fois, pour une soirée ou une vente'),
+  ],
   contenu: (_) => _Identites(context),
 );
 

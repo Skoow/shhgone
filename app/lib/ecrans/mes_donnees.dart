@@ -39,14 +39,7 @@ class EcranDonnees extends StatelessWidget {
               'user-focus',
               'Nom de compte',
               valeur: '@${s.moi.compte}',
-              onTap: () => feuille<void>(
-                context,
-                titre: 'Nom de compte',
-                info:
-                    "3 changements par an. L'ancien nom reste bloqué 30 jours, contre l'usurpation. Les majuscules sont "
-                    'affichées mais ne comptent pas, et se modifient à tout moment.',
-                contenu: (_) => const ChangeCompte(),
-              ),
+              onTap: () => feuille<void>(context, titre: 'Nom de compte', contenu: (_) => const ChangeCompte()),
             ),
           Ligne('device-mobile', 'Changer de téléphone', onTap: () => changeTelephone(context)),
           if (s.sait(Fonction.revoirClef)) Ligne('key', 'Afficher ma clé', onTap: () => revoisClef(context)),
@@ -57,9 +50,6 @@ class EcranDonnees extends StatelessWidget {
             'trash',
             'Tout effacer',
             danger: true,
-            info:
-                'Efface les messages envoyés chez les autres, les discussions de ce téléphone et les groupes. '
-                'Conservés : le compte, les contacts et les trajets enregistrés.',
             onTap: () => confirme(
               'Tout effacer\u202F?',
               'Les messages envoyés sont effacés chez les autres, avec les discussions de ce téléphone et les groupes. '
@@ -76,9 +66,6 @@ class EcranDonnees extends StatelessWidget {
             'trash',
             'Supprimer mon compte',
             danger: true,
-            info:
-                'Suppression définitive : nom, contacts, discussions et trajets. Un compte jamais ouvert pendant 14 '
-                'mois est aussi supprimé.',
             onTap: () => confirme(
               'Supprimer mon compte\u202F?',
               'Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.',

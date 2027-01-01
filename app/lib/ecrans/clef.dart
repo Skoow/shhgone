@@ -23,9 +23,10 @@ import '../theme/oklch.dart';
 Future<void> montreClef(BuildContext context, String clef, {bool confirmee = true}) => feuille(
   context,
   titre: 'Clé de récupération',
-  info:
-      "Elle ouvre le compte en cas de perte du téléphone. Nous n'y avons pas accès\u202F: sans elle ni passkey, le compte "
-      'est perdu.',
+  info: const [
+    ('device-mobile', 'Téléphone perdu :', 'elle rouvre le compte'),
+    ('warning', 'À garder en lieu sûr :', "nous ne l'avons pas"),
+  ],
   retient: true,
   contenu: (_) => Abri(child: _Montre(clef.split('-'), confirmee: confirmee)),
 );

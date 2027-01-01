@@ -68,12 +68,6 @@ String dureeAppel(Duration d) => d.inHours > 0
     : '${d.inSeconds} s';
 
 /// Temps restant, arrondi vers le haut : « 5 j », « 17 h », « 4 min ».
-/// Ce qui reste, à la minute : « 11 h 42 ».
-String resteMinutes(Duration d) {
-  final m = max(0, d.inMinutes);
-  return m < 60 ? '$m min' : '${m ~/ 60} h ${'${m % 60}'.padLeft(2, '0')}';
-}
-
 String reste(Duration d) {
   int haut(int unite) => (d.inSeconds + unite - 1) ~/ unite;
   return d.inSeconds > 47 * 3600
@@ -117,10 +111,14 @@ String enOctets(int n) {
   return '${(u == 'Mo' && v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceFirst('.', ',')} $u';
 }
 
-/// Ce qui reste, à la seconde : « 1:59:55 », « 4:07 ».
+/// Ce qui reste avant la fin, écrit pareil partout : « 5 h 42 », « 59 min », « 45 s ».
 String rebours(Duration d) {
-  final s = d.isNegative ? 0 : d.inSeconds, h = s ~/ 3600;
-  return '${h > 0 ? '$h:${_deux(s ~/ 60 % 60)}' : s ~/ 60}:${_deux(s % 60)}';
+  final s = max(0, d.inSeconds);
+  return s < 60
+      ? '$s s'
+      : s < 3600
+      ? '${s ~/ 60} min'
+      : '${s ~/ 3600} h ${_deux(s ~/ 60 % 60)}';
 }
 
 String moisCourt(DateTime d) => _moisCourts[d.month - 1];

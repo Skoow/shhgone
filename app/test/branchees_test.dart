@@ -16,6 +16,8 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.vueUnique: (ecrans['vocal']!, () => _nom('Une seule écoute')),
   Fonction.documents: (ecrans['joindre']!, () => _nom('Document')),
   Fonction.lieux: (ecrans['joindre']!, () => _nom('Position')),
+  Fonction.rejoint: (ecrans['lieu']!, () => find.text('On se rejoint')),
+  Fonction.coupeLien: (ecrans['trouvable']!, () => find.text("Personne ne peut m'ajouter par un lien")),
   Fonction.fiches: (ecrans['joindre']!, () => _nom('Contact')),
   Fonction.sondages: (ecrans['joindre']!, () => _nom('Sondage')),
   Fonction.rendezVous: (ecrans['joindre']!, () => _nom('Rendez-vous sûr')),
@@ -103,7 +105,7 @@ void main() {
 
   for (final ecran in [
     'discussions', 'menudisc', 'conversation', 'groupeconv', 'menu', 'fiche', 'fichegroupe', 'themed', 'contacts',
-    'nouveau', 'reglages', 'confid', 'confidbas', 'verrou', 'couleurs', 'donnees', 'apropos', //
+    'nouveau', 'reglages', 'trouvable', 'confid', 'confidbas', 'verrou', 'couleurs', 'donnees', 'apropos', //
   ]) {
     testWidgets("$ecran : rien de branché, l'écran tient", (t) async {
       await ouvre(t, taille: petit, texte: 1.5, branchees: const {});

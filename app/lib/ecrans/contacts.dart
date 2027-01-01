@@ -63,27 +63,24 @@ class _EcranContactsState extends State<EcranContacts> {
     void ouvre(Personne p) => ouvreDiscussion(context, p.id);
     return PageTitre(
       titre: 'Contacts',
-      droite: Row(
-        spacing: 8,
-        children: [
-          Rond('link', nom: 'Mon lien', couleur: c.encre, onTap: () => monLien(context)),
+      muet: true,
+      sous: Recherche(
+        texte: _cherche,
+        indice: 'Rechercher ou ajouter',
+        fond: c.carte,
+        fins: [
+          Rond('link', nom: 'Mon lien', fond: c.carte, couleur: c.encre, verre: false, onTap: () => monLien(context)),
           if (s.sait(Fonction.codeQr))
             Rond(
               'qr-code',
               nom: 'Mon QR code',
+              fond: c.carte,
               couleur: c.encre,
+              verre: false,
               onTap: () => va<void>(context, (_) => const EcranProfil()),
             ),
         ],
-      ),
-      sous: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Recherche(
-          texte: _cherche,
-          indice: 'Rechercher ou ajouter',
-          fond: c.carte,
-          onChanged: (_) => setState(() {}),
-        ),
+        onChanged: (_) => setState(() {}),
       ),
       enfants: [
         if (mot.isEmpty && s.sait(Fonction.moments)) const RangeeMoments(),

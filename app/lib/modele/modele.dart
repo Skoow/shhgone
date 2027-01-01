@@ -49,10 +49,16 @@ class Personne {
 
 enum GenreNom { uni, degrade, lettres }
 
+/// L'espace en ligne sans abonnement, en Go.
+const goGratuit = 3;
+
+/// Un gros fichier attend sur le serveur, ce temps-là au plus depuis la fin de l'envoi.
+const grosFichier = 50000000, grosFichierMax = 3000000000, grosFichierGarde = Duration(hours: 6);
+
 /// Ce que chaque offre permet vraiment, le serveur et le moteur le disent ; ceci n'est que l'affiche.
 enum Offre {
-  confort('Confort', '3,50 €', 10, 7),
-  premium('Premium', '5,50 €', 20, 15);
+  confort('Confort', '3,50 €', 5, 7),
+  premium('Premium', '5,50 €', 10, 15);
 
   const Offre(this.nom, this.prix, this.go, this.joursMoment);
   final String nom, prix;
@@ -60,15 +66,12 @@ enum Offre {
 }
 
 class Abonnement {
-  const Abonnement(this.offre, this.fin, {this.arrete = false, this.offert});
+  const Abonnement(this.offre, this.fin, {this.arrete = false});
   final Offre offre;
 
   /// Renouvelé ce jour-là ; [arrete] : il finit ce jour-là.
   final DateTime fin;
   final bool arrete;
-
-  /// Premium : qui reçoit Confort. Le choix ne se change pas.
-  final String? offert;
 }
 
 /// Les couleurs d'un abonné, en rangs des teintes de Confort.
@@ -270,7 +273,8 @@ class Sondage extends Contenu {
       Sondage(question, r, fin: fin, ouvert: ouvert, plusieurs: plusieurs, cache: cache, inscrits: inscrits);
 }
 
-enum EtatFichier { aTelecharger, arrive, ici, rate }
+/// [envoi] : le mien part ; [attente] : le serveur le garde jusqu'à sa réception.
+enum EtatFichier { aTelecharger, arrive, ici, rate, envoi, attente }
 
 class Document extends Contenu {
   const Document(
@@ -300,7 +304,7 @@ class Document extends Contenu {
   /// Où il est écrit sur le téléphone ; vide : nulle part, il s'ouvre dans l'app.
   final String dossier;
 
-  Document avec({EtatFichier? etat, double? part, bool? vueUnique}) => Document(
+  Document avec({EtatFichier? etat, double? part, bool? vueUnique, DateTime? fin}) => Document(
     nom,
     octets,
     ref: ref,
@@ -308,8 +312,20 @@ class Document extends Contenu {
     part: part ?? this.part,
     vueUnique: vueUnique ?? this.vueUnique,
     dossier: dossier,
-    fin: fin,
+    fin: fin ?? this.fin,
   );
+}
+
+enum EtatRejoint { demandee, active, refusee, annulee, terminee, rencontre }
+
+/// Deux positions en direct jusqu'à la rencontre. Rien ne part avant l'accord de l'autre.
+class Rejoint extends Contenu {
+  const Rejoint({this.etat = EtatRejoint.demandee, this.quand});
+  static const duree = Duration(hours: 1);
+  final EtatRejoint etat;
+
+  /// Active : sa fin, au plus tard. Finie : l'heure où elle l'est.
+  final DateTime? quand;
 }
 
 /// Un point fixe ou, [direct], ma position tant que je la partage.
@@ -395,6 +411,7 @@ String enMots(Contenu c) => switch (c) {
   Sondage(:final question) => question,
   Document(:final nom) => nom,
   Lieu(:final direct) => direct ? 'Position en direct' : 'Lieu',
+  Rejoint() => 'On se rejoint',
   RendezVous() => 'Rendez-vous sûr',
   Avis(:final texte) => texte,
   ThemePropose(:final theme) => 'Thème « ${nomDuTheme(theme)} »',
@@ -407,7 +424,7 @@ bool seTransfere(Contenu c) => switch (c) {
   Lieu(:final direct) => !direct,
   Vocal(:final ecouteUnique) => !ecouteUnique,
   Texte() || FicheContact() => true,
-  Protege() || Sondage() || RendezVous() || Avis() || ThemePropose() => false,
+  Protege() || Sondage() || Rejoint() || RendezVous() || Avis() || ThemePropose() => false,
 };
 
 class Message {

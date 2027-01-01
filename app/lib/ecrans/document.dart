@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../commun/composants.dart';
+import '../commun/decompte.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -80,6 +81,40 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
   );
 }
 
+/// Le fichier repart de ce téléphone, du début ; s'il n'y est plus, on le choisit de nouveau.
+Future<void> renvoieGros(BuildContext context, String discussion, String message, String nom) async {
+  final s = Donnees.lis(context);
+  if (await s.renvoieFichier(discussion, message) || !context.mounted) return;
+  await feuille<void>(
+    context,
+    titre: 'Fichier introuvable',
+    contenu: (f) {
+      final c = Th.of(f);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Center(child: Duo('file', taille: 54, couleur: c.action)),
+          Text(
+            "$nom n'est plus sur ce téléphone.",
+            textAlign: TextAlign.center,
+            style: style(16, 450, c.encre).copyWith(height: 1.4),
+          ),
+          Gros(
+            'Choisir le fichier',
+            onTap: () async {
+              final nav = Navigator.of(f), x = await s.choisisDocument();
+              if (x == null) return;
+              nav.pop();
+              await s.renvoieFichier(discussion, message, choisi: x);
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Fichiers qui lancent ou installent quelque chose, ou ouvrent une page qui peut se faire passer pour une autre.
 final _programme = RegExp(
   r'\.(apk|apks|apkm|xapk|htm|html|xhtml|mht|svg|js|exe|msi|bat|cmd|com|scr|vbs|ps1|sh|jar|lnk|iso|dmg|pkg|app|command|'
@@ -149,15 +184,44 @@ class _CarteDocumentState extends State<CarteDocument> {
             Touche(nom: 'Ouvrir ${x.nom}', retrait: .985, onTap: onOuvre, child: tete)
           else
             tete,
-          if (bouton case (final icone, final t))
+          if (x.etat == EtatFichier.envoi)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Touche(
+                nom: "Annuler l'envoi de ${x.nom}",
+                onTap: onArrete,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: k.withValues(alpha: .15), borderRadius: BorderRadius.circular(22)),
+                  child: Text('Annuler', style: style(15, 600, k)),
+                ),
+              ),
+            )
+          else if (x.fin case final f? when x.etat == EtatFichier.aTelecharger || x.etat == EtatFichier.attente)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Decompte(
+                x.etat == EtatFichier.attente ? 'Annuler' : 'Télécharger',
+                nom: '${x.etat == EtatFichier.attente ? "Annuler l'envoi de" : 'Télécharger'} ${x.nom}',
+                icone: x.etat == EtatFichier.attente ? null : 'download-simple',
+                fin: f,
+                duree: grosFichierGarde,
+                onTap: x.etat == EtatFichier.attente ? onArrete : onTelecharge,
+                fond: k,
+                encre: fond,
+                contour: k,
+              ),
+            )
+          else if (bouton case (final icone, final t))
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Touche(
                 nom: '$t ${x.nom}',
                 onTap: onTelecharge,
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 42),
-                  decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(16)),
+                  constraints: const BoxConstraints(minHeight: 44),
+                  decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(22)),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: 8,
@@ -167,22 +231,6 @@ class _CarteDocumentState extends State<CarteDocument> {
                     ],
                   ),
                 ),
-              ),
-            ),
-          if (x.fin case final f? when x.etat == EtatFichier.aTelecharger || x.part == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 9),
-              child: Row(
-                spacing: 6,
-                children: [
-                  Ic('hourglass-medium', taille: 15, couleur: k),
-                  Flexible(
-                    child: Text(
-                      'Encore ${resteMinutes(f.difference(Donnees.of(context).maintenant))}',
-                      style: style(13.5, 600, k.withValues(alpha: .92)),
-                    ),
-                  ),
-                ],
               ),
             ),
         ],
@@ -201,9 +249,12 @@ class _Tete extends StatelessWidget {
   String get _sous {
     if (x.etat == EtatFichier.rate) return 'Pas téléchargé';
     final poids = enOctets(x.octets);
-    if (x.etat == EtatFichier.arrive) return '${enOctets((x.octets * x.part).round())} sur $poids';
+    final deja = '${enOctets((x.octets * x.part).round())} sur $poids';
+    if (x.etat == EtatFichier.arrive) return deja;
+    if (x.etat == EtatFichier.envoi) return 'Envoi, $deja';
+    if (x.etat == EtatFichier.attente) return '$poids, en attente';
     if (x.dossier.isNotEmpty) return '$poids · ${x.dossier}';
-    return x.vueUnique ? '$poids · Une seule vue' : poids;
+    return poids;
   }
 
   @override
@@ -264,7 +315,7 @@ class _Rond extends StatelessWidget {
             size: const Size.square(56),
             painter: _Anneau(
               encre,
-              part: x.etat == EtatFichier.arrive ? x.part : null,
+              part: x.etat == EtatFichier.arrive || x.etat == EtatFichier.envoi ? x.part : null,
               perce: recu || x.vueUnique || x.etat == EtatFichier.rate,
             ),
           ),

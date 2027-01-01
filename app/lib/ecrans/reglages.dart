@@ -33,6 +33,7 @@ class EcranReglages extends StatelessWidget {
     void vers(Widget p) => va<void>(context, (_) => p);
     return PageTitre(
       titre: 'Réglages',
+      muet: true,
       enfants: [
         Groupe([
           Touche(
@@ -102,6 +103,7 @@ class EcranReglages extends StatelessWidget {
           Ligne(
             'sun',
             'Thème automatique',
+            valeur: r.jour == Jour.auto ? 'Suit le téléphone' : 'Choisi à la main',
             coche: r.jour == Jour.auto,
             onTap: () => s.regle(r.avec(jour: r.jour != Jour.auto ? Jour.auto : (c.nuit ? Jour.nuit : Jour.jour))),
           ),
@@ -109,6 +111,7 @@ class EcranReglages extends StatelessWidget {
             Ligne(
               'moon',
               'Thème nuit',
+              valeur: c.nuit ? 'Fonds sombres' : 'Fonds clairs',
               coche: c.nuit,
               onTap: () => s.regle(r.avec(jour: c.nuit ? Jour.jour : Jour.nuit)),
             ),

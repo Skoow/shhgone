@@ -9,7 +9,7 @@ import 'donnees.dart';
 import 'feuille.dart';
 import 'page.dart';
 
-void _tenue(BuildContext context) => dit(context, 'Verrouillé par le mode strict', icone: 'eye-slash');
+void tenueStricte(BuildContext context) => dit(context, 'Verrouillé par le mode strict', icone: 'eye-slash');
 
 /// Un réglage oui ou non. En mode strict, ce qu'il tient se grise et dit pourquoi.
 class LigneCle extends StatelessWidget {
@@ -22,21 +22,19 @@ class LigneCle extends StatelessWidget {
     return Ligne(
       cle.icone,
       cle.titre,
+      valeur: r.actif(cle) ? cle.oui : cle.non,
       info: cle.info,
       coche: r.actif(cle),
       tenue: r.tenu(cle),
-      onTap: () => r.tenu(cle) ? _tenue(context) : s.regle(r.bascule(cle)),
+      onTap: () => r.tenu(cle) ? tenueStricte(context) : s.regle(r.bascule(cle)),
     );
   }
 }
 
 /// Un réglage à plusieurs valeurs, choisies dans une feuille.
 class LigneChoix extends StatelessWidget {
-  const LigneChoix(this.choix, {super.key, this.info = false});
+  const LigneChoix(this.choix, {super.key});
   final Choix choix;
-
-  /// L'explication se lit aussi sur la ligne.
-  final bool info;
 
   @override
   Widget build(BuildContext context) {
@@ -44,13 +42,12 @@ class LigneChoix extends StatelessWidget {
     return Ligne(
       choix.icone,
       choix.titre,
-      info: info ? choix.info : null,
       valeur: choix == Choix.horaires && r.rang(choix) == choix.valeurs.length - 1
           ? '${_heure(r.calme.$1)} à ${_heure(r.calme.$2)}'
           : r.valeur(choix),
       tenue: r.tenuChoix(choix),
       onTap: () => r.tenuChoix(choix)
-          ? _tenue(context)
+          ? tenueStricte(context)
           : feuille<void>(
               context,
               titre: choix.titre,

@@ -233,6 +233,7 @@ class EcranThemes extends StatelessWidget {
             Ligne(
               'image',
               Cle.dessins.titre,
+              valeur: r.actif(Cle.dessins) ? Cle.dessins.oui : Cle.dessins.non,
               coche: r.actif(Cle.dessins),
               onTap: () => s.regle(r.bascule(Cle.dessins)),
             ),

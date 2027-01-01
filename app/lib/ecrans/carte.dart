@@ -7,7 +7,6 @@ import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
-import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/gens.dart';
@@ -54,6 +53,7 @@ class _EcranCarteState extends State<EcranCarte> {
     if (cercles.isEmpty) {
       return PageTitre(
         titre: widget.enPage ? 'Famille' : 'Carte',
+        muet: !widget.enPage,
         retour: widget.enPage,
         onglets: !widget.enPage,
         enfants: [
@@ -84,6 +84,7 @@ class _EcranCarteState extends State<EcranCarte> {
     ];
     return PageTitre(
       titre: 'Carte',
+      muet: true,
       enfants: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -166,7 +167,11 @@ class _EcranCarteState extends State<EcranCarte> {
           Ligne(
             'path',
             'Mon trajet, 72 h',
-            valeur: voient ? 'Pour ceux qui voient ma position' : 'Partage de position requis',
+            valeur: !voient
+                ? 'Partage de position requis'
+                : z.trajet
+                ? 'Visible par ceux qui voient ma position'
+                : 'Personne ne voit où je suis passé',
             coche: z.trajet && voient,
             tenue: !voient,
             onTap: voient ? () => _change(s, z.avec(trajet: !z.trajet)) : null,
@@ -689,80 +694,6 @@ Widget _retirable(
   );
 }
 
-Future<void> maPosition(BuildContext context) => feuille(
-  context,
-  titre: 'Ma position partagée',
-  info:
-      "Ces personnes voient la position en continu, jusqu'à leur retrait. Vers 5 % de batterie, un dernier point est "
-      'envoyé automatiquement. Balayer une ligne vers la gauche pour retirer une personne.',
-  contenu: (f) {
-    final s = Donnees.of(f), l = s.contacts.where((p) => s.partageVers(p.id)).toList();
-    return Groupe(marge: 0, [
-      for (final p in l)
-        _retirable(
-          f,
-          p,
-          sous: [
-            for (final z in s.cercles)
-              if (z.membres.contains(p.id)) z.nom,
-          ].join(', ').ifEmpty('Contact'),
-          nom: 'Retirer',
-          retire: () {
-            s.partage(p.id, false);
-            dit(f, '${p.nom} ne voit plus votre position', icone: 'map-pin', annule: () => s.partage(p.id, true));
-          },
-        ),
-      Ligne('plus', l.isEmpty ? "Partager avec quelqu'un" : 'Ajouter', onTap: () => _partage(f)),
-    ]);
-  },
-);
-
-Future<void> _partage(BuildContext context) {
-  final s = Donnees.lis(context), choisis = <String>{};
-  final libres = [
-    for (final p in s.contacts)
-      if (!s.partageVers(p.id)) p,
-  ];
-  return feuille(
-    context,
-    titre: 'Qui verra ma position ?',
-    contenu: (f) {
-      void avec(Iterable<Personne> l) {
-        for (final p in l) {
-          s.partage(p.id, true);
-        }
-        dit(
-          context,
-          '${enumere(l.map((p) => p.nom))} ${l.length > 1 ? 'voient' : 'voit'} votre position',
-          icone: 'map-pin',
-        );
-        Navigator.of(f).pop();
-      }
-
-      if (libres.isEmpty) {
-        return Text('Tous les contacts la voient déjà.', style: style(15.5, 400, Th.of(f).gris));
-      }
-      return StatefulBuilder(
-        builder: (_, refais) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final z in s.cercles)
-              if (libres.where((p) => z.membres.contains(p.id)) case final l when l.isNotEmpty)
-                Geste('Tout le groupe ${z.nom}', onTap: () => avec(l)),
-            const SizedBox(height: 8),
-            _gens(libres, choisis, refais),
-            const SizedBox(height: 18),
-            Gros(
-              'Partager',
-              onTap: choisis.isEmpty ? null : () => avec(libres.where((p) => choisis.contains(p.id)).toList()),
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
 Widget _gens(List<Personne> l, Set<String> choisis, StateSetter refais) => Gens(
   [for (final p in l) (id: p.id, nom: p.nom, image: Avatar(p, taille: Gens.image, bouclier: false))],
   choisis: choisis,
@@ -775,9 +706,6 @@ Future<String?> _nouveau(BuildContext context) {
   return feuille<String>(
     context,
     titre: 'Nouveau groupe',
-    info:
-        'Un groupe ne voit que ce qui lui est partagé. Rien par défaut. ${Cercle.membresMax} personnes au plus par '
-        'groupe, ${Cercle.max} groupes au plus. Chacun reçoit une demande et accepte ou non.',
     contenu: (f) => StatefulBuilder(
       builder: (_, refais) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
