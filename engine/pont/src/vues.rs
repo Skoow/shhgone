@@ -9,7 +9,9 @@ use shhdrop_messagerie::app::App;
 use shhdrop_messagerie::coffres::{Bouclier, Verrou};
 use shhdrop_messagerie::contacts::DemandeRecue;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
-use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Invite, Ligne, Piece, Sondage};
+use shhdrop_messagerie::discussions::{
+    Corps, Discussions, Etat, Invite, Ligne, NOTES, Piece, Sondage,
+};
 use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
 use std::collections::{BTreeMap, BTreeSet};
@@ -58,6 +60,7 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         "ik": conv.map(|c| b64u(c.identite().certificat().ik())),
         "pseudo": app.profil().map(|p| &p.pseudo),
         "contacts": amis.collect::<Vec<_>>(),
+        "notes": d.map(Discussions::notes_neuves),
         "attendues": attendues.map(|c| b64u(&c.ik)).collect::<Vec<_>>(),
         "bloques": bloques.collect::<Vec<_>>(),
         "discussions": fils.collect::<Vec<_>>(),
@@ -262,7 +265,8 @@ impl Fenetre {
         let otees = avant.keys().filter(|id| !ici.contains(*id));
         let otees: Vec<_> = otees.map(|id| b64u(id)).collect();
         let v = (tout || !lignes.is_empty() || !otees.is_empty()).then(|| {
-            json!({ "a": "fil", "ik": b64u(ik), "tout": tout, "reste": reste, "lignes": lignes, "otees": otees })
+            let qui = if *ik == NOTES { "notes".to_owned() } else { b64u(ik) };
+            json!({ "a": "fil", "ik": qui, "tout": tout, "reste": reste, "lignes": lignes, "otees": otees })
         });
         (v, en_route)
     }
@@ -412,16 +416,80 @@ fn ligne(
         _ => None,
     };
     let totaux = en_canal.and_then(|c| c.totaux(ik, &l.id));
+    let note = l.note.as_ref().filter(|_| !l.moi);
+    let moi = || Some(conv?.identite().certificat().ik());
+    let auteur = l.auteur.as_ref().or_else(|| note.and_then(|_| moi()));
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
-        "cite": cite, "minuteur": l.minuteur, "etat": etat(conv, l, vu.is_some(), maintenant),
-        "fin": fin.map(|_| l.fin()),
-        "auteur": l.auteur.map(|a| b64u(&a)),
+        "cite": cite, "minuteur": if l.note.is_some() { 0 } else { l.minuteur }, "etat": etat(conv, l, vu.is_some(), maintenant),
+        "fin": fin.map(|_| l.epingle.map_or(l.fin(), |e| e.0)),
+        "auteur": auteur.map(|a| b64u(a)), "nom": note.map(|n| n.nom.as_str()),
         "reactions": l.reactions.iter().map(|(k, e)| json!([b64u(k), e])).collect::<Vec<_>>(),
         "totaux": totaux.map(|t| &t.emojis),
         "sondage": sondage,
         "epingle_de": d.epingle_de(ik).filter(|_| epingles[1]).map(|a| b64u(&a)),
         "modifie": l.modifie, "non_lu": l.non_lu, "ma": l.ma_reaction, "sa": l.sa_reaction,
-        "epingles": epingles, "epingle": l.epingle,
+        "epingles": epingles, "epingle": l.epingle.map(|e| e.0),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shhdrop_messagerie::Secret;
+    use shhdrop_messagerie::conversations::Cx;
+    use shhdrop_messagerie::discussions::{Action, Enregistrement, Evenement, Neuf};
+
+    /// Une note venue d'une épingle dit son auteur ; la mienne est à moi ; ni fin, ni minuteur.
+    #[test]
+    fn notes() {
+        let cx = Cx {
+            t: 0,
+            maintenant: 1_800_000_000_000,
+            alea: 0,
+        };
+        let (mut d, _) = Discussions::ouvrir(&cx, Some([1; 32]), "compte".into(), vec![]);
+        let quoi = Neuf::Texte {
+            x: "Code".to_owned().into(),
+            cite: None,
+        };
+        let e = Evenement::Envoyer {
+            demande: 1,
+            ik: NOTES,
+            quoi,
+            minuteur: 5,
+        };
+        let ecrites = d.traiter(&cx, e).into_iter().find_map(|a| match a {
+            Action::Ranger { lignes, .. } => lignes.into_iter().find(|l| l.cle.is_some()),
+            _ => None,
+        });
+        let mienne = ecrites.unwrap().octets.unwrap();
+        let montrer = |o: Vec<u8>| {
+            let l = Enregistrement {
+                ik: NOTES,
+                cle: Some(1),
+                octets: Secret::new(o),
+            };
+            let (d, _) = Discussions::ouvrir(&cx, Some([1; 32]), "compte".into(), vec![l]);
+            ligne(
+                &d,
+                None,
+                &Groupes::new(),
+                &NOTES,
+                d.fil(&NOTES).next()?,
+                cx.maintenant,
+            )
+        };
+        let v = montrer(mienne.to_vec()).unwrap();
+        assert_eq!((&v["moi"], &v["nom"]), (&json!(true), &Value::Null));
+        assert_eq!((&v["fin"], &v["minuteur"]), (&Value::Null, &json!(0)));
+
+        let mut j: Value = serde_json::from_slice(&mienne).unwrap();
+        j["note"] = json!([b64u(&[2; 32]), "Alice"]);
+        j["auteur"] = json!(b64u(&[2; 32]));
+        let v = montrer(j.to_string().into_bytes()).unwrap();
+        assert_eq!((&v["moi"], &v["nom"]), (&json!(false), &json!("Alice")));
+        assert_eq!(v["auteur"], json!(b64u(&[2; 32])));
+        assert_eq!((&v["fin"], &v["minuteur"]), (&Value::Null, &json!(0)));
+    }
 }

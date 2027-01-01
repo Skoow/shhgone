@@ -24,7 +24,7 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{
-    self, Acte, Corps, Invite, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
+    self, Acte, Corps, Invite, Ligne, NOTES, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
 };
 use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transfert};
 use shhdrop_messagerie::inscription::Inscription;
@@ -313,6 +313,11 @@ fn mot_conversation(e: conversations::Erreur) -> Mot {
     }
 }
 
+/// Discussion sous laquelle la pièce de `l` est scellée : une note garde celle d'où elle vient.
+fn rangee<'a>(ik: &'a Ik, l: &'a Ligne) -> &'a Ik {
+    l.note.as_ref().map_or(ik, |n| &n.origine)
+}
+
 impl Tete {
     /// Ce que le téléphone dit de lui, ses clés et son disque.
     pub fn demarrer(r: &mut Recu, gardes: Vec<(String, Secret)>) -> Option<Self> {
@@ -427,6 +432,9 @@ impl Tete {
             p.t = p.t.max(t);
         }
         self.date_ms = r.entier("date").or(self.date_ms);
+        if r.mot("ik") == Some("notes") {
+            r.poser("ik", b64u(&NOTES));
+        }
         self.recevoir(&mut r)?;
         Some(self.suite())
     }
@@ -989,7 +997,10 @@ impl Tete {
                 Acte::Arreter
             }),
             "reagir" => agir(Acte::Reagir(r.mot("texte")?.to_owned())),
-            "epingler" => agir(Acte::Epingler(r.vrai("oui")?)),
+            "epingler" => {
+                let nom = || Zeroizing::new(r.mot("nom").unwrap_or_default().to_owned());
+                agir(Acte::Epingler(r.vrai("oui")?.then(nom)))
+            }
             "epingler_fil" => fil(D::EpinglerDiscussion {
                 demande,
                 ik: ik()?,
@@ -1142,11 +1153,11 @@ impl Tete {
     fn ouvrir_piece(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
         let (ik, id) = (octets(r.mot("ik"))?, octets(r.mot("id"))?);
         let d = self.app.as_ref().and_then(App::discussions);
-        let Some((Corps::Piece(p), k)) = d
-            .and_then(|d| d.ligne(&ik, &id))
-            .map(|l| &l.corps)
-            .zip(self.k_contenu.as_ref())
-        else {
+        let l = d.and_then(|d| d.ligne(&ik, &id));
+        let Some((l, k)) = l.zip(self.k_contenu.as_ref()) else {
+            return Some(Err("absent"));
+        };
+        let Corps::Piece(p) = &l.corps else {
             return Some(Err("absent"));
         };
         if matches!(p.transfert, Transfert::Reception { .. }) || p.gros() {
@@ -1163,7 +1174,7 @@ impl Tete {
         let (l, taille, p) = (
             self.lien.clone(),
             p.taille,
-            Piece::nouvelle(k, &ik, &p.piece),
+            Piece::nouvelle(k, rangee(&ik, l), &p.piece),
         );
         self.flots.push(Box::pin(async move {
             let o = match segment {
@@ -1188,7 +1199,7 @@ impl Tete {
             .collect();
         let nommees = gens.iter().flat_map(|ik| {
             d.fil(ik).filter_map(|l| match &l.corps {
-                Corps::Piece(p) => Some((*ik, p.piece)),
+                Corps::Piece(p) => Some((*rangee(ik, l), p.piece)),
                 _ => None,
             })
         });
@@ -2459,6 +2470,7 @@ impl Tete {
         let d = self.app.as_ref().and_then(App::discussions);
         let l = d.map_or(Vec::new(), |d| d.liste());
         self.a_montrer.extend(l.iter().map(|r| r.ik));
+        self.a_montrer.insert(NOTES);
     }
 
     /// Rend les vues qui ont changé ; verrouillée, l'app n'en a aucune.

@@ -50,6 +50,8 @@ class SourceMoteur extends SansMoteur {
     Fonction.verification,
     Fonction.codeQr,
     Fonction.cachees,
+    Fonction.notes,
+    Fonction.gardeEpingle,
     if (_essais) ...[Fonction.groupes, Fonction.sondages, Fonction.photos, Fonction.vocaux],
   };
 
@@ -474,7 +476,9 @@ class SourceMoteur extends SansMoteur {
         cite = l['cite'] as List?,
         fin = l['fin'] as int?;
     final [bool mien, bool sien] = l['epingles']! as List;
-    if (personne(qui) == null) _membres[qui] = Personne(id: qui, nom: 'Ancien membre', compte: '');
+    if (personne(qui) == null) {
+      _membres[qui] = Personne(id: qui, nom: l['nom'] as String? ?? 'Ancien membre', compte: '');
+    }
     final heure = _date(l['heure']! as int), reactions = <String, Set<String>>{};
     for (final (String? id, String? e) in [
       (moi.id, l['ma'] as String?),
@@ -494,6 +498,7 @@ class SourceMoteur extends SansMoteur {
       reactions: reactions,
       epingle: mien || sien ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, _date(l['epingle']! as int)) : null,
       modifie: l['modifie'] == true,
+      garde: l['nom'] != null,
       repond: cite == null ? null : (cite[0] == true ? moi.id : cite[2] as String? ?? ik, cite[1] as String),
     );
   }
@@ -777,8 +782,18 @@ class SourceMoteur extends SansMoteur {
   /// Un contact sans message a déjà sa discussion, vide.
   @override
   Discussion? discussion(String id) =>
+      (id == Discussion.idNotes ? _notes : null) ??
       _discussions.where((d) => d.id == id).firstOrNull ??
       (_gens.containsKey(id) && id != moi.id ? _enDiscussion(id) : null);
+
+  /// Hors de la liste ; rien n'en part.
+  Discussion get _notes => Discussion(
+    id: Discussion.idNotes,
+    nom: 'Notes pour moi',
+    apercu: const Apercu(''),
+    heure: maintenant,
+    nonLus: _compte['notes'] as int? ?? 0,
+  );
 
   @override
   List<Message> messages(String discussion) {
@@ -1184,8 +1199,11 @@ class SourceMoteur extends SansMoteur {
       _fais('reagir', {'ik': discussion, 'id': message, 'texte': emoji});
 
   @override
-  void epingle(String discussion, String message, bool oui) =>
-      _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui});
+  void epingle(String discussion, String message, bool oui) {
+    // À la fin, il entre dans mes notes avec le nom de son auteur : je peux ne plus l'avoir en contact.
+    final l = _ligne(discussion, message), qui = l?['moi'] == true ? moi.id : l?['auteur'] as String? ?? discussion;
+    _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui, 'nom': personne(qui)?.nom ?? ''});
+  }
 
   // ------------------------------------------------------------ porte et compte
 
@@ -1298,7 +1316,7 @@ class SourceMoteur extends SansMoteur {
     _local.brouillons.clear();
     _note();
     final faits = await [
-      for (final d in _discussions) _fais('nettoyer', {'ik': d.id, 'oui': true}),
+      for (final d in [_notes, ..._discussions]) _fais('nettoyer', {'ik': d.id, 'oui': true}),
     ].wait;
     return !faits.contains(false);
   }

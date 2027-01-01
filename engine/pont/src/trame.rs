@@ -41,6 +41,10 @@ impl Recu {
         self.champs.get(k)?.as_str()
     }
 
+    pub fn poser(&mut self, k: &str, v: String) {
+        self.champs.insert(k.to_owned(), Value::String(v));
+    }
+
     pub fn entier(&self, k: &str) -> Option<u64> {
         self.champs.get(k)?.as_u64()
     }

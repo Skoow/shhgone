@@ -50,6 +50,8 @@ void main() {
     await b.verifie(ia);
     await attend(() => b.contacts.single.verifiee, 'reconnue');
     a.gardeBrouillon(ib, 'pas fini');
+    await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+    await attend(() => lus(a, Discussion.idNotes).length == 1, 'note');
 
     /// Comptes dont ce téléphone garde quelque chose ; app fermée.
     Set<String> etiquettes() {
@@ -75,6 +77,7 @@ void main() {
     expect(await a.entre(), Connexion.ouverte);
     await attend(() => a.porte == Porte.ouverte && lus(a, ib).length == 3, 'retrouvé');
     expect(lus(a, ib), ['avant un', 'avant deux', 'pendant']);
+    await attend(() => lus(a, Discussion.idNotes).length == 1, 'mes notes aussi');
     expect(a.brouillon(ib), 'pas fini');
     await a.ecris(ib, const Texte('après'));
     await attend(() => lus(b, ia).contains('après'), 'de nouveau chez B');
@@ -93,7 +96,10 @@ void main() {
     expect(a.brouillon(ib), 'pas fini');
     expect(await a.effaceTout(), isTrue);
     expect(a.brouillon(ib), isEmpty);
-    await attend(() => lus(a, ib).isEmpty && !lus(b, ia).contains('avant un'), 'effacé des deux côtés');
+    await attend(
+      () => lus(a, Discussion.idNotes).isEmpty && lus(a, ib).isEmpty && !lus(b, ia).contains('avant un'),
+      'effacé des deux côtés',
+    );
 
     // Supprimer le compte efface vraiment tout ce qui était à lui.
     await a.prouve();

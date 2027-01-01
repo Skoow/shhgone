@@ -63,6 +63,18 @@ void main() {
       expect(dernier<Photo>(b, ia)!.image, image);
       expect(b.messages(ia), hasLength(1));
 
+      // Mes notes : un texte et une photo, pour moi seul.
+      await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+      await a.ecris(Discussion.idNotes, Photo(image));
+      await attend(() => dernier<Photo>(a, Discussion.idNotes)?.image != null, 'photo dans mes notes');
+      final notes = a.messages(Discussion.idNotes);
+      expect([
+        for (final m in notes) (m.de, m.fin, m.duree, m.etat),
+      ], List.filled(2, (a.moi.id, null, null, EtatEnvoi.vu)));
+      expect(a.discussions.any((d) => d.notes), isFalse);
+      a.efface(Discussion.idNotes, notes.last.id, partout: false);
+      await attend(() => a.messages(Discussion.idNotes).length == 1, 'note effacée');
+
       // Micro refusé : rien ne s'ouvre, et cela se sait.
       ma.permis = false;
       expect((await a.prendsVocal(ib), a.prise.value), (false, null));
