@@ -61,11 +61,11 @@ export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: 
  * - `theme` : absent = celui de l'appareil ; écrit seulement s'il est choisi, une valeur inconnue
  *   est lue comme absente.
  * - `verrou` : verrou d'ouverture de l'app, `{ actif, delai }` (ms, l'un de DELAIS_VERROU) ; écrit
- *   seulement s'il est choisi ; absent = actif, 5 min ; un délai inconnu donne le défaut.
+ *   seulement s'il est choisi ; absent = actif, 15 min ; un délai inconnu donne le défaut.
  */
 export type Reglages = { proposerProfil: boolean; theme?: ThemeCompte; verrou?: ReglageVerrou };
-export const DELAIS_VERROU = [0, 60_000, 300_000, 900_000, 3_600_000] as const;
-export const DELAI_DEFAUT = 300_000;
+export const DELAIS_VERROU = [0, 60_000, 300_000, 900_000, 3_600_000, 21_600_000] as const;
+export const DELAI_DEFAUT = 900_000;
 export type ReglageVerrou = { actif: boolean; delai: number };
 export const VERROU_DEFAUT: ReglageVerrou = { actif: true, delai: DELAI_DEFAUT };
 /** Réglage lu (coffre, cache de l'appareil) : null si la forme est fausse ; délai inconnu : défaut. */

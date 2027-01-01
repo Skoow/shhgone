@@ -87,7 +87,9 @@ describe("contenu du coffre de profil", () => {
     expect(profilDeJson(unhex(cas.json_hex))).toEqual(p);
     const base = { v: 1, pseudo: "Léa", photo: null, langue: "fr", pass: null };
     const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
-    expect(profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: { actif: false, delai: 7_200_000 } } })).reglages.verrou).toEqual({ actif: true, delai: 300_000 });
+    expect(profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: { actif: false, delai: 7_200_000 } } })).reglages.verrou).toEqual({ actif: true, delai: 900_000 });
+    for (const delai of [0, 900_000, 3_600_000, 21_600_000])
+      expect(profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: { actif: true, delai } } })).reglages.verrou).toEqual({ actif: true, delai });
     for (const v of [{ actif: "non", delai: 0 }, { actif: true }, 1, null]) expect(() => profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: v } }))).toThrow("coffre_illisible");
   });
 
