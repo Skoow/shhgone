@@ -202,7 +202,14 @@ void main() {
     final octets = petite.readAsBytesSync();
     expect(
       await vrai(
-        () => b.envoieFichier(idA, petite.path, nom: 'a.png', mime: 'image/png', taille: octets.length, sorte: 'image'),
+        () => b.envoieFichier(
+          idA,
+          petite.absolute.path,
+          nom: 'a.png',
+          mime: 'image/png',
+          taille: octets.length,
+          sorte: 'image',
+        ),
       ),
       isTrue,
     );

@@ -139,7 +139,7 @@ void main() {
       expect(
         await b.envoieFichier(
           g,
-          image.path,
+          image.absolute.path,
           nom: 'col-vu-du-refuge.png',
           mime: 'image/png',
           taille: octets.length,

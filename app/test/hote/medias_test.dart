@@ -63,10 +63,11 @@ void main() {
       expect(dernier<Photo>(b, ia)!.image, image);
       expect(b.messages(ia), hasLength(1));
 
-      // Mes notes : un texte et une photo, pour moi seul.
-      await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+      // Mes notes, pour moi seul : ce que j'écris ou dis, jamais une photo.
+      await a.ecris(Discussion.idNotes, const Texte('Pain'));
       await a.ecris(Discussion.idNotes, Photo(image));
-      await attend(() => dernier<Photo>(a, Discussion.idNotes)?.image != null, 'photo dans mes notes');
+      await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+      await attend(() => a.messages(Discussion.idNotes).length == 2, 'mes notes');
       final notes = a.messages(Discussion.idNotes);
       expect([
         for (final m in notes) (m.de, m.fin, m.duree, m.etat),
@@ -182,8 +183,9 @@ void main() {
       }
 
       // Déconnecté au milieu : le début ne reste pas.
+      final avantLui = a.messages(ib).last.id;
       expect(await envoie(), isTrue);
-      await attend(() => a.messages(ib).last.id != gid, 'deuxième');
+      await attend(() => a.messages(ib).last.id != avantLui, 'un autre');
       ma.attente = Completer();
       a.telecharge(ib, a.messages(ib).last.id);
       await attend(() => ma.ouverts.isNotEmpty, 'commencé');

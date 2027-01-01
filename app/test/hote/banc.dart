@@ -34,7 +34,7 @@ class Serveur {
     await Process.run('chmod', ['400', '${secrets.path}/cle', '${secrets.path}/turn']);
     final libre = await ServerSocket.bind('127.0.0.1', 0), port = libre.port;
     await libre.close();
-    final s = Serveur._(d, port, await ServerSocket.bind('127.0.0.1', 0), <int>[]);
+    final s = Serveur._(d, port, await ServerSocket.bind('127.0.0.1', 0), BytesBuilder());
     s._relais.listen(s._relaie);
     await s.relance();
     return s;
@@ -43,7 +43,7 @@ class Serveur {
   final Directory _dossier;
   final int _port;
   final ServerSocket _relais;
-  final List<int> _sonde;
+  final BytesBuilder _sonde;
   final _ouvertes = <Socket>{};
   late Process _proc;
 
@@ -52,7 +52,7 @@ class Serveur {
   Uri get site => Uri.parse('http://localhost:${_relais.port}');
 
   /// Tout ce qui est passé sur le réseau, dans les deux sens.
-  List<int> get passe => _sonde;
+  List<int> get passe => _sonde.toBytes();
 
   Future<void> relance() async {
     final s = '${_dossier.path}/secrets';
@@ -119,7 +119,7 @@ class Serveur {
 
       de.listen(
         (o) {
-          _sonde.addAll(o);
+          _sonde.add(o);
           if (avale case (final mot, final n) when n > 0) {
             if (de == a && contient(o, mot.codeUnits)) perdue = true;
             if (de == b && perdue) {
