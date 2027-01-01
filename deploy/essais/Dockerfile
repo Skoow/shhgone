@@ -1,8 +1,6 @@
 # Image de la série complète des tests (deploy/essais.sh), construite SUR LE SERVEUR depuis les
-# fichiers suivis d'un commit signé (git archive), jamais depuis la copie de travail : mêmes
-# tests que la CI de GitHub (Makefile : moteur, serveur, site, bout en bout, navigateurs), sur
-# cette machine-là. Elle ne sert jamais le site et n'a aucun accès aux données, aux secrets ni
-# au réseau à l'exécution (docker run --network none, essais.sh).
+# fichiers suivis d'un commit signé. Elle ne sert pas le site et tourne sans réseau, données ni
+# secrets.
 #
 # Outils aux versions de la CI et de deploy/Dockerfile :
 # - Rust : engine/rust-toolchain.toml (image rust épinglée par empreinte, la même que l'image
@@ -11,8 +9,7 @@
 # - Node : web/.node-version, archive officielle vérifiée par son SHA-256 (SHASUMS256.txt de
 #   nodejs.org) ;
 # - Chromium et WebKit de Playwright (version du package-lock), comme le job ui de la CI.
-# Les dépendances sont téléchargées ici (npm ci --ignore-scripts : aucun script d'installation,
-# cargo fetch --locked, go mod download) ; les tests tournent ensuite hors ligne.
+# Les dépendances sont téléchargées ici, sans script d'installation ; les tests tournent hors ligne.
 
 FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
 

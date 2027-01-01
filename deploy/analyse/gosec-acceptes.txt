@@ -1,7 +1,7 @@
 # Exceptions motivées de gosec (deploy/analyse-acceptes.sh, job gosec de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026, complété les 15, 21, 26 et 31 décembre 2026 (service retiré, gosec 2.31.0) (un défaut corrigé le 21 : TestDepotRenvoiPlusLong). Tout résultat absent d'ici fait échouer le job :
-# le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
+# Tout résultat absent d'ici fait échouer le job : le corriger (avec un test), ou l'ajouter sous le
+# bon motif après relecture. Jamais de règle coupée partout.
 
 # G101 (1) : Faux positif : empreinte SHA-256 de la chaîne vide (jeton absent), constante publique, pas un secret.
 G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -9,8 +9,8 @@ G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149a
 # G104 (52) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
 # un client déjà parti (rien à faire), suppressions et remises de dates en nettoyage d'un chemin d'échec
 # (le chemin d'erreur principal est déjà rendu) ; os.Remove des blocs alloués ne porte aucun contenu en clair.
-# Relu le 21 décembre 2026 : Close() des bases et fichiers (boîtes, annuaire, comptes) ; retirer() des comptes effacés
-# (après une validation ratée, elle-même improbable : un échec laisserait une note d'un compte encore là, limite assumée).
+# Close() des bases et fichiers, retirer() des comptes effacés : après une validation ratée, un échec
+# laisserait la note d'un compte encore là (limite assumée).
 G104	deploy/shhcheck/turn.go	tcp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
@@ -64,12 +64,10 @@ G104	server/internal/historique/historique.go	rows.Close()
 G104	server/internal/store/ouvrir.go	db.Close()
 G104	server/internal/store/ouvrir.go	f.Close()
 
-# G115 (39) : Conversions d'entiers relues le 28 novembre 2026 : bornes vérifiées avant (ports 1024..65535,
-# motifs lus de nos propres bases), longueurs bornées par le protocole (≤ 255 ou ≤ 2^32),
-# dates Unix positives, jours depuis 1970 (u32), tailles de statfs, échéance d'un jeton scellé
-# par le serveur (HMAC vérifié avant). Aucun dépassement atteignable par une entrée extérieure.
-# Relu le 21 décembre 2026 (boîtes) : rangs, curseurs et trou lus de colonnes CHECK >= 0 ; époque écrite seulement bornée
-# (<= 2^53) ; rang borné au dernier rang ; der >= n vérifié (TestDepotRenvoiPlusLong) ; code de fermeture : constantes.
+# G115 (39) : Conversions d'entiers : bornes vérifiées avant (ports 1024..65535, motifs lus de nos
+# bases), longueurs bornées par le protocole, dates Unix positives, échéance d'un jeton scellé par le
+# serveur (HMAC vérifié avant). Rangs et curseurs lus de colonnes CHECK >= 0, époque et rang bornés,
+# der >= n vérifié (TestDepotRenvoiPlusLong). Aucun dépassement atteignable de l'extérieur.
 G115	deploy/shhcheck/turn.go	RelayAddress: net.IP(c.ip.AsSlice()), Address: ecoute, MinPort: uint16(c.min), MaxPort: uint16(c.max),
 G115	deploy/shhcheck/turn.go	RelayAddress: net.IP(c.ip.AsSlice()), Address: ecoute, MinPort: uint16(c.min), MaxPort: uint16(c.max),
 G115	server/cmd/shhdrop/diskfree_linux.go	return availBytes(uint64(st.Bavail), uint64(st.Bsize), uint64(st.Frsize)), nil
@@ -158,8 +156,8 @@ G409	server/internal/limits/compte.go	if k64 != k48 && m64[k64]+x > DepotOctetsP
 G409	server/internal/limits/limits.go	if m48[k48]+n > max48 || k64 != k48 && m64[k64]+n > max64 {
 G409	server/internal/limits/limits.go	return c48[k48] >= max48 || k64 != k48 && c64[k64] >= max64
 
-# G505 (1) : HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), validé par le propriétaire le
-# 22 novembre (docs/regles-projet.md) ; jamais pour protéger un contenu.
+# G505 (1) : HMAC-SHA1 imposé par le protocole TURN (docs/regles-projet.md) ; jamais pour protéger un
+# contenu.
 G505	server/internal/api/turn.go	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
 
 # G703 (2) : Faux positif (relais TURN) : chemin du secret fixé par la configuration du conteneur, lu en Lstat puis

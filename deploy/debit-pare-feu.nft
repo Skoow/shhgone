@@ -5,10 +5,9 @@
 # Aucune journalisation, aucun compteur lisible par adresse : les ensembles vivent dans la mémoire
 # du noyau ; une adresse en sort dès qu'elle n'a plus de connexion ouverte (ouvertes*) ou après une
 # minute (nouvelles*). Ensemble plein (65 536 adresses) : les adresses en plus ne sont pas limitées.
-# 10 000 ouvertes : huit fois les 1 250 WebSocket que le serveur accepte d'une adresse partagée (par
-# appareil, un WebSocket, une connexion HTTP/2 ou HTTP/3, et celles fermées depuis moins de deux
-# minutes, que le noyau compte encore) ; 250 nouvelles par seconde, rafale de 2 500 : ces 1 250
-# appareils se reconnectent d'un coup après un redémarrage.
+# 10 000 ouvertes : huit fois les 1 250 WebSocket que le serveur accepte d'une adresse partagée,
+# connexions fermées depuis moins de deux minutes comprises ; 250 nouvelles par seconde, rafale de
+# 2 500 : ces 1 250 appareils se reconnectent d'un coup après un redémarrage.
 # Posé par deploy/systemd/shhdrop-debit-pare-feu.service. Rejouable : la table est recréée en entier.
 table inet shhdrop_debit
 delete table inet shhdrop_debit

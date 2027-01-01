@@ -1,7 +1,7 @@
 # Exceptions motivées de semgrep (deploy/analyse-acceptes.sh, job semgrep de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026, complété les 15, 25, 30 et 31 décembre 2026 (Semgrep 1.190.0) : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
-# le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
+# Tout résultat absent d'ici fait échouer le job : le corriger (avec un test), ou l'ajouter sous le
+# bon motif après relecture. Jamais de règle coupée partout.
 
 # assigned-undefined (3) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
 assigned-undefined	web/src/captcha/pow-source.verified.ts	script.catch(() => (script = undefined));
@@ -15,8 +15,8 @@ detect-non-literal-regexp	web/scripts/sri.mjs	const attr = (tag, name) => new Re
 detect-non-literal-regexp	web/src/source-rules.test.ts	const matches = (re: RegExp, text: string) => new RegExp(re.source, re.flags.replace("g", "")).test(text);
 detect-non-literal-regexp	web/src/ui/tokens.test.ts	expect([...T.keys()].filter((k) => k !== "color-scheme" && !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
 
-# detect-redos (1) : Relu le 28 novembre 2026 : expressions sans ambiguïté (chaque répétition commence ou se termine par un
-# caractère qui la sépare de la précédente), sur des entrées bornées ; aucune explosion possible.
+# detect-redos (1) : expressions sans ambiguïté (chaque répétition est séparée de la précédente par un
+# caractère), sur des entrées bornées ; aucune explosion possible.
 detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push(`${page} : squelette avec du contenu (titre ou contenu principal)`);
 
 # html-in-template-string (41) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par

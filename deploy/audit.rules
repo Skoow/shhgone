@@ -9,11 +9,9 @@
 ##   - chaque piège de la liste des pièges, avant les fichiers sensibles (clé « piege », jamais le
 ##     chemin dans la clé ; jamais un piège dans ce fichier du dépôt), et l'authorized_keys de
 ##     chaque compte.
-## Chargées au démarrage SANS verrou ni règles du volume chiffré (pas encore monté : une
-## surveillance posée avant viserait le dossier vide sous le point de montage) : deverrouiller.sh,
-## après le montage, ajoute deploy/audit-volume.rules (secrets du volume, puis « -e 2 »). Une fois
-## verrouillées, plus aucun changement sans redémarrer ; de nouvelles règles attendent le prochain
-## redémarrage (installer-surveillance.sh le dit, le bilan du lundi aussi).
+## Chargées au démarrage SANS verrou ni règles du volume chiffré (pas encore monté : la surveillance
+## viserait le dossier vide) : deverrouiller.sh ajoute audit-volume.rules après le montage (secrets,
+## puis « -e 2 »). Verrouillées, les règles ne changent plus qu'au redémarrage.
 
 -D
 -b 8192
@@ -46,14 +44,11 @@
 -a never,exit -F arch=b64 -S execve -F exe=/usr/bin/runc -F auid=unset
 -a never,exit -F arch=b32 -S execve -F exe=/usr/bin/runc -F auid=unset
 
-## Bruit des robots SSH (décision du propriétaire du 8 décembre 2026 : « fais au mieux ») : chaque
-## connexion entrante, refusée ou non, fait lancer par sshd une copie de lui-même avant toute
-## authentification (auid non posé) : « sshd -R » (anciennes versions d'OpenSSH), « sshd-session »
-## et « sshd-auth » (OpenSSH 9.8 et 10, Ubuntu 26.04). Des milliers de lignes par jour qui
-## faisaient tourner le journal en mémoire (couverture réduite, faux URGENT audit-muet). Seul ce
-## lancement est exclu : une commande lancée ensuite (même depuis un sshd attaqué avant connexion)
-## a un autre exe et reste enregistrée, comme tout ce que fait une session ouverte (auid posé).
-## Un programme absent de la machine : règle retirée à l'installation (installer-surveillance.sh).
+## Bruit des robots SSH : chaque connexion entrante fait lancer par sshd une copie de lui-même avant
+## authentification (auid non posé ; « sshd -R », « sshd-session », « sshd-auth » selon la version),
+## des milliers de lignes par jour qui videraient le journal. Seul ce lancement est exclu : une
+## commande lancée ensuite a un autre exe et reste enregistrée. Programme absent : règle retirée à
+## l'installation.
 -a never,exit -F arch=b64 -S execve -F exe=/usr/sbin/sshd -F auid=unset
 -a never,exit -F arch=b32 -S execve -F exe=/usr/sbin/sshd -F auid=unset
 -a never,exit -F arch=b64 -S execve -F exe=/usr/lib/openssh/sshd-session -F auid=unset
