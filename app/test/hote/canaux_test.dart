@@ -243,6 +243,27 @@ void main() {
       expect(c.groupe(ik), isNull);
       expect(await b.refuse('demander_groupe', {'lien': lien}), 'deja');
 
+      // Bruno écrit à Alice sans l'ajouter ; elle répond sans l'ajouter, puis l'ajoute.
+      final ikDeB = b.compte!['ik']! as String;
+      await b.fais('ajouter_membre', {
+        'groupe': ik,
+        'ik': a.compte!['ik'],
+        'message': 'Tu prends ta corde ?',
+        'hors': true,
+      });
+      await a.fais('relever');
+      final recue = (a.vue['demandes']! as List).single as Map;
+      expect((recue['ik'], '${recue['groupes']}'), (ikDeB, '[$ik]'));
+      await a.fais('repondre_demande', {'depot': recue['n']});
+      Map<dynamic, dynamic>? ami(Poste p) => (p.compte!['contacts']! as List).firstOrNull as Map?;
+      await voit(() => ami(a)?['ouverte'] == true && ami(b)?['ouverte'] == true, 'discussion ouverte', [a, b]);
+      for (final p in [a, b]) {
+        expect((ami(p)!['hors'], '${ami(p)!['groupes']}'), (true, '[$ik]'));
+      }
+      await a.fais('ajouter_contact', {'ik': ikDeB});
+      await attend(() => ami(a)!['hors'] == false, 'ajouté');
+      expect((ami(a)!['groupes'], ami(b)!['hors']), (null, true));
+
       // Un membre ne voit ni le lien ni les demandes, et ne change rien.
       final chezB = b.groupe(ik)!;
       expect((chezB['lien'], chezB['fin_lien']), (null, null));

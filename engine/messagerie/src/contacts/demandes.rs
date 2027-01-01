@@ -69,6 +69,8 @@ struct EnAttente {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Choix {
     Accepter,
+    /// Acceptée, hors contacts.
+    Repondre,
     Refuser,
     Bloquer,
 }
@@ -729,7 +731,7 @@ impl Identite {
         if choix != Choix::Bloquer && self.conversations.as_ref().is_some_and(contact) {
             self.demandes.attente.remove(&n);
             let resultat = match choix {
-                Choix::Accepter => Ok(()),
+                Choix::Accepter | Choix::Repondre => Ok(()),
                 _ => Err(Erreur::DemandeInconnue),
             };
             out.push(Action::Tranchee { demande, resultat });
@@ -742,10 +744,11 @@ impl Identite {
                 pseudo: x.recue.pseudo.clone().unwrap_or_default(),
                 depuis: commun.jour,
             },
-            Choix::Accepter => Ecriture::Contact {
+            Choix::Accepter | Choix::Repondre => Ecriture::Contact {
                 ik,
                 pseudo: x.recue.pseudo.clone().unwrap_or_default(),
                 jetable: x.recue.jetable,
+                hors: choix == Choix::Repondre,
                 verifie: x.recue.qr,
                 depuis: commun.jour,
                 s_conv: Zeroizing::new(*x.conversation.s_conv()),
@@ -910,7 +913,7 @@ impl Identite {
         let entree = commun.jeu(self.soi).filter(|_| d.par_qr);
         let entree = entree.and_then(|j| j.entree.clone());
         match (d.choix, conversation) {
-            (choix @ (Choix::Accepter | Choix::Bloquer), Some(c)) => {
+            (choix @ (Choix::Accepter | Choix::Repondre | Choix::Bloquer), Some(c)) => {
                 let demande = INTERNE | commun.suivant();
                 self.set_pas(Pas::Rejoindre(demande));
                 let conversation = Box::new(c);
@@ -944,7 +947,7 @@ impl Identite {
             return;
         };
         if r.is_ok()
-            && d.choix == Choix::Accepter
+            && matches!(d.choix, Choix::Accepter | Choix::Repondre)
             && let Some((ik, vignette)) = d.vignette.take()
         {
             out.push(Action::Vignette { ik, vignette });

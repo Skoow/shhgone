@@ -1303,7 +1303,8 @@ enregistrement (`demande_groupe`), effacé à l'entrée ou au refus. Limites et 
 Essais : `tests/conversations/liens.rs` (faux serveur) et `tests/reel/groupe.rs` (vrai serveur, apps modifiées comprises).
 
 **Écrire à un membre hors contacts** (D42-256) : `Evenement::ChercherMembre { groupe, ik }` des contacts, puis `Demander` comme après
-une recherche. Chez lui, `Conversations::groupes_communs(&ik)` donne les groupes à nommer sur la demande (et sur une fiche).
+une recherche, avec `Resultat::hors` pour ne pas l'ajouter. Chez lui, `Conversations::groupes_communs(&ik)` donne les groupes à nommer sur la demande (et sur une fiche) ;
+`Evenement::Repondre` l'accepte sans l'ajouter. `Contact::hors` : aucun appel, dans aucun sens, jusqu'à `Evenement::Ajouter`, qui ne vaut que pour soi.
 
 ### Contenu d'un groupe
 

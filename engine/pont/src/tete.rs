@@ -132,7 +132,7 @@ enum Demande {
     Ouvrir,
     Relever,
     /// Recherche d'un compte, puis demande de contact avec ce message.
-    Ajouter(u64, String),
+    Ajouter(u64, String, bool),
     /// Création d'un groupe ou d'un canal ; ceux d'avant, pour reconnaître le neuf.
     Creer(u64, BTreeSet<Ik>),
     /// Pièce copiée ici, puis message : la pièce appartient à personne jusque-là.
@@ -744,6 +744,7 @@ impl Tete {
             })
         };
         let texte = || Some(Zeroizing::new(r.mot("texte")?.to_owned()));
+        let message = || r.mot("message").unwrap_or_default().to_owned();
         let gerer = |gestes| {
             let ik = ik()?;
             contact(C::Conversations(V::Gerer {
@@ -769,12 +770,12 @@ impl Tete {
         let mut suite = Demande::Ecran(n);
         let e = match quoi {
             "ajouter" => {
-                suite = Demande::Ajouter(n, r.mot("message").unwrap_or_default().to_owned());
+                suite = Demande::Ajouter(n, message(), false);
                 let pseudo = r.mot("pseudo")?.to_owned();
                 contact(C::Chercher { demande, pseudo })
             }
             "ajouter_lien" => {
-                suite = Demande::Ajouter(n, r.mot("message").unwrap_or_default().to_owned());
+                suite = Demande::Ajouter(n, message(), false);
                 let texte = texte()?;
                 contact(if texte.starts_with("shg1:") {
                     C::ChercherQr { demande, texte }
@@ -789,6 +790,11 @@ impl Tete {
                 demande,
                 n: depot()?,
             }),
+            "repondre_demande" => contact(C::Repondre {
+                demande,
+                n: depot()?,
+            }),
+            "ajouter_contact" => contact(C::Ajouter { demande, ik: ik()? }),
             "refuser" => contact(C::Refuser {
                 demande,
                 n: depot()?,
@@ -982,7 +988,7 @@ impl Tete {
                 contact(C::Conversations(V::QuitterGroupe { demande, ik }))
             }
             "ajouter_membre" => {
-                suite = Demande::Ajouter(n, r.mot("message").unwrap_or_default().to_owned());
+                suite = Demande::Ajouter(n, message(), r.vrai("hors").unwrap_or(false));
                 let (groupe, ik) = (octets(r.mot("groupe"))?, ik()?);
                 contact(C::ChercherMembre {
                     demande,
@@ -1708,7 +1714,7 @@ impl Tete {
         self.attendus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
-            if let Demande::Ecran(n) | Demande::Ajouter(n, _) | Demande::Joindre(n, ..) = d {
+            if let Demande::Ecran(n) | Demande::Ajouter(n, ..) | Demande::Joindre(n, ..) = d {
                 self.rater(n, "absent");
             }
         }
@@ -1986,7 +1992,7 @@ impl Tete {
 
     fn rendu(&mut self, demande: u64, r: Result<(), Mot>) {
         match self.demandes.remove(&demande) {
-            Some(Demande::Ecran(n) | Demande::Ajouter(n, _)) => {
+            Some(Demande::Ecran(n) | Demande::Ajouter(n, ..)) => {
                 self.rendre(n, r, |()| json!({}));
             }
             Some(Demande::Creer(n, avant)) => {
@@ -2129,11 +2135,12 @@ impl Tete {
     }
 
     fn trouve(&mut self, demande: u64, r: Result<Option<contacts::Resultat>, contacts::Erreur>) {
-        let Some(Demande::Ajouter(n, message)) = self.demandes.remove(&demande) else {
+        let Some(Demande::Ajouter(n, message, hors)) = self.demandes.remove(&demande) else {
             return;
         };
         match r {
-            Ok(Some(a)) => {
+            Ok(Some(mut a)) => {
+                a.hors = hors;
                 let demande = self.lien.prendre().numero();
                 self.demandes.insert(demande, Demande::Ecran(n));
                 let malgre_ik = false;
@@ -2529,7 +2536,9 @@ impl Tete {
                 heure.unwrap_or(0),
             );
             v["compte"]["depuis"] = json!(self.veille.cree);
-            v["demandes"] = self.recues.iter().map(vues::demande).collect();
+            v["demandes"] = (self.recues.iter())
+                .map(|d| vues::demande(d, &self.groupes))
+                .collect();
             // Seul l'écran le lit : ses réglages et ses brouillons.
             let local = self.local.as_ref();
             v["local"] = json!(local.and_then(|o| str::from_utf8(o).ok()));

@@ -369,12 +369,13 @@ pub struct Contact {
     jetable: bool,
     bouclier: Option<Bouclier>,
     parle: Option<Parle>,
+    hors: bool,
     /// Écrits en dernier.
     inconnus: Inconnus,
 }
 
 impl Contact {
-    const CHAMPS: [&str; 9] = [
+    const CHAMPS: [&str; 10] = [
         "ik",
         "pseudo",
         "parle",
@@ -384,6 +385,7 @@ impl Contact {
         "telephone",
         "visage",
         "perdu",
+        "hors",
     ];
 
     pub fn nouveau(ik: Ik, pseudo: String, verifie: bool, depuis: u32) -> Self {
@@ -395,6 +397,7 @@ impl Contact {
             jetable: false,
             bouclier: None,
             parle: None,
+            hors: false,
             inconnus: Inconnus::default(),
         }
     }
@@ -416,6 +419,15 @@ impl Contact {
 
     pub fn jetable(&self) -> bool {
         self.jetable
+    }
+
+    /// Hors contacts (D42-280) : une discussion par un groupe commun, sans appel, pas encore ajouté.
+    pub fn mettre_hors(self, hors: bool) -> Self {
+        Contact { hors, ..self }
+    }
+
+    pub fn hors(&self) -> bool {
+        self.hors
     }
 
     /// `None` : jamais confirmé.
@@ -476,6 +488,7 @@ impl Contact {
             jetable: jetable.map_or(Some(false), |v| booleen(v))?,
             bouclier,
             parle,
+            hors: o.get("hors").map_or(Some(false), |v| booleen(v))?,
             inconnus: Inconnus::de(&o, &Self::CHAMPS),
         })
     }
@@ -509,6 +522,9 @@ impl Contact {
         if let Some(p) = &self.parle {
             j.brut(",\"parle\":");
             j.texte(&b64u(&p.octets()));
+        }
+        if self.hors {
+            j.brut(",\"hors\":true");
         }
         self.inconnus.ecrire(j);
         j.brut("}");

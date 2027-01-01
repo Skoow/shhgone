@@ -214,6 +214,7 @@ pub enum Coffre {
         ik: Ik,
         pseudo: String,
         jetable: bool,
+        hors: bool,
         verifie: bool,
         s_conv: Zeroizing<[u8; 32]>,
         /// Signée par lui, vérifiée : de quoi le signaler.
@@ -314,6 +315,7 @@ pub enum Evenement {
         qr: bool,
         pseudo: String,
         jetable: bool,
+        hors: bool,
         annuaire: Option<[u8; 32]>,
     },
     /// Groupe neuf dont nous sommes le seul membre et l'administrateur, créé comme une demande :
@@ -1034,6 +1036,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         pseudo: String::new(),
         annuaire: None,
         jetable: false,
+        hors: false,
         profil: true,
         entree: None,
         retenus: None,
@@ -1578,9 +1581,10 @@ impl Conversations {
                 qr,
                 pseudo,
                 jetable,
+                hors,
                 annuaire,
             } => {
-                let de = (pseudo, jetable, annuaire);
+                let de = (pseudo, jetable, hors, annuaire);
                 self.creer(cx, demande, *conversation, qr, de, &mut out);
                 None
             }
@@ -2770,6 +2774,7 @@ impl Conversations {
                         ik: g.ik_autre,
                         pseudo: g.pseudo.clone(),
                         jetable: g.jetable,
+                        hors: g.hors,
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                         parle,
@@ -3987,7 +3992,7 @@ impl Conversations {
         demande: u64,
         c: Conversation,
         qr: bool,
-        (pseudo, jetable, annuaire): (String, bool, Option<[u8; 32]>),
+        (pseudo, jetable, hors, annuaire): (String, bool, bool, Option<[u8; 32]>),
         out: &mut Vec<Action>,
     ) {
         let (ik, cles) = (*c.ik_autre(), c.cles());
@@ -4002,6 +4007,7 @@ impl Conversations {
                 maj: cx.maintenant,
                 pseudo,
                 jetable,
+                hors,
                 annuaire,
                 profil: false,
                 point_du: true,

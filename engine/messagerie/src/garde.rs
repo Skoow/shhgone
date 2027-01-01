@@ -231,6 +231,8 @@ pub struct Conv {
     pub annuaire: Option<[u8; 32]>,
     /// Son identité est jetable, dit par l'annuaire à la demande.
     pub jetable: bool,
+    /// Demande faite à un membre d'un groupe commun : son acceptation n'en fait pas un contact ajouté.
+    pub hors: bool,
     /// Profil à déposer (acceptation gardée, profil pas encore mis en boîte).
     pub profil: bool,
     /// Notre entrée d'annuaire signée, à déposer avant le profil : l'autre nous a ajouté par QR.
@@ -354,6 +356,7 @@ impl Conv {
         });
         for (nom, oui) in [
             ("jetable", self.jetable),
+            ("hors", self.hors),
             ("point_du", self.point_du),
             ("pas_deposee", self.pas_deposee),
             ("demandee", self.demandee),
@@ -416,6 +419,7 @@ impl Conv {
                 .map(tab)
                 .map_or(Some(None), |t| t.map(Some))?,
             jetable: j.get("jetable").and_then(Value::as_bool).unwrap_or(false),
+            hors: j.get("hors").and_then(Value::as_bool).unwrap_or(false),
             profil: j.get("profil")?.as_bool()?,
             entree: j
                 .get("entree")

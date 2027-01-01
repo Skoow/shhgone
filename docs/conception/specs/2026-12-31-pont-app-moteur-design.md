@@ -144,6 +144,13 @@ Lien d'un groupe (1er janvier 2027, `2027-01-01-membres-et-lien-de-groupe-design
    `ouvrir_groupe { lien }` (rend `ik`, `nom`, avant de demander), `demander_groupe { lien }`, `membres_invitent { ik, oui }`, `accord_groupe { ik, oui }`.
    Erreurs : `absent` (ce lien ne marche plus), `limite` (groupe ou file pleins), `deja` (déjà membre), `reseau`. Le nouveau lien se lit dans la vue.
 
+Membre hors contacts (même conception, §1) : aucun écran ne s'en sert encore.
+
+1. Écrire : `ajouter_membre { groupe, ik, message, hors: true }`. Sans `hors`, c'est un ajout ordinaire.
+2. Reçue : `demandes[].groupes`, les groupes communs. Vide, c'est une demande ordinaire ; sinon, elle se montre en discussion.
+3. Répondre : `repondre_demande { depot }`, puis écrire une fois la discussion ouverte. « Ajouter » avant de répondre : `accepter`.
+4. `compte.contacts[]` : `hors` et, s'il est vrai, `groupes`. Ni appel ni place parmi les contacts tant qu'il l'est. « Ajouter » : `ajouter_contact { ik }`.
+
 Canaux (1er janvier 2027, `2027-01-01-canaux-design.md`) : le pont les connaît, aucun écran ne s'en sert encore.
 
 1. `compte.canaux` : nom, photo (empreinte), durée, nombre de membres, `entre`, `suspendu`, `alerte`. Aux administrateurs seulement : `lien`,

@@ -135,12 +135,14 @@ pub enum Erreur {
 
 /// Fiche d'une recherche (`pseudo` : celui cherché, que l'annuaire a reconnu), d'un QR ou d'un lien
 /// (`secret_qr` : SECRET de l'invitation, pour la preuve jointe à la demande ; `fiche.kp` : pris au
-/// scan ; aucun ne porte de pseudo). `lien` : jamais « vérifié », un lien se transfère.
+/// scan ; aucun ne porte de pseudo). `lien` : jamais « vérifié », un lien se transfère. `hors` : à mettre pour écrire à
+/// un membre d'un groupe sans l'ajouter.
 pub struct Resultat {
     pub fiche: Fiche,
     pub pseudo: Option<String>,
     pub secret_qr: Option<Zeroizing<[u8; 16]>>,
     pub lien: bool,
+    pub hors: bool,
 }
 
 /// Ce qui suit un signalement, d'un même geste.
@@ -179,6 +181,7 @@ enum Ecriture {
         ik: Ik,
         pseudo: String,
         jetable: bool,
+        hors: bool,
         verifie: bool,
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
@@ -198,6 +201,8 @@ enum Ecriture {
     /// `ik` ajoutée aux bloqués (avec le pseudo de sa demande et le jour du serveur), retirée
     /// des refusés.
     Blocage { ik: Ik, pseudo: String, depuis: u32 },
+    /// `ik` n'est plus hors contacts ; refusée si ce n'est pas un contact.
+    Ajout { ik: Ik },
     /// Demandée par les conversations, au jour du serveur.
     Conversations(conversations::Coffre, u32),
     /// `ik` retirée des bloqués ; refusée si elle n'y est plus.
@@ -268,6 +273,9 @@ fn poser_contact(j: &mut Jeu, mut c: Contact, s_conv: &Zeroizing<[u8; 32]>) {
     if let Some(b) = avant.and_then(Contact::bouclier) {
         c.poser(Some(if meme { b.clone() } else { Bouclier::Perdu }));
     }
+    // Ajouté avant, il le reste.
+    let hors = c.hors() && avant.is_none_or(Contact::hors);
+    let c = c.mettre_hors(hors);
     oublier(j, c.ik());
     j.contacts.push(c);
 }
@@ -372,19 +380,27 @@ impl Ecriture {
                 ik,
                 pseudo,
                 jetable,
+                hors,
                 verifie,
                 depuis,
                 s_conv,
                 parle,
             } => {
                 let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
-                let c = c.marquer(*jetable).avec_parle(parle.clone());
+                let c = c.marquer(*jetable).mettre_hors(*hors);
+                let c = c.avec_parle(parle.clone());
                 poser_contact(j, c, s_conv);
                 poser_conversation(j, *ik, s_conv);
                 j.scannes.retain(|i| i != ik);
                 j.bloque_par.retain(|i| i != ik);
                 // Sa demande acceptée : il nous écrit de nouveau.
                 p.interdits.retain(|i| i != ik);
+            }
+            Ecriture::Ajout { ik } => {
+                let Some(c) = j.contacts.iter_mut().find(|c| c.ik() == ik) else {
+                    return false;
+                };
+                *c = c.clone().mettre_hors(false);
             }
             Ecriture::Bouclier { ik, reconnue } => {
                 let Some(c) = j.contacts.iter_mut().find(|c| c.ik() == ik) else {
@@ -423,12 +439,14 @@ impl Ecriture {
                         ik,
                         pseudo,
                         jetable,
+                        hors,
                         verifie,
                         s_conv,
                         parle,
                     } => {
                         let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
-                        let c = c.marquer(*jetable).avec_parle(parle.clone());
+                        let c = c.marquer(*jetable).mettre_hors(*hors);
+                        let c = c.avec_parle(parle.clone());
                         poser_contact(j, c, s_conv);
                         poser_conversation(j, *ik, s_conv);
                         j.bloque_par.retain(|i| i != ik);
@@ -474,6 +492,12 @@ impl Ecriture {
         }
         true
     }
+}
+
+/// `ik` est dans la discussion d'un groupe commun, pas dans les contacts.
+fn hors(commun: &Commun, id: Option<IdIdentite>, ik: &Ik) -> bool {
+    let l = commun.jeu(id).map(|j| &j.contacts);
+    l.is_some_and(|l| l.iter().any(|c| c.ik() == ik && c.hors()))
 }
 
 /// Conversations du coffre ; `contact` : l'autre est dans les contacts (acceptée), ou c'est un groupe.
@@ -567,6 +591,8 @@ pub enum Evenement {
     /// sur l'appareil, puis accusé de relève ; fin : [`Action::Tranchee`]. Accepter : conversation
     /// donnée aux conversations (`Rejoindre`).
     Accepter { demande: u64, n: u64 },
+    /// Répondre à un membre d'un groupe commun : acceptée, il reste hors contacts ([`Contact::hors`]).
+    Repondre { demande: u64, n: u64 },
     /// Sans réponse : sa demande suivante sera « seconde ».
     Refuser { demande: u64, n: u64 },
     /// Ses demandes suivantes sont jetées sans réponse.
@@ -640,6 +666,9 @@ pub enum Evenement {
     /// Une personne reconnaît ce contact : bouclier posé, avec les clés de son téléphone et de son
     /// visage (D42-197). Pas un contact : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
     Reconnaitre { demande: u64, reconnue: Reconnue },
+    /// « Ajouter » : `ik` n'est plus hors contacts, de notre côté. Pas un contact : `Coffre(Refusee)`. Fin :
+    /// [`Action::CoffreModifie`].
+    Ajouter { demande: u64, ik: Ik },
     /// Bouclier perdu, à reconfirmer ; sans effet sur un contact jamais confirmé. Fin :
     /// [`Action::CoffreModifie`].
     PerdreBouclier { demande: u64, ik: Ik },
@@ -1308,6 +1337,9 @@ impl Contacts {
                 let ik = *reconnue.ik();
                 let reconnue = Some(reconnue);
                 self.modifier(id, demande, Ecriture::Bouclier { ik, reconnue }, out)
+            }
+            Evenement::Ajouter { demande, ik } => {
+                self.modifier(id, demande, Ecriture::Ajout { ik }, out)
             }
             Evenement::PerdreBouclier { demande, ik } => {
                 let reconnue = None;
@@ -2143,6 +2175,9 @@ impl Identite {
             Evenement::Accepter { demande, n } => {
                 self.trancher(commun, demande, n, demandes::Choix::Accepter, out)
             }
+            Evenement::Repondre { demande, n } => {
+                self.trancher(commun, demande, n, demandes::Choix::Repondre, out)
+            }
             Evenement::Refuser { demande, n } => {
                 self.trancher(commun, demande, n, demandes::Choix::Refuser, out)
             }
@@ -2166,6 +2201,15 @@ impl Identite {
                 }
                 if let C::Lien(liens::Evenement::Demander { entree, .. }) = &mut e {
                     *entree = entree_signee();
+                }
+                // Pas d'appel hors contacts, ni dans un sens ni dans l'autre.
+                if let C::SignalerAppel { demande, ik, .. } = &e
+                    && hors(commun, self.soi, ik)
+                {
+                    let resultat = Err(conversations::Erreur::PasMaintenant);
+                    let demande = *demande;
+                    let a = conversations::Action::Reponse { demande, resultat };
+                    return out.push(Action::Conversations(a));
                 }
                 let tenu_ici = matches!(
                     e,
@@ -2465,6 +2509,7 @@ impl Identite {
                 {
                     remises.push(remise);
                 }
+                conversations::Action::Appel { ik, .. } if hors(commun, self.soi, &ik) => {}
                 conversations::Action::Jeton { demande } => {
                     self.file(commun, cx, demande, Tache::Jeton, out);
                 }
@@ -3376,6 +3421,7 @@ impl Identite {
                             pseudo: Some(pseudo.clone()),
                             secret_qr: None,
                             lien: false,
+                            hors: false,
                         })),
                     },
                     Tache::Suggerer(_) => {
@@ -3390,6 +3436,7 @@ impl Identite {
                             pseudo: None,
                             secret_qr: Some(secret.clone()),
                             lien: false,
+                            hors: false,
                         })),
                     },
                     Tache::Lien(secret) => {
@@ -3405,6 +3452,7 @@ impl Identite {
                             pseudo: None,
                             secret_qr: Some(secret.clone()),
                             lien: true,
+                            hors: false,
                         }))
                     }
                     Tache::Kp { ik, .. } => match fiche(true)? {
@@ -3703,6 +3751,7 @@ impl Identite {
             qr: e.a.secret_qr.is_some() && !e.a.lien,
             pseudo: e.a.pseudo.clone().unwrap_or_default(),
             jetable: e.a.fiche.jetable,
+            hors: e.a.hors,
             annuaire: commun.cle_serveur.filter(|_| e.a.secret_qr.is_some()),
         };
         self.vers_conversations(commun, cx, creation, out);

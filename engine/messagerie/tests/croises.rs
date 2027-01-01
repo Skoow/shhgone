@@ -1655,6 +1655,14 @@ impl Monde {
         })
     }
 
+    /// La marque « hors contacts » de `j` chez `i`.
+    fn hors(&self, i: usize, j: usize) -> Option<bool> {
+        let ik = self.ik(j);
+        let p = self.tels[self.tel(i)].m.contacts()?.prive()?;
+        let c = p.premiere.contacts.iter().find(|c| *c.ik() == ik)?;
+        Some(c.hors())
+    }
+
     fn relever(&mut self, i: usize) {
         self.contact(i, "relever", |demande| C::Relever { demande });
     }
@@ -4916,6 +4924,7 @@ fn ecrire_a_un_membre_hors_contacts() {
     assert!(m.tels[B].trouve.is_none());
     m.srv.fiches.insert("carole".into(), sienne);
     chercher(&mut m, g, ikc);
+    m.tels[B].trouve.as_mut().unwrap().hors = true;
     m.demander(B, false);
     m.calmer();
     m.relever(2);
@@ -4925,6 +4934,48 @@ fn ecrire_a_un_membre_hors_contacts() {
     let c = m.conversations(2).unwrap();
     assert_eq!(c.groupes_communs(&ikb), [g]);
     assert!(c.groupes_communs(&[9; 32]).is_empty());
+    let n = d.n;
+
+    // Répondre : on s'écrit dans les deux sens, hors contacts des deux côtés.
+    m.contact(2, "répondre", |demande| C::Repondre { demande, n });
+    m.calmer();
+    m.texte(2, B, "oui ?", 5);
+    m.texte(B, 2, "rebonjour", 5);
+    m.calmer();
+    let lu = |i, j, x: &str| {
+        let l = m.fil(i, j).into_iter();
+        l.filter(|l| !l.moi)
+            .any(|l| matches!(&l.corps, Corps::Texte { x: t, .. } if t.as_str() == x))
+    };
+    assert!(lu(B, 2, "oui ?") && lu(2, B, "rebonjour"));
+    assert_eq!((m.hors(B, 2), m.hors(2, B)), (Some(true), Some(true)));
+
+    // Aucun appel, même d'une app modifiée qui ignore sa propre marque ; « Ajouter » ne vaut que pour soi.
+    let appel = |m: &mut Monde, i: usize, j: usize| {
+        m.appeler(i, j);
+        m.calmer();
+        m.avancer(5000);
+        let sonne = m.tels[j].son.is_some();
+        m.raccrocher(i, j);
+        m.calmer();
+        sonne
+    };
+    assert!(!appel(&mut m, B, 2));
+    m.contact(B, "ajouter", |demande| C::Ajouter { demande, ik: ikc });
+    m.calmer();
+    assert_eq!((m.hors(B, 2), m.hors(2, B)), (Some(false), Some(true)));
+    assert!(!appel(&mut m, B, 2) && m.tels[2].manques == 0);
+    m.contact(2, "ajouter", |demande| C::Ajouter { demande, ik: ikb });
+    m.calmer();
+    assert_eq!(m.hors(2, B), Some(false));
+    assert!(appel(&mut m, B, 2));
+    // Personne à ajouter : refusé.
+    m.contact(2, "ajouter", |demande| C::Ajouter {
+        demande,
+        ik: [9; 32],
+    });
+    m.calmer();
+    assert!(m.conversations(2).unwrap().en_conversation(&ikb));
 }
 
 /// Une photo envoyée au groupe : chacun la reçoit, le serveur l'efface après le dernier, et l'auteur

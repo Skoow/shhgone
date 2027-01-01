@@ -129,6 +129,34 @@ fn lien_de_groupe_face_au_serveur() {
     });
     m.etape("entré");
 
+    // B écrit à A, qu'il ne connaît que du groupe : A répond sans l'ajouter.
+    let Rendu::Trouve(Some(mut f)) = m.demande(b.tel, "chercher un membre", |demande| {
+        let (groupe, ik) = (ik, a.ik);
+        let e = C::ChercherMembre {
+            demande,
+            groupe,
+            ik,
+        };
+        de(b.soi, e)
+    }) else {
+        panic!("membre introuvable")
+    };
+    f.hors = true;
+    assert_eq!(m.demander(b, f, "demande-repere-membre"), Ok(()));
+    let l = m.relever(a);
+    let [r] = &l[..] else { panic!("{l:?}") };
+    assert_eq!((r.ik, m.conv(a).groupes_communs(&r.ik)), (b.ik, vec![ik]));
+    let n = r.n;
+    m.faire(a.tel, "répondre", |demande| {
+        de(a.soi, C::Repondre { demande, n })
+    });
+    m.echanger(a, b, "texte-repere-membre");
+    for v in [a, b] {
+        let l = &m.jeu(v).contacts;
+        assert!(l.len() == 1 && l[0].hors());
+    }
+    m.etape("hors contacts");
+
     // Remplacé : l'ancien ne mène plus nulle part, la demande déjà là se lit encore.
     m.demander_au_lien(z, &lien);
     let demandes = |m: &Monde| {

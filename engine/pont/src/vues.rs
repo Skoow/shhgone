@@ -21,9 +21,18 @@ use zeroize::Zeroizing;
 pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32)>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
 
-pub fn demande(d: &DemandeRecue) -> Value {
+/// Groupes où `ik` est entré comme nous.
+fn communs(groupes: &Groupes, ik: &Ik) -> Vec<String> {
+    let dedans = |f: &FicheGroupe| (f.membres.iter()).any(|m| m.ik == *ik && m.pseudo.is_some());
+    let l = groupes.iter().filter(|(_, (f, _))| dedans(f));
+    l.map(|(g, _)| b64u(g)).collect()
+}
+
+/// `groupes` : vide, une demande ordinaire ; sinon elle se montre en discussion.
+pub fn demande(d: &DemandeRecue, groupes: &Groupes) -> Value {
     json!({ "n": d.n, "ik": b64u(&d.ik), "pseudo": d.pseudo, "message": d.message, "qr": d.qr,
-        "jetable": d.jetable, "ik_change": d.ik_change })
+        "jetable": d.jetable, "ik_change": d.ik_change,
+        "groupes": communs(groupes, &d.ik) })
 }
 
 /// Contacts, demandes envoyées, bloqués, discussions. `membres` : le canal dont l'écran montre les membres.
@@ -37,7 +46,8 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         let b = app.bouclier(None, c.ik());
         json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(),
             "reconnue": matches!(b, Some(Bouclier::Reconnue(_))), "a_revoir": b == Some(&Bouclier::Perdu),
-            "jetable": c.jetable(), "ouverte": conv.is_some_and(|v| v.en_conversation(c.ik())) })
+            "jetable": c.jetable(), "hors": c.hors(),
+            "groupes": c.hors().then(|| communs(groupes, c.ik())), "ouverte": conv.is_some_and(|v| v.en_conversation(c.ik())) })
     });
     let convs = jeu.map_or(&[][..], |j| &j.conversations);
     let attendues = convs

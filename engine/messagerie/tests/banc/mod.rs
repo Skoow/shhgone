@@ -739,6 +739,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         annuaire: None,
         entree: None,
         jetable: false,
+        hors: false,
         profil: false,
         retenus: None,
         recents: vec![],

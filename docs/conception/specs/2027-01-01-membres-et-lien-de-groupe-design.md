@@ -1,6 +1,6 @@
 # Écrire à un membre d'un groupe, et lien d'un groupe (D42-280)
 
-**Codé : le lien (§2), serveur, moteur et pont, et l'état des deux réglages (§3). Le reste est à faire. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
+**Codé : le moteur, le serveur et le pont des trois parties. Reste l'app. Les groupes restent fermés.** S'appuie sur `2026-12-31-boites-de-groupe-design.md` et sur la demande de contact existante.
 
 ## 1. Écrire à un membre hors contacts
 
@@ -11,7 +11,13 @@
 1. L'app cherche le membre (`ChercherMembre`, codé) et envoie une demande ordinaire, avec son premier message.
 2. Chez l'autre, l'app compare la clé d'identité de la demande à celles des membres de leurs groupes (`groupes_communs`, codé). Trouvée : elle montre une discussion, pas une demande.
 3. **Répondre** accepte la demande avec une marque « hors contacts », gardée dans le coffre. La discussion chiffrée s'ouvre à ce moment.
-4. **Ajouter** retire la marque des deux côtés. **Bloquer** est le blocage de toujours.
+4. **Ajouter** retire la marque, chez soi seulement : l'autre garde la sienne jusqu'à ce qu'il ajoute aussi. **Bloquer** est le blocage de toujours.
+
+**Écart signalé, à confirmer par le propriétaire.** La première version disait « des deux côtés ». Ce serait contraire à « personne ne devient contact tout seul » : une app modifiée n'aurait qu'à ajouter quelqu'un pour pouvoir l'appeler.
+Conséquence : l'appel ne sonne que chez qui a ajouté ; il faut donc que les deux s'ajoutent pour s'appeler dans les deux sens.
+
+**Dans le moteur** : champ facultatif `hors` du contact dans le coffre privé, écrit seulement s'il est vrai (vecteurs `coffre-prive-v1.json`, `contact_hors`) ; le même dans l'état gardé d'une demande envoyée. Une version plus ancienne garde ce champ sans le comprendre.
+Tant qu'il est là, tout message d'appel est jeté, dans les deux sens. Un contact déjà ajouté ne redevient jamais « hors contacts ».
 
 **Jusqu'à la réponse, un seul message.** L'app de qui écrit le dit : « En attente d'une réponse ». C'est ce qui permet au serveur de tenir la limite : tant que personne n'a répondu, il n'existe aucune discussion où écrire, et
 chaque message de plus coûterait une demande.
@@ -81,16 +87,16 @@ Un lien inconnu, fini ou remplacé reçoit `RefusRequete` tant que les canaux so
 |---|---|
 | Seul un administrateur les change | chaque membre : un changement venu d'un autre est refusé |
 | Les membres peuvent inviter : non | l'app de l'administrateur ignore la proposition. Le serveur n'accepte une nouvelle liste que d'un administrateur, donc personne n'entre sans lui |
-| Accepter chaque arrivée : non | l'app d'un administrateur accepte seule les propositions des membres. Ne vaut jamais pour un lien |
+| Accepter chaque arrivée : non | l'app d'un administrateur accepte seule les propositions des membres, une fois que la personne proposée a dit oui. Ne vaut jamais pour un lien |
 
 Le serveur ne connaît pas ces réglages. Il tient l'essentiel : **personne n'entre sans un administrateur**, app modifiée ou non.
 
-**Limites** : sans administrateur en ligne, une arrivée attend. Un administrateur qui a une app modifiée peut faire entrer qui il veut : c'est déjà son droit.
+**Limites** : sans administrateur en ligne, une arrivée attend. Une proposition reçue avant que « Accepter chaque arrivée » soit éteint attend encore une personne ; groupe plein, elle reste à accepter à la main. Un administrateur qui a une app modifiée peut faire entrer qui il veut : c'est déjà son droit.
 
 ## 4. Ordre de construction
 
-1. Moteur : marque « hors contacts », réponse, appel ignoré ; vecteurs et essai face au vrai serveur.
-2. Moteur : les deux réglages.
+1. Moteur : marque « hors contacts », réponse, appel ignoré. **Fait** (1er janvier 2027), vecteurs et essai face au vrai serveur compris.
+2. Moteur : les deux réglages. **Fait** (1er janvier 2027).
 3. Serveur : lien et demandes pour une boîte de groupe ; banc de temps. **Fait** (1er janvier 2027).
 4. Moteur : poser, ouvrir, accepter, couper. **Fait** (1er janvier 2027), essai face au vrai serveur compris.
-5. Pont : lien et réglages **faits**. App : à brancher.
+5. Pont : **fait**. App : à brancher.

@@ -1005,6 +1005,7 @@ impl App {
                 pseudo: a.pseudo.clone(),
                 secret_qr: a.secret_qr.clone(),
                 lien: a.lien,
+                hors: a.hors,
             },
             message: message.to_owned(),
             malgre_ik: self.malgre_ik,
@@ -2096,6 +2097,7 @@ fn creation_venue_de_l_app_refusee() {
             qr: false,
             pseudo: "bob".into(),
             jetable: false,
+            hors: false,
             annuaire: None,
         },
         conversations::Evenement::Rejoindre {

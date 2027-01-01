@@ -377,6 +377,7 @@ fn ik(n: u8) -> Ik {
 fn gardee(c: &Conversation, maj: u64) -> Conv {
     Conv {
         jetable: false,
+        hors: false,
         ik_autre: *c.ik_autre(),
         boite: *c.cles().boite(),
         ecriture: *c.cles().ecriture(),
@@ -505,6 +506,7 @@ impl Monde {
         self.ev(A, |demande| Evenement::Creer {
             demande,
             jetable: false,
+            hors: false,
             conversation: Box::new(ca),
             qr,
             pseudo,
@@ -790,6 +792,7 @@ impl Monde {
                             ik,
                             pseudo,
                             jetable: _,
+                            hors: _,
                             verifie,
                             s_conv,
                             parle,
