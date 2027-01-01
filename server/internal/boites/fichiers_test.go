@@ -165,7 +165,7 @@ func TestFichierEnvoiEtLecture(t *testing.T) {
 }
 
 // fichier_efface_a_la_fin_du_minuteur : le serveur ne voit pas le minuteur ; l'auteur demande
-// l'effacement à sa fin, sinon le fichier part au plus tard 24 h après son dépôt.
+// l'effacement à sa fin, sinon le fichier part au plus tard 7 jours après son dépôt.
 func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 	t.Run("à la demande de l'auteur, jamais relevé", func(t *testing.T) {
 		f := bancFichiers(t)
@@ -209,16 +209,16 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 		f.absent(t, id)
 	})
 	for _, minutes := range []time.Duration{0, 59} {
-		t.Run(fmt.Sprintf("sans demande, %d min : 24 h au plus", minutes), func(t *testing.T) {
+		t.Run(fmt.Sprintf("sans demande, %d min : 7 jours au plus", minutes), func(t *testing.T) {
 			f := bancFichiers(t)
 			f.clk.Add(minutes * time.Minute)
 			id, _ := f.envoyer(t, 3)
-			f.clk.Add(23*time.Hour - time.Second)
+			f.clk.Add(167*time.Hour - time.Second)
 			if err := f.s.PurgerFichiers(); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := f.lireSeg(id, f.b, 0); err != nil {
-				t.Fatal("effacé avant 23 h :", err)
+				t.Fatal("effacé avant 167 h :", err)
 			}
 			f.clk.Add(time.Hour + time.Second)
 			if err := f.s.PurgerFichiers(); err != nil {
@@ -904,5 +904,42 @@ func TestFichierGros(t *testing.T) {
 	f.clk.Add(time.Minute)
 	if la(id) {
 		t.Fatal("gardé au-delà d'une heure de plus")
+	}
+}
+
+// Durée : 7 jours pour tout fichier d'au plus 50 Mo, quoi que dise l'app (D42-299).
+func TestFichierSeptJours(t *testing.T) {
+	f := bancFichiers(t)
+	for _, jours := range []int{1, 7} {
+		id := id16()
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 1, jours); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.RecevoirSegment(id, 0, decoupe(1)[0]); err != nil {
+			t.Fatal(err)
+		}
+		if fin := int64(f.compter(t, `SELECT fin FROM fichiers WHERE fichier=?`, id[:])); fin != f.clk.Now().Unix()/3600+7*24 {
+			t.Fatal(jours, fin)
+		}
+	}
+}
+
+// Gros fichier : à GrosLecteurs membres au plus, auteur compris ; au-delà, 50 Mo passent encore (D42-299).
+func TestFichierGrosGroupe(t *testing.T) {
+	f := bancFichiers(t)
+	js := [][32]byte{f.a}
+	for len(js) < GrosLecteurs {
+		js = append(js, alea32())
+	}
+	e, _ := f.banc.boite(t, js...)
+	if _, err := f.s.CreerFichier(e, f.a, id16(), MorceauxCanal+1, 7); err != nil {
+		t.Fatal("20 membres :", err)
+	}
+	e, _ = f.banc.boite(t, append(js, alea32())...)
+	if _, err := f.s.CreerFichier(e, f.a, id16(), MorceauxCanal+1, 7); !errors.Is(err, ErrRequete) {
+		t.Fatal("21 membres :", err)
+	}
+	if _, err := f.s.CreerFichier(e, f.a, id16(), MorceauxCanal, 7); err != nil {
+		t.Fatal("50 Mo à 21 :", err)
 	}
 }

@@ -1036,6 +1036,59 @@ fn signalements_fermes(m: &mut Monde, a: Voix, b: Voix) {
     }
 }
 
+/// « + 7 jours » trois fois, tenu par le serveur ; la quatrième refusée par l'app, qui ne l'envoie pas, et par le serveur.
+#[test]
+fn jetable_prolongee_face_au_serveur() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let a = m.inscrire(PSEUDOS[0], &Prive::default());
+    let r = m.demande(a.tel, "jetable créée", |demande| {
+        Evenement::Contacts(C::CreerIdentite {
+            demande,
+            pseudo: PSEUDO_AJOUTE.into(),
+            nom: NOM_AJOUTE.into(),
+            jours: 7,
+            niveau: Niveau::Trouvable,
+        })
+    });
+    let Rendu::Identite(id) = r else {
+        unreachable!()
+    };
+    let lire = |m: &Monde| {
+        let q = "SELECT fin_jour, prolongee FROM annuaire WHERE jetable=1";
+        let l = m.srv.sql("comptes.db", q)[0].clone();
+        (l[0].as_u64().unwrap(), l[1].as_u64().unwrap())
+    };
+    let debut = lire(&m).0;
+    for fois in 1..=4 {
+        let r = m.demande(a.tel, "jetable prolongée", |demande| {
+            Evenement::Contacts(C::ProlongerIdentite { demande, id })
+        });
+        let fait = matches!(r, Rendu::Fait(Ok(())));
+        assert_eq!(fait, fois <= 3);
+        let n = fois.min(3);
+        assert_eq!(lire(&m), (debut + n * 7 * 86_400, n));
+    }
+    // App modifiée : elle insiste.
+    let chemin = "/api/identities/extend";
+    let corps = {
+        let http = m.srv.http.borrow();
+        let l: Vec<_> = http.iter().filter(|e| e.chemin == chemin).collect();
+        assert_eq!(l.len(), 3);
+        String::from_utf8(l[2].corps().to_vec()).unwrap()
+    };
+    for (fois, statut) in [("3", 200), ("4", 400), ("0", 400), ("-1", 400)] {
+        let c = corps.replace("\"fois\":3", &format!("\"fois\":{fois}"));
+        let r = (m.srv).requete(
+            "POST",
+            chemin,
+            &[],
+            Some(("application/json", c.as_bytes())),
+        );
+        assert_eq!(r.unwrap().statut, statut, "{fois}");
+    }
+    assert_eq!(lire(&m), (debut + 21 * 86_400, 3));
+}
+
 /// Les routes ne sont ouvertes que pour cet essai.
 #[test]
 fn signalement_face_au_serveur() {
@@ -1546,7 +1599,7 @@ fn base_du_fichier(srv: &Serveur, fichier: &Id, boite: &Id, morceaux: u32) {
     // En heures, jamais plus fin.
     let heures = srv.date_ms.get().unwrap() / 3_600_000;
     let fin = l[4].as_u64().unwrap();
-    assert!((heures + 23..=heures + 25).contains(&fin), "{fin}");
+    assert!((heures + 167..=heures + 169).contains(&fin), "{fin}");
     let l = srv.sql("messagerie.db", "SELECT fichier FROM attendus");
     assert_eq!(l, [[hex(fichier)]]);
 }

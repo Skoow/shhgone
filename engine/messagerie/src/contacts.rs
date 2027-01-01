@@ -209,6 +209,8 @@ enum Ecriture {
     Categories(GesteCategorie),
     /// Identité ajoutée hors ligne ou non ; refusée si elle n'est plus au coffre.
     HorsLigne(bool),
+    /// Jetable prolongée par le serveur, pour la tant-ième fois ; refusée si elle n'est plus au coffre.
+    Prolongee(u8),
     /// Identité ajoutée ; refusée s'il n'y a plus de place.
     Creation(Box<Ajoutee>),
     /// L'identité est retirée : création refusée par le serveur, ou départ.
@@ -309,6 +311,19 @@ impl Ecriture {
             Ecriture::HorsLigne(oui) => {
                 let a = p.identites.iter_mut().find(|a| Some(a.id) == id);
                 return a.map(|a| a.hors_ligne = *oui).is_some();
+            }
+            Ecriture::Prolongee(fois) => {
+                let a = p.identites.iter_mut().find(|a| Some(a.id) == id);
+                let Some(a) = a else {
+                    return false;
+                };
+                if let Duree::Jetable { fin } = &mut a.duree
+                    && a.prolongee < *fois
+                {
+                    *fin += JETABLE_JOURS * JOUR_MS;
+                    a.prolongee = *fois;
+                }
+                return true;
             }
             _ => {}
         }
@@ -452,7 +467,8 @@ impl Ecriture {
             | Ecriture::Deblocage { .. }
             | Ecriture::VuMasque(_)
             | Ecriture::Categories(_)
-            | Ecriture::HorsLigne(_) => {}
+            | Ecriture::HorsLigne(_)
+            | Ecriture::Prolongee(_) => {}
         }
         true
     }
@@ -634,7 +650,7 @@ pub enum Evenement {
     /// conversation (`Creer`, `Rejoindre`, `DemandeDeposee`) sont donnés ici : venus
     /// de l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
     Conversations(conversations::Evenement),
-    /// Nouvelle identité (`jours` : 0 pour une fixe, sinon 1, 7 ou 30), au coffre puis au serveur,
+    /// Nouvelle identité (`jours` : 0 pour une fixe, sinon 7), au coffre puis au serveur,
     /// et ouverte. Refusée par le serveur : retirée du coffre. Pas de réponse : elle reste au
     /// coffre, [`Evenement::OuvrirIdentite`] reprend. Fin : [`Action::Identite`].
     CreerIdentite {
@@ -673,6 +689,9 @@ pub enum Evenement {
         id: IdIdentite,
         oui: bool,
     },
+    /// « + 7 jours » pour une jetable du coffre, ouverte ou non, [`PROLONGATIONS_MAX`] fois au plus (D42-299). Le serveur d'abord,
+    /// le coffre ensuite ; sans réponse, la même demande reprend. Fin : [`Action::CoffreModifie`].
+    ProlongerIdentite { demande: u64, id: IdIdentite },
     /// Événement d'une identité ajoutée ; ignoré si elle n'est pas ouverte. Sans ce nom : la
     /// première identité, ou ce que toutes partagent (coffre, jetons, « Débloquer »).
     De {
@@ -985,6 +1004,10 @@ const SIGNALE_JOURS: u32 = 7;
 const SIGNALER_MS: u64 = 60_000;
 const RESIGNALER_MS: u64 = 3_600_000;
 
+/// Vie d'une identité jetable, et ce qu'ajoute chaque prolongation, en jours ; le serveur tient les deux.
+const JETABLE_JOURS: u64 = 7;
+pub const PROLONGATIONS_MAX: u8 = 3;
+
 /// Contacts du compte : ce que ses identités partagent, et ses identités.
 pub struct Contacts {
     commun: Commun,
@@ -996,6 +1019,8 @@ pub struct Contacts {
     prochaine_fin: Option<u64>,
     /// Identités en cours d'écriture au coffre : numéro ici, demande.
     creations: Vec<(u64, u64, Box<Ajoutee>)>,
+    /// Prolongations envoyées au serveur : requête, demande, identité, fois.
+    prolongations: Vec<(u64, u64, IdIdentite, u8)>,
     /// Relectures du coffre demandées par l'app : numéro ici, demande.
     relectures: Vec<(u64, u64)>,
     /// Déblocages et départs demandés par l'app : numéro ici, demande.
@@ -1071,6 +1096,7 @@ impl Contacts {
                 .collect(),
             verification: None,
             creations: Vec::new(),
+            prolongations: Vec::new(),
             premiere: Identite::nouvelle(
                 None,
                 o.coffre.version(),
@@ -1211,6 +1237,28 @@ impl Contacts {
             Evenement::Reponse { requete, reponse } if commun.attend(requete) => {
                 commun.reponse(cx, requete, reponse.as_ref(), out);
             }
+            Evenement::Reponse { requete, reponse }
+                if self.prolongations.iter().any(|x| x.0 == requete) =>
+            {
+                let i = self.prolongations.iter().position(|x| x.0 == requete);
+                let (_, demande, id, fois) = self.prolongations.remove(i.unwrap_or_default());
+                let r = reponse.as_ref().ok_or(Erreur::Reseau);
+                match r.and_then(|r| annuaire::lire_rien(&r.http(cx)).map_err(Erreur::Annuaire)) {
+                    Ok(()) => self.modifier(Some(id), demande, Ecriture::Prolongee(fois), out),
+                    Err(e) => out.push(Action::CoffreModifie {
+                        demande,
+                        resultat: Err(e),
+                    }),
+                }
+            }
+            Evenement::ProlongerIdentite { demande, id } => {
+                if let Err(e) = self.prolonger(cx, demande, id, out) {
+                    out.push(Action::CoffreModifie {
+                        demande,
+                        resultat: Err(e),
+                    });
+                }
+            }
             Evenement::CoffreLu { requete, resultat } => {
                 commun.au_coffre(coffres::Evenement::Lu { requete, resultat }, out)
             }
@@ -1255,6 +1303,10 @@ impl Contacts {
                 for (_, demande, _) in self.creations.drain(..) {
                     let resultat = Err(Erreur::Ferme);
                     out.push(Action::Identite { demande, resultat });
+                }
+                for (_, demande, ..) in self.prolongations.drain(..) {
+                    let resultat = Err(Erreur::Ferme);
+                    out.push(Action::CoffreModifie { demande, resultat });
                 }
                 self.ajoutees.clear();
                 self.departs(out, |d, _, out| d.fermer(cx, out));
@@ -1670,8 +1722,8 @@ impl Contacts {
         let duree = match jours {
             0 => Duree::Fixe,
             // Fin provisoire, remplacée par celle du serveur à la création.
-            1 | 7 | 30 => Duree::Jetable {
-                fin: cx.maintenant + u64::from(jours) * JOUR_MS,
+            7 => Duree::Jetable {
+                fin: cx.maintenant + JETABLE_JOURS * JOUR_MS,
             },
             _ => return Err(Erreur::IdentiteRefusee),
         };
@@ -1680,6 +1732,7 @@ impl Contacts {
         let a = Ajoutee {
             id,
             duree,
+            prolongee: 0,
             pseudo,
             nom,
             hors_ligne: false,
@@ -1696,6 +1749,35 @@ impl Contacts {
         let quoi = Ecriture::Creation(Box::new(a.clone()));
         let n = self.commun.ecrire(None, quoi, out);
         self.creations.push((n, demande, Box::new(a)));
+        Ok(())
+    }
+
+    fn prolonger(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        id: IdIdentite,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        if self.premiere.ferme {
+            return Err(Erreur::Ferme);
+        }
+        let a = self.commun.prive().and_then(|p| p.ajoutee(id));
+        let a = a.ok_or(Erreur::IdentiteAbsente)?;
+        if self.finie(cx, id) || self.en_depart(id) {
+            return Err(Erreur::Finie);
+        }
+        if a.duree == Duree::Fixe || a.prolongee >= PROLONGATIONS_MAX {
+            return Err(Erreur::IdentiteRefusee);
+        }
+        if self.prolongations.iter().any(|x| x.2 == id) {
+            return Err(Erreur::EnCours);
+        }
+        let boite = a.jeu.boite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
+        let fois = a.prolongee + 1;
+        let quoi = annuaire::prolonger_identite(boite, fois);
+        let n = self.commun.demander(quoi, out);
+        self.prolongations.push((n, demande, id, fois));
         Ok(())
     }
 
@@ -1830,17 +1912,12 @@ impl Contacts {
     }
 }
 
-/// Durée à demander au serveur : la plus courte qui couvre ce qui reste.
+/// Durée à demander au serveur.
 fn jours(d: Duree, maintenant: u64) -> Result<u32, Erreur> {
-    let Duree::Jetable { fin } = d else {
-        return Ok(0);
-    };
-    let reste = fin.saturating_sub(maintenant).div_ceil(JOUR_MS);
-    match reste {
-        0 => Err(Erreur::Finie),
-        1 => Ok(1),
-        2..=7 => Ok(7),
-        _ => Ok(30),
+    match d {
+        Duree::Fixe => Ok(0),
+        Duree::Jetable { fin } if fin <= maintenant => Err(Erreur::Finie),
+        Duree::Jetable { .. } => Ok(JETABLE_JOURS as u32),
     }
 }
 

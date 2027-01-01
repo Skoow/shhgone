@@ -42,7 +42,7 @@ func (b *banc) trouve(t testing.TB, p string) bool {
 	return f != nil
 }
 
-// Durées (conception 2026-12-25-identites §6) : fin = maintenant + 1, 7 ou 30 jours, fin_jour =
+// Durées (conception 2026-12-25-identites §6) : fin = maintenant + 7 jours, fin_jour =
 // premier minuit UTC qui la suit ou l'égale ; fixe : 430 jours, sans fin annoncée. Une ajoutée n'a
 // aucun lien avec un compte.
 func TestCreerIdentiteDurees(t *testing.T) {
@@ -51,8 +51,8 @@ func TestCreerIdentiteDurees(t *testing.T) {
 	for i, c := range []struct {
 		jours   int
 		jetable int
-	}{{0, 0}, {1, 1}, {7, 1}, {30, 1}} {
-		p := []string{"fixe", "velo", "lou", "vacances"}[i]
+	}{{0, 0}, {7, 1}} {
+		p := []string{"fixe", "velo"}[i]
 		id := nouvelleIdentite()
 		e := id.ecriture(p, Trouvable)
 		entree, fin, err := b.a.CreerIdentite(e, c.jours, b.jetonIdentite(t, "compte"+p))
@@ -77,7 +77,7 @@ func TestCreerIdentiteDurees(t *testing.T) {
 	if got := finJour(jour, 7); got != jour+7*jourS {
 		t.Fatal("créée à minuit :", got)
 	}
-	for _, j := range []int{-1, 2, 31, 430} {
+	for _, j := range []int{-1, 1, 30, 430} {
 		if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("zoe", Trouvable), j, nil); !errors.Is(err, ErrRequete) {
 			t.Fatal("durée", j, ":", err)
 		}
@@ -138,10 +138,10 @@ func TestCreerIdentiteJeton(t *testing.T) {
 func TestCreerIdentiteRejouee(t *testing.T) {
 	b := nouveauBanc(t)
 	j := b.jetonIdentite(t, "lea")
-	id, e := b.creer(t, "velo", 1, j)
+	id, e := b.creer(t, "velo", 7, j)
 	avant := b.compter(t, `SELECT fin_jour FROM annuaire WHERE h IS NULL`)
 	b.clk.Add(20 * time.Hour) // 12 h → 8 h le lendemain
-	entree, fin, err := b.a.CreerIdentite(e, 1, j)
+	entree, fin, err := b.a.CreerIdentite(e, 7, j)
 	if err != nil || len(entree) == 0 || fin > int64(avant) {
 		t.Fatal(fin, avant, err)
 	}
@@ -149,12 +149,12 @@ func TestCreerIdentiteRejouee(t *testing.T) {
 		t.Fatal("fin repoussée :", n, avant)
 	}
 	autre := id.dans(id.ecriture("lou", Trouvable), e.SBoite)
-	if _, _, err := b.a.CreerIdentite(autre, 1, j); !errors.Is(err, ErrJeton) {
+	if _, _, err := b.a.CreerIdentite(autre, 7, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("autre pseudo :", err)
 	}
 	id = nouvelleIdentite()
 	autre = id.dans(id.ecriture("velo", Trouvable), e.SBoite)
-	if _, _, err := b.a.CreerIdentite(autre, 1, j); !errors.Is(err, ErrJeton) {
+	if _, _, err := b.a.CreerIdentite(autre, 7, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("autre ik :", err)
 	}
 }
@@ -166,7 +166,7 @@ func TestEcrireIdentite(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea")
 	fixe, ef := b.creer(t, "fixe", 0, b.jetonsDe(t, h, Identite, 1)[0])
-	jet, ej := b.creer(t, "velo", 30, b.jetonIdentite(t, "bob"))
+	jet, ej := b.creer(t, "velo", 7, b.jetonIdentite(t, "bob"))
 	fin := func(e Ecriture) int {
 		x := Boite(e.SBoite)
 		return b.compter(t, `SELECT fin_jour FROM annuaire WHERE boite=?`, x[:])
@@ -228,8 +228,8 @@ func TestEcrireIdentite(t *testing.T) {
 func TestIdentiteInconnue(t *testing.T) {
 	b := nouveauBanc(t)
 	h, compteE, _ := b.inscrit(t, "lea", Trouvable, 2)
-	_, echue := b.creer(t, "velo", 1, b.jetonsDe(t, h, Identite, 1)[0])
-	b.clk.Add(48 * time.Hour)
+	_, echue := b.creer(t, "velo", 7, b.jetonsDe(t, h, Identite, 1)[0])
+	b.clk.Add(8 * 24 * time.Hour)
 	for nom, e := range map[string]Ecriture{"inconnue": nouvelleIdentite().ecriture("lou", Trouvable), "compte": compteE, "échue": echue} {
 		if _, err := b.a.EcrireIdentite(e, nil); !errors.Is(err, ErrSansEntree) {
 			t.Error(nom, "écriture :", err)
@@ -252,7 +252,7 @@ func TestIdentiteInconnue(t *testing.T) {
 func TestSupprimerIdentiteSeule(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrit(t, "lea", Trouvable, 2)
-	_, e := b.creer(t, "velo", 30, b.jetonsDe(t, h, Identite, 1)[0])
+	_, e := b.creer(t, "velo", 7, b.jetonsDe(t, h, Identite, 1)[0])
 	_, autre := b.creer(t, "lou", 0, b.jetonIdentite(t, "bob"))
 	for _, x := range []Ecriture{e, autre} {
 		if err := b.a.PoserKeyPackagesIdentite(x.SBoite, kps(2), 1); err != nil {
@@ -277,8 +277,68 @@ func TestSupprimerIdentiteSeule(t *testing.T) {
 		b.compter(t, `SELECT count(*) FROM kp`) != 4 || b.compter(t, `SELECT count(*) FROM demandes`) != 1 {
 		t.Fatal("une autre identité a été touchée")
 	}
-	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("velo", Trouvable), 1, b.jetonIdentite(t, "zed")); !errors.Is(err, compte.ErrPseudoPris) {
+	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("velo", Trouvable), 7, b.jetonIdentite(t, "zed")); !errors.Is(err, compte.ErrPseudoPris) {
 		t.Fatal("pseudo repris aussitôt :", err)
+	}
+}
+
+// « + 7 jours » (D42-299) : trois fois au plus, 28 jours en tout ; la même demande rejouée n'allonge rien ; aucune étape sautée ;
+// jamais une fixe, une échue, la première d'un compte ni une supprimée.
+func TestProlongerIdentite(t *testing.T) {
+	b := nouveauBanc(t)
+	h, compteE, _ := b.inscrit(t, "lea", Trouvable, 1)
+	_, e := b.creer(t, "velo", 7, b.jetonsDe(t, h, Identite, 1)[0])
+	_, fixe := b.creer(t, "fixe", 0, b.jetonIdentite(t, "bob"))
+	fin := func() int { return b.compter(t, `SELECT fin_jour FROM annuaire WHERE jetable=1`) }
+	debut := fin()
+	refus := func(nom string, e Ecriture, fois int, veut error) {
+		t.Helper()
+		if err := b.a.ProlongerIdentite(e.SBoite, fois); !errors.Is(err, veut) {
+			t.Fatal(nom, ":", err)
+		}
+	}
+	refus("étape sautée", e, 2, ErrRequete)
+	refus("zéro", e, 0, ErrRequete)
+	refus("négatif", e, -1, ErrRequete)
+	for fois := 1; fois <= ProlongationsMax; fois++ {
+		b.clk.Add(2 * 24 * time.Hour)
+		for range 2 {
+			if err := b.a.ProlongerIdentite(e.SBoite, fois); err != nil || fin() != debut+fois*7*jourS {
+				t.Fatal(fois, err, (fin()-debut)/jourS)
+			}
+		}
+	}
+	refus("quatrième", e, ProlongationsMax+1, ErrRequete)
+	// La réécriture garde le compte des prolongations.
+	e.Niveau = Introuvable
+	if _, err := b.a.EcrireIdentite(e, nil); err != nil {
+		t.Fatal(err)
+	}
+	refus("quatrième, réécrite", e, ProlongationsMax+1, ErrRequete)
+	if fin() != debut+21*jourS || b.compter(t, `SELECT prolongee FROM annuaire WHERE jetable=1`) != ProlongationsMax {
+		t.Fatal("compte perdu à la réécriture")
+	}
+	refus("fixe", fixe, 1, ErrRequete)
+	refus("compte", compteE, 1, ErrSansEntree)
+	b.clk.Add(23 * 24 * time.Hour)
+	refus("échue", e, ProlongationsMax, ErrSansEntree)
+	if err := b.a.SupprimerIdentite(fixe.SBoite); err != nil {
+		t.Fatal(err)
+	}
+	refus("supprimée", fixe, 1, ErrSansEntree)
+}
+
+func BenchmarkProlongerIdentite(bm *testing.B) {
+	b := nouveauBanc(bm)
+	es := make([]Ecriture, bm.N)
+	for i := range es {
+		_, es[i] = b.creer(bm, "x"+pseudoN(i), 7, b.jetonIdentite(bm, "c"+pseudoN(i)))
+	}
+	bm.ResetTimer()
+	for i := range es {
+		if err := b.a.ProlongerIdentite(es[i].SBoite, 1); err != nil {
+			bm.Fatal(err)
+		}
 	}
 }
 

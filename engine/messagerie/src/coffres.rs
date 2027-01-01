@@ -575,10 +575,11 @@ const CHAMPS: [&str; 22] = [
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 20] = [
+const CHAMPS_AJOUTEE: [&str; 21] = [
     "id",
     "sorte",
     "fin",
+    "prolongee",
     "pseudo",
     "nom",
     "hors_ligne",
@@ -637,6 +638,8 @@ pub type IdIdentite = [u8; 8];
 pub struct Ajoutee {
     pub id: IdIdentite,
     pub duree: Duree,
+    /// Jetable prolongée tant de fois ; écrit seulement si ce n'est pas zéro.
+    pub prolongee: u8,
     pub pseudo: String,
     pub nom: String,
     /// Écrit seulement si vrai.
@@ -903,6 +906,9 @@ impl Ajoutee {
                 ("jetable", Some(fin)) => Duree::Jetable { fin },
                 _ => return None,
             },
+            prolongee: champ(&o, "prolongee", |v| serde_json::from_str(v.get()).ok())
+                .ok()?
+                .unwrap_or_default(),
             pseudo: chaine(o.get("pseudo")?)?,
             nom: chaine(o.get("nom")?)?,
             hors_ligne: champ(&o, "hors_ligne", booleen).ok()?.unwrap_or_default(),
@@ -917,6 +923,9 @@ impl Ajoutee {
         match self.duree {
             Duree::Fixe => j.brut(",\"sorte\":\"fixe\""),
             Duree::Jetable { fin } => j.brut(&format!(",\"sorte\":\"jetable\",\"fin\":{fin}")),
+        }
+        if self.prolongee > 0 {
+            j.brut(&format!(",\"prolongee\":{}", self.prolongee));
         }
         j.brut(",\"pseudo\":");
         j.texte(&self.pseudo);

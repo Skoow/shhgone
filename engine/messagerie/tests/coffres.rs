@@ -1382,6 +1382,7 @@ fn ajoutee(n: u8, duree: Duree) -> Ajoutee {
     Ajoutee {
         id: [n; 8],
         duree,
+        prolongee: 0,
         pseudo: "neuve".into(),
         nom: "Neuve".into(),
         hors_ligne: false,
@@ -1724,4 +1725,21 @@ fn preuve_de_parler_gardee_avec_le_contact() {
     let court = texte(&json).replace("\"parle\":\"Bw", "\"parle\":\"");
     assert_ne!(court.as_bytes(), &json[..]);
     assert!(Prive::de_json(court.as_bytes()).is_err());
+}
+
+/// Prolongations d'une jetable : écrites seulement s'il y en a, relues telles quelles.
+#[test]
+fn prive_jetable_prolongee() {
+    let mut a = ajoutee(1, Duree::Jetable { fin: 1 });
+    for (n, ecrit) in [(0, false), (2, true)] {
+        a.prolongee = n;
+        let p = Prive {
+            identites: vec![a.clone()],
+            ..Prive::default()
+        };
+        let j = p.en_json().unwrap();
+        let texte = std::str::from_utf8(&j).unwrap();
+        assert_eq!(texte.contains("\"prolongee\":2"), ecrit);
+        assert_eq!(Prive::de_json(&j).unwrap().identites[0].prolongee, n);
+    }
 }

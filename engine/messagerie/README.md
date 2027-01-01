@@ -1217,9 +1217,9 @@ Limites :
 
 - environ 500 Mo par fichier (`PALIER_MAX`) ; au-delà, `Refus::TropGros` ;
 - photo ou vocal protégé (`Neuf::Protege`) : pas encore envoyé par ce chemin ;
-- 24 h au serveur pour un document, 7 jours pour le reste (D42-257) : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
+- 7 jours au serveur, documents compris (D42-299) ; 6 h pour un gros fichier : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
 - boîte changée pendant un envoi : le nouvel envoi peut être refusé tant que l'ancien fichier n'a pas expiré ;
-- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h ou 7 jours au plus.
+- « Se déconnecter » n'efface pas du serveur ce qui y attend : 7 jours au plus.
 
 ## Huitième tranche : groupes à administrateurs
 
@@ -1306,7 +1306,7 @@ une recherche. Chez lui, `Conversations::groupes_communs(&ik)` donne les groupes
 membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `Action::Groupe` et à l'ouverture).
 
 - **Permis** : texte, réponse, modification tant que personne n'a vu, réactions, suppression, captures dites, sondage, fichiers
-  (gardés par le serveur jusqu'au dernier membre servi, 7 jours au plus, 24 h pour un document ; « A enregistré la photo » ne se montre
+  (gardés par le serveur jusqu'au dernier membre servi, 7 jours au plus ; « A enregistré la photo » ne se montre
   qu'à l'auteur de celle-ci). Messages protégés, questions : `Interdit` ici, ignorés s'ils arrivent.
 - **Épingle** (D42-152) : 24 h, une par membre. Les autres voient la dernière posée (`epingle_autre`), que seul son auteur retire.
 - **Réactions** (D42-206) : une à soi, plus celles que d'autres ont déjà posées ; 20 sortes par message.

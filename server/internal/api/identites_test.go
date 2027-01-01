@@ -14,7 +14,7 @@ func creation(p string, duree int, jeton string) (map[string]any, ed25519.Public
 	return map[string]any{"ecriture": c, "duree": duree, "jeton": jeton}, ik
 }
 
-// Les quatre routes des identités ajoutées, de la création à la suppression ; supprimer l'une ne
+// Les cinq routes des identités ajoutées, de la création à la suppression ; supprimer l'une ne
 // touche ni l'autre, ni le compte.
 func TestIdentitesRoutes(t *testing.T) {
 	e, a := newEnvAnnuaire(t)
@@ -63,6 +63,12 @@ func TestIdentitesRoutes(t *testing.T) {
 	autre["s_boite"] = velo["s_boite"]
 	faire("PUT", "", map[string]any{"ecriture": autre}, 400, badRequest) // autre ik
 
+	faire("POST", "/extend", map[string]any{"s_boite": velo["s_boite"], "fois": 1}, 200, `{}`)
+	faire("POST", "/extend", map[string]any{"s_boite": velo["s_boite"], "fois": 3}, 400, badRequest)
+	faire("POST", "/extend", map[string]any{"s_boite": velo["s_boite"]}, 400, badRequest)
+	faire("POST", "/extend", map[string]any{"s_boite": "x", "fois": 1}, 400, badRequest)
+	faire("POST", "/extend", map[string]any{"s_boite": fixe["s_boite"], "fois": 1}, 400, badRequest)
+
 	faire("POST", "/delete", map[string]any{"s_boite": velo["s_boite"]}, 200, `{}`)
 	faire("POST", "/delete", map[string]any{"s_boite": velo["s_boite"]}, 200, `{}`)
 	faire("PUT", "", map[string]any{"ecriture": velo}, 404, notFound)
@@ -73,7 +79,7 @@ func TestIdentitesRoutes(t *testing.T) {
 
 	// Refus.
 	j := e.jetonsAnnuaire(t, e.inscrire(t, remoteA, "paul").session, "identite", 1)[0]
-	pris, _ := creation("bob", 1, j)
+	pris, _ := creation("bob", 7, j)
 	faire("POST", "", pris, 409, `{"error":"pseudo_pris"}`)
 	for nom, modif := range map[string]func(map[string]any){
 		"durée":        func(m map[string]any) { m["duree"] = 2 },
@@ -84,13 +90,13 @@ func TestIdentitesRoutes(t *testing.T) {
 		"niveau":       func(m map[string]any) { m["ecriture"].(map[string]any)["niveau"] = "public" },
 		"code en trop": func(m map[string]any) { m["ecriture"].(map[string]any)["code"] = "1234" },
 	} {
-		c, _ := creation("zoe", 1, j)
+		c, _ := creation("zoe", 7, j)
 		modif(c)
 		if w := e.do(req{method: "POST", path: "/api/identities", body: mustJSON(c)}); w.Code != 400 {
 			t.Errorf("%s : %d %s", nom, w.Code, w.Body.String())
 		}
 	}
-	zoe, _ := creation("zoe", 1, "")
+	zoe, _ := creation("zoe", 7, "")
 	faire("POST", "", zoe, 403, `{"error":"jeton"}`)
 	faire("POST", "/delete", map[string]any{"s_boite": "x"}, 400, badRequest)
 }
@@ -100,7 +106,7 @@ func TestIdentitesSansSession(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	s := e.inscrire(t, remoteA, "lea").session
 	j := e.jetonsAnnuaire(t, s, "demande", 1)[0]
-	c, _ := creation("velo", 1, j)
+	c, _ := creation("velo", 7, j)
 	p, _ := corpsEntree("velo", "trouvable")
 	sb := enc.EncodeToString(rnd(32))
 	for i, r := range []req{
@@ -108,11 +114,12 @@ func TestIdentitesSansSession(t *testing.T) {
 		{method: "PUT", path: "/api/identities", body: mustJSON(map[string]any{"ecriture": p})},
 		{method: "POST", path: "/api/identities/keypackages", body: mustJSON(map[string]any{"s_boite": sb, "kps": []string{enc.EncodeToString(rnd(2780))}, "dernier_recours": 0})},
 		{method: "POST", path: "/api/identities/delete", body: mustJSON(map[string]any{"s_boite": sb})},
+		{method: "POST", path: "/api/identities/extend", body: mustJSON(map[string]any{"s_boite": sb, "fois": 1})},
 	} {
 		sans := e.do(r)
 		r.hdr = map[string]string{"X-Shh-Session": s}
 		avec := e.do(r)
-		if sans.Code != []int{403, 404, 404, 200}[i] || sans.Code != avec.Code || sans.Body.String() != avec.Body.String() {
+		if sans.Code != []int{403, 404, 404, 200, 404}[i] || sans.Code != avec.Code || sans.Body.String() != avec.Body.String() {
 			t.Errorf("%s %s : %d %q sans session, %d %q avec", r.method, r.path, sans.Code, sans.Body.String(), avec.Code, avec.Body.String())
 		}
 	}

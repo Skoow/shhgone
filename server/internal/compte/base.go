@@ -382,9 +382,12 @@ func coffreCheck(col string) string {
 }
 
 // VersionBase : PRAGMA user_version de comptes.db. 24 : schéma de départ (remise à zéro, D42-221) ; la
-// 1.0.7 est au schéma 11, les versions 12 à 23 n'ont jamais été en ligne. Une version suivante ajoute son
+// 1.0.7 est au schéma 11, les versions 12 à 23 n'ont jamais été en ligne ; 25 : annuaire.prolongee. Une version suivante ajoute son
 // étape à OuvrirBase et ce numéro monte d'un (deploy/integrite.sh le lit ici).
-const VersionBase = 24
+const VersionBase = 25
+
+// schemaProlongee (D42-299) : combien de fois une identité jetable a été prolongée (annuaire.ProlongationsMax au plus).
+const schemaProlongee = `ALTER TABLE annuaire ADD COLUMN prolongee INTEGER NOT NULL DEFAULT 0 CHECK(prolongee BETWEEN 0 AND 3)`
 
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
@@ -392,7 +395,7 @@ var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shh
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

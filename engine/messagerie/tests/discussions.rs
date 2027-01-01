@@ -2631,33 +2631,16 @@ fn fichier_change_en_route_jamais_envoye() {
     assert!(m.ligne(B, &id).is_none());
 }
 
-/// Un document attend un jour au serveur, tout le reste 7, comme son message (D42-257).
+/// Tout fichier attend 7 jours au serveur, comme son message (D42-299).
 #[test]
 fn duree_au_serveur() {
-    use SortePiece::*;
-    for (voulue, jours) in [(Fichier, 1), (Image, 7), (Video, 7), (Vocal, 7)] {
-        let mut m = Monde::nouveau();
-        let mut p = m.piece(A, "x", 1000);
-        if let Neuf::Fichier {
-            sorte,
-            mime,
-            duree_ms,
-            ..
-        } = &mut p
-        {
-            *sorte = voulue;
-            *mime = match voulue {
-                Fichier => "application/pdf",
-                Image => "image/jpeg",
-                Video => "video/mp4",
-                Vocal => "audio/mp4",
-            }
-            .into();
-            *duree_ms = matches!(voulue, Video | Vocal).then_some(1000);
-        }
-        m.envoyer(A, p, SEPT_JOURS).unwrap();
-        assert_eq!(m.fichiers.l.values().next().unwrap().jours, jours);
+    let mut m = Monde::nouveau();
+    let mut p = m.piece(A, "x", 1000);
+    if let Neuf::Fichier { sorte, mime, .. } = &mut p {
+        (*sorte, *mime) = (SortePiece::Fichier, "application/pdf".into());
     }
+    m.envoyer(A, p, SEPT_JOURS).unwrap();
+    assert_eq!(m.fichiers.l.values().next().unwrap().jours, 7);
 }
 
 /// Envoi annulé : plus rien ici, au serveur, ni chez l'autre.

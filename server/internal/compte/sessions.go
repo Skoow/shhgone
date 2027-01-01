@@ -18,8 +18,9 @@ import (
 //
 //   - simple : 2 h sans usage (suivi en mémoire), et au plus jusqu'à la fin du jour UTC suivant
 //     (expire_jour fixé à la création) ;
-//   - « rester connecté » : 30 jours sans usage (expire_jour reculé au plus une fois par jour),
-//     90 jours au plus. Écart assumé : la base ne garde que le mois d'ajout (cree_mois, §8.2) ;
+//   - app : 13 mois sans l'ouvrir (expire_jour reculé au plus une fois par jour), sans autre plafond (décision du propriétaire,
+//     1er janvier 2027, D42-299) ; son compte inactif est effacé peu après (moisInactif) ;
+//   - site, « rester connecté » : 30 jours sans usage, 90 jours au plus. Écart assumé : la base ne garde que le mois d'ajout (cree_mois, §8.2) ;
 //     le plafond est compté depuis ce mois (cree_mois + 90 jours), donc entre 59 et 90 jours
 //     après la création, jamais plus. Un plafond exact demanderait le jour d'ajout (signalé).
 //   - récente : moins de 5 min après la connexion ou un reauth juste (mémoire).
@@ -30,6 +31,7 @@ const (
 	dureeRecente     = 5 * time.Minute
 	// Coffre privé lu depuis le site : un geste de passkey de moins de 2 min.
 	dureeGeste     = 2 * time.Minute
+	joursApp       = 396
 	joursSansUsage = 30
 	joursPlafond   = 90
 )
@@ -118,9 +120,12 @@ type Courante struct {
 
 func plafond(creeMois int64) int64 { return creeMois + joursPlafond*jourS }
 
-func echeance(persistante bool, creeMois int64, now time.Time) int64 {
-	if !persistante {
+func echeance(o OptionsSession, creeMois int64, now time.Time) int64 {
+	switch {
+	case !o.Persistante:
 		return jourDe(now) + 2*jourS
+	case !o.Site:
+		return jourDe(now) + joursApp*jourS
 	}
 	return min(jourDe(now)+joursSansUsage*jourS, plafond(creeMois))
 }
@@ -136,7 +141,7 @@ func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, now t
 	tv := sha256.Sum256(jeton[:])
 	m := moisDe(now)
 	if _, err := tx.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, persistante, site) VALUES(?,?,?,?,?,?)`,
-		tv[:], h[:], m, echeance(o.Persistante, m, now), boolInt(o.Persistante), boolInt(o.Site)); err != nil {
+		tv[:], h[:], m, echeance(o, m, now), boolInt(o.Persistante), boolInt(o.Site)); err != nil {
 		return jeton, err
 	}
 	s.act.modifier(tv, now, func(a *activite) { a.vu, a.recente = now, now.Add(dureeRecente) })
@@ -185,7 +190,7 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 		return Courante{}, ErrSession
 	}
 	a = s.act.modifier(tv, now, func(a *activite) { a.vu = now })
-	if n := echeance(true, creeMois, now); pers == 1 && n > expire {
+	if n := echeance(OptionsSession{Persistante: pers == 1, Site: c.Site}, creeMois, now); pers == 1 && n > expire {
 		if _, err := s.db.Exec(`UPDATE sessions SET expire_jour=? WHERE t_v=?`, n, tv[:]); err != nil {
 			return Courante{}, err
 		}

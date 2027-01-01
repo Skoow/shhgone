@@ -7,7 +7,7 @@ import "net/http"
 // preuve de propriété et désigne l'identité ; inconnue ou échue : 404.
 
 // creerIdentite : { jeton, duree, ecriture: corpsEcriture } → { entree, fin? } ; jeton « identité » ;
-// duree : 0 (fixe), 1, 7 ou 30 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit
+// duree : 0 (fixe) ou 7 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit
 // l'existence d'un pseudo : même limite par connexion que sa vérification par un invité.
 func (a annuaireAPI) creerIdentite(w http.ResponseWriter, r *http.Request) {
 	if !a.lim.AllowPseudoAdresse(ipOf(r)) {
@@ -91,6 +91,31 @@ func (a annuaireAPI) keyPackagesIdentite(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := a.a.PoserKeyPackagesIdentite(sb, kps, *b.Dernier); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// prolongerIdentite : { s_boite, fois } → {} ; fois : 1 à 3, dans l'ordre ; rejouable.
+func (a annuaireAPI) prolongerIdentite(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	var b struct {
+		SBoite string `json:"s_boite"`
+		Fois   int    `json:"fois"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	sb, err := b32(b.SBoite)
+	if err != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	if err := a.a.ProlongerIdentite(sb, b.Fois); err != nil {
 		failAnnuaire(w, err)
 		return
 	}

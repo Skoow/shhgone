@@ -18,6 +18,12 @@ import (
 // renouvellement de sa clé de demandes (durée des boîtes de conversation, D42-148).
 const joursFixe = 430
 
+// joursJetable : vie d'une identité jetable, et ce qu'ajoute chaque prolongation ; ProlongationsMax : 28 jours en tout (D42-299).
+const (
+	joursJetable     = 7
+	ProlongationsMax = 3
+)
+
 // ajoutee : ce qu'une ligne d'identité ajoutée a de plus que la première d'un compte.
 type ajoutee struct {
 	px      []byte
@@ -30,13 +36,13 @@ func finJour(maintenant int64, jours int) int64 {
 	return (maintenant + int64(jours+1)*jourS - 1) / jourS * jourS
 }
 
-// CreerIdentite : identité ajoutée de l'écriture e, fixe (jours = 0) ou jetable (1, 7 ou 30 jours),
+// CreerIdentite : identité ajoutée de l'écriture e, fixe (jours = 0) ou jetable (joursJetable),
 // contre un jeton « identité », dépensé seulement si elle est créée. Rend l'entrée signée et la fin
 // exacte d'une jetable (0 : fixe). La même (boîte, ik et pseudo : réponse perdue) est rendue sans
 // jeton ni changement. Refus : ceux d'EcrireEntree sur la forme ; ErrJeton ; compte.ErrPseudoPris ;
 // ErrBoitePrise ; ErrClePrise.
 func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []byte, fin int64, err error) {
-	if jours != 0 && jours != 1 && jours != 7 && jours != 30 {
+	if jours != 0 && jours != joursJetable {
 		return nil, 0, ErrRequete
 	}
 	if err := s.verifier(e); err != nil {
@@ -90,7 +96,7 @@ func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []b
 // EcrireIdentite : réécrit l'identité ajoutée de e.SBoite et rend son entrée signée. Clé de demandes
 // ou son jour changés : un jeton « demande », dépensé alors seulement (un compte supprimé ou banni
 // n'en reçoit plus : ses identités sortent de la recherche), et la fin d'une fixe est repoussée ;
-// celle d'une jetable ne bouge jamais. Refus : ceux d'EcrireEntree sur la forme ; autre ik
+// celle d'une jetable ne bouge pas (ProlongerIdentite). Refus : ceux d'EcrireEntree sur la forme ; autre ik
 // (ErrRequete) ; autre pseudo (compte.ErrPseudoAutre) ; ErrJeton ; ErrSansEntree.
 func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 	if err := s.verifier(e); err != nil {
@@ -137,6 +143,29 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 		s.vider()
 	}
 	return s.entree(e, jetable), nil
+}
+
+// ProlongerIdentite : la jetable de sBoite vit joursJetable jours de plus, pour la fois-ième fois ; fois déjà faite (réponse perdue) :
+// rien. Refus : ErrSansEntree (inconnue, échue) ; ErrRequete (fixe, étape sautée, plus de ProlongationsMax).
+func (s *Service) ProlongerIdentite(sBoite [32]byte, fois int) error {
+	return s.tx(func(tx *sql.Tx) error {
+		l, err := s.ajouteeTx(tx, sBoite)
+		if err != nil {
+			return err
+		}
+		var faites int
+		if err := tx.QueryRow(`SELECT prolongee FROM annuaire WHERE id=?`, l.id[:]).Scan(&faites); err != nil {
+			return err
+		}
+		if !l.ajoutee.jetable || fois < 1 || fois > min(faites+1, ProlongationsMax) {
+			return ErrRequete
+		}
+		if fois <= faites {
+			return nil
+		}
+		_, err = tx.Exec(`UPDATE annuaire SET prolongee=?, fin_jour=fin_jour+? WHERE id=?`, fois, joursJetable*jourS, l.id[:])
+		return err
+	})
 }
 
 // PoserKeyPackagesIdentite : comme PoserKeyPackages, pour l'identité ajoutée de sBoite.

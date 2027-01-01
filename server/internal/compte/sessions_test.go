@@ -10,13 +10,18 @@ import (
 	"time"
 )
 
-// ouvrirSession : nouvelle session du compte h, simple ou « rester connecté ».
+// ouvrirSession : nouvelle session de l'app du compte h, simple ou « rester connecté ».
 func (b *banc) ouvrirSession(t *testing.T, h [16]byte, persistante bool) [32]byte {
+	t.Helper()
+	return b.ouvrirSessionDe(t, h, OptionsSession{Persistante: persistante})
+}
+
+func (b *banc) ouvrirSessionDe(t *testing.T, h [16]byte, o OptionsSession) [32]byte {
 	t.Helper()
 	var j [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		j, err = b.s.creerSessionTx(tx, h, OptionsSession{Persistante: persistante}, b.clk.Now())
+		j, err = b.s.creerSessionTx(tx, h, o, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -36,23 +41,25 @@ func TestEcheancesDesSessions(t *testing.T) {
 	}
 	for _, c := range []struct {
 		nom         string
+		site        bool
 		persistante bool
 		pas         time.Duration // usage régulier jusqu'à la dernière heure valable (0 : aucun)
 		relance     bool          // redémarrage avant la dernière heure valable
 		valable     time.Time
 		refusee     time.Duration // après le dernier usage
 	}{
-		{"simple, 2 h sans usage", false, 0, false, a(11, 14, 11, 59, 59), 2 * time.Hour},
-		{"simple, jour d'échéance", false, time.Hour, false, a(11, 15, 23, 59, 59), time.Second},
-		{"simple, redémarrage", false, time.Hour, true, a(11, 15, 23, 59, 59), time.Second},
-		{"persistante, 30 jours sans usage", true, 0, false, a(12, 13, 23, 59, 59), 0},
-		{"persistante, plafond", true, 7 * 24 * time.Hour, false, a(1, 29, 23, 59, 59), time.Second},
-		{"persistante, plafond après un redémarrage", true, 7 * 24 * time.Hour, true, a(1, 29, 23, 59, 59), time.Second},
+		{"simple, 2 h sans usage", false, false, 0, false, a(11, 14, 11, 59, 59), 2 * time.Hour},
+		{"simple, jour d'échéance", false, false, time.Hour, false, a(11, 15, 23, 59, 59), time.Second},
+		{"simple, redémarrage", false, false, time.Hour, true, a(11, 15, 23, 59, 59), time.Second},
+		{"site, 30 jours sans usage", true, true, 0, false, a(12, 13, 23, 59, 59), 0},
+		{"site, plafond", true, true, 7 * 24 * time.Hour, false, a(1, 29, 23, 59, 59), time.Second},
+		{"site, plafond après un redémarrage", true, true, 7 * 24 * time.Hour, true, a(1, 29, 23, 59, 59), time.Second},
+		{"app, 13 mois sans usage", false, true, 0, false, time.Date(2027, 12, 14, 23, 59, 59, 0, time.UTC), 0},
 	} {
 		t.Run(c.nom, func(t *testing.T) {
 			b := nouveauBanc(t)
 			h, _, _ := b.inscrire(t, "lea")
-			j := b.ouvrirSession(t, h, c.persistante)
+			j := b.ouvrirSessionDe(t, h, OptionsSession{Site: c.site, Persistante: c.persistante})
 			if c.pas > 0 {
 				for b.clk.Now().Add(c.pas).Before(c.valable) {
 					b.clk.Add(c.pas)
@@ -84,10 +91,20 @@ func TestEcheancesDesSessions(t *testing.T) {
 			}
 		})
 	}
-	// Persistante, lue la veille de ses 30 jours : reculée.
+	// App : aucun plafond tant qu'elle s'ouvre (D42-299).
+	t.Run("app, trois ans", func(t *testing.T) {
+		b := nouveauBanc(t)
+		h, _, _ := b.inscrire(t, "lea")
+		j := b.ouvrirSession(t, h, true)
+		for range 3 {
+			b.clk.Add(395 * 24 * time.Hour)
+			b.session(t, j)
+		}
+	})
+	// Site, lue la veille de ses 30 jours : reculée.
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
-	j := b.ouvrirSession(t, h, true)
+	j := b.ouvrirSessionDe(t, h, OptionsSession{Site: true, Persistante: true})
 	b.clk.Add(29 * 24 * time.Hour)
 	b.session(t, j)
 	b.clk.Add(29 * 24 * time.Hour)

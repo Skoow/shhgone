@@ -50,6 +50,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/identities", a.creerIdentite)
 	mux.HandleFunc("PUT /api/identities", a.ecrireIdentite)
 	mux.HandleFunc("POST /api/identities/keypackages", a.keyPackagesIdentite)
+	mux.HandleFunc("POST /api/identities/extend", a.prolongerIdentite)
 	mux.HandleFunc("POST /api/identities/delete", a.supprimerIdentite)
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
 	mux.HandleFunc("POST /api/requests/{boite}/qr", a.poserQR)

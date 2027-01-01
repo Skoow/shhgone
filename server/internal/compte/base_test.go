@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 func ouvrir(t *testing.T) (*sql.DB, string) {
@@ -80,7 +82,7 @@ func TestSchemaComptes(t *testing.T) {
 		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER,cred:BLOB",
 		"a_effacer": "t_v:BLOB,supprime:INTEGER,lots:INTEGER",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
-			"pseudo_affiche:TEXT,canon:TEXT",
+			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 		"kp_pris":           "id:BLOB,e:BLOB",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
@@ -465,6 +467,27 @@ func TestBaseAutreVersion(t *testing.T) {
 	defer db.Close()
 	if n := lignes(t, db, `SELECT count(*) FROM comptes`); n[0] != "1" {
 		t.Fatal("compte perdu à la réouverture", n)
+	}
+}
+
+// Base au schéma 24 : ses identités restent, jamais prolongées.
+func TestBaseVersion24(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := store.Ouvrir(p, 24, schemaComptes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insIdentite(t, db, [16]byte{1}, bytes.Repeat([]byte{2}, 32), 1, jour)
+	db.Close()
+	if db, err = OuvrirBase(p); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if n := lignes(t, db, `SELECT count(*) FROM annuaire WHERE jetable=1 AND prolongee=0`); n[0] != "1" {
+		t.Fatal(n)
+	}
+	if _, err := db.Exec(`UPDATE annuaire SET prolongee=4`); err == nil {
+		t.Fatal("quatrième prolongation acceptée")
 	}
 }
 

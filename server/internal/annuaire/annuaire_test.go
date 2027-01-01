@@ -443,7 +443,7 @@ func TestRienDeSecretStocke(t *testing.T) {
 	}
 	for table, want := range map[string]string{
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
-			"pseudo_affiche:TEXT,canon:TEXT",
+			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER",
 		"kp": "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 	} {
 		rows, err := b.db.Query(`SELECT name || ':' || type FROM pragma_table_info(?) ORDER BY cid`, table)

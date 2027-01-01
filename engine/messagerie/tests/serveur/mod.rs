@@ -142,6 +142,9 @@ pub struct Serveur {
     pub ajoutees: BTreeMap<String, u64>,
     /// La prochaine création est faite, sa réponse perdue.
     pub creation_perdue: bool,
+    /// Prolongations faites, par pseudo ; réponse de la prochaine perdue.
+    pub prolongees: BTreeMap<String, u64>,
+    pub prolongation_perdue: bool,
     pub fenetres: BTreeMap<[u8; 16], Fenetre>,
     /// Routes vues avec la session.
     pub sessions: BTreeSet<String>,
@@ -237,6 +240,8 @@ impl Serveur {
             identites_emises: BTreeSet::new(),
             ajoutees: BTreeMap::new(),
             creation_perdue: false,
+            prolongees: BTreeMap::new(),
+            prolongation_perdue: false,
             fenetres: BTreeMap::new(),
             sessions: BTreeSet::new(),
             substitut: None,
@@ -359,6 +364,29 @@ impl Serveur {
                 let l = j["kps"].as_array().unwrap().iter();
                 f.kps = l.map(|k| unb64u(k.as_str().unwrap()).unwrap()).collect();
                 f.dernier = j["dernier_recours"].as_u64().unwrap();
+                json!({})
+            }
+            (Methode::Post, "identities/extend") => {
+                assert!(!r.session);
+                let boite = boite_demandes(&oct("s_boite").try_into().unwrap());
+                let nom = self.fiches.iter().find(|(_, f)| f.boite == boite);
+                let Some(nom) = nom.map(|x| x.0.clone()) else {
+                    return Some(rendre(404, json!({ "error": "not_found" })));
+                };
+                let (fois, faites) = (
+                    j["fois"].as_u64().unwrap(),
+                    self.prolongees.entry(nom.clone()).or_default(),
+                );
+                if fois < 1 || fois > (*faites + 1).min(3) {
+                    return Some(rendre(400, json!({ "error": "bad_request" })));
+                }
+                if fois > *faites {
+                    *faites = fois;
+                    *self.ajoutees.get_mut(&nom).unwrap() += 7 * 86_400;
+                }
+                if std::mem::take(&mut self.prolongation_perdue) {
+                    return None;
+                }
                 json!({})
             }
             (Methode::Post, "identities/delete") => {

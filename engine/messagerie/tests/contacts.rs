@@ -391,6 +391,12 @@ impl App {
         self.modifier(srv, Evenement::Quitter { demande, ik })
     }
 
+    fn prolonger(&mut self, srv: &mut Serveur, id: Id) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        self.modifier(srv, Evenement::ProlongerIdentite { demande, id })
+    }
+
     fn hors_ligne(&mut self, srv: &mut Serveur, id: Id, oui: bool) -> Result<(), Erreur> {
         self.demande += 1;
         let demande = self.demande;
@@ -5338,10 +5344,10 @@ fn pseudo_pris_rien_ne_reste_et_le_jeton_ressert() {
     App::compte(&mut srv, "bob");
     srv.identites_emises.clear();
     let mut a = App::compte(&mut srv, "alice");
-    let e = a.creer_identite(&mut srv, "bob", 1);
+    let e = a.creer_identite(&mut srv, "bob", 7);
     assert_eq!(e, Err(refus(409, "pseudo_pris")));
     assert!(a.coffre().identites.is_empty());
-    assert!(a.creer_identite(&mut srv, "bobby", 1).is_ok());
+    assert!(a.creer_identite(&mut srv, "bobby", 7).is_ok());
 }
 
 #[test]
@@ -5349,7 +5355,7 @@ fn une_creation_par_jour_la_seconde_refusee_sans_rien_ecrire() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    a.creer_identite(&mut srv, "un", 1).unwrap();
+    a.creer_identite(&mut srv, "un", 7).unwrap();
     let n = srv.corps.len();
     let e = a.creer_identite(&mut srv, "deux", 0);
     assert_eq!(e, Err(Erreur::SansJeton));
@@ -5364,7 +5370,7 @@ fn jeton_perdu_l_identite_attend_le_lendemain() {
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
     srv.coupee = Some(CREER);
-    assert!(a.creer_identite(&mut srv, "vente", 30).is_err());
+    assert!(a.creer_identite(&mut srv, "vente", 7).is_err());
     srv.coupee = None;
     let id = a.coffre().identites[0].id;
     let mut a = a.recharger_inscrit(&mut srv);
@@ -5381,7 +5387,7 @@ fn identite_effacee_ailleurs_pendant_son_ouverture_l_app_a_sa_reponse() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "vente", 1).unwrap();
+    let id = a.creer_identite(&mut srv, "vente", 7).unwrap();
     let demande = 9_999;
     let en_route = a.envoyer(Evenement::OuvrirIdentite {
         demande,
@@ -5419,7 +5425,7 @@ fn plus_d_une_jetable_ou_d_une_fixe_refusees_sans_requete() {
     b.creer_identite(&mut srv, "vente", 7).unwrap();
     let n = srv.corps.len();
     assert_eq!(
-        b.creer_identite(&mut srv, "autre", 1),
+        b.creer_identite(&mut srv, "autre", 7),
         Err(Erreur::IdentiteRefusee)
     );
     assert_eq!((srv.corps.len(), b.coffre().identites.len()), (n, 1));
@@ -5431,7 +5437,7 @@ fn reponse_perdue_la_creation_reprend_apres_un_arret_sans_autre_jeton() {
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
     srv.creation_perdue = true;
-    assert_eq!(a.creer_identite(&mut srv, "vente", 30), Err(Erreur::Reseau));
+    assert_eq!(a.creer_identite(&mut srv, "vente", 7), Err(Erreur::Reseau));
     let id = a.coffre().identites[0].id;
     let graine = a.ajoutee(id).jeu.identite;
     let jetons = srv.depenses.len();
@@ -5450,7 +5456,7 @@ fn requete_perdue_le_meme_jeton_ressert_pour_la_meme_identite() {
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
     srv.coupee = Some(CREER);
-    assert_eq!(a.creer_identite(&mut srv, "vente", 1), Err(Erreur::Reseau));
+    assert_eq!(a.creer_identite(&mut srv, "vente", 7), Err(Erreur::Reseau));
     srv.coupee = None;
     let id = a.coffre().identites[0].id;
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
@@ -5579,12 +5585,66 @@ fn jetable_finie_jamais_rouverte() {
     srv.identite_unique = true;
     srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "soiree", 1).unwrap();
+    let id = a.creer_identite(&mut srv, "soiree", 7).unwrap();
     let mut a = a.recharger_inscrit(&mut srv);
-    a.t += 2 * JOUR_MS;
+    a.t += 8 * JOUR_MS;
     let n = srv.corps.len();
     assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie));
     assert_eq!((srv.corps.len(), srv.compter(SUPPRIMER)), (n + 1, 1));
+}
+
+/// « + 7 jours », trois fois ; réponse perdue, la même reprend sans rien ajouter de plus ; une fixe ou une finie : refusée.
+#[test]
+fn jetable_prolongee_trois_fois() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "vente", 7).unwrap();
+    let fin = |a: &App| match a.ajoutee(id) {
+        coffres::Ajoutee {
+            duree: coffres::Duree::Jetable { fin },
+            prolongee,
+            ..
+        } => (fin, prolongee),
+        _ => panic!("jetable attendue"),
+    };
+    let debut = fin(&a).0;
+    srv.prolongation_perdue = true;
+    assert_eq!(a.prolonger(&mut srv, id), Err(Erreur::Reseau));
+    assert_eq!(fin(&a), (debut, 0));
+    for n in 1..=3u8 {
+        assert_eq!(a.prolonger(&mut srv, id), Ok(()));
+        let apres = debut + 7 * u64::from(n) * JOUR_MS;
+        assert_eq!(fin(&a), (apres, n));
+        assert_eq!(srv.ajoutees["vente"], apres / 1000);
+        assert!(a.reveils.contains(&(a.horloge + apres - a.t)));
+    }
+    let n = srv.corps.len();
+    assert_eq!(a.prolonger(&mut srv, id), Err(Erreur::IdentiteRefusee));
+    assert_eq!(a.prolonger(&mut srv, [9; 8]), Err(Erreur::IdentiteAbsente));
+    let mut b = App::compte(&mut srv, "bruno");
+    let fixe = b.creer_identite(&mut srv, "fixe", 0).unwrap();
+    let m = srv.corps.len();
+    assert_eq!(b.prolonger(&mut srv, fixe), Err(Erreur::IdentiteRefusee));
+    assert!(m > n && srv.corps.len() == m);
+    // Toujours là après sa première fin, et après un arrêt de l'app.
+    srv.maintenant += 20 * JOUR_MS;
+    a.t += 20 * JOUR_MS;
+    let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+}
+
+/// Deux téléphones la prolongent ensemble : une seule fois.
+#[test]
+fn jetable_prolongee_par_deux_appareils() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "vente", 7).unwrap();
+    let mut b = a.second(&mut srv);
+    assert_eq!(a.prolonger(&mut srv, id), Ok(()));
+    let avant = a.ajoutee(id).duree;
+    assert_eq!(b.prolonger(&mut srv, id), Ok(()));
+    a.relire(&mut srv).unwrap();
+    assert_eq!((a.ajoutee(id).duree, a.ajoutee(id).prolongee), (avant, 1));
 }
 
 #[test]
@@ -5592,7 +5652,7 @@ fn identite_effacee_ailleurs_rien_n_est_recree() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "vente", 1).unwrap();
+    let id = a.creer_identite(&mut srv, "vente", 7).unwrap();
     assert!(a.ajouts[&id].etat.is_some());
     ailleurs(&a.coffre, |p| p.identites.clear());
     a.relire(&mut srv).unwrap();
@@ -5776,7 +5836,7 @@ fn identite_supprimee_partout_ses_contacts_prevenus_les_autres_intactes() {
     a.t += JOUR_MS;
     srv.maintenant += JOUR_MS;
     a.fiche(&mut srv, "bob");
-    assert_eq!(a.creer_identite(&mut srv, "autre", 1).err(), None);
+    assert_eq!(a.creer_identite(&mut srv, "autre", 7).err(), None);
 }
 
 /// L'app s'arrête après chaque action possible : au retour, l'identité est entière ou partie.
@@ -6282,7 +6342,7 @@ fn jetons_refuses_un_moment_l_identite_du_jour_reste_possible() {
         let mut a = App::neuve("alice");
         let _ = a.inscrire(&mut srv, Niveau::Trouvable);
         srv.jetons_refuses.clear();
-        assert!(a.creer_identite(&mut srv, "vente", 1).is_ok(), "{refus:?}");
+        assert!(a.creer_identite(&mut srv, "vente", 7).is_ok(), "{refus:?}");
     }
 }
 

@@ -28,8 +28,8 @@ import (
 //     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete) ;
 //   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
 //     RefusBoite ; définitif ; déjà fermée : même résultat) ;
-//   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 ‖ jours u8 (1 : document,
-//     7 : photo, vocal ou vidéo ; id : aussi l'identifiant du fichier ; rejouable) ;
+//   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 ‖ jours u8 (1 ou 7,
+//     sans effet : gardé 7 jours ; id : aussi l'identifiant du fichier ; rejouable) ;
 //   - 0x0B ouvrir un fichier : id ‖ boite 16 ‖ lecture 32 ‖ fichier 16 (par son auteur, pour
 //     reprendre l'envoi, ou par un lecteur attendu d'un fichier prêt, sinon RefusFichier) ;
 //   - 0x0C finir un fichier : comme 0x0B (auteur : effacé pour tous ; lecteur : effacé quand il

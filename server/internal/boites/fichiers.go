@@ -22,8 +22,8 @@ import (
 // Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) :
 // fichiers chiffrés de bout en bout, au format commun (segments/segments.go), chacun dans une
 // boîte. Le serveur n'en connaît que l'identifiant, tiré au hasard par le client, la boîte,
-// l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio, l'attente permise (1 ou
-// 7 jours : un document, ou non) et l'heure de fin ; ni nom, ni type exact, ni clé, ni minuteur : ils sont dans le message chiffré.
+// l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio, l'attente
+// demandée, sans effet, et l'heure de fin ; ni nom, ni type exact, ni clé, ni minuteur : ils sont dans le message chiffré.
 //
 // Vie d'un fichier : créé par un lecteur de la boîte (place réservée), segments reçus dans
 // n'importe quel ordre, prêt au dernier ; il attend alors les autres lecteurs du moment (table
@@ -36,8 +36,8 @@ import (
 const (
 	// MorceauxMax : morceaux d'un fichier au plus (3 Gio de données et le manifeste).
 	MorceauxMax = 49153
-	// JourDocument, JoursMedia : attente au plus, choisie à la création : un jour pour un document,
-	// celle d'un message pour une photo, un vocal ou une vidéo (D42-257), comptée depuis l'heure ronde.
+	// JoursMedia : attente au plus, celle d'un message, comptée depuis l'heure ronde (D42-257 ; documents compris, D42-299).
+	// JourDocument : encore accepté dans la demande, sans effet.
 	JourDocument = 1
 	JoursMedia   = JoursTrames
 	// MorceauxCanal : morceaux d'un fichier de canal au plus ; au-delà, un fichier est « gros ». Palier de 50 Mo
@@ -46,7 +46,9 @@ const (
 	// HeuresGros : attente d'un gros fichier depuis la fin de son envoi, quoi que dise l'app ; finLecture : une lecture
 	// plus récente garde le fichier au-delà, jusqu'à la fin de l'heure.
 	HeuresGros = 6
-	finLecture = 5 * time.Minute
+	// GrosLecteurs : membres au plus, auteur compris, d'une boîte où passe un gros fichier : sa sortie réseau se compte par lecteur (D42-299).
+	GrosLecteurs = 20
+	finLecture   = 5 * time.Minute
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.
 	FichierSansSegment = time.Hour
 	// EcritureMax : octets reçus au plus pour un fichier, en multiples de sa taille (reprises).
@@ -169,14 +171,14 @@ func idsFichiers(q interface {
 	return ids, rows.Err()
 }
 
-func (s *Service) finFichier(jours int) int64 { return s.now().Unix()/heureS + int64(jours)*24 }
+func (s *Service) finFichier() int64 { return s.now().Unix()/heureS + JoursMedia*24 }
 
 // finPret : fin d'un fichier dont l'envoi se termine.
-func (s *Service) finPret(morceaux, jours int) int64 {
+func (s *Service) finPret(morceaux int) int64 {
 	if morceaux > MorceauxCanal {
 		return (s.now().Unix()+heureS-1)/heureS + HeuresGros
 	}
-	return s.finFichier(jours)
+	return s.finFichier()
 }
 
 // budgetLecture : octets servis à un lecteur au plus. Gros fichier : une lecture de plus, l'app repart du début après un arrêt.
@@ -212,9 +214,9 @@ type EtatFichier struct {
 }
 
 // CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
-// lecteur de jeton j, gardé jours jours au plus ; place réservée sur le disque. Même demande rejouée :
+// lecteur de jeton j, gardé JoursMedia jours au plus (gros : HeuresGros) ; place réservée sur le disque. Même demande rejouée :
 // l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au plus ; lu par tout membre jusqu'à sa
-// fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
+// fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte, ou trop de monde pour un gros fichier) ; ErrBoite ;
 // ErrFermee ; ErrPleine (PlaceAuteur, un autre gros fichier du même auteur, nouveaux fichiers gelés, ou plus de place sous le plafond, partGros compris, ou sur le disque).
 func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
@@ -248,7 +250,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 		if lui == 0 {
 			return ErrBoite
 		}
-		if canal && morceaux > MorceauxCanal {
+		if morceaux > MorceauxCanal && (canal || tous > GrosLecteurs) {
 			return ErrRequete
 		}
 		var meme bool
@@ -271,7 +273,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 			return ErrPleine
 		}
 		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, jours, fin, masque) VALUES(?,?,?,?,?,?,?)`,
-			id[:], boite[:], l[:], morceaux, jours, s.finFichier(jours), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
+			id[:], boite[:], l[:], morceaux, jours, s.finFichier(), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
 		return err
 	})
 	if err != nil {
@@ -491,8 +493,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	perdu := false
 	err = s.tx(func(tx *store.Tx) error {
 		var boite, auteur, masque []byte
-		var jours int
-		err := tx.QueryRow(`SELECT boite, auteur, masque, jours FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&boite, &auteur, &masque, &jours)
+		err := tx.QueryRow(`SELECT boite, auteur, masque FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&boite, &auteur, &masque)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrFichier
 		}
@@ -519,7 +520,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 			_, err := tx.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:])
 			return err
 		}
-		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finPret(morceaux, jours), id[:])
+		_, err = tx.Exec(`UPDATE fichiers SET masque=NULL, fin=? WHERE fichier=?`, s.finPret(morceaux), id[:])
 		return err
 	})
 	if err != nil {

@@ -19,7 +19,7 @@ use shhdrop_core::Error;
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::fichier::{Fichier, cle, ouvrir, plage, segments_utiles};
 use shhdrop_core::format::{segment_count, segment_size};
-use shhdrop_salon::{Graine, SortePiece};
+use shhdrop_salon::Graine;
 
 /// Fichiers servis à la fois, un segment chacun.
 pub(crate) const A_LA_FOIS: usize = 3;
@@ -217,10 +217,10 @@ impl Transit {
 
     /// Rien n'est en cours. `range` : l'état de la discussion est sur le disque.
     pub fn avancer(&mut self, t: u64, p: &mut Piece, range: bool) -> Pas {
-        // Un document : un jour au serveur ; le reste attend autant que son message (D42-257).
+        // 7 jours au serveur, comme son message (D42-299) : rien n'y distingue un document d'une photo.
         let creer = SurFichier::Creer {
             morceaux: p.palier,
-            jours: if p.sorte == SortePiece::Fichier { 1 } else { 7 },
+            jours: 7,
         };
         let envoi = match &p.transfert {
             Transfert::Envoi { scelles, .. } => Some(scelles.len() as u32),

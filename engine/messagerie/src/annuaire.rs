@@ -212,7 +212,7 @@ pub fn ecrire_entree(e: &Ecriture) -> Requete {
 }
 
 /// Crée une identité ajoutée (jeton « identité » ; vide : la même, dont la réponse s'est perdue) ;
-/// `jours` : 0 (fixe), 1, 7 ou 30 ; [`lire_creation`].
+/// `jours` : 0 (fixe) ou 7 ; [`lire_creation`].
 pub fn creer_identite(e: &Ecriture, jours: u32, jeton: &[u8]) -> Requete {
     let corps = json!({ "ecriture": ecriture(e), "duree": jours, "jeton": b64u(jeton) });
     requete(Methode::Post, "identities".into(), false, Some(corps))
@@ -223,6 +223,13 @@ pub fn creer_identite(e: &Ecriture, jours: u32, jeton: &[u8]) -> Requete {
 pub fn ecrire_identite(e: &Ecriture, jeton: &[u8]) -> Requete {
     let corps = json!({ "ecriture": ecriture(e), "jeton": b64u(jeton) });
     requete(Methode::Put, "identities".into(), false, Some(corps))
+}
+
+/// Prolonge de 7 jours la jetable de `s_boite`, pour la `fois`-ième fois (1 à 3, dans l'ordre) ; rejouable, [`lire_rien`].
+pub fn prolonger_identite(s_boite: &[u8; 32], fois: u8) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "fois": fois });
+    let route = "identities/extend".into();
+    requete(Methode::Post, route, false, Some(corps))
 }
 
 /// Efface l'identité ajoutée de `s_boite`, elle seule ; inconnue : même réponse, [`lire_rien`].
