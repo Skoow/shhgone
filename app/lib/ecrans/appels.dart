@@ -9,7 +9,6 @@ import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
-import '../theme/oklch.dart';
 import 'appel.dart';
 import 'historique.dart';
 import 'lecteur.dart';
@@ -50,15 +49,21 @@ class _EcranAppelsState extends State<EcranAppels> {
           child: Row(
             spacing: 8,
             children: [
-              Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
+              Filtre('Tous', fond: c.carte, choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
               Filtre(
                 'Manqués',
+                fond: c.carte,
                 choisi: _tri == _Tri.manques,
                 nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
                 fondNombre: const Color(0xFFCF2F4B),
                 onTap: () => trie(_Tri.manques),
               ),
-              Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
+              Filtre(
+                'Enregistrés',
+                fond: c.carte,
+                choisi: _tri == _Tri.enregistres,
+                onTap: () => trie(_Tri.enregistres),
+              ),
             ],
           ),
         ),
@@ -94,7 +99,7 @@ class _EcranAppelsState extends State<EcranAppels> {
   }
 }
 
-/// Le fond gris d'une ligne d'appel.
+/// La carte d'une ligne d'appel.
 class _Fond extends StatelessWidget {
   const _Fond({required this.child});
   final Widget child;
@@ -105,7 +110,7 @@ class _Fond extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 7),
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      decoration: BoxDecoration(color: melange(c.encre, c.fondListe, .05), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(20)),
       child: child,
     );
   }
@@ -143,19 +148,24 @@ class _LigneAppel extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(hm(a.heure), style: style(13.5, 400, c.gris)),
-            const SizedBox(width: 12),
-            Touche(
-              nom: '${motAppel(a)}. Rappeler ${d.nom}',
-              onTap: () => appelle(context, d.id, video: a.video),
-              retrait: .92,
-              child: Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: ton.withValues(alpha: .13), shape: BoxShape.circle),
-                child: Ic(iconeAppel(a), taille: 23, couleur: ton),
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 5,
+              children: [
+                Touche(
+                  nom: '${motAppel(a)}. Rappeler ${d.nom}',
+                  onTap: () => appelle(context, d.id, video: a.video),
+                  retrait: .92,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: ton.withValues(alpha: .13), shape: BoxShape.circle),
+                    child: Ic(iconeAppel(a), taille: 18, couleur: ton),
+                  ),
+                ),
+                Text(hm(a.heure), style: style(12.5, 400, c.gris).copyWith(height: 1.2)),
+              ],
             ),
           ],
         ),

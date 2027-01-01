@@ -20,7 +20,7 @@ String motAppel(Appel a) =>
       _ => 'entrant',
     }}';
 
-/// Le sens d'un appel, puis un petit trait et sa durée.
+/// Le sens d'un appel, un tilde vert s'il est reçu, bleu s'il est envoyé, et sa durée.
 class SensDuree extends StatelessWidget {
   const SensDuree(this.a, {super.key, required this.groupe});
   final Appel a;
@@ -43,11 +43,12 @@ class SensDuree extends StatelessWidget {
           if (a.duree > Duration.zero) ...[
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
-              child: Container(
-                width: 9,
-                height: 1.5,
-                margin: const EdgeInsets.symmetric(horizontal: 7),
-                color: c.gris.withValues(alpha: .7),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 2, 7, 0),
+                child: CustomPaint(
+                  size: const Size(16, 8),
+                  painter: _Tilde(a.sens == SensAppel.sortant ? c.action : Color(c.nuit ? 0xFF35C98A : 0xFF178A5B)),
+                ),
               ),
             ),
             TextSpan(text: dureeAppel(a.duree), style: style(14.5, 450, c.gris)),
@@ -59,6 +60,26 @@ class SensDuree extends StatelessWidget {
       style: const TextStyle(height: 1.4),
     );
   }
+}
+
+class _Tilde extends CustomPainter {
+  _Tilde(this.couleur);
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) => z.drawPath(
+    Path()
+      ..moveTo(1, t.height * .62)
+      ..cubicTo(t.width * .3, -t.height * .35, t.width * .6, t.height * 1.3, t.width - 1, t.height * .3),
+    Paint()
+      ..color = couleur
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round,
+  );
+
+  @override
+  bool shouldRepaint(_Tilde o) => o.couleur != couleur;
 }
 
 /// Tous les appels avec une personne ou un groupe : les enregistrés d'abord.

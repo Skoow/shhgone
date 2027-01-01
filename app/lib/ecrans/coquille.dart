@@ -75,7 +75,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   }
 
   Widget _page(Onglet o) => switch (o) {
-    Onglet.appels => const EnListe(EcranAppels()),
+    Onglet.appels => const EcranAppels(),
     Onglet.discussions => EnListe(EcranDiscussions(choisit: _choisit, onFini: () => setState(() => _choisit = false))),
     Onglet.contacts => const EcranContacts(),
     Onglet.carte => const EcranCarte(),
@@ -97,7 +97,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     if (!l.contains(_ici)) _ici = Onglet.discussions;
     final avance = CurvedAnimation(parent: _arrive, curve: vite);
     return ColoredBox(
-      color: _ici == Onglet.appels || _ici == Onglet.discussions ? Th.of(context).fondListe : Th.of(context).fond,
+      color: _ici == Onglet.discussions ? Th.of(context).fondListe : Th.of(context).fond,
       child: Stack(
         children: [
           for (final o in Onglet.values)
