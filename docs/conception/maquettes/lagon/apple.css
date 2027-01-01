@@ -449,3 +449,13 @@
 .arrm{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}.arrm .enteteb{background:none;margin:0 0 10px;padding-inline:0}.arrm .enteteb>b{font-size:25px;font-family:var(--pt)}.arrm .enteteb>p:last-child{font-size:16px}
 .faits{margin:0}.faits>div{display:flex;justify-content:space-between;gap:16px;min-height:48px;align-items:center;padding:0 16px}.faits dt{color:var(--gris)}.faits dd{margin:0;text-align:right;font-weight:550}
 .arrm{width:100%;justify-self:stretch}.arret{grid-template-rows:auto 1fr auto!important}.carte p button[data-a=infonom]{margin-left:-2px}
+/* Dans une fenêtre, toute liste est une carte, comme dans les pages. */
+.feuille .choixc{margin:0;background:var(--carte);border-radius:22px}.feuille .choixc .li{padding-inline:14px}
+.app .feuille>.ligne,.app .feuille>[role=radiogroup]>.ligne{margin:0;padding-inline:16px;background:var(--carte);border-radius:0;box-shadow:none;position:relative}
+.app .feuille>:not(.ligne)+.ligne,.app .feuille>[role=radiogroup]>.ligne:first-child{border-radius:22px 22px 0 0}
+.app .feuille>.ligne:not(:has(+.ligne)),.app .feuille>[role=radiogroup]>.ligne:last-child{border-radius:0 0 22px 22px}
+.app .feuille>:not(.ligne)+.ligne:not(:has(+.ligne)){border-radius:22px}
+.app .feuille>.ligne+.ligne::before,.app .feuille>[role=radiogroup]>.ligne+.ligne::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--trait)}
+.feuille .texsig{background:var(--carte)}
+.feuille .choixc .li{position:relative}.feuille .choixc .li+.li::before{content:"";position:absolute;top:0;left:84px;right:0;height:1px;background:var(--trait)}
+.feuille .ligne[data-a=remetpin]>span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.feuille .ligne[data-a=remetpin]>small{white-space:nowrap}
