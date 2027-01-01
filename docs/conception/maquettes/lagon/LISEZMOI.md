@@ -316,3 +316,6 @@ d'exemple.
 - 31 décembre, soir (D42-269) : `enregistre.js` (enregistrer un appel ; appeler Max pour voir son enregistrement annoncé), `moments.js`.
 - 31 décembre, nuit (D42-270) : `appels.js` (page Appels et fiche d'une personne).
 - 1er janvier 2027 (D42-280) : `fiches.css` et `hautFiche` (`ecrans.js`), le haut commun de toutes les fiches : contact, proche, appel, membre, groupe, canal.
+- 1er janvier 2027 (D42-280), Moments et Carte : `momentneuf` ouvre l'appareil photo à trois modes (`viseurm`), jamais la galerie ; la fiche
+  d'une personne hors contacts porte sa coquille d'ancienneté (`anciennete`). Carte : qui voit ma position se règle dans la liste de la page ;
+  un endroit se place en glissant la carte sous le repère, avec un cercle de 50, 100 ou 200 m.
