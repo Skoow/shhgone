@@ -1840,3 +1840,32 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Essais** : `lien_test.go`, `TestCleParLien`, `lien_*` du moteur, vecteur `lien` de `demande-v3.json`, secret d'un lien en attente cherché sans succès
     dans tout ce que le vrai serveur reçoit et garde.
   - **Temps, avant puis après** : poser un lien 0,36 puis 0,29 ms ; obtenir la clé, 0,41 ms par la voie d'avant (mesurée avec un QR), 0,44 ms par le lien, bloc compris.
+- **D42-285, réponses du propriétaire du 1er janvier 2027** :
+  - **Offres** (remplace le contenu des offres de D42-275 et D42-280, prix inchangés) :
+
+    | | Gratuit | Confort, 3,50 € | Premium, 5,50 € |
+    |---|---|---|---|
+    | Espace en ligne (chiffres proposés) | 2 Go | 8 Go | 20 Go |
+    | Profils fixes | 1 | 2 | 2 |
+    | Identité jetable | non | non | 1, une nouvelle par jour |
+    | Moments visibles | 3 jours | 7 jours | 30 jours |
+    | Thèmes | 3 | tous ceux de l'app | tous, et les siens |
+    | Nom en couleurs, traduction, envoi programmé | non | oui | oui |
+    | Modifier sa voix | non | non | oui |
+
+    Plus de Confort offert à des proches. Un fichier compte dans l'espace de la personne qui l'envoie jusqu'à sa réception, 7 jours au plus. Limite à
+    dire : l'identité jetable protège la vie privée et devient payante ; le nom, le blocage et le refus des demandes restent gratuits.
+  - **Durée d'un Moment** : plus demandée ; c'est celle de l'offre.
+  - **Signalements** : mesure automatique à 10 personnes différentes en 30 jours ; un dossier n'arrive au propriétaire que si la personne conteste, au 4e
+    blocage, ou pour un danger pour un enfant (dès le 1er). Un Moment public est masqué à 10, même règle ; sa photo part scellée dans le dossier.
+    Panneau : « Maintenir » et « Débloquer » remplacent « Garder » et « Lever » ; pour un Moment, « Laisser en ligne ».
+  - **Validé** : échelle des blocages ; lecture des signalements par le propriétaire seul ; canaux dans la première version, membres cachés ; nom du groupe
+    visible dans son lien ; noms qui se ressemblent autorisés, sans avertissement ; une nouvelle identité par jour.
+  - **Discussions cachées** : code de 4 à 6 chiffres, au choix (remplace D42-280). La personne n'apparaît plus sur la Carte ; un groupe « Cachées » s'y montre
+    avec le code, pour voir et arrêter le partage.
+  - **Message protégé** : 3 à 5 questions prêtes et la sienne ; trois essais montrés par des marques ; ouvert, un cadenas ouvert. L'expéditeur ne voit plus le
+    contenu dans sa bulle fermée. **Thème à deux** : nommé, proposé, accepté, puis un interrupteur dans la fiche.
+  - **Caméra** : la même pour un Moment et une discussion, Photo ou Vidéo, un toucher lance et un autre arrête, temps et limite sous le bouton (1 min pour
+    un Moment, 3 min proposées dans une discussion), Fermer toujours là. Glisser la barre du bas vers le haut ouvre la caméra d'un Moment.
+  - **Adresses et carte** : liste de la France et carte téléchargées sur le téléphone si c'est simple à faire, comme une langue à traduire ; Google reste en
+    attendant pour la carte affichée.
