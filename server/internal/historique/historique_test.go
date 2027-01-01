@@ -351,8 +351,8 @@ func TestErreursCommeCompteurs(t *testing.T) {
 	}
 }
 
-// Une panique pendant un relevé (lecture des compteurs) n'arrête plus le serveur : le relevé
-// compte comme raté, le verrou est rendu et le relevé suivant a lieu normalement.
+// Une panique pendant un relevé (lecture des compteurs) n'arrête pas le serveur : le relevé compte comme raté, le
+// verrou est rendu et le relevé suivant a lieu normalement.
 func TestReleveSurPanique(t *testing.T) {
 	b := nouveauBanc(t)
 	panique := true

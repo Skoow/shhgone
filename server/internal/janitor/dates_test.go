@@ -8,10 +8,9 @@ import (
 	"time"
 )
 
-// Le dossier de données, le gel, les bases et la file des comptes effacés gardaient l'heure du
-// dernier gel, de la dernière connexion, du dernier message ou du dernier effacement. Après
-// brouillerDates, leurs dates de contenu et d'accès sont à l'epoch (le ctime prend l'heure du
-// passage).
+// Les dates du dossier de données, du gel, des bases et de la file des comptes effacés disent l'heure du dernier gel,
+// de la dernière connexion, du dernier message ou du dernier effacement. Après brouillerDates, leurs dates de contenu
+// et d'accès sont à l'epoch (le ctime prend l'heure du passage).
 func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 	dir := t.TempDir()
 	noms := []string{"", "gel-comptes", "gel-fichiers", "ferme", "comptes.db", "comptes.db-wal", "comptes.db-shm", "stats.db", "stats.db-wal", "stats.db-shm",

@@ -1,18 +1,16 @@
 // Package captcha fournit l'anti-robot ALTCHA adaptatif (spec §22).
 //
-// Format ALTCHA v1 (celui de altcha-lib-go v1.0.0, retirée le 14 décembre 2026 : revue
-// docs/conception/revues/2026-12-14-revue-altcha-v2.md) : défi = hex(SHA-256(sel ‖ décimal(nombre))),
-// signature = hex(HMAC-SHA-256(clé, défi)), avec crypto/sha256 et crypto/hmac. Le sel a un format fixe :
+// Format ALTCHA v1 : défi = hex(SHA-256(sel ‖ décimal(nombre))), signature = hex(HMAC-SHA-256(clé, défi)), avec
+// crypto/sha256 et crypto/hmac. Le sel a un format fixe :
 //
 //	<24 hex aléatoires>.<16 hex liés à la connexion>.<niveau 0–3>?expires=<10 chiffres>&
 //
-// Le format fixe empêche de déplacer des chiffres entre le nombre et le sel (la chaîne
-// hachée étant la même). Le niveau est la difficulté au moment de l'émission : un défi
-// dont le niveau est inférieur de plus d'un cran au niveau actuel de la connexion est refusé, pour que la
-// difficulté ne puisse pas être contournée en stockant des défis faciles à l'avance.
-// Tout est en mémoire ; rien n'est lié à une adresse IP en clair. La clé de liaison est tirée
-// au hasard et remplacée à minuit UTC, comme les clés du limiteur ; celle de la veille sert
-// encore une heure (défis en vol, difficulté de la dernière heure), puis elle est effacée.
+// Le format fixe empêche de déplacer des chiffres entre le nombre et le sel (la chaîne hachée étant la même). Le
+// niveau est la difficulté au moment de l'émission : un défi dont le niveau est inférieur de plus d'un cran au niveau
+// actuel de la connexion est refusé, pour que la difficulté ne puisse pas être contournée en stockant des défis
+// faciles à l'avance. Tout est en mémoire ; rien n'est lié à une adresse IP en clair. La clé de liaison est tirée au
+// hasard et remplacée à minuit UTC, comme les clés du limiteur ; celle de la veille sert encore une heure (défis en
+// vol, difficulté de la dernière heure), puis elle est effacée.
 package captcha
 
 import (
@@ -33,11 +31,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Difficulté (décision du 26 novembre, §22 D4) : toujours exigée, niveau 0 « invisible »
-// (20 000 au plus, 10 000 condensés en moyenne : environ 0,4 s sur un téléphone moyen, mesuré
-// au navigateur ralenti 4 fois). Elle le reste pour parNiveau créations de la connexion dans
-// l'heure, puis double à chaque tranche de parNiveau, jusqu'au niveau 3 (environ 3 s) : une
-// personne ou un réseau partagé ne la voit jamais (décision du propriétaire, 22 décembre 2026).
+// Difficulté (§22) : toujours exigée, niveau 0 « invisible » (20 000 au plus, 10 000 condensés en moyenne : environ
+// 0,4 s sur un téléphone moyen, mesuré au navigateur ralenti 4 fois). Elle le reste pour parNiveau créations de la
+// connexion dans l'heure, puis double à chaque tranche de parNiveau, jusqu'au niveau 3 (environ 3 s) : une personne
+// ou un réseau partagé ne la voit jamais.
 const (
 	baseMax    = 20000
 	maxLevel   = 3
@@ -52,8 +49,8 @@ const (
 // ErrInvalid : refus unique, quelle que soit la vérification qui a échoué.
 var ErrInvalid = errors.New("anti-robot invalide")
 
-// Le « & » final est le délimiteur du format v1 (altcha-lib-go ≥ 1.0.0) contre le
-// raboutage du sel et du nombre (GO-2025-4239) ; le format strict ci-dessous le bloquait déjà.
+// Le « & » final est le délimiteur du format v1 contre le raboutage du sel et du nombre (GO-2025-4239) ; le format
+// strict ci-dessous le bloque aussi.
 var saltRe = regexp.MustCompile(`^[0-9a-f]{24}\.([0-9a-f]{16})\.([0-3])\?expires=([0-9]{10})&$`)
 
 // algorithm : seul algorithme du format v1 émis et accepté.

@@ -2,17 +2,14 @@ package blob
 
 import "io"
 
-// Gate borne les appels système de fichiers simultanés : une lecture ou une écriture de
-// fichier en Go bloque un fil du système pendant l'appel, et le noyau compte chaque fil dans
-// pids_limit. Sous un disque lent, des centaines de transferts créaient autant de fils,
-// jusqu'à l'arrêt net du processus (« failed to create new OS thread »). Au-delà de la
-// borne, les appels attendent leur tour (goroutines, pas de fils).
-// Toujours pris en dernier, après les verrous du Store, et rendu sans rien prendre d'autre :
-// aucune attente croisée possible. Un Gate nil ne borne rien.
+// Gate borne les appels système de fichiers simultanés : une lecture ou une écriture de fichier en Go bloque un fil
+// du système pendant l'appel, et le noyau compte chaque fil dans pids_limit. Sous un disque lent, des centaines de
+// transferts créeraient autant de fils, jusqu'à l'arrêt net du processus (« failed to create new OS thread »).
+// Au-delà de la borne, les appels attendent leur tour (goroutines, pas de fils). Toujours pris en dernier, après les
+// verrous du Store, et rendu sans rien prendre d'autre : aucune attente croisée possible. Un Gate nil ne borne rien.
 //
-// Règle pour tout appelant hors de ce paquet : ne jamais attendre une place en tenant un
-// verrou qu'un entretien ou une lecture d'état prend aussi : une borne saturée par un disque lent
-// figerait tout ce qui attend ce verrou.
+// Règle pour tout appelant hors de ce paquet : ne jamais attendre une place en tenant un verrou qu'un entretien ou
+// une lecture d'état prend aussi : une borne saturée par un disque lent figerait tout ce qui attend ce verrou.
 type Gate struct{ c chan struct{} }
 
 // NewGate : n appels au plus à la fois (n > 0).

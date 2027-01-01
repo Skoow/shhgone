@@ -1,27 +1,26 @@
-// Package historique : totaux quotidiens anonymes du service, pour le tableau de bord
-// d'administration (décision du propriétaire du 2 décembre 2026, D42-57 ; conception
-// docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md, « Historique quotidien »).
+// Package historique : totaux quotidiens anonymes du service, pour le tableau de bord d'administration (D42-57 ;
+// conception docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md, « Historique quotidien »).
 //
 // Règles, vérifiées par les tests :
-//   - une base à part, stats.db, dans SHH_DATA_DIR, ouverte seulement avec le tableau de bord
-//     (SHH_ADMIN_LISTEN) ; deux tables, jours et mois : une ligne par jour ou par mois UTC (son début, en
-//     secondes Unix), que des colonnes INTEGER ≥ 0. Aucun identifiant, aucune adresse, aucun pseudo,
-//     aucun contenu, aucune heure : rien qui relie une personne ou une conversation ;
-//   - les compteurs du processus (internal/usage et les autres, lus par Config.Lire) sont
-//     relevés une fois par minute et à minuit UTC ; leur différence avec le relevé précédent
-//     s'ajoute au jour en cours. La ligne du jour n'est écrite qu'à ce relevé, et seulement si
-//     elle a changé : jamais une écriture par requête, ni parce que la page est ouverte ;
+//   - une base à part, stats.db, dans SHH_DATA_DIR, ouverte seulement avec le tableau de bord (SHH_ADMIN_LISTEN) ;
+//     deux tables, jours et mois : une ligne par jour ou par mois UTC (son début, en secondes Unix), que des colonnes
+//     INTEGER ≥ 0. Aucun identifiant, aucune adresse, aucun pseudo, aucun contenu, aucune heure : rien qui relie une
+//     personne ou une conversation ;
+//   - les compteurs du processus (internal/usage et les autres, lus par Config.Lire) sont relevés une fois par minute
+//     et à minuit UTC ; leur différence avec le relevé précédent s'ajoute au jour en cours. La ligne du jour n'est
+//     écrite qu'à ce relevé, et seulement si elle a changé : jamais une écriture par requête, ni parce que la page
+//     est ouverte ;
 //   - page ouverte : chaque lecture de l'état (Resume) relève aussi, en mémoire seulement ;
-//   - au redémarrage, la journée en cours reprend ses totaux depuis la base (les compteurs du
-//     processus repartent de zéro : la différence reste juste) ;
-//   - jours : gardés Garde jours (aujourd'hui compris), puis effacés (à l'ouverture et à chaque jour) ;
-//     mois (mois.go) : gardés sans limite, pour comparer les années ;
+//   - au redémarrage, la journée en cours reprend ses totaux depuis la base (les compteurs du processus repartent de
+//     zéro : la différence reste juste) ;
+//   - jours : gardés Garde jours (aujourd'hui compris), puis effacés (à l'ouverture et à chaque jour) ; mois
+//     (mois.go) : gardés sans limite, pour comparer les années ;
 //   - dates du fichier effacées par l'entretien (janitor.brouillerDates) ;
 //   - le tableau de bord est un plus : une erreur ici ne coupe jamais le service.
 //
-// Ce que la base dit, et pas plus : l'activité totale de chaque jour (octets,
-// inscriptions, erreurs…). Avec très peu d'utilisateurs, un total d'un jour peut correspondre à
-// une seule personne ; le jour d'une inscription est déjà dans comptes.db (cree_jour).
+// Ce que la base dit, et pas plus : l'activité totale de chaque jour (octets, inscriptions, erreurs…). Avec très peu
+// d'utilisateurs, un total d'un jour peut correspondre à une seule personne ; le jour d'une inscription est déjà dans
+// comptes.db (cree_jour).
 package historique
 
 import (
@@ -38,10 +37,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Garde : jours gardés, aujourd'hui compris (décision du 2 décembre : 400 jours).
+// Garde : jours gardés, aujourd'hui compris.
 const Garde = 400
 
-// Version : PRAGMA user_version de stats.db (1 : celle de la 1.0.7, jamais reprise, D42-221).
+// Version : PRAGMA user_version de stats.db ; une base d'une autre version est refusée (D42-221).
 const Version = 2
 
 const jourS = 86400
@@ -430,8 +429,8 @@ func (h *Historique) Run(ctx context.Context) {
 	}
 }
 
-// releveSur : relever, panique récupérée (une donnée inattendue arrêtait tout le serveur) : le
-// relevé compte comme raté (rate), sans la valeur ni la pile ; le suivant a lieu normalement.
+// releveSur : relever, panique récupérée (une donnée inattendue ne doit pas arrêter le serveur) : le relevé compte
+// comme raté (rate), sans la valeur ni la pile ; le suivant a lieu normalement.
 func (h *Historique) releveSur(ecrire bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

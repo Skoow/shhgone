@@ -76,11 +76,8 @@ func TestChallengeFormat(t *testing.T) {
 	}
 }
 
-// Vecteurs figés du format ALTCHA v1, relevés avec altcha-lib-go v1.0.0 (CreateChallenge : sel,
-// Expires, Number, clé brute) avant son retrait le 14 décembre 2026 ; le premier est celui de la
-// revue docs/conception/revues/2026-12-14-revue-altcha-v2.md §5. Le nouveau code a aussi été
-// comparé à la v1.0.0 sur 108 combinaisons (sels, nombres de 0 à 2^62, négatifs, expirations) et
-// 20 défis émis, vérifiés par VerifySolution de la v1 (test jetable, retiré avec le module).
+// Vecteurs figés du format ALTCHA v1, relevés avec altcha-lib-go v1.0.0 (CreateChallenge : sel, Expires, Number, clé
+// brute) ; le premier est celui de la revue docs/conception/revues/2026-12-14-revue-altcha-v2.md §5.
 func TestVecteursV1(t *testing.T) {
 	for _, v := range []struct {
 		cle, sel, defi, sig string
@@ -101,7 +98,7 @@ func TestVecteursV1(t *testing.T) {
 			t.Fatalf("%q %d : %s %s", v.sel, v.n, d, s)
 		}
 	}
-	// Noms des champs JSON du défi, tels que la v1.0.0 les écrivait (lus par web/src/captcha/).
+	// Noms des champs JSON du défi du format v1 (lus par web/src/captcha/).
 	j, _ := json.Marshal(Challenge{"SHA-256", "9df6", 1280000, "s?expires=1&", "5808"})
 	if string(j) != `{"algorithm":"SHA-256","challenge":"9df6","maxNumber":1280000,"salt":"s?expires=1\u0026","signature":"5808"}` {
 		t.Fatalf("JSON : %s", j)

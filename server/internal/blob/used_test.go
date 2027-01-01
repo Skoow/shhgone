@@ -29,8 +29,8 @@ func used(t *testing.T, s *Store) int64 {
 	return n
 }
 
-// UsedBytes ne relit plus le dossier à chaque appel. Un compteur en
-// mémoire, initialisé par une lecture du dossier, suit Reserve et Delete.
+// UsedBytes ne relit pas le dossier à chaque appel : un compteur en mémoire, initialisé par une lecture du dossier,
+// suit Reserve et Delete.
 func TestUsedBytesIsACounter(t *testing.T) {
 	s := newStore(t)
 	if err := s.Reserve(id1, 100); err != nil { // avant la première lecture : vu par elle

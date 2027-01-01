@@ -109,9 +109,9 @@ func TestVidageRegroupe(t *testing.T) {
 	}
 }
 
-// F3 : un lecteur d'un autre processus ne fige pas le vidage plus que l'attente courte ; le
-// vidage raté est compté au RatesDeSuite-ième de suite, puis refait par Run une fois le lecteur parti ; l'attente habituelle
-// de la connexion (5 s) est remise.
+// Un lecteur d'un autre processus ne fige pas le vidage plus que l'attente courte ; le vidage raté est compté au
+// RatesDeSuite-ième de suite, puis refait par Run une fois le lecteur parti ; l'attente habituelle de la connexion (5
+// s) est remise.
 func TestVidageBaseOccupee(t *testing.T) {
 	db, dir := baseVidage(t)
 	v := NewVidage(db)

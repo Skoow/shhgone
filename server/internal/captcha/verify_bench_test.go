@@ -1,7 +1,6 @@
 package captcha
 
-// Vérification d'une preuve ALTCHA (création de partage, de salon, inscription) ; le défi est
-// résolu hors mesure.
+// Vérification d'une preuve ALTCHA ; le défi est résolu hors mesure.
 //
 //	go test -run '^$' -bench Verifier -benchtime 300x -benchmem ./internal/captcha/
 

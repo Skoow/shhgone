@@ -138,8 +138,8 @@ func TestInvalidID(t *testing.T) {
 	}
 }
 
-// Tâche M, point 10 : RemoveProbes ne supprime que les fichiers ordinaires « .sonde-<chiffres> »
-// créés par CheckAllocate (os.CreateTemp), jamais un blob, un dossier ni un lien.
+// RemoveProbes ne supprime que les fichiers ordinaires « .sonde-<chiffres> » créés par CheckAllocate (os.CreateTemp),
+// jamais un blob, un dossier ni un lien.
 func TestRemoveProbes(t *testing.T) {
 	s := newStore(t)
 	if err := s.Reserve(id1, 100); err != nil {
@@ -182,9 +182,8 @@ func TestRemoveProbes(t *testing.T) {
 	}
 }
 
-// Le dossier gardait l'heure de la dernière création ou
-// suppression de fichier. Ses dates de modification et d'accès sont remises à l'epoch après
-// chaque Reserve et chaque Delete, comme celles des fichiers (wipeTimes).
+// Les dates de modification et d'accès du dossier, qui diraient l'heure de la dernière création ou suppression de
+// fichier, sont remises à l'epoch après chaque Reserve et chaque Delete, comme celles des fichiers (wipeTimes).
 func TestDossierSansDate(t *testing.T) {
 	s := newStore(t)
 	epoch := time.Unix(0, 0)

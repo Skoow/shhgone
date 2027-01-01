@@ -98,10 +98,9 @@ func Echecs() int64 { return echecs.Load() }
 // Paniques : paniques récupérées dans l'entretien depuis le démarrage.
 func Paniques() int64 { return paniques.Load() }
 
-// protect exécute un tour de boucle et récupère une panique (une donnée inattendue en base
-// arrêtait tout le processus) : elle devient errPanic, donc la ligne fixe habituelle sur
-// stderr, sans la valeur ni la pile (elles pourraient contenir un identifiant). Le tour
-// suivant a lieu normalement.
+// protect exécute un tour de boucle et récupère une panique (une donnée inattendue en base ne doit pas arrêter le
+// processus) : elle devient errPanic, donc la ligne fixe habituelle sur stderr, sans la valeur ni la pile (elles
+// pourraient contenir un identifiant). Le tour suivant a lieu normalement.
 func protect(f func() error) (err error) {
 	defer func() {
 		if recover() != nil {
