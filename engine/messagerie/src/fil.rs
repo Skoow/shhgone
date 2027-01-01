@@ -358,13 +358,14 @@ pub struct Tenue {
     pub emporte: bool,
 }
 
-/// Une ligne de [`super::discussions::NOTES`] : elle ne s'efface jamais seule (D42-300).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Une ligne de [`super::discussions::NOTES`] : elle ne s'efface jamais seule. Venue d'une épingle, elle ne
+/// garde rien qui mène à son auteur : ni nom, ni clé, ni discussion, ni identifiant du message (D42-303).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Note {
-    /// Discussion d'où elle vient, sous laquelle sa pièce est rangée.
-    pub origine: Ik,
-    /// Nom de l'auteur quand elle a été épinglée ; vide : écrite par moi.
-    pub nom: Texte,
+    /// Gardée en haut ; une seule à la fois.
+    pub haut: bool,
+    /// Liste à cocher : une case par ligne du texte après la première, son titre.
+    pub coches: Option<Vec<bool>>,
 }
 
 impl Ligne {
@@ -431,6 +432,11 @@ impl Ligne {
     /// message déjà effacé.
     pub fn ordinaire(&self) -> bool {
         matches!(self.corps, Corps::Texte { .. } | Corps::Piece(_)) && self.etat != Etat::NonVu
+    }
+
+    /// Un message écrit : ce qui s'épingle (D42-303).
+    pub(crate) fn ecrit(&self) -> bool {
+        matches!(self.corps, Corps::Texte { .. }) && self.ordinaire()
     }
 
     /// Dans un groupe : un sondage aussi.
@@ -592,7 +598,7 @@ impl Ligne {
             v["epingle"] = json!([e.fin, e.mienne, e.emporte]);
         }
         if let Some(n) = &self.note {
-            v["note"] = json!([b64u(&n.origine), n.nom.as_str()]);
+            v["note"] = json!({ "moi": self.moi, "haut": n.haut, "coches": n.coches });
         }
         Some(v)
     }
@@ -712,19 +718,38 @@ impl Ligne {
         };
         let emoji = |v: &Value| v.as_str().map(str::to_owned);
         let reaction = |v: &Value| Some((fixe(v.get(0)?)?, emoji(v.get(1)?)?));
-        let note = match j.get("note") {
-            Some(n) => Some(Note {
-                origine: fixe(n.get(0)?)?,
-                nom: texte(n.get(1)?)?,
-            }),
-            None => None,
+        let (note, a_moi, ancienne) = match j.get("note") {
+            // Avant D42-303, une note gardait la discussion et le nom de son auteur.
+            Some(Value::Array(n)) => {
+                let a_moi = fixe(n.first()?)? == NOTES;
+                (Some(Note::default()), a_moi, !a_moi)
+            }
+            Some(n) => {
+                let coches = ou_rien(n.get("coches")?, |v| liste(v, Value::as_bool))?;
+                let haut = n.get("haut")?.as_bool()?;
+                let note = Note { haut, coches };
+                (Some(note), n.get("moi")?.as_bool()?, false)
+            }
+            None => (None, false, false),
         };
-        let a_moi = note.as_ref().is_some_and(|n| n.origine == NOTES);
+        // Sa pièce est scellée au nom de la discussion d'où elle vient : elle ne se garde pas.
+        if ancienne && !matches!(corps, Corps::Texte { .. }) {
+            return None;
+        }
+        let depuis = entier(j.get("depuis")?)?;
         Some(Self {
-            id: id(j.get("id")?)?,
+            id: if ancienne {
+                nouvel_id().ok()?
+            } else {
+                id(j.get("id")?)?
+            },
             moi: etat != Etat::Recu || a_moi,
-            heure: entier(j.get("heure")?)?,
-            depuis: entier(j.get("depuis")?)?,
+            heure: if ancienne {
+                depuis
+            } else {
+                entier(j.get("heure")?)?
+            },
+            depuis,
             minuteur: u8::try_from(j.get("minuteur")?.as_u64()?).ok()?,
             corps,
             etat,
@@ -734,7 +759,10 @@ impl Ligne {
             non_lu: j.get("non_lu")?.as_bool()?,
             ma_reaction: ou_rien(j.get("ma_reaction")?, emoji)?,
             sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,
-            auteur: j.get("auteur").map_or(Some(None), |v| fixe(v).map(Some))?,
+            auteur: j
+                .get("auteur")
+                .filter(|_| !ancienne)
+                .map_or(Some(None), |v| fixe(v).map(Some))?,
             reactions: j
                 .get("reactions")
                 .map_or(Some(Vec::new()), |l| liste(l, reaction))?,
@@ -955,8 +983,9 @@ pub(crate) struct Fil {
     pub activite: u64,
     /// Message épinglé par moi, par l'autre, et jusqu'à quand.
     pub epingle: Option<(Id, u64)>,
-    /// Nom de l'auteur du message que j'ai épinglé, pour [`Note::nom`].
-    pub epingle_nom: Texte,
+    /// Identifiant qu'aura la note née de `epingle`, tiré au hasard : app tuée en chemin, elle ne se fait
+    /// pas deux fois, et rien ne la relie au message une fois l'épingle finie.
+    pub epingle_note: Option<Id>,
     pub epingle_autre: Option<(Id, u64)>,
     /// Dans un groupe : qui a posé `epingle_autre`, la plus récente des autres membres.
     pub epingle_de: Option<Ik>,
@@ -1083,6 +1112,9 @@ impl Fil {
             &mut self.epingle_autre
         };
         let avant = std::mem::replace(place, epingle);
+        if moi && epingle.is_none() {
+            self.epingle_note = None;
+        }
         self.tete_touchee = true;
         for (id, _) in avant.into_iter().chain(epingle) {
             let Some(l) = self.ligne(&id) else { continue };
@@ -1111,8 +1143,10 @@ impl Fil {
         for e in [&mut self.epingle, &mut self.epingle_autre] {
             e.take_if(|(i, _)| i == id);
         }
-        self.passe(*id);
         let l = self.lignes.remove(&n)?;
+        if l.note.is_none() {
+            self.passe(*id);
+        }
         self.bilan.take();
         self.finir(&l.corps);
         Some(l)
@@ -1272,7 +1306,7 @@ impl Fil {
             "epinglee": self.epinglee,
             "activite": self.activite,
             "epingle": epingle(self.epingle),
-            "epingle_nom": self.epingle_nom.as_str(),
+            "epingle_note": self.epingle_note.map(|i| hex(&i)),
             "epingle_autre": epingle(self.epingle_autre),
             "passes": en_ids(&passes),
             "suspect": self.suspect,
@@ -1299,7 +1333,11 @@ impl Fil {
     }
 
     pub fn lire_ligne(&mut self, n: u64, o: &[u8], compte: &str) -> Option<()> {
-        let l = de_octets(o, compte, Ligne::de_json)?;
+        let lire = |j: &Value| Some((Ligne::de_json(j)?, j["note"].is_array()));
+        let (l, ancienne) = de_octets(o, compte, lire)?;
+        if ancienne {
+            self.touchees.insert(n);
+        }
         self.par_id.insert(l.id, n);
         self.lignes.insert(n, l);
         self.bilan.take();
@@ -1360,12 +1398,7 @@ impl Fil {
                 epinglee: j.get("epinglee")?.as_bool()?,
                 activite: entier(j.get("activite")?)?,
                 epingle: ou_rien(j.get("epingle")?, epingle)?,
-                epingle_nom: Zeroizing::new(
-                    j.get("epingle_nom")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                ),
+                epingle_note: ou_rien(j.get("epingle_note").unwrap_or(&Value::Null), id)?,
                 epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
                 epingle_de: ou_rien(j.get("epingle_de").unwrap_or(&Value::Null), fixe)?,
                 passes: liste(j.get("passes")?, id)?.into(),

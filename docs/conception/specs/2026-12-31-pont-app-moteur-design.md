@@ -127,7 +127,7 @@ invitation, ni sondage à l'écran. Ce que l'app suit du moteur :
 3. `s_conv` et `acces` restent côté Rust : l'écran répond par l'identifiant de la ligne. Ils ne vont dans aucune vue ni aucune erreur.
 4. Écrire, répondre, réagir, joindre : les demandes de la discussion à deux, avec l'identifiant du groupe ; chaque ligne porte son
    `auteur`. « Vu » veut dire par tous les présents, et ne se montre pas si l'un d'eux coupe ses accusés. Seul l'auteur supprime pour tous.
-5. Épingle : la mienne (`epingle`) et la dernière d'un autre membre (`epingle_autre`, `epingle_de`) ; sa fin dans la ligne (`epingle`, ms).
+5. Épingle : la mienne (`epingle`) et la dernière d'un autre membre (`epingle_autre`, `epingle_de`) ; sa fin dans la ligne (`epingle`, ms). Texte seulement.
 6. Photo du groupe : administrateurs seulement, JPEG ou WebP de 7 500 octets au plus, décodée par `montrable` avant d'être montrée.
 7. Membre hors contacts : `ChercherMembre` par sa clé, puis demande ordinaire ; introuvable ou autre clé : rien ne part, et sa fiche
    propose de nouveau de l'ajouter.

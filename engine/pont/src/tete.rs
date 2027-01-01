@@ -25,7 +25,7 @@ use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::conversations::liens::Evenement as L;
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{
-    self, Acte, Corps, Invite, Ligne, NOTES, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
+    self, Acte, Corps, Invite, NOTES, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
 };
 use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transfert};
 use shhdrop_messagerie::inscription::Inscription;
@@ -315,11 +315,6 @@ fn mot_conversation(e: conversations::Erreur) -> Mot {
         E::DernierAdministrateur => "dernier",
         _ => "refuse",
     }
-}
-
-/// Discussion sous laquelle la pièce de `l` est scellée : une note garde celle d'où elle vient.
-fn rangee<'a>(ik: &'a Ik, l: &'a Ligne) -> &'a Ik {
-    l.note.as_ref().map_or(ik, |n| &n.origine)
 }
 
 impl Tete {
@@ -1049,10 +1044,31 @@ impl Tete {
                 Acte::Arreter
             }),
             "reagir" => agir(Acte::Reagir(r.mot("texte")?.to_owned())),
-            "epingler" => {
-                let nom = || Zeroizing::new(r.mot("nom").unwrap_or_default().to_owned());
-                agir(Acte::Epingler(r.vrai("oui")?.then(nom)))
+            "epingler" => agir(Acte::Epingler(r.vrai("oui")?)),
+            "garder_en_haut" => agir(Acte::Haut(r.vrai("oui")?)),
+            "lister" => {
+                let coches = r.liste("coches")?.iter().map(|x| x.as_bool());
+                let (texte, coches) = (texte()?, coches.collect::<Option<_>>()?);
+                let e = match r.mot("id") {
+                    Some(_) => D::Agir {
+                        demande,
+                        ik: NOTES,
+                        id: id()?,
+                        acte: Acte::Lister { texte, coches },
+                    },
+                    None => D::Envoyer {
+                        demande,
+                        ik: NOTES,
+                        quoi: Neuf::Liste { texte, coches },
+                        minuteur: 0,
+                    },
+                };
+                fil(e)
             }
+            "cocher" => agir(Acte::Cocher {
+                rang: r.entier("rang")?.try_into().ok()?,
+                oui: r.vrai("oui")?,
+            }),
             "epingler_fil" => fil(D::EpinglerDiscussion {
                 demande,
                 ik: ik()?,
@@ -1226,7 +1242,7 @@ impl Tete {
         let (l, taille, p) = (
             self.lien.clone(),
             p.taille,
-            Piece::nouvelle(k, rangee(&ik, l), &p.piece),
+            Piece::nouvelle(k, &ik, &p.piece),
         );
         self.flots.push(Box::pin(async move {
             let o = match segment {
@@ -1251,7 +1267,7 @@ impl Tete {
             .collect();
         let nommees = gens.iter().flat_map(|ik| {
             d.fil(ik).filter_map(|l| match &l.corps {
-                Corps::Piece(p) => Some((*rangee(ik, l), p.piece)),
+                Corps::Piece(p) => Some((*ik, p.piece)),
                 _ => None,
             })
         });

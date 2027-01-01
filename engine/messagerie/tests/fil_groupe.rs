@@ -530,12 +530,7 @@ fn epingles() {
     let (un, deux) = (m.ecrire(A, "un"), m.ecrire(A, "deux"));
     let vue = |m: &Monde, i: usize| m.tels[i].m.epingle_autre(&G).map(|l| l.id);
     let mienne = |m: &Monde, i: usize| m.tels[i].m.epingle(&G).map(|l| l.id);
-    m.agir(
-        B,
-        un,
-        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
-    )
-    .unwrap();
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
     assert_eq!((mienne(&m, B), vue(&m, B)), (Some(un), None));
     assert_eq!((vue(&m, A), vue(&m, C)), (Some(un), Some(un)));
     // C ne retire pas celle de B, avec une app modifiée non plus.
@@ -543,38 +538,23 @@ fn epingles() {
     m.hostile_conv(C, [1; 16], MessageConv::Epingle { cible: un, pose });
     assert_eq!(vue(&m, A), Some(un));
     (0..3).for_each(|i| m.relancer(i));
-    m.agir(
-        C,
-        deux,
-        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
-    )
-    .unwrap();
+    m.agir(C, deux, Acte::Epingler(true)).unwrap();
     assert_eq!((vue(&m, A), vue(&m, B)), (Some(deux), Some(deux)));
-    m.agir(B, un, Acte::Epingler(None)).unwrap();
+    m.agir(B, un, Acte::Epingler(false)).unwrap();
     assert_eq!((mienne(&m, B), vue(&m, A)), (None, Some(deux)));
-    m.agir(C, deux, Acte::Epingler(None)).unwrap();
+    m.agir(C, deux, Acte::Epingler(false)).unwrap();
     assert_eq!((vue(&m, A), vue(&m, B)), (None, None));
-    m.agir(
-        B,
-        un,
-        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
-    )
-    .unwrap();
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
     m.avancer(JOUR);
     assert_eq!((mienne(&m, B), vue(&m, A)), (None, None));
-    // À la fin il entre dans les notes de B seul, avec son auteur.
+    // À la fin il entre dans les notes de B seul, sans son auteur ni le groupe.
     let notes = |m: &Monde, i: usize| m.tels[i].m.fil(&NOTES).cloned().collect::<Vec<_>>();
     let l = notes(&m, B);
-    assert_eq!((l.len(), l[0].id, l[0].auteur), (1, un, Some(ik(A))));
-    assert_eq!(l[0].note.as_ref().unwrap().origine, G);
+    assert_eq!((l.len(), l[0].auteur), (1, None));
+    assert_ne!(l[0].id, un);
     assert!(notes(&m, A).is_empty() && notes(&m, C).is_empty());
     m.bloques.push((A, B));
-    m.agir(
-        B,
-        un,
-        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
-    )
-    .unwrap();
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
     assert_eq!((vue(&m, A), vue(&m, C)), (None, Some(un)));
 }
 
@@ -583,7 +563,7 @@ fn epingles() {
 #[test]
 fn epingle_d_un_autre_ne_retire_rien() {
     let mut m = Monde::a(3);
-    let epingler = || Acte::Epingler(Some(Zeroizing::new("Alice".to_owned())));
+    let epingler = || Acte::Epingler(true);
     let la = |m: &Monde, id: &Id| [A, B, C].map(|i| m.ligne(i, id).is_some());
     let notes = |m: &Monde, i: usize| m.tels[i].m.fil(&NOTES).count();
     // Pas encore vu de tous à la fin de l'épingle : il reste à tous.

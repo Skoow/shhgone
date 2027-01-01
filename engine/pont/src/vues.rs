@@ -443,14 +443,12 @@ fn ligne(
         _ => None,
     };
     let totaux = en_canal.and_then(|c| c.totaux(ik, &l.id));
-    let note = l.note.as_ref().filter(|_| !l.moi);
-    let moi = || Some(conv?.identite().certificat().ik());
-    let auteur = l.auteur.as_ref().or_else(|| note.and_then(|_| moi()));
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": if l.note.is_some() { 0 } else { l.minuteur }, "etat": etat(conv, l, vu.is_some(), maintenant),
         "fin": fin.map(|_| l.echeance()), "lu": vu,
-        "auteur": auteur.map(|a| b64u(a)), "nom": note.map(|n| n.nom.as_str()),
+        "auteur": l.auteur.map(|a| b64u(&a)),
+        "garde": l.note.is_some() && !l.moi, "haut": l.note.as_ref().map(|n| n.haut), "coches": l.note.as_ref().and_then(|n| n.coches.as_ref()),
         "reactions": l.reactions.iter().map(|(k, e)| json!([b64u(k), e])).collect::<Vec<_>>(),
         "totaux": totaux.map(|t| &t.emojis),
         "sondage": sondage,
@@ -467,7 +465,8 @@ mod tests {
     use shhdrop_messagerie::conversations::Cx;
     use shhdrop_messagerie::discussions::{Action, Enregistrement, Evenement, Neuf};
 
-    /// Une note venue d'une épingle dit son auteur ; la mienne est à moi ; ni fin, ni minuteur.
+    /// Une note venue d'une épingle ne dit pas son auteur, même écrite par une version d'avant ; ni fin, ni
+    /// minuteur.
     #[test]
     fn notes() {
         let cx = Cx {
@@ -508,15 +507,20 @@ mod tests {
             )
         };
         let v = montrer(mienne.to_vec()).unwrap();
-        assert_eq!((&v["moi"], &v["nom"]), (&json!(true), &Value::Null));
+        assert_eq!((&v["moi"], &v["garde"]), (&json!(true), &json!(false)));
         assert_eq!((&v["fin"], &v["minuteur"]), (&Value::Null, &json!(0)));
 
         let mut j: Value = serde_json::from_slice(&mienne).unwrap();
         j["note"] = json!([b64u(&[2; 32]), "Alice"]);
         j["auteur"] = json!(b64u(&[2; 32]));
+        let avant = j["id"].clone();
         let v = montrer(j.to_string().into_bytes()).unwrap();
-        assert_eq!((&v["moi"], &v["nom"]), (&json!(false), &json!("Alice")));
-        assert_eq!(v["auteur"], json!(b64u(&[2; 32])));
+        assert_eq!((&v["garde"], &v["texte"]), (&json!(true), &json!("Code")));
         assert_eq!((&v["fin"], &v["minuteur"]), (&Value::Null, &json!(0)));
+        let dit = v.to_string();
+        for x in ["Alice".to_owned(), b64u(&[2; 32])] {
+            assert!(!dit.contains(&x), "{dit}");
+        }
+        assert_ne!(v["id"], avant);
     }
 }

@@ -4,7 +4,7 @@
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde_json::Value;
 use shhdrop_core::compte::CleRecup;
-use shhdrop_core::encoding::unb64u;
+use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::fichier::{Fichier, plage};
 use shhdrop_messagerie::conversations::{self, Cx};
 use shhdrop_messagerie::discussions::*;
@@ -979,9 +979,9 @@ fn epingler_un_jour_sans_prolonger() {
     assert_eq!(epingles(&m), (Some(un), Some(un)));
     // Un seul à la fois.
     m.agir(B, deux, epingler()).unwrap();
-    m.agir(B, un, Acte::Epingler(None)).unwrap();
+    m.agir(B, un, Acte::Epingler(false)).unwrap();
     assert_eq!(epingles(&m), (Some(deux), Some(deux)));
-    m.agir(B, deux, Acte::Epingler(None)).unwrap();
+    m.agir(B, deux, Acte::Epingler(false)).unwrap();
     assert_eq!(epingles(&m), (None, None));
     m.agir(B, deux, epingler()).unwrap();
     m.avancer(JOUR - 1);
@@ -991,15 +991,19 @@ fn epingler_un_jour_sans_prolonger() {
 }
 
 fn epingler() -> Acte {
-    Acte::Epingler(Some(Zeroizing::new("Alice".to_owned())))
+    Acte::Epingler(true)
 }
 
-fn notes(m: &Monde, i: usize) -> Vec<(bool, &str, &str)> {
+fn hex(o: &[u8]) -> String {
+    o.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn notes(m: &Monde, i: usize) -> Vec<(bool, &str)> {
     let l = m.tels[i].m.fil(&NOTES).map(|l| {
         let Corps::Texte { x, .. } = &l.corps else {
             panic!("pas un texte");
         };
-        (l.moi, l.note.as_ref().unwrap().nom.as_str(), x.as_str())
+        (l.moi, x.as_str())
     });
     l.collect()
 }
@@ -1026,41 +1030,36 @@ fn epingle_finit_dans_les_notes() {
     assert!(notes(&m, B).is_empty());
     m.avancer(1);
     assert!(m.ligne(A, &un).is_none() && m.ligne(B, &un).is_none());
-    assert_eq!(notes(&m, B), [(false, "Alice", "un")]);
+    assert_eq!(notes(&m, B), [(false, "un")]);
     assert!(notes(&m, A).is_empty(), "son auteur ne garde rien de plus");
     // Sa propre durée était plus longue : il part avec l'épingle.
     m.agir(A, sept, epingler()).unwrap();
     m.avancer(JOUR);
     assert!(m.ligne(A, &sept).is_none() && m.ligne(B, &sept).is_none());
-    assert_eq!(notes(&m, A), [(false, "Alice", "sept")]);
+    assert_eq!(notes(&m, A), [(false, "sept")]);
     // Retirée à temps : son heure à lui ; déjà passée : aussitôt. Rien dans les notes.
     m.vus(B, &[deux]);
     m.agir(A, deux, epingler()).unwrap();
     m.avancer(HEURE / 2);
-    m.agir(A, deux, Acte::Epingler(None)).unwrap();
+    m.agir(A, deux, Acte::Epingler(false)).unwrap();
     m.avancer(HEURE / 2 - 1);
     assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
     m.agir(A, deux, epingler()).unwrap();
     m.avancer(HEURE);
     assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
-    m.agir(A, deux, Acte::Epingler(None)).unwrap();
+    m.agir(A, deux, Acte::Epingler(false)).unwrap();
     m.avancer(0);
     assert!(m.ligne(A, &deux).is_none() && m.ligne(B, &deux).is_none());
     // Les notes ne s'effacent jamais seules, et ne sont pas une discussion de la liste.
     m.avancer(60 * JOUR);
     m.relancer(B);
-    assert_eq!(notes(&m, B), [(false, "Alice", "un")]);
-    assert_eq!(notes(&m, A), [(false, "Alice", "sept")]);
+    assert_eq!(notes(&m, B), [(false, "un")]);
+    assert_eq!(notes(&m, A), [(false, "sept")]);
     assert!(m.tels[B].m.liste().iter().all(|r| r.ik != NOTES));
     // Arrivée sans que je la voie : elle se compte jusque-là.
     assert_eq!([A, B].map(|i| m.tels[i].m.notes_neuves()), [1, 1]);
-    m.ev(
-        B,
-        Evenement::Vus {
-            ik: NOTES,
-            ids: vec![un],
-        },
-    );
+    let ids = m.tels[B].m.fil(&NOTES).map(|l| l.id).collect();
+    m.ev(B, Evenement::Vus { ik: NOTES, ids });
     m.relancer(B);
     assert_eq!(m.tels[B].m.notes_neuves(), 0);
 }
@@ -1114,10 +1113,10 @@ fn note_une_seule_fois_malgre_une_coupure() {
         m.relancer_sans_tourner(B);
     }
     m.tourner();
-    assert_eq!(notes(&m, B), [(false, "Alice", "garde-moi")]);
+    assert_eq!(notes(&m, B), [(false, "garde-moi")]);
     assert!(m.ligne(B, &id).is_none());
     m.relancer(B);
-    assert_eq!(notes(&m, B), [(false, "Alice", "garde-moi")]);
+    assert_eq!(notes(&m, B), [(false, "garde-moi")]);
 }
 
 /// Ce que j'écris moi-même : à droite, sans rien au réseau ; ni réaction, ni épingle, ni protégé.
@@ -1157,7 +1156,7 @@ fn mes_notes() {
     }
     m.avancer(30 * JOUR);
     m.relancer(A);
-    assert_eq!(notes(&m, A), [(true, "", "Code du garage")]);
+    assert_eq!(notes(&m, A), [(true, "Code du garage")]);
     agir(&mut m, Acte::Supprimer { pour_deux: false }).unwrap();
     assert!(notes(&m, A).is_empty() && !m.sur_disque(A, "Code du garage"));
     fin(&mut m, note("à nettoyer")).unwrap();
@@ -3140,61 +3139,223 @@ fn fichier_renvoye_a_un_absent() {
     assert_eq!(transfert(&m, B, &id), Transfert::Recue);
 }
 
-/// Réaction ou épingle sur un message que l'autre n'a pas encore : elle partirait avant lui, perdue.
+/// Réaction sur un message que l'autre n'a pas encore : elle partirait avant lui, perdue.
 #[test]
-fn ni_reaction_ni_epingle_avant_l_envoi_du_fichier() {
+fn pas_de_reaction_avant_l_envoi_du_fichier() {
     let mut m = Monde::nouveau();
     m.tels[A].passent = 0;
     let p = m.piece(A, "a.jpg", 1234);
     let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
-    let gestes = || [Acte::Reagir("👍".into()), epingler()];
-    for g in gestes() {
-        assert_eq!(m.agir(A, id, g), Err(Refus::Interdit));
-    }
+    let reagir = || Acte::Reagir("👍".into());
+    assert_eq!(m.agir(A, id, reagir()), Err(Refus::Interdit));
     m.tels[A].passent = usize::MAX;
     m.ev(A, Evenement::Reseau);
-    for g in gestes() {
-        m.agir(A, id, g).unwrap();
-    }
+    m.agir(A, id, reagir()).unwrap();
     assert_eq!(m.ligne(B, &id).unwrap().sa_reaction.as_deref(), Some("👍"));
-    assert!(m.tels[B].m.epingle_autre(&ik(A)).is_some());
 }
 
-/// Une photo entre dans les notes, toujours rangée sous sa discussion ; un gros fichier, seulement s'il
-/// est chez moi : jamais le mien, jamais copié, ni celui que je n'ai pas téléchargé.
+/// Seul un message écrit s'épingle, des deux côtés : une app modifiée qui épingle une photo ne retient rien.
+/// Retirer l'épingle d'un autre ne fait rien.
 #[test]
-fn fichier_epingle_dans_les_notes() {
+fn epingle_un_message_ecrit_seulement() {
     let mut m = Monde::nouveau();
     let photo = m.piece(A, "a.jpg", 1234);
     let photo = m.envoyer(A, photo, UNE_HEURE).unwrap().unwrap();
-    let pas_pris = gros(&mut m, GROS);
-    let pas_pris = m.envoyer(A, pas_pris, UNE_HEURE).unwrap().unwrap();
-    let mien = gros(&mut m, GROS);
-    let mien = m.envoyer(A, mien, UNE_HEURE).unwrap().unwrap();
-    m.agir(B, mien, Acte::Telecharger).unwrap();
-    m.vus(B, &[mien]);
-    assert_eq!(transfert(&m, A, &mien), Transfert::Recue);
-    m.agir(A, mien, epingler()).unwrap();
-    // B n'a qu'une épingle à la fois : la seconde remplace la première.
-    m.agir(B, pas_pris, epingler()).unwrap();
-    // L'épingler, c'est vouloir le garder : il se télécharge.
-    m.agir(B, photo, epingler()).unwrap();
-    assert_eq!(transfert(&m, B, &photo), Transfert::Recue);
-    m.avancer(JOUR);
-    let encore = gros(&mut m, GROS);
-    let encore = m.envoyer(A, encore, UNE_HEURE).unwrap().unwrap();
-    m.agir(B, encore, epingler()).unwrap();
-    m.avancer(JOUR);
-    for (i, id) in [(B, photo), (B, encore), (A, mien), (B, mien)] {
-        assert!(m.ligne(i, &id).is_none());
+    m.vus(B, &[photo]);
+    for i in [A, B] {
+        assert_eq!(m.agir(i, photo, epingler()), Err(Refus::Interdit));
     }
-    assert_eq!([A, B].map(|i| m.tels[i].m.fil(&NOTES).count()), [0, 1]);
-    let l = m.tels[B].m.fil(&NOTES).next().unwrap();
-    let Corps::Piece(p) = &l.corps else {
-        panic!("pas un fichier");
+    let epingle = |cible, pose| MessageConv::Epingle { cible, pose };
+    m.hostile_conv(A, [1; 16], epingle(photo, true));
+    assert!(m.tels[A].m.epingle_autre(&ik(B)).is_none());
+    assert!(m.ligne(A, &photo).unwrap().epingle.is_none());
+    let un = m.dire(B, "un", UNE_HEURE);
+    m.vus(A, &[un]);
+    m.agir(A, un, epingler()).unwrap();
+    m.hostile_conv(A, [2; 16], epingle(un, false));
+    m.avancer(2 * HEURE);
+    assert_eq!(m.tels[A].m.epingle(&ik(B)).map(|l| l.id), Some(un));
+    m.avancer(JOUR);
+    assert_eq!(notes(&m, A), [(false, "un")]);
+}
+
+/// D42-303 : rien de ce que l'appareil garde ne relie une note à son auteur, à sa discussion ou au message.
+#[test]
+fn note_sans_lien_avec_son_auteur() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "garde-moi", UNE_HEURE);
+    let envoi = m.ligne(B, &id).unwrap().heure;
+    m.vus(B, &[id]);
+    m.avancer(MIN);
+    m.agir(B, id, epingler()).unwrap();
+    m.avancer(JOUR);
+    let note = m.tels[B].m.fil(&NOTES).next().unwrap().clone();
+    assert_eq!((note.moi, note.auteur), (false, None));
+    assert!(note.id != id && note.heure != envoi);
+    let garde = |notes: bool| {
+        let l = m.tels[B].disque.iter();
+        let l = l.filter(move |((ik, _), _)| (*ik == NOTES) == notes);
+        l.map(|(_, o)| String::from_utf8_lossy(o).into_owned())
+            .collect::<String>()
     };
-    assert_eq!(p.transfert, Transfert::Recue);
-    assert_eq!(l.note.as_ref().unwrap().origine, ik(A));
+    let dans_les_notes = garde(true);
+    assert!(dans_les_notes.contains("garde-moi"));
+    for x in [hex(&id), b64u(&ik(A)), hex(&ik(A)), envoi.to_string()] {
+        assert!(!dans_les_notes.contains(&x), "{x}");
+    }
+    let ailleurs = garde(false);
+    assert!(ailleurs.contains(&hex(&id)), "sinon l'essai ne dit rien");
+    assert!(!ailleurs.contains(&hex(&note.id)) && !ailleurs.contains("garde-moi"));
+}
+
+/// Une note d'avant D42-303 portait la discussion, le nom et l'identifiant du message : tout part à
+/// l'ouverture, du disque aussi. Un fichier épinglé, scellé au nom de la discussion, ne se garde pas.
+#[test]
+fn notes_d_avant_sans_auteur() {
+    let mut m = Monde::nouveau();
+    let texte = |x: &str| Neuf::Texte {
+        x: Zeroizing::new(x.to_owned()),
+        cite: None,
+    };
+    for x in ["de lui", "à moi"] {
+        m.fin(A, |demande, _| Evenement::Envoyer {
+            demande,
+            ik: NOTES,
+            quoi: texte(x),
+            minuteur: SEPT_JOURS,
+        })
+        .unwrap();
+    }
+    let vieux = [0xAB; 16];
+    for ((ik, cle), o) in m.tels[A]
+        .disque
+        .iter_mut()
+        .filter(|((i, _), _)| *i == NOTES)
+    {
+        let mut j: serde_json::Value = serde_json::from_slice(o).unwrap();
+        match cle {
+            None => j["passes"] = serde_json::json!([hex(&vieux)]),
+            Some(_) if j["corps"]["x"] == "de lui" => {
+                j["id"] = serde_json::json!(hex(&vieux));
+                j["heure"] = serde_json::json!(1234);
+                j["auteur"] = serde_json::json!(b64u(&[7; 32]));
+                j["note"] = serde_json::json!([b64u(&[7; 32]), "Alice"]);
+            }
+            Some(_) => j["note"] = serde_json::json!([b64u(ik), ""]),
+        }
+        *o = serde_json::to_vec(&j).unwrap();
+    }
+    for _ in 0..2 {
+        m.relancer(A);
+        assert_eq!(notes(&m, A), [(false, "de lui"), (true, "à moi")]);
+        for x in ["Alice", &b64u(&[7; 32]), &hex(&vieux), "1234,"] {
+            assert!(!m.sur_disque(A, x), "{x}");
+        }
+    }
+}
+
+/// D42-303 : une seule note en haut ; une case par ligne, qui reste cochée après un redémarrage ; un
+/// vocal à soi, jamais une photo ni un document. Rien de tout cela hors des notes.
+#[test]
+fn notes_en_haut_et_a_cocher() {
+    let mut m = Monde::nouveau();
+    let ecrire = |m: &mut Monde, quoi| {
+        m.fin(A, |demande, _| Evenement::Envoyer {
+            demande,
+            ik: NOTES,
+            quoi,
+            minuteur: SEPT_JOURS,
+        })
+    };
+    let agir = |m: &mut Monde, id, acte| {
+        m.fin(A, |demande, _| Evenement::Agir {
+            demande,
+            ik: NOTES,
+            id,
+            acte,
+        })
+    };
+    let texte = |x: &str| Neuf::Texte {
+        x: Zeroizing::new(x.to_owned()),
+        cite: None,
+    };
+    let liste = |x: &str, coches: &[bool]| (Zeroizing::new(x.to_owned()), coches.to_vec());
+    let neuve = |(texte, coches)| Neuf::Liste { texte, coches };
+    let lister = |(texte, coches)| Acte::Lister { texte, coches };
+    let courses = ecrire(&mut m, neuve(liste("\nPain\nLait", &[false, false])));
+    let courses = courses.unwrap().unwrap();
+    let code = ecrire(&mut m, texte("Code")).unwrap().unwrap();
+    for id in [courses, code] {
+        agir(&mut m, id, Acte::Haut(true)).unwrap();
+    }
+    let cocher = |rang, oui| Acte::Cocher { rang, oui };
+    assert_eq!(agir(&mut m, code, cocher(0, true)), Err(Refus::Interdit));
+    agir(&mut m, courses, cocher(1, true)).unwrap();
+    assert_eq!(agir(&mut m, courses, cocher(2, true)), Err(Refus::Interdit));
+    m.relancer(A);
+    let note = |m: &Monde, id| {
+        let l = m.tels[A].m.ligne(&NOTES, &id).unwrap();
+        let Corps::Texte { x, .. } = &l.corps else {
+            panic!("pas un texte")
+        };
+        let n = l.note.clone().unwrap();
+        (x.to_string(), n.haut, n.coches)
+    };
+    let attendue = ("\nPain\nLait".to_owned(), false, Some(vec![false, true]));
+    assert_eq!(note(&m, courses), attendue);
+    assert_eq!(note(&m, code), ("Code".to_owned(), true, None));
+    // Modifiée d'un coup : titre, lignes et cases.
+    let acte = lister(liste("Courses\nLait\nŒufs\nPain", &[true, false, false]));
+    agir(&mut m, courses, acte).unwrap();
+    let attendue = Some(vec![true, false, false]);
+    assert_eq!(note(&m, courses).2, attendue);
+    for faux in [
+        liste("Sans ligne", &[]),
+        liste("T\na\nb", &[true]),
+        liste("T\n ", &[true]),
+    ] {
+        assert!(agir(&mut m, courses, lister(faux.clone())).is_err());
+        assert!(ecrire(&mut m, neuve(faux)).is_err());
+    }
+    assert_eq!(note(&m, courses).2, attendue);
+    agir(&mut m, code, Acte::Haut(false)).unwrap();
+    assert!(!note(&m, code).1);
+    assert_eq!(
+        m.tels[A].m.chercher(Some(&NOTES), "lait"),
+        [(NOTES, courses)]
+    );
+
+    let photo = m.piece(A, "a.jpg", 1234);
+    assert_eq!(ecrire(&mut m, photo), Err(Refus::Interdit));
+    let Neuf::Fichier {
+        piece,
+        nom,
+        mime,
+        taille,
+        ..
+    } = m.piece(A, "a.m4a", 1234)
+    else {
+        panic!()
+    };
+    let vocal = Neuf::Fichier {
+        piece,
+        nom,
+        mime,
+        taille,
+        sorte: SortePiece::Vocal,
+        duree_ms: Some(1000),
+    };
+    let vocal = ecrire(&mut m, vocal).unwrap().unwrap();
+    let acte = lister(liste("T\na", &[false]));
+    assert_eq!(agir(&mut m, vocal, acte), Err(Refus::Interdit));
+
+    let id = m.dire(A, "à lui", UNE_HEURE);
+    let acte = lister(liste("T\na", &[false]));
+    for acte in [Acte::Haut(true), acte, cocher(0, true)] {
+        assert_eq!(m.agir(A, id, acte), Err(Refus::Interdit));
+    }
+    let quoi = neuve(liste("T\na", &[false]));
+    assert_eq!(m.envoyer(A, quoi, UNE_HEURE), Err(Refus::Interdit));
 }
 
 /// Un second message qui nomme la même pièce écrirait dans le fichier du premier.

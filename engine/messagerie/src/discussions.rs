@@ -158,6 +158,11 @@ pub enum Neuf {
         cache: bool,
         duree_ms: u64,
     },
+    /// Dans mes notes seulement ([`Acte::Lister`]).
+    Liste {
+        texte: Texte,
+        coches: Vec<bool>,
+    },
 }
 
 /// Geste sur un message.
@@ -168,9 +173,21 @@ pub enum Acte {
     Supprimer {
         pour_deux: bool,
     },
-    /// 24 h au plus, un seul message : le précédent n'est plus épinglé.
-    /// Le nom de son auteur, pour mes notes ; rien : retirer l'épingle.
-    Epingler(Option<Texte>),
+    /// Message écrit seulement, 24 h, un seul à la fois : le précédent n'est plus épinglé. Faux : retirer
+    /// l'épingle.
+    Epingler(bool),
+    /// Mes notes : en garder une en haut, avant toutes les autres.
+    Haut(bool),
+    /// Mes notes : remplace celle-ci par une liste à cocher. `texte` : un titre, vide ou non, puis une ligne
+    /// par case.
+    Lister {
+        texte: Texte,
+        coches: Vec<bool>,
+    },
+    Cocher {
+        rang: usize,
+        oui: bool,
+    },
     /// Fin de l'écoute d'un vocal protégé, fermeture d'une photo protégée.
     Termine,
     /// Fichier reçu : le télécharger, jusqu'au bout même app tuée ; redit, sans attendre.
@@ -471,7 +488,7 @@ struct Ecriture {
 struct Discussion {
     fil: Fil,
     /// Lignes à mettre dans mes notes.
-    a_noter: Vec<Ligne>,
+    a_noter: Vec<(Id, Texte)>,
     /// Elles y sont ; leur retrait d'ici s'écrit après.
     notee: bool,
     apres: Vec<Apres>,
@@ -742,6 +759,24 @@ fn preparer(x: &str) -> Result<Texte, Refus> {
     preparer_texte(x).map(Zeroizing::new).map_err(Refus::Moteur)
 }
 
+/// Un titre, vide ou non, puis une ligne par case ; l'écran limite la longueur d'une ligne.
+fn preparer_liste(x: &str, coches: &[bool]) -> Result<Texte, Refus> {
+    let (titre, lignes) = x.split_once('\n').ok_or(Refus::Interdit)?;
+    if lignes.split('\n').count() != coches.len() {
+        return Err(Refus::Interdit);
+    }
+    let mut l = Zeroizing::new(String::new());
+    if !titre.trim().is_empty() {
+        l.push_str(&preparer(titre)?);
+    }
+    for x in lignes.split('\n') {
+        l.push('\n');
+        l.push_str(&preparer(x)?);
+    }
+    preparer(&l)?;
+    Ok(l)
+}
+
 fn basculer(r: &mut Option<String>, emoji: &str) {
     *r = (r.as_deref() != Some(emoji)).then(|| emoji.to_owned());
 }
@@ -892,7 +927,7 @@ impl Discussion {
                 };
                 (corps, Some(enveloppe_conv(cx, id, message)?))
             }
-            Neuf::Sondage { .. } => return Err(Refus::Interdit),
+            Neuf::Sondage { .. } | Neuf::Liste { .. } => return Err(Refus::Interdit),
         };
         self.envoyer(cx, id, corps, donnees, minuteur);
         Ok(Some(id))
@@ -971,29 +1006,23 @@ impl Discussion {
                     _ => {}
                 }
             }
-            Acte::Epingler(nom) => {
-                self.visable(&id)?;
-                let pose = nom.is_some();
+            Acte::Epingler(pose) => {
+                if !self.visable(&id)?.ecrit() {
+                    return Err(Refus::Interdit);
+                }
                 if !pose && self.fil.epingle.is_none_or(|(i, _)| i != id) {
                     return Ok(());
                 }
                 let g = geste(cx, MessageConv::Epingle { cible: id, pose })?;
-                self.fil.epingle_nom = nom.unwrap_or_default();
+                self.fil.epingle_note = pose.then(neuf).transpose()?;
                 let fin = t.saturating_add(JOUR);
                 self.fil.epingler(true, pose.then_some((id, fin)));
-                // Pour mes notes ; un gros, seulement si je le demande.
-                if pose
-                    && let Some(l) = self.fil.changer(&id)
-                    && let Corps::Piece(p) = &mut l.corps
-                    && !p.gros()
-                    && let Transfert::Reception { voulue, .. } = &mut p.transfert
-                {
-                    *voulue = true;
-                }
                 // Part même si ce message est supprimé avant : elle remplace la précédente.
                 self.fil.sortir(None, g);
             }
-            Acte::Voter(_) => return Err(Refus::Interdit),
+            Acte::Voter(_) | Acte::Haut(_) | Acte::Lister { .. } | Acte::Cocher { .. } => {
+                return Err(Refus::Interdit);
+            }
             Acte::Termine => self.lire(&id, Geste::Termine)?,
             Acte::Telecharger | Acte::Arreter => {
                 let oui = matches!(acte, Acte::Telecharger);
@@ -1576,7 +1605,7 @@ impl Discussion {
     fn epingle_recue(&mut self, cx: &Cx, de: Option<Ik>, heure: u64, cible: Id, pose: bool) {
         // Message déjà effacé ici, ou épingle finie : l'autre n'épingle plus l'ancien pour autant.
         let fin = heure.min(cx.maintenant).saturating_add(JOUR);
-        let la = pose && self.ordinaire(&cible).is_ok() && fin > cx.maintenant;
+        let la = pose && self.ligne(&cible).is_ok_and(Ligne::ecrit) && fin > cx.maintenant;
         if la {
             self.fil.epingle_de = de;
         } else if self.fil.epingle_de != de
@@ -1931,37 +1960,32 @@ impl Discussion {
             (self.prouve, self.vite) = (true, false);
         }
         self.echus(cx);
-        let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
+        let ecrit = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ecrit);
         if let Some((id, fin)) = self.fil.epingle {
-            if !ordinaire(&self.fil, &id) {
+            if !ecrit(&self.fil, &id) {
                 self.fil.epingler(true, None);
             } else if t >= fin && self.a_jour {
                 self.finir_epingle(&id);
             }
         }
         if let Some((id, fin)) = self.fil.epingle_autre
-            && (t >= fin || !ordinaire(&self.fil, &id))
+            && (t >= fin || !ecrit(&self.fil, &id))
         {
             self.fil.epingler(false, None);
         }
     }
 
     /// Fin de mon épingle, les boîtes relues : son auteur ne l'a pas effacé avant. Le message entre dans
-    /// mes notes s'il est entier ici, et quitte la discussion si l'épingle l'emporte. Le mien, que
+    /// mes notes et quitte la discussion si l'épingle l'emporte. Le mien, que
     /// personne n'a vu, attend encore.
     fn finir_epingle(&mut self, id: &Id) {
-        let Some(l) = self.fil.ligne(id).cloned() else {
+        let Some(l) = self.fil.ligne(id) else {
             return;
         };
         let (moi, geste) = (l.moi, l.geste);
         let reste = l.moi && l.vu.is_none() || l.epingle.is_some_and(|e| !e.emporte);
-        let entier = l.piece().is_none_or(|p| {
-            let local =
-                matches!(&p.transfert, Transfert::Envoi { original, .. } if original.is_none());
-            local || p.transfert == Transfert::Recue && !(moi && p.gros())
-        });
-        if entier {
-            self.a_noter.push(l);
+        if let (Corps::Texte { x, .. }, Some(note)) = (&l.corps, self.fil.epingle_note) {
+            self.a_noter.push((note, x.clone()));
         }
         self.fil.epingler(true, None);
         if reste {
@@ -1978,13 +2002,19 @@ impl Discussion {
         }
     }
 
-    /// Ce que j'écris pour moi ; rien ne part.
+    /// Ce que j'écris ou dis pour moi ; rien ne part.
     fn noter(&mut self, cx: &Cx, quoi: Neuf) -> Result<Option<Id>, Refus> {
+        let mut note = Note::default();
         let corps = match quoi {
             Neuf::Texte { x, cite } => Corps::Texte {
                 x: preparer(&x)?,
                 cite,
             },
+            Neuf::Liste { texte, coches } => {
+                let x = preparer_liste(&texte, &coches)?;
+                note.coches = Some(coches);
+                Corps::Texte { x, cite: None }
+            }
             Neuf::Fichier {
                 piece,
                 nom,
@@ -1992,7 +2022,7 @@ impl Discussion {
                 taille,
                 sorte,
                 duree_ms,
-            } if taille <= PETIT_MAX && !self.fil.nomme(&piece) => {
+            } if sorte == SortePiece::Vocal && taille <= PETIT_MAX && !self.fil.nomme(&piece) => {
                 let p = Piece::neuve(piece, &nom, mime, taille, sorte, None)?;
                 Corps::Piece(Box::new(Piece {
                     duree_ms,
@@ -2006,12 +2036,53 @@ impl Discussion {
         self.envoyer(cx, id, corps, None, SEPT_JOURS);
         if let Some(l) = self.fil.changer(&id) {
             l.etat = Etat::Recu;
-            l.note = Some(Note {
-                origine: NOTES,
-                nom: Texte::default(),
-            });
+            l.note = Some(note);
         }
         Ok(Some(id))
+    }
+
+    fn agir_note(&mut self, id: &Id, acte: Acte) -> Result<(), Refus> {
+        let l = self.ligne(id)?;
+        match acte {
+            Acte::Supprimer { .. } => {
+                self.fil.retirer(id);
+                return Ok(());
+            }
+            Acte::Haut(oui) => {
+                let hautes = self.fil.lignes.values();
+                let hautes = hautes.filter(|l| l.note.as_ref().is_some_and(|n| n.haut));
+                for i in hautes.map(|l| l.id).collect::<Vec<_>>() {
+                    self.noter_en(&i, |n| n.haut = false);
+                }
+                self.noter_en(id, |n| n.haut = oui);
+            }
+            Acte::Lister { texte, coches } if matches!(l.corps, Corps::Texte { .. }) => {
+                let x = preparer_liste(&texte, &coches)?;
+                if let Some(l) = self.fil.changer(id) {
+                    l.corps = Corps::Texte { x, cite: None };
+                }
+                self.noter_en(id, |n| n.coches = Some(coches));
+            }
+            Acte::Cocher { rang, oui } => {
+                let coches = l.note.as_ref().and_then(|n| n.coches.as_ref());
+                if coches.is_none_or(|c| rang >= c.len()) {
+                    return Err(Refus::Interdit);
+                }
+                self.noter_en(id, |n| {
+                    if let Some(c) = n.coches.as_mut().and_then(|c| c.get_mut(rang)) {
+                        *c = oui;
+                    }
+                });
+            }
+            _ => return Err(Refus::Interdit),
+        }
+        Ok(())
+    }
+
+    fn noter_en(&mut self, id: &Id, f: impl FnOnce(&mut Note)) {
+        if let Some(n) = self.fil.changer(id).and_then(|l| l.note.as_mut()) {
+            f(n);
+        }
     }
 
     /// Gros fichiers que personne n'a téléchargés à temps.
@@ -2155,6 +2226,13 @@ impl Discussions {
         }
         for d in m.discussions.values_mut() {
             d.fil.perdus();
+        }
+        // D'avant D42-303 : des messages épinglés, sous l'identifiant qu'ils avaient dans leur discussion.
+        if let Some(d) = m.discussions.get_mut(&NOTES)
+            && !d.fil.passes.is_empty()
+        {
+            d.fil.passes.clear();
+            d.fil.tete_touchee = true;
         }
         m.suivre(cx, &mut out);
         (m, out)
@@ -2304,14 +2382,7 @@ impl Discussions {
                 acte,
             } => {
                 let d = self.discussions.entry(NOTES).or_default();
-                let r = match (acte, d.fil.ligne(&id)) {
-                    (_, None) => Err(Refus::Absent),
-                    (Acte::Supprimer { .. }, Some(_)) => {
-                        d.fil.retirer(&id);
-                        Ok(None)
-                    }
-                    _ => Err(Refus::Interdit),
-                };
+                let r = d.agir_note(&id, acte).map(|()| None);
                 d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::Nettoyer {
@@ -2836,47 +2907,39 @@ impl Discussions {
         }
     }
 
-    /// Les messages dont mon épingle est finie entrent dans mes notes, une seule fois.
+    /// Les messages dont mon épingle est finie entrent dans mes notes, une seule fois, sans rien de leur
+    /// auteur ; l'heure est celle où elles y entrent.
     fn vers_notes(&mut self, cx: &Cx) {
         let mut l = Vec::new();
-        for (ik, d) in &mut self.discussions {
-            for ligne in std::mem::take(&mut d.a_noter) {
-                d.notee = true;
-                let nom = std::mem::take(&mut d.fil.epingle_nom);
-                l.push((*ik, nom, ligne));
-            }
+        for d in self.discussions.values_mut() {
+            d.notee |= !d.a_noter.is_empty();
+            l.append(&mut d.a_noter);
         }
-        for (origine, nom, ligne) in l {
+        for (id, x) in l {
             let notes = &mut self.discussions.entry(NOTES).or_default().fil;
-            if notes.ligne(&ligne.id).is_some() {
+            if notes.ligne(&id).is_some() {
                 continue;
             }
-            let corps = match ligne.corps {
-                Corps::Texte { x, .. } => Corps::Texte { x, cite: None },
-                Corps::Piece(p) => Corps::Piece(Box::new(Piece {
-                    transfert: Transfert::Recue,
-                    ..*p
-                })),
-                _ => continue,
-            };
             notes.ajouter(Ligne {
-                // Rien : c'est moi qui l'avais écrit.
-                auteur: ligne.auteur.or((!ligne.moi).then_some(origine)),
+                id,
                 moi: false,
+                heure: cx.maintenant,
                 depuis: cx.maintenant,
-                corps,
+                minuteur: 0,
+                corps: Corps::Texte { x, cite: None },
                 etat: Etat::Recu,
+                modifie: false,
                 vu: None,
                 vu_discret: false,
                 non_lu: true,
                 ma_reaction: None,
                 sa_reaction: None,
+                auteur: None,
                 reactions: Vec::new(),
                 geste: false,
                 preuve: None,
                 epingle: None,
-                note: Some(Note { origine, nom }),
-                ..ligne
+                note: Some(Note::default()),
             });
         }
     }
