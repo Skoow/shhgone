@@ -105,11 +105,11 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
         if ((_rang == 0 || cats[_rang - 1].contient(d)) && (mot.isEmpty || nu(d.nom).contains(mot))) d,
     ];
     final cachees = s.cachees, archivees = s.archivees;
-    final choisit = widget.choisit;
+    final choisit = widget.choisit, neuves = s.discussion(Discussion.idNotes)?.nonLus ?? 0;
     final page = PageTitre(
       titre: 'Discussions',
       muet: true,
-      sous: _Endormi(
+      sous: Endormi(
         choisit,
         Column(
           children: [
@@ -119,13 +119,20 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
               indice: 'Rechercher',
               fins: [
                 if (s.sait(Fonction.notes))
-                  Rond(
-                    'notebook',
-                    nom: 'Mes notes, pour moi seul',
-                    onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-                    fond: c.creux,
-                    couleur: c.gris,
-                    verre: false,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Rond(
+                        'notebook',
+                        nom:
+                            'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
+                        onTap: () => ouvreDiscussion(context, Discussion.idNotes),
+                        fond: c.creux,
+                        couleur: c.gris,
+                        verre: false,
+                      ),
+                      if (neuves > 0) Positioned(right: -2, top: -2, child: IgnorePointer(child: Nombre(neuves))),
+                    ],
                   ),
               ],
               onChanged: (_) => setState(() {}),
@@ -186,22 +193,6 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       ),
     );
   }
-}
-
-/// La recherche et les catégories restent à leur place, mais ne répondent plus.
-class _Endormi extends StatelessWidget {
-  const _Endormi(this.oui, this.child);
-  final bool oui;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: oui,
-    child: ExcludeSemantics(
-      excluding: oui,
-      child: AnimatedOpacity(duration: t2, opacity: oui ? .35 : 1, child: child),
-    ),
-  );
 }
 
 /// Les discussions cachées, une fois le code donné : un bloc à part, qu'on referme d'un toucher.

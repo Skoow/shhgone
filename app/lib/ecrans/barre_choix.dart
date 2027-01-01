@@ -69,6 +69,22 @@ class GesteChoix {
   final bool danger;
 }
 
+/// Pendant le choix, ce qui trie ou cherche reste à sa place, mais ne répond plus.
+class Endormi extends StatelessWidget {
+  const Endormi(this.oui, this.child, {super.key});
+  final bool oui;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: oui,
+    child: ExcludeSemantics(
+      excluding: oui,
+      child: AnimatedOpacity(duration: t2, opacity: oui ? .35 : 1, child: child),
+    ),
+  );
+}
+
 /// Un message à cocher : le rond à gauche, toute la ligne se touche.
 class LigneACocher extends StatelessWidget {
   const LigneACocher({

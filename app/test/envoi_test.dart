@@ -115,11 +115,11 @@ void main() {
     expect((q.difference(heure).inHours, q.hour, q.minute), (14, 8, 30));
   });
 
-  testWidgets('un protégé ne se copie pas et ne se transfère pas', (t) async {
+  testWidgets("un protégé ne se copie pas et n'entre pas dans les notes", (t) async {
     final s = await ouvre(t);
     await ecrans['recuouvert']!(t);
-    expect(seTransfere(s.messages('noe').last.contenu), isFalse);
-    expect(seTransfere(const Vocal(Duration.zero, [], ecouteUnique: true)), isFalse);
+    expect(seGarde(s.messages('noe').last.contenu), isFalse);
+    expect(seGarde(const Vocal(Duration.zero, [], ecouteUnique: true)), isFalse);
     await t.longPress(find.textContaining('5520', findRichText: true).first);
     await pose(t);
     expect(find.text('Copier'), findsNothing);

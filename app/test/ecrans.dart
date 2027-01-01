@@ -94,9 +94,23 @@ final Map<String, Chemin> ecrans = {
   'epingles': (t) async {
     await ecrans['conversation']!(t);
     await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
-    await vers(t, find.text('Épinglés'));
+    await t.ensureVisible(find.text('Ensuite, dans ses notes'));
+    await pose(t);
   },
   'appels': (t) => onglet(t, 'Appels'),
+  'appelschoix': (t) async {
+    await ecrans['appels']!(t);
+    await t.longPress(find.bySemanticsLabel(RegExp('^Appels')).hitTestable().last);
+    await pose(t);
+  },
+  'menunote': (t) async {
+    await ecrans['notes']!(t);
+    await touche(t, find.textContaining('rue du Lac', findRichText: true));
+  },
+  'effacenote': (t) async {
+    await ecrans['menunote']!(t);
+    await touche(t, find.text('Supprimer'));
+  },
   'enregistres': (t) async {
     await onglet(t, 'Appels');
     await touche(t, find.text('Enregistrés'));
@@ -191,10 +205,6 @@ final Map<String, Chemin> ecrans = {
     await discussion(t, 'Lina');
     await menu(t, 'Parfait, merci\u202f!');
     await touche(t, find.text('Choisir'));
-  },
-  'transfere': (t) async {
-    await ecrans['tri']!(t);
-    await touche(t, 'Transférer');
   },
   'joindre': (t) async {
     await discussion(t, 'Famille');

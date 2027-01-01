@@ -313,7 +313,16 @@ class SourceEssai extends Source {
       ],
       'awa': [m('awa', 21, 10, const Photo(null, vueUnique: true))],
       'club': [m('sarah', 19, 2, const Texte('Sortie samedi à 9 h'))],
-      Discussion.idNotes: [m('moi', 9, 12, const Texte('Code du garage'), etat: EtatEnvoi.vu)],
+      Discussion.idNotes: [
+        Message(
+          id: 'm${_suite++}',
+          de: 'sarah',
+          heure: le(1, 18, 40),
+          contenu: const Texte('Ma nouvelle adresse : 12 rue du Lac'),
+          garde: true,
+        ),
+        m('moi', 9, 12, const Texte('Code du garage')),
+      ],
       'noe': [
         m('noe', 12, 31, RendezVous('Concert', le(0, 22, 0))),
         m('moi', 12, 40, const Texte('On se voit demain ?'), etat: EtatEnvoi.recu),
@@ -1257,20 +1266,14 @@ class SourceEssai extends Source {
       if (_finDe(m)?.isAfter(maintenant) ?? true) m,
   ];
 
-  /// Épinglé, un message ne s'efface pas avant la fin de l'épingle ; retirée, il reprend son propre décompte.
-  DateTime? _finDe(Message m) {
-    final pin = m.epingle?.$2;
-    return m.fin == null || pin == null || pin.isBefore(m.fin!) ? m.fin : pin;
-  }
+  /// Épinglé, un message part avec l'épingle ; retirée, il reprend son propre décompte.
+  DateTime? _finDe(Message m) => m.epingle?.$2 ?? m.fin;
 
   @override
   List<Message> messages(String discussion) =>
       (_discussions[discussion]?.verrouillee ?? false) && _ouverte != discussion
       ? const []
-      : [
-          for (final m in _lus(discussion))
-            m.avec(fin: _finDe(m), epingle: () => m.epingle?.$2.isAfter(maintenant) ?? false ? m.epingle : null),
-        ];
+      : [for (final m in _lus(discussion)) m.avec(fin: _finDe(m))];
 
   final _brouillons = <String, String>{};
   @override
@@ -1683,8 +1686,21 @@ class SourceEssai extends Source {
   void epingle(String discussion, String message, bool oui) => _message(
     discussion,
     message,
-    (m) => m.avec(epingle: () => oui ? (moi.id, maintenant.add(const Duration(hours: 24))) : null),
+    (m) => m.avec(epingle: () => oui ? (moi.id, maintenant.add(Message.dureeEpingle)) : null),
   );
+
+  /// Ce qui se passe au bout des 24 h : il quitte la discussion, et entre dans mes notes si l'épingle est à moi.
+  void finEpingle(String discussion, String message) {
+    final m = _fils[discussion]!.firstWhere((m) => m.id == message);
+    if (m.epingle!.$1 == moi.id && seGarde(m.contenu)) {
+      _fils[Discussion.idNotes] = [
+        ..._fils[Discussion.idNotes]!,
+        Message(id: 'm${_suite++}', de: m.de, heure: m.heure, contenu: m.contenu, repond: m.repond, garde: true),
+      ]..sort((a, b) => a.heure.compareTo(b.heure));
+      _change(Discussion.idNotes, (d) => d.avec(nonLus: d.nonLus + 1));
+    }
+    efface(discussion, message, partout: true);
+  }
 
   @override
   void vote(String discussion, String message, int reponse) => _message(discussion, message, (m) {
@@ -1710,6 +1726,12 @@ class SourceEssai extends Source {
   void appelsVus() {
     if (!_appels.any((a) => a.neuf)) return;
     _appels = [for (final a in _appels) a.change(neuf: false)];
+    notifyListeners();
+  }
+
+  @override
+  void effaceAppels(Set<String> ids) {
+    _appels = [..._appels.where((a) => !ids.contains(a.id))];
     notifyListeners();
   }
 

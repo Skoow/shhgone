@@ -197,3 +197,19 @@ Future<bool> supprimeDiscussions(BuildContext context, List<Discussion> l) async
   if (context.mounted) dit(context, n > 1 ? '$n discussions supprimées' : 'Discussion supprimée', icone: 'trash');
   return true;
 }
+
+/// Plusieurs appels d'un coup ; leurs enregistrements partent avec eux, et se comptent.
+Future<bool> supprimeAppels(BuildContext context, List<Appel> l) async {
+  final s = Donnees.lis(context), n = l.length, e = l.where((a) => a.enregistrement != null).length;
+  final nombre = '$n appel${n > 1 ? 's' : ''}';
+  final oui = await confirmeEffacer(
+    context,
+    titre: 'Supprimer ${n > 1 ? nombre : 'cet appel'}\u202F?',
+    icone: 'trash',
+    quoi: '$nombre${e > 0 ? ', $e enregistré${e > 1 ? 's' : ''}' : ''}',
+    ou: 'Sur ce téléphone seulement',
+    oui: 'Supprimer',
+  );
+  if (oui) s.effaceAppels({for (final a in l) a.id});
+  return oui;
+}

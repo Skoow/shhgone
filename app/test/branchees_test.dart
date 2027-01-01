@@ -33,6 +33,7 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.protege: (ecrans['envoi']!, () => find.bySemanticsLabel(RegExp('^Protégé'))),
   Fonction.horsContacts: (_ines, () => find.text('Envoyer un message')),
   Fonction.enregistrement: (ecrans['appel']!, () => _nom("Enregistrer l'appel")),
+  Fonction.gardeEpingle: (ecrans['infos']!, () => find.text('Ensuite, dans ses notes')),
   Fonction.archives: (ecrans['glisse']!, () => _nom('Archiver')),
   Fonction.nettoyage: (ecrans['glisse']!, () => _nom('Nettoyer')),
   Fonction.demandeMot: (_ajoute, () => find.text('Envoyer la demande')),

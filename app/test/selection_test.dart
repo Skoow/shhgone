@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shhgone/modele/modele.dart';
 
 import 'ecrans.dart';
 import 'outils.dart';
@@ -87,31 +86,5 @@ void main() {
     await touche(t, find.text('Pour les deux'));
     expect(s.messages('lina'), hasLength(n - 2));
     expect(find.byType(EditableText), findsOne);
-  });
-
-  testWidgets('transférer vers quelqu’un d’autre, sans le nom privé d’un vocal', (t) async {
-    final s = await ouvre(t);
-    s.nomme('lina', s.messages('lina').firstWhere((m) => m.contenu is Vocal).id, 'Gare');
-    await discussion(t, 'Lina');
-    await menu(t, code);
-    await touche(t, find.text('Choisir'));
-    await touche(t, find.text('Gare'));
-    await touche(t, 'Transférer');
-    expect(find.text('@lina').hitTestable(), findsNothing);
-    await touche(t, find.text('Noé').hitTestable());
-    final l = s.messages('noe').skip(2).map((m) => m.contenu).toList();
-    expect((l[0] as Vocal).nom, '');
-    expect((l[1] as Texte).texte, 'Le code de la porte : 4817');
-    expect(find.bySemanticsLabel(RegExp('^Noé.*voir la fiche')), findsOne);
-  });
-
-  testWidgets('une photo à vue unique se supprime, mais ne se transfère pas', (t) async {
-    await ouvre(t);
-    await discussion(t, 'Awa');
-    await t.longPress(find.text('À voir une seule fois').last);
-    await pose(t);
-    await touche(t, find.text('Choisir'));
-    await touche(t, 'Transférer');
-    expect(find.text('Transférer à'), findsNothing);
   });
 }

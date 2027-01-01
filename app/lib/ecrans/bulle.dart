@@ -44,7 +44,7 @@ class Bulle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), s = Donnees.of(context), moi = m.de == s.moi.id, x = m.contenu;
+    final c = Th.of(context), s = Donnees.of(context), moi = m.aDroite(s.moi.id), x = m.contenu;
     final refuse = x is Protege && x.etat == EtatProtege.refuse;
     final k = refuse ? _blanc : (moi ? c.surEnvoyee : c.surRecue), fin = moi ? c.envoyeeFin : c.recueFin;
     final photo = x is Photo && !x.vueUnique;
@@ -58,11 +58,11 @@ class Bulle extends StatelessWidget {
     final aDeux = !d.groupe && m.reactions.isNotEmpty, enGroupe = d.groupe && m.reactions.isNotEmpty;
     final poses = [for (final l in m.reactions.values) ...l], miennes = m.reactions[s.moi.id] ?? const <String>{};
     final deux = m.reactions.length > 1, place = deux ? 61.0 : 40.0;
-    final auteur = d.groupe && !moi ? s.personne(m.de) : null;
+    final auteur = (d.groupe || m.garde) && !moi ? s.personne(m.de) : null;
 
     void memeReaction(String e) => s.reagis(d.id, m.id, e);
     void qui() => quiReagit(context, d, m);
-    final pied = Pied(m, moi: moi, surPhoto: photo && x.mot.isEmpty);
+    final pied = Pied(m, moi: moi, surPhoto: photo && x.mot.isEmpty, notes: d.notes);
 
     final n = s.maintenant;
     final reste = switch (x) {
@@ -175,7 +175,7 @@ class Bulle extends StatelessWidget {
             children: [
               if (auteur != null)
                 Text(
-                  auteur.nom,
+                  auteur.id == s.moi.id ? 'Moi' : auteur.nom,
                   style: style(
                     13.5,
                     700,
@@ -300,7 +300,8 @@ class Bulle extends StatelessWidget {
 
   Widget _contenu(BuildContext context, Contenu x, bool moi, Color fond, bool grand, Widget? pied) => switch (x) {
     Texte(:final texte) =>
-      actif
+      // Une note s'ouvre d'un toucher : ses mots ne se choisissent pas.
+      actif && !d.notes
           ? MotsAChoisir(texte, fond: fond, grand: grand)
           : Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
     Vocal(ecouteUnique: true) => const _Unique('microphone', 'Vocal', 'À écouter une seule fois'),
@@ -354,9 +355,11 @@ class Bulle extends StatelessWidget {
 
 /// L'heure, les coches, et tout autour le temps qui reste.
 class Pied extends StatelessWidget {
-  const Pied(this.m, {super.key, required this.moi, this.surPhoto = false});
+  const Pied(this.m, {super.key, required this.moi, this.surPhoto = false, this.notes = false});
   final Message m;
-  final bool moi, surPhoto;
+
+  /// Dans mes notes, rien n'est envoyé : pas de coche.
+  final bool moi, surPhoto, notes;
 
   @override
   Widget build(BuildContext context) {
@@ -369,7 +372,7 @@ class Pied extends StatelessWidget {
             ? null
             : ContourTemps(fin.difference(n).inMilliseconds / m.tenue!.inMilliseconds, k),
         child: Container(
-          padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto && m.prevu == null ? 3 : 8, 1),
+          padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto && m.prevu == null && !notes ? 3 : 8, 1),
           decoration: surPhoto
               ? BoxDecoration(
                   color: const Color(0x7A0B1D2A),
@@ -383,7 +386,7 @@ class Pied extends StatelessWidget {
             children: [
               if (m.modifie) Text('modifié', style: ecrit),
               Text(hm(m.heure), style: ecrit),
-              if (moi && m.prevu == null)
+              if (moi && m.prevu == null && !notes)
                 Container(
                   padding: surPhoto ? null : const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   decoration: surPhoto

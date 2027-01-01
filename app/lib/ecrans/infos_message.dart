@@ -6,6 +6,7 @@ import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
@@ -80,7 +81,9 @@ Future<void> infosMessage(BuildContext context, Discussion d, Message m) => feui
                 par == s.moi.id ? 'Épinglé' : 'Épinglé par ${s.personne(par)?.nom ?? ''}',
                 droite: Reste(fin, Message.dureeEpingle, taille: 14),
               ),
-            if (m.duree case final d?)
+            if (m.epingle case (final par, _)? when s.sait(Fonction.gardeEpingle) && seGarde(m.contenu))
+              _Etape('notebook', 'Ensuite, dans ${par == s.moi.id ? 'mes' : 'ses'} notes')
+            else if (m.duree case final d?)
               _Etape(
                 'timer',
                 "S'efface",
@@ -123,7 +126,7 @@ class _Cadre extends StatelessWidget {
 }
 
 class _Etape extends StatelessWidget {
-  const _Etape(this.icone, this.nom, {required this.droite, this.fait});
+  const _Etape(this.icone, this.nom, {this.droite = const SizedBox(), this.fait});
   final String icone, nom;
   final Widget droite;
 

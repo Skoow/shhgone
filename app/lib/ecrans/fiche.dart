@@ -37,9 +37,28 @@ const durees = [
 ];
 
 /// La fiche d'une personne, ou la page d'un groupe. [ici] : depuis sa conversation, sans les boutons pour écrire.
-void ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) => d.groupe
-    ? va(context, (_) => EcranGroupe(d.id))
-    : feuille<void>(context, contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici));
+/// Rend le message épinglé qu'on y a touché.
+Future<String?> ouvreFiche(BuildContext context, Discussion d, {bool ici = true}) => d.groupe
+    ? va<String>(context, (_) => EcranGroupe(d.id))
+    : feuille<String>(context, contenu: (_) => d.notes ? const _FicheNotes() : _Fiche(d.id, ici: ici));
+
+/// Ce qui est épinglé, ce qu'il devient et le temps qui reste ; un toucher ramène au message.
+List<Ligne> lignesEpingles(BuildContext context, Discussion d) {
+  final s = Donnees.of(context);
+  return [
+    for (final m in s.messages(d.id))
+      if (m.epingle case (final par, final fin)?)
+        Ligne(
+          'push-pin',
+          enMots(m.contenu),
+          valeur: s.sait(Fonction.gardeEpingle) && seGarde(m.contenu)
+              ? 'Ensuite, dans ${par == s.moi.id ? 'mes' : 'ses'} notes'
+              : 'Par ${par == s.moi.id ? 'moi' : s.personne(par)?.nom ?? ''}',
+          droite: Reste(fin, Message.dureeEpingle),
+          onTap: () => Navigator.of(context).pop(m.id),
+        ),
+  ];
+}
 
 Ligne _ligneTheme(BuildContext context, Discussion d) =>
     Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d));
@@ -345,7 +364,7 @@ class _Fiche extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(id);
     if (d == null) return const SizedBox();
     final p = s.personne(id) ?? d.membres.first;
-    final msg = s.messages(id), epingles = msg.where((m) => m.epingle != null).toList();
+    final msg = s.messages(id);
     final photos = [
       for (final m in msg)
         if (m.contenu case final Photo x when !x.vueUnique && x.image != null) x,
@@ -416,25 +435,7 @@ class _Fiche extends StatelessWidget {
           ?ligneThemeDeux(context, d),
         ]),
         Groupe(marge: 0, [
-          if (ici && epingles.isNotEmpty)
-            Ligne(
-              'push-pin',
-              'Épinglés',
-              nombre: '${epingles.length}',
-              onTap: () => feuille<void>(
-                context,
-                titre: 'Épinglés',
-                contenu: (f) => Groupe(marge: 0, [
-                  for (final m in epingles)
-                    Ligne(
-                      null,
-                      enMots(m.contenu),
-                      valeur: m.epingle!.$1 == s.moi.id ? 'Par moi' : 'Par ${p.nom}',
-                      droite: Reste(m.epingle!.$2, Message.dureeEpingle),
-                    ),
-                ]),
-              ),
-            ),
+          if (ici) ...lignesEpingles(context, d),
           if (s.sait(Fonction.photos))
             Ligne(
               'image',

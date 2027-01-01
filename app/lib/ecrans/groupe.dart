@@ -129,6 +129,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
             Ligne('bell', 'Notifications', valeur: notifDe(d, s.reglages), onTap: () => choisisNotif(context, d)),
           Ligne('palette', 'Thème', valeur: d.nomTheme, onTap: () => choisisTheme(context, d)),
         ]),
+        if (lignesEpingles(context, d) case final l when l.isNotEmpty) Groupe(l),
         Groupe(titre: 'Pour tout le ${d.canal ? 'canal' : 'groupe'}', [
           Ligne(
             'timer',

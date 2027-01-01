@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
+import '../commun/feuille.dart';
 import '../commun/page.dart';
 import '../commun/route.dart';
 import '../commun/temps.dart';
@@ -10,12 +11,19 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appel.dart';
+import 'barre_choix.dart';
+import 'effacer.dart';
 import 'historique.dart';
 import 'lecteur.dart';
 import 'nouveau.dart';
 
 class EcranAppels extends StatefulWidget {
-  const EcranAppels({super.key});
+  const EcranAppels({super.key, this.choisit = false, required this.onFini});
+
+  /// Plusieurs appels se choisissent, pour les supprimer ensemble.
+  final bool choisit;
+  final VoidCallback onFini;
+
   @override
   State<EcranAppels> createState() => _EcranAppelsState();
 }
@@ -25,6 +33,36 @@ enum _Tri { tous, manques, enregistres }
 class _EcranAppelsState extends State<EcranAppels> {
   var _tri = _Tri.tous;
   String? _lu;
+  final _choisis = <String>{};
+
+  @override
+  void didUpdateWidget(EcranAppels o) {
+    super.didUpdateWidget(o);
+    if (widget.choisit != o.choisit) _choisis.clear();
+  }
+
+  Widget _barre(List<Appel> liste) {
+    final l = [
+      for (final a in liste)
+        if (_choisis.contains(a.id)) a,
+    ];
+    return BarreChoix(
+      l.isEmpty ? 'Choisir' : '${l.length} choisi${l.length > 1 ? 's' : ''}',
+      onFini: widget.onFini,
+      gestes: [
+        GesteChoix(
+          'trash',
+          'Supprimer',
+          danger: true,
+          l.isEmpty
+              ? null
+              : () async {
+                  if (await supprimeAppels(context, l)) widget.onFini();
+                },
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,40 +78,46 @@ class _EcranAppelsState extends State<EcranAppels> {
           a,
     ];
     void trie(_Tri t) => setState(() => _tri = t);
-    return PageTitre(
+    final choisit = widget.choisit;
+    final page = PageTitre(
       titre: 'Appels',
       muet: true,
-      sous: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              Filtre('Tous', fond: c.carte, choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
-              Filtre(
-                'Manqués',
-                fond: c.carte,
-                choisi: _tri == _Tri.manques,
-                nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
-                fondNombre: const Color(0xFFCF2F4B),
-                onTap: () => trie(_Tri.manques),
-              ),
-              Filtre(
-                'Enregistrés',
-                fond: c.carte,
-                choisi: _tri == _Tri.enregistres,
-                onTap: () => trie(_Tri.enregistres),
-              ),
-            ],
+      sous: Endormi(
+        choisit,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                Filtre('Tous', fond: c.carte, choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
+                Filtre(
+                  'Manqués',
+                  fond: c.carte,
+                  choisi: _tri == _Tri.manques,
+                  nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
+                  fondNombre: const Color(0xFFCF2F4B),
+                  onTap: () => trie(_Tri.manques),
+                ),
+                Filtre(
+                  'Enregistrés',
+                  fond: c.carte,
+                  choisi: _tri == _Tri.enregistres,
+                  onTap: () => trie(_Tri.enregistres),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-      plus: Plus(
-        'phone-plus',
-        nom: 'Nouvel appel',
-        onTap: () => choisisContact(context, 'Nouvel appel', (p) => appelle(context, p.id)),
-      ),
+      plus: choisit
+          ? null
+          : Plus(
+              'phone-plus',
+              nom: 'Nouvel appel',
+              onTap: () => choisisContact(context, 'Nouvel appel', (p) => appelle(context, p.id)),
+            ),
       enfants: [
         if (l.isEmpty)
           Padding(
@@ -83,21 +127,59 @@ class _EcranAppelsState extends State<EcranAppels> {
         for (final (i, a) in l.indexed) ...[
           if (i == 0 || jour(a.heure, n) != jour(l[i - 1].heure, n))
             Titre(jour(a.heure, n), marge: EdgeInsets.fromLTRB(24, i == 0 ? 10 : 7, 24, 8)),
-          _tri == _Tri.enregistres
-              ? _Fond(
-                  child: PisteEnregistrement(
-                    a,
-                    key: ValueKey(a.id),
-                    de: s.discussion(a.avec)!,
-                    ouvert: _lu == a.id,
-                    onOuvre: (o) => setState(() => _lu = o ? a.id : null),
-                  ),
-                )
-              : _LigneAppel(a, d: s.discussion(a.avec)!),
+          if (choisit)
+            _ACocher(
+              coche: _choisis.contains(a.id),
+              onTap: () => setState(() => _choisis.remove(a.id) || _choisis.add(a.id)),
+              child: _LigneAppel(a, d: s.discussion(a.avec)!),
+            )
+          else
+            _tri == _Tri.enregistres
+                ? _Fond(
+                    child: PisteEnregistrement(
+                      a,
+                      key: ValueKey(a.id),
+                      de: s.discussion(a.avec)!,
+                      ouvert: _lu == a.id,
+                      onOuvre: (o) => setState(() => _lu = o ? a.id : null),
+                    ),
+                  )
+                : _LigneAppel(a, d: s.discussion(a.avec)!),
         ],
       ],
     );
+    return PopScope(
+      canPop: !choisit,
+      onPopInvokedWithResult: (sorti, _) => sorti ? null : widget.onFini(),
+      child: Stack(
+        children: [
+          page,
+          if (choisit) Positioned(left: 4, right: 4, bottom: margeBas(context), child: _barre(l)),
+        ],
+      ),
+    );
   }
+}
+
+/// Un appel à cocher : toute la ligne se touche, et rien dedans ne répond, pour ne rappeler personne.
+class _ACocher extends StatelessWidget {
+  const _ACocher({required this.coche, required this.onTap, required this.child});
+  final bool coche;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Touche(
+    coche: coche,
+    retrait: 1,
+    onTap: onTap,
+    child: Row(
+      children: [
+        Padding(padding: const EdgeInsets.only(left: 20, bottom: 7), child: Rad(coche)),
+        Expanded(child: IgnorePointer(child: child)),
+      ],
+    ),
+  );
 }
 
 /// La carte d'une ligne d'appel.

@@ -8,14 +8,11 @@ import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
-import '../commun/decompte.dart';
 import '../commun/donnees.dart';
-import '../commun/emoji.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../commun/semis.dart';
 import '../commun/temps.dart';
-import '../commun/textes.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
@@ -35,7 +32,6 @@ import 'fiche.dart';
 import 'infos_message.dart';
 import 'lieu.dart';
 import 'pave.dart';
-import 'nouveau.dart';
 import 'nouveau_sondage.dart';
 import 'relecture.dart';
 import 'rendez_vous.dart';
@@ -52,6 +48,9 @@ Future<void> ouvreDiscussion(BuildContext context, String id, {bool remplace = f
 
 /// À deux, avec quelqu'un que je n'ai pas en contact.
 bool horsContacts(Source s, Discussion d) => !d.groupe && !d.notes && !s.contacts.any((p) => p.id == d.id);
+
+/// Les notes glissées, le temps d'annuler ; elles ne s'effacent qu'après.
+final _otees = <String, Timer>{};
 
 class EcranConversation extends StatefulWidget {
   const EcranConversation(this.id, {super.key});
@@ -138,8 +137,8 @@ class _ConversationState extends State<_Conversation> {
   @override
   void initState() {
     super.initState();
-    _nonLus = _s.discussion(widget.id)?.nonLus ?? 0;
-    _lit(_s.messages(widget.id));
+    _nonLus = widget.id == Discussion.idNotes ? 0 : _s.discussion(widget.id)?.nonLus ?? 0;
+    _lit(_messages);
     _lu = _vus.isNotEmpty;
     _defile.addListener(_regarde);
     // Le temps passe : les contours se vident, ce qui est fini s'efface.
@@ -169,6 +168,38 @@ class _ConversationState extends State<_Conversation> {
     super.dispose();
   }
 
+  List<Message> get _messages => [
+    for (final m in _s.messages(widget.id))
+      if (!_otees.containsKey(m.id)) m,
+  ];
+
+  void _oteNote(Message m) {
+    final s = _s;
+    setState(() {
+      _otees[m.id] = Timer(const Duration(seconds: 5), () {
+        s.efface(Discussion.idNotes, m.id, partout: false);
+        _otees.remove(m.id);
+      });
+      _relit();
+    });
+    dit(
+      context,
+      'Note supprimée',
+      icone: 'trash',
+      annule: () {
+        final t = _otees[m.id];
+        if (t == null) return;
+        t.cancel();
+        _otees.remove(m.id);
+        if (!mounted) return;
+        setState(() {
+          _partis.remove(m.id);
+          _relit();
+        });
+      },
+    );
+  }
+
   /// Les premiers messages ne sont pas des arrivées.
   void _lit(List<Message> l) {
     _vus = l;
@@ -176,7 +207,7 @@ class _ConversationState extends State<_Conversation> {
   }
 
   void _relit() {
-    final l = _s.messages(widget.id);
+    final l = _messages;
     if (_vus.isEmpty && !_lu && l.isNotEmpty) {
       _lu = true;
       _lit(l);
@@ -271,9 +302,14 @@ class _ConversationState extends State<_Conversation> {
   void _menu(Message m, Discussion d) {
     final b = _cles[m.id]?.currentContext?.findRenderObject() as RenderBox?;
     if (b == null) return;
-    final moi = m.de == _s.moi.id, x = m.contenu, ecrit = d.ecrit(_s.moi.id), epingle = m.epingle?.$1 == _s.moi.id;
-    // Un message protégé ne se copie, ne s'épingle ni ne se transfère : on peut seulement le supprimer.
+    final moi = m.aDroite(_s.moi.id), x = m.contenu, ecrit = d.ecrit(_s.moi.id), epingle = m.epingle?.$1 == _s.moi.id;
+    // Un message protégé ne se copie, ne s'épingle pas : on peut seulement le supprimer.
     final protege = x is Protege;
+    final unique = switch (x) {
+      Photo(:final vueUnique) || Document(:final vueUnique) => vueUnique,
+      Vocal(:final ecouteUnique) => ecouteUnique,
+      _ => false,
+    };
     HapticFeedback.mediumImpact();
     _foyer.unfocus();
     setState(() => _choisi = m.id);
@@ -283,7 +319,7 @@ class _ConversationState extends State<_Conversation> {
       droite: moi,
       objet: Bulle(m, d: d, actif: false),
       miennes: m.reactions[_s.moi.id] ?? const {},
-      onReagit: (e) => _s.reagis(d.id, m.id, e),
+      onReagit: d.notes ? null : (e) => _s.reagis(d.id, m.id, e),
       onAutres: () => feuille(
         context,
         contenu: (f) => SizedBox(
@@ -298,13 +334,14 @@ class _ConversationState extends State<_Conversation> {
       ),
       gestes: [
         if (!protege) ...[
-          if (ecrit) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
-          if (ecrit)
-            Entree(
-              epingle ? 'push-pin-slash' : 'push-pin',
-              epingle ? 'Retirer' : 'Épingler',
-              () => _s.epingle(d.id, m.id, !epingle),
-            ),
+          if (ecrit && !d.notes) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
+          if (ecrit && !unique && !d.notes)
+            Entree(epingle ? 'push-pin-slash' : 'push-pin', epingle ? 'Retirer' : 'Épingler', () {
+              _s.epingle(d.id, m.id, !epingle);
+              if (!epingle && _s.sait(Fonction.gardeEpingle) && seGarde(x)) {
+                dit(context, 'Dans mes notes après 24 h', icone: 'notebook');
+              }
+            }),
           Entree('check-circle', 'Choisir', () => setState(() => _coches = {m.id})),
           if (x is Texte) Entree('copy', 'Copier', () => copie(x.texte)),
           if (x is Document && x.etat == EtatFichier.aTelecharger && !x.vueUnique)
@@ -322,20 +359,12 @@ class _ConversationState extends State<_Conversation> {
             _foyer.requestFocus();
           }),
         if (moi && !protege && !d.notes) Entree('info', 'Infos', () => infosMessage(context, d, m)),
-        Entree('trash', 'Effacer', () => _supprime([m], d), danger: true),
+        Entree('trash', d.notes ? 'Supprimer' : 'Effacer', () => _supprime([m], d), danger: true),
       ],
     ).whenComplete(() {
       if (mounted) setState(() => _choisi = null);
     });
   }
-
-  void _transfere(Discussion d, List<Contenu> l) => choisisContact(context, 'Transférer à', (p) {
-    for (final x in l) {
-      // Le nom d'un vocal n'est que pour moi.
-      _s.ecris(p.id, x is Vocal ? x.nomme('') : x);
-    }
-    ouvreDiscussion(context, p.id, remplace: true);
-  }, sauf: d.id);
 
   Widget _barreChoix(Discussion d) {
     final l = [
@@ -345,16 +374,7 @@ class _ConversationState extends State<_Conversation> {
     return BarreChoix(
       l.isEmpty ? 'Choisir des messages' : '${l.length} choisi${l.length > 1 ? 's' : ''}',
       onFini: () => setState(() => _coches = null),
-      gestes: [
-        GesteChoix(
-          'share-fat',
-          'Transférer',
-          l.isEmpty || !l.every((m) => seTransfere(m.contenu))
-              ? null
-              : () => _transfere(d, [for (final m in l) m.contenu]),
-        ),
-        GesteChoix('trash', 'Supprimer', l.isEmpty ? null : () => _supprime(l, d), danger: true),
-      ],
+      gestes: [GesteChoix('trash', 'Supprimer', l.isEmpty ? null : () => _supprime(l, d), danger: true)],
     );
   }
 
@@ -371,27 +391,27 @@ class _ConversationState extends State<_Conversation> {
 
     feuille(
       context,
-      titre: 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
+      titre: d.notes
+          ? 'Supprimer ${l.length > 1 ? '${l.length} notes' : 'cette note'}\u202F?'
+          : 'Supprimer ${l.length > 1 ? '${l.length} messages' : 'ce message'}\u202F?',
       contenu: (f) => Column(
         children: [
-          EnPetit([for (final m in l) (m.contenu, m.de == moi)]),
+          EnPetit([for (final m in l) (m.contenu, m.aDroite(moi))]),
           const SizedBox(height: 14),
-          OuEffacer(
-            groupe: d.groupe,
-            seul: d.notes,
-            ici: d.notes
-                ? ''
-                : d.groupe
-                ? 'Toujours visible par les autres'
-                : 'Toujours visible par ${d.nom}',
-            ailleurs: !partout
-                ? 'Seulement pour vos propres messages'
-                : d.groupe
-                ? 'Effacé chez tous les membres'
-                : 'Effacé aussi chez ${d.nom}',
-            onIci: () => efface(f, partout: false),
-            onPartout: partout ? () => efface(f, partout: true) : null,
-          ),
+          if (d.notes)
+            Gros('Supprimer', genre: Genre.danger, onTap: () => efface(f, partout: false))
+          else
+            OuEffacer(
+              groupe: d.groupe,
+              ici: d.groupe ? 'Toujours visible par les autres' : 'Toujours visible par ${d.nom}',
+              ailleurs: !partout
+                  ? 'Seulement pour vos propres messages'
+                  : d.groupe
+                  ? 'Effacé chez tous les membres'
+                  : 'Effacé aussi chez ${d.nom}',
+              onIci: () => efface(f, partout: false),
+              onPartout: partout ? () => efface(f, partout: true) : null,
+            ),
         ],
       ),
     );
@@ -503,8 +523,6 @@ class _ConversationState extends State<_Conversation> {
     if (d == null) return ColoredBox(color: c.fond);
     final haut = max(10.0, m.padding.top), n = _vus.length;
     final bas = m.viewInsets.bottom > 0 ? m.viewInsets.bottom + 8 : max(10.0, m.padding.bottom);
-    final epingles = _vus.where((x) => x.epingle != null && !_partis.contains(x.id));
-    final pin = epingles.isEmpty ? null : epingles.last;
     final hors = horsContacts(s, d), sousTete = hors ? 48.0 : 0.0;
     _mesure();
     return ColoredBox(
@@ -525,7 +543,7 @@ class _ConversationState extends State<_Conversation> {
                 controller: _defile,
                 reverse: true,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(12, haut + sousTete + (pin == null ? 68 : 108), 12, bas + _hautBas + 28),
+                padding: EdgeInsets.fromLTRB(12, haut + sousTete + 68, 12, bas + _hautBas + 28),
                 itemCount: n,
                 findChildIndexCallback: (k) {
                   final i = _vus.indexWhere((x) => ValueKey(x.id) == k);
@@ -534,7 +552,7 @@ class _ConversationState extends State<_Conversation> {
                 itemBuilder: (_, k) {
                   final i = n - 1 - k, x = _vus[i], avant = i == 0 ? null : _vus[i - 1];
                   final j = jour(x.heure, s.maintenant), neuf = avant == null || jour(avant.heure, s.maintenant) != j;
-                  final parti = _partis.contains(x.id), moi = x.de == s.moi.id;
+                  final parti = _partis.contains(x.id), moi = x.aDroite(s.moi.id);
                   return AnimatedOpacity(
                     key: ValueKey(x.id),
                     duration: _choisi == x.id ? Duration.zero : t2,
@@ -594,7 +612,8 @@ class _ConversationState extends State<_Conversation> {
                                 ),
                               ),
                               _ => _Tire(
-                                onRepond: parti || !d.ecrit(s.moi.id) ? null : () => _repondre(x),
+                                ote: d.notes,
+                                onTire: parti || !d.ecrit(s.moi.id) ? null : () => d.notes ? _oteNote(x) : _repondre(x),
                                 child: Align(
                                   alignment: moi ? Alignment.centerRight : Alignment.centerLeft,
                                   child: Opacity(
@@ -603,8 +622,10 @@ class _ConversationState extends State<_Conversation> {
                                       constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
                                       child: Semantics(
                                         onLongPress: parti ? null : () => _menu(x, d),
+                                        onTap: d.notes && !parti ? () => _menu(x, d) : null,
                                         child: GestureDetector(
                                           excludeFromSemantics: true,
+                                          onTap: d.notes && !parti ? () => _menu(x, d) : null,
                                           onLongPress: parti ? null : () => _menu(x, d),
                                           child: KeyedSubtree(
                                             key: _cles[x.id] ??= GlobalKey(),
@@ -626,18 +647,16 @@ class _ConversationState extends State<_Conversation> {
               ),
             ),
           ),
-          Positioned(left: 10, right: 10, top: haut, child: _Tete(d)),
+          Positioned(
+            left: 10,
+            right: 10,
+            top: haut,
+            child: _Tete(d, onMontre: _montre),
+          ),
           if (hors) Positioned(left: 10, right: 10, top: haut + 54, child: _BarreHors(d.membres.first)),
-          if (pin != null)
-            Positioned(
-              left: 10,
-              right: 10,
-              top: haut + sousTete + 58,
-              child: _BarreEpingle(pin, onTap: () => _montre(pin.id)),
-            ),
           if (_premierNonLu != null)
             Positioned(
-              top: haut + sousTete + (pin == null ? 64 : 108),
+              top: haut + sousTete + 64,
               left: 0,
               right: 0,
               child: Center(
@@ -719,8 +738,10 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(_Part o) {
     super.didUpdateWidget(o);
-    if (!widget.parti || o.parti) return;
+    if (widget.parti == o.parti) return;
     _a.value = 1;
+    // Repris en chemin.
+    if (!widget.parti) return;
     _a
         .animateTo(0, duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 820))
         .whenComplete(widget.fini);
@@ -773,8 +794,11 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
 
 /// Tirer un message, d'un côté ou de l'autre, pour y répondre.
 class _Tire extends StatefulWidget {
-  const _Tire({required this.onRepond, required this.child});
-  final VoidCallback? onRepond;
+  const _Tire({required this.onTire, this.ote = false, required this.child});
+  final VoidCallback? onTire;
+
+  /// Vers la droite seulement, pour supprimer ; sinon des deux côtés, pour répondre.
+  final bool ote;
   final Widget child;
 
   @override
@@ -792,7 +816,7 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
   }
 
   void _fin() {
-    if (_x.value.abs() > 56) widget.onRepond?.call();
+    if (_x.value.abs() > 56) widget.onTire?.call();
     _dit = false;
     _x.animateTo(0, curve: vite);
   }
@@ -800,10 +824,10 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => GestureDetector(
     excludeFromSemantics: true,
-    onHorizontalDragUpdate: widget.onRepond == null
+    onHorizontalDragUpdate: widget.onTire == null
         ? null
         : (g) {
-            _x.value = (_x.value + g.delta.dx).clamp(-400, 400);
+            _x.value = (_x.value + g.delta.dx).clamp(widget.ote ? 0 : -400, 400);
             if (_x.value.abs() > 56 && !_dit) {
               _dit = true;
               HapticFeedback.lightImpact();
@@ -829,7 +853,9 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
                   height: 34,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: Th.of(context).carte, shape: BoxShape.circle),
-                  child: Ic('arrow-bend-up-left', taille: 18, couleur: Th.of(context).action),
+                  child: widget.ote
+                      ? Ic('trash', taille: 18, couleur: Th.of(context).danger)
+                      : Ic('arrow-bend-up-left', taille: 18, couleur: Th.of(context).action),
                 ),
               ),
           ],
@@ -840,8 +866,11 @@ class _TireState extends State<_Tire> with SingleTickerProviderStateMixin {
 }
 
 class _Tete extends StatelessWidget {
-  const _Tete(this.d);
+  const _Tete(this.d, {required this.onMontre});
   final Discussion d;
+
+  /// Un message choisi dans la fiche.
+  final ValueChanged<String> onMontre;
 
   @override
   Widget build(BuildContext context) {
@@ -873,7 +902,10 @@ class _Tete extends StatelessWidget {
         Expanded(
           child: Touche(
             nom: '${d.nom}${sous == null ? '' : ', $sous'}, voir la fiche',
-            onTap: () => ouvreFiche(context, d),
+            onTap: () async {
+              final m = await ouvreFiche(context, d);
+              if (m != null && context.mounted) onMontre(m);
+            },
             child: Verre(
               rayon: 25,
               child: Container(
@@ -1004,59 +1036,6 @@ class _BarreHors extends StatelessWidget {
                 demandee ? 'Demande envoyée' : 'Ajouter',
                 demandee ? null : () => ecrisDemande(context, p),
                 fort: true,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BarreEpingle extends StatelessWidget {
-  const _BarreEpingle(this.m, {required this.onTap});
-  final Message m;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context), mots = fine(enMots(m.contenu));
-    return Touche(
-      nom: 'Message épinglé : $mots',
-      onTap: onTap,
-      child: Verre(
-        rayon: 14,
-        fond: c.carte.withValues(alpha: .94),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 78,
-                child: Align(
-                  alignment: const Alignment(-.8, 0),
-                  child: Ic('push-pin!', taille: 18, couleur: c.epingle),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text.rich(
-                  avecEmojis(mots, taille: 15),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: style(15, 500, c.encre),
-                ),
-              ),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 78,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Reste(m.epingle!.$2, Message.dureeEpingle, taille: 12),
-                ),
               ),
             ],
           ),

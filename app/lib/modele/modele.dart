@@ -441,14 +441,15 @@ String enMots(Contenu c) => switch (c) {
   ThemePropose(:final theme) => 'Thème « ${nomDuTheme(theme)} »',
 };
 
-/// Peut partir vers une autre discussion : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
-bool seTransfere(Contenu c) => switch (c) {
+/// Peut rester dans les notes à la fin de l'épingle : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
+bool seGarde(Contenu c) => switch (c) {
   Photo(:final vueUnique) => !vueUnique,
-  Document(:final vueUnique, :final etat, :final dossier) => !vueUnique && etat == EtatFichier.ici && dossier.isEmpty,
+  Document(vueUnique: true) => false,
+  Document(:final etat, :final fin) => etat == EtatFichier.ici || etat == EtatFichier.aTelecharger && fin == null,
   Lieu(:final direct) => !direct,
   Vocal(:final ecouteUnique) => !ecouteUnique,
-  Texte() || FicheContact() => true,
-  Protege() || Sondage() || Rejoint() || RendezVous() || Avis() || ThemePropose() => false,
+  Texte() => true,
+  FicheContact() || Protege() || Sondage() || Rejoint() || RendezVous() || Avis() || ThemePropose() => false,
 };
 
 class Message {
@@ -465,6 +466,7 @@ class Message {
     this.modifie = false,
     this.repond,
     this.prevu,
+    this.garde = false,
   });
 
   final String id, de;
@@ -493,6 +495,10 @@ class Message {
   /// Il attend encore ici, et partira à cette heure.
   final DateTime? prevu;
 
+  /// Une note née d'une épingle : à gauche, avec le nom de son auteur, même si c'est moi.
+  final bool garde;
+  bool aDroite(String moi) => de == moi && !garde;
+
   Message avec({
     Contenu? contenu,
     EtatEnvoi? etat,
@@ -513,6 +519,7 @@ class Message {
     modifie: modifie ?? this.modifie,
     repond: repond,
     prevu: prevu,
+    garde: garde,
   );
 }
 

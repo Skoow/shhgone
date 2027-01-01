@@ -40,7 +40,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   var _ici = Onglet.discussions;
   var _sens = 1;
 
-  /// On choisit plusieurs discussions : leur barre prend la place des onglets.
+  /// On choisit plusieurs discussions ou appels : leur barre prend la place des onglets.
   var _choisit = false;
   final _ouverts = {Onglet.discussions};
   late final _arrive = AnimationController(vsync: this, duration: t3, value: 1);
@@ -66,20 +66,25 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   /// Tenir un onglet : le geste rapide de sa page.
   VoidCallback? _tient(Onglet o) {
     final s = Donnees.of(context);
+    void choisis() {
+      _va(o);
+      setState(() => _choisit = true);
+    }
+
     return switch (o) {
       Onglet.reglages when s.sait(Fonction.identites) => () => mesIdentites(context),
       Onglet.discussions when s.discussions.isNotEmpty && (s.sait(Fonction.archives) || s.sait(Fonction.suppression)) =>
-        () {
-          _va(o);
-          setState(() => _choisit = true);
-        },
+        choisis,
+      Onglet.appels when s.appels.any((a) => !s.cachee(a.avec)) => choisis,
       _ => null,
     };
   }
 
+  void _finit() => setState(() => _choisit = false);
+
   Widget _page(Onglet o) => switch (o) {
-    Onglet.appels => const EcranAppels(),
-    Onglet.discussions => EnListe(EcranDiscussions(choisit: _choisit, onFini: () => setState(() => _choisit = false))),
+    Onglet.appels => EcranAppels(choisit: _choisit && o == _ici, onFini: _finit),
+    Onglet.discussions => EnListe(EcranDiscussions(choisit: _choisit && o == _ici, onFini: _finit)),
     Onglet.contacts => const EcranContacts(),
     Onglet.carte => const EcranCarte(),
     Onglet.reglages => const EcranReglages(),

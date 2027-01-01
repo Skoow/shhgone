@@ -4,6 +4,7 @@ import 'package:shhgone/commun/age.dart';
 import 'package:shhgone/commun/decompte.dart';
 import 'package:shhgone/commun/feuille.dart';
 import 'package:shhgone/commun/temps.dart';
+import 'package:shhgone/commun/composants.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/source.dart';
 import 'package:shhgone/modele/reglages.dart';
@@ -99,6 +100,100 @@ void main() {
     expect((libre.fin!.isBefore(fin), libre.tenue), (true, libre.duree));
   });
 
+  testWidgets("la fin de l'épingle : dans les notes de qui l'a posée, avec le nom de son auteur", (t) async {
+    final s = await ouvre(t);
+    List<Message> notes() => s.messages(Discussion.idNotes);
+    final l = s.messages('lina'), sienne = l.firstWhere((m) => m.epingle != null), n = notes().length;
+    s.finEpingle('lina', sienne.id);
+    expect(notes().length, n);
+    final m = l.firstWhere((m) => m.de == 'lina' && m.contenu is Texte && m.epingle == null);
+    s
+      ..epingle('lina', m.id, true)
+      ..finEpingle('lina', m.id);
+    expect(s.messages('lina').any((x) => x.id == m.id || x.id == sienne.id), isFalse);
+    final note = notes().firstWhere((x) => x.garde && x.de == 'lina');
+    expect((note.heure, note.fin, note.reactions.isEmpty, note.epingle), (m.heure, null, true, null));
+    await s.bloque('lina');
+    await pose(t);
+    await touche(t, 'Mes notes, pour moi seul, 1 nouvelle');
+    expect(find.text('Lina').hitTestable(), findsOne);
+  });
+
+  testWidgets('une note : un toucher ouvre son menu, sans réaction ni épingle ; une seule façon de la supprimer', (
+    t,
+  ) async {
+    final s = await ouvre(t);
+    await ecrans['menunote']!(t);
+    expect(find.text('Copier'), findsOne);
+    expect(find.text('Épingler'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Réagir')), findsNothing);
+    final n = s.messages(Discussion.idNotes).length;
+    expect(find.text('Répondre'), findsNothing);
+    await touche(t, find.text('Supprimer'));
+    expect(find.text('Supprimer cette note\u202F?'), findsOne);
+    expect(find.text('Pour moi'), findsNothing);
+    await touche(t, find.text('Supprimer'));
+    expect(s.messages(Discussion.idNotes).length, n - 1);
+  });
+
+  testWidgets('glisser une note la supprime, et cinq secondes pour annuler', (t) async {
+    final s = await ouvre(t);
+    await ecrans['notes']!(t);
+    final note = find.textContaining('rue du Lac', findRichText: true), n = s.messages(Discussion.idNotes).length;
+    await t.drag(note, const Offset(-160, 0));
+    await pose(t);
+    expect(find.text('Annuler'), findsNothing);
+    // Annuler pendant qu'elle s'en va, puis une fois partie.
+    for (final attente in const [Duration.zero, Duration(seconds: 1)]) {
+      await t.drag(note, const Offset(160, 0));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(attente);
+      await t.pump();
+      expect(note.evaluate().length, attente == Duration.zero ? 1 : 0);
+      await touche(t, find.text('Annuler'));
+      await t.pump(const Duration(seconds: 6));
+      await pose(t);
+      expect((note.evaluate().length, s.messages(Discussion.idNotes).length), (1, n));
+    }
+    await t.drag(note, const Offset(160, 0));
+    await t.pump(const Duration(seconds: 6));
+    await pose(t);
+    expect(s.messages(Discussion.idNotes).length, n - 1);
+  });
+
+  testWidgets("l'épingle se retrouve dans la fiche, et ramène au message", (t) async {
+    await ouvre(t);
+    await discussion(t, 'Lina');
+    expect(find.bySemanticsLabel(RegExp('^Message épinglé')), findsNothing);
+    await touche(t, find.bySemanticsLabel(RegExp('^Lina.*voir la fiche')));
+    expect(find.text('Ensuite, dans ses notes'), findsOne);
+    await touche(t, find.text('Ensuite, dans ses notes'));
+    expect(find.text('Ensuite, dans ses notes'), findsNothing);
+    expect(find.textContaining('je prends le dessert', findRichText: true).hitTestable(), findsOne);
+  });
+
+  testWidgets('tenir Appels : plusieurs se suppriment, et toucher une ligne ne rappelle personne', (t) async {
+    final s = await ouvre(t);
+    await ecrans['appelschoix']!(t);
+    final l = s.appels.where((a) => !s.cachee(a.avec)).toList(), n = s.appels.length;
+    final avec = l.indexWhere((a) => a.enregistrement != null);
+    expect(avec, isNonNegative);
+    for (var i = 0; i <= avec; i++) {
+      final ligne = find.byWidgetPredicate((w) => w is Touche && w.coche != null).at(i);
+      await t.ensureVisible(ligne);
+      await pose(t);
+      await t.tapAt(t.getTopRight(ligne) + const Offset(-42, 26));
+      await pose(t);
+    }
+    expect(find.text('${avec + 1} choisi${avec > 0 ? 's' : ''}'), findsOne);
+    await touche(t, 'Supprimer');
+    expect(find.text('${avec + 1} appel${avec > 0 ? 's' : ''}, 1 enregistré'), findsOne);
+    await touche(t, find.text('Supprimer'));
+    expect(s.appels.length, n - avec - 1);
+    expect(find.text('Choisir'), findsNothing);
+  });
+
   testWidgets("le lien d'un groupe : sa durée, et le remplacer coupe l'ancien", (t) async {
     final s = await ouvre(t);
     await ecrans['liengroupe']!(t);
@@ -132,7 +227,8 @@ void main() {
     await ouvre(t);
     await ecrans['infos']!(t);
     expect(find.text('Épinglé par Lina'), findsOne);
-    expect(find.text("S'efface"), findsOne);
+    expect(find.text('Ensuite, dans ses notes'), findsOne);
+    expect(find.text("S'efface"), findsNothing);
     expect(find.text('18:02').hitTestable(), findsWidgets);
     expect(find.bySemanticsLabel(RegExp('^Reçu')), findsOne);
     expect(find.text('Pas encore'), findsNothing);

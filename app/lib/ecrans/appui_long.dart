@@ -18,8 +18,8 @@ class Entree {
   final bool danger;
 }
 
-/// Un appui long, partout le même : ce que l'on tient reste net et se soulève ; ses [gestes] tiennent sur une ligne, chaque
-/// icône au-dessus de son nom, ce qui efface en dernier. [onReagit] : les émojis rapides, au-dessus.
+/// Un appui long, partout le même : ce que l'on tient reste net et se soulève ; ses [gestes] tiennent dans une colonne
+/// étroite en verre, ce qui efface en dernier. [onReagit] : les émojis rapides, au-dessus.
 Future<void> appuiLong(
   BuildContext context, {
   required Rect place,
@@ -175,10 +175,10 @@ class _Places extends MultiChildLayoutDelegate {
     final haut = bords.top + 12, bas = t.height - bords.bottom - 12;
     final e = emojis ? layoutChild(_Id.emojis, BoxConstraints.loose(t)) : Size.zero;
     final he = emojis ? e.height + 8 : 0.0;
-    final bord = t.width <= 350 ? 8.0 : 12.0, large = min(t.width - 2 * bord, 420.0);
+    final bord = t.width <= 350 ? 8.0 : 12.0;
     final p = layoutChild(
       _Id.panneau,
-      BoxConstraints.tightFor(width: large).copyWith(maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
+      BoxConstraints(maxWidth: t.width - 2 * bord, maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
     );
     final h = min(r.height, max(0.0, bas - haut - he - p.height - 10));
     final y = max(haut + he, min(r.top, bas - p.height - 10 - h));
@@ -258,53 +258,46 @@ class _Panneau extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350, n = gestes.length;
-    // Sept gestes ne tiennent pas de front sur un petit téléphone.
-    final parRang = etroit && n > 6 ? 4 : n;
-    final cote = etroit ? 36.0 : (n > 6 ? 38.0 : 40.0),
-        corps = parRang < n ? 11.5 : (etroit ? 10.0 : (n > 6 ? 10.5 : 11.5));
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
     Widget geste(Entree x) {
       final ton = x.danger ? c.danger : c.action;
       return Touche(
         nom: x.nom,
         onTap: () => _puis(context, x.fait),
-        child: Column(
-          spacing: 6,
-          children: [
-            Container(
-              width: cote,
-              height: cote,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: melange(ton, c.carte, .11), shape: BoxShape.circle),
-              child: Ic(x.icone, taille: 21, couleur: ton),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(x.nom, style: style(corps, 550, x.danger ? c.danger : c.encre).copyWith(height: 1.3)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: EdgeInsets.fromLTRB(6, 4, 18, 4),
+          child: Row(
+            spacing: etroit ? 9 : 11,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: melange(ton, c.carte, .11), shape: BoxShape.circle),
+                child: Ic(x.icone, taille: 20, couleur: ton),
               ),
-            ),
-          ],
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(x.nom, style: style(etroit ? 15 : 15.5, 540, x.danger ? c.danger : c.encre)),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(etroit ? 3 : 6, 10, etroit ? 3 : 6, 9),
-      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26), boxShadow: _ombre),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          for (var i = 0; i < n; i += parRang)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var j = i; j < i + parRang; j++) Expanded(child: j < n ? geste(gestes[j]) : const SizedBox()),
-              ],
-            ),
-        ],
+    return Verre(
+      rayon: 26,
+      fond: c.carte.withValues(alpha: c.nuit ? .62 : .7),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(6),
+        child: IntrinsicWidth(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final x in gestes) geste(x)]),
+        ),
       ),
     );
   }

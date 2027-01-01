@@ -44,6 +44,9 @@ enum Fonction {
   scanner,
   // la liste des discussions
   notes,
+
+  /// Au bout de l'épingle, le message entre dans les notes de qui l'a posée.
+  gardeEpingle,
   archives,
   nettoyage,
   suppression,
@@ -356,6 +359,9 @@ abstract class Source extends ChangeNotifier {
   /// Du plus récent au plus ancien.
   List<Appel> get appels;
   void appelsVus();
+
+  /// Sur ce téléphone seulement, enregistrements compris.
+  void effaceAppels(Set<String> ids) {}
 
   /// Un nom vide rend l'enregistrement sans nom.
   void nommeEnregistrement(String appel, String nom);
