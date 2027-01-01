@@ -41,7 +41,7 @@ sur l'appareil, scellé avec les réglages de l'app (`local.dart`), et part avec
 
 Mêmes messages que le lien d'un canal (0x14, 0x17, 0x18, 0x1A, 0x1B), dans deux tables à part (`lien_groupe.go`), ouverts même quand les canaux sont fermés :
 
-- **Poser** : un administrateur seulement (D42-303). « Pour une personne », 7 jours ; « Pour plusieurs », 7 ou 30 jours. Plus de lien sans fin. Un seul lien à la fois par groupe : poser l'un coupe l'autre. Il porte un secret ; le serveur ne garde
+- **Poser** : un administrateur seulement (D42-303). « Pour une personne », 7 jours ; « Pour plusieurs », 7 ou 30 jours. Plus de lien sans fin. Plusieurs liens à la fois, 20 au plus par groupe (D42-304) ; chacun s'efface seul après usage ou à sa date, et porte un nom gardé sur le téléphone. Il porte un secret ; le serveur ne garde
   qu'une empreinte, l'heure de fin, s'il ne sert qu'une fois, et un bloc scellé avec le nom du groupe.
 - **Pour une personne** : le lien meurt dès que la première demande est gardée, pas à l'accord, sinon plusieurs personnes pourraient demander avant la réponse. Refusée, la demande ne le ranime pas : l'administrateur en fait un neuf. Regarder le lien,
   ou une demande qui n'arrive pas, ne l'use pas. Deux demandes ensemble : la seconde ne trouve plus le lien dans sa transaction ; son jeton est perdu. Le serveur garde l'empreinte du lien mort jusqu'à sa fin : reposé (nom du groupe changé), il reste mort.
