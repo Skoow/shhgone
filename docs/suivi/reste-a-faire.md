@@ -73,6 +73,10 @@ vrai serveur (`make test-hotes`, CI). Reste :
 - Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).
 - Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
   du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
+- Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur n'a ni le
+  jeton « signalement », ni la preuve « l'autre m'a parlé », ni le texte scellé (conception `2026-12-31-blocages-design.md` §8) ; les photos d'un signalement n'ont pas de route.
+- Nom : le nom de compte ne change pas dans l'app (décision du propriétaire du 25 décembre : pas pour maintenant ; le moteur ne le porte pas). Le nom affiché n'existe
+  ni dans le moteur ni chez les contacts : les deux champs restent cachés.
 - Moyen, écrans : sans réseau, la création du compte répond « Déjà pris ».
 - Moyen : « N messages non vus ont été effacés · Renvoyer » (D42-117) : le moteur le tient, aucun écran ne le dit. « Renvoyer » un message pas parti les renvoie aussi.
 - Moyen : ménage app fermée (D42-227), notifications.
