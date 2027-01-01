@@ -930,7 +930,7 @@ final Map<String, Chemin> ecrans = {
   },
   'momlina': (t) async {
     await onglet(t, 'Contacts');
-    await touche(t, 'Moment de Lina');
+    await touche(t, 'Moment de Lina, encore 2 jours');
   },
   'momneuf': (t) async {
     await onglet(t, 'Contacts');
@@ -988,7 +988,7 @@ final Map<String, Chemin> ecrans = {
     await ecrans['momqui']!(t);
     await t.ensureVisible(find.text('Partager').last);
     await touche(t, find.text('Partager').last);
-    await touche(t, 'Mon Moment');
+    await touche(t, 'Mon Moment, encore 3 jours');
   },
   'momvus': (t) async {
     await ecrans['mommien']!(t);

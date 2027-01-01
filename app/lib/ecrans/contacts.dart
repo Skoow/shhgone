@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
+import '../commun/barre.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -72,32 +73,19 @@ class _EcranContactsState extends State<EcranContacts> {
         indice: 'Rechercher',
         fins: [
           if (s.sait(Fonction.codeQr))
-            Rond(
+            BoutonBarre(
               'qr-code',
               nom: 'Mon QR code',
-              verre: false,
-              dessin: 29,
               couleur: c.encre,
               onTap: () => va<void>(context, (_) => const EcranProfil()),
             ),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Rond(
-                'demande',
-                nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
-                verre: false,
-                dessin: 29,
-                couleur: c.action,
-                onTap: () => mesDemandes(context),
-              ),
-              if (demandes > 0)
-                Positioned(
-                  right: 3,
-                  top: 2,
-                  child: IgnorePointer(child: ExcludeSemantics(child: Nombre(demandes))),
-                ),
-            ],
+          BoutonBarre(
+            'demande',
+            nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
+            couleur: c.action,
+            gras: 5,
+            nombre: demandes,
+            onTap: () => mesDemandes(context),
           ),
         ],
         onChanged: (_) => setState(() {}),

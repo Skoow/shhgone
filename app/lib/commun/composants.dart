@@ -83,7 +83,6 @@ class Rond extends StatelessWidget {
     required this.nom,
     required this.onTap,
     this.taille = 44,
-    this.dessin = 24,
     this.fond,
     this.couleur,
     this.verre = true,
@@ -92,7 +91,7 @@ class Rond extends StatelessWidget {
   });
   final String icone, nom;
   final VoidCallback? onTap;
-  final double taille, dessin;
+  final double taille;
   final Color? couleur;
 
   /// Sans [verre] : sa couleur, pleine.
@@ -104,9 +103,7 @@ class Rond extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = SizedBox.square(
       dimension: taille,
-      child: Center(
-        child: Ic(icone, taille: dessin, couleur: couleur),
-      ),
+      child: Center(child: Ic(icone, couleur: couleur)),
     );
     return Touche(
       nom: nom,
@@ -294,27 +291,76 @@ class Filtre extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    final marge = etroit ? 9.0 : 13.0, compte = nombre > 0 && !choisi;
     return Touche(
       onTap: onTap,
       choisi: choisi,
       child: AnimatedContainer(
         duration: t2,
         constraints: const BoxConstraints(minHeight: 44),
-        padding: EdgeInsets.symmetric(horizontal: etroit ? 9 : 13),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: c.action.withValues(alpha: choisi ? 1 : 0),
           borderRadius: BorderRadius.circular(22),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: etroit ? 5 : 7,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
           children: [
-            Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
-            if (nombre > 0 && !choisi)
-              Nombre(nombre, fond: fondNombre, encre: fondNombre == null ? null : const Color(0xFFFFFFFF)),
+            Padding(
+              padding: EdgeInsets.only(left: marge, right: compte ? 20 : marge),
+              child: Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
+            ),
+            if (compte)
+              Positioned(
+                right: 3,
+                top: -7,
+                child: Nombre(
+                  nombre,
+                  fond: fondNombre,
+                  encre: fondNombre == null ? null : const Color(0xFFFFFFFF),
+                  haut: 17,
+                  corps: 10.5,
+                ),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Une ligne sur sa carte. [choisie] : pendant un choix multiple ; [tenue] : soulevée par un appui long.
+class CarteLigne extends StatelessWidget {
+  const CarteLigne({super.key, required this.child, this.choisie = false, this.tenue = false});
+  final Widget child;
+  final bool choisie, tenue;
+
+  static const marge = EdgeInsets.fromLTRB(16, 0, 16, 6);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), rayon = BorderRadius.circular(22);
+    return Container(
+      margin: marge,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: choisie ? melange(c.action, c.carte, .08) : c.carte,
+        borderRadius: rayon,
+        boxShadow: tenue
+            ? const [
+                BoxShadow(color: Color(0x1F0B1A33), blurRadius: 2, offset: Offset(0, 1)),
+                BoxShadow(color: Color(0x330B1A33), blurRadius: 36, offset: Offset(0, 14)),
+              ]
+            : null,
+      ),
+      foregroundDecoration: choisie
+          ? BoxDecoration(
+              border: Border.all(color: c.action, width: 2),
+              borderRadius: rayon,
+            )
+          : null,
+      child: child,
     );
   }
 }

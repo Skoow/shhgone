@@ -19,16 +19,15 @@ import 'menu_discussion.dart';
 
 /// Des discussions l'une sous l'autre. Glisser vers la gauche : nettoyer, archiver, supprimer. Tenir : le menu.
 List<Widget> lignesDiscussions(List<Discussion> l, ValueNotifier<String?> ouverte) => [
-  for (final (i, d) in l.indexed) LigneGlissee(d, ouverte, key: ValueKey(d.id), filet: i > 0),
+  for (final d in l) LigneGlissee(d, ouverte, key: ValueKey(d.id)),
 ];
 
 class LigneGlissee extends StatefulWidget {
-  const LigneGlissee(this.d, this.ouverte, {super.key, required this.filet});
+  const LigneGlissee(this.d, this.ouverte, {super.key});
   final Discussion d;
 
   /// Celle dont les boutons se voient, une seule à la fois.
   final ValueNotifier<String?> ouverte;
-  final bool filet;
 
   @override
   State<LigneGlissee> createState() => _LigneGlisseeState();
@@ -77,14 +76,13 @@ class _LigneGlisseeState extends State<LigneGlissee> {
         ouvert: o == d.id,
         onOuvre: (oui) => ouverte.value = oui ? d.id : null,
         appuiLong: false,
-        marge: 8,
+        marge: CarteLigne.marge,
         actes: _actes(s, d),
         child: LigneDiscussion(
           d,
           key: _ligne,
           moi: s.moi.id,
           maintenant: s.maintenant,
-          filet: widget.filet,
           onTap: () {
             if (ouverte.value != null) return ouverte.value = null;
             s.recache();
@@ -178,30 +176,23 @@ class _EcranArchiveesState extends State<EcranArchivees> {
       enfants: l.isNotEmpty
           ? [
               _Rangees(l.length),
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(26)),
-                clipBehavior: Clip.antiAlias,
-                child: Lignes([
-                  for (final d in l)
-                    Row(
-                      children: [
-                        Expanded(child: LigneGlissee(d, _ouverte, filet: false)),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Rond(
-                            'arrow-u-up-left',
-                            nom: 'Remettre ${d.nom} dans Discussions',
-                            onTap: () => _remets(d),
-                            fond: c.creux,
-                            couleur: c.action,
-                            verre: false,
-                          ),
-                        ),
-                      ],
+              for (final d in l)
+                Row(
+                  children: [
+                    Expanded(child: LigneGlissee(d, _ouverte)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16, bottom: 6),
+                      child: Rond(
+                        'arrow-u-up-left',
+                        nom: 'Remettre ${d.nom} dans Discussions',
+                        onTap: () => _remets(d),
+                        fond: c.carte,
+                        couleur: c.action,
+                        verre: false,
+                      ),
                     ),
-                ], gauche: 90),
-              ),
+                  ],
+                ),
             ]
           : [
               Padding(

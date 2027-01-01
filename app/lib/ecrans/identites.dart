@@ -425,7 +425,7 @@ class Devoile extends StatefulWidget {
     required this.onOuvre,
     required this.actes,
     this.appuiLong = true,
-    this.marge = 0,
+    this.marge = EdgeInsets.zero,
     required this.child,
   });
   final bool ouvert;
@@ -435,8 +435,8 @@ class Devoile extends StatefulWidget {
   /// Tenir la ligne la découvre aussi ; faux si la ligne a déjà son propre appui long.
   final bool appuiLong;
 
-  /// Autour des boutons, quand la ligne touche le bord de l'écran.
-  final double marge;
+  /// Celle de la ligne dans sa place, que les boutons suivent.
+  final EdgeInsets marge;
   final Widget child;
 
   @override
@@ -446,7 +446,7 @@ class Devoile extends StatefulWidget {
 class _DevoileState extends State<Devoile> with SingleTickerProviderStateMixin {
   static const _large = 82.0;
   late final _x = AnimationController(vsync: this, duration: t3);
-  double get _tout => _large * widget.actes.length + widget.marge;
+  double get _tout => _large * widget.actes.length;
 
   @override
   void didUpdateWidget(Devoile o) {
@@ -484,16 +484,16 @@ class _DevoileState extends State<Devoile> with SingleTickerProviderStateMixin {
               child: Stack(
                 children: [
                   Positioned(
-                    top: widget.marge / 4,
-                    right: widget.marge,
-                    bottom: widget.marge / 4,
+                    top: widget.marge.top,
+                    right: widget.marge.right,
+                    bottom: widget.marge.bottom,
                     child: AnimatedBuilder(
                       animation: _x,
                       // Fermée, la ligne n'a pas de boutons : ni à construire, ni à trouver.
                       builder: (_, _) => _x.value == 0
                           ? const SizedBox()
                           : Transform.translate(
-                              offset: Offset(_tout * (1 - _x.value), 0),
+                              offset: Offset((_tout + widget.marge.right) * (1 - _x.value), 0),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [

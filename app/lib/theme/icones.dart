@@ -10,15 +10,18 @@ Path _lis(String nom) =>
 
 /// Une icône de la maquette. Un nom fini par `!` est la forme pleine.
 class Ic extends StatelessWidget {
-  const Ic(this.nom, {super.key, this.taille = 24, this.couleur});
+  const Ic(this.nom, {super.key, this.taille = 24, this.couleur, this.gras = 0});
   final String nom;
   final double taille;
   final Color? couleur;
 
+  /// Ajouté à l'épaisseur du trait, pour une icône de 256.
+  final double gras;
+
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(taille),
-    painter: _Pinceau(nom, couleur ?? DefaultTextStyle.of(context).style.color!),
+    painter: _Pinceau(nom, couleur ?? DefaultTextStyle.of(context).style.color!, gras),
   );
 }
 
@@ -38,18 +41,23 @@ class Duo extends StatelessWidget {
 }
 
 class _Pinceau extends CustomPainter {
-  _Pinceau(this.nom, this.couleur);
+  _Pinceau(this.nom, this.couleur, [this.gras = 0]);
   final String nom;
+  final double gras;
   final Color couleur;
 
   @override
   void paint(Canvas z, Size t) {
+    final trace = _lus[nom] ??= _lis(nom);
     z
       ..scale(t.width / 256)
-      ..drawPath(_lus[nom] ??= _lis(nom), Paint()..color = couleur);
-    for (final (large, d) in traits[nom] ?? const <(double, String)>[]) {
+      ..drawPath(trace, Paint()..color = couleur);
+    for (final (large, p) in [
+      if (gras > 0) (gras, trace),
+      for (final (l, d) in traits[nom] ?? const <(double, String)>[]) (l + gras, _lus[d] ??= lisTrace(d)),
+    ]) {
       z.drawPath(
-        _lus[d] ??= lisTrace(d),
+        p,
         Paint()
           ..color = couleur
           ..style = PaintingStyle.stroke
@@ -61,7 +69,7 @@ class _Pinceau extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Pinceau o) => o.nom != nom || o.couleur != couleur;
+  bool shouldRepaint(_Pinceau o) => o.nom != nom || o.couleur != couleur || o.gras != gras;
 }
 
 /// Un œil dont la pupille est un 1 : à voir ou à écouter une seule fois.

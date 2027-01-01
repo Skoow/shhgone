@@ -19,7 +19,6 @@ class LigneDiscussion extends StatelessWidget {
     required this.maintenant,
     required this.onTap,
     this.onMenu,
-    this.filet = false,
     this.tenue = false,
     this.coche,
   });
@@ -28,9 +27,6 @@ class LigneDiscussion extends StatelessWidget {
   final DateTime maintenant;
   final VoidCallback onTap;
   final VoidCallback? onMenu;
-
-  /// Un filet au-dessus, entre deux lignes.
-  final bool filet;
 
   /// Soulevée par un appui long.
   final bool tenue;
@@ -123,39 +119,7 @@ class LigneDiscussion extends StatelessWidget {
       onLongPress: onMenu,
       retrait: .985,
       coche: coche,
-      child: tenue
-          ? Container(
-              margin: const EdgeInsets.symmetric(horizontal: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: c.carte,
-                borderRadius: BorderRadius.circular(26),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x1F0B1A33), blurRadius: 2, offset: Offset(0, 1)),
-                  BoxShadow(color: Color(0x330B1A33), blurRadius: 36, offset: Offset(0, 14)),
-                ],
-              ),
-              child: ligne,
-            )
-          : coche != null
-          ? Container(
-              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: coche! ? melange(c.action, c.fondListe, .08) : null,
-                borderRadius: BorderRadius.circular(22),
-                border: coche!
-                    ? Border.all(color: c.action, width: 2, strokeAlign: BorderSide.strokeAlignCenter)
-                    : null,
-              ),
-              child: ligne,
-            )
-          : Stack(
-              children: [
-                if (filet) Positioned(left: 90, right: 0, top: 0, height: 1, child: ColoredBox(color: c.trait)),
-                Padding(padding: const EdgeInsets.fromLTRB(20, 9, 20, 9), child: ligne),
-              ],
-            ),
+      child: CarteLigne(choisie: coche ?? false, tenue: tenue, child: ligne),
     );
   }
 }

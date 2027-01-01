@@ -164,9 +164,8 @@ class Couleurs {
   final Color? _fond;
   final bool _glace;
 
-  /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation, ou d'une liste.
+  /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation.
   Couleurs get enConversation => _sur(fondConversation);
-  Couleurs get enListe => _sur(fondListe);
 
   /// Dans une feuille de glace, ce qui est posé dessus laisse passer un peu de lumière.
   Couleurs get surGlace => _sur(_fond, glace: true);
@@ -199,7 +198,6 @@ class Couleurs {
   Color _jn(int jour, int nuit_) => Color(nuit ? nuit_ : jour);
 
   Color get fond => _fond ?? _jn(0xFFF2F2F6, 0xFF000000);
-  Color get fondListe => _jn(0xFFFFFFFF, 0xFF000000);
   Color get carte => _glace ? _jn(0xB8FFFFFF, 0x14FFFFFF) : _jn(0xFFFFFFFF, 0xFF1B1B1E);
   Color get creux => _glace
       ? _jn(0x120F1A30, 0x1AFFFFFF)
@@ -292,18 +290,6 @@ class Th extends InheritedWidget {
 
   @override
   bool updateShouldNotify(Th o) => !c.pareil(o.c) || o.police != police;
-}
-
-/// Un écran de lignes à même la page, sans cartes : son fond et celui de ses feuilles.
-class EnListe extends StatelessWidget {
-  const EnListe(this.child, {super.key});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
-    return Th(c: th.c.enListe, police: th.police, child: child);
-  }
 }
 
 /// Un style de texte : taille et graisse exactes de la police variable.

@@ -287,7 +287,7 @@ développement seulement : regarder avant d'effacer.
   barre petites, au bord de l'icône, jamais dessus. Moments : contour qui se vide jusqu'à l'effacement, rouge sous un quart, temps restant sous le
   nom, plus de photo de profil en haut. Barre du bas : l'icône choisie s'anime une fois (rien en mouvement réduit). Reste à décider : montrer si
   un profil est actif (quatre niveaux), et où.
-  Dans l'app, la barre et le point sont faits : il suit la vraie connexion (`app/lib/hote/reseau.dart`), rouge après 3 s sans réponse du
+  App faite, sauf l'activité d'un profil. Le point suit la vraie connexion (`app/lib/hote/reseau.dart`), rouge après 3 s sans réponse du
   serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel

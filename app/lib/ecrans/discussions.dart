@@ -116,19 +116,11 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
           indice: 'Rechercher',
           fins: [
             if (s.sait(Fonction.notes))
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Rond(
-                    'notebook',
-                    nom: 'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
-                    onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-                    verre: false,
-                    dessin: 29,
-                    couleur: c.gris,
-                  ),
-                  if (neuves > 0) Positioned(right: 3, top: 2, child: IgnorePointer(child: Nombre(neuves))),
-                ],
+              BoutonBarre(
+                'notebook',
+                nom: 'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
+                nombre: neuves,
+                onTap: () => ouvreDiscussion(context, Discussion.idNotes),
               ),
           ],
           onChanged: (_) => setState(() {}),
@@ -170,13 +162,12 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
             ),
           ),
         if (choisit)
-          for (final (i, d) in liste.indexed)
+          for (final d in liste)
             LigneDiscussion(
               d,
               key: ValueKey(d.id),
               moi: s.moi.id,
               maintenant: s.maintenant,
-              filet: i > 0,
               coche: _choisies.contains(d.id),
               onTap: () => setState(() => _choisies.remove(d.id) || _choisies.add(d.id)),
             )
@@ -369,12 +360,12 @@ class _Puce extends StatelessWidget {
               _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : 10),
             },
             decoration: BoxDecoration(
-              color: !choisie ? ton.withValues(alpha: 0) : (tous ? melange(ton, c.fondListe, .13) : ton),
+              color: !choisie ? ton.withValues(alpha: 0) : (tous ? melange(ton, c.fond, .13) : ton),
               borderRadius: BorderRadius.circular(21),
               boxShadow: choisie
                   ? [
-                      BoxShadow(color: melange(ton, c.fondListe, tous ? .55 : .62), spreadRadius: tous ? 3.5 : 4.5),
-                      BoxShadow(color: c.fondListe, spreadRadius: tous ? 2 : 2.5),
+                      BoxShadow(color: melange(ton, c.fond, tous ? .55 : .62), spreadRadius: tous ? 3.5 : 4.5),
+                      BoxShadow(color: c.fond, spreadRadius: tous ? 2 : 2.5),
                     ]
                   : null,
             ),

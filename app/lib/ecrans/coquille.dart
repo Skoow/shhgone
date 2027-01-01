@@ -84,7 +84,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
 
   Widget _page(Onglet o) => switch (o) {
     Onglet.appels => EcranAppels(choisit: _choisit && o == _ici, onFini: _finit),
-    Onglet.discussions => EnListe(EcranDiscussions(choisit: _choisit && o == _ici, onFini: _finit)),
+    Onglet.discussions => EcranDiscussions(choisit: _choisit && o == _ici, onFini: _finit),
     Onglet.contacts => const EcranContacts(),
     Onglet.carte => const EcranCarte(),
     Onglet.reglages => const EcranReglages(),
@@ -105,7 +105,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     if (!l.contains(_ici)) _ici = Onglet.discussions;
     final avance = CurvedAnimation(parent: _arrive, curve: vite);
     return ColoredBox(
-      color: _ici == Onglet.discussions ? Th.of(context).fondListe : Th.of(context).fond,
+      color: Th.of(context).fond,
       child: Stack(
         children: [
           for (final o in Onglet.values)
@@ -335,6 +335,61 @@ class _Barre extends StatelessWidget {
   }
 }
 
+/// L'icône qu'on vient de choisir fait son geste, une fois.
+class _Geste extends StatefulWidget {
+  const _Geste(this.o, {required this.ici, required this.child});
+  final Onglet o;
+  final bool ici;
+  final Widget child;
+  @override
+  State<_Geste> createState() => _GesteState();
+}
+
+class _GesteState extends State<_Geste> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 500), value: 1);
+
+  @override
+  void didUpdateWidget(_Geste avant) {
+    super.didUpdateWidget(avant);
+    if (widget.ici && !avant.ici && !MediaQuery.disableAnimationsOf(context)) _t.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  /// La valeur à cet instant, entre des étapes (instant, valeur).
+  double _entre(List<(double, double)> l) {
+    final i = l.indexWhere((e) => e.$1 > _t.value);
+    if (i < 1) return l.last.$2;
+    final (a, va) = l[i - 1];
+    final (b, vb) = l[i];
+    return va + (vb - va) * Curves.easeOut.transform((_t.value - a) / (b - a));
+  }
+
+  Widget _pose(BuildContext _, Widget? e) => switch (widget.o) {
+    Onglet.appels => Transform.rotate(
+      angle: pi / 180 * _entre(const [(0, 0), (.15, -16), (.35, 14), (.55, -9), (.75, 5), (1, 0)]),
+      child: e,
+    ),
+    Onglet.carte => Transform.scale(scaleX: _entre(const [(0, .25), (.6, 1.14), (1, 1)]), child: e),
+    Onglet.discussions => Transform.scale(
+      scale: _entre(const [(0, .4), (.55, 1.18), (.8, .96), (1, 1)]),
+      alignment: const Alignment(-.5, .8),
+      child: e,
+    ),
+    _ => Transform.translate(
+      offset: Offset(0, _entre(const [(0, 0), (.35, -5), (.7, 1), (1, 0)])),
+      child: Transform.scale(scale: _entre(const [(0, 1), (.35, 1.12), (.7, .97), (1, 1)]), child: e),
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: _t, builder: _pose, child: widget.child);
+}
+
 class _Onglet extends StatelessWidget {
   const _Onglet(this.o, {required this.ici, required this.nombre});
   final Onglet o;
@@ -351,7 +406,11 @@ class _Onglet extends StatelessWidget {
         Stack(
           clipBehavior: Clip.none,
           children: [
-            Ic(plein ? '${o.icone}!' : o.icone, taille: 26, couleur: encre),
+            _Geste(
+              o,
+              ici: ici,
+              child: Ic(plein ? '${o.icone}!' : o.icone, taille: 26, couleur: encre),
+            ),
             if (nombre > 0)
               Positioned(
                 left: 19,
@@ -395,32 +454,36 @@ class _Moi extends StatelessWidget {
     child: Row(
       spacing: 5,
       children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              left: -5,
-              top: -5,
-              right: -5,
-              bottom: -5,
-              child: AnimatedScale(
-                scale: ici ? 1 : 0,
-                duration: t3,
-                curve: vite,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: Th.of(context).creux),
+        _Geste(
+          Onglet.reglages,
+          ici: ici,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                left: -5,
+                top: -5,
+                right: -5,
+                bottom: -5,
+                child: AnimatedScale(
+                  scale: ici ? 1 : 0,
+                  duration: t3,
+                  curve: vite,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: Th.of(context).creux),
+                  ),
                 ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: Color(moi.couleur), width: 2.5),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Color(moi.couleur), width: 2.5),
+                ),
+                child: Avatar(moi.personne, taille: 35, rond: true, bouclier: false),
               ),
-              child: Avatar(moi.personne, taille: 35, rond: true, bouclier: false),
-            ),
-          ],
+            ],
+          ),
         ),
         if (autres.isNotEmpty)
           Column(

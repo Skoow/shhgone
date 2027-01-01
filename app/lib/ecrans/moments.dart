@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
+import '../commun/anneau.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
+import '../commun/decompte.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
@@ -27,6 +29,7 @@ import 'retouche.dart';
 import 'signalement.dart';
 
 const _blanc = Color(0xFFFFFFFF);
+final _sous = style(13.5, 400, const Color(0xD9FFFFFF)).copyWith(height: 1.25);
 const _tous = 'Mes contacts';
 
 class RangeeMoments extends StatelessWidget {
@@ -40,7 +43,7 @@ class RangeeMoments extends StatelessWidget {
       children: [
         const Titre('Moments', marge: EdgeInsets.fromLTRB(24, 9, 24, 0)),
         SizedBox(
-          height: 136,
+          height: 140,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -51,7 +54,7 @@ class RangeeMoments extends StatelessWidget {
                 child: Container(
                   width: 84,
                   height: 124,
-                  margin: const EdgeInsets.fromLTRB(4, 4, 14, 10),
+                  margin: const EdgeInsets.fromLTRB(5, 5, 15, 11),
                   decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
                   child: Stack(
                     children: [
@@ -71,12 +74,10 @@ class RangeeMoments extends StatelessWidget {
                   ),
                 ),
               ),
-              if (miens.isNotEmpty)
-                _Vignette(miens.last, nom: 'Le mien', onTap: () => _ouvre(context, (_) => const _Vue(null))),
+              if (miens.isNotEmpty) _Vignette(miens.last, onTap: () => _ouvre(context, (_) => const _Vue(null))),
               for (final (p, l) in s.moments.where((m) => !s.cachee(m.$1.id)))
                 _Vignette(
                   l.last,
-                  de: p,
                   nom: p.nom,
                   vu: s.momentsVus(p.id),
                   onTap: () => _ouvre(context, (_) => _Vue(p, moments: l)),
@@ -90,8 +91,9 @@ class RangeeMoments extends StatelessWidget {
 }
 
 class _Bas extends StatelessWidget {
-  const _Bas(this.nom, this.couleur);
+  const _Bas(this.nom, this.couleur, {this.reste});
   final String nom;
+  final String? reste;
   final Color couleur;
 
   @override
@@ -99,60 +101,77 @@ class _Bas extends StatelessWidget {
     left: 6,
     right: 6,
     bottom: 9,
-    child: Text(
-      nom,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.center,
-      style: style(13.5, 600, couleur),
+    child: Column(
+      children: [
+        Text(nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(13.5, 600, couleur).copyWith(height: 1.2)),
+        if (reste != null)
+          Text(reste!, maxLines: 1, style: style(12, 550, couleur.withValues(alpha: .85)).copyWith(height: 1.2)),
+      ],
     ),
   );
 }
 
+/// La photo, le temps qui lui reste, et le contour qui se vide jusqu'à son effacement.
 class _Vignette extends StatelessWidget {
-  const _Vignette(this.m, {required this.nom, required this.onTap, this.de, this.vu = false});
+  const _Vignette(this.m, {this.nom, required this.onTap, this.vu = false});
   final Moment m;
-  final String nom;
-  final Personne? de;
+
+  /// Rien pour le mien.
+  final String? nom;
   final bool vu;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    return Touche(
-      nom: de == null ? 'Mon Moment' : 'Moment de $nom${vu ? ', déjà vu' : ''}',
-      onTap: onTap,
-      child: Container(
-        width: 92,
-        margin: const EdgeInsets.fromLTRB(0, 0, 10, 6),
-        padding: EdgeInsets.all(vu ? 4 : 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: vu ? null : Border.all(color: c.action, width: 2),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.memory(m.image, fit: BoxFit.cover, cacheHeight: 400),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(0, -.1),
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xAA000000)],
-                  ),
+    return Seconde((n) {
+      final reste = m.fin.difference(n), part = reste.inMilliseconds / m.fin.difference(m.heure).inMilliseconds;
+      final ton = vu
+          ? c.gris
+          : part < .25
+          ? c.danger
+          : c.action;
+      return Touche(
+        nom: '${nom == null ? 'Mon Moment' : 'Moment de $nom${vu ? ', déjà vu' : ''}'}, encore ${rebours(reste)}',
+        onTap: onTap,
+        child: Container(
+          width: 94,
+          margin: const EdgeInsets.only(right: 10, bottom: 6),
+          child: TweenAnimationBuilder(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 1100),
+            curve: vite,
+            builder: (_, v, e) => CustomPaint(
+              painter: ContourTemps(1, c.creux, trait: 3, rayon: 23.5, change: false),
+              foregroundPainter: ContourTemps(part * v, ton, trait: 3, rayon: 23.5, change: false),
+              child: e,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.memory(m.image, fit: BoxFit.cover, cacheHeight: 400),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment(0, -.1),
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0xAA000000)],
+                        ),
+                      ),
+                    ),
+                    _Bas(nom ?? 'Le mien', _blanc, reste: reboursCourt(reste)),
+                  ],
                 ),
               ),
-              if (de != null) Positioned(left: 8, top: 8, child: Avatar(de!, taille: 32, rond: true, bouclier: false)),
-              _Bas(nom, _blanc),
-            ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -590,26 +609,25 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                             overflow: TextOverflow.ellipsis,
                             style: style(16.5, 600, _blanc).copyWith(height: 1.25),
                           ),
-                          Text.rich(
-                            TextSpan(
+                          Text(
+                            '${ilYa(m.heure, s.maintenant)}${mien ? '' : ', encore ${reboursCourt(m.fin.difference(s.maintenant))}'}',
+                            style: _sous,
+                          ),
+                          if (!mien && m.instant)
+                            Row(
+                              spacing: 5,
                               children: [
-                                TextSpan(text: ilYa(m.heure, s.maintenant)),
-                                if (!mien && m.instant) ...[
-                                  const WidgetSpan(
-                                    alignment: PlaceholderAlignment.middle,
-                                    child: Padding(
-                                      padding: EdgeInsets.only(left: 9, right: 5),
-                                      child: Ic('camera', taille: 15, couleur: Color(0xD9FFFFFF)),
-                                    ),
+                                Ic('camera', taille: 15, couleur: _sous.color),
+                                Flexible(
+                                  child: Text(
+                                    "Prise à l'instant${m.modifie ? ', modifiée' : ''}",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _sous,
                                   ),
-                                  TextSpan(text: "Prise à l'instant${m.modifie ? ', modifiée' : ''}"),
-                                ],
+                                ),
                               ],
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style(13.5, 400, const Color(0xD9FFFFFF)).copyWith(height: 1.25),
-                          ),
                         ],
                       ),
                     ),

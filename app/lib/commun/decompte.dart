@@ -10,15 +10,15 @@ import 'donnees.dart';
 import 'temps.dart';
 
 /// Se redessine chaque seconde, avec l'heure du serveur.
-class _Seconde extends StatefulWidget {
-  const _Seconde(this.dessin);
+class Seconde extends StatefulWidget {
+  const Seconde(this.dessin, {super.key});
   final Widget Function(DateTime n) dessin;
 
   @override
-  State<_Seconde> createState() => _SecondeState();
+  State<Seconde> createState() => _SecondeState();
 }
 
-class _SecondeState extends State<_Seconde> {
+class _SecondeState extends State<Seconde> {
   late final Timer _tic;
 
   @override
@@ -58,7 +58,7 @@ class Encore extends StatelessWidget {
   final double taille, graisse;
 
   @override
-  Widget build(BuildContext context) => _Seconde(
+  Widget build(BuildContext context) => Seconde(
     (n) => Text(
       '$mot ${rebours(fin.difference(n))}',
       maxLines: 1,
@@ -77,7 +77,7 @@ class Reste extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    return _Seconde(
+    return Seconde(
       (n) => CustomPaint(
         foregroundPainter: ContourTemps(_part(fin, n, duree), c.gris),
         child: Padding(
@@ -119,7 +119,7 @@ class Decompte extends StatelessWidget {
   Widget build(BuildContext context) => Touche(
     nom: nom ?? texte,
     onTap: onTap,
-    child: _Seconde(
+    child: Seconde(
       (n) => CustomPaint(
         foregroundPainter: ContourTemps(_part(fin, n, duree), couleur, trait: 1.6, rayon: 21),
         child: Container(

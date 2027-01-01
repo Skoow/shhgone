@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/commun/anneau.dart';
 import 'package:shhgone/commun/barre.dart';
 import 'package:shhgone/commun/composants.dart';
 import 'package:shhgone/ecrans/ligne_discussion.dart';
+import 'package:shhgone/theme/couleurs.dart';
 import 'package:shhgone/theme/icones.dart';
 
 import 'ecrans.dart';
@@ -77,5 +79,52 @@ void main() {
     expect(lignes[true], lignes[false]);
     double poids(Finder f) => t.widget<Text>(f).style!.fontVariations!.first.value;
     expect(poids(find.text('Lina').first), greaterThan(poids(find.text('Noé').first)));
+  });
+
+  testWidgets("un Moment montre ce qui lui reste, du contour à l'écran ouvert", (t) async {
+    final s = await ouvre(t);
+    await onglet(t, 'Contacts');
+    ContourTemps contour(String nom) => t
+        .widgetList<CustomPaint>(find.descendant(of: find.bySemanticsLabel(nom), matching: find.byType(CustomPaint)))
+        .map((w) => w.foregroundPainter)
+        .whereType<ContourTemps>()
+        .single;
+    await t.pump(const Duration(milliseconds: 1200));
+    final lina = contour('Moment de Lina, encore 2 jours'), sarah = contour('Moment de Sarah, encore 15 h');
+    expect(lina.part, closeTo(.667, .01));
+    expect(sarah.part, closeTo(.208, .01));
+    final c = Th.lis(t.element(find.byType(BarreLogo).hitTestable()));
+    expect((lina.couleur, sarah.couleur), (c.action, c.danger));
+    expect(find.text('2\u00A0j'), findsOne);
+    expect(find.text('15 h'), findsOne);
+    await touche(t, 'Moment de Lina, encore 2 jours');
+    expect(find.textContaining('il y a 1 jour, encore 2\u00A0j'), findsOne);
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await pose(t);
+    s.momentRegarde('lina', 'o1');
+    s.momentRegarde('lina', 'o2');
+    await pose(t);
+    expect(contour('Moment de Lina, déjà vu, encore 2 jours').couleur, c.gris);
+  });
+
+  testWidgets("l'icône choisie en bas fait son geste une fois ; en mouvement réduit, rien", (t) async {
+    for (final reduit in [false, true]) {
+      if (reduit) {
+        t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      await ouvre(t);
+      final icone = find.descendant(of: find.bySemanticsLabel('Carte'), matching: find.byType(Ic));
+      double large() => MatrixUtils.transformRect(
+        t.renderObject<RenderBox>(icone).getTransformTo(null),
+        Offset.zero & const Size(26, 26),
+      ).width;
+      await t.tap(find.bySemanticsLabel('Carte'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      expect(large(), reduit ? closeTo(26, .01) : lessThan(25));
+      await t.pump(const Duration(milliseconds: 600));
+      expect(large(), closeTo(26, .01));
+    }
   });
 }

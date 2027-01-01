@@ -98,10 +98,7 @@ class OuEffacer extends StatelessWidget {
       ),
     );
     return Container(
-      decoration: BoxDecoration(
-        color: c.nuit || c.fond == c.fondListe ? c.creux : c.carte,
-        borderRadius: BorderRadius.circular(24),
-      ),
+      decoration: BoxDecoration(color: c.nuit ? c.creux : c.carte, borderRadius: BorderRadius.circular(24)),
       clipBehavior: Clip.antiAlias,
       child: Lignes([
         ligne('user', 'Pour moi', ici, onIci),

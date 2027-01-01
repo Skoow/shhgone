@@ -11,7 +11,6 @@ import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
-import '../theme/oklch.dart';
 import 'appel.dart';
 import 'barre_choix.dart';
 import 'effacer.dart';
@@ -121,7 +120,7 @@ class _EcranAppelsState extends State<EcranAppels> {
             )
           else
             _tri == _Tri.enregistres
-                ? _Fond(
+                ? CarteLigne(
                     child: PisteEnregistrement(
                       a,
                       key: ValueKey(a.id),
@@ -163,34 +162,6 @@ class _ACocher extends StatelessWidget {
   );
 }
 
-class _Fond extends StatelessWidget {
-  const _Fond({required this.child, this.coche});
-  final Widget child;
-
-  /// Pendant un choix multiple : choisi ou non.
-  final bool? coche;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Container(
-      margin: EdgeInsets.fromLTRB(coche == null ? 14 : 8, 0, coche == null ? 14 : 8, 7),
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      decoration: BoxDecoration(
-        color: coche ?? false ? melange(c.action, c.carte, .08) : c.carte,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      foregroundDecoration: coche ?? false
-          ? BoxDecoration(
-              border: Border.all(color: c.action, width: 2),
-              borderRadius: BorderRadius.circular(20),
-            )
-          : null,
-      child: child,
-    );
-  }
-}
-
 class _LigneAppel extends StatelessWidget {
   const _LigneAppel(this.a, {required this.d, this.coche});
   final Appel a;
@@ -203,8 +174,8 @@ class _LigneAppel extends StatelessWidget {
     return Touche(
       retrait: .985,
       onTap: () => va(context, (_) => EcranHistorique(d.id)),
-      child: _Fond(
-        coche: coche,
+      child: CarteLigne(
+        choisie: coche ?? false,
         child: Row(
           children: [
             if (coche case final oui?) Padding(padding: const EdgeInsets.only(right: 12), child: Rad(oui)),

@@ -10,7 +10,7 @@ class EcranOuverture extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Th.of(context);
     return ColoredBox(
-      color: c.fondListe,
+      color: c.fond,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

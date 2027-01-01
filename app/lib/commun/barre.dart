@@ -104,6 +104,58 @@ class _LogoReseauState extends State<_LogoReseau> with SingleTickerProviderState
   );
 }
 
+/// Un bouton de la barre, et son nombre au coin de l'icône.
+class BoutonBarre extends StatelessWidget {
+  const BoutonBarre(
+    this.icone, {
+    super.key,
+    required this.nom,
+    required this.onTap,
+    this.nombre = 0,
+    this.couleur,
+    this.gras = 0,
+  });
+  final String icone, nom;
+  final VoidCallback onTap;
+  final int nombre;
+  final Color? couleur;
+  final double gras;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Touche(
+      nom: nom,
+      onTap: onTap,
+      retrait: .92,
+      child: SizedBox.square(
+        dimension: 44,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 2.5,
+              top: 9.5,
+              child: Ic(icone, taille: 29, couleur: couleur ?? c.gris, gras: gras),
+            ),
+            if (nombre > 0)
+              Positioned(
+                right: -1,
+                top: 2,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: StadiumBorder(side: BorderSide(color: c.carte, width: 2, strokeAlign: 1)),
+                  ),
+                  child: Nombre(nombre, haut: 17, corps: 10.5),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Des filtres dans la barre ; trop larges, ils défilent.
 class FiltresBarre extends StatelessWidget {
   const FiltresBarre(this.l, {super.key});

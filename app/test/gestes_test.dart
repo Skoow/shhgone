@@ -451,7 +451,7 @@ void main() {
     expect(m.pour, ['Amis']);
     expect((m.public, m.instant, m.ecran.inSeconds), (false, false, 5));
     expect(m.image.length, greaterThan(1000));
-    await touche(t, 'Mon Moment');
+    await touche(t, 'Mon Moment, encore 3 jours');
     await touche(t, 'Visible par Amis. Changer');
     await touche(t, 'Public');
     expect(s.mesMoments.single.public, isTrue);
@@ -496,7 +496,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
     await pose(t);
     expect(s.momentsVus('lina'), isTrue);
-    await touche(t, 'Moment de Lina, déjà vu');
+    await touche(t, 'Moment de Lina, déjà vu, encore 2 jours');
     await t.enterText(find.byType(EditableText), 'Bien arrivés ?');
     // Le temps s'arrête pendant qu'on écrit.
     await t.pump(const Duration(seconds: 12));
