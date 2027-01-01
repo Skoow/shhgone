@@ -10,10 +10,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
 
-// State : tout ce que la page affiche (inventaire A à G de la conception, phase 1). Que des
-// nombres, des booléens et deux chaînes (origine publique du site, état de la
-// maintenance). Un test parcourt le JSON et refuse toute autre chaîne.
-// Les dates de jour de l'historique sont des entiers (minuit UTC, secondes Unix), jamais du texte.
+// State : tout ce que la page affiche. Que des nombres, des booléens et deux chaînes (origine publique du site, état
+// de la maintenance) ; un test parcourt le JSON et refuse toute autre chaîne. Les dates de jour de l'historique sont
+// des entiers (minuit UTC, secondes Unix), jamais du texte.
 type State struct {
 	Sante    Sante    `json:"sante"`
 	Stockage Stockage `json:"stockage"`
@@ -78,7 +77,7 @@ type Usage struct {
 	Telephones int `json:"telephones"`
 }
 
-// Sante : état général (A, G).
+// Sante : état général.
 type Sante struct {
 	// DepuisS : secondes depuis le démarrage du processus (heure gardée en mémoire seulement), à la
 	// minute après la première.
@@ -102,8 +101,8 @@ type Sante struct {
 	MomentsActif      bool   `json:"moments_actif"`
 	CanauxActif       bool   `json:"canaux_actif"`
 	Origine           string `json:"origine"`
-	// Maintenance : « aucune », « annoncee » ou « imminente » (créations refusées), et les
-	// heures annoncées (secondes Unix) : comme /api/status (ADMIN-4).
+	// Maintenance : « aucune », « annoncee » ou « imminente » (créations refusées), et les heures annoncées (secondes
+	// Unix), comme /api/status.
 	Maintenance      string `json:"maintenance"`
 	MaintenanceDebut int64  `json:"maintenance_debut"`
 	MaintenanceFin   int64  `json:"maintenance_fin"`
@@ -124,7 +123,7 @@ type Stockage struct {
 	FichiersMax int64  `json:"fichiers_max"`
 }
 
-// Capacite : places (D).
+// Capacite : places.
 type Capacite struct {
 	EnvoisMax     int `json:"envois_max"`
 	LecturesMax   int `json:"lectures_max"`

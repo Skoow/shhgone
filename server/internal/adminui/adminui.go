@@ -1,11 +1,10 @@
-// Package adminui : tableau de bord d'administration (conceptions
-// docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md et 2027-01-01-panneau-local-design.md). Ses données, sur un écouteur
-// distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy ; ses pages (page/) sont dans cmd/shhlire, sur l'ordinateur du propriétaire. Il ne montre que des
-// agrégats : aucun identifiant, aucune adresse, aucun contenu (sauf le nom déjà public d'une personne signalée, moderation.go) ; il n'écrit rien sur disque hors du
-// fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72), d'une
-// sauvegarde chiffrée reçue (recue.go) et des bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
-// de quelques nombres (lent.go). L'historique quotidien (stats.db, D42-57) est tenu par
-// internal/historique ; la page ne fait que le lire.
+// Package adminui : tableau de bord d'administration. Ses données sont servies sur un écouteur distinct du site
+// public (SHH_ADMIN_LISTEN), jamais par Caddy ; ses pages (page/) sont dans cmd/shhlire, sur l'ordinateur du
+// propriétaire. Il ne montre que des agrégats : aucun identifiant, adresse ni contenu (sauf le nom déjà public d'une
+// personne signalée, moderation.go). Il n'écrit sur disque que le fichier de gel, les demandes d'action (actions.go :
+// un nom de la liste fermée, D42-72), une sauvegarde chiffrée reçue (recue.go) et les bannissements ; il ne garde
+// rien (ni journal ni dernier accès), sauf en mémoire la dernière lecture de quelques nombres (lent.go). L'historique
+// quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire.
 package adminui
 
 import (
@@ -106,22 +105,19 @@ var (
 	delaiFauxMax = 2 * time.Second
 )
 
-// frein : délai global après un jeton faux (26 900 essais par seconde, sans aucun frein). Rien
-// n'est gardé par adresse :
-// une seule heure, en mémoire, « fin du délai en cours ».
+// frein : délai global après un jeton faux, sans lequel des milliers d'essais passeraient chaque seconde. Rien n'est
+// gardé par adresse : une seule heure en mémoire, « fin du délai en cours ».
 //
-//   - Chaque jeton faux repousse cette fin de delaiFaux (à partir de maintenant si le délai
-//     était écoulé), sans jamais dépasser maintenant + delaiFauxMax.
-//   - La réponse à TOUTE vérification de jeton, bonne ou fausse, n'est rendue qu'à la fin du
-//     délai en cours à son arrivée (pour une fausse : prolongement compris). Une réussite ne se
-//     voit donc pas plus tôt qu'un échec : couper la connexion sans attendre n'apprend rien.
-//   - Sans jeton faux récent, aucune attente. L'exploitant légitime n'est jamais refusé : au
-//     pire, pendant une attaque, il attend delaiFauxMax par requête.
+//   - Chaque jeton faux repousse cette fin de delaiFaux (à partir de maintenant si le délai était écoulé), sans
+//     dépasser maintenant + delaiFauxMax.
+//   - La réponse à TOUTE vérification, bonne ou fausse, n'est rendue qu'à la fin du délai en cours à son arrivée
+//     (pour une fausse, prolongement compris). Une réussite ne se voit donc pas plus tôt qu'un échec : couper la
+//     connexion sans attendre n'apprend rien.
+//   - Sans jeton faux récent, aucune attente. L'exploitant légitime n'est jamais refusé : pendant une attaque, il
+//     attend au pire delaiFauxMax par requête.
 //
-// Ce que cela borne, honnêtement : une connexion qui essaie à la suite fait au plus un essai
-// par delaiFaux ; C connexions simultanées en font au plus C par delaiFauxMax (le plafond qui
-// protège l'exploitant est aussi ce qui laisse passer une rafale). Ce n'est pas un verrouillage :
-// la vraie défense reste un jeton de 256 bits tiré au hasard.
+// Borne : une connexion qui essaie à la suite fait au plus un essai par delaiFaux ; C connexions simultanées au plus
+// C par delaiFauxMax. Ce n'est pas un verrouillage : la vraie défense reste un jeton de 256 bits tiré au hasard.
 type frein struct {
 	mu  sync.Mutex
 	fin time.Time
@@ -410,13 +406,11 @@ func (a *admin) peerOK(r *http.Request) bool {
 	return false
 }
 
-// hoteOK : nom sous lequel le panneau est demandé (en-tête Host de la requête, lu par net/http
-// dans http.Request.Host). Servis : localhost, 127.0.0.1 et l'adresse d'écoute (Config.Host),
-// écrits exactement ainsi, avec ou sans port, quel que soit le port (le tunnel SSH choisit le
-// port local). Tout autre nom est refusé comme une route inconnue : un site qui fait pointer
-// son nom vers la boucle locale (« DNS rebinding ») ne devient pas de même origine que la
-// page, et un Caddy mal réglé, qui relaierait le nom public vers cet écouteur, n'est pas
-// servi. Le nom n'est ni gardé, ni journalisé, ni recopié.
+// hoteOK : en-tête Host de la requête. Servis : localhost, 127.0.0.1 et l'adresse d'écoute (Config.Host), écrits
+// exactement ainsi, avec ou sans port, quel qu'il soit (le tunnel SSH choisit le port local). Tout autre nom est
+// refusé comme une route inconnue : un site qui fait pointer son nom vers la boucle locale (DNS rebinding) ne devient
+// pas de même origine que la page, et un Caddy mal réglé qui relaierait le nom public n'est pas servi. Le nom n'est
+// ni gardé, ni journalisé, ni recopié.
 func (a *admin) hoteOK(hote string) bool {
 	h := hote
 	if i := strings.LastIndexByte(hote, ':'); i >= 0 && !strings.HasSuffix(hote, "]") {
@@ -517,9 +511,8 @@ func (a *admin) annoncer(w http.ResponseWriter, r *http.Request, poser func(stri
 	agir(w, func(string) error { return err }, "")
 }
 
-// agir : pause, reprise ou annonce. Pas de contrôle d'origine en plus : une requête forgée par un autre
-// site ne peut pas poser l'en-tête Authorization (il exige une autorisation CORS que ce
-// serveur ne donne jamais), et le serveur ne lit aucun en-tête hors de sa liste blanche (§36 S2).
+// agir : pause, reprise ou annonce. Pas de contrôle d'origine en plus : une requête forgée par un autre site ne peut
+// pas poser l'en-tête Authorization (il exige une autorisation CORS que ce serveur ne donne jamais).
 func agir(w http.ResponseWriter, f func(string) error, quoi string) {
 	if err := f(quoi); err != nil {
 		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))

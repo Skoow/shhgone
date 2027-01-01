@@ -16,9 +16,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// Comptes : tableau de bord (conception du compte §21.14) :
-// bannissements, comptes. Jamais une adresse, une empreinte, un h, un pseudo ni une IP dans une
-// réponse.
+// Comptes du tableau de bord : bannissements, comptes. Jamais une adresse, une empreinte, un h, un pseudo ni une IP
+// dans une réponse.
 
 const pseudoTape = "Lea-Dupont.4821"
 

@@ -37,12 +37,10 @@ func actionConnue(nom string) bool {
 	return false
 }
 
-// demanderAction : POST /api/entretien/action, corps text/plain = nom d'une action de la liste.
-// 202 : demande déposée ; 400 : action inconnue ; 409 : une demande de cette action attend déjà
-// la machine ; 404 (refuse) : boutons non configurés. Protection contre les requêtes forgées
-// par un autre site (CSRF) : le jeton, dans l'en-tête Authorization, qu'un autre site ne peut
-// pas poser (aucune autorisation CORS n'est jamais donnée ; aucun cookie), et hoteOK (DNS
-// rebinding) ; aucun autre en-tête n'est lu (spec §36 S2, liste blanche).
+// demanderAction : POST /api/entretien/action, corps text/plain = nom d'une action de la liste. 202 : demande déposée
+// ; 400 : action inconnue ; 409 : une demande de cette action attend déjà la machine ; 404 (refuse) : boutons non
+// configurés. CSRF : le jeton est dans l'en-tête Authorization, qu'un autre site ne peut pas poser (aucune
+// autorisation CORS, aucun cookie), et hoteOK (DNS rebinding) ; aucun autre en-tête n'est lu.
 func (a *admin) demanderAction(w http.ResponseWriter, r *http.Request) {
 	if a.c.DemandesDir == "" {
 		refuse(w)

@@ -414,7 +414,7 @@ func TestEntretienFichierDesScripts(t *testing.T) {
 			t.Fatalf("faille : %+v", f)
 		}
 	}
-	// Après la date de réexamen (11 décembre 2026, jour compris) : rouge.
+	// Après la date de réexamen, jour compris : rouge.
 	if e := LireEntretien(p, time.Date(2026, 12, 12, 0, 0, 1, 0, time.UTC)); e.Fichier != "lu" || e.Dependances.Etat != "failles" {
 		t.Fatalf("après réexamen : %q %+v", e.Fichier, e.Dependances)
 	}

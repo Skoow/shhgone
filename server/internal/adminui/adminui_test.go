@@ -256,11 +256,9 @@ func TestPaniqueContenue(t *testing.T) {
 	}
 }
 
-// L'état ne porte que des nombres, des booléens, les chaînes écrites par l'exploitant (réglages, message à tous), ses fonctions en pause et l'état
-// de la maintenance (« aucune », « annoncee » ou « imminente », ADMIN-4 de la campagne d'essais
-// du 6 décembre ; valeurs vérifiées par TestTableauDeBord) : le
-// type lui-même est vérifié, pour qu'un champ ajouté plus tard (liste, identifiant, date)
-// fasse échouer ce test.
+// L'état ne porte que des nombres, des booléens, les chaînes écrites par l'exploitant (réglages, message à tous), ses
+// fonctions en pause et l'état de la maintenance (valeurs vérifiées par TestTableauDeBord) : le type lui-même est
+// vérifié, pour qu'un champ ajouté plus tard (liste, identifiant, date) fasse échouer ce test.
 func TestEtatQueDesAgregats(t *testing.T) {
 	chaines := map[string]bool{"Sante.Origine": true, "Sante.Maintenance": true, "Sante.Message": true, "Sante.VersionMin": true}
 	var voir func(chemin string, ty reflect.Type)
@@ -342,13 +340,12 @@ func TestHoteControle(t *testing.T) {
 	}
 }
 
-// Aucun frein aux essais de jeton (26 900 par seconde mesurés). Un jeton faux pose maintenant
-// un délai global (rien par adresse) : sa réponse, et celle de toute vérification arrivée
-// entretemps, bonne ou fausse, n'est rendue qu'à la fin du délai ; chaque jeton faux le
-// prolonge, jusqu'à un plafond. L'exploitant n'est jamais refusé : au pire il attend le plafond.
+// Un jeton faux pose un délai global (rien par adresse) : sa réponse, et celle de toute vérification arrivée
+// entretemps, bonne ou fausse, n'est rendue qu'à la fin du délai ; chaque jeton faux le prolonge, jusqu'à un plafond.
+// L'exploitant n'est jamais refusé : au pire il attend le plafond.
 //
-// Horloge de testing/synctest : le temps n'avance que quand toutes les goroutines du test
-// attendent, donc les durées mesurées sont exactes, même sur une machine chargée.
+// Horloge de testing/synctest : le temps n'avance que quand toutes les goroutines du test attendent, donc les durées
+// mesurées sont exactes, même sur une machine chargée.
 func TestFreinApresJetonFaux(t *testing.T) {
 	const pas, plafond = 40 * time.Millisecond, 160 * time.Millisecond
 	av, avMax := delaiFaux, delaiFauxMax

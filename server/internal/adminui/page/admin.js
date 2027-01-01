@@ -35,7 +35,7 @@ function puce(nom, niveau) {
 const nombre = new Intl.NumberFormat('fr-FR');
 
 function octets(n) {
-  const u = [n < 2 ? 'octet' : 'octets', 'Ko', 'Mo', 'Go', 'To']; // « 0 octet », « 1 octet » (ADMIN-24)
+  const u = [n < 2 ? 'octet' : 'octets', 'Ko', 'Mo', 'Go', 'To']; // « 0 octet », « 1 octet »
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: i === 0 ? 0 : 1 }).format(n) + '\u00a0' + u[i];
@@ -75,7 +75,7 @@ function fondre(vieux, x) {
   v.slice(n.length).forEach((a) => a.remove());
 }
 
-// pluriel : « 1 erreur », « 0 erreur », « 2 erreurs » (ADMIN-11 : plus de « erreur(s) »).
+// pluriel : « 1 erreur », « 0 erreur », « 2 erreurs ».
 function pluriel(n, un, plusieurs) {
   return nombre.format(n) + '\u00a0' + (Math.abs(n) >= 2 ? plusieurs : un);
 }
@@ -250,7 +250,7 @@ function annoncesEnCours() {
   for (const q of Object.keys(ANNONCES)) $(q + '-retirer').hidden = !annonce(q);
 }
 
-// Annoncée et annulée sur la machine (ADMIN-4 ; deploy/annonce.sh, README §5).
+// Annoncée et annulée sur la machine (deploy/annonce.sh, README §5).
 function maintenanceAnnoncee(m) {
   const p = $('maint-etat'), e = dernierEtat && dernierEtat.sante;
   p.hidden = !e || m === 'aucune' || !m;
@@ -503,8 +503,8 @@ confirmer($('ferme-bouton'), () => {
 $('fermer').addEventListener('submit', (ev) => { ev.preventDefault(); $('ferme-bouton').click(); });
 
 // ---------------------------------------------------------------------------------------
-// Bannissements et comptes (conception du compte §21.14). La page ne reçoit jamais d'adresse ni
-// de pseudo : seulement des nombres et des identifiants de bannissement « B-… ».
+// Bannissements et comptes. La page ne reçoit jamais d'adresse ni de pseudo : seulement des nombres et des
+// identifiants de bannissement « B-… ».
 
 const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel non consenti', 'Violence ou menaces',
   'Haine ou discrimination', 'Harcèlement', 'Piratage ou logiciel malveillant', 'Arnaque',
@@ -523,7 +523,7 @@ function dateFr(d) {
   if (!d) return '';
   const [a, m, j] = d.split('-').map(Number);
   const t = new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  // « 1er décembre », jamais « 1 décembre » (ADMIN-27).
+  // « 1er décembre », jamais « 1 décembre ».
   return j === 1 ? t.replace(/^1 /, '1er ') : t;
 }
 
@@ -1271,7 +1271,7 @@ function feuErreurs(e) {
   return e.sante.vidages_wal_rates > 0 ? dire('attention', 'Un nettoyage de la base a raté depuis le démarrage') : dire('ok', 'Aucune aujourd’hui');
 }
 
-// feuMaintenance : seulement quand tout est fermé, ou qu'une maintenance est annoncée (ADMIN-4).
+// feuMaintenance : seulement quand tout est fermé, ou qu'une maintenance est annoncée.
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
   if (e.sante.ferme) return feu('Maintenance', 'grave', 'App et site fermés', '#commandes/maintenance');
@@ -1462,7 +1462,7 @@ function courbe(nom, lire, f, js, o = {}, avant) {
     'au plus ' + f(max) + ' d’un coup. Flèches gauche et droite : valeur par valeur.');
   const graduations = el('div', undefined, 'graduations');
   graduations.setAttribute('aria-hidden', 'true');
-  // ADMIN-24 : aucune donnée sur la période (ni avant) : pas d'axe inventé, une phrase.
+  // Aucune donnée sur la période (ni avant) : pas d'axe inventé, une phrase.
   const vide = max === 0 && !(prec && Math.max(0, ...prec) > 0);
   if (vide) {
     graduations.append(el('span', 'rien sur cette période', 'rien'));
