@@ -41,18 +41,21 @@ import (
 //     l'a déposé connaît son identifiant ;
 //   - 0x0E laissez-passer : jeton 354 (annuaire/passes.go), premier message de la connexion, puis un nouveau avant
 //     la fin du précédent ; sans réponse que 0x8A, sinon CodePasse ;
-//   - 0x0F au nom d'un membre : jeton 32 ‖ message 0x02, 0x04, 0x06, 0x07, 0x0D, 0x10 ou 0x11. Obligatoire pour ces
+//   - 0x0F au nom d'un membre : jeton 32 ‖ message 0x02, 0x04, 0x06, 0x07, 0x0D ou 0x10 à 0x19. Obligatoire pour ces
 //     demandes sur la boîte d'un groupe, refusé sur une boîte à deux (RefusBoite) ;
 //   - 0x10 liste des membres d'un groupe : id ‖ ecriture 32 ‖ époque u64 ‖ n u8 ‖ n × (empreinte 32 ‖ administre u8) ‖
 //     longueur u16 ‖ jeton « demande » (boîte absente : créée ; sinon jeton ignoré, par un administrateur ; époque
 //     plus basse que la dernière : RefusPerime). 0x05 y est refusé, et 0x09 réservé à un administrateur ;
 //   - 0x11 prendre sa place : id ‖ ecriture 32 ‖ empreinte 32, à la place de celle du jeton d'accès présenté.
+//   - 0x12 à 0x19, canal, au nom d'un membre : id ‖ ecriture 32 ‖ corps (canaux.go) : changer, remettre des clés, lire,
+//     poser sa clé de remise, répondre, poser le lien, refuser une demande, quitter. 0x1A ouvrir un lien et 0x1B demander à
+//     entrer : id ‖ corps, sans 0x0F. Canaux fermés sur ce serveur, ou corps mal formé : RefusRequete.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt ; avant ou après les 0x81 de
 //     ce dépôt si la connexion est abonnée à la boîte) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02, 0x05 à 0x0D, 0x10 et 0x11 (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02, 0x05 à 0x0D, 0x10 à 0x1B (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion, de la boîte ou du membre d'un groupe (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
@@ -61,7 +64,8 @@ import (
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
-//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x10, 0x11 : boite 16 ; 0x0A, 0x0B : EnrFichierDe) ;
+//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x10, 0x11 : boite 16 ; 0x0A, 0x0B : EnrFichierDe ;
+//     0x12 : boite 16 ; 0x14, 0x1A : canaux.go ; autres du canal : rien) ;
 //   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
 //     enregistrement de cette boîte (une trame déjà en file peut encore suivre) ;
@@ -89,6 +93,16 @@ const (
 	DemMembre         = 0x0F
 	DemLister         = 0x10
 	DemPrendrePlace   = 0x11
+	DemChangerCanal   = 0x12
+	DemRemettreCles   = 0x13
+	DemLireCanal      = 0x14
+	DemPoserRemise    = 0x15
+	DemRepondre       = 0x16
+	DemPoserLien      = 0x17
+	DemRefuserDemande = 0x18
+	DemQuitterCanal   = 0x19
+	DemOuvrirLien     = 0x1A
+	DemDemanderEntree = 0x1B
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -152,8 +166,8 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x0D, 0x10, 0x11
-	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A, 0x0D, 0x10, 0x11
+	Id          [16]byte     // 0x02, 0x05 à 0x0D, 0x10 à 0x1B
+	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A, 0x0D, 0x10 à 0x19
 	Membre      *[32]byte    // jeton présenté par 0x0F ; Type est alors celui du message qu'il porte
 	Trames      [][]byte     // 0x02, 0x0D (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
 	Boite       [16]byte     // 0x03, 0x08, 0x09, 0x0B, 0x0C
@@ -170,6 +184,7 @@ type Demande struct {
 	Morceaux    uint32       // 0x0A
 	Jours       byte         // 0x0A
 	Retire      *[16]byte    // 0x0D
+	Corps       []byte       // 0x12 à 0x1B ; sous-tranche du message
 }
 
 func (d Demande) acces() Acces { return Acces{d.Ecriture, d.Membre} }
@@ -184,7 +199,8 @@ func lireDemande(b []byte, membre bool) (Demande, error) {
 	}
 	switch b[0] {
 	case DemDeposer, DemDeposerRetirer, DemVolatil, DemPoserPoint, DemLirePoint:
-	case DemLister, DemPrendrePlace:
+	case DemLister, DemPrendrePlace, DemChangerCanal, DemRemettreCles, DemLireCanal, DemPoserRemise, DemRepondre, DemPoserLien,
+		DemRefuserDemande, DemQuitterCanal:
 		if !membre {
 			return Demande{}, ErrProtocole
 		}
@@ -302,6 +318,16 @@ func lireDemande(b []byte, membre bool) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture, d.Place = [16]byte(p), [32]byte(p[16:]), [32]byte(p[48:])
+	case DemChangerCanal, DemRemettreCles, DemLireCanal, DemPoserRemise, DemRepondre, DemPoserLien, DemRefuserDemande, DemQuitterCanal:
+		if len(p) < 48 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture, d.Corps = [16]byte(p), [32]byte(p[16:]), p[48:]
+	case DemOuvrirLien, DemDemanderEntree:
+		if len(p) < 16 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Corps = [16]byte(p), p[16:]
 	case DemPoserPoint:
 		if len(p) != 48+TaillePoint {
 			return Demande{}, ErrProtocole

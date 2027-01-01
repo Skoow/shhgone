@@ -811,15 +811,19 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	}
 }
 
-// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin), aucun compte, aucune IP.
+// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin et canaux.fin), aucun compte, aucune IP.
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre", "canal"},
 		"lecteurs":       {"boite", "l", "curseur", "administre"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":       {"fichier", "l"},
+		"canaux":         {"boite", "n", "v", "marque", "avis", "lien", "fin", "accueil"},
+		"abonnes":        {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},
+		"colis":          {"boite", "l", "v", "colis"},
+		"demandes_canal": {"boite", "l", "marque", "jour", "demande"},
 		"morceaux_point": {"boite", "epoque", "administre", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
@@ -837,7 +841,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 7 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 11 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

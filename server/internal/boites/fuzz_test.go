@@ -50,6 +50,12 @@ func demandesValides() [][]byte {
 		msgLirePoint(id, x), msgRelais(id, id, x), msgFermer(id, id, x), msgCreerFichier(id, x, x, 1, 1),
 		msgFichier(DemOuvrirFic, id, id, x, id), msgFichier(DemFinirFic, id, id, x, id), passeNeuf(),
 		msgMembre(x, msgDeposer(id, x, trames(1))), msgMembre(x, msgListe(id, x, 1, []Membre{{L: x}, {x, true}}, jeton())), msgMembre(x, msgPlace(id, x, x)),
+		msgCanal(DemChangerCanal, x, x, corpsChangement(1, 1, nil, [][]byte{corpsPose(x, true, true, 0)}, jeton())),
+		msgCanal(DemRemettreCles, x, x, append(append(make([]byte, 8), 1), corpsPose(x, false, false, 1)...)),
+		msgCanal(DemLireCanal, x, x, append([]byte{LireFiches}, x[:]...)), msgCanal(DemPoserRemise, x, x, append(make([]byte, 8), remise(1)...)),
+		msgCanal(DemRepondre, x, x, bloc(tailleReponses)), msgCanal(DemPoserLien, x, x, append(make([]byte, 36), bloc(tailleBlocCanal)...)),
+		msgCanal(DemRefuserDemande, x, x, x[:]), msgCanal(DemQuitterCanal, x, x, nil), msgSansMembre(DemOuvrirLien, x[:]),
+		msgSansMembre(DemDemanderEntree, bloc(64+tailleDemandeCanal+16)),
 	}
 }
 
@@ -60,7 +66,7 @@ func FuzzService(f *testing.F) {
 		f.Add(uint8(i), m[1:min(len(m), 100)])
 	}
 	b := nouveauBanc(f)
-	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours, Passes: passesLibres{}}
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours, Passes: passesLibres{}, Canaux: true}
 	f.Fuzz(func(t *testing.T, i uint8, champs []byte) {
 		l := demandesValides()
 		m := l[int(i)%len(l)]

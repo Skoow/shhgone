@@ -78,8 +78,8 @@ S=$work/sans.json P=$work/appels.json
 check "SHH_COMPTES vaut \"1\" dans compose.yaml" j '.services.shhdrop.environment.SHH_COMPTES == "1"' "$S"
 check "apps : identifiants et version minimale transmis, vides par défaut" \
 	j '.services.shhdrop.environment | [.SHH_APPLE_APP_IDS, .SHH_ANDROID_APP_PACKAGE, .SHH_ANDROID_APP_SHA256, .SHH_APP_VERSION_MIN] == ["", "", "", ""]' "$S"
-check "fichiers, signalements et attestation de l'app : transmis, fermés par défaut ; bannissement du téléphone (sortie réseau) jamais" \
-	j '.services.shhdrop.environment | [.SHH_FICHIERS, .SHH_SIGNALEMENTS, .SHH_ATTESTATION, .SHH_PLAY_CLE_FILE, .SHH_PLAY_CLE_PUBLIQUE] == ["", "", "", "", ""] and ([keys[] | select(test("DEVICECHECK|PLAY_COMPTE"))] == [])' "$S"
+check "fichiers, signalements, canaux et attestation de l'app : transmis, fermés par défaut ; bannissement du téléphone (sortie réseau) jamais" \
+	j '.services.shhdrop.environment | [.SHH_FICHIERS, .SHH_SIGNALEMENTS, .SHH_CANAUX, .SHH_ATTESTATION, .SHH_PLAY_CLE_FILE, .SHH_PLAY_CLE_PUBLIQUE] == ["", "", "", "", "", ""] and ([keys[] | select(test("DEVICECHECK|PLAY_COMPTE"))] == [])' "$S"
 check "sans profil : aucun relais, seul réseau « interne »" j '(.services | keys) == ["caddy","shhdrop"] and (.networks | keys) == ["interne"]' "$S"
 check "aucun port publié" j '[.services[] | .ports // [] | length] | add == 0' "$S"
 check "serveur : réseau interne seul, internal: true" \

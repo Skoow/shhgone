@@ -39,6 +39,8 @@ const (
 	// celle d'un message pour une photo, un vocal ou une vidéo (D42-257), comptée depuis l'heure ronde.
 	JourDocument = 1
 	JoursMedia   = JoursTrames
+	// MorceauxCanal : morceaux d'un fichier de canal au plus (50 Mo et le manifeste ; D42-289).
+	MorceauxCanal = 764
 	// FichierSansSegment : envoi inachevé sans nouveau segment depuis ce délai, effacé.
 	FichierSansSegment = time.Hour
 	// EcritureMax : octets reçus au plus pour un fichier, en multiples de sa taille (reprises).
@@ -185,7 +187,8 @@ type EtatFichier struct {
 
 // CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
 // lecteur de jeton j, gardé jours jours au plus ; place réservée sur le disque. Même demande rejouée :
-// l'état du fichier, rien de plus. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
+// l'état du fichier, rien de plus. Canal : par un administrateur seulement, MorceauxCanal au plus ; lu par tout membre jusqu'à sa
+// fin, sans dire par qui. Refus : ErrRequete (taille, jours, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
 // ErrFermee ; ErrPleine (PlaceAuteur, nouveaux fichiers gelés, ou plus de place sous le plafond ou sur le disque).
 func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax || jours != JourDocument && jours != JoursMedia {
@@ -200,8 +203,8 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 	existe := false
 	err := s.tx(func(tx *store.Tx) error {
 		var g []byte
-		var fermee bool
-		err := tx.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, boite[:]).Scan(&g, &fermee)
+		var fermee, canal bool
+		err := tx.QueryRow(`SELECT v, fermee, canal FROM boites WHERE boite=?`, boite[:]).Scan(&g, &fermee, &canal)
 		if err := verifie(v, g, err); err != nil {
 			return err
 		}
@@ -209,11 +212,14 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 			return ErrFermee
 		}
 		var lui, tous int
-		if err := tx.QueryRow(`SELECT count(*) FILTER (WHERE l=?), count(*) FROM lecteurs WHERE boite=?`, l[:], boite[:]).Scan(&lui, &tous); err != nil {
+		if err := tx.QueryRow(`SELECT count(*) FILTER (WHERE l=? AND (administre OR NOT ?)), count(*) FROM lecteurs WHERE boite=?`, l[:], canal, boite[:]).Scan(&lui, &tous); err != nil {
 			return err
 		}
 		if lui == 0 {
 			return ErrBoite
+		}
+		if canal && morceaux > MorceauxCanal {
+			return ErrRequete
 		}
 		var meme bool
 		switch err := tx.QueryRow(`SELECT boite=? AND auteur=? AND morceaux=? AND jours=? FROM fichiers WHERE fichier=?`,
@@ -221,7 +227,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 		case err == nil && meme:
 			existe = true
 			return nil
-		case err == nil || tous == 1:
+		case err == nil || tous == 1 && !canal:
 			return ErrRequete
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
@@ -257,6 +263,10 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int) 
 	return EtatFichier{Morceaux: morceaux, Masque: make([]byte, (segments.SegmentCount(morceaux)+7)/8)}, nil
 }
 
+// lisible : le lecteur ?1 peut lire le fichier f : il est attendu, ou membre du canal d'un fichier prêt.
+const lisible = `(EXISTS(SELECT 1 FROM attendus a WHERE a.fichier=f.fichier AND a.l=?1) OR f.masque IS NULL
+	AND EXISTS(SELECT 1 FROM boites b JOIN lecteurs l USING(boite) WHERE b.boite=f.boite AND b.canal=1 AND l.l=?1))`
+
 // OuvrirFichier : état du fichier id de la boîte pour le lecteur de jeton j : son auteur (envoi à
 // continuer après une coupure, ou déjà prêt), ou un lecteur attendu d'un fichier prêt. Sinon
 // ErrFichier.
@@ -264,7 +274,7 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 	l := lecteur(j)
 	var x EtatFichier
 	var auteur, attendu bool
-	err := s.lecture.QueryRow(`SELECT morceaux, masque, auteur=?1, EXISTS(SELECT 1 FROM attendus a WHERE a.fichier=f.fichier AND a.l=?1)
+	err := s.lecture.QueryRow(`SELECT morceaux, masque, auteur=?1, `+lisible+`
 		FROM fichiers f WHERE fichier=?2 AND boite=?3`, l[:], id[:], boite[:]).Scan(&x.Morceaux, &x.Masque, &auteur, &attendu)
 	switch {
 	case errors.Is(err, sql.ErrNoRows) || err == nil && !auteur && !attendu:
@@ -280,7 +290,7 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 }
 
 // FinirFichier : le lecteur de jeton j n'a plus besoin du fichier id. Son auteur : effacé tout de
-// suite pour tous ; un lecteur attendu : effacé quand il était le dernier. Sinon ErrFichier (dont
+// suite pour tous, comme un administrateur d'un canal ; un lecteur attendu : effacé quand il était le dernier. Sinon ErrFichier (dont
 // une demande rejouée).
 func (s *Service) FinirFichier(boite [16]byte, j [32]byte, id [16]byte) error {
 	l := lecteur(j)
@@ -296,7 +306,8 @@ func (s *Service) FinirFichier(boite [16]byte, j [32]byte, id [16]byte) error {
 			return err
 		}
 		effaces, err = idsFichiers(tx, `DELETE FROM fichiers WHERE fichier=?1 AND boite=?2 AND (auteur=?3
-			OR masque IS NULL AND NOT EXISTS(SELECT 1 FROM attendus WHERE fichier=?1)) RETURNING fichier`, id[:], boite[:], l[:])
+			OR (SELECT canal FROM boites WHERE boite=?2) AND (SELECT administre FROM lecteurs WHERE boite=?2 AND l=?3)
+			OR (SELECT canal=0 FROM boites WHERE boite=?2) AND masque IS NULL AND NOT EXISTS(SELECT 1 FROM attendus WHERE fichier=?1)) RETURNING fichier`, id[:], boite[:], l[:])
 		if err == nil && n == 0 && len(effaces) == 0 {
 			err = ErrFichier
 		}
@@ -451,13 +462,17 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 			_, err := tx.Exec(`UPDATE fichiers SET masque=? WHERE fichier=?`, masque, id[:])
 			return err
 		}
-		r, err := tx.Exec(`INSERT INTO attendus(fichier, l) SELECT ?, l FROM lecteurs WHERE boite=? AND l<>?`, id[:], boite, auteur)
+		var canal bool
+		if err := tx.QueryRow(`SELECT canal FROM boites WHERE boite=?`, boite).Scan(&canal); err != nil {
+			return err
+		}
+		r, err := tx.Exec(`INSERT INTO attendus(fichier, l) SELECT ?, l FROM lecteurs WHERE boite=? AND l<>? AND NOT ?`, id[:], boite, auteur, canal)
 		if err != nil {
 			return err
 		}
 		if k, err := r.RowsAffected(); err != nil {
 			return err
-		} else if k == 0 {
+		} else if k == 0 && !canal {
 			perdu = true
 			_, err := tx.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:])
 			return err
@@ -519,7 +534,7 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 		}
 	}()
 	var morceaux int
-	err = s.lecture.QueryRow(`SELECT f.morceaux FROM fichiers f JOIN attendus a USING(fichier) WHERE f.fichier=? AND a.l=?`, id[:], l[:]).Scan(&morceaux)
+	err = s.lecture.QueryRow(`SELECT morceaux FROM fichiers f WHERE fichier=?2 AND `+lisible, l[:], id[:]).Scan(&morceaux)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrFichier
 	}

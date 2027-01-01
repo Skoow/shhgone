@@ -232,7 +232,7 @@ func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
 		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now),
 		Porte:       maintenance.NouvellePorte(filepath.Join(cfg.DataDir, maintenance.Ferme), cfg.Now)}
 	if cpt != nil {
-		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Passes, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cpt.annuaire, cfg.Fichiers
+		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Passes, r.Fichiers, r.Canaux = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cpt.annuaire, cfg.Fichiers, cfg.Canaux
 	}
 	return r
 }

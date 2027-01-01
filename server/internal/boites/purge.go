@@ -62,14 +62,21 @@ func (s *Service) Purger(maintenant time.Time) error {
 			crochetPurge()
 		}
 	}
+	if err := s.purgerCanaux(j); err != nil {
+		return err
+	}
 	for n := int64(PurgeLot); n == PurgeLot; {
-		var points int64
+		var points, canaux int64
 		err := s.tx(func(tx *store.Tx) error {
-			const echues = `(SELECT boite FROM boites WHERE rang = 0 AND cree <= ?1 OR rang > 0 AND dernier <= ?2
+			const echues = `(SELECT boite FROM boites WHERE rang = 0 AND canal = 0 AND cree <= ?1 OR (rang > 0 OR canal = 1) AND dernier <= ?2
 				ORDER BY rowid LIMIT ?3)`
 			// Les morceaux de point partent avec leur boîte (ON DELETE CASCADE).
 			if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite IN `+echues,
 				j-JoursVide, j-JoursBoite, PurgeLot).Scan(&points); err != nil {
+				return err
+			}
+			var err error
+			if canaux, err = poidsCanaux(tx, `boite IN `+echues, j-JoursVide, j-JoursBoite, PurgeLot); err != nil {
 				return err
 			}
 			r, err := tx.Exec(`DELETE FROM boites WHERE boite IN `+echues, j-JoursVide, j-JoursBoite, PurgeLot)
@@ -82,7 +89,7 @@ func (s *Service) Purger(maintenant time.Time) error {
 		if err != nil {
 			return err
 		}
-		s.octets.Add(-points * TaillePoint)
+		s.octets.Add(-points*TaillePoint - canaux)
 	}
 	for n := int64(purgePoints); n == purgePoints; {
 		var points int64

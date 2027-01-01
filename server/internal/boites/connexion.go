@@ -138,6 +138,8 @@ type connexion struct {
 //
 // Suivre (limits.SuivreMessages) : le seau Message d'un membre suit sa place (0x11) ; nil : aucun.
 //
+// Canaux : canaux ouverts (SHH_CANAUX=1).
+//
 // Fermee : tout est fermé (maintenance.Porte) : la connexion se ferme en 1001 à la veille suivante ; nil :
 // jamais.
 //
@@ -154,6 +156,7 @@ type Limites struct {
 	Relais  func(lecteur []byte) ([]byte, error)
 	Fichier func(id [16]byte, l [32]byte) string
 	Passes  Passes
+	Canaux  bool
 	Fermee  func() bool
 }
 
@@ -464,6 +467,8 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		return c.repondre(EnrResultatDe(d.Id, nil))
 	case DemCreerFic, DemOuvrirFic, DemFinirFic:
 		return c.fichier(d, lim)
+	default:
+		return c.canal(d, lim)
 	}
 	return 0
 }

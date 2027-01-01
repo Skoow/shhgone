@@ -129,7 +129,12 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 		return nil, err
 	}
 	copy(s.base[:], base)
-	s.octets.Store(o)
+	canaux, err := poidsCanaux(lecture, `1`)
+	if err != nil {
+		lecture.Close()
+		return nil, err
+	}
+	s.octets.Store(o + canaux)
 	return s, nil
 }
 
@@ -202,13 +207,25 @@ type etat struct {
 	fort         bool  // point gardé posé par un administrateur
 	groupe       int64 // 0 : à deux ; sinon époque de la dernière liste, plus un
 	administre   bool
+	canal        bool
 }
 
-// ouvrir : boîte de a, lue par q. Refus, avec la même erreur : boîte inconnue, membre absent de la liste
-// du groupe, boîte à deux demandée au nom d'un membre (ErrBoite) ; puis ErrFermee.
-func ouvrir(q interface {
+type ligne interface {
 	QueryRow(string, ...any) *sql.Row
-}, a Acces) (etat, error) {
+}
+
+// ouvrir : boîte de a, lue par q, qui n'est pas un canal. Refus, avec la même erreur : boîte inconnue, membre absent de la liste
+// du groupe, boîte à deux demandée au nom d'un membre (ErrBoite) ; puis ErrFermee.
+func ouvrir(q ligne, a Acces) (etat, error) {
+	x, err := ouvrirToute(q, a)
+	if x.canal {
+		return x, ErrBoite
+	}
+	return x, err
+}
+
+// ouvrirToute : ouvrir, canal compris.
+func ouvrirToute(q ligne, a Acces) (etat, error) {
 	v, id := deriver(a.Ecriture)
 	x := etat{id: id}
 	var l any
@@ -219,8 +236,8 @@ func ouvrir(q interface {
 	var g []byte
 	var fermee bool
 	var droit sql.NullBool
-	err := q.QueryRow(`SELECT v, rang, epoque, point_administre, fermee, groupe, (SELECT administre FROM lecteurs l WHERE l.boite=b.boite AND l.l=?2)
-		FROM boites b WHERE boite=?1`, id[:], l).Scan(&g, &x.rang, &x.epoque, &x.fort, &fermee, &x.groupe, &droit)
+	err := q.QueryRow(`SELECT v, rang, epoque, point_administre, fermee, groupe, canal, (SELECT administre FROM lecteurs l WHERE l.boite=b.boite AND l.l=?2)
+		FROM boites b WHERE boite=?1`, id[:], l).Scan(&g, &x.rang, &x.epoque, &x.fort, &fermee, &x.groupe, &x.canal, &droit)
 	if err := verifie(v, g, err); err != nil {
 		return x, err
 	}
@@ -476,7 +493,10 @@ func (s *Service) deposer(a Acces, depot [16]byte, ts [][]byte, retire *[16]byte
 	var pris int64
 	var vide bool
 	err = s.tx(func(tx *store.Tx) error {
-		x, err := ouvrir(tx, a)
+		x, err := ouvrirToute(tx, a)
+		if err == nil && x.canal && !x.administre {
+			err = ErrBoite // dans un canal, seuls les administrateurs publient
+		}
 		if err != nil {
 			return err
 		}
@@ -613,6 +633,11 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=?`, id[:]); err != nil {
 			return err
 		}
+		canal, err := fermerCanal(tx, id)
+		if err != nil {
+			return err
+		}
+		rendus += canal
 		retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? RETURNING fichier`, id[:])
 		return err
 	})
@@ -660,14 +685,14 @@ func (s *Service) Lire(id [16]byte, apres uint64, n int) ([]Trame, error) {
 
 // Acquitter : curseur du lecteur j porté à rang, borné au dernier rang (jamais en arrière) ;
 // trames lues par tous les lecteurs effacées dans la même transaction. Rend le curseur gardé.
-// Refus : lecteur inconnu (ErrBoite).
+// Refus : lecteur inconnu, ou canal (personne n'y apprend qui a lu) : ErrBoite.
 func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error) {
 	l := lecteur(j)
 	var lus int64
 	var curseur uint64
 	err := s.tx(func(tx *store.Tx) error {
 		var c, dernier int64
-		err := tx.QueryRow(`SELECT l.curseur, b.rang FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
+		err := tx.QueryRow(`SELECT l.curseur, b.rang FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=? AND b.canal=0`,
 			id[:], l[:]).Scan(&c, &dernier)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):

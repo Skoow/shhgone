@@ -482,6 +482,12 @@ fn vecteurs_canal() {
         let av = avis(&c, 1, &[&chef], Chaine::default());
         let o = m.cle.remise(&c, 1, &m.alea).unwrap();
         let colis = sceller_colis_canal(&c, &chef.cle, 4, &remise(&c, &m), &cles_abonne(5));
+        let demande = DemandeCanal {
+            fiche: m.fiche.clone(),
+            remise: o.clone(),
+            entree_signee: vec![4; 165],
+            vignette: None,
+        };
         let r = [Reponse {
             cible: [1; 16],
             emojis: vec!["👍".into()],
@@ -502,6 +508,7 @@ fn vecteurs_canal() {
             "accueil": hex(&sceller_accueil(&c, &chef.cle, &[3; 16], &av).unwrap()),
             "fiche": hex(&m.fiche.sceller(&c, &a).unwrap()),
             "reponses": hex(&reponses),
+            "demande": hex(&demande.sceller(&c, &a.cle_reponse().unwrap()).unwrap()),
             "jeton_lien": hex(&jeton_lien_canal(&secret_lien_canal(&c, &[3; 16]))),
             "liste": hex(&a.empreinte_liste(&c, &[chef.fiche.clone(), m.fiche.clone()])),
         });
@@ -526,6 +533,8 @@ fn vecteurs_canal() {
     let lien = octets(&garde["secret_lien"]).try_into().unwrap();
     assert!(ouvrir_accueil(&lien, &octets(&s["accueil"])).is_ok());
     assert_eq!(hex(&jeton_lien_canal(&lien)), s["jeton_lien"]);
+    let d = DemandeCanal::ouvrir(&c, &a, &m.fiche.l, &octets(&s["demande"])).unwrap();
+    assert_eq!(d.fiche, m.fiche);
     let f = Fiche::ouvrir(&c, &a, &[], &m.fiche.l, &octets(&s["fiche"])).unwrap();
     assert_eq!(f, m.fiche);
     assert_eq!(

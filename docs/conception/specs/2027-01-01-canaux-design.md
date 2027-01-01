@@ -81,9 +81,9 @@ coffre enregistré les rendrait.
 | Serveur : rejouer un avis, un colis, une réponse | Numéros croissants, colis lié à son numéro et à sa clé |
 | Ancien administrateur : publier, nommer, distribuer une clé | Serveur, puis suite des administrateurs |
 | Deux textes différents sous un même chiffré | Chaque texte est signé : il engage son auteur |
-| Entrées mal formées, dix-millième demande | Tailles vérifiées avant toute clé ; 1 000 membres, 200 demandes, 20 versions, 60 dépôts par minute, octets comptés dans le budget |
+| Entrées mal formées, dix-millième demande | Tailles vérifiées avant toute clé ; 1 000 membres, 200 demandes, 20 versions, 60 dépôts et 60 réponses par minute et par membre, octets comptés dans le budget |
 | Compte bloqué (D42-287) | Créer et entrer demandent un jeton « demande », refusé dès le 1er blocage |
-| Traces | Ni nom, ni compte, ni IP ; quitter et fermer effacent jeton, fiche, colis et réponse |
+| Traces | Ni nom, ni compte, ni IP ; quitter et fermer effacent fiche, colis et réponse. Le jeton d'un canal fermé reste, pour que chacun l'apprenne, jusqu'à la purge |
 
 ## 5. Limites
 
@@ -100,7 +100,8 @@ coffre enregistré les rendrait.
 
 ## 6. Étapes
 
-1. **Formats** (`engine/salon/src/canal.rs`) et vecteurs communs.
-2. **Serveur** (`server/internal/boites/canaux.go`) : droits, bornes, purge, banc de chaque route, fermé par `SHH_CANAUX`.
+1. **Formats** (`engine/salon/src/canal.rs`) et vecteurs communs (`engine/vectors/canal-v1.json`).
+2. **Serveur** (`server/internal/boites/canaux.go`) : droits, bornes, purge, banc de chaque route (canal de 1 000 membres, machine de développement : 0,01 à
+   2 ms), fermé par `SHH_CANAUX`. Un membre n'entre que s'il a une demande en attente : même un administrateur modifié ne fait pas entrer un compte bloqué.
 3. **Logique du client** (`engine/messagerie/src/canaux.rs`) : création, entrée, retrait, renouvellement, reprise après coupure.
 4. **Pont vers l'app**, puis essais face au vrai serveur avec une app modifiée et 1 000 abonnés.

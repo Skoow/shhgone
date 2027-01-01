@@ -31,6 +31,7 @@ type boitesAPI struct {
 	turn   Turn
 	// fichiers : nouveaux fichiers acceptés (Reglages.Fichiers).
 	fichiers bool
+	canaux   bool
 }
 
 func (a boitesAPI) routes(mux *http.ServeMux) {
@@ -99,6 +100,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
 		Passes:  a.passes,
+		Canaux:  a.canaux,
 		Fermee:  func() bool { return a.porte.Etat() != nil },
 	}
 	if a.turn.actif() {

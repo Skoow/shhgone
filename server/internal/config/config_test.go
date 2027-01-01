@@ -186,6 +186,22 @@ func TestSignalementsConfig(t *testing.T) {
 	}
 }
 
+// Canaux : fermés par défaut, ouverts seulement avec SHH_COMPTES=1.
+func TestCanauxConfig(t *testing.T) {
+	for v, voulu := range map[string]bool{"": false, "0": false, "1": true} {
+		env(t, avec(comptesOK(), "SHH_CANAUX", v))
+		if c, err := FromEnv(); err != nil || c.Canaux != voulu {
+			t.Errorf("SHH_CANAUX=%q : %v %v", v, c.Canaux, err)
+		}
+	}
+	for _, m := range []map[string]string{avec(comptesOK(), "SHH_CANAUX", "oui"), {"SHH_CANAUX": "1"}} {
+		env(t, m)
+		if _, err := FromEnv(); err == nil {
+			t.Error("accepté :", m["SHH_CANAUX"])
+		}
+	}
+}
+
 func TestComptesConfigValide(t *testing.T) {
 	env(t, comptesOK())
 	c, err := FromEnv()

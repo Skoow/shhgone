@@ -86,17 +86,62 @@ INSERT INTO morceaux(rowid, boite, epoque, i, point) SELECT rowid, boite, epoque
 DROP TABLE morceaux_point;
 ALTER TABLE morceaux RENAME TO morceaux_point;`
 
+// schemaCanaux : version 7, les canaux (canaux.go). boites.canal (1 : canal). canaux : numéros de l'avis et de la clé,
+// avis scellé, marque (dernière donnée à une réponse ou à une demande), empreinte du jeton du lien, fin (heures
+// depuis 1970 UTC, 0 : sans fin) et accueil scellé. abonnes : d'un membre, numéro et clé publique de
+// remise, dernier numéro de clé remis (servi), fiche et réponses scellées, marque et jour des réponses. colis : clés scellées
+// pour lui, pas encore prises. rowid au hasard : rien ne dit l'ordre des entrées.
+const schemaCanaux = `
+ALTER TABLE boites ADD COLUMN canal INTEGER NOT NULL DEFAULT 0 CHECK(canal IN (0, 1));
+CREATE TABLE canaux(
+  boite BLOB PRIMARY KEY REFERENCES boites(boite) ON DELETE CASCADE,
+  n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n >= 1),
+  v INTEGER NOT NULL CHECK(typeof(v)='integer' AND v >= 1),
+  marque INTEGER NOT NULL DEFAULT 0 CHECK(typeof(marque)='integer' AND marque >= 0),
+  avis BLOB NOT NULL CHECK(typeof(avis)='blob' AND length(avis) BETWEEN 1 AND 32768),
+  lien BLOB UNIQUE CHECK(lien IS NULL OR (typeof(lien)='blob' AND length(lien)=32)),
+  fin INTEGER NOT NULL DEFAULT 0 CHECK(typeof(fin)='integer' AND fin >= 0),
+  accueil BLOB CHECK(accueil IS NULL OR (typeof(accueil)='blob' AND length(accueil) BETWEEN 1 AND 32768)));
+CREATE TABLE abonnes(
+  boite BLOB NOT NULL,
+  l BLOB NOT NULL,
+  numero INTEGER NOT NULL CHECK(typeof(numero)='integer' AND numero >= 0),
+  servi INTEGER NOT NULL DEFAULT 0 CHECK(typeof(servi)='integer' AND servi >= 0),
+  marque INTEGER NOT NULL DEFAULT 0 CHECK(typeof(marque)='integer' AND marque >= 0),
+  jour INTEGER NOT NULL DEFAULT 0 CHECK(typeof(jour)='integer' AND jour >= 0),
+  remise BLOB NOT NULL CHECK(typeof(remise)='blob' AND length(remise)=1284),
+  fiche BLOB NOT NULL CHECK(typeof(fiche)='blob' AND length(fiche)=254),
+  reponses BLOB CHECK(reponses IS NULL OR (typeof(reponses)='blob' AND length(reponses)=4096)),
+  PRIMARY KEY(boite, l),
+  FOREIGN KEY(boite, l) REFERENCES lecteurs(boite, l) ON DELETE CASCADE);
+CREATE TABLE colis(
+  boite BLOB NOT NULL,
+  l BLOB NOT NULL,
+  v INTEGER NOT NULL CHECK(typeof(v)='integer' AND v >= 1),
+  colis BLOB NOT NULL CHECK(typeof(colis)='blob' AND length(colis) IN (1264, 1297)),
+  PRIMARY KEY(boite, l, v),
+  FOREIGN KEY(boite, l) REFERENCES abonnes(boite, l) ON DELETE CASCADE);
+CREATE TABLE demandes_canal(
+  boite BLOB NOT NULL REFERENCES canaux(boite) ON DELETE CASCADE,
+  l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
+  marque INTEGER NOT NULL CHECK(typeof(marque)='integer' AND marque >= 1),
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
+  demande BLOB NOT NULL CHECK(typeof(demande)='blob' AND length(demande)=12288),
+  PRIMARY KEY(boite, l));
+CREATE INDEX abonnes_marque ON abonnes(boite, marque);
+CREATE INDEX demandes_canal_jour ON demandes_canal(jour);`
+
 // VersionBase : PRAGMA user_version de messagerie.db ; 4 : le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
-const VersionBase = 6
+const VersionBase = 7
 
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}
