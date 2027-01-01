@@ -1,6 +1,6 @@
 # Appels à deux dans l'app
 
-1er janvier 2027. Comment l'app se sert des appels du moteur (`engine/messagerie/src/appels.rs`, D42-119, D42-209, D42-210).
+1er janvier 2027. Comment l'app se sert des appels du moteur (`engine/messagerie/src/appels.rs` ; conception `2026-11-20-appels-design.md`, D42-209, D42-210, D42-219).
 Deux personnes ; les groupes viendront après.
 
 ## 1. Qui fait quoi
