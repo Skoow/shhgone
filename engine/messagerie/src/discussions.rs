@@ -381,8 +381,8 @@ pub enum Action {
         id: Option<Id>,
         geste: GestePerdu,
     },
-    /// Signer `enonce` (ECDSA P-256, SHA-256, DER) avec la clé du téléphone, dans sa puce, sans
-    /// rien demander à la personne, puis répondre [`Evenement::Signe`].
+    /// Signer `enonce` (ECDSA P-256, SHA-256, DER) avec la clé du téléphone, dans sa puce, propre à cette
+    /// identité, sans rien demander à la personne, puis répondre [`Evenement::Signe`].
     Signer {
         demande: u64,
         ik: Ik,

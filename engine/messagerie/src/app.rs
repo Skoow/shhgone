@@ -314,6 +314,8 @@ pub struct App {
     discussions: BTreeMap<Soi, Discussions>,
     /// Boucliers posés ou perdus, en cours d'écriture au coffre.
     boucliers: BTreeMap<u64, Qui>,
+    /// Clé de puce de chaque identité, depuis l'ouverture : jamais la même pour deux.
+    puces: BTreeMap<Soi, ClePub>,
     /// Ouverture en cours.
     ouverture: Option<u64>,
     /// Échéances des contacts (plusieurs), des conversations, des appels, des discussions ; celle
@@ -361,6 +363,7 @@ impl App {
             purge: PURGE,
             discussions: BTreeMap::new(),
             boucliers: BTreeMap::new(),
+            puces: BTreeMap::new(),
             ouverture: None,
             reveils: BTreeSet::new(),
             reveils_conv: BTreeMap::new(),
@@ -1228,8 +1231,19 @@ impl App {
     }
 
     /// Un geste de l'app dans une discussion.
-    fn geste(&mut self, cx: &Cx, soi: Soi, e: discussions::Evenement, out: &mut Vec<Action>) {
+    fn geste(&mut self, cx: &Cx, soi: Soi, mut e: discussions::Evenement, out: &mut Vec<Action>) {
         use discussions::Evenement as D;
+        match &mut e {
+            D::Signe { preuve, .. } => *preuve = preuve.take_if(|(c, _)| self.puce_a_part(soi, *c)),
+            D::Prouver {
+                demande, reponse, ..
+            } if !self.puce_a_part(soi, reponse.telephone) => {
+                let (demande, resultat) = (*demande, Err(discussions::Refus::Interdit));
+                let a = discussions::Action::Reponse { demande, resultat };
+                return self.des_discussions(cx, soi, vec![a], out);
+            }
+            _ => {}
+        }
         let permis = !matches!(
             e,
             D::Recu { .. }
@@ -1253,6 +1267,16 @@ impl App {
         if permis && (self.ecart > 0 || matches!(e, D::Range { .. })) {
             self.aux_discussions(cx, soi, e, out);
         }
+    }
+
+    /// Une clé partagée dirait aux contacts de deux identités que c'est la même personne : rien n'est
+    /// envoyé avec elle.
+    fn puce_a_part(&mut self, soi: Soi, cle: ClePub) -> bool {
+        let libre = self.puces.iter().all(|(s, c)| *s == soi || *c != cle);
+        if libre {
+            self.puces.insert(soi, cle);
+        }
+        libre
     }
 
     fn aux_discussions(

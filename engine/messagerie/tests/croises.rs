@@ -166,6 +166,8 @@ struct Tel {
     suppression: Option<Suppression>,
     derniers: Option<Vec<u8>>,
     parti: bool,
+    /// App fautive : la même clé de puce pour toutes ses identités.
+    une_puce: bool,
 }
 
 impl Ajout {
@@ -218,6 +220,16 @@ impl Tel {
         x.echanger(self);
         self.ajouts.insert(id, x);
         r
+    }
+
+    /// Sa clé dans la puce, une par identité.
+    fn graine(&self) -> u8 {
+        let n = if self.une_puce {
+            0
+        } else {
+            self.numero / 100 * 10 + self.numero % 100
+        };
+        10 + if n < 10 { self.i } else { 90 + n } as u8
     }
 
     /// Ses connexions au serveur : identité, numéro, connexion.
@@ -312,6 +324,7 @@ impl Tel {
             suppression: None,
             derniers: None,
             parti: false,
+            une_puce: false,
         }
     }
 
@@ -779,7 +792,7 @@ impl Tel {
             Q::Signer {
                 demande, enonce, ..
             } => {
-                let g = 10 + self.i as u8;
+                let g = self.graine();
                 let preuve = Some((puce(g), signer(g, &enonce)));
                 D::Signe { demande, preuve }
             }
@@ -1560,9 +1573,13 @@ impl Monde {
         }
     }
 
-    fn reconnue(&self, j: usize) -> preuve::Reconnue {
-        preuve::Reconnue::nouvelle(self.ik(j), puce(10 + j as u8), Some(puce(20 + j as u8)))
-            .unwrap()
+    fn graine(&mut self, v: usize) -> u8 {
+        self.au_nom(v, |x| x.graine())
+    }
+
+    fn reconnue(&mut self, j: usize) -> preuve::Reconnue {
+        let g = self.graine(j);
+        preuve::Reconnue::nouvelle(self.ik(j), puce(g), Some(puce(g + 5))).unwrap()
     }
 
     fn reconnaitre(&mut self, i: usize, j: usize) -> u64 {
@@ -1597,12 +1614,13 @@ impl Monde {
                 _ => None,
             });
         let Some((id, nonce)) = l else { return };
-        let telephone = puce(10 + i as u8);
+        let g = self.graine(i);
+        let telephone = puce(g);
         let m = preuve::enonce(&nonce, &self.ik(j), &self.ik(i), &telephone, true);
         let reponse = preuve::Reponse {
             telephone,
-            par_telephone: signer(10 + i as u8, &m),
-            par_visage: Some(signer(20 + i as u8, &m)),
+            par_telephone: signer(g, &m),
+            par_visage: Some(signer(g + 5, &m)),
         };
         let ik = self.ik(j);
         self.dire(i, "prouver", |demande| D::Prouver {
@@ -4707,6 +4725,33 @@ impl Monde {
         let qui = |ik: &Ik| (0..self.voix.len()).find(|w| self.ik(*w) == *ik).unwrap();
         let l = f.membres.iter().map(|m| (qui(&m.ik), m.administrateur));
         l.collect()
+    }
+}
+
+/// Chaque identité signe avec sa propre clé de puce : rien ne relie les deux chez leurs contacts. Une app
+/// qui donnerait la même : le moteur n'envoie pas la preuve de la seconde.
+#[test]
+fn une_cle_de_puce_par_identite() {
+    for une_puce in [false, true] {
+        let mut m = Monde::deux_identites(4);
+        m.tels[A].une_puce = une_puce;
+        let siennes = m.paires().into_iter().filter(|(v, _)| m.tel(*v) == A);
+        let siennes: Vec<_> = siennes.collect();
+        for (v, w) in &siennes {
+            m.texte(*v, *w, "bonjour", 3);
+            m.calmer();
+            m.avancer(MINUTE);
+            assert_eq!(m.fil(*w, *v).len(), 1, "le message part toujours");
+        }
+        let vue = |v: usize, w: usize| m.discussions(w).unwrap().telephone(&m.ik(v)).copied();
+        let mut cles = BTreeMap::<_, BTreeSet<_>>::new();
+        for (v, w) in siennes {
+            cles.entry(v).or_default().insert(vue(v, w));
+        }
+        let l: Vec<_> = cles.into_values().collect();
+        assert!(l.iter().all(|c| c.len() == 1), "une clé par identité");
+        assert_ne!(l[0], l[1]);
+        assert_eq!(l.iter().any(|c| c.contains(&None)), une_puce);
     }
 }
 

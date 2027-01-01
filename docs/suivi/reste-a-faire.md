@@ -71,7 +71,8 @@ vrai serveur (`make test-hotes`, CI). Reste :
   fenêtre d'Android. Reste à essayer sur de vrais téléphones avant toute version d'essai.
 - Vérification d'identité (1er janvier 2027) : branchée au moteur, essayée sur le vrai serveur jusqu'au changement de téléphone. Reste : clé du visage,
   scan en personne, « C'est bien toi ? ».
-- Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).
+- Moyen, avant les identités ajoutées : une clé de puce par identité (D42-199). Le moteur la demande et refuse la même pour deux ; reste à la créer dans la puce
+  (`Plateforme.swift`, `Plateforme.kt`) et à la passer par le pont.
 - Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
   du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
 - Élevé, avant toute sortie : « Signaler » n'est pas proposé dans l'app (`Fonction.signalement` non branchée). Le serveur a ses routes, fermées ; le moteur n'a ni le

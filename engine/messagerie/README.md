@@ -1379,4 +1379,7 @@ reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), po
 (DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message ; sans réponse en 10 s, le message part et la signature suit.
 Les délais de 60 s donnés à l'autre ne courent que boîtes à jour (`Evenement::Boite`, donné par la machine) et repartent quand elles le redeviennent.
 La signature porte la clé publique du téléphone (`Discussions::telephone`) : c'est elle qu'une personne reconnaît.
+**Une clé par identité** : `Discussions(Signer)` demande celle du téléphone (`puce`), `DiscussionsDe { id, Signer }` celle de l'identité `id`, à créer
+dans la puce au premier besoin sous un nom tiré de `id`, et à effacer avec elle (`contacts::Action::Depart`) ou par « Se déconnecter ». La réponse revient par
+`DiscussionsDe { id, .. }`. Même clé pour deux identités : `App` laisse partir le message sans preuve, et refuse `Prouver` (`Interdit`).
 Reste côté apps : la clé du visage, donc « C'est bien toi ? » et sa réponse. Tests : `tests/preuve.rs` (12 cas), `tests/discussions.rs`.
