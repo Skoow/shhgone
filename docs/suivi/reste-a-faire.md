@@ -281,8 +281,11 @@ développement seulement : regarder avant d'effacer.
   Reste : 1 par mois pour Confort et Premium, quand le serveur connaîtra l'offre (`compte.ChangerPseudo`, `offres`).
   App faite ; le dessin de l'âge est prêt (`app/lib/commun/age.dart`), posé nulle part.
 - **D42-307** (1er janvier 2027) : logo sur Discussions, Contacts, Appels et Carte. Une barre de verre avec le S en tête ; son point est vert
-  en ligne, rouge hors réseau, et le S se redessine quand le réseau revient. Ni grand S derrière la page, ni geste pour rafraîchir. Discussion
-  non lue : nom en gras et pastille, sans fond ni contour. Reste à décider : montrer si un profil est actif, et où.
+  en ligne, rouge hors réseau, et le S se redessine quand le réseau revient. Ni grand S derrière la page, ni geste pour rafraîchir. Discussions et
+  appels : chaque ligne sur sa carte douce, la même pour toutes ; non lue : nom en gras et pastille, sans autre fond ni contour. Pastilles de la
+  barre petites, au bord de l'icône, jamais dessus. Moments : contour qui se vide jusqu'à l'effacement, rouge sous un quart, temps restant sous le
+  nom, plus de photo de profil en haut. Barre du bas : l'icône choisie s'anime une fois (rien en mouvement réduit). Reste à décider : montrer si
+  un profil est actif (quatre niveaux), et où.
   Dans l'app, la barre et le point sont faits : il suit la vraie connexion (`app/lib/hote/reseau.dart`), rouge après 3 s sans réponse du
   serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore. Reste dans l'app : enlever le
   grand S et les contours, redessiner le S.

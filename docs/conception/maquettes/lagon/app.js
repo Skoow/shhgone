@@ -398,7 +398,7 @@ class App {
     const ec = $(".ecran", this.el), sens = retour ? -1 : k >= 0 && ko >= 0 ? Math.sign(k - ko) : 1;
     if (neuf) { ec.classList.add("arrive"); ec.style.setProperty("--dx", plein(nom) || plein(av0) ? "0px" : sens * (k >= 0 && ko >= 0 ? 14 : 24) + "px"); ec.style.setProperty("--s0", plein(nom) ? 1.04 : plein(av0) ? .97 : 1); }
     if (page) this.quitte(vieux, page, r0, haut0, plein(nom) || plein(av0) ? 0 : sens); if (k < 0) barres.forEach((b) => this.sort(b, { opacity: 0 }, T1));
-    const n = $(".onglets", this.el); if (n) { n.style.setProperty("--k", this.ong ?? k); n.offsetWidth; n.style.setProperty("--k", k); this.ong = k; if (neuf && ko < 0 && av0) n.classList.add("nv"); }
+    const n = $(".onglets", this.el); if (n) { n.style.setProperty("--k", this.ong ?? k); n.offsetWidth; n.style.setProperty("--k", k); this.ong = k; if (neuf && ko < 0 && av0) n.classList.add("nv"); if (neuf && ko >= 0 && ko !== k) n.classList.add("choisi"); }
     $$(".rang>[aria-checked=true],.polices>[aria-checked=true],.motifs>[aria-checked=true]", this.el).forEach((b) => (b.parentNode.scrollLeft = b.offsetLeft - (b.parentNode.clientWidth - b.offsetWidth) / 2));
     $$(".verre", this.el).forEach(Verre);
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui], i = $(".champ textarea", this.el); if (t && i) { i.value = t; this.bouton(); } }
