@@ -1,8 +1,8 @@
-# Pseudos interdits côté serveur (demande du propriétaire, 14 novembre), en plus de reserves.txt
+# Pseudos interdits côté serveur, en plus de reserves.txt
 # (liste commune au moteur, inchangée : vecteurs communs). Formes canoniques produites par
 # pseudo_canon du moteur (cleUnicite du module wasm du salon) : NFKC, minuscules, squelette
-# UTS #39 (« m » → « rn », « 1 » et « i » → « l », « 0 » → « o », depuis le 22 novembre pour « i »), sans espaces ni ponctuation ; le mot
-# d'origine en commentaire de fin de ligne n'est pas lu (tout ce qui suit la forme).
+# UTS #39 (« m » → « rn », « 1 » et « i » → « l », « 0 » → « o »), sans espaces ni ponctuation.
+# Tout ce qui suit la forme sur la ligne (le mot d'origine) n'est pas lu.
 #
 #   exact <forme>     refusé si p_canon est exactement la forme ;
 #   bord <forme>      refusé si p_canon commence ou finit par la forme (rôles : « admin1 »,
@@ -18,7 +18,7 @@
 # Rôles et équipe (reserves.txt a déjà admin, administrateur, modérateur, modération, support,
 # aide, équipe, officiel, système, sécurité, contact, shhgone, shhdrop).
 exact staff
-# Campagne d'essais du 6 décembre (COMPTE-11) : rôles au début ou à la fin du pseudo.
+# Rôles au début ou à la fin du pseudo.
 bord adrnln  admin
 bord support
 bord rnoderat  moderat (moderateur, moderator, moderation)
@@ -41,7 +41,7 @@ exact securlty
 exact systern  system
 exact adrnlnlstrator  administrator
 exact rnoderator  moderator
-# Mots qui imitent l'interface ou une fonction (revue Privixa du 20 décembre) : un compte « Supprimé »,
+# Mots qui imitent l'interface ou une fonction : un compte « Supprimé »,
 # « Inconnu » ou « Everyone » se ferait passer pour un message du système, un compte effacé ou tout un
 # groupe. « bord » pour « supprimé » et « deleted » seulement (« deleteduser », « comptesupprime ») :
 # les autres mots, plus courts ou plus courants, en « exact ».
