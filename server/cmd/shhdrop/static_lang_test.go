@@ -51,8 +51,7 @@ func TestPagesBilingues(t *testing.T) {
 			t.Errorf("%s (%q) : %d %q, %q attendu", tc.path, tc.lang, code, b, tc.want)
 		}
 	}
-	// Décision du 6 décembre (campagne d'essais, n° 16 ; ENVOI-8, OUV-13, TRANS-10) : les pages
-	// de l'application répondent aussi sous « /en » (même fichier) ; une page inconnue reste 404.
+	// Les pages de l'application répondent aussi sous « /en » (même fichier) ; une page inconnue reste 404.
 	for _, tc := range []struct {
 		path string
 		code int

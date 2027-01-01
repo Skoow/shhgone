@@ -149,7 +149,7 @@ func TestTableauDeBord(t *testing.T) {
 	var chaines []string
 	chainesDe(brut, &chaines)
 	for _, c := range chaines {
-		// Seule autre chaîne : l'état de la maintenance, d'un ensemble fermé (ADMIN-4).
+		// Seule autre chaîne : l'état de la maintenance, d'un ensemble fermé.
 		if c != "" && c != "aucune" && c != "annoncee" && c != "imminente" {
 			t.Errorf("chaîne inattendue dans l'état : %q", c)
 		}

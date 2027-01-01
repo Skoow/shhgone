@@ -147,12 +147,11 @@ func runPorte(ferme bool, cfg config.Config, stdout io.Writer, fail func(error) 
 	return 0
 }
 
-// runBannis : « bannir - » et « bannis … » (conception du compte §13, §21.11, §21.14.5).
-// Exige SHH_COMPTES=1 (clé du serveur) et une comptes.db existante. Le pseudo se lit sur l'entrée
-// standard, jamais en argument (historique du shell, /proc/<pid>/cmdline) ; la sortie ne le
-// reprend jamais : seulement l'identifiant B-…. Le compte est bloqué (D42-167) ; le serveur
-// l'efface 7 jours plus tard, sauf « bannis lever <B-…> ». La limite de 20 bannissements par heure
-// ne vaut ici que pour cette commande (mémoire du processus) : qui l'exécute a déjà la machine.
+// runBannis : « bannir - » et « bannis … ». Exige SHH_COMPTES=1 (clé du serveur) et une comptes.db existante. Le
+// pseudo se lit sur l'entrée standard, jamais en argument (historique du shell, /proc/<pid>/cmdline) ; la sortie ne
+// le reprend jamais : seulement l'identifiant B-…. Le compte est bloqué (D42-167) ; le serveur l'efface 7 jours plus
+// tard, sauf « bannis lever <B-…> ». La limite de 20 bannissements par heure ne vaut ici que pour cette commande
+// (mémoire du processus) : qui l'exécute a déjà la machine.
 func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr io.Writer,
 	usage func(string) int, fail func(error) int) int {
 	motif := uint8(10)
@@ -323,11 +322,9 @@ func seuleLigne(b []byte) ([]byte, bool) {
 	return ligne, ligne != nil
 }
 
-// freeze crée un fichier de gel (0600) dans un dossier existant ; idempotent.
-// Dates du fichier et du dossier de données remises à l'epoch tout de suite (elles donnaient
-// l'heure du gel à la milliseconde) ; leur ctime est ramené par le janitor
-// (janitor.brouillerDates), à la minute près. Au mieux : un échec de Chtimes ne change
-// pas le gel.
+// freeze crée un fichier de gel (0600) dans un dossier existant ; idempotent. Dates du fichier et du dossier de
+// données remises à l'epoch (elles donneraient l'heure du gel à la milliseconde) ; leur ctime est ramené à la minute
+// près par le janitor (brouillerDates). Au mieux : un échec de Chtimes ne change pas le gel.
 func freeze(gel string) error {
 	f, err := os.OpenFile(gel, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {

@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// Manifeste de l'application installable : type exact (campagne d'essais du 6 décembre,
-// MOBILE-21 ; sans lui, text/plain avec nosniff). La table de Go ne le connaît pas.
+// Manifeste de l'application installable : type exact, que la table de Go ne connaît pas (sinon text/plain avec
+// nosniff).
 func init() {
 	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
 		panic(err)
@@ -28,21 +28,18 @@ func init() {
 //   - os.Root : aucun lien symbolique ne sort du dossier ;
 //   - tout nom qui commence par « . » (.env, .git/…) → 404 ;
 //   - un dossier n'est jamais listé : son index.html, sinon 404 ;
-//   - un fichier n'est servi qu'à son chemin exact (exactPath) : « /x.html/ », « /x.html//… »
-//     → 404 ;
-//   - repli de l'application monopage : un chemin inconnu dont le dernier segment n'a pas
-//     d'extension sert index.html ; un fichier absent (x.js) → 404. Les liens sont à la
-//     racine (« /#clé », spec §32) : plus de repli particulier sous /s/ ni /m/ ; un chemin
-//     abîmé sans extension charge l'application, qui retire le « # » (UI §12.1) ;
-//   - statut réel : seules les routes de l'application (appRoutes, mêmes que
-//     web/src/app/router.svelte.ts) répondent 200 ; tout autre chemin sans extension reçoit
-//     index.html avec le statut 404 (l'application y affiche « Cette page n'existe pas. »),
+//   - un fichier n'est servi qu'à son chemin exact (exactPath) : « /x.html/ », « /x.html//… » → 404 ;
+//   - repli de l'application monopage : un chemin inconnu dont le dernier segment n'a pas d'extension sert index.html
+//     ; un fichier absent (x.js) → 404. Les liens sont à la racine (« /#clé ») ; un chemin abîmé sans extension
+//     charge l'application, qui retire le « # » ;
+//   - statut réel : seules les routes de l'application (appRoutes, mêmes que web/src/app/router.svelte.ts) répondent
+//     200 ; tout autre chemin sans extension reçoit index.html avec le statut 404 (« Cette page n'existe pas. »),
 //     jamais un « soft 404 » en 200.
 //
 // Les en-têtes de sécurité sont posés par api.New autour de ce gestionnaire.
 //
-// comptes (SHH_COMPTES=1) : les pages du compte (compteRoutes) répondent 200 aussi ; sans le
-// compte, 404 comme toute page inconnue.
+// comptes (SHH_COMPTES=1) : les pages du compte (compteRoutes) répondent 200 aussi ; sans le compte, 404 comme toute
+// page inconnue.
 func staticHandler(dir string, comptes bool) (http.Handler, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -59,8 +56,8 @@ func staticHandler(dir string, comptes bool) (http.Handler, error) {
 			http.Error(w, "méthode non permise", http.StatusMethodNotAllowed)
 			return
 		}
-		// Adresses courantes des pages du compte (campagne d'essais du 6 décembre, COMPTE-20) :
-		// redirection permanente (308) vers la page du compte ; cible fixe, sans la requête.
+		// Adresses courantes des pages du compte : redirection permanente (308) vers la page du compte ; cible fixe,
+		// sans la requête.
 		if to, ok := raccourcisCompte[r.URL.Path]; ok && comptes {
 			http.Redirect(w, r, to, http.StatusPermanentRedirect)
 			return
@@ -80,9 +77,8 @@ func staticHandler(dir string, comptes bool) (http.Handler, error) {
 			http.NotFound(w, r)
 			return
 		}
-		// Page de l'application demandée en anglais (« /en/account » ; décision du propriétaire du
-		// 6 décembre, campagne d'essais, n° 16) : la même que sans « /en » ; le script garde le mot
-		// « en » sur l'appareil et retire « /en » de l'adresse.
+		// Page de l'application demandée en anglais (« /en/account ») : la même que sans « /en » ; le script garde le
+		// mot « en » sur l'appareil et retire « /en » de l'adresse.
 		rp := r.URL.Path
 		if rest, ok := strings.CutPrefix(rp, "/en/"); ok && rest != "" {
 			if _, bilingue := enVersion["/"+rest]; !bilingue {
@@ -312,7 +308,7 @@ var compteRoutes = map[string]bool{
 	"/account":          true,
 	"/account/sign-in":  true,
 	"/account/recovery": true,
-	"/account/profile":  true, // ancienne page Profil : le client la remplace par « /account »
+	"/account/profile":  true, // le client la remplace par « /account »
 }
 
 // indexedPaths : pages publiques indexées (web/src/app/seo.ts, INDEXED) et leurs versions

@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// Référencement (audit du 28 novembre) : « noindex » dans l'en-tête de toute page HTML qui n'est
-// pas une page publique indexée ; 404 précompressé ; barre oblique finale redirigée (301) vers la
-// page sans elle ; image d'aperçu de lien en cache un jour.
+// Référencement : « noindex » dans l'en-tête de toute page HTML qui n'est pas une page publique indexée ; 404
+// précompressé ; barre oblique finale redirigée (301) vers la page sans elle ; image d'aperçu de lien en cache un
+// jour.
 func TestReferencementStatique(t *testing.T) {
 	static := t.TempDir()
 	for n, b := range map[string]string{

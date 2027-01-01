@@ -79,7 +79,7 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "admin":
-		// L'aide ne demande ni configuration ni dossier de données (ADMIN-13).
+		// L'aide ne demande ni configuration ni dossier de données.
 		if len(args) >= 3 && (args[2] == "help" || args[2] == "--help" || args[2] == "-h" || args[2] == "aide") {
 			fmt.Fprint(stdout, aideAdmin)
 			return 0
@@ -596,9 +596,8 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if cpt != nil {
 		// Vidages du WAL demandés par les effacements : au plus un par seconde, hors des requêtes.
 		entretien.Go(func() { cpt.vidage.Run(jctx) })
-		// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go,
-		// bannis depuis 7 jours, sessions échues, demandes de contact de 30 jours), au démarrage puis
-		// au premier tour de chaque jour UTC.
+		// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus ; bannis depuis 7 jours,
+		// sessions échues, demandes de contact de 30 jours), au démarrage puis au premier tour de chaque jour UTC.
 		entretien.Go(func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour) })
 		entretien.Go(func() { janitor.Demandes(jctx, func() error { return cpt.svc.Echeances(cfg.Now()) }, time.Minute) })
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })

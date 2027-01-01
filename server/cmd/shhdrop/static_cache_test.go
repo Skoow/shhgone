@@ -94,7 +94,7 @@ func TestCacheControlEndToEnd(t *testing.T) {
 			}
 		}
 	}
-	// MOBILE-21 : le manifeste est servi avec son type.
+	// Le manifeste est servi avec son type.
 	if res := get("GET", "/manifest.webmanifest", "identity"); res.Header.Get("Content-Type") != "application/manifest+json" {
 		t.Errorf("manifeste : type %q", res.Header.Get("Content-Type"))
 	}

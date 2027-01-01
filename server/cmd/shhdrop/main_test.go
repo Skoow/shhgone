@@ -130,8 +130,8 @@ func TestServeForcedShutdown(t *testing.T) {
 	}
 }
 
-// Revue finale : à l'arrêt (SIGTERM), l'entretien (janitor, vidages) continue tant que
-// srv.Shutdown laisse finir les requêtes en cours, et ne s'arrête qu'après.
+// À l'arrêt (SIGTERM), l'entretien (janitor, vidages) continue tant que srv.Shutdown laisse finir les requêtes en
+// cours, et ne s'arrête qu'après.
 func TestEntretienTenuPendantLArret(t *testing.T) {
 	old, oldHook := shutdownTimeout, entretienDemarre
 	shutdownTimeout = 2 * time.Second

@@ -213,7 +213,7 @@ func TestServeStaticDir(t *testing.T) {
 	if code, body, _ := get("GET", "/security"); code != 200 || !strings.Contains(body, "<title>Shhdrop</title>") {
 		t.Fatalf("/security sans security.html : %d %q", code, body)
 	}
-	// Plus de repli particulier sous /s/ et /m/ : un fichier absent avec extension → 404 partout.
+	// Un fichier absent avec extension → 404 partout.
 	for _, p := range []string{"/assets/missing.js", "/s/AAAAAAAAAAAAAAAAAAAAAA.", "/m/x/y.png", "/s/a.js", "/sx/a.js", "/api/x.js"} {
 		if code, body, _ := get("GET", p); code != 404 || strings.Contains(body, "<title>Shhdrop</title>") {
 			t.Fatalf("%s : %d %q", p, code, body)
@@ -236,8 +236,8 @@ func TestServeStaticDir(t *testing.T) {
 	}
 }
 
-// Tâche M, point 1 : un volume dédié contient lost+found (créé par mkfs ext4) ; il ne doit
-// pas faire passer le dossier pour celui d'un autre programme.
+// Un volume dédié contient lost+found (créé par mkfs ext4) ; il ne doit pas faire passer le dossier pour celui d'un
+// autre programme.
 func TestServeIgnoresLostAndFound(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "lost+found"), 0o700); err != nil {
@@ -259,8 +259,7 @@ func TestServeIgnoresLostAndFound(t *testing.T) {
 	}
 }
 
-// Tâche M, point 10 : une sonde laissée par un arrêt brutal est supprimée au démarrage ;
-// rien d'autre n'est touché.
+// Une sonde laissée par un arrêt brutal est supprimée au démarrage ; rien d'autre n'est touché.
 func TestServeRemovesLeftoverProbes(t *testing.T) {
 	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
@@ -284,8 +283,7 @@ func TestServeRemovesLeftoverProbes(t *testing.T) {
 	}
 }
 
-// Tâche M, point 6 : Statfs_t.Bsize n'est pas l'unité de Bavail sur tous les systèmes de
-// fichiers ; Frsize l'est quand il est non nul.
+// Statfs_t.Bsize n'est pas l'unité de Bavail sur tous les systèmes de fichiers ; Frsize l'est quand il est non nul.
 func TestAvailBytes(t *testing.T) {
 	if got := availBytes(1000, 4096, 512); got != 1000*512 {
 		t.Fatal(got)

@@ -49,9 +49,8 @@ func (d adminDeps) vidagesRates() (n int64) {
 	return n
 }
 
-// buildID : empreinte du commit compilé, posée à la compilation (-ldflags "-X main.buildID=…",
-// deploy/Dockerfile) : l'image de production est construite sans dossier .git ni empreinte
-// vcs (-buildvcs=false), et la page ne pouvait pas dire quel code tourne. Vide : repli sur
+// buildID : empreinte du commit compilé, posée à la compilation (-ldflags "-X main.buildID=…", deploy/Dockerfile) :
+// l'image de production est construite sans dossier .git ni empreinte vcs (-buildvcs=false). Vide : repli sur
 // l'empreinte vcs du binaire.
 var buildID string
 
@@ -191,8 +190,8 @@ func unfreeze(gel string) error {
 	return nil
 }
 
-// adminState : état agrégé, lu à l'instant (inventaire A à G de la conception, phase 1).
-// Rien n'est gardé d'une lecture à l'autre, sauf les derniers relevés de la machine.
+// adminState : état agrégé, lu à l'instant. Rien n'est gardé d'une lecture à l'autre, sauf les derniers relevés de la
+// machine.
 func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	var st adminui.State
 	depuis := time.Since(d.start)

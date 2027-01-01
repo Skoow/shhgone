@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// Campagne d'essais du 6 décembre (COMPTE-20) : « /login »… redirigés (308) vers les
-// pages du compte quand le compte est actif ; sans lui, 404 comme toute page inconnue.
+// « /login »… redirigés (308) vers les pages du compte quand le compte est actif ; sans lui, 404 comme toute page
+// inconnue.
 func TestRaccourcisCompte(t *testing.T) {
 	static := t.TempDir()
 	for _, n := range []string{"index.html", "app.html"} {

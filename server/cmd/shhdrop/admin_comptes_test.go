@@ -23,8 +23,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Comptes : tableau de bord et ligne de commande du bannissement, branchés sur le vrai service.
-// Bannissement par compte seulement (conception du compte par passkey §7.4).
+// Comptes : tableau de bord et ligne de commande du bannissement, branchés sur le vrai service. Bannissement par
+// compte seulement.
 
 func coffreTest(magic string) []byte {
 	b := make([]byte, 4096+45)

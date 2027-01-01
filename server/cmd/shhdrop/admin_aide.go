@@ -1,8 +1,7 @@
 package main
 
-// Aide et état en ligne de commande (décision du propriétaire du 6 décembre, campagne d'essais, n° 37 ;
-// ADMIN-12, ADMIN-13) : la commande de secours (SSH seul, parfois depuis un téléphone) doit
-// suffire sans le tableau de bord, désactivé par défaut.
+// Aide et état en ligne de commande : la commande de secours (SSH seul, parfois depuis un téléphone) doit suffire
+// sans le tableau de bord, désactivé par défaut.
 
 import (
 	"encoding/json"

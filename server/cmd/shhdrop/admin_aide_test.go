@@ -11,8 +11,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/config"
 )
 
-// Décision du propriétaire du 6 décembre (campagne d'essais, n° 37 ; ADMIN-13) : « help » sans
-// configuration ni dossier de données ; chaque erreur d'usage renvoie vers l'aide.
+// « help » fonctionne sans configuration ni dossier de données ; chaque erreur d'usage renvoie vers l'aide.
 func TestAdminAide(t *testing.T) {
 	for _, a := range [][]string{{"shhdrop", "help"}, {"shhdrop", "--help"}, {"shhdrop", "admin", "help"}, {"shhdrop", "admin", "-h"}} {
 		var o, e bytes.Buffer

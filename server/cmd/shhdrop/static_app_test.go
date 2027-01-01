@@ -41,13 +41,13 @@ func TestAccueilEcritSeulementSurLaRacine(t *testing.T) {
 	if code, body := get("/verify"); code != 200 || strings.Contains(body, "ACCUEIL ECRIT") {
 		t.Fatalf("/verify : %d, app.html attendu (sans l'accueil écrit)", code)
 	}
-	// Adresses de l'ancien service : introuvables, comme toute adresse inconnue.
+	// Adresses qui n'existent pas : introuvables, comme toute adresse inconnue.
 	for _, p := range []string{"/s", "/send", "/shares", "/room", "/room/new", "/rooms", "/pricing", "/pricing/buy", "/account/sign-up", "/register"} {
 		if code, body := get(p); code != 404 || body != "<!doctype html><title>Shhgone</title><div id=\"app\"></div>" {
 			t.Errorf("%s : %d %q", p, code, body)
 		}
 	}
-	// Page « Téléchargements » retirée (D42-33) : introuvable, comme toute adresse inconnue.
+	// /downloads n'existe pas (D42-33).
 	if code, _ := get("/downloads"); code != 404 {
 		t.Fatalf("/downloads : %d, 404 attendu (page retirée)", code)
 	}
