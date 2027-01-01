@@ -414,7 +414,9 @@ impl Tel {
                 let ok = true;
                 E::DepartRange { ecriture, ok }
             }
-            C::Qr { .. } | C::Lien { .. } => panic!("aucun QR ni lien dans ces essais"),
+            C::Qr { .. } | C::Lien { .. } | C::EtatLien { .. } => {
+                panic!("aucun QR ni lien dans ces essais")
+            }
             C::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
             C::Requete { requete, quoi } => {
                 let route = match quoi.route.strip_prefix("requests/") {

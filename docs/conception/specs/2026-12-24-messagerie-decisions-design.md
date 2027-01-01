@@ -1513,7 +1513,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Lien** : 24 h, une seule personne, jamais « vérifié » (un lien se transfère). Codé le 31 décembre (serveur et moteur). Il sert à se faire ajouter par
     quelqu'un qui n'est pas à côté. Le serveur ne garde que l'empreinte d'un jeton, avec la boîte et l'heure de fin arrondie à l'heure suivante (24 à 25 h) ; dix liens en attente par boîte, le plus
     ancien cède la place. Forme du lien : D42-282.
-  - **Limites du lien** : il est usé dès qu'il est ouvert, même si la demande n'est jamais envoyée ou si la réponse se perd (il faut en redemander un) ; envoyé, il ne s'annule pas, il expire ; qui
+  - **Limites du lien** : il est usé dès qu'il est ouvert, même si la demande n'est jamais envoyée ou si la réponse se perd (il faut en redemander un) ; envoyé, il se coupe depuis « Suis-je trouvable ? » (D42-282) ; qui
     l'intercepte avant la bonne personne peut demander un contact à sa place, que la personne reste libre de refuser.
   - Ils marchent même introuvable et en mode strict : c'est la personne qui choisit à qui les donner.
 - **Mode strict, précision** : il ne ferme pas les groupes. Seuls les contacts peuvent inviter, et la personne accepte avant d'entrer, sauf si elle coupe elle-même ce réglage.
@@ -1837,7 +1837,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **App modifiée** : bloc d'une autre taille refusé (400) ; lien deviné, 2 puissance 128 essais, chacun payé d'un jeton ; lien posé sans tenir la boîte,
     refusé (403) ; bloc plein de n'importe quoi, il ne trompe que qui ouvre ce lien-là, et l'app le refuse.
   - **Limites** : celles de D42-264. Ouvrir son propre lien l'use aussi : l'app ne sait à qui il mène qu'après l'avoir ouvert.
-  - **Essais** : `lien_test.go`, `TestCleParLien`, `lien_*` du moteur, vecteur `lien` de `demande-v3.json`, secret d'un lien en attente cherché sans succès
+  - **Valable ou coupé** (codé le 1er janvier 2027 ; change « envoyé, il ne s'annule pas » de D42-264) : `POST /api/requests/{boite}/links` (preuve `s_boite`, `couper`) rend l'heure
+    de fin du dernier lien encore valable, 0 sinon ; `couper` efface d'abord tous les liens de la boîte. « Suis-je trouvable ? » le montre et le coupe. Le serveur n'apprend rien : il tient déjà ces
+    lignes et reçoit déjà cette preuve à chaque relève. L'auteur, lui, voit qu'un lien a été ouvert, jamais par qui, même si aucune demande ne suit.
+    **App modifiée** : l'état ou la coupe des liens d'une autre boîte demande son secret (403, même réponse pour une boîte inconnue) ; même limite de requêtes que les routes voisines. **Limite** : qui a ouvert
+    le lien avant la coupe peut encore envoyer sa demande, à refuser. Temps : 0,012 ms, pose d'un lien 0,44 ms sur la même machine.
+  - **Essais** : `TestEtatLien`, `etat_et_coupe_d_un_lien`, le vrai serveur ; `lien_test.go`, `TestCleParLien`, `lien_*` du moteur, vecteur `lien` de `demande-v3.json`, secret d'un lien en attente cherché sans succès
     dans tout ce que le vrai serveur reçoit et garde.
   - **Temps, avant puis après** : poser un lien 0,36 puis 0,29 ms ; obtenir la clé, 0,41 ms par la voie d'avant (mesurée avec un QR), 0,44 ms par le lien, bloc compris.
 - **D42-285, réponses du propriétaire du 1er janvier 2027** :

@@ -797,6 +797,10 @@ impl Tete {
             }
             "qr" => contact(C::AfficherQr { demande }),
             "lien" => contact(C::CreerLien { demande }),
+            "etat_lien" => contact(C::EtatLien {
+                demande,
+                couper: r.vrai("couper")?,
+            }),
             "relever" => contact(C::Relever { demande }),
             "accepter" => contact(C::Accepter {
                 demande,
@@ -2132,6 +2136,12 @@ impl Tete {
                 if let Some(Demande::Ecran(n)) = self.demandes.remove(&demande) {
                     let r = resultat.map_err(|e| mot_contact(&e));
                     self.rendre(n, r, |x| json!({ "texte": *x }));
+                }
+            }
+            Q::EtatLien { demande, resultat } => {
+                if let Some(Demande::Ecran(n)) = self.demandes.remove(&demande) {
+                    let r = resultat.map_err(|e| mot_contact(&e));
+                    self.rendre(n, r, |fin| json!({ "fin": fin.map(|s| s * 1000) }));
                 }
             }
             Q::Relevees { demande, resultat } => {

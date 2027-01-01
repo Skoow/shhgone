@@ -221,6 +221,13 @@ fn demandes_suggestions_qr_et_suite() {
     // Lien d'invitation : la première personne seulement.
     let r = m.demande(d.tel, "lien", |demande| de(None, C::CreerLien { demande }));
     let Rendu::Qr(lien) = r else { unreachable!() };
+    let vaut = |m: &mut Monde, couper| {
+        let r = m.demande(d.tel, "état du lien", |demande| {
+            de(None, C::EtatLien { demande, couper })
+        });
+        matches!(r, Rendu::Lien(Some(_)))
+    };
+    assert!(vaut(&mut m, false));
     let ouvre = |m: &mut Monde, tel| {
         let texte = lien.clone();
         let r = m.demande(tel, "lien ouvert", |demande| {
@@ -230,6 +237,14 @@ fn demandes_suggestions_qr_et_suite() {
     };
     assert_eq!([ouvre(&mut m, a.tel), ouvre(&mut m, c.tel)], [true, false]);
     assert_eq!(lien.len(), 22);
+    assert!(
+        m.srv
+            .sql("comptes.db", "SELECT e FROM annuaire_liens")
+            .is_empty()
+    );
+    assert!(!vaut(&mut m, false));
+    m.demande(d.tel, "lien", |demande| de(None, C::CreerLien { demande }));
+    assert!(vaut(&mut m, false) && !vaut(&mut m, true));
     assert!(
         m.srv
             .sql("comptes.db", "SELECT e FROM annuaire_liens")
@@ -289,7 +304,8 @@ fn demandes_suggestions_qr_et_suite() {
     let l = m.srv.http.borrow();
     let vues: BTreeSet<&str> = l.iter().map(|e| famille(&e.chemin)).collect();
     for x in [
-        "window", "search", "suggest", "/", "/qr", "/link", "links", "/key", "/read", "/ack",
+        "window", "search", "suggest", "/", "/qr", "/link", "/links", "links", "/key", "/read",
+        "/ack",
     ] {
         assert!(vues.contains(x), "témoin : {x} dans {vues:?}");
     }

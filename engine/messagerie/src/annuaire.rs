@@ -407,6 +407,13 @@ pub fn poser_lien(boite: &[u8; 16], s_boite: &[u8; 32], l: &LienNeuf) -> Requete
     requete(Methode::Post, route, false, Some(corps))
 }
 
+/// Mes liens pas encore ouverts, qui cessent tous de valoir si `couper` ; preuve `s_boite` ; [`lire_etat_lien`].
+pub fn etat_lien(boite: &[u8; 16], s_boite: &[u8; 32], couper: bool) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "couper": couper });
+    let route = format!("requests/{}/links", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
 /// Ouvre un lien, qui ne vaut plus ensuite (jeton de demande) ; [`lire_lien`].
 pub fn ouvrir_lien(lien: &[u8; 32], jeton: &[u8]) -> Requete {
     let corps = json!({ "jeton": b64u(jeton), "lien": b64u(lien) });
@@ -515,6 +522,12 @@ pub fn lire_creation(r: &Reponse) -> Resultat<(Vec<u8>, u32, Option<u64>)> {
 /// Réponse sans contenu utile : un objet JSON tout de même.
 pub fn lire_rien(r: &Reponse) -> Resultat<()> {
     objet(r).map(|_| ())
+}
+
+/// Fin (secondes) du dernier lien encore valable ; `None` : aucun.
+pub fn lire_etat_lien(r: &Reponse) -> Resultat<Option<u64>> {
+    let fin = entier(objet(r)?.get("fin"))?;
+    Ok((fin > 0).then_some(fin))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -45,6 +45,8 @@ pub enum Rendu {
     Trouve(Option<Resultat>),
     Suggerees(Option<Vec<String>>),
     Qr(Zeroizing<String>),
+    /// Fin du dernier lien encore valable.
+    Lien(Option<u64>),
     Relevees(Vec<DemandeRecue>),
     Identite(IdIdentite),
     /// Nom du canal où mène un lien.
@@ -617,6 +619,10 @@ impl Tel {
             }
             Q::Qr { demande, resultat } | Q::Lien { demande, resultat } => {
                 self.finir(demande, Rendu::Qr(resultat.unwrap()));
+                return None;
+            }
+            Q::EtatLien { demande, resultat } => {
+                self.finir(demande, Rendu::Lien(resultat.unwrap()));
                 return None;
             }
             Q::Reveiller { .. } => panic!("action de la machine rendue à l'app"),

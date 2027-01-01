@@ -145,6 +145,8 @@ pub(super) struct Etat {
     affichage: Option<Affichage>,
     /// Lien en cours de pose : la demande, la requête et le secret, gardé nulle part ailleurs.
     lien: Option<(u64, u64, Zeroizing<[u8; 16]>)>,
+    /// États de mes liens demandés : requête, puis demande.
+    etats_lien: BTreeMap<u64, u64>,
     /// QR affichés depuis l'ouverture et pas encore utilisés : une demande écrite en quelques minutes prouve
     /// encore le sien.
     affiches: VecDeque<(u64, Zeroizing<[u8; 16]>)>,
@@ -330,6 +332,48 @@ impl Identite {
         };
         let resultat = pose.map(|()| Zeroizing::new(b64u(&*secret)));
         out.push(Action::Lien { demande, resultat });
+        true
+    }
+
+    pub(super) fn etat_lien(
+        &mut self,
+        commun: &mut Commun,
+        demande: u64,
+        couper: bool,
+        out: &mut Vec<Action>,
+    ) {
+        let pret = match self.ferme {
+            true => Err(Erreur::Ferme),
+            false => boite(commun, self.soi),
+        };
+        match pret {
+            Ok((s, boite)) => {
+                let n = commun.demander(annuaire::etat_lien(&boite, &s, couper), out);
+                self.demandes.etats_lien.insert(n, demande);
+            }
+            Err(e) => {
+                let resultat = Err(e);
+                out.push(Action::EtatLien { demande, resultat });
+            }
+        }
+    }
+
+    /// Réponse à la requête `n` : ce que valent mes liens.
+    pub(super) fn lien_dit(
+        &mut self,
+        cx: &Cx,
+        n: u64,
+        r: Option<&Recue>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some(demande) = self.demandes.etats_lien.remove(&n) else {
+            return false;
+        };
+        let resultat = match r {
+            None => Err(Erreur::Reseau),
+            Some(r) => annuaire::lire_etat_lien(&r.http(cx)).map_err(Erreur::Annuaire),
+        };
+        out.push(Action::EtatLien { demande, resultat });
         true
     }
 

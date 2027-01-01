@@ -567,6 +567,8 @@ pub enum Evenement {
     AfficherQr { demande: u64 },
     /// Lien d'invitation neuf (D42-264) : 24 h, une seule personne. Un à la fois. Fin : [`Action::Lien`].
     CreerLien { demande: u64 },
+    /// Un de mes liens peut-il encore servir ? `couper` : plus aucun. Fin : [`Action::EtatLien`].
+    EtatLien { demande: u64, couper: bool },
     /// Fiche du compte d'un lien reçu (`texte` : SECRET, les 22 caractères après le « # »), qui ne vaut plus ensuite, même sans demande envoyée.
     /// Fin : [`Action::Trouve`] (`None` : déjà ouvert ou échu).
     ChercherLien {
@@ -806,6 +808,11 @@ pub enum Action {
     Lien {
         demande: u64,
         resultat: Result<Zeroizing<String>, Erreur>,
+    },
+    /// Fin d'un [`Evenement::EtatLien`] : jusqu'à quand le dernier lien vaut (s) ; `None` : aucun.
+    EtatLien {
+        demande: u64,
+        resultat: Result<Option<u64>, Erreur>,
     },
     /// Photo d'une demande acceptée, pour la discussion ([`crate::discussions::Evenement::Vignette`]).
     Vignette {
@@ -2172,6 +2179,9 @@ impl Identite {
             Evenement::Relever { demande } => self.relever(commun, demande, out),
             Evenement::AfficherQr { demande } => self.afficher_qr(commun, demande, out),
             Evenement::CreerLien { demande } => self.creer_lien(commun, demande, out),
+            Evenement::EtatLien { demande, couper } => {
+                self.etat_lien(commun, demande, couper, out);
+            }
             Evenement::Accepter { demande, n } => {
                 self.trancher(commun, demande, n, demandes::Choix::Accepter, out)
             }
@@ -2958,6 +2968,7 @@ impl Identite {
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
             if self.qr_pose(commun, cx, requete, r.as_ref(), out)
                 || self.lien_pose(cx, requete, r.as_ref(), out)
+                || self.lien_dit(cx, requete, r.as_ref(), out)
                 || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
                 || self.limite_repondue(cx, requete, r.as_ref(), out)
             {

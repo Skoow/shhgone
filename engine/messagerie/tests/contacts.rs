@@ -149,6 +149,7 @@ struct App {
     photos: Vec<(Ik, Option<String>)>,
     trouves: BTreeMap<u64, Result<Option<Resultat>, Erreur>>,
     qrs: BTreeMap<u64, Result<Zeroizing<String>, Erreur>>,
+    etats_lien: BTreeMap<u64, Result<Option<u64>, Erreur>>,
     suggestions: BTreeMap<u64, Result<Option<Vec<String>>, Erreur>>,
 }
 
@@ -231,6 +232,7 @@ impl App {
             photos: Vec::new(),
             trouves: BTreeMap::new(),
             qrs: BTreeMap::new(),
+            etats_lien: BTreeMap::new(),
             suggestions: BTreeMap::new(),
         }
     }
@@ -606,6 +608,10 @@ impl App {
                 assert!(self.resultats.insert(demande, resultat).is_none());
                 return None;
             }
+            Action::EtatLien { demande, resultat } => {
+                assert!(self.etats_lien.insert(demande, resultat).is_none());
+                return None;
+            }
             Action::Qr { demande, resultat } | Action::Lien { demande, resultat } => {
                 assert!(self.qrs.insert(demande, resultat).is_none());
                 return None;
@@ -959,6 +965,14 @@ impl App {
         self.derouler(srv, actions);
         let r = self.qrs.remove(&demande).expect("lien sans réponse");
         r.map(|x| x.to_string())
+    }
+
+    fn etat_lien(&mut self, srv: &mut Serveur, couper: bool) -> Result<Option<u64>, Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let actions = self.envoyer(Evenement::EtatLien { demande, couper });
+        self.derouler(srv, actions);
+        self.etats_lien.remove(&demande).expect("état sans réponse")
     }
 
     fn ouvrir_lien(&mut self, srv: &mut Serveur, texte: &str) -> Result<Option<Resultat>, Erreur> {
@@ -3809,6 +3823,27 @@ fn lien_pas_pose_ou_echu() {
     let lien = b.qrs.remove(&900).unwrap().unwrap();
     srv.maintenant += 24 * 3_600_000;
     a.t = srv.maintenant;
+    assert!(a.ouvrir_lien(&mut srv, &lien).unwrap().is_none());
+}
+
+/// Un lien dit jusqu'à quand il vaut, tant qu'il n'a pas servi ; coupé, il n'ouvre plus rien.
+#[test]
+fn etat_et_coupe_d_un_lien() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    assert_eq!(b.etat_lien(&mut srv, false), Ok(None));
+    let lien = b.creer_lien(&mut srv).unwrap();
+    let fin = srv.maintenant / 1000 + 24 * 3600;
+    assert_eq!(b.etat_lien(&mut srv, false), Ok(Some(fin)));
+    assert_eq!(a.etat_lien(&mut srv, true), Ok(None));
+    assert!(a.ouvrir_lien(&mut srv, &lien).unwrap().is_some());
+    assert_eq!(b.etat_lien(&mut srv, false), Ok(None));
+    let lien = b.creer_lien(&mut srv).unwrap();
+    srv.coupee = Some(ETAT_LIEN);
+    assert_eq!(b.etat_lien(&mut srv, true), Err(Erreur::Reseau));
+    srv.coupee = None;
+    assert_eq!(b.etat_lien(&mut srv, true), Ok(None));
     assert!(a.ouvrir_lien(&mut srv, &lien).unwrap().is_none());
 }
 

@@ -152,6 +152,9 @@ fn requetes_sans_session() {
     sans_session(&r, Methode::Post, &route("/link"));
     let attendu = json!({ "s_boite": b(9, 32), "lien": b(16, 32), "bloc": b(17, 80) });
     assert_eq!(json_de(&r), attendu);
+    let r = annuaire::etat_lien(&boite, &s_boite, true);
+    sans_session(&r, Methode::Post, &route("/links"));
+    assert_eq!(json_de(&r), json!({ "s_boite": b(9, 32), "couper": true }));
     let r = annuaire::ouvrir_lien(&[16; 32], &[12; 6]);
     sans_session(&r, Methode::Post, "links");
     assert_eq!(json_de(&r), json!({ "jeton": b(12, 6), "lien": b(16, 32) }));

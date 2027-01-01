@@ -449,7 +449,7 @@ fn ligne(
     Some(json!({
         "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": if l.note.is_some() { 0 } else { l.minuteur }, "etat": etat(conv, l, vu.is_some(), maintenant),
-        "fin": fin.map(|_| l.echeance()),
+        "fin": fin.map(|_| l.echeance()), "lu": vu,
         "auteur": auteur.map(|a| b64u(a)), "nom": note.map(|n| n.nom.as_str()),
         "reactions": l.reactions.iter().map(|(k, e)| json!([b64u(k), e])).collect::<Vec<_>>(),
         "totaux": totaux.map(|t| &t.emojis),

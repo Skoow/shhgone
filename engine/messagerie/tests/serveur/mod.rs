@@ -33,6 +33,7 @@ pub const SUGGESTION: &str = "POST directory/suggest";
 pub const KP: &str = "POST requests/B/key";
 pub const QR: &str = "POST requests/B/qr";
 pub const LIEN: &str = "POST requests/B/link";
+pub const ETAT_LIEN: &str = "POST requests/B/links";
 pub const OUVRIR: &str = "POST links";
 pub const LIRE: &str = "POST requests/B/read";
 pub const ACCUSE: &str = "POST requests/B/ack";
@@ -270,6 +271,7 @@ impl Serveur {
             Some(x) if x.ends_with("/key") => KP.to_owned(),
             Some(x) if x.ends_with("/qr") => QR.to_owned(),
             Some(x) if x.ends_with("/link") => LIEN.to_owned(),
+            Some(x) if x.ends_with("/links") => ETAT_LIEN.to_owned(),
             Some(x) if x.ends_with("/read") => LIRE.to_owned(),
             Some(x) if x.ends_with("/ack") => ACCUSE.to_owned(),
             Some(_) => DEPOT.to_owned(),
@@ -647,6 +649,19 @@ impl Serveur {
                     fin: maintenant + 24 * 3_600_000,
                 });
                 json!({})
+            }
+            (Methode::Post, route)
+                if route.starts_with("requests/") && route.ends_with("/links") =>
+            {
+                assert!(!r.session);
+                let boite = unb64u(&route[9..route.len() - 6]).unwrap();
+                let boite: [u8; 16] = boite.try_into().unwrap();
+                assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
+                let couper = j["couper"].as_bool().expect("couper");
+                self.liens.retain(|l| !couper || l.boite != boite);
+                let l = self.liens.iter().filter(|l| l.boite == boite);
+                let fin = l.map(|l| l.fin).filter(|f| *f > maintenant).max();
+                json!({ "fin": fin.unwrap_or(0) / 1000 })
             }
             (Methode::Post, route)
                 if route.starts_with("requests/") && route.ends_with("/read") =>
