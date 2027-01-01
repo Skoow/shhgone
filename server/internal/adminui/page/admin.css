@@ -52,6 +52,19 @@ code { background: var(--surface-3); padding: .0625rem .375rem; border-radius: 4
 .entree h1 { font-size: 1.625rem; margin: 1.25rem 0 .5rem; }
 .entree .agir { width: 100%; }
 
+.lecture-boite {
+  width: min(40rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.5rem; overflow-y: auto;
+  color: var(--text); background: var(--surface); border: 1px solid var(--hair-2); border-radius: var(--r-lg);
+}
+.lecture-boite::backdrop { background: rgb(0 0 0 / .6); }
+.lecture-boite form { display: grid; gap: .5rem; margin-top: 1rem; }
+.lecture-boite form[hidden] { display: none; }
+.texte-lu { padding: .875rem 0; border-bottom: 1px solid var(--hair); }
+.texte-lu .dit { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lecture-boite :is(img, video) { display: block; max-width: 100%; max-height: 70dvh; margin-top: .5rem; border-radius: var(--r-lg); }
+.lecture-boite :is(.agir, .discret, .resultat) { margin-top: .5rem; }
+#lecture-fermer { margin-top: 1rem; }
+
 /* ----- Cadre : rail à gauche, une rubrique à droite. Chaque colonne défile seule. ----- */
 .cadre { display: grid; grid-template-columns: 15rem minmax(0, 1fr); height: 100vh; height: 100dvh; }
 .rail {

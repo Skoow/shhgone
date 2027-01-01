@@ -9,7 +9,7 @@
 #   4. Contrôles du texte des scripts (ordre, aucune exécution de deploy/.env).
 #   5. En root seulement (sudo deploy/test-outils.sh), dans un espace de montage à part (volume
 #      en mémoire, /etc recouvert : rien n'est écrit dans le vrai /etc) : secret.sh, --liste,
-#      lien-acces.sh, admin-jeton.sh, etat.sh et secrets_auto (commun.sh), pour de vrai, avec un
+#      lien-acces.sh, admin-lien.sh, etat.sh et secrets_auto (commun.sh), pour de vrai, avec un
 #      terminal simulé (python3, pty). Sinon, sauté (dit).
 set -uo pipefail
 export LC_ALL=C.UTF-8
@@ -160,7 +160,7 @@ awk_int=$(grep -nE '(~|match\(|sub\(|gsub\(|split\([^,]*,[^,]*,)[[:space:]]*/[^/
 # dans .env (SHH_ENV_ESSAIS : commande, fichier d'état, racine, horloge des essais), SOIT un réglage
 # légitime de cette liste (env.example, README, compose.yaml, en-têtes des scripts). Une variable
 # nouvelle non classée fait échouer l'essai : la classer ici ou dans lire-env.sh.
-REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_ADMIN_TOKEN SHH_ADMIN_TOKEN_SHA256 SHH_AGE_VERSION SHH_ALERTE_A
+REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_AGE_VERSION SHH_ALERTE_A
  SHH_ALERTE_DKIM_SELECTEURS SHH_ALERTE_FROM SHH_ALERTE_GITHUB_DEPOT SHH_ALERTE_PHRASE SHH_ALERTE_SMTP_HOST
  SHH_ALERTE_SMTP_USER SHH_APPELS SHH_BUILD_ID SHH_CADDYFILE_SHA256 SHH_CADDY_CPUS SHH_CADDY_MEM SHH_COMPTES
  SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_IMAGE
@@ -422,7 +422,7 @@ grep -q -- '-t "$image" "$ctx"' "$here/preprod.sh" || ko "preprod.sh : construct
 grep -q -- '-f "$ctx/deploy/Dockerfile"' "$here/preprod.sh" || ko "preprod.sh : Dockerfile hors du contexte du commit"
 grep -qx 'jeton_preprod=installer' "$here/preprod.sh" || ko "preprod.sh : jeton non tiré à l'installation"
 grep -q 'sha256:\* | rollback) jeton_preprod=installer' "$here/deploy.sh" || ko "deploy.sh : jeton non tiré à l'installation"
-for f in secret.sh etat.sh admin-jeton.sh; do grep -qx 'jeton_preprod=sans' "$here/$f" || ko "$f : lit le jeton de préproduction"; done
+for f in secret.sh etat.sh admin-lien.sh; do grep -qx 'jeton_preprod=sans' "$here/$f" || ko "$f : lit le jeton de préproduction"; done
 # secrets_auto : seulement dans preflight, après le contrôle de secrets/ et avant celui de la clé.
 com=$here/commun.sh
 a=$(grep -n -m1 'die "$secrets absent ou mal réglé' "$com" | cut -d: -f1)
@@ -435,7 +435,7 @@ grep -nE '(cat|echo|printf)[^|]*\$(v1|v2)\b' "$here/secret.sh" | grep -v 'printf
 grep -qE 'read -rs -p "Valeur' "$here/secret.sh" || ko "secret.sh : saisie non masquée"
 grep -qE '^\[ -t 0 \] \|\|' "$here/secret.sh" || ko "secret.sh : terminal non exigé"
 grep -q '\[ ! -t 1 \]' "$here/lien-acces.sh" || ko "lien-acces.sh : terminal non exigé"
-grep -q '\[ ! -t 0 \] || \[ ! -t 1 \]' "$here/admin-jeton.sh" || ko "admin-jeton.sh : terminal non exigé"
+grep -q '\[ ! -t 0 \] || \[ ! -t 1 \]' "$here/admin-lien.sh" || ko "admin-lien.sh : terminal non exigé"
 # Décision du propriétaire du 6 décembre (n° 36) : deverrouiller.sh exige un terminal et laisse
 # cryptsetup demander la phrase lui-même (jamais lue, passée ni écrite par le script) ; options
 # de montage fixes ; volume par UUID. preparer-machine.sh demande « o/N » avant tout changement.
@@ -569,17 +569,19 @@ sed -i '/^SHH_\(SALONS_MAX\|PAIEMENT\|PREPROD_PAIEMENT\|WATCH_MAX\|GRATUIT_PART\
 # lien-acces.sh
 "$D/lien-acces.sh" >"$o-lien-tuyau" 2>&1; echo $? >"$o-lien-tuyau.code"
 pty "$D/lien-acces.sh" -- "effacer l'écran. " "" >"$o-lien" 2>&1; echo $? >"$o-lien.code"
-# admin-jeton.sh (aucune version installée : rien à réinstaller)
-"$D/admin-jeton.sh" </dev/null >"$o-admin-tuyau" 2>&1; echo $? >"$o-admin-tuyau.code"
-printf 'SHH_ADMIN_TOKEN=ancien\n' >>"$D/.env"
-# Jeton tapé deux fois, sans écho (audit du 5 décembre 2026) : différent, trop court, puis bon.
-JA=VALEURADMIN-0123456789abcdefghijKLMNOP
-pty "$D/admin-jeton.sh" -- "Jeton : " "$JA" "confirmer : " "${JA}x" >"$o-admin-diff" 2>&1; echo $? >"$o-admin-diff.code"
-pty "$D/admin-jeton.sh" -- "Jeton : " VALEURADMIN-court "confirmer : " VALEURADMIN-court >"$o-admin-court" 2>&1; echo $? >"$o-admin-court.code"
-pty "$D/admin-jeton.sh" -- "Jeton : " "$JA" "confirmer : " "$JA" >"$o-admin" 2>&1; echo $? >"$o-admin.code"
+# admin-lien.sh : première fois (aucune version installée : rien à réinstaller), puis un lien ;
+# deploy.sh remplacé, pour voir ce qui lui est demandé.
+"$D/admin-lien.sh" </dev/null >"$o-admin-tuyau" 2>&1; echo $? >"$o-admin-tuyau.code"
+"$D/admin-lien.sh" 8 >"$o-admin-duree" 2>&1; echo $? >"$o-admin-duree.code"
+printf 'SHH_ADMIN_TOKEN=ancien\nSHH_ADMIN_TOKEN_SHA256=ancienne\n' >>"$D/.env"
+pty "$D/admin-lien.sh" -- >"$o-admin" 2>&1; echo $? >"$o-admin.code"
 cp "$D/.env" "$o-admin.env"
 stat -c '%u %a' "$D/.env" >"$o-admin.stat"
-pty "$D/admin-jeton.sh" -- >"$o-admin2" 2>&1; echo $? >"$o-admin2.code"
+cp -p "$D/deploy.sh" "$W/deploy-de-cote"
+printf '#!/bin/bash\necho "demandé : $*"\n' >"$D/deploy.sh"
+pty "$D/admin-lien.sh" 30 -- >"$o-admin2" 2>&1; echo $? >"$o-admin2.code"
+"$D/admin-lien.sh" --couper </dev/null >"$o-admin3" 2>&1; echo $? >"$o-admin3.code"
+cp -p "$W/deploy-de-cote" "$D/deploy.sh"
 cmp -s "$D/.env" "$o-admin.env"; echo $? >"$o-admin2.inchange"
 # etat.sh
 pty "$D/etat.sh" -- >"$o-etat" 2>&1; echo $? >"$o-etat.code"
@@ -637,22 +639,16 @@ EOF
 	attendu lien-tuyau 1 "le lien est un secret"
 	attendu lien 0 "https://shhgone.com/acces/$(cat "$o-jeton-final")"
 	attendu ancien 0 "chargé"
-	attendu admin-tuyau 1 "le jeton est un secret"
-	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
-	# Décision du propriétaire du 6 décembre (n° 36) : bloc ~/.ssh/config du tunnel, sans secret.
-	attendu admin 0 "LocalForward 127.0.0.1:9191 172.30.53.2:9191"
-	attendu admin 0 "ssh -N shhgone-admin"
-	attendu admin-diff 1 "les deux saisies diffèrent"
-	attendu admin-court 1 "32 caractères au moins"
-	jt=VALEURADMIN-0123456789abcdefghijKLMNOP # même valeur que JA du banc (ns.sh, autre shell)
-	grep -qx "SHH_ADMIN_TOKEN_SHA256=$(printf '%s' "$jt" | sha256sum | cut -c1-64)" "$o-admin.env" || ko "admin-jeton.sh : empreinte fausse"
-	grep -qF "$jt" "$o-admin.env" && ko "admin-jeton.sh : jeton écrit dans deploy/.env"
-	grep -qx 'SHH_ADMIN_LISTEN=172.30.53.2:9191' "$o-admin.env" || ko "admin-jeton.sh : SHH_ADMIN_LISTEN absent"
-	grep -q 'SHH_ADMIN_TOKEN=' "$o-admin.env" && ko "admin-jeton.sh : jeton en clair gardé"
-	grep -qx 'SHH_STORAGE_MAX=1000000000' "$o-admin.env" || ko "admin-jeton.sh : autres réglages perdus"
-	[ "$(cat "$o-admin.stat")" = "0 644" ] || ko "admin-jeton.sh : droits de deploy/.env changés"
-	attendu admin2 1 "un jeton existe déjà"
-	[ "$(cat "$o-admin2.inchange")" = 0 ] || ko "admin-jeton.sh : deploy/.env changé sans --remplacer"
+	attendu admin-tuyau 1 "le lien est un secret"
+	attendu admin-duree 2 "usage"
+	attendu admin 0 "Host shhgone-admin"
+	grep -qx 'SHH_ADMIN_LISTEN=172.30.53.2:9191' "$o-admin.env" || ko "admin-lien.sh : SHH_ADMIN_LISTEN absent"
+	grep -q 'SHH_ADMIN_TOKEN' "$o-admin.env" && ko "admin-lien.sh : ancien jeton gardé"
+	grep -qx 'SHH_STORAGE_MAX=1000000000' "$o-admin.env" || ko "admin-lien.sh : autres réglages perdus"
+	[ "$(cat "$o-admin.stat")" = "0 644" ] || ko "admin-lien.sh : droits de deploy/.env changés"
+	attendu admin2 0 "demandé : admin panneau 30"
+	attendu admin3 0 "demandé : admin panneau couper"
+	[ "$(cat "$o-admin2.inchange")" = 0 ] || ko "admin-lien.sh : deploy/.env changé une seconde fois"
 	attendu etat 0 "Mode : PRÉPRODUCTION"
 	for m in "Volume chiffré" "Certificat HTTPS" "Disque" "Secrets" "appels : activés" "Mises à jour du système"; do
 		grep -qF "$m" "$o-etat" || ko "etat.sh : « $m » absent"

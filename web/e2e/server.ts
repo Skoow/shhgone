@@ -4,7 +4,7 @@
 // stdout et stderr capturés en octets bruts (fouillés par le test « le serveur ne voit rien »).
 // SHH_STORAGE_MAX = 4 Gio : le serveur refuse de démarrer si le plafond dépasse l'espace
 // disque libre moins 1 Gio, et le défaut de 200 Gio dépasse souvent un poste de test.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,6 +17,8 @@ export type TestServer = {
   origin: string;
   /** Tableau de bord d'administration (StartOpts.comptes.admin) : origine de son écouteur. */
   adminOrigin?: string;
+  /** Lien à usage unique vers le panneau, tiré en ligne de commande comme sur le serveur. */
+  lienAdmin(): string;
   pid: number;
   dataDir: string;
   stdout(): Buffer;
@@ -50,10 +52,9 @@ export type StartOpts = {
    * un dossier à part (hors du dossier de données, 0400), supprimé par dispose(). SHH_ORIGIN est
    * alors http://localhost:<port>, port choisi avant le lancement : c'est le rp.id des passkeys,
    * et les navigateurs refusent une adresse IP comme rp.id (conception du compte par passkey §17).
-   * `admin` : jeton du tableau de bord (SHH_ADMIN_TOKEN, développement local), écouteur sur un
-   * second port libre.
+   * `admin` : panneau d'administration, écouteur sur un second port libre.
    */
-  comptes?: { cle: Uint8Array; admin?: string };
+  comptes?: { cle: Uint8Array; admin?: boolean };
 };
 
 /** Port TCP libre sur 127.0.0.1 (ouvert puis refermé : une course est possible, sans conséquence en test). */
@@ -79,10 +80,10 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
     writeFileSync(cle, c.cle);
     chmodSync(cle, 0o400);
     Object.assign(comptes, { SHH_LISTEN: `127.0.0.1:${port}`, SHH_ORIGIN: `http://localhost:${port}`, SHH_COMPTES: "1", SHH_COMPTES_CLE_FILE: cle });
-    if (c.admin !== undefined) {
+    if (c.admin) {
       const p = await portLibre();
       adminOrigin = `http://127.0.0.1:${p}`;
-      Object.assign(comptes, { SHH_ADMIN_LISTEN: `127.0.0.1:${p}`, SHH_ADMIN_TOKEN: c.admin });
+      Object.assign(comptes, { SHH_ADMIN_LISTEN: `127.0.0.1:${p}` });
     }
   }
   const retirerSecrets = () => {
@@ -147,6 +148,12 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
   return {
     origin: `http://${addr}`,
     adminOrigin,
+    lienAdmin() {
+      const r = spawnSync(bin, ["admin", "panneau", "7"], { env, encoding: "utf8" });
+      const lien = /^http:\/\/127\.0\.0\.1:9191\/#([\w-]{43})\n$/.exec(r.stdout);
+      if (!lien) throw new Error(`panneau : ${r.stderr}`);
+      return lien[1]!;
+    },
     pid: proc.pid!,
     dataDir,
     stdout: () => Buffer.concat(out),

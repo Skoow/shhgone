@@ -28,7 +28,7 @@ die() {
 # jeton_preprod (posée par le script appelant, avant ce fichier ; lue avant deploy/.env) :
 # « lire » (défaut) : jeton de préproduction exigé dès maintenant ; « installer » (deploy.sh et
 # preprod.sh qui installent) : s'il manque, il est tiré par preflight (secrets_auto), après les
-# verrous ; « sans » (outils qui ne joignent pas le site : secret.sh, etat.sh, admin-jeton.sh).
+# verrous ; « sans » (outils qui ne joignent pas le site : secret.sh, etat.sh, admin-lien.sh).
 mode_jeton=${jeton_preprod:-lire}
 case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
 

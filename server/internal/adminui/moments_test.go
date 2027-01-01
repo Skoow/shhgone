@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -28,7 +27,7 @@ func TestMoments(t *testing.T) {
 	var vus []string
 	var refus error
 	fermes := 0
-	b.h = New(Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil }, Moments: &Moments{
+	b.h = New(Config{Acces: acces, State: func() (State, error) { return State{}, nil }, Moments: &Moments{
 		Dossiers: func() ([]annuaire.MomentSignale, int, error) {
 			return []annuaire.MomentSignale{{M: "AAAAAAAAAAAAAAAAAAAAAA", Nom: "lea"}}, 1, refus
 		},

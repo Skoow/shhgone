@@ -1897,7 +1897,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-288, signalements lus par le propriétaire seul** (validé, D42-285 ; codé le 1er janvier 2027 : moteur, serveur, panneau, programme `shhlire`) :
   - **Scellés sur le téléphone** vers la clé du propriétaire (HPKE, mêmes paramètres que les demandes de contact, vecteurs communs). Ni le serveur ni le panneau ne
     peuvent les lire.
-  - **Lire** : « Télécharger les textes » dans le panneau, puis `shhlire` sur son ordinateur, clé en saisie masquée, sans connexion ni fichier écrit.
+  - **Lire** : dans le panneau, sur son ordinateur, clé en saisie masquée (D42-296).
   - **Écart à la proposition** : l'identité visée et le motif sont dans le texte scellé, pas à côté ; sinon tout devenait illisible dès que la personne changeait de clé.
   - **Reste** : créer la clé, mettre sa partie publique dans l'app, les photos (avec les Moments). Conception `2026-12-31-blocages-design.md` §9.
 - **D42-289, réponses du propriétaire** (1er janvier 2027) :
@@ -1979,3 +1979,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Gros fichiers et espace de 3, 10 et 20 Go** : conception écrite, rien de codé (`2027-01-01-gros-fichiers-et-espace-design.md`). « Un seul à la fois » peut être tenu sans relier un compte à ses
     boîtes. Espace : compte tenu par l'app recommandé, à confirmer, car c'est un écart à « le serveur décide ».
   - Serveur : durée d'un Moment ramenée à 15 jours avec Premium (D42-294).
+- **D42-296, panneau sur l'ordinateur du propriétaire** (D42-289, D42-291, D42-294 ; codé le 1er janvier 2027, conception `2027-01-01-panneau-local-design.md`) :
+  - **Entrer** : `sudo deploy/admin-lien.sh` donne un lien valable 10 minutes, une seule fois ; le navigateur reste connecté 7, 15 ou 30 jours. `--couper` ferme tout. Le jeton d'administration est retiré.
+  - **Programme** `shhlire`, Windows et Mac, joint aux Releases et signé : pages embarquées, le serveur ne donne plus que des données, par SSH.
+  - **Lire** : textes, photos et Moments signalés s'ouvrent sur l'ordinateur ; la clé, redemandée à chaque dossier, n'en sort jamais.
+  - **Limites** : un autre programme du même ordinateur peut lire le cookie ou le clavier ; une vidéo est décodée par le navigateur sans être redessinée ; programme sans certificat d'éditeur, donc
+    un avertissement à la première ouverture.

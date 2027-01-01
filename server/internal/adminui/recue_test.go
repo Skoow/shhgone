@@ -18,7 +18,7 @@ import (
 func bancRecue(chemin string, libre uint64) *banc {
 	b := &banc{}
 	b.h = New(Config{
-		TokenHash: sha256.Sum256([]byte(jeton)),
+		Acces:     acces,
 		State:     func() (State, error) { return State{Stockage: Stockage{DisqueLibre: libre}}, nil },
 		RecueFile: chemin,
 	})

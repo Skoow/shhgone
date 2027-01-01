@@ -15,7 +15,7 @@ règle du projet reste sans exception. Un Moment privé n'est pas concerné : il
 Ni légende, ni nom de fichier, ni lieu, ni clé, ni heure de publication. Rien n'entre dans une sauvegarde.
 
 **Limite à dire.** Un Moment public peut être ouvert par tous, nous compris : sa clé se déduit de la clé d'identité de l'auteur et du numéro
-(HKDF-SHA-256), que toute personne qui a cherché son nom connaît. Le serveur n'en a pas besoin et ne la calcule pas ; rien ne l'empêcherait de le faire.
+(HKDF-SHA-256, `ikm` = `ik` ‖ `m`, sel vide, `info` « shhgone/v1/moment-cle » ; puis le format des fichiers), que toute personne qui a cherché son nom connaît. Le serveur n'en a pas besoin et ne la calcule pas ; rien ne l'empêcherait de le faire.
 
 **Même base que l'annuaire** (`comptes.db`) et non une base à part : supprimer l'identité ou bannir le compte efface ses lignes dans la même écriture. Une
 coupure entre deux bases ne peut donc pas laisser un Moment sans auteur. La place, elle, est à part (§7).
@@ -113,6 +113,7 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 `SHH_MOMENTS_PUBLICS` absent ou `0` : dossier non créé, routes inconnues (404), panneau muet. `1` exige `SHH_SIGNALEMENTS=1`.
 
-Reste : moteur (chiffrer, signer, vérifier, vecteurs communs) ; ouvrir un Moment signalé dans l'interface locale du propriétaire (D42-289) ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des
+Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Reste : moteur (chiffrer, signer, vérifier ; la graine y est, vecteurs
+`engine/vectors/moment-public-v1.json`) ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des
 offres ; écrans ; filtre exigé par Apple et Google pour un contenu public, sans réponse ici puisque personne ne lit les images ; conservation et autorités avec l'avocat ;
 registre des traitements et analyse d'impact.

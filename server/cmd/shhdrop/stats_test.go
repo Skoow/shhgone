@@ -77,7 +77,7 @@ func nouveauBancStats(t *testing.T, presents int) *bancStats {
 	b.avance.Store(int64(time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC).Sub(now))) // loin de minuit
 	b.cfg.Now = func() time.Time { return time.Now().Add(time.Duration(b.avance.Load())) }
 	b.cfg.Listen, b.cfg.StorageMaxBytes, b.cfg.Fichiers = "127.0.0.1:0", 1<<30, true
-	b.cfg.AdminListen, b.cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
+	b.cfg.AdminListen = "127.0.0.1:0"
 	b.cfg.TurnURLs, b.cfg.TurnSecretFile = []string{"turn:relais.example:3478"}, filepath.Join(t.TempDir(), "turn")
 	if err := os.WriteFile(b.cfg.TurnSecretFile, []byte(strings.Repeat("s", 32)), 0o400); err != nil {
 		t.Fatal(err)
@@ -105,6 +105,11 @@ func nouveauBancStats(t *testing.T, presents int) *bancStats {
 	return b
 }
 
+func (b *bancStats) entrer() {
+	b.t.Helper()
+	entrerPanneau(b.t, b.cfg, func(lien string) (int, string) { return adminReq(b.t, "POST", b.adm+"/api/session", lien, "") })
+}
+
 func (b *bancStats) demarrer() {
 	b.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -122,6 +127,7 @@ func (b *bancStats) demarrer() {
 	copy(l[:], strings.Split(string(d), "\n"))
 	b.pub, b.adm = strings.TrimPrefix(l[0], "SHH_LISTENING "), "http://"+strings.TrimPrefix(l[1], "SHH_ADMIN_LISTENING ")
 	go io.Copy(io.Discard, pr)
+	b.entrer()
 	b.arreter = func() {
 		b.arreter = func() {}
 		cancel()
@@ -482,6 +488,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	avant := b.etat().Historique
 	mois := time.Unix(avant.Mois.Mois, 0).UTC().AddDate(0, 1, 0)
 	b.avance.Store(int64(time.Until(mois)))
+	b.entrer() // un mois plus tard, la session est finie
 	x.auj = historique.Compteurs{OctetsUtilises: taille}
 	x.mois = historique.Mois{Comptes: presents + 1}
 	x.cpt.Actifs = -1 // moins de MinActifs

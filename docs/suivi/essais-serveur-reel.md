@@ -6,7 +6,7 @@
 
 ## Règles pour cette session
 
-- **Aucun secret** : ne jamais lancer `deploy/lien-acces.sh`, `deploy/admin-jeton.sh`, `deploy/secret.sh <nom>` ; ne jamais afficher un fichier de `/etc/shhdrop`, de `<SHH_DATA_ROOT>/secrets`, ni `deploy/.env` en entier.
+- **Aucun secret** : ne jamais lancer `deploy/lien-acces.sh`, `deploy/admin-lien.sh`, `deploy/secret.sh <nom>` ; ne jamais afficher un fichier de `/etc/shhdrop`, de `<SHH_DATA_ROOT>/secrets`, ni `deploy/.env` en entier.
 - **Aucune adresse IP** dans le compte rendu.
 - **Ne rien changer** aux réglages, aux conteneurs ni aux bases. Les seules écritures permises sont l'image et le conteneur de test de la partie 0 (`deploy/essais.sh`, image `shhdrop-essais:<commit>`, compte rendu sous `/var/lib/shhdrop-essais`) et le fichier d'essai de la partie 2, effacé aussitôt.
 - Chaque mesure est rapportée avec la sortie de la commande, pas avec une impression.

@@ -16,6 +16,7 @@ mod groupe_conv;
 mod identite;
 mod message;
 mod messages_conv;
+mod moment;
 mod point;
 pub mod politique;
 mod signalement;

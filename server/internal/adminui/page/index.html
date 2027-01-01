@@ -36,15 +36,32 @@
   <symbol id="d-calendrier" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
 </svg>
 
-<form id="entree" class="entree" autocomplete="off">
+<section id="entree" class="entree">
   <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone</p>
   <h1>Poste de pilotage</h1>
-  <p class="note">Le jeton n’est enregistré nulle part : la page le redemande à chaque ouverture.</p>
-  <label for="jeton">Jeton d’administration</label>
-  <input id="jeton" type="password" autocomplete="off" spellcheck="false" required>
-  <button class="agir" type="submit">Ouvrir</button>
+  <p class="note">Pour entrer, sur le serveur, dans sa propre fenêtre SSH :</p>
+  <p><code>sudo deploy/admin-lien.sh</code></p>
+  <p class="note">Le lien affiché s’ouvre dans ce navigateur, qui reste ensuite connecté.</p>
+  <button class="agir" type="button" id="reessayer">Réessayer</button>
   <p class="erreur" id="entree-erreur" role="alert"></p>
-</form>
+</section>
+
+<dialog id="lecture" class="lecture-boite" aria-labelledby="lecture-titre">
+  <h2 id="lecture-titre"></h2>
+  <form id="lecture-cles" autocomplete="off">
+    <p class="note" id="lecture-note">La clé n’ouvre que la contestation ; le Moment se voit sans elle.</p>
+    <label for="lecture-cle">Clé de lecture</label>
+    <input id="lecture-cle" type="password" autocomplete="off" spellcheck="false" maxlength="60">
+    <div id="lecture-vieille" hidden>
+      <label for="lecture-ancienne">Ancienne clé</label>
+      <input id="lecture-ancienne" type="password" autocomplete="off" spellcheck="false" maxlength="60">
+    </div>
+    <button class="agir" type="submit">Lire</button>
+  </form>
+  <p class="resultat" id="lecture-etat" role="status"></p>
+  <div id="lecture-resultat"></div>
+  <button class="discret" type="button" id="lecture-fermer">Fermer et oublier</button>
+</dialog>
 
 <div id="tableau" class="cadre" hidden>
   <aside class="rail">
@@ -52,13 +69,13 @@
     <nav class="nav" id="nav" aria-label="Rubriques"></nav>
     <div class="session">
       <p class="fraicheur" id="fraicheur"></p>
-      <button class="discret" type="button" id="quitter">Fermer</button>
+      <button class="discret" type="button" id="quitter">Se déconnecter</button>
     </div>
   </aside>
 
   <main class="contenu">
     <div class="bandeaux">
-      <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Le tunnel SSH est peut-être fermé. La page reprend toute seule.</p>
+      <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. La reprend toute seule.</p>
       <p class="bandeau" id="ferme-bandeau" role="status" hidden>App et site fermés pour tout le monde. <a href="#commandes/maintenance">Rouvrir</a></p>
     </div>
 
@@ -100,7 +117,7 @@
             <ul class="liste gens" id="gens-contestent"></ul>
             <div class="bulle-info" id="i-moderation-contestent" popover>
               <p>La personne bloquée peut s’expliquer une fois par blocage. « Débloquer » efface le blocage et remet son échelle à zéro ; « Maintenir » le laisse finir.</p>
-              <p>Son texte et ceux des signalements sont chiffrés : ni le serveur ni cette page ne peuvent les lire. « Télécharger les textes » donne un fichier que le programme de lecture ouvre sur l’ordinateur du propriétaire, avec sa clé.</p>
+              <p>Son texte et ceux des signalements sont chiffrés : le serveur ne peut pas les lire. Ils s’ouvrent sur cet ordinateur, avec la clé de lecture, demandée à chaque fois. Chaque texte dit la version de qui l’écrit.</p>
             </div>
           </div>
         </article>
@@ -131,7 +148,7 @@
             <ul class="liste gens" id="moments-liste"></ul>
             <div class="bulle-info" id="i-moderation-moments" popover>
               <p>Arrivent ici : tout « Danger pour un enfant » dès le premier signalement, et un Moment masqué ou retiré que son auteur conteste. Dix comptes différents masquent un Moment sans ouvrir de dossier.</p>
-              <p>L’image n’est jamais montrée ici. « Télécharger » donne le Moment encore chiffré et signé par son auteur, pour le programme de lecture.</p>
+              <p>« Ouvrir » vérifie la signature de l’auteur sur cet ordinateur. L’image n’apparaît qu’après « Montrer ».</p>
               <p>Laissé en ligne, un Moment n’est plus jamais masqué tout seul. Retiré, il est gardé 30 jours, le temps de contester.</p>
             </div>
           </div>

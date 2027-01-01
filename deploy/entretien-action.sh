@@ -249,7 +249,7 @@ traiter() {
 		if [ $((now - dernier)) -ge "$FREQUENCE" ] || [ "$dernier" -gt "$now" ]; then
 			printf '%s' "$now" >"$etat/$a.refus"
 			courriel "$a" "refusée" "⚠️ ${NOMS[$a]} : demandée depuis le tableau de bord moins de 15 min après la précédente, refusée (une fois par 15 min au plus)
-Si ce n'est pas toi, le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
+Si ce n'est pas toi, une session du panneau ou le serveur est peut-être compromis : sudo deploy/admin-lien.sh --couper (README, « Que faire si une alerte d'intégrité arrive »)."
 		fi
 		return 0
 	fi
@@ -266,7 +266,7 @@ Si ce n'est pas toi, le jeton d'administration ou le serveur est peut-être comp
 	courriel "$a" "$mot" "${NOMS[$a]}, demandée depuis le tableau de bord ($(date -u -d "@$now" '+%Y-%m-%d %H:%M UTC')) :
 $r_texte
 
-Si ce n'est pas toi qui l'as demandée, le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
+Si ce n'est pas toi qui l'as demandée, une session du panneau ou le serveur est peut-être compromis : sudo deploy/admin-lien.sh --couper (README, « Que faire si une alerte d'intégrité arrive »)."
 }
 
 # lire_demandes <dossier> : actions demandées (fichiers ordinaires dont le nom est dans la

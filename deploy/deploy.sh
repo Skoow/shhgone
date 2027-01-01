@@ -31,8 +31,7 @@
 # --apres-tri, la liste triée. Première installation (aucune base) : posée à la fin.
 #
 # Réglages : deploy/.env (modèle : deploy/env.example). Aucun secret qui ouvre quoi que ce soit :
-# le tableau de bord n'y a que l'EMPREINTE de son jeton (SHH_ADMIN_TOKEN_SHA256, README §4), le
-# jeton reste chez l'exploitant ; la clé du serveur du compte est un fichier de
+# on entre dans le panneau par un lien tiré par SSH (admin-lien.sh, README §4) ; la clé du serveur du compte est un fichier de
 # <SHH_DATA_ROOT>/secrets (README §12), jamais une variable. Tout deploy/.env est exporté aux
 # commandes de ce script (set -a). Compte par passkey activé (SHH_COMPTES: "1" dans
 # compose.yaml) : clé vérifiée avant l'installation, SHH_DOMAIN exigé à shhgone.com (rp.id des

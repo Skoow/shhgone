@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"net/netip"
 	"reflect"
@@ -9,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skoow/shhdrop/server/internal/adminui/page"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 )
@@ -31,7 +31,7 @@ func clesJSON(t reflect.Type, out map[string]bool) {
 // Chaque champ lu par admin.js est envoyé par le serveur. Les noms composés (a_b) sont cherchés dans toutes les
 // réponses ; dans les fonctions qui affichent l'état, chaque chemin est suivi dans la vraie réponse.
 func TestCroisesChampsLusParLaPage(t *testing.T) {
-	src, err := page.ReadFile("page/admin.js")
+	src, err := page.Fichiers.ReadFile("admin.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestCroisesChampsLusParLaPage(t *testing.T) {
 			}
 		}
 	}
-	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+	b := &banc{h: New(Config{Acces: acces, Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 		State: func() (State, error) {
 			return State{Historique: &historique.Resume{}, Comptes: &compte.AgregatsComptes{}}, nil
 		},

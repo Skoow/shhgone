@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -30,6 +31,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, "       shhdrop admin fermer|ouvrir (tout, app et site)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (pseudo exact sur l'entrée standard ; compte bloqué 7 jours, puis effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
+		fmt.Fprintln(stderr, "       shhdrop admin panneau 7|15|30 | couper")
 		fmt.Fprintln(stderr, aideCourte)
 		return 2
 	}
@@ -58,9 +60,42 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 			return usage(args[0] + " n'a pas d'argument")
 		}
 		return runPorte(args[0] == "fermer", cfg, stdout, fail)
+	case "panneau":
+		return runPanneau(args[1:], cfg, stdout, usage, fail)
 	default:
 		return usage("commande admin inconnue")
 	}
+}
+
+// runPanneau : « panneau 7|15|30 » (lien à usage unique, secret : deploy/admin-lien.sh ne le montre que dans un terminal) et
+// « panneau couper ».
+func runPanneau(args []string, cfg config.Config, stdout io.Writer, usage func(string) int, fail func(error) int) int {
+	var jours int
+	if len(args) == 1 {
+		jours, _ = strconv.Atoi(args[0])
+	}
+	couper := len(args) == 1 && args[0] == "couper"
+	if !couper && !slices.Contains(adminui.DureesSession[:], jours) {
+		return usage("panneau : durée de la session, 7, 15 ou 30 jours, ou couper")
+	}
+	dir, err := adminDataDir(cfg.DataDir)
+	if err != nil {
+		return fail(err)
+	}
+	a := &adminui.Acces{Dir: dir}
+	if couper {
+		if err := a.Couper(); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, "Panneau fermé partout : plus aucune session, plus aucun lien.")
+		return 0
+	}
+	lien, err := a.Lien(jours, time.Now())
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(stdout, "http://%s/#%s\n", adminui.Local, lien)
+	return 0
 }
 
 // runGel : « freeze|unfreeze [<fonction>] » (maintenance.Fonctions) ; sans rien, comptes et fichiers (deploy/urgence.sh).

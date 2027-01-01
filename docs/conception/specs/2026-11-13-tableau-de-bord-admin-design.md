@@ -1,5 +1,8 @@
 # Tableau de bord d'administration — conception
 
+**Depuis le 1er janvier 2027 (D42-296), plus de jeton d'administration ni de page servie par le serveur** : lien à usage unique, session et pages sont décrits dans
+`2027-01-01-panneau-local-design.md`, qui l'emporte sur ce qui suit.
+
 Date : 13 novembre 2026.
 
 ## Intention et pourquoi

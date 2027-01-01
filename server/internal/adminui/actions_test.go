@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,7 +15,7 @@ func bancActions(t *testing.T, dossier string) *banc {
 	t.Helper()
 	b := &banc{}
 	b.h = New(Config{
-		TokenHash:   sha256.Sum256([]byte(jeton)),
+		Acces:       acces,
 		State:       func() (State, error) { return State{}, nil },
 		DemandesDir: dossier,
 		Now:         func() time.Time { return maintenant },

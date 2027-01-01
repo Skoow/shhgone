@@ -44,7 +44,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - run: cd server && go vet ./... && go test -race -timeout 20m ./... && GOARCH=386 go build ./...
+      - run: cd server && go vet ./... && go test -race -timeout 20m ./... && GOARCH=386 go build ./... && GOOS=windows go build -o /dev/null ./cmd/shhlire && GOOS=darwin go build -o /dev/null ./cmd/shhlire
       - name: govulncheck
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

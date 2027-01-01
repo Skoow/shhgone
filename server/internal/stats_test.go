@@ -247,6 +247,9 @@ func TestNoOutgoingHTTP(t *testing.T) {
 	locaux, dehors := map[string]int{}, map[string]int{}
 	var adresses []string
 	for _, g := range sources(t, "..") {
+		if strings.HasPrefix(g.rel, "cmd/shhlire/") {
+			continue // programme de l'ordinateur du propriétaire, jamais dans l'image : il ne joint que ssh (D42-296)
+		}
 		aideGo := g.rel == "cmd/shhdrop/admin_aide.go"
 		telephoneGo := g.rel == "internal/telephone/telephone.go"
 		for _, imp := range g.f.Imports {

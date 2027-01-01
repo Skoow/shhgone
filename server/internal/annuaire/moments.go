@@ -17,6 +17,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 	"github.com/skoow/shhdrop/server/internal/offres"
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
@@ -26,7 +27,7 @@ import (
 // légende, ni nom, ni clé. Tout est prouvé par la clé d'identité, sans session.
 
 const (
-	EtiquetteMoment            = "shhgone/v1/moment"
+	EtiquetteMoment            = lecture.EtiquetteMoment
 	EtiquetteMomentGeste       = "shhgone/v1/geste-moment"
 	EtiquetteMomentSignalement = "shhgone/v1/signalement-moment"
 

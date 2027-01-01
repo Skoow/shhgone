@@ -23,17 +23,17 @@ navigateur ──http──> shhlire (127.0.0.1:9191) ──ssh -W──> écout
 
 - Jeton et session : 32 octets au hasard. Le serveur n'en garde que l'empreinte SHA-256 et la fin, dans deux fichiers du dossier de données. Un nouveau lien efface le précédent.
 - Cookie : `HttpOnly`, `SameSite=Strict`, sans domaine, durée de la session.
-- `sudo deploy/admin-lien.sh --couper` : toutes les sessions et le lien en attente, tout de suite ; le fichier est relu à chaque demande. « Fermer » dans la page coupe la sienne.
+- `sudo deploy/admin-lien.sh --couper` : toutes les sessions et le lien en attente, tout de suite ; le fichier est relu à chaque demande. « Se déconnecter » dans la page coupe la sienne. Cinq sessions au plus : la plus ancienne part.
 - Le jeton d'administration (`SHH_ADMIN_TOKEN_SHA256`, `admin-jeton.sh`) disparaît : deux façons d'entrer valent moins qu'une.
 - **Pas de filtre par adresse IP** (D42-291).
 - **Gestes graves** : leur confirmation actuelle, inchangée.
 
 ## 3. Lire
 
-- La clé de lecture est demandée **à chaque dossier ouvert**, dans un champ masqué, vidé aussitôt. Le programme ouvre les textes, garde en mémoire les seules clés des photos de ce
+- La clé de lecture est demandée **à chaque dossier ouvert**, dans un champ masqué, vidé dès que les textes s'ouvrent. Le programme garde en mémoire les seules photos de ce
   dossier, 5 minutes, et efface la clé de lecture. Rien n'est écrit sur le disque.
-- **Photos** : décodées puis redessinées par le programme (JPEG, 25 millions de pixels au plus) ; le navigateur ne reçoit jamais les octets d'un inconnu. Floues jusqu'au geste « Montrer ».
-- **Vidéo d'un Moment** : le programme vérifie la signature de l'auteur, mais ne sait pas la redessiner. C'est le navigateur qui la décode.
+- **Photos** : décodées puis redessinées par le programme (JPEG, 25 millions de pixels au plus) ; le navigateur ne reçoit jamais les octets d'un inconnu. Chargées seulement au geste « Montrer ».
+- **Vidéo d'un Moment** : le programme vérifie la signature de l'auteur, mais ne sait pas la redessiner. C'est le navigateur qui la décode : tenir le sien à jour.
 - Aucun bouton pour enregistrer : garder l'image d'un danger pour un enfant est un délit, même pour la signaler. La page rappelle la marche à suivre (PHAROS). *À valider avec l'avocat.*
 
 ## 4. Qui peut quoi
@@ -47,6 +47,9 @@ navigateur ──http──> shhlire (127.0.0.1:9191) ──ssh -W──> écout
 | **Autre programme de l'ordinateur**, même compte | lire les fichiers du navigateur, donc le cookie ; lire la mémoire ou le clavier, donc la clé | **pas arrêté** : aucun programme ne se défend de son propre compte |
 | **Autre programme de l'ordinateur**, autre compte | joindre le port | sans cookie, rien ; le jeton n'est l'argument d'aucune commande |
 | **Autre serveur local** (`127.0.0.1`, autre port) | recevoir le cookie si le propriétaire l'ouvre : un cookie ne distingue pas les ports | sans le tunnel, le cookie ne sert à rien. Accepté |
+| **Autre programme de l'ordinateur**, lancé avant `shhlire` sur le port 9191 | recevoir un lien ouvert dans le navigateur, imiter la page et demander la clé | il faut déjà tourner sur l'ordinateur ; sans la clé SSH, le lien ne lui sert à rien. `shhlire` ne démarre pas et le dit. **Accepté** |
+| **Navigateur** | proposer d'enregistrer la clé de lecture | `autocomplete="off"`, que certains navigateurs ignorent : refuser |
+| **App modifiée** | envoyer un texte ou une photo faits pour tromper ou planter le lecteur | mêmes bornes que ci-dessous ; un texte d'une autre clé ou déplacé est dit tel |
 | **Cookie volé** | agir comme le propriétaire jusqu'à 30 jours, tunnel ouvert | pas de clé de lecture ; `--couper` |
 | **Lien volé** | entrer une fois, sous 10 minutes, tunnel compris | le lien du propriétaire est alors refusé : la page lui dit de tout couper |
 | **Un signalement piégé** | image géante, texte qui imite la page | bornes lues avant de décoder (`TestPhotoPiegee`) ; texte encadré, sans sens d'écriture forcé |
@@ -56,5 +59,5 @@ n'est joignable sans sa clé SSH.
 
 ## 5. Installer
 
-- Un fichier par système, construit et signé comme le reste par `release.yml`. Windows et Mac montrent un avertissement la première fois : pas de certificat d'éditeur (payant).
+- Un fichier par système (`deploy/construire-programmes.sh`), construit sur deux machines, même empreinte exigée, puis `PROGRAMMES` (leurs SHA-256) signé par `release.yml`. Windows et Mac montrent un avertissement la première fois : pas de certificat d'éditeur (payant).
 - Raccourci sur le bureau : le programme lui-même.

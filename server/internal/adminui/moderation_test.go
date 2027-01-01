@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"io"
 	"strings"
@@ -23,7 +22,7 @@ func TestModeration(t *testing.T) {
 	}
 	var vus []string
 	var refus error
-	c := Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil }, Moderation: &Moderation{
+	c := Config{Acces: acces, State: func() (State, error) { return State{}, nil }, Moderation: &Moderation{
 		Compter: func() (annuaire.Moderation, error) { return annuaire.Moderation{Contestent: 2, ADecider: 1}, nil },
 		Personnes: func(v annuaire.Vue, nom []byte) ([]annuaire.Personne, int, error) {
 			vus = append(vus, string(v)+string(nom))

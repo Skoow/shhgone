@@ -191,18 +191,15 @@ des demandes de contact : X-Wing (X25519 et ML-KEM-768, 0x647a), HKDF-SHA-384, A
 **Clé publique** : 1 216 octets, écrits dans le code de l'app, donc couverts par la signature de la version. Jamais donnée par le serveur : il
 pourrait y mettre la sienne et tout lire. Elle y entre quand le propriétaire a créé sa clé.
 
-**Le programme** `shhlire` (`server/cmd/shhlire`), sur l'ordinateur du propriétaire, Windows, Mac ou Linux. Bibliothèque standard de Go seulement ; aucun code de réseau,
-vérifié par un essai (`TestSansReseau`).
+**Le programme** `shhlire` (`server/cmd/shhlire`), sur l'ordinateur du propriétaire, Windows, Mac ou Linux. Bibliothèque standard de Go seulement. Ouvert sans argument, c'est
+le panneau lui-même, par SSH (`2027-01-01-panneau-local-design.md`).
 
 - `shhlire cle`, une fois : tire 32 octets au hasard, montre la clé (48 caractères, dont un contrôle), la redemande en saisie masquée, puis efface l'écran. Elle va
   dans le gestionnaire de mots de passe, avec une copie hors ligne. Le seul fichier écrit est la clé publique, à transmettre pour l'app. Ni le serveur, ni le
   panneau, ni une session de développement ne voient la clé privée.
-- `shhlire fichier.json` : demande la clé en saisie masquée et affiche les textes, sans caractère de commande du terminal, chaque ligne marquée pour qu'un texte
-  n'imite pas le programme. Il n'écrit rien.
-
-**Dans le panneau** : « Télécharger les textes », sur chaque personne signalée et sur la fiche d'un compte banni. Le fichier, encore chiffré, porte le nom public s'il y en a
-un, la clé d'identité, les 200 textes les plus récents et la contestation ; jamais qui a signalé (`POST /api/limited/texts`). Le panneau ne déchiffre pas lui-même : sa page
-vient du serveur, qui pourrait alors prendre la clé.
+- « Lire les textes », sur chaque personne signalée et sur la fiche d'un compte banni : la clé est demandée en saisie masquée à chaque dossier, le programme ouvre les textes
+  et les photos, puis l'oublie. Le serveur ne donne que du scellé : le nom public s'il y en a un, la clé d'identité, les 200 textes les plus récents, la contestation ; jamais qui a
+  signalé (`POST /api/limited/texts`). Rien n'est écrit sur l'ordinateur.
 
 **Changer de clé** : une version de l'app porte la nouvelle ; le programme essaie la nouvelle puis demande l'ancienne, gardée 90 jours après la dernière
 version qui s'en sert. Clé volée : en changer aussitôt ; les textes encore gardés se lisent alors avec elle, d'où leur effacement à 90 jours.

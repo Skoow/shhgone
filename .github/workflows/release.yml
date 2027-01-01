@@ -184,6 +184,44 @@ jobs:
           path: ${{ runner.temp }}/image
           if-no-files-found: error
 
+  # Programme du panneau, pour l'ordinateur du propriétaire (deploy/construire-programmes.sh) : deux
+  # machines, mêmes octets exigés par signer. Aucun code npm, aucun droit d'écriture, aucun cache.
+  programmes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # Hors des artefacts, qu'un autre job du même run pourrait remplacer : signer s'y fie.
+    outputs:
+      ubuntu-latest: ${{ steps.programmes.outputs.ubuntu-latest }}
+      ubuntu-24_04: ${{ steps.programmes.outputs.ubuntu-24_04 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - name: Programmes Windows et Mac
+        id: programmes
+        env:
+          MACHINE: ${{ matrix.os }}
+        run: |
+          deploy/construire-programmes.sh "$RUNNER_TEMP/programmes"
+          cat "$RUNNER_TEMP/programmes/PROGRAMMES"
+          echo "${MACHINE/./_}=$(sha256sum < "$RUNNER_TEMP/programmes/PROGRAMMES" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programmes
+          path: ${{ runner.temp }}/programmes
+          if-no-files-found: error
+
   # Seul job qui peut écrire sur ghcr.io : il ne lance aucun code npm ni build, seulement des
   # contrôles en shell, crane et cosign épinglés. Rien n'est publié si la CI, le manifeste ou
   # l'un des deux builds échoue, si les deux builds diffèrent, ou si le site de l'image n'est pas
@@ -318,7 +356,7 @@ jobs:
   # ce qui tourne ici ne vient d'une dépendance), seulement des contrôles en shell, cosign épinglé
   # et gh.
   signer:
-    needs: [manifeste, publier-image]
+    needs: [manifeste, publier-image, programmes]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -332,6 +370,21 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programmes
+          path: ${{ runner.temp }}/programmes
+      - name: Programmes du panneau, mêmes octets sur deux machines
+        env:
+          ATTENDUE_A: ${{ needs.programmes.outputs.ubuntu-latest }}
+          ATTENDUE_B: ${{ needs.programmes.outputs.ubuntu-24_04 }}
+        run: |
+          cd "$RUNNER_TEMP/programmes"
+          a=$(sha256sum < PROGRAMMES | cut -d' ' -f1)
+          [ "$a" = "$ATTENDUE_A" ] && [ "$a" = "$ATTENDUE_B" ] ||
+            { echo "programmes non reproductibles ou remplacés (rien n'est publié)" >&2; exit 1; }
+          sha256sum -c --strict PROGRAMMES
+          mv PROGRAMMES shhlire-* "$RUNNER_TEMP/release/"
       # cosign v3.1.6, même version et même empreinte que deploy/provenance.sh (vérifié par
       # deploy/test-provenance.sh).
       - name: cosign v3.1.6
@@ -376,6 +429,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/cosign" sign-blob --yes --bundle release.json.sigstore.json release.json
           "$RUNNER_TEMP/cosign" sign-blob --yes --bundle image.json.sigstore.json image.json
+          "$RUNNER_TEMP/cosign" sign-blob --yes --bundle PROGRAMMES.sigstore.json PROGRAMMES
       # Les signatures, vérifiées comme le fera deploy.sh (identité exacte, journal Rekor exigé,
       # image lue sans identifiant) : un nom de dépôt ou de workflow faux dans deploy/provenance.sh
       # échoue ici, pas sur le serveur.
@@ -388,6 +442,7 @@ jobs:
           rel="$RUNNER_TEMP/release"
           verifier_signature "$RUNNER_TEMP/cosign" "$NUMERO" "$rel/release.json" "$rel/release.json.sigstore.json"
           verifier_signature "$RUNNER_TEMP/cosign" "$NUMERO" "$rel/image.json" "$rel/image.json.sigstore.json"
+          verifier_signature "$RUNNER_TEMP/cosign" "$NUMERO" "$rel/PROGRAMMES" "$rel/PROGRAMMES.sigstore.json"
           verifier_signature_image "$RUNNER_TEMP/cosign" "$NUMERO" "$EMPREINTE"
       - name: Release GitHub
         env:
@@ -423,4 +478,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Version $NUMERO" --notes-file "$RUNNER_TEMP/notes.md" \
             "$rel/release.json" "$rel/release.json.sigstore.json" "$rel/image.json" "$rel/image.json.sigstore.json" \
-            "$rel/SHA256SUMS" "$rel/dist.tar.gz"
+            "$rel/SHA256SUMS" "$rel/dist.tar.gz" \
+            "$rel/PROGRAMMES" "$rel/PROGRAMMES.sigstore.json" "$rel"/shhlire-*

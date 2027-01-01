@@ -1,27 +1,32 @@
-// Tableau de bord d'administration en direct (vrai serveur) : deux onglets, coupure et reprise, navigation, jeton
-// oublié quand la session se ferme. Les nombres eux-mêmes : server/cmd/shhdrop/stats_test.go.
+// Tableau de bord d'administration en direct (vrai serveur, programme du propriétaire) : deux onglets, coupure et reprise, navigation,
+// entrée par un lien et sortie. Les nombres eux-mêmes : server/cmd/shhdrop/stats_test.go.
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { startServer, type TestServer } from "../e2e/server";
+import { lancerPanneau, type Panneau } from "./panneau";
 
-const JETON = randomBytes(32).toString("base64url");
 let srv: TestServer;
+let panneau: Panneau;
 
 test.beforeAll(async () => {
-  srv = await startServer({ comptes: { cle: randomBytes(32), admin: JETON } });
+  srv = await startServer({ comptes: { cle: randomBytes(32), admin: true } });
+  panneau = await lancerPanneau(srv);
 });
-test.afterAll(() => srv.dispose());
+test.afterAll(async () => {
+  await panneau.fermer();
+  await srv.dispose();
+});
 test.describe.configure({ mode: "serial" });
 
 // Changer de page sans recharger ; la session reste ouverte.
-const aller = (page: Page, ancre: string) => page.goto(`${srv.adminOrigin}/#${ancre}`);
+const aller = (page: Page, ancre: string) => page.goto(`${panneau.origine}/#${ancre}`);
 const etatPause = (page: Page) => page.locator("#p-commandes-comptes .tete .sous");
 
 async function ouvrir(page: Page): Promise<void> {
-  await page.goto(srv.adminOrigin! + "/#commandes/comptes");
-  await page.fill("#jeton", JETON);
-  await page.click("#entree button");
+  await page.goto(`${panneau.origine}/#${srv.lienAdmin()}`);
   await expect(page.locator("#tableau")).toBeVisible();
+  expect(page.url()).toBe(panneau.origine + "/"); // le lien n'y est plus
+  await aller(page, "commandes/comptes");
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
 }
 
@@ -54,22 +59,14 @@ test("deux onglets : une pause se voit dans l'autre en moins d'une seconde, sans
   await expect(etatPause(a)).toHaveText("Ouverts");
 });
 
-test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas pendant la coupure", async ({ page }) => {
+test("coupure : chiffres dits figés, puis reprise seule, sans rien retaper", async ({ page }) => {
   await ouvrir(page);
-  let jetons = 0;
-  await page.route("**/*", (r) => {
-    if (r.request().headers()["authorization"]) jetons++;
-    return r.abort();
-  });
+  await page.route("**/*", (r) => r.abort());
   await expect(page.locator("#perdu")).toBeVisible();
   await expect(page.locator("#fraicheur")).toHaveText(/^Figé depuis/);
   await expect(page.locator(".serveur:not([aria-disabled=true])")).toHaveCount(0);
   await page.locator("#pause-comptes").click({ force: true });
   await expect(page.locator("#pause-comptes")).toHaveText("Mettre en pause");
-  expect(jetons).toBeLessThanOrEqual(3); // les lectures déjà lancées
-  const avant = jetons;
-  await page.waitForTimeout(2500);
-  expect(jetons).toBe(avant);
   await page.unroute("**/*");
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
   await expect(page.locator("#perdu")).toBeHidden();
@@ -340,43 +337,55 @@ test("version en service : relue après un échec et après une coupure ; inconn
   await expect.poll(() => lectures).toBe(avant + 1);
 });
 
-test("après une coupure, un autre programme sur ce port n'a jamais le jeton", async ({ page }) => {
-  await ouvrir(page);
-  await page.route("**/*", (r) => r.abort());
-  await expect(page.locator("#perdu")).toBeVisible();
-  await page.unroute("**/*");
-  let jeton = false;
-  await page.route("**/*", (r) => {
-    jeton ||= !!r.request().headers()["authorization"];
-    return r.fulfill({ body: "autre" });
-  });
-  await expect(page.locator("#entree-erreur")).toContainText("la page est à recharger");
-  expect(jeton).toBe(false);
+const COOKIE = "shhgone_panneau";
+
+test("le lien ne sert qu'une fois ; le navigateur reste connecté, sans que la page voie sa session", async ({ page, context }) => {
+  await page.goto(panneau.origine);
+  await expect(page.locator("#entree")).toBeVisible();
+  await expect(page.locator("#entree-erreur")).toHaveText("");
+  const lien = `${panneau.origine}/#${srv.lienAdmin()}`;
+  await page.goto(lien); // dans l'onglet déjà ouvert
+  await expect(page.locator("#fraicheur")).toHaveText("En direct");
+  const [cookie] = await context.cookies();
+  expect(cookie).toMatchObject({ name: COOKIE, httpOnly: true, sameSite: "Strict" });
+  expect(cookie!.expires - Date.now() / 1000).toBeGreaterThan(6.9 * 86400);
+  expect(await page.evaluate(() => document.cookie + JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).toBe("{}{}");
+  await page.goto(panneau.origine + "/#sante");
+  await page.reload();
+  await expect(page.locator("#fraicheur")).toHaveText("En direct");
+  await page.goto("about:blank");
+  await page.goto(lien);
+  await expect(page.locator("#entree-erreur")).toContainText("a déjà servi");
+  await page.click("#reessayer"); // la session d'avant vaut toujours
+  await expect(page.locator("#fraicheur")).toHaveText("En direct");
 });
 
-test("jeton refusé en cours de session, ou « Fermer » : plus aucun chiffre ni aucune demande", async ({ page }) => {
+test("session coupée, ou « Se déconnecter » : plus aucun chiffre ni aucune demande", async ({ page, context }) => {
   await ouvrir(page);
   await page.route("**/api/state", (r) => r.fulfill({ status: 404, body: "" }));
-  await expect(page.locator("#entree-erreur")).toContainText("Le jeton a été oublié");
+  await expect(page.locator("#entree-erreur")).toHaveText("Session finie ou coupée.");
   await page.unroute("**/api/state");
-  await page.fill("#jeton", JETON);
-  await page.click("#entree button");
+  await page.click("#reessayer");
+  await expect(page.locator("#fraicheur")).toHaveText("En direct");
+  const avant = (await context.cookies())[0]!;
   await page.click("#quitter");
-  await expect(page.locator("#entree")).toBeVisible();
+  await expect(page.locator("#entree-erreur")).toHaveText("Session fermée.");
+  expect(await context.cookies()).toEqual([]);
   expect(await page.locator("#kpis, #resume, #comptes-chiffres, #evolution").allTextContents()).toEqual(["", "", "", ""]);
   let demandes = 0;
   page.on("request", () => demandes++);
   await page.waitForTimeout(1500);
   expect(demandes).toBe(0);
+  // Un cookie copié avant ne rouvre rien.
+  await context.addCookies([avant]);
+  await page.reload();
+  await expect(page.locator("#entree")).toBeVisible();
+  await expect(page.locator("#tableau")).toBeHidden();
 });
 
-test("jeton faux : refusé, dit autrement qu'un serveur injoignable", async ({ page }) => {
-  await page.goto(srv.adminOrigin!);
-  await page.fill("#jeton", "x".repeat(43));
-  await page.click("#entree button");
-  await expect(page.locator("#entree-erreur")).toHaveText("Jeton refusé.");
+test("serveur injoignable : dit autrement qu'un lien refusé", async ({ page }) => {
+  await page.goto(panneau.origine);
   await page.route("**/*", (r) => r.abort());
-  await page.fill("#jeton", JETON);
-  await page.click("#entree button");
+  await page.click("#reessayer");
   await expect(page.locator("#entree-erreur")).toHaveText(/injoignable/);
 });

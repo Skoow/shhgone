@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/netip"
@@ -20,7 +19,7 @@ func TestDiscret(t *testing.T) {
 	debut := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 	clk := debut
 	n, actifs, avecHist := int64(1), int64(-1), true
-	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+	b := &banc{h: New(Config{Acces: acces, Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 		Now: func() time.Time { return clk }, State: func() (State, error) {
 			st := State{Usage: Usage{Snapshot: usage.Snapshot{IdentifiantsTurn: n, RefusDebit: n}, Telephones: int(n)}}
 			if avecHist {
@@ -59,7 +58,7 @@ func TestReposDesAgregats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		lectures := 0
 		var echec error
-		b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+		b := &banc{h: New(Config{Acces: acces, Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 			State: func() (State, error) { return State{}, nil },
 			Comptes: &Comptes{Agregats: func() (compte.AgregatsComptes, error) {
 				lectures++
@@ -94,7 +93,7 @@ func TestReposDesAgregats(t *testing.T) {
 // Comptes utilisés ce mois-ci : rendus à partir de MinActifs, comme dans l'historique.
 func TestActifsMasques(t *testing.T) {
 	for actifs, voulu := range map[int]int{0: -1, historique.MinActifs - 1: -1, historique.MinActifs: historique.MinActifs} {
-		b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+		b := &banc{h: New(Config{Acces: acces, Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 			State: func() (State, error) { return State{}, nil },
 			Comptes: &Comptes{Agregats: func() (compte.AgregatsComptes, error) {
 				return compte.AgregatsComptes{Comptes: 50, Actifs: actifs}, nil

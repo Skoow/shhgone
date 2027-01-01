@@ -43,14 +43,12 @@ donnees=$work/donnees
 mkdir -p "$donnees/secrets" "$donnees/data"
 printf '%s\n' "$SECRET" >"$donnees/secrets/shh_comptes_cle"
 SMTP_USER=utilisateur-smtp-essai
-JETON=$(printf 'd%.0s' {1..64})
 MDP_SAUV=motdepasse-sauvegarde-essai
 printf 'user = "sauv:%s"\n' "$MDP_SAUV" >"$work/acces-sauvegarde"
 cat >"$dep/deploy/.env" <<EOF
 SHH_DOMAIN=exemple.test
 SHH_DATA_ROOT=$donnees
 SHH_ALERTE_SMTP_USER=$SMTP_USER
-SHH_ADMIN_TOKEN_SHA256=$JETON
 SHH_SAUVEGARDE_ACCES=$work/acces-sauvegarde
 SHH_ALERTE_A=proprio@exemple.test
 SHH_SAUVEGARDE_URL=$SMTP_USER-suite
@@ -142,7 +140,7 @@ case "\$nom \$*" in
 "dpkg -S /usr/bin/sud?") echo "sudo: /usr/bin/sudo" ;;
 "dpkg --verify"*) [ "\$(mode verify propre)" = sale ] && echo "??5??????   /usr/bin/nouvel-outil" ;;
 "ss "*) echo "tcp ESTAB 0 0 [::ffff:192.0.2.10]:443 $IP:51234 users:((\"caddy\",pid=7,fd=3))" ;;
-"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n 98     1 root     outil %s %s %s\n' "$SECRET" "$SMTP_USER-suite" "$JETON" "$MDP_SAUV" ;;
+"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n 98     1 root     outil %s %s\n' "$SECRET" "$SMTP_USER-suite" "$MDP_SAUV" ;;
 "who"*) echo "debian pts/0 2026-12-08 10:00 ($IP)" ;;
 "last "*) echo "debian pts/0 $IP Tue Dec  8 10:00 still logged in" ;;
 "journalctl "*) echo "déc. 08 10:00:00 sshd[42]: Accepted publickey for debian from $IP port 51234" ;;
@@ -470,7 +468,7 @@ if [ -n "$r" ]; then
 	[ "$(stat -c %a "$r")" = 600 ] || ko "traces_ip : rapport en $(stat -c %a "$r")"
 fi
 ! grep -rqF "SECRET-ESSAI" "$t" "$work/rapports" || ko "traces_ip : secret écrit"
-for v in "$SMTP_USER" "$JETON" "$MDP_SAUV" "[secret retiré]-suite"; do
+for v in "$SMTP_USER" "$MDP_SAUV" "[secret retiré]-suite"; do
 	! grep -rqF -- "$v" "$t" "$work/rapports" "$work/sortie" || ko "traces_ip : valeur de deploy/.env écrite ou affichée ($v)"
 done
 ! grep -qF "SECRET-ESSAI" "$work/sortie" || ko "traces_ip : secret affiché"

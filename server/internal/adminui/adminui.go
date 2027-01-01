@@ -1,6 +1,6 @@
-// Package adminui : tableau de bord d'administration (conception
-// docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
-// distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
+// Package adminui : tableau de bord d'administration (conceptions
+// docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md et 2027-01-01-panneau-local-design.md). Ses données, sur un écouteur
+// distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy ; ses pages (page/) sont dans cmd/shhlire, sur l'ordinateur du propriétaire. Il ne montre que des
 // agrégats : aucun identifiant, aucune adresse, aucun contenu (sauf le nom déjà public d'une personne signalée, moderation.go) ; il n'écrit rien sur disque hors du
 // fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72), d'une
 // sauvegarde chiffrée reçue (recue.go) et des bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
@@ -10,9 +10,6 @@ package adminui
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
-	"embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,8 +30,8 @@ import (
 // Config : ce dont la page a besoin, fourni par cmd/shhdrop. Les fonctions sont celles de
 // la ligne de commande (shhdrop admin freeze|unfreeze), dans le processus en marche.
 type Config struct {
-	// TokenHash : SHA-256 du jeton d'administration (config.Config.AdminTokenHash).
-	TokenHash [32]byte
+	// Acces : liens et sessions (acces.go).
+	Acces *Acces
 	// Host : hôte de l'adresse d'écoute (SHH_ADMIN_LISTEN, sans le port ; IPv6 sans crochets),
 	// seul nom servi en plus de localhost et 127.0.0.1 (hoteOK). Vide : ces deux-là seulement.
 	Host string
@@ -82,34 +79,15 @@ type Historique struct {
 	Mois  []historique.Mois `json:"mois"`
 }
 
-//go:embed page/index.html page/admin.css page/admin.js
-var page embed.FS
-
-// csp : politique propre à la page d'administration, plus stricte que celle du site : rien
-// hors de cette origine, aucun style ni script en ligne, aucun cadre, aucun formulaire
-// envoyé ; Trusted Types sans aucune politique (la page n'écrit que du texte).
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; " +
-	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
-
-// headers : toutes les réponses ; headersPage : en plus, la page et ses fichiers. Une réponse JSON n'est
-// jamais ouverte comme un document : elle ne les porte pas (la page en lit dix par seconde).
+// headers : toutes les réponses.
 var headers = [][2]string{
 	{"Cache-Control", "no-store"},
 	{"X-Content-Type-Options", "nosniff"},
 	{"Cross-Origin-Resource-Policy", "same-origin"},
 }
 
-var headersPage = [][2]string{
-	{"Content-Security-Policy", csp},
-	{"X-Frame-Options", "DENY"},
-	{"Referrer-Policy", "no-referrer"},
-	{"Cross-Origin-Opener-Policy", "same-origin"},
-	{"Permissions-Policy", "geolocation=(), camera=(), microphone=(), display-capture=(), clipboard-read=(), payment=(), usb=()"},
-}
-
 type admin struct {
 	c        Config
-	files    [3]file
 	frein    frein
 	appels   appels
 	agregats Repos[compte.AgregatsComptes]
@@ -177,14 +155,10 @@ func (f *frein) passer(ctx context.Context, juste bool) bool {
 	}
 }
 
-type file struct {
-	path, ctype string
-	body        []byte
-}
-
 // New : gestionnaire de l'écouteur d'administration.
 //
-//	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
+//	POST /api/session                échange un lien contre une session (acces.go)
+//	POST /api/session/fin            ferme la sienne
 //	GET  /api/state                  état agrégé (State)
 //	POST /api/state                  le même, seulement ce qui a changé (suite.go) ; relu sans cesse
 //	                                 par la page ouverte
@@ -207,30 +181,13 @@ type file struct {
 //	POST /api/moments/action        { m, action: "laisser", "retirer" ou "bloquer" }
 //	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
-// Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
+// Tout exige « Authorization: Bearer <session> » ; POST /api/session, le lien à la place. Jeton absent, faux, de mauvaise
 // longueur, route inconnue, mauvaise méthode, pair hors boucle locale, requête relayée, hôte
 // étranger (hoteOK) : la même réponse (refuse), sans rien qui les distingue dans son contenu.
 // Seule sa date diffère : un jeton faux est répondu après le délai global (frein) ; un pair ou
 // un hôte refusé, qui n'a jamais droit à une vérification de jeton, tout de suite.
 func New(c Config) http.Handler {
-	a := &admin{c: c}
-	for i, f := range []file{
-		{path: "/", ctype: "text/html; charset=utf-8"},
-		{path: "/admin.css", ctype: "text/css; charset=utf-8"},
-		{path: "/admin.js", ctype: "text/javascript; charset=utf-8"},
-	} {
-		name := "page" + f.path
-		if f.path == "/" {
-			name = "page/index.html"
-		}
-		b, err := page.ReadFile(name)
-		if err != nil {
-			panic(err) // fichiers embarqués à la compilation
-		}
-		f.body = b
-		a.files[i] = f
-	}
-	return a
+	return &admin{c: c}
 }
 
 // Server : serveur HTTP de la page, délais courts (allongés par recue.go seulement), en-têtes
@@ -285,21 +242,24 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w)
 		return
 	}
-	if r.Method == http.MethodGet && r.URL.RawQuery == "" {
-		for _, f := range a.files {
-			if r.URL.Path == f.path {
-				for _, kv := range headersPage {
-					h.Set(kv[0], kv[1])
-				}
-				h.Set("Content-Type", f.ctype)
-				w.Write(f.body)
-				return
-			}
+	if r.Method == http.MethodPost && r.RequestURI == "/api/session" {
+		session, fin, ok := a.c.Acces.entrer(jetonDe(r), a.now())
+		if !a.frein.passer(r.Context(), ok) {
+			return
 		}
+		if !ok {
+			refuse(w)
+			return
+		}
+		writeJSON(w, struct {
+			Session string `json:"session"`
+			Fin     int64  `json:"fin"`
+		}{session, fin})
+		return
 	}
 	// Le jeton est toujours vérifié, avant de regarder la route : une route inconnue et un
 	// jeton faux prennent le même chemin.
-	juste := a.authorized(r)
+	juste := a.c.Acces.vaut(jetonDe(r), a.now())
 	if !a.frein.passer(r.Context(), juste) {
 		return // client parti pendant le délai : rien à répondre, rien d'appelé
 	}
@@ -335,6 +295,8 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		repondreSuite(w, r, st)
+	case "POST /api/session/fin":
+		agir(w, func(s string) error { return a.c.Acces.fermer(s, a.now()) }, jetonDe(r))
 	case "GET /api/history":
 		if a.c.Historique == nil {
 			refuse(w)
@@ -432,7 +394,7 @@ func (a *admin) peerOK(r *http.Request) bool {
 	return false
 }
 
-// hoteOK : nom sous lequel la page est demandée (en-tête Host de la requête, lu par net/http
+// hoteOK : nom sous lequel le panneau est demandé (en-tête Host de la requête, lu par net/http
 // dans http.Request.Host). Servis : localhost, 127.0.0.1 et l'adresse d'écoute (Config.Host),
 // écrits exactement ainsi, avec ou sans port, quel que soit le port (le tunnel SSH choisit le
 // port local). Tout autre nom est refusé comme une route inconnue : un site qui fait pointer
@@ -474,20 +436,17 @@ func (a *admin) hoteOK(hote string) bool {
 // jamais à travers le proxy public : refusée comme une route inconnue.
 func relayed(r *http.Request) bool { return len(r.Header.Values("X-Shh-Client-IP")) != 0 }
 
-// authorized : « Authorization: Bearer <jeton> », comparé par empreinte SHA-256 en temps
-// constant : ni la longueur ni le premier octet faux ne changent la durée. L'empreinte est
-// calculée même sans en-tête.
-func (a *admin) authorized(r *http.Request) bool {
-	var tok string
+// jetonDe : « Authorization: Bearer <jeton> » ; vide : absent ou mal écrit.
+func jetonDe(r *http.Request) string {
 	vs := r.Header.Values("Authorization")
-	if len(vs) == 1 {
-		tok, _ = strings.CutPrefix(vs[0], "Bearer ")
-		if tok == vs[0] {
-			tok = ""
-		}
+	if len(vs) != 1 {
+		return ""
 	}
-	sum := sha256.Sum256([]byte(tok))
-	return subtle.ConstantTimeCompare(sum[:], a.c.TokenHash[:]) == 1 && tok != ""
+	tok, ok := strings.CutPrefix(vs[0], "Bearer ")
+	if !ok {
+		return ""
+	}
+	return tok
 }
 
 // fermer : { texte, retour } ; refusés (maintenance.ErrFermeture) : 400, rien n'est fermé.

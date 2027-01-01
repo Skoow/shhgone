@@ -158,7 +158,7 @@ fi
 if [ -n "${SHH_ADMIN_LISTEN:-}" ]; then
 	echo "  tableau de bord : activé ($SHH_ADMIN_LISTEN, par tunnel SSH)"
 else
-	echo "  tableau de bord : désactivé (sudo deploy/admin-jeton.sh pour l'activer)"
+	echo "  tableau de bord : désactivé (sudo deploy/admin-lien.sh pour l'activer)"
 fi
 
 titre "Mises à jour du système"

@@ -26,7 +26,7 @@ func scellerPhoto(r, k [32]byte, nom, mime string, image []byte) []byte {
 	a := gcm(k[:], "shhdrop/v2/element")
 	for i := 0; i*morceau < jpegMax; i++ {
 		if i*morceau < n {
-			o = a.Seal(o, nonce(i, 0), clair[i*morceau:(i+1)*morceau], []byte(donneesPhoto))
+			o = a.Seal(o, nonce(i, 0), clair[i*morceau:(i+1)*morceau], []byte("shhdrop/v2/element-ad"))
 		} else {
 			o = append(o, make([]byte, morceauCt)...)
 		}
@@ -104,8 +104,8 @@ func TestPhotoRefusee(t *testing.T) {
 		o []byte
 	}{
 		"en-tête":            {p, change(20)},
-		"premier morceau":    {p, change(enTetePhoto)},
-		"deuxième morceau":   {p, change(enTetePhoto + morceauCt)},
+		"premier morceau":    {p, change(enTeteFichier)},
+		"deuxième morceau":   {p, change(enTeteFichier + morceauCt)},
 		"manifeste":          {p, change(len(o) - 1)},
 		"autre graine":       {Photo{[32]byte{3}, p.Taille}, o},
 		"taille trop grande": {Photo{r, jpegMax + 1}, o},

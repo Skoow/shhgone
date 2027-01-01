@@ -124,9 +124,8 @@ services:
       SHH_PLAY_CLE_PUBLIQUE: ${SHH_PLAY_CLE_PUBLIQUE:-}
       # Tableau de bord d'administration (README §4) : vides, il n'existe pas. Écouteur à part
       # (172.30.53.2:9191, réseau interne, aucun port publié, joint par tunnel SSH) ; Caddy ne
-      # relaie que vers :8080, barrière de préproduction comprise. Empreinte du jeton seulement.
+      # relaie que vers :8080, barrière de préproduction comprise. Aucun secret : on entre par un lien (admin-lien.sh).
       SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}
-      SHH_ADMIN_TOKEN_SHA256: ${SHH_ADMIN_TOKEN_SHA256:-}
       # Section « Entretien » du tableau de bord (D42-71) : état écrit par les scripts de la
       # machine (deploy/entretien.sh), lu seulement si SHH_ADMIN_LISTEN est posé.
       SHH_ENTRETIEN_FILE: /run/entretien/entretien.json

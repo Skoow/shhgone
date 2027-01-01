@@ -242,9 +242,9 @@ valeurs=()
 charger_secrets() {
 	local nom f v l
 	[ "$lecture_seule" = 0 ] || return 0
-	# Valeurs sensibles de deploy/.env hors secret.sh : identifiant SMTP, phrase, empreinte du
-	# jeton, destinataire ; et le contenu du fichier d'accès aux sauvegardes (curl).
-	for nom in SHH_ALERTE_SMTP_USER SHH_ALERTE_PHRASE SHH_ADMIN_TOKEN_SHA256 SHH_ALERTE_A SHH_SAUVEGARDE_URL; do
+	# Valeurs sensibles de deploy/.env hors secret.sh : identifiant SMTP, phrase,
+	# destinataire ; et le contenu du fichier d'accès aux sauvegardes (curl).
+	for nom in SHH_ALERTE_SMTP_USER SHH_ALERTE_PHRASE SHH_ALERTE_A SHH_SAUVEGARDE_URL; do
 		v=${!nom:-}
 		if [ "${#v}" -ge 6 ]; then valeurs+=("$v"); fi
 	done
@@ -634,7 +634,7 @@ acces_a_changer() { # <a|c>
 		"- registraire du domaine : il peut détourner le nom" "    → mot de passe et double authentification ; vérifier DNS, DNSSEC et contacts" \
 		"- compte OVH (hébergeur) : il donne la console et le disque" "    → mot de passe et double authentification ; commander la machine neuve" \
 		"- accès aux sauvegardes : il donne les copies chiffrées" "    → identifiants du stockage changés (SHH_SAUVEGARDE_ACCES) ; la clé age reste sur ton poste" \
-		"- jeton du tableau de bord : il ouvre l'administration" "    → nouveau jeton sur la machine neuve (admin-jeton.sh)" \
+		"- sessions du panneau : leurs empreintes sont sur le disque, elles n'ouvrent rien" "    → rien à changer ; nouveau lien sur la machine neuve (admin-lien.sh)" \
 		"- phrase du volume chiffré : la clé du volume ouvert était en mémoire" "    → nouveau volume, nouvelle phrase, sur la machine neuve" \
 		"- phrase de reconnaissance : lue dans deploy/.env" "    → nouvelle phrase sur la machine neuve (urgence.sh phrase) ; jusque-là, toute alerte est suspecte" \
 		"- certificats HTTPS : leurs clés privées sont dans caddy/" "    → les révoquer ; ne jamais reprendre caddy/ sur la machine neuve" \

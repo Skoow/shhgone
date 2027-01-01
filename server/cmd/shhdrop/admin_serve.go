@@ -83,7 +83,7 @@ func startAdmin(cfg config.Config, out io.Writer, d adminDeps) (stop func()) {
 func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	hote, _, _ := net.SplitHostPort(cfg.AdminListen) // forme vérifiée par config
 	c := adminui.Config{
-		TokenHash: cfg.AdminTokenHash, Peers: cfg.TrustedProxies, Host: hote, Now: cfg.Now,
+		Acces: &adminui.Acces{Dir: cfg.DataDir}, Peers: cfg.TrustedProxies, Host: hote, Now: cfg.Now,
 		State:   func() (adminui.State, error) { return adminState(cfg, d) },
 		Geler:   func(f string) error { return freeze(maintenance.Gels(cfg.DataDir).Fichier(f)) },
 		Retirer: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },

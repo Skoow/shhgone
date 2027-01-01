@@ -33,6 +33,9 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
   freeze | unfreeze [comptes|contacts|messages|appels|fichiers|position]
                         met une fonction en pause ou la rétablit ; sans rien : nouveaux comptes et
                         nouveaux fichiers. messages et position : l'app seule les tient
+  panneau 7|15|30       lien à usage unique vers le panneau, valable 10 minutes ; la session dure
+                        7, 15 ou 30 jours (deploy/admin-lien.sh le montre)
+  panneau couper        ferme toutes les sessions du panneau
   fermer | ouvrir       ferme ou rouvre tout, app et site ; rien n'est effacé
 `
 

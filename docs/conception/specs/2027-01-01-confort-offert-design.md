@@ -1,5 +1,7 @@
 # Confort offert par un abonné Premium (D42-291, D42-294)
 
+**ABANDONNÉ le 1er janvier 2027 par le propriétaire (D42-297) : Premium n'offre pas Confort. Gardé pour mémoire ; rien n'est codé.**
+
 **Conception seulement : rien n'est codé, à faire avec les achats.** Premium offre Confort à **une seule personne**, sans changement ni retrait, tant que Premium est payé.
 
 ## 1. Comment

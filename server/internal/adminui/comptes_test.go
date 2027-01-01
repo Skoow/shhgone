@@ -2,18 +2,17 @@ package adminui
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/adminui/page"
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
@@ -37,11 +36,11 @@ func nouveauBancComptes(avecComptes bool) *bancComptes {
 	b := &bancComptes{banc: &banc{}}
 	vue := compte.BanVue{ID: "B-0000-0000-00000", Debut: "2026-11-14", Motif: 6}
 	c := Config{
-		TokenHash: sha256.Sum256([]byte(jeton)),
-		Peers:     []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		State:     func() (State, error) { b.etats++; return State{}, nil },
-		Geler:     func(f string) error { b.gels = append(b.gels, f); return nil },
-		Retirer:   func(f string) error { b.degels = append(b.degels, f); return nil },
+		Acces:   acces,
+		Peers:   []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+		State:   func() (State, error) { b.etats++; return State{}, nil },
+		Geler:   func(f string) error { b.gels = append(b.gels, f); return nil },
+		Retirer: func(f string) error { b.degels = append(b.degels, f); return nil },
 	}
 	if avecComptes {
 		c.Comptes = &Comptes{
@@ -198,12 +197,19 @@ func TestPageSansIdentite(t *testing.T) {
 	var tout strings.Builder
 	for _, q := range [][3]string{{"GET", "/api/state", ""}, {"POST", "/api/banned", `{}`},
 		{"POST", "/api/ban", `{"pseudo":"` + pseudoTape + `","motif":1}`},
-		{"GET", "/", ""}, {"GET", "/admin.js", ""}, {"GET", "/admin.css", ""}} {
+	} {
 		w := b.faire(req{method: q[0], path: q[1], corps: q[2], hdr: [][2]string{bon()}})
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s : %d %s", q[1], w.Code, w.Body.String())
 		}
 		tout.WriteString(w.Body.String())
+	}
+	for _, f := range []string{"index.html", "admin.js", "admin.css"} {
+		b, err := page.Fichiers.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tout.Write(b)
 	}
 	s := strings.ToLower(tout.String())
 	for _, interdit := range []string{"dupont", "4821", "e_canon",
@@ -211,17 +217,6 @@ func TestPageSansIdentite(t *testing.T) {
 		"adresse e-mail", "e-mails envoyés", "totp", "double auth"} {
 		if strings.Contains(s, interdit) {
 			t.Errorf("réponse ou page contient %q", interdit)
-		}
-	}
-}
-
-// Le panneau ne tutoie pas (D42-273).
-func TestPageSansTu(t *testing.T) {
-	b := nouveauBanc()
-	tu := regexp.MustCompile(`(?i)[^\n]*(?:^|[^\p{L}])(?:tu|ton|ta|tes|toi|t’\p{L}+)(?:[^\p{L}][^\n]*|\n)`)
-	for _, f := range []string{"/", "/admin.js"} {
-		for _, l := range tu.FindAllString(b.faire(req{method: "GET", path: f}).Body.String(), -1) {
-			t.Error(f, strings.TrimSpace(l))
 		}
 	}
 }

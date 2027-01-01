@@ -31,14 +31,14 @@ banc-app:
 	cd app && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_PONT="$(CURDIR)/engine/target/release/libshhdrop_pont.so" SHH_TELEPHONE="$(CURDIR)/engine/target/release/examples/telephone" flutter test --no-pub --timeout none outils/banc_test.dart
 
 test-go:
-	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./...
+	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./... && GOOS=windows go build -o /dev/null ./cmd/shhlire && GOOS=darwin go build -o /dev/null ./cmd/shhlire
 
 test-web:
 	cd web && npm test
 	cd web && npm run build && node scripts/check-dist.mjs
 
 test-e2e:
-	cd server && go build -o shhdrop ./cmd/shhdrop
+	cd server && go build -o . ./cmd/shhdrop ./cmd/shhlire
 	cd web && npm run test:e2e
 
 test-ui:

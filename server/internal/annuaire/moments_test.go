@@ -17,6 +17,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/lecture"
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
@@ -773,6 +774,9 @@ func TestFichierMoment(t *testing.T) {
 	if err != nil || int64(len(o)) != f.Taille || !ed25519.Verify(x.priv.Public().(ed25519.PublicKey), o[:e], o[e:e+64]) ||
 		!bytes.Equal(o[e+64:], append(make([]byte, 4), bytes.Join(segs, nil)...)) {
 		t.Fatal("fichier", len(o), f.Taille, err)
+	}
+	if l, err := lecture.LireMoment(o); err != nil || l.IK != x.ik || l.M != m.M || !l.Video || len(l.Contestation) != 0 {
+		t.Fatal("lu par le programme du propriétaire", err)
 	}
 	texte := texteScelle()
 	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texte)); err != nil {

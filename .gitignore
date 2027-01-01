@@ -1,6 +1,7 @@
 node_modules/
 dist/
 server/shhdrop
+server/shhlire
 *.db*
 /tmp-data/
 web/ui-e2e/__captures__/

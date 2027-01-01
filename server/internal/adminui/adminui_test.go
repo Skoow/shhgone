@@ -2,7 +2,6 @@ package adminui
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/adminui/page"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
@@ -24,8 +24,21 @@ import (
 // lui-même).
 func TestMain(m *testing.M) {
 	delaiFaux, delaiFauxMax = time.Millisecond, 4*time.Millisecond
-	os.Exit(m.Run())
+	dir, err := os.MkdirTemp("", "adminui")
+	if err != nil {
+		panic(err)
+	}
+	acces.Dir = dir
+	if err := acces.garder([]uneSession{{empreinteDe(jeton), 1 << 40}}); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
+
+// acces : une session ouverte, jeton.
+var acces = &Acces{}
 
 const jeton = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -42,9 +55,9 @@ type banc struct {
 func nouveauBanc() *banc {
 	b := &banc{}
 	b.h = New(Config{
-		TokenHash: sha256.Sum256([]byte(jeton)),
-		Peers:     []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		Host:      "172.30.53.2",
+		Acces: acces,
+		Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+		Host:  "172.30.53.2",
 		State: func() (State, error) {
 			b.etats++
 			if b.etat != nil {
@@ -115,26 +128,26 @@ func TestRefusUniforme(t *testing.T) {
 		t.Fatalf("statut de référence %d", ref.Code)
 	}
 	cas := map[string]req{
-		"sans jeton":              {method: "GET", path: "/api/state"},
-		"jeton faux":              {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}},
-		"un caractère faux":       {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:63] + "0"}}},
-		"trop court":              {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:10]}}},
-		"trop long":               {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton + "0"}}},
-		"vide":                    {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer "}}},
-		"sans Bearer":             {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", jeton}}},
-		"Basic":                   {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
-		"deux en-têtes":           {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
-		"geler sans jeton":        {method: "POST", path: "/api/pause"},
-		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
-		"mauvaise méthode":        {method: "GET", path: "/api/pause", hdr: [][2]string{bon()}},
-		"mauvaise méthode 2":      {method: "PUT", path: "/api/state", hdr: [][2]string{bon()}},
-		"paramètre d'URL":         {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
-		"jeton dans l'URL":        {method: "GET", path: "/api/state?token=" + jeton},
-		"pair distant":            {method: "GET", path: "/api/state", pair: "203.0.113.7:5000", hdr: [][2]string{bon()}},
-		"pair distant, page":      {method: "GET", path: "/", pair: "203.0.113.7:5000"},
-		"pair IPv6 distant":       {method: "GET", path: "/api/state", pair: "[2001:db8::1]:5000", hdr: [][2]string{bon()}},
-		"relayée par Caddy, page": {method: "GET", path: "/", hdr: [][2]string{{"X-Shh-Client-IP", "203.0.113.7"}}},
-		"relayée par Caddy":       {method: "GET", path: "/api/state", hdr: [][2]string{bon(), {"X-Shh-Client-IP", "203.0.113.7"}}},
+		"sans jeton":         {method: "GET", path: "/api/state"},
+		"jeton faux":         {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}},
+		"un caractère faux":  {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:63] + "0"}}},
+		"trop court":         {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:10]}}},
+		"trop long":          {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton + "0"}}},
+		"vide":               {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer "}}},
+		"sans Bearer":        {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", jeton}}},
+		"Basic":              {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
+		"deux en-têtes":      {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
+		"geler sans jeton":   {method: "POST", path: "/api/pause"},
+		"route inconnue":     {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
+		"mauvaise méthode":   {method: "GET", path: "/api/pause", hdr: [][2]string{bon()}},
+		"mauvaise méthode 2": {method: "PUT", path: "/api/state", hdr: [][2]string{bon()}},
+		"paramètre d'URL":    {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
+		"jeton dans l'URL":   {method: "GET", path: "/api/state?token=" + jeton},
+		"pair distant":       {method: "GET", path: "/api/state", pair: "203.0.113.7:5000", hdr: [][2]string{bon()}},
+		"pair IPv6 distant":  {method: "GET", path: "/api/state", pair: "[2001:db8::1]:5000", hdr: [][2]string{bon()}},
+		"page":               {method: "GET", path: "/", hdr: [][2]string{bon()}},
+		"script":             {method: "GET", path: "/admin.js", hdr: [][2]string{bon()}},
+		"relayée par Caddy":  {method: "GET", path: "/api/state", hdr: [][2]string{bon(), {"X-Shh-Client-IP", "203.0.113.7"}}},
 	}
 	for nom, q := range cas {
 		w := b.faire(q)
@@ -160,7 +173,7 @@ func TestPasDeWipe(t *testing.T) {
 			}
 		}
 	}
-	js, _ := page.ReadFile("page/admin.js")
+	js, _ := page.Fichiers.ReadFile("admin.js")
 	if bytes.Contains(bytes.ToLower(js), []byte("wipe")) {
 		t.Fatal("le script de la page parle de wipe")
 	}
@@ -243,63 +256,6 @@ func TestPaniqueContenue(t *testing.T) {
 	}
 }
 
-// La page : servie sans jeton (elle ne contient rien), en-têtes stricts, aucune ressource
-// tierce, aucun stockage dans le navigateur, aucun
-// HTML écrit par le script.
-func TestPage(t *testing.T) {
-	b := nouveauBanc()
-	for p, ct := range map[string]string{"/": "text/html", "/admin.css": "text/css", "/admin.js": "text/javascript"} {
-		w := b.faire(req{method: "GET", path: p})
-		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), ct) || w.Body.Len() == 0 {
-			t.Fatalf("%s : %d %s", p, w.Code, w.Header().Get("Content-Type"))
-		}
-		h := w.Header()
-		if h.Get("Content-Security-Policy") != csp || h.Get("Cache-Control") != "no-store" || h.Get("X-Frame-Options") != "DENY" ||
-			h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" {
-			t.Fatalf("%s : en-têtes %v", p, h)
-		}
-		corps := strings.ToLower(w.Body.String())
-		// Courbes (D42-57) : l'espace de noms XML du SVG est un identifiant, jamais chargé ;
-		// une seule occurrence admise, dans admin.js, retirée avant la recherche.
-		if p == "/admin.js" {
-			if strings.Count(corps, "'http://www.w3.org/2000/svg'") != 1 {
-				t.Errorf("espace de noms SVG : attendu une fois dans admin.js")
-			}
-			corps = strings.Replace(corps, "'http://www.w3.org/2000/svg'", "", 1)
-			// Fichiers encore chiffrés (textes, Moments), faits dans la page : une adresse blob:, jamais chargée d'ailleurs.
-			for _, blob := range []string{"url.createobjecturl(blob)", "url.revokeobjecturl(url)"} {
-				if strings.Count(corps, blob) != 1 {
-					t.Errorf("%s : attendu une fois", blob)
-				}
-				corps = strings.Replace(corps, blob, "", 1)
-			}
-		}
-		for _, interdit := range []string{"http://", "https://", "src=\"//", "url(", "@import", "innerhtml", "outerhtml",
-			"insertadjacenthtml", "document.write", "eval(", "localstorage", "sessionstorage", "document.cookie", "indexeddb",
-			"style=\"", "onclick", "<script>", "sendbeacon"} {
-			if strings.Contains(corps, interdit) {
-				t.Errorf("%s contient %q", p, interdit)
-			}
-		}
-	}
-	for _, d := range []string{"default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'",
-		"form-action 'none'", "base-uri 'none'", "require-trusted-types-for 'script'"} {
-		if !strings.Contains(csp, d) {
-			t.Errorf("CSP sans %q", d)
-		}
-	}
-	if strings.Contains(csp, "unsafe") || strings.Contains(csp, "*") || strings.Contains(csp, "data:") {
-		t.Fatalf("CSP trop large : %s", csp)
-	}
-	// La page elle-même ne reçoit pas de paramètres, et aucune autre méthode.
-	if w := b.faire(req{method: "GET", path: "/?x=1"}); w.Code != 404 {
-		t.Fatalf("/?x=1 : %d", w.Code)
-	}
-	if w := b.faire(req{method: "POST", path: "/"}); w.Code != 404 {
-		t.Fatalf("POST / : %d", w.Code)
-	}
-}
-
 // L'état ne porte que des nombres, des booléens, les chaînes écrites par l'exploitant (réglages, message à tous), ses fonctions en pause et l'état
 // de la maintenance (« aucune », « annoncee » ou « imminente », ADMIN-4 de la campagne d'essais
 // du 6 décembre ; valeurs vérifiées par TestTableauDeBord) : le
@@ -346,7 +302,7 @@ func TestEtatQueDesAgregats(t *testing.T) {
 // L'en-tête Host est contrôlé. Seuls localhost,
 // 127.0.0.1 et l'adresse d'écoute sont servis, sur n'importe quel port (le tunnel SSH choisit
 // le port local) ; tout autre nom (un site qui fait pointer son nom vers la boucle locale, ou
-// Caddy qui relaierait le nom public) reçoit le refus uniforme, page comprise, même avec le bon
+// Caddy qui relaierait le nom public) reçoit le refus uniforme, même avec le bon
 // jeton.
 func TestHoteControle(t *testing.T) {
 	b := nouveauBanc()
@@ -355,8 +311,7 @@ func TestHoteControle(t *testing.T) {
 		"evil.example.localhost:9191", "LOCALHOST:9191", "127.0.0.2:9191", "127.1:9191", "[::1]:9191", "172.30.53.1:9191",
 		"localhost:", "localhost:99999", "localhost:0x50", "localhost:9191:9191", "localhost:9191 ", " localhost:9191",
 		"localhost.", "localhost:9191/", "user@localhost:9191", "0.0.0.0:9191"} {
-		for _, q := range []req{{method: "GET", path: "/"}, {method: "GET", path: "/admin.js"},
-			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/pause", hdr: [][2]string{bon()}}} {
+		for _, q := range []req{{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/pause", hdr: [][2]string{bon()}}} {
 			q.hote = h
 			w := b.faire(q)
 			if w.Code != ref.Code || !bytes.Equal(w.Body.Bytes(), ref.Body.Bytes()) || !reflect.DeepEqual(w.Header(), ref.Header()) {
@@ -369,18 +324,16 @@ func TestHoteControle(t *testing.T) {
 	}
 	for _, h := range []string{"localhost:9191", "localhost:8000", "localhost", "127.0.0.1:9191", "127.0.0.1:1", "127.0.0.1",
 		"172.30.53.2:9191", "172.30.53.2:65535"} {
-		if w := b.faire(req{method: "GET", path: "/", hote: h}); w.Code != 200 {
-			t.Errorf("Host %q : page refusée (%d)", h, w.Code)
-		}
 		if w := b.faire(req{method: "GET", path: "/api/state", hote: h, hdr: [][2]string{bon()}}); w.Code != 200 {
 			t.Errorf("Host %q : état refusé (%d)", h, w.Code)
 		}
 	}
 	// Écouteur en IPv6 : son adresse est servie entre crochets.
-	b6 := New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Host: "::1", State: func() (State, error) { return State{}, nil }})
+	b6 := New(Config{Acces: acces, Host: "::1", State: func() (State, error) { return State{}, nil }})
 	for h, code := range map[string]int{"[::1]:9191": 200, "[::1]": 200, "::1": 404, "[::2]:9191": 404} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequest("GET", "/api/state", nil)
 		r.RemoteAddr, r.Host = "[::1]:40000", h
+		r.Header.Set("Authorization", bon()[1])
 		w := httptest.NewRecorder()
 		b6.ServeHTTP(w, r)
 		if w.Code != code {
@@ -473,34 +426,6 @@ func TestFreinApresJetonFaux(t *testing.T) {
 			t.Fatal("appels à State :", b.etats)
 		}
 	})
-}
-
-// Le jeton ne part jamais vers un port qui ne sert pas cette page, et il est oublié dès un refus (404),
-// à la fermeture ou après une longue coupure. Le comportement est prouvé dans un navigateur
-// (web/ui-e2e/admin-direct.spec.ts) ; ici, garde-fou de structure : ses pièces sont dans le script servi.
-func TestPageOublieLeJeton(t *testing.T) {
-	js, err := page.ReadFile("page/admin.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(js)
-	i := strings.Index(s, "function fermer(")
-	if i < 0 {
-		t.Fatal("le script n'a plus de fonction fermer")
-	}
-	corps := s[i:]
-	corps = corps[:strings.Index(corps, "\n}\n")]
-	for _, attendu := range []string{"session.fin.abort()", "session = null", "querySelectorAll(CHIFFRES)", "$('entree').hidden = false", "$('tableau').hidden = true"} {
-		if !strings.Contains(corps, attendu) {
-			t.Errorf("fermer ne fait plus %q", attendu)
-		}
-	}
-	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "Date.now() - debut > GRACE", "addEventListener('pagehide', () => fermer(''))",
-		"AbortSignal.timeout(", "if (!s) throw", "t === maPage", "coupe = true", "if (coupe) return", "if (document.hidden)"} {
-		if !strings.Contains(s, attendu) {
-			t.Errorf("le script n'a plus %q", attendu)
-		}
-	}
 }
 
 // L'empreinte posée à la compilation (-ldflags -X

@@ -1,8 +1,8 @@
-// Poste de pilotage. Le jeton reste dans une variable de cet onglet (ni stockage local ni
-// cookie) ; la page n'écrit que du texte (textContent), jamais de HTML.
+// Poste de pilotage, servi par le programme du propriétaire (server/cmd/shhlire), qui seul voit la session. La page n'écrit que du
+// texte (textContent), jamais de HTML.
 'use strict';
 
-// session : { jeton, fin } de la session ouverte ; fin annule ses requêtes en vol. null : fermée.
+// session : { fin } : annule ses requêtes en vol. null : fermée.
 let session = null;
 
 const $ = (id) => document.getElementById(id);
@@ -263,11 +263,10 @@ function maintenanceAnnoncee(m) {
 // ----- Session et lecture en direct -----
 //
 // La page redemande l'état PAUSE ms après chaque réponse, une seule demande à la fois : pas de
-// connexion tenue ouverte, le jeton est vérifié à chaque fois, et rien n'est demandé onglet caché ou
+// connexion tenue ouverte, la session est vérifiée à chaque fois, et rien n'est demandé onglet caché ou
 // fermé. Elle renvoie l'empreinte de ce qu'elle a (suite) : le serveur ne répond que ce qui a changé.
 const PAUSE = 100;
 const VIEUX = 3000; // sans réponse depuis plus longtemps : chiffres figés, dit clairement
-const GRACE = 5 * 60 * 1000; // coupure plus longue : jeton oublié
 
 let lu = 0; // heure de la dernière lecture réussie
 let coupe = false; // dernière lecture ratée : chiffres figés, plus rien n'est envoyé d'autre
@@ -282,9 +281,8 @@ const attendre = (ms) => new Promise((fini) => {
 // CHIFFRES : tout ce que la session a rempli, vidé quand elle ferme.
 const CHIFFRES = '#tableau :is(dl, tbody, .lignes, .lampes, .nouvelles, .tuiles, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #t-principale, #machine, #charge, #evolution, #bannis-total, #pouls-sous)';
 
-// fermer : le jeton est oublié, les requêtes en vol annulées, les chiffres effacés, et la page revient
-// à la saisie. Appelée dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le
-// serveur qui le connaît).
+// fermer : les requêtes en vol annulées, les chiffres et les textes lus effacés, et la page revient à l'entrée. Appelée dès que le
+// serveur refuse la session.
 function fermer(message) {
   if (session) session.fin.abort();
   session = null;
@@ -296,16 +294,21 @@ function fermer(message) {
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
   $('entree').hidden = false;
-  $('jeton').value = '';
+  $('lecture').close();
   $('bannir').reset();
   $('ban-numero').reset();
   $('entree-erreur').textContent = message;
 }
 
-// Onglet fermé, quitté ou mis en cache par le navigateur : le jeton ne survit pas.
+// Page quittée : rien ne reste à l'écran si le navigateur la garde.
 addEventListener('pagehide', () => fermer(''));
+addEventListener('pageshow', (ev) => { if (ev.persisted) ouvrir(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reveiller(); });
-$('quitter').addEventListener('click', () => { fermer(''); $('jeton').focus(); });
+$('quitter').addEventListener('click', async () => {
+  const r = await appel('POST', '/sortir', '').catch(() => null);
+  fermer(r && (r.ok || r.statut === 404) ? 'Session fermée.' : 'Serveur injoignable : la session est fermée ici seulement. Partout : sudo deploy/admin-lien.sh --couper.');
+  $('reessayer').focus();
+});
 
 // heureServeur : en secondes ; l'horloge de cet appareil peut être fausse.
 let decalage = 0; // du serveur, en ms (en-tête Date)
@@ -315,32 +318,17 @@ async function appel(methode, chemin, corps) {
   const s = session;
   if (!s) throw new Error('session fermée');
   const r = await fetch(chemin, {
-    method: methode,
-    headers: corps === undefined
-      ? { Authorization: 'Bearer ' + s.jeton }
-      : { Authorization: 'Bearer ' + s.jeton, 'Content-Type': 'text/plain' },
-    body: corps, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    method: methode, body: corps, cache: 'no-store', credentials: 'same-origin', redirect: 'error', referrerPolicy: 'no-referrer',
+    ...(corps === undefined ? {} : { headers: { 'Content-Type': 'text/plain' } }),
     // Tunnel figé : la lecture échoue. Actions : au-delà de l'échéance du serveur (20 s).
-    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : corps instanceof File ? 3600000 : chemin === '/api/moments/file' ? 300000 : 30000)]),
+    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : corps instanceof File ? 3600000 : chemin === '/lire' ? 300000 : 30000)]),
   });
   const date = Date.parse(r.headers.get('Date'));
   if (date) decalage = date - Date.now();
-  const binaire = r.headers.get('Content-Type') === 'application/octet-stream';
-  const lu = await (binaire ? r.blob() : r.json()).catch(() => null);
+  const lu = await r.json().catch(() => null);
   if (session !== s) throw new Error('session fermée');
-  return { ok: r.ok, statut: r.status, json: binaire ? null : lu, octets: binaire ? lu : null };
+  return { ok: r.ok, statut: r.status, json: lu };
 }
-
-// lirePage : le script que sert ce port, demandé sans le jeton : est-ce bien notre serveur, à la même
-// version ?
-async function lirePage() {
-  const r = await fetch('/admin.js', { cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) });
-  if (!r.ok) throw new Error('illisible');
-  return r.text();
-}
-let maPage = '';
-lirePage().then((t) => { maPage = t; }, () => {});
-const AUTRE_PAGE = 'Cette page n’est plus la même que celle du serveur (mise à jour, ou autre programme à cette adresse). Le jeton a été oublié : la page est à recharger.';
 
 // relire : ce qui a changé depuis la dernière lecture de chemin, fondu dans ce qu'on a. change : vrai si
 // quelque chose a bougé.
@@ -355,7 +343,7 @@ async function relire(chemin) {
   return { ...r, json: c.v };
 }
 
-// rafraichir : 'ok', 'refus' (le serveur a répondu sans accepter le jeton) ou 'injoignable'.
+// rafraichir : 'ok', 'refus' (session finie ou coupée), 'version' (réponse que cette page ne comprend pas) ou 'injoignable'.
 async function rafraichir() {
   let r;
   try { r = await relire('/api/state'); } catch { return 'injoignable'; }
@@ -365,7 +353,7 @@ async function rafraichir() {
   try {
     if (r.change || reprise) afficher(r.json);
   } catch {
-    return 'refus'; // réponse qui n'a pas la forme de l'état : ce n'est pas notre serveur
+    return 'version';
   }
   lu = Date.now();
   fraicheur();
@@ -396,15 +384,20 @@ function majBoutons() {
 }
 
 async function suivre(s) {
+  let attente = 500;
   for (let tour = 0; session === s; tour++) {
     if (document.hidden) { await attendre(60000); continue; }
     const r = await rafraichir();
     if (session !== s) return;
-    if (r === 'refus') {
-      fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : il faut le saisir de nouveau.');
-      return;
+    if (r === 'refus' || r === 'version') { fermer(ENTREE[r] || FINIE); return; }
+    if (r === 'injoignable') {
+      // Le serveur retrouvé a pu redémarrer : historique et version sont à relire.
+      coupe = true; finisVieux = true; oublierVersions();
+      fraicheur();
+      await attendre(attente = Math.min(attente * 2, 10000));
+      continue;
     }
-    if (r === 'injoignable') { coupe = true; fraicheur(); await reprendre(s); continue; }
+    attente = 500;
     suivreHistorique();
     suivreBannis();
     suivreGens();
@@ -417,41 +410,41 @@ async function suivre(s) {
   }
 }
 
-// reprendre : coupure (tunnel, redémarrage). Le jeton n'est pas envoyé tant que le port ne sert pas de
-// nouveau cette même page ; au bout de GRACE, il est oublié.
-async function reprendre(s) {
-  for (const debut = Date.now(); session === s; ) {
-    await attendre(1000);
-    const t = await lirePage().catch(() => null);
-    if (session !== s) return;
-    if (t === maPage) { finisVieux = true; oublierVersions(); return; }
-    if (t !== null) { fermer(AUTRE_PAGE); return; }
-    if (Date.now() - debut > GRACE) {
-      fermer('Plus de nouvelles du serveur depuis 5 minutes. Le jeton a été oublié : il faut rouvrir le tunnel SSH, puis le saisir de nouveau.');
-      return;
-    }
-  }
+const ENTREE = {
+  refus: '',
+  lien: 'Ce lien a déjà servi, ou date de plus de 10 minutes.',
+  version: 'Ce programme et le serveur ne sont pas de la même version : reprendre celui de la dernière version publiée.',
+  injoignable: 'Serveur injoignable. La fenêtre du programme dit pourquoi.',
+};
+
+const FINIE = 'Session finie ou coupée.';
+
+// lienRecu : le lien, retiré aussitôt de l'adresse et de l'historique ; '' : aucun.
+function lienRecu() {
+  const l = location.hash.slice(1);
+  if (!/^[\w-]{43}$/.test(l)) return '';
+  history.replaceState(null, '', '/');
+  return l;
 }
 
-$('entree').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const saisi = $('jeton').value.trim();
+// ouvrir : avec un lien, qui ne sert qu'une fois, ou avec la session que ce navigateur a déjà.
+async function ouvrir(lien) {
   fermer('');
-  const s = session = { jeton: saisi, fin: new AbortController() };
-  const t = await lirePage().catch(() => null);
-  if (session !== s) return;
-  if (t !== null) maPage ||= t;
-  const r = t === null ? 'injoignable' : t !== maPage ? 'autre' : await rafraichir();
-  if (session !== s) return;
-  if (r !== 'ok') {
-    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : la fenêtre du tunnel SSH est-elle ouverte ?' }[r]);
-    $('jeton').focus();
-    return;
+  const s = session = { fin: new AbortController() };
+  let r = 'ok';
+  if (lien) {
+    const e = await appel('POST', '/entrer', lien).catch(() => null);
+    if (session !== s) return;
+    r = !e || e.statut !== 404 && !e.ok ? 'injoignable' : e.ok ? 'ok' : 'lien';
   }
+  if (r === 'ok') r = await rafraichir();
+  if (session !== s) return;
+  if (r !== 'ok') { fermer(ENTREE[r]); return; }
   $('entree').hidden = true;
   $('tableau').hidden = false;
   suivre(s);
-});
+}
+$('reessayer').addEventListener('click', () => ouvrir(''));
 
 for (const q of Object.keys(PAUSES)) {
   confirmer($('pause-' + q), () => {
@@ -581,7 +574,7 @@ function desarmer(b) {
 
 const PAS_SUR = 'Pas de réponse claire du serveur : mieux vaut lire l’état avant de recommencer.';
 
-// envoyer : corps JSON, ou texte tel quel (jamais dans l'URL). Refus du jeton (404) : session fermée. Rend la
+// envoyer : corps JSON, ou texte tel quel (jamais dans l'URL). Session refusée (404) : session fermée. Rend la
 // réponse, ou null si la session vient d'être fermée. Rien ne part pendant une coupure : ce port peut être
 // repris par un autre programme.
 async function envoyer(methode, chemin, objet) {
@@ -589,14 +582,14 @@ async function envoyer(methode, chemin, objet) {
   const r = await appel(methode, chemin, typeof objet === 'object' && !(objet instanceof File) ? JSON.stringify(objet) : objet)
     .catch(() => ({ ok: false, statut: 0, json: null }));
   if (r.statut === 404) {
-    fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : il faut le saisir de nouveau.');
+    fermer(FINIE);
     return null;
   }
   return session ? r : null;
 }
 
 function messageErreur(r) {
-  if (r.statut === 429) return 'Refusé : 20 bannissements ou levées par heure au plus, pour limiter les dégâts si le jeton est volé. À refaire plus tard.';
+  if (r.statut === 429) return 'Refusé : 20 bannissements ou levées par heure au plus, pour limiter les dégâts si la session est volée. À refaire plus tard.';
   return PAS_SUR;
 }
 
@@ -678,7 +671,7 @@ function ligneBanni(b, dossier) {
     li.focus({ preventScroll: true });
   }]);
   li.append(texte, lever);
-  if (dossier) li.append(boutonTextes(dossier.n, resultat));
+  if (dossier) li.append(boutonLire('Lire les textes', 'Signalements de ' + b.id, { n: dossier.n }));
   li.append(resultat);
   return li;
 }
@@ -806,32 +799,78 @@ $('chercher').addEventListener('submit', async (ev) => {
 const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau]
   + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', maintenu' : ''), 'meta'));
 
-function telecharger(blob, nom) {
-  const a = el('a'), url = URL.createObjectURL(blob);
-  a.href = url;
-  a.download = nom;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+// ----- Lecture : textes, photos et Moments s'ouvrent dans le programme, sur cet ordinateur (D42-289, D42-291) -----
 
-// boutonTextes : les textes encore chiffrés d'une personne, dans un fichier que le programme de lecture ouvre.
-function boutonTextes(n, resultat) {
-  const b = el('button', 'Télécharger les textes', 'discret serveur');
+// boutonLire : quoi : { n } une personne, { m } un Moment. La clé est demandée à chaque fois, et rien ne reste une fois fermé.
+function boutonLire(nom, titre, quoi) {
+  const b = el('button', nom, 'discret serveur');
   b.type = 'button';
-  b.addEventListener('click', async () => {
+  b.addEventListener('click', () => {
     if (b.getAttribute('aria-disabled') === 'true') return;
-    b.enVol = true;
-    majBoutons();
-    const r = await envoyer('POST', '/api/limited/texts', { n });
-    b.enVol = false;
-    majBoutons();
-    if (!r) return;
-    if (!r.ok || !r.json || r.json.introuvable) { resultat.textContent = r.ok ? 'Ces textes sont déjà effacés.' : PAS_SUR; return; }
-    telecharger(new Blob([JSON.stringify(r.json)], { type: 'application/json' }), 'signalements-' + (r.json.nom || n) + '.json');
-    resultat.textContent = 'Fichier téléchargé, à ouvrir avec le programme de lecture.';
+    const d = $('lecture');
+    d.quoi = quoi;
+    $('lecture-titre').textContent = titre;
+    $('lecture-cle').required = !!quoi.n;
+    $('lecture-note').hidden = !quoi.m;
+    d.showModal();
+    if (quoi.m) lire();
   });
   return b;
 }
+
+async function lire() {
+  const d = $('lecture'), q = d.quoi, res = $('lecture-resultat'), corps = { ...q, cle: $('lecture-cle').value, ancienne: $('lecture-ancienne').value };
+  $('lecture-etat').textContent = 'Ouverture…';
+  const r = await envoyer('POST', '/lire', corps);
+  if (!r || !d.open || d.quoi !== q) return;
+  const x = r.json;
+  if (r.statut === 400) { $('lecture-etat').textContent = 'Clé mal recopiée.'; return; }
+  if (!r.ok || !x) { $('lecture-etat').textContent = PAS_SUR; return; }
+  $('lecture-etat').textContent = x.introuvable ? 'Déjà effacé.' : x.illisible ? 'Illisible : autre version du programme, ou contenu abîmé.'
+    : x.restent ? pluriel(x.restent, 'texte plus ancien n’est pas montré', 'textes plus anciens ne sont pas montrés') + '.' : '';
+  if (x.introuvable || x.illisible) { res.replaceChildren(); return; }
+  const textes = x.textes || [], fermes = textes.some((t) => t.illisible);
+  $('lecture-cles').hidden = !fermes && (!!q.n || !textes.length || !!corps.cle);
+  $('lecture-vieille').hidden = !(fermes && corps.cle);
+  if ($('lecture-cles').hidden) $('lecture-cles').reset();
+  res.replaceChildren(...(q.m ? [x.vu ? boutonVoir(x.vu, x.video) : el('p', 'Image illisible : envoyée par une app modifiée.', 'meta')] : []),
+    ...textes.map((t) => texteOuvert(t, !!q.m, !!corps.cle)));
+}
+
+function texteOuvert(t, moment, cle) {
+  const li = el('article', undefined, 'texte-lu');
+  li.append(el('p', (moment || !t.motif ? 'Contestation' : MOTIFS[t.motif - 1] || 'Motif inconnu') + (t.jour ? ' · ' + jourFr(t.jour * 86400) : ''), 'tete'));
+  if (t.ecart) li.append(el('p', 'Écrit pour une autre identité ou un autre motif : clé changée depuis, ou texte déplacé.', 'erreur'));
+  if (t.illisible) li.append(el('p', cle ? 'Scellé pour une autre clé, ou envoyé par une app modifiée.' : 'La clé de lecture est à taper.', 'meta'));
+  else li.append(el('p', t.texte || 'Aucun texte.', t.texte ? 'dit' : 'meta'));
+  for (const p of t.photos || []) li.append(p ? boutonVoir(p, false) : el('p', 'Photo jamais arrivée.', 'meta'));
+  return li;
+}
+
+// boutonVoir : l'image peut choquer : jamais montrée d'elle-même.
+function boutonVoir(adresse, video) {
+  const b = el('button', video ? 'Montrer la vidéo' : 'Montrer la photo', 'discret');
+  b.type = 'button';
+  b.addEventListener('click', () => {
+    const v = el(video ? 'video' : 'img');
+    if (video) v.controls = true; else v.alt = 'Photo signalée';
+    v.addEventListener('error', () => v.replaceWith(el('p', 'Illisible, ou ouverte depuis plus de 5 minutes : à relire.', 'meta')));
+    v.src = adresse;
+    b.replaceWith(v);
+  });
+  return b;
+}
+
+$('lecture-cles').addEventListener('submit', (ev) => { ev.preventDefault(); lire(); });
+$('lecture-fermer').addEventListener('click', () => $('lecture').close());
+$('lecture').addEventListener('close', () => {
+  $('lecture-cles').reset();
+  $('lecture-cles').hidden = false;
+  $('lecture-vieille').hidden = true;
+  $('lecture-etat').textContent = '';
+  $('lecture-resultat').replaceChildren();
+  $('lecture').quoi = null;
+});
 
 function lignePersonne(g) {
   const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
@@ -876,14 +915,13 @@ function lignePersonne(g) {
   bouton(g.niveau ? 'Débloquer' : 'Écarter', 'lever', g.niveau ? 'effacer ce blocage' : 'ne rien faire', g.niveau ? 'Débloqué, échelle remise à zéro.' : 'Écarté, aucun blocage.');
   if (aJuger) bouton(g.niveau ? 'Maintenir' : 'Bloquer', 'garder', g.niveau ? 'maintenir le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage maintenu.' : 'Bloqué.');
   if (g.compte) bouton('Bannir', 'bannir', 'bannir ce compte', 'Banni. Le compte sera effacé dans 7 jours ; « Comptes bannis » permet de le rendre.');
-  if (g.motifs.length || g.conteste) boutons.append(boutonTextes(g.n, resultat));
+  if (g.motifs.length || g.conteste) boutons.append(boutonLire('Lire les textes', 'Signalements : ' + qui, { n: g.n }));
   li.append(texte, boutons, resultat);
   return li;
 }
 
 // ----- Moments publics signalés (D42-292) -----
 
-// Ni image, ni aperçu : le serveur ne garde que des octets chiffrés, que le programme de lecture ouvre.
 let momentsVus = '', listesMoments = 0;
 
 function suivreMoments() {
@@ -912,25 +950,6 @@ async function chargerMoments() {
   box.replaceChildren(...lignes);
   if (box.contains(focus)) focus.focus({ preventScroll: true });
   majBoutons();
-}
-
-// boutonMoment : le Moment encore chiffré, avec la signature de son auteur.
-function boutonMoment(m, resultat) {
-  const b = el('button', 'Télécharger', 'discret serveur');
-  b.type = 'button';
-  b.addEventListener('click', async () => {
-    if (b.getAttribute('aria-disabled') === 'true') return;
-    b.enVol = true;
-    majBoutons();
-    const r = await envoyer('POST', '/api/moments/file', { m: m.m });
-    b.enVol = false;
-    majBoutons();
-    if (!r) return;
-    if (!r.ok || !r.octets) { resultat.textContent = r.ok ? 'Ce Moment est déjà jugé.' : PAS_SUR; return; }
-    telecharger(r.octets, 'moment-' + m.m + '.bin');
-    resultat.textContent = 'Fichier téléchargé, à ouvrir avec le programme de lecture.';
-  });
-  return b;
 }
 
 function ligneMoment(m) {
@@ -966,7 +985,7 @@ function ligneMoment(m) {
   else bouton('Laisser en ligne', 'laisser', 'laisser ce Moment en ligne', 'Moment laissé en ligne.');
   bouton(retire ? 'Maintenir le retrait' : 'Retirer', 'retirer', retire ? 'maintenir le retrait' : 'retirer ce Moment', retire ? 'Retrait maintenu.' : 'Moment retiré.');
   bouton('Retirer et bloquer', 'bloquer', 'retirer ce Moment et bloquer son auteur', 'Moment retiré, auteur bloqué selon l’échelle.');
-  boutons.append(boutonMoment(m, resultat));
+  boutons.append(boutonLire('Ouvrir', 'Moment de ' + qui, { m: m.m }));
   li.append(texte, boutons, resultat);
   return li;
 }
@@ -2152,6 +2171,8 @@ function montrerVue() {
 }
 
 addEventListener('hashchange', () => {
+  const lien = lienRecu();
+  if (lien) { ouvrir(lien); return; }
   montrerVue();
   for (const li of document.querySelectorAll('.gens > li')) if (li.decidee) li.remove();
   gensVus = ''; momentsVus = '';
@@ -2165,3 +2186,4 @@ addEventListener('hashchange', () => {
 boutonsPeriode();
 boutonsMesure();
 $('minuit').textContent = new Date(Date.UTC(2026, new Date().getMonth(), new Date().getDate())).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' });
+ouvrir(lienRecu());

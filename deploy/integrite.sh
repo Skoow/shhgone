@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Empreinte du serveur sain, vérifiée chaque nuit (décision du propriétaire du 28 novembre ;
 # README, « Intégrité du serveur »). Lancé par systemd/shhdrop-integrite.timer (verifier), et
-# par deploy.sh, preprod.sh, secret.sh et admin-jeton.sh après un changement légitime (refaire).
+# par deploy.sh, preprod.sh, secret.sh et admin-lien.sh après un changement légitime (refaire).
 #
 #   deploy/integrite.sh verifier           contrôle de la nuit ; e-mail « URGENT intégrité » si
 #                                          quelque chose a changé (chemins seulement)

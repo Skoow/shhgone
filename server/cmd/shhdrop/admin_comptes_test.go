@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
@@ -92,7 +91,6 @@ func fixtureAvec(t *testing.T, regler func(*config.Config)) *fixtureComptes {
 	t.Helper()
 	cfg := adminSetup(t)
 	regler(&cfg)
-	cfg.AdminTokenHash = sha256.Sum256([]byte(jetonAdmin))
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -104,14 +102,19 @@ func fixtureAvec(t *testing.T, regler func(*config.Config)) *fixtureComptes {
 	f := &fixtureComptes{cfg: cfg, cpt: cpt, d: adminDeps{presents: &adminui.Repos[compte.Presents]{}, machine: &adminui.Mesures{}, probes: sondesVides(), start: time.Now(),
 		cpt: cpt.svc, annuaire: cpt.annuaire, boites: cpt.boites, vidages: []*store.Vidage{cpt.vidageComptes, cpt.vidage}}}
 	f.h = adminui.New(adminConfig(cfg, f.d))
+	entrerPanneau(t, cfg, func(lien string) (int, string) { return f.avec(lien, "POST", "/api/session", "") })
 	return f
 }
 
 func (f *fixtureComptes) req(t *testing.T, method, path, corps string) (int, string) {
 	t.Helper()
+	return f.avec(jetonAdmin, method, path, corps)
+}
+
+func (f *fixtureComptes) avec(jeton, method, path, corps string) (int, string) {
 	r := httptest.NewRequest(method, path, strings.NewReader(corps))
 	r.RemoteAddr, r.Host = "127.0.0.1:40000", "localhost:9191"
-	r.Header.Set("Authorization", "Bearer "+jetonAdmin)
+	r.Header.Set("Authorization", "Bearer "+jeton)
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
 	return w.Code, w.Body.String()

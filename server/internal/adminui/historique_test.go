@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -22,7 +21,7 @@ func TestHistoriqueRoute(t *testing.T) {
 	}
 
 	var echec error
-	h := New(Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil },
+	h := New(Config{Acces: acces, State: func() (State, error) { return State{}, nil },
 		Historique: func() (Historique, error) {
 			if echec != nil {
 				return Historique{}, echec
@@ -118,7 +117,7 @@ func TestVersions(t *testing.T) {
 		t.Fatalf("sans crochet : %d", w.Code)
 	}
 	v := LireVersions("abc1234")
-	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Versions: func() Versions { return v }})}
+	b := &banc{h: New(Config{Acces: acces, Versions: func() Versions { return v }})}
 	w := b.faire(req{method: "GET", path: "/api/versions", hdr: [][2]string{bon()}})
 	var r Versions
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Revision != "abc1234" || !strings.HasPrefix(r.Go, "go") {

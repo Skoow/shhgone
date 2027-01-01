@@ -32,7 +32,6 @@ import { startServer, type TestServer } from "./server";
 import { Authentificateur } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
-const ADMIN = "JetonAdminRepere_" + randomBytes(32).toString("base64url");
 const PSEUDO_A = "LeaRepereQx7"; // tel qu'affiché : jamais envoyé ; partent p_canon et la forme en minuscules
 const PSEUDO_B = "BobRepereVw2";
 const PHOTO_MARQUE = "PhotoRepereHt5wQ";
@@ -52,6 +51,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   let W: Wasm;
   const log: Captured[] = [];
   const logAdmin: Captured[] = [];
+  let sessionAdmin = "";
   const marked = capturingFetch(log);
   const net = (): Net => ({ origin: srv.origin, fetch: marked });
   const json = (method: string, path: string, body?: unknown, session?: string) => jsonH(net(), method, path, body, session);
@@ -61,7 +61,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   const admin = (method: "GET" | "POST", path: string, body?: unknown) =>
     capturingFetch(logAdmin)(`${srv.adminOrigin}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${ADMIN}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { Authorization: `Bearer ${sessionAdmin}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -81,7 +81,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   }
 
   beforeAll(async () => {
-    srv = await startServer({ comptes: { cle: alea(32), admin: ADMIN } });
+    srv = await startServer({ comptes: { cle: alea(32), admin: true } });
+    const entree = await fetch(`${srv.adminOrigin}/api/session`, { method: "POST", headers: { Authorization: `Bearer ${srv.lienAdmin()}` } });
+    sessionAdmin = ((await entree.json()) as { session: string }).session;
     web = srv.origin.replace("127.0.0.1", "localhost");
     W = (await loadEngine()).wasm;
     photo = alea(3000);

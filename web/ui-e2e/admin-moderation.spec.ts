@@ -1,24 +1,27 @@
 // Modération du tableau de bord (D42-208), vrai serveur : des blocages écrits dans sa base, montrés, puis décidés.
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes, sign } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Page } from "@playwright/test";
 import { startServer, type TestServer } from "../e2e/server";
+import { lancerPanneau, type Panneau } from "./panneau";
 
-const JETON = randomBytes(32).toString("base64url");
 const JOUR = 86400, HEURE = 3600;
 let srv: TestServer;
+let panneau: Panneau;
 let db: DatabaseSync;
 
 async function demarrer(env?: Record<string, string>): Promise<void> {
-  srv = await startServer({ comptes: { cle: randomBytes(32), admin: JETON }, env: { SHH_SIGNALEMENTS: "1", ...env } });
+  srv = await startServer({ comptes: { cle: randomBytes(32), admin: true }, env: { SHH_SIGNALEMENTS: "1", ...env } });
+  panneau = await lancerPanneau(srv);
   db = new DatabaseSync(join(srv.dataDir, "comptes.db"), { timeout: 5000 });
 }
 test.beforeEach(() => demarrer());
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   db.close();
+  await panneau.fermer();
   await srv.dispose();
 });
 
@@ -54,9 +57,9 @@ function personne(l: Ligne): number {
 const ligneDe = (id: number) => db.prepare("SELECT niveau, etat, conteste FROM blocages WHERE n=?").get(id) as { niveau: number; etat: number; conteste: number };
 
 async function ouvrir(page: Page, ancre: string): Promise<void> {
-  await page.goto(`${srv.adminOrigin}/#${ancre}`);
-  await page.fill("#jeton", JETON);
-  await page.click("#entree button");
+  await page.goto(`${panneau.origine}/#${srv.lienAdmin()}`);
+  await expect(page.locator("#tableau")).toBeVisible();
+  await page.goto(`${panneau.origine}/#${ancre}`);
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
 }
 /** Deux appuis : armer, puis confirmer. */
@@ -84,20 +87,15 @@ test("contestent, à décider, en cours : chacun sa page, comptés dans « À fa
   await expect(c).toContainText("5 personnes");
   await expect(c.locator(".echelle [aria-current]")).toHaveText("3 jours");
   await expect(c).toContainText("Arnaque, 24 heures");
-  await page.goto(`${srv.adminOrigin}/#moderation/decider`);
+  await page.goto(`${panneau.origine}/#moderation/decider`);
   const d = page.locator("#gens-decider > li");
   await expect(d).toHaveCount(2);
   await expect(d.filter({ hasText: "Danger pour un enfant" })).toContainText("Aucun blocage");
   await expect(d.first()).toContainText("Nom non public");
-  const [fichier] = await Promise.all([page.waitForEvent("download"), d.first().getByRole("button", { name: "Télécharger les textes" }).click()]);
-  expect(fichier.suggestedFilename()).toMatch(/^signalements-\d+\.json$/);
-  const lu = JSON.parse(readFileSync(await fichier.path(), "utf8"));
-  expect(lu).toMatchObject({ version: 1, nom: "", restent: 0 });
-  expect(lu.textes).toHaveLength(1);
-  expect(Buffer.from(lu.textes[0].scelle, "base64")).toHaveLength(16384);
-  await page.goto(`${srv.adminOrigin}/#moderation/cours`);
+  await expect(d.first().getByRole("button", { name: "Lire les textes" })).toBeVisible();
+  await page.goto(`${panneau.origine}/#moderation/cours`);
   await expect(page.locator("#gens-cours > li")).toContainText("leo_b");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Bannir", "Télécharger les textes"]);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Bannir", "Lire les textes"]);
 });
 
 test("lever, garder, bannir : deux appuis, puis la décision est dans la base", async ({ page }) => {
@@ -117,7 +115,7 @@ test("lever, garder, bannir : deux appuis, puis la décision est dans la base", 
   await decider(page, ligne("ines_b"), "Maintenir");
   await expect(ligne("ines_b")).toContainText("Blocage maintenu");
   expect(ligneDe(garde)).toMatchObject({ etat: 3, conteste: 2 });
-  await page.goto(`${srv.adminOrigin}/#moderation/decider`);
+  await page.goto(`${panneau.origine}/#moderation/decider`);
   await decider(page, ligne("Danger pour un enfant"), "Bloquer");
   await expect.poll(() => ligneDe(alerte)).toMatchObject({ niveau: 1, etat: 3 });
   await decider(page, ligne("Contenu sexuel non voulu"), "Bannir");
@@ -141,11 +139,11 @@ test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des es
   await ouvrir(page, "moderation/decider");
   await decider(page, page.locator("#gens-decider > li"), "Bannir");
   await expect.poll(() => ligneDe(banni).etat).toBe(4);
-  await page.goto(`${srv.adminOrigin}/#moderation/bannis`);
+  await page.goto(`${panneau.origine}/#moderation/bannis`);
   const numero = (await page.locator("#bannis .code").textContent())!;
   const fiche = page.locator("#bannis > li");
   const chercher = async (texte: string) => {
-    await page.goto(`${srv.adminOrigin}/#moderation/nom`);
+    await page.goto(`${panneau.origine}/#moderation/nom`);
     await page.fill("#chercher-nom", texte);
     await page.press("#chercher-nom", "Enter");
   };
@@ -170,26 +168,94 @@ test("un numéro « B-… » collé, sans préfixe, en minuscules ou avec des es
 test("identité ajoutée : aucun bouton « Bannir » ; rien en attente : les pages le disent", async ({ page }) => {
   personne({ nom: "velo", compte: false, niveau: 1, motif: 6 });
   await ouvrir(page, "moderation/cours");
-  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Télécharger les textes"]);
-  await page.goto(`${srv.adminOrigin}/#moderation/contestent`);
+  await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Lire les textes"]);
+  await page.goto(`${panneau.origine}/#moderation/contestent`);
   await expect(page.locator("#gens-contestent-etat")).toHaveText("Personne ne conteste.");
 });
+
+const gcm = (cle: Uint8Array, info: string, iv: Buffer, ad: Uint8Array, clair: Uint8Array) => {
+  const c = createCipheriv("aes-256-gcm", Buffer.from(hkdfSync("sha256", cle, "", info, 32)), iv).setAAD(ad);
+  return Buffer.concat([c.update(clair), c.final(), c.getAuthTag()]);
+};
+/** Un fichier scellé comme par l'app (engine/core/src/fichier.rs). */
+function sceller(r: Uint8Array, image: Buffer, palier: number): Buffer {
+  const k = randomBytes(32), M = 65536;
+  const tete = Buffer.concat([Buffer.from("SHH2\x02"), Buffer.alloc(11), createHmac("sha256", r).update("shhdrop/v2/engagement").digest()]);
+  const iv = (n: number, fin: number) => { const b = Buffer.alloc(12); b.writeUInt32BE(n, 7); b[11] = fin; return b; };
+  const morceaux = [];
+  for (let i = 0; i < palier - 1; i++) {
+    const m = Buffer.alloc(M);
+    image.subarray(i * M).copy(m);
+    morceaux.push(gcm(k, "shhdrop/v2/element", iv(i, 0), Buffer.from("shhdrop/v2/element-ad"), m));
+  }
+  const json = Buffer.from(JSON.stringify({ v: 2, rights: "enregistrer", items: [{ kind: "file", name: "", mime: "", size: image.length, offset: 0, k: k.toString("base64url") }] }));
+  const fin = Buffer.alloc(M);
+  json.copy(fin, M - 4 - json.length);
+  fin.writeUInt32BE(json.length, M - 4);
+  return Buffer.concat([tete, ...morceaux, gcm(r, "shhdrop/v2/contenu", iv(palier - 1, 1), tete, fin)]);
+}
+const JPEG = Buffer.from("/9j/2wCEAP////////////////////////////////////////////////////////////////////////////////////8B///////////////////////////////////////////////////////////////////////////////////////AAAsIABAAEAEBEQD/xADSAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAAgBAQAAPwB1FFFf/9k=", "base64");
 
 /** Un Moment public à juger, ligne et octets ; fin : heures à partir de maintenant, 0 : supprimé par l'auteur. */
 function moment(nom: string, o: { video?: boolean; motif: number; etat?: number; conteste?: number; fin?: number }): { m: Buffer; octets: Buffer } {
   personne({ nom, niveau: 0, motif: 1 });
-  const m = randomBytes(16), octets = randomBytes(48 + 65552), id = (db.prepare("SELECT id FROM annuaire WHERE canon=?").get(nom) as { id: Uint8Array }).id;
+  const m = randomBytes(16), id = (db.prepare("SELECT id FROM annuaire WHERE canon=?").get(nom) as { id: Uint8Array }).id;
+  const cle = generateKeyPairSync("ed25519"), ik = Buffer.from(cle.publicKey.export({ format: "jwk" }).x!, "base64url");
+  const octets = sceller(new Uint8Array(hkdfSync("sha256", Buffer.concat([ik, m]), "", "shhgone/v1/moment-cle", 32)), JPEG, 16);
+  const empreinte = createHash("sha256").update(octets).digest(), sorte = o.video ? 2 : 1;
+  const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const sig = sign(null, Buffer.concat([Buffer.from("shhgone/v1/moment"), u32(1), ik, m, Buffer.from([sorte]), u32(16), empreinte]), cle.privateKey);
+  db.prepare("UPDATE annuaire SET ik=? WHERE id=?").run(ik, id);
   mkdirSync(join(srv.dataDir, "moments"), { recursive: true });
   db.prepare(`INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, etat, dossier, motif, conteste, decide_jour)
-    VALUES(?,?,?,1,1,zeroblob(32),zeroblob(64),?,?,1,?,?,?)`).run(m, id, o.video ? 2 : 1, o.fin === 0 ? 0 : Math.floor(maintenant() / HEURE) + (o.fin ?? 50),
+    VALUES(?,?,?,16,1,?,?,?,?,1,?,?,?)`).run(m, id, sorte, empreinte, sig, o.fin === 0 ? 0 : Math.floor(maintenant() / HEURE) + (o.fin ?? 50),
     o.etat ?? 1, o.motif, o.conteste ?? 0, o.etat === 3 ? jour() : 0);
   writeFileSync(join(srv.dataDir, "moments", m.toString("base64url")), octets);
   db.prepare("INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(?,?,?,1)").run(randomBytes(32), m, o.motif);
   return { m, octets };
 }
 
-test("Moments signalés : jamais l'image, trois décisions, un fichier encore chiffré", async ({ page }) => {
+test("textes : la clé est demandée à chaque fois ; photo montrée seulement si on le demande ; plus rien une fois fermé", async ({ page }) => {
+  const v = JSON.parse(readFileSync(new URL("../../engine/vectors/texte-scelle-v1.json", import.meta.url), "utf8")) as Record<string, string>;
+  personne({ nom: "martin_l", niveau: 1, motif: v.motif as unknown as number, gens: 1 });
+  const p = randomBytes(16), photo = Buffer.alloc(v.photo_taille as unknown as number);
+  JPEG.copy(photo);
+  db.prepare("UPDATE annuaire SET ik=?").run(Buffer.from(v.ik!, "hex"));
+  db.prepare("UPDATE signalements SET texte=?, photos=?, nb_photos=1, recues=1").run(Buffer.from(v.signalement!, "hex"), p);
+  mkdirSync(join(srv.dataDir, "signalements"), { recursive: true });
+  writeFileSync(join(srv.dataDir, "signalements", p.toString("base64url")), sceller(Buffer.from(v.photo_r!, "hex"), photo, 16));
+  const graine = Buffer.from(v.graine!, "hex");
+  const cle = Buffer.concat([graine, createHash("sha256").update(graine).digest().subarray(0, 4)]).toString("base64url");
+
+  await ouvrir(page, "moderation/cours");
+  const d = page.locator("#lecture"), lire = page.getByRole("button", { name: "Lire les textes" });
+  await lire.click();
+  await page.fill("#lecture-cle", "fausse");
+  await page.press("#lecture-cle", "Enter");
+  await expect(page.locator("#lecture-etat")).toHaveText("Clé mal recopiée.");
+  await page.fill("#lecture-cle", cle);
+  await page.press("#lecture-cle", "Enter");
+  await expect(d).toContainText("Il me menace.\nTous les soirs, à 20 h.", { useInnerText: true });
+  await expect(d).not.toContainText("Écrit pour une autre identité");
+  await expect(page.locator("#lecture-cle")).toBeHidden();
+  await expect(d.locator("img")).toHaveCount(0);
+  await d.getByRole("button", { name: "Montrer la photo" }).click();
+  await expect.poll(() => d.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(16);
+  const adresse = await d.locator("img").getAttribute("src");
+  await page.click("#lecture-fermer");
+  await expect(d).toBeHidden();
+  expect(await page.locator("#lecture-resultat").textContent()).toBe("");
+  await lire.click();
+  await expect(page.locator("#lecture-cle")).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await page.click("#quitter");
+  await expect(page.locator("#entree")).toBeVisible();
+  expect((await page.request.get(panneau.origine + adresse)).status()).toBe(404);
+});
+
+test("Moments signalés : l'image seulement si on la demande, trois décisions", async ({ page }) => {
   db.close();
+  await panneau.fermer();
   await srv.dispose();
   await demarrer({ SHH_MOMENTS_PUBLICS: "1" });
   const danger = moment("martin_l", { motif: 5 });
@@ -197,7 +263,7 @@ test("Moments signalés : jamais l'image, trois décisions, un fichier encore ch
   const parti = moment("leo_b", { motif: 5, fin: 0 });
   await ouvrir(page, "accueil");
   await expect(page.locator("#feux")).toContainText("3 Moments à juger");
-  await page.goto(`${srv.adminOrigin}/#moderation/moments`);
+  await page.goto(`${panneau.origine}/#moderation/moments`);
   const l = page.locator("#moments-liste > li"), ligne = (nom: string) => l.filter({ hasText: nom });
   await expect(l).toHaveCount(3);
   await expect(page.locator("#moments-liste").locator("img, video, canvas")).toHaveCount(0);
@@ -205,11 +271,17 @@ test("Moments signalés : jamais l'image, trois décisions, un fichier encore ch
   await expect(ligne("ines_b")).toContainText("Vidéo retirée · Harcèlement ou menaces (1)");
   await expect(ligne("ines_b")).toContainText("Conteste");
   await expect(ligne("leo_b")).toContainText("supprimée par l’auteur");
-  const [fichier] = await Promise.all([page.waitForEvent("download"), ligne("martin_l").getByRole("button", { name: "Télécharger" }).click()]);
-  expect(fichier.suggestedFilename()).toBe(`moment-${danger.m.toString("base64url")}.bin`);
-  const lu = readFileSync(await fichier.path());
-  expect(lu.subarray(0, 17).toString()).toBe("shhgone/v1/moment");
-  expect(lu.subarray(-danger.octets.length).equals(danger.octets)).toBe(true);
+  const d = page.locator("#lecture");
+  await ligne("martin_l").getByRole("button", { name: "Ouvrir" }).click();
+  await d.getByRole("button", { name: "Montrer la photo" }).click();
+  await expect.poll(() => d.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(16);
+  await page.click("#lecture-fermer");
+  // Le serveur montre autre chose que ce que l'auteur a signé : refusé.
+  danger.octets[100]! ^= 1;
+  writeFileSync(join(srv.dataDir, "moments", danger.m.toString("base64url")), danger.octets);
+  await ligne("martin_l").getByRole("button", { name: "Ouvrir" }).click();
+  await expect(page.locator("#lecture-etat")).toContainText("Illisible");
+  await page.click("#lecture-fermer");
   const etat = (m: Buffer) => db.prepare("SELECT etat, dossier, conteste FROM moments WHERE m=?").get(m);
   await decider(page, ligne("ines_b"), "Laisser en ligne");
   await expect.poll(() => etat(retire.m)).toMatchObject({ etat: 2, dossier: 0, conteste: 2 });

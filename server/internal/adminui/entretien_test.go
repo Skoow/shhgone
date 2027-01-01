@@ -1,7 +1,6 @@
 package adminui
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -358,7 +357,7 @@ func TestEntretienQueDesFormesFixes(t *testing.T) {
 func TestEntretienRoute(t *testing.T) {
 	p := ecrireEntretien(t, complet("", "", "", ""))
 	b := nouveauBanc()
-	b.h = New(Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil },
+	b.h = New(Config{Acces: acces, State: func() (State, error) { return State{}, nil },
 		EntretienFile: p, Now: func() time.Time { return maintenant }})
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
 	sans := b.faire(req{method: "GET", path: "/api/entretien"})

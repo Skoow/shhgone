@@ -5,7 +5,7 @@
 ## Règles pour cette session
 
 - **Lire, ne rien changer** : aucune modification de fichier, de réglage, de conteneur ni de base. Un écart se **signale** (gravité, endroit, constat, correction proposée), il ne se corrige pas ici.
-- **Aucun secret** : ne jamais lancer `deploy/lien-acces.sh`, `deploy/admin-jeton.sh` ni `deploy/secret.sh <nom>` (ils refusent sans terminal), ne jamais afficher un fichier de `/etc/shhdrop` ni de `<SHH_DATA_ROOT>/secrets`, ni `deploy/.env` en entier. `sudo deploy/secret.sh --liste` est permis (noms seulement).
+- **Aucun secret** : ne jamais lancer `deploy/lien-acces.sh`, `deploy/admin-lien.sh` ni `deploy/secret.sh <nom>` (ils refusent sans terminal), ne jamais afficher un fichier de `/etc/shhdrop` ni de `<SHH_DATA_ROOT>/secrets`, ni `deploy/.env` en entier. `sudo deploy/secret.sh --liste` est permis (noms seulement).
 - **Pas de suite de tests de développement ici** : les tests Go, du site, de bout en bout et navigateur ont tourné dans la CI sur ce commit exact ; ils lancent leur propre serveur jetable et n'ont rien à faire sur la machine de production. **Aucun test de charge** sur ce serveur.
 - **Aucune adresse IP** dans le compte rendu.
 - Rien n'est « bon » sans la sortie de la commande qui le prouve.

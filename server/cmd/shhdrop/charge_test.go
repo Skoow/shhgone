@@ -37,6 +37,7 @@ import (
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/coder/websocket"
 
+	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/captcha"
@@ -178,6 +179,22 @@ type cible struct {
 	adr, admin, pprof string
 	cmd               *exec.Cmd
 	data              string
+	session           string // du panneau
+}
+
+func (s *cible) entrer(t *testing.T, lien string) {
+	q, _ := http.NewRequest("POST", "http://"+s.admin+"/api/session", nil)
+	q.Header.Set("Authorization", "Bearer "+lien)
+	r, err := http.DefaultClient.Do(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	var x struct{ Session string }
+	if json.NewDecoder(r.Body).Decode(&x) != nil || x.Session == "" {
+		t.Fatal("panneau : ", r.Status)
+	}
+	s.session = x.Session
 }
 
 func portLibre() string {
@@ -207,7 +224,10 @@ func lancer(t *testing.T) *cible {
 	}
 	turn := filepath.Join(racine, "turn")
 	os.WriteFile(turn, []byte(hex.EncodeToString(alea(32))), 0o400)
-	jeton := sha256.Sum256([]byte("jeton-essai"))
+	lien, err := (&adminui.Acces{Dir: s.data}).Lien(7, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	coeurs := os.Getenv("CHARGE_COEURS")
 	if coeurs == "" {
 		coeurs = "0,1"
@@ -217,7 +237,7 @@ func lancer(t *testing.T) *cible {
 	s.cmd.Env = append(os.Environ(), "CHARGE_PPROF="+s.pprof, "SHH_DATA_DIR="+s.data, "SHH_LISTEN="+s.adr, "SHH_ORIGIN="+origineCharge,
 		"SHH_BEHIND_PROXY=1", "SHH_TRUSTED_PROXY=127.0.0.0/8", "SHH_COMPTES=1", "SHH_COMPTES_CLE_FILE="+filepath.Join(racine, "cle"),
 		"SHH_COMPTES_JOUR=100000", "SHH_FICHIERS=1", "SHH_STORAGE_MAX=8000000000", "SHH_ADMIN_LISTEN="+s.admin,
-		"SHH_ADMIN_TOKEN_SHA256="+hex.EncodeToString(jeton[:]), "SHH_TURN_URLS=turn:essai.test:3478", "SHH_TURN_SECRET_FILE="+turn)
+		"SHH_TURN_URLS=turn:essai.test:3478", "SHH_TURN_SECRET_FILE="+turn)
 	s.cmd.Stderr = os.Stderr
 	s.cmd.Stdout = os.Stderr
 	if err := s.cmd.Start(); err != nil {
@@ -230,6 +250,7 @@ func lancer(t *testing.T) *cible {
 	for range 600 {
 		if c, err := net.Dial("tcp", s.adr); err == nil {
 			c.Close()
+			s.entrer(t, lien)
 			return s
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -909,7 +930,7 @@ func (b *banc) taches(m float64) []tache {
 		{"tableau de bord", 0.2, func(time.Time) error {
 			for _, p := range []string{"state", "history"} {
 				q, _ := http.NewRequest("GET", "http://"+b.s.admin+"/api/"+p, nil)
-				q.Header.Set("Authorization", "Bearer jeton-essai")
+				q.Header.Set("Authorization", "Bearer "+b.s.session)
 				w, err := b.http.Do(q)
 				if err != nil {
 					return errors.New("réseau")

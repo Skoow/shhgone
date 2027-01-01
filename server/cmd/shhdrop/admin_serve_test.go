@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -36,7 +35,26 @@ func sondesVides() api.Probes {
 		Uploads: zero, Downloads: zero}
 }
 
-const jetonAdmin = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+// jetonAdmin : session ouverte par entrerPanneau sur le dernier serveur de test.
+var jetonAdmin string
+
+// entrerPanneau : un lien, échangé contre une session par poster (POST /api/session).
+func entrerPanneau(t *testing.T, cfg config.Config, poster func(lien string) (int, string)) {
+	t.Helper()
+	now := time.Now()
+	if cfg.Now != nil {
+		now = cfg.Now()
+	}
+	lien, err := (&adminui.Acces{Dir: cfg.DataDir}).Lien(7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct{ Session string }
+	if c, corps := poster(lien); c != 200 || json.Unmarshal([]byte(corps), &s) != nil || s.Session == "" {
+		t.Fatal("entrer", c, corps)
+	}
+	jetonAdmin = s.Session
+}
 
 // serveAdmin : serve avec le tableau de bord ; rend les lignes de sortie (2 attendues).
 func serveAdmin(t *testing.T, cfg config.Config, lignes int) []string {
@@ -61,12 +79,15 @@ func serveAdmin(t *testing.T, cfg config.Config, lignes int) []string {
 			t.Error(err)
 		}
 	})
+	if adm, ok := strings.CutPrefix(out[len(out)-1], "SHH_ADMIN_LISTENING "); ok {
+		entrerPanneau(t, cfg, func(lien string) (int, string) { return adminReq(t, "POST", "http://"+adm+"/api/session", lien, "") })
+	}
 	return out
 }
 
 func cfgAdmin(dir string) config.Config {
 	c := baseCfg(dir)
-	c.AdminListen, c.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
+	c.AdminListen = "127.0.0.1:0"
 	return c
 }
 
@@ -369,7 +390,7 @@ func TestPasDHistoriqueSansTableauDeBord(t *testing.T) {
 func TestTableauDeBordAppels(t *testing.T) {
 	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
-	cfg.AdminListen, cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
+	cfg.AdminListen = "127.0.0.1:0"
 	cfg.TurnURLs = []string{"turn:relais.example:3478"}
 	cfg.TurnSecretFile = filepath.Join(t.TempDir(), "turn")
 	if err := os.WriteFile(cfg.TurnSecretFile, []byte(strings.Repeat("s", 32)), 0o400); err != nil {
@@ -391,7 +412,7 @@ func TestTableauDeBordAppels(t *testing.T) {
 func TestTableauDeBordMessagerie(t *testing.T) {
 	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
-	cfg.AdminListen, cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
+	cfg.AdminListen = "127.0.0.1:0"
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		t.Fatal(err)

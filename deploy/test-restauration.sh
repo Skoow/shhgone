@@ -136,11 +136,19 @@ fi
 chmod 0755 "$work/bin" "$shhdrop"
 
 # Tableau de bord : le serveur tient alors stats.db.
-jeton=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')
+jeton='' # session du panneau, ouverte par un lien à chaque démarrage
 # inscrits : comptes créés aujourd'hui et ce mois-ci, lus au tableau de bord.
 inscrits() {
 	curl -sS --fail --max-time 5 -H "Authorization: Bearer $jeton" "http://127.0.0.1:$p_adm/api/state" |
 		jq -r '.historique | "\(.aujourdhui.inscriptions) \(.mois.inscriptions)"'
+}
+
+# entrer : comme le propriétaire, un lien échangé contre une session.
+entrer() {
+	local lien
+	lien=$(env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" \
+		setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" admin panneau 7) || die "aucun lien"
+	jeton=$(curl -sS --fail --max-time 5 -X POST -H "Authorization: Bearer ${lien##*#}" "http://127.0.0.1:$p_adm/api/session" | jq -r .session)
 }
 
 # demarrer <fichier de clé> : serveur Go, compte activé (origine http://localhost :
@@ -149,13 +157,16 @@ demarrer() {
 	: >"$work/srv.stdout"
 	env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
 		SHH_ORIGIN="http://localhost:$p_srv" SHH_COMPTES=1 SHH_COMPTES_CLE_FILE="$1" \
-		SHH_ADMIN_LISTEN="127.0.0.1:$p_adm" SHH_ADMIN_TOKEN="$jeton" \
+		SHH_ADMIN_LISTEN="127.0.0.1:$p_adm" \
 		setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 		>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 	pid_srv=$!
 	local _
 	for _ in $(seq 1 100); do
-		grep -q '^SHH_LISTENING ' "$work/srv.stdout" && return 0
+		if grep -q '^SHH_ADMIN_LISTENING ' "$work/srv.stdout"; then
+			entrer
+			return 0
+		fi
 		kill -0 "$pid_srv" 2>/dev/null || break
 		sleep 0.1
 	done

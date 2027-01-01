@@ -777,14 +777,15 @@ mkdir -p "$work/fi-ea" && : >"$work/fi-ea/envoi-echec"
 fi_lance alertes2 eval 'SHH_ALERTE_A=a@b SHH_ALERTE_MDP_FICHIER=$work/fi-mdp SHH_ALERTE_ETAT=$work/fi-ea; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'
 grep -qF "alerte.sh --essai" "$work/fi-alertes2.out" || ko "alertes_etat : envoi raté non dit"
 # Ordre : contrôle dans verrous() avant toute avance de la copie et toute nouvelle base ; secret.sh
-# et admin-jeton.sh : contrôle avant la saisie, sortie de refaire affichée (jamais /dev/null).
+# et admin-lien.sh : contrôle avant le changement, sortie de refaire affichée (jamais /dev/null).
 ia=$(lignec '^	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"$')
 vc=$(lignec 'verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||')
 [ -n "$ia" ] && [ -n "$vc" ] && [ -n "$av" ] && [ "$vc" -lt "$ia" ] && [ "$ia" -lt "$av" ] || ko "commun.sh : integrite_avant absent de verrous() ou après l'avance de la copie"
-for f in secret.sh admin-jeton.sh; do
+for cas in "secret.sh read -rs" "admin-lien.sh mktemp"; do
+	f=${cas%% *}
 	a=$(grep -n -m1 "^integrite_avant\$" "$here/$f" | cut -d: -f1 || true)
-	b=$(grep -n -m1 "read -rs" "$here/$f" | cut -d: -f1 || true)
-	[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || ko "$f : contrôle d'intégrité absent ou après la saisie"
+	b=$(grep -n -m1 -e "${cas#* }" "$here/$f" | cut -d: -f1 || true)
+	[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || ko "$f : contrôle d'intégrité absent ou après le changement"
 	grep -q 'integrite\.sh" refaire' "$here/$f" && ko "$f : refaire appelé sans integrite_refaire (sortie cachée)"
 done
 # deploy.sh --apres-tri : chemin absolu exigé, installation seulement.

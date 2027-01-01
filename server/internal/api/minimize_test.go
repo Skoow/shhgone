@@ -72,6 +72,9 @@ func serverSources(t *testing.T) []srcFile {
 		if err != nil {
 			return err
 		}
+		if d.IsDir() && d.Name() == "shhlire" {
+			return filepath.SkipDir // programme de l'ordinateur du propriétaire, jamais dans l'image (D42-296)
+		}
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return nil
 		}
