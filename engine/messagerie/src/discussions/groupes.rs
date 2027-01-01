@@ -391,6 +391,7 @@ impl Discussion {
                 geste: false,
                 preuve: None,
                 epingle: None,
+                note: None,
             },
         );
     }

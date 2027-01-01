@@ -36,7 +36,8 @@ use crate::fil::{
     self, Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
 };
 pub use crate::fil::{
-    Corps, Etat, GROS_MS, Invite, LIGNES_MAX, Ligne, PETIT_MAX, Piece, Sondage, TAILLE_MAX, Texte,
+    Corps, Etat, GROS_MS, Invite, LIGNES_MAX, Ligne, Note, PETIT_MAX, Piece, Sondage, TAILLE_MAX,
+    Texte,
 };
 use crate::garde::{JOUR, PreuveCanal, Secret};
 use crate::preuve::{
@@ -168,7 +169,8 @@ pub enum Acte {
         pour_deux: bool,
     },
     /// 24 h au plus, un seul message : le précédent n'est plus épinglé.
-    Epingler(bool),
+    /// Le nom de son auteur, pour mes notes ; rien : retirer l'épingle.
+    Epingler(Option<Texte>),
     /// Fin de l'écoute d'un vocal protégé, fermeture d'une photo protégée.
     Termine,
     /// Fichier reçu : le télécharger, jusqu'au bout même app tuée ; redit, sans attendre.
@@ -420,7 +422,8 @@ pub struct Rangement {
     pub cle: Option<u64>,
     /// `None` : à effacer.
     pub octets: Option<Secret>,
-    /// Quand le message s'efface (ms, heure du serveur) ; rien pour la tête.
+    /// Quand le message s'efface (ms, heure du serveur) ; rien pour la tête, une note, un message que
+    /// j'ai épinglé.
     pub fin: Option<u64>,
     /// Pièce que le message nomme.
     pub piece: Option<[u8; 16]>,
@@ -467,6 +470,10 @@ struct Ecriture {
 #[derive(Default)]
 struct Discussion {
     fil: Fil,
+    /// Lignes à mettre dans mes notes.
+    a_noter: Vec<Ligne>,
+    /// Elles y sont ; leur retrait d'ici s'écrit après.
+    notee: bool,
     apres: Vec<Apres>,
     /// Rangement raté : pas avant cette heure.
     refaire: Option<u64>,
@@ -499,6 +506,10 @@ enum Signature {
     Prete(Secret),
 }
 
+/// « Notes pour moi » : rangées comme une discussion, sans personne en face ; rien n'en part. Cette clé
+/// n'est celle d'aucun compte : aucun point de la courbe ne s'écrit ainsi.
+pub const NOTES: Ik = [0xFD; 32];
+
 pub struct Discussions {
     /// Mon `IK` ; rien : conversations pas ouvertes, tout ce qui leur est destiné attend.
     moi: Option<Ik>,
@@ -521,7 +532,7 @@ fn rangements(f: &Fil, lignes: &[u64], tete: bool, compte: &str) -> Vec<Rangemen
         Rangement {
             cle: Some(*n),
             octets,
-            fin: l.map(Ligne::fin),
+            fin: l.map(Ligne::fin).filter(|f| *f < u64::MAX),
             piece: l.and_then(Ligne::piece).map(|p| p.piece),
         }
     };
@@ -772,6 +783,7 @@ impl Discussion {
             geste: false,
             preuve: None,
             epingle: None,
+            note: None,
         });
         if let Some(donnees) = donnees {
             self.sortir_message(id, donnees, minuteur);
@@ -959,14 +971,25 @@ impl Discussion {
                     _ => {}
                 }
             }
-            Acte::Epingler(pose) => {
+            Acte::Epingler(nom) => {
                 self.visable(&id)?;
+                let pose = nom.is_some();
                 if !pose && self.fil.epingle.is_none_or(|(i, _)| i != id) {
                     return Ok(());
                 }
                 let g = geste(cx, MessageConv::Epingle { cible: id, pose })?;
-                self.fil
-                    .epingler(true, pose.then(|| (id, t.saturating_add(JOUR))));
+                self.fil.epingle_nom = nom.unwrap_or_default();
+                let fin = t.saturating_add(JOUR);
+                self.fil.epingler(true, pose.then_some((id, fin)));
+                // Pour mes notes ; un gros, seulement si je le demande.
+                if pose
+                    && let Some(l) = self.fil.changer(&id)
+                    && let Corps::Piece(p) = &mut l.corps
+                    && !p.gros()
+                    && let Transfert::Reception { voulue, .. } = &mut p.transfert
+                {
+                    *voulue = true;
+                }
                 // Part même si ce message est supprimé avant : elle remplace la précédente.
                 self.fil.sortir(None, g);
             }
@@ -1402,6 +1425,7 @@ impl Discussion {
             geste: false,
             preuve: None,
             epingle: None,
+            note: None,
         };
         self.arrive(cx, l);
     }
@@ -1908,14 +1932,84 @@ impl Discussion {
         }
         self.echus(cx);
         let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
-        let fini =
-            |f: &Fil, e: Option<(Id, u64)>| e.is_some_and(|(i, fin)| t >= fin || !ordinaire(f, &i));
-        if fini(&self.fil, self.fil.epingle) {
-            self.fil.epingler(true, None);
+        if let Some((id, fin)) = self.fil.epingle {
+            if !ordinaire(&self.fil, &id) {
+                self.fil.epingler(true, None);
+            } else if t >= fin && self.a_jour {
+                self.finir_epingle(&id);
+            }
         }
-        if fini(&self.fil, self.fil.epingle_autre) {
+        if let Some((id, fin)) = self.fil.epingle_autre
+            && (t >= fin || !ordinaire(&self.fil, &id))
+        {
             self.fil.epingler(false, None);
         }
+    }
+
+    /// Fin de mon épingle, les boîtes relues : son auteur ne l'a pas effacé avant. Le message quitte
+    /// la discussion, vers mes notes s'il est entier ici. Le mien, que personne n'a vu, attend encore.
+    fn finir_epingle(&mut self, id: &Id) {
+        let Some(l) = self.fil.ligne(id).cloned() else {
+            return;
+        };
+        let (moi, geste, attend) = (l.moi, l.geste, l.moi && l.vu.is_none());
+        let entier = l.piece().is_none_or(|p| {
+            let local =
+                matches!(&p.transfert, Transfert::Envoi { original, .. } if original.is_none());
+            local || p.transfert == Transfert::Recue && !(moi && p.gros())
+        });
+        if entier {
+            self.a_noter.push(l);
+        }
+        self.fil.epingler(true, None);
+        if attend {
+            return;
+        }
+        let a_finir = self.fil.a_finir.len();
+        self.fil.retirer(id);
+        if !moi {
+            self.fil.a_finir.truncate(a_finir);
+        }
+        if geste {
+            let (ids, par) = (vec![*id], None);
+            self.fil.sortir(None, Quoi::Oublier { ids, par });
+        }
+    }
+
+    /// Ce que j'écris pour moi ; rien ne part.
+    fn noter(&mut self, cx: &Cx, quoi: Neuf) -> Result<Option<Id>, Refus> {
+        let corps = match quoi {
+            Neuf::Texte { x, cite } => Corps::Texte {
+                x: preparer(&x)?,
+                cite,
+            },
+            Neuf::Fichier {
+                piece,
+                nom,
+                mime,
+                taille,
+                sorte,
+                duree_ms,
+            } if taille <= PETIT_MAX && !self.fil.nomme(&piece) => {
+                let p = Piece::neuve(piece, &nom, mime, taille, sorte, None)?;
+                Corps::Piece(Box::new(Piece {
+                    duree_ms,
+                    transfert: Transfert::Recue,
+                    ..p
+                }))
+            }
+            _ => return Err(Refus::Interdit),
+        };
+        let id = neuf()?;
+        self.envoyer(cx, id, corps, None, SEPT_JOURS);
+        if let Some(l) = self.fil.changer(&id) {
+            l.etat = Etat::Recu;
+            l.note = Some(Note {
+                origine: NOTES,
+                nom: Texte::default(),
+            });
+        }
+        Ok(Some(id))
     }
 
     /// Gros fichiers que personne n'a téléchargés à temps.
@@ -2000,7 +2094,11 @@ impl Discussion {
     fn reveil(&self, cx: &Cx) -> Option<u64> {
         let monotone = |fin: u64| cx.t.saturating_add(fin.saturating_sub(cx.maintenant));
         let b = self.fil.bilan();
-        let epingles = [self.fil.epingle, self.fil.epingle_autre];
+        // La mienne finit quand les boîtes sont relues ([`Evenement::Boite`]).
+        let epingles = [
+            self.fil.epingle.filter(|_| self.a_jour),
+            self.fil.epingle_autre,
+        ];
         let a_dire = self.vite || !self.fil.sortie.is_empty();
         let attente = a_dire && self.en_cours.is_none();
         let preuves = self.a_jour.then(|| self.delais()).into_iter().flatten();
@@ -2187,6 +2285,52 @@ impl Discussions {
             }
             Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),
             Evenement::Heure => self.reveil = None,
+            Evenement::Envoyer {
+                demande,
+                ik: NOTES,
+                quoi,
+                ..
+            } => {
+                let d = self.discussions.entry(NOTES).or_default();
+                let r = d.noter(cx, quoi);
+                d.apres.push(Apres::Reponse(demande, r));
+            }
+            Evenement::Agir {
+                demande,
+                ik: NOTES,
+                id,
+                acte,
+            } => {
+                let d = self.discussions.entry(NOTES).or_default();
+                let r = match (acte, d.fil.ligne(&id)) {
+                    (_, None) => Err(Refus::Absent),
+                    (Acte::Supprimer { .. }, Some(_)) => {
+                        d.fil.retirer(&id);
+                        Ok(None)
+                    }
+                    _ => Err(Refus::Interdit),
+                };
+                d.apres.push(Apres::Reponse(demande, r));
+            }
+            Evenement::Nettoyer {
+                demande, ik: NOTES, ..
+            } => {
+                let d = self.discussions.entry(NOTES).or_default();
+                let l = d.fil.lignes.values().map(|l| l.id);
+                for id in l.collect::<Vec<_>>() {
+                    d.fil.retirer(&id);
+                }
+                d.apres.push(Apres::Reponse(demande, Ok(None)));
+            }
+            Evenement::Vus { ik: NOTES, ids } => {
+                if let Some(d) = self.discussions.get_mut(&NOTES) {
+                    for id in ids {
+                        if let Some(l) = d.fil.changer(&id) {
+                            l.non_lu = false;
+                        }
+                    }
+                }
+            }
             Evenement::Envoyer {
                 demande,
                 ik,
@@ -2690,6 +2834,51 @@ impl Discussions {
         }
     }
 
+    /// Les messages dont mon épingle est finie entrent dans mes notes, une seule fois.
+    fn vers_notes(&mut self, cx: &Cx) {
+        let mut l = Vec::new();
+        for (ik, d) in &mut self.discussions {
+            for ligne in std::mem::take(&mut d.a_noter) {
+                d.notee = true;
+                let nom = std::mem::take(&mut d.fil.epingle_nom);
+                l.push((*ik, nom, ligne));
+            }
+        }
+        for (origine, nom, ligne) in l {
+            let notes = &mut self.discussions.entry(NOTES).or_default().fil;
+            if notes.ligne(&ligne.id).is_some() {
+                continue;
+            }
+            let corps = match ligne.corps {
+                Corps::Texte { x, .. } => Corps::Texte { x, cite: None },
+                Corps::Piece(p) => Corps::Piece(Box::new(Piece {
+                    transfert: Transfert::Recue,
+                    ..*p
+                })),
+                _ => continue,
+            };
+            notes.ajouter(Ligne {
+                // Rien : c'est moi qui l'avais écrit.
+                auteur: ligne.auteur.or((!ligne.moi).then_some(origine)),
+                moi: false,
+                depuis: cx.maintenant,
+                corps,
+                etat: Etat::Recu,
+                vu: None,
+                vu_discret: false,
+                non_lu: true,
+                ma_reaction: None,
+                sa_reaction: None,
+                reactions: Vec::new(),
+                geste: false,
+                preuve: None,
+                epingle: None,
+                note: Some(Note { origine, nom }),
+                ..ligne
+            });
+        }
+    }
+
     /// Après chaque événement : ce qui est échu, puis ce qui a changé à ranger, puis ce qui peut
     /// partir, puis le réveil.
     fn suivre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
@@ -2704,11 +2893,18 @@ impl Discussions {
         for d in self.discussions.values_mut() {
             d.echoir(cx);
         }
+        self.vers_notes(cx);
         self.transferer(cx, out);
         // Une écriture à la fois par discussion : un envoi part quand tout ce qui le précède est
         // rangé, jamais sur la foi d'une écriture plus récente alors que l'autre a raté.
         let occupees: BTreeSet<Ik> = self.ecritures.values().map(|e| e.ik).collect();
+        let notes_rangees = !self.discussions.contains_key(&NOTES) || self.range_la(&NOTES);
         for (ik, d) in &mut self.discussions {
+            // App tuée entre les deux : le message est encore là, et sa note ne se fait pas deux fois.
+            d.notee &= !notes_rangees;
+            if d.notee {
+                continue;
+            }
             if d.fil.suspect && !d.suspect_dit && self.moi.is_some() {
                 d.suspect_dit = true;
                 out.push(Action::Suspect { ik: *ik });
@@ -2852,7 +3048,8 @@ impl Discussions {
             activite: d.fil.activite,
             dernier: d.fil.lignes.values().next_back(),
         };
-        let mut l: Vec<_> = self.discussions.iter().map(resume).collect();
+        let l = self.discussions.iter().filter(|(ik, _)| **ik != NOTES);
+        let mut l: Vec<_> = l.map(resume).collect();
         l.sort_by_key(|r| (!r.epinglee, r.non_lus == 0, Reverse(r.activite)));
         l
     }
@@ -2864,7 +3061,7 @@ impl Discussions {
     }
 
     pub(crate) fn avec(&self) -> impl Iterator<Item = &Ik> {
-        self.discussions.keys()
+        self.discussions.keys().filter(|ik| **ik != NOTES)
     }
 
     /// Un message parti de la discussion y est de nouveau.
@@ -2902,9 +3099,9 @@ impl Discussions {
         self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
     }
 
-    /// Discussions où l'autre a un délai pour se prouver, et si ses boîtes sont crues à jour.
+    /// Discussions où l'autre a un délai pour se prouver, ou où j'ai mis une épingle, et si ses boîtes sont crues à jour.
     pub fn attentes(&self) -> impl Iterator<Item = (Ik, bool)> {
-        let attend = |d: &&Discussion| d.delais().next().is_some();
+        let attend = |d: &&Discussion| d.delais().next().is_some() || d.fil.epingle.is_some();
         let l = self.discussions.iter().filter(move |(_, d)| attend(d));
         l.map(|(ik, d)| (*ik, d.a_jour))
     }
@@ -2940,6 +3137,11 @@ impl Discussions {
     }
 
     /// Premier message pas encore vu (D42-128).
+    /// Notes nées d'une épingle, pas encore vues.
+    pub fn notes_neuves(&self) -> usize {
+        self.fil(&NOTES).filter(|l| l.non_lu).count()
+    }
+
     pub fn premier_non_lu(&self, ik: &Ik) -> Option<&Ligne> {
         self.fil(ik).find(|l| l.non_lu)
     }

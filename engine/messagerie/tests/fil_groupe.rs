@@ -232,6 +232,10 @@ impl Monde {
     fn avancer(&mut self, ms: u64) {
         self.t += ms;
         for i in 0..self.tels.len() {
+            let l: Vec<_> = self.tels[i].m.attentes().map(|(ik, _)| ik).collect();
+            for ik in l {
+                self.dire(i, Evenement::Boite { ik, a_jour: true });
+            }
             self.dire(i, Evenement::Heure);
         }
     }
@@ -522,7 +526,12 @@ fn epingles() {
     let (un, deux) = (m.ecrire(A, "un"), m.ecrire(A, "deux"));
     let vue = |m: &Monde, i: usize| m.tels[i].m.epingle_autre(&G).map(|l| l.id);
     let mienne = |m: &Monde, i: usize| m.tels[i].m.epingle(&G).map(|l| l.id);
-    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.agir(
+        B,
+        un,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    )
+    .unwrap();
     assert_eq!((mienne(&m, B), vue(&m, B)), (Some(un), None));
     assert_eq!((vue(&m, A), vue(&m, C)), (Some(un), Some(un)));
     // C ne retire pas celle de B, avec une app modifiée non plus.
@@ -530,17 +539,40 @@ fn epingles() {
     m.hostile_conv(C, [1; 16], MessageConv::Epingle { cible: un, pose });
     assert_eq!(vue(&m, A), Some(un));
     (0..3).for_each(|i| m.relancer(i));
-    m.agir(C, deux, Acte::Epingler(true)).unwrap();
+    m.agir(
+        C,
+        deux,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    )
+    .unwrap();
     assert_eq!((vue(&m, A), vue(&m, B)), (Some(deux), Some(deux)));
-    m.agir(B, un, Acte::Epingler(false)).unwrap();
+    m.agir(B, un, Acte::Epingler(None)).unwrap();
     assert_eq!((mienne(&m, B), vue(&m, A)), (None, Some(deux)));
-    m.agir(C, deux, Acte::Epingler(false)).unwrap();
+    m.agir(C, deux, Acte::Epingler(None)).unwrap();
     assert_eq!((vue(&m, A), vue(&m, B)), (None, None));
-    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.agir(
+        B,
+        un,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    )
+    .unwrap();
     m.avancer(JOUR);
     assert_eq!((mienne(&m, B), vue(&m, A)), (None, None));
+    // À la fin il entre dans les notes de B seul, avec son auteur, et quitte la discussion.
+    let notes = |m: &Monde, i: usize| m.tels[i].m.fil(&NOTES).cloned().collect::<Vec<_>>();
+    let l = notes(&m, B);
+    assert_eq!((l.len(), l[0].id, l[0].auteur), (1, un, Some(ik(A))));
+    assert_eq!(l[0].note.as_ref().unwrap().origine, G);
+    assert!(notes(&m, A).is_empty() && notes(&m, C).is_empty());
+    assert!(m.ligne(B, &un).is_none());
+    let un = m.ecrire(A, "un");
     m.bloques.push((A, B));
-    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.agir(
+        B,
+        un,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    )
+    .unwrap();
     assert_eq!((vue(&m, A), vue(&m, C)), (None, Some(un)));
 }
 

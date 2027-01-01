@@ -2017,7 +2017,12 @@ impl Monde {
                 if let Some(id) = self.message_au_hasard(i, j, None) {
                     let pose = self.h.n(3) > 0;
                     self.note(format!("{pose} {:02x?}", &id[..2]));
-                    self.agir(i, j, id, Acte::Epingler(pose));
+                    self.agir(
+                        i,
+                        j,
+                        id,
+                        Acte::Epingler(pose.then(|| Zeroizing::new("Alice".to_owned()))),
+                    );
                 }
                 "épingle"
             }
@@ -4167,12 +4172,22 @@ fn epingle_changee_croisee_avec_un_effacement() {
     let deux = m.texte(A, B, "deux", 5);
     m.calmer();
     let (un, deux) = (m.id(A, un), m.id(A, deux));
-    m.agir(A, B, un, Acte::Epingler(true));
+    m.agir(
+        A,
+        B,
+        un,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    );
     m.calmer();
     m.couper(B);
     m.calmer();
     m.agir(B, A, deux, Acte::Supprimer { pour_deux: true });
-    m.agir(A, B, deux, Acte::Epingler(true));
+    m.agir(
+        A,
+        B,
+        deux,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    );
     m.calmer();
     m.rebrancher(B);
     m.calmer();
@@ -4195,9 +4210,19 @@ fn epingle_changee_puis_message_supprime_aussitot() {
     let deux = m.texte(A, B, "deux", 5);
     m.calmer();
     let (un, deux) = (m.id(A, un), m.id(A, deux));
-    m.agir(A, B, un, Acte::Epingler(true));
+    m.agir(
+        A,
+        B,
+        un,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    );
     m.calmer();
-    m.agir(A, B, deux, Acte::Epingler(true));
+    m.agir(
+        A,
+        B,
+        deux,
+        Acte::Epingler(Some(Zeroizing::new("Alice".to_owned()))),
+    );
     m.agir(A, B, deux, Acte::Supprimer { pour_deux: true });
     m.calmer();
     let d = |i: usize| m.tels[i].m.discussions().unwrap();
@@ -5690,7 +5715,7 @@ fn contact_malveillant() {
         m.calmer();
         ids.push(m.id(2, demande));
         m.calmer();
-        let acte = Acte::Epingler(true);
+        let acte = Acte::Epingler(Some(Zeroizing::new("Alice".to_owned())));
         m.agir(A, B, ids[0], acte);
         m.calmer();
         let (mut a_lui, a_c) = (a_soi(&m, B), a_soi(&m, 2));

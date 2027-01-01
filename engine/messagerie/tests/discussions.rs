@@ -624,6 +624,11 @@ impl Monde {
 
     /// L'app est tuée, puis relancée sur son disque.
     fn relancer(&mut self, i: usize) {
+        self.relancer_sans_tourner(i);
+        self.tourner();
+    }
+
+    fn relancer_sans_tourner(&mut self, i: usize) {
         self.file.retain(|(j, _)| *j != i);
         let disque = std::mem::take(&mut self.tels[i].disque);
         let (t, actions) = tel(&self.cx(), ik(i), disque);
@@ -654,7 +659,6 @@ impl Monde {
             ..t
         };
         self.faire(i, actions);
-        self.tourner();
     }
 
     fn ligne(&self, i: usize, id: &Id) -> Option<&Ligne> {
@@ -812,8 +816,9 @@ fn non_vus_renvoyes_ou_effaces() {
     let mut m = Monde::nouveau();
     let texte_long = m.dire(A, "renvoie-moi", SEPT_JOURS);
     let des_lu = m.dire(A, "sans copie", DES_LU);
-    m.agir(A, texte_long, Acte::Epingler(true)).unwrap();
-    m.avancer(7 * JOUR);
+    m.avancer(7 * JOUR - HEURE);
+    m.agir(A, texte_long, epingler()).unwrap();
+    m.avancer(HEURE);
     assert!(m.textes(B).is_empty() && !m.sur_disque(B, "renvoie-moi"));
     for id in [texte_long, des_lu] {
         assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::NonVu);
@@ -960,7 +965,7 @@ fn supprime_ou_modifie_avant_de_partir() {
 fn epingler_un_jour_sans_prolonger() {
     let mut m = Monde::nouveau();
     let [un, deux] = ["un", "deux"].map(|x| m.dire(A, x, UNE_HEURE));
-    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.agir(B, un, epingler()).unwrap();
     let epingles = |m: &Monde| {
         let id = |l: Option<&Ligne>| l.map(|l| l.id);
         let (a, b) = (&m.tels[A].m, &m.tels[B].m);
@@ -973,61 +978,200 @@ fn epingler_un_jour_sans_prolonger() {
     };
     assert_eq!(epingles(&m), (Some(un), Some(un)));
     // Un seul à la fois.
-    m.agir(B, deux, Acte::Epingler(true)).unwrap();
-    m.agir(B, un, Acte::Epingler(false)).unwrap();
+    m.agir(B, deux, epingler()).unwrap();
+    m.agir(B, un, Acte::Epingler(None)).unwrap();
     assert_eq!(epingles(&m), (Some(deux), Some(deux)));
-    m.agir(B, deux, Acte::Epingler(false)).unwrap();
+    m.agir(B, deux, Acte::Epingler(None)).unwrap();
     assert_eq!(epingles(&m), (None, None));
-    m.agir(B, deux, Acte::Epingler(true)).unwrap();
+    m.agir(B, deux, epingler()).unwrap();
     m.avancer(JOUR - 1);
     assert_eq!(epingles(&m), (Some(deux), Some(deux)));
     m.avancer(1);
     assert_eq!(epingles(&m), (None, None));
 }
 
-/// D42-299 : épinglé, le message reste, puis part avec l'épingle ; retirée, il reprend son heure.
+fn epingler() -> Acte {
+    Acte::Epingler(Some(Zeroizing::new("Alice".to_owned())))
+}
+
+fn notes(m: &Monde, i: usize) -> Vec<(bool, &str, &str)> {
+    let l = m.tels[i].m.fil(&NOTES).map(|l| {
+        let Corps::Texte { x, .. } = &l.corps else {
+            panic!("pas un texte");
+        };
+        (l.moi, l.note.as_ref().unwrap().nom.as_str(), x.as_str())
+    });
+    l.collect()
+}
+
+/// D42-300 : à la fin de l'épingle, le message quitte la discussion des deux côtés et entre dans les
+/// notes de qui l'a mise, une seule fois ; retirée avant, il reprend son heure.
 #[test]
-fn epingle_tient_le_message() {
+fn epingle_finit_dans_les_notes() {
     let mut m = Monde::nouveau();
     let [un, deux, sept] = [("un", UNE_HEURE), ("deux", UNE_HEURE), ("sept", SEPT_JOURS)]
         .map(|(x, d)| m.dire(A, x, d));
-    m.vus(B, &[un]);
+    m.vus(B, &[un, sept]);
     m.avancer(MIN);
-    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.agir(B, un, epingler()).unwrap();
     let fin = m.ligne(A, &un).unwrap().heure + MIN + JOUR;
     m.avancer(2 * HEURE);
-    // L'heure gardée n'est pas celle du redémarrage.
-    m.relancer(A);
-    m.relancer(B);
-    m.avancer(0);
     for i in [A, B] {
-        assert_eq!(m.ligne(i, &un).unwrap().fin(), fin);
+        // L'heure gardée n'est pas celle du redémarrage.
+        m.relancer(i);
+        assert_eq!(m.ligne(i, &un).unwrap().epingle.unwrap().0, fin);
     }
     m.avancer(JOUR - 2 * HEURE - 1);
     assert!(m.ligne(A, &un).is_some() && m.ligne(B, &un).is_some());
+    assert!(notes(&m, B).is_empty());
     m.avancer(1);
     assert!(m.ligne(A, &un).is_none() && m.ligne(B, &un).is_none());
-    // Retirée à temps : son heure à lui ; déjà passée : aussitôt.
+    assert_eq!(notes(&m, B), [(false, "Alice", "un")]);
+    assert!(notes(&m, A).is_empty(), "son auteur ne garde rien de plus");
+    // Sa propre durée était plus longue : il part avec l'épingle.
+    m.agir(A, sept, epingler()).unwrap();
+    m.avancer(JOUR);
+    assert!(m.ligne(A, &sept).is_none() && m.ligne(B, &sept).is_none());
+    assert_eq!(notes(&m, A), [(false, "Alice", "sept")]);
+    // Retirée à temps : son heure à lui ; déjà passée : aussitôt. Rien dans les notes.
     m.vus(B, &[deux]);
-    m.agir(A, deux, Acte::Epingler(true)).unwrap();
+    m.agir(A, deux, epingler()).unwrap();
     m.avancer(HEURE / 2);
-    m.agir(A, deux, Acte::Epingler(false)).unwrap();
+    m.agir(A, deux, Acte::Epingler(None)).unwrap();
     m.avancer(HEURE / 2 - 1);
     assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
-    m.agir(A, deux, Acte::Epingler(true)).unwrap();
+    m.agir(A, deux, epingler()).unwrap();
     m.avancer(HEURE);
     assert!(m.ligne(A, &deux).is_some() && m.ligne(B, &deux).is_some());
-    m.agir(A, deux, Acte::Epingler(false)).unwrap();
+    m.agir(A, deux, Acte::Epingler(None)).unwrap();
     m.avancer(0);
     assert!(m.ligne(A, &deux).is_none() && m.ligne(B, &deux).is_none());
-    // Plus longue que l'épingle, la durée du message ne change pas.
-    m.vus(B, &[sept]);
-    m.agir(B, sept, Acte::Epingler(true)).unwrap();
-    m.avancer(JOUR);
-    assert!(m.tels[B].m.epingle(&ik(A)).is_none() && m.ligne(A, &sept).is_some());
+    // Les notes ne s'effacent jamais seules, et ne sont pas une discussion de la liste.
+    m.avancer(60 * JOUR);
+    m.relancer(B);
+    assert_eq!(notes(&m, B), [(false, "Alice", "un")]);
+    assert_eq!(notes(&m, A), [(false, "Alice", "sept")]);
+    assert!(m.tels[B].m.liste().iter().all(|r| r.ik != NOTES));
+    // Arrivée sans que je la voie : elle se compte jusque-là.
+    assert_eq!([A, B].map(|i| m.tels[i].m.notes_neuves()), [1, 1]);
+    m.ev(
+        B,
+        Evenement::Vus {
+            ik: NOTES,
+            ids: vec![un],
+        },
+    );
+    m.relancer(B);
+    assert_eq!(m.tels[B].m.notes_neuves(), 0);
 }
 
-/// Une app modifiée épingle sans fin, ou ment sur l'heure : le message de l'autre part quand même.
+/// Effacé par son auteur avant la fin : rien dans les notes, même si l'app de l'autre était fermée.
+#[test]
+fn epingle_d_un_message_efface_sans_note() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "regretté", UNE_HEURE);
+    m.vus(B, &[id]);
+    m.agir(B, id, epingler()).unwrap();
+    m.tels[B].hors_ligne = true;
+    m.coupe = true;
+    m.agir(A, id, Acte::Supprimer { pour_deux: true }).unwrap();
+    let retrait = m.tels[A].partis.last().unwrap().clone();
+    m.coupe = false;
+    m.avancer(2 * JOUR);
+    // Sans réseau, rien ne dit qu'il existe encore : il attend, et sans réveil en boucle.
+    assert!(notes(&m, B).is_empty() && m.ligne(B, &id).is_some());
+    m.recu(B, retrait, SEPT_JOURS);
+    m.tels[B].hors_ligne = false;
+    m.tourner();
+    assert!(notes(&m, B).is_empty() && m.ligne(B, &id).is_none());
+}
+
+/// App tuée entre la note et le retrait du message : une note, pas deux, et jamais zéro.
+#[test]
+fn note_une_seule_fois_malgre_une_coupure() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "garde-moi", UNE_HEURE);
+    m.vus(B, &[id]);
+    m.agir(B, id, epingler()).unwrap();
+    // Rien n'est écrit ; puis la note seule ; puis tout.
+    for ecrites in 0..2 {
+        m.tels[B].tenus = Some(vec![]);
+        if ecrites == 0 {
+            m.avancer(JOUR);
+        } else {
+            m.tourner();
+        }
+        let tenus = m.tels[B].tenus.take().unwrap();
+        let notes_seules = |a: &Action| matches!(a, Action::Ranger { ik, .. } if *ik == NOTES);
+        assert!(
+            !tenus.is_empty() && tenus.iter().all(notes_seules),
+            "la note d'abord"
+        );
+        if ecrites == 1 {
+            m.faire(B, tenus);
+            m.file.clear();
+        }
+        m.relancer_sans_tourner(B);
+    }
+    m.tourner();
+    assert_eq!(notes(&m, B), [(false, "Alice", "garde-moi")]);
+    assert!(m.ligne(B, &id).is_none());
+    m.relancer(B);
+    assert_eq!(notes(&m, B), [(false, "Alice", "garde-moi")]);
+}
+
+/// Ce que j'écris moi-même : à droite, sans rien au réseau ; ni réaction, ni épingle, ni protégé.
+#[test]
+fn mes_notes() {
+    assert!(ed25519_dalek::VerifyingKey::from_bytes(&NOTES).is_err());
+    let mut m = Monde::nouveau();
+    let partis = m.tels[A].partis.len();
+    let note = |x: &str| Neuf::Texte {
+        x: Zeroizing::new(x.to_owned()),
+        cite: None,
+    };
+    let fin = |m: &mut Monde, quoi| {
+        let minuteur = UNE_HEURE;
+        m.fin(A, |demande, _| Evenement::Envoyer {
+            demande,
+            ik: NOTES,
+            quoi,
+            minuteur,
+        })
+    };
+    let id = fin(&mut m, note("Code du garage")).unwrap().unwrap();
+    assert_eq!(
+        fin(&mut m, Neuf::Question(Zeroizing::new("?".to_owned()))),
+        Err(Refus::Interdit)
+    );
+    let agir = |m: &mut Monde, acte| {
+        m.fin(A, |demande, _| Evenement::Agir {
+            demande,
+            ik: NOTES,
+            id,
+            acte,
+        })
+    };
+    for acte in [epingler(), Acte::Reagir("👍".into())] {
+        assert_eq!(agir(&mut m, acte), Err(Refus::Interdit));
+    }
+    m.avancer(30 * JOUR);
+    m.relancer(A);
+    assert_eq!(notes(&m, A), [(true, "", "Code du garage")]);
+    agir(&mut m, Acte::Supprimer { pour_deux: false }).unwrap();
+    assert!(notes(&m, A).is_empty() && !m.sur_disque(A, "Code du garage"));
+    fin(&mut m, note("à nettoyer")).unwrap();
+    m.fin(A, |demande, _| Evenement::Nettoyer {
+        demande,
+        ik: NOTES,
+        pour_deux: false,
+    })
+    .unwrap();
+    assert!(notes(&m, A).is_empty());
+    assert_eq!(m.tels[A].partis.len(), partis, "rien n'est parti");
+}
+
+/// Une app modifiée ment sur l'heure ou épingle sans fin : le message de l'autre part quand même.
 #[test]
 fn epingle_hostile_bornee() {
     let mut m = Monde::nouveau();
@@ -1035,7 +1179,7 @@ fn epingle_hostile_bornee() {
     let debut = m.t;
     m.vus(B, &[id]);
     while m.ligne(A, &id).is_some() {
-        m.agir(B, id, Acte::Epingler(true)).unwrap();
+        m.agir(B, id, epingler()).unwrap();
         m.avancer(JOUR / 2);
     }
     assert_eq!(m.t, debut + 8 * JOUR);
@@ -1329,7 +1473,7 @@ fn protege_par_face_id_trente_secondes() {
     assert_eq!(m.ligne(A, &id).unwrap().vu, None);
     for acte in [
         Acte::Reagir("👍".into()),
-        Acte::Epingler(true),
+        epingler(),
         Acte::Modifier(texte("x")),
     ] {
         assert_eq!(m.agir(B, id, acte), Err(Refus::Interdit));
@@ -1611,7 +1755,7 @@ fn adieu_de_l_autre_ses_messages_effaces_les_miens_gardes() {
     m.vus(B, &[lu]);
     let a_moi = m.dire(B, "à moi", SEPT_JOURS);
     m.agir(A, a_moi, Acte::Reagir("👍".into())).unwrap();
-    m.agir(A, a_moi, Acte::Epingler(true)).unwrap();
+    m.agir(A, a_moi, epingler()).unwrap();
     let p = m.piece(A, "vélo", 1234);
     m.envoyer(A, p, SEPT_JOURS).unwrap();
     m.envoyer(A, Neuf::Question(texte("secret demandé")), SEPT_JOURS)
@@ -1738,7 +1882,7 @@ fn relance_sans_perte() {
     m.envoyer(B, Neuf::Question(texte("Qui ?")), UNE_HEURE)
         .unwrap();
     m.agir(B, un, Acte::Reagir("👍".into())).unwrap();
-    m.agir(A, un, Acte::Epingler(true)).unwrap();
+    m.agir(A, un, epingler()).unwrap();
     m.vus(B, &[un]);
     let vue = |m: &Monde, i: usize| {
         let d = &m.tels[i].m;
@@ -3003,7 +3147,7 @@ fn ni_reaction_ni_epingle_avant_l_envoi_du_fichier() {
     m.tels[A].passent = 0;
     let p = m.piece(A, "a.jpg", 1234);
     let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
-    let gestes = || [Acte::Reagir("👍".into()), Acte::Epingler(true)];
+    let gestes = || [Acte::Reagir("👍".into()), epingler()];
     for g in gestes() {
         assert_eq!(m.agir(A, id, g), Err(Refus::Interdit));
     }
@@ -3014,6 +3158,43 @@ fn ni_reaction_ni_epingle_avant_l_envoi_du_fichier() {
     }
     assert_eq!(m.ligne(B, &id).unwrap().sa_reaction.as_deref(), Some("👍"));
     assert!(m.tels[B].m.epingle_autre(&ik(A)).is_some());
+}
+
+/// Une photo entre dans les notes, toujours rangée sous sa discussion ; un gros fichier, seulement s'il
+/// est chez moi : jamais le mien, jamais copié, ni celui que je n'ai pas téléchargé.
+#[test]
+fn fichier_epingle_dans_les_notes() {
+    let mut m = Monde::nouveau();
+    let photo = m.piece(A, "a.jpg", 1234);
+    let photo = m.envoyer(A, photo, UNE_HEURE).unwrap().unwrap();
+    let pas_pris = gros(&mut m, GROS);
+    let pas_pris = m.envoyer(A, pas_pris, UNE_HEURE).unwrap().unwrap();
+    let mien = gros(&mut m, GROS);
+    let mien = m.envoyer(A, mien, UNE_HEURE).unwrap().unwrap();
+    m.agir(B, mien, Acte::Telecharger).unwrap();
+    m.vus(B, &[mien]);
+    assert_eq!(transfert(&m, A, &mien), Transfert::Recue);
+    m.agir(A, mien, epingler()).unwrap();
+    // B n'a qu'une épingle à la fois : la seconde remplace la première.
+    m.agir(B, pas_pris, epingler()).unwrap();
+    // L'épingler, c'est vouloir le garder : il se télécharge.
+    m.agir(B, photo, epingler()).unwrap();
+    assert_eq!(transfert(&m, B, &photo), Transfert::Recue);
+    m.avancer(JOUR);
+    let encore = gros(&mut m, GROS);
+    let encore = m.envoyer(A, encore, UNE_HEURE).unwrap().unwrap();
+    m.agir(B, encore, epingler()).unwrap();
+    m.avancer(JOUR);
+    for (i, id) in [(B, photo), (B, encore), (A, mien), (B, mien)] {
+        assert!(m.ligne(i, &id).is_none());
+    }
+    assert_eq!([A, B].map(|i| m.tels[i].m.fil(&NOTES).count()), [0, 1]);
+    let l = m.tels[B].m.fil(&NOTES).next().unwrap();
+    let Corps::Piece(p) = &l.corps else {
+        panic!("pas un fichier");
+    };
+    assert_eq!(p.transfert, Transfert::Recue);
+    assert_eq!(l.note.as_ref().unwrap().origine, ik(A));
 }
 
 /// Un second message qui nomme la même pièce écrirait dans le fichier du premier.

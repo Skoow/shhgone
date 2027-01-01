@@ -4,6 +4,7 @@
 //!
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
+use crate::discussions::NOTES;
 use crate::fichiers::{Original, Transfert, en_route};
 use crate::garde::{JOUR, PreuveCanal, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{ClePub, Defi, Reconnue, Verdict};
@@ -344,14 +345,29 @@ pub struct Ligne {
     pub(crate) geste: bool,
     /// Publication d'un canal : de quoi la signaler.
     pub preuve: Option<PreuveCanal>,
-    /// Fin de l'épingle qui le tient ([`Fil::epingler`]).
-    pub epingle: Option<u64>,
+    /// Fin de l'épingle qui le tient, et si c'est la mienne ([`Fil::epingler`]).
+    pub epingle: Option<(u64, bool)>,
+    pub note: Option<Note>,
+}
+
+/// Une ligne de [`super::discussions::NOTES`] : elle ne s'efface jamais seule (D42-300).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// Discussion d'où elle vient, sous laquelle sa pièce est rangée.
+    pub origine: Ik,
+    /// Nom de l'auteur quand elle a été épinglée ; vide : écrite par moi.
+    pub nom: Texte,
 }
 
 impl Ligne {
-    /// Heure de l'effacement si rien ne change (heure du serveur). Vu et épinglé, il reste jusqu'à la
-    /// fin de l'épingle, un jour de plus que les 7 au plus (D42-299).
+    /// Heure de l'effacement si rien ne change (heure du serveur) ; `u64::MAX` : jamais seul. Vu et
+    /// épinglé, il part avec l'épingle, 8 jours après son envoi au plus ; par moi, c'est
+    /// `Discussion::finir_epingle` qui le retire, vers les notes.
     pub fn fin(&self) -> u64 {
+        let tenu = self.epingle.filter(|_| !self.moi || self.vu.is_some());
+        if self.note.is_some() || tenu.is_some_and(|e| e.1) && self.etat != Etat::NonVu {
+            return u64::MAX;
+        }
         let debut = match &self.corps {
             Corps::Sondage(s) => s.fin,
             _ => self.heure,
@@ -370,9 +386,10 @@ impl Ligne {
                 },
             ) => max,
             (Some(vu), _) if self.moi && protege => max.min(vu.saturating_add(AFFICHAGE_MS)),
-            (Some(vu), _) => max
-                .min(fin_minuteur(self.minuteur, vu))
-                .max(self.epingle.map_or(0, |e| e.min(max.saturating_add(JOUR)))),
+            (Some(vu), _) => match tenu {
+                Some((fin, _)) => fin.min(max.saturating_add(JOUR)),
+                None => max.min(fin_minuteur(self.minuteur, vu)),
+            },
         }
     }
 
@@ -548,8 +565,11 @@ impl Ligne {
         if let Some(p) = &self.preuve {
             v["preuve"] = json!(b64u(&p[..]));
         }
-        if let Some(fin) = self.epingle {
-            v["epingle"] = json!(fin);
+        if let Some(e) = self.epingle {
+            v["epingle"] = json!(e);
+        }
+        if let Some(n) = &self.note {
+            v["note"] = json!([b64u(&n.origine), n.nom.as_str()]);
         }
         Some(v)
     }
@@ -669,9 +689,17 @@ impl Ligne {
         };
         let emoji = |v: &Value| v.as_str().map(str::to_owned);
         let reaction = |v: &Value| Some((fixe(v.get(0)?)?, emoji(v.get(1)?)?));
+        let note = match j.get("note") {
+            Some(n) => Some(Note {
+                origine: fixe(n.get(0)?)?,
+                nom: texte(n.get(1)?)?,
+            }),
+            None => None,
+        };
+        let a_moi = note.as_ref().is_some_and(|n| n.origine == NOTES);
         Some(Self {
             id: id(j.get("id")?)?,
-            moi: etat != Etat::Recu,
+            moi: etat != Etat::Recu || a_moi,
             heure: entier(j.get("heure")?)?,
             depuis: entier(j.get("depuis")?)?,
             minuteur: u8::try_from(j.get("minuteur")?.as_u64()?).ok()?,
@@ -692,7 +720,10 @@ impl Ligne {
                 Some(x) => Some(octets(x)?.try_into().ok()?),
                 None => None,
             },
-            epingle: j.get("epingle").and_then(entier),
+            epingle: j
+                .get("epingle")
+                .and_then(|e| Some((entier(e.get(0)?)?, e.get(1)?.as_bool()?))),
+            note,
         })
     }
 }
@@ -897,6 +928,8 @@ pub(crate) struct Fil {
     pub activite: u64,
     /// Message épinglé par moi, par l'autre, et jusqu'à quand.
     pub epingle: Option<(Id, u64)>,
+    /// Nom de l'auteur du message que j'ai épinglé, pour [`Note::nom`].
+    pub epingle_nom: Texte,
     pub epingle_autre: Option<(Id, u64)>,
     /// Dans un groupe : qui a posé `epingle_autre`, la plus récente des autres membres.
     pub epingle_de: Option<Ik>,
@@ -1000,8 +1033,12 @@ impl Fil {
         self.touchees.insert(n);
         self.par_id.insert(l.id, n);
         let de = (l.moi, l.auteur);
+        let note = l.note.is_some();
         self.lignes.insert(n, l);
         self.bilan.take();
+        if note {
+            return;
+        }
         let memes = |l: &&Ligne| (l.moi, l.auteur) == de;
         if self.lignes.values().filter(memes).count() > LIGNES_MAX
             && let Some(id) = self.lignes.values().find(memes).map(|l| l.id)
@@ -1020,10 +1057,10 @@ impl Fil {
         let avant = std::mem::replace(place, epingle);
         self.tete_touchee = true;
         for (id, _) in avant.into_iter().chain(epingle) {
-            let deux = [self.epingle, self.epingle_autre].into_iter().flatten();
-            let fin = deux.filter(|e| e.0 == id).map(|e| e.1).max();
+            let fin = |e: Option<(Id, u64)>, moi| e.filter(|e| e.0 == id).map(|e| (e.1, moi));
+            let tient = fin(self.epingle, true).or(fin(self.epingle_autre, false));
             if let Some(l) = self.changer(&id) {
-                l.epingle = fin;
+                l.epingle = tient;
             }
         }
     }
@@ -1197,6 +1234,7 @@ impl Fil {
             "epinglee": self.epinglee,
             "activite": self.activite,
             "epingle": epingle(self.epingle),
+            "epingle_nom": self.epingle_nom.as_str(),
             "epingle_autre": epingle(self.epingle_autre),
             "passes": en_ids(&passes),
             "suspect": self.suspect,
@@ -1284,6 +1322,12 @@ impl Fil {
                 epinglee: j.get("epinglee")?.as_bool()?,
                 activite: entier(j.get("activite")?)?,
                 epingle: ou_rien(j.get("epingle")?, epingle)?,
+                epingle_nom: Zeroizing::new(
+                    j.get("epingle_nom")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                ),
                 epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
                 epingle_de: ou_rien(j.get("epingle_de").unwrap_or(&Value::Null), fixe)?,
                 passes: liste(j.get("passes")?, id)?.into(),
