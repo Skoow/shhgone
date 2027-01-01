@@ -35,7 +35,7 @@ d'exemple.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : dans la discussion, en tête du vocal.
-- **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle. Les trois essais sont un anneau en trois parts.
+- **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle. Trois marques montrent les essais : une croix par échec, un point plein par essai restant. Chez l'expéditeur, la bulle reste fermée ; un toucher la rouvre.
 - **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Onest (OFL). Icônes : Phosphor (MIT). Émojis : les nôtres, dessinés par `../outils/emojis.cjs` (qui écrit `emojis.js`), mains comprises
@@ -124,7 +124,7 @@ d'exemple.
   photo » un groupe où seuls les administrateurs écrivent. À essayer : écrire « Le digicode est 4817 », supprimer un
   message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir ».
 - 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à gauche supprime, à droite
-  archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro forme la bulle en direct.
+  archive, l'appui long ouvre épingler, silence, catégorie, verrou, cacher, supprimer ou quitter. Tenir le micro forme la bulle en direct.
   Position en direct : la carte est dans la fiche de la personne qui partage (dessinée, pas une vraie ville).
 - 23 décembre, taille et appels : le réglage de taille (125 à 200 %) est retiré (décision du propriétaire) ;
   aucun zoom en pinçant, sauf une photo ou une vidéo ouverte (`loupe`) ; « Adresses IP masquées, activé par Noé » en
@@ -325,5 +325,7 @@ d'exemple.
   grisés pour les autres, demandes d'entrée sur leur page, lien de 1 jour à toujours ; nom de compte cherché seul, exact, après une pause.
 - 1er janvier 2027 (D42-280) : `discussions.css`, les retouches de Discussions et des conversations : catégories en icônes et couleurs, appuis longs,
   archives, discussions cachées, envoi d'une photo ou d'un document, position, message protégé, envoi plus tard, thème à deux.
+- 1er janvier 2027 (D42-285) : un seul dessin d'appui long pour une discussion et un message (`appuiLong`) ; code des discussions cachées, 4 à 6 chiffres ;
+  une personne cachée quitte aussi la Carte, le groupe « Cachées » y revient avec le code ; thème à deux essayé en aperçu, puis accepté ou refusé, et coupé dans la fiche.
   Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, une minute de plus, puis position en direct. Pour l'essayer sans attendre,
   toucher l'heure dans la bulle passe à l'étape suivante ; chez l'autre, ouvrir Noé, « Je veille », puis toucher l'heure.
