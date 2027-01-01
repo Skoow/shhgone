@@ -219,7 +219,8 @@ impl Monde {
                     let r = match quoi {
                         _ if x.passent == 0 => None,
                         S::Creer { morceaux, jours } => {
-                            Some(self.fichiers.creer(&qui, piece, morceaux, jours))
+                            let autre = [vec![1 - i as u8]].into();
+                            Some(self.fichiers.creer(&qui, autre, piece, (morceaux, jours)))
                         }
                         S::Ouvrir => Some(self.fichiers.ouvrir(&qui, piece)),
                         S::Finir => Some(self.fichiers.finir(&qui, piece).map(|()| vec![])),

@@ -2,7 +2,7 @@
 //! `server/internal/boites/fichiers.go`, sans les durées.
 use shhdrop_core::format::{segment_count, segment_size};
 use shhdrop_messagerie::fichiers::{Quoi, Reponse};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 type Id = [u8; 16];
@@ -12,6 +12,8 @@ const FICHIER: u8 = 10;
 
 pub struct Fichier {
     auteur: Vec<u8>,
+    /// Lecteurs qui ne l'ont pas encore fini.
+    attendus: BTreeSet<Vec<u8>>,
     pub morceaux: u32,
     pub jours: u8,
     pub segments: BTreeMap<u32, Vec<u8>>,
@@ -55,9 +57,17 @@ impl Fichiers {
         d
     }
 
-    pub fn creer(&mut self, qui: &[u8], id: Id, morceaux: u32, jours: u8) -> Result<Vec<u8>, u8> {
+    /// `attendus` : les autres lecteurs de la boîte (le vrai serveur les prend une fois le fichier prêt).
+    pub fn creer(
+        &mut self,
+        qui: &[u8],
+        attendus: BTreeSet<Vec<u8>>,
+        id: Id,
+        (morceaux, jours): (u32, u8),
+    ) -> Result<Vec<u8>, u8> {
         let f = self.l.entry(id).or_insert_with(|| Fichier {
             auteur: qui.to_vec(),
+            attendus,
             morceaux,
             jours,
             segments: BTreeMap::new(),
@@ -71,15 +81,21 @@ impl Fichiers {
 
     pub fn ouvrir(&mut self, qui: &[u8], id: Id) -> Result<Vec<u8>, u8> {
         match self.l.get(&id) {
-            Some(f) if f.auteur == qui || f.pret() => Ok(self.place(qui, id)),
+            Some(f) if f.auteur == qui || f.pret() && f.attendus.contains(qui) => {
+                Ok(self.place(qui, id))
+            }
             _ => Err(FICHIER),
         }
     }
 
-    /// Un seul lecteur : le fichier s'en va avec lui comme avec son auteur.
+    /// Effacé avec son auteur, ou son dernier lecteur.
     pub fn finir(&mut self, qui: &[u8], id: Id) -> Result<(), u8> {
         self.ouvrir(qui, id)?;
-        self.l.remove(&id);
+        let f = self.l.get_mut(&id).unwrap();
+        f.attendus.remove(qui);
+        if f.auteur == qui || f.attendus.is_empty() {
+            self.l.remove(&id);
+        }
         Ok(())
     }
 

@@ -883,14 +883,18 @@ impl Serveur {
                 let r = match self.boites.get(&boite).filter(lecteur) {
                     None => refus(1),
                     Some(x) if x.fermee => refus(9),
-                    Some(_) => {
+                    Some(x) => {
+                        let lecture = &x.cle(lecture.try_into().unwrap())[..];
+                        let autres = x.lecteurs.keys().map(|l| l.to_vec());
+                        let autres = autres.filter(|l| l != lecture).collect();
                         let f = &mut self.fichiers;
                         let fichier = || reste.try_into().unwrap();
                         let r = match m[0] {
                             0x0A => {
                                 let (morceaux, jours) = reste.split_at(4);
                                 let morceaux = u32::from_be_bytes(morceaux.try_into().unwrap());
-                                f.creer(lecture, m[1..17].try_into().unwrap(), morceaux, jours[0])
+                                let id = m[1..17].try_into().unwrap();
+                                f.creer(lecture, autres, id, (morceaux, jours[0]))
                             }
                             0x0B => f.ouvrir(lecture, fichier()),
                             _ => f.finir(lecture, fichier()).map(|()| vec![]),

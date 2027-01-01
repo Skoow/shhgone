@@ -4781,6 +4781,58 @@ fn membre_qui_propose() {
     assert!(m.conversations(B).unwrap().proposes(&g).is_empty());
 }
 
+/// Une photo envoyée au groupe : chacun la reçoit, le serveur l'efface après le dernier, et l'auteur
+/// seul apprend qui l'a enregistrée.
+#[test]
+fn photo_dans_un_groupe() {
+    const TROIS: usize = 2;
+    let mut m = Monde::contacts_faits(3, 5);
+    let ik = m.groupe(A, &[B, TROIS]);
+    let quoi = m.fichier(A, B, "photo.jpg", "image/jpeg", SortePiece::Image, None);
+    let Neuf::Fichier { piece, .. } = quoi else {
+        unreachable!()
+    };
+    m.tels[A].pieces.insert((ik, piece), piece.to_vec());
+    m.dire(A, "pièce", |demande| D::Envoyer {
+        demande,
+        ik,
+        quoi,
+        minuteur: 3,
+    });
+    m.calmer();
+    let agir = |m: &mut Monde, v, id, acte| {
+        m.dire(v, "agir", |demande| D::Agir {
+            demande,
+            ik,
+            id,
+            acte,
+        });
+        m.calmer();
+    };
+    for (v, restent) in [(B, 1), (TROIS, 0)] {
+        let l = m
+            .discussions(v)
+            .unwrap()
+            .fil(&ik)
+            .next()
+            .expect("pas reçue");
+        let id = l.id;
+        assert_eq!(l.auteur, Some(m.ik(A)));
+        assert!(!m.tels[v].pieces.contains_key(&(ik, piece)));
+        agir(&mut m, v, id, Acte::Telecharger);
+        assert_eq!(m.tels[v].pieces[&(ik, piece)], piece);
+        assert_eq!(m.srv.fichiers.l.len(), restent);
+        agir(&mut m, v, id, Acte::Enregistree);
+    }
+    let enregistree = |v: usize| {
+        let l = m.discussions(v).unwrap().fil(&ik);
+        let l = l.filter(|l| matches!(l.corps, Corps::Enregistree { .. }));
+        l.map(|l| l.auteur.unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(enregistree(A), [m.ik(B), m.ik(TROIS)]);
+    assert!(enregistree(B).is_empty() && enregistree(TROIS).is_empty());
+}
+
 /// Seul dans son groupe : il se ferme avec le compte.
 #[test]
 fn compte_supprime_seul_dans_son_groupe() {

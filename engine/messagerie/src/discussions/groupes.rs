@@ -1,8 +1,11 @@
 //! Contenu d'un groupe : texte, réponse, modification, réactions, suppression, captures, sondage.
 //!
 //! Un membre ne change que ce qu'il a écrit lui-même : l'auteur de chaque message est prouvé par MLS,
-//! et chaque app le compare à celui de la ligne visée. Le reste (fichiers, messages protégés,
+//! et chaque app le compare à celui de la ligne visée. Le reste (messages protégés,
 //! questions, épingles) n'existe pas encore dans un groupe : ignoré s'il arrive.
+//!
+//! **Fichiers** : les mêmes qu'à deux ; le serveur les garde jusqu'à ce que chaque membre du moment l'ait
+//! reçu, 7 jours au plus (24 h pour un document). « A enregistré la photo » ne se montre qu'à son auteur.
 //!
 //! **Effacement** (D42-207) : le minuteur part chez tous quand tous les membres présents à l'arrivée
 //! du message l'ont vu, 7 jours au plus. Un accusé vaut « vu jusque-là » : le dernier message vu de
@@ -112,7 +115,7 @@ impl Discussion {
         minuteur: u8,
     ) -> Result<Option<Id>, Refus> {
         let (question, reponses, plusieurs, cache, duree_ms) = match quoi {
-            Neuf::Texte { .. } => return self.neuf(cx, quoi, minuteur),
+            Neuf::Texte { .. } | Neuf::Fichier { .. } => return self.neuf(cx, quoi, minuteur),
             Neuf::Sondage {
                 question,
                 reponses,
@@ -198,7 +201,11 @@ impl Discussion {
             Acte::Supprimer { pour_deux: true } if !self.ligne(&id)?.moi => {
                 return Err(Refus::Interdit);
             }
-            Acte::Modifier(_) | Acte::Supprimer { .. } => return self.agir(cx, id, acte),
+            Acte::Modifier(_)
+            | Acte::Supprimer { .. }
+            | Acte::Telecharger
+            | Acte::Arreter
+            | Acte::Enregistree => return self.agir(cx, id, acte),
             _ => return Err(Refus::Interdit),
         }
         Ok(())
@@ -361,6 +368,23 @@ impl Discussion {
             }
             Message::Retrait { cible } if self.sien(de, &cible) => {
                 self.retirer(&cible);
+            }
+            m @ Message::Piece { .. } => {
+                if let Some(p) = piece(m).filter(|p| !self.fil.nomme(&p.piece)) {
+                    self.arrivee_de(cx, de, id, heure, Corps::Piece(Box::new(p)), minuteur);
+                }
+            }
+            Message::PieceTelechargee { ids } => {
+                if let [cible] = ids[..] {
+                    let corps = Corps::Enregistree { cible };
+                    let mienne = |l: &Ligne| l.moi && matches!(l.corps, Corps::Piece(_));
+                    let deja = |l: &Ligne| l.corps == corps && l.auteur == Some(de.ik);
+                    if self.fil.ligne(&cible).is_some_and(mienne)
+                        && !self.fil.lignes.values().any(deja)
+                    {
+                        self.arrivee_de(cx, de, id, heure, corps, SEPT_JOURS);
+                    }
+                }
             }
             Message::Vu { ids } => self.lus_groupe(cx, de, &ids, heure, false),
             _ => {}

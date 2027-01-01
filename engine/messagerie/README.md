@@ -1273,8 +1273,9 @@ même groupe face au vrai serveur, où l'app du membre retiré tente chaque dema
 `src/discussions/groupes.rs` : les fils des discussions à deux, avec l'`auteur` de chaque message (`Recu.auteur`) et les
 membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `Action::Groupe` et à l'ouverture).
 
-- **Permis** : texte, réponse, modification tant que personne n'a vu, réactions, suppression, captures dites, sondage. Fichiers,
-  messages protégés, questions, épingle dans un message : `Interdit` ici, ignorés s'ils arrivent.
+- **Permis** : texte, réponse, modification tant que personne n'a vu, réactions, suppression, captures dites, sondage, fichiers
+  (gardés par le serveur jusqu'au dernier membre servi, 7 jours au plus, 24 h pour un document ; « A enregistré la photo » ne se montre
+  qu'à l'auteur de celle-ci). Messages protégés, questions, épingle : `Interdit` ici, ignorés s'ils arrivent.
 - **Réactions** (D42-206) : une à soi, plus celles que d'autres ont déjà posées ; 20 sortes par message.
 - **Effacement** (D42-207) : le minuteur part quand tous les membres présents à l'arrivée du message l'ont vu, 7 jours au plus.
   Un accusé donne le dernier message vu de chaque auteur et vaut pour ce qui précède : un accusé par lecture, pas par
@@ -1294,6 +1295,7 @@ membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `
 | Faire garder un message plus longtemps | Chaque app : 7 jours au plus, fin de sondage bornée |
 | Voir les résultats cachés avant la fin | Rien : les votes arrivent chiffrés à chaque membre, seule l'app les cache |
 | Antidater son vote | Rien : l'heure est la sienne ; le serveur ne voit pas les votes |
+| Télécharger le fichier d'un groupe dont on n'est pas membre | Serveur : seuls les membres au moment où il est prêt |
 | Dire « vu » sans avoir lu, ou ne jamais le dire | Rien ; au pire, 7 jours |
 
 Essais : `tests/fil_groupe.rs` (16, trois téléphones) et `tests/app.rs` (deux téléphones entiers, de l'invitation au départ ;

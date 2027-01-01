@@ -978,6 +978,29 @@ fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {
         m.lus(a, g(a), false).contains(&"texte-repere-groupe-b")
     });
 
+    // Un fichier de B au groupe : reçu par A, puis effacé du serveur.
+    let (piece, contenu) = (serveur::alea(), CONTENU.as_bytes());
+    m.tels[b.tel].garder(b.soi, ik, piece, contenu.to_vec());
+    let quoi = Neuf::Fichier {
+        piece,
+        nom: Zeroizing::new(NOM_FICHIER.into()),
+        mime: TYPE_FICHIER.into(),
+        taille: contenu.len() as u64,
+        sorte: SortePiece::Fichier,
+        duree_ms: None,
+    };
+    let id = m.dire(b, g(b), quoi, SEPT_JOURS);
+    m.attendre("fichier du groupe", |m| m.ligne(a, g(a), id).is_some());
+    m.agir(a, g(a), id, Acte::Telecharger);
+    m.attendre("fichier du groupe entier", |m| {
+        let l = m.ligne(a, g(a), id).unwrap();
+        matches!(&l.corps, Corps::Piece(p) if p.transfert == Transfert::Recue)
+    });
+    m.attendre("fichier du groupe effacé", |m| {
+        let l = m.srv.sql("messagerie.db", "SELECT fichier FROM fichiers");
+        !l.iter().any(|x| x[0].as_str() == Some(&hex(&piece)))
+    });
+
     let jeton = |m: &Monde, v: Voix| {
         let id = IdentiteCompte::importer(m.jeu(v).appareil.as_ref().unwrap()).unwrap();
         *id.jeton_membre(&s).unwrap()
