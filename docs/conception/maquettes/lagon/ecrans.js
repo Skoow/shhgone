@@ -328,7 +328,7 @@ const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
 // Chez l'expéditeur : chaque essai raté se compte sur son message ; au troisième, il est effacé des deux côtés.
 let essaiRate = false;
-const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { $(".visr", p)?.remove(); $(".att", p)?.remove(); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr">${anneau3(n)}<span>Visage non reconnu</span></div>`); }); }, 2400 * n));
+const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { $(".visr", p)?.remove(); $(".att", p)?.remove(); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr">${anneau3(n)}<span>Visage non reconnu</span></div>`); if (!m.nextElementSibling) m.parentNode.scrollTop = 1e6; }); }, 2400 * n));
 const garde = (contenu) => `<div class="msggarde">${CADENAS}<div>${contenu}</div></div>`;
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
