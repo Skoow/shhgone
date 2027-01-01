@@ -58,7 +58,7 @@ func TestLienGroupe(t *testing.T) {
 	for nom, j := range map[string][32]byte{"membre": g.membre, "demandeur": a} {
 		_, err := g.demandes(j, 0)
 		attendre(t, nom+" lit", err, ErrBoite)
-		attendre(t, nom+" refuse", g.b.s.refuserDemandeGroupe(g.au(j), la[:]), ErrBoite)
+		attendre(t, nom+" refuse", g.b.s.repondreDemande(g.au(j), la[:]), ErrBoite)
 	}
 	_, err := g.b.s.deposer(g.au(a), depot(), trames(1), nil)
 	attendre(t, "demandeur dépose", err, ErrBoite)
@@ -66,15 +66,36 @@ func TestLienGroupe(t *testing.T) {
 	if err != nil || len(o) != 40+tailleDemandeCanal || o[7] != 2 || !bytes.Equal(o[8:40], la[:]) {
 		t.Fatal(len(o), err)
 	}
-	// Accepté par la liste d'un administrateur : sa demande part.
+	lire := func(j [32]byte, taille int, voulu error) {
+		t.Helper()
+		o, err := g.b.s.reponseGroupe(j)
+		attendre(t, "réponse", err, voulu)
+		if len(o) != taille {
+			t.Error("réponse de", len(o), "octets, attendu", taille)
+		}
+	}
+	lire(a, 0, nil)
+	// Acceptée : réponse gardée une fois dans la liste, jusqu'à ce que la personne prenne sa place.
+	reponse := append(la[:len(la):len(la)], bloc(tailleReponseGroupe)...)
+	attendre(t, "réponse avant la liste", g.b.s.repondreDemande(g.au(g.chef), reponse), ErrRequete)
 	attendre(t, "liste", g.lister(g.chef, 3, inscrit(g.chef, true), inscrit(g.membre, false), inscrit(a, false)), nil)
+	attendre(t, "réponse d'un membre", g.b.s.repondreDemande(g.au(g.membre), reponse), ErrBoite)
+	lire(a, 0, nil)
+	attendre(t, "réponse", g.b.s.repondreDemande(g.au(g.chef), reponse), nil)
+	lire(a, tailleReponseGroupe, nil)
 	if o, err = g.demandes(g.chef, 0); err != nil || len(o) != 0 {
 		t.Fatal(len(o), err)
+	}
+	attendre(t, "place", g.b.s.PrendrePlace(g.au(a), lecteur(alea32())), nil)
+	lire(a, 0, ErrBoite)
+	if o := g.b.s.octets.Load(); o != poidsLien {
+		t.Error("octets après l'entrée", o)
 	}
 	b := alea32()
 	lb := lecteur(b)
 	attendre(t, "demande", g.demander(lien, b), nil)
-	attendre(t, "refus", g.b.s.refuserDemandeGroupe(g.au(g.chef), lb[:]), nil)
+	attendre(t, "refus", g.b.s.repondreDemande(g.au(g.chef), lb[:]), nil)
+	lire(b, 0, ErrBoite)
 	// Remplacer coupe l'ancien ; retirer, le nouveau.
 	autre := alea32()
 	attendre(t, "remplace", g.poserLien(g.chef, autre, 0), nil)
@@ -132,9 +153,9 @@ func TestLienGroupePlein(t *testing.T) {
 		t.Error("octets", o)
 	}
 	attendre(t, "liste", g.lister(g.chef, 3, inscrit(g.chef, true), inscrit(premier, false)), nil)
-	if o := g.b.s.octets.Load(); o != poidsLien+(DemandesGroupe-1)*tailleDemandeCanal {
-		t.Error("octets après l'entrée", o)
-	}
+	lp := lecteur(premier)
+	attendre(t, "acceptée", g.b.s.repondreDemande(g.au(g.chef), append(lp[:], bloc(tailleReponseGroupe)...)), nil)
+	attendre(t, "place libérée", g.demander(lien, alea32()), nil)
 	attendre(t, "fermeture", g.b.s.Fermer(g.id, g.chef), nil)
 	if o := g.b.s.octets.Load(); o != 0 || g.accueil(lien) == nil {
 		t.Error("octets après la fermeture", o)
@@ -153,18 +174,24 @@ func TestLienGroupeUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	attendre(t, "lien d'un autre groupe", h.poserLien(chef, lien, 0), ErrRequete)
+	autre, a := alea32(), alea32()
+	attendre(t, "pose", h.poserLien(chef, autre, 0), nil)
+	attendre(t, "demande", g.demander(lien, a), nil)
+	attendre(t, "même jeton, autre groupe", h.demander(autre, a), ErrRequete)
 }
 
 // Par la connexion, canaux fermés.
 func TestLienGroupeParLaConnexion(t *testing.T) {
 	g := nouveauGroupe(t)
 	c := g.b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
-	lien, l := alea32(), lecteur(alea32())
+	lien, a := alea32(), alea32()
+	l := lecteur(a)
 	for i, m := range [][]byte{
 		msgCanal(DemPoserLien, g.e, g.chef, corpsLien(lien, 0)),
 		msgSansMembre(DemOuvrirLien, lien[:]),
 		msgSansMembre(DemDemanderEntree, append(append(append(lien[:len(lien):len(lien)], l[:]...), bloc(tailleDemandeCanal)...), jeton()...)),
 		msgCanal(DemLireCanal, g.e, g.chef, binary.BigEndian.AppendUint64([]byte{LireDemandes}, 0)),
+		msgSansMembre(DemOuvrirLien, append([]byte{1}, a[:]...)),
 		msgCanal(DemRefuserDemande, g.e, g.chef, l[:]),
 	} {
 		c.envoyer(t, m)
@@ -208,9 +235,11 @@ func BenchmarkLienGroupe(bm *testing.B) {
 		bm.Fatal(err)
 	}
 	j := alea32()
+	attendre(bm, "demande", g.demander(lien, j), nil)
 	for nom, f := range map[string]func() error{
 		"ouvrir":   func() error { return g.accueil(lien) },
 		"demander": func() error { return g.demander(lien, j) },
+		"reponse":  func() error { _, err := g.b.s.reponseGroupe(j); return err },
 		"lire":     func() error { _, err := g.demandes(g.chef, 0); return err },
 	} {
 		bm.Run(nom, func(bm *testing.B) {

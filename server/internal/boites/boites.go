@@ -364,11 +364,7 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 		if lus, err = effacerLus(tx, id); err != nil {
 			return err
 		}
-		entres, err := entrees(tx, id)
-		if err != nil {
-			return err
-		}
-		lus += faibles*TaillePoint + entres
+		lus += faibles * TaillePoint
 		retires, err = fichiersSansLecteur(tx, id)
 		return err
 	})
@@ -435,6 +431,11 @@ func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 		if lus, err = effacerLus(tx, id); err != nil {
 			return err
 		}
+		entre, err := demandeFinie(tx, id, avant[:])
+		if err != nil {
+			return err
+		}
+		lus += entre
 		if retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? AND auteur=? RETURNING fichier`, id[:], avant[:]); err != nil {
 			return err
 		}

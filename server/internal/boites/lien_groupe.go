@@ -10,7 +10,8 @@ import (
 
 // Lien d'un groupe (D42-280, D42-299 ; conception docs/conception/specs/2027-01-01-membres-et-lien-de-groupe-design.md §2) : mêmes
 // messages et mêmes corps que le lien d'un canal (canaux.go). Le lien ne donne aucun droit sur la boîte : il laisse une demande,
-// que seuls les administrateurs lisent ; personne n'entre sans la liste de l'un d'eux (Lister), qui efface la demande.
+// que seuls les administrateurs lisent ; personne n'entre sans la liste de l'un d'eux (Lister).
+// Le secret du groupe n'est pas dans l'accueil : un administrateur le donne dans sa réponse, scellée pour qui a demandé.
 
 const (
 	// DemandesGroupe : demandes d'entrée en attente au plus ; JoursLien : durée au plus d'un lien qui finit.
@@ -18,12 +19,15 @@ const (
 	JoursLien      = 30
 	// demandesPage : demandes rendues à la fois, comme pour un canal (64 Kio).
 	demandesPage = 5
+	// tailleReponseGroupe : réponse scellée d'un administrateur, la même pour tous.
+	tailleReponseGroupe = 512
 
 	poidsLien = maxBlocsCanal * tailleBlocCanal
 )
 
 // schemaLienGroupe : version 8. liens_groupe : marque (dernière donnée à une demande), empreinte du jeton du lien, fin (heures depuis
-// 1970 UTC, 0 : sans fin) et accueil scellé ; sans lien, la ligne garde la marque et les demandes. rowid au hasard, comme partout.
+// 1970 UTC, 0 : sans fin) et accueil scellé ; sans lien, la ligne garde la marque et les demandes.
+// demandes_groupe.demande : la demande, puis la réponse à sa place (comptée au même poids). rowid au hasard, comme partout.
 const schemaLienGroupe = `
 CREATE TABLE liens_groupe(
   boite BLOB PRIMARY KEY REFERENCES boites(boite) ON DELETE CASCADE,
@@ -37,8 +41,9 @@ CREATE TABLE demandes_groupe(
   l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
   marque INTEGER NOT NULL CHECK(typeof(marque)='integer' AND marque >= 1),
   jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
-  demande BLOB NOT NULL CHECK(typeof(demande)='blob' AND length(demande)=12288),
+  demande BLOB NOT NULL CHECK(typeof(demande)='blob' AND length(demande) IN (12288, 512)),
   PRIMARY KEY(boite, l));
+CREATE UNIQUE INDEX demandes_groupe_l ON demandes_groupe(l);
 CREATE INDEX demandes_groupe_jour ON demandes_groupe(jour);`
 
 // ouvrirGroupe : groupe de a, qui l'administre, sinon ErrBoite.
@@ -59,8 +64,11 @@ func (s *Service) lienDeGroupe(d Demande) ([]byte, error) {
 	case d.Type == DemPoserLien:
 		return nil, s.poserLienGroupe(a, d.Corps)
 	case d.Type == DemRefuserDemande:
-		return nil, s.refuserDemandeGroupe(a, d.Corps)
+		return nil, s.repondreDemande(a, d.Corps)
 	case d.Type == DemOuvrirLien:
+		if len(d.Corps) == 33 && d.Corps[0] == 1 {
+			return s.reponseGroupe([32]byte(d.Corps[1:]))
+		}
 		if len(d.Corps) != 32 {
 			return nil, ErrRequete
 		}
@@ -128,10 +136,10 @@ func (s *Service) demanderGroupe(corps []byte) error {
 		if id, _, err = s.groupeParLien(q, lien); err != nil {
 			return err
 		}
-		var membre bool
+		var membre bool // ou empreinte déjà prise dans un autre groupe
 		var n int
-		if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM lecteurs WHERE boite=?1 AND l=?2), (SELECT count(*) FROM demandes_groupe WHERE boite=?1 AND l<>?2)`,
-			id, l[:]).Scan(&membre, &n); err != nil {
+		if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM lecteurs WHERE boite=?1 AND l=?2) OR EXISTS(SELECT 1 FROM demandes_groupe WHERE l=?2 AND boite<>?1),
+			(SELECT count(*) FROM demandes_groupe WHERE boite=?1 AND l<>?2 AND length(demande)=?3)`, id, l[:], tailleDemandeCanal).Scan(&membre, &n); err != nil {
 			return err
 		}
 		switch {
@@ -173,7 +181,7 @@ func (s *Service) lireDemandesGroupe(a Acces, corps []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.lecture.Query(`SELECT marque, l, demande FROM demandes_groupe WHERE boite=? AND marque>? ORDER BY marque LIMIT ?`, x.id[:], apres, demandesPage)
+	rows, err := s.lecture.Query(`SELECT marque, l, demande FROM demandes_groupe WHERE boite=? AND marque>? AND length(demande)=? ORDER BY marque LIMIT ?`, x.id[:], apres, tailleDemandeCanal, demandesPage)
 	if err != nil {
 		return nil, err
 	}
@@ -190,23 +198,42 @@ func (s *Service) lireDemandesGroupe(a Acces, corps []byte) ([]byte, error) {
 	return out, rows.Err()
 }
 
-func (s *Service) refuserDemandeGroupe(a Acces, corps []byte) error {
-	if len(corps) != 32 {
+// repondreDemande : empreinte 32 : refusée, effacée ; suivie de la réponse scellée, qui prend la place de la demande : acceptée,
+// seulement une fois l'empreinte dans la liste (Lister), donc jamais avant que la personne puisse entrer.
+func (s *Service) repondreDemande(a Acces, corps []byte) error {
+	if len(corps) != 32 && len(corps) != 32+tailleReponseGroupe {
 		return ErrRequete
 	}
+	l, reponse := corps[:32], corps[32:]
 	_, id := deriver(a.Ecriture)
 	return s.peser(id, func(tx *store.Tx) error {
 		if _, err := ouvrirGroupe(tx, a); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`DELETE FROM demandes_groupe WHERE boite=? AND l=?`, id[:], corps)
-		return err
+		if len(reponse) == 0 {
+			_, err := demandeFinie(tx, id, l)
+			return err
+		}
+		r, err := tx.Exec(`UPDATE demandes_groupe SET demande=?1, jour=?2 WHERE boite=?3 AND l=?4
+			AND EXISTS(SELECT 1 FROM lecteurs WHERE boite=?3 AND l=?4)`, reponse, s.jour(), id[:], l)
+		return touche(r, err, ErrRequete)
 	})
 }
 
-// entrees : demandes de qui est maintenant dans la liste, effacées ; rend leurs octets.
-func entrees(tx *store.Tx, id [16]byte) (int64, error) {
-	r, err := tx.Exec(`DELETE FROM demandes_groupe WHERE boite=?1 AND l IN (SELECT l FROM lecteurs WHERE boite=?1)`, id[:])
+// reponseGroupe : la réponse à qui a demandé avec ce jeton d'accès, vide tant qu'elle attend ; ErrBoite : refusée, échue, ou déjà entré.
+func (s *Service) reponseGroupe(jeton [32]byte) ([]byte, error) {
+	l := lecteur(jeton)
+	var o []byte
+	err := s.lecture.QueryRow(`SELECT CASE WHEN length(demande)=? THEN demande ELSE x'' END FROM demandes_groupe WHERE l=?`, tailleReponseGroupe, l[:]).Scan(&o)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrBoite
+	}
+	return o, err
+}
+
+// demandeFinie : demande de l effacée (refusée, ou entré) ; rend ses octets.
+func demandeFinie(tx *store.Tx, id [16]byte, l []byte) (int64, error) {
+	r, err := tx.Exec(`DELETE FROM demandes_groupe WHERE boite=? AND l=?`, id[:], l)
 	if err != nil {
 		return 0, err
 	}
