@@ -16,7 +16,7 @@ const choixM = (a, c) => { const pub = c === "Public"; return `${seg(["Privé", 
 const choixId = (x) => `<div class="idm" role="radiogroup" aria-label="Publier avec">${IDS.map((d, i) => d.fin ? "" : `<button role="radio" aria-checked="${i === x.mid}" data-a="momentid" data-i="${i}" aria-label="${esc(d.n)}"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span><b>${esc(d.n)}</b></button>`).join("")}</div>`;
 const modesM = (i, n = 3) => `<div class="modesm" role="radiogroup" aria-label="Mode" style="--k:${i};--n:${n}">${["Photo", "Vidéo", "Texte"].slice(0, n).map((t, j) => `<button role="radio" aria-checked="${i === j}" data-a="modem" data-r="mode" data-i="${j}">${t}</button>`).join("")}</div>`;
 [[[40, 216], [72, 184], [56, 200]], [[40, 216], [40, 152], [40, 184]], [[40, 216], [104, 216], [72, 216]]].forEach(([a, b, c], i) => { ICONES["align" + i] = `<path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" d="M${a[0]} 72H${a[1]}M${b[0]} 128H${b[1]}M${c[0]} 184H${c[1]}"/>`; });
-const RETARDS = [0, 3, 10], FILM_MAX = 60, mnS = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+const RETARDS = [0, 3, 10], FILM_MAX = 180, mnS = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
 // Un seul viseur pour les Moments et les discussions. En vidéo, un toucher lance, un autre arrête ; le temps et sa limite s'écrivent sous le bouton.
 const viseur = (x, { nom, c = "", tete, avant = "", gauche, modes, max }) => {
   x.selfie = false; x.film = 0; x.mecrit = false; x.ferme(); $(".prisevue", x.el)?.remove();

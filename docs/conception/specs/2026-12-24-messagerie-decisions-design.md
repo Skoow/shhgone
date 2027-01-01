@@ -1912,3 +1912,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Âge de l'identité** : remplacer la coquille par un dessin propre à l'app, qui évolue sur 15 ans. Au toucher, la date de création, au mois près et de cette identité : une date
     exacte ou celle du compte relierait deux identités d'une même personne.
   - **À dessiner** : « Suis-je trouvable », « Je rentre », « On se rejoint », « Qui voit quoi de moi ». **Site** : plus tard.
+- **D42-290, gestes et caméra** (demande du propriétaire, 1er janvier 2027 ; dans la maquette) :
+  - **Tenir l'onglet Discussions** : la liste passe en choix multiple (Tout, Archiver, Supprimer). Supprimer plusieurs discussions ne vaut que pour ce téléphone ; les effacer
+    aussi chez l'autre reste un geste par discussion, pour ne pas vider par erreur le téléphone de plusieurs personnes.
+  - **Tenir l'onglet Contacts** ouvre l'appareil photo d'un Moment, comme glisser la barre vers le haut. Dans l'app : aussi un appui long sur son icône, à l'écran d'accueil.
+  - **Durée d'une vidéo** : 3 min pour un Moment, 5 min dans une discussion (remplace D42-289).
+  - **« Non conservée »** retiré de la caméra : une photo prise dans l'app n'est jamais rangée dans la galerie.
+  - **Clé de récupération fausse** : plus de phrase ; le cadre tremble, la croix et le groupe rouges. Le texte reste pour les lecteurs d'écran.

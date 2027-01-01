@@ -14,6 +14,22 @@ function deverrouille(x, k) {
 }
 const listeDe = (x, s) => classees().filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
 // Une carte par ensemble, comme ailleurs ; « Remettre » ramène une discussion d'un toucher, sans attendre son prochain message.
+// Modifier la liste : tenir l'onglet Discussions. Une colonne de ronds, une barre à la place des onglets, comme pour les messages.
+const disCoches = (x) => $$(".tridisc .li[aria-checked=true]", x.el).map((l) => l.dataset.k);
+Object.assign(ACT, {
+  choisirdisc(x) {
+    if (x.nom !== "discussions") x.va("discussions"); x.ferme(); const c = $(".ecran", x.el), l = $$(".liste .li[data-q]", c); if (!l.length || $(".barchoix", x.el)) return;
+    c.classList.add("tridisc"); l.forEach((b) => { b.dataset.k = b.dataset.q; b.dataset.a = "cochedisc"; b.removeAttribute("data-va"); b.removeAttribute("data-q"); b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", false); b.insertAdjacentHTML("afterbegin", `<i class="coched">${ic("check")}</i>`); });
+    $(".onglets", x.el).insertAdjacentHTML("afterend", `<div class="barchoix bardisc"><button data-a="findisc" aria-label="Terminer">${ic("x")}</button><b aria-live="polite"></b><button data-a="toutdisc" class="toutd">Tout</button><button data-a="archdisc" aria-label="Archiver">${ic("archive")}</button><button class="dang" data-a="suppdisc" aria-label="Supprimer">${ic("trash")}</button></div>`);
+    ACT.comptedisc(x);
+  },
+  findisc(x) { relit(x); },
+  cochedisc(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); ACT.comptedisc(x); },
+  toutdisc(x) { const l = $$(".tridisc .li[data-k]", x.el), on = disCoches(x).length < l.length; l.forEach((b) => b.setAttribute("aria-checked", on)); ACT.comptedisc(x); },
+  comptedisc(x) { const n = disCoches(x).length; $(".bardisc b", x.el).textContent = n ? `${n} choisie${n > 1 ? "s" : ""}` : "Choisir"; $$(".bardisc :is([data-a=archdisc],[data-a=suppdisc])", x.el).forEach((b) => (b.disabled = !n)); },
+  archdisc(x) { const l = disCoches(x); l.forEach((k) => archives.add(k)); x.defais = () => l.forEach((k) => archives.delete(k)); relit(x); x.dit(l.length > 1 ? `${l.length} discussions archivées` : "Discussion archivée", true); },
+  suppdisc(x) { const l = disCoches(x), n = l.length; x.feuille(`<h2>Supprimer ${n > 1 ? `${n} discussions` : "la discussion"} ?</h2><div class="dessinf">${duo2("trash")}<p><b>${n > 2 ? `${l.slice(0, 2).map((k) => NOMS[k]).join(", ")} et ${n - 2} autre${n > 3 ? "s" : ""}` : l.map((k) => NOMS[k]).join(" et ")}</b>Sur ce téléphone seulement</p></div><div class="deux"><button data-a="ferme">Annuler</button><button class="p danger" data-a="videdisc">Supprimer</button></div>`); },
+});
 Object.assign(ECRANS, { archives: (x) => page("Archivées", archives.size ? `<div class="enteteb archt"><span>${duo2("archive")}</span><h2>${archives.size} discussion${archives.size > 1 ? "s" : ""} rangée${archives.size > 1 ? "s" : ""}</h2><p>Un message reçu ${archives.size > 1 ? "les" : "la"} fait revenir.</p></div><div class="liste cartel">${classees().filter((l) => archives.has(l[0])).map((l) => `<div class="larch">${rangee(l, x)}<button data-a="archive" data-k="${l[0]}" aria-label="Remettre ${NOMS[l[0]]} dans Discussions">${ic("arrow-u-up-left")}</button></div>`).join("")}</div>` : `<div class="liste">${vide("archive", "Rien ici", "Glisser une discussion vers la gauche pour l'archiver. Elle revient au prochain message.", "Mes discussions", 'data-va="discussions" data-r="1"')}</div>`, "discussions") });
 // Dans une discussion archivée : une barre fine le dit, et la remet dans la liste.
 const barreArch = (k) => archives.has(k) ? `<div class="finb">${ic("archive")}<span>Discussion archivée</span><button class="p" data-a="remettre" data-k="${k}">Remettre</button></div>` : "";
