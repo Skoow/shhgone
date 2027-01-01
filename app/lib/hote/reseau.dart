@@ -27,7 +27,7 @@ class Reseau {
   final _voulues = <int>{};
 
   static const _patience = Duration(seconds: 15);
-  static const _corpsMax = 2 << 20, _trameMax = 64 << 10;
+  static const _corpsMax = 2 << 20, _trameMax = 1 << 20;
 
   /// Rien : pas de réponse, ou pas celle du serveur.
   Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) async {

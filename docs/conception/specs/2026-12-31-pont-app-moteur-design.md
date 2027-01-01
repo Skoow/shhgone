@@ -80,7 +80,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 ## 6. Liste d'attaques (audit du 26 décembre, §6)
 
 1. **App modifiée** : §5.
-2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, 64 Kio par trame), sans redirection ;
+2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, 1 Mio par trame : un point de reprise en fait déjà 64 Kio passés), sans redirection ;
    la trame est refusée une fois reçue : `dart:io` ne sait pas la borner avant (un faux serveur peut épuiser la mémoire de l'app, rien de plus) ;
    lues par le moteur seulement. Une heure fausse est l'affaire du moteur (D42-218).
 3. **Entrées** : §2. Aucun nom de fichier ne vient d'un message : un seul fichier, à un nom fixe.
