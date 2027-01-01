@@ -21,7 +21,7 @@ import 'groupe.dart';
 /// Un lien pour devenir contact, à une seule personne.
 Future<void> monLien(BuildContext context) {
   final lien = Donnees.lis(context).monLien();
-  return feuille(
+  return feuille<void>(
     context,
     titre: 'Mon lien',
     info: "La personne qui l'ouvre devient un contact. Lien à usage unique, renouvelé à chaque ouverture de cette fenêtre.",
@@ -30,7 +30,12 @@ Future<void> monLien(BuildContext context) {
       children: [
         Text('Pour une seule personne, pendant 24 h.', style: style(15.5, 400, Th.of(f).gris)),
         const SizedBox(height: 14),
-        CaseLien(lien),
+        FutureBuilder(
+          future: lien,
+          builder: (f, r) => r.connectionState == ConnectionState.done && r.data == null
+              ? Text('Pas de réseau', style: style(16, 500, Th.of(f).danger))
+              : CaseLien(r.data),
+        ),
       ],
     ),
   );
@@ -49,9 +54,9 @@ class _EcranProfilState extends State<EcranProfil> {
   late final _nom = TextEditingController(text: _s.moi.nom);
   late final _foyer = FocusNode()..addListener(_garde);
   late final _qr = _s.sait(Fonction.codeQr), _photo = _s.sait(Fonction.photoProfil);
-  late var _code = _s.monCode();
+  CodeQr? _code;
   Timer? _tic;
-  var _reste = _vie;
+  var _reste = _vie, _rate = false, _recues = 0;
 
   @override
   void initState() {
@@ -60,11 +65,30 @@ class _EcranProfilState extends State<EcranProfil> {
     _tic = Timer.periodic(
       const Duration(seconds: 1),
       (_) => setState(() {
-        if (--_reste > 0) return;
-        _reste = _vie;
-        _code = _s.monCode();
+        if (--_reste <= 0) _neuf();
       }),
     );
+  }
+
+  /// Une demande reçue a pu venir du code : il ne sert qu'une fois.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final n = Donnees.of(context).demandes.length;
+    if (_qr && (_code == null || n > _recues)) _neuf();
+    _recues = n;
+  }
+
+  /// Sans réseau, réessaie toutes les cinq secondes.
+  Future<void> _neuf() async {
+    _reste = _vie;
+    final code = await _s.monCode();
+    if (!mounted) return;
+    setState(() {
+      _rate = code == null;
+      if (_rate) _reste = 5;
+      _code = code;
+    });
   }
 
   @override
@@ -156,7 +180,7 @@ class _EcranProfilState extends State<EcranProfil> {
                           padding: const EdgeInsets.all(9),
                           child: AnimatedSwitcher(
                             duration: t3,
-                            child: Code(_code, key: ObjectKey(_code)),
+                            child: Code(_code, key: ObjectKey(_code), rate: _rate),
                           ),
                         ),
                       ),
@@ -246,22 +270,27 @@ class _Bord extends CustomPainter {
 
 /// Un QR code en points, le logo au milieu, toujours noir sur blanc pour se lire partout.
 class Code extends StatelessWidget {
-  const Code(this.code, {super.key});
-  final CodeQr code;
+  const Code(this.code, {super.key, this.rate = false});
+
+  /// Rien : il arrive, ou [rate], pas de réseau.
+  final CodeQr? code;
+  final bool rate;
 
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: 'Mon QR code',
+    label: rate ? 'Mon QR code : pas de réseau' : 'Mon QR code',
     child: Container(
       width: 216,
       height: 216,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(22)),
       child: CustomPaint(
-        painter: _Cases(code),
-        child: const Center(
-          child: Logo(taille: 57, couleur: Color(0xFF0F1C44), point: Color(0xFF4A6BEA), trait: 15),
+        painter: code == null ? null : _Cases(code!),
+        child: Center(
+          child: rate
+              ? Text('Pas de réseau', style: style(16, 500, const Color(0xFF0F1C44)))
+              : const Logo(taille: 57, couleur: Color(0xFF0F1C44), point: Color(0xFF4A6BEA), trait: 15),
         ),
       ),
     ),

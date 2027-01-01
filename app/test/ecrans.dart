@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:shhgone/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:shhgone/commun/donnees.dart';
@@ -61,7 +60,7 @@ Future<void> vers(WidgetTester t, Finder f) async {
 /// Chaque écran, et comment on y va depuis Discussions.
 final Map<String, Chemin> ecrans = {
   'pasparti': (t) async {
-    (t.widget<App>(find.byType(App)).source as SourceEssai).refuse = true;
+    source(t).refuse = true;
     await discussion(t, 'Lina');
     await t.enterText(find.byType(EditableText), 'Je pars maintenant');
     await pose(t);
@@ -635,6 +634,11 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Contacts');
     await touche(t, 'Mon QR code');
   },
+  'ajoutnom': (t) async {
+    await onglet(t, 'Contacts');
+    await t.enterText(find.byType(EditableText), 'personne_ici');
+    await pose(t);
+  },
   'monlien': (t) async {
     await onglet(t, 'Contacts');
     await touche(t, 'Mon lien');
@@ -749,6 +753,12 @@ final Map<String, Chemin> ecrans = {
   'avecle': (t) async {
     await ecrans['connexion']!(t);
     await touche(t, 'Clé de récupération');
+  },
+  'codeancien': (t) async {
+    await ecrans['avecle']!(t);
+    await t.enterText(find.byType(EditableText).first, 'k7qf-3mwx-9rtb-h2vn-6pdz-4cse-r3pg-0eft');
+    await pose(t);
+    await touche(t, find.text('Continuer'));
   },
   'verrouillee': (t) async {
     source(t).verrouille();

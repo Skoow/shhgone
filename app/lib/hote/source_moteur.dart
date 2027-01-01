@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' hide Action;
 
+import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart' show Fonction;
@@ -15,14 +16,15 @@ import 'sans_moteur.dart';
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
-  SourceMoteur._();
+  SourceMoteur._(this._site);
+  final Uri _site;
 
   @override
-  Set<Fonction> get branchees => const {Fonction.verification};
+  Set<Fonction> get branchees => const {Fonction.verification, Fonction.codeQr};
 
   /// Prête quand l'app sait quelle porte montrer.
   static Future<SourceMoteur> ouvre({required Uri site, required Plateforme plateforme, String? bibliotheque}) async {
-    final s = SourceMoteur._();
+    final s = SourceMoteur._(site);
     s._hote = await Hote.lance(site: site, plateforme: plateforme, bibliotheque: bibliotheque, vue: s._recois);
     await s._prete.future;
     s._vie = AppLifecycleListener(onHide: () => s._hote.dis('arriere'), onShow: () => s._hote.dis('avant'));
@@ -326,6 +328,24 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
+  Future<Ajout> ajoute(String texte) async {
+    final lien = texte.indexOf('shl1:');
+    try {
+      await (lien < 0
+          ? _hote.demande('ajouter', {'pseudo': texte})
+          : _hote.demande('ajouter_lien', {'texte': texte.substring(lien)}));
+      return Ajout.partie;
+    } on Refus catch (e) {
+      return switch (e.mot) {
+        'absent' => Ajout.absent,
+        'deja' => Ajout.deja,
+        'reseau' => Ajout.horsLigne,
+        _ => Ajout.refusee,
+      };
+    }
+  }
+
+  @override
   bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
   @override
   void bloque(String id) => _fais('bloquer', {'ik': id});
@@ -447,9 +467,27 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<bool> entre({bool autre = false}) => _fais('entrer', {'autre': autre});
+  Future<Connexion> entre({bool autre = false}) => _entre('entrer', {'autre': autre});
   @override
-  Future<bool> entreAvecClef(String clef) => _fais('cle', {'cle': clef});
+  Future<Connexion> entreAvecClef(String clef) => _entre('cle', {'cle': clef});
+  @override
+  Future<Connexion> entreAvecCode(String code) => _entre('code', {'code': code});
+
+  Future<Connexion> _entre(String quoi, Action champs) async {
+    try {
+      await _hote.demande(quoi, champs);
+      return Connexion.ouverte;
+    } on Refus catch (e) {
+      return switch (e.mot) {
+        'code' => Connexion.code,
+        // Le serveur a refusé le code, pas la connexion.
+        'refuse' when quoi == 'code' => Connexion.code,
+        'reseau' => Connexion.horsLigne,
+        _ => Connexion.refusee,
+      };
+    }
+  }
+
   @override
   Future<String?> changeClef() => _cle('nouvelle_cle');
   @override
@@ -461,16 +499,25 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
-  /// Un lien neuf par ouverture : celui préparé la fois d'avant. Le premier se prépare à la première.
-  @override
-  String monLien() {
-    final l = _lien;
-    _lien = '';
-    _hote.demande('lien').then((r) => _lien = r['texte']! as String, onError: (_) => '');
-    return l;
+  Future<String?> _texte(String quoi) async {
+    try {
+      return (await _hote.demande(quoi))['texte']! as String;
+    } on Refus {
+      return null;
+    }
   }
 
-  var _lien = '';
+  @override
+  Future<String?> monLien() async {
+    final l = await _texte('lien');
+    return l == null ? null : '${_site.authority}/i#$l';
+  }
+
+  @override
+  Future<CodeQr?> monCode() async {
+    final t = await _texte('qr');
+    return t == null ? null : enQr(t);
+  }
 
   @override
   Future<bool> prouve() => _fais('prouver');

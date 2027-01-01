@@ -416,23 +416,32 @@ Future<void> _lien(BuildContext context, String lien) => feuille(
 /// Un lien, et de quoi le copier.
 class CaseLien extends StatelessWidget {
   const CaseLien(this.lien, {super.key});
-  final String lien;
+
+  /// Rien : il arrive.
+  final String? lien;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Case(
-        child: Text(lien, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(16, 500, Th.of(context).encre)),
+        child: Text(
+          lien ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style(16, 500, Th.of(context).encre),
+        ),
       ),
       const SizedBox(height: 14),
       Gros(
         'Copier le lien',
         icone: 'copy',
-        onTap: () {
-          Clipboard.setData(ClipboardData(text: 'https://$lien'));
-          dit(context, 'Lien copié', icone: 'copy');
-        },
+        onTap: lien == null
+            ? null
+            : () {
+                Clipboard.setData(ClipboardData(text: 'https://$lien'));
+                dit(context, 'Lien copié', icone: 'copy');
+              },
       ),
     ],
   );

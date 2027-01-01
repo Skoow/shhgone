@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
 import '../commun/demande.dart';
@@ -104,13 +105,14 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
 
   Future<void> _entre({bool autre = false}) async {
     setState(() => _attend = true);
-    final oui = await Donnees.lis(context).entre(autre: autre);
-    if (mounted) {
-      setState(() {
-        _attend = false;
-        _reconnu = oui;
-      });
-    }
+    final r = await Donnees.lis(context).entre(autre: autre);
+    if (!mounted) return;
+    setState(() {
+      _attend = false;
+      _reconnu = r == Connexion.ouverte;
+    });
+    if (r == Connexion.code) return tapeCode(context);
+    if (r == Connexion.horsLigne) dit(context, 'Pas de réseau', icone: 'x');
   }
 
   @override

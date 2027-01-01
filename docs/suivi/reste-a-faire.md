@@ -71,8 +71,9 @@ vrai serveur (`make test-hotes`, CI). Reste :
 - Vérification d'identité (1er janvier 2027) : branchée au moteur, essayée sur le vrai serveur jusqu'au changement de téléphone. Reste : clé du visage,
   scan en personne, « C'est bien toi ? ».
 - Moyen, avant les identités ajoutées : une clé de puce par identité, sinon leurs contacts peuvent les rapprocher (DEC D42-199).
-- Moyen, écrans : `monLien()` et `monCode()` doivent devenir asynchrones (le premier lien s'affiche vide) ; saisir un nom pour ajouter quelqu'un ; saisir le code donné par
-  l'ancien téléphone.
+- Ajouter par nom ou par lien collé, lien et QR code neufs, code de l'ancien téléphone : branchés, essayés sur le vrai serveur (1er janvier 2027). Reste, moyen : la page `/i`
+  du site n'existe pas et l'app ne s'ouvre pas en touchant un lien : il se copie et se colle dans « Rechercher ou ajouter » ; scanner un QR code (appareil photo).
+- Moyen, écrans : sans réseau, la création du compte répond « Déjà pris ».
 - Moyen : « N messages non vus ont été effacés · Renvoyer » (D42-117) : le moteur le tient, aucun écran ne le dit. « Renvoyer » un message pas parti les renvoie aussi.
 - Moyen : ménage app fermée (D42-227), notifications.
 - Question : passkeys sous Android 14 (bibliothèque `androidx.credentials` et services de Google), ou Android 14 au minimum. Et la clé de récupération, qui ne se

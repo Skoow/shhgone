@@ -100,6 +100,9 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 - Vérification d'identité : « On s'est parlé » retient la clé du téléphone d'où l'autre a écrit en dernier ; rien écrit, rien à
   retenir, et l'écran le dit. La clé du visage, le scan en personne et « C'est bien toi ? » ne sont pas branchés. Une voix reconnue
   prouve la personne, pas la clé (D42-196).
+- QR code : dessiné par l'app (`commun/qr.dart`, une centaine de lignes, sans bibliothèque) : une seule version (9), correction H, masque 0, parce que toutes
+  les invitations ont la même longueur ; comparé case pour case à un autre encodeur. Ajouter quelqu'un, c'est une demande au moteur : le serveur dit si le nom
+  ou le lien existe, compte les recherches (jetons) et use le lien ; une app modifiée n'y gagne rien.
 - Message pas parti : refusé par le serveur (ou avant lui), il porte un point d'exclamation et se renvoie. Tant qu'il peut encore partir
   seul (réseau, boîte pleine, conversation à reprendre), c'est l'horloge, sans renvoi : il arriverait deux fois.
 - Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.

@@ -10,7 +10,7 @@ import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/theme_cree.dart';
-import 'code.dart';
+import '../commun/qr.dart';
 import 'feuillet.dart';
 import 'fond.dart';
 import 'paysage.dart';
@@ -856,6 +856,16 @@ class SourceEssai extends Source {
   void signale(String id, String motif, String texte) {}
 
   @override
+  Future<Ajout> ajoute(String texte) async {
+    final p = _personnes.values.where((p) => p.compte.toLowerCase() == texte.toLowerCase()).firstOrNull;
+    if (refuse) return Ajout.horsLigne;
+    if (p == null) return Ajout.absent;
+    if (demandee(p.id) || contacts.any((c) => c.id == p.id)) return Ajout.deja;
+    demande(p);
+    return Ajout.partie;
+  }
+
+  @override
   Future<bool> verifie(String id) async {
     if (!refuse) _marqueVerifiee(id, true);
     return !refuse;
@@ -1023,13 +1033,15 @@ class SourceEssai extends Source {
   @override
   void clefGardee() => _va(Porte.ouverte);
   @override
-  Future<bool> entre({bool autre = false}) async {
+  Future<Connexion> entre({bool autre = false}) async {
     _va(Porte.ouverte);
-    return true;
+    return Connexion.ouverte;
   }
 
   @override
-  Future<bool> entreAvecClef(String clef) async => clef == _clef && await entre();
+  Future<Connexion> entreAvecClef(String clef) async => clef == _clef ? Connexion.code : Connexion.refusee;
+  @override
+  Future<Connexion> entreAvecCode(String code) async => code == '79136865' ? entre() : Connexion.code;
   @override
   Future<String?> changeClef() async => _clef;
   @override
@@ -1042,12 +1054,11 @@ class SourceEssai extends Source {
   }
 
   @override
-  String monLien() => 'shhgone.com/i#d5bdtxjcv2fhgnw3k8r';
+  Future<String?> monLien() async => refuse ? null : 'shhgone.com/i#d5bdtxjcv2fhgnw3k8r';
 
   /// Le premier vient de la maquette ; les suivants ne font que montrer le changement.
   @override
-  CodeQr monCode() =>
-      _codes++ == 0 ? codeEssai : CodeQr(codeEssai.cote, [for (final _ in codeEssai.cases) _hasard.nextBool()]);
+  Future<CodeQr?> monCode() async => refuse ? null : enQr('shg1:${'essai${_codes++}'.padRight(87, '-')}');
   var _codes = 0;
 
   @override

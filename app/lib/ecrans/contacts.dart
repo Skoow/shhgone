@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -12,6 +13,7 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import 'conversation.dart';
 import 'moments.dart';
+import 'nom_compte.dart';
 import 'profil.dart';
 
 class EcranContacts extends StatefulWidget {
@@ -22,6 +24,7 @@ class EcranContacts extends StatefulWidget {
 
 class _EcranContactsState extends State<EcranContacts> {
   final _cherche = TextEditingController();
+  var _attend = false;
 
   @override
   void dispose() {
@@ -29,9 +32,29 @@ class _EcranContactsState extends State<EcranContacts> {
     super.dispose();
   }
 
+  Future<void> _ajoute(String texte) async {
+    setState(() => _attend = true);
+    final r = await Donnees.lis(context).ajoute(texte);
+    if (!mounted) return;
+    setState(() => _attend = false);
+    if (r == Ajout.partie) _cherche.clear();
+    final (mot, icone) = switch (r) {
+      Ajout.partie => ('Demande envoyée', 'check'),
+      Ajout.deja => ('Demande déjà envoyée ou reçue', 'info'),
+      Ajout.absent => (_lien(texte) ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
+      Ajout.refusee => ('Demande refusée', 'x'),
+      Ajout.horsLigne => ('Pas de réseau', 'x'),
+    };
+    dit(context, mot, icone: icone);
+  }
+
+  static bool _lien(String t) => t.contains('#shl1:');
+
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), mot = nu(_cherche.text.trim());
+    final s = Donnees.of(context), c = Th.of(context), tape = _cherche.text.trim(), mot = nu(tape);
+    final nom = tape.startsWith('@') ? tape.substring(1) : tape;
+    final inconnu = compteValable(nom) && [...s.contacts, s.moi].every((p) => nu(p.compte) != nu(nom));
     final l = [
       for (final p in s.contacts)
         if (mot.isEmpty || nu(p.nom).contains(mot) || p.compte.contains(mot)) p,
@@ -92,6 +115,15 @@ class _EcranContactsState extends State<EcranContacts> {
           ),
           const SizedBox(height: 6),
         ],
+        if (_lien(tape) || inconnu)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Gros(
+              inconnu ? 'Ajouter @$nom' : 'Ajouter par ce lien',
+              icone: 'user-plus',
+              onTap: _attend ? null : () => _ajoute(inconnu ? nom : tape),
+            ),
+          ),
         if (l.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 40, 32, 0),

@@ -211,7 +211,7 @@ void main() {
       await c.ouvre();
       await expectLater(c.h.demande('cle', {'cle': 'AAAA-${cle.substring(5)}'}), refus('refuse'));
       await expectLater(c.h.demande('cle', {'cle': cle}), refus('code'));
-      await expectLater(c.h.demande('code', {'code': '00000000'}), throwsA(isA<Refus>()));
+      await expectLater(c.h.demande('code', {'code': '00000000'}), refus('refuse'));
       expect(c.vue['porte'], 'bienvenue');
       await a.h.demande('prouver');
       final code = (await a.h.demande('code_telephone'))['code']! as String;

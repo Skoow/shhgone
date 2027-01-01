@@ -319,6 +319,15 @@ void main() {
     await t.enterText(find.byType(EditableText).first, 'k7qf-3mwx-9rtb-h2vn-6pdz-4cse-r3pg-0eft');
     await pose(t);
     await touche(t, find.text('Continuer'));
+    // Le compte est sur un autre téléphone : son code, et rien d'autre.
+    await t.enterText(find.byType(EditableText), '00000000');
+    await pose(t);
+    await touche(t, find.text('Continuer'));
+    expect(find.text('Code faux ou périmé'), findsOne);
+    expect(s.porte, Porte.bienvenue);
+    await t.enterText(find.byType(EditableText), '79136865');
+    await pose(t);
+    await touche(t, find.text('Continuer'));
     expect(s.porte, Porte.ouverte);
   });
 

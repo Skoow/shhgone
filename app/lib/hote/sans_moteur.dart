@@ -44,8 +44,6 @@ abstract class SansMoteur extends Source {
   @override
   Future<bool> changeCompte(String compte) async => false;
   @override
-  CodeQr monCode() => const CodeQr(1, [false]);
-  @override
   Espace get espace => const Espace(messages: 0, fichiers: 0, moments: 0, total: 5000000000);
 
   // --- appels : aucun micro n'est jamais ouvert.

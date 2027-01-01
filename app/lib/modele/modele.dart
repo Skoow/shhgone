@@ -697,7 +697,13 @@ class Moment {
 /// Ce qu'on voit en ouvrant l'app : la bienvenue, la porte à déverrouiller, ou les discussions.
 enum Porte { bienvenue, verrouillee, ouverte }
 
-/// Un QR code prêt à dessiner, calculé par le moteur : `cote` × `cote` cases, ligne par ligne.
+/// Ce que donne une connexion ; [code] : le compte est sur un autre téléphone, qui doit donner un code.
+enum Connexion { ouverte, code, refusee, horsLigne }
+
+/// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
+enum Ajout { partie, deja, absent, refusee, horsLigne }
+
+/// Un QR code prêt à dessiner : `cote` × `cote` cases, ligne par ligne.
 /// Le logo couvre son milieu : le code doit porter la correction d'erreurs la plus forte (H).
 class CodeQr {
   const CodeQr(this.cote, this.cases);

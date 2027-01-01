@@ -170,6 +170,9 @@ abstract class Source extends ChangeNotifier {
   List<(Personne, DateTime)> get bloques;
   void signale(String id, String motif, String texte);
 
+  /// Demande de contact à qui porte ce nom de compte, ou a donné ce lien.
+  Future<Ajout> ajoute(String texte);
+
   /// Une personne dit l'avoir reconnue. Faux : rien n'est retenu (pas de réseau, ou aucun message
   /// venu de son téléphone d'aujourd'hui).
   Future<bool> verifie(String id);
@@ -209,8 +212,12 @@ abstract class Source extends ChangeNotifier {
   void clefGardee();
 
   /// Avec la passkey ; [autre] laisse le téléphone proposer un autre compte.
-  Future<bool> entre({bool autre = false});
-  Future<bool> entreAvecClef(String clef);
+  Future<Connexion> entre({bool autre = false});
+  Future<Connexion> entreAvecClef(String clef);
+
+  /// Après [Connexion.code], le code donné par l'ancien téléphone. De nouveau [Connexion.code] : faux, à
+  /// retaper ; [Connexion.refusee] : la connexion est à refaire.
+  Future<Connexion> entreAvecCode(String code);
 
   // --- compte
   /// Remplace la clé de récupération et rend la nouvelle ; l'ancienne ne vaut plus rien.
@@ -220,9 +227,9 @@ abstract class Source extends ChangeNotifier {
   Future<String> codeTelephone();
   void renomme(String nom);
 
-  /// Un lien à usage unique, valable 24 h, et le QR code du moment.
-  String monLien();
-  CodeQr monCode();
+  /// Un lien neuf, à usage unique, valable 24 h ; un QR code neuf, d'une minute. Rien : pas de réseau.
+  Future<String?> monLien();
+  Future<CodeQr?> monCode();
 
   /// Demande la passkey (visage, empreinte ou code du téléphone) avant une page ou un geste sensible.
   Future<bool> prouve();

@@ -90,7 +90,16 @@ void main() {
     expect(find.text('Discussions').hitTestable(), findsWidgets);
 
     // A demande B, qui accepte.
-    await vrai(() => a.demande(const Personne(id: 'bruno_y', nom: 'bruno_y', compte: 'bruno_y')));
+    await onglet(t, 'Contacts');
+    Future<void> ajoute(String texte, String bouton, String dit) async {
+      await t.enterText(find.byType(EditableText), texte);
+      await pose(t);
+      await touche(t, find.text(bouton));
+      await attend(() => find.text(dit).evaluate().isNotEmpty, dit);
+    }
+
+    await ajoute('personne_y', 'Ajouter @personne_y', 'Aucun compte à ce nom');
+    await ajoute('bruno_y', 'Ajouter @bruno_y', 'Demande envoyée');
     await attend(() => a.demandee(b.moi.id), 'demande partie');
     b.releve();
     await attend(() => b.demandes.isNotEmpty, 'demande reçue');
@@ -102,8 +111,26 @@ void main() {
 
     expect(await vrai(() => a.verifie(idB)), isFalse, reason: 'rien écrit');
 
+    // Lien et QR code neufs à chaque fois ; un lien ne s'ouvre qu'une fois.
+    final liens = [for (var i = 0; i < 2; i++) await vrai(b.monLien)];
+    expect(liens.toSet(), hasLength(2));
+    expect(liens.first, startsWith('${srv.site.authority}/i#shl1:'));
+    final codes = [for (var i = 0; i < 2; i++) await vrai(b.monCode)];
+    expect(codes.first!.cote, 53);
+    expect(codes.first!.cases, isNot(codes.last!.cases));
+    final telC = await vrai(() => TelephoneEssai.allume(srv)), c = await ouvre(telC);
+    await vrai(() async {
+      await c.compteLibre('chloe_y');
+      await c.creeCompte('chloe_y');
+      await c.clefGardee();
+      expect(await c.ajoute('https://${liens.first}'), Ajout.partie);
+      expect(await c.ajoute('https://${liens.first}'), Ajout.absent);
+      expect(await c.ajoute('https://${liens.last}'), Ajout.deja);
+      await c.ferme();
+      await telC.eteins();
+    });
+
     // A écrit par l'écran ; B répond ; A le lit en regardant.
-    await onglet(t, 'Contacts');
     await touche(t, find.text('@bruno_y'));
     await attend(() => a.contacts.single.id == idB && find.byType(EditableText).evaluate().isNotEmpty, 'conversation');
     await t.enterText(find.byType(EditableText), 'Salut Bruno');

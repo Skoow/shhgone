@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
@@ -10,6 +11,7 @@ import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/temps.dart';
+import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
@@ -60,9 +62,15 @@ Future<void> changeClef(BuildContext context) async {
   if (clef != null && context.mounted) await montreClef(context, clef);
 }
 
-/// Demande la clé pour entrer ; vrai si elle ouvre le compte.
-Future<void> tapeClef(BuildContext context) =>
-    feuille(context, titre: 'Clé de récupération', contenu: (_) => const _Saisie());
+/// Demande la clé pour entrer, puis le code de l'ancien téléphone s'il y en a un.
+Future<void> tapeClef(BuildContext context) async {
+  final code = await feuille<bool>(context, titre: 'Clé de récupération', contenu: (_) => const _Saisie());
+  if (code == true && context.mounted) await tapeCode(context);
+}
+
+/// Demande le code donné par l'ancien téléphone.
+Future<void> tapeCode(BuildContext context) =>
+    feuille<void>(context, titre: "Code de l'ancien téléphone", contenu: (_) => const _SaisieCode());
 
 TextStyle _lettres(BuildContext x) => style(17, 600, Th.of(x).encre, .85).copyWith(height: 1.4);
 
@@ -103,7 +111,7 @@ class _Saisie extends StatefulWidget {
 
 class _SaisieState extends State<_Saisie> {
   final _l = List.generate(8, (_) => TextEditingController()), _foyers = List.generate(8, (_) => FocusNode());
-  var _refuse = false;
+  String? _erreur;
 
   @override
   void dispose() {
@@ -124,18 +132,18 @@ class _SaisieState extends State<_Saisie> {
       );
     }
     if (t.length >= 4) _foyers[(n + t.length ~/ 4).clamp(0, 7)].requestFocus();
-    setState(() => _refuse = false);
+    setState(() => _erreur = null);
   }
 
   Future<void> _entre() async {
-    final nav = Navigator.of(context), oui = await Donnees.lis(context).entreAvecClef(_l.map((x) => x.text).join('-'));
+    final nav = Navigator.of(context), r = await Donnees.lis(context).entreAvecClef(_l.map((x) => x.text).join('-'));
     if (!mounted) return;
-    oui ? nav.pop() : setState(() => _refuse = true);
+    if (r == Connexion.ouverte || r == Connexion.code) return nav.pop(r == Connexion.code);
+    setState(() => _erreur = r == Connexion.horsLigne ? 'Pas de réseau' : "Cette clé n'ouvre aucun compte");
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -156,18 +164,88 @@ class _SaisieState extends State<_Saisie> {
               ),
             ),
         ]),
-        Deplie(
-          ouvert: _refuse,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Text("Cette clé n'ouvre aucun compte", style: style(14.5, 500, c.danger)),
-            ),
-          ),
-        ),
+        _Erreur(_erreur),
         const SizedBox(height: 18),
         Gros('Continuer', onTap: _l.every((x) => x.text.length == 4) ? _entre : null),
+      ],
+    );
+  }
+}
+
+class _Erreur extends StatelessWidget {
+  const _Erreur(this.texte);
+  final String? texte;
+
+  @override
+  Widget build(BuildContext context) => Deplie(
+    ouvert: texte != null,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(liveRegion: true, child: Text(texte ?? '', style: style(14.5, 500, Th.of(context).danger))),
+    ),
+  );
+}
+
+class _SaisieCode extends StatefulWidget {
+  const _SaisieCode();
+  @override
+  State<_SaisieCode> createState() => _SaisieCodeState();
+}
+
+class _SaisieCodeState extends State<_SaisieCode> {
+  final _code = TextEditingController();
+  String? _erreur;
+  var _attend = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _entre() async {
+    setState(() => _attend = true);
+    final nav = Navigator.of(context), r = await Donnees.lis(context).entreAvecCode(_code.text);
+    if (!mounted) return;
+    if (r == Connexion.ouverte) return nav.pop();
+    setState(() {
+      _attend = false;
+      _erreur = switch (r) {
+        Connexion.horsLigne => 'Pas de réseau',
+        Connexion.code => 'Code faux ou périmé',
+        _ => 'Trop tard : la connexion est à refaire',
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          "Sur l'ancien téléphone\u202F: Réglages, Mes données, Changer de téléphone.",
+          style: style(15.5, 400, c.gris).copyWith(height: 1.45),
+        ),
+        const SizedBox(height: 14),
+        Case(
+          child: Champ(
+            texte: _code,
+            indice: '8 chiffres',
+            nom: "Code de l'ancien téléphone",
+            taille: 24,
+            graisse: 620,
+            centre: true,
+            suggestions: false,
+            clavier: TextInputType.number,
+            filtres: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+            onChanged: (_) => setState(() => _erreur = null),
+          ),
+        ),
+        _Erreur(_erreur),
+        const SizedBox(height: 18),
+        Gros('Continuer', onTap: _code.text.length == 8 && !_attend ? _entre : null),
       ],
     );
   }
