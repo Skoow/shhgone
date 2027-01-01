@@ -1,7 +1,6 @@
-// Ordre alphabétique des menus et listes de liens (décision du propriétaire du 9 décembre) : dans
-// la langue affichée, accents et majuscules ignorés (Intl.Collator, sensibilité « base »). Pas
-// pour les étapes, formulaires et tableaux dont l'ordre a un sens. Les apps (D42-20) rangent de
-// même avec le classement de la langue du système.
+// Ordre alphabétique des menus et listes de liens : dans la langue affichée, accents et majuscules
+// ignorés (Intl.Collator, sensibilité « base »). Pas pour les étapes, formulaires et tableaux dont
+// l'ordre a un sens. Les apps rangent de même avec le classement de la langue du système.
 
 const cache = new Map<string, Intl.Collator>();
 

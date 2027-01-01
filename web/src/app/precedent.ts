@@ -1,6 +1,5 @@
-// « Précédent » comme dans une application (décision du propriétaire du 6 décembre, campagne
-// d'essais, n° 9 ; MOBILE-2, 3, 4) : le bouton ou le geste « Précédent » du téléphone ferme d'abord
-// ce qui est ouvert par-dessus l'écran (menu ☰, dialogue).
+// « Précédent » comme dans une application : le bouton ou le geste du téléphone ferme d'abord ce qui
+// est ouvert par-dessus l'écran (menu, dialogue).
 //
 // Mécanisme commun : chaque couche ouverte pousse une entrée d'historique à la MÊME adresse (rien
 // de plus dans l'adresse ; l'état ne porte qu'un numéro, aucun secret). « Précédent » retire cette
@@ -24,10 +23,8 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   let suivant = 0;
   let ignorer = 0;
   /**
-   * Couches fermées pendant qu'un retrait était encore en route (history.back est asynchrone) :
-   * leur entrée n'est pas encore l'entrée en cours, elle le sera peut-être après ce retrait (deux
-   * couches fermées ensemble). Revues à
-   * l'arrivée du popstate attendu.
+   * Couches fermées pendant qu'un retrait était en route (history.back est asynchrone) : leur
+   * entrée sera peut-être l'entrée en cours après ce retrait. Revues à l'arrivée du popstate.
    */
   let differes: number[] = [];
   /**

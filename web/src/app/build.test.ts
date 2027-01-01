@@ -1,5 +1,5 @@
-// Version affichée dans le pied de page (demande du 4 décembre) : « 1.0.1 » pour une Release,
-// sinon le commit court ; jamais une valeur hors format.
+// Version affichée dans le pied de page : « 1.0.1 » pour une Release, sinon le commit court ;
+// jamais une valeur hors format.
 import { describe, expect, it } from "vitest";
 import { BUILD_ID, readBuildId, readVersion, SHOWN, shownVersion, VERSION } from "./build";
 

@@ -300,8 +300,7 @@ export const en = {
   "account.passkeys.max": "This account already has 10\u00a0passkeys: remove one first.",
   "account.passkeys.deja": "This passkey is already registered for this account.",
   "account.passkeys.add": "Add a passkey",
-  // On a computer: the passkey is always created on the phone, via QR (decision of 25 November,
-  // account design §19; no creation on the computer since 2 December, D42-59).
+  // On a computer: the passkey is always created on the phone, via QR (account design §19, D42-59).
   "account.qr.etape1": "Scan the QR code that appears",
   "account.qr.etape2": "Confirm on your phone",
   "account.qr.bluetooth": "Bluetooth on, on both devices",

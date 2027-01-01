@@ -1,13 +1,12 @@
-// Thème clair ou sombre (UI §3.4, demande du propriétaire du 4 décembre). Module de la coque : il
-// n'importe rien du compte (source-rules.test.ts), comme account-flag.svelte.ts.
+// Thème clair ou sombre (UI §3.4). Module de la coque : il n'importe rien du compte
+// (source-rules.test.ts), comme account-flag.svelte.ts.
 //
 // - Par défaut : le réglage de l'appareil (prefers-color-scheme), appliqué par la CSS seule
 //   (ui/tokens.css) dès le premier affichage, sans script : aucun éclair au chargement.
 // - Choix explicite (bouton soleil et lune) : posé sur <html data-theme>.
-//   Le seul mot « light » ou « dark » est gardé sur l'appareil (app/preferences.ts, décision du propriétaire
-//   du 6 décembre, campagne d'essais, n° 17), lu avant le premier affichage par public/prefs.js sur toutes les
-//   pages : le choix tient d'une page à l'autre, sans éclair au rechargement. Il ne va pas dans le compte :
-//   l'app seule écrit le coffre de profil (D42-225).
+//   Le mot « light » ou « dark » est gardé sur l'appareil (app/preferences.ts) et lu avant le
+//   premier affichage par public/prefs.js : pas d'éclair au rechargement. Il ne va pas dans le
+//   compte : l'app seule écrit le coffre de profil (D42-225).
 // - Un choix égal au réglage de l'appareil n'est pas gardé (null) : deux appuis ramènent à
 //   « suivre l'appareil », sans troisième état à expliquer.
 

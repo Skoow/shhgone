@@ -20,8 +20,8 @@
 
   const ecran = $derived(router.current.name);
   const surCompte = $derived(ecran === "compte" || ecran === "connexion");
-  // Coffre plus ancien que celui déjà vu (décision du propriétaire du 6 décembre, n° 12),
-  // session fermée par le serveur : dits hors de la page Compte, qui les explique.
+  // Coffre plus ancien que celui déjà vu, ou session fermée par le serveur : dits hors de la page
+  // Compte, qui les explique.
   const recule = $derived(!surCompte && coffreRecule());
   const fermee = $derived(!recule && !surCompte && sessionFermee());
 
@@ -39,8 +39,7 @@
   // UI §9 : clavier virtuel ouvert → le champ actif au centre.
   $effect(() => watchKeyboard(window));
 
-  // Session toujours gardée (conception compte §9 ; D42-65) : rouverte au démarrage ; échue ou
-  // fermée ailleurs, elle est oubliée.
+  // Session gardée (D42-65) : rouverte au démarrage ; échue ou fermée ailleurs, elle est oubliée.
   if (supported) {
     restaurer().catch(() => undefined);
     // Déconnexion faite dans un autre onglet, session fermée ailleurs.

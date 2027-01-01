@@ -302,9 +302,8 @@ export const fr = {
   "account.passkeys.max": "Ce compte a déjà 10\u202fpasskeys\u202f: retires-en une d'abord.",
   "account.passkeys.deja": "Cette passkey est déjà enregistrée pour ce compte.",
   "account.passkeys.add": "Ajouter une passkey",
-  // Sur ordinateur : passkey toujours créée sur le téléphone, par QR (décision du 25 novembre,
-  // conception compte §19 ; plus de création sur l'ordinateur depuis le 2 décembre, D42-59).
-  // Encadré du QR code (IndiceQr.svelte ; 2 décembre, D42-65) : titre, deux étapes, une note.
+  // Sur ordinateur : passkey toujours créée sur le téléphone, par QR (conception compte §19, D42-59).
+  // Encadré du QR code (IndiceQr.svelte, D42-65) : titre, deux étapes, une note.
   "account.qr.etape1": "Scanne le QR code qui va s'afficher",
   "account.qr.etape2": "Confirme sur ton téléphone",
   "account.qr.bluetooth": "Bluetooth activé sur les deux appareils",

@@ -5,7 +5,7 @@
 // nous créons nous-mêmes : elles passent par la politique « shhdrop », qui ne laisse passer que
 // nos fichiers de assets/ et les adresses blob: déclarées par nos chargeurs de Worker vérifiés
 // (moteur et preuve anti-robot, script lu avec son empreinte) : jamais un Blob de contenu reçu
-// (photo de profil), même de notre origine (audit du 29 novembre).
+// (photo de profil), même de notre origine.
 
 const blobsScripts = new Set<string>();
 

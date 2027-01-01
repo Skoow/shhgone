@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Titre de l'onglet (scan UX B9) : « écran · Shhgone », traduit, jamais de secret.
+// Titre de l'onglet : « écran · Shhgone », traduit, jamais de secret.
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
 import { claimScreenTitle, routeTitle, setScreenTitle } from "./title";

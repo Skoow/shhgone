@@ -1,5 +1,4 @@
-// Zoom permis sur téléphone (WCAG 1.4.4 ; rétabli, qui
-// remplace le blocage) : aucune page ne limite l'agrandissement, aucun script ne
+// Zoom permis sur téléphone (WCAG 1.4.4) : aucune page ne limite l'agrandissement, aucun script ne
 // refuse le pincement.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";

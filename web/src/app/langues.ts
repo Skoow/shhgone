@@ -1,14 +1,9 @@
-// Langue (D42-108, 8 décembre, revient sur la décision n° 16 du 6 décembre) : plus de lien
-// « English / Français » ni de choix gardé sur l'appareil ; la langue suit le navigateur
-// (detectLang), sauf sur les pages bilingues ci-dessous. « /en/account/… », adresses déjà
-// publiées : la même page que sans « /en », en anglais ; « /en » est retiré de l'adresse au chargement (enAppli).
-//
-// Pages bilingues (référencement et stabilité de l'affichage) : l'accueil et les pages
-// d'information ont une version anglaise écrite au build sous « /en » (« /en », « /en/security »…),
-// la version française gardant son adresse. Sur ces pages, l'adresse décide de la langue ; le
-// serveur ne lit jamais Accept-Language (spécification §36 S2) : un navigateur anglophone voit un
-// lien « English version » (ui/EnglishLink.svelte) vers la version anglaise. Ailleurs (compte),
-// la langue suit le navigateur, sans adresse propre. Aucune donnée dans l'adresse.
+// La langue suit le navigateur (detectLang, D42-108), sauf sur les pages bilingues : l'accueil et
+// les pages d'information ont une version anglaise écrite au build sous « /en » ; sur elles,
+// l'adresse décide. Le serveur ne lit jamais Accept-Language (spec §36 S2) : un navigateur
+// anglophone voit un lien « English version » (ui/EnglishLink.svelte). « /en/account/… »,
+// adresses déjà publiées : la même page en anglais, « /en » retiré au chargement (enAppli).
+// Aucune donnée dans l'adresse.
 import type { Lang } from "../i18n/format";
 
 /** Vrai au build de production et en développement (vite.config.ts) ; faux sous vitest. */

@@ -68,7 +68,7 @@ describe("dictionnaires", () => {
       "account.passkeys.remove.confirm": `«${N}{nom}${N}» n'ouvrira plus ce compte.`,
       "account.passkeys.removed.manual": "Passkey retirée. Supprime-la aussi de ton gestionnaire.",
       "account.delete.passkey": "Supprime aussi la passkey « {pseudo} » de ton gestionnaire si elle y est encore.",
-      // 7 décembre : chaque refus dit ce qui bloque (plus de « Trop de tentatives »).
+      // Chaque refus dit ce qui bloque.
       "account.err.limit": "Trop de modifications du compte depuis ta connexion. Réessaie dans {duration}.",
       "account.err.limit.connexion": "Trop d'essais manqués. Réessaie à {heure}.",
       "account.err.limit.cle": `Trop d'essais de clé de récupération depuis ta connexion. Réessaie dans {duration}.`,
@@ -89,7 +89,7 @@ describe("dictionnaires", () => {
       "account.recovery.body": "Elle remplace tes passkeys si tu les perds toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
       "account.data.inactive": `Après 13${N}mois au moins sans connexion, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de te joindre.`,
       "account.delete.done": "Compte supprimé.",
-      // 2 décembre (D42-65) : deux étapes, un seul bouton de confirmation.
+      // Deux étapes, un seul bouton de confirmation (D42-65).
       "account.delete.confirm": "Confirmer la suppression",
     };
     for (const [k, v] of Object.entries(exacts)) expect((fr as Record<string, string>)[k], k).toBe(v);
@@ -274,7 +274,7 @@ describe("heures de l'historique (spec §33, UI §9.6.3)", () => {
   });
 });
 
-// D42-108 (8 décembre, revient sur la décision n° 16) : langue de départ sans choix gardé.
+// Langue de départ sans choix gardé (D42-108).
 describe("langueDeDepart (D42-108)", () => {
   const loc = (pathname: string, search = "", hash = "") => ({ pathname, search, hash });
   it("page bilingue : son adresse, quelle que soit la langue du navigateur ; jamais de renvoi", () => {

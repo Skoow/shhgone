@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Préférences gardées sur l'appareil (décision du 6 décembre, n° 17 ; langue retirée le 8 décembre,
-// D42-108) : une clé fixe, deux valeurs ; toute autre valeur est ignorée ; public/prefs.js lit la même clé.
+// Préférences gardées sur l'appareil : une clé fixe, deux valeurs, toute autre est ignorée ;
+// public/prefs.js lit la même clé.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ describe("préférences", () => {
     localStorage.setItem(CLE_THEME, "<script>");
     expect(themeGarde()).toBeNull();
   });
-  // D42-108 (8 décembre) : plus de langue gardée ; l'ancienne clé est effacée, le thème reste.
+  // Plus de langue gardée (D42-108) : l'ancienne clé est effacée, le thème reste.
   it("langue : l'ancien choix gardé est effacé", () => {
     localStorage.setItem(CLE_LANGUE, "en");
     garderTheme("dark");

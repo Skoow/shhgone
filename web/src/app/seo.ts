@@ -1,8 +1,7 @@
-// Référencement (retours CLEAN2) : seules les pages publiques sont indexées (accueil, sécurité,
-// confidentialité, conditions, mentions légales, contact), avec une description et une adresse
-// canonique ; tout le reste (compte, page introuvable, signalement) porte
-// « noindex ». Rien ici ne lit ni n'écrit le fragment : l'adresse canonique n'est faite que de
-// l'origine et d'un chemin fixe.
+// Référencement : seules les pages publiques sont indexées (accueil, sécurité, confidentialité,
+// conditions, mentions légales, contact), avec une description et une adresse canonique ; le reste
+// (compte, page introuvable, signalement) porte « noindex ». Rien ne lit ni n'écrit le fragment :
+// l'adresse canonique n'est faite que de l'origine et d'un chemin fixe.
 import { getLang, t } from "../i18n/i18n.svelte";
 import { BILINGUE, cheminEn } from "./langues";
 import type { Route } from "./router.svelte";

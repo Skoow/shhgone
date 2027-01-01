@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Thème clair ou sombre (UI §28) : choix explicite, gardé sur l'appareil (seul mot light/dark,
-// décision du 6 décembre n° 17), meta theme-color.
+// Thème clair ou sombre : choix explicite, gardé sur l'appareil (seul mot light/dark), meta
+// theme-color.
 import { afterEach, describe, expect, it } from "vitest";
 import { flushSync } from "svelte";
 import { appliquerTheme, basculerTheme, prochainChoix, suivreTheme, theme, THEME_COLOR } from "./theme.svelte";

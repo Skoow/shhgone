@@ -84,8 +84,8 @@ describe("règles de sources", () => {
     expect(pow).toMatch(/fetch\(src, \{ integrity, credentials: "same-origin", redirect: "error" \}\)/);
     expect(pow).not.toMatch(/\/api\/|XMLHttpRequest/);
   });
-  // Exception écrite (décisions du propriétaire du 6 décembre, campagne d'essais, n° 16 et 17) :
-  // app/preferences.ts garde les seuls mots « light »/« dark » et « fr »/« en » (preferences.test.ts).
+  // Exception écrite : app/preferences.ts garde le seul mot « light » ou « dark »
+  // (preferences.test.ts).
   it("aucun stockage navigateur (hors exceptions écrites, ci-dessous)", () =>
     expect(
       offenders(/localStorage|indexedDB|document\.cookie/, (r) => r !== "storage/anciennes-bases.ts" && r !== "account/persist.ts" && r !== "app/preferences.ts"),
@@ -143,7 +143,7 @@ describe("règles de sources", () => {
       const i = corps.search(appel);
       expect(i, nom).toBeGreaterThan(-1);
       const avant = corps.slice(0, i).replace(/if \(!fraiche\(c\)\) c = \{[^\n]*\n/g, "");
-      // Ni requête, ni preuve anti-robot (décision du 26 novembre : demandée après la cérémonie).
+      // Ni requête, ni preuve anti-robot (demandée après la cérémonie).
       expect(avant, nom).not.toMatch(/\bapi\.|\bfetch\b|preparer[A-Z]|\bpreuve\(|[Pp]reuve\(\)/);
     }
     // seConnecter demande la preuve APRÈS obtenir( et la joint à connexion/fin.
@@ -174,7 +174,7 @@ describe("règles de sources", () => {
   });
   // Les écrans ne voient du compte que son état et ses fonctions (account/session.svelte.ts) ;
   // App.svelte n'y entre que par routes/compte/pages.ts. Exceptions écrites : les pages déjà
-  // écrites (pages/demarrer.ts, 5 décembre) lisent LOCALEMENT si une session est gardée
+  // écrites (pages/demarrer.ts) lisent LOCALEMENT si une session est gardée
   // (account/persist.ts, sessionGardee : rien de déchiffré, aucune requête) pour dire « Mon
   // compte » dans la barre du haut ; la preuve anti-robot prend la couche réseau du compte.
   it("compte : les écrans n'importent que account/session.svelte ; App.svelte par routes/compte/pages seulement", () => {

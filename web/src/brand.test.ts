@@ -51,7 +51,7 @@ describe("nom affiché : Shhgone", () => {
   it("manifeste : nom et nom court", () => {
     const m = JSON.parse(read("public/manifest.webmanifest")) as { name: string; short_name: string };
     expect([m.name, m.short_name]).toEqual(["Shhgone", "Shhgone"]);
-    // MOBILE-21 (6 décembre) : l'application installée tourne avec l'appareil.
+    // L'application installée tourne avec l'appareil.
     expect(m).not.toHaveProperty("orientation");
   });
 

@@ -10,9 +10,9 @@ const BARE_PATH = /^\/(?!\/)[^\\#?]*$/;
  * Remplace l'entrée courante par `pathname` seul : ni « # », ni requête (aucune entrée
  * ajoutée, état nul). Rend `false` sans rien écrire si `pathname` n'est pas un chemin nu.
  *
- * Résidu assumé (Si1, même classe que D9) : l'entrée PerformanceNavigationTiming garde l'URL
- * d'origine, fragment compris, et aucune API ne l'efface. Seul un script de MÊME origine pourrait
- * la relire ; c'est déjà empêché (CSP stricte, Trusted Types, zéro ressource tierce).
+ * Limite assumée : l'entrée PerformanceNavigationTiming garde l'URL d'origine, fragment compris, et
+ * aucune API ne l'efface. Seul un script de même origine pourrait la lire, ce qu'empêchent la CSP,
+ * les Trusted Types et l'absence de ressource tierce.
  */
 export function scrubAddressBar(h: History, pathname: string): boolean {
   if (!BARE_PATH.test(pathname)) return false;

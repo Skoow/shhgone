@@ -1,8 +1,8 @@
-// Maintenance programmée (deploy/maintenance.sh, D42-32 de la spécification) : le serveur dit
-// l'horaire annoncé par GET /api/status, lu au chargement puis toutes les quelques minutes ;
-// en mode « redémarrage imminent », il refuse les nouvelles créations (503 maintenance). Rien d'autre n'est envoyé ni gardé : la requête ne porte aucune
-// donnée, et la réponse ne dit que l'horaire public (à l'heure locale du visiteur à l'affichage).
-// Les apps liront la même route.
+// Maintenance programmée (deploy/maintenance.sh, D42-32) : le serveur annonce l'horaire par
+// GET /api/status, lu au chargement puis toutes les quelques minutes ; en mode « redémarrage
+// imminent », il refuse les nouvelles créations (503 maintenance). La requête ne porte aucune
+// donnée ; la réponse ne dit que l'horaire public (affiché à l'heure locale). Les apps lisent la
+// même route.
 import { formatClock } from "../i18n/format";
 import { getLang, t } from "../i18n/i18n.svelte";
 import { ecouterMaintenance } from "./signal";

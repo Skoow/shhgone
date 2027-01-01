@@ -1,6 +1,5 @@
-// « Précédent » comme une application (décision du propriétaire du 6 décembre, n° 9) : une couche
-// ouverte pousse une entrée à la même adresse ; « Précédent » la ferme ; fermée par l'interface,
-// elle retire son entrée sans effet.
+// « Précédent » comme dans une application : une couche ouverte pousse une entrée à la même adresse ;
+// « Précédent » la ferme ; fermée par l'interface, elle retire son entrée sans effet.
 import { describe, expect, it, vi } from "vitest";
 import { creerPrecedent } from "./precedent";
 
@@ -105,7 +104,7 @@ describe("couches", () => {
     expect(longueur()).toBe(1);
   });
 
-  // MOBILE-2 : le retrait de la couche du dessus n'est pas encore arrivé quand celle du dessous se ferme.
+  // Le retrait de la couche du dessus n'est pas encore arrivé quand celle du dessous se ferme.
   it("deux couches fermées ensemble (history.back asynchrone) : les deux entrées sont retirées", () => {
     const { p, longueur, vider } = faux(true);
     const quitter = vi.fn();

@@ -65,8 +65,7 @@ export function langueDeLAdresse(pathname: string, base: string = import.meta.en
 }
 
 /**
- * Langue de départ (D42-108, 8 décembre : plus de lien de langue ni de choix gardé, retour sur
- * la décision n° 16 du 6 décembre) :
+ * Langue de départ (D42-108 : aucun lien de langue, aucun choix gardé) :
  * 1. page bilingue : son adresse (référencement : « / » en français, « /en » en anglais) ;
  * 2. « /en/account »… (enAppli, adresses déjà publiées) : anglais pour cette page, et
  *    « /en » retiré de l'adresse ;
@@ -99,9 +98,9 @@ let lang = $state<Lang>(dicts[wanted] !== undefined ? wanted : "fr");
 function applyHtmlLang(l: Lang): void {
   if (typeof document !== "undefined") document.documentElement.lang = l;
 }
-// Langue voulue pas encore chargée (accueil anglais « /en ») : la page écrite au build porte déjà le
-// bon lang ; ne pas le remettre à « fr » le temps du dictionnaire (le titre reprenait un instant sa
-// taille française : décalage de l'accueil, et lecteurs d'écran dans la mauvaise langue).
+// Langue pas encore chargée (accueil anglais « /en ») : la page écrite au build porte déjà le bon
+// lang ; le remettre à « fr » le temps du dictionnaire décalerait l'accueil et tromperait les
+// lecteurs d'écran.
 if (lang === wanted) applyHtmlLang(lang);
 
 export function getLang(): Lang {

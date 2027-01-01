@@ -19,7 +19,7 @@ export const INFO_PATHS: Readonly<Record<string, InfoRoute>> = {
   // (pages/PagesApp.svelte) ; adresse gardée, citée par les Releases, le README et la spec.
   "/verify": "verifier",
   "/contact": "contact",
-  // État du service (28 novembre) : ce que le serveur dit de lui-même (GET /api/status).
+  // État du service : ce que le serveur dit de lui-même (GET /api/status).
   "/status": "etat",
 };
 
@@ -30,7 +30,7 @@ const COMPTE_PATHS: Readonly<Record<string, CompteRoute>> = {
   "/account": "compte",
   "/account/sign-in": "connexion",
   "/account/recovery": "recuperation",
-  // Ancienne page Profil, réunie à la page Compte (25 novembre) : adresse remplacée (ANCIENNES).
+  // Ancienne page Profil, réunie à la page Compte : adresse remplacée (ANCIENNES).
   "/account/profile": "compte",
 };
 
@@ -98,7 +98,7 @@ export const leaveGuard = typeof window === "undefined" ? null : createLeaveGuar
 // Retour du système (geste, bouton) : même glissement, vers la droite, sur téléphone.
 if (typeof window !== "undefined")
   window.addEventListener("popstate", () => {
-    // Menu ou dialogue ouvert : « Précédent » le ferme (app/precedent.ts, décision du 6 décembre n° 9).
+    // Menu ou dialogue ouvert : « Précédent » le ferme (app/precedent.ts).
     if (surPopCouche()) return;
     if (leaveGuard?.onPop()) return;
     const moves = match(location.pathname).name !== router.current.name;
@@ -157,8 +157,8 @@ export function navigate(path: string, opts: { back?: boolean; replace?: boolean
   if (!leave.go) return;
   // L'autre fichier HTML (application ↔ page d'information) : chargement complet.
   if (otherEntry(path)) {
-    // Couche ouverte (menu ☰) : son entrée d'historique est remplacée, et sa fermeture ne recule
-    // plus (son history.back annulait le chargement).
+    // Couche ouverte (menu) : son entrée d'historique est remplacée, et sa fermeture ne recule plus
+    // (son history.back annulerait le chargement).
     if (partirDeLEcran() || leave.replace || opts.replace) location.replace(href(path));
     else location.assign(href(path));
     return;

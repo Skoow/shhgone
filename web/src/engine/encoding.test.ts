@@ -1,4 +1,4 @@
-// Partie TypeScript gardée (pure.ts) : cas de l'ancien crypto/encoding.test.ts.
+// Encodages sans secret (pure.ts).
 import { describe, expect, it } from "vitest";
 import { b64u, concat, unb64u, utf8 } from "./pure";
 
