@@ -342,6 +342,8 @@ class Bulle extends StatelessWidget {
               x.nom,
               mot: x.vueUnique ? 'Effacé en fermant' : null,
             ),
+      onRenvoie: actif ? () => renvoieGros(context, d.id, m.id, x.nom) : null,
+      onChoisit: actif && Donnees.lis(context).sait(Fonction.documents) ? () => choisisGros(context, d.id, m.id) : null,
     ),
     Lieu() => CarteLieu(x, discussion: d.id, message: m, fond: fond, actif: actif),
     Rejoint() => CarteRejoint(x, discussion: d.id, message: m, fond: fond, actif: actif),

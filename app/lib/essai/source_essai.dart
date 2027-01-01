@@ -1542,9 +1542,10 @@ class SourceEssai extends Source {
   @override
   Future<bool> renvoieFichier(String discussion, String message, {Document? choisi}) async {
     if (sansOriginal && choisi == null) return false;
-    final a = messages(discussion).firstWhere((m) => m.id == message).contenu as Avis;
+    final c = messages(discussion).firstWhere((m) => m.id == message).contenu;
+    final nom = c is Document ? c.nom : (c as Avis).texte;
     efface(discussion, message, partout: false);
-    _envoieGros(discussion, choisi ?? Document(a.texte, 1800000000, ref: a.texte));
+    _envoieGros(discussion, choisi ?? Document(nom, 1800000000, ref: nom));
     return true;
   }
 

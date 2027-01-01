@@ -9,6 +9,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/trace.dart';
@@ -100,19 +101,23 @@ Future<void> renvoieGros(BuildContext context, String discussion, String message
             textAlign: TextAlign.center,
             style: style(16, 450, c.encre).copyWith(height: 1.4),
           ),
-          Gros(
-            'Choisir le fichier',
-            onTap: () async {
-              final nav = Navigator.of(f), x = await s.choisisDocument();
-              if (x == null) return;
-              nav.pop();
-              await s.renvoieFichier(discussion, message, choisi: x);
-            },
-          ),
+          if (s.sait(Fonction.documents))
+            Gros(
+              'Choisir le fichier',
+              onTap: () {
+                Navigator.of(f).pop();
+                choisisGros(context, discussion, message);
+              },
+            ),
         ],
       );
     },
   );
+}
+
+Future<void> choisisGros(BuildContext context, String discussion, String message) async {
+  final s = Donnees.lis(context), x = await s.choisisDocument();
+  if (x != null) await s.renvoieFichier(discussion, message, choisi: x);
 }
 
 /// Fichiers qui lancent ou installent quelque chose, ou ouvrent une page qui peut se faire passer pour une autre.
@@ -144,10 +149,15 @@ class CarteDocument extends StatefulWidget {
     required this.onTelecharge,
     required this.onArrete,
     required this.onOuvre,
+    this.onRenvoie,
+    this.onChoisit,
   });
   final Document x;
   final Color fond;
-  final VoidCallback? onTelecharge, onArrete, onOuvre;
+  final VoidCallback? onTelecharge, onArrete, onOuvre, onRenvoie;
+
+  /// Rien : la source ne sait pas choisir un fichier.
+  final VoidCallback? onChoisit;
 
   @override
   State<CarteDocument> createState() => _CarteDocumentState();
@@ -164,11 +174,13 @@ class _CarteDocumentState extends State<CarteDocument> {
   @override
   Widget build(BuildContext context) {
     final k = encreDe(context);
-    final CarteDocument(:x, :fond, :onTelecharge, :onArrete, :onOuvre) = widget;
+    final CarteDocument(:x, :fond, :onTelecharge, :onArrete, :onOuvre, :onRenvoie, :onChoisit) = widget;
     final bouton = switch (x.etat) {
-      EtatFichier.rate => ('arrow-clockwise', 'Réessayer'),
-      EtatFichier.aTelecharger when !x.vueUnique => ('download-simple', 'Télécharger'),
-      EtatFichier.aTelecharger => (null, 'Ouvrir'),
+      EtatFichier.rate => ('arrow-clockwise', 'Réessayer', onTelecharge),
+      EtatFichier.aTelecharger when !x.vueUnique => ('download-simple', 'Télécharger', onTelecharge),
+      EtatFichier.aTelecharger => (null, 'Ouvrir', onTelecharge),
+      EtatFichier.perime || EtatFichier.plein => ('arrow-clockwise', 'Renvoyer', onRenvoie),
+      EtatFichier.introuvable when onChoisit != null => ('file', 'Choisir le fichier', onChoisit),
       _ => null,
     };
     final tete = Padding(
@@ -211,12 +223,12 @@ class _CarteDocumentState extends State<CarteDocument> {
                 couleur: k,
               ),
             )
-          else if (bouton case (final icone, final t))
+          else if (bouton case (final icone, final t, final onTap))
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Touche(
-                nom: '$t ${x.nom}',
-                onTap: onTelecharge,
+                nom: t == 'Choisir le fichier' ? t : '$t ${x.nom}',
+                onTap: onTap,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   decoration: BoxDecoration(color: k, borderRadius: BorderRadius.circular(22)),

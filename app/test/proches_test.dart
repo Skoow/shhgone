@@ -5,6 +5,7 @@ import 'package:shhgone/commun/decompte.dart';
 import 'package:shhgone/commun/feuille.dart';
 import 'package:shhgone/commun/temps.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/source.dart';
 import 'package:shhgone/modele/reglages.dart';
 
 import 'ecrans.dart';
@@ -202,5 +203,27 @@ void main() {
     expect(find.text('Fichier introuvable'), findsOne);
     await touche(t, find.text('Choisir le fichier'));
     expect((s.messages('max').last.contenu as Document).etat, EtatFichier.envoi);
+  });
+
+  for (final (ecran, bouton) in [
+    ('grosperime', 'Renvoyer Chantier.mov'),
+    ('grosplein', 'Renvoyer Chantier.mov'),
+    ('grosintrouvable', 'Choisir le fichier'),
+  ]) {
+    testWidgets('$ecran : il repart à la place du premier', (t) async {
+      final s = await ouvre(t);
+      await ecrans[ecran]!(t);
+      final n = s.messages('max').length;
+      await touche(t, bouton);
+      expect(s.messages('max').length, n);
+      expect((s.messages('max').last.contenu as Document).etat, EtatFichier.envoi);
+    });
+  }
+
+  testWidgets('un fichier introuvable : aucun bouton si la source ne sait pas choisir un fichier', (t) async {
+    await ouvre(t, branchees: {...Fonction.values}..remove(Fonction.documents));
+    await ecrans['grosintrouvable']!(t);
+    expect(find.text('Plus sur ce téléphone'), findsOne);
+    expect(find.text('Choisir le fichier'), findsNothing);
   });
 }

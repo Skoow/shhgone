@@ -608,6 +608,9 @@ final Map<String, Chemin> ecrans = {
     await ecrans['gros']!(t);
     await touche(t, find.text('Renvoyer').last);
   },
+  'grosperime': (t) => grosRate(t, EtatFichier.perime),
+  'grosplein': (t) => grosRate(t, EtatFichier.plein),
+  'grosintrouvable': (t) => grosRate(t, EtatFichier.introuvable),
   'grosattente': (t) async {
     await ecrans['grosenvoi']!(t);
     final s = source(t);
@@ -1026,6 +1029,12 @@ BuildContext contexte(WidgetTester t) => t.element(find.text('Discussions').firs
 SourceEssai source(WidgetTester t) => t.widget<Donnees>(find.byType(Donnees)).notifier! as SourceEssai;
 
 /// Laisse le moteur graphique lire ou écrire une image, hors du temps des essais.
+Future<void> grosRate(WidgetTester t, EtatFichier etat) async {
+  await discussion(t, 'Max');
+  source(t).ecris('max', Document('Chantier.mov', 1800000000, ref: 'c', etat: etat));
+  await pose(t);
+}
+
 Future<void> calcule(WidgetTester t) async {
   for (var i = 0; i < 12; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
