@@ -31,27 +31,50 @@ class Personne {
   /// Ses couleurs, s'il est abonné à Confort.
   final Confort? confort;
 
-  Personne avec({String? nom, String? compte, bool? favori, bool? verifiee, Uint8List? photo}) => Personne(
-    id: id,
-    nom: nom ?? this.nom,
-    compte: compte ?? this.compte,
-    teinte: teinte,
-    photo: photo ?? this.photo,
-    verifiee: verifiee ?? this.verifiee,
-    aRevoir: aRevoir,
-    enLigne: enLigne,
-    favori: favori ?? this.favori,
-    confort: confort,
-    jetable: jetable,
-  );
+  Personne avec({String? nom, String? compte, bool? favori, bool? verifiee, Uint8List? photo, Confort? confort}) =>
+      Personne(
+        id: id,
+        nom: nom ?? this.nom,
+        compte: compte ?? this.compte,
+        teinte: teinte,
+        photo: photo ?? this.photo,
+        verifiee: verifiee ?? this.verifiee,
+        aRevoir: aRevoir,
+        enLigne: enLigne,
+        favori: favori ?? this.favori,
+        confort: confort ?? this.confort,
+        jetable: jetable,
+      );
 }
 
 enum GenreNom { uni, degrade, lettres }
 
+/// Ce que chaque offre permet vraiment, le serveur et le moteur le disent ; ceci n'est que l'affiche.
+enum Offre {
+  confort('Confort', '3,50 €', 10, 7),
+  premium('Premium', '5,50 €', 20, 15);
+
+  const Offre(this.nom, this.prix, this.go, this.joursMoment);
+  final String nom, prix;
+  final int go, joursMoment;
+}
+
+class Abonnement {
+  const Abonnement(this.offre, this.fin, {this.arrete = false, this.offert});
+  final Offre offre;
+
+  /// Renouvelé ce jour-là ; [arrete] : il finit ce jour-là.
+  final DateTime fin;
+  final bool arrete;
+
+  /// Premium : qui reçoit Confort. Le choix ne se change pas.
+  final String? offert;
+}
+
 /// Les couleurs d'un abonné, en rangs des teintes de Confort.
 class Confort {
-  const Confort({this.pastille = 0, this.genre = GenreNom.uni, this.nom = const [], this.fond});
-  final int pastille;
+  const Confort({this.pastille, this.genre = GenreNom.uni, this.nom = const [], this.fond});
+  final int? pastille;
   final GenreNom genre;
 
   /// Une teinte, deux bouts de dégradé, ou une par lettre ; vide : la couleur ordinaire.
@@ -82,6 +105,8 @@ class Photo extends Contenu {
     this.gardee = false,
   });
 
+  static const filmMax = Duration(minutes: 5);
+
   /// La photo, ou la première image d'une vidéo de durée [film].
   final Uint8List? image;
   final Duration? film;
@@ -92,8 +117,8 @@ class Photo extends Contenu {
   /// Écrite sur ce téléphone, à ma demande seulement.
   final bool gardee;
 
-  Photo avec({bool? vueUnique, String? mot, bool? gardee}) => Photo(
-    image,
+  Photo avec({Uint8List? image, bool? vueUnique, String? mot, bool? gardee}) => Photo(
+    image ?? this.image,
     largeur: largeur,
     hauteur: hauteur,
     film: film,
@@ -795,36 +820,42 @@ class Moment {
     required this.heure,
     required this.fin,
     this.legende = '',
-    this.ecran = const Duration(seconds: 5),
+    this.film,
     this.instant = true,
     this.modifie = false,
-    this.pour,
+    this.pour = const [],
+    this.public = false,
     this.vus = const [],
   });
-  static const parJour = 10;
+  static const parJour = 10, filmMax = Duration(minutes: 3);
 
   final String id, legende;
+
+  /// La photo, ou la première image d'une vidéo de durée [film].
   final Uint8List image;
+  final Duration? film;
   final DateTime heure, fin;
-  final Duration ecran;
+  Duration get ecran => film ?? const Duration(seconds: 5);
 
   /// Prise à l'instant dans l'app ; retouchée ensuite.
   final bool instant, modifie;
 
-  /// Les miens : la catégorie qui le voit (rien : tous mes contacts), et qui l'a regardé.
-  final String? pour;
+  /// Les miens : visibles par tout le monde, sinon par ces catégories ou, sans aucune, tous mes contacts.
+  final bool public;
+  final List<String> pour;
   final List<(Personne, DateTime)> vus;
 
-  Moment montreA(String? categorie) => Moment(
+  Moment montreA(List<String> pour, {bool public = false}) => Moment(
     id: id,
     image: image,
     heure: heure,
     fin: fin,
     legende: legende,
-    ecran: ecran,
+    film: film,
     instant: instant,
     modifie: modifie,
-    pour: categorie,
+    pour: pour,
+    public: public,
     vus: vus,
   );
 }

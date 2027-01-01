@@ -7,8 +7,10 @@ import '../commun/feuille.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
+import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'bulle.dart';
+import 'retouche.dart';
 import 'vision.dart';
 
 /// Ce qui va partir, entier et centré ; un toucher l'ouvre en grand sans rien consommer, et ramène ici.
@@ -102,42 +104,49 @@ class Envois extends StatelessWidget {
   }
 }
 
-/// La photo ou la vidéo se revoit, prend un mot si l'on veut, puis part.
-Future<void> relisPhoto(BuildContext context, Discussion d, Photo p) =>
-    feuille(context, contenu: (_) => _Relecture(d, p));
-
-class _Relecture extends StatefulWidget {
-  const _Relecture(this.d, this.p);
-  final Discussion d;
+/// La photo ou la vidéo qui va partir ; prise à l'instant, elle le dit et se retouche.
+class PhotoAOuvrir extends StatelessWidget {
+  const PhotoAOuvrir(this.p, {super.key, this.instant = false, this.modifie = false, this.onModifie});
   final Photo p;
-  @override
-  State<_Relecture> createState() => _RelectureState();
-}
-
-class _RelectureState extends State<_Relecture> {
-  final _mot = TextEditingController();
-
-  @override
-  void dispose() {
-    _mot.dispose();
-    super.dispose();
-  }
+  final bool instant, modifie;
+  final ValueChanged<Retouchee>? onModifie;
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.lis(context), p = widget.p;
-    void part(bool une) {
-      Navigator.of(context).pop();
-      s.ecris(widget.d.id, une ? p.avec(vueUnique: true) : p.avec(mot: _mot.text.trim()));
-    }
-
+    final c = Th.of(context), vert = Color(c.nuit ? 0xFF4FD08C : 0xFF17804F);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
       children: [
         AOuvrir(
           nom: p.film == null ? 'la photo' : 'la vidéo',
           onOuvre: () => voisPhoto(context, p, avant: true),
+          coin: onModifie == null || p.film != null
+              ? null
+              : Touche(
+                  onTap: () async {
+                    final r = await Navigator.of(context).push(
+                      PageRouteBuilder<Retouchee>(
+                        transitionDuration: t2,
+                        reverseTransitionDuration: t2,
+                        pageBuilder: (_, _, _) => EcranRetouche(p.image),
+                        transitionsBuilder: (_, a, _, e) => FadeTransition(opacity: a, child: e),
+                      ),
+                    );
+                    if (r != null) onModifie!(r);
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.only(left: 16, right: 20),
+                    decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(22)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        const Ic('pencil-simple', taille: 19, couleur: Color(0xFFFFFFFF)),
+                        Text('Modifier', style: style(15.5, 600, const Color(0xFFFFFFFF))),
+                      ],
+                    ),
+                  ),
+                ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 300),
             child: Stack(
@@ -147,6 +156,72 @@ class _RelectureState extends State<_Relecture> {
               ],
             ),
           ),
+        ),
+        if (instant)
+          Container(
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            decoration: BoxDecoration(color: melange(vert, c.fond, .14), borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 7,
+              children: [
+                Ic('camera', taille: 17, couleur: vert),
+                Flexible(child: Text("Prise à l'instant${modifie ? ', modifiée' : ''}", style: style(14.5, 600, vert))),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// La photo ou la vidéo se revoit, prend un mot si l'on veut, puis part.
+Future<void> relisPhoto(BuildContext context, Discussion d, Photo p, {bool instant = false}) =>
+    feuille(context, contenu: (_) => _Relecture(d, p, instant));
+
+class _Relecture extends StatefulWidget {
+  const _Relecture(this.d, this.p, this.instant);
+  final Discussion d;
+  final Photo p;
+  final bool instant;
+  @override
+  State<_Relecture> createState() => _RelectureState();
+}
+
+class _RelectureState extends State<_Relecture> {
+  final _mot = TextEditingController();
+  late var _p = widget.p;
+  var _modifie = false;
+
+  @override
+  void dispose() {
+    _mot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.lis(context);
+    void part(bool une) {
+      Navigator.of(context).pop();
+      s.ecris(widget.d.id, une ? _p.avec(vueUnique: true) : _p.avec(mot: _mot.text.trim()));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        PhotoAOuvrir(
+          _p,
+          instant: widget.instant,
+          modifie: _modifie,
+          onModifie: widget.instant
+              ? (r) => setState(() {
+                  _p = _p.avec(image: r.image);
+                  _modifie |= r.modifie;
+                })
+              : null,
         ),
         Case(
           child: Champ(texte: _mot, indice: 'Ajouter un mot', nom: "Mot sous l'image", max: 300),

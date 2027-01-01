@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
@@ -19,14 +17,16 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import '../commun/categorie.dart';
+import 'camera.dart';
 import 'conversation.dart';
 import 'demande_mot.dart';
 import 'fiche.dart';
+import 'relecture.dart';
 import 'retouche.dart';
 import 'signalement.dart';
 
 const _blanc = Color(0xFFFFFFFF);
-const _ecrans = [3, 5, 10], _vies = [1, 3, 7];
 const _tous = 'Mes contacts';
 
 /// La rangée des Moments, en haut des contacts.
@@ -48,7 +48,7 @@ class RangeeMoments extends StatelessWidget {
             children: [
               Touche(
                 nom: 'Ajouter un Moment',
-                onTap: () => _ajoute(context),
+                onTap: () => nouveauMoment(context),
                 child: Container(
                   width: 84,
                   height: 124,
@@ -169,109 +169,172 @@ Future<T?> _ouvre<T>(BuildContext context, WidgetBuilder page) => Navigator.of(c
 
 // --- en partager un
 
-Future<void> _ajoute(BuildContext context) async {
+/// L'appareil photo, ou un texte ; puis qui le voit. Rien ne vient de la galerie.
+Future<void> nouveauMoment(BuildContext context) async {
   final s = Donnees.lis(context);
+  if (s.identites.any((i) => i.personne.id == s.moi.id && i.fin != null)) {
+    return dit(context, 'Une identité jetable ne publie pas de Moments', icone: 'info');
+  }
   if (s.momentsDuJour >= Moment.parJour) {
     return dit(context, '${Moment.parJour} Moments par jour au plus', icone: 'info');
   }
-  final choix = await feuille<int>(
-    context,
-    titre: 'Nouveau Moment',
-    contenu: (f) => Trio(fond: Th.of(f).carte, [
-      for (final (i, (icone, nom)) in const [('camera', 'Photo'), ('image', 'Galerie'), ('text-aa', 'Texte')].indexed)
-        (icone, nom, () => Navigator.of(f).pop(i)),
-    ]),
-  );
-  if (choix == null || !context.mounted) return;
-  Uint8List? photo;
-  if (choix < 2) {
-    photo = await s.image(choix == 0 ? Piece.photo : Piece.galerie);
-    if (photo == null || !context.mounted) return;
+  Photo? prise;
+  if (s.sait(Fonction.camera)) {
+    final r = await ouvreCamera(context, max: Moment.filmMax, texte: true);
+    if (r == null || !context.mounted) return;
+    prise = r.photo;
   }
-  final r = await _ouvre<Retouchee>(context, (_) => EcranRetouche(photo));
-  if (r == null || !context.mounted) return;
-  await feuille<void>(
+  if (prise == null) {
+    final r = await _ouvre<Retouchee>(context, (_) => const EcranRetouche(null));
+    if (!context.mounted) return;
+    if (r != null) return _partage(context, Photo(r.image), instant: false, modifie: false);
+    // Quitter le texte ramène à l'appareil photo.
+    if (s.sait(Fonction.camera)) await nouveauMoment(context);
+    return;
+  }
+  final p = prise;
+  final r = await feuille<({Photo photo, bool modifie})>(context, contenu: (_) => _Prise(p));
+  if (r != null && context.mounted) await _partage(context, r.photo, instant: true, modifie: r.modifie);
+}
+
+Future<void> _partage(BuildContext context, Photo p, {required bool instant, required bool modifie}) {
+  final reste = Moment.parJour - Donnees.lis(context).momentsDuJour;
+  return feuille<void>(
     context,
     titre: 'Partager',
-    suite: Builder(
-      builder: (x) =>
-          Text("${s.momentsDuJour + 1} sur ${Moment.parJour} aujourd'hui", style: style(14, 500, Th.of(x).gris, .1)),
-    ),
-    contenu: (_) => _Partage(r, instant: choix == 0),
+    suite: reste > 3
+        ? null
+        : Builder(builder: (x) => Text("Encore $reste aujourd'hui", style: style(14, 500, Th.of(x).gris, .1))),
+    contenu: (_) => _Partage(p, instant: instant, modifie: modifie),
   );
 }
 
-class _Etiquette extends StatelessWidget {
-  const _Etiquette(this.t);
-  final String t;
+class _Prise extends StatefulWidget {
+  const _Prise(this.p);
+  final Photo p;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(t, style: style(15.5, 600, Th.of(context).encre)),
+  State<_Prise> createState() => _PriseState();
+}
+
+class _PriseState extends State<_Prise> {
+  late var _p = widget.p;
+  var _modifie = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: [
+      PhotoAOuvrir(
+        _p,
+        instant: true,
+        modifie: _modifie,
+        onModifie: (r) => setState(() {
+          _p = _p.avec(image: r.image);
+          _modifie |= r.modifie;
+        }),
+      ),
+      Gros('Choisir qui le voit', onTap: () => Navigator.of(context).pop((photo: _p, modifie: _modifie))),
+    ],
   );
 }
 
-/// Tous mes contacts, ou une catégorie que j'ai faite.
+typedef _Public = ({List<String> pour, bool public});
+
+/// Privé : tous mes contacts, ou des catégories que j'ai faites. Public : tout le monde.
 class _Pour extends StatelessWidget {
-  const _Pour(this.choisie, this.onChoix);
-  final String? choisie;
-  final ValueChanged<String?> onChoix;
+  const _Pour(this.v, this.onChoix);
+  final _Public v;
+  final ValueChanged<_Public> onChoix;
 
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), ids = {for (final p in s.contacts) p.id};
-    Widget un(String? cle, Widget nom, String dit, int n) {
-      final oui = cle == choisie, encre = oui ? c.action : c.encre;
+    Widget un(Categorie? k, int n) {
+      final t = k == null ? null : tonsCategorie(k.teinte, nuit: c.nuit);
+      final oui = k == null ? v.pour.isEmpty : v.pour.contains(k.nom);
+      final encre = !oui ? c.encre : t?.sur ?? c.action;
       return Touche(
-        nom: '$dit, $n',
-        choisi: oui,
-        onTap: () => onChoix(cle),
+        nom: '${k?.nom ?? 'Tous'}, $n',
+        coche: oui,
+        onTap: () => onChoix((
+          public: false,
+          pour: k == null
+              ? const []
+              : oui
+              ? [...v.pour.where((x) => x != k.nom)]
+              : [...v.pour, k.nom],
+        )),
         child: AnimatedContainer(
           duration: t2,
           constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
           decoration: BoxDecoration(
-            color: oui ? melange(c.action, c.carte, .14) : c.carte,
+            color: oui ? t?.plein ?? melange(c.action, c.carte, .14) : c.carte,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: oui ? c.action : c.carte, width: 1.8),
+            border: Border.all(color: oui ? t?.plein ?? c.action : c.carte, width: 1.8),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 7,
             children: [
-              if (cle == null) Ic('users', taille: 19, couleur: encre),
-              Flexible(
-                child: DefaultTextStyle.merge(style: style(15.5, 560, encre), child: nom),
-              ),
-              Text('$n', style: style(14, 500, oui ? c.action : c.gris)),
+              if (k != null) Ic(k.dessin, taille: 19, couleur: oui ? encre : t!.plein),
+              Flexible(child: Text.rich(avecEmojis(k?.nom ?? 'Tous', taille: 15.5), style: style(15.5, 560, encre))),
+              Text('$n', style: style(14, 500, oui ? encre : c.gris)),
             ],
           ),
         ),
       );
     }
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: 'Visible par',
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          un(null, const Text('Tous mes contacts'), 'Tous mes contacts', ids.length),
-          for (final k in s.categories)
-            if (k.auto == null)
-              un(k.nom, Text.rich(avecEmojis(k.nom, taille: 15.5)), k.nom, k.discussions.where(ids.contains).length),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Segments(
+          const ['Privé', 'Public'],
+          fond: c.creux,
+          choisi: v.public ? 1 : 0,
+          onChoix: (i) => onChoix((public: i == 1, pour: const [])),
+        ),
+        if (v.public)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              "Visible par toute personne sur Shhgone. S'il est signalé, Shhgone le regarde.",
+              style: style(14.5, 400, c.gris).copyWith(height: 1.4),
+            ),
+          )
+        else
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Visible par',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                un(null, ids.length),
+                for (final k in s.categories)
+                  if (k.auto == null) un(k, k.discussions.where(ids.contains).length),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
 
+String _qui(_Public v) => v.public
+    ? 'Public'
+    : v.pour.isEmpty
+    ? _tous
+    : v.pour.join(', ');
+
 class _Partage extends StatefulWidget {
-  const _Partage(this.r, {required this.instant});
-  final Retouchee r;
-  final bool instant;
+  const _Partage(this.p, {required this.instant, required this.modifie});
+  final Photo p;
+  final bool instant, modifie;
 
   @override
   State<_Partage> createState() => _PartageState();
@@ -279,8 +342,7 @@ class _Partage extends StatefulWidget {
 
 class _PartageState extends State<_Partage> {
   final _legende = TextEditingController();
-  String? _pour;
-  var _ecran = 1, _vie = 1;
+  _Public _pour = (pour: const [], public: false);
 
   @override
   void dispose() {
@@ -288,18 +350,17 @@ class _PartageState extends State<_Partage> {
     super.dispose();
   }
 
-  void _partage() {
-    final vie = Duration(days: _vies[_vie]), nom = _pour == null ? _tous : _pour!;
-    Donnees.lis(context).partageMoment(
-      widget.r.image,
+  void _part() {
+    final s = Donnees.lis(context);
+    s.partageMoment(
+      widget.p,
       legende: _legende.text.trim(),
-      ecran: Duration(seconds: _ecrans[_ecran]),
-      vie: vie,
       instant: widget.instant,
-      modifie: widget.r.modifie,
-      pour: _pour,
+      modifie: widget.modifie,
+      pour: _pour.pour,
+      public: _pour.public,
     );
-    dit(context, 'Partagé pour ${dureeEnMots(vie)} : $nom', icone: 'check');
+    dit(context, 'Partagé pour ${dureeEnMots(s.vieMoment)} : ${_qui(_pour)}', icone: 'check');
     Navigator.of(context).pop();
   }
 
@@ -307,30 +368,35 @@ class _PartageState extends State<_Partage> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const _Etiquette('Visible par'),
-      _Pour(_pour, (p) => setState(() => _pour = p)),
+      Row(
+        spacing: 12,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.memory(
+              widget.p.image!,
+              width: 52,
+              height: 72,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              semanticLabel: 'Aperçu',
+            ),
+          ),
+          Expanded(
+            child: widget.instant
+                ? Case(
+                    child: Champ(texte: _legende, indice: 'Ajouter une légende', nom: 'Légende', max: 80, taille: 16),
+                  )
+                : Text('Moment écrit', style: style(16, 560, Th.of(context).encre)),
+          ),
+        ],
+      ),
       const SizedBox(height: 18),
-      const _Etiquette("Temps à l'écran"),
-      Segments(
-        [for (final n in _ecrans) '$n s'],
-        fond: Th.of(context).creux,
-        choisi: _ecran,
-        onChoix: (i) => setState(() => _ecran = i),
-      ),
-      const SizedBox(height: 16),
-      const _Etiquette('Effacé partout après'),
-      Segments(
-        [for (final n in _vies) dureeEnMots(Duration(days: n))],
-        fond: Th.of(context).creux,
-        choisi: _vie,
-        onChoix: (i) => setState(() => _vie = i),
-      ),
-      const SizedBox(height: 14),
-      Case(
-        child: Champ(texte: _legende, indice: 'Ajouter une légende', nom: 'Légende', max: 80, taille: 16),
-      ),
+      Text('Visible par', style: style(15.5, 600, Th.of(context).encre)),
+      const SizedBox(height: 10),
+      _Pour(_pour, (v) => setState(() => _pour = v)),
       const SizedBox(height: 18),
-      Gros('Partager', onTap: _partage),
+      Gros(_pour.public ? 'Publier pour tout le monde' : 'Partager', onTap: _part),
     ],
   );
 }
@@ -555,24 +621,27 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                       spacing: 8,
                       children: [
                         _Puce(
-                          m.pour == null ? 'users' : null,
-                          m.pour ?? _tous,
-                          nom: 'Visible par ${m.pour ?? _tous}. Changer',
+                          m.public ? 'globe-simple' : 'users',
+                          _qui((pour: m.pour, public: m.public)),
+                          nom: 'Visible par ${_qui((pour: m.pour, public: m.public))}. Changer',
                           onTap: () => _arrete(
                             () => feuille(
                               context,
                               titre: 'Visible par',
-                              contenu: (f) => Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: 18,
-                                children: [
-                                  _Pour(
-                                    Donnees.of(f).mesMoments.where((x) => x.id == m.id).firstOrNull?.pour,
-                                    (k) => s.montreMoment(m.id, k),
-                                  ),
-                                  Gros('Terminé', onTap: () => Navigator.of(f).pop()),
-                                ],
-                              ),
+                              contenu: (f) {
+                                final x = Donnees.of(f).mesMoments.where((x) => x.id == m.id).firstOrNull ?? m;
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  spacing: 18,
+                                  children: [
+                                    _Pour((
+                                      pour: x.pour,
+                                      public: x.public,
+                                    ), (v) => s.montreMoment(m.id, v.pour, public: v.public)),
+                                    Gros('Terminé', onTap: () => Navigator.of(f).pop()),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -679,7 +748,14 @@ class _Puce extends StatelessWidget {
           spacing: 7,
           children: [
             if (icone != null) Ic(icone!, taille: 17, couleur: _blanc),
-            Text.rich(avecEmojis(texte, taille: 14), style: style(14, 560, _blanc)),
+            Flexible(
+              child: Text.rich(
+                avecEmojis(texte, taille: 14),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style(14, 560, _blanc),
+              ),
+            ),
             if (onTap != null)
               const RotatedBox(quarterTurns: 1, child: Ic('caret-right', taille: 13, couleur: Color(0xCCFFFFFF))),
           ],

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../commun/avatar.dart';
@@ -13,6 +15,7 @@ import 'carte.dart';
 import 'contacts.dart';
 import 'discussions.dart';
 import 'identites.dart';
+import 'moments.dart';
 import 'reglages.dart';
 
 enum Onglet {
@@ -125,7 +128,12 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
               left: 12,
               right: 12,
               bottom: margeBas(context),
-              child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
+              child: s.sait(Fonction.moments)
+                  ? _Hisse(
+                      onHisse: () => nouveauMoment(context),
+                      child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient, poignee: true),
+                    )
+                  : _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
             ),
         ],
       ),
@@ -133,9 +141,91 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   }
 }
 
+/// La barre tirée vers le haut par sa poignée, depuis n'importe quel onglet, ouvre l'appareil photo d'un Moment.
+class _Hisse extends StatefulWidget {
+  const _Hisse({required this.onHisse, required this.child});
+  final VoidCallback onHisse;
+  final Widget child;
+  @override
+  State<_Hisse> createState() => _HisseState();
+}
+
+class _HisseState extends State<_Hisse> with SingleTickerProviderStateMixin {
+  static const _assez = 70.0;
+  late final _y = AnimationController.unbounded(vsync: this);
+  var _tenue = false;
+
+  @override
+  void dispose() {
+    _y.dispose();
+    super.dispose();
+  }
+
+  void _lache(bool oui) {
+    final pret = oui && _y.value >= _assez;
+    setState(() => _tenue = false);
+    _y.animateTo(0, duration: t3, curve: vite);
+    if (pret) widget.onHisse();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onVerticalDragStart: (_) => setState(() => _tenue = true),
+      onVerticalDragUpdate: (d) => _y.value = max(0, _y.value - d.delta.dy),
+      onVerticalDragEnd: (_) => _lache(true),
+      onVerticalDragCancel: () => _lache(false),
+      child: AnimatedBuilder(
+        animation: _y,
+        builder: (_, e) {
+          final d = _y.value, p = min(1.0, d / _assez), pret = p == 1;
+          return Transform.translate(
+            offset: Offset(0, -90 * d / (90 + d)),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                if (_tenue)
+                  Positioned(
+                    top: -66,
+                    child: Opacity(
+                      opacity: p,
+                      child: Transform.scale(
+                        scale: .6 + .4 * p,
+                        child: AnimatedContainer(
+                          duration: t2,
+                          width: 56,
+                          height: 56,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: pret ? c.action : c.carte,
+                            shape: BoxShape.circle,
+                            boxShadow: const [
+                              BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 6)),
+                            ],
+                          ),
+                          child: Ic('camera', taille: 26, couleur: pret ? c.sur : c.gris),
+                        ),
+                      ),
+                    ),
+                  ),
+                e!,
+              ],
+            ),
+          );
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _Barre extends StatelessWidget {
-  const _Barre(this.onglets, {required this.ici, required this.onVa, required this.onTient});
+  const _Barre(this.onglets, {required this.ici, required this.onVa, required this.onTient, this.poignee = false});
   final List<Onglet> onglets;
+  final bool poignee;
   final Onglet ici;
   final ValueChanged<Onglet> onVa;
   final VoidCallback? Function(Onglet) onTient;
@@ -162,6 +252,19 @@ class _Barre extends StatelessWidget {
                 final large = (b.maxWidth - 16) / onglets.length, rang = onglets.indexOf(ici);
                 return Stack(
                   children: [
+                    if (poignee)
+                      Positioned(
+                        top: 5,
+                        left: b.maxWidth / 2 - 19,
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: c.encre.withValues(alpha: .26),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
                     AnimatedPositioned(
                       duration: t3,
                       curve: vite,

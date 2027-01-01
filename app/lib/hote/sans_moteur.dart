@@ -70,16 +70,15 @@ abstract class SansMoteur extends Source {
   Future<Uint8List?> image(Piece p) async => null;
   @override
   void partageMoment(
-    Uint8List image, {
+    Photo p, {
     required String legende,
-    required Duration ecran,
-    required Duration vie,
     required bool instant,
     required bool modifie,
-    String? pour,
+    List<String> pour = const [],
+    bool public = false,
   }) {}
   @override
-  void montreMoment(String moment, String? categorie) {}
+  void montreMoment(String moment, List<String> pour, {bool public = false}) {}
   @override
   void effaceMoment(String moment) {}
   @override

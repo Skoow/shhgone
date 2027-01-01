@@ -63,13 +63,13 @@ class EcranReglages extends StatelessWidget {
           if (s.sait(Fonction.identites))
             Ligne('users', 'Mes identités', nombre: '${s.identites.length}', onTap: () => mesIdentites(context)),
         ]),
-        if (moi.confort == null && s.sait(Fonction.confort))
+        if (s.sait(Fonction.confort))
           Groupe([
             Ligne(
               null,
-              'Confort',
+              'Abonnement',
               tete: const LogoConfort(),
-              valeur: '3,50 € / mois',
+              nombre: s.abonnement?.offre.nom,
               onTap: () => vers(const EcranConfort()),
             ),
           ]),

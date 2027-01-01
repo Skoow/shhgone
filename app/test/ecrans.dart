@@ -51,6 +51,13 @@ Future<void> _recoit(WidgetTester t, Contenu c, {String question = ''}) async {
 }
 
 /// Fait défiler jusque-là, puis touche.
+/// Dans une feuille ou une page courte : amène, puis touche.
+Future<void> amene(WidgetTester t, String nom) async {
+  await t.ensureVisible(find.bySemanticsLabel(nom).first);
+  await pose(t);
+  await touche(t, nom);
+}
+
 Future<void> vers(WidgetTester t, Finder f) async {
   for (var i = 0; i < 20 && f.hitTestable().evaluate().isEmpty; i++) {
     await t.dragFrom(const Offset(180, 380), const Offset(0, -80));
@@ -296,6 +303,8 @@ final Map<String, Chemin> ecrans = {
   },
   'enrlit': (t) async {
     await onglet(t, 'Appels');
+    await t.ensureVisible(find.text('Enregistrés'));
+    await pose(t);
     await touche(t, find.text('Enregistrés'));
     final lire = find.bySemanticsLabel("Lire l'enregistrement");
     await t.ensureVisible(lire.first);
@@ -675,7 +684,7 @@ final Map<String, Chemin> ecrans = {
   },
   'themed': (t) async {
     await ecrans['fiche']!(t);
-    await touche(t, find.text('Thème'));
+    await vers(t, find.text('Thème'));
   },
   'confid': (t) => reglage(t, 'Confidentialité'),
   'confidbas': (t) async {
@@ -708,7 +717,47 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Nom de compte'));
   },
   'apropos': (t) => reglage(t, 'À propos'),
-  'confort': (t) => reglage(t, 'Confort'),
+  'confort': (t) => reglage(t, 'Abonnement'),
+  'offres': (t) async {
+    await ecrans['confort']!(t);
+    await enBas(t);
+  },
+  'abonne': (t) async {
+    await source(t).prendsOffre(Offre.confort);
+    await ecrans['confort']!(t);
+  },
+  'premium': (t) async {
+    await source(t).prendsOffre(Offre.premium);
+    await ecrans['confort']!(t);
+  },
+  'couleursnom': (t) async {
+    await ecrans['premium']!(t);
+    await amene(t, 'Nom');
+    await amene(t, 'Par lettre');
+    await amene(t, 'Rouge');
+  },
+  'monter': (t) async {
+    await ecrans['abonne']!(t);
+    await vers(t, find.text('Passer à Premium'));
+  },
+  'comparer': (t) async {
+    await ecrans['premium']!(t);
+    await vers(t, find.text('Comparer les offres'));
+  },
+  'arreter': (t) async {
+    await ecrans['premium']!(t);
+    await vers(t, find.text('Arrêter Premium'));
+  },
+  'arretee': (t) async {
+    await ecrans['arreter']!(t);
+    await amene(t, 'Arrêter');
+    await t.dragFrom(const Offset(180, 200), const Offset(0, 1500));
+    await pose(t);
+  },
+  'offrir': (t) async {
+    await ecrans['premium']!(t);
+    await vers(t, find.text('Confort offert'));
+  },
   'cle': (t) async {
     await reglage(t, 'Mes données');
     await touche(t, find.text('Remplacer ma clé'));
@@ -768,13 +817,34 @@ final Map<String, Chemin> ecrans = {
   },
   'momphoto': (t) async {
     await ecrans['momneuf']!(t);
-    await touche(t, 'Photo');
+    await touche(t, 'Prendre la photo');
+  },
+  'momretouche': (t) async {
+    await ecrans['momphoto']!(t);
+    await touche(t, 'Modifier');
     await calcule(t);
   },
   'momqui': (t) async {
     await ecrans['momphoto']!(t);
-    await touche(t, 'OK');
-    await calcule(t);
+    await touche(t, 'Choisir qui le voit');
+  },
+  'mompublic': (t) async {
+    await ecrans['momqui']!(t);
+    await touche(t, 'Public');
+  },
+  'appareil': (t) async {
+    await discussion(t, 'Lina');
+    await touche(t, 'Appareil photo');
+  },
+  'filme': (t) async {
+    await ecrans['appareil']!(t);
+    await touche(t, 'Vidéo');
+    await touche(t, 'Filmer');
+    await t.pump(const Duration(seconds: 42));
+  },
+  'prise': (t) async {
+    await ecrans['appareil']!(t);
+    await touche(t, 'Prendre la photo');
   },
   'mommien': (t) async {
     await ecrans['momqui']!(t);
@@ -857,7 +927,7 @@ final Map<String, Chemin> ecrans = {
     source(t).perdue = true;
     changeClef(contexte(t));
     await pose(t);
-    await touche(t, 'Changer');
+    await amene(t, 'Remplacer');
   },
   'clecopiee': (t) async {
     await ecrans['clemontree']!(t);

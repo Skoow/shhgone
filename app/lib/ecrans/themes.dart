@@ -94,7 +94,7 @@ class _Vignettes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), s = Donnees.of(context), confort = s.moi.confort != null;
+    final c = Th.of(context), s = Donnees.of(context), confort = s.abonnement != null;
     Widget une(Object? t) {
       final ferme = t is Teinte && !t.libre && !confort;
       final oui = t is ThemeCree && choisie is ThemeCree ? t.id == (choisie! as ThemeCree).id : t == choisie;

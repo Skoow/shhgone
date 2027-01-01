@@ -70,10 +70,11 @@ class Nom extends StatelessWidget {
                   child: nom,
                 ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(left: 9),
-          child: PastilleConfort(teintesConfort[k.pastille].$2, taille: pastille),
-        ),
+        if (k.pastille case final x?)
+          Padding(
+            padding: const EdgeInsets.only(left: 9),
+            child: PastilleConfort(teintesConfort[x].$2, taille: pastille),
+          ),
       ],
     );
   }

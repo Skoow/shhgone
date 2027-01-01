@@ -25,6 +25,7 @@ class Saisie extends StatefulWidget {
     required this.edite,
     required this.onLaisse,
     required this.onEnvoie,
+    required this.onCamera,
     required this.onJoint,
   });
   final Discussion d;
@@ -37,6 +38,7 @@ class Saisie extends StatefulWidget {
   /// Rien : on ne peut rien joindre.
   final VoidCallback? onJoint;
   final Envoie onEnvoie;
+  final VoidCallback onCamera;
 
   @override
   State<Saisie> createState() => _SaisieState();
@@ -165,8 +167,7 @@ class _SaisieState extends State<Saisie> {
                   children: [
                     if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
                     Expanded(child: champ!),
-                    if (!edite && !plein && _s.sait(Fonction.camera))
-                      rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
+                    if (!edite && !plein && _s.sait(Fonction.camera)) rond('camera', 'Appareil photo', w.onCamera),
                     if (plein && !edite)
                       AppuiEnvoi(
                         attente: Attente(w.d, texte: v.text.trim(), prends: _prends, envoie: w.onEnvoie),

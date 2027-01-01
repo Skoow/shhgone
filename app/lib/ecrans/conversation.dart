@@ -27,6 +27,7 @@ import 'appui_long.dart';
 import 'effacer.dart';
 import 'barre_choix.dart';
 import 'bulle.dart';
+import 'camera.dart';
 import 'demande_mot.dart';
 import 'document.dart';
 import 'emojis.dart';
@@ -432,6 +433,15 @@ class _ConversationState extends State<_Conversation> {
     if (p != null && mounted) await relisPhoto(context, d, p);
   }
 
+  Future<void> _camera(Discussion d) async {
+    final r = await ouvreCamera(
+      context,
+      max: Photo.filmMax,
+      galerie: _s.sait(Fonction.photos) ? () => _galerie(d) : null,
+    );
+    if (r?.photo case final p? when mounted) await relisPhoto(context, d, p, instant: true);
+  }
+
   /// Ce qu'on peut joindre ici ; rien : pas de bouton.
   List<(String, String, VoidCallback)> _jointes(Discussion d) => [
     if (_s.sait(Fonction.photos)) ('image', _s.sait(Fonction.videos) ? 'Photo, vidéo' : 'Photo', () => _galerie(d)),
@@ -703,6 +713,7 @@ class _ConversationState extends State<_Conversation> {
                       edite: _edite,
                       onLaisse: () => setState(() => _repond = _edite = null),
                       onEnvoie: _envoie,
+                      onCamera: () => _camera(d),
                       onJoint: _jointes(d).isEmpty ? null : () => _joindre(d),
                     ),
             ),

@@ -226,7 +226,7 @@ class CarteProtege extends StatelessWidget {
     void ouvre() => Donnees.lis(context).ouvreProtege(discussion, message);
     if (x.essais > 0) {
       return Touche(
-        nom: 'Réessayer',
+        nom: 'Visage non reconnu, ${_essais(Protege.max - x.essais)}. Réessayer',
         retrait: .985,
         onTap: actif ? ouvre : null,
         child: _ligne(context, _rate(context, x.essais, encore: true)),
@@ -251,6 +251,8 @@ class CarteProtege extends StatelessWidget {
   }
 }
 
+String _essais(int reste) => '$reste essai${reste > 1 ? 's' : ''} sur ${Protege.max}';
+
 /// Les trois essais : une croix pour chaque échec, un point plein pour ce qui reste.
 class _Marques extends StatelessWidget {
   const _Marques(this.rates);
@@ -261,7 +263,7 @@ class _Marques extends StatelessWidget {
     final k = encreDe(context), reste = Protege.max - rates;
     return Semantics(
       container: true,
-      label: '$reste essai${reste > 1 ? 's' : ''} sur ${Protege.max}',
+      label: _essais(reste),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,

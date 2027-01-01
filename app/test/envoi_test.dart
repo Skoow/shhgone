@@ -87,12 +87,12 @@ void main() {
   testWidgets('trois visages refusés effacent le message', (t) async {
     await ouvre(t);
     await ecrans['recuvisage']!(t);
-    expect(find.bySemanticsLabel('2 essais sur 3'), findsOneWidget);
-    await touche(t, find.bySemanticsLabel('Réessayer'));
-    expect(find.bySemanticsLabel('1 essai sur 3'), findsOneWidget);
-    await touche(t, find.bySemanticsLabel('Réessayer'));
+    expect(find.bySemanticsLabel(RegExp('2 essais sur 3')), findsOneWidget);
+    await touche(t, find.bySemanticsLabel(RegExp(r'Réessayer$')));
+    expect(find.bySemanticsLabel(RegExp('1 essai sur 3')), findsOneWidget);
+    await touche(t, find.bySemanticsLabel(RegExp(r'Réessayer$')));
     expect(find.text('Message effacé'), findsOneWidget);
-    expect(find.bySemanticsLabel('Réessayer'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Réessayer$')), findsNothing);
   });
 
   testWidgets('envoyé, un message protégé ne se rouvre pas chez moi', (t) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'camera.dart';
 import 'carte.dart';
 import 'modele.dart';
 import 'reglages.dart';
@@ -127,6 +128,9 @@ abstract class Source extends ChangeNotifier {
 
   /// Choisie dans la galerie, elle se revoit avant de partir par [ecris]. Rien : abandonné.
   Future<Photo?> choisisPhoto() async => null;
+
+  /// Rien : la personne n'a pas permis la caméra.
+  Future<Camera?> ouvreCamera() async => null;
 
   /// Le micro n'est ouvert que de [prendsVocal] à la pause, à l'envoi ou à l'abandon.
   ValueListenable<Prise?> get prise => _sansPrise;
@@ -287,15 +291,17 @@ abstract class Source extends ChangeNotifier {
   /// Une photo prise ou choisie, sans l'envoyer. Rien : abandonné.
   Future<Uint8List?> image(Piece p);
   void partageMoment(
-    Uint8List image, {
+    Photo p, {
     required String legende,
-    required Duration ecran,
-    required Duration vie,
     required bool instant,
     required bool modifie,
-    String? pour,
+    List<String> pour = const [],
+    bool public = false,
   });
-  void montreMoment(String moment, String? categorie);
+  void montreMoment(String moment, List<String> pour, {bool public = false});
+
+  /// Combien de temps un Moment reste visible : le serveur le dit, selon l'offre.
+  Duration get vieMoment => const Duration(days: 3);
   void effaceMoment(String moment);
   void repondsMoment(String personne, Moment m, String texte);
 
@@ -404,8 +410,20 @@ abstract class Source extends ChangeNotifier {
   /// Une image de 512 sur 512, déjà cadrée et sans donnée cachée.
   void changePhoto(Uint8List image) {}
 
-  /// Vient avec Confort ; c'est la source qui le dit, jamais l'écran.
-  bool get peutCreerTheme => moi.confort != null;
+  /// Rien : l'offre gratuite. Le serveur le sait par le magasin d'apps.
+  Abonnement? get abonnement => null;
+
+  /// Le magasin d'apps demande de confirmer. Faux : pas confirmé.
+  Future<bool> prendsOffre(Offre o) async => false;
+  Future<bool> arreteOffre() async => false;
+  Future<bool> reprendsOffre() async => false;
+  Future<bool> offreConfort(String contact) async => false;
+
+  /// Mes couleurs, montrées à mes contacts tant que je suis abonné.
+  void metsCouleurs(Confort c) {}
+
+  /// Vient avec Premium ; c'est la source qui le dit, jamais l'écran.
+  bool get peutCreerTheme => abonnement?.offre == Offre.premium;
 
   /// Les thèmes créés par la personne, gardés dans son coffre.
   List<ThemeCree> get themes => const [];
@@ -417,8 +435,8 @@ abstract class Source extends ChangeNotifier {
   /// Le thème quitte aussi l'app et les discussions qui le portaient. Rend de quoi revenir en arrière.
   VoidCallback supprimeTheme(ThemeCree t) => () {};
 
-  /// Vient avec Confort. La voix est changée ici, avant le chiffrement ; l'autre personne le voit toujours.
-  bool get peutChangerVoix => moi.confort != null;
+  /// Vient avec Premium. La voix est changée ici, avant le chiffrement ; l'autre personne le voit toujours.
+  bool get peutChangerVoix => abonnement?.offre == Offre.premium;
 
   /// Ma voix pour l'appel en cours seulement.
   void voixAppel(Voix? v) {}

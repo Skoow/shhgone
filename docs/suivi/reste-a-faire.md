@@ -94,7 +94,16 @@ vrai serveur (`make test-hotes`, CI). Reste :
 **Écrans de l'app** (1er janvier, `app/lib/ecrans`, essayés avec des données inventées). Faits : sélection de messages et de mots, document, position, rendez-vous sûr,
 photos d'un signalement, discussions cachées et verrouillées, mes identités, mes notes, photo de profil, création de thème, ma voix, canal, répondeur, demande à une
 personne hors contacts depuis un Moment, discussions archivées, nettoyage, thème partagé, qui a réagi, appui long sur envoyer (voix d'un vocal, envoi programmé,
-message protégé), barre « Hors contacts », Famille, écran d'enregistrement d'un appel. Reste :
+message protégé), barre « Hors contacts », Famille, écran d'enregistrement d'un appel, caméra unique, partage d'un Moment, abonnement et comparaison des offres
+(D42-280 à D42-294). Reste :
+- Moyen, **caméra** : l'écran seul existe (`ouvreCamera` de `Source`). Il faut du code natif (Android CameraX ou Camera2, iOS AVFoundation), sans rien écrire dans la
+  galerie ni garder le lieu, et arrêter la caméra quand l'app quitte l'écran. Manquent avec elle : la bande des dernières photos du téléphone (demande l'accès à la
+  galerie), le refus de la marque « Prise à l'instant » devant un écran, le visage à flouter avant un Moment public, la lecture d'une vidéo.
+- Moyen, **abonnement** : l'écran seul existe. Prix, dates, offre et Confort offert doivent venir du magasin d'apps et du serveur ; les prix écrits dans l'app sont à
+  remplacer par ceux du magasin. Le serveur compte encore 5 Go par compte pour tous, l'écran annonce 3, 10 et 20 Go. L'écran d'une personne à qui Confort est offert
+  n'existe pas dans la maquette.
+- Faible, **gros fichiers** : bulle « Encore 11 h 42 » et avis « Renvoyer » dessinés, sans durée ni taille annoncées (12 h et 2 Go à confirmer par le propriétaire).
+- Faible, **Moments publics** d'une personne hors contacts, sur sa fiche, et leur signalement : dans la maquette, pas dans l'app.
 - Moyen, **public d'un Moment** : réduire le public d'un Moment déjà partagé ne protège rien tant que le moteur et le serveur ne retirent pas les clés déjà remises.
 - Un bouton dont la fonction n'est pas branchée ne se montre plus avec le vrai moteur : `Fonction` et `branchees` dans `app/lib/modele/source.dart`, un essai pour
   chacune (`app/test/branchees_test.dart`). L'hôte ajoute une fonction à `branchees` le jour où elle marche vraiment.

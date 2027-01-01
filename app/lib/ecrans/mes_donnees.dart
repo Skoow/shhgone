@@ -178,8 +178,7 @@ class _PlaceState extends State<_Place> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 "Contenus chiffrés en attente sur nos serveurs. L'espace se libère à la réception d'un message ou d'un "
-                "fichier, et à la fin d'un Moment. Un fichier peut occuper tout l'espace libre. 5 Go inclus, 10 Go "
-                'avec Confort.',
+                "fichier, et à la fin d'un Moment. Un fichier peut occuper tout l'espace libre.",
                 style: style(14.5, 400, c.gris).copyWith(height: 1.4),
               ),
             ),

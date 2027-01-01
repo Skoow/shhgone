@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
+import '../modele/camera.dart';
 import '../modele/carte.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -1109,13 +1110,47 @@ class SourceEssai extends Source {
   @override
   Future<bool> prouve() async => true;
 
+  Abonnement? _abonnement;
+  @override
+  Abonnement? get abonnement => _abonnement;
+  @override
+  Duration get vieMoment => Duration(days: _abonnement?.offre.joursMoment ?? 3);
+
+  Future<bool> _abonne(Abonnement a) async {
+    if (refuse) return false;
+    _abonnement = a;
+    if (_moi.confort == null) metsCouleurs(const Confort(pastille: 0));
+    notifyListeners();
+    return true;
+  }
+
+  Abonnement _avec({Offre? offre, bool arrete = false, String? offert}) => Abonnement(
+    offre ?? _abonnement!.offre,
+    _abonnement?.fin ?? maintenant.add(const Duration(days: 32)),
+    arrete: arrete,
+    offert: offert ?? _abonnement?.offert,
+  );
+  @override
+  Future<bool> prendsOffre(Offre o) => _abonne(_avec(offre: o));
+  @override
+  Future<bool> arreteOffre() => _abonne(_avec(arrete: true));
+  @override
+  Future<bool> reprendsOffre() => _abonne(_avec());
+  @override
+  Future<bool> offreConfort(String contact) => _abonne(_avec(offert: contact));
+  @override
+  void metsCouleurs(Confort c) {
+    _personnes[moi.id] = _moi = _moi.avec(confort: c);
+    notifyListeners();
+  }
+
   static const _go = 1000000000;
   @override
   Espace get espace => Espace(
     messages: _go * 3 ~/ 10,
     fichiers: _go * 5 ~/ 10,
     moments: _go * 4 ~/ 10,
-    total: (moi.confort == null ? 5 : 10) * _go,
+    total: (abonnement?.offre.go ?? 3) * _go,
   );
 
   @override
@@ -1269,6 +1304,10 @@ class SourceEssai extends Source {
   void joins(String discussion, Piece p) => ecris(discussion, Photo(paysage));
   @override
   Future<Photo?> choisisPhoto() async => Photo(paysage);
+
+  /// Sans caméra : toujours le même paysage.
+  @override
+  Future<Camera?> ouvreCamera() async => refuse ? null : _CameraEssai();
 
   final _prise = ValueNotifier<Prise?>(null);
   Prise? _jetee;
@@ -1629,30 +1668,34 @@ class SourceEssai extends Source {
 
   @override
   void partageMoment(
-    Uint8List image, {
+    Photo p, {
     required String legende,
-    required Duration ecran,
-    required Duration vie,
     required bool instant,
     required bool modifie,
-    String? pour,
+    List<String> pour = const [],
+    bool public = false,
   }) {
-    final n = maintenant, vu = _categories.where((k) => k.nom == pour).firstOrNull?.discussions;
+    final n = maintenant,
+        vu = {
+          for (final k in _categories)
+            if (pour.contains(k.nom)) ...k.discussions,
+        };
     _miens = [
       ..._miens,
       Moment(
         id: 'n${_suite++}',
-        image: image,
+        image: p.image!,
+        film: p.film,
         legende: legende,
         heure: n,
-        fin: n.add(vie),
-        ecran: ecran,
+        fin: n.add(vieMoment),
         instant: instant,
         modifie: modifie,
         pour: pour,
+        public: public,
         vus: [
           for (final (id, min) in const [('lina', 5), ('awa', 60)])
-            if (vu?.contains(id) ?? true) (_personnes[id]!, n.subtract(Duration(minutes: min))),
+            if (pour.isEmpty || vu.contains(id)) (_personnes[id]!, n.subtract(Duration(minutes: min))),
         ],
       ),
     ];
@@ -1671,8 +1714,8 @@ class SourceEssai extends Source {
   }
 
   @override
-  void montreMoment(String moment, String? categorie) {
-    _miens = [for (final m in _miens) m.id == moment ? m.montreA(categorie) : m];
+  void montreMoment(String moment, List<String> pour, {bool public = false}) {
+    _miens = [for (final m in _miens) m.id == moment ? m.montreA(pour, public: public) : m];
     notifyListeners();
   }
 
@@ -1834,4 +1877,30 @@ class SourceEssai extends Source {
     _gardes = [..._gardes.where((g) => g.id != id)];
     notifyListeners();
   }
+}
+
+class _CameraEssai implements Camera {
+  final _temps = Stopwatch(), _face = ValueNotifier(false);
+  @override
+  Widget get vue => ValueListenableBuilder(
+    valueListenable: _face,
+    builder: (_, f, e) => Transform.flip(flipX: f, child: e),
+    child: Image.memory(paysage, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true),
+  );
+  @override
+  void retourne() => _face.value = !_face.value;
+  @override
+  void eclaire(bool oui) {}
+  @override
+  Future<Photo?> photo() async => Photo(paysage);
+  @override
+  Future<bool> filme() async {
+    _temps.start();
+    return true;
+  }
+
+  @override
+  Future<Photo?> arrete() async => Photo(paysage, film: _temps.elapsed);
+  @override
+  void ferme() => _face.dispose();
 }

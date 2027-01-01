@@ -444,16 +444,18 @@ void main() {
     await touche(t, 'OK');
     await calcule(t);
     await touche(t, 'Amis, 2');
-    await touche(t, find.text('10 s'));
-    await touche(t, find.text('7 jours'));
     await touche(t, find.text('Partager').last);
     final m = s.mesMoments.single;
-    expect((m.pour, m.ecran.inSeconds, m.fin.difference(m.heure).inDays), ('Amis', 10, 7));
+    expect(m.pour, ['Amis']);
+    expect((m.public, m.instant, m.ecran.inSeconds), (false, false, 5));
     expect(m.image.length, greaterThan(1000));
     await touche(t, 'Mon Moment');
     await touche(t, 'Visible par Amis. Changer');
-    await touche(t, 'Tous mes contacts, 6');
-    expect(s.mesMoments.single.pour, isNull);
+    await touche(t, 'Public');
+    expect(s.mesMoments.single.public, isTrue);
+    await touche(t, 'Privé');
+    expect(s.mesMoments.single.public, isFalse);
+    expect(s.mesMoments.single.pour, isEmpty);
     await touche(t, 'Terminé');
     await touche(t, find.text('Supprimer'));
     expect(s.mesMoments, isEmpty);
@@ -504,7 +506,7 @@ void main() {
 
   testWidgets("flouter ne prend pas un simple toucher pour un rond, et l'image rendue est neuve", (t) async {
     final s = await ouvre(t);
-    await ecrans['momphoto']!(t);
+    await ecrans['momretouche']!(t);
     await touche(t, 'Flouter');
     final centre = t.getCenter(find.bySemanticsLabel('Image'));
     await t.tapAt(centre);
@@ -517,6 +519,8 @@ void main() {
     await d.up();
     await touche(t, 'OK');
     await calcule(t);
+    expect(find.text("Prise à l'instant, modifiée"), findsOne);
+    await touche(t, 'Choisir qui le voit');
     await touche(t, find.text('Partager').last);
     expect(s.mesMoments.single.modifie, isTrue);
     expect(s.mesMoments.single.image, isNot(paysage));
