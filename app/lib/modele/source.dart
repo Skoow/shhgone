@@ -30,6 +30,7 @@ enum Fonction {
   horsContacts,
   signalement,
   verification,
+  scanner,
   // la liste des discussions
   notes,
   archives,
@@ -164,7 +165,10 @@ abstract class Source extends ChangeNotifier {
   void debloque(String id);
   List<(Personne, DateTime)> get bloques;
   void signale(String id, String motif, String texte);
-  void verifie(String id);
+
+  /// Une personne dit l'avoir reconnue. Faux : rien n'est retenu (pas de réseau, ou aucun message
+  /// venu de son téléphone d'aujourd'hui).
+  Future<bool> verifie(String id);
 
   // --- appel : le micro ne s'ouvre qu'une fois l'appel lancé ou décroché.
   AppelDirect? get appel;

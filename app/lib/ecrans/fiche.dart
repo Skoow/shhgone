@@ -450,15 +450,19 @@ Future<void> verifie(BuildContext context, Personne p) {
           if (!p.verifiee) ...[
             const SizedBox(height: 12),
             Groupe(marge: 0, [
-              Ligne('qr-code', 'On est ensemble', valeur: 'Scanner son code', onTap: () => aVenir(f)),
+              if (s.sait(Fonction.scanner))
+                Ligne('qr-code', 'On est ensemble', valeur: 'Scanner son code', onTap: () => aVenir(f)),
               Ligne(
                 'phone',
                 "On s'est parlé",
                 valeur: p.aRevoir ? "Ailleurs qu'ici, et c'est bien son nouveau téléphone" : 'Voix ou visage reconnu',
-                onTap: () {
-                  s.verifie(p.id);
+                onTap: () async {
+                  final oui = await s.verifie(p.id);
+                  if (!f.mounted || !context.mounted) return;
                   Navigator.of(f).pop();
-                  dit(context, 'Identité vérifiée', icone: 'shield-check');
+                  oui
+                      ? dit(context, 'Identité vérifiée', icone: 'shield-check')
+                      : dit(context, 'Pas vérifiée : ${p.nom} doit d\'abord vous écrire', icone: 'info');
                 },
               ),
             ]),

@@ -201,6 +201,10 @@ void main() {
         }
       }
 
+      bool bouclier(String e) => b.liste('contacts').single[e] == true;
+      await b.h.demande('reconnaitre', {'ik': ikA});
+      await b.attend(() => bouclier('reconnue'));
+
       // Nouveau téléphone, sans la passkey : la clé de récupération, puis le code de l'ancien.
       final c = Bout(await TelephoneEssai.allume(srv), srv);
       addTearDown(c.tel.eteins);
@@ -215,6 +219,15 @@ void main() {
       await c.attend(() => c.vue['porte'] == 'ouverte' && c.compte['pseudo'] == 'alice_x');
       await c.attend(() => c.liste('contacts').any((x) => x['pseudo'] == 'bruno_x'));
       await c.attend(() => c.tel.gestes > 0);
+
+      // Chez l'autre, le bouclier tombe dès le premier message du nouveau téléphone ; reconnu de nouveau, il revient.
+      await c.attend(() => c.liste('contacts').single['ouverte'] == true);
+      await c.h.demande('ecrire', {'ik': ikB, 'texte': 'Nouveau téléphone', 'minuteur': 3});
+      await b.attend(() => b.textes(ikA).contains('Nouveau téléphone'));
+      await b.attend(() => bouclier('a_revoir'));
+      expect(bouclier('reconnue'), isFalse);
+      await b.h.demande('reconnaitre', {'ik': ikA});
+      await b.attend(() => bouclier('reconnue') && !bouclier('a_revoir'));
 
       // L'ancien téléphone reçoit l'ordre d'effacer ; « Se déconnecter » ne laisse rien non plus.
       await a.attend(() => a.vue['porte'] == 'bienvenue', s: 60);

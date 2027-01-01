@@ -40,8 +40,6 @@ abstract class SansMoteur extends Source {
   @override
   void signale(String id, String motif, String texte) {}
   @override
-  void verifie(String id) {}
-  @override
   void renomme(String nom) {}
   @override
   Future<bool> changeCompte(String compte) async => false;

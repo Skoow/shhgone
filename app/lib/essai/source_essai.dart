@@ -28,6 +28,9 @@ class SourceEssai extends Source {
   @override
   final Set<Fonction> branchees;
 
+  /// Ce qui demande le réseau ou l'autre téléphone échoue.
+  var refuse = false;
+
   final DateTime? _fixe;
   @override
   DateTime get maintenant => _fixe ?? DateTime.now();
@@ -853,7 +856,10 @@ class SourceEssai extends Source {
   void signale(String id, String motif, String texte) {}
 
   @override
-  void verifie(String id) => _marqueVerifiee(id, true);
+  Future<bool> verifie(String id) async {
+    if (!refuse) _marqueVerifiee(id, true);
+    return !refuse;
+  }
 
   void _marqueVerifiee(String id, bool oui) {
     final p = _personnes[id] = _personnes[id]!.avec(verifiee: oui);

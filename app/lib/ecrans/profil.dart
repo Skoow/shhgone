@@ -210,7 +210,7 @@ class _EcranProfilState extends State<EcranProfil> {
               ),
             ],
           ),
-          if (_qr)
+          if (_s.sait(Fonction.scanner))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
               child: Gros('Scanner un code', icone: 'scan', onTap: () => aVenir(context)),

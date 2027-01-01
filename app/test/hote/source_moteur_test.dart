@@ -100,6 +100,8 @@ void main() {
     final idA = a.moi.id, idB = b.moi.id;
     expect((a.contacts.single.compte, b.contacts.single.compte), ('bruno_y', 'alice_y'));
 
+    expect(await vrai(() => a.verifie(idB)), isFalse, reason: 'rien écrit');
+
     // A écrit par l'écran ; B répond ; A le lit en regardant.
     await onglet(t, 'Contacts');
     await touche(t, find.text('@bruno_y'));
@@ -116,6 +118,12 @@ void main() {
     await attend(() => find.text('Salut Alice', findRichText: true).evaluate().isNotEmpty, "réponse à l'écran");
     await attend(() => b.messages(idA).last.etat == EtatEnvoi.vu, 'lu en regardant');
     expect(a.messages(idB).last.repond, (idA, 'Salut Bruno'));
+
+    // Reconnu : seulement son téléphone d'aujourd'hui, et seulement s'il a déjà écrit.
+    expect(a.contacts.single.verifiee, isFalse);
+    expect(await vrai(() => a.verifie(idB)), isTrue);
+    await attend(() => a.contacts.single.verifiee && a.discussion(idB)!.membres.single.verifiee, 'bouclier');
+    expect(b.contacts.single.verifiee, isFalse);
 
     // Effacé chez les deux, à l'écran aussi.
     b.efface(idA, b.messages(idA).last.id, partout: true);
@@ -140,7 +148,7 @@ void main() {
     await pose(t);
     await touche(t, find.bySemanticsLabel('Déverrouiller avec Face ID'));
     await attend(() => a.porte == Porte.ouverte && find.text('Salut Bruno').evaluate().isNotEmpty, 'rouverte');
-    expect(a.brouillon(idB), 'à finir');
+    expect((a.brouillon(idB), a.contacts.single.verifiee), ('à finir', true));
     expect((a.reglages.teinte, a.reglages.rang(Choix.delai), a.reglages.actif(Cle.vu)), (Teinte.ocean, 2, false));
 
     // Supprimer le compte : le nom n'est plus à personne, le téléphone est vide.

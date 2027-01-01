@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' hide Action;
 
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
+import '../modele/source.dart' show Fonction;
 import '../theme/couleurs.dart';
 import 'hote.dart';
 import 'local.dart';
@@ -15,6 +16,9 @@ import 'sans_moteur.dart';
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
   SourceMoteur._();
+
+  @override
+  Set<Fonction> get branchees => const {Fonction.verification};
 
   /// Prête quand l'app sait quelle porte montrer.
   static Future<SourceMoteur> ouvre({required Uri site, required Plateforme plateforme, String? bibliotheque}) async {
@@ -94,9 +98,9 @@ class SourceMoteur extends SansMoteur {
       id: x['ik']! as String,
       nom: x['pseudo'] as String? ?? '',
       compte: x['pseudo'] as String? ?? '',
-      verifiee: x['verifie'] == true,
+      verifiee: x['reconnue'] == true,
       jetable: x['jetable'] == true,
-      aRevoir: aRevoir,
+      aRevoir: aRevoir || x['a_revoir'] == true,
       favori: _local.favoris.contains(x['ik']),
     );
     final fils = _liste(_compte['discussions']);
@@ -325,6 +329,8 @@ class SourceMoteur extends SansMoteur {
   bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
   @override
   void bloque(String id) => _fais('bloquer', {'ik': id});
+  @override
+  Future<bool> verifie(String id) => _fais('reconnaitre', {'ik': id});
   @override
   void debloque(String id) => _fais('debloquer', {'ik': id});
   @override
