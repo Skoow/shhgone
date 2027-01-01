@@ -253,7 +253,7 @@ class Reponses extends StatelessWidget {
 
 /// Un compteur ne dépasse jamais deux chiffres.
 class Nombre extends StatelessWidget {
-  const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.large, this.corps = 11.5});
+  const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.large, this.corps = 11});
   final int n;
   final Color? fond, encre;
   final double haut, corps;
@@ -291,38 +291,24 @@ class Filtre extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
-    final marge = etroit ? 9.0 : 13.0, compte = nombre > 0 && !choisi;
     return Touche(
       onTap: onTap,
       choisi: choisi,
       child: AnimatedContainer(
         duration: t2,
         constraints: const BoxConstraints(minHeight: 44),
-        alignment: Alignment.center,
+        padding: EdgeInsets.symmetric(horizontal: etroit ? 9 : 13),
         decoration: BoxDecoration(
           color: c.action.withValues(alpha: choisi ? 1 : 0),
           borderRadius: BorderRadius.circular(22),
         ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
           children: [
-            Padding(
-              padding: EdgeInsets.only(left: marge, right: compte ? 20 : marge),
-              child: Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
-            ),
-            if (compte)
-              Positioned(
-                right: 3,
-                top: -7,
-                child: Nombre(
-                  nombre,
-                  fond: fondNombre,
-                  encre: fondNombre == null ? null : const Color(0xFFFFFFFF),
-                  haut: 17,
-                  corps: 10.5,
-                ),
-              ),
+            Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
+            if (nombre > 0 && !choisi)
+              Nombre(nombre, fond: fondNombre, encre: fondNombre == null ? null : const Color(0xFFFFFFFF)),
           ],
         ),
       ),
@@ -330,7 +316,7 @@ class Filtre extends StatelessWidget {
   }
 }
 
-/// Une ligne sur sa carte. [choisie] : pendant un choix multiple ; [tenue] : soulevée par un appui long.
+/// Une ligne sur sa carte, qui laisse voir le fond ; sans flou, trop lent pour une longue liste. [choisie] : pendant un choix multiple ; [tenue] : soulevée par un appui long.
 class CarteLigne extends StatelessWidget {
   const CarteLigne({super.key, required this.child, this.choisie = false, this.tenue = false});
   final Widget child;
@@ -341,11 +327,13 @@ class CarteLigne extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), rayon = BorderRadius.circular(22);
+    final ton = choisie ? melange(c.action, c.carte, .08) : c.carte;
+    final pleine = tenue || MediaQuery.highContrastOf(context);
     return Container(
       margin: marge,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: choisie ? melange(c.action, c.carte, .08) : c.carte,
+        color: pleine ? ton : ton.withValues(alpha: c.nuit ? .76 : .58),
         borderRadius: rayon,
         boxShadow: tenue
             ? const [

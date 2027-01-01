@@ -255,7 +255,7 @@ class BarreCategories extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = categories;
     return Padding(
-      padding: const EdgeInsets.only(left: 20, top: 2, right: 14),
+      padding: const EdgeInsets.only(left: 20, top: 8, right: 14),
       child: LayoutBuilder(
         builder: (context, b) {
           double large(String t) => (TextPainter(
@@ -264,7 +264,8 @@ class BarreCategories extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
           )..layout()).width;
           final petit = b.maxWidth < 320;
-          final pris = large('Tous') + 39 + l.length * (40 + 6) + 10;
+          final nombres = [for (var i = 0; i < l.length; i++) i + 1 != choisie && nonLus(i) > 0].where((x) => x).length;
+          final pris = large('Tous') + 39 + l.length * (40 + 6) + 25 * nombres + 10;
           final serre = pris + (choisie == 0 ? 0 : large(l[choisie - 1].nom) + 19) > b.maxWidth;
           Widget puce(int i) => _Puce(
             i == 0 ? null : l[i - 1],
@@ -291,8 +292,15 @@ class BarreCategories extends StatelessWidget {
                       for (var i = 1; i <= l.length; i++)
                         if (serre)
                           Flexible(
-                            flex: i == choisie ? 6 : 5,
-                            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 48), child: puce(i)),
+                            flex: i == choisie
+                                ? 6
+                                : nonLus(i - 1) > 0
+                                ? 8
+                                : 5,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: i != choisie && nonLus(i - 1) > 0 ? 64 : 48),
+                              child: puce(i),
+                            ),
                           )
                         else
                           puce(i),
@@ -330,6 +338,7 @@ class _Puce extends StatelessWidget {
     final c = Th.of(context), nom = k?.nom ?? 'Tous';
     final t = k == null ? null : tonsCategorie(k!.teinte, nuit: c.nuit);
     final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, seule = serre && k != null;
+    final compte = nonLus > 0 && !choisie;
     final tous = k == null, haut = tous ? 36.0 : (serre && petit ? 30.0 : (choisie ? 42.0 : 36.0));
     return Touche(
       nom: k == null && choisie
@@ -357,7 +366,7 @@ class _Puce extends StatelessWidget {
             padding: switch (k) {
               _ when seule => EdgeInsets.zero,
               null => const EdgeInsets.only(left: 13, right: 9),
-              _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : 10),
+              _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : (compte ? 8 : 10)),
             },
             decoration: BoxDecoration(
               color: !choisie ? ton.withValues(alpha: 0) : (tous ? melange(ton, c.fond, .13) : ton),
@@ -381,6 +390,11 @@ class _Puce extends StatelessWidget {
                     nom,
                     style: style(tous ? 15 : 16, 600, tous ? (choisie ? ton : c.gris) : sur).copyWith(height: 1.2),
                   ),
+                if (compte)
+                  Padding(
+                    padding: EdgeInsets.only(left: serre ? 3 : 5),
+                    child: Nombre(nonLus, fond: ton, encre: sur),
+                  ),
                 if (tous)
                   Padding(
                     padding: const EdgeInsets.only(left: 3),
@@ -389,18 +403,6 @@ class _Puce extends StatelessWidget {
               ],
             ),
           ),
-          if (nonLus > 0 && !choisie)
-            Positioned(
-              right: -6,
-              top: -4,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: c.fond, borderRadius: BorderRadius.circular(11)),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Nombre(nonLus, fond: ton, encre: sur),
-                ),
-              ),
-            ),
         ],
       ),
     );

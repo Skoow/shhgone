@@ -10,6 +10,7 @@ import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
 import '../commun/donnees.dart';
+import '../commun/efface.dart';
 import '../commun/feuille.dart';
 import '../commun/route.dart';
 import '../commun/semis.dart';
@@ -793,7 +794,7 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
     // Repris en chemin.
     if (!widget.parti) return;
     _a
-        .animateTo(0, duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 820))
+        .animateTo(0, duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Efface.duree)
         .whenComplete(widget.fini);
   }
 
@@ -821,25 +822,7 @@ class _PartState extends State<_Part> with SingleTickerProviderStateMixin {
             ),
           );
         }
-        // Balayé de gauche à droite (520 ms), puis replié (300 ms).
-        final p = ((1 - _a.value) / .634).clamp(0.0, 1.0), q = vite.transform(((_a.value) / .366).clamp(0.0, 1.0));
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: p < 1 ? 1 : q,
-            child: Transform.translate(
-              offset: Offset(34 * sens * p, 0),
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => LinearGradient(
-                  colors: const [Color(0x00000000), Color(0xFF000000)],
-                  stops: [(p * 1.4 - .4).clamp(0, 1), (p * 1.4 + .001).clamp(0, 1)],
-                ).createShader(r),
-                child: IgnorePointer(child: e),
-              ),
-            ),
-          ),
-        );
+        return Efface(1 - _a.value, sens: sens, child: e!);
       },
     );
   }

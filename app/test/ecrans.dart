@@ -932,6 +932,12 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Contacts');
     await touche(t, 'Moment de Lina, encore 2 jours');
   },
+  'momfini': (t) async {
+    await onglet(t, 'Contacts');
+    source(t).avance(const Duration(hours: 16));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(milliseconds: 260));
+  },
   'momneuf': (t) async {
     await onglet(t, 'Contacts');
     await touche(t, 'Ajouter un Moment');

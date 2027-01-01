@@ -46,7 +46,8 @@ class SourceEssai extends Source {
   /// La réponse au changement de clé se perd.
   var perdue = false;
 
-  final DateTime? _fixe;
+  DateTime? _fixe;
+  void avance(Duration d) => _fixe = _fixe!.add(d);
   @override
   DateTime get maintenant => _fixe ?? DateTime.now();
 

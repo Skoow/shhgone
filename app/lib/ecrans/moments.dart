@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
@@ -8,6 +10,7 @@ import '../commun/composants.dart';
 import '../commun/decompte.dart';
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
+import '../commun/efface.dart';
 import '../commun/emoji.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
@@ -32,62 +35,139 @@ const _blanc = Color(0xFFFFFFFF);
 final _sous = style(13.5, 400, const Color(0xD9FFFFFF)).copyWith(height: 1.25);
 const _tous = 'Mes contacts';
 
-class RangeeMoments extends StatelessWidget {
+class RangeeMoments extends StatefulWidget {
   const RangeeMoments({super.key});
+  @override
+  State<RangeeMoments> createState() => _RangeeMomentsState();
+}
+
+class _RangeeMomentsState extends State<RangeeMoments> {
+  /// Les vignettes à l'écran : celles de la source, et celles qui finissent de s'effacer.
+  var _vues = <_Vignette>[];
+  final _partis = <String>{};
+
+  void _relit(Source s, DateTime n) {
+    Moment? dernier(List<Moment> l) => l.where((m) => m.fin.isAfter(n)).lastOrNull;
+    final l = [
+      if (dernier(s.mesMoments) case final m?) _Vignette('', m, onTap: () => _ouvre(context, (_) => const _Vue(null))),
+      for (final (p, tous) in s.moments)
+        if (!s.cachee(p.id))
+          if (dernier(tous) case final m?)
+            _Vignette(
+              p.id,
+              m,
+              nom: p.nom,
+              vu: s.momentsVus(p.id),
+              onTap: () => _ouvre(context, (_) => _Vue(p, moments: tous)),
+            ),
+    ];
+    final ici = {for (final v in l) v.de};
+    _partis.removeAll(ici);
+    for (final (i, v) in _vues.indexed) {
+      if (ici.contains(v.de)) continue;
+      _partis.add(v.de);
+      l.insert(min(i, l.length), v);
+    }
+    _vues = l;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), miens = s.mesMoments;
+    final s = Donnees.of(context), c = Th.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Titre('Moments', marge: EdgeInsets.fromLTRB(24, 9, 24, 0)),
         SizedBox(
           height: 140,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            children: [
-              Touche(
-                nom: 'Ajouter un Moment',
-                onTap: () => nouveauMoment(context),
-                child: Container(
-                  width: 84,
-                  height: 124,
-                  margin: const EdgeInsets.fromLTRB(5, 5, 15, 11),
-                  decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 21,
-                        top: 34,
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
-                          child: Ic('plus', taille: 22, couleur: c.sur),
+          child: Seconde((n) {
+            _relit(s, n);
+            return ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                Touche(
+                  nom: 'Ajouter un Moment',
+                  onTap: () => nouveauMoment(context),
+                  child: Container(
+                    width: 84,
+                    height: 124,
+                    margin: const EdgeInsets.fromLTRB(5, 5, 15, 11),
+                    decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 21,
+                          top: 34,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
+                            child: Ic('plus', taille: 22, couleur: c.sur),
+                          ),
                         ),
-                      ),
-                      _Bas('Ajouter', c.encre),
-                    ],
+                        _Bas('Ajouter', c.encre),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (miens.isNotEmpty) _Vignette(miens.last, onTap: () => _ouvre(context, (_) => const _Vue(null))),
-              for (final (p, l) in s.moments.where((m) => !s.cachee(m.$1.id)))
-                _Vignette(
-                  l.last,
-                  nom: p.nom,
-                  vu: s.momentsVus(p.id),
-                  onTap: () => _ouvre(context, (_) => _Vue(p, moments: l)),
-                ),
-            ],
-          ),
+                for (final v in _vues)
+                  _SenVa(
+                    key: ValueKey(v.de),
+                    parti: _partis.contains(v.de),
+                    fini: () => setState(() {
+                      _partis.remove(v.de);
+                      _vues = [..._vues.where((x) => x.de != v.de)];
+                    }),
+                    child: v,
+                  ),
+              ],
+            );
+          }),
         ),
       ],
     );
   }
+}
+
+class _SenVa extends StatefulWidget {
+  const _SenVa({super.key, required this.parti, required this.fini, required this.child});
+  final bool parti;
+  final VoidCallback fini;
+  final Widget child;
+  @override
+  State<_SenVa> createState() => _SenVaState();
+}
+
+class _SenVaState extends State<_SenVa> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: Efface.duree);
+
+  @override
+  void didUpdateWidget(_SenVa avant) {
+    super.didUpdateWidget(avant);
+    if (widget.parti == avant.parti) return;
+    _a.value = 0;
+    if (!widget.parti) return;
+    _a.animateTo(1, duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : null).whenComplete(widget.fini);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => !widget.parti
+      ? widget.child
+      : ExcludeSemantics(
+          child: AnimatedBuilder(
+            animation: _a,
+            child: widget.child,
+            builder: (_, e) => Efface(_a.value, sens: -1, axe: Axis.horizontal, child: e!),
+          ),
+        );
 }
 
 class _Bas extends StatelessWidget {
@@ -111,67 +191,55 @@ class _Bas extends StatelessWidget {
   );
 }
 
-/// La photo, le temps qui lui reste, et le contour qui se vide jusqu'à son effacement.
+/// La photo, le temps qui lui reste, et le même contour que l'heure d'un message.
 class _Vignette extends StatelessWidget {
-  const _Vignette(this.m, {this.nom, required this.onTap, this.vu = false});
-  final Moment m;
+  const _Vignette(this.de, this.m, {this.nom, required this.onTap, this.vu = false});
 
-  /// Rien pour le mien.
+  /// Son compte ; vide pour le mien.
+  final String de;
+  final Moment m;
   final String? nom;
   final bool vu;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Seconde((n) {
-      final reste = m.fin.difference(n), part = reste.inMilliseconds / m.fin.difference(m.heure).inMilliseconds;
-      final ton = vu
-          ? c.gris
-          : part < .25
-          ? c.danger
-          : c.action;
-      return Touche(
-        nom: '${nom == null ? 'Mon Moment' : 'Moment de $nom${vu ? ', déjà vu' : ''}'}, encore ${rebours(reste)}',
-        onTap: onTap,
-        child: Container(
-          width: 94,
-          margin: const EdgeInsets.only(right: 10, bottom: 6),
-          child: TweenAnimationBuilder(
-            tween: Tween(begin: 0.0, end: 1.0),
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 1100),
-            curve: vite,
-            builder: (_, v, e) => CustomPaint(
-              painter: ContourTemps(1, c.creux, trait: 3, rayon: 23.5, change: false),
-              foregroundPainter: ContourTemps(part * v, ton, trait: 3, rayon: 23.5, change: false),
-              child: e,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.memory(m.image, fit: BoxFit.cover, cacheHeight: 400),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment(0, -.1),
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x00000000), Color(0xAA000000)],
-                        ),
+    final c = Th.of(context), reste = m.fin.difference(Donnees.lis(context).maintenant);
+    final part = reste.inMilliseconds / m.fin.difference(m.heure).inMilliseconds;
+    return Touche(
+      nom: '${nom == null ? 'Mon Moment' : 'Moment de $nom${vu ? ', déjà vu' : ''}'}, encore ${rebours(reste)}',
+      onTap: onTap,
+      child: Container(
+        width: 94,
+        margin: const EdgeInsets.only(right: 10, bottom: 6),
+        child: CustomPaint(
+          painter: ContourTemps(1, c.encre.withValues(alpha: .09), trait: 3, rayon: 23.5, change: false),
+          foregroundPainter: ContourTemps(part, c.action, trait: 3, rayon: 23.5, opacite: vu ? .5 : 1),
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.memory(m.image, fit: BoxFit.cover, cacheHeight: 400),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(0, -.1),
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x00000000), Color(0xAA000000)],
                       ),
                     ),
-                    _Bas(nom ?? 'Le mien', _blanc, reste: reboursCourt(reste)),
-                  ],
-                ),
+                  ),
+                  _Bas(nom ?? 'Le mien', _blanc, reste: rebours(reste)),
+                ],
               ),
             ),
           ),
         ),
-      );
-    });
+      ),
+    );
   }
 }
 
@@ -609,9 +677,11 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                             overflow: TextOverflow.ellipsis,
                             style: style(16.5, 600, _blanc).copyWith(height: 1.25),
                           ),
-                          Text(
-                            '${ilYa(m.heure, s.maintenant)}${mien ? '' : ', encore ${reboursCourt(m.fin.difference(s.maintenant))}'}',
-                            style: _sous,
+                          Seconde(
+                            (n) => Text(
+                              '${ilYa(m.heure, n)}${mien ? '' : ', encore ${rebours(m.fin.difference(n))}'}',
+                              style: _sous,
+                            ),
                           ),
                           if (!mien && m.instant)
                             Row(

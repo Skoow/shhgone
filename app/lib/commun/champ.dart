@@ -211,7 +211,6 @@ class Recherche extends StatelessWidget {
                 ),
         ),
         ...fins,
-        if (fins.isNotEmpty) const SizedBox(width: 6),
       ],
     );
   }

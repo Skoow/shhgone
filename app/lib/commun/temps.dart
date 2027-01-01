@@ -99,10 +99,6 @@ String rebours(Duration d) {
       : '$j jour${j > 1 ? 's' : ''}';
 }
 
-/// [rebours] à une seule unité, où la place manque : « 2 j », « 15 h », « 42 min ».
-String reboursCourt(Duration d) =>
-    d.inHours > 0 && d.inDays == 0 ? '${d.inHours} h' : rebours(d).replaceFirst(RegExp(r'\sjours?'), '\u00A0j');
-
 String moisCourt(DateTime d) => _moisCourts[d.month - 1];
 String mois(DateTime d) => _mois[d.month - 1];
 

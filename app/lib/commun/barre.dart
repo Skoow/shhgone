@@ -104,7 +104,7 @@ class _LogoReseauState extends State<_LogoReseau> with SingleTickerProviderState
   );
 }
 
-/// Un bouton de la barre, et son nombre au coin de l'icône.
+/// Un bouton de la barre ; avec un nombre, une capsule teintée qui porte l'icône puis le nombre.
 class BoutonBarre extends StatelessWidget {
   const BoutonBarre(
     this.icone, {
@@ -123,34 +123,26 @@ class BoutonBarre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
+    final c = Th.of(context), compte = nombre > 0;
+    final i = Ic(icone, taille: 29, couleur: compte ? c.action : couleur ?? c.gris, gras: gras);
     return Touche(
       nom: nom,
       onTap: onTap,
       retrait: .92,
-      child: SizedBox.square(
-        dimension: 44,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 2.5,
-              top: 9.5,
-              child: Ic(icone, taille: 29, couleur: couleur ?? c.gris, gras: gras),
-            ),
-            if (nombre > 0)
-              Positioned(
-                right: -1,
-                top: 2,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: StadiumBorder(side: BorderSide(color: c.carte, width: 2, strokeAlign: 1)),
-                  ),
-                  child: Nombre(nombre, haut: 17, corps: 10.5),
+      child: SizedBox(
+        width: compte ? null : (MediaQuery.sizeOf(context).width <= 350 ? 36 : 44),
+        height: 44,
+        child: !compte
+            ? Center(child: i)
+            : Container(
+                margin: const EdgeInsets.all(2),
+                padding: const EdgeInsets.only(left: 8, right: 9),
+                decoration: BoxDecoration(
+                  color: c.action.withValues(alpha: .13),
+                  borderRadius: BorderRadius.circular(20),
                 ),
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [i, Nombre(nombre)]),
               ),
-          ],
-        ),
       ),
     );
   }

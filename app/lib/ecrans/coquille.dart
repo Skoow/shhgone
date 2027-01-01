@@ -413,13 +413,14 @@ class _Onglet extends StatelessWidget {
             ),
             if (nombre > 0)
               Positioned(
-                left: 19,
-                top: -1,
+                left: 26,
+                top: -1.5,
                 child: Nombre(
                   nombre,
                   fond: o == Onglet.appels ? c.manque : null,
                   encre: o == Onglet.appels ? const Color(0xFFFFFFFF) : null,
-                  haut: 19,
+                  haut: 17,
+                  corps: 10.5,
                 ),
               ),
           ],

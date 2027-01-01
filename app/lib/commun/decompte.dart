@@ -24,7 +24,10 @@ class _SecondeState extends State<Seconde> {
   @override
   void initState() {
     super.initState();
-    _tic = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+    _tic = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Derrière un autre onglet, rien à redessiner.
+      if (TickerMode.valuesOf(context).enabled) setState(() {});
+    });
   }
 
   @override

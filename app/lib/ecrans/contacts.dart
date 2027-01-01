@@ -83,7 +83,7 @@ class _EcranContactsState extends State<EcranContacts> {
             'demande',
             nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
             couleur: c.action,
-            gras: 5,
+            gras: 4,
             nombre: demandes,
             onTap: () => mesDemandes(context),
           ),

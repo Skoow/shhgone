@@ -17,10 +17,10 @@ Path tour(Size t, double b, double r) {
 
 /// Le contour qui se vide avec le temps, et qui rougit : ce qui reste avant l'effacement.
 class ContourTemps extends CustomPainter {
-  ContourTemps(this.part, this.couleur, {this.trait = 1.2, this.rayon = 10.4, this.change = true});
+  ContourTemps(this.part, this.couleur, {this.trait = 1.2, this.rayon = 10.4, this.change = true, this.opacite = 1});
 
   /// La part qui reste, de 1 à 0.
-  final double part, trait, rayon;
+  final double part, trait, rayon, opacite;
   final Color couleur;
 
   /// Vire au rose, à l'orange puis au rouge ; sinon garde sa couleur.
@@ -55,10 +55,10 @@ class ContourTemps extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = change && p > .75 ? trait * (1 + .5 * ((p - .75) / .15).clamp(0, 1)) : trait
-        ..color = change ? _teinte(p) : couleur,
+        ..color = (change ? _teinte(p) : couleur).withValues(alpha: couleur.a * opacite),
     );
   }
 
   @override
-  bool shouldRepaint(ContourTemps o) => o.part != part || o.couleur != couleur;
+  bool shouldRepaint(ContourTemps o) => o.part != part || o.couleur != couleur || o.opacite != opacite;
 }
