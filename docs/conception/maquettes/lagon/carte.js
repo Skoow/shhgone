@@ -45,7 +45,7 @@ const pins = (q) => pointeur(q, `${recu(q)} autre`) + (directs.get(q) & 1 ? poin
 // Où est chacun, sur le plan (toujours dans une rue), et quand sa position a été reçue.
 const MOI = surPlace(296, 470), OU = { sarah: [116, 512, "à l'instant", "1,2 km"], lina: [250, 330, "il y a 1 min", "650 m"], papa: [270, 304, "il y a 2 min", "2,4 km"], awa: [318, 262, "16:52", "900 m"] }, ou = (q) => OU[q] || [152, 440, "il y a 3 min", "2 km"], deMoi = (q) => `${ou(q)[3]} de vous`;
 const poseSur = (m, p, [x, y]) => { const e = Math.max(m.offsetWidth / 390, m.offsetHeight / 844); p.style.left = (x - 195) * e + m.offsetWidth / 2 + "px"; p.style.top = (y - 422) * e + m.offsetHeight / 2 + "px"; };
-const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
+const quiPartage = () => [...directs].filter(([k, d]) => d & 2 && !caches.has(k)).map(([k]) => k);
 // Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
 const boutonDirect = (q) => (directs.get(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${deMoi(q)} : voir la carte"><i>${ic("map-pin!")}</i></button>` : "");
 const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À ${deMoi(q)}<i>${ou(q)[2]}</i></span></button>` : "");

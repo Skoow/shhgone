@@ -44,15 +44,15 @@ Object.assign(ACT, {
   // pas : elle ne trahit pas qu'il y a des discussions cachées.
   cache(x, b) {
     if (!codePrive) return x.feuille(`<h2>D'abord, un code secret</h2><div class="dessinf">${duo2("eye-slash")}<p>Il sert à retrouver les discussions cachées. À choisir une seule fois.</p></div>${gros("Choisir mon code", "codeprive", "", `data-k="${b.dataset.k}"`)}`);
-    const k = b.dataset.k; caches.add(k); revele = false; x.va("discussions"); x.dit(CERCLES.some((c) => c.m.includes(k)) ? "Cachée, mais toujours sur la Carte" : "Cachée partout, sauf avec le code", 0, 0, "eye-slash");
+    const k = b.dataset.k; caches.add(k); revele = false; x.va("discussions"); x.dit(directs.get(k) & 1 ? "Cachée. Votre position reste partagée" : "Cachée partout, sauf avec le code", 0, 0, "eye-slash");
   },
   decache(x, b) { const k = b.dataset.k; caches.delete(k); relit(x); },
   // Un petit dessin montre où le code se tape : il s'écrit dans la recherche, et la discussion apparaît dessous.
-  codeprive(x, b) { x.acacher = b?.dataset.k; scanne(x, () => { x.feuille(`<h2>Code secret</h2><div class="democ" role="img" aria-label="Le code se tape dans Rechercher, en haut de Discussions, puis se valide au clavier"><p>${ic("magnifying-glass")}<span></span><kbd>${ic("key-return")}</kbd></p><div>${duo2("eye-slash")}<span><i></i><i></i></span></div></div><div class="champl codes"><input data-s="prive" placeholder="Nouveau code" aria-label="Nouveau code, 4 à 12 lettres ou chiffres" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"><span>4 à 12 signes</span></div>${gros("Enregistrer", "codepriveok", "", "disabled")}`); }); },
+  codeprive(x, b) { x.acacher = b?.dataset.k; scanne(x, () => { x.feuille(`<h2>Code secret</h2><div class="democ" role="img" aria-label="Le code se tape dans Rechercher, en haut de Discussions, puis se valide au clavier"><p>${ic("magnifying-glass")}<span></span><kbd>${ic("key-return")}</kbd></p><div>${duo2("eye-slash")}<span><i></i><i></i></span></div></div><div class="champl codes"><input data-s="prive" inputmode="numeric" placeholder="Nouveau code" aria-label="Nouveau code, 4 à 6 chiffres" autocomplete="off" maxlength="6"><span>4 à 6 chiffres</span></div>${gros("Enregistrer", "codepriveok", "", "disabled")}`); }); },
   refermec(x) { revele = false; relit(x); },
-  codepriveok(x) { codePrive = $("[data-s=prive]", x.el).value.toLowerCase(); const k = x.acacher; x.acacher = 0; if (k) return ACT.cache(x, { dataset: { k } }); x.ferme(); x.dit("Code enregistré"); },
+  codepriveok(x) { codePrive = $("[data-s=prive]", x.el).value; const k = x.acacher; x.acacher = 0; if (k) return ACT.cache(x, { dataset: { k } }); x.ferme(); x.dit("Code enregistré"); },
 });
-// Lettres et chiffres seulement ; majuscule ou minuscule, c'est le même code : le clavier en met une tout seul au début de la recherche.
-SAISIE.prive = (x, i) => { const v = i.value.replace(/[^\p{L}\p{N}]/gu, ""), n = v.length; if (v !== i.value) i.value = v; i.nextElementSibling.textContent = n < 4 ? (n ? `encore ${4 - n}` : "4 à 12 signes") : ""; $(".democ p span", x.el).textContent = "•".repeat(n); $(".democ", x.el).classList.toggle("ok", n > 3); $(".feuille .gros", x.el).disabled = n < 4; };
+// Quatre à six chiffres, au choix.
+SAISIE.prive = (x, i) => { const v = i.value.replace(/\D/g, "").slice(0, 6), n = v.length; if (v !== i.value) i.value = v; i.nextElementSibling.textContent = n < 4 ? (n ? `encore ${4 - n}` : "4 à 6 chiffres") : ""; $(".democ p span", x.el).textContent = "•".repeat(n); $(".democ", x.el).classList.toggle("ok", n > 3); $(".feuille .gros", x.el).disabled = n < 4; };
 // Le bon code tapé dans la recherche puis validé au clavier montre les discussions cachées ; un mauvais ne se distingue pas d'une recherche vide.
-const chercheCode = (x, i) => { if (!codePrive || i.value.trim().toLowerCase() !== codePrive) return i.blur(); i.value = ""; i.blur(); revele = true; relit(x); };
+const chercheCode = (x, i) => { if (!codePrive || i.value.trim() !== codePrive) return i.blur(); i.value = ""; i.blur(); revele = true; relit(x); };

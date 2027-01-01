@@ -13,7 +13,7 @@ const INFOS = {
   strict: "Compte introuvable, présence masquée, notifications sans nom. Les réglages reviennent comme avant à la désactivation.",
   enligne: "Masquer sa présence, sa saisie ou sa lecture cache aussi celles des autres.",
   ip: "Les appels passent par un relais, qui n'entend rien. L'autre personne ne voit pas votre adresse IP.",
-  cachees: "Une discussion cachée quitte Discussions, Contacts et Appels. Pour la revoir, taper le code dans Rechercher. Une position partagée reste sur la Carte.",
+  cachees: "Une discussion cachée quitte Discussions, Contacts, Appels et la Carte. Pour la revoir, taper le code dans Rechercher.",
   secours: "Sans passkey ni clé de récupération, personne ne peut rouvrir le compte, nous non plus.",
 };
 const pi = (k) => `<span class="info" role="button" tabindex="0" data-a="voir" data-v="${k}" aria-label="En savoir plus">i</span>`;
@@ -241,7 +241,7 @@ Object.assign(ECRANS, {
   // Premier lancement : trois écrans courts, chacun montre un geste de l'app. « Passer » sort tout de suite.
   guide: (x) => { const p = x.pas || 0, [d, t, s] = GUIDE[p]; return `<div class="ecran guidee"><button class="passer" data-a="guidefin">Passer</button><div class="scene3">${d}</div><h1>${t}</h1><p>${s}</p><div class="pas3">${GUIDE.map((_, i) => `<span ${i === p ? 'class="ici3"' : ""}></span>`).join("")}</div>${gros(p < GUIDE.length - 1 ? "Continuer" : "C'est parti", "guidesuite")}</div>`; },
   bloques: () => page("Bloqués", BLOQUES.length ? `<div class="enteteb blqh"><p class="rangb">${BLOQUES.slice(0, 5).map(([k]) => av(k)).join("")}<i>${ic("prohibit")}</i></p><b>${BLOQUES.length} personne${BLOQUES.length > 1 ? "s bloquées" : " bloquée"}</b><p>Aucun message, aucun appel, compte introuvable, avec toutes leurs identités.</p></div><div class="idl blq">${BLOQUES.map(([k, d]) => `<div class="idr"><span class="li">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span><span>Depuis le ${d}</span></span></span><button class="idd" data-a="debloque" data-k="${k}">Débloquer</button></div>`).join("")}</div>` : entete("shield-check", "Aucune personne bloquée", "Une personne se bloque depuis sa fiche."), "confid"),
-  confid: () => page("Confidentialité", vueDeMoi() + gr(rSw("strict")) + section("Compte", rOpt("demander")) + section("Groupes", rOpt("groupes"), rOpt("horsc"), rSw("accord")) + section("Présence", rSw("enligne"), rSw("ecrit"), rSw("vu")) + section("Moments", rOpt("moments")) + section("Position", rg("map-pin", "Ma position partagée", voitMoi().length ? `Partagée avec ${noms(voitMoi())}` : "Non partagée", "@famille")) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
+  confid: () => page("Confidentialité", vueDeMoi() + gr(rSw("strict")) + section("Compte", rOpt("demander")) + section("Groupes", rOpt("groupes"), rOpt("horsc"), rSw("accord")) + section("Présence", rSw("enligne"), rSw("ecrit"), rSw("vu")) + section("Moments", rOpt("moments")) + section("Position", rg("map-pin", "Ma position partagée", vus(voitMoi()).length ? `Partagée avec ${noms(vus(voitMoi()))}` : "Non partagée", "@famille")) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
   notifs: () => page("Notifications", bandeauStrict() + exNotif() + section("Affichage", rOpt("notif"), rSw("demnotif")) + section("Sons et vibrations", rOpt("son"), rSw("vibre"), rOpt("horaires"))),
   verrou: () => page("Verrouillage", entete("lock-simple!", OPT.delai[3] === 4 ? "Verrouillage désactivé" : OPT.delai[3] ? `Verrouillée ${OPT.delai[2][OPT.delai[3]].toLowerCase()}` : "Verrouillée dès la sortie", OPT.delai[3] === 4 ? "Toute personne qui tient le téléphone peut lire les discussions." : "Face ID, empreinte ou code du téléphone à l'ouverture de l'application.", OPT.delai[3] === 4 ? "grave" : "", [0, .25, .5, .8, 1][OPT.delai[3]]) + section("Application", rOpt("delai")) + section("Discussions verrouillées", rOpt("verdisc")) + section("Discussions cachées", rg("eye-slash", ti("Code secret", "cachees"), codePrive ? "Défini" : "Non défini", "codeprive"))),
   // Tout ce qui touche au compte est derrière Face ID : une personne qui trouve le téléphone ouvert n'y entre pas.
@@ -297,8 +297,10 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 // et le message ne quitte son téléphone qu'après. Une seule réponse.
 const maQuestion = (t, suite) => `<div class="rdv valide"><div class="scelle">${CADENAS}<b class="sc"><em>${t}</em></b></div>${suite}</div>`;
 const saReponse = (n, r) => `<p class="repq"><small>${n} répond</small>${r}</p><div><button data-a="reprefuse">Refuser</button><button class="p" data-a="repvalide">Accepter</button></div>`;
-// Les trois essais sont un anneau en trois parts autour du visage : une part s'éteint à chaque échec.
-const anneau3 = (n) => `<span class="an3" role="img" aria-label="Essai ${Math.min(3, n + 1)} sur 3"><svg viewBox="0 0 64 64" aria-hidden="true">${[0, 1, 2].map((k) => `<path class="${k < n ? "off" : ""} ${k === n - 1 ? "vient" : ""}" d="M36.2 4.300A28 28 0 0 1 58.100 42.200" transform="rotate(${k * 120} 32 32)"/>`).join("")}</svg>${ic("user-focus")}</span>`;
+// Les trois essais : trois marques. Une croix pour chaque échec, un point plein pour ce qui reste.
+const marques = (n) => `<span class="tentes" role="img" aria-label="${3 - n} essai${3 - n > 1 ? "s" : ""} sur 3">${[0, 1, 2].map((k) => `<i class="${k < n ? "non" : ""} ${k === n - 1 ? "vient" : ""}">${k < n ? ic("x") : ""}</i>`).join("")}</span>`;
+// Faciles pour un proche, difficiles pour un inconnu : aucune réponse ne se lit sur un profil.
+const QUESTIONS = ["Où s'est-on rencontrés ?", "Qui nous a présentés ?", "Notre dernier repas ensemble ?", "Quel est mon surnom ?", "Notre dernier fou rire ?"];
 const SCELLES = [];
 const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;
@@ -328,8 +330,11 @@ const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
 // Chez l'expéditeur : chaque essai raté se compte sur son message ; au troisième, il est effacé des deux côtés.
 let essaiRate = false;
-const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { $(".visr", p)?.remove(); $(".att", p)?.remove(); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr">${anneau3(n)}<span>Visage non reconnu</span></div>`); if (!m.nextElementSibling) m.parentNode.scrollTop = 1e6; }); }, 2400 * n));
-const garde = (contenu) => `<div class="msggarde">${CADENAS}<div>${contenu}</div></div>`;
+const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { refermeGarde(m); $$(".visr,.att", p).forEach((z) => z.remove()); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr"><span>Visage non reconnu</span>${marques(n)}</div>`); if (!m.nextElementSibling) m.parentNode.scrollTop = 1e6; }); }, 2400 * n));
+// Chez l'expéditeur aussi, la bulle reste fermée : un toucher la rouvre, un autre la referme, et quitter la discussion la referme.
+const GARDES = [], fermee = (n) => { const [c, photo] = GARDES[n], [i, s] = SORTE[photo ? "photo" : c.includes("voc") ? "vocal" : "texte"]; return `<div class="scelle mgarde" data-g="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour revoir</em></b></div><button class="toucher" data-a="revoir" aria-label="Revoir le message protégé"></button>`; };
+const garde = (contenu, photo) => fermee(GARDES.push([contenu, photo]) - 1);
+const refermeGarde = (m) => { const g = $(".msggarde", m); if (!g) return; m.classList.remove("revu", "photo"); $(".toucher", m)?.remove(); g.outerHTML = fermee(g.dataset.g); };
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
 // Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou tout de suite si on quitte la discussion ou l'app ;
@@ -415,10 +420,12 @@ const ACT = {
   // Grisées, les voix se voient mais ne se prennent pas : l'interrupteur se signale.
   voixgrise(x, b) { if (!b.closest(".gris")) return false; const s = $(".feuille [data-a=voixon] .int", x.el); if (!fige()) s.animate([{}, { scale: 1.18 }, {}], { duration: T3, easing: VITE }); return true; },
   voixchoix(x, b) { if (ACT.voixgrise(x, b)) return; const v = b.dataset.q; if (["reglages", "appel"].includes(x.nom)) { voixGardee = v; $$(".voixg button", x.el).forEach((q) => q.setAttribute("aria-pressed", q === b)); return poseVoix(x, v); } x.ferme(); if (x.vocal) x.stop(); x.ajoute(x.scelle[0] + VMOD, ""); },
-  protface(x) { x.ferme(); if (x.vocal) x.stop(); $(".guide", x.el)?.remove(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
+  protface(x) { x.ferme(); if (x.vocal) x.stop(); $(".guide", x.el)?.remove(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(...x.scelle), "prot"); },
   // Personne non confirmée : le message attend sur mon téléphone ; il part quand j'ai jugé sa réponse bonne.
-  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Question à ${n}${PI}</h2><p class="aide" hidden>Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.</p><div class="qenv">${duo2("question")}<input data-s="motprot" maxlength="80" placeholder="Votre question" aria-label="Votre question" autocomplete="off"><p class="qsug">${["Où s'est-on rencontrés ?", "Notre dernier repas ?"].map((q) => `<button data-a="qsug">${q}</button>`).join("")}</p></div><p class="qmsg">${ic("lock-simple!")}<span>${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
-  qsug(x, b) { const i = $("[data-s=motprot]", x.el); i.value = b.textContent.replace(/\u00a0/g, " "); i.dispatchEvent(new Event("input", { bubbles: true })); },
+  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Question à ${n}${PI}</h2><p class="aide" hidden>Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.</p><p class="qmsg">${ic("lock-simple!")}<span>${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p><div class="qliste" role="radiogroup" aria-label="Question">${QUESTIONS.map((q) => `<button role="radio" aria-checked="false" data-a="qsug"><span>${q}</span><i class="rad">${ic("check")}</i></button>`).join("")}<button role="radio" aria-checked="false" data-a="qperso">${ic("pencil-simple")}<span>Poser ma propre question</span></button><label hidden>${ic("pencil-simple")}<input data-s="motprot" maxlength="80" placeholder="Votre question" aria-label="Votre question" autocomplete="off"></label></div>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
+  qpose(x, t, perso) { const l = $(".qliste", x.el), i = $("input", l); $$("[role=radio]", l).forEach((b) => b.setAttribute("aria-checked", !perso && b.textContent === t)); $("[data-a=qperso]", l).hidden = perso; $("label", l).hidden = !perso; i.value = perso ? "" : t.replace(/\u00a0/g, " "); SAISIE.motprot(x, i); if (perso) i.focus(); },
+  qsug(x, b) { ACT.qpose(x, b.textContent, false); },
+  qperso(x) { ACT.qpose(x, "", true); },
   motenvoie(x) {
     const q = x.qui, n = NOMS[q], t = esc($("[data-s=motprot]", x.el).value.trim()), perdu = PERDU.delete(q); x.ferme(); if (x.vocal) x.stop(); const i = $(".champ textarea", x.el); $(".guide", x.el)?.remove(); if (i) { i.value = ""; x.bouton(); }
     x.ajoute(maQuestion(t, `<p class="quest att">${ic("hourglass-medium")}En attente de sa réponse</p>`), "prot"); if (perdu) PERDU.add(q);
@@ -427,13 +434,13 @@ const ACT = {
   tard(x, b) { tard = !tard; b.setAttribute("aria-checked", tard); },
   descelle(x, b) {
     const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n], p = s.parentNode, m = p.closest(".b"); b.remove(); $("em", s).hidden = true; let n = 0;
-    allonge(p, `<div class="quest face">${anneau3(0)}<b>Face ID</b></div>`);
+    const scan = `<span class="an3">${ic("user-focus")}</span><b>Face ID</b>`, voit = () => m.scrollIntoView({ block: "nearest", behavior: "smooth" }); allonge(p, `<div class="quest face">${scan}</div>`); voit();
     // Visage non reconnu : trois essais, comptés à l'écran ; au troisième, le message s'efface et l'expéditeur le sait.
     const essai = () => setTimeout(() => {
       const f = $(".face", p); if (!f) return; if (!essaiRate) return devoile(x, s, c); n++;
       if (n === 3) return rate(m, "Visage non reconnu", "Message effacé");
-      grandit(p, () => { f.innerHTML = `${anneau3(n)}<b>Visage non reconnu</b><button data-a="refface">Réessayer</button>`; }); if (!fige()) f.animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
-      p.refaire = () => { grandit(p, () => { f.innerHTML = `${anneau3(n)}<b>Face ID</b>`; }); essai(); };
+      grandit(p, () => { f.innerHTML = `${CADENAS}<b>Visage non reconnu</b>${marques(n)}<button data-a="refface">Réessayer</button>`; }); voit(); if (!fige()) $(".cad", f).animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
+      p.refaire = () => { grandit(p, () => { f.innerHTML = scan + marques(n); }); essai(); };
     }, 900); essai();
   },
   // Acceptée, le message arrive fermé : il ne se lit qu'une fois, la personne l'ouvre quand elle est prête.
@@ -444,9 +451,11 @@ const ACT = {
     setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".repq,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
   },
   fermer(x) { x.ferme(); },
+  revoir(x, b) { const m = b.closest(".b"), p = $(".peau", m), g = $(".mgarde", p); grandit(p, () => { if (!g) return refermeGarde(m); const n = g.dataset.g, [c, photo] = GARDES[n], voc = c.includes("voc"); $(".toucher", p).remove(); m.classList.add("revu"); m.classList.toggle("photo", !!photo);
+    g.outerHTML = `<div class="msggarde" data-g="${n}">${voc ? `<button class="refg" data-a="revoir" aria-label="Refermer">${CADENAS}</button>` : CADENAS}<div>${c}</div></div>${voc ? "" : `<button class="toucher" data-a="revoir" aria-label="Refermer"></button>`}`; }); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
   refface(x, b) { b.closest(".peau").refaire(); },
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
-  repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(c[0]), "prot " + c[1]); if (essaiRate) essaisRates(x, $(".fil", x.el).lastElementChild); },
+  repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(...c), "prot"); if (essaiRate) essaisRates(x, $(".fil", x.el).lastElementChild); },
   // Refuser : le message est effacé chez l'autre, et sa vérification tombe.
   reprefuse(x, b) { const q = x.qui, d = "Réponse refusée. Message non envoyé."; x.efface(b.closest(".b")); OSES.delete(q); if (VERIF.delete(q)) { PERDU.add(q); return plusVerifie(x, d); } poseSys(x, grave(q, "shield-warning", `${NOMS[q]} n'est pas confirmé`, d)); },
   voir(x, b) {
