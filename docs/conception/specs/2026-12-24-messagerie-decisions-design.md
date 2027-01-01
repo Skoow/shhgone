@@ -1899,3 +1899,16 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Lire** : « Télécharger les textes » dans le panneau, puis `shhlire` sur son ordinateur, clé en saisie masquée, sans connexion ni fichier écrit.
   - **Écart à la proposition** : l'identité visée et le motif sont dans le texte scellé, pas à côté ; sinon tout devenait illisible dès que la personne changeait de clé.
   - **Reste** : créer la clé, mettre sa partie publique dans l'app, les photos (avec les Moments). Conception `2026-12-31-blocages-design.md` §9.
+- **D42-289, réponses du propriétaire** (1er janvier 2027) :
+  - **Espace en ligne** : 3, 10 et 20 Go (remplace D42-285 ; choisi parmi les trois répartitions qu'il proposait). Y comptent les messages et fichiers envoyés, jusqu'à leur
+    réception (7 jours au plus), et les Moments en ligne. Rien de ce qui est reçu ou gardé sur le téléphone n'y compte.
+  - **Identités Premium** : 2 profils et 1 jetable. **Vidéo filmée dans une discussion** : 3 min ; Moment : 1 min.
+  - **Code des discussions cachées** : 4 à 6 chiffres ; après 5 codes faux, une pause qui s'allonge, sans rien afficher.
+  - **Canaux** : 1 000 abonnés ; l'administrateur voit les demandes et accepte ou non, comme dans un groupe ; il voit les membres et leur profil ; chacun voit le nombre de membres,
+    jamais qui ils sont. Pas de relecture extérieure payée : relecture par nous, comme le reste. Limite à écrire : notre propre relecture ne vaut pas un regard extérieur sur un
+    chiffrement nouveau.
+  - **Lecture des signalements** : par une interface web, comme la maquette du panneau. Retenu : elle s'ouvre sur l'ordinateur du propriétaire, à travers SSH ; jamais par le site ni par
+    l'app. Les pages viennent du programme local, le serveur ne donne que des données scellées : une page servie par un serveur compromis pourrait sinon voler la clé.
+  - **Âge de l'identité** : remplacer la coquille par un dessin propre à l'app, qui évolue sur 15 ans. Au toucher, la date de création, au mois près et de cette identité : une date
+    exacte ou celle du compte relierait deux identités d'une même personne.
+  - **À dessiner** : « Suis-je trouvable », « Je rentre », « On se rejoint », « Qui voit quoi de moi ». **Site** : plus tard.
