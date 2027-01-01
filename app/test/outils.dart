@@ -72,11 +72,12 @@ Future<void> touche(WidgetTester t, Object quoi) async {
 Future<void> gardeClef(WidgetTester t) async {
   final clef = t.widgetList<Text>(find.textContaining(RegExp(r'^[0-9A-Z]{4}$'))).map((x) => x.data!).toList();
   expect(clef, hasLength(8));
-  await touche(t, "Je l'ai gardée");
-  final n = int.parse(t.widget<Text>(find.textContaining(RegExp(r'^Retaper le groupe \d$'))).data!.substring(18));
+  await touche(t, find.text('Copier'));
+  await touche(t, find.text('Suivant'));
+  final n = int.parse(t.widget<Text>(find.textContaining(RegExp(r'^Saisir le groupe \d'))).data![17]);
   await t.enterText(find.byType(EditableText).last, clef[n - 1].toLowerCase());
   await pose(t);
-  await touche(t, 'Continuer');
+  await touche(t, find.text('Suivant'));
 }
 
 Future<void> onglet(WidgetTester t, String nom) => touche(t, find.bySemanticsLabel(RegExp('^$nom')).hitTestable().last);

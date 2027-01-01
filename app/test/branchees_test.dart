@@ -46,6 +46,7 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.photoProfil: (_profil, () => _nom('Changer ma photo')),
   Fonction.codeQr: (_profil, () => _nom('Mon QR code')),
   Fonction.scanner: (_profil, () => find.text('Scanner un code')),
+  Fonction.revoirClef: (ecrans['donnees']!, () => find.text('Afficher ma clé')),
   Fonction.changeCompte: (ecrans['donnees']!, () => find.text('Nom de compte')),
   Fonction.identites: (ecrans['reglages']!, () => find.text('Mes identités')),
   Fonction.espace: (ecrans['donnees']!, () => find.text('Fichiers')),

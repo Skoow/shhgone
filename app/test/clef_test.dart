@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:shhgone/commun/composants.dart';
 import 'package:shhgone/ecrans/clef.dart';
 
 import 'ecrans.dart';
@@ -29,7 +30,7 @@ void main() {
     expect(ordinaires, isEmpty);
   });
 
-  testWidgets('copiée, il ne reste que Suivant ; puis un groupe se retape avant de finir', (t) async {
+  testWidgets('Copier seul, puis Suivant ; un groupe se retape avant de finir', (t) async {
     const clef = 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-1000';
     await ouvre(t);
     var finie = false;
@@ -39,9 +40,10 @@ void main() {
     await t.binding.handlePopRoute();
     await t.tapAt(const Offset(20, 60));
     await pose(t);
+    expect(find.text('Suivant'), findsNothing);
+    final large = t.getSize(find.widgetWithText(Gros, 'Copier')).width;
     await touche(t, 'Copier');
-    expect(find.text('Copier'), findsNothing);
-    expect(find.text("Je l'ai gardée"), findsNothing);
+    expect(t.getSize(find.widgetWithText(Gros, 'Copier')).width, lessThan(large / 2));
 
     await touche(t, 'Suivant');
     expect(find.text('AAAA'), findsNothing);
@@ -49,17 +51,20 @@ void main() {
     expect(find.text('AAAA'), findsOne);
     await touche(t, 'Suivant');
 
-    final n = int.parse(t.widget<Text>(find.textContaining(RegExp(r'^Retaper le groupe \d$'))).data!.substring(18));
+    final n = int.parse(t.widget<Text>(find.textContaining(RegExp(r'^Saisir le groupe \d'))).data![17]);
     final champ = find.byType(EditableText).last;
     await t.enterText(champ, 'ZZZZ');
     await pose(t);
-    await touche(t, 'Continuer');
-    expect(find.text('Ce groupe ne correspond pas'), findsOne);
+    // Faux : le cadre le montre, sans phrase ; seul un lecteur d'écran la dit.
+    expect(find.text('Ce groupe ne correspond pas'), findsNothing);
+    expect(find.bySemanticsLabel('Ce groupe ne correspond pas'), findsOne);
+    expect(find.text('Suivant'), findsNothing);
     expect(finie, isFalse);
     // Le O et le I ne sont pas dans une clé : lus 0 et 1, comme par le moteur.
     await t.enterText(champ, clef.split('-')[n - 1].toLowerCase().replaceAll('0', 'o').replaceAll('1', 'i'));
     await pose(t);
-    await touche(t, 'Continuer');
+    expect(find.text('Précédent'), findsNothing);
+    await touche(t, 'Suivant');
     expect(finie, isTrue);
   });
 
@@ -68,7 +73,7 @@ void main() {
     Future<void> change() async {
       changeClef(contexte(t));
       await pose(t);
-      await touche(t, 'Changer');
+      await touche(t, 'Remplacer');
       await pose(t);
     }
 

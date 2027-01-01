@@ -1086,6 +1086,8 @@ class SourceEssai extends Source {
   @override
   Future<Connexion> entreAvecCode(String code) async => code == '79136865' ? entre() : Connexion.code;
   @override
+  Future<String?> maClef() async => _clef;
+  @override
   Future<({String cle, bool confirmee})?> changeClef() async => refuse ? null : (cle: _clef, confirmee: !perdue);
   @override
   Future<String> codeTelephone() async => _fixe != null ? '79136865' : '${10000000 + _hasard.nextInt(89999999)}';

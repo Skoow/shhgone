@@ -49,7 +49,8 @@ class EcranDonnees extends StatelessWidget {
               ),
             ),
           Ligne('device-mobile', 'Changer de téléphone', onTap: () => changeTelephone(context)),
-          Ligne('key', 'Changer ma clé de récupération', onTap: () => changeClef(context)),
+          if (s.sait(Fonction.revoirClef)) Ligne('key', 'Afficher ma clé', onTap: () => revoisClef(context)),
+          Ligne('arrows-clockwise', 'Remplacer ma clé', onTap: () => changeClef(context)),
         ]),
         Groupe(titre: 'Urgence', [
           Ligne(

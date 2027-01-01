@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,8 +17,9 @@ import '../commun/temps.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import '../theme/oklch.dart';
 
-/// Montre une clé de récupération neuve, la seule fois où elle se voit.
+/// Montre une clé de récupération neuve, et vérifie qu'elle est gardée.
 Future<void> montreClef(BuildContext context, String clef, {bool confirmee = true}) => feuille(
   context,
   titre: 'Clé de récupération',
@@ -28,7 +30,33 @@ Future<void> montreClef(BuildContext context, String clef, {bool confirmee = tru
   contenu: (_) => Abri(child: _Montre(clef.split('-'), confirmee: confirmee)),
 );
 
-enum _Pas { neuve, copiee, groupe }
+/// La clé d'un compte déjà ouvert, après le visage.
+Future<void> revoisClef(BuildContext context) async {
+  final s = Donnees.lis(context);
+  if (!await s.prouve()) return;
+  final clef = await s.maClef();
+  if (!context.mounted) return;
+  if (clef == null) return dit(context, 'Clé illisible sur ce téléphone', icone: 'x');
+  await feuille<void>(
+    context,
+    titre: 'Clé de récupération',
+    contenu: (f) => Abri(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 18,
+        children: [
+          _Huit([for (final g in clef.split('-')) Text(g, style: _lettres(f))]),
+          Gros('Copier', onTap: () => _copie(f, clef)),
+        ],
+      ),
+    ),
+  );
+}
+
+void _copie(BuildContext context, String clef) {
+  copie(clef);
+  dit(context, 'Clé copiée', icone: 'copy');
+}
 
 /// La clé, puis un de ses groupes à retaper : la preuve qu'elle est gardée.
 class _Montre extends StatefulWidget {
@@ -39,100 +67,195 @@ class _Montre extends StatefulWidget {
   State<_Montre> createState() => _MontreState();
 }
 
-class _MontreState extends State<_Montre> {
-  final _tape = TextEditingController(), _demande = Random().nextInt(8);
-  var _pas = _Pas.neuve, _faux = false;
+class _MontreState extends State<_Montre> with SingleTickerProviderStateMixin {
+  final _tape = TextEditingController(), _foyer = FocusNode(), _demande = Random().nextInt(8);
+  late final _tremble = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
+  var _copiee = false, _verifie = false, _faux = false, _bon = false;
+
+  static final _secousse = TweenSequence([
+    for (final (a, b) in const [(0.0, -11.0), (-11.0, 10.0), (10.0, -8.0), (-8.0, 6.0), (6.0, -3.0), (-3.0, 0.0)])
+      TweenSequenceItem(
+        tween: Tween(begin: a, end: b),
+        weight: 1,
+      ),
+  ]);
 
   @override
   void dispose() {
+    _tremble.dispose();
+    _foyer.dispose();
     _tape.dispose();
     super.dispose();
   }
 
-  void _va(_Pas p) => setState(() => _pas = p);
-
-  void _finis() {
-    final t = _tape.text.toUpperCase().replaceAll('O', '0').replaceAll(RegExp('[IL]'), '1');
-    if (t == widget.clef[_demande]) return Navigator.of(context).pop();
-    setState(() => _faux = true);
+  void _compare(String tape) {
+    final t = tape.toUpperCase().replaceAll('O', '0').replaceAll(RegExp('[IL]'), '1');
+    setState(() {
+      _bon = t == widget.clef[_demande];
+      _faux = t.length == 4 && !_bon;
+    });
+    if (_bon) return _foyer.unfocus();
+    if (!_faux) return;
+    HapticFeedback.heavyImpact();
+    _tape.selection = TextSelection(baseOffset: 0, extentOffset: tape.length);
+    if (!MediaQuery.disableAnimationsOf(context)) _tremble.forward(from: 0);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final groupe = _pas == _Pas.groupe;
-    Widget deux(Widget a, Widget b) => Row(
-      spacing: 10,
-      children: [
-        Expanded(child: a),
-        Expanded(child: b),
-      ],
-    );
+  /// Le groupe demandé, à sa place parmi les huit.
+  Widget _verification(BuildContext context) {
+    final c = Th.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (groupe) ...[
-          Text('Retaper le groupe ${_demande + 1}', style: style(15.5, 400, Th.of(context).gris)),
-          const SizedBox(height: 10),
-          Case(
-            child: Champ(
-              texte: _tape,
-              indice: '4 caractères',
-              nom: 'Groupe ${_demande + 1}',
-              taille: 24,
-              graisse: 620,
-              centre: true,
-              suggestions: false,
-              filtres: [LengthLimitingTextInputFormatter(4)],
-              onChanged: (_) => setState(() => _faux = false),
-            ),
+        Text('Saisir le groupe ${_demande + 1}.', style: style(15.5, 400, c.gris)),
+        const SizedBox(height: 14),
+        AnimatedBuilder(
+          animation: _tremble,
+          builder: (_, e) => Transform.translate(offset: Offset(_secousse.evaluate(_tremble), 0), child: e),
+          child: _Huit(
+            [
+              for (var i = 0; i < 8; i++)
+                i == _demande
+                    ? SizedBox(
+                        width: 70,
+                        child: Champ(
+                          texte: _tape,
+                          foyer: _foyer,
+                          indice: '',
+                          nom: 'Groupe ${i + 1}',
+                          taille: 17,
+                          graisse: 600,
+                          centre: true,
+                          suggestions: false,
+                          couleur: _faux ? c.danger : null,
+                          filtres: [LengthLimitingTextInputFormatter(4)],
+                          onChanged: _bon ? (_) => _tape.text = widget.clef[_demande] : _compare,
+                        ),
+                      )
+                    : SizedBox(
+                        height: 24,
+                        child: Center(
+                          child: Container(
+                            width: 26,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: c.gris.withValues(alpha: .5),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                      ),
+            ],
+            vise: _demande,
+            etat: _faux ? false : (_bon ? true : null),
           ),
-          _Erreur(_faux ? 'Ce groupe ne correspond pas' : null),
-        ] else ...[
-          if (!widget.confirmee)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Text(
-                "À confirmer\u202F: la réponse du serveur s'est perdue. Garder aussi l'ancienne clé, une seule des deux "
-                'ouvre le compte.',
-                style: style(15.5, 500, Th.of(context).danger).copyWith(height: 1.4),
-              ),
-            ),
-          _Huit([for (final g in widget.clef) Text(g, style: _lettres(context))]),
-        ],
-        const SizedBox(height: 18),
-        switch (_pas) {
-          _Pas.neuve => deux(
-            Gros("Je l'ai gardée", petit: true, onTap: () => _va(_Pas.groupe)),
-            Gros(
-              'Copier',
-              petit: true,
-              genre: Genre.doux,
-              onTap: () {
-                copie(widget.clef.join('-'));
-                dit(context, 'Clé copiée', icone: 'copy');
-                _va(_Pas.copiee);
-              },
-            ),
+        ),
+        if (_faux)
+          Semantics(
+            liveRegion: true,
+            container: true,
+            label: 'Ce groupe ne correspond pas',
+            child: const SizedBox(height: 0),
           ),
-          _Pas.copiee => Gros('Suivant', petit: true, onTap: () => _va(_Pas.groupe)),
-          _Pas.groupe => deux(
-            Gros('Précédent', petit: true, genre: Genre.doux, onTap: () => _va(_Pas.copiee)),
-            Gros('Continuer', petit: true, onTap: _tape.text.length == 4 ? _finis : null),
-          ),
-        },
       ],
     );
   }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_verifie)
+        _verification(context)
+      else ...[
+        if (!widget.confirmee)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Text(
+              "À confirmer\u202F: la réponse du serveur s'est perdue. Garder aussi l'ancienne clé, une seule des deux "
+              'ouvre le compte.',
+              style: style(15.5, 500, Th.of(context).danger).copyWith(height: 1.4),
+            ),
+          ),
+        _Huit([for (final g in widget.clef) Text(g, style: _lettres(context))]),
+      ],
+      const SizedBox(height: 18),
+      if (_verifie)
+        Gros(
+          _bon ? 'Suivant' : 'Précédent',
+          petit: true,
+          genre: _bon ? Genre.plein : Genre.doux,
+          onTap: _bon
+              ? () => Navigator.of(context).pop()
+              : () => setState(() {
+                  _verifie = _faux = false;
+                  _tape.clear();
+                }),
+        )
+      else
+        _CopierPuis(
+          _copiee,
+          onCopie: () {
+            _copie(context, widget.clef.join('-'));
+            setState(() => _copiee = true);
+          },
+          onSuite: () {
+            setState(() => _verifie = true);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _foyer.requestFocus());
+          },
+        ),
+    ],
+  );
+}
+
+/// « Copier » seul ; une fois fait, il se resserre et laisse la place à « Suivant ».
+class _CopierPuis extends StatelessWidget {
+  const _CopierPuis(this.fait, {required this.onCopie, required this.onSuite});
+  final bool fait;
+  final VoidCallback onCopie, onSuite;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, b) => TweenAnimationBuilder(
+      tween: Tween(end: fait ? 1.0 : 0.0),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : t3,
+      curve: vite,
+      builder: (_, v, _) {
+        final suite = (b.maxWidth - 10) * 2 / 3;
+        return Row(
+          children: [
+            Expanded(
+              child: Gros('Copier', petit: true, genre: fait ? Genre.doux : Genre.plein, onTap: onCopie),
+            ),
+            SizedBox(width: 10 * v),
+            ClipRect(
+              child: SizedBox(
+                width: suite * v,
+                child: !fait
+                    ? null
+                    : OverflowBox(
+                        fit: OverflowBoxFit.deferToChild,
+                        alignment: Alignment.centerLeft,
+                        minWidth: suite,
+                        maxWidth: suite,
+                        child: Gros('Suivant', petit: true, onTap: onSuite),
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 Future<void> changeClef(BuildContext context) async {
   final s = Donnees.lis(context);
   final oui = await sur(
     context,
-    'Changer la clé de récupération\u202F?',
-    "L'ancienne clé ne fonctionnera plus. La nouvelle s'affiche une seule fois, à noter dans un endroit sûr. Nous n'y "
-        'avons pas accès.',
-    'Changer',
+    'Remplacer la clé de récupération\u202F?',
+    "L'ancienne clé ne fonctionnera plus.",
+    'Remplacer',
   );
   if (!oui || !await s.prouve()) return;
   final clef = await s.changeClef();
@@ -162,19 +285,43 @@ TextStyle _lettres(BuildContext x) => style(17, 600, Th.of(x).encre, .85).copyWi
 
 /// Les huit groupes d'une clé, numérotés.
 class _Huit extends StatelessWidget {
-  const _Huit(this.l);
+  const _Huit(this.l, {this.vise, this.etat});
   final List<Widget> l;
+
+  /// Le seul groupe à remplir, cerné ; [etat] : juste, faux, ou pas encore dit.
+  final int? vise;
+  final bool? etat;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
+    final c = Th.of(context), vert = Color(c.nuit ? 0xFF35C98A : 0xFF178A5B);
+    final ton = switch (etat) {
+      true => vert,
+      false => c.danger,
+      null => c.action,
+    };
     Widget un(int i) => Expanded(
-      child: Container(
+      child: AnimatedContainer(
+        duration: t2,
         padding: const EdgeInsets.fromLTRB(2, 6, 2, 9),
-        decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(14)),
+        foregroundDecoration: i != vise
+            ? null
+            : BoxDecoration(
+                border: Border.all(color: ton, width: 2),
+                borderRadius: BorderRadius.circular(14),
+              ),
+        decoration: BoxDecoration(
+          color: i == vise && etat == false ? melange(c.danger, c.creux, .1) : c.creux,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Column(
           children: [
-            Text('${i + 1}', style: style(11, 600, c.encre.withValues(alpha: .55)).copyWith(height: 1.2)),
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(13.2),
+              child: i == vise && etat != null
+                  ? Ic(etat! ? 'check' : 'x', taille: 13, couleur: ton)
+                  : Text('${i + 1}', style: style(11, 600, c.encre.withValues(alpha: .55)).copyWith(height: 1.2)),
+            ),
             FittedBox(fit: BoxFit.scaleDown, child: l[i]),
           ],
         ),

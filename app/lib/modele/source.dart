@@ -57,6 +57,7 @@ enum Fonction {
   photoProfil,
   codeQr,
   changeCompte,
+  revoirClef,
   identites,
   espace,
   // les réglages
@@ -251,6 +252,9 @@ abstract class Source extends ChangeNotifier {
   /// Remplace la clé de récupération et rend la nouvelle ; l'ancienne ne vaut plus rien. Pas [confirmee] : la réponse
   /// du serveur s'est perdue, une seule des deux ouvre le compte. Rien : refusé, l'ancienne sert toujours.
   Future<({String cle, bool confirmee})?> changeClef();
+
+  /// Celle du compte ouvert, après [prouve].
+  Future<String?> maClef() async => null;
 
   /// Un code à taper sur le nouveau téléphone, valable deux minutes.
   Future<String> codeTelephone();

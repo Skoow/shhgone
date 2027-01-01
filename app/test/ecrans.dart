@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:shhgone/ecrans/clef.dart';
+import 'package:shhgone/commun/page.dart';
 import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -110,7 +111,7 @@ final Map<String, Chemin> ecrans = {
   },
   'membres': (t) async {
     await onglet(t, 'Carte');
-    await vers(t, find.bySemanticsLabel(RegExp(r'^Membres, \d')));
+    await vers(t, find.widgetWithText(Ligne, 'Membres'));
   },
   'groupecarte': (t) async {
     await onglet(t, 'Carte');
@@ -694,8 +695,25 @@ final Map<String, Chemin> ecrans = {
   'confort': (t) => reglage(t, 'Confort'),
   'cle': (t) async {
     await reglage(t, 'Mes données');
-    await touche(t, find.text('Changer ma clé de récupération'));
-    await touche(t, find.text('Changer'));
+    await touche(t, find.text('Remplacer ma clé'));
+    await touche(t, find.text('Remplacer'));
+  },
+  'maclef': (t) async {
+    await reglage(t, 'Mes données');
+    await touche(t, find.text('Afficher ma clé'));
+  },
+  'clesuite': (t) async {
+    await ecrans['cle']!(t);
+    await touche(t, find.text('Copier'));
+  },
+  'cleverif': (t) async {
+    await ecrans['clesuite']!(t);
+    await touche(t, find.text('Suivant'));
+  },
+  'clefausse': (t) async {
+    await ecrans['cleverif']!(t);
+    await t.enterText(find.byType(EditableText).last, 'ZZZZ');
+    await pose(t);
   },
   'tel': (t) async {
     await reglage(t, 'Mes données');
