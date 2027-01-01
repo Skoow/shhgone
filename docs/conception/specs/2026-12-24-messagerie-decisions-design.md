@@ -1919,3 +1919,26 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Durée d'une vidéo** : 3 min pour un Moment, 5 min dans une discussion (remplace D42-289).
   - **« Non conservée »** retiré de la caméra : une photo prise dans l'app n'est jamais rangée dans la galerie.
   - **Clé de récupération fausse** : plus de phrase ; le cadre tremble, la croix et le groupe rouges. Le texte reste pour les lecteurs d'écran.
+- **D42-291, retouches et réponses** (demande du propriétaire, 1er janvier 2027 ; dans la maquette sauf mention contraire) :
+  - **Message protégé** : une ligne, cadenas à gauche, texte en traits masqués ; ouvert, le cadenas passe au vert, anse levée. Il ne s'ouvre qu'une fois, chez celui qui le
+    reçoit ; celui qui l'envoie ne le rouvre plus. Question : trois propositions, ou la sienne.
+  - **Code secret** : un seul champ, en points ; jamais écrit en clair.
+  - **Position à deux** : visible seulement dans la discussion et sur la fiche du contact (« En temps réel »), jamais dans la Carte, réservée aux groupes. Chaque sens est
+    indépendant : voir l'autre n'oblige pas à se montrer. Le groupe « Cachées » n'existe que pendant que les discussions cachées sont révélées.
+  - **Catégories** : six au plus en plus de « Tous », toutes visibles même sur un petit écran ; une couleur prise n'est plus proposée.
+  - **Moment** : Public par défaut, à gauche ; en Privé, « Tous » puis les catégories. Le bouton dit « Publier pour tout le monde » en public : c'est la seule barrière contre une
+    publication par erreur. Cinq secondes à l'écran, sans réglage. Le profil se choisit au partage, s'il y en a plusieurs. Une lampe remplace l'éclair.
+  - **Demandes** : une rangée en tête de liste, avec visages et noms (remplace la pastille).
+  - **Poignée** sur la barre du bas : la tirer ouvre la caméra d'un Moment. L'appui long sur Contacts et sur l'icône de l'app sont abandonnés (corrige D42-290). « Tout » est retiré du
+    choix multiple.
+  - **Photos et fichiers** : rien ne va dans la galerie, ni chez l'un ni chez l'autre. Un document se télécharge par son bouton, une photo ou une vidéo une fois ouverte ; une marque le
+    montre ensuite sur la bulle.
+  - **Confort offert** : Premium offre Confort à un contact, tant que Premium est payé (remplace « pas de cadeau »). À concevoir avec les achats : un jeton anonyme par mois,
+    remis de bout en bout, pour que le serveur ne sache pas qui offre à qui ; règles d'Apple et de Google à lire avant de coder.
+  - **Identité recréée après un blocage** : aucune nouvelle demande ne part vers la personne qui a bloqué, d'aucune identité du compte, même créée plus tard. C'est déjà D42-177
+    (`2026-12-25-identites-design.md` §5), limites comprises.
+  - **Identité jetable** : une fonction en plus, pas une protection ; elle peut donc être réservée à Premium.
+  - **Accès au panneau et aux signalements** (à coder) : une commande SSH donne un lien à usage unique ; ouvert, il garde le navigateur connecté 7, 15 ou 30 jours au choix. L'interface n'écoute
+    que sur l'ordinateur, à travers SSH : rien n'est joignable d'Internet. Un raccourci rouvre le tunnel et la page. Pas de filtre par adresse IP : elle change, elle est partagée par
+    toute la box, et le tunnel est plus strict. La clé des signalements reste demandée à chaque lecture. Une commande coupe toutes les sessions.
+  - **Envoi direct entre téléphones** : étude `docs/conception/etudes/2027-01-01-envoi-direct.md`, à décider.

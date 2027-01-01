@@ -28,7 +28,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
-  moments: ["globe-simple", "Visibles par", ["Mes contacts", "Public"], 0, "Choix appliqué à chaque nouveau Moment, modifiable ensuite un par un. Un Moment public n'est plus secret : toute personne peut le voir, Shhgone compris."],
+  moments: ["globe-simple", "Visibles par", ["Mes contacts", "Public"], 1, "Choix appliqué à chaque nouveau Moment, modifiable ensuite un par un. Un Moment public n'est plus secret : toute personne peut le voir, Shhgone compris."],
   demander: ["user-plus", "Demandes de contact", ["Tout le monde", "Personne"], 0, "Personnes autorisées à trouver ce compte et à envoyer une demande, toujours soumise à acceptation. Personne : le compte est introuvable. L'ajout reste possible par QR code ou par lien."],
   horsc: ["chat-circle-dots", "Messages hors contacts", ["Autorisés", "Contacts uniquement"], 0, "Autorisés : un membre d'un groupe commun peut écrire en privé, sans appeler. Contacts uniquement : une demande de contact est nécessaire."],
   groupes: ["users-three", "Invitations aux groupes", ["Tout le monde", "Contacts uniquement"], 1, "Personnes autorisées à proposer d'entrer dans un groupe."],
@@ -217,7 +217,9 @@ let offre = 1; const premium = () => confortOn && offre === 1;
 const OFFRES = [
   { n: "Confort", p: "3,50 €", go: 10, c: "#4A37B4", d: "L'app à sa façon", l: [["palette", "Tous les thèmes de l'app"], ["user-circle-plus", "Un deuxième profil"], ["translate", "Traduire les messages"]] },
   { n: "Premium", p: "5,50 €", go: 20, c: "#086B6B", d: "Tout Confort, et plus encore", l: [["user-sound", "Modifier sa voix"], ["timer", "Une identité jetable"], ["palette", "Créer ses thèmes"]] }];
-const COMPARE = [["Espace en ligne", "3 Go", "10 Go", "20 Go"], ["Profils", "1", "2", "2"], ["Identité jetable", 0, 0, 1], ["Moments", "3 j", "7 j", "30 j"], ["Nom de compte", "3 / an", "1 / mois", "1 / mois"], ["Thèmes", "3", "Tous", "Tous"], ["Créer ses thèmes", 0, 0, 1], ["Nom en couleurs", 0, 1, 1], ["Traduction", 0, 1, 1], ["Envoi programmé", 0, 1, 1], ["Modifier sa voix", 0, 0, 1]];
+const COMPARE = [["Espace en ligne", "3 Go", "10 Go", "20 Go"], ["Profils", "1", "2", "2"], ["Identité jetable", 0, 0, 1], ["Moments", "3 j", "7 j", "30 j"], ["Nom de compte", "3 / an", "1 / mois", "1 / mois"], ["Thèmes", "3", "Tous", "Tous"], ["Créer ses thèmes", 0, 0, 1], ["Nom en couleurs", 0, 1, 1], ["Traduction", 0, 1, 1], ["Envoi programmé", 0, 1, 1], ["Modifier sa voix", 0, 0, 1], ["Confort à offrir", 0, 0, "1"]];
+// Premium offre Confort à un contact, tant que Premium est payé.
+let offert = "";
 const carteOffre = (o, i) => `<button class="ofr o${i}" role="radio" aria-checked="${i === offre}" data-a="offre" data-i="${i}">${LOGO}<b>${o.n}</b><span class="ofd">${o.d}</span><strong>${o.p}<small>par mois</small></strong><span class="ofl">${o.l.map(([g, t]) => `<span>${ic(g)}${t}</span>`).join("")}</span></button>`;
 const compare = () => `<div class="cmp" role="table" aria-label="Comparer les offres"><div role="row"><span></span>${["Gratuit", ...OFFRES.map((o) => o.n)].map((t) => `<b role="columnheader">${t}</b>`).join("")}</div>${COMPARE.map(([t, ...l]) => `<div role="row"><span role="rowheader">${t}</span>${l.map((v) => `<em role="cell">${v === 1 ? ic("check") + '<span class="lu-seul">Oui</span>' : v || '<i aria-label="Non"></i>'}</em>`).join("")}</div>`).join("")}</div>`;
 // La carte au milieu est l'offre choisie : le bouton et la colonne du tableau la suivent.
@@ -230,7 +232,7 @@ Object.assign(ECRANS, {
     ${section("Compte", rg("user-circle-plus", "Mes données", `1,2 Go utilisés sur ${placeMax()}`, "mesdonnees"), rg("info", "À propos", "", "@apropos"), rg("sign-out", "Se déconnecter", "", "deconnecte"))}
     <button class="signe" data-va="ouverture" aria-label="Revoir l'ouverture">${LOGO}Shhgone 1.0</button></div></div></div>`,
   // Une fois l'offre prise : plus aucun prix, ce qu'elle permet, et comment l'arrêter.
-  confort: () => { if (confortOn) { const o = OFFRES[offre], p = premium(); return page("Abonnement", `<div class="ofh2 o${offre} ${confortFin ? "fin" : ""}">${LOGO}<span><b>${o.n}</b><small>${confortFin ? "Jusqu'au 25 janvier" : "Renouvelé le 25 janvier"}</small></span>${confortFin ? `<button data-a="confortreprend">Reprendre</button>` : ""}<dl>${[[`${o.go} Go`, "en ligne"], [2, "profils"], p ? [1, "jetable"] : ["7 j", "Moments"]].map(([n, t]) => `<div><dd>${n}</dd><dt>${t}</dt></div>`).join("")}</dl></div><div class="perso">${perso()}</div>${gr(...MONCONFORT.filter(([, , , a]) => p || a !== "voixconfort").map(([i, t, s, a]) => rg(i, t, a === "identites" ? p ? "Deux profils, une jetable" : "Deux profils" : a === "@apparence" && p ? "Tous, et les siens" : s, a)))}${gr(p ? "" : rg("etincelle", "Passer à Premium", "", "monter"), rg("list-checks", "Comparer les offres", "", "comparer"), confortFin ? "" : rg("x-circle", `Arrêter ${o.n}`, "", "confortstop"))}`); }
+  confort: () => { if (confortOn) { const o = OFFRES[offre], p = premium(); return page("Abonnement", `<div class="ofh2 o${offre} ${confortFin ? "fin" : ""}">${LOGO}<span><b>${o.n}</b><small>${confortFin ? "Jusqu'au 25 janvier" : "Renouvelé le 25 janvier"}</small></span>${confortFin ? `<button data-a="confortreprend">Reprendre</button>` : ""}<dl>${[[`${o.go} Go`, "en ligne"], [2, "profils"], p ? [1, "jetable"] : ["7 j", "Moments"]].map(([n, t]) => `<div><dd>${n}</dd><dt>${t}</dt></div>`).join("")}</dl></div><div class="perso">${perso()}</div>${gr(...MONCONFORT.filter(([, , , a]) => p || a !== "voixconfort").map(([i, t, s, a]) => rg(i, t, a === "identites" ? p ? "Deux profils, une jetable" : "Deux profils" : a === "@apparence" && p ? "Tous, et les siens" : s, a)))}${gr(p ? rg("gift", "Confort offert", offert ? NOMS[offert] : "À un contact", "offrir") : rg("etincelle", "Passer à Premium", "", "monter"), rg("list-checks", "Comparer les offres", "", "comparer"), confortFin ? "" : rg("x-circle", `Arrêter ${o.n}`, "", "confortstop"))}`); }
     offre = 0; return page("Abonnement", `<div class="offres" role="radiogroup" aria-label="Offre" onscroll="glisseOffre(this)">${OFFRES.map(carteOffre).join("")}</div><p class="ofpts" aria-hidden="true"><i></i><i></i></p><div class="achat">${gros("Choisir Confort", "confortoui")}<small>Sans engagement. Ce qui protège reste gratuit.</small></div>${compare()}`).replace('class="ecran"', 'class="ecran" data-o="0"'); },
   apropos: () => page("À propos", `<div class="enteteb sigle"><span>${LOGO}</span><b>Shhgone</b><p>Version 1.0</p></div>` + gr(rg("info", "Conditions", "", "conditions"), rg("eye-slash", "Données visibles par le serveur", "", "voyons"), rg("export", "Open source", "", "codeouvert"), rg("file", "Licences", "", "licences"), `<a class="deuxl" href="mailto:contact@shhgone.com">${ic("chat-text")}<span>Nous écrire<small>contact@shhgone.com</small></span>${ic("caret-right")}</a>`)),
   ancienne: () => arret(`<canvas class="majs" aria-hidden="true"></canvas><span class="vers"><s>1.0</s>${ic("caret-right")}<em>1.1</em></span>`, "Mise à jour nécessaire", "Une faille est corrigée. Les messages sont gardés.", gros("Mettre à jour", "rienici"), [], "maj"),
@@ -300,12 +302,12 @@ const saReponse = (n, r) => `<p class="repq"><small>${n} répond</small>${r}</p>
 // Les trois essais : trois marques. Une croix pour chaque échec, un point plein pour ce qui reste.
 const marques = (n) => `<span class="tentes" role="img" aria-label="${3 - n} essai${3 - n > 1 ? "s" : ""} sur 3">${[0, 1, 2].map((k) => `<i class="${k < n ? "non" : ""} ${k === n - 1 ? "vient" : ""}">${k < n ? ic("x") : ""}</i>`).join("")}</span>`;
 // Faciles pour un proche, difficiles pour un inconnu : aucune réponse ne se lit sur un profil.
-const QUESTIONS = ["Où s'est-on rencontrés ?", "Qui nous a présentés ?", "Notre dernier repas ensemble ?", "Quel est mon surnom ?", "Notre dernier fou rire ?"];
+const QUESTIONS = ["Où s'est-on rencontrés ?", "Qui nous a présentés ?", "Où s'est-on vus la dernière fois ?"];
 const SCELLES = [];
-const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
+const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;
   return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Votre réponse" aria-label="Votre réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
-    : `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour ouvrir</em></b></div><button class="toucher" data-a="descelle" aria-label="Toucher pour ouvrir"></button>`; };
+    : `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><span class="sil">${i && ic(i)}${s}</span><em>Toucher pour ouvrir</em></b></div><button class="toucher" data-a="descelle" aria-label="Toucher pour ouvrir"></button>`; };
 // Raté : une bulle rouge avec une croix prend la place du message, qui est effacé.
 const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>*", m.parentNode), () => { m.className = "b rate" + (m.classList.contains("moi") ? " moi" : ""); delete m.dataset.fin; $(".peau", m).innerHTML = `${ic("x-circle")}<span><b>${t}</b>${suite}</span>`; }); if (!fige()) $(".peau", m).animate([{ opacity: 0, transform: "scale(.94)" }, {}], { duration: T2, easing: VITE }); };
 // La bulle s'allonge vers le bas pour montrer Face ID ou le champ du code.
@@ -320,8 +322,8 @@ const unique = (q) => `<div class="unique">${rondf(ic(q === "voc" ? "microphone"
 // Un vocal ne se voit pas : une capture n'en garde rien, rien n'est écrit. L'écran filmé, lui, prend aussi le son.
 const CAPT = { chat: "la discussion", message: "votre message protégé", photo: "votre photo protégée", video: "votre vidéo protégée", document: "votre document protégé", ecran: "l'écran" };
 const capture = (k, n, une, fois = 1) => evt(n === "ecran" ? "video-camera" : "crop", `${NOMS[k]} a ${n === "ecran" ? "filmé" : "capturé"}`, `${une ? CAPT[n].replace(/protégée?/, "à vue unique") : CAPT[n]}${fois > 1 ? `<em>${fois} fois</em>` : ""}`, { k, c: "stop" });
-// Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
-const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
+// Le cadenas, dans un rond ; son anse bascule quand le message s'ouvre.
+const CADENAS = `<span class="cad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V7.5a4 4 0 0 1 8 0V12"/><rect x="5" y="11" width="14" height="9.5" rx="2.8"/></svg></span>`;
 const TOUT = "Sont effacés : messages envoyés, discussions de ce téléphone et groupes. Sont conservés : compte, contacts et trajets enregistrés.";
 let efface = false;
 const toutEfface = (x) => { videTout = efface = true; x.fils = {}; x.brouillons = {}; rangees.length = 0; for (const k in FILS) delete FILS[k]; }, rienIci = () => !rangees.length || (videTout && !efface);
@@ -330,11 +332,9 @@ const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
 // Chez l'expéditeur : chaque essai raté se compte sur son message ; au troisième, il est effacé des deux côtés.
 let essaiRate = false;
-const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { refermeGarde(m); $$(".visr,.att", p).forEach((z) => z.remove()); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr"><span>Visage non reconnu</span>${marques(n)}</div>`); if (!m.nextElementSibling) m.parentNode.scrollTop = 1e6; }); }, 2400 * n));
-// Chez l'expéditeur aussi, la bulle reste fermée : un toucher la rouvre, un autre la referme, et quitter la discussion la referme.
-const GARDES = [], fermee = (n) => { const [c, photo] = GARDES[n], [i, s] = SORTE[photo ? "photo" : c.includes("voc") ? "vocal" : "texte"]; return `<div class="scelle mgarde" data-g="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour revoir</em></b></div><button class="toucher" data-a="revoir" aria-label="Revoir le message protégé"></button>`; };
-const garde = (contenu, photo) => fermee(GARDES.push([contenu, photo]) - 1);
-const refermeGarde = (m) => { const g = $(".msggarde", m); if (!g) return; m.classList.remove("revu", "photo"); $(".toucher", m)?.remove(); g.outerHTML = fermee(g.dataset.g); };
+const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { $(".sc", p).innerHTML = `<em>Visage non reconnu</em>${marques(n)}`; }); if (!m.nextElementSibling) m.parentNode.scrollTop = 1e6; }, 2400 * n));
+// Chez l'expéditeur aussi, la bulle est fermée et le reste : une fois envoyé, un message protégé ne s'ouvre que chez l'autre, et une seule fois.
+const garde = (contenu, photo) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; return `<div class="scelle">${CADENAS}<b class="sc"><span class="sil">${i && ic(i)}${s}</span></b></div>`; };
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
 // Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou tout de suite si on quitte la discussion ou l'app ;
@@ -391,7 +391,7 @@ const ACT = {
   mention(x, b) { const i = $(".champ textarea", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); x.scelle = [esc($(".champ textarea", x.el).value.trim()), ""]; ACT[VERIF.has(x.qui) ? "protface" : "protmot"](x); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
-  enregistre(x) { const b = x.gardee; ACT.fermevision(x); if (!b || $(".garde", b)) return; b.insertAdjacentHTML("beforeend", `<span class="garde" role="status">${ic("download-simple")}Enregistrée, ${GROUPES[x.qui] ? "le groupe" : NOMS[x.qui]} le voit</span>`); },
+  enregistre(x) { const b = x.gardee; ACT.fermevision(x); if (!b || $(".garde", b)) return; b.insertAdjacentHTML("beforeend", `<span class="garde" role="status">${ic("download-simple")}Téléchargée</span>`); },
   protege(x, quoi) {
     const i = $(".champ textarea", x.el), photo = quoi === "envoiephoto", voc = quoi === "envoievoc", b = $(`[data-a=${quoi}]`, x.el), n = NOMS[x.qui], k = x.el.offsetWidth / x.el.getBoundingClientRect().width;
     x.prise = null; x.scelle = photo ? [laPhoto(x), "photo"] : voc ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
@@ -422,7 +422,7 @@ const ACT = {
   voixchoix(x, b) { if (ACT.voixgrise(x, b)) return; const v = b.dataset.q; if (["reglages", "appel"].includes(x.nom)) { voixGardee = v; $$(".voixg button", x.el).forEach((q) => q.setAttribute("aria-pressed", q === b)); return poseVoix(x, v); } x.ferme(); if (x.vocal) x.stop(); x.ajoute(x.scelle[0] + VMOD, ""); },
   protface(x) { x.ferme(); if (x.vocal) x.stop(); $(".guide", x.el)?.remove(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(...x.scelle), "prot"); },
   // Personne non confirmée : le message attend sur mon téléphone ; il part quand j'ai jugé sa réponse bonne.
-  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Question à ${n}${PI}</h2><p class="aide" hidden>Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.</p><p class="qmsg">${ic("lock-simple!")}<span>${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p><div class="qliste" role="radiogroup" aria-label="Question">${QUESTIONS.map((q) => `<button role="radio" aria-checked="false" data-a="qsug"><span>${q}</span><i class="rad">${ic("check")}</i></button>`).join("")}<button role="radio" aria-checked="false" data-a="qperso">${ic("pencil-simple")}<span>Poser ma propre question</span></button><label hidden>${ic("pencil-simple")}<input data-s="motprot" maxlength="80" placeholder="Votre question" aria-label="Votre question" autocomplete="off"></label></div>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
+  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Question à ${n}${PI}</h2><p class="aide" hidden>Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.</p><p class="qmsg"><span>${ic("lock-simple!")}${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p><div class="qliste" role="radiogroup" aria-label="Question">${QUESTIONS.map((q) => `<button role="radio" aria-checked="false" data-a="qsug"><span>${q}</span><i class="rad">${ic("check")}</i></button>`).join("")}<button role="radio" aria-checked="false" data-a="qperso">${ic("pencil-simple")}<span>Poser ma propre question</span></button><label hidden>${ic("pencil-simple")}<input data-s="motprot" maxlength="80" placeholder="Votre question" aria-label="Votre question" autocomplete="off"></label></div>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
   qpose(x, t, perso) { const l = $(".qliste", x.el), i = $("input", l); $$("[role=radio]", l).forEach((b) => b.setAttribute("aria-checked", !perso && b.textContent === t)); $("[data-a=qperso]", l).hidden = perso; $("label", l).hidden = !perso; i.value = perso ? "" : t.replace(/\u00a0/g, " "); SAISIE.motprot(x, i); if (perso) i.focus(); },
   qsug(x, b) { ACT.qpose(x, b.textContent, false); },
   qperso(x) { ACT.qpose(x, "", true); },
@@ -434,13 +434,13 @@ const ACT = {
   tard(x, b) { tard = !tard; b.setAttribute("aria-checked", tard); },
   descelle(x, b) {
     const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n], p = s.parentNode, m = p.closest(".b"); b.remove(); $("em", s).hidden = true; let n = 0;
-    const scan = `<span class="an3">${ic("user-focus")}</span><b>Face ID</b>`, voit = () => m.scrollIntoView({ block: "nearest", behavior: "smooth" }); allonge(p, `<div class="quest face">${scan}</div>`); voit();
+    const scan = `<span class="cad">${ic("user-focus")}</span><b>Face ID</b>`, voit = () => m.scrollIntoView({ block: "nearest", behavior: "smooth" }); allonge(p, `<div class="quest face">${scan}</div>`); voit();
     // Visage non reconnu : trois essais, comptés à l'écran ; au troisième, le message s'efface et l'expéditeur le sait.
     const essai = () => setTimeout(() => {
       const f = $(".face", p); if (!f) return; if (!essaiRate) return devoile(x, s, c); n++;
       if (n === 3) return rate(m, "Visage non reconnu", "Message effacé");
-      grandit(p, () => { f.innerHTML = `${CADENAS}<b>Visage non reconnu</b>${marques(n)}<button data-a="refface">Réessayer</button>`; }); voit(); if (!fige()) $(".cad", f).animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
-      p.refaire = () => { grandit(p, () => { f.innerHTML = scan + marques(n); }); essai(); };
+      grandit(p, () => { f.innerHTML = `${CADENAS}<b>Visage non reconnu${marques(n)}</b><button data-a="refface" aria-label="Réessayer">${ic("arrow-clockwise")}</button>`; }); voit(); if (!fige()) $(".cad", f).animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
+      p.refaire = () => { grandit(p, () => { f.innerHTML = scan.replace("</b>", marques(n) + "</b>"); }); essai(); };
     }, 900); essai();
   },
   // Acceptée, le message arrive fermé : il ne se lit qu'une fois, la personne l'ouvre quand elle est prête.
@@ -451,8 +451,6 @@ const ACT = {
     setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".repq,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
   },
   fermer(x) { x.ferme(); },
-  revoir(x, b) { const m = b.closest(".b"), p = $(".peau", m), g = $(".mgarde", p); grandit(p, () => { if (!g) return refermeGarde(m); const n = g.dataset.g, [c, photo] = GARDES[n], voc = c.includes("voc"); $(".toucher", p).remove(); m.classList.add("revu"); m.classList.toggle("photo", !!photo);
-    g.outerHTML = `<div class="msggarde" data-g="${n}">${voc ? `<button class="refg" data-a="revoir" aria-label="Refermer">${CADENAS}</button>` : CADENAS}<div>${c}</div></div>${voc ? "" : `<button class="toucher" data-a="revoir" aria-label="Refermer"></button>`}`; }); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
   refface(x, b) { b.closest(".peau").refaire(); },
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(...c), "prot"); if (essaiRate) essaisRates(x, $(".fil", x.el).lastElementChild); },
@@ -604,7 +602,7 @@ const ACT = {
     b.animate([{ height: h + "px", marginTop: mt, opacity: 1 }, { height: 0, marginTop: 0, opacity: 0 }], { duration: fige() ? 0 : T3, easing: VITE, fill: "forwards" }).onfinish = () => b.remove();
     const t0 = performance.now(), tic = (t) => {
       if (!d.isConnected) return; const p = Math.max(0, Math.min(1, (t - t0) / 2200)); m.style.setProperty("--p", p); $("em", d).textContent = `${fr(p * T)} sur ${taille} ${u}`; if (p < 1) return requestAnimationFrame(tic);
-      $(".finc", d).remove(); d.classList.remove("charge"); d.classList.add("surtel"); $("em", d).textContent = une ? "Une seule vue" : d.dataset.t; if (!une) r.insertAdjacentHTML("beforeend", pastf("ok"));
+      $(".finc", d).remove(); d.classList.remove("charge"); d.classList.add("surtel"); $("em", d).textContent = une ? "Une seule vue" : d.dataset.t + ", téléchargé"; if (!une) r.insertAdjacentHTML("beforeend", pastf("ok"));
       setTimeout(() => { if (!d.isConnected) return; if (une) return ACT.ouvredoc(x, d); m.insertAdjacentHTML("beforeend", `<button class="couvre" data-a="ouvredoc" aria-label="Ouvrir ${d.dataset.n}"></button>`); }, 750);
     };
     requestAnimationFrame(tic);
@@ -729,7 +727,7 @@ const ACT = {
   clebonne(x) { const inscrit = x.nom === "bienvenue", neuve = x.cle; x.cle = ""; if (neuve) CLE = neuve; x.ferme(); inscrit ? x.va("guide") : x.dit("Clé remplacée. L'ancienne ne fonctionne plus.", 0, 0, "key"); },
   cleverif(x) {
     const n = crypto.getRandomValues(new Uint8Array(1))[0] % 8; x.groupe = n;
-    x.feuille(`<h2>Vérifier la clé</h2><i class="clev" aria-hidden="true">${ic("key")}${ic("x")}${ic("check")}</i><p class="aide">Saisir le groupe ${n + 1}.</p><div class="clef verifc">${Array.from({ length: 8 }, (_, i) => i === n ? `<label><i>${i + 1}</i><input data-s="cleg" maxlength="4" aria-label="Groupe ${i + 1}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>` : `<span><i>${i + 1}</i><u></u></span>`).join("")}</div><p class="clerr" role="status"></p><div class="deux seul" data-reste="cle"><button data-a="cle">Précédent</button></div>`);
+    x.feuille(`<h2>Vérifier la clé</h2><p class="aide">Saisir le groupe ${n + 1}.</p><div class="clef verifc">${Array.from({ length: 8 }, (_, i) => i === n ? `<label><i>${i + 1}</i><input data-s="cleg" maxlength="4" aria-label="Groupe ${i + 1}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>` : `<span><i>${i + 1}</i><u></u></span>`).join("")}</div><p class="clerr" role="status"></p><div class="deux seul" data-reste="cle"><button data-a="cle">Précédent</button></div>`);
     $("[data-s=cleg]", x.el).focus({ preventScroll: true });
   },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); envol(x, "premier"); },
@@ -740,8 +738,11 @@ const ACT = {
   essaiface(x, b) { essaiRate = !essaiRate; b.setAttribute("aria-checked", essaiRate); },
   offre(x, b) { const f = b.parentNode; f.scrollTo({ left: +b.dataset.i ? f.scrollWidth : 0, behavior: fige() ? "auto" : "smooth" }); },
   confortoui(x) { confortOn = true; confortFin = false; x.va("confort"); },
-  monter(x) { x.feuille(`<h2>Passer à Premium</h2>${gr(...OFFRES[1].l.map(([i, t]) => `<div>${ic(i)}<span>${t}</span></div>`), `<div>${ic("floppy-disk")}<span>20 Go en ligne</span></div>`, `<div>${ic("hourglass-medium")}<span>Moments visibles 30 jours</span></div>`)}${gros("Continuer", "monteoui")}`); }, monteoui(x) { offre = 1; x.ferme(); relit(x); },
-  // Un proche à qui l'on offre Confort : deux au plus, et on peut reprendre.
+  monter(x) { x.feuille(`<h2>Passer à Premium</h2>${gr(...OFFRES[1].l.map(([i, t]) => `<div>${ic(i)}<span>${t}</span></div>`), `<div>${ic("floppy-disk")}<span>20 Go en ligne</span></div>`, `<div>${ic("hourglass-medium")}<span>Moments visibles 30 jours</span></div>`, `<div>${ic("gift")}<span>Confort à offrir à un contact</span></div>`)}${gros("Continuer", "monteoui")}`); }, monteoui(x) { offre = 1; x.ferme(); relit(x); },
+  offrir(x) { x.feuille(`<h2>Offrir Confort</h2><p class="aide">À un contact, jusqu'à la fin de mon Premium.</p><div class="nvqui" role="radiogroup" aria-label="Contact">${CONTACTS.filter((k) => !caches.has(k) && !partis.has(k) && !JETABLES.has(k)).map((k) => `<button role="radio" aria-checked="${k === offert}" data-a="offrirqui" data-k="${k}">${av(k)}<i class="rad">${ic("check")}</i><span>${NOMS[k]}</span></button>`).join("")}</div>${gros("Offrir", "offrirok", "", "disabled")}${offert ? `<button class="ligne" data-a="offrirstop">${ic("x-circle")}<span>Ne plus offrir à ${NOMS[offert]}</span></button>` : ""}`); },
+  offrirqui(x, b) { x.coche(b); $("[data-a=offrirok]", x.el).disabled = b.dataset.k === offert; },
+  offrirok(x) { CONFORTS.delete(offert); offert = $(".nvqui [aria-checked=true]", x.el).dataset.k; CONFORTS.add(offert); x.ferme(); relit(x); x.dit(`Confort offert à ${NOMS[offert]}`, 0, 0, "gift"); },
+  offrirstop(x) { const n = NOMS[offert]; CONFORTS.delete(offert); offert = ""; x.ferme(); relit(x); x.dit(`${n} n'a plus Confort`); },
   comparer: (x) => x.feuille(`<h2>Comparer les offres</h2>${compare()}`),
   voixconfort(x) { x.va("reglages"); ACT.voix(x); },
   voircon(x) { x.va("conversation", { qui: "lina" }); },
@@ -811,9 +812,9 @@ const SAISIE = {
     z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !mien && !!(refus || souligne || pris)); $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien; nomVu(x, n, bon);
   },
   cleg(x, i) {
-    const v = i.value = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(), l = i.parentNode; f = l.closest(".feuille"); $(".clerr", f).textContent = ""; f.classList.remove("clefausse"); l.classList.remove("faux"); if (v.length < 4) return;
-    if (v !== (x.cle || CLE).split("-")[x.groupe]) { l.classList.add("faux"); $(".clerr", x.el).textContent = "Ce groupe ne correspond pas"; f.classList.add("clefausse"); navigator.vibrate?.([12, 50, 12]); i.select(); if (!fige()) [$(".clev", f), l.parentNode].forEach((e) => e.animate([0, -11, 10, -8, 6, -3, 0].map((d) => ({ transform: `translateX(${d}px)` })), { duration: 460, easing: "ease-out" })); return; }
-    l.classList.add("bon"); f.classList.add("clejuste"); i.disabled = true; $("i", l).innerHTML = ic("check"); const b = $("[data-reste] button", x.el); b.className = "p"; b.dataset.a = "clebonne"; b.textContent = "Suivant"; b.focus({ preventScroll: true });
+    const v = i.value = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(), l = i.parentNode; f = l.closest(".feuille"); $(".clerr", f).textContent = ""; l.classList.remove("faux"); if (v.length < 4) return;
+    if (v !== (x.cle || CLE).split("-")[x.groupe]) { l.classList.add("faux"); $(".clerr", x.el).textContent = "Ce groupe ne correspond pas"; navigator.vibrate?.([12, 50, 12]); i.select(); if (!fige()) l.parentNode.animate([0, -11, 10, -8, 6, -3, 0].map((d) => ({ transform: `translateX(${d}px)` })), { duration: 460, easing: "ease-out" }); return; }
+    l.classList.add("bon"); i.disabled = true; $("i", l).innerHTML = ic("check"); const b = $("[data-reste] button", x.el); b.className = "p"; b.dataset.a = "clebonne"; b.textContent = "Suivant"; b.focus({ preventScroll: true });
   },
   clef(x, i) {
     const l = $$(".tape input", x.el), n = l.indexOf(i), v = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(); i.value = v.slice(0, 4);

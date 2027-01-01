@@ -8,9 +8,9 @@
 .app.dessous::before,.app.dessous>.etat{translate:calc((1 - var(--gp))*.3*var(--W)) 0}
 
 /* Chaque bouton répond dès que le doigt se pose. */
-:is(.app,.fant) :where(.gros,.deux button,.dansb,.rdv button,.adresse button,.idd,.filtres button,.onglets button,.favoris button,.qui.verre,.demvis,.ida button,.vignettes button,.tuiles button,.rond,.mode){transition:scale var(--t2) var(--vite),background var(--t2)}
+:is(.app,.fant) :where(.gros,.deux button,.dansb,.rdv button,.adresse button,.idd,.filtres button,.onglets button,.favoris button,.qui.verre,.ida button,.vignettes button,.tuiles button,.rond,.mode){transition:scale var(--t2) var(--vite),background var(--t2)}
 .app :where(.gros,.deux button,.dansb,.rdv button,.adresse button,.idd,.vignettes button,.qui.verre):active{scale:.97;transition-duration:.08s}
-.app :where(.filtres button,.onglets button,.favoris button,.demvis,.ida button,.tuiles button,.mode):active{scale:.94;transition-duration:.08s}
+.app :where(.filtres button,.onglets button,.favoris button,.ida button,.tuiles button,.mode):active{scale:.94;transition-duration:.08s}
 .app :where(.gr button:not([role=switch]),.feuille .ligne):active{background:var(--creux)}
 
 /* Lettres : serrées quand elles sont grandes, un peu plus ouvertes quand elles sont petites. */
