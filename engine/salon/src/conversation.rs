@@ -1,28 +1,25 @@
-//! Credential MLS de compte et conversation à deux (conception messagerie 2026-12-14 §5, §10 ;
-//! plan étape 1, tâche 2). À part de `groupe.rs` (salons : identité siège ‖ nonce, trames,
-//! politique), dont seules les briques communes sont reprises (suite, durée de vie sans horloge,
-//! lecture des KeyPackages et des messages MLS).
+//! Credential MLS de compte et conversation à deux (conception messagerie 2026-12-14 §5, §10). À part de `groupe.rs`
+//! (salons : identité siège ‖ nonce, trames, politique), dont seules les briques communes sont reprises (suite, durée
+//! de vie sans horloge, lecture des KeyPackages et des messages MLS).
 //!
-//! **Credential** : `BasicCredential` dont l'identité est le certificat d'appareil (132 octets,
-//! `identite.rs`), et dont la clé de signature MLS est la clé d'appareil certifiée, tirée au hasard
-//! pour chaque `IdentiteCompte`. La clé d'identité `IK` ne signe jamais rien dans MLS : elle ne
-//! signe que le certificat. Une feuille n'est admise que si son certificat est valide, que sa clé
-//! de signature est la clé d'appareil certifiée et que l'`IK` certifiante est celle attendue par
-//! l'appelant (celle de la demande de contact, point d'attention 3 du plan).
+//! **Credential** : `BasicCredential` dont l'identité est le certificat d'appareil (132 octets, `identite.rs`), et dont
+//! la clé de signature MLS est la clé d'appareil certifiée, tirée au hasard pour chaque `IdentiteCompte`. La clé
+//! d'identité `IK` ne signe jamais rien dans MLS : elle ne signe que le certificat. Une feuille n'est admise que si son
+//! certificat est valide, que sa clé de signature est la clé d'appareil certifiée et que l'`IK` certifiante est celle
+//! attendue par l'appelant (celle de la demande de contact).
 //!
 //! **Conversation** : groupe MLS de deux membres exactement, suite 0x0011, `PURE_CIPHERTEXT`,
 //! arbre dans le Welcome, identifiant de groupe tiré au hasard (32 octets). Seuls des messages
 //! applicatifs et des Commits de mise à jour de l'autre membre (UpdatePath, aucune proposition)
 //! y passent ; toute proposition est refusée sans être gardée.
 //!
-//! **Transport** (plan de l'étape 2, décisions 1, 21, 22) : `S_conv` est l'exportateur de
-//! l'époque 1 (après l'Add fusionné, la seule commune aux deux), gardé ensuite tel quel ; les
-//! clés de la boîte en sont tirées et les trames `SHC4` ne sont scellées et ouvertes qu'ici.
+//! **Transport** : `S_conv` est l'exportateur de l'époque 1 (après l'Add fusionné, la seule commune aux deux), gardé
+//! ensuite tel quel ; les clés de la boîte en sont tirées et les trames `SHC4` ne sont scellées et ouvertes qu'ici.
 //!
-//! **Reprise** (tâche 4) : identité et conversation s'exportent pour être gardées chiffrées sur
-//! l'appareil ; après chaque Commit, son auteur pose un point de reprise (`point.rs`) ; un
-//! appareil dont l'état est perdu revient par ce point (`revenir`), par un commit externe qui
-//! remplace sa feuille, seul Commit sans UpdatePath de l'autre membre à être accepté.
+//! **Reprise** : identité et conversation s'exportent pour être gardées chiffrées sur l'appareil ; après chaque Commit,
+//! son auteur pose un point de reprise (`point.rs`) ; un appareil dont l'état est perdu revient par ce point
+//! (`revenir`), par un commit externe qui remplace sa feuille, seul Commit sans UpdatePath de l'autre membre à être
+//! accepté.
 use openmls::framing::errors::{MessageDecryptionError, SecretTreeError};
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls::prelude::*;
@@ -52,10 +49,9 @@ pub(crate) const TAILLE_ID_CONVERSATION: usize = 32;
 
 const ETIQUETTE_S_CONV: &str = "shhgone/v1/s-conv";
 
-/// Version du format de `IdentiteCompte::exporter` et de `Conversation::exporter` (postcard) ;
-/// une autre version est `etat_illisible` (la conversation repart, la personne recommence).
-/// 1 : OpenMLS 0.9, suite 0x004E. 2 (24 décembre 2026) : OpenMLS 0.10, suite 0x0011, encore un
-/// code de brouillon IETF : à monter à chaque changement de suite ou d'état OpenMLS.
+/// Version du format de `IdentiteCompte::exporter` et de `Conversation::exporter` (postcard) ; une autre version est
+/// `etat_illisible` (la conversation repart, la personne recommence). À monter à chaque changement de suite ou d'état
+/// OpenMLS ; 0x0011 est encore un code de brouillon IETF.
 const ETAT_VERSION: u8 = 2;
 
 /// État exporté d'une conversation : version, identifiant du groupe, certificat de l'autre (vide
@@ -597,9 +593,9 @@ impl Conversation {
         }
     }
 
-    /// État de la conversation, à garder **chiffré** sur l'appareil, écrit avant tout envoi de
-    /// ce qu'il a produit (plan, décision 10) : stockage MLS (Commit en attente compris), `S_conv`,
-    /// certificat de l'autre, morceaux en cours. Octets secrets, effacés à la destruction.
+    /// État de la conversation, à garder **chiffré** sur l'appareil, écrit avant tout envoi de ce qu'il a produit :
+    /// stockage MLS (Commit en attente compris), `S_conv`, certificat de l'autre, morceaux en cours. Octets secrets,
+    /// effacés à la destruction.
     pub fn exporter(&self) -> Result<Zeroizing<Vec<u8>>> {
         let stockage = self
             .fournisseur
@@ -702,8 +698,8 @@ impl Conversation {
         }
     }
 
-    /// Jeton de lecture de notre feuille (plan, décision 4) ; à deux seulement, comme [`Self::lecteurs`] : un
-    /// groupe a [`IdentiteCompte::jeton_membre`] et [`Self::places`].
+    /// Jeton de lecture de notre feuille ; à deux seulement, comme [`Self::lecteurs`] : un groupe a
+    /// [`IdentiteCompte::jeton_membre`] et [`Self::places`].
     pub fn lecture(&self) -> Result<[u8; 32]> {
         let nous = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
         Ok(jeton_lecture(&self.s_conv, nous.signature_key().as_slice()))
@@ -966,11 +962,10 @@ impl Conversation {
         })
     }
 
-    /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
-    /// recollée). Morceau d'un message : `EnCours` tant qu'il en manque ; rejoué ou
-    /// mal formé : `Ignore`, sans rien oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame
-    /// volatile : `EnTeteInvalide`. De même une trame volatile à un rang, ou rangée au
-    /// rang 0 : refusée avant que sa clé serve.
+    /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni recollée). Morceau d'un
+    /// message : `EnCours` tant qu'il en manque ; rejoué ou mal formé : `Ignore`, sans rien oublier. En-tête qui ne
+    /// suit pas le contenu (`controle`), ou morceau dans une trame volatile : `EnTeteInvalide`. De même une trame
+    /// volatile à un rang, ou rangée au rang 0 : refusée avant que sa clé serve.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
         let (e, charge) = ouvrir4(&self.cles, trame)?;
         if e.volatile != (rang == 0) {

@@ -1,26 +1,24 @@
 //! Règles de texte, de pseudonyme et de nom de fichier du salon. Les apps doivent faire
 //! exactement la même chose (vecteurs communs) : l'ordre des étapes fait partie du format.
 //!
-//! **Texte** (`nettoyer_texte`) : 1. NFC ; 2. retrait des caractères « étiquette » U+E0000–E007F (sauf
-//! dans un drapeau de la liste emoji 15.0 : U+1F3F4, étiquettes U+E0020–E007E, U+E007F) et des contrôles (C0, DEL, C1, `\t` et `\r`
-//! compris, sauf `\n`) et des inversions de sens U+202A–U+202E et U+2066–U+2069 ; 3. NFC de
-//! nouveau (un caractère retiré entre une lettre et son accent ne doit pas empêcher la
-//! composition ; sans effet sinon) ; 4. au moins un caractère visible (ni `White_Space`, ni invisible, ni marque, ni U+2800 motif braille vide : une marque seule, ou posée sur une espace, ne compte pas ; « marque » comme pour le pseudonyme ci-dessous) ; 5. comptage : 1 à 2 000 graphèmes (UAX #29, `unicode-segmentation`)
-//! et 3 500 octets UTF-8 au plus.
+//! **Texte** (`nettoyer_texte`) : 1. NFC ; 2. retrait des caractères « étiquette » U+E0000–E007F (sauf dans un drapeau
+//! de la liste emoji 15.0 : U+1F3F4, étiquettes U+E0020–E007E, U+E007F) et des contrôles (C0, DEL, C1, `\t` et `\r`
+//! compris, sauf `\n`) et des inversions de sens U+202A–U+202E et U+2066–U+2069 ; 3. NFC de nouveau (un caractère
+//! retiré entre une lettre et son accent ne doit pas empêcher la composition ; sans effet sinon) ; 4. au moins un
+//! caractère visible (ni `White_Space`, ni invisible, ni marque, ni U+2800 motif braille vide : une marque seule, ou
+//! posée sur une espace, ne compte pas ; « marque » comme pour le pseudonyme ci-dessous) ; 5. comptage : 1 à 2 000
+//! graphèmes (UAX #29, `unicode-segmentation`) et 3 500 octets UTF-8 au plus.
 //!
-//! **Texte à envoyer** (`preparer_texte`, décision du propriétaire du 6 décembre, campagne
-//! d'essais, CONV-20) : `nettoyer_texte`, puis retrait des blancs (`White_Space`, sauts de ligne
-//! compris) en tête et en fin, puis `nettoyer_texte` de nouveau. Seulement à l'envoi (texte,
-//! réponse, modification) : la réception garde `nettoyer_texte` tel quel, pour qu'un message d'une
-//! version précédente, non rogné, reste lisible.
+//! **Texte à envoyer** (`preparer_texte`) : `nettoyer_texte`, puis retrait des blancs (`White_Space`, sauts de ligne
+//! compris) en tête et en fin, puis `nettoyer_texte` de nouveau. Seulement à l'envoi (texte, réponse, modification) :
+//! la réception garde `nettoyer_texte` tel quel, pour qu'un message non rogné reste lisible.
 //!
-//! **Pseudonyme** (`verifier_pseudo`, spec §39.4 point 4) et sa clé d'unicité (`cle_unicite`) :
-//! règle de `shhdrop_core::texte` (`pseudo_salon_valide`, `pseudo_salon_canon`) : celle du
-//! compte (une seule copie), plus les lettres latines accentuées, et « Chloé » = « Chloe » pour
-//! l'unicité (décision du propriétaire du 6 décembre, campagne d'essais, n° 27) ; ses trois
-//! erreurs deviennent ici `pseudo_invalide`. Noms réservés : `pseudo_reserve_salon`. « Marque » = caractère qui se lie au précédent dans la segmentation en
-//! graphèmes (UAX #29 : Extend, SpacingMark, ZWJ ; dont les modificateurs de teinte de peau, qui
-//! ne comptent donc pas seuls comme caractère visible) : `shhdrop_core::texte::se_lie`.
+//! **Pseudonyme** (`verifier_pseudo`, spec §39.4 point 4) et sa clé d'unicité (`cle_unicite`) : règle de
+//! `shhdrop_core::texte` (`pseudo_salon_valide`, `pseudo_salon_canon`) : celle du compte (une seule copie), plus les
+//! lettres latines accentuées, et « Chloé » = « Chloe » pour l'unicité ; ses trois erreurs deviennent ici
+//! `pseudo_invalide`. Noms réservés : `pseudo_reserve_salon`. « Marque » = caractère qui se lie au précédent dans la
+//! segmentation en graphèmes (UAX #29 : Extend, SpacingMark, ZWJ ; dont les modificateurs de teinte de peau, qui ne
+//! comptent donc pas seuls comme caractère visible) : `shhdrop_core::texte::se_lie`.
 //!
 //! **Nom** (`nettoyer_nom`) : port de `safeName` (web/src/transfer/safety.ts), même ordre
 //! (retrait, puis NFC, puis espaces) ; seul écart : 255 octets UTF-8 au plus en plus des
@@ -119,21 +117,18 @@ pub fn cle_recherche(s: &str) -> String {
     bas.map(|c| if c == 'ς' { 'σ' } else { c }).collect()
 }
 
-/// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`,
-/// accents latins permis : n° 27 du 6 décembre).
+/// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`, accents latins permis).
 pub fn verifier_pseudo(s: &str) -> Result<String> {
     pseudo_salon_valide(s).map_err(|_| Error::PseudoInvalide)
 }
 
-/// Noms propres au salon, réservés en plus de ceux du compte (SALON-ACCES-15, 6 décembre) :
-/// rôle du créateur et lignes système. « Participant » suivi de chiffres seulement (nom donné à
-/// un siège sans pseudonyme) est réservé à part.
+/// Noms propres au salon, réservés en plus de ceux du compte : rôle du créateur et lignes système. « Participant »
+/// suivi de chiffres seulement (nom donné à un siège sans pseudonyme) est réservé à part.
 const RESERVES_SALON: [&str; 5] = ["createur", "creatrice", "creator", "system", "participant"];
 
 /// Vrai si la clé d'unicité `cle` (`cle_unicite`) est celle d'un nom réservé : liste du compte
-/// (`shhdrop_core::compte::pseudo_reserve` : shhgone, admin, support…), plus « Createur »,
-/// « Creator », « System », « Participant » et « ParticipantN » (SALON-ACCES-15). Même
-/// canonisation que l'unicité : casse, accents et sosies confondus.
+/// (`shhdrop_core::compte::pseudo_reserve` : shhgone, admin, support…), plus « Createur », « Creator », « System »,
+/// « Participant » et « ParticipantN ». Même canonisation que l'unicité : casse, accents et sosies confondus.
 pub fn pseudo_reserve_salon(cle: &str) -> bool {
     if shhdrop_core::compte::pseudo_reserve(cle) {
         return true;
@@ -164,10 +159,9 @@ pub fn nettoyer_nom_salon(s: &str) -> Result<String> {
     Ok(nom)
 }
 
-/// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_salon_canon`
-/// (accents retirés, puis NFKC, minuscules, squelette UTS #39, sans espaces ni ponctuation).
-/// « Alice » en latin et « Аӏісе » entièrement en cyrillique ont la même clé ; « Léa » et
-/// « Lea » aussi (n° 27 du 6 décembre).
+/// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_salon_canon` (accents retirés,
+/// puis NFKC, minuscules, squelette UTS #39, sans espaces ni ponctuation). « Alice » en latin et « Аӏісе » entièrement
+/// en cyrillique ont la même clé ; « Léa » et « Lea » aussi.
 pub fn cle_unicite(pseudo: &str) -> String {
     pseudo_salon_canon(pseudo)
 }
@@ -376,7 +370,7 @@ mod tests {
         assert_eq!(preparer_texte(" a\n\nb ").unwrap(), "a\n\nb");
         // un caractère retiré (inversion de sens, contrôle) ne laisse pas de blanc en tête
         assert_eq!(preparer_texte("\u{202E} \t x").unwrap(), "x");
-        // rien de visible : refusé comme avant
+        // rien de visible : refusé
         assert_eq!(preparer_texte(" \n ").unwrap_err(), Error::TexteInvalide);
         // le résultat est accepté tel quel par la réception (encodeur, `propre`)
         let t = preparer_texte("  Bonjour\u{202E}\r\nmonde  ").unwrap();
@@ -484,7 +478,7 @@ mod tests {
         );
     }
 
-    /// Décision n° 27 du 6 décembre : accents latins acceptés, « Chloé » = « Chloe ».
+    /// Accents latins acceptés, « Chloé » = « Chloe ».
     #[test]
     fn pseudo_accents() {
         for (entree, sortie) in [
@@ -507,7 +501,7 @@ mod tests {
         }
     }
 
-    /// SALON-ACCES-15 : noms réservés, casse, accents et sosies confondus.
+    /// Noms réservés, casse, accents et sosies confondus.
     #[test]
     fn pseudo_noms_reserves() {
         for p in [
@@ -804,7 +798,7 @@ mod tests {
         ] {
             assert!(verifier_pseudo(ko).is_err(), "{ko:?}");
         }
-        // Accent latin sur une lettre : accepté (n° 27), rendu en NFC.
+        // Accent latin sur une lettre : accepté, rendu en NFC.
         assert_eq!(verifier_pseudo("a\u{301}bc").unwrap(), "ábc");
         assert_eq!(verifier_pseudo("Zoe\u{308}").unwrap(), "Zoë");
         // Accent sur un chiffre : refusé (pas une lettre).

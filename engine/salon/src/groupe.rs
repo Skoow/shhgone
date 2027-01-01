@@ -1,14 +1,13 @@
-//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.10.0 : suite 0x0011 (X25519 + ML-KEM-768, AES-256-GCM), `PURE_CIPHERTEXT`, arbre
-//! dans le Welcome, `max_past_epochs(1)`, aucune proposition (externe ou d'un membre) acceptée.
-//! **Groupe v4** (conception salon à entrée libre, D42-113 ; `EXTENSION_V4` dans le contexte) :
-//! en plus, la description du groupe (GroupInfo avec l'arbre et `ExternalPub`, scellé sous
-//! `K_desc`, jamais en clair sur le serveur) et l'entrée par external commit, sans membre en ligne
-//! (`description`, `entrer_par_description`, `traiter_externe`) ; rotation de l'invitation par
-//! colis (`cle_retour_signee`, `colis`, `ouvrir_colis`, `rejoindre_rotation`,
-//! `preparer_rotation`). Contrat de l'appelant à la rotation : les trames qui suivent le `0x09`
-//! sont sous les nouvelles clés ; elles attendent le passage à la nouvelle invitation et vont au
-//! salon neuf (sinon un Commit concurrent manquerait à la file de l'entrée). Un groupe v3 (créé
-//! avant) refuse tout external commit et garde le seul chemin KeyPackage et Welcome.
+//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.10.0 : suite 0x0011 (X25519 + ML-KEM-768, AES-256-GCM),
+//! `PURE_CIPHERTEXT`, arbre dans le Welcome, `max_past_epochs(1)`, aucune proposition (externe ou d'un membre)
+//! acceptée. **Groupe v4** (conception salon à entrée libre, D42-113 ; `EXTENSION_V4` dans le contexte) : en plus, la
+//! description du groupe (GroupInfo avec l'arbre et `ExternalPub`, scellé sous `K_desc`, jamais en clair sur le
+//! serveur) et l'entrée par external commit, sans membre en ligne (`description`, `entrer_par_description`,
+//! `traiter_externe`) ; rotation de l'invitation par colis (`cle_retour_signee`, `colis`, `ouvrir_colis`,
+//! `rejoindre_rotation`, `preparer_rotation`). Contrat de l'appelant à la rotation : les trames qui suivent le `0x09`
+//! sont sous les nouvelles clés ; elles attendent le passage à la nouvelle invitation et vont au salon neuf (sinon un
+//! Commit concurrent manquerait à la file de l'entrée). Un groupe v3 refuse tout external commit et garde le seul
+//! chemin KeyPackage et Welcome.
 //!
 //! **Trames** : `Salon` ne parle qu'en trames de 4 140 octets (`trame.rs`). Il les fait lui-même
 //! (`envoyer`, `key_package`, `ajouter`, `retirer`, `renouveler`, et le Welcome rendu par
@@ -65,21 +64,18 @@
 //! « membre » lira la suite. MLS ne peut pas l'empêcher sans service d'authentification ;
 //! seuls les codes de vérification (`empreinte`, comparés hors du salon) le révèlent.
 //!
-//! **Créateur** : l'identifiant du groupe MLS est `tag_salon` (16) ‖ siège du créateur (1) ‖ sa
-//! clé d'identité Ed25519 (32), fixé à la création et authentifié par MLS (contexte du groupe)
-//! chez tous les membres, arrivés plus tard compris. Le rôle (retirer un membre présent, envoyer
-//! la rotation, recréer le groupe) tient au siège **et** à cette clé.
-//! Le créateur ne perd jamais son rôle : cette clé est la **clé de rôle**, tirée de `S_gestion`
-//! (`identite_createur` : HKDF « shhdrop/v2/salon/role », puis Ed25519) et non plus tirée au
-//! hasard : le créateur revenu (rechargement, page fermée, « Quitter » puis retour, autre
-//! appareil muni du lien de gestion) entre avec la même clé, et la feuille de son KeyPackage,
-//! signée par elle (signature du KeyPackage, puis de chaque message et Commit), **est** la preuve
-//! de rôle : rendu dès le Commit qui l'ajoute, sans attendre un renouvellement. Une preuve ne se
-//! rejoue pas sur une autre feuille (il faudrait signer avec la clé privée de rôle) ; une feuille
-//! d'une autre clé au siège du créateur est un membre ordinaire. **La clé de rôle n'est admise
-//! qu'au siège du créateur** (KeyPackage ignoré, ajout et Welcome refusés ailleurs) et MLS refuse
-//! deux feuilles de même clé : il y a au plus **une** feuille créatrice, la plus récente (le
-//! Commit qui ajoute la nouvelle retire l'ancienne, une feuille par siège). Ce Commit porte
+//! **Créateur** : l'identifiant du groupe MLS est `tag_salon` (16) ‖ siège du créateur (1) ‖ sa clé d'identité Ed25519
+//! (32), fixé à la création et authentifié par MLS (contexte du groupe) chez tous les membres, arrivés plus tard
+//! compris. Le rôle (retirer un membre présent, envoyer la rotation, recréer le groupe) tient au siège **et** à cette
+//! clé. Le créateur ne perd jamais son rôle : cette clé est la **clé de rôle**, tirée de `S_gestion`
+//! (`identite_createur` : HKDF « shhdrop/v2/salon/role », puis Ed25519) : le créateur revenu (rechargement, page
+//! fermée, « Quitter » puis retour, autre appareil muni du lien de gestion) entre avec la même clé, et la feuille de
+//! son KeyPackage, signée par elle (signature du KeyPackage, puis de chaque message et Commit), **est** la preuve de
+//! rôle : rendu dès le Commit qui l'ajoute, sans attendre un renouvellement. Une preuve ne se rejoue pas sur une autre
+//! feuille (il faudrait signer avec la clé privée de rôle) ; une feuille d'une autre clé au siège du créateur est un
+//! membre ordinaire. **La clé de rôle n'est admise qu'au siège du créateur** (KeyPackage ignoré, ajout et Welcome
+//! refusés ailleurs) et MLS refuse deux feuilles de même clé : il y a au plus **une** feuille créatrice, la plus
+//! récente (le Commit qui ajoute la nouvelle retire l'ancienne, une feuille par siège). Ce Commit porte
 //! `createur_revenu` chez tous (`Membres`, `CommitPerdu`, `CommitAccepte`) : l'écran le dit.
 //!
 //! **Parti ou exclu : par arrivée, pas par siège** : la
@@ -93,7 +89,8 @@
 //! **Priorité du retrait** : tant qu'une feuille est à retirer, un Commit qui ne les
 //! retire pas toutes est refusé ; `ajouter`, `retirer` et `renouveler` les retirent d'office.
 //!
-//! **Exclusion et départ : le moteur impose l'ordre** (spec salon v3 §15). Une erreur de l'appelant donne un refus, jamais une fuite :
+//! **Exclusion et départ : le moteur impose l'ordre** (spec salon v3 §15). Une erreur de l'appelant donne un refus,
+//! jamais une fuite :
 //! - `envoyer` est refusé tant qu'un Commit de ce membre attend son écho (`commit_en_cours`) :
 //!   le message serait chiffré à l'époque que ce Commit ferme, lisible par le membre qu'il
 //!   retire ;
@@ -147,14 +144,11 @@ use openmls_traits::storage::StorageProvider as _;
 use shhdrop_core::kdf::sha256;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-/// Suite MLS du salon (D42-48 et D42-49, 1er décembre) : X25519 + ML-KEM-768 (hybride
-/// post-quantique, « X-Wing »), AES-256-GCM (comme tout autre contenu du site), SHA-384, Ed25519 ;
-/// code 0x0011 de draft-ietf-mls-pq-ciphersuites-08 (OpenMLS 0.10, 24 décembre 2026), encore
-/// provisoire : il peut changer à la normalisation (`ETAT_VERSION`, étiquettes de `demande.rs`). Un enregistrement
-/// d'aujourd'hui ne se déchiffre pas avec un futur ordinateur quantique ; les signatures restent
-/// Ed25519 (elles ne protègent pas contre l'enregistrement, seulement contre un usurpateur en
-/// direct). Avant : 0x0001 (X25519 seul), 0x004F (même chose en AES-128-GCM, SHA-256), puis 0x004E
-/// (même suite, code et dérivation des clés X-Wing d'OpenMLS 0.9).
+/// Suite MLS du salon (D42-48, D42-49) : X25519 + ML-KEM-768 (hybride post-quantique, « X-Wing »), AES-256-GCM (comme
+/// tout autre contenu du site), SHA-384, Ed25519 ; code 0x0011 de draft-ietf-mls-pq-ciphersuites-08 (OpenMLS 0.10),
+/// encore provisoire : il peut changer à la normalisation (`ETAT_VERSION`, étiquettes de `demande.rs`). Un
+/// enregistrement d'aujourd'hui ne se déchiffre pas avec un futur ordinateur quantique ; les signatures restent Ed25519
+/// (elles ne protègent pas contre l'enregistrement, seulement contre un usurpateur en direct).
 pub(crate) const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Trames d'un message de contrôle découpé en morceaux (D42-48), dans l'ordre d'envoi.
@@ -213,7 +207,7 @@ const TYPE_V4: ExtensionType = ExtensionType::Unknown(EXTENSION_V4);
 
 #[cfg(test)]
 thread_local! {
-    // Groupes créés comme avant ce changement (v3 : sans `EXTENSION_V4` dans le contexte).
+    // Groupes v3 (sans `EXTENSION_V4` dans le contexte).
     static GROUPE_V3: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
@@ -640,11 +634,11 @@ impl Registre {
         s
     }
 
-    /// Conditions d'un message `rotation` de numéro `n`, les mêmes à l'envoi, à la réception et
-    /// à l'écho : **chaque** feuille de l'arbre est l'annonce courante de son siège (ni partie,
-    /// ni exclue, ni inconnue, ni en cours de remplacement : un membre qui revient après un
-    /// rechargement ne lirait pas la rotation ; exigé aussi sans liste complète) ; `n` est le numéro de la dernière exclusion
-    /// annoncée par le serveur (0x09) et dépasse celui de la dernière rotation acceptée.
+    /// Conditions d'un message `rotation` de numéro `n`, les mêmes à l'envoi, à la réception et à l'écho : **chaque**
+    /// feuille de l'arbre est l'annonce courante de son siège (ni partie, ni exclue, ni inconnue, ni en cours de
+    /// remplacement : un membre qui revient après un rechargement ne lirait pas la rotation ; exigé aussi sans liste
+    /// complète) ; `n` est le numéro de la dernière exclusion annoncée par le serveur (0x09) et dépasse celui de la
+    /// dernière rotation acceptée.
     fn rotation_recevable(&self, groupe: &MlsGroup, n: u32) -> bool {
         groupe.members().all(|m| {
             lire_credential(&m.credential)
@@ -797,7 +791,7 @@ pub(crate) fn suite_annoncee(mls: &[u8]) -> Option<[u8; 2]> {
 
 #[cfg(test)]
 thread_local! {
-    // Feuilles faites comme par une version d'avant le nom du salon (sans `EXTENSION_NOM`).
+    // Feuilles d'une version qui ne connaît pas le nom du salon (sans `EXTENSION_NOM`).
     static ANCIENNE_VERSION: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
@@ -1061,9 +1055,8 @@ fn prevoir(groupe: &MlsGroup, registre: &Registre, sieges: &[u8]) -> Result<Prev
 /// d'identité Ed25519 du créateur (32).
 const TAILLE_ID_GROUPE: usize = 49;
 
-/// Version du format de `Salon::exporter` (postcard) ; une autre version est `etat_illisible`.
-/// 1 : OpenMLS 0.9, suite 0x004E. 2 (24 décembre 2026) : OpenMLS 0.10, suite 0x0011 ; à monter à
-/// chaque changement de suite ou d'état OpenMLS.
+/// Version du format de `Salon::exporter` (postcard) ; une autre version est `etat_illisible`. À monter à chaque
+/// changement de suite ou d'état OpenMLS.
 const ETAT_VERSION: u8 = 2;
 
 /// État exporté : version, étiquette du salon, identifiant du groupe, identité (siège,
@@ -1081,7 +1074,7 @@ type EtatSalon<'a> = (
     &'a [u8],
 );
 
-/// Domaine de l'énoncé signé d'un profil (carnet, SALON-ACCES-5).
+/// Domaine de l'énoncé signé d'un profil du carnet.
 const DOMAINE_PROFIL: &[u8] = b"shhdrop/v3/salon/profil\0";
 
 /// Énoncé signé d'un profil : domaine ‖ identifiant du groupe (49) ‖ siège ‖ `nonce_arrivee`
@@ -1824,7 +1817,7 @@ impl Salon {
             return Ok(Vec::new());
         }
         let (indices, retraits, restants) = prevoir(groupe, &self.registre, &[])?;
-        // Feuille qui reste sans la capacité du nom (version d'avant le nom) : le Commit
+        // Feuille qui reste sans la capacité du nom (version qui ne connaît pas le nom) : le Commit
         // GroupContextExtensions serait invalide (RequiredCapabilities) ; refus avant l'envoi.
         if !capacite_nom_partout(groupe, &indices) {
             return Err(Error::NomVersionAncienne);
@@ -2124,8 +2117,8 @@ impl Salon {
                 let octets = Zeroizing::new(a.into_bytes());
                 let mut enveloppe = decoder(&octets)?;
                 en_tete_coherent(en_tete, Some(&enveloppe))?;
-                // Carnet des profils (SALON-ACCES-5) : seuls restent les profils signés par la
-                // feuille actuelle de leur siège ; celui qui relaie ne peut rien inventer.
+                // Carnet des profils : seuls restent les profils signés par la feuille actuelle de leur siège ; celui
+                // qui relaie ne peut rien inventer.
                 if let Message::Carnet { profils } = &mut enveloppe.message {
                     let crypto = self.fournisseur.crypto();
                     profils.retain(|p| profil_signe_valide(groupe, crypto, p));
@@ -2298,11 +2291,10 @@ impl Salon {
         ))
     }
 
-    /// Code du salon (décision du propriétaire du 12 décembre : un seul code à comparer, au lieu
-    /// d'un par membre) : `code_verification` de SHA-256(« shhdrop/v2/salon/verif-salon » ‖, pour
-    /// chaque membre par siège croissant, siège ‖ clé publique Ed25519 de sa feuille). Le même chez
-    /// tous ceux qui voient les mêmes membres avec les mêmes clés ; il ne change qu'à une arrivée,
-    /// un départ ou un changement de clé, jamais à une simple rotation des secrets d'époque.
+    /// Code du salon, le seul à comparer : `code_verification` de SHA-256(« shhdrop/v2/salon/verif-salon » ‖, pour
+    /// chaque membre par siège croissant, siège ‖ clé publique Ed25519 de sa feuille). Le même chez tous ceux qui
+    /// voient les mêmes membres avec les mêmes clés ; il ne change qu'à une arrivée, un départ ou un changement de clé,
+    /// jamais à une simple rotation des secrets d'époque.
     pub fn code_salon(&self) -> Result<String> {
         let groupe = self.groupe_actif()?;
         let mut membres: Vec<(u8, [u8; 32])> = Vec::new();
@@ -2324,12 +2316,10 @@ impl Salon {
         Ok(code_verification(&sha256(&entree)))
     }
 
-    /// État de ce membre, à garder **chiffré** sur l'appareil (décision du propriétaire du
-    /// 6 décembre, campagne d'essais, n° 5 : un membre qui revient sur le même appareil retrouve
-    /// son identité et relit les messages encore en vie). Octets SECRETS (clé privée de la
-    /// feuille, secrets d'époque, clés de messages pas encore lus) : effacés à la destruction ;
-    /// l'appelant les chiffre aussitôt (site : AES-256-GCM de WebCrypto sous une clé non
-    /// extractible) puis efface sa copie.
+    /// État de ce membre, à garder **chiffré** sur l'appareil : un membre qui y revient retrouve son identité et relit
+    /// les messages encore en vie. Octets SECRETS (clé privée de la feuille, secrets d'époque, clés de messages pas
+    /// encore lus) : effacés à la destruction ; l'appelant les chiffre aussitôt (site : AES-256-GCM de WebCrypto sous
+    /// une clé non extractible) puis efface sa copie.
     ///
     /// Contenu : l'état MLS tel que rangé par OpenMLS dans le stockage (`StorageProvider`, la paire
     /// de signature comprise, `SignatureKeyPair::store`), l'identité (siège, `nonce_arrivee`,
@@ -2475,11 +2465,9 @@ impl Salon {
             .is_ok_and(|g| self.restaure == Some(g.epoch().as_u64()))
     }
 
-    /// Signature (Ed25519, clé de notre feuille MLS) de notre profil, à joindre au `carnet`
-    /// (SALON-ACCES-5). L'énoncé signé lie le profil au groupe, au siège et à l'arrivée
-    /// (`nonce_arrivee`) : il ne vaut pour aucune autre feuille. `pseudo` déjà vérifié
-    /// (`verifier_pseudo`), `couleur` de 0 à 9 : sinon `message_invalide` ; `non_membre` hors
-    /// du groupe.
+    /// Signature (Ed25519, clé de notre feuille MLS) de notre profil, à joindre au `carnet`. L'énoncé signé lie le
+    /// profil au groupe, au siège et à l'arrivée (`nonce_arrivee`) : il ne vaut pour aucune autre feuille. `pseudo`
+    /// déjà vérifié (`verifier_pseudo`), `couleur` de 0 à 9 : sinon `message_invalide` ; `non_membre` hors du groupe.
     pub fn signer_profil(&self, pseudo: &str, couleur: u8) -> Result<[u8; 64]> {
         let groupe = self.groupe_actif()?;
         if couleur > 9 || verifier_pseudo(pseudo).ok().as_deref() != Some(pseudo) {
@@ -3358,9 +3346,9 @@ mod tests {
         (m, seq)
     }
 
-    /// Salon ouvert avec une version d'avant le nom (feuilles sans `EXTENSION_NOM`) : le
-    /// renommage est refusé AVANT l'envoi (`nom_ancienne_version`), sans trame ni Commit en
-    /// attente ; le salon continue (message envoyé ensuite). Feuilles à jour : accepté.
+    /// Salon ouvert avec une version qui ne connaît pas le nom (feuilles sans `EXTENSION_NOM`) : le renommage est
+    /// refusé AVANT l'envoi (`nom_ancienne_version`), sans trame ni Commit en attente ; le salon continue (message
+    /// envoyé ensuite). Feuilles à jour : accepté.
     #[test]
     fn renommage_refuse_si_feuille_ancienne() {
         ANCIENNE_VERSION.with(|v| v.set(true));
@@ -4166,8 +4154,8 @@ mod tests {
             suite_annoncee(&octets),
             Some(u16::from(suite).to_be_bytes())
         );
-        // Nos propres KeyPackages : la suite 0x0011 (post-quantique, AES-256, D42-49) au même
-        // endroit ; les suites d'avant (0x0001, 0x004F) sont elles aussi refusées.
+        // Nos propres KeyPackages : la suite 0x0011 (post-quantique, AES-256, D42-49) au même endroit ; les suites
+        // 0x0001 et 0x004F sont refusées.
         let mut n = Salon::creer(nouvelle_identite(1, [1; 16]).unwrap(), &cles(), false).unwrap();
         let (_, kp) = ouvrir(&cles(), &n.key_package(&cles()).unwrap()).unwrap();
         assert_eq!(suite_annoncee(&kp), Some([0, 0x11]));

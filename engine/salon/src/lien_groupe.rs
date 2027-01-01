@@ -12,7 +12,8 @@
 //!   est refusée.
 //! - **Réponse** (512) : AES-GCM(HKDF(secret de réponse, « …/reponse »), `S_conv` ‖ nom), AD = « …/reponse » ‖ id ‖ `l`.
 //!
-//! Champs précédés de leur longueur (u16). `S_conv` n'est que dans la réponse. Toute lecture refusée rend `canal_invalide`.
+//! Champs précédés de leur longueur (u16). `S_conv` n'est que dans la réponse. Toute lecture refusée rend
+//! `canal_invalide`.
 use crate::canal::{
     BLOC_MAX, Lu, REFUS, bourrer, champ, hpke_ouvrir, hpke_sceller, ouvrir, sceller, tirer_secret,
     verifier,

@@ -6,9 +6,9 @@
 //! groupe en est l'empreinte ([`id_groupe`]) : il se distingue d'une `IK` sans marque à part.
 //!
 //! **Contexte** (extension MLS, chiffrée comme le reste) : nom, photo en petit, minuteur proposé, deux réglages, lien
-//! (`lien_groupe.rs`) et la liste des comptes admis, dans l'ordre d'admission, chacun administrateur ou non. Un compte de la liste
-//! sans feuille dans l'arbre est **invité** : il entre lui-même, par un commit externe sur le point
-//! de reprise, donc jamais sans son accord. Le même chemin sert au retour d'un membre.
+//! (`lien_groupe.rs`) et la liste des comptes admis, dans l'ordre d'admission, chacun administrateur ou non. Un compte
+//! de la liste sans feuille dans l'arbre est **invité** : il entre lui-même, par un commit externe sur le point de
+//! reprise, donc jamais sans son accord. Le même chemin sert au retour d'un membre.
 //!
 //! **Règles d'un Commit** : sans proposition, chacun renouvelle sa feuille. Avec, l'auteur est
 //! administrateur dans le contexte d'avant, et ne porte qu'un nouveau contexte et des retraits. Après
@@ -19,11 +19,11 @@
 //! **App modifiée** : un membre ordinaire qui change le contexte, retire ou ajoute quelqu'un est
 //! refusé par tous ; un exclu qui revient, un inconnu qui a `S_conv`, aussi.
 //!
-//! **Boîte** : `S_conv` n'y donne aucun droit (conception `2026-12-31-boites-de-groupe-design.md`). Chaque
-//! membre a son jeton, connu de lui seul ([`IdentiteCompte::jeton_membre`]) ; sa feuille en porte
-//! l'empreinte. Un invité en reçoit un de l'administrateur qui l'invite, dont l'empreinte est dans le
-//! contexte ; ses invitations partent avec cet administrateur, et avec le membre qui l'a proposé, s'il y en a un. [`Conversation::places`] en tire la liste
-//! que garde le serveur.
+//! **Boîte** : `S_conv` n'y donne aucun droit (conception `2026-12-31-boites-de-groupe-design.md`). Chaque membre a son
+//! jeton, connu de lui seul ([`IdentiteCompte::jeton_membre`]) ; sa feuille en porte l'empreinte. Un invité en reçoit
+//! un de l'administrateur qui l'invite, dont l'empreinte est dans le contexte ; ses invitations partent avec cet
+//! administrateur, et avec le membre qui l'a proposé, s'il y en a un. [`Conversation::places`] en tire la liste que
+//! garde le serveur.
 use crate::conversation::{
     Avec, Conversation, IdentiteCompte, TAILLE_ID_CONVERSATION, en_postcard, lire_credential_compte,
 };

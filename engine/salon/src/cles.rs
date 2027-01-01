@@ -122,9 +122,9 @@ pub fn cles_depuis_maitre(maitre: &[u8; 32]) -> ClesSalon {
     }
 }
 
-/// Graine (32 octets) de la clé de rôle du créateur : HKDF(`S_gestion`, « shhdrop/v2/salon/role »).
-/// La paire Ed25519 qui en est tirée (`groupe::identite_createur`) est la clé d'identité MLS du
-/// créateur : qui détient `S_gestion` retrouve la même clé sur tout appareil. SECRET, effacée à la destruction ; jamais rendue hors du moteur.
+/// Graine (32 octets) de la clé de rôle du créateur : HKDF(`S_gestion`, « shhdrop/v2/salon/role »). La paire Ed25519
+/// qui en est tirée (`groupe::identite_createur`) est la clé d'identité MLS du créateur : qui détient `S_gestion`
+/// retrouve la même clé sur tout appareil. SECRET, effacée à la destruction ; jamais rendue hors du moteur.
 pub(crate) fn graine_role(s_gestion: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     hkdf::<32>(s_gestion, ROLE)
 }
@@ -135,13 +135,11 @@ pub(crate) fn hkdf_retour(graine: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     hkdf::<32>(graine, RETOUR_HPKE)
 }
 
-/// Jeton de gestion du salon `J_gestion` = HKDF(`S_gestion`, « shhdrop/v2/salon/gestion-serveur ») :
-/// ce que le client met dans `X-Shh-Manage` pour les routes du salon (création, `rejoindre` du
-/// créateur, `exclure`, `detruire`, `gestion`, `reglages`), **jamais `S_gestion`** : le serveur,
-/// qui voit ce jeton en clair à chaque requête, ne peut pas en tirer la clé de rôle (HKDF à sens
-/// unique, étiquettes distinctes). Le serveur n'a pas à changer : il garde SHA-256 des 32 octets
-/// reçus, comme avant. SECRET (il donne les droits de gestion côté serveur) : l'appelant le met
-/// à zéro après usage.
+/// Jeton de gestion du salon `J_gestion` = HKDF(`S_gestion`, « shhdrop/v2/salon/gestion-serveur ») : ce que le client
+/// met dans `X-Shh-Manage` pour les routes du salon (création, `rejoindre` du créateur, `exclure`, `detruire`,
+/// `gestion`, `reglages`), **jamais `S_gestion`** : le serveur, qui voit ce jeton en clair à chaque requête, ne peut
+/// pas en tirer la clé de rôle (HKDF à sens unique, étiquettes distinctes). Il ne garde que SHA-256 des 32 octets
+/// reçus. SECRET (il donne les droits de gestion côté serveur) : l'appelant le met à zéro après usage.
 pub fn jeton_gestion(s_gestion: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     hkdf::<32>(s_gestion, GESTION_SERVEUR)
 }

@@ -1,22 +1,18 @@
-//! Trajet des proches sur 72 h (décisions du 24 décembre 2026, §9 bis, D42-153) : format des
-//! points, purge, étapes, arrêts et relecture. Logique pure : ni horloge (l'heure est un
-//! paramètre, en secondes Unix), ni réseau, ni carte. Le serveur ne lit jamais un trajet : les
+//! Trajet des proches sur 72 h (D42-153) : format des points, purge, étapes, arrêts et relecture. Logique pure : ni
+//! horloge (l'heure est un paramètre, en secondes Unix), ni réseau, ni carte. Le serveur ne lit jamais un trajet : les
 //! points voyagent dans des messages chiffrés ordinaires.
 //!
-//! Point (21 octets, gros-boutiste) : heure (u32, secondes) ‖ latitude (i32, 1e-7 degré) ‖
-//! longitude (i32, 1e-7 degré) ‖ précision (u8, mètres, 255 = 255 m ou plus) ‖ mode (u8, 0 à 6) ‖
-//! batterie (u8 : %, + 128 en charge, 255 inconnue) ‖ réseau (u8, 0 à 5) ‖ vitesse (u16, km/h,
-//! 65535 inconnue) ‖ altitude (i16, mètres, −32768 inconnue) ‖ cap de la boussole (u8,
-//! degrés / 2, 255 inconnu) (D42-262).
-//! Suite de points : `0x01` ‖ points, heures croissantes d'au moins `INTERVALLE_S`. La même forme
-//! sert au lot d'un message (`LOT_MAX` points), au trajet gardé sur le téléphone et au trajet
-//! enregistré (`POINTS_MAX`).
+//! Point (21 octets, gros-boutiste) : heure (u32, secondes) ‖ latitude (i32, 1e-7 degré) ‖ longitude (i32, 1e-7 degré) ‖
+//! précision (u8, mètres, 255 = 255 m ou plus) ‖ mode (u8, 0 à 6) ‖ batterie (u8 : %, + 128 en charge, 255 inconnue) ‖
+//! réseau (u8, 0 à 5) ‖ vitesse (u16, km/h, 65535 inconnue) ‖ altitude (i16, mètres, −32768 inconnue) ‖ cap de la
+//! boussole (u8, degrés / 2, 255 inconnu). Suite de points : `0x01` ‖ points, heures croissantes d'au moins
+//! `INTERVALLE_S`. La même forme sert au lot d'un message (`LOT_MAX` points), au trajet gardé sur le téléphone et au
+//! trajet enregistré (`POINTS_MAX`).
 //!
-//! Sortes de message nouvelles, dans l'enveloppe de `message.rs` : `position`, avec `"p"` (lot
-//! en base64url) ; `partage_debut` et `partage_fin`, sans champ ; `regard`, avec `"q"` (`position`
-//! ou `trajet`) : « a regardé ta position », « a regardé ton trajet » (D42-263), et le téléphone
-//! suivi envoie aussitôt ce qu'il a. Un moteur qui ne les connaît pas
-//! les lit comme `Message::Inconnu` et les ignore.
+//! Sortes de message, dans l'enveloppe de `message.rs` : `position`, avec `"p"` (lot en base64url) ; `partage_debut` et
+//! `partage_fin`, sans champ ; `regard`, avec `"q"` (`position` ou `trajet`) : « a regardé ta position », « a regardé
+//! ton trajet » (D42-263), et le téléphone suivi envoie aussitôt ce qu'il a. Un moteur qui ne les connaît pas les lit
+//! comme `Message::Inconnu` et les ignore.
 //!
 //! Les distances sont en flottants IEEE 754, avec seulement +, −, ×, ÷ et la racine carrée
 //! (arrondis exacts, mêmes bits sur tout appareil) : le cosinus est un polynôme écrit ici, jamais

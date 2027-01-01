@@ -66,12 +66,12 @@
 //!   peut y mettre une autre personne.
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
-//! « identite/appareil », « boite-demandes », « annuaire », « age », « demande/qr », « qr-affiche », « lien/secret », « lien/jeton », « lien/cle », « cle-jetons »,
-//! « parle », « signalement », « texte/signalement », « texte/contestation » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
-//! de demandes**. Une
-//! clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre pas
-//! (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de suite ou de format est
-//! une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
+//! « identite/appareil », « boite-demandes », « annuaire », « age », « demande/qr », « qr-affiche », « lien/secret »,
+//! « lien/jeton », « lien/cle », « cle-jetons », « parle », « signalement », « texte/signalement »,
+//! « texte/contestation » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version
+//! de la clé de demandes**. Une clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre
+//! pas (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de suite ou de format est une montée de
+//! ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::signalement::{Parle, TAILLE_PARLE};
@@ -335,7 +335,8 @@ impl Trousseau {
         }
     }
 
-    /// Clé courante, son jour et son certificat par l'`IK` du compte pour sa boîte de demandes, à publier dans l'annuaire.
+    /// Clé courante, son jour et son certificat par l'`IK` du compte pour sa boîte de demandes, à publier dans
+    /// l'annuaire.
     pub fn cle_certifiee(&self, cle: &CleIdentite, boite: &[u8; 16]) -> Result<CleDemandes> {
         let c = &self.cles[0];
         let (_, publique) = paire(&c.alea)?;
@@ -428,11 +429,11 @@ impl Trousseau {
     }
 }
 
-/// Vérifie une clé de demandes pour l'`IK` attendue et la boîte `boite` où la demande ira, au jour `auj` du serveur. Refus
-/// `cle_demandes_invalide` : clé de mauvaise taille, `ik` hors de la courbe, certificat faux, d'une
-/// autre `IK`, d'une autre boîte, d'un autre jour ou d'une autre version (`verify_strict`) ; puis
-/// `cle_demandes_perimee` : clé de plus de `VALIDITE_CLE_JOURS` jours ou datée de l'avenir, à
-/// `TOLERANCE_JOURS` jour près. `sceller_demande` l'appelle lui-même.
+/// Vérifie une clé de demandes pour l'`IK` attendue et la boîte `boite` où la demande ira, au jour `auj` du serveur.
+/// Refus `cle_demandes_invalide` : clé de mauvaise taille, `ik` hors de la courbe, certificat faux, d'une autre `IK`,
+/// d'une autre boîte, d'un autre jour ou d'une autre version (`verify_strict`) ; puis `cle_demandes_perimee` : clé de
+/// plus de `VALIDITE_CLE_JOURS` jours ou datée de l'avenir, à `TOLERANCE_JOURS` jour près. `sceller_demande` l'appelle
+/// lui-même.
 pub fn verifier_cle_demandes(
     ik: &[u8; 32],
     c: &CleDemandes,
@@ -509,11 +510,11 @@ pub fn verifier_preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32], preuve: &
 /// Bit haut de la longueur du pseudo d'une entrée signée : identité jetable (D42-170).
 const BIT_JETABLE: u8 = 0x80;
 
-/// Lit et vérifie une entrée d'annuaire signée : longueur (u8, avec [`BIT_JETABLE`]) ‖ pseudo ‖ `ik` ‖
-/// jour (u32 gros-boutiste) ‖ signature de « shhgone/v1/annuaire » et de ce qui précède, par la clé du serveur (`verify_strict`). Refus
-/// (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, pseudo que
-/// `preparer_texte` changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non
-/// NFC) ou qui garde un saut de ligne, clé du serveur hors de la courbe, signature fausse.
+/// Lit et vérifie une entrée d'annuaire signée : longueur (u8, avec [`BIT_JETABLE`]) ‖ pseudo ‖ `ik` ‖ jour (u32
+/// gros-boutiste) ‖ signature de « shhgone/v1/annuaire » et de ce qui précède, par la clé du serveur (`verify_strict`).
+/// Refus (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, pseudo que `preparer_texte`
+/// changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non NFC) ou qui garde un saut de ligne, clé
+/// du serveur hors de la courbe, signature fausse.
 pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
     let refus = Error::EntreeInvalide;
     let (&l, reste) = octets.split_first().ok_or(refus)?;
@@ -549,8 +550,8 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
     })
 }
 
-/// Mois de création attesté de l'identité `ik`, en mois depuis janvier 1970 UTC : mois (u32 gros-boutiste) ‖ signature du
-/// serveur sur « shhgone/v1/age », `ik` et mois. Refus : `entree_invalide`.
+/// Mois de création attesté de l'identité `ik`, en mois depuis janvier 1970 UTC : mois (u32 gros-boutiste) ‖ signature
+/// du serveur sur « shhgone/v1/age », `ik` et mois. Refus : `entree_invalide`.
 pub fn lire_age(octets: &[u8], ik: &[u8; 32], cle_serveur: &[u8; 32]) -> Result<u32> {
     let refus = Error::EntreeInvalide;
     let (mois, sig) = octets.split_first_chunk::<4>().ok_or(refus)?;
@@ -605,15 +606,14 @@ pub fn verifier_demande(
     Ok(e)
 }
 
-/// Scelle une demande pour la clé de demandes `cle_b` du compte `ik_b`, à déposer dans sa boîte
-/// `boite_b` (liée par l'AAD), au jour `auj` du serveur. La clé est vérifiée ici
-/// (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le serveur) ou non certifiée
-/// par `ik_b` est refusée (`cle_demandes_invalide`), une clé trop vieille ou de l'avenir aussi
-/// (`cle_demandes_perimee`) ; il n'y a pas d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
-/// passé par `message_demande` : la demande ouverte porte le texte nettoyé. Autres refus : règle
-/// du message, Welcome vide (`demande_invalide`), contenu qui ne tient pas dans le clair
-/// (`trop_grand`). Une vignette hors des règles, ou qui ne tient pas avec le message, est laissée :
-/// l'autre la recevra dans la conversation.
+/// Scelle une demande pour la clé de demandes `cle_b` du compte `ik_b`, à déposer dans sa boîte `boite_b` (liée par
+/// l'AAD), au jour `auj` du serveur. La clé est vérifiée ici (`verifier_cle_demandes`) **avant tout** : une clé
+/// substituée (par le serveur) ou non certifiée par `ik_b` est refusée (`cle_demandes_invalide`), une clé trop vieille
+/// ou de l'avenir aussi (`cle_demandes_perimee`) ; il n'y a pas d'autre chemin de scellement. Aléa d'encapsulation tiré
+/// par le fournisseur. Le message est passé par `message_demande` : la demande ouverte porte le texte nettoyé. Autres
+/// refus : règle du message, Welcome vide (`demande_invalide`), contenu qui ne tient pas dans le clair (`trop_grand`).
+/// Une vignette hors des règles, ou qui ne tient pas avec le message, est laissée : l'autre la recevra dans la
+/// conversation.
 pub fn sceller_demande(
     d: &Demande,
     ik_b: &[u8; 32],
@@ -1051,8 +1051,8 @@ mod tests {
         assert_eq!(ouvrir(2, &blob).unwrap().0, base);
     }
 
-    /// App modifiée : vignette trop grande ou d'un autre format ignorée, la demande reste ; une
-    /// longueur menteuse, elle, refuse la demande comme avant.
+    /// App modifiée : vignette trop grande ou d'un autre format ignorée, la demande reste ; une longueur menteuse,
+    /// elle, refuse la demande.
     #[test]
     fn vignette_hors_des_regles_ignoree() {
         let base = demande("ab");

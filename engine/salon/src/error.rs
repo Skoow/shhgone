@@ -53,9 +53,8 @@ pub enum Error {
     /// Nom du salon vide après nettoyage ou trop long (`nettoyer_nom_salon`), ou extension de
     /// nom du contexte du groupe mal formée.
     NomSalonInvalide,
-    /// Renommage refusé avant tout envoi : une feuille qui restera dans le groupe n'annonce pas
-    /// la capacité du nom (`EXTENSION_NOM`, membre entré avec une version d'avant le 3 décembre) ;
-    /// le Commit serait refusé par tous. Possible après le renouvellement du salon.
+    /// Renommage refusé avant tout envoi : une feuille qui restera dans le groupe n'annonce pas la capacité du nom
+    /// (`EXTENSION_NOM`) ; le Commit serait refusé par tous. Possible après le renouvellement du salon.
     NomVersionAncienne,
     /// État gardé sur l'appareil (`Salon::exporter`) illisible, abîmé, d'une autre version, d'un
     /// autre salon (clés après une rotation) ou incohérent (feuille, identité, groupe) : repartir
@@ -109,7 +108,8 @@ pub enum Error {
     /// du globe, heures pas croissantes d'au moins 10 s, lot vide ou trop long, point en avance
     /// sur l'horloge, fenêtre impossible. Aucun détail sur la cause.
     TrajetInvalide,
-    /// Canal (`canal.rs`) ou lien de groupe (`lien_groupe.rs`) : bloc, signature ou champ refusé. Aucun détail sur la cause.
+    /// Canal (`canal.rs`) ou lien de groupe (`lien_groupe.rs`) : bloc, signature ou champ refusé. Aucun détail sur la
+    /// cause.
     CanalInvalide,
 }
 

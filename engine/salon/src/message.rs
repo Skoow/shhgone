@@ -1,5 +1,5 @@
-//! Formats des messages du salon (spec salon v3 §4.1) : JSON strict, clés exactes, dans la
-//! charge utile d'une trame (l'encodeur : `JSON_MAX` = 3 900 octets au plus ; le décodeur lit jusqu'à `MAX_CHARGE` = 4 093).
+//! Formats des messages du salon (spec salon v3 §4.1) : JSON strict, clés exactes, dans la charge utile d'une trame
+//! (l'encodeur : `JSON_MAX` = 3 900 octets au plus ; le décodeur lit jusqu'à `MAX_CHARGE` = 4 093).
 //!
 //! `{"v":3,"id":<b64u 22>,"t":<ms>,"e":<0..3>,"k":"<sorte>", …champs}`. Sorte `rotation` :
 //! `"n":<u32>,"cle":<b64u 43>` (`K_maître_s'`, secrète comme une graine). Pas de champ en trop,
@@ -239,10 +239,9 @@ pub enum Message {
         avatar: Option<RefPiece>,
     },
     Depart,
-    /// Carnet des profils (SALON-ACCES-5) : 1 à `CARNET_MAX` profils signés, sièges croissants
-    /// sans doublon. Envoyé par chacun avec son propre profil, et par le membre qui fait entrer
-    /// un arrivant (les profils des autres, que l'arrivant ne peut pas lire : MLS). Les profils
-    /// dont la signature ne se vérifie pas sont retirés par le moteur à la réception.
+    /// Carnet des profils : 1 à `CARNET_MAX` profils signés, sièges croissants sans doublon. Envoyé par chacun avec son
+    /// propre profil, et par le membre qui fait entrer un arrivant (les profils des autres, que l'arrivant ne peut pas
+    /// lire : MLS). Les profils dont la signature ne se vérifie pas sont retirés par le moteur à la réception.
     Carnet {
         profils: Vec<ProfilSigne>,
     },
@@ -296,9 +295,9 @@ pub enum Message {
         n: u8,
         x: String,
     },
-    /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `x` : texte de secours
-    /// que toute sorte future affichée porte (`"x"`, mêmes règles qu'un texte), affiché comme un texte par une version plus ancienne ;
-    /// absent ou invalide : ignorée (contrôle, signal).
+    /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `x` : texte de secours que toute sorte future
+    /// affichée porte (`"x"`, mêmes règles qu'un texte), affiché comme un texte par une version plus ancienne ; absent
+    /// ou invalide : ignorée (contrôle, signal).
     Inconnu {
         sorte: String,
         x: Option<String>,
@@ -1797,9 +1796,8 @@ mod tests {
             assert_eq!(decoder(&encoder(&e).unwrap()).unwrap(), e);
             assert!(est_volatile(&e.message));
         }
-        // Campagne d'essais (APPELS-4, 9, 10) : drapeaux facultatifs, écrits seulement s'ils
-        // sont vrais ; un message sans eux reste celui d'avant ; `false` écrit ou une autre
-        // valeur : refusé (une seule écriture d'un même message).
+        // Drapeaux facultatifs, écrits seulement s'ils sont vrais ; `false` écrit ou une autre valeur : refusé (une
+        // seule écriture d'un même message).
         let id = r#""c":"CQkJCQkJCQkJCQkJCQkJCQ""#;
         assert_eq!(
             String::from_utf8(

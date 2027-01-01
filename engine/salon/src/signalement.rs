@@ -142,8 +142,8 @@ pub struct PhotoSignalee {
     taille: u32,
 }
 
-/// Photo jointe à un signalement, prête à envoyer : un fichier de conversation d'un segment, sans nom, toujours de la même
-/// taille. L'appareil ne sait plus l'ouvrir, une fois [`PhotoSignalee`] effacée.
+/// Photo jointe à un signalement, prête à envoyer : un fichier de conversation d'un segment, sans nom, toujours de la
+/// même taille. L'appareil ne sait plus l'ouvrir, une fois [`PhotoSignalee`] effacée.
 pub fn sceller_photo(jpeg: &[u8]) -> Result<(PhotoSignalee, Vec<u8>)> {
     if jpeg.is_empty() || jpeg.len() > PHOTO_SIGNALEMENT_MAX {
         return Err(Error::TropGrand);
@@ -168,8 +168,8 @@ pub fn sceller_photo(jpeg: &[u8]) -> Result<(PhotoSignalee, Vec<u8>)> {
     Ok((PhotoSignalee { graine, taille }, o))
 }
 
-/// Texte d'un signalement de `vise`, vide permis, et de quoi ouvrir ses `photos` (dans l'ordre de leur envoi), pour `cle`, la
-/// clé publique du propriétaire.
+/// Texte d'un signalement de `vise`, vide permis, et de quoi ouvrir ses `photos` (dans l'ordre de leur envoi), pour
+/// `cle`, la clé publique du propriétaire.
 pub fn sceller_signalement(
     cle: &[u8; TAILLE_CLE_DEMANDES],
     vise: &[u8; 32],

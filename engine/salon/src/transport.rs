@@ -1,6 +1,5 @@
-//! Secrets de transport d'une conversation (conception messagerie 2026-12-14 §5 et §7 ; plan de
-//! l'étape 2, décisions 3 et 4). Aucune crypto ici : HKDF-SHA-256 et SHA-256 de
-//! `shhdrop_core::kdf`, HMAC-SHA-256 de `hmac`.
+//! Secrets de transport d'une conversation (conception messagerie 2026-12-14 §5, §7). Aucune crypto ici : HKDF-SHA-256
+//! et SHA-256 de `shhdrop_core::kdf`, HMAC-SHA-256 de `hmac`.
 //!
 //! - `k_trame`, `k_point`, `ecriture` = HKDF(`S_conv`, « shhgone/v1/boite/trame | point |
 //!   ecriture »), sans sel, 32 octets.

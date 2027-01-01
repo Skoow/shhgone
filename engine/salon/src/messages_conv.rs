@@ -1,6 +1,5 @@
-//! Message protégé et question jugée par l'expéditeur (conception du 24 décembre 2026, §3 :
-//! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
-//! réseau, ni écran.
+//! Message protégé et question jugée par l'expéditeur (D42-130 à D42-133, D42-147). Logique pure : ni horloge (l'heure
+//! est un paramètre), ni réseau, ni écran.
 //!
 //! Ses sortes, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
@@ -43,7 +42,7 @@
 //!   auteur, et l'empreinte du jeton d'accès qu'il lui donnera.
 //! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
 //!   permises, résultats cachés jusqu'à la fin `f` (ms, 7 jours au plus après l'heure du message).
-//! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote d'avant ; vide : retiré.
+//! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote précédent ; vide : retiré.
 //! - `parle` : `"j":<u32>,"s":<b64u 86>` : demande acceptée, et preuve signée de s'être parlé ([`Parle`]) ; puis
 //!   `"a":<b64u 91>` si l'identité a un âge attesté ([`crate::lire_age`] ; D42-303).
 //! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.

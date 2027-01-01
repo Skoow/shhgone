@@ -1,8 +1,7 @@
-//! Point de reprise `SHP1` d'une boîte (plan de l'étape 2, décision 13) : GroupInfo MLS avec
-//! l'arbre, scellé sous `k_point` à 65 536 octets, l'époque en clair (le serveur garde le plus
-//! haut). `"SHP1"` ‖ époque (u64 gros-boutiste) ‖ nonce (24) ‖ XChaCha20-Poly1305(`len` (u32) ‖
-//! GroupInfo ‖ zéros) ; données authentifiées `"SHP1"` ‖ époque ‖ boîte (16). Toute ouverture
-//! ratée donne la seule erreur `point_invalide`.
+//! Point de reprise `SHP1` d'une boîte : GroupInfo MLS avec l'arbre, scellé sous `k_point` à 65 536 octets, l'époque en
+//! clair (le serveur garde le plus haut). `"SHP1"` ‖ époque (u64 gros-boutiste) ‖ nonce (24) ‖ XChaCha20-Poly1305(`len`
+//! (u32) ‖ GroupInfo ‖ zéros) ; données authentifiées `"SHP1"` ‖ époque ‖ boîte (16). Toute ouverture ratée donne la
+//! seule erreur `point_invalide`.
 //!
 //! Grand groupe : un GroupInfo qui ne tient pas part en 2 à 16 morceaux de même taille, `"SHP2"` ‖
 //! époque ‖ numéro (u8) ‖ nombre (u8) ‖ nonce ‖ XChaCha20-Poly1305 (même clair, données

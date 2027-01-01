@@ -1,12 +1,10 @@
-//! Trame `SHC4` des boîtes de conversation (conception messagerie 2026-12-14 §8 ; plan de
-//! l'étape 2, décisions 6 et 7). Même enveloppe que `SHC3` (XChaCha20-Poly1305), sous `k_trame` de
-//! la boîte, données authentifiées `"SHC4"` ‖ drapeaux ‖ boîte (16). Drapeaux en clair : bit 0
-//! volatil (le serveur relaie sans ranger), bits 1-2 palier de taille (`TAILLES4` ; décision du
-//! propriétaire du 29 décembre 2026 : la trame suit ce qu'elle porte, le serveur ne voit que le
-//! palier), bits 3-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre : le
-//! serveur n'en a aucun usage) : `O` = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur,
-//! bits 0-11 `len`) ‖ charge ‖ zéros. Une trame de contrôle (Commit, Welcome) n'est jamais
-//! volatile. Toute ouverture ratée donne la seule erreur `trame_corrompue`.
+//! Trame `SHC4` des boîtes de conversation (conception messagerie 2026-12-14 §8). Même enveloppe que `SHC3`
+//! (XChaCha20-Poly1305), sous `k_trame` de la boîte, données authentifiées `"SHC4"` ‖ drapeaux ‖ boîte (16). Drapeaux
+//! en clair : bit 0 volatil (le serveur relaie sans ranger), bits 1-2 palier de taille (`TAILLES4` : la trame suit ce
+//! qu'elle porte, le serveur ne voit que le palier), bits 3-7 à zéro. Le minuteur est scellé, le serveur n'en a aucun
+//! usage : `O` = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 `len`) ‖ charge ‖ zéros. Une
+//! trame de contrôle (Commit, Welcome) n'est jamais volatile. Toute ouverture ratée donne la seule erreur
+//! `trame_corrompue`.
 use crate::error::{Error, Result};
 use crate::trame::{DONNEES_MORCEAU, MAX_CHARGE, TAILLE_TRAME, decouper, lire_morceau};
 use crate::transport::ClesBoite;
@@ -19,7 +17,7 @@ const DEBUT_NONCE: usize = 5;
 const DEBUT_CHIFFRE: usize = DEBUT_NONCE + 24;
 const TAILLE_TAG: usize = 16;
 
-/// Taille d'une trame selon son palier (bits 1-2 des drapeaux). Palier 0 : seule taille d'avant.
+/// Taille d'une trame selon son palier (bits 1-2 des drapeaux). Palier 0 : la taille d'une trame `SHC3`.
 pub const TAILLES4: [usize; 4] = [TAILLE_TRAME, 512, 1024, 2048];
 
 /// Taille annoncée par les drapeaux d'une trame.

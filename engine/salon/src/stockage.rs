@@ -132,10 +132,9 @@ impl fmt::Debug for Stockage {
 type EntreesLues = Vec<(Vec<u8>, Vec<u8>)>;
 
 impl Stockage {
-    /// Toutes les entrées (clés et valeurs telles que rangées par OpenMLS au travers de
-    /// `StorageProvider`), en postcard, dans un tampon effacé à la destruction : l'état MLS
-    /// entier d'un membre, pour le garder chiffré sur l'appareil (décision du propriétaire du
-    /// 6 décembre, campagne d'essais, n° 5). Triées par clé : même état, mêmes octets.
+    /// Toutes les entrées (clés et valeurs telles que rangées par OpenMLS au travers de `StorageProvider`), en
+    /// postcard, dans un tampon effacé à la destruction : l'état MLS entier d'un membre, pour le garder chiffré sur
+    /// l'appareil. Triées par clé : même état, mêmes octets.
     pub(crate) fn exporter(&self) -> R<Zeroizing<Vec<u8>>> {
         let valeurs = self.valeurs_lecture()?;
         let mut entrees: Vec<(&[u8], &[u8])> = valeurs

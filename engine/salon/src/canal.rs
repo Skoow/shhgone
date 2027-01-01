@@ -1,6 +1,6 @@
-//! Canal (conception `docs/conception/specs/2027-01-01-canaux-design.md`) : des administrateurs publient, les abonnés ne
-//! savent pas qui sont les autres. Aucune crypto ici : HKDF, HMAC et SHA-256, AES-256-GCM de
-//! `shhdrop_core`, Ed25519 (`verify_strict`), HPKE de la suite 0x0011 comme `demande.rs`.
+//! Canal (conception `docs/conception/specs/2027-01-01-canaux-design.md`) : des administrateurs publient, les abonnés
+//! ne savent pas qui sont les autres. Aucune crypto ici : HKDF, HMAC et SHA-256, AES-256-GCM de `shhdrop_core`, Ed25519
+//! (`verify_strict`), HPKE de la suite 0x0011 comme `demande.rs`.
 //!
 //! - **Secret** `s` (32, pour toujours) : boîte et trames (`cles_boite`), clé de l'avis. **Identifiant** : SHA-256(
 //!   « …/id » ‖ `s` ‖ clé du fondateur). Il est dans chaque énoncé signé et chaque donnée authentifiée.
@@ -548,7 +548,8 @@ pub struct Avis {
     /// Un abonné a été retiré ou est parti depuis : clé neuve avant de publier.
     pub cle_due: bool,
     pub minuteur: Minuteur,
-    /// Numéro du lien, 0 : aucun ([`SecretAdministrateurs::tirage_lien`]), et sa fin en heures depuis 1970, 0 : sans fin.
+    /// Numéro du lien, 0 : aucun ([`SecretAdministrateurs::tirage_lien`]), et sa fin en heures depuis 1970, 0 : sans
+    /// fin.
     pub lien: u16,
     pub fin_lien: u32,
     pub nom: String,
@@ -835,8 +836,8 @@ pub fn ouvrir_publication(
 }
 
 impl Publication {
-    /// Pour un signalement : de quoi prouver au serveur, sans le texte, que `auteur` l'a publié, et le lui nommer : id ‖ clé ‖
-    /// `v` ‖ SHA-256(texte) ‖ signature ‖ bloc. Des totaux ne se signalent pas.
+    /// Pour un signalement : de quoi prouver au serveur, sans le texte, que `auteur` l'a publié, et le lui nommer : id ‖
+    /// clé ‖ `v` ‖ SHA-256(texte) ‖ signature ‖ bloc. Des totaux ne se signalent pas.
     pub fn preuve(&self, c: &Canal) -> Result<[u8; TAILLE_PREUVE_CANAL]> {
         let o = [
             &c.id[..],

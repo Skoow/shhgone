@@ -207,10 +207,9 @@ pub(crate) const MARQUE_MORCEAU: u8 = 0xF5;
 pub(crate) const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
 /// Données d'un morceau plein.
 pub const DONNEES_MORCEAU: usize = MAX_CHARGE - EN_TETE_MORCEAU;
-/// Morceaux d'un message, au plus : 16 depuis les salons de 20 places (D42-102 ; 8 avant). Au pire
-/// (arbre plein, 20 feuilles et 19 nœuds parents à clé ML-KEM-768 + X25519 de 1 216 octets), le
-/// Welcome d'un ajout de 4 arrivants (`AJOUTS_MAX`) fait environ 59 Ko et le Commit environ
-/// 38 Ko ; 8 morceaux (32 656 octets) n'y suffisaient plus.
+/// Morceaux d'un message, au plus (D42-102). Au pire (arbre plein, 20 feuilles et 19 nœuds parents à clé ML-KEM-768 +
+/// X25519 de 1 216 octets), le Welcome d'un ajout de 4 arrivants (`AJOUTS_MAX`) fait environ 59 Ko et le Commit environ
+/// 38 Ko.
 pub const MAX_MORCEAUX: usize = 16;
 /// Message MLS de contrôle, au plus (16 morceaux pleins : 65 312 octets).
 pub const MAX_MLS: usize = DONNEES_MORCEAU * MAX_MORCEAUX;
