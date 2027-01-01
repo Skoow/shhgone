@@ -801,7 +801,7 @@ Future<void> _membres(BuildContext context, String cercle) {
                   );
                 },
               ),
-            if (z.membres.length < Cercle.membresMax) Ligne('user-plus', 'Ajouter', onTap: () => _ajoute(f, z)),
+            if (z.membres.length < Cercle.membresMax) Ligne('plus', 'Ajouter', onTap: () => _ajoute(f, z)),
           ]),
           const SizedBox(height: 11),
           Gros(

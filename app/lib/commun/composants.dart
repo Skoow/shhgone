@@ -219,6 +219,37 @@ class Entier extends StatelessWidget {
   );
 }
 
+/// Quelqu'un, et les deux réponses à lui faire : à côté, ou dessous quand l'écriture est grande.
+class Reponses extends StatelessWidget {
+  const Reponses({super.key, required this.avatar, required this.texte, required this.choix});
+  final Widget avatar, texte;
+  final List<Widget> choix;
+
+  @override
+  Widget build(BuildContext context) {
+    final dessous = MediaQuery.textScalerOf(context).scale(160) > MediaQuery.sizeOf(context).width * .6;
+    return Row(
+      children: [
+        avatar,
+        const SizedBox(width: 12),
+        Expanded(
+          child: dessous
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    texte,
+                    Row(spacing: 8, children: choix),
+                  ],
+                )
+              : texte,
+        ),
+        if (!dessous) ...[const SizedBox(width: 8), Row(spacing: 8, children: choix)],
+      ],
+    );
+  }
+}
+
 /// Un compteur ne dépasse jamais deux chiffres.
 class Nombre extends StatelessWidget {
   const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.large, this.corps = 11.5});

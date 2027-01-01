@@ -288,7 +288,7 @@ const _tons = {
     'qr-code',
     'x-circle',
     'binoculars',
-    'user-plus',
+    'demande',
     'users-three',
     'users',
     'user-sound',

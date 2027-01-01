@@ -22,7 +22,7 @@ Future<void> demandeA(BuildContext context, Personne p) async {
   final partie = await Donnees.lis(context).demande(p);
   if (!context.mounted) return;
   partie
-      ? dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus')
+      ? dit(context, 'Demande envoyée à ${p.nom}', icone: 'demande')
       : dit(context, 'Demande non envoyée', icone: 'x-circle');
 }
 
@@ -48,7 +48,7 @@ class _DemandeState extends State<_Demande> {
     final parti = await Donnees.lis(context).ecrisDemande(p, _mot.text.trim());
     if (!mounted) return;
     if (!parti) return dit(context, 'Demande non envoyée', icone: 'x-circle');
-    dit(context, 'Demande envoyée à ${p.nom}', icone: 'user-plus');
+    dit(context, 'Demande envoyée à ${p.nom}', icone: 'demande');
     nav.pop();
   }
 

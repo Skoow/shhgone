@@ -1182,7 +1182,7 @@ Future<void> ajouteHors(BuildContext context, Discussion d) async {
   if (d.debut == Debut.neuve) return ecrisDemande(context, p);
   final fait = await Donnees.lis(context).adopte(p.id);
   if (!context.mounted) return;
-  fait ? dit(context, 'Dans mes contacts', icone: 'user-plus') : dit(context, 'Contact non ajouté', icone: 'x-circle');
+  fait ? dit(context, 'Dans mes contacts', icone: 'check') : dit(context, 'Contact non ajouté', icone: 'x-circle');
 }
 
 class _MonteNonLus extends StatelessWidget {

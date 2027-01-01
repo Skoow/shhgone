@@ -206,13 +206,15 @@ abstract class Source extends ChangeNotifier {
 
   void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) {}
 
-  /// Le lien d'entrée, un seul à la fois ; il ne donne qu'une demande à accepter. Rien : aucun, ou je ne suis pas
+  /// Les liens d'entrée, le plus récent d'abord ; chacun ne donne qu'une demande à accepter. Vide si je ne suis pas
   /// administrateur.
-  LienGroupe? lienGroupe(String groupe) => null;
+  List<LienGroupe> liensGroupe(String groupe) => const [];
+  int get liensMax => 20;
 
-  /// Un lien neuf ; l'ancien ne donne plus rien.
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) async => false;
-  Future<bool> coupeLienGroupe(String groupe) async => false;
+  /// Rien : refusé.
+  Future<LienGroupe?> creeLien(String groupe, Duration duree, {bool unique = false, String nom = ''}) async => null;
+  Future<bool> nommeLien(String groupe, String lien, String nom) async => false;
+  Future<bool> supprimeLien(String groupe, String lien) async => false;
 
   /// Le groupe au bout d'un lien, avant de demander ; ou ce qui empêche de l'ouvrir.
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async =>

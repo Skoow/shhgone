@@ -865,13 +865,7 @@ Future<void> _vus(BuildContext context, Moment m) {
           montre: montre && premiere,
           versDroite: contact
               ? null
-              : (
-                  icone: 'user-plus',
-                  nom: 'Ajouter',
-                  fond: const Color(0xFF17804F),
-                  encre: _blanc,
-                  fait: () => ajoute(p),
-                ),
+              : (icone: 'plus', nom: 'Ajouter', fond: const Color(0xFF17804F), encre: _blanc, fait: () => ajoute(p)),
           versGauche: !contact && s.demandee(p.id)
               ? null
               : (
@@ -995,7 +989,7 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
           Row(
             spacing: 8,
             children: [
-              bouton('user-plus', 'Ajouter', ajoute),
+              bouton('plus', 'Ajouter', ajoute),
               bouton('chat-circle-dots!', 'Écrire', () => ecrisDemande(f, p)),
             ],
           ),

@@ -942,27 +942,58 @@ class SourceEssai extends Source {
       _change(groupe, (d) => d.avec(membresInvitent: membresInvitent, accord: accord));
 
   @override
-  LienGroupe? lienGroupe(String groupe) => _liens[groupe];
-  final _liens = <String, LienGroupe>{};
+  List<LienGroupe> liensGroupe(String groupe) => [
+    for (final l in _liens[groupe] ?? const <LienGroupe>[])
+      if (l.fin.isAfter(maintenant)) l,
+  ];
+  final _liens = <String, List<LienGroupe>>{};
+  void _poseLiens(String groupe, List<LienGroupe> l) {
+    _liens[groupe] = l;
+    notifyListeners();
+  }
+
   @override
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) async {
-    if (refuse) return false;
-    final n = '${_suite++}';
-    _liens[groupe] = (
-      lien: 'shhgone.com/g#${'n$n'.padRight(22, 'k7x4rs2hdq8w')}'.substring(0, 36),
+  Future<LienGroupe?> creeLien(String groupe, Duration duree, {bool unique = false, String nom = ''}) async {
+    final l = liensGroupe(groupe);
+    if (refuse || l.length >= liensMax) return null;
+    final neuf = (
+      lien: 'shhgone.com/g#${'n${_suite++}'.padRight(22, 'k7x4rs2hdq8w').substring(0, 22)}',
       fin: maintenant.add(duree),
       unique: unique,
+      nom: nom,
     );
-    notifyListeners();
+    _poseLiens(groupe, [neuf, ...l]);
+    return neuf;
+  }
+
+  @override
+  Future<bool> nommeLien(String groupe, String lien, String nom) async {
+    if (refuse) return false;
+    _poseLiens(groupe, [
+      for (final l in liensGroupe(groupe)) l.lien == lien ? (lien: l.lien, fin: l.fin, unique: l.unique, nom: nom) : l,
+    ]);
     return true;
   }
 
   @override
-  Future<bool> coupeLienGroupe(String groupe) async {
+  Future<bool> supprimeLien(String groupe, String lien) async {
     if (refuse) return false;
-    _liens.remove(groupe);
-    notifyListeners();
+    _poseLiens(groupe, [...liensGroupe(groupe).where((l) => l.lien != lien)]);
     return true;
+  }
+
+  /// Quelqu'un ouvre un lien et demande à entrer.
+  void arriveParLien(String groupe, LienGroupe l, Personne p) {
+    _change(
+      groupe,
+      (d) => d.avec(
+        entrees: [
+          ...d.entrees,
+          Demande(p, '', parLien: l.nom),
+        ],
+      ),
+    );
+    if (l.unique) supprimeLien(groupe, l.lien);
   }
 
   bool tropDeDemandes = false;

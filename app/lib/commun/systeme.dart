@@ -16,7 +16,7 @@ Future<bool> partage(String texte) async {
   }
 }
 
-/// Deux notes et une vibration : une demande vient de s'afficher. Ne coupe ni le micro ni l'appel.
+/// Trois notes et une vibration : une demande vient de s'afficher. Ne coupe ni le micro ni l'appel.
 Future<void> sonneDemande() async {
   HapticFeedback.mediumImpact();
   try {
@@ -26,9 +26,9 @@ Future<void> sonneDemande() async {
   }
 }
 
-/// Sol puis ré, qui s'éteignent : un WAV de 16 bits à 22 050 Hz, son en-tête de 44 octets puis le son.
+/// Sol, si puis mi, qui s'éteignent : un WAV de 16 bits à 22 050 Hz, son en-tête de 44 octets puis le son.
 final _notes = () {
-  const hz = 22050, n = hz * 84 ~/ 100;
+  const hz = 22050, n = hz * 102 ~/ 100;
   double note(double t, double f, double force, double duree) =>
       t < 0 || t > duree ? 0 : sin(2 * pi * f * t) * force * min(1, t / .01) * pow(1 - t / duree, 2);
   final o = ByteData(44 + 2 * n);
@@ -47,7 +47,7 @@ final _notes = () {
     ..setUint32(36, 0x64617461)
     ..setUint32(40, 2 * n, Endian.little);
   for (var i = 0; i < n; i++) {
-    final t = i / hz, v = note(t, 784, .3, .5) + note(t - .14, 1175, .24, .7);
+    final t = i / hz, v = note(t, 784, .22, .34) + note(t - .15, 988, .22, .34) + note(t - .3, 1319, .22, .7);
     o.setInt16(44 + 2 * i, (v * 32767).round(), Endian.little);
   }
   return o.buffer.asUint8List();

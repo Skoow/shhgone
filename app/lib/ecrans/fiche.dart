@@ -432,7 +432,7 @@ class _Fiche extends StatelessWidget {
             if (!ici) ...joindre(context, id, ferme: true),
             if (hors && d.debut != Debut.attente)
               (
-                'user-plus',
+                'plus',
                 'Ajouter',
                 () {
                   final nav = Navigator.of(context)..pop();

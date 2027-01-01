@@ -35,10 +35,10 @@ void main() {
       const nom = 'Jardin partagé';
       final g = (await a.creeGroupe(nom, {}))!;
       await attend(() => a.discussion(g) != null, 'créé');
-      expect(a.lienGroupe(g), isNull);
-      expect(await a.poseLien(g, const Duration(days: 7)), isTrue);
-      await attend(() => a.lienGroupe(g) != null, 'lien');
-      final l = a.lienGroupe(g)!, code = codeDeGroupe(l.lien)!;
+      expect(a.liensGroupe(g), isEmpty);
+      expect(await a.creeLien(g, const Duration(days: 7)), isNot(false));
+      await attend(() => a.liensGroupe(g).isNotEmpty, 'lien');
+      final l = a.liensGroupe(g).single, code = codeDeGroupe(l.lien)!;
       expect(l.fin.difference(a.maintenant).inHours, inInclusiveRange(166, 168));
 
       // Le nom se lit avant de demander ; un lien inconnu le dit.
@@ -80,7 +80,7 @@ void main() {
       expect(d.discussion(g), isNull);
       expect(a.discussion(g)!.entrees, isEmpty);
       expect([a.contacts, b.contacts, b.attentesGroupe], everyElement(isEmpty));
-      expect(b.lienGroupe(g), isNull);
+      expect(b.liensGroupe(g), isEmpty);
 
       final [ia, ib, ic] = [a.moi.id, b.moi.id, c.moi.id];
 
@@ -150,12 +150,12 @@ void main() {
       // Les deux réglages arrivent chez les membres ; un lien remplacé, puis coupé, ne mène plus nulle part.
       a.regleGroupe(g, membresInvitent: false, accord: false);
       await attend(() => !b.discussion(g)!.membresInvitent && !b.discussion(g)!.accord, 'réglages');
-      expect(await a.poseLien(g, const Duration(days: 30)), isTrue);
-      await attend(() => ![null, l.lien].contains(a.lienGroupe(g)?.lien), 'remplacé');
-      expect(a.lienGroupe(g)!.fin.difference(a.maintenant).inDays, 29);
-      await attend(() => a.lienGroupe(g) != null, 'posé');
-      expect(await a.coupeLienGroupe(g), isTrue);
-      await attend(() => a.lienGroupe(g) == null, 'coupé');
+      expect(await a.creeLien(g, const Duration(days: 30)), isNot(false));
+      await attend(() => ![null, l.lien].contains(a.liensGroupe(g).firstOrNull?.lien), 'remplacé');
+      expect(a.liensGroupe(g).single.fin.difference(a.maintenant).inDays, 29);
+      await attend(() => a.liensGroupe(g).isNotEmpty, 'posé');
+      expect(await a.supprimeLien(g, a.liensGroupe(g).single.lien), isTrue);
+      await attend(() => a.liensGroupe(g).isEmpty, 'coupé');
       await Future<void>.delayed(const Duration(seconds: 2));
       expect((await d.ouvreGroupe(code)).refus, Ajout.absent);
     },

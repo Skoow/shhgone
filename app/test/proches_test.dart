@@ -204,46 +204,77 @@ void main() {
     expect(find.text('Choisir'), findsNothing);
   });
 
-  testWidgets("le lien d'un groupe : rien avant « Créer le lien », puis le partager ou le supprimer", (t) async {
+  testWidgets("les liens d'un groupe : créés, nommés, partagés, et supprimés sauf si l'on annule", (t) async {
     final s = await ouvre(t), partages = <Object?>[];
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (c) async {
       partages.add(c.arguments);
       return null;
     });
     await ecrans['liengroupe']!(t);
-    expect(find.text('Sert une fois, 7 jours max'), findsOne);
+    expect(find.text('Une seule utilisation'), findsOne);
     await touche(t, 'Plusieurs');
     await touche(t, '1 mois');
-    expect(s.lienGroupe('famille'), isNull);
+    expect(s.liensGroupe('famille'), isEmpty);
     s.refuse = true;
     await touche(t, 'Créer le lien');
     expect(find.text('Lien non créé, à refaire'), findsOne);
     s.refuse = false;
     await touche(t, 'Créer le lien');
-    final l = s.lienGroupe('famille')!;
+    final l = s.liensGroupe('famille').single;
     expect((l.unique, l.fin), (false, s.maintenant.add(const Duration(days: 30))));
-    expect(find.text('Plusieurs personnes'), findsOne);
     expect(find.text('Encore 30 jours'), findsOne);
-    expect(find.text('Créer le lien'), findsNothing);
-    await touche(t, 'Partager');
+    expect(find.textContaining(l.lien), findsNothing);
+    await touche(t, 'Partager le lien');
     expect(partages, ['https://${l.lien}']);
+
+    // Le nom se garde en quittant le champ.
+    await t.enterText(find.byType(EditableText).last, '  Voisins ');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await pose(t);
+    expect(s.liensGroupe('famille').single.nom, 'Voisins');
+
+    await touche(t, 'Supprimer le lien');
+    expect(find.text('Encore 30 jours'), findsNothing);
+    await touche(t, find.text('Annuler'));
+    expect(find.text('Encore 30 jours'), findsOne);
+    await t.pump(const Duration(seconds: 6));
+    expect(s.liensGroupe('famille'), hasLength(1));
     s.refuse = true;
-    await touche(t, 'Supprimer ce lien');
+    await touche(t, 'Supprimer le lien');
+    await t.pump(const Duration(seconds: 6));
+    await pose(t);
     expect(find.text('Lien non supprimé, à refaire'), findsOne);
+    expect(find.text('Encore 30 jours'), findsOne);
     s.refuse = false;
-    await touche(t, 'Supprimer ce lien');
-    expect(s.lienGroupe('famille'), isNull);
-    expect(find.text('Créer le lien'), findsOne);
+    await touche(t, 'Supprimer le lien');
+    await t.pump(const Duration(seconds: 6));
+    expect(s.liensGroupe('famille'), isEmpty);
   });
 
-  testWidgets("un lien pour une personne, une fois servi, rend l'écran de création", (t) async {
+  testWidgets('deux sortes de liens, une seule dépliée ; un lien pour une personne part une fois servi', (t) async {
     final s = await ouvre(t);
     await ecrans['lienunique']!(t);
-    expect(s.lienGroupe('famille')!.unique, isTrue);
-    expect(find.text('Sert une fois, encore 7 jours'), findsOne);
-    await s.coupeLienGroupe('famille');
+    await touche(t, 'Plusieurs');
+    await touche(t, 'Créer le lien');
+    expect(find.text('Encore 7 jours').hitTestable(), findsOne);
+    await touche(t, 'Une personne, 1 lien, déplier');
+    expect(find.text('Encore 7 jours').hitTestable(), findsOne);
+    final l = s.liensGroupe('famille').singleWhere((l) => l.unique);
+    s.arriveParLien('famille', l, const Personne(id: 'zoe', nom: 'Zoé', compte: 'zoe_m', teinte: 20));
     await pose(t);
-    expect(find.text('Créer le lien'), findsOne);
+    expect(s.liensGroupe('famille').single.unique, isFalse);
+    expect(s.discussion('famille')!.entrees.last.parLien, 'Lien 1');
+  });
+
+  testWidgets('vingt liens au plus', (t) async {
+    final s = await ouvre(t);
+    await ecrans['liengroupe']!(t);
+    for (var i = 0; i < s.liensMax; i++) {
+      await s.creeLien('famille', const Duration(days: 7));
+    }
+    await pose(t);
+    expect(find.text('20 liens au plus'), findsOne);
+    expect(find.text('Créer le lien'), findsNothing);
   });
 
   testWidgets('une explication se referme seule', (t) async {

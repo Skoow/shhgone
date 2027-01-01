@@ -557,7 +557,7 @@ class SourceMoteur extends SansMoteur {
       'fichier' when seule => _vocal(ik, l),
       'fichier' when _essais => _document(l),
       'fichier' => Avis('image', 'Fichier', texte),
-      'invitation' when l['auteur'] != null => Avis('user-plus', 'Entrée proposée', texte),
+      'invitation' when l['auteur'] != null => Avis('demande', 'Entrée proposée', texte),
       'invitation' => Avis('users-three', 'Invitation dans un groupe', texte),
       'sondage' => _sondage(texte, l['sondage']! as Action),
       'protege' => const Avis('lock-simple', 'Message protégé'),
@@ -902,18 +902,25 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  LienGroupe? lienGroupe(String groupe) {
+  List<LienGroupe> liensGroupe(String groupe) {
     final g = _groupes[groupe], l = g?['lien'] as String?;
     final fin = _date((g?['fin_lien'] as int? ?? 0) * Duration.millisecondsPerHour);
-    if (l == null || !fin.isAfter(maintenant)) return null;
-    return (lien: '${_site.authority}/g#$l', fin: fin, unique: g!['unique'] == true);
+    if (l == null || !fin.isAfter(maintenant)) return const [];
+    return [(lien: '${_site.authority}/g#$l', nom: '', fin: fin, unique: g!['unique'] == true)];
+  }
+
+  /// Le moteur n'en garde qu'un.
+  @override
+  int get liensMax => 1;
+  @override
+  Future<LienGroupe?> creeLien(String groupe, Duration duree, {bool unique = false, String nom = ''}) async {
+    final avant = {for (final l in liensGroupe(groupe)) l.lien};
+    if (!await _fais('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'neuf': true})) return null;
+    return liensGroupe(groupe).where((l) => !avant.contains(l.lien)).firstOrNull;
   }
 
   @override
-  Future<bool> poseLien(String groupe, Duration duree, {bool unique = false}) =>
-      _fais('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'neuf': true});
-  @override
-  Future<bool> coupeLienGroupe(String groupe) => _fais('couper_groupe', {'ik': groupe});
+  Future<bool> supprimeLien(String groupe, String lien) => _fais('couper_groupe', {'ik': groupe});
 
   @override
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async {

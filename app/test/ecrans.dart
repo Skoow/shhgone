@@ -384,6 +384,9 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Plusieurs');
     await touche(t, '1 mois');
     await touche(t, 'Créer le lien');
+    await touche(t, 'Créer le lien');
+    await source(t).nommeLien('famille', source(t).liensGroupe('famille').first.lien, 'Voisins du rez-de-chaussée');
+    await pose(t);
   },
   'listenote': (t) async {
     await ecrans['notes']!(t);
@@ -1003,7 +1006,7 @@ final Map<String, Chemin> ecrans = {
   },
   'enregistreautre': (t) async {
     await ecrans['enregistredemande']!(t);
-    await touche(t, find.text('Accepter'));
+    await touche(t, 'Accepter');
   },
   'rate': (t) async {
     await appel(t, 'noe');

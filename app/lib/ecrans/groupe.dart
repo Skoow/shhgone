@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -144,7 +147,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
               ),
               const SizedBox(height: 18),
               Trio([
-                ('user-plus', 'Inviter', admin || d.membresInvitent ? () => _invite(context, d) : null),
+                ('plus', 'Inviter', admin || d.membresInvitent ? () => _invite(context, d) : null),
                 if (admin && s.sait(Fonction.lienGroupe)) ('link', 'Lien', () => _lien(context, d)),
                 ('sign-out', 'Quitter', () => quitteGroupe(context, d)),
               ]),
@@ -154,7 +157,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
         if (admin && d.entrees.isNotEmpty)
           Groupe([
             Ligne(
-              'user-circle-plus',
+              'demande',
               "Demandes d'entrée",
               droite: Row(
                 spacing: 10,
@@ -194,7 +197,7 @@ class _EcranGroupeState extends State<EcranGroupe> {
                   ),
           ),
           regle(
-            'user-plus',
+            'demande',
             'Invitations par les membres',
             d.membresInvitent ? 'Chaque membre peut inviter' : 'Les administrateurs seulement',
             d.membresInvitent,
@@ -271,7 +274,7 @@ class EcranEntrees extends StatelessWidget {
             child: Column(
               spacing: 8,
               children: [
-                Duo('user-circle-plus', taille: 54, couleur: c.action),
+                Duo('demande', taille: 54, couleur: c.action),
                 Text('Aucune demande', style: style(18, 650, c.encre)),
                 Text(
                   'Les personnes qui ouvrent le lien arrivent ici.',
@@ -297,12 +300,13 @@ class _Entree extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.lis(context), c = Th.of(context), p = e.personne;
+    final mot = e.parLien == null ? e.mot : 'Par « ${e.parLien} »';
     Widget rond(String icone, String nom, bool oui) => Touche(
       nom: '$nom ${p.nom}',
       onTap: () => s.repondsEntree(groupe, e, accepte: oui),
       retrait: .92,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Container(
           width: 40,
           height: 40,
@@ -314,33 +318,26 @@ class _Entree extends StatelessWidget {
     );
     return Container(
       constraints: const BoxConstraints(minHeight: 72),
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-      child: Row(
-        children: [
-          Avatar(p, taille: 46),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: p.nom, style: style(16, 600, c.encre)),
-                      if (p.compte.isNotEmpty) TextSpan(text: '  @${p.compte}', style: style(13.5, 400, c.gris)),
-                    ],
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (e.mot.isNotEmpty)
-                  Text(e.mot, maxLines: 3, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
-              ],
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Reponses(
+        avatar: Avatar(p, taille: 46),
+        texte: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: p.nom, style: style(16, 600, c.encre)),
+                  if (p.compte.isNotEmpty) TextSpan(text: '  @${p.compte}', style: style(13.5, 400, c.gris)),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ),
-          rond('check', 'Accepter', true),
-          rond('x', 'Refuser', false),
-        ],
+            if (mot.isNotEmpty) Text(mot, maxLines: 3, overflow: TextOverflow.ellipsis, style: style(15, 400, c.gris)),
+          ],
+        ),
+        choix: [rond('check', 'Accepter', true), rond('x', 'Refuser', false)],
       ),
     );
   }
@@ -486,14 +483,15 @@ Future<void> _lien(BuildContext context, Discussion d) => feuille(
   context,
   titre: 'Lien du ${d.canal ? 'canal' : 'groupe'}',
   info: const [
-    ('user-plus', 'Chaque entrée', 'est acceptée par un administrateur'),
+    ('demande', 'Chaque entrée', 'est acceptée par un administrateur'),
     ('shield-check', 'Anti-robot', 'avant chaque demande'),
     ('users', '100 demandes au plus', 'attendent à la fois'),
+    ('pencil-simple', "Le nom d'un lien", "n'est visible que par vous"),
   ],
   contenu: (_) => _Lien(d),
 );
 
-/// Un seul lien à la fois : on le choisit et on le crée, puis on le partage ou on le supprime.
+/// En haut, en créer un ; dessous, ceux qui servent encore, rangés par sorte.
 class _Lien extends StatefulWidget {
   const _Lien(this.d);
   final Discussion d;
@@ -503,59 +501,61 @@ class _Lien extends StatefulWidget {
 
 class _LienState extends State<_Lien> {
   static const _durees = [Duration(days: 7), Duration(days: 30)];
+
+  /// Ôtés de l'écran, le temps de pouvoir annuler, même la feuille fermée puis rouverte.
+  static final _otes = <String, Timer>{};
+
   var _rang = 0, _unique = true, _attend = false;
+
+  /// La sorte dépliée : une personne, plusieurs, ou aucune.
+  bool? _ouvert;
 
   Future<void> _cree() async {
     setState(() => _attend = true);
-    final oui = await Donnees.lis(context).poseLien(widget.d.id, _durees[_unique ? 0 : _rang], unique: _unique);
+    final s = Donnees.lis(context);
+    final rangs = [for (final l in s.liensGroupe(widget.d.id)) int.tryParse(l.nom.replaceFirst('Lien ', '')) ?? 0];
+    final lien = await s.creeLien(
+      widget.d.id,
+      _durees[_unique ? 0 : _rang],
+      unique: _unique,
+      nom: 'Lien ${rangs.fold(0, max) + 1}',
+    );
     if (!mounted) return;
-    setState(() => _attend = false);
-    if (!oui) dit(context, 'Lien non créé, à refaire', icone: 'x-circle');
+    setState(() {
+      _attend = false;
+      if (lien != null) _ouvert = _unique;
+    });
+    if (lien == null) dit(context, 'Lien non créé, à refaire', icone: 'x-circle');
   }
 
-  Future<void> _supprime() async {
-    final oui = await Donnees.lis(context).coupeLienGroupe(widget.d.id);
-    if (!mounted) return;
-    dit(context, oui ? 'Lien supprimé' : 'Lien non supprimé, à refaire', icone: oui ? 'trash' : 'x-circle');
+  void _supprime(LienGroupe l) {
+    final s = Donnees.lis(context), page = Navigator.of(context).context;
+    setState(() {
+      _otes[l.lien] = Timer(const Duration(seconds: 5), () async {
+        final oui = await s.supprimeLien(widget.d.id, l.lien);
+        _otes.remove(l.lien);
+        if (mounted) setState(() {});
+        if (!oui && page.mounted) dit(page, 'Lien non supprimé, à refaire', icone: 'x-circle');
+      });
+    });
+    dit(
+      context,
+      'Lien supprimé',
+      icone: 'trash',
+      annule: () {
+        _otes.remove(l.lien)?.cancel();
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context), l = s.lienGroupe(widget.d.id);
-    if (l != null) {
-      final reste = rebours(l.fin.difference(s.maintenant));
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const SizedBox(width: 4),
-              Ic(l.unique ? 'user' : 'users', taille: 23, couleur: c.action),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.unique ? 'Une personne' : 'Plusieurs personnes', style: style(16.5, 600, c.encre)),
-                    Text(l.unique ? 'Sert une fois, encore $reste' : 'Encore $reste', style: style(14.5, 400, c.gris)),
-                  ],
-                ),
-              ),
-              Touche(
-                nom: 'Supprimer ce lien',
-                onTap: _supprime,
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Center(child: Ic('trash', taille: 21, couleur: c.danger)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          CaseLien(l.lien),
-        ],
-      );
-    }
+    final s = Donnees.of(context), c = Th.of(context), tous = s.liensGroupe(widget.d.id), n = s.liensMax;
+    final l = [
+      for (final x in tous)
+        if (!_otes.containsKey(x.lien)) x,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -573,27 +573,221 @@ class _LienState extends State<_Lien> {
             Container(
               constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.center,
               decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(24)),
-              child: Row(
-                spacing: 10,
-                children: [
-                  Ic('clock', taille: 19, couleur: c.action),
-                  Expanded(
-                    child: Entier(
-                      'Sert une fois, 7 jours max',
-                      cale: Alignment.centerLeft,
-                      style: style(15.5, 550, c.encre),
-                    ),
-                  ),
-                ],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Text('Une seule utilisation', style: style(15.5, 550, c.encre)),
+                    Container(width: 1.5, height: 16, color: c.encre.withValues(alpha: .3)),
+                    Text('7 jours', style: style(15.5, 550, c.encre)),
+                  ],
+                ),
               ),
             ),
             Segments(const ['7 jours', '1 mois'], choisi: _rang, onChoix: (i) => setState(() => _rang = i)),
           ],
         ),
-        const SizedBox(height: 16),
-        Gros('Créer le lien', onTap: _attend ? null : _cree),
+        const SizedBox(height: 12),
+        tous.length < n
+            ? Gros('Créer le lien', onTap: _attend ? null : _cree)
+            : Gros('$n lien${n > 1 ? 's' : ''} au plus', onTap: null),
+        for (final unique in const [true, false])
+          if (l.where((x) => x.unique == unique).toList() case final m when m.isNotEmpty)
+            _Liens(
+              m,
+              groupe: widget.d.id,
+              ouvert: _ouvert == unique,
+              onOuvre: () => setState(() => _ouvert = _ouvert == unique ? null : unique),
+              onSupprime: _supprime,
+            ),
       ],
+    );
+  }
+}
+
+/// Les liens d'une sorte, sous un titre qui se déplie.
+class _Liens extends StatelessWidget {
+  const _Liens(this.l, {required this.groupe, required this.ouvert, required this.onOuvre, required this.onSupprime});
+  final List<LienGroupe> l;
+  final String groupe;
+  final bool ouvert;
+  final VoidCallback onOuvre;
+  final ValueChanged<LienGroupe> onSupprime;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), unique = l.first.unique, t = unique ? 'Une personne' : 'Plusieurs';
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        children: [
+          Touche(
+            nom: '$t, ${l.length} lien${l.length > 1 ? 's' : ''}, ${ouvert ? 'replier' : 'déplier'}',
+            onTap: onOuvre,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.only(left: 16, right: 14),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Ic(unique ? 'user' : 'users', taille: 20, couleur: c.action),
+                  Expanded(
+                    child: Entier(t, cale: Alignment.centerLeft, style: style(16, 600, c.encre)),
+                  ),
+                  Text('${l.length}', style: style(15, 400, c.gris)),
+                  AnimatedRotation(
+                    turns: ouvert ? .25 : 0,
+                    duration: t2,
+                    child: Ic('caret-right', taille: 16, couleur: c.gris),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Deplie(
+            ouvert: ouvert,
+            child: ConstrainedBox(
+              // Trois lignes et le haut de la suivante : la suite se devine.
+              constraints: BoxConstraints(maxHeight: MediaQuery.textScalerOf(context).scale(204)),
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final x in l)
+                      _UnLien(x, key: ValueKey(x.lien), groupe: groupe, onSupprime: () => onSupprime(x)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnLien extends StatefulWidget {
+  const _UnLien(this.l, {super.key, required this.groupe, required this.onSupprime});
+  final LienGroupe l;
+  final String groupe;
+  final VoidCallback onSupprime;
+
+  @override
+  State<_UnLien> createState() => _UnLienState();
+}
+
+class _UnLienState extends State<_UnLien> {
+  late final _nom = TextEditingController(text: widget.l.nom);
+  late final _foyer = FocusNode()..addListener(_garde);
+  late Source _s;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _s = Donnees.lis(context);
+  }
+
+  @override
+  void didUpdateWidget(_UnLien o) {
+    super.didUpdateWidget(o);
+    if (!_foyer.hasFocus && o.l.nom != widget.l.nom) _nom.text = widget.l.nom;
+  }
+
+  /// Le nom se garde en quittant le champ, ou la feuille.
+  Future<void> _garde() async {
+    final n = _nom.text.trim();
+    if (_foyer.hasFocus || n == widget.l.nom) return;
+    final oui = await _s.nommeLien(widget.groupe, widget.l.lien, n);
+    if (oui || !mounted) return;
+    _nom.text = widget.l.nom;
+    dit(context, 'Nom non gardé, à refaire', icone: 'x-circle');
+  }
+
+  @override
+  void dispose() {
+    final n = _nom.text.trim();
+    if (_foyer.hasFocus && n != widget.l.nom) {
+      scheduleMicrotask(() => _s.nommeLien(widget.groupe, widget.l.lien, n));
+    }
+    _foyer
+      ..removeListener(_garde)
+      ..dispose();
+    _nom.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), l = widget.l, url = 'https://${l.lien}';
+    Widget bouton(String icone, String nom, VoidCallback onTap, {Color? couleur}) => Touche(
+      nom: nom,
+      onTap: onTap,
+      child: SizedBox(
+        width: 38,
+        height: 44,
+        child: Center(child: Ic(icone, taille: 20, couleur: couleur ?? c.action)),
+      ),
+    );
+    void copie() {
+      Clipboard.setData(ClipboardData(text: url));
+      dit(context, 'Lien copié', icone: 'copy');
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.trait)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    Flexible(
+                      child: IntrinsicWidth(
+                        child: Champ(
+                          texte: _nom,
+                          foyer: _foyer,
+                          indice: 'Lien sans nom',
+                          nom: 'Nom du lien',
+                          couleurIndice: c.encre,
+                          taille: 16,
+                          graisse: 600,
+                          max: 40,
+                        ),
+                      ),
+                    ),
+                    Touche(
+                      onTap: _foyer.requestFocus,
+                      nom: 'Nommer le lien',
+                      child: Ic('pencil-simple', taille: 14, couleur: c.gris),
+                    ),
+                  ],
+                ),
+                Entier(
+                  'Encore ${rebours(l.fin.difference(Donnees.of(context).maintenant))}',
+                  cale: Alignment.centerLeft,
+                  style: style(13.5, 400, c.gris),
+                ),
+              ],
+            ),
+          ),
+          bouton('copy', 'Copier le lien', copie),
+          bouton('export', 'Partager le lien', () async {
+            final oui = await partage(url);
+            if (!oui && context.mounted) dit(context, 'Lien copié', icone: 'copy');
+          }),
+          bouton('trash', 'Supprimer le lien', widget.onSupprime, couleur: c.danger),
+        ],
+      ),
     );
   }
 }

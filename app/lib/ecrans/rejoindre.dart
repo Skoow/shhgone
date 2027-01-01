@@ -117,7 +117,7 @@ class _RejoindreState extends State<_Rejoindre> {
                   },
           )
         else if (!const {Ajout.absent, Ajout.tropDeDemandes}.contains(refus) && !partie)
-          Gros('Demander à entrer', icone: 'user-plus', onTap: _attend ? null : _demande),
+          Gros('Demander à entrer', icone: 'demande', onTap: _attend ? null : _demande),
       ],
     );
   }

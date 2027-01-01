@@ -77,11 +77,11 @@ class _QuiMeVoit extends StatelessWidget {
       _ => null,
     };
     final l = <(Discussion, String, VoidCallback)>[
-      for (final d in s.discussions)
+      for (final d in [...s.discussions, ...s.cachees])
         for (final m in s.messages(d.id))
           if (court(d, m) case (final fin, final arrete)?) (d, 'Encore ${rebours(fin.difference(n))}', arrete),
-      for (final p in s.visibles)
-        if (s.partageVers(p.id))
+      for (final p in s.contacts)
+        if (s.partageVers(p.id) && (!s.cachee(p.id) || s.cachees.isNotEmpty))
           if (s.discussion(p.id) case final d?) (d, "Jusqu'à l'arrêt", () => _arrete(context, p)),
     ];
     return Groupe(titre: 'Qui voit ma position', filet: 75, [

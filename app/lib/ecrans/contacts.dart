@@ -86,7 +86,7 @@ class _EcranContactsState extends State<EcranContacts> {
             clipBehavior: Clip.none,
             children: [
               Rond(
-                'user-plus',
+                'demande',
                 nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
                 fond: c.carte,
                 couleur: c.action,
@@ -154,7 +154,7 @@ class _EcranContactsState extends State<EcranContacts> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Gros(
               inconnu ? 'Ajouter @$nom' : 'Ajouter par ce lien',
-              icone: 'user-plus',
+              icone: 'plus',
               onTap: _attend ? null : () => _ajoute(inconnu ? nom : tape),
             ),
           ),

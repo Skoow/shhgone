@@ -41,6 +41,7 @@ class Direct extends StatefulWidget {
 class _DirectState extends State<Direct> {
   Route<void>? _page;
   var _enCours = false, _ouverte = true;
+  EtatDirect? _etat;
 
   @override
   void didChangeDependencies() {
@@ -51,6 +52,9 @@ class _DirectState extends State<Direct> {
     if (!oui && _enCours) _apres(_ferme);
     _enCours = oui;
     _ouverte = ouverte;
+    final etat = s.appel?.etat;
+    if (_etat == EtatDirect.sonne && etat == EtatDirect.enCours) HapticFeedback.mediumImpact();
+    _etat = etat;
   }
 
   void _apres(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -548,6 +552,8 @@ class _EcranAppelState extends State<EcranAppel> {
       ],
     );
 
+    // Sous une feuille, elle attend qu'on la voie.
+    final demande = _vu?.enregistre == Enregistre.demande && ModalRoute.isCurrentOf(context) != false;
     return AnnotatedRegion(
       value: sombre ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: CustomPaint(
@@ -560,24 +566,44 @@ class _EcranAppelState extends State<EcranAppel> {
                 children: [
                   haut,
                   Expanded(
-                    child: salle
-                        ? _Salle(a, encre: encre, gris: sombre ? const Color(0xB3FFFFFF) : c.gris)
-                        : LayoutBuilder(
-                            builder: (_, b) {
-                              final t = min(186.0, min(MediaQuery.sizeOf(context).height * .25, b.maxHeight * .9));
-                              return Center(
-                                child: Nappes(
-                                  taille: t,
-                                  sonne: a.etat != EtatDirect.enCours,
-                                  arret: fini,
-                                  force: () => s.voix(a.gens.first.id),
-                                  child: d?.groupe ?? false
-                                      ? AvatarGroupe(a.gens, taille: t, rond: true)
-                                      : Avatar(a.gens.first, taille: t, rond: true),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: salle
+                              ? Padding(
+                                  padding: EdgeInsets.only(top: demande ? _DemandeEnreg.haut : 0),
+                                  child: _Salle(a, encre: encre, gris: sombre ? const Color(0xB3FFFFFF) : c.gris),
+                                )
+                              : LayoutBuilder(
+                                  builder: (_, b) {
+                                    final h = b.maxHeight;
+                                    var t = min(186.0, min(MediaQuery.sizeOf(context).height * .25, h * .9)), y = 0.0;
+                                    // La photo ne descend ou ne rétrécit que si la demande la toucherait.
+                                    if (demande && (h - t) / 2 < _DemandeEnreg.haut) {
+                                      y = _DemandeEnreg.haut;
+                                      t = min(t, (h - y) * .96);
+                                    }
+                                    return Padding(
+                                      padding: EdgeInsets.only(top: y),
+                                      child: Center(
+                                        child: Nappes(
+                                          taille: t,
+                                          sonne: a.etat != EtatDirect.enCours,
+                                          arret: fini,
+                                          force: () => s.voix(a.gens.first.id),
+                                          child: d?.groupe ?? false
+                                              ? AvatarGroupe(a.gens, taille: t, rond: true)
+                                              : Avatar(a.gens.first, taille: t, rond: true),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
-                          ),
+                        ),
+                        if (demande)
+                          Positioned(top: 14, left: 0, right: 0, child: _DemandeEnreg(s.personne(a.qui!)?.nom ?? '')),
+                      ],
+                    ),
                   ),
                   _Panneau(
                     sombre: a.camera,
@@ -655,7 +681,7 @@ class _EcranAppelState extends State<EcranAppel> {
                             dit: a.voix == null ? 'Ma voix' : 'Ma voix : ${a.voix!.nom}',
                             sombre: a.camera,
                           ),
-                        _Commande('user-plus!', 'Ajouter', _ajoute, sombre: a.camera),
+                        _Commande('plus', 'Ajouter', _ajoute, sombre: a.camera),
                       ],
                     ],
                   ),
@@ -675,9 +701,6 @@ class _EcranAppelState extends State<EcranAppel> {
                   child: Avatar(s.moi, taille: 58, rond: true, bouclier: false),
                 ),
               ),
-            // Sous une feuille, elle attend qu'on la voie.
-            if (_vu?.enregistre == Enregistre.demande && ModalRoute.isCurrentOf(context) != false)
-              Positioned.fill(child: _DemandeEnreg(s.personne(a.qui!)?.nom ?? '')),
           ],
         ),
       ),
@@ -685,10 +708,13 @@ class _EcranAppelState extends State<EcranAppel> {
   }
 }
 
-/// Au milieu de l'appel, rien ne se prend derrière ; la quitter n'accepte ni ne refuse.
+/// Entre le temps de l'appel et la photo ; la quitter n'accepte ni ne refuse.
 class _DemandeEnreg extends StatefulWidget {
   const _DemandeEnreg(this.nom);
   final String nom;
+
+  /// Sa place, marge comprise.
+  static const haut = 88.0;
 
   @override
   State<_DemandeEnreg> createState() => _DemandeEnregState();
@@ -708,60 +734,65 @@ class _DemandeEnregState extends State<_DemandeEnreg> {
       tween: Tween(begin: 0.0, end: 1.0),
       duration: t3,
       curve: vite,
-      builder: (_, k, carte) => ColoredBox(
-        color: Color.fromRGBO(0, 0, 0, .22 * k),
-        child: Opacity(
-          opacity: k,
-          child: Transform.scale(scale: calme ? 1 : .9 + .1 * k, child: carte),
+      builder: (_, k, bandeau) => Opacity(
+        opacity: k,
+        child: Transform.translate(
+          offset: Offset(0, calme ? 0 : -10 * (1 - k)),
+          child: Transform.scale(scale: calme ? 1 : .94 + .06 * k, child: bandeau),
         ),
       ),
       child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 300),
-            child: Semantics(
-              scopesRoute: true,
-              explicitChildNodes: true,
-              liveRegion: true,
-              child: Verre(
-                rayon: 30,
-                glace: Glace.feuille,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: c.danger.withValues(alpha: .14), shape: BoxShape.circle),
-                        child: Ic('record', taille: 27, couleur: c.danger),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 330),
+          child: Semantics(
+            explicitChildNodes: true,
+            liveRegion: true,
+            child: Verre(
+              rayon: 31,
+              glace: Glace.feuille,
+              child: Container(
+                height: 62,
+                padding: const EdgeInsets.only(left: 10, right: 9),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: c.danger.withValues(alpha: .14), shape: BoxShape.circle),
+                      child: Ic('record', taille: 23, couleur: c.danger),
+                    ),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Enregistrer\u202F?', style: style(16, 640, c.encre).copyWith(height: 1.25)),
+                            Text('${widget.nom} le demande', style: style(14, 400, c.gris).copyWith(height: 1.25)),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        "Enregistrer l'appel\u202F?",
-                        textAlign: TextAlign.center,
-                        style: style(19, 650, c.encre).copyWith(height: 1.25),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${widget.nom} le demande',
-                        textAlign: TextAlign.center,
-                        style: style(15.5, 400, c.gris).copyWith(height: 1.35),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        spacing: 8,
-                        children: [
-                          Expanded(
-                            child: Gros('Refuser', petit: true, genre: Genre.doux, onTap: s.refuseEnregistrement),
-                          ),
-                          Expanded(child: Gros('Accepter', petit: true, onTap: s.accepteEnregistrement)),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                    Rond(
+                      'x',
+                      nom: 'Refuser',
+                      verre: false,
+                      fond: c.encre.withValues(alpha: .09),
+                      couleur: c.encre,
+                      onTap: s.refuseEnregistrement,
+                    ),
+                    Rond(
+                      'check',
+                      nom: 'Accepter',
+                      verre: false,
+                      fond: c.action,
+                      couleur: c.sur,
+                      onTap: s.accepteEnregistrement,
+                    ),
+                  ],
                 ),
               ),
             ),

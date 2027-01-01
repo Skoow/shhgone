@@ -948,8 +948,9 @@ enum Connexion { ouverte, code, refusee, horsLigne }
 /// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
 enum Ajout { partie, deja, absent, refusee, pleine, tropDeDemandes, horsLigne }
 
-/// Le lien d'entrée d'un groupe ; [unique] : pour une personne, il meurt une fois utilisé.
-typedef LienGroupe = ({String lien, DateTime fin, bool unique});
+/// Un lien d'entrée d'un groupe ; [unique] : pour une personne, il meurt une fois utilisé. [nom] : pour moi seul, vide
+/// si un autre administrateur l'a créé.
+typedef LienGroupe = ({String lien, DateTime fin, bool unique, String nom});
 
 final _lien = RegExp(r'/i#([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])');
 
@@ -968,9 +969,12 @@ class CodeQr {
 }
 
 class Demande {
-  const Demande(this.personne, this.mot, {this.groupe});
+  const Demande(this.personne, this.mot, {this.groupe, this.parLien});
   final Personne personne;
   final String mot;
+
+  /// Le nom du lien par lequel elle arrive, s'il en a un.
+  final String? parLien;
 
   /// Invitation dans un groupe, sinon demande de contact.
   final Discussion? groupe;

@@ -159,7 +159,7 @@ enum Cle {
     enStrict: true,
   ),
   demandesNotif(
-    'user-plus',
+    'demande',
     'Nouvelles demandes',
     true,
     'Une notification à chaque demande',
@@ -189,7 +189,7 @@ enum Cle {
 }
 
 enum Choix {
-  demandes('user-plus', 'Demandes de contact', ['Tout le monde', 'Personne'], 0, enStrict: 1),
+  demandes('demande', 'Demandes de contact', ['Tout le monde', 'Personne'], 0, enStrict: 1),
   groupes('users-three', 'Invitations aux groupes', ['Tout le monde', 'Contacts uniquement'], 1, enStrict: 1),
   horsContacts('chat-circle-dots', 'Messages hors contacts', ['Autorisés', 'Contacts uniquement'], 0, enStrict: 1),
   notification(

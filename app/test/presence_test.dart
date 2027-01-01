@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/composants.dart';
+import 'package:shhgone/ecrans/confidentialite.dart';
 import 'package:shhgone/ecrans/conversation.dart';
 import 'package:shhgone/ecrans/groupe.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -72,5 +74,42 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'Lampe');
     await pose(t);
     expect(find.bySemanticsLabel(RegExp('^Retirer la ligne')).evaluate().length, l + 1);
+  });
+
+  testWidgets('« Qui voit ma position » dit un contact caché seulement une fois le code donné', (t) async {
+    final s = await ouvre(t);
+    await ecrans['cachees']!(t);
+    Navigator.of(contexte(t)).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const EcranConfidentialite()));
+    await pose(t);
+    expect(find.text('Papa').hitTestable(), findsOne);
+    s.recache();
+    await pose(t);
+    expect(find.text('Papa').hitTestable(), findsNothing);
+  });
+
+  testWidgets('une vibration quand l’autre décroche, une seule, même appel réduit', (t) async {
+    final s = await ouvre(t);
+    var coups = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'HapticFeedback.vibrate') coups++;
+      return null;
+    });
+    s.appelle('noe');
+    await pose(t);
+    expect((s.appel!.etat, coups), (EtatDirect.sonne, 0));
+    await t.binding.handlePopRoute();
+    await pose(t);
+    s.arrive('noe');
+    await pose(t);
+    s.coupeMicro(true);
+    await pose(t);
+    expect(coups, 1);
+    s.raccroche();
+    await pose(t);
+    s.recois('noe');
+    await pose(t);
+    s.decroche();
+    await pose(t);
+    expect(coups, 1);
   });
 }

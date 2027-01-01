@@ -53,7 +53,7 @@ void main() {
     await ecrans['enregistredemande']!(t);
     expect(find.text('Max le demande'), findsOneWidget);
     expect(find.text('Chiffré de bout en bout'), findsOneWidget);
-    await touche(t, find.text('Refuser'));
+    await touche(t, 'Refuser');
     expect(s.appel!.enregistre, Enregistre.refuse);
   });
 
@@ -61,7 +61,7 @@ void main() {
     final s = await ouvre(t);
     var sons = 0;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (c) async {
-      expect((c.arguments as Uint8List).length, 44 + 2 * 18522);
+      expect((c.arguments as Uint8List).length, 44 + 2 * 22491);
       sons++;
       return null;
     });
