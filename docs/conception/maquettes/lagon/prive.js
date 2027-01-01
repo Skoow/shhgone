@@ -55,8 +55,8 @@ Object.assign(ACT, {
     const on = () => { verrous.add(k); x.va("discussions"); }; x.ferme();
     if (OPT.verdisc[3] && !x.codeDisc) return saisirCode(x, "Code des discussions", (c) => { x.codeDisc = c; on(); }, false, "discussions"); on();
   },
-  // Cacher ne demande rien : le code, choisi une fois dans les réglages, sert à revoir. La ligne du menu est toujours là, code ou
-  // pas : elle ne trahit pas qu'il y a des discussions cachées.
+  // Cacher ne demande rien, le code des réglages sert à revoir. La ligne est toujours au menu, pour ne pas trahir
+  // l'existence de discussions cachées.
   cache(x, b) {
     if (!codePrive) return x.feuille(`<h2>D'abord, un code secret</h2><div class="dessinf">${duo2("eye-slash")}<p>Il sert à retrouver les discussions cachées. À choisir une seule fois.</p></div>${gros("Choisir mon code", "codeprive", "", `data-k="${b.dataset.k}"`)}`);
     const k = b.dataset.k; caches.add(k); revele = false; x.va("discussions"); x.dit(directs.get(k) & 1 ? "Cachée. Votre position reste partagée" : "Cachée partout, sauf avec le code", 0, 0, "eye-slash");

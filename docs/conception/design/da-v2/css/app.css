@@ -667,7 +667,7 @@ html.shot { caret-color: transparent; }
 }
 .spot-clip { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: -1; pointer-events: none; }
 
-/* --- passe 2 --- */
+/* Compléments par largeur d'écran */
 .vl-track { stroke: rgb(233 236 242 / 0.3); }
 @media (max-width: 599px) { .hide-sm { display: none; } }
 @media (max-width: 1023px) {

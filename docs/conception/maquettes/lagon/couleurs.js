@@ -14,8 +14,8 @@ const surCouleur = (x) => (contraste(x, "#ffffff") >= 4.5 || contraste(x, "#ffff
 // La même teinte, juste assez claire ou foncée pour se voir sur ce fond.
 const lisible = (x, fondx, mini) => { const pas = contraste(fondx, "#ffffff") > contraste(fondx, "#000000") ? .03 : -.03; for (let i = 0; i < 30 && contraste(x, fondx) < mini; i++) x = eclaire(x, pas); return x; };
 const melange = (a, b, k) => { const m = canaux(a), n = canaux(b); return "#" + m.map((v, i) => Math.round(255 * (v + (n[i] - v) * k)).toString(16).padStart(2, "0")).join(""); };
-// Un choix : c, la couleur ; d, la fin du dégradé (rien : unie) ; i, l'intensité. Pâle, la couleur se fond dans la page. Le texte est
-// celui, clair ou foncé, qui se lit le mieux d'un bout à l'autre ; s'il manque un peu de contraste, la couleur bouge juste assez.
+// Un choix : c, la couleur ; d, fin du dégradé (vide : unie) ; i, l'intensité. Le texte clair ou foncé est choisi pour
+// rester lisible ; la couleur est corrigée si le contraste manque.
 const rendu = ({ c, d, i = 100 }, page) => { let l = [c, d || c].map((x) => melange(page, x, i / 100)); const note = (t) => Math.min(...[0, .25, .5, .75, 1].map((k) => contraste(melange(...l, k), t))), t = note("#ffffff") >= 4.5 || note("#ffffff") > note("#14162a") ? "#ffffff" : "#14162a";
   for (let n = 0; n < 40 && note(t) < 4.5; n++) l = l.map((x) => eclaire(x, t === "#ffffff" ? -.02 : .02)); return [...l, t]; };
 
@@ -80,8 +80,7 @@ const teinteImage = (src) => new Promise((ok) => { const i = new Image(); i.onlo
 ECRANS.apparence = () => page("Thème", `${apercu()}<div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
   ${gr(rg("plus", "Créer un thème", "", premium() ? "nouveautheme" : "@confort"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond<small>${dessins ? "Derrière les messages" : "Fond uni"}</small></span><i class="int"></i></button>`]))}`);
 
-// Créer un thème, une étape à la fois : le fond donne l'ambiance, la couleur s'y accorde, les bulles s'affinent, puis la police et le nom.
-// L'aperçu et le bouton ne bougent pas ; le nom d'une étape n'apparaît qu'une fois atteinte, et la toucher y ramène.
+// Création d'un thème par étapes : fond, couleur, bulles, police, nom.
 const ETAPES = ["Fond", "Couleur", "Bulles", "Police", "Nom"]; let etape = 0, atteinte = 0, modele = null, pourQui = null;
 const pisteF = () => `linear-gradient(90deg,oklch(62% .01 ${THEMES.essai.h}),oklch(62% .19 ${THEMES.essai.h}))`;
 const choix = (a, l, i, n) => `<div class="motifs" role="radiogroup" aria-label="${n}">${l.map(([v, nom, style, dans = ""], k) => `<button role="radio" aria-checked="${v === i}" data-a="${a}" data-v="${v}" aria-label="${nom}" style="${style}">${dans}</button>`).join("")}</div>`;
@@ -130,7 +129,7 @@ Object.assign(ACT, {
   remetpin(x, b) { const q = x.qui, m = x.epinglees(q)[b.dataset.i]; x.ferme(); if (x.nom !== "conversation") x.va("conversation", { qui: q }); setTimeout(() => x.montre(m), 60); },
 });
 
-// Thème à deux : chacun propose, l'autre essaie en aperçu puis accepte ou refuse. Synchronisé, la fiche le dit ; désynchroniser rend à chacun le sien.
+// Thème à deux : chacun propose, l'autre essaie puis accepte ou refuse ; désynchroniser rend à chacun le sien.
 // PARTAGES : les thèmes déjà eus avec une personne, à reproposer. MONTHEME : mon thème d'avant, rendu à la fin.
 const duos = {}, MONTHEME = {}, PARTAGES = { lina: ["petale", "ocean"] }, THEMEDE = { lina: "petale", sarah: "foret" }, sonTheme = (k) => THEMEDE[k] || "foret", nomT = (t) => `« ${esc(THEMES[t].n)} »`;
 const ligneDuo = (x) => { const e = duos[x.qui]; return `<button class="ligne" data-a="memetheme" ${e === "att" ? "disabled" : ""}>${ic("users")}<span>Thème à deux</span>${e ? `<small class="etduo">${e === "ok" ? ic("check") + "Synchronisé" : "Proposé"}</small>` : ""}${ic("caret-right")}</button>`; };

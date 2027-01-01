@@ -1,4 +1,4 @@
-// Position : une fois, ou en direct sur une carte. La carte est celle de Google Maps, sur iPhone comme sur Android.
+// Position, une fois ou en direct. La vraie carte est Google Maps, sur iPhone comme sur Android.
 const rueH = ["M-20 96C90 70 180 118 420 84", "M-20 236C120 214 230 262 420 226", "M-20 372C90 356 260 398 420 360", "M-20 520C140 500 240 540 420 498", "M-20 668C120 640 280 690 420 650", "M-20 800C120 790 260 820 420 790"];
 const rueV = ["M58-20C74 200 40 480 72 880", "M150-20C166 220 132 520 164 880", "M246-20C262 260 226 500 258 880", "M338-20C352 240 320 560 348 880"];
 // Un point du tracé « Mx yCx1 y1 x2 y2 x y » à l'abscisse voulue : de quoi ranger les bâtiments le long des rues.
@@ -33,7 +33,7 @@ const cumul = (r) => r.reduce((l, q, i) => (l.push(i ? l[i - 1] + Math.hypot(q[0
 const chevrons = (r, pas, t) => { const L = cumul(r), l = []; for (let s = pas * .7, i = 0; s < L.at(-1) - pas * .4; s += pas) { while (L[i + 1] < s) i++; const f = (s - L[i]) / (L[i + 1] - L[i] || 1), a = r[i], z = r[i + 1]; l.push(`<g class="chev" data-l="${s.toFixed(1)}" transform="translate(${(a[0] + (z[0] - a[0]) * f).toFixed(1)} ${(a[1] + (z[1] - a[1]) * f).toFixed(1)}) rotate(${(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI).toFixed(0)})"><path d="M${-t * .55} ${-t}L${t * .55} 0L${-t * .55} ${t}"/></g>`); } return l.join(""); };
 const trajetD = (r) => "M" + r.map((q) => q.slice(0, 2).map((v) => v.toFixed(1)).join(" ")).join("L");
 const ADR = { sarah: "14 rue du Pont", noe: "8 rue des Écoles", lina: "9 rue des Lilas", papa: "27 avenue de la Gare", awa: "3 rue Voltaire" };
-// Dernier signe de vie : vers 5 % de batterie, le téléphone envoie seul un dernier point à ceux qui voient ma position ou peuvent me chercher.
+// Vers 5 % de batterie, le téléphone envoie un dernier point à ceux qui voient ma position ou peuvent me chercher.
 const ETEINTS = { awa: ["16:52", 4] };
 const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</span>`;
 // En direct : chacun décide pour soi. Quand la personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche.
@@ -41,7 +41,7 @@ const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</
 const moiIci = `<span class="pin ici" data-k="moi" aria-label="Ma position"><i class="cap"></i>${av("moi")}</span>`;
 // Des ondes tant que sa position arrive ; elles s'arrêtent avec elle.
 const recu = (k) => (ou(k)[2] === "à l'instant" ? "vivant" : "");
-// Partages à deux limités dans le temps (une durée, ou jusqu'à la rencontre) : vus dans la discussion et sur la fiche, jamais dans la Carte. d : mêmes valeurs que directs.
+// Partages à deux limités (durée ou rencontre) : dans la discussion et la fiche, jamais dans la Carte. d : mêmes valeurs que directs.
 const COURTS = new Map(), vif2 = (q) => (directs.get(q) || 0) | (COURTS.get(q)?.d || 0);
 const pins = (q) => pointeur(q, `${recu(q)} autre`) + (vif2(q) & 1 ? pointeur("moi", "vivant") : "");
 // Où est chacun, sur le plan (toujours dans une rue), et quand sa position a été reçue.
@@ -81,8 +81,8 @@ Object.assign(ACT, {
   },
   // Deux envois d'une discussion, sans lien avec le partage permanent de la Carte : ma position suivie pour un temps, ou un point fixe.
   position(x) { x.feuille(`<h2>Position</h2><div class="minicarte">${PLAN}${moiIci}</div>${x.qui === "notes" ? "" : `<div class="posd"><p>${ic("navigation-arrow!")}<span><b>Position en direct</b><small>Suivie pendant la durée choisie</small></span></p>${seg(DUREESP.map(([t]) => t), 1, "segm")}${gros("Partager en direct", "posdirect")}</div>`}${x.qui === "notes" || GROUPES[x.qui] || maille ? "" : `<button class="ligne posf" data-a="rejoint">${ic("handshake")}<span>On se rejoint<small>En direct jusqu'à la rencontre</small></span>${ic("paper-plane-right")}</button>`}<button class="ligne posf" data-a="envoiepos">${ic("map-pin!")}<span>Ma position<small>Un point fixe, sans mise à jour</small></span>${ic("paper-plane-right")}</button>`); },
-  // On se rejoint : deux positions en direct, sans lien avec le partage permanent. Rien ne part avant l'accord de l'autre ; tout s'arrête à la rencontre
-  // (30 m), au bout d'une heure, ou quand l'un des deux arrête.
+  // « On se rejoint » : deux positions en direct. Rien ne part sans l'accord de l'autre ; fin à la rencontre (30 m), au
+  // bout d'une heure ou à l'arrêt.
   rejoint(x) { x.ferme(); x.ajoute(bulleR(x.qui, "Demande envoyée", "Annuler"), "riche"); const l = $$(".rejoint", x.el).pop(), q = x.qui; setTimeout(() => l.dataset.e === "attend" && accordR(x, l, q), 2600); },
   rejointoui(x, b) { const p = b.closest(".peau"), q = x.qui; grandit(p, () => { b.closest(".rdv").outerHTML = bulleR(q, "", "Arrêter"); accordR(x, $(".rejoint", p), q); }); },
   rejointnon(x, b) { const r = b.closest(".rdv"); $("span", r).textContent = "Demande refusée"; $("div", r).remove(); },

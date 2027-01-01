@@ -1,4 +1,3 @@
-/* L'app : mêmes couleurs et mêmes formes que la maquette */
 /* L'app : mêmes couleurs et mêmes formes que la maquette (thème Minuit) */
 .apv{--fond:#f2f7fe;--carte:#fff;--creux:#e4eefe;--encre:#0a2045;--gris:#566782;--trait:#dbe5f5;--action:#1452bd;--sur:#fff;--moi1:#2368d8;--moi2:#1c4dba;--nuit1:#15284b;--nuit2:#070f21;--bout:#D6242F;--la:#14804A;--coche:#1673E6;--cochem:#8FD0FF;--bc:#4AA3FF;--fort:#bfdeff;--bt:#0B3A6B;--b2:color-mix(in srgb,var(--encre) 6%,transparent);--b2c:color-mix(in srgb,var(--encre) 28%,transparent);--verre:#d9e4f0e6;--dessin:oklch(38% .135 260);--dop:.13;
 font:400 16.5px/1.35 Texte,system-ui,sans-serif;color:var(--encre);text-align:left;letter-spacing:0}

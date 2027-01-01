@@ -1,4 +1,4 @@
-// L'ouverture de l'app : le signe se trace, monte prendre sa place, la photo, le nom et Face ID arrivent ; à la fin, la photo apparaît dans son onglet (D42-266, D42-270).
+// Ouverture de l'app : le signe se trace et monte, puis la photo, le nom et Face ID ; la photo finit dans son onglet (D42-266, D42-270).
 {
 const borne = (x) => Math.min(1, Math.max(0, x)), mele = (a, b, t) => a + (b - a) * t;
 // Trois courbes : pose (part vite, arrive doucement), doux (lent aux deux bouts), cede (lent, vif, lent : pour les grandes surfaces).
@@ -46,10 +46,8 @@ function Mot(hote) {
   };
 }
 
-// Face ID : un seul dessin au trait, sans un mot, qui ne quitte jamais le visage et son cadre. Rien de plein, aucun dégradé.
-// Il regarde : la tête tourne un peu, les yeux clignent, une vague passe dans une trame de points très fins (ce que fait vraiment le capteur).
-// Reconnu : les yeux se plissent, les quatre coins glissent et se rejoignent en un cercle bleu, le sourire devient la coche.
-// Échec (ko) : la tête fait non, la bouche se baisse, le trait rougit. Puis (re) les coins s'enroulent en une flèche « recommencer » autour du visage, qui se détend.
+// Face ID au trait : la tête tourne et les yeux clignent pendant la vague sur la trame de points. Reconnu : les coins
+// deviennent un cercle et le sourire une coche. Échec (ko) : la tête fait non, puis (re) une flèche « recommencer ».
 const SOURIRE = [21, 33.4, 22.6, 35.700, 25.1, 36.900, 28, 36.900, 30.900, 36.900, 33.4, 35.700, 35, 33.4], COCHE = pt3([18.6, 28.8], [25.3, 35.4], [38, 21.6]), MOUE = [22.5, 36.6, 23.900, 35.2, 25.8, 34.5, 28, 34.5, 30.2, 34.5, 32.1, 35.2, 33.5, 36.6];
 const TRAME = []; for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (Math.abs(x) ** 3 + Math.abs(y) ** 3 < 100) TRAME.push([28 + x * 4.6, 28 + y * 4.6]);
 // Un point du cadre : a en degrés depuis le haut ; e, l'arrondi (0,5 : carré doux ; 1 : cercle) ; r, le demi-côté.

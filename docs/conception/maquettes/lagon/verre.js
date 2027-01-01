@@ -1,6 +1,5 @@
-// Le verre : ce qui flotte (barres, boutons, menus) laisse voir et déforme ce qui passe dessous, comme une goutte d'eau.
-// La déformation des bords n'existe que dans Chromium ; ailleurs, le flou, la couleur et les reflets suffisent. Dans
-// l'app iPhone, ce sera le verre du système.
+// Verre : ce qui flotte laisse voir et déforme ce qui passe dessous. La déformation des bords n'existe que dans Chromium ;
+// l'app iPhone utilisera le verre du système.
 const Verre = (() => {
   if (!navigator.userAgentData || matchMedia("(prefers-reduced-transparency:reduce)").matches) return () => {};
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("width", 0); svg.setAttribute("height", 0); svg.style.position = "absolute"; document.body.prepend(svg);

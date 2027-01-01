@@ -4,25 +4,24 @@ const racine = document.documentElement;
 const T1 = 120, T2 = 200, T3 = 300, VITE = "cubic-bezier(.22,1,.36,1)", FILE = "cubic-bezier(.4,0,1,1)";
 if (/[?&]fixe\b/.test(location.search)) racine.classList.add("fixe");
 const fige = () => racine.classList.contains("fixe") || matchMedia("(prefers-reduced-motion:reduce)").matches;
-// Rien ne saute : après un changement, chaque élément gardé repart de sa place d'avant, les nouveaux apparaissent.
+// Après un changement, chaque élément gardé glisse depuis son ancienne place et les nouveaux apparaissent.
 const glisseVers = (liste, change, cle = (e) => e) => {
   if (fige()) return change(); const avant = new Map(liste().map((e) => [cle(e), e.getBoundingClientRect()])); change();
   const l = liste().map((e) => [e, avant.get(cle(e)), e.getBoundingClientRect()]), k = l[0] ? l[0][0].offsetWidth / l[0][2].width || 1 : 1;
   for (const [e, a, r] of l) { if (!a) { if (avant.size) e.animate([{ opacity: 0 }, {}], { duration: T2 }); continue; } const x = (a.left - r.left) * k, y = (a.top - r.top) * k; const loin = Math.abs(y) > e.offsetHeight * 1.5; // une ligne qui en saute plusieurs ne se montre qu'en arrivant, pour ne pas passer sur les autres
     if (Math.abs(x) > .5 || Math.abs(y) > .5) e.animate([{ transform: `translate(${x}px,${y}px)`, opacity: +!loin }, { opacity: +!loin, offset: .3 }, { transform: "none", opacity: 1 }], { duration: T3, easing: VITE }); }
 };
-// Un changement qui repeint tout (jour ou nuit, thème) : fondu de la page par le navigateur quand il sait le faire, sinon tout de suite.
+// Changement qui repeint tout (jour ou nuit, thème) : fondu du navigateur s'il sait le faire.
 const fondu = (f) => { if (document.startViewTransition && !fige()) document.startViewTransition(f); else f(); };
 const ic = (n) => `<svg class="ic" data-i="${n}" viewBox="0 0 256 256" aria-hidden="true">${ICONES[n]}</svg>`;
 // Personne que j'ai confirmée moi-même : bouclier bleu sur sa photo ; rouge une fois perdu.
 const PERDU = new Set(), OSES = new Set(), JETABLES = new Set(["ines24", "marie_d"]), JET = `<i class="jett">Jetable</i>`,
-  // Le bouclier : bleu avec une coche, je l'ai reconnue ; rouge avec « ! », à reconfirmer ; rien, jamais confirmée. Au coin de la photo, ou après le nom s'il n'y a pas de photo.
+  // Bouclier bleu coché : personne reconnue ; rouge « ! » : à reconfirmer ; rien : jamais confirmée. Au coin de la photo, sinon après le nom.
   bouclier = (q) => { const p = PERDU.has(q); return VERIF.has(q) || p ? `<i class="bcl ${p ? "perdu" : ""}" aria-label="${p ? "Identité à revérifier" : "Identité vérifiée"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.9-8.6-5.7-8.6-11.2V4.8z"/><path d="${p ? "M12 7v5.4M12 16.2v.1" : "m8 11.9 2.9 2.9 5.2-5.6"}"/></svg></i>` : ""; },
   avs = (q) => `<span class="avs">${av(q)}${bouclier(q)}</span>`;
-// Envoyé, reçu, vu, et pour un message protégé seulement : ouvert (troisième coche, verte).
-// Des coches entières, côte à côte ; à trois, un dégradé du bleu au vert.
+// Envoyé, reçu, vu, et « ouvert » (troisième coche verte) pour un message protégé seulement. À trois coches, dégradé du bleu au vert.
 const TRAIT = (x) => `<path d="m${x} 6.6 2.900 3.200 5.500-7.400"/>`;
-// Trois coches : les deux de « Vu », puis une troisième de la même couleur, plus claire.
+// Trois coches : les deux de « Vu » et une troisième plus claire.
 const troisCoches = () => `${TRAIT(1.2)}${TRAIT(10.2)}<g class="claire">${TRAIT(19.2)}</g>`;
 const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 20 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 29 12" role="img" aria-label="Vu et ouvert">${troisCoches()}</svg>` : `<svg class="co ${{ lu: "lu", envoye: "une" }[e] || ""}" viewBox="${e === "envoye" ? "9 0 11 12" : "0 0 20 12"}" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? "" : TRAIT(1.2)}${TRAIT(10.2)}</svg>`;
 const TEINTE = { lina: 62, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280, leo_v: 45 }, NOMS = { lina: "Lina", leo_v: "Léo", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", sorties: "Sorties nature", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
@@ -36,12 +35,11 @@ const VIES = [["Toujours"], ["1 jour", 1], ["3 jours", 3], ["7 jours", 7], ["30 
 // Une durée s'écrit partout pareil : « 42 s », « 12 min », « 5 h 42 », puis « 2 jours » à partir d'un jour.
 const rebours = (s) => { s = Math.max(0, Math.round(s)); const m = (s / 60 | 0) % 60, j = Math.ceil(s / 86400); return s < 60 ? `${s} s` : s < 3600 ? `${m} min` : s < 86400 ? `${s / 3600 | 0} h${m ? " " + String(m).padStart(2, "0") : ""}` : `${j} jour${j > 1 ? "s" : ""}`; };
 const decompte = () => $$("[data-rebours]").forEach((e) => { e.textContent = rebours((e.dataset.rebours - Date.now()) / 1000); }); setInterval(decompte, 1000);
-// Tout ce qui finit se montre pareil : un bouton en bas de la bulle, son mot seul au centre, son contour qui se vide comme celui de l'heure ;
-// le temps qui reste s'écrit sous le bouton, à gauche, en face de l'heure du message.
+// Ce qui finit : un bouton au pied de la bulle, dont le contour se vide ; le temps restant s'écrit dessous, à gauche.
 const resteT = (fin) => rebours((fin - Date.now()) / 1000);
 const encore = (fin, t = "Encore") => `<small class="rst">${t} <em data-rebours="${fin}">${resteT(fin)}</em></small>`;
 const tempo = (t, a, fin, duree, i = "") => `<button class="dansb tempo" data-a="${a}" style="--duree:${duree}s;--deja:${Math.round((fin - Date.now()) / 1000 - duree)}s">${ANNEAU}<span>${i && ic(i)}${t}</span></button>${encore(fin)}`;
-// Le temps qui reste, le même partout : une pastille à droite, dont le contour se vide (message, épingle, groupe, identité).
+// Temps restant : une pastille à droite dont le contour se vide (message, épingle, groupe, identité).
 const dans = (fin, d) => `<span class="tps" style="--duree:${d}s;--deja:${Math.round((fin - Date.now()) / 1000 - d)}s"><em data-rebours="${fin}">${resteT(fin)}</em>${ANNEAU}</span>`;
 const tempsGr = (g) => g?.fin ? `<span class="finit"> ${resteT(g.fin)}</span>` : "";
 // Le trait du temps : groupe temporaire, identité jetable. Il se vide, puis passe au rouge vers la fin.
@@ -82,9 +80,9 @@ const rangees = [
   ["sorties", "Sorties nature", 0, `${coche("recu")}<span>Dimanche, départ à 9 h</span>`, "Sam.", 0],
   ["notes", "Notes pour moi", 0, "<span>Code du garage</span>", "Dim.", 0],
 ];
-// Nouveautés déjà aperçues (discussions, « appels ») : leur fond coloré n'est plus là quand on revient sur la page.
+// Nouveautés déjà aperçues (discussions, « appels ») : leur fond coloré ne revient pas.
 const apercus = new Set();
-// Discussions dont la dernière nouveauté vient de l'app elle-même (position regardée, téléphone changé…) : une autre couleur que les messages.
+// Discussions dont la dernière nouveauté vient de l'app (position regardée, téléphone changé) : autre couleur que les messages.
 const SYSTEMES = new Set(["papa"]);
 const vues = new Set(), partis = new Set();
 // Ordre : épinglées, puis non lues, puis les autres ; dans chaque bloc, le dernier message envoyé ou reçu d'abord.
@@ -97,16 +95,16 @@ let filtre = 0, filtreAppels = 0;
 const SENS = { entrant: "Entrant", sortant: "Sortant", manque: "Manqué", repond: "Répondeur", groupe: "Groupe" };
 const APPELS = [["lina", "Lina", "entrant", "12 min", "17:20", "Aujourd'hui"], ["max", "Max", "sortant", "3 min", "14:05", "Aujourd'hui", 1], ["awa", "Awa", "manque", "", "21:12", "Hier"], ["sarah", "Sarah", "repond", "", "19:30", "Dimanche"], ["famille", "Famille", "groupe", "41 min", "11:02", "Dimanche", 1], ["noe", "Noé", "entrant", "8 min", "16:45", "Samedi"]];
 const nbFiltre = (n, c = "") => (n ? `<b class="nbf ${c}" aria-label="${n} non lu${n > 1 ? "s" : ""}">${nbMax(n)}</b>` : "");
-// Mes catégories : un nom et des discussions, personnes ou groupes ; deux se remplissent seules (auto). Rangées sur le téléphone, chiffrées ; ni les autres ni le serveur ne les connaissent.
+// Catégories : un nom et des discussions ; deux se remplissent seules (auto). Gardées chiffrées sur le téléphone, jamais connues du serveur.
 const AUTOS = ["", "Conversations", "Groupes"], LISTES = [{ n: AUTOS[1], auto: 1, i: "chat-circle-dots", c: 0 }, { n: AUTOS[2], auto: 2, i: "users", c: 1 }, { n: "Travail", m: ["max", "noe"], i: "briefcase", c: 4 }, { n: "Amis", m: ["lina", "awa", "club"], i: "confetti", c: 6 }];
-// Une icône et une couleur parmi huit : on la reconnaît sans lire. Aucun rouge, gardé au danger.
+// Une icône et une couleur parmi huit ; le rouge est réservé au danger.
 const COULEURSC = [["Bleu", 258], ["Violet", 300], ["Rose", 350], ["Orange", 52], ["Jaune", 92, 1, 76], ["Vert", 150], ["Turquoise", 195], ["Gris", 260, 0]];
 const ICONESC = "house,users-three,heart,baby,confetti,briefcase,graduation-cap,book-open,buildings,laptop,soccer-ball,barbell,bicycle,mountains,tent,airplane,suitcase-rolling,train,car,music-notes,guitar,game-controller,film-slate,camera,paint-brush,first-aid-kit,hand-heart,handshake,paw-print,plant,flower,cooking-pot,fork-knife,coffee,wine,gift,shopping-bag,coins,scales,wrench,lightbulb,sun,star".split(",");
 const teinteC = (c) => { const [, h, f = 1, l] = COULEURSC[c]; return `--ch:${h};--cc:${f}${l ? `;--cl:${l}%;--cs:#231a00` : ""}`; };
 // Une discussion rangée dans deux catégories ne compte qu'une fois.
 const dansFiltre = (l, i) => { const f = LISTES[i - 1]; return !f || (f.auto ? (f.auto === 2) === !!GROUPES[l[0]] : f.m.includes(l[0])); }, nlFiltres = (li) => rangees.filter((l) => li.some((i) => dansFiltre(l, i)) && visible(l)).reduce((s, l) => s + (vues.has(l[0]) || !(l[5] > 0) ? 0 : l[5]), 0);
 const visible = (l) => l[0] !== "notes" && !range(l[0]) && (!IDS[idc].d || IDS[idc].d.includes(l[0]));
-// La barre glisse. Un non lu dans une liste qui ne se voit pas s'annonce au bord, avec son nombre ; le toucher y mène.
+// Un non lu dans une liste hors de vue s'annonce au bord avec son nombre ; le toucher y mène.
 const barreFiltres = () => `<div class="barref"><div class="filtres" role="tablist"><button role="tab" class="tousc" aria-selected="${!filtre}" data-a="filtre" data-i="0" ${filtre ? "" : 'aria-haspopup="dialog" aria-label="Tous. Toucher pour gérer les catégories"'}>Tous${ic("caret-down")}</button>${LISTES.map((l, n) => { const i = n + 1, nl = nlFiltres([i]), la = i === filtre; return `<button role="tab" class="cat" style="${teinteC(l.c)}" aria-selected="${la}" aria-label="${esc(l.n)}${nl ? `, ${nl} non lu${nl > 1 ? "s" : ""}` : ""}" data-a="filtre" data-i="${i}">${ic(l.i)}${la ? `<span>${esc(l.n)}</span>` : ""}${la ? "" : nbFiltre(nl)}</button>`; }).join("")}</div><button class="bordf g" data-a="bordf" data-s="-1" hidden></button><button class="bordf d" data-a="bordf" data-s="1" hidden></button></div>`;
 const bordsFiltres = (x) => { const f = $(".barref .filtres", x.el); if (!f) return; const fait = () => { if (!f.offsetParent) return; if (f.scrollWidth > f.clientWidth) f.parentNode.classList.add("serre"); f.classList.toggle("deb", f.scrollLeft < 3); for (const [c, s] of [["g", -1], ["d", 1]]) { const loin = $$(".nbf", f).filter((n) => { const p = n.offsetLeft + n.offsetParent.offsetLeft - f.offsetLeft - f.scrollLeft; return s < 0 ? p < 0 : p + n.offsetWidth > f.clientWidth; }).map((n) => +n.parentNode.dataset.i), b = $(`.bordf.${c}`, f.parentNode), n = nlFiltres(loin); b.hidden = !n; b.innerHTML = s < 0 ? `${ic("caret-left")}<b>${nbMax(n)}</b>` : `<b>${nbMax(n)}</b>${ic("caret-right")}`; b.setAttribute("aria-label", `${n} non lus plus loin`); } }; f.onscroll = fait; const a = $("[aria-selected=true]", f); f.scrollLeft = Math.max(0, a.offsetLeft - f.offsetLeft - (f.clientWidth - a.offsetWidth) / 2); fait(); };
 const filtree = (l) => dansFiltre(l, filtre) && (!IDS[idc].d || IDS[idc].d.includes(l[0]));
@@ -126,7 +124,7 @@ const trace = (h) => { const n = h.length, x = (i) => (i / (n - 1) * 200).toFixe
 const onde = (n, g) => { const h = hauteurs(n, g); return `<div class="onde" data-h="${h.map((x) => x.toFixed(2))}"><svg viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg><svg class="lu" viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg></div>`; };
 const NOMSEMO = Object.fromEntries("1f602 joie,1f600 sourire,1f601 dents,1f604 rire,1f606 éclat de rire,1f605 sueur,1f923 mort de rire,1f642 content,1f609 clin d'œil,1f60a sourire doux,1f60c soulagé,1f607 ange,1f970 amoureux,1f60d yeux en cœur,1f929 émerveillé,1f618 bisou,1f60b miam,1f61d langue tirée,1f61c farceur,1f917 câlin,1f92d oups,1f92b chut,1f914 réfléchit,1f928 sceptique,1f913 intello,1f60e lunettes de soleil,1f973 fête,1f610 neutre,1f644 yeux au ciel,1f60f malin,1f62c grimace,1f633 gêné,1f62e surpris,1f97a suppliant,1f979 ému,1f972 larme de joie,1f622 triste,1f62d pleure,1f614 déçu,1f615 perplexe,1f971 bâille,1f634 dort,1f912 malade,1f922 écœuré,1f975 chaud,1f976 froid,1f631 peur,1f92f choqué,1f620 fâché,1f621 furieux,1f92c jurons,1f910 secret,1f608 diable,1f921 clown,1f47b fantôme,1f480 crâne,1f47d extraterrestre,1f916 robot,1f4a9 caca,1f44d pouce,1f44e pouce en bas,1f44c parfait,1f44f bravo,1f64c hourra,1f64f merci,1f91d accord,1faf6 cœur avec les mains,1f4aa force,270c-fe0f paix,1f91e doigts croisés,1f44b salut,270b main,1f44a poing,270a poing levé,1f918 rock,1f919 appelle-moi,1f90f petit,1f446 haut,1f447 bas,1f448 gauche,1f449 droite,1f440 yeux,2764 cœur rouge,1f9e1 cœur orange,1f49b cœur jaune,1f49a cœur vert,1f499 cœur bleu,1f49c cœur violet,1f5a4 cœur noir,1f90d cœur blanc,1f495 deux cœurs,1f498 cœur et flèche,1f494 cœur brisé,1f436 chien,1f431 chat,1f43b ours,1f98a renard,1f98b papillon,1f339 rose,1f33b tournesol,1f338 fleur,1f340 trèfle,1f332 sapin,1f30d terre,2600 soleil,1f319 lune,2b50 étoile,1f308 arc-en-ciel,1f327 pluie,26a1 éclair,2744 neige,1f525 feu,1f34e pomme,1f353 fraise,1f34c banane,1f354 burger,1f355 pizza,1f35f frites,1f37f pop-corn,1f366 glace,1f36a biscuit,1f370 gâteau,1f382 anniversaire,2615 café,1f37a bière,1f377 vin,1f942 santé,1f389 confettis,1f381 cadeau,1f4bc travail,1f393 études,1f3c6 coupe,26bd ballon,1f3ae jeu vidéo,1f3b5 musique,1f3a7 casque,1f3ac cinéma,1f4f7 photo,1f3e0 maison,1f697 voiture,1f6b2 vélo,2708 avion,1f680 fusée,1f6d2 courses,1f4f1 téléphone,1f4bb ordinateur,1f4de appel,1f511 clé,1f512 cadenas,1f513 cadenas ouvert,23f0 réveil,23f3 sablier,1f4c5 calendrier,1f4a1 idée,1f514 cloche,1f4b6 argent,1f48a médicament,1f4a3 bombe,2728 étincelles,1f4af cent,2705 validé,274c non,2753 question,2757 attention,1f6ab interdit,1f198 urgence,1f4a4 sommeil".split(",").map((l) => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)]));
 const CASES = [["Visages", "1f602 1f600 1f601 1f604 1f606 1f605 1f923 1f642 1f609 1f60a 1f60c 1f607 1f970 1f60d 1f929 1f618 1f60b 1f61d 1f61c 1f917 1f92d 1f92b 1f914 1f928 1f913 1f60e 1f973 1f610 1f644 1f60f 1f62c 1f633 1f62e 1f97a 1f979 1f972 1f622 1f62d 1f614 1f615 1f971 1f634 1f912 1f922 1f975 1f976 1f631 1f92f 1f620 1f621 1f92c 1f910 1f608 1f921 1f47b 1f480 1f47d 1f916 1f4a9"], ["Gestes", "1f44d 1f44e 1f44c 1f44f 1f64c 1f64f 1f91d 1faf6 1f4aa 270c-fe0f 1f91e 1f44b 270b 1f44a 270a 1f918 1f919 1f90f 1f446 1f447 1f448 1f449 1f440"], ["Cœurs", "2764 1f9e1 1f49b 1f49a 1f499 1f49c 1f5a4 1f90d 1f495 1f498 1f494"], ["Nature", "1f436 1f431 1f43b 1f98a 1f98b 1f339 1f33b 1f338 1f340 1f332 1f30d 2600 1f319 2b50 1f308 1f327 26a1 2744 1f525"], ["À manger", "1f34e 1f353 1f34c 1f354 1f355 1f35f 1f37f 1f366 1f36a 1f370 1f382 2615 1f37a 1f377 1f942"], ["Tous les jours", "1f389 1f381 1f4bc 1f393 1f3c6 26bd 1f3ae 1f3b5 1f3a7 1f3ac 1f4f7 1f3e0 1f697 1f6b2 2708 1f680 1f6d2 1f4f1 1f4bb 1f4de 1f511 1f512 1f513 23f0 23f3 1f4c5 1f4a1 1f514 1f4b6 1f48a 1f4a3"], ["Signes", "2728 1f4af 2705 274c 2753 2757 1f6ab 1f198 1f4a4"]].map(([t, l]) => [t, l.split(" ")]).sort((a, b) => a[0].localeCompare(b[0], "fr"));
-// Les groupes et ce qu'ils contiennent : par ordre alphabétique. Les visages restent rangés par humeur, du rire à la colère.
+// Groupes et contenus par ordre alphabétique ; les visages sont rangés par humeur.
 for (const [t, l] of CASES) if (t !== "Visages") l.sort((a, b) => NOMSEMO[a].localeCompare(NOMSEMO[b], "fr"));
 const COURT = { pouce: "1f44d", coeur: "2764", rire: "1f602", surpris: "1f62e", triste: "1f622", merci: "1f64f", feu: "1f525" }, enSigne = (c) => String.fromCodePoint(...c.split("-").map((n) => parseInt(n, 16)));
 const emo = (r) => { const c = COURT[r] || r.replace("emo/", ""); return `<img class="emo" data-c="${c}" src="data:image/svg+xml,${encodeURIComponent(DESSINS_EMO[c]).replace(/'/g, "%27")}" alt="${EMO[r] || enSigne(c)}">`; }, nomEmo = (c) => Object.keys(COURT).find((k) => COURT[k] === c) || "emo/" + c;
@@ -135,34 +133,33 @@ const hautEmo = (a) => rapides(7).map((e) => caseEmo(a, e)).join("");
 const grilleEmo = (a) => `<div class="emos tous" data-g="${a}"><h3>Favoris et plus utilisés<small>Appui long pour garder ou retirer</small></h3><div class="hautemo">${hautEmo(a)}</div>${CASES.map(([t, l]) => `<h3>${t}</h3>${l.map((c) => caseEmo(a, nomEmo(c))).join("")}`).join("")}</div>`;
 const favEmo = (x, e) => { const g = $(".emos.tous", x.el), oui = !FAVEMO.delete(e); if (oui) { if (FAVEMO.size >= 7) return x.dit("7 favoris au plus", 0, 0, "star"); FAVEMO.add(e); } navigator.vibrate?.(8); $$(`[data-e="${e}"]`, g).forEach((b) => b.classList.toggle("fav", oui)); const h = $(".hautemo", g); glisseVers(() => [...h.children], () => { h.innerHTML = hautEmo(g.dataset.g); }, (b) => b.dataset.e); };
 const morceaux = (m) => [...$(".peau", m).childNodes].filter((n) => n.nodeType === 3 || !n.matches(".pied,.dessous,.reaction,.de,.citation"));
-// Dans un message, nos dessins remplacent ceux du téléphone, le même partout. Un émoji pas encore dessiné, ou d'une autre couleur de peau, reste celui du téléphone.
+// Nos émojis remplacent ceux du téléphone ; un émoji non dessiné ou d'une autre couleur de peau reste celui du téléphone.
 const TOUS_EMO = new Map(CASES.flatMap(([, l]) => l).map((c) => [enSigne(c.replace("-fe0f", "")), c])), RE_EMO = new RegExp(`(${[...TOUS_EMO.keys()].join("|")})\\ufe0f?(?![\\u{1f3fb}-\\u{1f3ff}\\u200d])`, "gu");
 const dessineEmo = (h) => h.replace(/(<[^>]*>)|([^<]+)/g, (z, balise, t) => balise || t.replace(RE_EMO, (k, s) => emo("emo/" + TOUS_EMO.get(s)))), seulEmo = (h) => !h.replace(/<\/?span>/g, "").replace(RE_EMO, "").trim() && (h.match(RE_EMO) || []).length <= 3;
 const avecEmo = (n) => n.nodeType === 3 ? n.data : n.matches?.("img") ? n.alt : [...n.childNodes].map(avecEmo).join(""), EMO = { pouce: "Pouce levé", coeur: "Cœur", rire: "Rire", surpris: "Surpris", triste: "Triste", merci: "Merci", feu: "Feu" };
-// Les six réactions de devant : les plus utilisées d'abord. Compté sur le téléphone, jamais envoyé.
+// Les six réactions les plus utilisées, comptées sur le téléphone, jamais envoyées.
 const USAGE = {}, DEPART = ["pouce", "coeur", "rire", "surpris", "triste", "merci"], FAVEMO = new Set(["coeur"]), rapides = (n = 6) => [...new Set([...FAVEMO, ...Object.keys(USAGE), ...DEPART, "emo/1f525"])].sort((a, b) => FAVEMO.has(b) - FAVEMO.has(a) || (USAGE[b] || 0) - (USAGE[a] || 0)).slice(0, n);
 // La pastille Confort, à côté du nom ; jamais sur une identité jetable.
 const SIGNALES = new Set(), CONFORTS = new Set(["sarah", "max"]), pastille = (k) => { const p = PERSO[k]?.p; return p == null || !(CONFORTS.has(k) || (k === "moi" && confortOn)) ? "" : `<i class="soutien" role="img" aria-label="Abonné à Confort" style="${fondPast(p)}">${LOGO}</i>`; };
 // Confort : p, la couleur de la pastille ; n, le nom (m : 0 une couleur, 1 dégradé, 2 lettre par lettre) ; f, le fond du nom.
-// La pastille est toujours notre S, jamais bleue comme le bouclier : rien ne doit ressembler à une vérification.
+// La pastille est notre S, jamais bleue : rien ne doit ressembler à une vérification.
 const TEINTES = [["Violet", "#6c4fe0"], ["Nuit", "#2f3f78"], ["Turquoise", "#0f8f8a"], ["Vert", "#1e8a55"], ["Or", "#e9ae3f"], ["Orange", "#d9661f"], ["Rouge", "#c62f45"], ["Framboise", "#b83a80"], ["Lilas", "#ab90ee"], ["Gris", "#69707f"], ["Bleu", "#2563d9"]];
 const PERSO = { moi: { p: 0, n: null, f: null }, sarah: { p: 2, n: { m: 1, c: [2, 0] }, f: null }, max: { p: 0, n: { m: 2, c: [6, 3, 10] }, f: null } };
 const encreSur = (c, mini = 4.5) => (contraste(c, "#ffffff") >= mini ? "#ffffff" : "#231a05"), fondPast = (i) => { const c = TEINTES[i][1]; return `background:linear-gradient(140deg,${eclaire(c, .06)},${eclaire(c, -.05)});color:${encreSur(c, 3)}`; };
 const lettresDe = (n) => [...new Intl.Segmenter("fr").segment(n)].map((s) => s.segment);
-// Chaque lettre a sa couleur, corrigée une à une : le nom se lit partout, de jour, de nuit et sur son fond.
+// Une couleur par lettre, corrigée pour rester lisible de jour, de nuit et sur son fond.
 const nomc = (k, n = NOMS[k]) => { const P = PERSO[k]; if (!P || !(P.n || P.f != null) || !(CONFORTS.has(k) || (k === "moi" && confortOn))) return k === "moi" ? esc(n) : n;
   const l = lettresDe(n), t = (i) => TEINTES[i]?.[1], fond = t(P.f), N = P.n, c = (i) => !N ? null : N.m === 2 ? t(N.c[i]) : N.m ? melange(t(N.c[0]), t(N.c[1]), l.length > 1 ? i / (l.length - 1) : 0) : t(N.c[0]);
   return `<span class="ncoul ${fond ? "surfond" : ""}" role="img" aria-label="${esc(n)}" ${fond ? `style="background:${fond};color:${encreSur(fond)}"` : ""}>${l.map((x, i) => { const v = c(i); return v ? `<i style="--nj:${lisible(v, fond || "#eceef3", 4.5)};--nn:${lisible(v, fond || "#23242b", 4.5)}">${esc(x)}</i>` : esc(x); }).join("")}</span>`; };
 // `r` : durée après lecture (s) ; `de` : part qui reste. La fin est une heure fixe : rouvrir la discussion ne recharge rien.
 const fine = (t) => t.replace(/ ([?!:;])/g, "\u202f$1");
 const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.c || ""} ${corps && seulEmo(corps) ? "geant" : ""}" ${o.r ? `data-r="${o.r}" data-fin="${Date.now() + o.r * (o.de ?? 1) * 1000}"` : ""} ${o.l ? `data-l="${o.l}"` : ""} ${o.m ? `data-m="${o.m}"` : ""} ${o.hr ? `data-hr="${o.hr}"` : ""} ${o.n ? `data-de="${o.n}"` : ""} ${o.rs ? `data-rs='${JSON.stringify(o.rs)}'` : ""}><div class="peau">${o.n ? `<b class="de" style="--t0:${TEINTE[o.n]}">${NOMS[o.n]}</b>` : ""}${dessineEmo(fine(corps))}${o.rs ? `<div class="dessous">${reacs(o.rs, /photo/.test(o.c))}` : ""}<div class="pied"><span>${o.s ? `${ic("hourglass-medium!")}${o.s}<i class="sep"></i>` : ""}${h}${moi && o.e !== "note" ? coche(o.e || "lu") : ""}${o.r ? ANNEAU : ""}</span></div>${o.rs ? "</div>" : ""}${o.l || o.m ? reaction(o) : ""}</div>${o.p ? EPI.replace("<i", `<i role="img" aria-label="Épinglé par ${NOMS[o.p]}"`) : ""}</div>`;
-// Dans un groupe : la même vague, creusée dans le bas du message. Un émoji par sorte, avec le nombre de personnes. Toucher met ou enlève la même ; un appui long dit qui.
+// En groupe : un émoji par sorte, avec le nombre de personnes. Toucher met ou enlève la même ; un appui long dit qui.
 const reacs = (rs, photo, neuf) => { const RMAX = photo ? 4 : 6, l = rs.length > RMAX ? rs.slice(0, RMAX - 1) : rs; return `<div class="reacs ${rs.length > 4 ? "serre" : ""}">${l.map(([e, q]) => `<button data-a="reacmeme" data-e="${e}" aria-pressed="${q.includes("moi")}" class="${e === neuf ? "neuf" : ""}">${emo(e)}<b>${q.length}</b></button>`).join("")}${rs.length > RMAX ? `<button data-a="quireac" aria-label="Toutes les réactions"><b>+${rs.length - RMAX + 1}</b></button>` : ""}</div>`; };
 // La réaction partage la pastille de l'heure : ni la bulle ni l'image ne changent de forme.
-// La réaction : une vague entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
+// La réaction entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
 const CALME = () => matchMedia("(prefers-reduced-motion:reduce)").matches, jetons = (d, e = "cubic-bezier(.2,1.25,.35,1)") => ({ duration: CALME() ? 0 : d, easing: e });
-// Une réaction naît sur la bulle, et l'émoji bouge selon ce qu'il est. Rien d'autre ne bouge. Un pas : [moment, largeur, hauteur, degrés, x, y] ; le dernier
-// revient toujours à sa place.
+// L'émoji s'anime selon sa nature. Un pas : [moment, largeur, hauteur, degrés, x, y] ; le dernier revient à sa place.
 const GESTES = {
   gonfle: ["", 520, [.45, 1.6, 1.6], [.72, .88, .88]],
   bat: ["❤🧡💛💚💙💜🖤🤍💕🥰😍🫶", 1000, [.2, 1.75, 1.75], [.36, 1.35, 1.35], [.52, 1.7, 1.7], [.7, 1.3, 1.3]],
@@ -203,8 +200,7 @@ const reaction = (o, neuf = "") => `<span class="reaction ${neuf}"><span data-a=
 // Le temps qui reste : le contour de l'heure se retire, dans le sens d'une montre.
 const ESSAIS = 5, REPRISE = 6000;
 const ANNEAU = '<svg class="mince" aria-hidden="true"><rect pathLength="1"/></svg>';
-// La bulle à trois points grandit jusqu'au message, ancrée en bas à gauche : les points s'effacent pendant que le texte apparaît, déjà à sa
-// place, et la discussion remonte en même temps.
+// La bulle à trois points grandit jusqu'au message, ancrée en bas à gauche, pendant que la discussion remonte.
 const ouvreBulle = (f, d, pt, w0, h0) => {
   const p = $(".peau", d), H = p.offsetHeight, o = { duration: 460, easing: "cubic-bezier(.3,.9,.3,1)" }, bas = f.scrollHeight - f.scrollTop - f.clientHeight < H + 60;
   pt.className = "ecritb dedans"; pt.removeAttribute("role"); d.append(pt); pt.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" }).onfinish = () => pt.remove();
@@ -226,11 +222,11 @@ const codeQR = (g = 0) => { const { n, d } = QR; let s = ""; const c = n / 2;
 
 // Deux tons : l'icône pleine, très claire, sous son trait.
 const duo2 = (n) => `<i class="duo2" aria-hidden="true">${ic(n + "!")}${ic(n)}</i>`;
-// Les demandes : un nombre sur l'onglet Contacts, puis, dans la page, sur le bouton qui les ouvre. Plus de demande, plus de nombre.
+// Nombre de demandes : sur l'onglet Contacts, puis sur le bouton qui les ouvre.
 let notesNeuves = 1;
 const nbNotes = () => notesNeuves ? `<b class="nb dnb" aria-label="${notesNeuves} nouvelle${notesNeuves > 1 ? "s" : ""} note${notesNeuves > 1 ? "s" : ""}">${notesNeuves}</b>` : "";
 const nbDem = () => demandes.length ? `<b class="nb dnb" aria-label="${demandes.length} demande${demandes.length > 1 ? "s" : ""}">${demandes.length}</b>` : "";
-// Une demande : accepter, refuser, bloquer. La même ligne dans la liste et quand elle arrive en direct.
+// Une demande : accepter, refuser, bloquer. Même ligne dans la liste et en direct.
 const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`;
 const choixDuree = (x) => `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Fonctionnement">i</button></p><div class="seg" style="--k:${x.durees[x.qui] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (x.durees[x.qui] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`;
 const communs = (q) => Object.keys(GROUPES).filter((k) => seVoient(GROUPES[k]).includes(q) && !partis.has(k) && rangees.some((l) => l[0] === k));
@@ -240,11 +236,11 @@ const nuitOn = () => racine.classList.contains("nuit");
 const vignette = (t) => `<span class="vi" data-teint="${t}" style="${habits(t).map(([k, v]) => `${k}:${v ?? "initial"}`).join(";")}"><i></i><i></i><i></i><em>${ic("check")}</em></span>`;
 const pastilleSeule = `<i class="soutien">${LOGO}</i>`;
 const vignettes = (choisi, a) => Object.keys(THEMES).filter((k) => k !== "essai").sort((a, b) => mien(b) - mien(a) || LIBRES.includes(b) - LIBRES.includes(a)).map((k) => { const ferme = !confortOn && !mien(k) && !LIBRES.includes(k); return `<button role="radio" aria-checked="${k === choisi}" ${ferme ? 'data-va="confort"' : `data-a="${a}"`} data-t="${k}">${vignette(k)}${ferme ? pastilleSeule : ""}${esc(THEMES[k].n)}</button>`; }).join("");
-// À côté du nom, dans la fiche : l'état du code de sécurité, en toutes lettres ; à vérifier, il s'ouvre d'un toucher.
+// État du code de sécurité, à côté du nom dans la fiche ; à vérifier, il s'ouvre d'un toucher.
 const VERIF = new Set(["lina", "max", "sarah"]);
 const DISC = "[data-ecran=discussions] .li[data-q],[data-ecran=archives] .li[data-q]";
 const injoignable = (k) => !!PRESENCE[k]?.[2]; // 1 : téléphone éteint ou sans réseau
-// En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
+// En ligne, dernière venue, ou hors ligne (rien depuis 7 jours) ; coupés pour tous si « Être vu en ligne » l'est.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
 const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Hors ligne depuis hier"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Vu il y a 3 h", 1], papa: [0, "Vu il y a 4 min"], ines24: [0, "Vu il y a 20 min"], _: 0 };
 const presence = (k) => { const p = PERDU.has(k) ? [3, "À revérifier"] : GROUPES[k] ? [2, GROUPES[k].fin ? `<span>Encore ${resteT(GROUPES[k].fin)}</span>` : `<span>${GROUPES[k].m.length} membres</span>`] : PRESENCE[k]; return p && (enLigne || p[0] > 1) ? `<small class="${["", "la", "", "arec"][p[0]]}">${p[1]}</small>` : ""; };
@@ -259,8 +255,8 @@ const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écou
 const etranger = (o, t) => `<span class="trad" data-a="traduit">${t}</span><span class="orig" data-a="traduit">${o}</span><button class="trb lg" data-a="traduit" aria-label="Lire en anglais ou en français"><i><b>EN</b></i><i><b>FR</b></i></button>`;
 // Le répondeur : un vocal comme un autre, son nom et sa durée au-dessus.
 const repondeur = (d, g) => `<div class="repn"><i>${ic("voicemail")}</i><p><b>Répondeur</b><small>Message de ${d}</small></p></div>${VOCAL(g)}`;
-// Hors de la conversation, le répondeur mène à son message : on l'écoute au même endroit que le reste.
-// Quelqu'un d'un de mes groupes, pas dans mes contacts : une barre fine propose d'ajouter, de bloquer, ou se ferme : on se parle alors sans devenir contacts. Pas d'appel entre eux.
+// Hors de la conversation, le répondeur mène à son message.
+// Membre d'un de mes groupes hors de mes contacts : une barre propose d'ajouter, de bloquer ou de fermer. Pas d'appel entre nous.
 const HORSC = { ines24: "lac" };
 const commune = new Set(), horsContact = (k) => HORSC[k] && !commune.has(k) ? `<div class="finb">${ic("users-three")}<span>Groupe commun</span><button data-a="bloqueh">Bloquer</button><button class="p" data-a="ajouter" data-k="${k}">Ajouter</button><button class="fx" data-a="fermecom" data-k="${k}" aria-label="Fermer et parler sans s'ajouter">${ic("x")}</button></div>` : "";
 const FILS = {
@@ -306,7 +302,7 @@ const vide = (i, t, d, b, a) => `<div class="videe" style="--motif:${motifDe("ou
 const horsReseau = (q) => maille ? `<div class="horsl maille" role="status">${ic("broadcast")}<span>${APORTEE.has(q) ? `Sans réseau. ${NOMS[q]} est à portée.` : "Sans réseau, par les téléphones proches"}</span><button class="info" data-a="infomaille" aria-label="Fonctionnement">i</button>${q ? "" : `<button class="bt" data-a="jevaisbien">Je vais bien</button>`}</div>` : horsLigne ? `<p class="horsl" role="status">${ic("wifi-slash")}Pas de réseau</p>` : "";
 // Seul un message écrit s'épingle, et va dans les notes : ni photo, ni vidéo, ni fichier, ni vocal.
 const notable = (b) => !secret(b) && !b.matches(".photo,.riche") && !$(".voc,.docu,.sond,.rdv,.tempo,.cartec,.minicarte,.listen", b);
-// Mes notes : mes textes et mes vocaux, des listes à cocher, et ce que je garde en haut. Une note gardée laisse sa place marquée, et y revient.
+// Mes notes : textes, vocaux, listes à cocher, éléments gardés en haut. Une note gardée laisse sa place marquée et y revient.
 const ligneNote = (t, on) => `<button role="checkbox" aria-checked="${!!on}" data-a="cochenote"><i class="rv">${ic("check")}</i><span>${t}</span></button>`;
 const listeNote = (titre, l) => `<div class="listen">${titre ? `<b>${titre}</b>` : ""}${l.map(([t, on]) => ligneNote(t, on)).join("")}</div>`;
 const gardeHaut = (f, b) => { if (b.matches(".tenueh")) { b.classList.remove("tenueh"); b.place?.isConnected ? b.place.replaceWith(b) : f.append(b); return; } b.place = document.createComment(""); b.before(b.place); if (!$(".enhaut", f)) f.insertAdjacentHTML("afterbegin", `<span class="jour enhaut">${ic("push-pin!")}En haut</span>`); ($$(".tenueh", f).at(-1) || $(".enhaut", f)).after(b); b.classList.add("tenueh"); };
@@ -325,8 +321,7 @@ class App {
     this.el = $(".app", hote); this.corps = $(".corps", hote); this.fant = $(".fant", hote); if (typeof gestes !== "undefined") gestes(this);
     this.el.addEventListener("click", (e) => this.touche(e) || this.clic(e));
     this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); const l = !b && e.target.closest(DISC); if (b || l) e.preventDefault(); if (b) this.menu(b); else if (l) ACT.menudisc(this, l); });
-    // Une personne est agrandie : glisser le doigt sur les petites caméras change celle qu'on voit en grand.
-    // Appui long sur les petites caméras : on déplace leur colonne où on veut. Sans appui long, glisser change la personne vue en grand.
+    // Personne agrandie : glisser sur les petites caméras en change. Un appui long déplace leur colonne.
     const PETITE = ".zoomee .caze:not(.zoom,.moivu)";
     this.el.addEventListener("pointerdown", (e) => { const z = e.target.closest(PETITE); if (!z) return; const c = z.parentNode, g = this.geste = { n: $$(PETITE, c).indexOf(z), x: e.clientX, y: e.clientY };
       g.t = setTimeout(() => { g.porte = true; c.classList.add("porte"); }, 350); });
@@ -349,8 +344,7 @@ class App {
   filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = k === "notes" ? "fil notes" : "fil"; d.innerHTML = FILS[k] && !BLOQUEPAR.has(k) ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); if (k === "notes") gardeHaut(d, $(".b", d)); return d; })()); }
   ouvreFil() {
     const n = this.filDe(this.qui); $(".nonlus", n)?.remove();
-    // Arrivée en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que l'écran, une bulle flottante
-    // « 2 messages non lus » le dit en haut et y remonte d'un toucher ; elle part dès qu'il a été vu.
+    // Arrivée sur le dernier message ; si le premier non vu est plus haut que l'écran, une bulle « 2 messages non lus » y remonte, puis part une fois vu.
     const nb = vues.has(this.qui) || SYSTEMES.has(this.qui) ? 0 : rangees.find((l) => l[0] === this.qui)?.[5], neuf = nb > 0 && $$(".b:not(.moi)", n).slice(-nb)[0], s = nb > 1 ? "s" : "";
     if (neuf) neuf.insertAdjacentHTML("beforebegin", sys(`${nb} message${s} non lu${s}`, "", "nonlus")); vues.add(this.qui);
     $$(".b", n).forEach((b) => { if (finDe(b) < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $$(".b[data-de]", n).forEach((b) => { b.hidden = this.qui !== "notes" && bloquee(b.dataset.de); });
@@ -360,7 +354,7 @@ class App {
     this.veille = setInterval(() => { $$(".sond[data-t],.rdv.bien[data-t]", n).forEach((s) => (s.matches(".rdv") || s.dataset.t < Date.now()) && this.tenu(s)); $$(".b[data-fin]:not(.efface,.epingle)", n).forEach((b) => finDe(b) < Date.now() && this.efface(b)); $$(".b.epingle[data-epin]:not(.efface)", n).forEach((b) => b.dataset.epin < Date.now() && this.finEpingle(b)); }, 200);
   }
   epinglees(q = this.qui) { const l = this.fils[q] ? $$(".b.epingle:not(.efface)", this.fils[q]) : []; l.forEach((b) => { if (!b.dataset.epin) { b.dataset.epin = Date.now() + (b.matches(".mienne") ? 24 : 17) * 36e5; pose(b); } }); return l; }
-  // Au bout des 24 h, le message quitte la discussion et entre dans les notes de qui a mis l'épingle, à gauche, sans jamais dire de qui il vient.
+  // Au bout des 24 h, le message épinglé passe dans les notes de qui a mis l'épingle, sans dire de qui il vient.
   finEpingle(b) {
     if (b.matches(".mienne") && notable(b)) {
       const c = b.cloneNode(true), f = this.filDe("notes");
@@ -400,7 +394,7 @@ class App {
     const neuf = av0 !== nom && !this.net, ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
     const k = ONGLETS.findIndex((o) => o[0] === nom);
     this.corps.innerHTML = this.dessine(nom);
-    // On avance vers la droite, on revient vers la gauche ; d'un onglet à l'autre, dans le sens de la barre ; un appel grandit sur place.
+    // Le sens du mouvement suit la navigation (droite en avant, sens de la barre entre onglets) ; un appel grandit sur place.
     const ec = $(".ecran", this.el), sens = retour ? -1 : k >= 0 && ko >= 0 ? Math.sign(k - ko) : 1;
     if (neuf) { ec.classList.add("arrive"); ec.style.setProperty("--dx", plein(nom) || plein(av0) ? "0px" : sens * (k >= 0 && ko >= 0 ? 14 : 24) + "px"); ec.style.setProperty("--s0", plein(nom) ? 1.04 : plein(av0) ? .97 : 1); }
     if (page) this.quitte(vieux, page, r0, haut0, plein(nom) || plein(av0) ? 0 : sens); if (k < 0) barres.forEach((b) => this.sort(b, { opacity: 0 }, T1));
@@ -432,7 +426,7 @@ class App {
       fiche: () => this.lafiche(),
       infoduree: () => this.feuille(`<h2>Effacer mes messages</h2>${dits([["eye", "Après lecture,", "le contour de l'heure montre le temps qui reste"], ["clock", "Jamais ouvert :", "effacé au bout de 7 jours"], ["hourglass-medium", "Sablier :", "l'autre téléphone est éteint, il effacera à son retour"]], "")}`),
       themes: () => { const q = this.qui, g = GROUPES[q]; this.feuille(`<h2>${g ? `Thème du ${g.canal ? "canal" : "groupe"}` : "Thème"}${g ? PI : ""}</h2>${g ? `<p class="aide" hidden>Choisi par les administrateurs, pour tous les membres.</p>` : ""}<div class="vignettes rang" role="radiogroup" aria-label="Thème de cette discussion"><button role="radio" aria-checked="${!this.themes[q]}" data-a="themec" data-t="">${vignette(g ? "minuit" : themeApp)}${g ? "Par défaut" : "Celui de l'app"}</button>${vignettes(this.themes[q], "themec")}</div>${COMPTE[q] ? ligneDuo(this) : ""}<button class="ligne" data-a="nouveautheme" data-conv="1">${ic("palette")}<span>Créer un thème</span>${ic("caret-right")}</button>`); },
-      // Vert : on peut redemander à la personne. Sinon il faut la reconnaître soi-même : un Face ID ne prouve que le téléphone, et on ne le connaît pas.
+      // Vert : on peut redemander. Sinon il faut reconnaître la personne soi-même : un Face ID ne prouve que le téléphone.
       code: () => { const q = this.qui, n = NOMS[q]; this.feuille(VERIF.has(q) ? `${hautFiche(q, { sous: "Identité vérifiée", actes: [], coin: "" })}<dl><dd>Le téléphone n'a pas changé. En cas de doute, ou de demande d'argent ou de code, une vérification est conseillée.</dd></dl><br><button class="ligne" data-a="vrai">${ic("user-focus")}<span>Lui demander son visage<small>Ou son empreinte, jamais un code</small></span>${ic("caret-right")}</button><button class="ligne" data-a="question">${ic("chat-circle-dots")}<span>Lui poser une question<small>Réponse à évaluer</small></span>${ic("caret-right")}</button>` : `<h2>C'est bien ${n} ?</h2><p class="aide">${PERDU.has(q) ? `Nouveau téléphone. Identité à confirmer : ${n}.` : "À faire une seule fois."} Un bouclier bleu sera ensuite sur sa photo.</p><button class="ligne" data-a="verifok">${ic("qr-code")}<span>On est ensemble<small>Scanner son code</small></span>${ic("caret-right")}</button><button class="ligne" data-a="savoix">${ic("phone")}<span>On s'est parlé<small>${PERDU.has(q) ? "Ailleurs qu'ici, et c'est bien son nouveau téléphone" : "Voix ou visage reconnu"}</small></span>${ic("caret-right")}</button><button class="ligne" data-a="question">${ic("chat-circle-dots")}<span>On est à distance<small>Lui poser une question</small></span>${ic("caret-right")}</button>`); },
       savoix: () => { const n = NOMS[this.qui], ici = this.nom === "appel"; this.feuille(`<h2>Reconnaissez-vous ${n} ?</h2><p class="aide">${PERDU.has(this.qui) ? "Demandez-lui, par un autre moyen, si son téléphone a changé." : "Sa voix ou son visage."} Une voix s'imite : au moindre doute, mieux vaut poser une question.</p><div class="deux"><button class="p" data-a="verifok">Oui, c'est ${n}</button><button data-a="${ici ? "ferme" : "question"}">${ici ? "Pas sûr" : "Poser une question"}</button></div>`); },
       muet: () => { this.muet[this.qui] = !this.muet[this.qui]; b.setAttribute("aria-checked", !this.muet[this.qui]); },
@@ -453,7 +447,7 @@ class App {
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       vocune: () => this.vocune(), vocpause: () => this.vocpause(),
       annule: () => { if (this.defais) { const fait = this.defais(); this.defais = null; $(".dit", this.el)?.remove(); return fait || relit(this); } },
-      // L'appareil photo est déjà dans la barre ; un sondage n'a de sens qu'à plusieurs.
+      // L'appareil photo est déjà dans la barre ; le sondage n'a de sens qu'à plusieurs.
       joindre: () => this.feuille(`<div class="tuiles" style="--n:3">${this.tuiles(maille ? tuilesMaille(this) : [["image", "Photo, vidéo", "image"], ["file-pdf", "Document", "envoiedoc"], ["map-pin", "Position", "position"], ["user-circle-plus", "Contact", "contact"], ...(GROUPES[this.qui] ? [["chart-bar", "Sondage", "sondage"]] : []), ["shield-check", "Rendez-vous sûr", "rdv"]])}</div>`),
       contact: () => this.feuille(`<h2>Envoyer un contact</h2><div class="choixc">${["awa", "lina", "max", "noe", "sarah"].filter((k) => k !== this.qui && !partis.has(k) && !caches.has(k)).map((k) => `<button class="li" data-a="envoiec" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div>`),
       envoiec: () => { const k = b.dataset.k; this.ferme(); this.ajoute(carteC(k, 1)); },
@@ -476,21 +470,20 @@ class App {
       emo: () => { USAGE[b.dataset.e] = (USAGE[b.dataset.e] || 0) + 1; const i = $(".champ textarea", this.el); i.setRangeText(enSigne((COURT[b.dataset.e] || b.dataset.e).replace("emo/", "")), i.selectionStart, i.selectionEnd, "end"); this.bouton(); },
       copiesel: () => { navigator.clipboard?.writeText(this.choix.texte).catch(() => {}); this.fait(b, "Copié", () => this.lache()); },
       copie: () => this.fait(b, "Copié", this.nom === "bienvenue" ? null : () => this.ferme()),
-      // Épinglé 24 h : tant que l'épingle est là, le message reste ; à la fin, le bandeau et le message partent ensemble, et le bandeau ne mène
-      // jamais dans le vide. Retirée avant, le message reprend son propre temps, et part aussitôt s'il est déjà passé. Un seul message à la fois.
-      // Rien ne s'affiche en haut de la discussion : la bulle porte sa marque, et la fiche garde l'épingle, qui ramène au message.
+      // Épinglé 24 h : le message reste tant que l'épingle est là, puis les deux partent ensemble. Retirée avant, le message
+      // reprend son propre temps. Une seule épingle ; la bulle porte sa marque, la fiche ramène au message.
       epingle: () => {
         const b = this.cible, deja = b.matches(".mienne"), a = $(".b.mienne", this.el); this.ferme(); if (!notable(b)) return;
         if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) this.depingle(a); } if (deja) return;
         b.classList.add("epingle", "mienne"); delete b.dataset.epin; if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); this.dit("Dans mes notes après 24 h", 0, 0, "notebook");
       },
       relance: () => this.relance(b.closest(".b"), 0),
-      // Le message lui-même, avec ses coches, puis chaque étape à sa propre heure : sans réseau, elles peuvent être très éloignées.
+      // Chaque étape garde sa propre heure : sans réseau, elles peuvent être très éloignées.
       infos: () => { const x = this.cible, pin = x.matches(".epingle"), lu = !!$(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0], [recu, vu] = (x.dataset.hr || `${h},${h}`).split(","), r = +x.dataset.r, et = (i, t, d, c = "") => `<li class="${c}"><i>${ic(i)}</i><b>${t}</b><span>${d}</span></li>`;
         const c = x.cloneNode(true); c.inert = true; c.classList.remove("vient", "part", "choisi"); c.removeAttribute("data-fin"); $$(".epi,.reaction,.reacs", c).forEach((e) => e.remove());
         this.feuille(`<h2>Infos</h2><div class="msginfo"></div><ul class="infos">${et("paper-plane-right", "Envoyé", h, "ok")}${et("check", "Reçu", recu, "ok")}${lu ? et("eye", "Lu", vu, "ok") : et("eye", "Lu", "Pas encore")}</ul>${pin || r ? `<ul class="infos fins">${pin ? et("push-pin", x.matches(".mienne") ? "Épinglé" : `Épinglé par ${NOMS[this.qui]}`, dans(+x.dataset.epin, 86400)) : ""}${pin && notable(x) ? et("notebook", x.matches(".mienne") ? "Ensuite, dans mes notes" : "Ensuite, dans ses notes", "") : r ? et("timer", "S'efface", lu ? dans(finDe(x), finDe(x) > x.dataset.fin ? 86400 : r) : `${rebours(r)} après lecture`) : ""}</ul>` : ""}`); $(".msginfo", this.el).append(c); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; x.classList.add("encours"); this.el.classList.add("edition"); $(".saisie .barre", this.el).insertAdjacentHTML("afterbegin", `<p class="edith">Modifier le message<button data-a="finedite">Annuler</button></p>`); const i = $(".champ textarea", this.el); i.value = morceaux(x).map(avecEmo).join(""); this.bouton(); i.focus({ preventScroll: true }); },
-      // Touchée, la demande s'ouvre sur place : le mot entier, ou les membres du groupe. Rien ne couvre l'écran.
+      // Touchée, la demande s'ouvre sur place : le mot entier ou les membres du groupe.
       voirdem: () => ACT.demande(this, b.closest(".dem").dataset.k),
       bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" })]); this.repondDemande(b, false); },
       unique: () => vision(this, `<img src="${paysage}" alt="${b.dataset.video ? "Vidéo" : "Photo"} à vue unique">${marqueGrand(b.closest(".b"))}${b.dataset.video ? `<div class="film"><i></i></div>` : ""}`, b.closest(".b"), "Effacée en fermant"),
@@ -506,15 +499,14 @@ class App {
     if (oui && GROUPES[k]) { GROUPES[k].m.push("moi"); nouvelle(k, jour("Aujourd'hui") + evt("users-three", "Bienvenue dans le groupe")); }
     this.compte(); if (oui) this.dit(GROUPES[k] ? `Groupe « ${n} » rejoint` : `${n} a été ajouté aux contacts`);
   }
-  // Rangée : elle file vers l'onglet Contacts, ou vers son bouton dans la page ; sinon vers le haut.
+  // La demande rangée file vers l'onglet Contacts ou son bouton.
   rangeDem() {
     const e = $(".demd", this.el), p = $(".ajc", this.el) || $(".onglets [data-va=contacts] .ic", this.el); if (!e) return; const r = e.getBoundingClientRect(), q = p?.getBoundingClientRect(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width, la = q?.width && !$(".feuille", this.el);
     if (fige()) return e.remove(); e.animate([{ transform: e.style.transform || "none", opacity: 1 }, { transform: la ? `translate(${(q.left + q.width / 2 - r.left - r.width / 2) * k}px,${(q.top + q.height / 2 - r.top - r.height / 2) * k}px) scale(.2)` : "translateY(-110px)", opacity: la ? .3 : 0 }], { duration: T3, easing: VITE, fill: "forwards" }).onfinish = () => { e.remove(); if (la) p.animate([{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], { duration: T3 }); };
   }
   compte() { $$(".ajc,.onglets [data-va=contacts]:not([aria-current])", this.el).forEach((e) => { $(".dnb", e)?.remove(); e.insertAdjacentHTML("afterbegin", nbDem()); }); }
   coche(b) { $$("[role=radio]", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); }
-  // Un petit mot prend la place du titre (ou du nom, dans une discussion), puis la lui rend : rien ne se pose par-dessus l'écran.
-  // Le bouton touché répond lui-même : une coche (et un mot) à sa place, puis la suite.
+  // Un petit mot prend la place du titre ou du nom, puis la lui rend. Le bouton touché répond par une coche à sa place.
   fait(b, mot, suite) { const h = b.innerHTML, fond = () => fige() || b.animate([{ opacity: .35 }, {}], { duration: T2 }); b.style.minWidth = b.offsetWidth + "px"; b.classList.add("faitb"); b.innerHTML = ic("check") + mot; fond(); setTimeout(() => { if (suite) return suite(); b.innerHTML = h; b.classList.remove("faitb"); b.style.minWidth = ""; fond(); }, 420); }
   dit(t, retour, appel, i) {
     $(".dit", this.el)?.remove(); this.el.insertAdjacentHTML("beforeend", `<div class="dit" role="status">${ic(i || (retour ? "x" : appel ? "key" : "check"))}<span>${t}</span>${retour ? `<button data-a="annule">Annuler</button>` : appel ? `<button data-va="appel">Appeler</button>` : ""}</div>`);
@@ -530,7 +522,7 @@ class App {
   oteNotes(l) {
     const r = l.map((b) => { const c = b.cloneNode(true), ici = document.createComment(""); c.classList.remove("choisi", "tire"); c.style.transform = ""; c.place = b.place; b.before(ici); this.efface(b, true); return [ici, c]; });
     this.dit(l.length > 1 ? `${l.length} notes supprimées` : "Note supprimée", true, 0, "trash"); this.defais = () => { r.forEach(([ici, c]) => ici.replaceWith(c)); return true; }; }
-  // Dans les notes, glisser vers la droite supprime ; ailleurs, d'un côté ou de l'autre, on répond.
+  // Glisser vers la droite supprime dans les notes ; ailleurs, on répond d'un côté ou de l'autre.
   glisse(b, e0) {
     const note = this.qui === "notes";
     const k = this.el.offsetWidth / this.el.getBoundingClientRect().width, a = allure(); let d = 0, x0 = 0, x1, s = 1;
@@ -543,7 +535,7 @@ class App {
   tuiles(l) { return l.map(([i, n, a, r], k) => `<button style="--i:${k}" ${r ? `class="gris" data-a="pasmaille" data-r="${r}"` : `data-a="${a || "ferme"}"`}><span>${ic(i)}</span>${n}</button>`).join(""); }
   // Place d'un élément dans l'app, dans ses propres mesures (le téléphone peut être réduit à l'écran).
   boite(e) { const a = this.el.getBoundingClientRect(), r = e.getBoundingClientRect(), k = this.el.offsetWidth / a.width || 1; return { x: (r.left - a.left) * k, y: (r.top - a.top) * k, w: r.width * k, h: r.height * k }; }
-  // Ce qui sort quitte l'app tout de suite et finit son mouvement dans un calque à part : on ne peut plus le toucher, et l'app est déjà dans son nouvel état.
+  // Ce qui sort finit son mouvement dans un calque à part : intouchable, l'app est déjà dans son nouvel état.
   sort(e, vers, ms = T2, jet) {
     if (!e) return; if (fige() || !this.el.offsetWidth) return e.remove();
     const f = this.fant, a = this.el, c = e.isConnected && getComputedStyle(e), de = c ? { transform: c.transform, opacity: c.opacity } : {};
@@ -560,16 +552,16 @@ class App {
   feuille(h) { h = h.replace(/ ([?!:])(?=[^<>]*<)/g, "\u00a0$1"); this.alafin = null; const a = $(".feuille", this.el), ha = a?.offsetHeight; if (a) { $(".voile:not(.flou,.haut)", this.el)?.remove(); a.remove(); } this.ferme(); this.el.classList.add("ouvert"); this.el.insertAdjacentHTML("beforeend", `<div class="voile ${a ? "suite" : ""}"></div><div class="feuille verre ${a ? "suite" : ""}">${h}${h.startsWith("<h2>") && !h.includes("data-reste") ? `<button class="croixf" data-a="fermer" aria-label="Fermer">${ic("x")}</button>` : ""}</div>`);
     if (!a || fige()) return; const n = $(".feuille", this.el), d = ha - n.offsetHeight; if (d > 0) this.sort(a, { opacity: 0, transform: `translateY(${d}px)` }, T1); else if (d) n.animate([{ transform: `translateY(${-d}px)` }, { transform: "none" }], { duration: T2, easing: VITE }); }
   ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.matches(".feuille") ? this.sort(x, { transform: "translateY(calc(100% + 8px))" }, T2, this.jet) : x.matches(".menu") ? this.sort(x, { opacity: 0, transform: "scale(.96)" }, T1) : (!fige() && $(".porte", x)?.animate([{}, { transform: "translateY(var(--dy))", boxShadow: "none" }], { duration: T2, easing: VITE, fill: "forwards" }), this.sort(x, { opacity: 0 }))); const f = this.alafin; if (f) { this.alafin = null; setTimeout(f); } $(".carre", this.el)?.remove(); $$(":is(.b,.li).choisi", this.el).forEach((x) => x.classList.remove("choisi")); }
-  // Le plus utilisé, Copier ou Télécharger, est à droite, près du pouce. Glisser la bulle d'un côté ou de l'autre répond.
+  // Copier ou Télécharger à droite, près du pouce. Glisser la bulle répond.
   menu(b) {
     const moi = b.classList.contains("moi"), ecrit = $(".champ", this.el), texte = !b.matches(".photo") && !$(".voc,.cartec", b), mien = b.matches(".mienne"), notes = this.qui === "notes", tenue = b.matches(".tenueh");
-    // Un message protégé ne se copie pas, ne s'épingle pas : on peut seulement le supprimer.
+    // Un message protégé ne se copie ni ne s'épingle : il se supprime seulement.
     const prot = b.matches(".prot"), haut = prot ? [] : [ecrit && !notes && ["arrow-bend-up-left", "Répondre", "repondre"], notable(b) && !notes && [mien ? "push-pin-slash" : "push-pin", mien ? "Retirer" : "Épingler", "epingle"], notes && [tenue ? "push-pin-slash" : "push-pin", tenue ? "Ne plus garder" : "Garder en haut", "enhaut"], ["check-circle", "Choisir", "choisirmsg"], $(".docu", b) || b.matches(".photo") ? telechargeable(b) && ["download-simple", "Télécharger", "telmsg"] : texte && !$(".unique", b) && ["copy", "Copier", "copie"]];
     const bas = [!prot && ecrit && !notes && moi && texte && !$(".co.lu", b) && ["pencil-simple", "Modifier", "modifie"], $(".listen", b) && ["pencil-simple", "Modifier", "listenote"], !prot && $(".voc", b) && ["pencil-simple", b.dataset.nom ? "Renommer" : "Nommer", "nommevoc"], !prot && moi && !notes && ["info", "Infos", "infos"], ["trash", notes ? "Supprimer" : "Effacer", "suppr", 1]];
     this.lache(); this.appuiLong(b, haut, bas, { droite: moi, emos: !notes }); this.cible = b;
   }
-  // Un appui long, partout le même dessin : ce que l'on tient reste net et se soulève ; ses gestes tiennent dans une colonne étroite, l'icône puis son nom ; ce qui efface en dernier, en rouge.
-  // L'élément ne se déplace que s'il manque de place ; un très long est coupé. Sa taille est prise hors de l'animation d'arrivée. Au retour, il reprend sa place.
+  // Appui long : l'élément tenu reste net et se soulève, ses gestes en colonne, la suppression en dernier en rouge. Il ne se
+  // déplace que s'il manque de place (un très long est coupé) ; sa taille est prise hors de l'animation d'arrivée.
   appuiLong(b, haut, bas, { droite, emos, d = "" } = {}) {
     this.ferme(); const r = { ...this.boite(b), w: b.offsetWidth, h: b.offsetHeight }, H = this.el.offsetHeight, g = ([i, t, a, rouge]) => `<button class="${rouge ? "d" : ""}" data-a="${a}" ${d}><i>${ic(i)}</i><span>${t}</span></button>`, l1 = [...haut, ...bas].filter(Boolean), cote = droite ? "dr" : "";
     this.el.insertAdjacentHTML("beforeend", `<div class="voile flou net"></div>${emos ? `<div class="menu emop ${cote}"><div class="emos">${rapides().map((e, i) => `<button data-a="reac" data-e="${e}" aria-label="Réagir ${e}" style="--i:${i}">${emo(e)}</button>`).join("")}<button data-a="autres" style="--i:6" aria-label="Réagir avec un autre émoji">${ic("plus")}</button></div></div>` : ""}<div class="menu mapp ${cote}">${l1.map(g).join("")}</div>`);
@@ -577,7 +569,7 @@ class App {
     const c = b.cloneNode(true); c.classList.add("porte"); c.classList.remove("vient", "part"); c.inert = true; c.style.cssText += `;left:${r.x}px;top:${y}px;width:${Math.ceil(r.w) + 1}px;height:${h}px;--dy:${r.y - y}px`; if (h < r.h) c.classList.add("coupe"); $(".voile.net", this.el).append(c); b.classList.add("choisi");
     if (e) e.style.top = y - he + "px"; m.style.top = y + h + 10 + "px"; if (!droite) m.style.setProperty("--mx", Math.max(8, r.x) + "px");
   }
-  // Texte d'un message : deux touchers choisissent un mot, dont on tire les deux bouts ; trois, tout le message. Un seul bouton, Copier ; toucher ailleurs annule.
+  // Deux touchers choisissent un mot, trois tout le message. Un seul bouton, Copier ; toucher ailleurs annule.
   touche(e) {
     if (e.timeStamp - this.tireA < 80) return true;
     const b = e.target.closest(".b"), t = this.tape, n = b && t?.b === b && e.timeStamp - t.t < 380 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 26 ? t.n + 1 : 1; this.tape = { b, n, t: e.timeStamp, x: e.clientX, y: e.clientY };
@@ -617,9 +609,8 @@ class App {
   lache(garde) { const c = this.choix; if (!c) return; $$("mark", c.b).forEach((m) => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); }); if (!garde) { $(".selc", c.b)?.remove(); this.choix = null; } }
   // Un message protégé déjà lu ne survit pas à la sortie de la discussion ou de l'app.
   oublieLus() { $$(".msgouv:not(.moi)", this.el).forEach((x) => x.remove()); }
-  // Le message s'efface sur lui-même, de gauche à droite : effacé chez les deux. Pour moi seulement (doux) : il se replie.
-  // Depuis la liste, la discussion n'est pas à l'écran : elle se vide d'un coup.
-  // Nettoyer vide tout, messages, jours et événements : la discussion reste, ouverte et vide.
+  // Effacé chez les deux : il s'efface de gauche à droite ; pour moi seul (doux) : il se replie. Depuis la liste, la
+  // discussion se vide d'un coup. Nettoyer vide tout et laisse la discussion ouverte.
   nettoie() { const q = this.qui, f = this.filDe(q); vues.add(q); $(".monte", this.el)?.remove(); if (this.nom !== "conversation") { f.replaceChildren(); return relit(this); }
     $$(".b", f).reverse().forEach((b, i) => setTimeout(() => this.efface(b), Math.min(i * 90, 900))); $$(":scope>:not(.b)", f).forEach((e) => this.sort(e, { opacity: 0 })); }
   efface(b, doux) {
@@ -628,12 +619,11 @@ class App {
     else if (!calme) { p.classList.add("passe"); const s = b.matches(".moi") ? 1 : -1; p.animate([{ maskPosition: s > 0 ? "100% 0" : "0% 0", transform: "none" }, { maskPosition: s > 0 ? "0% 0" : "100% 0", transform: `translateX(${s * 34}px)` }], { duration: ms, easing: "cubic-bezier(.4,0,.5,1)", fill: "forwards" }); }
     setTimeout(() => { p.style.visibility = "hidden"; b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, ms); setTimeout(() => b.remove(), ms + 320);
   }
-  // Le champ grandit avec le texte jusqu'à 30 % de la hauteur laissée libre par le clavier, puis il défile (une demi-ligne dépasse
-  // pour le montrer) ; la discussion remonte d'autant.
+  // Le champ grandit jusqu'à 30 % de la hauteur libre au-dessus du clavier, puis défile ; la discussion remonte d'autant.
   grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const libre = Math.min(this.el.offsetHeight, window.visualViewport?.height || 1e4), lignes = Math.max(2, Math.min(9, Math.floor((libre * .3 - 28) / 22))), h = Math.min(i.scrollHeight, lignes * 22 + 15), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
   bouton() { const i = $(".champ textarea", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); this.grandit(i); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
-  // Un sondage reste jusqu'à la fin du vote, un rendez-vous sûr jusqu'à « Tout va bien » ; leur temps ne part qu'à ce moment-là.
-  // Un vote fini devient un résultat en texte. Le temps d'effacement part quand tout le monde a vu ce résultat (simulé).
+  // Un sondage reste jusqu'à la fin du vote, un rendez-vous sûr jusqu'à « Tout va bien ». Le temps d'effacement d'un vote
+  // fini part quand tous ont vu le résultat (simulé).
   tenu(s) { const m = s.closest(".b"), r = this.duree(); delete s.dataset.t;
     const part = () => { if (!m.isConnected) return; const c = $(".co", m); if (c) { c.outerHTML = coche("lu"); m.classList.add("vient"); } m.dataset.r = r; m.dataset.fin = Date.now() + r * 1000; $(".mince", m) || $(".pied>span", m).insertAdjacentHTML("beforeend", ANNEAU); pose(m); };
     if (!s.matches(".sond")) return part();
@@ -646,8 +636,8 @@ class App {
     f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.dataset.neuf = 1; nouvelle(this.qui, ""); nb.classList.add("part"); if (horsLigne && this.qui !== "notes") this.attend(nb, this.qui); else this.livre(nb, this.qui);
   }
   montre(b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); $(".peau", b).animate([{ outlineColor: "transparent" }, { outlineColor: "var(--epingle)", offset: .2 }, { outlineColor: "var(--epingle)", offset: .6 }, { outlineColor: "transparent" }], { duration: 1500, delay: 200 }); }
-  // Sans réseau : le message reste dans la discussion, son état dans la bulle. Il se relance seul 5 fois au plus, toutes les 30 s (6 s ici, pour
-  // l'essai), puis attend ; la toucher le relance. Au retour du réseau, tout part sans attendre.
+  // Sans réseau : 5 relances au plus, toutes les 30 s (6 s ici), puis le message attend un toucher. Au retour du réseau,
+  // tout part.
   attend(nb, qui, n = 0) { if (nb.matches(".efface")) return void this.retard.delete(nb); this.retard.set(nb, qui); $(".relance", nb)?.remove(); const fini = n >= ESSAIS; nb.classList.toggle("arret", fini);
     $(".pied", nb).insertAdjacentHTML("afterbegin", `<button class="relance" data-a="relance">${ic(fini ? "warning-circle!" : "arrow-clockwise")}${fini ? "Relancer" : "En attente"}</button>`); clearTimeout(nb.essai); if (!fini) nb.essai = setTimeout(() => this.relance(nb, n + 1), REPRISE); }
   relance(nb, n) { const qui = this.retard.get(nb); if (!qui) return; clearTimeout(nb.essai); nb.classList.remove("arret"); $(".relance", nb).innerHTML = `${ic("arrow-clockwise")}Envoi`; $(".relance", nb).classList.add("tourne");
@@ -655,7 +645,7 @@ class App {
   livre(nb, qui) { const f = nb.parentNode, duree = this.duree(), prot = nb.matches(".prot"), p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
     if (qui === "notes" || qui !== "lina" && !GROUPES[qui]) return;
     setTimeout(() => x("recu"), 900); const montre = SW.vu[2] || nb.matches(".preuve:not(.qst)");
-    // Vu : les coches bleuissent et l'anneau part au même instant. « Vu » coupé : ni l'un ni l'autre, l'anneau dirait qu'elle a lu.
+    // Coches et anneau changent ensemble. « Vu » coupé : ni l'un ni l'autre, l'anneau dirait qu'elle a lu.
     setTimeout(() => { if (montre) { x("lu"); nb.classList.add("vient"); } const part = (d = duree) => { if ($("[data-t]", nb)) return; nb.dataset.r = d; nb.dataset.fin = Date.now() + d * 1000; if (montre) { $(".pied>span", nb).insertAdjacentHTML("beforeend", ANNEAU); pose(nb); } }; if (prot || $(".unique", nb)) setTimeout(() => { x("ouvert"); nb.classList.add("msgouv"); prot ? part(LECTURE) : vueUne(nb); }, 2200); else if (!nb.matches(".preuve")) part(); }, 2300);
     // Dans un groupe : bleues, et l'anneau, quand tout le monde a vu.
     if (qui !== "lina") return;
@@ -679,8 +669,7 @@ class App {
           ${gr(notes ? "" : rg("bell", "Notifications", notifDe(this, q), "notifde"), COMPTE[q] ? ligneDirect(q) : "", rg("palette", "Thème", th ? THEMES[th].n : "Celui de l'app", "themes"), COMPTE[q] ? ligneSync(this) : "")}
           ${COMPTE[q] ? gr(rg("image", "Photos et fichiers", 3, "medias"), rg("users", "Groupes en commun", communs(q).length, "communs"), rg("shield-check", `C'est bien ${n} ?`, VERIF.has(q) ? "Oui, vérifié" : PERDU.has(q) ? "À refaire" : "Pas encore sûr", "code")) : ""}
           <div class="trio">${(notes ? [["broom", "Nettoyer", "nettoyer"]] : [...(ici ? [["broom", "Nettoyer", "nettoyer"]] : []), ["prohibit", "Bloquer", "bloquer"], ["flag", SIGNALES.has(this.qui) ? "Signalé" : "Signaler", "signaler"]]).map(([i, t, x]) => `<button class="${x === "nettoyer" ? "calme" : ""}" data-a="${x}" ${t === "Signalé" ? "disabled" : ""}>${ic(i)}${t}</button>`).join("")}</div>`); }
-  // Vocal, dans la barre de saisie : jeter, le ruban de la voix avec sa durée dessous et l'œil « une seule écoute », pause, envoyer.
-  // En pause, la barre devient grise, on se réécoute puis on reprend.
+  // Vocal dans la barre de saisie : jeter, durée, « une seule écoute », pause, envoyer. En pause, on réécoute puis on reprend.
   micro(de) {
     if (this.joue) this.ecoute(this.joue); this.barrec();
     if ($(".emoclav", this.el)) $("[data-a=emojis]", this.el).click();
@@ -752,7 +741,7 @@ class App {
     else { this.debut ||= Date.now(); this.chrono(); if (!VERIF.has(this.qui)) ($(".ipm", this.el) || $(".chrono", this.el)).insertAdjacentHTML("afterend", pastilleVrai(this)); }
     this.parle();
   }
-  // Appel à plusieurs : une note par téléphone qui sonne. Chaque personne qui décroche emporte sa note ; le reste sonne plus bas, sous les voix.
+  // Appel à plusieurs : une note par téléphone qui sonne ; chaque personne qui décroche emporte la sienne.
   sonnent() {
     clearTimeout(this.att); const la = [...this.attendus].filter((k) => !injoignable(k)); if (!la.length) return tonalite();
     accord(la.length, !!this.debut); if (ton?.nom !== "Groupe") tonalite("Groupe");
@@ -764,7 +753,7 @@ class App {
   // À plusieurs, une personne parle : les mêmes nappes bleues qu'à deux, à la taille de sa case, au rythme de sa voix.
   parle() { let i = 0; const tic = () => { const l = $$(".caze:not(.sonne,.moivu)", this.el); l.forEach((c, j) => c.classList.toggle("parle", j === i % (l.length + 1))); i++; }; tic(); this.minuteries.push(setInterval(tic, 2200)); }
   chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.barrec time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
-  // Personne ne répond : l'app raccroche seule (30 s dans l'app, 9 s ici), puis on peut laisser un vocal.
+  // Sans réponse, l'app raccroche (30 s dans l'app, 9 s ici) et propose un vocal.
   sonne() {
     const p = $(".chrono", this.el); p.textContent = injoignable(this.qui) ? "Ne sonne pas" : "Sonne…"; if (!injoignable(this.qui)) tonalite("Retour"); this.plus(() => { this.ferme(); tonalite("Fin"); p.textContent = "Pas de réponse"; $(".reduit", this.el).remove(); const t = $(".touches", this.el); t.className = "touches verre trois"; t.innerHTML = `<button class="ok" data-a="rappeler"><span>${ic("phone!")}</span>Rappeler</button><button class="voc3" data-a="laissevocal"><span>${ic("voicemail")}</span>Répondeur</button><button class="ko" data-va="conversation" data-r="1"><span>${ic("x")}</span>Fermer</button>`; $$(".sys.appelm", this.filDe(this.qui)).forEach((x) => x.remove()); this.filDe(this.qui).insertAdjacentHTML("beforeend", evt("phone-x", "Appel sans réponse", "18:07", { c: "stop appelm", b: `<button data-va="appel">Rappeler</button>` })); }, 9000);
   }
@@ -797,7 +786,7 @@ class App {
     const e = $(".appel", this.el); if (!e || this.salle || $(".vfond", e)) return; e.classList.add("video"); e.insertAdjacentHTML("afterbegin", `<div class="vfond">${portrait("l")}</div>`);
   }
 }
-// Trois nappes rondes, l'une dans l'autre : la voix les gonfle et les déforme, la plus grande en retard ; en silence, un simple bord.
+// Trois nappes rondes que la voix gonfle et déforme ; en silence, un simple bord.
 const voile = (c, n, p, r, s) => { for (let k = 2; k >= 0; k--) {
   n[k] += (p - n[k]) * [.5, .22, .11][k]; const v = n[k], base = r + 6 + (k + 1) * 5 + v * (18 + k * 24), creux = v * (9 + k * 8); c.beginPath();
   for (let i = 0; i <= 120; i++) { const o = i / 60 * Math.PI, x = Math.min(r + 164, 314, base + creux * (.55 * Math.sin(o * 3 + s * (1.9 + k * .5) + k * 2.1) + .45 * Math.sin(o * 5 - s * (2.7 - k * .4) + k) + .3 * Math.sin(o * 2 - s * 1.3 + k * 4))); c.lineTo(Math.cos(o) * x, Math.sin(o) * x); }

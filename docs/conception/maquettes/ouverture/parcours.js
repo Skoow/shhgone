@@ -2,7 +2,7 @@
 // Création de compte et connexion, dans le même langage que l'ouverture (script.js, chargé avant : $, $$, Face, ETAT, LISTE, TRACE, P, cede).
 // Un parcours = un état (s) et des écrans ; chaque écran est redessiné depuis l'état. window.montreP pose un écran précis pour les captures.
 {
-// La clé de récupération : 8 groupes de 4 (proposé le 25 décembre ; le code en fait encore 7, 27 caractères). Exemple fixe.
+// La clé de récupération : 8 groupes de 4. Exemple fixe.
 const CLE = ["K7QF", "3MWX", "9RTB", "H2VN", "6PDZ", "4CSA", "7YEP", "X5NG"], NC = 32, PRIS = ["lina", "max", "awa", "noe", "hugo"];
 const pic = (n) => icone(n, "pic");
 const COCHE = pic("check!"), CROIX = pic("x!"), RETOUR = pic("caret-left");

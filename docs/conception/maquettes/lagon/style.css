@@ -252,7 +252,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .cartec{display:flex;align-items:center;gap:11px;min-width:170px;line-height:1.3;font-size:14.5px}.cartec .av{--t:44px}.cartec b{font-size:16.5px}
 .choixc{max-height:330px;overflow:auto;margin:0 -8px}
 .de{display:block;font-size:13.5px;line-height:1.35;color:oklch(.5 .14 var(--t0))}.nuit .de{color:oklch(.8 .1 var(--t0))}
-/* étape 2 : listes, saisie, groupes */
+/* listes, saisie, groupes */
 .gros{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:54px;margin-top:18px;border-radius:27px;font-weight:600;font-size:16.5px;color:var(--sbt);background:linear-gradient(150deg,var(--moi1),var(--moi2));transition:opacity var(--t2),transform var(--t1)}.gros:active{transform:scale(.98)}.gros:disabled{opacity:.38}.gros .ic{width:23px;height:23px}.gros.vide2{background:var(--creux);color:var(--encre);margin-top:10px}
 .aide,.citem{color:var(--gris);margin-bottom:14px;line-height:1.4}.citem{background:var(--creux);color:var(--encre);border-radius:18px;padding:12px 15px}
 .champl{display:flex;align-items:center;gap:4px;height:52px;border-radius:26px;background:var(--creux);padding:0 18px;font-size:17px}.champl input{flex:1;min-width:0;height:100%;outline:0;font-size:17px;user-select:text;-webkit-user-select:text}.champl:focus-within{box-shadow:none}.champl+.champl{margin-top:10px}.nappe .champl{margin:18px 16px 14px;background:var(--carte)}
@@ -479,7 +479,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .ecran:has(.videe) :is(.nappe,.defile,.liste){overflow:visible;-webkit-mask:none;mask:none}.ecran:has(.videe){isolation:isolate}
 .plus.verre{background:var(--moi1);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff}.plus.verre::before,.plus.verre::after{display:none}
 .videe span,.demo3{background:var(--moi1);box-shadow:none}
-/* À plat (décision du propriétaire, 23 décembre) : ni reflet, ni ombre, ni dégradé sur les boutons et les icônes. */
+/* À plat : ni reflet, ni ombre, ni dégradé sur les boutons et les icônes. */
 .verre{box-shadow:inset 0 0 0 1px var(--trait)!important}.plus.verre{box-shadow:none!important}
 .gros:not(.vide,.vide2,.clair,.d){background:var(--moi1)}
 .videe span{width:auto;height:auto;margin-bottom:10px;background:none;color:var(--gris);opacity:.75}.videe span .ic{width:66px;height:66px}
@@ -538,7 +538,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .toucher{position:absolute;inset:0;border-radius:inherit}
 .prot .quest{max-width:none;text-align:center;font-weight:600;margin-top:12px}.prot .quest small{display:block;color:var(--action);font-size:13.5px;margin-bottom:4px}.prot .quest.sous{font-weight:500;font-size:14px;color:var(--gris);margin-top:8px}
 .motc.code{justify-content:center}.motc.code input{flex:none;width:212px;height:50px;border-radius:14px;padding:0 0 0 22px;letter-spacing:38px;font-size:22px;font-weight:600;text-align:left;background:linear-gradient(90deg,var(--creux) 47px,transparent 47px 55px,var(--creux) 55px 102px,transparent 102px 110px,var(--creux) 110px 157px,transparent 157px 165px,var(--creux) 165px)}
-/* Boutons (décision du 24 décembre) : toujours un contour, coins doux, fond léger qui laisse voir derrière, jamais de dégradé ni d'ombre. */
+/* Boutons : contour, coins doux, fond léger translucide, sans dégradé ni ombre. */
 .app,.fant{--bc:#4AA3FF;--bf:color-mix(in srgb,var(--bc) 22%,transparent);--bt:#0B3A6B;--b2:color-mix(in srgb,var(--encre) 6%,transparent);--b2c:color-mix(in srgb,var(--encre) 28%,transparent);--br:#E0506A;--brt:#A3122A}
 .nuit :is(.app,.fant),.app.nuit{--bt:#fff;--br:#FF8F9C;--brt:#fff}
 :is(.app,.fant) :where(.gros:not(.vide,.vide2,.clair),.deux .p,.dansb:not(.non),.saisie .fort,.dem .rond.oui,.duo .ok span,.adresse button,.fleche,.recu .p,.rdv .p,.b:not(.moi) .voc>[data-a=ecoute],.motc .rond,.plus){background:var(--bf)!important;box-shadow:inset 0 0 0 1.5px var(--bc)!important;color:var(--bt)!important}
@@ -587,7 +587,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .prot .quest.att .ic{flex:none}
 /* Photo prise à l'instant : la marque vit sous l'image, dans la bulle, jamais sur l'image. */
 .b.pris .vue{margin-bottom:36px}.b.pris .trb.pris{color:#35C98A;bottom:8px}
-/* 24 décembre, fonctions nouvelles. Bouton d'un mot hors bulle et hors feuille : même contour bleu ciel que les autres ; ce qui n'est pas possible est grisé. */
+/* Bouton d'un mot hors bulle et hors feuille : contour bleu ciel ; indisponible, grisé. */
 .bt{flex:none;display:flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:16px;font-weight:600;font-size:14.5px;white-space:nowrap;background:var(--bf);box-shadow:inset 0 0 0 1.5px var(--bc);color:var(--bt)}.bt .ic{width:18px;height:18px}
 .gris{opacity:.38}.saisie .fort.gris[data-a=envoie]{opacity:1}.gr>[role=switch]:disabled{opacity:.45}
 .app:has(.vision) .voile{z-index:31}.app:has(.vision) .feuille{z-index:32}

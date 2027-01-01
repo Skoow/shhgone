@@ -277,7 +277,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .champ>i{font-style:normal;color:var(--sub);margin-right:1px}.lettres b{display:inline-block;font-weight:600;animation:lettre 300ms cubic-bezier(.25,1.4,.45,1)}
 .champ u{width:2.5px;height:1.15em;margin-left:3px;border-radius:2px;background:var(--pt);animation:bat 1.1s steps(1) infinite}@keyframes bat{50%{opacity:0}}
 [data-vue=champ] .champ{opacity:1;translate:0}[data-vue=champ][data-etat=allumee] .champ{box-shadow:0 0 0 1.5px var(--pt),0 0 0 6px color-mix(in oklch,var(--pt) 12%,transparent)}[data-vue=champ][data-etat=faux] .champ{box-shadow:0 0 0 1.5px var(--err),0 0 0 6px color-mix(in oklch,var(--err) 12%,transparent)}
-/* La clé de récupération : 7 groupes ; pour la vérification, il ne reste que celui à taper. */
+/* La clé de récupération : 8 groupes ; pour la vérification, il ne reste que celui à taper. */
 .grav{position:absolute;left:28px;right:28px;top:276px;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;opacity:0;translate:0 14px;transition:opacity var(--t2),translate .5s var(--vite)}
 [data-vue=cle] .grav,[data-vue=groupe] .grav{opacity:1;translate:0}
 .grav li{position:relative;height:64px;display:grid;place-items:center;border-radius:17px;background:var(--pbg);box-shadow:0 0 0 1px var(--pbd),0 14px 20px -18px var(--ombre2);transition:box-shadow var(--t2),opacity var(--t3),scale .45s var(--vite)}

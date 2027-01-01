@@ -1,5 +1,5 @@
-/* Maquette de l'accueil (16 décembre 2026). Jetons repris de web/src/ui/tokens.css (« Nuit chiffrée »),
-   mouvement repris de transitions.dev (durées 150/250/400 ms, courbe cubic-bezier(0.22, 1, 0.36, 1)). */
+/* Maquette de l'accueil. Jetons repris de web/src/ui/tokens.css (« Nuit chiffrée »),
+mouvement repris de transitions.dev (durées 150/250/400 ms, courbe cubic-bezier(0.22, 1, 0.36, 1)). */
 
 @font-face {
   font-family: "Mona Sans";

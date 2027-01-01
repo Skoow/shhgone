@@ -6,8 +6,8 @@ const SIGNE = (() => {
   const z = document.createElement("canvas"); z.width = z.height = 100; const c = z.getContext("2d"); c.lineWidth = 15; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill();
   const d = c.getImageData(0, 0, 100, 100).data; return Float32Array.from({ length: 1e4 }, (_, i) => d[i * 4 + 3] / 255);
 })();
-// Le S de Shhgone en points, comme sur le QR code : il respire, et une vague le traverse à chaque phrase. c : le dessin ; l, h0, h1 : la zone libre ; t : secondes ; p : 0 à la bienvenue, 1 à la porte ;
-// y, r : la photo ; ondes : les cercles qui partent de la photo (une lettre tapée, le visage reconnu), en points parcourus et force.
+// Le S en points : c, le dessin ; l, h0, h1, la zone libre ; t, secondes ; p, 0 bienvenue, 1 porte ; y, r, la photo ;
+// ondes, les cercles partis de la photo.
 const points = (c, { l, h0, h1, t, p, y, r, ondes }) => {
   const H = h1 - h0, T = Math.min(l * .74, H * .84), cy = h0 + H / 2, q = t % DUREE, front = q / 1.3 * 2.1 - .5;
   const g = c.createLinearGradient(l * .12, h0, l * .88, h1); (nuitOn() ? ["#3FC6E0", "#5C92FF", "#A08BFF"] : ["#0E8CA8", "#1552C0", "#5B45C9"]).forEach((x, i) => g.addColorStop([0, .45, 1][i], x)); c.fillStyle = g;

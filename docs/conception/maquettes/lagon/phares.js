@@ -24,7 +24,7 @@ const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.paren
 const BIENTOI = `<div class="bientoi"><b>${ic("user-focus")}C'est bien vous ?</b></div>`, REPONDU = (t, c = "") => `<span class="${c}" role="status">${ic(c ? "clock-countdown" : "check")}${t}</span>`;
 // Troisième coche, verte : c'est bien la personne, rien d'autre à lire.
 const confirme = (m) => { const c = $(".pied .co", m); c.outerHTML = coche("ouvert").replace("Vu et ouvert", "Vu et confirmé"); };
-// 5 photos au maximum. Jamais pour un contenu sexuel ni un enfant en danger : nous ne devons pas recevoir ces images.
+// 5 photos au plus, jamais pour un contenu sexuel ni un enfant en danger : nous ne devons pas recevoir ces images.
 const AJOUTPHOTO = `<label>${ic("plus")}Ajouter des photos<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" onchange="ACT.preuve(this)"></label>`;
 const feuilleBlocage = (x, duree, texte, fin) => x.feuille(`<h2>Blocage de ${duree}</h2><p class="aide">${texte}</p><div class="faits"><span>${ic("flag")}Motif<b>Harcèlement ou menaces</b></span><span>${ic("timer")}Jusqu${/^\d/.test(fin) ? "'au" : "'à"}<b>${fin}</b></span></div>${gros("J'ai compris", "ferme")}${gros("Contester", "conteste", "vide2")}`);
 const vraiF = (x, c, h, p, suite = "") => x.feuille(`<div class="vrai ${c}"><div class="lueur">${av(x.qui)}<i>${ic("check")}</i></div><h2>${h}</h2><p role="status">${p}</p></div>${suite}`);
@@ -90,7 +90,7 @@ Object.assign(ACT, {
       vraiF(x, "", `C'est bien vous, ${n} ?`, `${n} reçoit la question…`); const f = $(".vrai", x.el);
       return setTimeout(() => { if (!f.isConnected) return; if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Identité vérifiée à l'instant"; }, 3200);
     }
-    // Une bulle avec ses coches. Vue, elle a 30 s pour répondre : une fois sans réponse, rien n'est dit ; deux de suite, le bouclier part.
+    // Répondre en 30 s après l'avoir vue : une fois sans réponse, rien n'est dit ; deux de suite, le bouclier part.
     x.ferme(); x.ajoute(BIENTOI, "preuve"); const b = $$(".fil .preuve.moi", x.el).pop();
     if (!b) return; const manque = pirate === "voleur"; if (manque && !x.manquee) { x.manquee = 1; x.pirate = pirate; return; } x.manquee = 0;
     setTimeout(() => { if (!b.isConnected) return; if (manque) return pasElle(x, `${n} a vu la demande deux fois, sans répondre.`); if (pirate) return pasElle(x, pirate); confirme(b); }, 4200);
@@ -125,7 +125,7 @@ Object.assign(ACT, {
   rdvplus(x, b) { const d = leRdv(b); d.t += 18e5; d.e = 0; otebande(d); d.r.classList.remove("presse"); remetRdv(d); },
   rdvfin(x, b) { const d = leRdv(b); if (d) finRdv(d); },
 });
-// Un rendez-vous vit ici tant qu'il n'est pas fini : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 les 2 minutes après l'heure, 4 position en direct.
+// États d'un rendez-vous : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 les 2 minutes après l'heure, 4 position en direct.
 const RDVS = [], leRdv = (b) => RDVS.find((d) => d.r === b.closest(".rdv") || d.b?.contains(b));
 const heureRdv = (t, h, moi) => `<div class="rh"><button data-a="rdvavance" tabindex="-1"><small>${t}</small><time>${heure(h)}</time></button>${moi ? `<button class="plust" data-a="rdvplus">+ 30 min</button>` : ""}</div>${moi ? "" : `<small class="rst vu">Encore <em data-rebours="${h}">${resteT(h)}</em></small>`}`;
 const bienRdv = (fin) => tempo("Je vais bien", "rdvfin", fin, Math.max(60, Math.round((fin - Date.now()) / 1000)));

@@ -1,5 +1,5 @@
-// Les gestes de l'iPhone, partout pareils : l'écran suit le doigt sans retard, garde son élan quand on le lâche, et se rattrape en plein mouvement.
-// Dans l'app (Flutter) : CupertinoPageRoute pour le retour, SpringSimulation avec les deux mêmes nombres (amorti, réponse) pour le reste.
+// Gestes de l'iPhone : l'écran suit le doigt, garde son élan et se rattrape en mouvement. En Flutter :
+// CupertinoPageRoute pour le retour, SpringSimulation (mêmes amorti et réponse) pour le reste.
 
 // Un ressort, en courbe toute faite : « v » est la vitesse du doigt (px/s) vers l'arrivée, « reste » le chemin qui reste (px).
 function elan(reste, v = 0, amorti = 1, reponse = .34) {

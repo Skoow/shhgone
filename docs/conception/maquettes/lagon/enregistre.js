@@ -1,5 +1,5 @@
-// Enregistrer un appel, à découvert : rien ne démarre avant l'accord de l'autre (de tous, dans un groupe). Ensuite un son fort part chez tous, et « Appel enregistré » reste écrit sur chaque écran.
-// Refuser, ou arrêter plus tard : rien n'est gardé d'aucun côté, et personne ne peut redemander pendant cet appel. L'enregistrement se range sur la ligne de l'appel, chiffré, chez celui qui enregistre. Rien ne passe par le serveur.
+// Enregistrer un appel : rien avant l'accord de tous, puis un son chez tous et « Appel enregistré » à l'écran. Refus ou
+// arrêt : rien n'est gardé, et personne ne redemande pendant l'appel. Fichier chiffré chez qui enregistre, jamais sur le serveur.
 const ENREGA = new Set(["Aujourd'hui17:20", "Lundi20:11"]), NOMSENR = new Map([["Lundi20:11", "Problème de tuyau"]]);
 // Un nom, si on veut, pour s'y retrouver. Il reste sur le téléphone, pour soi seul.
 const champNote = (s, v) => `<div class="champl nommer">${ic("pencil-simple")}<input data-s="${s}" value="${esc(v)}" placeholder="Nom : problème de tuyau…" aria-label="Nom, visible par vous seul" maxlength="40" autocomplete="off"></div>`;

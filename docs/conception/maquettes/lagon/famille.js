@@ -5,10 +5,10 @@ const PROCHES = new Map([["papa", ["", 1]], ["sarah", ["", 1]], ["max", [""]], [
 const LIEUX = [["Maison", "12 rue des Lilas", null, 50], ["Collège", "61 rue Victor-Hugo", null, 100]], RAYONS = [50, 100, 200], VILLE = "14500 Vire", CERCLES_MAX = 5, PROCHES_MAX = 20;
 // Recherche d'urgence : un seul accord, dans les deux sens. Il ne vaut qu'une fois accepté par l'autre (ATTENTE sinon).
 const URGENCE = new Set(["papa"]), ATTENTE = new Set();
-// Ma position se partage avec des personnes, une par une (directs), qu'elles soient ou non dans un groupe. trajet : mes 72 h, pour ceux du groupe qui la voient ; lieux : où prévenir quand j'arrive ; cherchent : qui peut me chercher en urgence.
+// Position partagée personne par personne (directs). trajet : mes 72 h, pour ceux du groupe qui la voient ; lieux : où prévenir à mon arrivée ; cherchent : qui peut me chercher en urgence.
 const cercleNeuf = (n, m) => ({ n, m, trajet: false, lieux: new Set(), cherchent: URGENCE });
 const CERCLES = [cercleNeuf("Famille", ["papa", "sarah", "max"]), cercleNeuf("Amis", ["lina", "awa"])]; CERCLES[0].lieux.add(LIEUX[0]);
-// Une personne cachée n'est plus sur la Carte. Une fois les discussions cachées révélées, le groupe « Cachées » montre les partages avec elles, et les arrête.
+// Une personne cachée n'est pas sur la Carte ; discussions cachées révélées, le groupe « Cachées » montre et arrête ses partages.
 const CACHEES = { n: "Cachées", cache: true, lieux: new Set(), cherchent: URGENCE, get m() { return [...caches].filter((k) => PROCHES.has(k) && (directs.get(k) & 1 || PROCHES.get(k)[1])); } }, vus = (l) => [...l].filter((k) => !caches.has(k));
 let cercle = 0, secours = false; const C = () => CERCLES[cercle] || CACHEES, membres = () => C().cache ? C().m : vus(C().m);
 const JECHERCHE = { has: (k) => URGENCE.has(k) && !ATTENTE.has(k) }, noms = (l) => enumere([...l].map((k) => NOMS[k]));
@@ -29,8 +29,8 @@ const sansAcc = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowe
 const chercheAdr = (t) => { const [, no, q] = /^(\d*)\s*(?:bis|ter)?\s*(.*)$/.exec(sansAcc(t)); return q.length < 2 ? [] : RUESN.filter(([n]) => q.split(" ").every((m) => sansAcc(n).split(" ").some((z) => z.startsWith(m)))).slice(0, 4).map(([n, p]) => { const k = Math.min(p.length - 1, Math.floor((no || p.length) / 2)); return { r: `${no || 2 * k + 1} ${minu(n)}`, p: p[k] }; }); };
 const adresseA = ([x, y]) => { let m = 1e9, r = ""; for (const [n, p] of RUESN) p.forEach(([a, b], i) => { const d = Math.hypot(a - x, b - y); if (d < m) { m = d; r = `${2 * i + 1} ${minu(n)}`; } }); return r; };
 const metresA = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 14, distanceA = (p) => { const m = metresA(p, MOI); return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`; };
-// Le plan d'un endroit : le repère reste au milieu, c'est la carte que l'on déplace dessous. Sans adresse, « Placer sur la carte » pose le repère.
-// Un petit déplacement garde l'adresse écrite (une entrée, un portail) ; au-delà de 60 m, l'adresse suit le repère. Le cercle est à l'échelle ; la carte recule quand il grandit.
+// Plan d'un endroit : repère fixe au milieu, carte déplacée dessous. L'adresse suit le repère au-delà de 60 m ; le cercle
+// est à l'échelle.
 const ZOOMS = { 50: 4.4, 100: 2.9, 200: 1.5 }, PAS_PLAN = 4;
 const placeAdr = (x) => { const z = $(".placea", x.el), m = $(".pmonde", z), pin = $(".repere", z), rond = $(".p50", z), champ = $("[name=lieur]", x.el); let base = x.lieuP;
   const K = () => ZOOMS[x.lieuM] * z.clientHeight / 250, pose = (anime) => { const c = x.lieuP || MOI, k = K(), t = anime && !fige() ? `${T3}ms ${VITE}` : "0s"; z.classList.toggle("sans", !x.lieuP); m.style.transition = `transform ${t}`; rond.style.transition = `scale ${t}`; m.style.transform = `translate(${z.clientWidth / 2 - c[0] * k}px,${z.clientHeight * .44 - c[1] * k}px) scale(${k / 4.4})`; rond.style.scale = x.lieuM / PAS_PLAN * k / 100; };
@@ -61,7 +61,7 @@ ECRANS.famille = () => { if (cercle < 0 && !revele) cercle = 0; const c = C(), l
   ${l.length ? gr(...l.map(ligneProche), ...membres().filter((k) => !l.includes(k)).map(ligneMevoit)) : `<div class="dessinf famv">${duo2("users-three")}<p>Chacun accepte avant d'apparaître ici.</p><button class="gros" data-a="ajouteproche">Ajouter un contact</button></div>`}
   ${section(`Pour ${esc(c.n)}`, inter("path", `Mon trajet, 72 h<small>${c.m.some((k) => vu.includes(k)) ? c.trajet ? "Visible par ceux qui voient ma position" : "Personne ne voit où je suis passé" : "Partage de position requis"}</small>`, "ctrajet", c.trajet, c.m.some((k) => vu.includes(k)) ? "" : "disabled"), rg("bell", "Dire quand j'arrive", [...c.lieux].map((z) => esc(z[0])).join(", ") || "Jamais", "arrivees"), rg("binoculars", "Recherche d'urgence", u.length ? noms(u) : "Personne", "quicherche"), rg("users", "Membres", membres().length, "cerclemod"))}
   ${gr(rg("floppy-disk", "Trajets enregistrés", ENREG.length || "Aucun", "trajetsgardes"))}`}`); };
-// Glisser jusqu'au bout : ni un appui par erreur, ni une question à lire en plein danger. Au clavier : maintenir Entrée.
+// Glisser jusqu'au bout évite l'appui par erreur ; au clavier, maintenir Entrée.
 window.tientSos = (x) => {
   const b = $(".aideg", x.el); if (!b) return; let x0 = null, part = 0, t; const va = (n) => { part = Math.max(0, Math.min(1, n)); b.style.setProperty("--p", part); }, appelle = () => { secours = true; cercle = 0; navigator.vibrate?.(80); x.va("famille"); };
   const lache = () => { clearTimeout(t); if (x0 !== null && part > .92) { x0 = null; return appelle(); } x0 = null; b.classList.remove("tenu"); va(0); };
@@ -102,7 +102,7 @@ Object.assign(ACT, {
   infocherche(x) { x.feuille(`<h2>Mode recherche</h2><dl><dt>En haut à droite</dt><dd>Réseau et batterie de son téléphone. Les barres sont celles mesurées par ce téléphone. Gris : valeur non fournie.</dd><dt>Précision</dt><dd>Le cercle autour de la photo : la personne est quelque part dedans. En général quelques mètres dehors, plus dans un bâtiment.</dd><dt>Batterie</dt><dd>La recherche consomme davantage : arrêt automatique après 1 h, ralentie sous 15 %.</dd><dt>Dernier signe</dt><dd>Si son téléphone s'éteint, l'heure, l'endroit et la batterie restent affichés.</dd></dl>`); },
   cherchefin(x, b) { x.cherche = null; ACT.fermevision(x); if (b.dataset.k === "moi") return ACT.quicherche(x); x.dit(`Recherche finie. ${NOMS[b.dataset.k]} en est prévenu.`, 0, 0, "cible"); },
   chercheva(x, b) { const k = b.dataset.k, m = $(".monde", x.el); $(".pcherche", x.el).remove(); $(".suivi", m).remove(); $(".suite", m).remove(); m.insertAdjacentHTML("beforeend", pointeur(k, "vivant")); poseSur(m, $(`.pin[data-k="${k}"]`, m), surPlace(ou(k)[0], ou(k)[1])); $(".gcarte", x.el).insertAdjacentHTML("afterend", panneau(k)); ACT.yaller(x, { dataset: { k } }); },
-  // Les 30 derniers mètres : la force du Bluetooth dit seulement si je me rapproche. La photo glisse vers le centre.
+  // Les 30 derniers mètres : la force du Bluetooth dit seulement si l'on se rapproche.
   toutpres(x, k) {
     $(".adresse", x.el)?.remove(); $(".trait", x.el)?.remove(); $(".gcarte", x.el).insertAdjacentHTML("afterend", `<div class="piedtrajet verre pres"><b class="pm"></b><p class="pd" role="status"></p><div class="visee"><i></i><span>${av(k)}</span></div><div class="tqb"><button class="bt" data-a="infopres">Fonctionnement</button><button class="bt" data-a="cherchefin" data-k="${k}">Arrêter</button></div></div>`);
     const p = $(".pres", x.el), cote = $(".visee span", p); let d = 28;
@@ -146,8 +146,8 @@ Object.assign(ACT, {
   finaide(x) { secours = false; x.va("famille"); },
 });
 
-// Trajet des 72 dernières heures d'un proche qui partage sa position : gardé chiffré sur les téléphones, jamais lisible par le serveur,
-// effacé après 72 h sauf enregistrement volontaire. Un point : x, y sur le plan, minutes depuis lundi 0 h, mode jusqu'au point suivant.
+// Trajet de 72 h d'un proche qui partage sa position : chiffré sur les téléphones, illisible du serveur, effacé après
+// 72 h sauf enregistrement. Un point : x, y, minutes depuis lundi 0 h, mode jusqu'au suivant.
 const MODES = { arret: ["map-pin", "Sur place"], marche: ["person-simple-walk", "À pied"], course: ["person-simple-run", "En courant"], velo: ["bicycle", "À vélo"], voiture: ["car", "En voiture"], train: ["train", "En train, approximatif"] };
 // Les adresses que la personne a enregistrées dans « Dire quand j'arrive » : connues, donc vertes, jamais une alerte.
 const CONNUS = { papa: { "12 rue des Lilas": "Maison", "Quai du Port": "Travail" }, sarah: { "3 rue du Lac": "Maison", "Lycée": "Lycée" } };
@@ -162,8 +162,7 @@ const TRAJETS = {
   sarah: { bat: [[T(0, 18, 6), 71], [T(1, 7, 0), 100], [T(1, 23, 0), 52], [T(2, 7, 0), 100], [T(3, 18, 6), 23]], coupes: [], res: [[T(0, 18, 6), "Wi-Fi"], [T(1, 7, 45), "5G"], [T(1, 7, 52), "Wi-Fi"], [T(1, 18, 10), "5G"], [T(1, 18, 17), "Wi-Fi"], [T(3, 17, 55), "4G"]], lieu: { "60,440": "3 rue du Lac", "152,374": "Lycée" },
     p: [[60, 440, T(0, 18, 6), "arret"], [60, 440, T(1, 7, 45), "voiture"], [62, 372, T(1, 7, 48), "voiture"], [152, 374, T(1, 7, 52), "arret"], [152, 374, T(1, 18, 10), "voiture"], [62, 372, T(1, 18, 14), "voiture"], [60, 440, T(1, 18, 17), "arret"],
       [60, 440, T(3, 17, 55), "velo"], [64, 516, T(3, 18, 1), "velo"], [109, 511, T(3, 18, 6)]] } };
-// Rues : lues par le téléphone sur le plan déjà téléchargé, jamais demandées à un service. Le numéro est estimé d'après la position.
-// À un coin, on garde la rue en cours tant que l'autre n'est pas nettement plus proche. Ici : nom, début, fin, premier numéro.
+// Rues lues sur le plan téléchargé, jamais demandées à un service ; numéro estimé. Ici : nom, début, fin, premier numéro.
 const RUES = [["rue du Lac", 62, 330, 64, 516, 1], ["rue du Pont", 64, 516, 220, 508, 2], ["rue des Écoles", 62, 372, 337, 371, 1], ["rue Pasteur", 337, 371, 336, 430, 38], ["rue des Lilas", 248, 240, 248, 374, 2], ["avenue de la Gare", 248, 304, 296, 304, 4], ["boulevard Nord", 155, 233, 248, 240, 31], ["rue du Marché", 155, 233, 157, 160, 8], ["rue Haute", 128, 160, 157, 160, 5], ["Parc des Tilleuls", 180, 300, 186, 350], ["Parc des Tilleuls", 214, 296, 180, 300], ["Parc des Tilleuls", 186, 350, 226, 352], ["Parc des Tilleuls", 226, 352, 214, 296]];
 const rueA = (x, y, deja = "") => { let m = 1e9, r; for (const [nom, a, b, c, d, n0] of RUES) { const l = Math.hypot(c - a, d - b), t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l / l)), e = Math.hypot(x - a - t * (c - a), y - b - t * (d - b)) - (deja.endsWith(nom) ? 6 : 0); if (e < m) { m = e; r = n0 ? `${n0 + 2 * Math.round(t * l / 9)} ${nom}` : nom; } } return r; };
 // Le chemin suit les rues (et les rails) ; dans le parc, il coupe à travers. L'heure de chaque point est répartie selon la distance.
@@ -178,27 +177,26 @@ Object.values(TRAJETS).forEach((t) => {
   });
   t.lieu = lieu;
 });
-// Pause courte, longue, très longue : le même quart d'heure est long à pied, banal en voiture. Sous le premier seuil, rien n'est marqué.
-// En véhicule : un feu rouge ou une station (moins de 5 min) ne compte pas. Garé puis reparti à pied, la pause finit au premier pas.
+// Seuils de pause selon le mode : rien sous le premier ; en véhicule, un arrêt de moins de 5 min ne compte pas.
 const seuils = (mode) => mode === "voiture" || mode === "train" ? [5, 15, 45] : [2, 10, 30];
 const gravite = (min, mode) => seuils(mode).filter((s) => min >= s).length;
 // Batterie à un moment : entre deux relevés ; en charge quand elle monte.
 // Vitesse d'un tronçon, en km/h : mètres d'un pas du plan (le train va bien plus loin que le plan ne le montre).
 const metres = (a, z) => Math.hypot(z[0] - a[0], z[1] - a[1]) * (a[3] === "train" ? 210 : 14);
-// Précision donnée par le téléphone lui-même : le rayon, en mètres, où la personne se trouve sans doute. Moins bonne dedans et en train.
+// Précision du téléphone : rayon en mètres, moins bon à l'intérieur et en train.
 const PRECIS = { arret: 15, marche: 6, course: 7, velo: 6, voiture: 9, train: 30 }, precisA = (m, i, sans) => sans ? 60 : PRECIS[m] + [0, 2, -1, 3, 1][i % 5];
 const batterieA = (l, t) => { const i = Math.max(0, l.findLastIndex((q) => q[0] <= t)), [a, z] = [l[i], l[i + 1] || l[i]]; return [Math.round(a[1] + (z[1] - a[1]) * (z[0] > a[0] ? (t - a[0]) / (z[0] - a[0]) : 0)), z[1] > a[1]]; };
 // Pile : le nombre à l'intérieur, la couleur selon le niveau (vert, orange, rouge) ; vert aussi en charge.
 const niveauBat = (n, c) => c ? "charge" : n <= 20 ? "bas" : n <= 50 ? "moy" : "haute";
 const pileBat = ([n, c]) => `<span class="pilb ${niveauBat(n, c)}" role="img" aria-label="Batterie ${n} %${c ? ", en charge" : ""}"><i style="--f:${n / 100}"><b>${n}</b></i></span>`;
-// Réseau capté par le téléphone suivi : son type seulement (Wi-Fi, 5G, 4G, 3G), jamais son nom. La force vient du téléphone lui-même : le niveau de signal sur Android, la qualité de liaison sur iPhone (iOS 26). Non donnée : gris, jamais inventée.
+// Réseau du téléphone suivi : son type seulement, jamais son nom. Force : niveau du signal (Android) ou qualité de liaison (iPhone, iOS 26) ; non donnée : gris.
 const reseauA = (res, t) => { const q = res.findLast((z) => z[0] <= t) || res[0]; return [q[1], q[2] ?? { "3G": 1, "4G": 2, "5G": 3 }[q[1]] ?? 4]; };
 const reseauChip = ([lab, f]) => `<span class="res f${f}" role="img" aria-label="${lab}, ${f ? `${f} barre${f > 1 ? "s" : ""} sur 4` : "force inconnue"}">${lab === "Wi-Fi" ? `<svg viewBox="0 0 22 16" aria-hidden="true"><circle cx="11" cy="13.6" r="1.9"/>${[3.9, 7.4, 10.9].map((r) => `<path d="M${(11 - r * .74).toFixed(1)} ${(13.6 - r * .72).toFixed(1)}A${r + .3} ${r + .3} 0 0 1 ${(11 + r * .74).toFixed(1)} ${(13.6 - r * .72).toFixed(1)}"/>`).join("")}</svg>` : `<svg viewBox="0 0 22 16" aria-hidden="true">${[5, 8.3, 11.6, 15].map((h, i) => `<rect x="${1 + i * 5.3}" y="${15.5 - h}" width="3.9" height="${h}" rx="1.2"/>`).join("")}</svg><b>${lab}</b>`}</span>`;
 // Le téléphone de la personne, groupé : nom en haut, réseau et batterie dessous.
 const longue = (m) => m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} jour${m >= 2160 ? "s" : ""}`;
 const attente = (m) => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 // Trajets enregistrés : proche, dates, jours de la semaine.
-// Vingt au plus : au-delà, l'app demande lequel supprimer, jamais d'elle-même.
+// Vingt au plus : au-delà, l'app demande lequel supprimer.
 const ENREG_MAX = 20;
 const ENREG = [["sarah", "12 au 15 décembre", ["Sam.", "Dim.", "Lun.", "Mar."]]];
 const quand = (t, j) => `${j[Math.floor(t / 1440)]} ${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -208,9 +206,8 @@ const picto = (i, t) => `<svg x="${-t / 2}" y="${-t / 2}" width="${t}" height="$
 const proches = () => membres().filter((k) => PROCHES.get(k)?.[0] !== "Pas encore accepté");
 SAISIE.trajet = (x, i) => { x.trajetJoue(false); x.trajetVa(+i.value); };
 Object.assign(ACT, {
-  // Sur la carte, quatre choses : le chemin de la période choisie, son sens (chevrons et onde claire), le point (un rond, le mode du tronçon dedans),
-  // et les deux bouts : départ en rond creux, arrivée en vert si la personne s'est arrêtée. Un arrêt est un petit point plein. Le reste se lit
-  // dans le panneau, en deux lignes courtes : la rue et le numéro, qui changent en avançant (ou l'arrêt et sa durée), puis l'heure et le mode.
+  // Sur la carte : le chemin de la période, son sens, le point (mode dedans), le départ en rond creux et l'arrivée en vert
+  // si arrêt. Le reste se lit dans le panneau : rue et numéro (ou arrêt et durée), puis heure et mode.
   trajet(x, b) {
     const k = b.dataset.k, g = ENREG[b.dataset.g], { p, lieu, bat, coupes, res } = TRAJETS[k], j = g ? g[2] : JOURS, n = p.length - 1, calme = fige(), arrive = p[n - 1][3] === "arret";
     // Longueur parcourue à chaque point, et durée de relecture de chaque tronçon : un arrêt dure le temps de le lire, un déplacement suit sa longueur.
@@ -267,8 +264,8 @@ Object.assign(ACT, {
       $$(".coupe", m).forEach((c, w) => { const [d, e] = coupes[w].map(uDe); c.style.display = e <= S.u0 ? "none" : ""; c.setAttribute("d", trajetD([lieuA(d), ...P.slice(Math.floor(d) + 1, Math.floor(e) + 1), lieuA(e)])); });
       pauses(); };
     const lieuA = (u) => { const i = Math.min(n - 1, Math.floor(u)), f = u - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; };
-    // Une pause : un point cerclé de blanc s'il n'a pas bougé, le bout de chemin s'il a tourné sur place, dans une lueur de sa couleur.
-    // Sa durée est dans une bulle qui le touche, du côté où elle cache le moins le chemin et les autres bulles.
+    // Pause : un point cerclé s'il n'a pas bougé, sinon le chemin dans une lueur ; sa durée dans une bulle du côté le moins
+    // gênant.
     const semis = P.slice(0, n).flatMap((q, i) => { const z = P[i + 1], l = Math.ceil(Math.hypot(z[0] - q[0], z[1] - q[1]) / 5); return Array.from({ length: l }, (_, w) => [q[0] + (z[0] - q[0]) * w / l, q[1] + (z[1] - q[1]) * w / l]); });
     const pauses = () => { const prises = [], bouts = [lieuA(S.u0), P[n]], vue = P.slice(Math.floor(S.u0)), cx = vue.reduce((t, q) => t + q[0], 0) / vue.length;
       $$(".halte", m).forEach((h) => { const l = p.flatMap((q, i) => i > S.u0 && i < n && q[3] === "arret" && q[0] + " " + q[1] === h.dataset.c ? [i] : []).sort((a, b) => p[b + 1][2] - p[b][2] - p[a + 1][2] + p[a][2])[0], q = p[l], t = q && p[l + 1][2] - q[2], gr1 = q ? gravite(t, p[l - 1]?.[3]) : 0; h.style.display = gr1 ? "" : "none"; if (!gr1) return;

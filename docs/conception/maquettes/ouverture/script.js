@@ -55,7 +55,7 @@ function Mot(hote) {
   };
 }
 
-// La photo de la barre d'onglets (liste d'arrivée, inchangée).
+// La photo de la barre d'onglets (liste d'arrivée).
 const PORTRAIT = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#EBD2A8"/><path d="M12 100c0-19 15-29 38-29s38 10 38 29z" fill="#22356F"/><rect x="42.500" y="55" width="15" height="21" rx="7" fill="#C98E68"/><ellipse cx="50" cy="45" rx="15.500" ry="17.500" fill="#E2A77F"/><path d="M33.500 46c-3-17 5-27 17-27 13 0 20 9 16 26-2-8-7-13-16-14-8 0-13 5-17 15z" fill="#2A1B14"/></svg>`;
 const photo = () => `<span class="photo">${PORTRAIT}<b>H</b></span>`;
 

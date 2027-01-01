@@ -1,4 +1,4 @@
-/* L'apparence de l'app, choisie le 27 décembre 2026 : fond neutre, une seule couleur vive, celle du thème, gardée pour les actions. */
+/* Apparence de l'app : fond neutre, une seule couleur vive, celle du thème, réservée aux actions. */
 :root:not(.nuit),:root:not(.nuit) [data-teint]{--fond:#F2F2F6;--carte:#fff;--creux:#E9E9EE;--encre:#111216;--gris:#6A6C74;--trait:#E2E2E7}
 :root.nuit,:root.nuit [data-teint]{--fond:#000;--carte:#1B1B1E;--creux:#2A2A2E;--encre:#F5F5F7;--gris:#9C9CA5;--trait:#2D2D31}
 .app{font-family:var(--px),system-ui,sans-serif}.app .fondec{background:var(--fond)!important}.app:is([data-ecran=conversation],[data-ecran=groupe]) .fondec{background:var(--fondp,var(--fond))!important}
@@ -275,7 +275,7 @@
 .moments .vide{background:var(--creux);color:var(--encre);box-shadow:none}.moments .vide::after{content:none}.moments .vide i{position:absolute;left:50%;top:34px;translate:-50% 0;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--action);color:var(--sur)}
 .moment{position:absolute;inset:0;z-index:40;background:#000;color:#fff;animation:app var(--t2);user-select:none;-webkit-user-select:none}.vuem,.vuem img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.vuem img{pointer-events:none}.vuem{touch-action:none}.moment::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(#000a,#0000 22%,#0000 68%,#000b)}.moment>:not(.vuem){position:absolute;z-index:2;left:16px;right:16px}.moment .barres{top:var(--haut);display:flex;gap:4px}.barres i{flex:1;height:3px;border-radius:2px;background:#fff5;overflow:hidden}.barres b{display:block;height:100%;background:#fff;transform-origin:left}
 .moment header{top:calc(var(--haut) + 14px);display:flex;align-items:center;gap:11px}.moment header .av{--t:42px;border-radius:50%}.moment header>span:nth-child(2){flex:1;line-height:1.25}.moment header b{display:block;font-size:16.5px}.moment header small{display:flex;align-items:center;gap:5px;font-size:13.5px;opacity:.85}.moment header small .ic{width:15px;height:15px;margin-left:5px}.moment .rond{color:#fff}.moment .motm{bottom:calc(92px + var(--sab));font-size:21px;font-weight:650;text-align:center;text-shadow:0 1px 8px #000a;pointer-events:none}.moment footer{bottom:max(22px,var(--sab));display:flex;align-items:center;gap:10px}.moment footer input{flex:1;height:50px;padding:0 20px;border-radius:25px;background:#0007;color:#fff;font-size:16px;box-shadow:inset 0 0 0 1px #fff5}.moment footer input::placeholder{color:#fffc}.moment footer button{display:flex;align-items:center;gap:7px;height:46px;padding:0 16px;border-radius:23px;background:#0007;font-weight:600}.moment .vupar{flex:1;display:flex;align-items:center;gap:8px;font-weight:600}.moment footer .ic{width:20px;height:20px}
-/* D42-270 : identités, carte, appels, catégories, réglages. */
+/* Identités, carte, appels, catégories, réglages. */
 .app .idcol i{display:grid;place-items:center;width:30px;height:30px;color:#fff;font:700 14px/1 var(--pt,inherit);font-family:inherit;box-shadow:none;transition:scale var(--t2) var(--vite),background var(--t2)}.idcol:active i{scale:.88}.idcol[aria-expanded=true] i{box-shadow:0 0 0 3px var(--carte),0 0 0 5.5px var(--ci)}
 .lpr{display:flex;align-items:center;padding:0!important;min-height:72px}.lpr>button{display:flex;align-items:center;min-height:72px;text-align:left}.lpr>button:first-child{padding:0 13px 0 16px}.lpr .av{--t:52px}.lpr>button+button{flex:1;min-width:0;gap:10px;padding-right:16px}.lpr span:not(.av){flex:1;min-width:0;font-weight:500}.lpr small{display:block;font-size:14.5px;font-weight:450;color:var(--gris)}.lpr i:not(.av *){font-style:normal;font-size:13.5px;color:var(--gris);white-space:nowrap}.app .lpr small.peut{display:flex;align-items:center;gap:4px;margin-top:2px;font-size:13.5px;font-weight:560;color:#178A5B}.nuit .app .lpr small.peut{color:#35C98A}
 .minicarte.haute .pin{transition:left var(--t3) var(--vite),top var(--t3) var(--vite)}.fdp{display:grid;text-align:left;min-width:0}.fdp b{font-size:17px}.fdp small{color:var(--gris);font-size:14px}.app .detp .rdp{width:44px;padding:0;display:grid;place-items:center;flex:none}
@@ -296,7 +296,7 @@
 .app .modp{position:absolute;left:10px;top:10px;padding:3px 10px;border-radius:12px;background:#0b1d2ab3;color:#FFD08A;font-size:13px;font-weight:600}
 .prisevue .mot.mot{top:calc(var(--haut) + 5px)}
 .app .signe{width:100%;justify-self:stretch;margin:0}
-/* D42-271 : fiche d'appels, noms, dernier signe de vie. */
+/* Fiche d'appels, noms, dernier signe de vie. */
 .app[data-ecran=histo] .defile{padding-top:4px}
 .app .nommer{display:flex;align-items:center;gap:10px}.nommer .ic{width:20px;height:20px;flex:none;margin-left:14px;color:var(--gris)}.app .nommer input{flex:1;min-width:0;padding-left:0}.nomv{display:block;margin:0 0 6px;font-weight:650;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:236px}.app .nomenr{display:block;font-size:14px;color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .refusenr{position:absolute;z-index:6;top:calc(max(16px,var(--sat) + 4px) + 136px);left:50%;translate:-50% 0;height:44px;padding:0 20px;border-radius:20px;background:var(--danger);color:#fff;font-size:15.5px;font-weight:650;animation:app .3s backwards}
@@ -308,7 +308,7 @@
 .app .feuille h2:has(+.nommer){flex-wrap:wrap}.app .feuille h2:has(+.nommer) small{flex:0 0 100%}
 .refusenr,.app .chf.enr{background:#CF2B43!important;color:#fff!important}.feuille .gr:empty{display:none}
 .croixf::after{content:"";position:absolute;inset:-6px}
-/* D42-272 : retours du 31 décembre, soir. */
+/* Retouches. */
 .ficha .bcl{width:28px;height:28px;right:-6px;bottom:-5px;cursor:pointer}.ficha .avs:has(.bcl) .av>img{--b:28px;--bd:-6px;--bb:-5px}.cadrea{box-shadow:none!important;position:relative}.cadrea::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--action);pointer-events:none}.cadrea .avs{position:relative;z-index:1;display:block}
 .cadrea:has(.bcl)::before{-webkit-mask:radial-gradient(circle 19px at calc(100% - 17px) calc(100% - 18px),#0000 98%,#000);mask:radial-gradient(circle 19px at calc(100% - 17px) calc(100% - 18px),#0000 98%,#000)}
 .tpse{display:flex!important;align-items:center;gap:9px;margin-top:3px;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.tpse i{flex:1;max-width:120px;height:4px;border-radius:2px;background:linear-gradient(var(--action),var(--action)) 0/calc(100%*var(--p,0)) 100% no-repeat,color-mix(in srgb,var(--encre) 14%,transparent);transition:background-size 1s linear}.tpse em{font-style:normal;white-space:nowrap}.tpse.ici em{color:var(--action);font-weight:600}
@@ -411,7 +411,7 @@
 @media(max-height:740px){.catl.catl [data-a=catva]{min-height:46px;padding-block:2px}.catl .cati{width:36px;height:36px;border-radius:12px}}
 .app .vision .titrecarte.titrecarte,.app .vision>.rond.verre{background:var(--carte)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--encre) 9%,transparent),0 4px 16px #0b1a332e!important}
 .app .vup.vup.vup{background:none!important}
-/* D42-275 : catégories, on déplace et on supprime du doigt */
+/* Catégories : on déplace et on supprime du doigt. */
 .catr{position:relative;border-radius:18px;overflow:hidden;touch-action:pan-y;transition:transform var(--t2) var(--vite)}.catl.catl>.catr{display:block}.catr .vuf{display:flex;align-items:center;gap:0;padding:0;border-radius:18px;background:var(--fenetre,var(--fond));user-select:none;-webkit-user-select:none}.catr .vuf.ici{background:color-mix(in srgb,var(--action) 11%,var(--fenetre,var(--fond)))}.catr .vua{border-radius:18px}.catr.pret .vua{background:var(--danger);color:#fff}
 .catr.tenue{z-index:3;transition:none;overflow:visible}.catr.tenue .vuf{background:var(--carte);box-shadow:0 8px 26px #0b1a3338;scale:1.02}.app .catl .nbf{flex:none}
 .prend{display:none;flex:none;width:44px;height:48px;place-items:center;touch-action:none;cursor:grab}.prend i{width:20px;height:12px;border-block:2.4px solid var(--gris);position:relative}.prend i::after{content:"";position:absolute;inset:calc(50% - 1.2px) 0 auto;height:2.4px;background:var(--gris)}.catl.mod .prend{display:grid}.catl.catl.mod{opacity:1}

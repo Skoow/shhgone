@@ -24,7 +24,7 @@ ECRANS.histo = (x) => {
 };
 ACT.histo = (x, b) => { x.qui = b.dataset.q; x.va("histo"); };
 ACT.varep = (x, b) => { x.va("conversation", { qui: b.dataset.q }); const m = $$(".b:has(.repn)", x.el).pop(); if (m) x.montre(m); };
-// Tenir l'onglet Appels : choisir plusieurs appels et les effacer, comme les discussions.
+// Appui long sur l'onglet Appels : choisir et effacer plusieurs appels.
 const appelsChoisis = (x) => $$(".tridisc .lia[aria-checked=true]", x.el).map((l) => l.dataset.h), nbAppels = (n) => `${n} appel${n > 1 ? "s" : ""}`;
 Object.assign(ACT, {
   choisirappels(x) {

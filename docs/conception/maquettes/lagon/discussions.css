@@ -1,4 +1,4 @@
-/* Discussions et conversation, retouches de janvier 2027 : catégories en icônes et couleurs, menus, archives, discussions cachées, envois. */
+/* Discussions et conversation : catégories, menus, archives, discussions cachées, envois. */
 /* Deux tons : la même icône, pleine et très claire, sous son trait. */
 .duo2{position:relative;display:inline-grid;place-items:center;flex:none;width:44px;height:44px;color:var(--action);font-style:normal}.app .duo2 .ic{grid-area:1/1;width:100%;height:100%;color:inherit;background:none;padding:0}.app .duo2 .ic:first-child{opacity:.2}
 /* Une catégorie : sa teinte (--ch) et sa force (--cc), lisibles de jour comme de nuit. */
@@ -113,7 +113,7 @@
 .app .rdv .rh.rh.rh .plust{display:grid;place-items:center;flex:none;width:auto;min-width:0;height:36px;padding:0 13px;border-radius:18px!important;background:color-mix(in srgb,currentColor 14%,transparent)!important;font-size:14.5px;font-weight:600}.app .rdv.rdv>.finit{display:block;margin-top:12px}.app .rdv .finit .tempo.tempo{width:100%;margin:0}.app .rdv .finit .mince{color:#fff}
 .app .rdv .rh time{font-variant-numeric:normal}
 
-/* D42-299. Tous à la taille des catégories, sa flèche toujours là ; choisi, le même cercle que les autres sur un fond clair. */
+/* Catégories : toutes à la même taille, la flèche toujours là ; la choisie a le même cercle sur un fond clair. */
 .app[data-ecran=discussions] .barref.barref.barref .filtres.filtres>.tousc.tousc{height:36px;min-width:0;margin:0;padding:0 9px 0 13px;gap:3px;border-radius:18px;font-size:15px;color:var(--gris)}
 .app[data-ecran=discussions] .barref.barref.barref .filtres.filtres>.tousc[role=tab][aria-selected=true]{color:var(--action)!important;background:color-mix(in srgb,var(--action) 13%,var(--fond))!important;box-shadow:0 0 0 2px var(--fond),0 0 0 3.5px color-mix(in srgb,var(--action) 55%,var(--fond))!important}
 .app .barref.barref .tousc .ic{width:14px;height:14px;margin:0;color:inherit}

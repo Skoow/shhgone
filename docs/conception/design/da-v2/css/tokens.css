@@ -1,4 +1,4 @@
-/* Jetons « Nuit chiffrée » v2. Les valeurs v1 (UI §3–§7) sont conservées ; les ajouts sont marqués v2. */
+/* Jetons « Nuit chiffrée » (UI §3–§7). */
 @font-face {
   font-family: "Mona Sans";
   font-style: normal;
@@ -15,13 +15,13 @@
   src: url(../../../../../web/public/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2-variations");
 }
 
-/* v2 : propriétés animables (dissolution, angle de la lumière, progression). */
+/* Propriétés animables (dissolution, angle de la lumière, progression). */
 @property --d { syntax: "<number>"; initial-value: 0; inherits: false; }
 
 :root {
   color-scheme: dark;
 
-  /* Couleurs v1 */
+  /* Couleurs */
   --bg: #0B0D12;
   --surface-1: #12151C;
   --surface-2: #191D27;
@@ -46,7 +46,7 @@
   --selection: rgb(95 227 181 / 0.28);
   --scrim: rgb(5 7 10 / 0.72);
 
-  /* v2 : profondeur et matière */
+  /* Profondeur et matière */
   --bg-deep: #07080C;                              /* bords de la vignette */
   --hair: rgb(233 236 242 / 0.08);                 /* filet de verre, non porteur d'information */
   --hair-2: rgb(233 236 242 / 0.13);               /* filet survolé */
@@ -58,7 +58,7 @@
   --paper: #EEF1F5;                                /* fond du QR (contraste de lecture) */
   --ink: #0B0D12;
 
-  /* v2 : lumière d'ambiance (aurore), réservée au fond */
+  /* Lumière d'ambiance (aurore), réservée au fond */
   --aur-mint-o: 0.18;
   --aur-tide-o: 0.34;
   --aur-ink-o: 0.32;
@@ -66,7 +66,7 @@
   --font-sans: "Mona Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* Typo v1, display v2 agrandi */
+  /* Typo */
   --fs-display: clamp(2.625rem, 1.1rem + 4.6vw, 5.5rem);
   --lh-display: 0.98;
   --fw-display: 600;
@@ -79,7 +79,7 @@
   --fs-micro: 0.75rem;
   --fs-mono: 1.0625rem;
   --fs-mono-block: 1.25rem;
-  --fs-figure: clamp(3.5rem, 2rem + 6vw, 5.5rem);   /* v2 : le pourcentage devient la figure de l'écran */
+  --fs-figure: clamp(3.5rem, 2rem + 6vw, 5.5rem);   /* le pourcentage devient la figure de l'écran */
 
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
   --sp-6: 32px; --sp-7: 48px; --sp-8: 64px; --sp-9: 96px;
@@ -89,10 +89,10 @@
   --e-1: 0 1px 2px rgb(0 0 0 / 0.40);
   --e-2: 0 8px 24px -8px rgb(0 0 0 / 0.60), 0 2px 6px rgb(0 0 0 / 0.35);
   --e-3: 0 24px 64px -16px rgb(0 0 0 / 0.70);
-  --e-vessel: 0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5);  /* v2 */
+  --e-vessel: 0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5);
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.05);
 
-  /* Mouvement v1 */
+  /* Mouvement */
   --dur-instant: 120ms;
   --dur-fast: 180ms;
   --dur-base: 240ms;
@@ -102,7 +102,7 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* Mouvement v2 */
+  /* Mouvement : pression, transitions, ambiance */
   --dur-press: 90ms;
   --dur-stagger: 45ms;
   --dur-view: 420ms;

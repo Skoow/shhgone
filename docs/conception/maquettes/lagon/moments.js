@@ -1,6 +1,6 @@
-// Moments : photo, vidéo d'une minute au plus ou texte, visible 3, 7 ou 15 jours selon l'offre, puis effacé partout. Pour mes contacts, une catégorie, ou en public.
-// Pris à l'instant dans l'app : rien ne vient de la galerie. Les identités fixes publient, jamais une jetable. En public, la clé est donnée à qui la demande :
-// ce n'est plus un contenu secret, et la fenêtre le dit. Aucun compteur public ; seul l'auteur sait qui a regardé.
+// Moments : photo, vidéo (1 min au plus) ou texte, visible 3, 7 ou 15 jours selon l'offre, pris à l'instant dans l'app.
+// Identités fixes seulement. En public, la clé est donnée à qui la demande, et la fenêtre le dit. Aucun compteur public ;
+// seul l'auteur sait qui a regardé.
 const dureeM = () => premium() ? "15 jours" : confortOn ? "7 jours" : "3 jours", MOMENTS_JOUR = 10, VUSM = [["lina", "il y a 5 min"], ["awa", "il y a 1 h"], ["ines24", "il y a 20 min"], ["leo_v", "il y a 2 h"]];
 const vusDe = (m) => { const l = LISTES.filter((z) => [].concat(m[5]).includes(z.n)); return VUSM.filter(([k]) => !caches.has(k)).filter(([k]) => m[5] === "Public" || (l.length ? l.some((z) => z.m.includes(k)) : CONTACTS.includes(k))); };
 const MOMENTS = [["lina", [[0, "Enfin arrivés", "il y a 2 h", 1], [285, "", "il y a 1 h", 1]]], ["sarah", [[140, "Le jardin ce matin", "il y a 8 h", 0]]]], MESMOMENTS = [], momentsVus = new Set();
@@ -23,10 +23,10 @@ const viseur = (x, { nom, c = "", tete, avant = "", gauche, modes, max }) => {
   const v = $(".prisevue", x.el), img = $("img", v); img.style.touchAction = "none"; img.draggable = false;
   img.onpointerdown = (e) => { e.preventDefault(); suis(e, () => {}, (f) => { const d = f.clientX - e.clientX, b = Math.abs(d) > 60 && $(`.modesm [data-i="${+v.dataset.m + (d < 0 ? 1 : -1)}"]`, v); if (b) ACT.modem(x, b); }); };
 };
-// L'âge de cette identité, jamais du compte, au mois près et donné par le serveur : un petit astre à côté du nom. Il change en vieillissant ; le toucher dit depuis quand.
-// Une identité jetable n'en a pas.
+// Âge de cette identité (jamais du compte), au mois près, donné par le serveur : un astre à côté du nom. Pas sur une
+// identité jetable.
 const NEELE = { leo_v: [2025, 9], karim7: [2026, 11], awa: [2023, 2], lina: [2024, 3], max: [2021, 12], sarah: [2025, 1], papa: [2024, 11], noe: [2026, 2], ines24: [2026, 6] };
-// L'âge d'une identité : les années au centre, et une facette de plus tous les deux mois ; à six, l'année change, et sa couleur avec elle.
+// Âge : les années au centre, une facette tous les deux mois ; à six, l'année et la couleur changent.
 const COULAGE = ["#8A97B8", "#2F7DF0", "#0E9AA7", "#1E9E62", "#8C5BFF", "#E0559A", "#F0803C"], HEXA = [0, 1, 2, 3, 4, 5, 6].map((i) => { const a = (i * 60 - 90) * Math.PI / 180; return `${(12 + 11 * Math.cos(a)).toFixed(1)} ${(12 + 11 * Math.sin(a)).toFixed(1)}`; });
 const dessinAge = (n) => { const a = n / 12 | 0, p = (n % 12) / 2 | 0, c = a > 9 ? "#DFA100" : COULAGE[Math.min(a, 6)]; return `<g fill="${c}">${HEXA.slice(0, 6).map((q, i) => `<path d="M12 12L${q}L${HEXA[i + 1]}z" ${i > p ? 'opacity=".24"' : ""}/>`).join("")}</g>${a ? `<circle cx="12" cy="12" r="6.6"/><text x="12" y="15.8" text-anchor="middle" font-size="${a > 9 ? 9 : 10.5}" font-weight="750" fill="${c}">${a}</text>` : ""}`; };
 const depuisM = (n) => { const a = Math.floor(n / 12), m = n % 12; return !n ? "moins d'un mois" : [a && `${a}\u00a0an${a > 1 ? "s" : ""}`, m && `${m}\u00a0mois`].filter(Boolean).join(" et "); };
@@ -78,7 +78,7 @@ Object.assign(ACT, {
     if (champ) champ.onkeydown = (e) => { e.stopPropagation(); if (e.key !== "Enter" || !champ.value.trim()) return; const m = esc(champ.value.trim()); v.remove(); x.va("conversation", { qui: k }); x.ajoute(`<span class="citation"><b>Son Moment</b>${l[i][1] || "Photo"}</span>${m}`); };
     montre(); requestAnimationFrame(tic);
   },
-  // Qui a vu : toucher ouvre la fiche. Tirer vers la gauche écrit à tous ; vers la droite, ajoute une personne hors contacts. La première ligne le montre une fois.
+  // Qui a vu : toucher ouvre la fiche ; tirer à gauche écrit à tous, à droite ajoute un hors-contact (montré une fois).
   momentvus(x, b) {
     const u = vusDe(mesM()[b.dataset.i]), ami = ([k]) => CONTACTS.includes(k), c = u.filter(ami), a = u.filter((z) => !ami(z));
     const li = ([k, t]) => { const oui = CONTACTS.includes(k); return `<div class="vuq" data-k="${k}"><span class="vua g aj">${oui ? "" : ic("user-plus") + "Ajouter"}</span><span class="vua dr">Écrire${ic("chat-circle-dots!")}</span><div class="vuf"><button class="vup" data-a="vuprofil" data-k="${k}" aria-label="Profil de ${NOMS[k]}">${oui ? avs(k) : av(k)}<span><b>${NOMS[k]}</b><small>${t}</small></span>${ic("caret-right")}</button></div></div>`; };
