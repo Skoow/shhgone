@@ -1221,7 +1221,7 @@ impl Monde {
     fn effaces_a_l_heure(&self) {
         let affichees = self.paires().into_iter();
         for (v, w) in affichees.filter(|(v, _)| !self.tels[self.tel(*v)].figee) {
-            let trop = |l: &&Ligne| l.fin() + 2000 <= self.srv.maintenant;
+            let trop = |l: &&Ligne| l.echeance().saturating_add(2000) <= self.srv.maintenant;
             let l = self.fil(v, w).into_iter().find(trop).map(dite);
             assert_eq!(l, None, "{v}→{w} : encore là après son heure");
         }
