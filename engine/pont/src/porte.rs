@@ -41,6 +41,8 @@ pub struct Entre {
     /// Passkey qui rouvre le compte, et ses enveloppes.
     pub passkey: Option<(Vec<u8>, Vec<Enveloppe>)>,
     pub par_cle: bool,
+    /// Le compte était sur un autre téléphone : ce que celui-ci en gardait est dépassé.
+    pub remplace: bool,
 }
 
 /// Ce qui attend le code donné par l'ancien téléphone.
@@ -255,6 +257,7 @@ pub async fn finir(
             k_compte: c.k_compte,
             passkey: None,
             par_cle: false,
+            remplace: false,
         };
         return (None, Ok(e));
     }
@@ -313,7 +316,13 @@ pub async fn par_code(
         return (Some(a), Err("reseau"));
     };
     match compte::lire_entree(&r.lue()) {
-        Ok(Entree::Ouverte(o)) => (None, entrer(*o, &a.moyen)),
+        Ok(Entree::Ouverte(o)) => {
+            let e = entrer(*o, &a.moyen).map(|e| Entre {
+                remplace: true,
+                ..e
+            });
+            (None, e)
+        }
         Ok(Entree::Code { .. }) => (None, Err("interne")),
         Err(Erreur::Serveur { statut: 404, .. }) => (None, Err("absent")),
         Err(e) => (Some(a), Err(mot(&e))),
@@ -356,6 +365,7 @@ fn entrer(o: Ouverte, moyen: &Moyen) -> Resultat<Entre> {
         k_compte: k,
         passkey,
         par_cle,
+        remplace: false,
     })
 }
 

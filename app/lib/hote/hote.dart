@@ -221,19 +221,10 @@ class _Poste {
     final cles = [puce, ?veille, ?contenu];
     _pret = true;
     // Sans la clé du contenu, la passkey rouvre le compte ; sans celle-ci, il est à reconnecter.
-    if (veille == null && _gardes.tout.isNotEmpty) _d.versMoi.send((<String, Object?>{'a': 'perdues'}, null));
-    for (final l in _parLots(_gardes.tout.entries)) {
-      final r = _moteur.traite(
-        {
-          'e': 'gardes',
-          'l': [
-            for (final (i, e) in l.indexed) [e.key, i],
-          ],
-        },
-        [for (final e in l) e.value],
-      );
-      // Sans tout ce qui est gardé, il repartirait d'un état ancien.
-      if (r == null) return _tombe();
+    if (veille == null && _gardes.ouvert) _d.versMoi.send((<String, Object?>{'a': 'perdues'}, null));
+    // Sans tout ce qui est gardé, il repartirait d'un état ancien.
+    for (final (e, o) in _relus) {
+      if (_moteur.traite(e, o) == null) return _tombe();
     }
     _donne({
       ..._d.demarrage,
@@ -246,6 +237,20 @@ class _Poste {
     contenu?.fillRange(0, contenu.length, 0);
     _devant();
   }
+
+  /// Tout ce qui est gardé, en événements du moteur.
+  Iterable<(Action, List<Uint8List>)> get _relus => [
+    for (final l in _parLots(_gardes.tout.entries))
+      (
+        {
+          'e': 'gardes',
+          'l': [
+            for (final (i, e) in l.indexed) [e.key, i],
+          ],
+        },
+        [for (final e in l) e.value],
+      ),
+  ];
 
   void _donne(Action e, [List<Uint8List> o = const []]) {
     if (!_pret) {
@@ -295,10 +300,13 @@ class _Poste {
 
     for (final a in actions) {
       if (a['a'] == 'ranger') {
+        final vider = (a['vider']! as List).cast<String>();
         _gardes.ecris([
           for (final x in (a['l']! as List).cast<List>()) (x[0] as String, x[1] == null ? null : octets[x[1] as int]),
-        ], vide: a['vider']! as bool);
-        if (a['vider'] == true) _balaie(const {});
+        ], vider: vider);
+        for (final e in vider) {
+          _balaie(e, const {});
+        }
         lots.add(a['n']! as int);
         continue;
       }
@@ -316,7 +324,7 @@ class _Poste {
           final ok = _pieces.ecris(a['dossier']! as String, a['de']! as int, de(a)!);
           scheduleMicrotask(() => _donne({'e': 'range', 'n': a['n'], 'ok': ok}));
         case 'pieces_garder':
-          _balaie((a['l']! as List).cast<String>().toSet());
+          _balaie(a['pour']! as String, (a['l']! as List).cast<String>().toSet());
         case 'ws_ouvrir':
           final c = a['c']! as int;
           _reseau.ouvre(
@@ -333,6 +341,10 @@ class _Poste {
           _reveil?.cancel();
           final t = a['t'] as int?;
           _reveil = t == null ? null : Timer(Duration(milliseconds: t - horloge()), () => _donne({'e': 'heure'}));
+        case 'relire':
+          for (final (e, o) in _relus) {
+            scheduleMicrotask(() => _donne(e, o));
+          }
         case 'relancer':
           _relance();
         default:
@@ -367,9 +379,9 @@ class _Poste {
   void _rends(Action a, Uint8List? o) =>
       scheduleMicrotask(() => _donne({'e': 'octets', 'n': a['n'], 'o': ?(o == null ? null : 0)}, [?o]));
 
-  void _balaie(Set<String> pieces) {
+  void _balaie(String etiquette, Set<String> pieces) {
     try {
-      _pieces.garde(pieces);
+      _pieces.garde(etiquette, pieces);
     } on FileSystemException {
       // Au prochain passage.
     }

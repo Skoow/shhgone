@@ -278,14 +278,14 @@ void main() {
       await b.h.demande('reconnaitre', {'ik': ikA});
       await b.attend(() => bouclier('reconnue') && !bouclier('a_revoir'));
 
-      // L'ancien téléphone reçoit l'ordre d'effacer ; « Se déconnecter » ne laisse rien non plus.
+      // L'ancien téléphone reçoit l'ordre d'effacer ; « Se déconnecter » garde le contenu, sans aucune clé (D42-161).
       await a.attend(() => a.vue['porte'] == 'bienvenue', s: 60);
       await c.h.demande('deconnecter');
       for (final x in [a, c]) {
         expect((x.vue['porte'], x.vue['connu']), ('bienvenue', null));
         await x.attend(() => x.tel.trousseau.isEmpty);
         await x.h.ferme();
-        expect(File('${x.tel.dossier.path}/gardes').lengthSync(), 14);
+        expect(File('${x.tel.dossier.path}/gardes').lengthSync(), x == a ? 13 : greaterThan(1000));
       }
       await b.h.ferme();
     },

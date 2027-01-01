@@ -1,0 +1,156 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/hote/gardes.dart';
+import 'package:shhgone/hote/source_moteur.dart';
+import 'package:shhgone/modele/modele.dart';
+
+import 'banc.dart';
+
+/// Se déconnecter ne perd rien (D42-161) : le même compte retrouve tout sur ce téléphone, un autre n'en voit rien.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
+
+  test('se déconnecter, puis retrouver ses messages', skip: sauf, () async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
+    addTearDown(telA.eteins);
+    addTearDown(telB.eteins);
+    Future<SourceMoteur> ouvre(TelephoneEssai t) =>
+        SourceMoteur.ouvre(site: srv.site, plateforme: t, bibliotheque: pont);
+    var a = await ouvre(telA);
+    final b = await ouvre(telB);
+    addTearDown(b.ferme);
+    Future<String> cree(SourceMoteur s, String nom) async {
+      expect(await s.compteLibre(nom), isTrue);
+      final cle = await s.creeCompte(nom);
+      await s.clefGardee();
+      await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom, 'compte $nom');
+      return cle!;
+    }
+
+    final cle = await cree(a, 'alice_d');
+    await cree(b, 'bruno_d');
+    await amis(a, b);
+    final ia = a.moi.id, ib = b.moi.id;
+    List<String> lus(SourceMoteur s, String ik) => [
+      for (final m in s.messages(ik))
+        if (m.contenu case Texte(:final texte)) texte,
+    ];
+    Future<void> sort(SourceMoteur s, TelephoneEssai t) async {
+      s.deconnecte();
+      await attend(() => s.porte == Porte.bienvenue && t.trousseau.isEmpty, 'déconnecté');
+    }
+
+    await a.ecris(ib, const Texte('avant un'));
+    await attend(() => b.discussions.isNotEmpty && lus(b, ia).length == 1, 'chez B');
+    await b.ecris(ia, const Texte('avant deux'));
+    await attend(() => lus(a, ib).length == 2, 'chez A');
+    await a.verifie(ib);
+    await b.verifie(ia);
+    await attend(() => b.contacts.single.verifiee, 'reconnue');
+    a.gardeBrouillon(ib, 'pas fini');
+
+    /// Comptes dont ce téléphone garde quelque chose ; app fermée.
+    Set<String> etiquettes() {
+      final g = Gardes.ouvre(telA.dossier), l = {for (final nom in g.tout.keys) Gardes.etiquette(nom)};
+      g.ferme();
+      return l;
+    }
+
+    await sort(a, telA);
+    expect([a.discussions, a.contacts, a.messages(ib)], everyElement(isEmpty));
+    expect(a.connu, isNull);
+    final disque = File('${telA.dossier.path}/gardes');
+    expect(disque.lengthSync(), greaterThan(1000), reason: 'tout est encore là');
+    await b.ecris(ia, const Texte('pendant'));
+
+    // L'app relancée ne dit pas ses clés perdues, et rouvre tout par la passkey.
+    await a.ferme();
+    expect(etiquettes(), hasLength(1), reason: 'ni session, ni nom du compte');
+    for (final x in aiguilles('alice_d')) {
+      expect(contient(disque.readAsBytesSync(), x), isFalse, reason: 'nom du compte lisible');
+    }
+    a = await ouvre(telA);
+    expect((a.porte, a.clesPerdues, a.connu), (Porte.bienvenue, false, null));
+    expect(await a.entre(), Connexion.ouverte);
+    await attend(() => a.porte == Porte.ouverte && lus(a, ib).length == 3, 'retrouvé');
+    expect(lus(a, ib), ['avant un', 'avant deux', 'pendant']);
+    expect(a.brouillon(ib), 'pas fini');
+    await a.ecris(ib, const Texte('après'));
+    await attend(() => lus(b, ia).contains('après'), 'de nouveau chez B');
+    expect(lus(b, ia), ['avant un', 'avant deux', 'pendant', 'après']);
+    expect((b.contacts.single.verifiee, b.contacts.single.aRevoir), (true, false), reason: 'même téléphone');
+
+    // Un autre compte sur ce téléphone ne voit rien du premier, et ne l'efface pas.
+    await sort(a, telA);
+    await cree(a, 'chloe_d');
+    expect([a.discussions, a.contacts], everyElement(isEmpty));
+    await sort(a, telA);
+    expect(await a.entreAvecClef(cle), Connexion.ouverte);
+    await attend(() => a.porte == Porte.ouverte && lus(a, ib).length == 4, 'par la clé');
+
+    // Supprimer le compte efface vraiment tout ce qui était à lui.
+    await a.prouve();
+    a.supprimeCompte();
+    await attend(() => a.porte == Porte.bienvenue && telA.trousseau.isEmpty, 'supprimé');
+    await a.ferme();
+    expect(etiquettes(), hasLength(1), reason: 'il reste chloe_d, chiffrée');
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('passé par un autre téléphone entre-temps', skip: sauf, () async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final tels = [for (var i = 0; i < 3; i++) await TelephoneEssai.allume(srv)];
+    for (final t in tels) {
+      addTearDown(t.eteins);
+    }
+    Future<SourceMoteur> ouvre(TelephoneEssai t) =>
+        SourceMoteur.ouvre(site: srv.site, plateforme: t, bibliotheque: pont);
+    var [a, b, c] = [for (final t in tels) await ouvre(t)];
+    addTearDown(b.ferme);
+    String? cle;
+    for (final (s, nom) in [(a, 'alice_e'), (b, 'bruno_e')]) {
+      expect(await s.compteLibre(nom), isTrue);
+      final k = await s.creeCompte(nom);
+      cle ??= k;
+      await s.clefGardee();
+      await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom, 'compte $nom');
+    }
+    await amis(a, b);
+    final ia = a.moi.id, ib = b.moi.id;
+    Set<String> lus(SourceMoteur s, String ik) => {
+      for (final m in s.messages(ik))
+        if (m.contenu case Texte(:final texte)) texte,
+    };
+
+    await a.ecris(ib, const Texte('un'));
+    await attend(() => lus(b, ia).contains('un'), 'un');
+    Future<String> code(SourceMoteur s) async {
+      await s.prouve();
+      return s.codeTelephone();
+    }
+
+    // Le compte passe sur le deuxième téléphone pendant que le premier, app fermée, perd ses clés.
+    expect(await c.entreAvecClef(cle!), Connexion.code);
+    final pourC = await code(a);
+    await a.ferme();
+    tels[0].trousseau.clear();
+    expect(await c.entreAvecCode(pourC), Connexion.ouverte);
+    await attend(() => c.contacts.isNotEmpty, 'sur le deuxième');
+
+    // Le premier y revient : un code est demandé, et ce qu'il gardait, dépassé, s'efface.
+    a = await ouvre(tels[0]);
+    expect(await a.entre(), Connexion.code);
+    expect(await a.entreAvecCode(await code(c)), Connexion.ouverte);
+    await attend(() => a.porte == Porte.ouverte && a.contacts.isNotEmpty, 'remplace');
+    expect(lus(a, ib), isNot(contains('un')));
+    a.commence(ib);
+    await a.ecris(ib, const Texte('deux'));
+    await attend(() => lus(b, ia).contains('deux'), 'la conversation reprend');
+    await c.ferme();
+    await a.ferme();
+  }, timeout: const Timeout(Duration(minutes: 3)));
+}

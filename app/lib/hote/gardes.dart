@@ -32,7 +32,7 @@ class Gardes {
   /// Octets de [_l].
   var _vif = 0;
 
-  static const _tete = [0x53, 0x48, 0x48, 0x4A, 1];
+  static const _tete = [0x53, 0x48, 0x48, 0x4A, 2];
   static const _nom = 'gardes', _neuf = 'gardes.neuf';
 
   /// Lève [FileSystemException] si un autre processus le tient.
@@ -58,6 +58,12 @@ class Gardes {
 
   Map<String, Uint8List> get tout => Map.unmodifiable(_l);
 
+  /// Début d'un nom : ce qui est à la même clé.
+  static String etiquette(String nom) => nom.split('.').first;
+
+  /// Vrai si un compte est ouvert ici : lui seul a des enregistrements sans sa clé scellée à côté.
+  bool get ouvert => _l.keys.any((nom) => !_l.containsKey(etiquette(nom)));
+
   /// Vrai si des octets effacés sont encore dans le fichier, ou s'il est surtout fait d'octets remplacés : le recopier
   /// à chaque message coûterait toute la base.
   bool get mort => _mort || _fin > 2 * _vif + (1 << 20);
@@ -82,7 +88,7 @@ class Gardes {
   bool _applique(Uint8List lot) {
     final vue = ByteData.sublistView(lot), l = <Ecriture>[];
     try {
-      for (var i = 1; i < lot.length;) {
+      for (var i = 0; i < lot.length;) {
         final n = lot[i], nom = ascii.decode(Uint8List.sublistView(lot, i + 1, i + 1 + n));
         i += 1 + n;
         final t = vue.getUint32(i);
@@ -97,16 +103,11 @@ class Gardes {
     } on Object {
       return false;
     }
-    _pose(l, vide: lot[0] == 1);
+    _pose(l);
     return true;
   }
 
-  void _pose(List<Ecriture> l, {required bool vide}) {
-    if (vide && _l.isNotEmpty) {
-      _l.clear();
-      _vif = 0;
-      _mort = true;
-    }
+  void _pose(List<Ecriture> l) {
     for (final (nom, o) in l) {
       final avant = o == null ? _l.remove(nom) : _l[nom];
       _mort |= o == null && avant != null;
@@ -116,8 +117,8 @@ class Gardes {
     }
   }
 
-  static Uint8List _lot(Iterable<Ecriture> l, {required bool vide}) {
-    final b = BytesBuilder(copy: false)..addByte(vide ? 1 : 0);
+  static Uint8List _lot(Iterable<Ecriture> l) {
+    final b = BytesBuilder(copy: false);
     for (final (nom, o) in l) {
       b
         ..addByte(nom.length)
@@ -130,17 +131,24 @@ class Gardes {
 
   static Uint8List _u32(int n) => Uint8List(4)..buffer.asByteData().setUint32(0, n);
 
-  /// Écrit un lot à la suite ; gardé seulement quand [assure] l'a dit.
-  void ecris(List<Ecriture> l, {bool vide = false}) {
+  /// Écrit un lot à la suite, après avoir effacé tout ce qui porte une des étiquettes [vider] ; gardé seulement quand
+  /// [assure] l'a dit.
+  void ecris(List<Ecriture> ecrits, {List<String> vider = const []}) {
     if (_rate) return;
     try {
       if (_f == null) _recopie();
-      final lot = _lot(l, vide: vide), tete = [..._u32(lot.length), ..._u32(crc32(lot))];
+      final l = [
+        if (vider.isNotEmpty)
+          for (final nom in _l.keys)
+            if (vider.contains(etiquette(nom))) (nom, null),
+        ...ecrits,
+      ];
+      final lot = _lot(l), tete = [..._u32(lot.length), ..._u32(crc32(lot))];
       _f!
         ..writeFromSync(tete)
         ..writeFromSync(lot);
       _fin += tete.length + lot.length;
-      _pose(l, vide: vide);
+      _pose(l);
     } on FileSystemException {
       _rate = true;
     }
@@ -195,7 +203,7 @@ class Gardes {
   }
 
   void _recopie() {
-    final neuf = File('${_dossier.path}/$_neuf'), lot = _lot(_l.entries.map((e) => (e.key, e.value)), vide: false);
+    final neuf = File('${_dossier.path}/$_neuf'), lot = _lot(_l.entries.map((e) => (e.key, e.value)));
     final tete = [..._tete, ..._u32(lot.length), ..._u32(crc32(lot))], f = neuf.openSync(mode: FileMode.write);
     try {
       f

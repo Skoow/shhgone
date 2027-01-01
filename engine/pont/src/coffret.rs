@@ -16,6 +16,8 @@ pub fn tirer() -> Result<Cle, Error> {
 
 /// Enregistrements sous une des deux clés du trousseau.
 pub struct Coffret {
+    /// Début de chaque nom : ce qui est à cette clé s'efface sans l'avoir.
+    pub etiquette: String,
     sceau: Cle,
     noms: Cle,
 }
@@ -27,6 +29,7 @@ fn ad(range: &str) -> Vec<u8> {
 impl Coffret {
     pub fn nouveau(cle: &[u8; 32]) -> Self {
         Self {
+            etiquette: b64u(&*hkdf::<8>(cle, "shhgone/v1/local/etiquette")),
             sceau: hkdf(cle, "shhgone/v1/local/sceau"),
             noms: hkdf(cle, "shhgone/v1/local/noms"),
         }
@@ -35,7 +38,7 @@ impl Coffret {
     /// Nom sur le disque.
     pub fn range(&self, nom: &str) -> String {
         let o = hkdf::<16>(&*self.noms, &format!("shhgone/v1/local/nom/{nom}"));
-        b64u(&*o)
+        format!("{}.{}", self.etiquette, b64u(&*o))
     }
 
     pub fn sceller(&self, nom: &str, octets: &[u8]) -> Result<Secret, Error> {
@@ -88,7 +91,7 @@ mod tests {
         for mot in [&b"alice"[..], b"bonjour"] {
             assert!(!s.windows(mot.len()).any(|x| x == mot));
         }
-        assert_eq!(a.range("f/alice/3").len(), 22);
+        assert_eq!(a.range("f/alice/3").len(), 11 + 1 + 22);
         assert_ne!(a.range("x"), Coffret::nouveau(&[2; 32]).range("x"));
         assert_ne!(s, a.sceller("f/alice/3", b"bonjour").unwrap(), "nonce neuf");
     }

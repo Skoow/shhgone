@@ -93,8 +93,9 @@ impl Partage {
         n
     }
 
-    /// `l` : nom sur le disque et octets scellés ; absents : effacé. D'un bloc.
-    pub fn ranger(&mut self, vider: bool, l: Vec<(String, Option<Secret>)>) -> u64 {
+    /// `vider` : étiquettes dont tout s'efface d'abord ; `l` : nom sur le disque et octets scellés ; absents : effacé.
+    /// D'un bloc.
+    pub fn ranger(&mut self, vider: &[String], l: Vec<(String, Option<Secret>)>) -> u64 {
         let n = self.numero();
         let l = l.into_iter().map(|(range, o)| {
             let rang = o.map(|o| self.sortie.poser(o));
@@ -224,6 +225,11 @@ impl Lien {
         self.range(action).await
     }
 
+    pub async fn oublier_cles(&self) {
+        self.trousseau("contenu", None).await;
+        self.trousseau("veille", None).await;
+    }
+
     /// Octets `[de, a)` du fichier choisi par la personne.
     pub async fn lire_source(&self, chemin: &str, de: u64, a: u64) -> Option<Secret> {
         let action = |p: &mut Partage| {
@@ -243,7 +249,7 @@ impl Lien {
         self.range(|p| p.ecrire_piece(dossier, de, scelle)).await
     }
 
-    pub async fn ranger(&self, vider: bool, l: Vec<(String, Option<Secret>)>) -> bool {
+    pub async fn ranger(&self, vider: &[String], l: Vec<(String, Option<Secret>)>) -> bool {
         self.range(|p| p.ranger(vider, l)).await
     }
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'gardes.dart' show Gardes;
 import 'moteur.dart' show assureDossier;
 
 /// Photos, vocaux et fichiers : des segments déjà scellés par le moteur, un dossier par pièce, sous des
@@ -47,11 +48,12 @@ class Pieces {
     }
   }
 
-  /// Efface toutes les autres.
-  void garde(Set<String> pieces) {
+  /// Efface toutes les autres de cette [etiquette].
+  void garde(String etiquette, Set<String> pieces) {
     if (!_dossier.existsSync()) return;
     for (final d in _dossier.listSync()) {
-      if (!pieces.contains(d.uri.pathSegments.lastWhere((s) => s.isNotEmpty))) d.deleteSync(recursive: true);
+      final nom = d.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+      if (Gardes.etiquette(nom) == etiquette && !pieces.contains(nom)) d.deleteSync(recursive: true);
     }
   }
 }

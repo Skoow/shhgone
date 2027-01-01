@@ -402,8 +402,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
 - **« Changer de compte »** : une icône seule en haut à droite (son nom est lu par les lecteurs d'écran) ; une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
   rien n'est perdu et rien n'est lisible, et une personne que Face ID ne reconnaît plus doit pouvoir sortir.
-- **Se déconnecter ne supprime plus les conversations (D42-161, remplace l'effacement local, apps seulement ; à
-  concevoir).** À la reconnexion au même compte sur ce téléphone, conversations et messages reprennent où ils en étaient,
+- **Se déconnecter ne supprime plus les conversations (D42-161, remplace l'effacement local, apps seulement ;
+  fait le 1er janvier 2027, `2027-01-01-deconnexion-design.md`).** À la reconnexion au même compte sur ce téléphone, conversations et messages reprennent où ils en étaient,
   moins les messages arrivés à leur fin entre-temps, effacés avant tout affichage. Principe à valider en conception :
   l'état des conversations reste sur le téléphone, chiffré par une clé que seul le compte rouvre (passkey ou clé de
   récupération) ; la session, la clé locale, les jetons et tout ce qui est lisible sont effacés. Un autre compte ouvert sur

@@ -32,13 +32,26 @@ void main() {
     });
     g
       ..ecris([
-        ('z', o([9])),
-      ], vide: true)
-      ..ferme();
+        ('a.z', o([9])),
+        ('a', o([8])),
+      ])
+      ..ecris(
+        [
+          ('c.z', o([7])),
+        ],
+        vider: ['a'],
+      );
+    expect(g.ouvert, isTrue, reason: 'un enregistrement sans sa clé scellée');
+    g.ferme();
     final h = Gardes.ouvre(d);
     expect(h.tout, {
-      'z': [9],
+      'b': <int>[],
+      'c.z': [7],
     });
+    h.ecris([
+      ('c', o([8])),
+    ]);
+    expect(h.ouvert, isFalse);
     h.ferme();
   });
 

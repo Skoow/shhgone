@@ -1203,5 +1203,8 @@ class SourceMoteur extends SansMoteur {
   @override
   void supprimeCompte() => _fais('supprimer');
   @override
-  void deconnecte() => _fais('deconnecter');
+  void deconnecte() {
+    _garde();
+    _fais('deconnecter');
+  }
 }

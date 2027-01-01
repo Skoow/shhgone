@@ -131,8 +131,8 @@ class EcranReglages extends StatelessWidget {
               final oui = await sur(
                 context,
                 'Se déconnecter\u202F?',
-                'Toutes les données de ce téléphone sont effacées. Le compte est conservé, accessible par Face ID ou clé '
-                    'de récupération.',
+                'Les discussions restent sur ce téléphone, chiffrées. Elles reviennent en se reconnectant, par Face ID '
+                    'ou la clé de récupération.',
                 'Se déconnecter',
               );
               if (oui) s.deconnecte();

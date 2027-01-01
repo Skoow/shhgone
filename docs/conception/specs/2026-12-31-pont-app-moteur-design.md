@@ -59,17 +59,19 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
   réglages de cet appareil.
 - **Nom de chaque enregistrement** : 16 octets dérivés (HKDF) de sa clé et de son nom. Le disque ne dit ni qui, ni combien
   de messages par personne. Le vrai nom est scellé dans l'enregistrement et lié à lui (données authentifiées) : un
-  enregistrement déplacé, rejoué sous un autre nom ou venu d'un autre compte ne s'ouvre pas.
+  enregistrement déplacé, rejoué sous un autre nom ou venu d'un autre compte ne s'ouvre pas. Il commence par une étiquette dérivée de la clé :
+  ce qui est à un compte s'efface sans elle.
 - **Fichier** : un journal d'écritures. Un lot est entier ou absent (longueur et somme de contrôle) : une coupure ne laisse
   jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le fichier à la
-  compaction : à l'ouverture, en quittant l'app, et 5 s après le dernier effacement.
+  compaction : en quittant l'app, et 5 s après un effacement (`2027-01-01-base-locale-design.md` §2).
 - **Pièces jointes** : à part du journal, un dossier par pièce et un fichier scellé par segment de 4 Mio, liés à la pièce et à
   leur place. Une photo ou un vocal passe de la mémoire de l'app au moteur, sans copie en clair sur le disque (§9). Le fichier choisi est d'abord scellé en entier ici, puis envoyé d'ici : le changer ou l'effacer ensuite ne casse
   rien. Les segments voyagent sur des connexions à part, sans session. Une pièce que plus aucun message ne nomme quitte le disque
   avec lui, et à l'ouverture si l'app a été tuée entre-temps.
 - **Gardé avant envoyé** : les actions sont faites dans l'ordre ; ce qui suit un rangement attend la réponse du moteur, que
   le moteur n'a qu'une fois le lot synchronisé sur le disque. Un rangement raté est dit, jamais supposé réussi.
-- **« Se déconnecter »** : fichier effacé, trousseau vidé, puis le serveur. La clé de la puce reste (D42-119).
+- **« Se déconnecter »** : session, nom et jetons effacés, trousseau vidé, puis le serveur ; le contenu reste, scellé, jusqu'au retour du
+  même compte (D42-161, `2027-01-01-deconnexion-design.md`). La clé de la puce reste (D42-119).
 
 ## 5. App modifiée
 
@@ -101,7 +103,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 5. **Répétition** : une cérémonie à la fois, journal compacté, réessais espacés.
 6. **Affichage** : texte brut ; le moteur a déjà retiré les caractères invisibles et de contrôle.
 7. **Traces** : §3 ; `print` interdit dans `lib` par la CI ; aucun type du pont n'a de `Debug`.
-8. **Fin** : §4, « Se déconnecter » ; ordre « effacer » du serveur, de même.
+8. **Fin** : §4, « Se déconnecter » ; compte supprimé ou ordre « effacer » du serveur : tout ce qui est au compte s'efface, pièces comprises.
 9. **Essais** : un par réponse ; la conversation de bout en bout tourne contre le vrai serveur, puis ses fichiers et ceux du
    téléphone sont fouillés.
 

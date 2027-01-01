@@ -160,7 +160,8 @@ struct Installe {
     k_veille: Cle,
     k_contenu: Cle,
     k_compte: Cle,
-    neuf: bool,
+    /// Étiquettes effacées, quand ce n'était pas le compte ouvert ici.
+    autre: Option<Vec<String>>,
 }
 
 pub struct Tete {
@@ -259,6 +260,10 @@ fn sceller_coffre(s: Sorte, k: &Cle, h: &[u8; 16], version: u64, json: &[u8]) ->
     let c = cles::sceller(&hasard(), cle_coffre(s, k), &ad, &clair(json).ok()?).ok()?;
     let (nonce, c) = c.split_first_chunk()?;
     coffres::sceller(s, version, nonce, c).ok()
+}
+
+fn de_l_etiquette(nom: &str, etiquette: &str) -> bool {
+    nom.split('.').next() == Some(etiquette)
 }
 
 fn cle_de(o: Option<Secret>) -> Option<Cle> {
@@ -362,6 +367,15 @@ impl Tete {
         let compte = lire(COMPTE).and_then(|o| Compte::lire(&o));
         let (veille, ancre) = (lire(VEILLE), lire(ANCRE));
         let Some((compte, session)) = compte else {
+            if self.k_veille.is_some() || self.k_contenu.is_some() {
+                // « Se déconnecter » coupé au milieu.
+                (self.k_veille, self.k_contenu) = (None, None);
+                let l = self.lien.clone();
+                self.flots.push(Box::pin(async move {
+                    l.oublier_cles().await;
+                    Fini::Rien
+                }));
+            }
             self.chercher_preuve();
             return;
         };
@@ -431,6 +445,7 @@ impl Tete {
     fn recevoir(&mut self, r: &mut Recu) -> Option<()> {
         match r.mot("e")? {
             "heure" | "demarrer" => {}
+            "gardes" => self.gardes.extend(r.gardes()?),
             "http" => {
                 let statut = r.entier("statut").and_then(|s| u16::try_from(s).ok());
                 let corps = r.octets("o").map_or(Vec::new(), |o| o.to_vec());
@@ -581,7 +596,7 @@ impl Tete {
             "supprimer" => Box::pin(async move { Fini::Supprime(n, porte::supprimer(l).await) }),
             "code_telephone" => Box::pin(async move { Fini::CodeDonne(n, porte::code(l).await) }),
             "deconnecter" => {
-                self.partir(Some(n));
+                self.partir(Some(n), false);
                 return Some(Ok(()));
             }
             _ => return self.demander_au_moteur(n, &quoi, r),
@@ -996,7 +1011,8 @@ impl Tete {
             .chain(self.copiees.iter().copied())
             .map(|(ik, id)| Piece::nouvelle(k, &ik, &id).dossier)
             .collect();
-        self.dire(json!({ "a": "pieces_garder", "l": l }));
+        let pour = Coffret::nouveau(k).etiquette;
+        self.dire(json!({ "a": "pieces_garder", "pour": pour, "l": l }));
     }
 
     fn nos_groupes(&self) -> BTreeSet<Ik> {
@@ -1114,7 +1130,7 @@ impl Tete {
                 self.rendre(n, r, |(code, fin)| json!({ "code": code, "fin": fin }));
             }
             // Le compte n'existe plus : ce téléphone ne garde rien.
-            Fini::Supprime(n, Ok(())) => self.partir(Some(n)),
+            Fini::Supprime(n, Ok(())) => self.partir(Some(n), true),
             Fini::Supprime(n, Err(e)) => self.rater(n, e),
             Fini::Etat(r) => self.etat(r.as_ref()),
             Fini::Copiee(n, ik, quoi, minuteur, ok) => self.copiee(n, ik, quoi, minuteur, ok),
@@ -1145,7 +1161,8 @@ impl Tete {
             Ok(e) => e,
             Err(e) => return self.rater(n, e),
         };
-        let connu = self.compte.as_ref().filter(|c| c.h == e.h);
+        let connu = self.compte.as_ref();
+        let connu = connu.filter(|c| c.h == e.h && !e.remplace);
         let gardees = connu.and_then(|c| {
             let k = ouvrir_contenu(&e.k_compte, &e.h, &c.contenu).ok()?;
             Some((
@@ -1156,12 +1173,38 @@ impl Tete {
                 c.verrou,
             ))
         });
+        // Déconnecté d'ici : ce compte retrouve ce qu'il y avait laissé.
+        let laisse = self.gardes.iter().find_map(|(nom, o)| {
+            let contenu: Enveloppe = o[..].try_into().ok().filter(|_| !nom.contains('.'))?;
+            let k = ouvrir_contenu(&e.k_compte, &e.h, &contenu).ok()?;
+            Some((nom, k, contenu))
+        });
+        let autre = gardees.is_none().then(|| {
+            let mut l = self.sans_enveloppe();
+            l.extend(
+                self.k_veille
+                    .as_ref()
+                    .map(|k| Coffret::nouveau(k).etiquette),
+            );
+            if e.remplace {
+                l.extend(laisse.as_ref().map(|x| x.0.clone()));
+                l.extend(
+                    self.etiquette()
+                        .filter(|_| self.compte.as_ref().is_some_and(|c| c.h == e.h)),
+                );
+            }
+            l
+        });
         let neuves = || {
-            let (k, v) = (tirer().ok()?, tirer().ok()?);
-            let env = sceller_contenu(&hasard(), &e.k_compte, &e.h, &k).ok()?;
+            let v = tirer().ok()?;
+            let laisse = laisse.filter(|_| !e.remplace).map(|(_, k, env)| (k, env));
+            let (k, env) = laisse.or_else(|| {
+                let k = tirer().ok()?;
+                let env = sceller_contenu(&hasard(), &e.k_compte, &e.h, &k).ok()?;
+                Some((k, env))
+            })?;
             Some((v, k, env, String::new(), Verrou::DEFAUT))
         };
-        let neuf = gardees.is_none();
         let Some((k_veille, k_contenu, contenu, pseudo, verrou)) = gardees.or_else(neuves) else {
             return self.rater(n, "interne");
         };
@@ -1177,13 +1220,20 @@ impl Tete {
         let Ok(scelle) = scelle else {
             return self.rater(n, "interne");
         };
-        let (l, par_cle, range) = (self.lien.clone(), e.par_cle, coffret.range(COMPTE));
+        let (l, par_cle) = (self.lien.clone(), e.par_cle);
+        let ecrits = vec![
+            (coffret.range(COMPTE), Some(scelle)),
+            (
+                Coffret::nouveau(&k_contenu).etiquette,
+                Some(Zeroizing::new(contenu.to_vec())),
+            ),
+        ];
         self.occupe = true;
         self.flots.push(Box::pin(async move {
             let secret = |k: &Cle| Some(Zeroizing::new(k.to_vec()));
             let ok = l.trousseau("veille", secret(&k_veille)).await
                 && l.trousseau("contenu", secret(&k_contenu)).await
-                && l.ranger(neuf, vec![(range, Some(scelle))]).await;
+                && l.ranger(autre.as_deref().unwrap_or_default(), ecrits).await;
             if ok {
                 l.prendre().session = Some(e.session);
             }
@@ -1194,7 +1244,7 @@ impl Tete {
                     k_veille,
                     k_contenu,
                     k_compte,
-                    neuf,
+                    autre,
                 })
             });
             Fini::Installee(n, par_cle, x.ok_or("stockage"))
@@ -1203,9 +1253,10 @@ impl Tete {
 
     fn installee(&mut self, n: u64, par_cle: bool, x: Installe) {
         let t = self.t();
-        if x.neuf {
+        if let Some(vides) = x.autre {
             self.lacher();
-            self.gardes.clear();
+            self.gardes
+                .retain(|(nom, _)| !vides.iter().any(|v| de_l_etiquette(nom, v)));
         }
         let (h, k) = (x.compte.h, x.k_compte.clone());
         self.compte = Some(x.compte);
@@ -1338,12 +1389,41 @@ impl Tete {
                     Fini::Rien
                 }));
             }
-            Ordre::Effacer | Ordre::Supprimer => self.partir(None),
+            Ordre::Effacer | Ordre::Supprimer => self.partir(None, true),
         }
     }
 
-    /// « Se déconnecter » : tout s'efface ici, puis le serveur l'apprend.
-    fn partir(&mut self, n: Option<u64>) {
+    /// Étiquette du contenu du compte ouvert, même quand sa clé est oubliée.
+    fn etiquette(&self) -> Option<String> {
+        if let Some(k) = &self.k_contenu {
+            return Some(Coffret::nouveau(k).etiquette);
+        }
+        let c = self.compte.as_ref()?;
+        let l = self.gardes.iter().find(|g| g.1[..] == c.contenu[..])?;
+        Some(l.0.clone())
+    }
+
+    /// Ce qu'aucun compte ne peut plus rouvrir.
+    fn sans_enveloppe(&self) -> Vec<String> {
+        let noms = || self.gardes.iter().map(|g| &*g.0);
+        let la: BTreeSet<&str> = noms().filter(|n| !n.contains('.')).collect();
+        let l: BTreeSet<&str> = noms().filter_map(|n| n.split('.').next()).collect();
+        l.difference(&la).map(|&x| x.to_owned()).collect()
+    }
+
+    /// Ce téléphone quitte le compte. `effacer` : rien n'en reste ; sinon son contenu attend, scellé, qu'il revienne
+    /// (D42-161).
+    fn partir(&mut self, n: Option<u64>, effacer: bool) {
+        let mut vider: Vec<_> = self
+            .k_veille
+            .iter()
+            .map(|k| Coffret::nouveau(k).etiquette)
+            .collect();
+        vider.extend(self.etiquette().filter(|_| effacer));
+        let jetons = self
+            .k_contenu
+            .as_ref()
+            .map(|k| (Coffret::nouveau(k).range("jetons"), None));
         self.lacher();
         self.compte = None;
         (self.k_veille, self.k_contenu, self.k_compte) = (None, None, None);
@@ -1353,9 +1433,9 @@ impl Tete {
         self.a_verifier = None;
         let l = self.lien.clone();
         self.flots.push(Box::pin(async move {
-            l.ranger(true, Vec::new()).await;
-            l.trousseau("contenu", None).await;
-            l.trousseau("veille", None).await;
+            l.ranger(&vider, jetons.into_iter().collect()).await;
+            l.prendre().sortie.dire(json!({ "a": "relire" }));
+            l.oublier_cles().await;
             if l.prendre().session.is_some() {
                 l.http(compte::deconnecter()).await;
             }
@@ -1405,7 +1485,7 @@ impl Tete {
         let l: Result<Vec<_>, shhdrop_core::Error> = l.collect();
         match l {
             Ok(l) => {
-                let n = self.lien.prendre().ranger(false, l);
+                let n = self.lien.prendre().ranger(&[], l);
                 self.attendus.insert(n, pour);
             }
             Err(_) => self.repondre_moteur(pour, Rep::Range(false)),
@@ -1420,7 +1500,7 @@ impl Tete {
             let n = self
                 .lien
                 .prendre()
-                .ranger(false, vec![(c.range(nom), Some(o))]);
+                .ranger(&[], vec![(c.range(nom), Some(o))]);
             self.attendus.insert(n, Pour::Rien);
         }
     }
@@ -1448,6 +1528,9 @@ impl Tete {
         let (mut enregistrements, mut fils) = (Vec::new(), Vec::new());
         for (range, o) in std::mem::take(&mut self.gardes) {
             let Some((nom, o)) = c.ouvrir(&range, &o) else {
+                if !de_l_etiquette(&range, &c.etiquette) {
+                    self.gardes.push((range, o));
+                }
                 continue;
             };
             let l: Vec<&str> = nom.split('/').collect();
