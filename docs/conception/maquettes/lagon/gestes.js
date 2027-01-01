@@ -91,9 +91,8 @@ function tireDem(x, e0) {
   });
 }
 
-// Le logo des quatre pages : S en tête de la barre, son point dit le réseau ; grand S en points derrière.
+// Le logo des quatre pages : S en tête de la barre, son point dit le réseau.
 const petitS = () => { const coupe = horsLigne || maille; return `<span class="zs ${coupe ? "coupe" : ""}" role="img" aria-label="Shhgone, ${coupe ? "hors réseau" : "en ligne"}">${LOGO}</span>`; };
-const grandS = () => `<i class="grands" aria-hidden="true"></i>`;
 // Tirer la page vers le bas dessine le S ; lâché une fois fini, il vérifie les nouveaux messages.
 function tireS(x, e0) {
   const n = $(".ecran>.nappe", x.el), l = n && $(".defile", n); if (!$(".zb", n || x.el) || !l || l.scrollTop > 0 || !l.contains(e0.target) || e0.target.closest(".fenetre,.feuille,input")) return;
