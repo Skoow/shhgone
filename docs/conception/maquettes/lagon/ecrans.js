@@ -717,9 +717,11 @@ const ACT = {
   // Une clé neuve : copiée ou notée, puis un de ses groupes est retapé avant de continuer.
   cle(x) {
     const neuve = x.nom === "bienvenue" || x.cle;
-    x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle rouvre le compte si le téléphone est perdu. Nous ne l'avons pas.</p><p class="clef">${(x.cle || CLE).split("-").map((g, i) => `<span><i>${i + 1}</i>${g}</span>`).join("")}</p>${neuve ? `<div class="deux" data-reste="cle"><button class="p" data-a="clecopie">Copier</button><button data-a="cleverif">Je l'ai gardée</button></div>` : gros("Copier", "clecopie")}`);
+    x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle rouvre le compte si le téléphone est perdu. Nous ne l'avons pas.</p><p class="clef">${(x.cle || CLE).split("-").map((g, i) => `<span><i>${i + 1}</i>${g}</span>`).join("")}</p>${neuve ? `<div class="deux seul" data-reste="cle"><button class="p" data-a="clecopie">Copier</button></div>` : gros("Copier", "clecopie")}`);
   },
-  clecopie(x, b) { navigator.clipboard?.writeText(x.cle || CLE).catch(() => {}); const d = b.closest("[data-reste]"); if (!d) return x.fait(b, "Copié"); x.fait(b, "Copié", () => { d.classList.add("seul"); d.innerHTML = `<button class="p" data-a="cleverif">Suivant</button>`; if (!fige()) d.firstChild.animate([{ clipPath: "inset(0 50% 0 0 round 16px)" }, { clipPath: "inset(0 round 16px)" }], { duration: T3, easing: VITE }); }); },
+  clecopie(x, b) { navigator.clipboard?.writeText(x.cle || CLE).catch(() => {}); const d = b.closest("[data-reste]"); if (!d || d.children[1]) return x.fait(b, "Copié"); x.fait(b, "Copié", () => { d.classList.remove("seul"); d.innerHTML = `<button data-a="clecopie">Copier</button><button class="p" data-a="cleverif">Suivant</button>`; if (!fige()) d.lastChild.animate([{ opacity: 0, transform: "translateX(-24px)" }, {}], { duration: T3, easing: VITE }); }); },
+  // Le groupe est juste : la clé remplace l'ancienne seulement maintenant.
+  clebonne(x) { const inscrit = x.nom === "bienvenue", neuve = x.cle; x.cle = ""; if (neuve) CLE = neuve; x.ferme(); inscrit ? x.va("guide") : x.dit("Clé remplacée. L'ancienne ne fonctionne plus.", 0, 0, "key"); },
   cleverif(x) {
     const n = crypto.getRandomValues(new Uint8Array(1))[0] % 8; x.groupe = n;
     x.feuille(`<h2>Vérifier la clé</h2><p class="aide">Saisir le groupe ${n + 1}.</p><div class="clef verifc">${Array.from({ length: 8 }, (_, i) => i === n ? `<label><i>${i + 1}</i><input data-s="cleg" maxlength="4" aria-label="Groupe ${i + 1}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>` : `<span><i>${i + 1}</i><u></u></span>`).join("")}</div><p class="clerr" role="status"></p><div class="deux seul" data-reste="cle"><button data-a="cle">Précédent</button></div>`);
@@ -807,8 +809,7 @@ const SAISIE = {
   cleg(x, i) {
     const v = i.value = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(), l = i.parentNode; $(".clerr", x.el).textContent = ""; l.classList.remove("faux"); if (v.length < 4) return;
     if (v !== (x.cle || CLE).split("-")[x.groupe]) { l.classList.add("faux"); $(".clerr", x.el).textContent = "Ce groupe ne correspond pas"; i.select(); if (!fige()) l.animate([0, -7, 6, -4, 0].map((d) => ({ transform: `translateX(${d}px)` })), 320); return; }
-    l.classList.add("bon"); i.disabled = true; $("i", l).innerHTML = ic("check"); const inscrit = x.nom === "bienvenue", neuve = x.cle; x.cle = ""; if (neuve) CLE = neuve;
-    setTimeout(() => { x.ferme(); inscrit ? x.va("guide") : x.dit("Clé remplacée. L'ancienne ne fonctionne plus.", 0, 0, "key"); }, 700);
+    l.classList.add("bon"); i.disabled = true; $("i", l).innerHTML = ic("check"); const b = $("[data-reste] button", x.el); b.className = "p"; b.dataset.a = "clebonne"; b.textContent = "Suivant"; b.focus({ preventScroll: true });
   },
   clef(x, i) {
     const l = $$(".tape input", x.el), n = l.indexOf(i), v = i.value.replace(/[^a-z0-9]/gi, "").toUpperCase(); i.value = v.slice(0, 4);

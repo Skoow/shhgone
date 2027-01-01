@@ -2,9 +2,9 @@
 const AVANT = { lina: [["sortant", "26 min", "20:11", "Lundi"], ["manque", "", "12:40", "Lundi"], ["entrant", "3 min", "18:22", "24 décembre", 1]], max: [["entrant", "9 min", "9:05", "Mardi"], ["manque", "", "19:14", "22 décembre"]], awa: [["sortant", "14 min", "18:30", "Mardi", 1]] };
 // Les appels plus anciens ne servent qu'aux fiches et à la liste des enregistrés.
 const tousAppels = () => [...APPELS, ...Object.entries(AVANT).flatMap(([k, l]) => l.map(([s, t, h, j, v]) => [k, NOMS[k], s, t, h, j, v]))];
-// Le sens, une vague qui s'allonge avec la durée (une bosse jusqu'à 5 min, quatre après une demi-heure), puis la durée.
-const vagueDe = (t) => { const m = parseInt(t) * (/ h/.test(t) ? 60 : 1), n = m > 30 ? 4 : m > 14 ? 3 : m > 5 ? 2 : 1; return `<svg viewBox="0 0 ${n * 12 + 2} 10" preserveAspectRatio="xMinYMid slice" style="width:${n * 12 + 2}px" aria-hidden="true"><path d="M1 5${"q3-6 6 0t6 0".repeat(n)}"/></svg>`; };
-const sensDe = (s, t) => `<span class="sa ${s}"><b>${SENS[s]}</b>${t ? vagueDe(t) + t : ""}</span>`;
+// Le sens, un tilde à sa couleur, puis la durée.
+const TILDE = `<svg viewBox="0 0 16 8" aria-hidden="true"><path d="M1.500 5.500C3.500 1 6 1.500 8 4s4.500 3 6.500-1.500"/></svg>`;
+const sensDe = (s, t) => `<span class="sa ${s}"><b>${SENS[s]}</b>${t ? TILDE + t : ""}</span>`;
 // L'icône dit tout : téléphone ou caméra, et la flèche entre ou sort. Un manqué est rouge.
 const icAppel = (s, v) => ic(`${v ? "video" : "phone"}-${s === "sortant" ? "outgoing" : "incoming"}!`), motAppel = (s, v) => `Appel${v ? " vidéo" : ""} ${s === "sortant" ? "sortant" : s === "manque" ? "manqué" : "entrant"}`;
 const FILTRESA = [["Tous", () => true], ["Manqués", (a) => a[2] === "manque"], ["Enregistrés", (a) => ENREGA.has(a[5] + a[4])]];

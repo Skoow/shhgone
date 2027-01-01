@@ -1803,7 +1803,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Limite** : rangé dans une catégorie, un contact pèse 67 octets de plus. 200 contacts rangés dans les huit tiennent ; le coffre plein (256 Kio) refuse
     l'ajout et le dit, comme pour les contacts.
 - **D42-283, dixième série de retours (1er janvier 2027)** :
-  - **Appels** : une vague entre le sens et la durée, plus longue quand l'appel l'est ; l'heure sous l'icône, comme dans Discussions.
+  - **Appels** : un tilde entre le sens et la durée, vert pour un appel reçu, bleu pour un appel passé ; l'heure sous l'icône, comme dans Discussions.
   - **Compte bloqué** : photo, nom affiché et nom de compte d'abord. Contester ouvre un e-mail dont l'objet porte déjà le numéro « B-… » ; collé dans la
     recherche du panneau, ce numéro ouvre le dossier. Écrire fait connaître son adresse e-mail à Shhgone.
   - **Arrêter l'abonnement** : ce qui change et la date. L'offre reste active jusqu'à cette date et peut être reprise ; le magasin d'apps demande de confirmer.
@@ -1814,3 +1814,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Lien de contact plus court** : 22 caractères après le « # » (D42-282).
   - **Le « i »** ne reste que là où la conséquence ne se devine pas ; son texte tient en une ou deux phrases.
   - **Base locale** : ouverture et coût d'un message ne doivent pas grandir avec le nombre de messages gardés ; à mesurer sur 50 000 messages.
+- **D42-284, retours du 1er janvier 2027** :
+  - **Filmer** : le temps s'affiche sous le bouton, pour un Moment comme dans une discussion.
+  - **Clé de récupération, à l'inscription** : « Copier » seul ; une fois copiée, « Copier » et « Suivant ». Page suivante : « Précédent » devient « Suivant »
+    quand le groupe retapé est juste. « Je l'ai gardée » est retiré.
+  - **Signaler** : tout est centré.
+  - **Panneau, fiche d'une personne bloquée** : l'échelle tient en une barre ; chaque signalement a sa carte avec motif, texte et photos ; sur téléphone,
+    « Signalements » et « Sa réponse » se choisissent d'un toucher. Les personnes qui signalent restent « Personne 1, 2… » : le serveur ne garde pas leur nom.
+  - **Discussions** : le bouton Notes quitte la rangée des catégories et passe à droite de Rechercher.
