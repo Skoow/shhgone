@@ -1905,12 +1905,13 @@ impl Tete {
                 }
             }
             Q::Conversations(a) => self.boite(a),
-            // Identités ajoutées : pas encore branchées. Le reste ne sort jamais de la machine.
+            // Identités ajoutées, photos d'un signalement : pas encore branchées. Le reste ne sort jamais de la machine.
             Q::Identite { .. }
             | Q::De { .. }
             | Q::Depart { .. }
             | Q::Suggestions { .. }
             | Q::Vignette { .. }
+            | Q::Photos { .. }
             | Q::Reveiller { .. } => {}
         }
     }
