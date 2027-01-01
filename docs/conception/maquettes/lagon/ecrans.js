@@ -793,8 +793,9 @@ const ACT = {
   offre(x, b) { const f = b.parentNode; f.scrollTo({ left: +b.dataset.i ? f.scrollWidth : 0, behavior: fige() ? "auto" : "smooth" }); },
   confortoui(x) { confortOn = true; confortFin = false; x.va("confort"); },
   // Passer à Premium est immédiat ; passer à Confort attend la fin déjà payée, et s'annule d'ici là.
-  autreoffre(x) { const i = 1 - offre, o = OFFRES[i];
-    x.feuille(`<h2>Passer à ${o.n}</h2>${gr(...o.l.map(([g, t]) => `<div>${ic(g)}<span>${t}</span></div>`), `<div>${ic("hourglass-medium")}<span>Moments visibles ${i ? 15 : 7} jours</span></div>`)}${i ? "" : `<p class="aide">Premium reste actif jusqu'au 25 janvier.</p>`}${gros("Continuer", "offreprend")}`); },
+  autreoffre(x) { const i = 1 - offre, o = OFFRES[i], lg = (l) => l.map(([g, t]) => `<div>${ic(g)}<span>${t}</span></div>`);
+    x.feuille(`<h2>Passer à ${o.n}</h2>${i ? gr(...lg([...o.l, ["hourglass-medium", "Moments visibles 15 jours"]]))
+      : `<h3 class="titreg">Gardé</h3>${gr(...lg(o.l))}<h3 class="titreg">Retiré le 25 janvier</h3><div class="retire">${gr(...lg([...OFFRES[1].l, ["hourglass-medium", "Moments : 7 jours au lieu de 15"]]))}</div>`}${gros(i ? "Continuer" : "Passer à Confort", "offreprend")}`); },
   offreprend(x) { confortFin = false; if (offre) offreSuite = 0; else { offre = 1; offreSuite = null; } x.ferme(); relit(x); },
   offregarde(x) { offreSuite = null; relit(x); x.dit(`${OFFRES[offre].n} est gardé`); },
   comparer: (x) => x.feuille(`<h2>Comparer les offres</h2>${compare()}`),
