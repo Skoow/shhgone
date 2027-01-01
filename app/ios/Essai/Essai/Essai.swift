@@ -16,6 +16,7 @@ final class Essai: XCTestCase {
 
   private func touche(_ e: XCUIElement, _ ou: XCUIApplication) {
     guard e.waitForExistence(timeout: 60) else { return XCTFail("absent ; à l'écran :\n\(ou.debugDescription)") }
-    e.tap()
+    // Les images du sélecteur, dessinées par un autre programme, ne se disent pas touchables.
+    e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 }
