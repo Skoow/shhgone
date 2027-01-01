@@ -15,22 +15,24 @@ import (
 // Moments publics (D42-292 ; conception docs/conception/specs/2026-12-31-moments-publics-design.md), sans session :
 // X-Shh-Session n'est jamais lue. Routes enregistrées seulement si l'annuaire les ouvre.
 
-// publierMoment : { ik, m, sorte, morceaux, jour, empreinte, sig, geste } → { jeton } des segments à envoyer. 409 full : plus de place.
+// publierMoment : { ik, m, sorte, morceaux, jour, empreinte, sig, geste, jetons? } → { jeton } des segments à envoyer. jetons :
+// jetons d'espace, 41 au plus. 409 full : plus de place au serveur ; 409 espace, manque : il faut ce nombre de jetons de plus.
 func (a annuaireAPI) publierMoment(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {
-		IK        string `json:"ik"`
-		M         string `json:"m"`
-		Sorte     uint8  `json:"sorte"`
-		Morceaux  int    `json:"morceaux"`
-		Jour      uint32 `json:"jour"`
-		Empreinte string `json:"empreinte"`
-		Sig       string `json:"sig"`
-		Geste     string `json:"geste"`
+		IK        string   `json:"ik"`
+		M         string   `json:"m"`
+		Sorte     uint8    `json:"sorte"`
+		Morceaux  int      `json:"morceaux"`
+		Jour      uint32   `json:"jour"`
+		Empreinte string   `json:"empreinte"`
+		Sig       string   `json:"sig"`
+		Geste     string   `json:"geste"`
+		Jetons    []string `json:"jetons"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
+	if err := a.lireGros(w, r, &b, maxRenduJSON); err != nil {
 		failAnnuaire(w, err)
 		return
 	}
@@ -39,7 +41,8 @@ func (a annuaireAPI) publierMoment(w http.ResponseWriter, r *http.Request) {
 	empreinte, err3 := secret(b.Empreinte, 32)
 	sig, err4 := secret(b.Sig, 64)
 	geste, err5 := secret(b.Geste, 64)
-	if errors.Join(err1, err2, err3, err4, err5) != nil {
+	jetons, err6 := decoderTous(b.Jetons)
+	if errors.Join(err1, err2, err3, err4, err5, err6) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
@@ -49,7 +52,7 @@ func (a annuaireAPI) publierMoment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := a.a.PublierMoment(annuaire.Moment{IK: [32]byte(ik), M: [16]byte(m), Sorte: b.Sorte, Morceaux: b.Morceaux, Jour: b.Jour,
-		Empreinte: [32]byte(empreinte), Sig: [64]byte(sig)}, [64]byte(geste))
+		Empreinte: [32]byte(empreinte), Sig: [64]byte(sig)}, [64]byte(geste), jetons...)
 	if err != nil {
 		rendre()
 		failAnnuaire(w, err)

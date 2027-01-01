@@ -84,7 +84,13 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 // failAnnuaire : erreurs propres à l'annuaire, puis celles du compte (failCompte).
 func failAnnuaire(w http.ResponseWriter, err error) {
 	var bloque annuaire.ErrBloque
+	var manque boites.EspaceManque
 	switch {
+	case errors.As(err, &manque):
+		writeJSON(w, http.StatusConflict, struct {
+			Error  string `json:"error"`
+			Manque int    `json:"manque"`
+		}{"espace", int(manque)})
 	case errors.As(err, &bloque):
 		writeJSON(w, http.StatusForbidden, struct {
 			Error string `json:"error"`

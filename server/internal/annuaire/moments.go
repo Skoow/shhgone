@@ -115,12 +115,16 @@ func (m *Moment) enonce() []byte {
 // PublierMoment : place réservée pour le Moment m, dont les segments suivent ; visible après le dernier. geste : signature du geste
 // « publier », jamais gardée ni montrée : m.Sig, que tout le monde lit, ne suffit pas pour remettre en ligne un Moment supprimé. Même
 // demande rejouée : même réponse. Refus : ErrRequete (forme, signature, numéro pris) ; ErrSansEntree (identité inconnue, introuvable ou jetable) ; ErrBloque ;
-// compte.ErrLimit (10 photos, 10 vidéos par jour) ; ErrMomentsPleins.
-func (s *Service) PublierMoment(m Moment, geste [64]byte) error {
+// compte.ErrLimit (10 photos, 10 vidéos par jour) ; ErrMomentsPleins ; boites.EspaceManque ; ErrJeton.
+func (s *Service) PublierMoment(m Moment, geste [64]byte, jetons ...[]byte) error {
 	if m.Sorte != MomentPhoto && m.Sorte != MomentVideo || m.Morceaux < 1 || m.Morceaux > morceauxMoment[m.Sorte] ||
 		!signe(m.IK[:], m.enonce(), m.Sig[:]) ||
 		!s.gesteSigne(&GesteMoment{IK: m.IK, M: m.M, Jour: m.Jour, Texte: m.Sig[:], Sig: geste}, gestePublier) {
 		return ErrRequete
+	}
+	deposes, err := s.jetonsEspace(jetons)
+	if err != nil {
+		return err
 	}
 	s.mom.placeMu.Lock()
 	defer s.mom.placeMu.Unlock()
@@ -154,6 +158,10 @@ func (s *Service) PublierMoment(m Moment, geste [64]byte) error {
 		}
 		if s.mom.gele() || pris+taille > s.mom.max {
 			return ErrMomentsPleins
+		}
+		// Dans l'autre base : si la suite échoue, PurgerMoments rend cette place.
+		if err := s.places.PlacerMoment(m.IK, m.M, m.Morceaux, deposes); err != nil {
+			return err
 		}
 		if !s.lim.AllowMoment([16]byte(id), m.Sorte) {
 			return compte.ErrLimit{Retry: s.lim.JourRetry()}
@@ -540,7 +548,7 @@ func (s *Service) oublierMoment(m [16]byte) error {
 	return nil
 }
 
-// PurgerMoments (chaque minute) : Moments périmés, fichiers sans ligne (identité ou compte supprimé compris), lignes sans fichier.
+// PurgerMoments (chaque minute) : Moments périmés, fichiers sans ligne (identité ou compte supprimé compris), lignes sans fichier, places libérées.
 func (s *Service) PurgerMoments() error {
 	s.mom.placeMu.Lock()
 	defer s.mom.placeMu.Unlock()
@@ -558,7 +566,22 @@ func (s *Service) PurgerMoments() error {
 	s.mom.mu.Lock()
 	maps.DeleteFunc(s.mom.lus, func(d [32]byte, _ int64) bool { return !connus[nomMoment(d[:16])] })
 	s.mom.mu.Unlock()
-	return nil
+	if s.places == nil {
+		return nil
+	}
+	// Un Moment gardé comme preuve après sa fin n'occupe plus la place de l'auteur : elle lui dirait qu'il est signalé.
+	vivants := map[[16]byte]bool{}
+	if err := lignes(s.lecture, func(r *sql.Rows) error {
+		var m []byte
+		if err := r.Scan(&m); err != nil {
+			return err
+		}
+		vivants[[16]byte(m)] = true
+		return nil
+	}, `SELECT m FROM moments WHERE fin > ?`, heure); err != nil {
+		return err
+	}
+	return s.places.LibererMoments(func(m [16]byte) bool { return vivants[m] })
 }
 
 // ----- Pour le propriétaire (tableau de bord) -----

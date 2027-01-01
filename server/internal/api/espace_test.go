@@ -26,10 +26,8 @@ func newEnvEspace(t testing.TB, fichiers bool) envCompte {
 	return e
 }
 
-// newEnvPlaces : annuaire et boîtes réunis, place donnée par les vrais jetons d'espace.
-func newEnvPlaces(t testing.TB, fichiers bool) (envCompte, *boites.Service) {
+func placesDe(t testing.TB, e envCompte) *boites.Service {
 	t.Helper()
-	e := newEnvCompte(t)
 	db, err := boites.OuvrirBase(filepath.Join(e.dir, "messagerie.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +37,14 @@ func newEnvPlaces(t testing.TB, fichiers bool) (envCompte, *boites.Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return b
+}
+
+// newEnvPlaces : annuaire et boîtes réunis, place donnée par les vrais jetons d'espace.
+func newEnvPlaces(t testing.TB, fichiers bool) (envCompte, *boites.Service) {
+	t.Helper()
+	e := newEnvCompte(t)
+	b := placesDe(t, e)
 	var places annuaire.Places
 	if fichiers {
 		places = b
@@ -169,67 +175,56 @@ func (x *bancEnvois) envoyer(ecriture [32]byte, morceaux int, jetons []string) (
 	return id, err
 }
 
-// Trois fois 2 Go dans la même semaine, à trois personnes, avec un seul lot par jour : chaque envoi attend que le précédent soit effacé.
+// Trois fois 2 Go dans la même semaine, à trois personnes, avec un seul lot par jour : chaque envoi suit la réception du précédent.
 func TestTroisGrosFichiers(t *testing.T) {
 	x := newBancEnvois(t)
 	stock := x.e.jetonsEspace(t, x.session, x.cles)
-	type depot struct {
-		boite  [16]byte
-		id     [16]byte
-		jetons []string
-	}
-	var passes []depot
-	envoi := func() {
-		t.Helper()
-		e, boite := x.boite(t)
-		id, err := x.envoyer(e, boites.MorceauxMax, stock[:boites.JetonsMax])
-		if err != nil {
-			t.Fatal(err)
-		}
-		passes = append(passes, depot{boite, id, stock[:boites.JetonsMax]})
-		stock = stock[boites.JetonsMax:]
-	}
-	envoi()
-	envoi()
-	if len(stock) >= boites.JetonsMax {
-		t.Fatal(len(stock))
-	}
-	d := passes[0]
 	cles := map[string]cleEspace{}
 	for _, c := range x.cles {
 		k, _ := enc.DecodeString(c.SPKI)
 		kid := sha256.Sum256(k)
 		cles[string(kid[:])] = c
 	}
-	demandes, finir := make([]string, len(d.jetons)), make([]func(int, string) string, len(d.jetons))
-	for i, j := range d.jetons {
-		b, _ := enc.DecodeString(j)
-		l, f := aveugles(t, cles[string(b[66:98])], 1)
-		demandes[i], finir[i] = l[0], f
-	}
-	for _, p := range x.e.rendre(t, d.jetons, demandes, "") {
-		if p != (placeRendue{Etat: "prise"}) {
-			t.Fatal("place rendue avant la réception :", p)
+	for n := range 3 {
+		if len(stock) < boites.JetonsMax {
+			t.Fatal(n, len(stock))
+		}
+		jetons := stock[:boites.JetonsMax]
+		stock = slices.Clone(stock[boites.JetonsMax:])
+		e, boite := x.boite(t)
+		id, err := x.envoyer(e, boites.MorceauxMax, jetons)
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		demandes, finir := make([]string, len(jetons)), make([]func(int, string) string, len(jetons))
+		for i, j := range jetons {
+			b, _ := enc.DecodeString(j)
+			l, f := aveugles(t, cles[string(b[66:98])], 1)
+			demandes[i], finir[i] = l[0], f
+		}
+		for _, p := range x.e.rendre(t, jetons, demandes, "") {
+			if p != (placeRendue{Etat: "prise"}) {
+				t.Fatal("place rendue avant la réception :", p)
+			}
+		}
+		if err := x.b.FinirFichier(boite, x.moi, id); err != nil {
+			t.Fatal(err)
+		}
+		premiers := x.e.rendre(t, jetons, demandes, "")
+		if r := x.e.rendre(t, jetons, demandes, ""); !slices.Equal(r, premiers) {
+			t.Fatal("réponse perdue puis redemandée : autre réponse")
+		}
+		for i, p := range premiers {
+			if p.Etat != "rendue" {
+				t.Fatal(i, p)
+			}
+			stock = append(stock, finir[i](0, p.Signature))
+		}
+		e, _ = x.boite(t)
+		if _, err := x.envoyer(e, 1, jetons[:1]); !errors.Is(err, boites.ErrJeton) {
+			t.Fatal("jeton rendu présenté ailleurs :", err)
 		}
 	}
-	if err := x.b.FinirFichier(d.boite, x.moi, d.id); err != nil {
-		t.Fatal(err)
-	}
-	premiers := x.e.rendre(t, d.jetons, demandes, "")
-	if r := x.e.rendre(t, d.jetons, demandes, ""); !slices.Equal(r, premiers) {
-		t.Fatal("réponse perdue puis redemandée : autre réponse")
-	}
-	for i, p := range premiers {
-		if p.Etat != "rendue" {
-			t.Fatal(i, p)
-		}
-		stock = append(stock, finir[i](0, p.Signature))
-	}
-	e, _ := x.boite(t)
-	if _, err := x.envoyer(e, 1, d.jetons[:1]); !errors.Is(err, boites.ErrJeton) {
-		t.Fatal("jeton rendu présenté ailleurs :", err)
-	}
-	envoi()
 }
 
 func TestRouteRendreRefus(t *testing.T) {

@@ -373,6 +373,45 @@ func TestEspaceRendreCourses(t *testing.T) {
 }
 
 // Les places d'un gros fichier, 100 000 places déjà gardées.
+// Un jeton sert à une conversation ou aux Moments d'une identité, jamais aux deux.
+func TestEspaceMoments(t *testing.T) {
+	f := bancPlaces(t)
+	lui, autre := alea32(), alea32()
+	j := f.jetons(2)
+	deposes, err := f.s.verifierEspace(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := id16()
+	var n EspaceManque
+	if err := f.s.PlacerMoment(lui, m, MorceauxCanal, nil); !errors.As(err, &n) || n != 1 {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.s.PlacerMoment(lui, m, MorceauxCanal, deposes[:1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.s.PlacerMoment(autre, id16(), 1, deposes[:1]); !errors.Is(err, ErrJeton) {
+		t.Fatal(err)
+	}
+	if err := f.s.PlacerMoment(autre, m, 1, deposes[1:]); !errors.Is(err, ErrRequete) {
+		t.Fatal("numéro pris", err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 1, JoursMedia, j[0]); !errors.Is(err, ErrJeton) {
+		t.Fatal(err)
+	}
+	if x := f.rendre(t, rendus(j)...); !slices.Equal(x, []SortPlace{PlacePrise, JetonNeuf}) {
+		t.Fatal(x)
+	}
+	if err := f.s.LibererMoments(func(x [16]byte) bool { return x != m }); err != nil {
+		t.Fatal(err)
+	}
+	if x := f.rendre(t, rendus(j[:1])...); x[0] != PlaceRendue {
+		t.Fatal(x)
+	}
+}
+
 func BenchmarkRendrePlaces(bm *testing.B) {
 	for _, n := range []int{1, JetonsMax} {
 		bm.Run(fmt.Sprint(n), func(bm *testing.B) {

@@ -259,7 +259,7 @@ func TestTableauDeBordMoments(t *testing.T) {
 	if code, _ := fixtureAvec(t, func(c *config.Config) { c.Signalements = true }).req(t, "POST", "/api/moments", `{}`); code != 404 {
 		t.Fatal("ouverts par défaut", code)
 	}
-	f := fixtureAvec(t, func(c *config.Config) { c.Signalements, c.Moments = true, true })
+	f := fixtureAvec(t, func(c *config.Config) { c.Signalements, c.Fichiers, c.Moments = true, true, true })
 	if code, c := f.req(t, "POST", "/api/moments", `{}`); code != 200 || c != `{"moments":[],"total":0}` {
 		t.Fatal(code, c)
 	}

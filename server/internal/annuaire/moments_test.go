@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/lecture"
 	"github.com/skoow/shhdrop/server/internal/segments"
@@ -30,7 +31,7 @@ type bancMoments struct {
 func bancM(t testing.TB) *bancMoments {
 	t.Helper()
 	b := &bancMoments{banc: bancSignale(t), st: &blob.Store{Dir: filepath.Join(t.TempDir(), "moments")}}
-	b.a.momentsOuverts = true
+	b.a.momentsOuverts, b.a.places = true, placesFausses{}
 	b.ouvrir(t, 1<<40)
 	return b
 }
@@ -828,6 +829,91 @@ func TestMomentsRienVu(t *testing.T) {
 		if bytes.Contains(o, v) {
 			t.Error(nom, "gardé")
 		}
+	}
+}
+
+// La place d'un Moment est celle d'un fichier : réservée avec lui, rendue à sa fin ou à sa suppression, même signalé.
+func TestMomentPlace(t *testing.T) {
+	b := bancM(t)
+	db, err := boites.OuvrirBase(filepath.Join(t.TempDir(), "messagerie.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	s, err := boites.NewService(db, func([]byte) error { return nil }, b.clk.Now, 1<<40, 1<<40, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.a.places = s
+	x, y := b.personne(t, "lea", 40), b.personne(t, "tim", 40)
+	lot, err := b.espaceDe(t, x.h, b.auj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	demander := func(p identite, sorte uint8, morceaux int, jetons ...[]byte) (Moment, error) {
+		m, _ := b.moment(p, sorte, morceaux)
+		return m, b.a.PublierMoment(m, b.geste(p, 3, m.M, m.Sig[:]).Sig, jetons...)
+	}
+	sans := func(voulu int, p identite, sorte uint8, morceaux int) {
+		t.Helper()
+		var n boites.EspaceManque
+		if _, err := demander(p, sorte, morceaux); !errors.As(err, &n) || int(n) != voulu {
+			t.Fatal(err)
+		}
+	}
+	sans(1, x.id, MomentPhoto, 80)
+	// Un jeton porte dix photos, ou une vidéo ; un refus ne prend rien du nombre du jour.
+	var photos []Moment
+	for i := range 10 {
+		jetons := lot[:1]
+		if i > 0 {
+			jetons = nil
+		}
+		m, err := demander(x.id, MomentPhoto, 80, jetons...)
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		photos = append(photos, m)
+	}
+	sans(1, x.id, MomentVideo, 800)
+	if _, err := demander(y.id, MomentPhoto, 1, lot[0]); !errors.Is(err, ErrJeton) {
+		t.Fatal("jeton d'un autre", err)
+	}
+	sort := func() boites.SortPlace {
+		t.Helper()
+		if err := b.a.PurgerMoments(); err != nil {
+			t.Fatal(err)
+		}
+		l, err := s.RendrePlaces([]boites.Rendu{{Jeton: sha256.Sum256(lot[0])}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l[0]
+	}
+	for i, m := range photos {
+		if sort() != boites.PlacePrise {
+			t.Fatal("rendue avec", i, "Moments effacés")
+		}
+		if i == 0 { // gardé pour le dossier
+			if _, err := b.db.Exec(`UPDATE moments SET dossier=1, etat=1 WHERE m=?`, m.M[:]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := b.a.SupprimerMoment(b.geste(x.id, 1, m.M, nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sort() != boites.PlaceRendue || !b.present(t, photos[0].M) {
+		t.Fatal("place gardée, ou preuve effacée")
+	}
+	// Jamais fini : échu, sa place revient aussi.
+	if _, err := demander(x.id, MomentVideo, 800, lot[1]); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add((envoiMoment + 1) * time.Hour)
+	sort()
+	if l, err := s.RendrePlaces([]boites.Rendu{{Jeton: sha256.Sum256(lot[1])}}); err != nil || l[0] != boites.PlaceRendue {
+		t.Fatal(l, err)
 	}
 }
 

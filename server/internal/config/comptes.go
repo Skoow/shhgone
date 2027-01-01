@@ -55,8 +55,8 @@ func comptesFromEnv(c *Config) error {
 	switch v := os.Getenv("SHH_MOMENTS_PUBLICS"); v {
 	case "", "0":
 	case "1":
-		if !c.Signalements {
-			return errors.New("SHH_MOMENTS_PUBLICS=1 exige SHH_SIGNALEMENTS=1")
+		if !c.Signalements || !c.Fichiers { // un Moment prend la place d'un fichier
+			return errors.New("SHH_MOMENTS_PUBLICS=1 exige SHH_SIGNALEMENTS=1 et SHH_FICHIERS=1")
 		}
 		c.Moments = true
 	default:

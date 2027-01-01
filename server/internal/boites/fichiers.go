@@ -275,7 +275,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux, jours int, 
 		if plein || morceaux > MorceauxCanal && gros > 0 {
 			return ErrPleine
 		}
-		if err := s.placer(tx, boite, l, deposes, morceaux); err != nil {
+		if err := s.placer(tx, titulaire{boite: boite[:], l: l[:]}, deposes, morceaux); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, jours, fin, masque) VALUES(?,?,?,?,?,?,?)`,

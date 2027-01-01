@@ -26,6 +26,9 @@ func (p placesFausses) RendrePlaces(l []boites.Rendu) ([]boites.SortPlace, error
 	return out, nil
 }
 
+func (placesFausses) PlacerMoment([32]byte, [16]byte, int, []boites.JetonEspace) error { return nil }
+func (placesFausses) LibererMoments(func([16]byte) bool) error                         { return nil }
+
 func bancEspace(t testing.TB) *banc {
 	b := nouveauBanc(t)
 	b.a.places = placesFausses{}

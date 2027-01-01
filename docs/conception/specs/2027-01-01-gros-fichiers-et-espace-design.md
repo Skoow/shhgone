@@ -30,6 +30,9 @@ Le permis rendu ne se relie ni au fichier d'avant, ni au compte. Aucun plafond p
 
 Il n'est dans aucune offre et l'app n'en parle que plein : « attendez que le fichier précédent soit reçu ». Il protège le disque du serveur.
 
+**Ce qui compte** : tout ce qui pèse. Photos, vidéos, vocaux et fichiers, dans une discussion ou un groupe, et les Moments, publics ou privés. Les messages écrits et les réglages pèsent trop peu pour un jeton : ils ont leur propre
+plafond, plus bas.
+
 1. **Un jeton donne 50 Mo de place dans une conversation** (800 morceaux), jusqu'à sept jours après le jour de sa clé, ce jour compris. Il est anonyme : signé en aveugle pour le compte, vérifié par la connexion des
    conversations, qui ne dit pas le compte (Privacy Pass, même bibliothèque que les autres jetons, sorte 6, une clé par jour).
 2. **Un lot de 14 par jour**, toujours entier et pris que l'on envoie ou non : le prendre ne dit rien des envois. Un compte neuf, ou un téléphone resté éteint, prend les lots des sept derniers jours : 98 jetons, **5,1 Go**.
@@ -39,12 +42,14 @@ Il n'est dans aucune offre et l'app n'en parle que plein : « attendez que le fi
 5. **Ailleurs, la place s'échange.** Dès que le serveur efface un fichier (reçu par tous, annulé ou échu), le jeton qui le portait vaut un jeton neuf. L'app le présente avec une demande en blanc ; si la place est
    libre, le serveur marque le jeton rendu et signe la demande. Le jeton neuf n'a aucun lien avec le premier, et sert dans une autre conversation. L'app le fait seule, quand sa réserve ne suffit plus. Trois fois 2 Go
    dans la semaine passent donc, chacun après la réception du précédent.
+6. **Un Moment public prend la même place**, avec les mêmes jetons : un jeton porte dix photos ou une vidéo. Il la rend dans la minute qui suit sa fin ou sa suppression. Un Moment privé est un fichier envoyé.
 
 | Élément | Où |
 |---|---|
 | Lots | `POST /api/directory/space`, session du compte (`annuaire/espace.go`) ; clés signées dans `GET /api/directory/token-keys`, champ `espace`, absentes quand les fichiers sont fermés |
 | Dépôt | demande `0x0A`, 0 à 41 jetons à la fin ; réponse `0x87` `2 ‖ n` : il en manque n (`boites/places.go`) |
 | Échange | `POST /api/directory/space/return`, **sans session** : 1 à 41 jetons et autant de demandes en blanc ; pour chacun `prise`, `rendue` et sa signature, `neuf` ou `perdu` |
+| Moments publics | `POST /api/moments`, champ `jetons` ; 409 `espace` et `manque` : il en manque ce nombre (`annuaire/moments.go`, `PlacerMoment` dans `boites/places.go`). Le moteur ne publie pas encore de Moments |
 | App | `engine/messagerie/src/espace.rs` ; réserve chiffrée du téléphone, effacée par « Se déconnecter » : les jetons, et sept jours au plus ceux présentés, par conversation |
 
 **Pourquoi le jeton suffit comme preuve.** Il n'est connu que de l'app et du serveur, et le serveur sait dans quelle boîte il est. L'échange ne nomme donc ni boîte ni compte. Le jeton neuf est signé sous la clé du même
@@ -70,6 +75,8 @@ ni au compte. L'app y veille : elle inscrit un jeton à sa conversation avant de
 | Redéposer un jeton rendu | refusé |
 | Rejouer après un redémarrage | les jetons rendus sont en base, pas en mémoire |
 | Envoyer, effacer, rendre en boucle | jamais plus de place à la fois. Chaque tour coûte une signature (4 ms) et une ligne de sept jours, sous les limites par adresse (1 000 appels par heure, 10 000 par /48) |
+| Servir un jeton à un Moment et à une conversation | une seule base garde tous les jetons : un seul des deux l'obtient |
+| Publier sans place, ou supprimer puis republier en boucle | place vérifiée avant d'écrire ; 10 photos et 10 vidéos par jour comme avant |
 | Prêter ses jetons | sans gain : le total ne change pas |
 | Déposer le dernier jour | le fichier reste jusqu'à sa propre échéance : deux fois l'espace au plus, quelques jours |
 | Créer des comptes | l'attestation de l'app, un compte par téléphone ; c'est le vrai plafond |
@@ -82,8 +89,13 @@ ni au compte. L'app y veille : elle inscrit un jeton à sa conversation avant de
 - **Serveur muet pendant l'échange** : l'envoi se refait plus tard, avec les mêmes demandes ; rien n'est perdu.
 - **Troisième déconnexion en sept jours** : plus de lot pour les jours déjà pris deux fois ; au plus tard le lendemain, 14 jetons.
 - **App tuée** avant la réponse : rien n'est perdu. Les jetons restent inscrits à la conversation et repartent avec l'envoi suivant ; un jeton que le serveur n'a jamais vu revient dans la réserve à l'échange.
-- **Messages écrits** : hors de l'espace. Un plafond par conversation suffit (60 par minute, 26 Mo en attente).
-- **Moments** : pas comptés. Ils ont leur place à part, et 10 photos et 10 vidéos par jour et par identité.
+- **Messages écrits** : hors de l'espace, chacun sous plusieurs plafonds : 60 par minute et 26 Mo en attente par conversation, 7 jours ; 256 Mio par jour et par connexion, 768 Mio par IPv4 ou bloc /48 (D42-116), soit environ
+  6 Go en attente au plus depuis une même adresse. **Ce n'est pas un plafond par compte** : le serveur ne sait pas quel compte écrit dans une boîte, et c'est voulu. Une app modifiée peut donc dépasser un peu 5 Go par ce chemin, et plus en changeant
+  d'adresse ; au pire, la messagerie entière ne prend que 20 % du disque, et les fichiers n'en souffrent pas.
+- **Réglages, profil, demandes** : deux coffres de 256 Kio au plus par compte, remplacés et non ajoutés ; une demande de contact coûte trois jetons anonymes sur 150 par jour ; un point de reprise fait 1 Mio au plus par groupe et
+  compte dans les octets du jour ; trois signalements par compte et par jour.
+- **Moments publics** : un jeton dit alors de quelle identité publique il vient, déjà connue par le Moment. Un jeton rendu puis échangé n'a plus ce lien. Un Moment gardé comme preuve après sa fin rend quand même sa place : la
+  garder dirait à l'auteur qu'il est signalé. Plus de sept jours en ligne (offres à venir) : la place n'est comptée que sept jours ; à régler avec l'abonnement.
 
 ### Coût
 

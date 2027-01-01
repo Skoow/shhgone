@@ -170,16 +170,18 @@ func TestFichiersMessagerie(t *testing.T) {
 	}
 }
 
-// Moments publics : fermés par défaut, jamais sans les signalements.
+// Moments publics : fermés par défaut, jamais sans les signalements ni les fichiers.
 func TestMomentsConfig(t *testing.T) {
-	ouverts := avec(comptesOK(), "SHH_SIGNALEMENTS", "1")
+	signales := avec(comptesOK(), "SHH_SIGNALEMENTS", "1")
+	ouverts := avec(signales, "SHH_FICHIERS", "1")
 	for v, voulu := range map[string]bool{"": false, "0": false, "1": true} {
 		env(t, avec(ouverts, "SHH_MOMENTS_PUBLICS", v))
 		if c, err := FromEnv(); err != nil || c.Moments != voulu {
 			t.Errorf("SHH_MOMENTS_PUBLICS=%q : %v %v", v, c.Moments, err)
 		}
 	}
-	for _, m := range []map[string]string{avec(ouverts, "SHH_MOMENTS_PUBLICS", "oui"), avec(comptesOK(), "SHH_MOMENTS_PUBLICS", "1")} {
+	for _, m := range []map[string]string{avec(ouverts, "SHH_MOMENTS_PUBLICS", "oui"), avec(signales, "SHH_MOMENTS_PUBLICS", "1"),
+		avec(avec(comptesOK(), "SHH_FICHIERS", "1"), "SHH_MOMENTS_PUBLICS", "1")} {
 		env(t, m)
 		if _, err := FromEnv(); err == nil {
 			t.Error("accepté")

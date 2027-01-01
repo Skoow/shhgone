@@ -30,7 +30,7 @@ Sans session : l'identité se prouve par sa signature. Le serveur ne relie donc 
 3. Au dernier, les octets doivent avoir l'empreinte signée, sinon tout est effacé. Le Moment devient visible seulement là.
 
 Refusés avant d'écrire : identité inconnue, introuvable (être public et introuvable se contredit) ou **jetable** ; identité bloquée, dès le 1er blocage (relu aussi à la
-fin) ; plus de 10 photos ou 10 vidéos ce jour ; photo de plus de 5 Mio, vidéo de plus de 50 Mio (3 min, D42-290) ; place pleine ou fichiers en pause.
+fin) ; plus de 10 photos ou 10 vidéos ce jour ; photo de plus de 5 Mio, vidéo de plus de 50 Mio (3 min, D42-290) ; place pleine ou fichiers en pause ; pas assez de jetons d'espace (le serveur dit combien il en manque).
 
 **Durée : celle de l'offre** (3, 7 ou 15 jours, D42-294, `server/internal/offres`), jamais lue dans la demande. Le serveur ne connaît encore l'abonnement de personne : 3 jours pour tous. Publier
 se fait sans session : il faudra donc un droit anonyme qui dise l'offre sans dire le compte, sinon le deuxième profil serait relié au premier.
@@ -103,15 +103,14 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
   rend, et ils ne se masquent plus seuls.
 - *Moyenne* : dix comptes de 30 jours masquent un Moment le jour même. L'auteur conteste, le propriétaire tranche.
 - *Moyenne* : 10 photos et 10 vidéos font 550 Mio par jour et par identité ; quelques centaines de comptes très actifs rempliraient la place des Moments. À revoir avant l'ouverture.
-- *Moyenne* : D42-289 compte les Moments dans l'espace en ligne (3, 10 ou 20 Go) avec les messages et fichiers. Le serveur ne peut pas faire cette somme : il ne sait pas quelles
-  boîtes sont à quelle identité, et c'est voulu. Le quota du jour tient déjà chaque identité à 1,6 Go en trois jours. L'app peut montrer un total, pas le serveur le tenir.
+- Les Moments comptent dans l'espace de 5 Go, avec les fichiers, par des jetons anonymes (`2027-01-01-gros-fichiers-et-espace-design.md` §3).
 - *Faible* : republier la même image sous un autre numéro. « Retirer et bloquer » y répond.
 - *Faible* : le quota du jour repart à zéro au redémarrage du serveur, comme les autres.
 - Ce qu'un téléphone a déjà reçu peut avoir été copié.
 
 ## 9. Fermé, et ce qui manque pour ouvrir
 
-`SHH_MOMENTS_PUBLICS` absent ou `0` : dossier non créé, routes inconnues (404), panneau muet. `1` exige `SHH_SIGNALEMENTS=1`.
+`SHH_MOMENTS_PUBLICS` absent ou `0` : dossier non créé, routes inconnues (404), panneau muet. `1` exige `SHH_SIGNALEMENTS=1` et `SHH_FICHIERS=1`.
 
 Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Reste : moteur (chiffrer, signer, vérifier ; la graine y est, vecteurs
 `engine/vectors/moment-public-v1.json`) ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des

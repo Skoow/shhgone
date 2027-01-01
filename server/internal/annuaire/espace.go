@@ -26,6 +26,8 @@ const (
 // Places : places données par les jetons d'espace (boites.Service).
 type Places interface {
 	RendrePlaces([]boites.Rendu) ([]boites.SortPlace, error)
+	PlacerMoment(ik [32]byte, m [16]byte, morceaux int, jetons []boites.JetonEspace) error
+	LibererMoments(vivant func(m [16]byte) bool) error
 }
 
 // ClesEspace : clés publiques signées des jours dont les jetons valent encore, par jour croissant ; fichiers fermés : aucune.
@@ -81,6 +83,22 @@ func (s *Service) EmettreEspace(ctx context.Context, c compte.Courante, jour int
 		return nil, compte.ErrLimit{Retry: s.lim.JourRetry()}
 	}
 	return cle.Signer(reqs)
+}
+
+// jetonsEspace : jetons vérifiés. Refus : ErrJeton ; ErrRequete (plus de boites.JetonsMax).
+func (s *Service) jetonsEspace(l [][]byte) ([]boites.JetonEspace, error) {
+	if len(l) > boites.JetonsMax {
+		return nil, ErrRequete
+	}
+	out := make([]boites.JetonEspace, len(l))
+	for i, j := range l {
+		jour, err := s.VerifierEspace(j)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = boites.JetonEspace{H: sha256.Sum256(j), Jour: jour}
+	}
+	return out, nil
 }
 
 // VerifierEspace : jour de la clé de ce jeton (boites.Espace) ; ErrJeton : faux ou échu.

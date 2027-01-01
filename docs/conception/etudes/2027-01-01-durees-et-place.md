@@ -201,7 +201,7 @@ Une app modifiée, ou beaucoup de faux comptes. « Ajouté » : codé avec cette
 | Réserver des fichiers sans rien envoyer | **Ajouté** : 30 Go créés par jour et par connexion, 100 Go par adresse IPv4 ou /48 (`limits/compte.go`) ; envoi muet effacé après 1 h (`boites/fichiers.go`) | un compte : 5 Go en sept jours, 10 Go au pire avec une app modifiée (`2027-01-01-gros-fichiers-et-espace-design.md` §3) |
 | Remplir la place des fichiers | plafond `SHH_STORAGE_MAX`, place réservée avant le premier octet. **Ajouté** : le dernier quart refuse les gros fichiers ; un seul gros par personne et par conversation | avec les jetons, il faudra encore environ 80 comptes gratuits. Seule l'attestation de l'app rend ces comptes chers |
 | Remplir la place des messages | 256 Mio par jour et par connexion, 768 Mio par IPv4 ou /48 ; 26 Mo par conversation ; un jeton par conversation créée | rien : 80 adresses pendant un jour entier, et l'alerte part avant |
-| Remplir la place des Moments | 10 photos et 10 vidéos par jour et par identité ; place à part. **Ajouté** : mêmes 30 et 100 Go que les fichiers | rien : ils restent hors de l'espace |
+| Remplir la place des Moments | 10 photos et 10 vidéos par jour et par identité ; place à part. **Ajouté** : mêmes 30 et 100 Go que les fichiers | **fait** : ils comptent dans l'espace, par jetons |
 | Remplir les comptes de demandes | 200 par boîte, 150 jetons par jour et par compte, 30 jours (`annuaire/boites.go`) | 150 par jour, contre 50 dans l'app : à ramener à 50 quand la création des conversations aura son propre jeton |
 | Grossir ses coffres | 256 Kio chacun, donc 512 Kio par compte au lieu de 20 ; 600 écritures par heure | rien : 10 000 faux comptes prennent 5 Go, et il faut 20 jours pour les créer |
 

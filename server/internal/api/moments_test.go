@@ -15,6 +15,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
@@ -22,8 +23,9 @@ import (
 func envMoments(t testing.TB) (envCompte, *annuaire.Service) {
 	t.Helper()
 	e, _ := envSignalements(t)
+	places := placesDe(t, e)
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now, Emetteur: "shhgone.test",
-		Signalements: true, Moments: true})
+		Signalements: true, Moments: true, Places: places})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +35,20 @@ func envMoments(t testing.TB) (envCompte, *annuaire.Service) {
 	}
 	e.servir(Reglages{Comptes: e.svc, Annuaire: a})
 	return e, a
+}
+
+// placeMoments : de quoi publier, sans jeton à présenter.
+func (e envCompte) placeMoments(t testing.TB, x gens) {
+	t.Helper()
+	db, err := boites.OuvrirBase(filepath.Join(e.dir, "messagerie.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	l := sha256.Sum256(append([]byte("shhgone/v1/places/moments"), x.ik()...))
+	if _, err := db.Exec(`INSERT INTO places(h, l, jour, moments) SELECT randomblob(32), ?, 86400000000, 1`, l[:]); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // geste de x : 0 lister, 1 supprimer, 2 contester, 3 publier.
@@ -64,6 +80,28 @@ func (x gens) corpsMoment() (corps map[string]any, m, octets []byte) {
 	sig := ed25519.Sign(x.priv, append(binary.BigEndian.AppendUint32(o, 1), h[:]...))
 	return map[string]any{"ik": enc.EncodeToString(x.ik()), "m": enc.EncodeToString(m), "sorte": 1, "morceaux": 1, "jour": jourEnv,
 		"empreinte": enc.EncodeToString(h[:]), "sig": enc.EncodeToString(sig), "geste": x.geste(3, m, sig)}, m, octets
+}
+
+// Sans place, le serveur dit combien de jetons il faut ; avec eux, le même Moment passe.
+func TestMomentJetons(t *testing.T) {
+	e, a := envMoments(t)
+	x := e.gens(t, remoteA, "bob")
+	if _, err := e.cdb.Exec(`UPDATE annuaire SET cle_recherche=randomblob(32) WHERE ik=?`, x.ik()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.PurgerMoments(); err != nil {
+		t.Fatal(err)
+	}
+	cles := e.clesEspace(t)
+	l := e.jetonsEspace(t, x.session, cles[len(cles)-1:])
+	c, _, _ := x.corpsMoment()
+	expect(t, e.poster("/api/moments", c), 409, `{"error":"espace","manque":1}`)
+	c["jetons"] = []string{l[0][:471] + "AAAA"}
+	expect(t, e.poster("/api/moments", c), 403, `{"error":"jeton"}`)
+	c["jetons"] = make([]string, 42)
+	expect(t, e.poster("/api/moments", c), 400, badRequest)
+	c["jetons"] = l[:1]
+	expect(t, e.poster("/api/moments", c), 200, "")
 }
 
 func corpsSignalementMoment(y gens, m []byte, motif byte, jeton string) map[string]any {
@@ -109,6 +147,7 @@ func TestMomentDeBoutEnBout(t *testing.T) {
 	if _, err := e.cdb.Exec(`UPDATE annuaire SET cle_recherche=randomblob(32) WHERE ik=?`, x.ik()); err != nil {
 		t.Fatal(err)
 	}
+	e.placeMoments(t, x)
 	m, octets := e.publierMoment(t, x)
 	f := e.fenetre(t, y.session)
 	l := e.lister(t, x, f)
@@ -192,6 +231,7 @@ func BenchmarkMomentAPI(b *testing.B) {
 	if _, err := e.cdb.Exec(`UPDATE annuaire SET cle_recherche=randomblob(32)`); err != nil {
 		b.Fatal(err)
 	}
+	e.placeMoments(b, x)
 	e.publierMoment(b, x)
 	for b.Loop() {
 		if w := e.poster("/api/moments/mine", x.corpsGeste(0, nil, nil)); w.Code != 200 && w.Code != 429 {
@@ -208,6 +248,7 @@ func TestMomentPlaceDuJour(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _, _ := x.corpsMoment()
+	e.placeMoments(t, x)
 	place := e.srv.lim.AllowPlaceFichiers(netip.MustParseAddr("198.51.100.7"))
 	une := segments.TotalSize(1)
 	if _, ok := place(limits.PlaceFichiersPer48Jour - une); !ok {
