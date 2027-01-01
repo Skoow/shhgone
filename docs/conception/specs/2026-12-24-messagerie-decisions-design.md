@@ -2056,7 +2056,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-300, l'épingle finit dans les notes, aucun transfert** (décision du propriétaire, 1er janvier 2027 ; complète D42-127 et D42-299) :
   - **Aucun transfert** d'un message vers quelqu'un d'autre : ce qui est écrit à une personne reste avec elle. « Transférer » est retiré de la sélection de messages. Copier un texte reste possible.
   - **Fin de l'épingle** : au bout des 24 h, le message quitte la discussion chez tout le monde et entre dans « Notes pour moi » de la personne qui a mis l'épingle, **à gauche**, avec le nom de son auteur et son
-    heure d'origine. Ce qu'on écrit soi-même dans ses notes est **à droite**. Sans réaction, sans coche, sans minuteur.
+    heure d'origine (changé par D42-303 : sans nom ni heure d'origine). Ce qu'on écrit soi-même dans ses notes est **à droite**. Sans réaction, sans coche, sans minuteur.
   - **Jamais dans les notes** : épingle retirée avant la fin ou remplacée par une autre ; message effacé par son auteur avant la fin ; message protégé, à vue unique, question, sondage, rendez-vous sûr, position en
     direct, contact, gros fichier pas encore téléchargé.
   - **Les notes ne s'effacent jamais seules**, même si leur auteur est bloqué ensuite. Toucher une note ouvre son menu (choisir, copier, supprimer, D42-302) ; la fiche des notes les nettoie toutes.
@@ -2113,3 +2113,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Menu d'un appui long** : rond derrière chaque icône (n° 3), transparence du n° 5, taille entre le n° 5 et le n° 6.
   - **Envoi direct de téléphone à téléphone** : plus tard (choix de la session, non contesté).
   - **Site** : pas de présentation à la manière d'Apple. Montrer au propriétaire des directions très différentes avant de choisir.
+  - **Codé, moteur et pont : épingle et notes** (1er janvier 2027) :
+    - **message écrit seulement**, refusé ailleurs à l'envoi comme à la réception : une app modifiée qui épingle une photo ne retient rien chez l'autre. Retirer l'épingle d'un autre ne fait rien ;
+    - **la note ne mène à personne** : ni nom, ni clé, ni discussion, ni groupe, ni identifiant du message, ni heure d'origine (elle prend celle où elle entre dans les notes). Son identifiant est tiré au hasard quand on épingle
+      et attend dans la discussion ; l'épingle finie, il en part. App tuée entre les deux écritures : une note, pas deux ; il n'y a que dans cet instant que le disque relie les deux. Une ancienne écriture de la
+      discussion peut rester chiffrée dans le journal du téléphone jusqu'au tassement suivant ;
+    - **épingler de nouveau** un message déjà noté fait une seconde note : rien ne permet plus de savoir qu'il l'était ;
+    - **notes d'avant** : à l'ouverture, l'auteur, le nom, l'heure d'envoi et l'identifiant d'origine partent, du disque aussi. Un fichier épinglé, scellé au nom de sa discussion, ne se garde pas ;
+    - **à soi** : un texte, une liste (un titre facultatif, une ligne par case, modifiée d'un coup) ou un vocal. Photo, vidéo et document sont refusés par le moteur. Une seule note en haut ;
+    - **compte effacé du serveur ou banni** : le serveur refuse la passkey ; elle rouvre alors ce que ce téléphone garde, sans le serveur. Les messages s'effacent à leur heure, les notes restent, rien ne part. Après chaque
+      lancement, la passkey est demandée deux fois (le téléphone ne sait pas d'avance que le compte n'existe plus). Ouvrir un autre compte sur ce téléphone ne les efface pas ;
+    - **nouveau téléphone** : le transfert n'existe pas encore ; les notes y entreront avec les messages. D'ici là elles restent sur l'ancien ;
+    - **app modifiée** : elle peut garder le nom de l'auteur, comme une capture d'écran. Le serveur ne voit ni épingle ni note.
