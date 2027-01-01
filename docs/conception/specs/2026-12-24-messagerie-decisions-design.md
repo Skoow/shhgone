@@ -1985,3 +1985,19 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Lire** : textes, photos et Moments signalés s'ouvrent sur l'ordinateur ; la clé, redemandée à chaque dossier, n'en sort jamais.
   - **Limites** : un autre programme du même ordinateur peut lire le cookie ou le clavier ; une vidéo est décodée par le navigateur sans être redessinée ; programme sans certificat d'éditeur, donc
     un avertissement à la première ouverture.
+- **D42-297, mêmes formes partout** (demande du propriétaire, 1er janvier 2027 ; dans la maquette, à porter dans l'app ; corrige D42-291 et D42-294) :
+  - **Règle** : une même chose a la même forme et la même place partout. L'heure est petite, grise, en bas à droite (Discussions, Appels, historique, avis). Ce qui finit tient dans un seul bouton en bas
+    de la bulle : le geste, puis le temps qui reste (« 5 h 42 », « 59 min », « 45 s »), et le contour qui se vide (gros fichier, position en direct, On se rejoint, rendez-vous sûr, Je rentre).
+  - **Onglets sans titre** : Appels, Discussions, Contacts, Carte et Réglages commencent par leur contenu ; le nom de l'onglet est déjà en bas.
+  - **Demandes** : un visage et un nombre à droite de la recherche. Provisoire : six places proposées au propriétaire.
+  - **Catégories** : non choisie, seul le logo est en couleur ; choisie, la bulle est en couleur. Même forme au partage d'un Moment, toutes visibles.
+  - **Code secret** : quatre cases, six dès le cinquième chiffre ; 4 ou 6 chiffres, jamais 5 ; aucun réglage.
+  - **Position sur la fiche** : contour fin, « En temps réel » posé dessus en haut à gauche. **Visage non reconnu** : une flèche prend la place du cadenas, sans phrase.
+  - **Renvoyer un gros fichier** : un envoi neuf depuis le téléphone, avec son avancée ; fichier absent du téléphone, on le choisit de nouveau. Gros à partir de 50 Mo, 3 Go au plus, gardé 6 h
+    (le propriétaire pensait à 1 h ; 6 h recommandées, à confirmer).
+  - **Infos d'un message** : Envoyé, Reçu, Lu, Effacé, reliés. **Menu d'un message** : dix formes proposées, à choisir.
+  - **Âge d'une identité** : la constellation est remplacée par un petit astre à côté du nom ; le toucher dit le mois. Cinq séries proposées, à choisir.
+  - **Retirés** : Confort offert, « Qui voit quoi » (reste « Qui voit ma position », dans Confidentialité), neuf « i ». **Espace** : 3, 5 et 10 Go ; les messages écrits ne comptent pas.
+  - **Fin d'abonnement** : rien n'est effacé ; deuxième profil en lecture et réponse ; jetable jusqu'à sa fin ; au-delà de l'espace, ni fichier ni Moment nouveaux.
+  - **Je rentre** : l'itinéraire s'ouvre dans Plans, Google Maps ou Waze, qui reçoit l'adresse. Ces apps ne donnent pas leur heure d'arrivée : Shhgone ne connaît pas les bouchons.
+  - **Canaux** : administrateurs cachés (accord du propriétaire) ; un canal signalé dont l'auteur reste introuvable n'est pas fermé seul, il passe en tête de la file et ne publie plus.

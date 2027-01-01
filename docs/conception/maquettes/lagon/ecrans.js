@@ -21,7 +21,7 @@ const ti = (t, k) => INFOS[k] ? `<span class="lt">${t}${pi(k)}</span>` : t;
 // Le haut d'une fiche, le même partout : contact, appel, proche, membre, groupe, canal. Photo, nom, nom de compte, puis au plus trois gestes [icône, mot, attributs].
 const joindre = (k) => [["phone!", "Appeler", `data-va="appel" data-q="${k}"`], ["chat-circle-dots!", "Message", `data-va="conversation" data-q="${k}"`], ["video-camera!", "Vidéo", `data-va="appel" data-q="${k}" data-video="1"`]];
 const etoile = (k) => CONTACTS.includes(k) ? `<button class="etoile" role="switch" aria-checked="${FAVORIS.has(k)}" data-a="favori" data-k="${k}" aria-label="Favori">${ic("star")}${ic("star!")}</button>` : "";
-const hautFiche = (k, { nom = nomc(k) + pastille(k), sous = `@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}`, actes = joindre(k), coin = etoile(k) } = {}) => `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nom}</h2>${coin}<small>${sous}</small>${actes.length ? `<div class="trio joindre3">${actes.map(([i, t, d]) => `<button ${d}>${ic(i)}${t}</button>`).join("")}</div>` : ""}</div>`;
+const hautFiche = (k, { nom = nomc(k) + pastille(k) + (k === "notes" ? "" : astre(k)), sous = `@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}`, actes = joindre(k), coin = etoile(k) } = {}) => `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nom}</h2>${coin}<small>${sous}</small>${actes.length ? `<div class="trio joindre3">${actes.map(([i, t, d]) => `<button ${d}>${ic(i)}${t}</button>`).join("")}</div>` : ""}</div>`;
 const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
 const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" ${p}>${t}</button>`;
 
@@ -97,7 +97,7 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 const champCle = `<div class="clef tape">${Array.from({ length: 8 }, (_, i) => `<label><i>${i + 1}</i><input data-s="clef" maxlength="39" aria-label="Groupe ${i + 1} sur 8" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>`).join("")}</div>`;
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
 // Un événement dans le fil : qui, quoi, et un détail. La couleur dit si c'est bon, à temps ou à surveiller.
-const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${b}<button class="evx" data-a="supevt" aria-label="Effacer cette information">${ic("x")}</button></div>`;
+const evt = (i, t, d = "", { k, b = "", c = "", h = d.match(/^À (\d\d:\d\d)$/)?.[1] } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d && !h ? `<small>${d}</small>` : ""}</span>${h ? `<time>${h}</time>` : ""}${b}<button class="evx" data-a="supevt" aria-label="Effacer cette information">${ic("x")}</button></div>`;
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${i === "shield-warning" ? avs(k) : `${av(k)}<i>${ic(i)}</i>`}</div><b>${t}</b><p>${d}</p><button data-a="code">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 // Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
@@ -109,13 +109,14 @@ const MARQ = { ok: "Sur ce téléphone", rate: "Échec", une: "Une seule vue" };
 const pastf = (p) => `<i class="marq ${p}" role="img" aria-label="${MARQ[p]}"></i>`, rondf = (i, p) => `<span class="rondf"><span>${i}</span>${p ? pastf(p) : ""}</span>`;
 const fichier = (n) => { const e = n.split(".").pop().slice(0, 4).toUpperCase(); return `<svg class="feuillef" viewBox="0 0 32 40" aria-hidden="true"><path d="M20 1.5H6A4.5 4.5 0 0 0 1.5 6v28A4.5 4.5 0 0 0 6 38.5h20a4.5 4.5 0 0 0 4.5-4.5V12ZM20 1.5V8a4 4 0 0 0 4 4h6.5"/><text x="16" y="29" text-anchor="middle" style="font-size:${e.length > 3 ? 8.5 : 10.5}px">${e}</text></svg>`; };
 // Une photo reçue, ou un document pas encore sur ce téléphone.
+const envoieGros = (x, n, t) => { x.ajoute(docu(n, t) + `<button class="dansb non" data-a="stopgros">Annuler</button>`, "fic"); const m = $$(".fil .b.fic", x.el).pop(), d = $(".docu", m), T = parseFloat(t.replace(",", ".")), t0 = performance.now(); d.classList.add("charge");
+  const tic = (v) => { if (!d.isConnected) return; const p = Math.max(0, Math.min(1, (v - t0) / 4200)); m.style.setProperty("--p", p); $("em", d).textContent = `Envoi, ${(p * T).toFixed(1).replace(".", ",")} sur ${t}`; if (p < 1) return requestAnimationFrame(tic); d.classList.remove("charge"); $("em", d).textContent = `${t}, en attente`; $(".dansb", m).outerHTML = tempo("Annuler", "stopgros", Date.now() + GROS_H * 36e5, GROS_H * 3600); }; requestAnimationFrame(tic); };
 const telechargeable = (b) => $("[data-a=telecharge]", b) || b.matches(".photo:not(.moi,.prot)") && $(".vue", b) && !$(".unique,.garde", b);
 const marqueTel = (b) => { if (b && !$(".garde", b)) b.insertAdjacentHTML("beforeend", `<span class="garde" role="status">${ic("download-simple")}Téléchargée</span>`); };
-// Un gros fichier (plus de 100 Mo) : 2 Go au plus, un seul en attente à la fois, 12 h sur le serveur depuis l'envoi. Effacé 30 s après un téléchargement vérifié ;
-// à la fin des 12 h sans téléchargement, la discussion le dit à celui qui l'a envoyé et propose de le renvoyer.
-const GROS_MAX = 2, GROS_H = 12, resteGros = (fin) => { const m = Math.max(0, Math.round((fin - Date.now()) / 6e4)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
-const docu = (n, t, etat, une, fin) => `<div class="docu ${une ? "une" : ""} ${etat === "rate" ? "rate" : ""}" data-n="${n}" data-t="${t}">${rondf(fichier(n), une ? "une" : MARQ[etat] && etat)}<span><b>${n}</b><br><em>${etat === "rate" ? "Pas téléchargé" : t}${une ? " · Une seule vue" : ""}</em></span></div>${etat !== "demande" && etat !== "rate" ? "" : `<button class="dansb" data-a="telecharge">${etat === "rate" ? ic("arrow-clockwise") + "Réessayer" : une ? "Ouvrir" : ic("download-simple") + "Télécharger"}</button>${fin ? `<small class="fing">${ic("hourglass-medium")}Encore <b data-fing="${fin}">${resteGros(fin)}</b></small>` : ""}`}`;
-setInterval(() => $$("[data-fing]").forEach((b) => (b.textContent = resteGros(+b.dataset.fing))), 30000);
+// Un gros fichier (50 Mo et plus) : 3 Go au plus, un seul en attente à la fois, gardé GROS_H heures depuis la fin de l'envoi. Effacé 30 s après un téléchargement vérifié ;
+// sans téléchargement, le serveur n'a plus rien : « Renvoyer » refait un envoi neuf depuis ce téléphone.
+const GROS_H = 6;
+const docu = (n, t, etat, une, fin) => `<div class="docu ${une ? "une" : ""} ${etat === "rate" ? "rate" : ""}" data-n="${n}" data-t="${t}">${rondf(fichier(n), une ? "une" : MARQ[etat] && etat)}<span><b>${n}</b><br><em>${etat === "rate" ? "Pas téléchargé" : t}</em></span></div>${etat !== "demande" && etat !== "rate" ? "" : fin ? tempo("Télécharger", "telecharge", fin, GROS_H * 3600, "download-simple") : `<button class="dansb" data-a="telecharge">${etat === "rate" ? ic("arrow-clockwise") + "Réessayer" : une ? "Ouvrir" : ic("download-simple") + "Télécharger"}</button>`}`;
 // « sur » : les membres du groupe ; « duree » : celle du vote, en heures. Le contour de la fin se vide comme celui d'un message.
 const sondage = (q, l, multi, fin, cache, h, sur, duree = h) => `<div class="sond ${cache ? "cache" : ""}" data-t="${Date.now() + h * 36e5}" data-multi="${multi ? 1 : ""}" data-sur="${sur}" data-v="${l.reduce((a, r) => a + r[1], 0)}"><div class="qs"><b>${q}</b><small>${multi ? "Plusieurs réponses" : "Une seule réponse"}<span class="votes"></span></small></div>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><i class="rv">${ic("check")}</i><span>${o}</span><em></em></button>`).join("")}<small style="--duree:${duree * 3600}s;--deja:${(h - duree) * 3600}s"><svg class="finvote" aria-hidden="true"><rect pathLength="1"/></svg>${cache ? fin.replace("Fin", "Résultats") : fin}</small></div>`;
 const REPS_MAX = 6, repN = (n) => `<label class="choix1"><i class="rv"></i><input data-s="sond" placeholder="Réponse ${n}" aria-label="Réponse ${n}" maxlength="60" autocomplete="off"><button data-a="moinsrep" aria-label="Retirer cette réponse">${ic("x")}</button></label>`;
@@ -259,7 +260,7 @@ const compare = () => `<div class="cmp" role="table" aria-label="Comparer les of
 const glisseOffre = (f) => { const i = f.scrollLeft > (f.scrollWidth - f.clientWidth) / 2 ? 1 : 0, e = f.closest(".ecran"); if (i === offre) return; offre = i; $$(".ofr", f).forEach((b, j) => b.setAttribute("aria-checked", j === i)); e.dataset.o = i; $(".achat .gros", e).textContent = `Choisir ${OFFRES[i].n}`; };
 // --- écrans
 Object.assign(ECRANS, {
-  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b>${pastille("moi")}<br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("users", "Mes identités", IDS.length, "identites"))}${gr(rg("etincelle", "Abonnement", confortOn ? OFFRES[offre].n : "", "@confort"))}
+  reglages: () => `<div class="ecran"><h1 class="vhid">Réglages</h1><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b>${pastille("moi")}<br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("users", "Mes identités", IDS.length, "identites"))}${gr(rg("etincelle", "Abonnement", confortOn ? OFFRES[offre].n : "", "@confort"))}
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrouillage", OPT.delai[2][OPT.delai[3]], "@verrou"), partagee() ? "" : rg("lifebuoy", "Famille", "", "@famille"), rg("user-sound", "Ma voix", voixDefaut === "Normale" ? "Non modifiée" : `Changée : ${voixDefaut}`, premium() ? "voix" : "@confort"))}
     ${section("Apparence", inter("sun", `Thème automatique<small>${themeFixe ? "Je choisis clair ou nuit" : "Clair ou nuit, comme le téléphone"}</small>`, "themeauto", !themeFixe) + (themeFixe ? inter("moon", `Thème nuit<small>${nuitOn() ? "Fond sombre" : "Fond clair"}</small>`, "themenuit", nuitOn()) : ""), rg("palette", "Couleurs", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Mes données", `1,2 Go utilisés sur ${placeMax()}`, "mesdonnees"), rg("info", "À propos", "", "@apropos"), rg("sign-out", "Se déconnecter", "", "deconnecte"))}
@@ -474,7 +475,7 @@ const ACT = {
     const essai = () => setTimeout(() => {
       const f = $(".face", p); if (!f) return; if (!essaiRate) return devoile(x, s, c); n++;
       if (n === 3) return rate(m, "Visage non reconnu", "Message effacé");
-      grandit(p, () => { f.innerHTML = `${CADENAS}<b>Visage non reconnu<span><em>Toucher pour réessayer</em>${marques(n)}</span></b><button class="toucher" data-a="refface" aria-label="Réessayer"></button>`; }); voit(); if (!fige()) $(".cad", f).animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
+      grandit(p, () => { f.innerHTML = `<span class="cad encore">${ic("arrow-clockwise")}</span><b>Visage non reconnu<span>${marques(n)}</span></b><button class="toucher" data-a="refface" aria-label="Réessayer"></button>`; }); voit(); if (!fige()) $(".cad", f).animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
       p.refaire = () => { grandit(p, () => { f.innerHTML = scan.replace("</b>", marques(n) + "</b>"); }); essai(); };
     }, 900); essai();
   },
@@ -539,13 +540,13 @@ const ACT = {
   lienneuf(x, b) { const l = GROUPES[x.qui].lien = hasard(22), s = $(".lienc span", x.el); s.textContent = `shhgone.com/g#${l}`; if (!fige()) s.animate([{ opacity: 0, transform: "translateY(8px)" }, {}], { duration: T3, easing: VITE }); x.fait(b, "L'ancien ne marche plus"); },
   membre(x, b) {
     const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k), ami = CONTACTS.includes(k) || PROCHES.has(k); x.membre = k;
-    x.feuille(`${hautFiche(k, { coin: "", actes: ami ? joindre(k) : [["user-plus", "Ajouter", `data-a="ajouter" data-k="${k}"`], ["chat-circle-dots!", "Message", `data-a="ouvre" data-k="${k}"`]] })}${ami ? "" : anciennete(k)}${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du ${g.canal ? "canal" : "groupe"}</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`);
+    x.feuille(`${hautFiche(k, { coin: "", actes: ami ? joindre(k) : [["user-plus", "Ajouter", `data-a="ajouter" data-k="${k}"`], ["chat-circle-dots!", "Message", `data-a="ouvre" data-k="${k}"`]] })}${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du ${g.canal ? "canal" : "groupe"}</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`);
   },
   admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; poseSys(x, evt("star", NOMS[x.membre], a ? "N'est plus administrateur" : "Nommé administrateur", { k: x.membre })); x.ferme(); relit(x); },
   retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); poseSys(x, evt("sign-out", NOMS[x.membre], `Retiré du ${g.canal ? "canal" : "groupe"}`, { k: x.membre })); x.ferme(); relit(x); },
   entre(x, b) { entrer(x, [b.closest(".dem").dataset.k]); }, toutaccepter(x) { entrer(x, GROUPES[x.qui].d.map((d) => d[0])); },
   entrepas(x, b) { const g = GROUPES[x.qui], k = b.closest(".dem").dataset.k; replie(b.closest(".dem"), () => { g.d = g.d.filter((d) => d[0] !== k); relit(x); }); },
-  demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${anciennete(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
+  demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui], k = x.membre, l = $(`.dem[data-k="${k}"]`, x.el), fin = () => { g.d = g.d.filter((d) => d[0] !== k); relit(x); }; x.ferme(); l ? replie(l, fin) : fin(); },
   // fichiers
   image(x, b) { const [t, f] = PELLICULE[b?.dataset.i] || [0, 0]; x.photo = t ? teintee(t) : ""; x.prise = null; x.film = f; x.muet = false; x.selfie = false; x.feuille(`${aOuvrir(`<img class="apercu" src="${x.photo || paysage}" alt="${x.film ? "Vidéo" : "Photo"} choisie">${x.film ? lecteur(x.film) : ""}`, x.film ? "la vidéo" : "la photo")}${$(".prisevue", x.el) ? `<p class="marquep">${x.film ? "Vidéo" : "Photo"} du téléphone, sans marque</p>` : ""}${envois(x)}`); $(".prisevue", x.el)?.remove(); },
@@ -635,7 +636,7 @@ const ACT = {
   telecharge(x, b) {
     const m = b.closest(".b"), d = $(".docu", m), r = $(".rondf", d), une = d.matches(".une"), [taille, u] = d.dataset.t.split(" "), T = parseFloat(taille.replace(",", ".")), fr = (v) => T < 10 ? v.toFixed(1).replace(".", ",") : Math.round(v);
     d.classList.remove("rate"); d.classList.add("charge"); $(".marq.rate", r)?.remove(); $("em", d).textContent = `0 sur ${taille} ${u}`; d.insertAdjacentHTML("beforeend", `<button class="finc" data-a="arretedoc" aria-label="Annuler">${ic("x")}</button>`);
-    const h = b.offsetHeight, mt = getComputedStyle(b).marginTop; $(".fing", m)?.remove(); b.disabled = true; b.style.overflow = "hidden"; b.style.minHeight = 0; b.style.padding = 0;
+    const h = b.offsetHeight, mt = getComputedStyle(b).marginTop; b.disabled = true; b.style.overflow = "hidden"; b.style.minHeight = 0; b.style.padding = 0;
     b.animate([{ height: h + "px", marginTop: mt, opacity: 1 }, { height: 0, marginTop: 0, opacity: 0 }], { duration: fige() ? 0 : T3, easing: VITE, fill: "forwards" }).onfinish = () => b.remove();
     const t0 = performance.now(), tic = (t) => {
       if (!d.isConnected) return; const p = Math.max(0, Math.min(1, (t - t0) / 2200)); m.style.setProperty("--p", p); $("em", d).textContent = `${fr(p * T)} sur ${taille} ${u}`; if (p < 1) return requestAnimationFrame(tic);
@@ -644,7 +645,9 @@ const ACT = {
     };
     requestAnimationFrame(tic);
   },
-  renvoiegros(x, b) { b.closest(".sys").remove(); x.ajoute(docu("Chantier.mov", "1,8 Go") + `<small class="fing">${ic("hourglass-medium")}Encore <b data-fing="${Date.now() + GROS_H * 36e5}">${GROS_H} h 00</b></small>`, "fic"); },
+  // Le fichier repart de ce téléphone, du début. S'il n'y est plus, on le choisit de nouveau.
+  renvoiegros(x, b) { const e = b.closest(".sys"), n = $("b", e).textContent; if (x.sansoriginal) { x.sansoriginal = false; return x.feuille(`<h2>Fichier introuvable</h2><div class="dessinf">${duo2("file")}<p><b>${n}</b> n'est plus sur ce téléphone.</p></div>${gros("Choisir le fichier", "ferme")}`); } e.remove(); envoieGros(x, n, "1,8 Go"); },
+  stopgros(x, b) { b.closest(".b").remove(); x.dit("Envoi annulé"); },
   arretedoc(x, b) { const d = b.closest(".docu"); d.outerHTML = docu(d.dataset.n, d.dataset.t, "demande", d.matches(".une")); },
   ouvredoc(x, b) { const m = b.closest(".b"), d = $(".docu", m), une = d.matches(".une"); vision(x, pageDoc(d.dataset.n), une ? m : null, une ? "Effacé en fermant" : ""); },
   voirenvoi(x, b) { const c = b.parentNode, i = $("img", c); vision(x, i ? `<img src="${i.src}" alt="${i.alt}">${$(".lecv", c) ? `<div class="film"><i></i></div>` : ""}` : pageDoc("Programme.pdf"), null, "", i); const v = $$(".vision", x.el).pop(); v.classList.add("avant"); $(".rond", v).innerHTML = ic("caret-left"); $(".rond", v).setAttribute("aria-label", "Précédent"); glisseRetour(x, v); },
@@ -713,7 +716,7 @@ const ACT = {
   essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["chat"], ["message"], ["photo", 1, 2], ["ecran"]].map((c) => capture("awa", ...c)).join("")); verifie(x); }, 500); },
   bloqueh(x) { x.sur(`Bloquer ${NOMS[x.qui]} ?`, "Les messages sont effacés des deux côtés. Cette personne ne peut plus écrire, avec aucune de ses identités, et voit qu'elle est bloquée.", "Bloquer", "bloqueoui"); },
   cadreok(x) { photoMoi = x.cadreok(); $(".vision", x.el).remove(); relit(x); },
-  essairegarde(x) { x.va("discussions"); previens(x, "papa", "map-pin", "A consulté ma position"); },
+  essairegarde(x) { x.va("discussions"); previens(x, "papa", "map-pin", "A vu ma position"); },
   secoursle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },

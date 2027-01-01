@@ -115,7 +115,7 @@ Object.assign(ACT, {
   rdv(x) { const g = GROUPES[x.qui], n = g ? "Le groupe" : NOMS[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2>${dits([["bell", "Deux rappels,", "5 minutes puis 1 minute avant"], ["map-pin", "Sans réponse,", "ma position part en direct"], ["user", "Moi seul", "peux l'arrêter"]])}<div class="champl"><input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120"></div><p class="etiq">${n} reçoit votre position sans réponse dans</p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "segm")}${gros("Commencer", "rdvgo", "", "disabled")}`); },
   rdvgo(x) {
     const k = GROUPES[x.qui] ? GROUPES[x.qui].m.find((m) => m !== "moi") : x.qui, lieu = esc($("[data-id=lieu]", x.el).value.trim()), t = Date.now() + [1, 2, 3, 5][$(".feuille .seg [aria-checked=true]", x.el).dataset.i] * 36e5; x.ferme();
-    x.ajoute(`<div class="rdv moncote" data-k="${k}"><b>${ic("shield-check")}Rendez-vous sûr</b>${heureRdv("Réponse avant", t)}<span class="veilleur" role="status">${av(k)}<em>${NOMS[k]}<small>Demande envoyée</small></em></span><div><button data-a="rdvplus">+ 30 min</button><button class="p" data-a="rdvfin">Je vais bien</button></div></div>`, "riche"); decompte();
+    x.ajoute(`<div class="rdv moncote" data-k="${k}"><b>${ic("shield-check")}Rendez-vous sûr</b>${heureRdv("Réponse avant", t, 1)}<span class="veilleur" role="status">${av(k)}<em>${NOMS[k]}<small>Demande envoyée</small></em></span><div class="finit">${bienRdv(t)}</div></div>`, "riche"); decompte();
     const r = $$(".rdv.moncote", x.el).pop(), v = $(".veilleur", r); RDVS.push({ x, q: x.qui, k, t, r, lieu, e: 0, moi: true });
     setTimeout(() => { if (!v.isConnected || r.matches(".bien,.vif")) return; v.classList.add("ok"); $("small", v).textContent = "Veille acceptée"; v.insertAdjacentHTML("beforeend", ic("check-circle!")); }, 3200);
   },
@@ -128,8 +128,9 @@ Object.assign(ACT, {
 });
 // Un rendez-vous vit ici tant qu'il n'est pas fini : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 dernière minute, 4 position en direct.
 const RDVS = [], leRdv = (b) => RDVS.find((d) => d.r === b.closest(".rdv") || d.b?.contains(b));
-const heureRdv = (t, h) => `<div class="rh"><button data-a="rdvavance" tabindex="-1"><small>${t}</small><time>${heure(h)}</time></button><em data-rebours="${h}"></em></div>`;
-const remetRdv = (d) => { const h = d.t + (d.e === 3 ? 6e4 : 0); $(".rh time", d.r).textContent = heure(d.t); $("[data-rebours]", d.r).dataset.rebours = h; if (d.b) $("[data-rebours]", d.b).dataset.rebours = h; decompte(); };
+const heureRdv = (t, h, moi) => `<div class="rh"><button data-a="rdvavance" tabindex="-1"><small>${t}</small><time>${heure(h)}</time></button>${moi ? `<button class="plust" data-a="rdvplus">+ 30 min</button>` : `<em data-rebours="${h}"></em>`}</div>`;
+const bienRdv = (fin) => tempo("Je vais bien", "rdvfin", fin, Math.max(60, Math.round((fin - Date.now()) / 1000)));
+const remetRdv = (d) => { const h = d.t + (d.e === 3 ? 6e4 : 0); $(".rh time", d.r).textContent = heure(d.t); if (d.moi) $(".finit", d.r).innerHTML = bienRdv(h); else $("[data-rebours]", d.r).dataset.rebours = h; if (d.b) $("[data-rebours]", d.b).dataset.rebours = h; decompte(); };
 const otebande = (d) => { const b = d.b; d.b = null; if (!b) return; b.classList.add("part"); setTimeout(() => b.remove(), 300); };
 // Le rappel : vibration et son à lui si les sons sont ouverts, et une bande où l'on répond d'un geste, sur tout écran.
 function rappelRdv(d) {

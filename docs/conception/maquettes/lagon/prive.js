@@ -62,13 +62,11 @@ Object.assign(ACT, {
     const k = b.dataset.k; caches.add(k); revele = false; x.va("discussions"); x.dit(directs.get(k) & 1 ? "Cachée. Votre position reste partagée" : "Cachée partout, sauf avec le code", 0, 0, "eye-slash");
   },
   decache(x, b) { const k = b.dataset.k; caches.delete(k); relit(x); },
-  // Quatre cases, ou six au choix ; ensuite, toujours le nombre du code enregistré.
-  codeprive(x, b) { x.acacher = b?.dataset.k; scanne(x, () => { x.feuille(`<h2>Code secret</h2><p class="aide">Pour revoir les discussions cachées, taper ce code dans Rechercher.</p><label class="codec"><input data-s="prive" inputmode="numeric" aria-label="Nouveau code" autocomplete="off"></label><button class="codel" data-a="codelong"></button>${gros("Enregistrer", "codepriveok", "", "disabled")}`); casesPrive(x, codePrive?.length || 4); $("[data-s=prive]", x.el).focus({ preventScroll: true }); }); },
-  codelong(x) { casesPrive(x, $$(".codec i", x.el).length === 4 ? 6 : 4); $("[data-s=prive]", x.el).focus({ preventScroll: true }); },
+  // Quatre cases ; un cinquième chiffre en ouvre six. Un code fait donc 4 ou 6 chiffres, sans réglage.
+  codeprive(x, b) { x.acacher = b?.dataset.k; scanne(x, () => { x.feuille(`<h2>Code secret</h2><p class="aide">Pour revoir les discussions cachées, taper ce code dans Rechercher.</p><label class="codec"><input data-s="prive" inputmode="numeric" aria-label="Nouveau code, 4 ou 6 chiffres" maxlength="6" autocomplete="off"></label>${gros("Enregistrer", "codepriveok", "", "disabled")}`); SAISIE.prive(x, $("[data-s=prive]", x.el)); $("[data-s=prive]", x.el).focus({ preventScroll: true }); }); },
   refermec(x) { revele = false; relit(x); },
   codepriveok(x) { codePrive = $("[data-s=prive]", x.el).value; const k = x.acacher; x.acacher = 0; if (k) return ACT.cache(x, { dataset: { k } }); x.ferme(); x.dit("Code enregistré"); },
 });
-const casesPrive = (x, n) => { const c = $(".codec", x.el), i = $("input", c); $$("i", c).forEach((z) => z.remove()); c.insertAdjacentHTML("beforeend", "<i></i>".repeat(n)); c.dataset.n = n; i.maxLength = n; $(".codel", x.el).textContent = n === 4 ? "Utiliser 6 chiffres" : "Utiliser 4 chiffres"; SAISIE.prive(x, i); };
-SAISIE.prive = (x, i) => { const l = $$("i", i.parentNode), v = i.value.replace(/\D/g, "").slice(0, l.length), n = v.length; if (v !== i.value) i.value = v; l.forEach((c, k) => { c.classList.toggle("on", k < n); c.classList.toggle("ici", k === n); }); $(".feuille .gros", x.el).disabled = n < l.length; };
+SAISIE.prive = (x, i) => { const v = i.value.replace(/\D/g, "").slice(0, 6), n = v.length, t = n > 4 ? 6 : 4, c = i.parentNode; if (v !== i.value) i.value = v; if ($$("i", c).length !== t) { $$("i", c).forEach((z) => z.remove()); c.insertAdjacentHTML("beforeend", "<i></i>".repeat(t)); } $$("i", c).forEach((z, k) => { z.classList.toggle("on", k < n); z.classList.toggle("ici", k === n); }); $(".feuille .gros", x.el).disabled = n !== t; };
 // Le bon code tapé dans la recherche puis validé au clavier montre les discussions cachées ; un mauvais ne se distingue pas d'une recherche vide.
 const chercheCode = (x, i) => { if (!codePrive || i.value.trim() !== codePrive) return i.blur(); i.value = ""; i.blur(); revele = true; relit(x); };

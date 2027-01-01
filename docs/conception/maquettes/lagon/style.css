@@ -238,7 +238,6 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .dem .p{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left}
 .ligne.d{color:var(--danger)}.ligne small{color:var(--gris);font-size:15px}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.trio button{display:grid;justify-items:center;gap:6px;padding:12px 4px;border-radius:20px;background:var(--creux);color:var(--danger);font-size:13.5px;font-weight:500}.trio .ic{width:22px;height:22px}
-.infos{display:grid;grid-template-columns:auto 1fr;gap:12px 20px}.infos dt{color:var(--gris);font-weight:400;font-size:16px;margin:0}.infos dd{margin:0;text-align:right;color:var(--encre);font-size:16px}
 .pied .ic{width:12px;height:12px;margin-right:-3px}.sep{width:1px;height:10px;background:currentColor;opacity:.4}.mod{opacity:.8}
 .ecritb{--dep:56px;align-self:flex-start;flex:none;display:flex;align-items:center;gap:5px;height:42px;padding:0 16px;border-radius:22px 22px 22px 6px;background:var(--recue,#5d6e8c);color:#fff;transform-origin:0 100%;animation:envol var(--t3) var(--vite)}.ecritb i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.45;animation:ecrit 1.2s infinite ease-in-out}.ecritb i:nth-child(2){animation-delay:.16s}.ecritb i:nth-child(3){animation-delay:.32s}@keyframes ecrit{0%,60%,100%{opacity:.45;transform:none}30%{opacity:1;transform:translateY(-5px)}}
 .saisie{position:relative}
