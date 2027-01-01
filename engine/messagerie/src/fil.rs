@@ -797,6 +797,8 @@ pub(crate) struct Fil {
     /// Message épinglé par moi, par l'autre, et jusqu'à quand.
     pub epingle: Option<(Id, u64)>,
     pub epingle_autre: Option<(Id, u64)>,
+    /// Dans un groupe : qui a posé `epingle_autre`, la plus récente des autres membres.
+    pub epingle_de: Option<Ik>,
     /// Lignes parties et réactions reçues : jamais traitées deux fois.
     pub passes: VecDeque<Id>,
     /// La coche du contact doit tomber, pas encore écrit.
@@ -1034,6 +1036,9 @@ impl Fil {
             "a_finir": en_ids(&self.a_finir),
             "gestes": self.gestes.iter().map(confie).collect::<Vec<_>>(),
         });
+        if let Some(ik) = &self.epingle_de {
+            v["epingle_de"] = json!(b64u(ik));
+        }
         if let Some(l) = &self.groupe {
             let l = l
                 .iter()
@@ -1105,6 +1110,7 @@ impl Fil {
                 activite: entier(j.get("activite")?)?,
                 epingle: ou_rien(j.get("epingle")?, epingle)?,
                 epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
+                epingle_de: ou_rien(j.get("epingle_de").unwrap_or(&Value::Null), fixe)?,
                 passes: liste(j.get("passes")?, id)?.into(),
                 suspect: j.get("suspect")?.as_bool()?,
                 vignette: ou_rien(j.get("vignette").unwrap_or(&Value::Null), octets)?,

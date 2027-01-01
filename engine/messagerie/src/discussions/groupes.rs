@@ -2,7 +2,7 @@
 //!
 //! Un membre ne change que ce qu'il a écrit lui-même : l'auteur de chaque message est prouvé par MLS,
 //! et chaque app le compare à celui de la ligne visée. Le reste (messages protégés,
-//! questions, épingles) n'existe pas encore dans un groupe : ignoré s'il arrive.
+//! questions) n'existe pas encore dans un groupe : ignoré s'il arrive.
 //!
 //! **Fichiers** : les mêmes qu'à deux ; le serveur les garde jusqu'à ce que chaque membre du moment l'ait
 //! reçu, 7 jours au plus (24 h pour un document). « A enregistré la photo » ne se montre qu'à son auteur.
@@ -203,6 +203,7 @@ impl Discussion {
             }
             Acte::Modifier(_)
             | Acte::Supprimer { .. }
+            | Acte::Epingler(_)
             | Acte::Telecharger
             | Acte::Arreter
             | Acte::Enregistree => return self.agir(cx, id, acte),
@@ -413,6 +414,10 @@ impl Discussion {
                 let quoi = Invite::Candidat { ik, acces };
                 let corps = Corps::Invitation { nom, quoi };
                 self.arrivee_de(cx, de, e.id, e.heure_ms, corps, minuteur);
+            }
+            MessageConv::Epingle { cible, pose } if !de.bloque && !self.connue(&e.id) => {
+                self.epingle_recue(cx, Some(de.ik), cible, pose);
+                self.fil.passe(e.id);
             }
             MessageConv::Nettoyage => {
                 let siennes = self.fil.lignes.values().filter(|l| self.sien(de, &l.id));

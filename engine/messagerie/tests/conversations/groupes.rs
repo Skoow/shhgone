@@ -271,6 +271,22 @@ fn nom_et_administrateurs() {
     };
     let refus = Err(Erreur::Moteur(shhdrop_salon::Error::CommitRefuse));
     assert_eq!(m.gerer(B, g, renommer("À moi")), refus);
+    let mut image = vec![9; 7_500];
+    image[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+    let photo = vec![GesteGroupe::Photo(Some(image.clone()))];
+    assert_eq!(m.gerer(B, g, photo.clone()), refus);
+    // Changée sans réseau, app relancée : elle part au retour.
+    m.hors_ligne(A);
+    m.ev(A, |demande| Evenement::Gerer {
+        demande,
+        ik: g,
+        gestes: photo,
+    });
+    m.tuer(A);
+    m.apps[A].en_ligne = true;
+    m.ouvrir(A);
+    m.avancer(MINUTE);
+    assert!((0..3).all(|i| m.fiche(i, g).photo.as_ref() == Some(&image)));
     assert_eq!(m.gerer(A, g, nommer(A, false)), refus);
     assert_eq!(m.gerer(A, g, nommer(B, true)), Ok(None));
     assert_eq!(m.gerer(B, g, renommer("Été")), Ok(None));

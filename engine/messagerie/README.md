@@ -1212,7 +1212,7 @@ sont dans l'état MLS signé, vérifiées par chaque membre avant de fusionner u
   l'invitation a été retirée (trois lectures du point qui ne nous admettent pas). Refuser : ne rien faire.
 - **Écrire, recevoir** : `Ecrire { ik }` ; `Message` porte l'`auteur`, prouvé par MLS. Changement de membres, de rôle, de nom ou de
   minuteur : `Action::Groupe { ik }`, à relire par `fiche(ik)`.
-- **Gérer** : `Retirer`, `Nommer`, `Renommer`, `Minuteur`, plusieurs gestes en un seul Commit. Deux Commits au même moment : le
+- **Gérer** : `Retirer`, `Nommer`, `Renommer`, `Photo` (7,5 Ko au plus, à redessiner avant de la montrer), `Minuteur`, plusieurs gestes en un seul Commit. Deux Commits au même moment : le
   premier au serveur passe, l'autre est refait. Les gestes sont gardés jusqu'à être faits ; interdits (rôle perdu entre-temps),
   ils sont oubliés.
 - **Quitter** (`QuitterGroupe`) : MLS ne permet pas de se retirer soi-même. Le membre dépose `depart`, puis tout s'efface chez
@@ -1232,7 +1232,7 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 | Geste | Arrêté par |
 |---|---|
 | Entrer sans être invité, ou après avoir été retiré | Chaque membre : Commit d'un compte non admis refusé |
-| Inviter, retirer, renommer, nommer sans être administrateur | Chaque membre : Commit refusé, sans effet |
+| Inviter, retirer, renommer, changer la photo, nommer sans être administrateur | Chaque membre : Commit refusé, sans effet |
 | Écrire au nom d'un autre | Signature MLS |
 | Faire entrer quelqu'un sans son accord | Personne n'a les clés d'un autre ; l'app n'entre que sur `EntrerGroupe` |
 | Lire après son retrait | Clés changées par le retrait ; le serveur ne lui remet plus rien |
@@ -1275,7 +1275,8 @@ membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `
 
 - **Permis** : texte, réponse, modification tant que personne n'a vu, réactions, suppression, captures dites, sondage, fichiers
   (gardés par le serveur jusqu'au dernier membre servi, 7 jours au plus, 24 h pour un document ; « A enregistré la photo » ne se montre
-  qu'à l'auteur de celle-ci). Messages protégés, questions, épingle : `Interdit` ici, ignorés s'ils arrivent.
+  qu'à l'auteur de celle-ci). Messages protégés, questions : `Interdit` ici, ignorés s'ils arrivent.
+- **Épingle** (D42-152) : 24 h, une par membre. Les autres voient la dernière posée (`epingle_autre`), que seul son auteur retire.
 - **Réactions** (D42-206) : une à soi, plus celles que d'autres ont déjà posées ; 20 sortes par message.
 - **Effacement** (D42-207) : le minuteur part quand tous les membres présents à l'arrivée du message l'ont vu, 7 jours au plus.
   Un accusé donne le dernier message vu de chaque auteur et vaut pour ce qui précède : un accusé par lecture, pas par
@@ -1298,7 +1299,7 @@ membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `
 | Télécharger le fichier d'un groupe dont on n'est pas membre | Serveur : seuls les membres au moment où il est prêt |
 | Dire « vu » sans avoir lu, ou ne jamais le dire | Rien ; au pire, 7 jours |
 
-Essais : `tests/fil_groupe.rs` (16, trois téléphones) et `tests/app.rs` (deux téléphones entiers, de l'invitation au départ ;
+Essais : `tests/fil_groupe.rs` (17, trois téléphones) et `tests/app.rs` (deux téléphones entiers, de l'invitation au départ ;
 bloqué dans le même groupe).
 
 ## Ce qui reste, dans l'ordre proposé

@@ -5,7 +5,7 @@
 //! **Secret** : `S_conv` est tiré au hasard par le créateur et ne change pas. L'identifiant du
 //! groupe en est l'empreinte ([`id_groupe`]) : il se distingue d'une `IK` sans marque à part.
 //!
-//! **Contexte** (extension MLS, chiffrée comme le reste) : nom, minuteur proposé, et la liste des
+//! **Contexte** (extension MLS, chiffrée comme le reste) : nom, photo en petit, minuteur proposé, et la liste des
 //! comptes admis, dans l'ordre d'admission, chacun administrateur ou non. Un compte de la liste
 //! sans feuille dans l'arbre est **invité** : il entre lui-même, par un commit externe sur le point
 //! de reprise, donc jamais sans son accord. Le même chemin sert au retour d'un membre.
@@ -27,6 +27,7 @@
 use crate::conversation::{
     Avec, Conversation, IdentiteCompte, TAILLE_ID_CONVERSATION, en_postcard, lire_credential_compte,
 };
+use crate::demande::vignette_valide;
 use crate::error::{Error, Result};
 use crate::groupe::{SUITE, cles_en_retard, lire_group_info, serialiser, vie_sans_horloge};
 use crate::point::ouvrir_point_groupe;
@@ -113,6 +114,8 @@ pub enum GesteGroupe {
         administrateur: bool,
     },
     Renommer(String),
+    /// Photo du groupe en petit ([`vignette_valide`]) ; `None` : retirée.
+    Photo(Option<Vec<u8>>),
     /// Minuteur proposé pour les envois.
     Minuteur(Minuteur),
 }
@@ -128,6 +131,8 @@ pub struct Membre {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FicheGroupe {
     pub nom: String,
+    /// À redessiner par l'app avant de la montrer.
+    pub photo: Option<Vec<u8>>,
     pub minuteur: Minuteur,
     /// Du plus ancien au plus récent.
     pub membres: Vec<Membre>,
@@ -136,13 +141,15 @@ pub struct FicheGroupe {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Contexte {
     nom: String,
+    photo: Option<Vec<u8>>,
     minuteur: Minuteur,
     admis: Vec<Admis>,
 }
 
 impl Contexte {
     fn octets(&self) -> Result<Vec<u8>> {
-        let t = (VERSION, &self.nom, self.minuteur as u8, &self.admis);
+        let minuteur = self.minuteur as u8;
+        let t = (VERSION, &self.nom, &self.photo, minuteur, &self.admis);
         postcard::to_allocvec(&t).map_err(|_| Error::MlsInterne)
     }
 
@@ -164,10 +171,11 @@ impl Contexte {
             Extension::Unknown(..) => contenu(x, EXTENSION_GROUPE),
             _ => None,
         })?;
-        let (version, nom, minuteur, admis): (u8, String, u8, Vec<Admis>) =
-            postcard::from_bytes(u).ok()?;
+        type Lu = (u8, String, Option<Vec<u8>>, u8, Vec<Admis>);
+        let (version, nom, photo, minuteur, admis): Lu = postcard::from_bytes(u).ok()?;
         let c = Contexte {
             nom,
+            photo,
             minuteur: Minuteur::depuis(u16::from(minuteur))?,
             admis,
         };
@@ -175,6 +183,7 @@ impl Contexte {
         iks.sort_unstable();
         let valide = version == VERSION
             && c.minuteur_permis()
+            && c.photo.as_deref().is_none_or(vignette_valide)
             && nettoyer_nom_salon(&c.nom).as_deref() == Ok(&c.nom)
             && (1..=MEMBRES_MAX).contains(&iks.len())
             && iks.windows(2).all(|x| x[0] != x[1])
@@ -226,6 +235,7 @@ impl Contexte {
                 }
             }
             GesteGroupe::Renommer(nom) => self.nom.clone_from(nom),
+            GesteGroupe::Photo(p) => self.photo.clone_from(p),
             GesteGroupe::Minuteur(m) => self.minuteur = *m,
         }
     }
@@ -314,6 +324,7 @@ pub fn creer_groupe(id: &IdentiteCompte, pseudo: &str, nom: &str) -> Result<Conv
     getrandom::fill(&mut *s_conv).map_err(|_| Error::MlsInterne)?;
     let contexte = Contexte {
         nom: nettoyer_nom_salon(nom)?,
+        photo: None,
         minuteur: Minuteur::UneHeure,
         admis: vec![(*id.certificat().ik(), true, None)],
     };
@@ -480,6 +491,7 @@ impl Conversation {
         Some(FicheGroupe {
             membres: membres.collect(),
             nom: c.nom,
+            photo: c.photo,
             minuteur: c.minuteur,
         })
     }
@@ -674,6 +686,13 @@ mod tests {
         }
     }
 
+    /// JPEG de `n` octets, par son début.
+    fn image(n: usize) -> Vec<u8> {
+        let mut v = vec![7; n];
+        v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        v
+    }
+
     /// Chacun lit `mls` dans l'ordre de la boîte ; rend ce que chacun a reçu.
     fn tous(l: &mut [Compte], mls: &[u8]) -> Vec<Result<Recu>> {
         l.iter_mut().map(|x| x.c.recevoir(mls)).collect()
@@ -772,6 +791,7 @@ mod tests {
         let mut l = groupe(3);
         let commit = l[0].gerer(&[
             GesteGroupe::Renommer("Amis".into()),
+            GesteGroupe::Photo(Some(image(7_500))),
             GesteGroupe::Minuteur(Minuteur::UnJour),
             GesteGroupe::Nommer {
                 ik: ik(2),
@@ -782,6 +802,7 @@ mod tests {
         for x in &l {
             let f = x.fiche();
             assert_eq!((f.nom.as_str(), f.minuteur), ("Amis", Minuteur::UnJour));
+            assert_eq!(f.photo, Some(image(7_500)));
             assert!(f.membres[1].administrateur && !f.membres[2].administrateur);
         }
         // Déjà fait : rien à déposer.
@@ -835,10 +856,16 @@ mod tests {
         };
         // Membre ordinaire : renommer, se nommer, inviter, retirer.
         let nom = change(&|c| c.nom = "Pris".into());
+        let photo = change(&|c| c.photo = Some(image(9)));
         let role = change(&|c| c.admis[1].1 = true);
         let invite = change(&|c| c.admis.push((ik(9), false, Some(([9; 32], ik(2), None)))));
         let sans = change(&|c| c.admis.retain(|x| x.0 != ik(3)));
-        for (c, quoi) in [(&nom, "nom"), (&role, "rôle"), (&invite, "invitation")] {
+        for (c, quoi) in [
+            (&nom, "nom"),
+            (&photo, "photo"),
+            (&role, "rôle"),
+            (&invite, "invitation"),
+        ] {
             let m = l[1].force(&[], Some(c));
             refuse(&mut l, 1, m, quoi);
         }
@@ -877,6 +904,8 @@ mod tests {
                 "invitation d'un absent",
             ),
             (change(&|c| c.nom = " x ".into()), "nom"),
+            (change(&|c| c.photo = Some(b"GIF89a".to_vec())), "photo"),
+            (change(&|c| c.photo = Some(image(7_501))), "grande photo"),
             (change(&|c| c.nom = "x".repeat(41)), "nom long"),
             (change(&|c| c.minuteur = Minuteur::CinqMinutes), "minuteur"),
             (

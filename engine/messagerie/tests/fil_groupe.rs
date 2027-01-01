@@ -490,18 +490,8 @@ fn ce_qu_un_groupe_ne_fait_pas() {
         m.envoyer(A, Neuf::Question(x("Qui es-tu ?"))),
         Err(Refus::Interdit)
     );
-    let epingler = Acte::Epingler(true);
-    assert_eq!(m.agir(B, id, epingler), Err(Refus::Interdit));
     assert_eq!(m.agir(B, id, Acte::Voter(vec![0])), Err(Refus::Interdit));
     m.hostile_conv(B, [1; 16], MessageConv::Question { x: "Qui ?".into() });
-    m.hostile_conv(
-        B,
-        [2; 16],
-        MessageConv::Epingle {
-            cible: id,
-            pose: true,
-        },
-    );
     m.hostile_conv(B, [3; 16], MessageConv::Adieu);
     let invitation = MessageConv::Groupe {
         s_conv: Graine::new([5; 32]),
@@ -522,6 +512,35 @@ fn ce_qu_un_groupe_ne_fait_pas() {
     };
     m.dire(A, e);
     assert_eq!(m.tels[A].reponses[&900], Err(Refus::Interdit));
+}
+
+/// Chacun épingle un message, 24 h ; les autres voient la dernière épingle posée, que seul son auteur retire.
+#[test]
+fn epingles() {
+    let mut m = Monde::a(3);
+    let (un, deux) = (m.ecrire(A, "un"), m.ecrire(A, "deux"));
+    let vue = |m: &Monde, i: usize| m.tels[i].m.epingle_autre(&G).map(|l| l.id);
+    let mienne = |m: &Monde, i: usize| m.tels[i].m.epingle(&G).map(|l| l.id);
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    assert_eq!((mienne(&m, B), vue(&m, B)), (Some(un), None));
+    assert_eq!((vue(&m, A), vue(&m, C)), (Some(un), Some(un)));
+    // C ne retire pas celle de B, avec une app modifiée non plus.
+    let pose = false;
+    m.hostile_conv(C, [1; 16], MessageConv::Epingle { cible: un, pose });
+    assert_eq!(vue(&m, A), Some(un));
+    (0..3).for_each(|i| m.relancer(i));
+    m.agir(C, deux, Acte::Epingler(true)).unwrap();
+    assert_eq!((vue(&m, A), vue(&m, B)), (Some(deux), Some(deux)));
+    m.agir(B, un, Acte::Epingler(false)).unwrap();
+    assert_eq!((mienne(&m, B), vue(&m, A)), (None, Some(deux)));
+    m.agir(C, deux, Acte::Epingler(false)).unwrap();
+    assert_eq!((vue(&m, A), vue(&m, B)), (None, None));
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    m.avancer(JOUR);
+    assert_eq!((mienne(&m, B), vue(&m, A)), (None, None));
+    m.bloques.push((A, B));
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    assert_eq!((vue(&m, A), vue(&m, C)), (None, Some(un)));
 }
 
 #[test]

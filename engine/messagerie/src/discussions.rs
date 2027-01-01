@@ -1458,6 +1458,22 @@ impl Discussion {
         }
     }
 
+    /// `de` : membre du groupe ; il ne retire que la sienne.
+    fn epingle_recue(&mut self, cx: &Cx, de: Option<Ik>, cible: Id, pose: bool) {
+        if pose {
+            // Message déjà effacé ici : l'autre n'épingle plus l'ancien pour autant.
+            let fin = cx.maintenant.saturating_add(JOUR);
+            let la = self.ordinaire(&cible).is_ok();
+            if la || self.fil.epingle_de == de {
+                self.fil.epingle_autre = la.then_some((cible, fin));
+                self.fil.epingle_de = de;
+            }
+        } else if self.fil.epingle_de == de {
+            self.fil.epingle_autre.take_if(|(i, _)| *i == cible);
+        }
+        self.fil.tete_touchee = true;
+    }
+
     fn recevoir_conv(&mut self, cx: &Cx, e: EnveloppeConv, donnees: Secret, minuteur: u8) {
         match e.message {
             MessageConv::Protege {
@@ -1544,17 +1560,7 @@ impl Discussion {
                     self.retirer(&cible);
                 }
             }
-            MessageConv::Epingle { cible, pose } => {
-                if pose {
-                    // Message déjà effacé ici : l'autre n'épingle plus l'ancien pour autant.
-                    let fin = cx.maintenant.saturating_add(JOUR);
-                    let la = self.ordinaire(&cible).is_ok();
-                    self.fil.epingle_autre = la.then_some((cible, fin));
-                } else {
-                    self.fil.epingle_autre.take_if(|(i, _)| *i == cible);
-                }
-                self.fil.tete_touchee = true;
-            }
+            MessageConv::Epingle { cible, pose } => self.epingle_recue(cx, None, cible, pose),
             MessageConv::Nettoyage => self.nettoyer_pour_lui(cx),
             MessageConv::Adieu => self.adieu(),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
@@ -2783,7 +2789,8 @@ impl Discussions {
         f.ligne(&f.epingle?.0)
     }
 
-    /// Message que l'autre a épinglé : dit sur la bulle seulement (D42-152).
+    /// Message que l'autre a épinglé : dit sur la bulle seulement (D42-152) ; dans un groupe, la dernière
+    /// épingle d'un autre membre.
     pub fn epingle_autre(&self, ik: &Ik) -> Option<&Ligne> {
         let f = &self.discussions.get(ik)?.fil;
         f.ligne(&f.epingle_autre?.0)

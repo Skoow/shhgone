@@ -301,7 +301,8 @@ impl Conversations {
             if de_nous {
                 x.retenus = None;
                 let mut faits = y.gestes.drain(..y.en_vol.min(y.gestes.len()));
-                let liste = |g| !matches!(g, GesteGroupe::Renommer(_) | GesteGroupe::Minuteur(_));
+                use GesteGroupe::{Minuteur, Photo, Renommer};
+                let liste = |g| !matches!(g, Renommer(_) | Photo(_) | Minuteur(_));
                 y.lecteurs_dus |= faits.any(liste);
             }
             y.en_vol = 0;

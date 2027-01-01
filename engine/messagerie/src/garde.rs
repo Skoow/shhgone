@@ -106,6 +106,7 @@ impl Groupe {
                 json!(["nommer", b64u(ik), administrateur])
             }
             GesteGroupe::Renommer(nom) => json!(["renommer", nom]),
+            GesteGroupe::Photo(p) => json!(["photo", p.as_ref().map(|p| b64u(p))]),
             GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
         };
         let mut j = json!({
@@ -143,6 +144,7 @@ impl Groupe {
                     administrateur: v.get(2)?.as_bool()?,
                 },
                 "renommer" => GesteGroupe::Renommer(x.as_str()?.to_owned()),
+                "photo" => GesteGroupe::Photo(if x.is_null() { None } else { Some(octets(x)?) }),
                 "minuteur" => GesteGroupe::Minuteur(Minuteur::depuis(entier(x)?.try_into().ok()?)?),
                 _ => return None,
             })
