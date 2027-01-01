@@ -14,7 +14,7 @@
 //! **Réception.** Dernier segment d'abord (clé, taille confirmée), puis les autres dans l'ordre,
 //! chacun vérifié avant d'être écrit. Fini : dit au serveur, une fois rangé.
 use crate::conversations::Erreur;
-use crate::fil::{Piece, TAILLE_MAX, Texte};
+use crate::fil::{Piece, Texte};
 use crate::garde::{Secret, octets};
 use crate::hasard;
 use crate::protocole::Place;
@@ -290,7 +290,7 @@ impl Transit {
         self.refaits += 1;
         let palier = bucket_for(taille)
             .ok()
-            .filter(|_| taille <= TAILLE_MAX && self.refaits <= REFAITS_MAX);
+            .filter(|_| self.refaits <= REFAITS_MAX);
         let Some(palier) = palier else {
             return Pas::Echec;
         };

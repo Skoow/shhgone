@@ -10,13 +10,18 @@ pub const CHUNK_CT: usize = CHUNK + 16;
 pub const HEADER: usize = 48;
 /// Morceaux par segment.
 pub const SEG_CHUNKS: u32 = 64;
-/// Paliers en morceaux : chacun garde le dernier pour le manifeste ; le plus grand contient 2 Gio.
+/// Paliers en morceaux : chacun garde le dernier pour le manifeste.
 pub const BUCKETS: [u32; 11] = [1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769];
+/// Plus grand fichier, en octets ; son palier en contient un peu plus.
+pub const TAILLE_MAX: u64 = 2_000_000_000;
 /// Plus grand entier exact en JSON (2^53 − 1).
 pub const MAX_SAFE: u64 = (1 << 53) - 1;
 
 /// Le plus petit palier qui contient `taille` octets : le serveur ne voit que lui.
 pub fn bucket_for(taille: u64) -> Result<u32> {
+    if taille > TAILLE_MAX {
+        return Err(Error::TropGros);
+    }
     BUCKETS
         .into_iter()
         .find(|&b| taille <= u64::from(b - 1) * CHUNK as u64)
@@ -65,8 +70,8 @@ mod tests {
             assert_eq!(bucket_for(plein), Ok(l[0]));
             assert_eq!(bucket_for(plein + 1), Ok(l[1]));
         }
-        assert_eq!(bucket_for(2 << 30), Ok(32_769));
-        for trop in [(2 << 30) + 1, MAX_SAFE, u64::MAX] {
+        assert_eq!(bucket_for(TAILLE_MAX), Ok(32_769));
+        for trop in [TAILLE_MAX + 1, 2 << 30, MAX_SAFE, u64::MAX] {
             assert_eq!(bucket_for(trop), Err(Error::TropGros));
         }
     }

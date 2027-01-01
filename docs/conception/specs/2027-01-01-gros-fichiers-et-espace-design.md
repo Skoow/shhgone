@@ -7,6 +7,7 @@ Chiffres et hypothèses : `docs/conception/etudes/2027-01-01-durees-et-place.md`
 
 - **Gros** : au-delà du palier de 50 Mo (800 morceaux). Le serveur ne voit que le palier, jamais la taille exacte. **2 Go au plus**, pour tous (D42-303), dans une discussion à deux ou un groupe de
   **10 personnes au plus**, auteur et invités compris ; le serveur compte les lecteurs de la boîte, quoi que dise l'app. Au-delà, 50 Mo au plus.
+- **App modifiée** : le palier contient 2 Gio et le serveur ne voit que lui ; les 7 % au-dessus de 2 Go sont refusés par le téléphone qui reçoit, sur la taille du manifeste, avant d'écrire un octet.
 - **6 h** (`HeuresGros`), comptées depuis la **fin de l'envoi** et arrondies à l'heure suivante ; le serveur les impose, quoi que dise l'app. Le propriétaire pensait à 1 h : recevoir 2 Go en 1 h demande 4,4 Mbit/s sans une
   coupure. Une seule constante à changer.
 - **Reçu** : l'app vérifie tout, puis le dit ; effacé. Dans un groupe, quand le dernier l'a dit. Le serveur croit l'app : il ne peut pas vérifier un fichier qu'il ne lit pas.

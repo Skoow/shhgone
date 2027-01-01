@@ -697,7 +697,7 @@ impl Piece {
         sorte: SortePiece,
         original: Option<Original>,
     ) -> Result<Self, Refus> {
-        let palier = bucket_for(taille).ok().filter(|_| taille <= TAILLE_MAX);
+        let palier = bucket_for(taille).ok();
         Ok(Self {
             r: graine()?,
             piece,

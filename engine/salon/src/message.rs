@@ -30,7 +30,7 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) const VERSION: u64 = 3;
 pub(crate) const IDS_MAX: usize = 50;
 const COULEUR_MAX: u8 = 9;
-/// Plus grand fichier d'un message : 2 Gio.
+/// Plus grand palier d'un message.
 pub const PALIER_MAX: u32 = 32_769;
 const MIME_MAX: usize = 100;
 const SORTE_MAX: usize = 32;

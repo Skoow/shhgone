@@ -214,3 +214,37 @@ pub fn ouvrir(
     clair.truncate((z - a) as usize);
     Ok(clair)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::{BUCKETS, TAILLE_MAX};
+
+    /// Fichier d'une app modifiée : manifeste authentique, un octet au-delà de la limite.
+    #[test]
+    fn fichier_trop_gros_refuse_a_la_reception() {
+        let (r, k, palier) = ([1; 32], [2; 32], BUCKETS[BUCKETS.len() - 1]);
+        let n = segment_count(palier) - 1;
+        for (taille, attendu) in [(TAILLE_MAX, true), (TAILLE_MAX + 1, false)] {
+            let f = Fichier {
+                r: &r,
+                k: &k,
+                nom: "film",
+                mime: "",
+                taille,
+            };
+            assert_eq!(segment_size(palier, n), Some(CHUNK_CT));
+            let mut segment = Vec::with_capacity(CHUNK_CT);
+            let iv = nonce(u64::from(palier) - 1, true);
+            cle_manifeste(&r)
+                .sceller(
+                    &iv,
+                    &entete(&r).unwrap(),
+                    &f.manifeste().unwrap(),
+                    &mut segment,
+                )
+                .unwrap();
+            assert_eq!(cle(&r, palier, taille, &segment).is_ok(), attendu);
+        }
+    }
+}
