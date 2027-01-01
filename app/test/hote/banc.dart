@@ -159,6 +159,9 @@ class TelephoneEssai implements Plateforme {
   final StreamIterator<String> _reponses;
   final dossier = Directory.systemTemp.createTempSync('shh-tel-');
   final trousseau = <String, Uint8List>{};
+
+  /// Ce que le trousseau répond à la place des clés : pas encore déverrouillé, ou perdues.
+  Exception? panne;
   var _file = Future<void>.value();
 
   /// La personne refuse la prochaine demande de passkey.
@@ -187,7 +190,7 @@ class TelephoneEssai implements Plateforme {
     app: '1.0.0',
   );
   @override
-  Future<Uint8List?> lis(String nom) async => trousseau[nom];
+  Future<Uint8List?> lis(String nom) async => panne == null ? trousseau[nom] : throw panne!;
   @override
   Future<void> garde(String nom, Uint8List? cle) async {
     cle == null ? trousseau.remove(nom) : trousseau[nom] = cle;

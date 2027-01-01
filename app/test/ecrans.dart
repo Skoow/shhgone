@@ -748,6 +748,12 @@ final Map<String, Chemin> ecrans = {
     await ecrans['valider']!(t);
     await touche(t, 'Créer mon compte');
   },
+  'clesperdues': (t) async {
+    source(t)
+      ..clesPerdues = true
+      ..deconnecte();
+    await pose(t);
+  },
   'cleperdue': (t) async {
     source(t).perdue = true;
     changeClef(contexte(t));

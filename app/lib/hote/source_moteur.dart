@@ -125,6 +125,8 @@ class SourceMoteur extends SansMoteur {
 
   void _recois(Action a) {
     switch (a['a']) {
+      case 'perdues':
+        clesPerdues = true;
       case 'devant':
         if (a['retour'] == _retours) _voile(false);
         return;
@@ -172,6 +174,7 @@ class SourceMoteur extends SansMoteur {
       _demandees.clear();
       return;
     }
+    clesPerdues = false;
     if (avant != Porte.ouverte) _local = Local.lis(v['local'] as String? ?? '');
     _compte = v['compte']! as Action;
     _recues = _liste(v['demandes']);
@@ -1064,6 +1067,8 @@ class SourceMoteur extends SansMoteur {
 
   var _porte = Porte.bienvenue;
   Personne? _connu;
+  @override
+  var clesPerdues = false;
   @override
   Porte get porte => _porte;
   @override

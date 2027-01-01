@@ -16,11 +16,17 @@ class Telephone {
   final String? demarrage;
 }
 
+/// Une clé du trousseau qui ne se relira plus jamais, et pas seulement tant que le téléphone est verrouillé.
+class Perdue implements Exception {
+  const Perdue();
+}
+
 /// Ce que seul le système sait faire : trousseau, passkey, puce.
 abstract interface class Plateforme {
   Future<Telephone> telephone();
 
-  /// Clé du trousseau : cet appareil seulement, dès le premier déverrouillage, jamais sauvegardée.
+  /// Clé du trousseau : cet appareil seulement, dès le premier déverrouillage, jamais sauvegardée. Rien : aucune.
+  /// Lève [Perdue], ou autre chose si le trousseau ne répond pas encore.
   Future<Uint8List?> lis(String nom);
 
   /// Rien : effacée. Lève si le trousseau refuse.
@@ -56,7 +62,14 @@ class PlateformeNative implements Plateforme {
   }
 
   @override
-  Future<Uint8List?> lis(String nom) => _canal.invokeMethod('lis', {'nom': nom});
+  Future<Uint8List?> lis(String nom) async {
+    try {
+      return await _canal.invokeMethod('lis', {'nom': nom});
+    } on PlatformException catch (e) {
+      throw e.code == 'perdu' ? const Perdue() : e;
+    }
+  }
+
   @override
   Future<void> garde(String nom, Uint8List? cle) => _canal.invokeMethod('garde', {'nom': nom, 'cle': cle});
   @override

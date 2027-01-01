@@ -44,6 +44,19 @@ Future<void> _natif(Plateforme p) async {
   _verifie(_memes(await p.lis('veille'), Uint8List(32)), 'clé remplacée');
   await p.garde('veille', null);
   _verifie(await p.lis('veille') == null, 'clé effacée');
+  // Sur Android, la clé chiffrée est un fichier : abîmé, elle est perdue, pas seulement indisponible.
+  final fichier = File('${Directory(t.dossier).parent.path}/cle-contenu');
+  if (Platform.isAndroid) {
+    await p.garde('contenu', cle);
+    fichier.writeAsBytesSync(fichier.readAsBytesSync()..last ^= 1);
+    try {
+      await p.lis('contenu');
+      throw StateError('clé abîmée relue');
+    } on Perdue {
+      _dit('clé abîmée perdue');
+    }
+    await p.garde('contenu', null);
+  }
   _verifie(await _refuse(() => p.garde('autre', cle)), 'nom inconnu refusé');
 
   final k = await p.puce();

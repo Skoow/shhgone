@@ -54,7 +54,11 @@ class EcranEntree extends StatefulWidget {
 }
 
 class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStateMixin {
-  late var _ici = widget.porte == Porte.verrouillee ? _Temps.verrou : _Temps.accueil;
+  late var _ici = widget.porte == Porte.verrouillee
+      ? _Temps.verrou
+      : Donnees.lis(context).clesPerdues
+      ? _Temps.connexion
+      : _Temps.accueil;
   late final Ticker _tic = createTicker((d) => _temps.value = d.inMicroseconds / 1e6);
   final _temps = ValueNotifier(1.4), _nom = TextEditingController();
   var _frappe = -10.0;
@@ -257,7 +261,10 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
         _Bouton('Se connecter', t, vide: true, onTap: () => _va(_Temps.connexion)),
       ],
       _Temps.connexion => [
-        connu == null ? titre('Bon retour') : titre(connu.nom, '@${connu.compte}'),
+        if (Donnees.of(context).clesPerdues)
+          titre('Reconnexion', 'Ce téléphone a perdu ses clés. Le compte et les contacts reviennent, pas les messages.')
+        else
+          connu == null ? titre('Bon retour') : titre(connu.nom, '@${connu.compte}'),
         grand,
         _Bouton('Continuer avec Face ID', t, icone: 'user-focus', onTap: _attend ? null : _entre),
         petit,

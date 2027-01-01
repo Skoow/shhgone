@@ -218,6 +218,9 @@ abstract class Source extends ChangeNotifier {
   /// Le compte que ce téléphone connaît déjà, jusqu'à « Se déconnecter ».
   Personne? get connu;
 
+  /// Le téléphone a perdu les clés de ce qu'il gardait : il faut se reconnecter.
+  bool get clesPerdues => false;
+
   /// Faux si le nom est pris ou réservé ; rien : le serveur n'a pas répondu.
   Future<bool?> compteLibre(String compte);
 

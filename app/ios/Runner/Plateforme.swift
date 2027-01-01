@@ -6,6 +6,9 @@ import UIKit
 
 struct Refus: Error {}
 
+/// Une clé qui ne se relira plus jamais.
+struct Perdue: Error {}
+
 /// Sur `fil`, jamais sur celui de l'affichage ; rien d'un échec n'en sort.
 func hors(_ fil: DispatchQueue, _ rend: @escaping FlutterResult, _ f: @escaping () throws -> Any?) {
   fil.async {
@@ -13,7 +16,7 @@ func hors(_ fil: DispatchQueue, _ rend: @escaping FlutterResult, _ f: @escaping 
     DispatchQueue.main.async {
       switch r {
       case .success(let x): rend(x is Void ? nil : x)
-      case .failure: rend(FlutterError(code: "refus", message: nil, details: nil))
+      case .failure(let e): rend(FlutterError(code: e is Perdue ? "perdu" : "refus", message: nil, details: nil))
       }
     }
   }
@@ -86,6 +89,7 @@ final class Plateforme: NSObject {
     switch SecItemCopyMatching(q as CFDictionary, &r) {
     case errSecSuccess: return r as? Data
     case errSecItemNotFound: return nil
+    case errSecDecode: throw Perdue()
     default: throw Refus()
     }
   }

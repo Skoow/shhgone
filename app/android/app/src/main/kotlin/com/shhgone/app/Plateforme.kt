@@ -16,6 +16,7 @@ import android.os.CancellationSignal
 import android.os.OutcomeReceiver
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import androidx.annotation.RequiresApi
@@ -33,17 +34,22 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
+/** Une clé qui ne se relira plus jamais. */
+private class Perdue : Exception()
+
 /** Sur [fil], jamais sur celui de l'affichage ; rien d'un échec n'en sort. */
 internal fun Activity.hors(fil: Executor, rend: MethodChannel.Result, f: () -> Any?) = fil.execute {
     val r = runCatching(f)
     runOnUiThread {
         when {
+            r.exceptionOrNull() is Perdue -> rend.error("perdu", null, null)
             r.isFailure -> rend.error("refus", null, null)
             r.getOrNull() == Unit -> rend.success(null)
             else -> rend.success(r.getOrNull())
@@ -92,8 +98,9 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         return AtomicFile(File(activite.noBackupFilesDir, "cle-$nom"))
     }
 
+    /** Créée au premier rangement seulement : une clé neuve ne relirait rien. */
     private fun emballage(): SecretKey {
-        (coffre.getKey(EMBALLAGE, null) as? SecretKey)?.let { return it }
+        if (coffre.containsAlias(EMBALLAGE)) return coffre.getKey(EMBALLAGE, null) as SecretKey
         val spec = KeyGenParameterSpec.Builder(EMBALLAGE, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -111,10 +118,17 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         } catch (_: FileNotFoundException) {
             return null
         }
-        return Cipher.getInstance(AES).run {
-            init(Cipher.DECRYPT_MODE, emballage(), GCMParameterSpec(128, o, 0, NONCE))
-            updateAAD(nom.toByteArray())
-            doFinal(o, NONCE, o.size - NONCE)
+        if (o.size <= NONCE || !coffre.containsAlias(EMBALLAGE)) throw Perdue()
+        try {
+            return Cipher.getInstance(AES).run {
+                init(Cipher.DECRYPT_MODE, emballage(), GCMParameterSpec(128, o, 0, NONCE))
+                updateAAD(nom.toByteArray())
+                doFinal(o, NONCE, o.size - NONCE)
+            }
+        } catch (_: AEADBadTagException) {
+            throw Perdue()
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            throw Perdue()
         }
     }
 

@@ -94,7 +94,15 @@ class Hote {
             e == null ? c?.complete({...a['ok'] as Action, 'octets': ?o}) : c?.completeError(Refus(e));
           case 'cles':
             _systeme(a, () async {
-              final l = [await _plateforme.puce(), await _plateforme.lis('veille'), await _plateforme.lis('contenu')];
+              Future<Uint8List?> lis(String nom) async {
+                try {
+                  return await _plateforme.lis(nom);
+                } on Perdue {
+                  return null;
+                }
+              }
+
+              final l = [await _plateforme.puce(), await lis('veille'), await lis('contenu')];
               return l;
             });
           case 'trousseau':
@@ -211,6 +219,8 @@ class _Poste {
   void _demarre(Uint8List puce, Uint8List? veille, Uint8List? contenu) {
     final cles = [puce, ?veille, ?contenu];
     _pret = true;
+    // Sans la clé du contenu, la passkey rouvre le compte ; sans celle-ci, il est à reconnecter.
+    if (veille == null && _gardes.tout.isNotEmpty) _d.versMoi.send((<String, Object?>{'a': 'perdues'}, null));
     for (final l in _parLots(_gardes.tout.entries)) {
       final r = _moteur.traite(
         {

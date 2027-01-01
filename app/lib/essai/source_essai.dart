@@ -30,6 +30,8 @@ class SourceEssai extends Source {
 
   /// Ce qui demande le réseau ou l'autre téléphone échoue.
   var refuse = false;
+  @override
+  var clesPerdues = false;
 
   /// La réponse au changement de clé se perd.
   var perdue = false;
