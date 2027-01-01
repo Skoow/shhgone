@@ -85,6 +85,7 @@ type Service struct {
 	fenetres fenetres
 	qrs      qrs
 	mom      moments
+	pho      photos
 
 	signalements, momentsOuverts bool
 }

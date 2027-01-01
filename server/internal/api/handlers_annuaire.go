@@ -60,6 +60,8 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{boite}/ack", a.acquitter)
 	if a.a.SignalementsOuverts() {
 		mux.HandleFunc("POST /api/reports", a.signaler)
+		mux.HandleFunc("PUT /api/reports/photos/{n}", a.envoyerPhoto)
+		mux.HandleFunc("/api/reports/photos/{n}", methodNotAllowed)
 		mux.HandleFunc("POST /api/limited/read", a.lireLimite)
 		mux.HandleFunc("POST /api/limited/contest", a.contester)
 	}

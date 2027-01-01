@@ -60,7 +60,7 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	// Signalements et blocages (D42-208) : annuaire.TestBlocagesSansSecret.
 	const wantBlocages = "blocages,blocages_compte,blocages_fin,blocages_id,blocages_identite,blocages_ouverts,contestations," +
-		"signalements,signalements_auteur,signalements_blocage,signalements_id,signalements_jour,sqlite_autoindex_signalements_1"
+		"signalements,signalements_auteur,signalements_blocage,signalements_id,signalements_jour,signalements_photos,sqlite_autoindex_signalements_1"
 	if got := strings.Join(lignes(t, db, `SELECT name FROM sqlite_master WHERE tbl_name IN ('blocages', 'contestations', 'signalements') OR type='trigger' ORDER BY 1`), ","); got != wantBlocages {
 		t.Fatalf("sqlite_master (blocages) = %s\nattendu %s", got, wantBlocages)
 	}

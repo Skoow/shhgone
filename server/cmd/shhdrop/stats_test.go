@@ -485,6 +485,8 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	x.auj = historique.Compteurs{OctetsUtilises: taille}
 	x.mois = historique.Mois{Comptes: presents + 1}
 	x.cpt.Actifs = -1 // moins de MinActifs
+	// Le premier ménage du redémarrage, lancé en parallèle, a pu passer après le saut : les messages ont alors expiré.
+	x.messages = min(x.messages, b.etat().Stockage.Messages)
 	verifier("le mois suivant")
 	h := b.etat().Historique
 	if h.Jour != mois.Unix() || h.Mois.Mois != mois.Unix() {

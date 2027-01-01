@@ -1,6 +1,6 @@
 # Espace en ligne : 5 Go en attente par compte, 10 Go avec Confort (D42-273)
 
-**Proposé, à confirmer par le propriétaire (§5). Rien n'est codé, les fichiers restent fermés (`SHH_FICHIERS=0`).**
+**Remplacé, si le propriétaire le confirme, par `2027-01-01-gros-fichiers-et-espace-design.md` (D42-295).** **Proposé, à confirmer par le propriétaire (§5). Rien n'est codé, les fichiers restent fermés (`SHH_FICHIERS=0`).**
 Le but : borner ce qui attend sur le serveur pour un compte, sans jamais relier un fichier à un compte.
 
 ## 1. Ce qui existe

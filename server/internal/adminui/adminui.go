@@ -201,6 +201,7 @@ type file struct {
 //	POST /api/ban                { pseudo, motif }
 //	POST /api/limited               { vue, pseudo? } : personnes signalées (moderation.go)
 //	POST /api/limited/texts         { n } : ses textes, encore scellés
+//	POST /api/limited/photo         { p, n } : une photo de ses signalements, encore chiffrée
 //	POST /api/moments               {} : Moments publics à juger (moments.go)
 //	POST /api/moments/file          { m } : énoncé signé et octets encore chiffrés
 //	POST /api/moments/action        { m, action: "laisser", "retirer" ou "bloquer" }
@@ -383,7 +384,7 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			a.bannir(w, r)
 		}
-	case "POST /api/limited", "POST /api/limited/action", "POST /api/limited/texts":
+	case "POST /api/limited", "POST /api/limited/action", "POST /api/limited/texts", "POST /api/limited/photo":
 		switch {
 		case a.c.Moderation == nil:
 			refuse(w)
@@ -391,6 +392,8 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.limites(w, r)
 		case r.URL.Path == "/api/limited/texts":
 			a.textes(w, r)
+		case r.URL.Path == "/api/limited/photo":
+			a.photo(w, r)
 		default:
 			a.limitesAction(w, r)
 		}

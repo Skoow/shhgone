@@ -547,41 +547,17 @@ func (s *Service) PurgerMoments() error {
 	if _, err := s.db.Exec(`DELETE FROM moments WHERE `+sqlPerime, heure, jour); err != nil {
 		return err
 	}
-	noms, err := s.mom.st.List()
+	connus, err := s.rapprocher(s.mom.st, func(nom string) {
+		s.mom.flux.Revoke(nom)
+		_ = s.mom.st.Delete(nom)
+	}, `SELECT m FROM moments`, `DELETE FROM moments WHERE m=?`)
 	if err != nil {
 		return err
-	}
-	present := make(map[string]bool, len(noms))
-	for _, nom := range noms {
-		present[nom] = true
-	}
-	connus := map[string]bool{}
-	var vides [][]byte
-	if err := lignes(s.lecture, func(r *sql.Rows) error {
-		var m []byte
-		err := r.Scan(&m)
-		if connus[nomMoment(m)] = true; !present[nomMoment(m)] {
-			vides = append(vides, m)
-		}
-		return err
-	}, `SELECT m FROM moments`); err != nil {
-		return err
-	}
-	for _, m := range vides {
-		if _, err := s.db.Exec(`DELETE FROM moments WHERE m=?`, m); err != nil {
-			return err
-		}
-	}
-	for _, nom := range noms {
-		if !connus[nom] {
-			s.mom.flux.Revoke(nom)
-			_ = s.mom.st.Delete(nom)
-		}
 	}
 	s.mom.mu.Lock()
 	maps.DeleteFunc(s.mom.lus, func(d [32]byte, _ int64) bool { return !connus[nomMoment(d[:16])] })
 	s.mom.mu.Unlock()
-	return s.mom.st.ScrubTimes()
+	return nil
 }
 
 // ----- Pour le propriétaire (tableau de bord) -----

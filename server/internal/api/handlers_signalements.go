@@ -6,6 +6,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/token"
 )
 
 // Signalements et blocages (D42-208 ; conception docs/conception/specs/2026-12-31-blocages-design.md), sans session :
@@ -15,7 +16,8 @@ import (
 // maxTexteJSON : un texte scellé en base64url (21 846 caractères), les clés, les signatures et le jeton.
 const maxTexteJSON = 32 << 10
 
-// signaler : { jeton, vise, auteur, jour_parle, parle, jour, motif, texte, sig } → {} ; une publication de canal : canal (sa
+// signaler : { jeton, vise, auteur, jour_parle, parle, jour, motif, texte, sig, photos } → {}, ou { envoi } : jeton des photos à envoyer, si elles sont
+// annoncées et prises ; une publication de canal : canal (sa
 // preuve) à la place de jour_parle et parle. Déjà signalée par la même personne, ou
 // inconnue : même réponse, jeton dépensé.
 func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +35,7 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 		Motif     uint8  `json:"motif"`
 		Texte     string `json:"texte"`
 		Sig       string `json:"sig"`
+		Photos    uint8  `json:"photos"`
 	}
 	if err := a.lireGros(w, r, &b, maxTexteJSON); err != nil {
 		failAnnuaire(w, err)
@@ -41,7 +44,7 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 	jeton, err1 := b64.DecodeString(b.Jeton)
 	vise, err2 := secret(b.Vise, 32)
 	auteur, err3 := secret(b.Auteur, 32)
-	s := annuaire.Signalement{JourParle: b.JourParle, Jour: b.Jour, Motif: b.Motif}
+	s := annuaire.Signalement{JourParle: b.JourParle, Jour: b.Jour, Motif: b.Motif, Photos: b.Photos}
 	var err4 error
 	if b.Canal != "" {
 		s.Canal, err4 = secret(b.Canal, annuaire.TaillePreuveCanal)
@@ -57,11 +60,22 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Vise, s.Auteur, s.Sig, s.Texte = [32]byte(vise), [32]byte(auteur), [64]byte(sig), texte
-	if err := a.a.Signaler(s, jeton); err != nil {
+	p, err := a.a.Signaler(s, jeton)
+	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct{}{})
+	var rep struct {
+		Envoi string `json:"envoi,omitempty"`
+	}
+	if p != [16]byte{} {
+		rep.Envoi = a.sig.Issue(token.PhotoEnvoi, string(p[:]), a.now().Add(fichierTTL))
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+func (a annuaireAPI) envoyerPhoto(w http.ResponseWriter, r *http.Request) {
+	a.recevoirSegment(w, r, token.PhotoEnvoi, func([16]byte) (bool, error) { return true, nil }, a.a.RecevoirPhoto)
 }
 
 // lireLimite : { ik, jour, sig } → {} sans blocage, ou { niveau, motif, debut, fin, etat, contestation }. Jamais qui a signalé, ni

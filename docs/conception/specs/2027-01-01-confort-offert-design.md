@@ -1,6 +1,6 @@
-# Confort offert par un abonné Premium (D42-291)
+# Confort offert par un abonné Premium (D42-291, D42-294)
 
-**Conception seulement : rien n'est codé, à faire avec les achats.** Premium offre Confort à un contact, tant que Premium est payé.
+**Conception seulement : rien n'est codé, à faire avec les achats.** Premium offre Confort à **une seule personne**, sans changement ni retrait, tant que Premium est payé.
 
 ## 1. Comment
 
@@ -11,7 +11,13 @@
 **Premium arrêté** : plus de jeton le mois suivant. Le contact garde Confort jusqu'à la fin du mois déjà donné, 31 jours au plus, et l'app l'annonce avant. Le couper
 le jour même obligerait le serveur à savoir qui offre à qui.
 
-**Changer de contact** : au mois suivant. Contact retiré ou bloqué : plus rien ne part. Confort perdu : mêmes règles que pour un abonnement fini, rien n'est effacé d'un coup.
+**Une seule personne, pour de bon** : l'app garde ce choix dans le coffre du compte et envoie à cette personne seule, même après un changement de téléphone. Avant de confirmer, elle dit que le
+choix est définitif. Nouveau choix : seulement après un arrêt de Premium. Personne bloquée ou compte supprimé : le cadeau ne part plus, et le choix reste pris.
+
+**Ce que le serveur ne peut pas tenir** : il ne sait pas à qui va le jeton. Une app modifiée peut donc changer de personne chaque mois. Le tenir côté serveur obligerait à écrire qui offre à
+qui. Sans gain pour un tricheur : toujours un seul Confort à la fois.
+
+Confort perdu : mêmes règles que pour un abonnement fini, rien n'est effacé d'un coup.
 
 ## 2. Ce que le serveur apprend
 

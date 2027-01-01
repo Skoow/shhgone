@@ -2,6 +2,7 @@ package adminui
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
@@ -17,6 +18,8 @@ type Moderation struct {
 	Decider   func(n int64, etat int) error
 	// Textes : textes encore scellés de la personne du blocage n.
 	Textes func(n int64) (lecture.Dossier, error)
+	// Photo : photo n du signalement p, encore chiffrée, et sa taille. À fermer.
+	Photo func(p [16]byte, n int) (io.ReadCloser, int64, error)
 	// DuBan : les signalements du compte de ce numéro « B-… » ; nil : aucun, ou compte déjà effacé.
 	DuBan func(id string) (*annuaire.Personne, error)
 }
@@ -61,6 +64,27 @@ func (a *admin) textes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, d)
+}
+
+// photo : { p, n } → la photo n du signalement p, encore chiffrée.
+func (a *admin) photo(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		P string `json:"p"`
+		N int    `json:"n"`
+	}
+	_, ok := lireJSON(r, &q)
+	p, okP := numero(q.P)
+	if !ok || !okP {
+		requeteFausse(w)
+		return
+	}
+	f, taille, err := a.c.Moderation.Photo(p, q.N)
+	if err != nil {
+		erreurAction(w, err)
+		return
+	}
+	defer f.Close()
+	octets(w, f, taille)
 }
 
 // limitesAction : { n, action } ; action : lever, garder ou bannir.

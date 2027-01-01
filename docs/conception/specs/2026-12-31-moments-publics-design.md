@@ -32,7 +32,7 @@ Sans session : l'identité se prouve par sa signature. Le serveur ne relie donc 
 Refusés avant d'écrire : identité inconnue, introuvable (être public et introuvable se contredit) ou **jetable** ; identité bloquée, dès le 1er blocage (relu aussi à la
 fin) ; plus de 10 photos ou 10 vidéos ce jour ; photo de plus de 5 Mio, vidéo de plus de 50 Mio (3 min, D42-290) ; place pleine ou fichiers en pause.
 
-**Durée : celle de l'offre** (3, 7 ou 30 jours, `server/internal/offres`), jamais lue dans la demande. Le serveur ne connaît encore l'abonnement de personne : 3 jours pour tous. Publier
+**Durée : celle de l'offre** (3, 7 ou 15 jours, D42-294, `server/internal/offres`), jamais lue dans la demande. Le serveur ne connaît encore l'abonnement de personne : 3 jours pour tous. Publier
 se fait sans session : il faudra donc un droit anonyme qui dise l'offre sans dire le compte, sinon le deuxième profil serait relié au premier.
 
 ## 3. Regarder

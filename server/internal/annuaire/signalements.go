@@ -97,6 +97,8 @@ type Signalement struct {
 	Motif           uint8
 	Texte           []byte
 	Canal           []byte
+	// Photos : combien suivront (RecevoirPhoto), PhotosMax au plus.
+	Photos uint8
 }
 
 func enonceParle(vise, auteur [32]byte, jour uint32) []byte {
@@ -132,7 +134,7 @@ func (r *Signalement) preuve(auj uint32) bool {
 
 func (s *Service) valide(r *Signalement) bool {
 	auj := s.jour()
-	return r.Motif >= 1 && r.Motif <= motifs && len(r.Texte) == compte.TailleTexte && r.Vise != r.Auteur &&
+	return r.Motif >= 1 && r.Motif <= motifs && r.Photos <= PhotosMax && len(r.Texte) == compte.TailleTexte && r.Vise != r.Auteur &&
 		cleRecente(r.Jour, auj, 0) && r.preuve(auj) &&
 		signe(r.Auteur[:], r.enonce(), r.Sig[:])
 }
@@ -140,15 +142,27 @@ func (s *Service) valide(r *Signalement) bool {
 // Signaler : garde le signalement r contre un jeton « signalement ». Il compte si Auteur est la première identité d'un
 // compte de 30 jours : le serveur ne relie pas une identité ajoutée à son compte, une personne en compterait donc
 // plusieurs. Déjà fait pour ce couple, ou Vise inconnue : jeton dépensé, rien ne change, même réponse. Refus : ErrRequete ;
-// ErrJeton ; ErrSignalements (jeton gardé).
-func (s *Service) Signaler(r Signalement, jeton []byte) error {
+// ErrJeton ; ErrSignalements (jeton gardé). envoi : numéro où envoyer ses photos (RecevoirPhoto) ; zéro : aucune n'est prise.
+func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err error) {
 	if !s.valide(&r) {
-		return ErrRequete
+		return envoi, ErrRequete
 	}
 	if err := s.jetons.verifier(SorteSignalement, jeton); err != nil {
-		return err
+		return envoi, err
 	}
-	return s.tx(func(tx *sql.Tx) error {
+	var photos any
+	if r.Photos > 0 {
+		s.pho.mu.Lock()
+		defer s.pho.mu.Unlock()
+		if envoi, err = s.numeroPhotos(r.Photos); err != nil {
+			return envoi, err
+		}
+		if envoi != [16]byte{} {
+			photos = envoi[:]
+		}
+	}
+	garde := false
+	err = s.tx(func(tx *sql.Tx) error {
 		if err := s.jetons.marquer(tx, jeton); err != nil {
 			return err
 		}
@@ -164,16 +178,26 @@ func (s *Service) Signaler(r Signalement, jeton []byte) error {
 			return err
 		}
 		lien := s.empreinte("lien", id[:], qui)
-		res, err := tx.Exec(`INSERT OR IGNORE INTO signalements(lien, id, jour, motif, auteur, texte) VALUES(?,?,?,?,?,?)`,
-			lien, id[:], int64(s.jour())*jourS, r.Motif, auteur, r.Texte)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO signalements(lien, id, jour, motif, auteur, texte, photos, nb_photos) VALUES(?,?,?,?,?,?,?,?)`,
+			lien, id[:], int64(s.jour())*jourS, r.Motif, auteur, r.Texte, photos, r.Photos)
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
+		garde = photos != nil
 		return s.peserTx(tx, id, r.Motif)
 	})
+	if err != nil {
+		return [16]byte{}, err
+	}
+	if garde {
+		if ok, err := s.reserverPhotos(envoi, r.Photos); !ok {
+			return [16]byte{}, err
+		}
+	}
+	return envoi, nil
 }
 
 func (s *Service) empreinte(quoi string, vs ...[]byte) []byte {
@@ -580,11 +604,11 @@ func (s *Service) Textes(n int64) (lecture.Dossier, error) {
 	d.Restent = max(0, total-TextesMax)
 	err = lignes(s.lecture, func(r *sql.Rows) error {
 		var t lecture.Texte
-		err := r.Scan(&t.Motif, &t.Jour, &t.Scelle)
+		err := r.Scan(&t.Motif, &t.Jour, &t.Scelle, &t.Photos, &t.Recues)
 		d.Textes = append(d.Textes, t)
 		return err
-	}, `SELECT 0, 0, texte FROM contestations WHERE n=?1 UNION ALL
-		SELECT * FROM (SELECT s.motif, s.jour/?2, s.texte FROM blocages b JOIN signalements s ON s.id=b.id AND (s.blocage=b.n OR s.blocage IS NULL)
+	}, `SELECT 0, 0, texte, NULL, 0 FROM contestations WHERE n=?1 UNION ALL
+		SELECT * FROM (SELECT s.motif, s.jour/?2, s.texte, s.photos, s.recues FROM blocages b JOIN signalements s ON s.id=b.id AND (s.blocage=b.n OR s.blocage IS NULL)
 			WHERE b.n=?1 ORDER BY s.jour DESC, s.lien LIMIT ?3)`, n, jourS, TextesMax)
 	return d, err
 }

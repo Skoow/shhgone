@@ -260,7 +260,8 @@ CREATE INDEX demandes_jour ON demandes(jour);
 // contestations : le texte chiffré vers la clé du propriétaire, que le serveur ne sait pas ouvrir ; à part, pour que les
 // sauvegardes ne l'emportent pas, comme signalements.
 // signalements : lien (empreinte à clé de la personne qui signale et de l'identité visée : un seul par couple), auteur
-// (empreinte à clé de son compte, pour la limite de 30 jours ; NULL : ne compte pas), blocage (celui qu'il a déclenché).
+// (empreinte à clé de son compte, pour la limite de 30 jours ; NULL : ne compte pas), blocage (celui qu'il a déclenché), photos (numéro
+// de leur fichier, tiré au hasard ; recues : un bit par photo arrivée).
 // Ni qui a signalé, ni l'attestation, ni l'heure.
 var ddlBlocages = `CREATE TABLE blocages(
   n INTEGER PRIMARY KEY CHECK(n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
@@ -286,7 +287,11 @@ CREATE TABLE signalements(
   motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 6),
   auteur BLOB CHECK(auteur IS NULL OR (` + blobN("auteur", 32) + `)),
   blocage INTEGER REFERENCES blocages(n) ON DELETE CASCADE,
-  texte BLOB NOT NULL CHECK(` + blobN("texte", TailleTexte) + `));
+  texte BLOB NOT NULL CHECK(` + blobN("texte", TailleTexte) + `),
+  photos BLOB CHECK(photos IS NULL OR (` + blobN("photos", 16) + `)),
+  nb_photos INTEGER NOT NULL DEFAULT 0 CHECK(nb_photos BETWEEN 0 AND 3),
+  recues INTEGER NOT NULL DEFAULT 0 CHECK(recues BETWEEN 0 AND 7));
+CREATE UNIQUE INDEX signalements_photos ON signalements(photos) WHERE photos IS NOT NULL;
 CREATE INDEX signalements_id ON signalements(id, blocage, jour);
 CREATE INDEX signalements_auteur ON signalements(auteur, jour) WHERE auteur IS NOT NULL;
 CREATE INDEX signalements_blocage ON signalements(blocage);

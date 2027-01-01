@@ -552,26 +552,27 @@ func jsonType(r *http.Request) bool {
 	return v[0] == "application/json" || strings.EqualFold(v[0], "application/json; charset=utf-8")
 }
 
-// validSegmentToken : segment d'un fichier de la messagerie ou d'un Moment public (PUT avec un jeton d'envoi, GET
+// validSegmentToken : segment d'un fichier de la messagerie ou d'un Moment public, ou photo d'un signalement (PUT avec un jeton d'envoi, GET
 // avec un jeton de lecture) dont le jeton est signé et non expiré : ces requêtes ont leur propre
 // limite (SegmentsPerMin) ; l'état du fichier est revérifié ensuite.
 func (s *server) validSegmentToken(r *http.Request) bool {
-	envoi, lecture := token.FichierEnvoi, token.FichierLecture
-	n, ok := strings.CutPrefix(r.URL.Path, "/api/boxes/files/segments/")
-	if !ok {
-		envoi, lecture = token.MomentEnvoi, token.MomentLecture
-		n, ok = strings.CutPrefix(r.URL.Path, "/api/moments/segments/")
-	}
-	if !ok || n == "" || strings.Contains(n, "/") {
+	i := strings.LastIndexByte(r.URL.Path, '/') + 1
+	var kind byte
+	switch r.Method + " " + r.URL.Path[:i] {
+	case "PUT /api/boxes/files/segments/":
+		kind = token.FichierEnvoi
+	case "GET /api/boxes/files/segments/":
+		kind = token.FichierLecture
+	case "PUT /api/moments/segments/":
+		kind = token.MomentEnvoi
+	case "GET /api/moments/segments/":
+		kind = token.MomentLecture
+	case "PUT /api/reports/photos/":
+		kind = token.PhotoEnvoi
+	default:
 		return false
 	}
-	var kind byte
-	switch r.Method {
-	case http.MethodPut:
-		kind = envoi
-	case http.MethodGet:
-		kind = lecture
-	default:
+	if i == len(r.URL.Path) {
 		return false
 	}
 	tok, err := bearer(r)

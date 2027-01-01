@@ -17,7 +17,7 @@ type Moments struct {
 	Fichier  func(m [16]byte) (*annuaire.DossierMoment, error)
 }
 
-func numeroMoment(s string) (m [16]byte, ok bool) {
+func numero(s string) (m [16]byte, ok bool) {
 	b, err := base64.RawURLEncoding.Strict().DecodeString(s)
 	if err != nil || len(b) != 16 || len(s) != 22 {
 		return m, false
@@ -51,7 +51,7 @@ func (a *admin) momentAction(w http.ResponseWriter, r *http.Request) {
 	_, ok := lireJSON(r, &q)
 	d, okD := map[string]annuaire.DecisionMoment{"laisser": annuaire.LaisserMoment, "retirer": annuaire.RetirerMoment,
 		"bloquer": annuaire.RetirerBloquerMoment}[q.Action]
-	m, okM := numeroMoment(q.M)
+	m, okM := numero(q.M)
 	if !ok || !okD || !okM {
 		requeteFausse(w)
 		return
@@ -69,7 +69,7 @@ func (a *admin) momentFichier(w http.ResponseWriter, r *http.Request) {
 		M string `json:"m"`
 	}
 	_, ok := lireJSON(r, &q)
-	m, okM := numeroMoment(q.M)
+	m, okM := numero(q.M)
 	if !ok || !okM {
 		requeteFausse(w)
 		return
@@ -80,9 +80,13 @@ func (a *admin) momentFichier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	octets(w, f, f.Taille)
+}
+
+func octets(w http.ResponseWriter, r io.Reader, taille int64) {
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(f.Taille, 10))
-	if _, err := io.Copy(w, f); err != nil {
+	w.Header().Set("Content-Length", strconv.FormatInt(taille, 10))
+	if _, err := io.Copy(w, r); err != nil {
 		panic(http.ErrAbortHandler) // réponse tronquée : connexion coupée
 	}
 }

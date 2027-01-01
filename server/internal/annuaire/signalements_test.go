@@ -129,7 +129,7 @@ func (b *banc) jetonSignalement(t testing.TB) []byte {
 
 func (b *banc) signaler(t testing.TB, x, y identite, motif uint8) {
 	t.Helper()
-	if err := b.a.Signaler(b.signalement(x, y, motif), b.jetonSignalement(t)); err != nil {
+	if _, err := b.a.Signaler(b.signalement(x, y, motif), b.jetonSignalement(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -401,10 +401,10 @@ func TestDixEn30Jours(t *testing.T) {
 	}
 	x := b.personne(t, "dernier", 1)
 	j := b.jetonSignalement(t)
-	if err := b.a.Signaler(b.signalement(x.id, y.id, 1), j); !errors.Is(err, ErrSignalements) {
+	if _, err := b.a.Signaler(b.signalement(x.id, y.id, 1), j); !errors.Is(err, ErrSignalements) {
 		t.Fatal(err)
 	}
-	if err := b.a.Signaler(b.signalement(x.id, b.personne(t, "zoe", 1).id, 1), j); err != nil {
+	if _, err := b.a.Signaler(b.signalement(x.id, b.personne(t, "zoe", 1).id, 1), j); err != nil {
 		t.Fatal("jeton perdu", err)
 	}
 	b.clk.Add(30 * 24 * time.Hour)
@@ -431,18 +431,18 @@ func TestSignalementRefuse(t *testing.T) {
 	} {
 		r := b.signalement(x.id, y.id, 1)
 		f(&r)
-		if err := b.a.Signaler(r, j); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.Signaler(r, j); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
 	r := b.signalement(x.id, y.id, 1)
-	if err := b.a.Signaler(r, b.jetonsDe(t, z.h, Recherche, 1)[0]); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.Signaler(r, b.jetonsDe(t, z.h, Recherche, 1)[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal(err)
 	}
-	if err := b.a.Signaler(r, j); err != nil {
+	if _, err := b.a.Signaler(r, j); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.a.Signaler(b.signalement(y.id, x.id, 1), j); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.Signaler(b.signalement(y.id, x.id, 1), j); !errors.Is(err, ErrJeton) {
 		t.Fatal("jeton rejoué", err)
 	}
 }
@@ -681,13 +681,13 @@ func TestBlocagesSansSecret(t *testing.T) {
 	b := bancSignale(t)
 	x, y := b.personne(t, "xavier", 40), b.personne(t, "yann", 40)
 	r := b.signalement(x.id, y.id, MotifEnfant)
-	if err := b.a.Signaler(r, b.jetonSignalement(t)); err != nil {
+	if _, err := b.a.Signaler(r, b.jetonSignalement(t)); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]string{
 		"blocages":      "n:INTEGER,id:BLOB,rang:INTEGER,niveau:INTEGER,motif:INTEGER,debut_jour:INTEGER,fin:INTEGER,etat:INTEGER,conteste:INTEGER,decide_jour:INTEGER",
 		"contestations": "n:INTEGER,texte:BLOB",
-		"signalements":  "lien:BLOB,id:BLOB,jour:INTEGER,motif:INTEGER,auteur:BLOB,blocage:INTEGER,texte:BLOB",
+		"signalements":  "lien:BLOB,id:BLOB,jour:INTEGER,motif:INTEGER,auteur:BLOB,blocage:INTEGER,texte:BLOB,photos:BLOB,nb_photos:INTEGER,recues:INTEGER",
 	} {
 		var got string
 		if err := b.db.QueryRow(`SELECT group_concat(name || ':' || type) FROM pragma_table_info(?)`, table).Scan(&got); err != nil || got != want {
@@ -712,7 +712,7 @@ func BenchmarkSignaler(bm *testing.B) {
 		bm.StopTimer()
 		r, j := b.signalement(x.id, nouvelleIdentite(), 1), b.jetonSignalement(bm)
 		bm.StartTimer()
-		if err := b.a.Signaler(r, j); err != nil {
+		if _, err := b.a.Signaler(r, j); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -817,7 +817,7 @@ func TestSignalerUnePublication(t *testing.T) {
 		f := r
 		f.Canal = bytes.Clone(r.Canal)
 		f.Canal[i] ^= 1
-		if err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
 			t.Fatalf("octet %d changé : %v", i, err)
 		}
 	}
@@ -826,11 +826,11 @@ func TestSignalerUnePublication(t *testing.T) {
 	court := r
 	court.Canal = r.Canal[1:]
 	for nom, f := range map[string]Signalement{"un autre": autre, "courte": court} {
-		if err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.Signaler(f, j); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
-	if err := b.a.Signaler(r, j); err != nil {
+	if _, err := b.a.Signaler(r, j); err != nil {
 		t.Fatal(err)
 	}
 	var n int

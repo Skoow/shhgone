@@ -30,6 +30,9 @@ type Texte struct {
 	Motif  uint8  `json:"motif"`
 	Jour   uint32 `json:"jour"` // arrivée, en jours depuis 1970 UTC
 	Scelle []byte `json:"scelle"`
+	// Photos : numéro de ses photos ; Recues : un bit par photo arrivée.
+	Photos []byte `json:"photos,omitempty"`
+	Recues uint8  `json:"recues,omitempty"`
 }
 
 const (

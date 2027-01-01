@@ -23,6 +23,8 @@ const (
 	// MomentEnvoi, MomentLecture : segments d'un Moment public.
 	MomentEnvoi   byte = 'm'
 	MomentLecture byte = 'n'
+	// PhotoEnvoi : photos d'un signalement.
+	PhotoEnvoi byte = 'p'
 )
 
 // ErrInvalid : jeton malformé, falsifié, expiré ou destiné à autre chose.

@@ -213,9 +213,9 @@ serveur, signée par l'auteur (D42-292).
 - L'app redessine chaque photo en JPEG de 960 Kio au plus (ni lieu, ni date, ni nom), puis la chiffre au format des fichiers, palier 16 : toujours 1 048 880 octets.
 - Les clés sont dans le clair du texte scellé, après le texte : nombre (u8), puis `r` (32) ‖ taille (u32) par photo. Sans photo, l'octet est zéro : les vecteurs déjà écrits restent
   valables. Le serveur n'a aucune clé et ne sait pas lire les photos.
-- `POST /api/reports` dit le nombre de photos ; la réponse porte un jeton d'envoi, valable 2 heures, pour `PUT /api/reports/photos/{n}`. Signalement déjà fait ou identité inconnue : même
+- `POST /api/reports` dit le nombre de photos ; la réponse porte un jeton d'envoi, valable 6 heures, pour `PUT /api/reports/photos/{n}`. Signalement déjà fait ou identité inconnue : même
   réponse, et les octets sont jetés.
-- Gardées hors de la base (dossier `signalements/`), jamais sauvegardées, effacées avec leur signalement, à la minute. Un seizième de `SHH_STORAGE_MAX` au plus ; plein ou fichiers en pause : le
+- Gardées hors de la base (dossier `signalements/`), jamais sauvegardées, effacées avec leur signalement, à la minute. Un seizième de `SHH_STORAGE_MAX` au plus ; place rendue le surlendemain si rien n'arrive ; plein ou fichiers en pause : le
   signalement est pris sans ses photos, et l'app le dit.
 - Lues seulement par l'interface du propriétaire (`2027-01-01-panneau-local-design.md`).
 
@@ -223,6 +223,8 @@ serveur, signée par l'auteur (D42-292).
 |---|---|
 | App modifiée : octets qui ne s'ouvrent pas, clair mal formé | « Illisible » (`TestClairMalForme`) |
 | App modifiée : texte inventé | un texte n'est jamais une preuve de ce que l'autre a écrit ; le programme le rappelle |
+| App modifiée : photos d'une autre taille, en trop, renvoyées ou hors signalement | refusées ou jetées (`TestPhotosSignalement`, `TestPhotosMemeReponse`) |
+| App modifiée : remplir le disque de photos | 3 signalements par jour et par compte, soit 9 Mio ; plafond à part (`TestPhotosPlein`) |
 | Texte plein de commandes de terminal ou qui imite le programme | retirées, lignes marquées (`TestMontrer`) |
 | Serveur malveillant : texte rangé sous une autre personne ou un autre motif | dit par le programme |
 | Serveur malveillant : texte fabriqué (la clé est publique) ou caché | pas empêché ; il n'en lit aucun |

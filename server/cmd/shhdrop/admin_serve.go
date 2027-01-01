@@ -104,6 +104,13 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	if a := d.annuaire; a != nil && a.SignalementsOuverts() {
 		c.Moderation = &adminui.Moderation{Compter: a.LireModeration, Personnes: a.Personnes, Textes: a.Textes,
 			Decider: func(n int64, etat int) error { return decider(a, d.cpt, n, etat) },
+			Photo: func(p [16]byte, n int) (io.ReadCloser, int64, error) {
+				f, err := a.PhotoSignalee(p, n)
+				if err != nil {
+					return nil, 0, err
+				}
+				return f, f.Size(), nil
+			},
 			DuBan: func(id string) (*annuaire.Personne, error) {
 				h, err := d.cpt.CompteDuBan(id)
 				if errors.Is(err, compte.ErrEtape) {

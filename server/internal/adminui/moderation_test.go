@@ -3,6 +3,7 @@ package adminui
 import (
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 func TestModeration(t *testing.T) {
 	b := nouveauBancComptes(true)
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
-	for _, p := range []string{"/api/limited", "/api/limited/action", "/api/limited/texts"} {
+	for _, p := range []string{"/api/limited", "/api/limited/action", "/api/limited/texts", "/api/limited/photo"} {
 		if w := b.faire(req{method: "POST", path: p, corps: `{}`, hdr: [][2]string{bon()}}); w.Code != ref.Code || w.Body.String() != ref.Body.String() {
 			t.Error(p, "ouverte sans signalements", w.Code)
 		}
@@ -31,6 +32,10 @@ func TestModeration(t *testing.T) {
 		Decider: func(n int64, etat int) error { vus = append(vus, fmt.Sprint(n, etat)); return refus },
 		Textes: func(n int64) (lecture.Dossier, error) {
 			return lecture.Dossier{Version: 1, Nom: "lea", Textes: []lecture.Texte{{Motif: 2, Scelle: []byte{1}}}}, refus
+		},
+		Photo: func(p [16]byte, n int) (io.ReadCloser, int64, error) {
+			vus = append(vus, fmt.Sprint(p[15], n))
+			return io.NopCloser(strings.NewReader("chiffre")), 7, refus
 		},
 		DuBan: func(id string) (*annuaire.Personne, error) {
 			if id == "B-1" {
@@ -62,6 +67,8 @@ func TestModeration(t *testing.T) {
 		{"/api/limited/action", `{"n":"7","action":"lever"}`, `{"error":"bad_request"}`, 400},
 		{"/api/limited/texts", `{"n":7}`, `{"version":1,"nom":"lea","ik":null,"textes":[{"motif":2,"jour":0,"scelle":"AQ=="}],"restent":0}`, 200},
 		{"/api/limited/texts", `{"n":"7"}`, `{"error":"bad_request"}`, 400},
+		{"/api/limited/photo", `{"p":"AAAAAAAAAAAAAAAAAAAABQ","n":2}`, `chiffre`, 200},
+		{"/api/limited/photo", `{"p":"AAAA","n":2}`, `{"error":"bad_request"}`, 400},
 		{"/api/banned", `{"id":"B-2"}`, `{"bannis":[{"id":"B-2","debut":"","motif":0}],"total":1,"page":0,"par_page":50,"dossier":{"n":9,`, 200},
 		{"/api/banned", `{"id":"B-1"}`, `{"bannis":[{"id":"B-1","debut":"","motif":0}],"total":1,"page":0,"par_page":50}`, 200},
 		{"/api/banned", `{"page":0}`, `{"bannis":[],"total":0,"page":0,"par_page":50}`, 200},
@@ -70,7 +77,7 @@ func TestModeration(t *testing.T) {
 			t.Errorf("%s %s : %d %s", x.path, x.corps, code, corps)
 		}
 	}
-	if got := strings.Join(vus, ","); got != fmt.Sprintf("contestent,nomlea,7 %d,7 %d,7 %d", annuaire.Leve, annuaire.Garde, annuaire.Banni) {
+	if got := strings.Join(vus, ","); got != fmt.Sprintf("contestent,nomlea,7 %d,7 %d,7 %d,5 2", annuaire.Leve, annuaire.Garde, annuaire.Banni) {
 		t.Fatal(got)
 	}
 	refus = compte.ErrEtape

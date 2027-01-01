@@ -8,12 +8,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/token"
 )
 
 // envSignalements : annuaire aux signalements ouverts.
@@ -27,6 +31,9 @@ func envSignalements(t testing.TB) (envCompte, *annuaire.Service) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
+	if err := a.OuvrirPhotos(&blob.Store{Dir: filepath.Join(e.dir, "signalements")}, 1<<40, func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
 	e.servir(Reglages{Comptes: e.svc, Annuaire: a})
 	return e, a
 }
@@ -262,4 +269,48 @@ func TestSignalerUnCanalParLaRoute(t *testing.T) {
 	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
 	c["canal"] = enc.EncodeToString(preuve)
 	expect(t, e.poster("/api/reports", c), 200, `{}`)
+}
+
+// Photos : un jeton d'envoi seulement si elles sont annoncées ; il n'ouvre rien d'autre, et rien d'autre n'ouvre leur route.
+func TestPhotosSignalement(t *testing.T) {
+	e, a := envSignalements(t)
+	x, y := e.gens(t, remoteA, "bob"), e.gens(t, remoteN(1), "ana")
+	j := e.jetonsAnnuaire(t, y.session, "signalement", 2)
+	c := corpsSignalement(x, y, 1, j[0])
+	c["photos"] = 4
+	expect(t, e.poster("/api/reports", c), 400, `{"error":"bad_request"}`)
+	c["photos"] = 2
+	w := e.poster("/api/reports", c)
+	d := jsonOf(t, w)
+	jeton, _ := d["envoi"].(string)
+	if w.Code != 200 || len(d) != 1 || jeton == "" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	envoyer := func(methode, chemin, jeton string, corps []byte) *httptest.ResponseRecorder {
+		return e.do(req{method: methode, path: chemin, hdr: map[string]string{"Authorization": "Bearer " + jeton}, body: corps})
+	}
+	o := rnd(1_048_880)
+	expect(t, envoyer("PUT", "/api/reports/photos/0", jeton, o), 204, "")
+	expect(t, envoyer("PUT", "/api/reports/photos/1", jeton, o[1:]), 400, `{"error":"bad_request"}`)
+	expect(t, envoyer("PUT", "/api/reports/photos/3", jeton, o), 400, `{"error":"bad_request"}`)
+	expect(t, envoyer("GET", "/api/reports/photos/0", jeton, nil), 405, "")
+	sujet, err := e.srv.sig.Subject(jeton, token.PhotoEnvoi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	autre := e.srv.sig.Issue(token.FichierEnvoi, sujet, e.clk.Now().Add(time.Hour))
+	expect(t, envoyer("PUT", "/api/reports/photos/1", autre, o), 404, `{"error":"not_found"}`)
+	s, err := a.PhotoSignalee([16]byte([]byte(sujet)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if g, err := io.ReadAll(s); err != nil || !bytes.Equal(g, o) {
+		t.Fatal("photo", err)
+	}
+	// Une deuxième fois : même réponse.
+	c = corpsSignalement(x, y, 1, j[1])
+	c["photos"] = 1
+	d = jsonOf(t, e.poster("/api/reports", c))
+	expect(t, envoyer("PUT", "/api/reports/photos/0", d["envoi"].(string), o), 204, "")
 }
