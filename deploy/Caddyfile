@@ -1,17 +1,16 @@
 # Caddyfile de Shhdrop (spec §8, §9.4, §10, §15, §28.7, §30, §35.1, §36 S1 à S3).
 #
-# Version exigée : Caddy 2.10 ou plus (courbe x25519mlkem768). Vérifié avec Caddy 2.11.9
-# par deploy/test-proxy.sh. Aucun module ajouté ; compilé depuis deploy/caddy (Dockerfile).
+# Version exigée : Caddy 2.10 ou plus (courbe x25519mlkem768), vérifié par deploy/test-proxy.sh.
+# Aucun module ajouté ; compilé depuis deploy/caddy (Dockerfile).
 #
 # Variables (lues dans l'environnement de Caddy) :
 #   SHH_DOMAIN    nom du site, obligatoire (exemple : shhgone.com). Vide : Caddy refuse de démarrer.
 #   SHH_UPSTREAM  adresse du serveur Go, par défaut 127.0.0.1:8080
 #   SHH_HTTP_PORT, SHH_HTTPS_PORT  ports d'écoute (80 et 443 ; changés seulement par les tests)
 #
-# Ce que Caddy écrit quand même sur disque, journaux coupés : son dossier de données
-# (/data, compose.yaml) : clé du compte ACME, certificats et clés privées TLS,
-# agrafes OCSP, verrous, instance.uuid, last_clean.json. Aucune adresse de client.
-# persist_config off : pas de copie de la configuration (autosave.json).
+# Caddy écrit quand même dans /data, journaux coupés : clé du compte ACME, certificats et clés
+# privées, agrafes OCSP, verrous, instance.uuid, last_clean.json. Aucune adresse de client.
+# persist_config off : pas d'autosave.json.
 #
 # À faire chez le registraire, pas ici (spec §15.4) : DNSSEC, et un enregistrement
 #   CAA 0 issue "letsencrypt.org"   (seul Let's Encrypt peut émettre ; cohérent avec acme_ca ci-dessous).
@@ -23,46 +22,36 @@
 	admin off
 	persist_config off
 
-	# Aucun journal : erreurs TLS comprises, elles contiennent l'adresse du client
-	# (spec §36 S1). Aucune directive « log » dans le site : pas de journal d'accès (spec §9.4).
-	# Conséquence : un renouvellement de certificat raté ne se voit pas ici ; la sonde
-	# externe doit surveiller la date de fin du certificat (README).
+		# Aucun journal, erreurs TLS comprises (elles ont l'adresse du client), ni journal d'accès (spec
+		# §9.4, §36). Un renouvellement raté ne se voit donc pas ici : la sonde externe surveille la
+		# fin du certificat.
 	log default {
 		output discard
 	}
 
-	# Let's Encrypt seulement (sans cette ligne, Caddy se replie sur ZeroSSL, que
-	# l'enregistrement CAA de la spec §15.4 interdit). Pas d'e-mail de compte.
+		# Let's Encrypt seulement : sinon repli sur ZeroSSL, interdit par le CAA (spec §15.4). Pas
+		# d'e-mail de compte.
 	acme_ca https://acme-v02.api.letsencrypt.org/directory
 
 	http_port {$SHH_HTTP_PORT:80}
 	https_port {$SHH_HTTPS_PORT:443}
 
 	servers {
-		# HTTP/1.1, HTTP/2 et HTTP/3 (c'est aussi le réglage par défaut de Caddy, écrit ici pour
-		# que test-proxy.sh le vérifie). HTTP/3 passe par QUIC sur le port UDP 443 : à ouvrir
-		# dans le pare-feu (README §1). TLS 1.3 de QUIC suit le bloc tls du site (courbes
-		# comprises). Caddy annonce HTTP/3 par l'en-tête Alt-Svc (h3=":443") sur les réponses
-		# HTTP/1.1 et HTTP/2.
+				# HTTP/3 passe par UDP 443, à ouvrir dans le pare-feu (README §1). Écrit ici pour que
+				# test-proxy.sh le vérifie.
 		protocols h1 h2 h3
 
-		# Données anticipées de TLS 1.3 (0-RTT) refusées : Caddy 2.11.9 les accepte par défaut
-		# en HTTP/3. Une requête reçue en 0-RTT arrive avant que l'adresse du client soit
-		# vérifiée : {remote_host} est vide, le serveur Go reçoit « X-Shh-Client-IP: » vide et
-		# répond 500 (échec fermé). Ces requêtes seraient aussi rejouables par qui capte le
-		# premier vol de paquets. Contrôlé par test-proxy.sh (« allow_0rtt »: false).
+				# 0-RTT refusé (accepté par défaut en HTTP/3) : avant la vérification de l'adresse,
+				# {remote_host} est vide et le serveur répond 500 ; ces requêtes seraient aussi rejouables.
 		0rtt off
 
-		# En-têtes d'une requête : 16 Kio au plus, comme le serveur Go (MaxHeaderBytes), au lieu
-		# de 1 Mio par défaut. Contrôlé par test-proxy.sh (« max_header_bytes »).
+				# 16 Kio, comme MaxHeaderBytes du serveur Go.
 		max_header_size 16KiB
 
-		# Jamais de « trusted_proxies » ici : aucun intermédiaire devant Caddy (spec §15.1).
-		# L'adresse du client est celle du pair TCP, rien d'autre.
+				# Jamais de « trusted_proxies » : aucun intermédiaire devant Caddy (spec §15.1).
 
-		# Le serveur Go pose ses propres délais (300 s par transfert, moins par segment).
-		# Caddy ne coupe pas avant lui : mêmes 10 s pour les en-têtes, 5 min pour un corps
-		# (segment de 4 Mio), 10 min pour la réponse (corps reçu + réponse).
+				# Caddy ne coupe pas avant le serveur Go : 10 s pour les en-têtes, 5 min pour un corps
+				# (segment de 4 Mio), 10 min pour la réponse.
 		timeouts {
 			read_header 10s
 			read_body 5m
@@ -75,11 +64,9 @@
 # Réglages TLS communs au site et à www (un seul exemplaire : ils ne peuvent pas diverger).
 (tls_shh) {
 	tls {
-		# Certificats de 6 jours (profil « shortlived » de Let's Encrypt) : une clé volée ne sert
-		# que quelques jours. Caddy renouvelle seul, bien avant la fin ; le compte ACME et la clé
-		# du certificat ne quittent jamais le volume chiffré. Panne de Let's
-		# Encrypt de plus de 2 jours : alerte URGENT (alerte.sh), retirer ces 4 lignes pour
-		# revenir aux certificats de 90 jours (README, « Hébergeur et certificat »).
+				# Certificats de 6 jours : une clé volée ne sert que quelques jours ; clés sur le volume
+				# chiffré. Panne de Let's Encrypt de plus de 2 jours (alerte URGENT) : retirer ces 4 lignes
+				# pour revenir aux certificats de 90 jours (README, « Hébergeur et certificat »).
 		issuer acme {
 			dir https://acme-v02.api.letsencrypt.org/directory
 			profile shortlived
@@ -91,22 +78,16 @@
 	}
 }
 
-# Préproduction (README §15) : barrière choisie par SHH_PREPROD (posée par deploy.sh
-# et preprod.sh : « 0 » ou « 1 » ; toute autre valeur fait refuser la configuration à Caddy, faute
-# de snippet de ce nom). barriere-0 : production, rien de changé. barriere-1 : le public ne voit
-# que deploy/maintenance.html (503). Jeton : 64 chiffres hexadécimaux (256 bits), fichier root
-# 0600 /etc/shhdrop/preprod-jeton, jamais dans git ni dans deploy/.env. Passent seulement :
-#   - /acces/<jeton> : pose le témoin __Host-shh_preprod=<jeton> (30 jours) et redirige vers / ;
-#     le propriétaire ouvre ce lien une fois par appareil ;
-#   - une requête qui porte le jeton : témoin __Host-shh_preprod (navigations du propriétaire,
-#     appels du site, fichiers, WebAssembly, WebSocket : le site envoie tout en
-#     credentials: "same-origin"), ou en-tête X-Shh-Preprod (contrôles de deploy.sh et preprod.sh).
-# Aucune exception sur Sec-Fetch-Site (risque PP1, README §15, corrigé) : cet en-tête s'écrit à la
-# main ; seul le jeton ouvre la préproduction.
-# Le défi ACME (port 80, ou TLS-ALPN) est traité par Caddy avant ces blocs : aucune exemption.
-# Comparaisons de chaînes de Caddy, pas en temps constant : acceptable avec 256 bits (README §15).
-# Ni le jeton, ni le témoin n'atteignent le serveur Go (Cookie et X-Shh-Preprod retirés plus
-# bas) ; aucun journal (global, ci-dessus).
+# Préproduction (README §15) : SHH_PREPROD vaut « 0 » ou « 1 » ; toute autre valeur fait refuser la
+# configuration. barriere-0 : production. barriere-1 : le public ne voit que maintenance.html (503).
+# Jeton de 256 bits en hexadécimal, fichier root 0600 /etc/shhdrop/preprod-jeton, jamais dans git ni
+# deploy/.env. Passent seulement :
+#   - /acces/<jeton> : pose le témoin __Host-shh_preprod (30 jours) et redirige vers / ;
+#   - une requête qui porte le jeton : ce témoin (le site envoie tout en « same-origin ») ou
+#     l'en-tête X-Shh-Preprod (contrôles de deploy.sh et preprod.sh).
+# Aucune exception sur Sec-Fetch-Site, qui s'écrit à la main. Le défi ACME est traité avant ces
+# blocs. Comparaisons non en temps constant : acceptable avec 256 bits. Ni le jeton ni le témoin
+# n'atteignent le serveur Go.
 (barriere-0) {
 }
 
@@ -125,14 +106,12 @@
 }
 
 (barriere-1) {
-	# Aucun cache navigateur en préproduction : chaque
-	# version se voit tout de suite, fichiers à empreinte de /assets/ compris. Posé après la
-	# réponse (« > ») : remplace le Cache-Control du serveur Go. Le site n'a pas de service worker.
+		# Aucun cache en préproduction : chaque version se voit tout de suite. « > » : posé après la
+		# réponse, il remplace le Cache-Control du serveur Go.
 	header >Cache-Control no-store
 	header X-Shhdrop-Etat preprod
 
-	# Chemin exact (le filtre « path » de Caddy ignore la casse) ; jeton de la bonne forme exigé
-	# (jeton vide : rien ne passe).
+		# Chemin exact (le filtre « path » de Caddy ignore la casse) ; jeton vide : rien ne passe.
 	@preprod_acces expression `{http.request.uri.path} == "/acces/{$SHH_PREPROD_JETON}" && "{$SHH_PREPROD_JETON}".matches("^[0-9a-f]{64}$")`
 	@preprod_maintenance {
 		not expression `{http.request.uri.path} == "/acces/{$SHH_PREPROD_JETON}" && "{$SHH_PREPROD_JETON}".matches("^[0-9a-f]{64}$")`
@@ -149,27 +128,24 @@
 	}
 	handle @preprod_acces {
 		import entetes_preprod
-		# 30 jours ; Lax et non Strict : envoyé aussi quand un lien d'un autre site ouvre
-		# celui-ci. HttpOnly : aucun script ne le lit.
+				# Lax et non Strict : envoyé aussi par un lien venu d'un autre site. HttpOnly.
 		header Set-Cookie "__Host-shh_preprod={$SHH_PREPROD_JETON}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
-		# « * » : sans lui, « / » serait lu comme un filtre de chemin et la requête irait au
-		# serveur Go (test-preprod.sh le vérifie).
+				# « * » obligatoire : sans lui, « / » serait un filtre de chemin et la requête irait au
+				# serveur Go (test-preprod.sh).
 		redir * / 303
 	}
 }
 
-# Port 80 : redirection vers HTTPS, et défi ACME (traité par Caddy avant ce bloc). Écrit
-# en toutes lettres pour que les délais et protocoles ci-dessus s'y appliquent aussi (la
-# redirection automatique de Caddy crée un serveur à part, avec ses réglages par défaut).
-# www aussi, vers HTTPS sur le même nom d'abord (règle du préchargement HSTS), puis vers le site.
+# Port 80 : redirection vers HTTPS (défi ACME traité avant). Écrit en entier pour que délais et
+# protocoles s'y appliquent : la redirection automatique crée un serveur à part. www d'abord vers
+# HTTPS sur le même nom (préchargement HSTS).
 http://{$SHH_DOMAIN}, http://www.{$SHH_DOMAIN} {
 	# « Server: Caddy » retiré (voir le bloc du site ci-dessous).
 	header -Server
 	redir https://{host}{uri} 308
 }
 
-# www : redirection permanente (308) vers le site, chemin et requête gardés ({uri}). Rien
-# d'autre : aucun contenu, aucun relais vers le serveur Go, aucun journal (global ci-dessus).
+# www : 308 vers le site, chemin et requête gardés. Aucun contenu ni relais.
 www.{$SHH_DOMAIN} {
 	import tls_shh
 	header -Server
@@ -180,29 +156,21 @@ www.{$SHH_DOMAIN} {
 {$SHH_DOMAIN} {
 	import tls_shh
 
-	# Pas de « encode », pas de « templates », aucune réécriture : Caddy ne change aucun
-	# octet des réponses (spec §28.7). Le serveur Go sert lui-même les variantes .br et
-	# .gz du site, et rien de compressé sous /api (pas de BREACH, spec §10).
+		# Ni « encode » ni réécriture : Caddy ne change aucun octet (spec §28.7). Le serveur Go sert
+		# les variantes .br et .gz, et rien de compressé sous /api (pas de BREACH, spec §10).
 
-	# Plus qu'un segment (4 195 376 octets) : au-delà, 413 sans déranger le serveur Go,
-	# qui garde ses propres plafonds exacts.
+		# Un peu plus qu'un segment (4 195 376 octets) : au-delà, 413 ; le serveur Go garde ses plafonds.
 	request_body {
 		max_size 5MiB
 	}
 
-	# « Via: 1.1 Caddy » : ajouté par Caddy aux réponses relayées, retiré. « Server: Caddy » :
-	# Caddy le retire déjà des réponses relayées (le serveur Go n'en envoie pas), mais le pose
-	# sur celles qu'il fabrique lui-même (308 du port 80, 413, 502 si le serveur Go est arrêté) :
-	# retiré ici, sur le port 80 et dans handle_errors (rien ne dit quel logiciel répond). Tous
-	# les en-têtes de sécurité (CSP, HSTS, etc.) viennent du serveur Go (server/internal/api/
-	# headers.go) : ne pas les répéter ici, ils seraient en double.
-	# Les réponses que Caddy fabrique lui-même (413, 502) sont vides : elles reçoivent les
-	# en-têtes stricts dans handle_errors ci-dessous.
+		# « Via » et « Server » retirés, ici, sur le port 80 et dans handle_errors : rien ne dit quel
+		# logiciel répond. Les en-têtes de sécurité viennent du serveur Go (api/headers.go), ne pas les
+		# répéter ; les réponses fabriquées par Caddy (413, 502) les reçoivent dans handle_errors.
 	header -Via
 	header -Server
-	# Réponses que net/http écrit avant tout gestionnaire Go (400 requête mal formée, 431
-	# en-têtes trop gros) : sans les en-têtes de headers.go. « ? » ne pose une valeur que si le
-	# serveur Go n'en a pas mis : rien en double, rien de changé ailleurs (audit du 12 décembre).
+		# Réponses de net/http avant tout gestionnaire Go (400, 431) : sans les en-têtes de headers.go.
+		# « ? » ne pose une valeur que si le serveur n'en a pas mis.
 	header {
 		?Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		?X-Content-Type-Options nosniff
@@ -211,8 +179,7 @@ www.{$SHH_DOMAIN} {
 		?Referrer-Policy no-referrer
 	}
 
-	# 413 de request_body, 502 du proxy : la réponse d'erreur, sans « Server » ; rien n'est
-	# écrit dans le corps (vide, comme sans ce bloc).
+		# 413 et 502 : sans « Server », corps vide.
 	handle_errors {
 		header -Server
 		header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
@@ -223,14 +190,11 @@ www.{$SHH_DOMAIN} {
 		header Cache-Control no-store
 	}
 
-	# WebSocket anonyme (boîtes) en HTTP/1.1 seulement, sur sa propre connexion :
-	# multiplexé sur la connexion HTTP/2 ou HTTP/3 de la session (RFC 8441, RFC 9220), il la
-	# relierait aux boîtes. HTTP/2 : Caddy n'annonce pas le WebSocket (GODEBUG=http2xconnect=0,
-	# compose.yaml). HTTP/3 : Caddy 2.11.9 (quic-go) l'annonce toujours, sans réglage pour le
-	# couper ; refusé ici en dernier recours (421). Chromium et Firefox ne réessaient pas après un
-	# 421, mais ouvrent aujourd'hui ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3
-	# (test-ws-navigateurs.sh, à refaire à chaque nouvelle version de Caddy ou des navigateurs).
-	# Contrôlé aussi par test-preprod.sh (HTTP/2).
+		# WebSocket anonyme (boîtes) en HTTP/1.1 seulement : multiplexé sur la connexion de la session
+		# (RFC 8441, RFC 9220), il la relierait aux boîtes. HTTP/2 : non annoncé (GODEBUG). HTTP/3 :
+		# toujours annoncé par quic-go, donc refusé ici (421). Les navigateurs ouvrent ces WebSocket en
+		# HTTP/1.1 ; test-ws-navigateurs.sh est à refaire à chaque nouvelle version de Caddy ou d'un
+		# navigateur.
 	@ws_multiplexe {
 		path /api/boxes/ws
 		not protocol http/1.1
@@ -241,12 +205,11 @@ www.{$SHH_DOMAIN} {
 	import barriere-{$SHH_PREPROD:0}
 
 	reverse_proxy {$SHH_UPSTREAM:127.0.0.1:8080} {
-		# LIGNE CRITIQUE : REMPLACE toute valeur envoyée par le client, une ou plusieurs, par
-		# l'adresse du pair TCP. Jamais « +X-Shh-Client-IP ».
-		# {remote_host} et non {client_ip} : ne dépend d'aucun réglage « trusted_proxies ».
+				# LIGNE CRITIQUE : REMPLACE toute valeur du client par l'adresse du pair TCP, jamais
+				# « +X-Shh-Client-IP ». {remote_host} ne dépend d'aucun « trusted_proxies ».
 		header_up X-Shh-Client-IP {remote_host}
 
-		# Rien d'autre ne porte l'adresse en aval (le serveur Go ne lit aucun de ces en-têtes).
+				# Rien d'autre ne porte l'adresse en aval.
 		header_up -X-Forwarded-For
 		header_up -X-Forwarded-Host
 		header_up -X-Forwarded-Proto
@@ -254,19 +217,18 @@ www.{$SHH_DOMAIN} {
 		header_up -X-Real-IP
 		header_up -Via
 
-		# Minimisation (spec §36 S2) : le serveur ne reçoit pas ce qui décrit le navigateur.
-		# Accept-Encoding reste : il choisit la variante .br ou .gz d'un fichier du site.
+				# Minimisation (spec §36) : rien qui décrive le navigateur. Accept-Encoding reste (variante
+				# .br ou .gz).
 		header_up -User-Agent
 		header_up -Referer
 		header_up -Accept-Language
 		header_up -Cookie
-		# Jeton de préproduction (contrôles de deploy.sh) : reste à Caddy.
+				# Le jeton de préproduction reste à Caddy.
 		header_up -X-Shh-Preprod
 		header_up -Sec-CH-UA*
-		# Sec-Fetch-Site seul reste (refus des requêtes intersites sur /api par le serveur Go, qui
-		# protège les quotas d'une adresse partagée) : il ne dit que d'où vient la requête
-		# (same-origin, same-site, cross-site, none), rien du navigateur ni de la personne. Les
-		# autres Sec-Fetch-* connus sont retirés un à un (Caddy n'a pas de joker « tout sauf »).
+				# Sec-Fetch-Site seul reste (le serveur Go refuse les requêtes intersites sur /api, ce qui
+				# protège les quotas d'une adresse partagée) ; les autres sont retirés un à un, faute de
+				# joker.
 		header_up -Sec-Fetch-Mode
 		header_up -Sec-Fetch-Dest
 		header_up -Sec-Fetch-User
@@ -276,12 +238,11 @@ www.{$SHH_DOMAIN} {
 		header_up -Priority
 
 		transport http {
-			# Accept-Encoding transmis tel quel : Caddy n'ajoute pas « gzip » de lui-même
-			# et ne décompresse rien.
+						# Accept-Encoding transmis tel quel, rien décompressé.
 			compression off
 			dial_timeout 2s
-			# Moins que l'IdleTimeout du serveur Go (60 s) : Caddy ne réutilise jamais une
-			# connexion que le serveur vient de fermer (502 « EOF » sinon).
+						# Moins que l'IdleTimeout du serveur Go (60 s), sinon 502 « EOF » sur une connexion que
+						# le serveur vient de fermer.
 			keepalive 50s
 		}
 	}

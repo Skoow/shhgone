@@ -1,88 +1,75 @@
 #!/usr/bin/env bash
 # Alerte de l'exploitant (spec §15.2 ; README §4, « Surveillance »), lancée toutes les 15 min par
-# systemd/shhdrop-alerte.timer. Prévient par e-mail AVANT que le problème n'arrive, chaque sujet
-# une urgence quand elle commence, puis au plus une fois par jour ; « À prévoir » sans e-mail
-# (bilan du lundi) ; « de nouveau en ligne » une fois (décisions du propriétaire, 8 décembre) :
+# systemd/shhdrop-alerte.timer. Chaque sujet urgent part par e-mail quand il commence, puis au plus
+# une fois par jour ; « À prévoir » va dans le bilan du lundi, sans e-mail ; « de nouveau en ligne »
+# est dit une fois.
 #
 #   urgent (« URGENT ») :
-#     redemarre      la machine a redémarré (accès possible : vérifier avant de déverrouiller)
-#     volume         le volume chiffré n'est pas déverrouillé (site arrêté)
-#     serveur        le contrôle de santé ne répond pas, ou Caddy ne répond pas en HTTPS
-#     saturation     le serveur a refusé 10 000 requêtes par la limite de débit, ou 1 000 faute
-#                    de place, depuis le passage précédent (refus_debit, refus_capacite de /healthz)
-#     disque         données ou système à 90 % ou plus ; inodes à 90 % ou plus
+#     redemarre      la machine a redémarré (vérifier avant de déverrouiller)
+#     volume         volume chiffré non déverrouillé (site arrêté)
+#     serveur        contrôle de santé muet, ou Caddy muet en HTTPS
+#     saturation     10 000 refus par la limite de débit, ou 1 000 faute de place, depuis le passage
+#                    précédent (refus_debit, refus_capacite de /healthz)
+#     disque         données ou système, ou inodes, à 90 % ou plus
 #     memoire        moins de 10 % de mémoire disponible
-#     conteneur      un conteneur « unhealthy » ou qui redémarre en boucle
-#     certificat     certificat TLS du site à moins de 7 jours de sa fin (36 h pour un
-#                    certificat de 6 jours, profil « shortlived »)
+#     conteneur      conteneur « unhealthy » ou qui redémarre en boucle
+#     certificat     certificat TLS à moins de 7 jours de sa fin (36 h pour un certificat de
+#                    6 jours, profil « shortlived »)
 #     domaine        nom de domaine à moins de 7 jours de son échéance
 #     hebergement    serveur loué à moins de 7 jours de son échéance (SHH_SERVEUR_ECHEANCE)
-#     dns            le nom de domaine ne pointe plus vers cette machine, ou ne se résout plus
+#     dns            le nom ne pointe plus vers cette machine, ou ne se résout plus
 #     relais-pare-feu  règles nftables qui isolent le relais d'appel absentes
 #     sauvegarde     aucune sauvegarde réussie depuis 26 h
-#     horloge        horloge non synchronisée (NTP), hors des 30 min d'un démarrage : les apps se fient
-#                    à l'heure du serveur (en-tête Date, D42-218)
+#     horloge        horloge non synchronisée (NTP), hors des 30 min d'un démarrage : les apps se
+#                    fient à l'heure du serveur (en-tête Date, D42-218)
 #     smart          un disque annonce une panne (smartctl)
-#     integrite-differences  le contrôle d'intégrité de la nuit a trouvé des différences (rappel ;
-#                    la liste des chemins est dans l'e-mail « URGENT intégrité » d'integrite.sh)
-#     integrite-muette  ce contrôle n'a pas tourné depuis 36 h (coupé ?)
-#     piege          un piège a été ouvert (drapeau « piege » de pieges.sh, qui a déjà envoyé
-#                    l'e-mail tout de suite) : rappel une fois par jour tant que le drapeau est là
-#     pieges-muets   pièges posés (/etc/shhdrop/pieges) mais leur surveillance ne tourne pas
-#                    (shhdrop-pieges.service), ou liste vide, ou liste disparue après avoir été
-#                    vue (drapeau « pieges-pose » de pieges.sh poser, moins de 15 min : en pose)
-#     audit-muet     enregistrement des commandes posé, mais auditd arrêté ou règles non
-#                    verrouillées (auditctl -s), fichier des règles disparu après avoir été vu,
-#                    ou journal d'audit tourné qui couvre moins de 6 h (vidé de force ?)
-#     ssh-non-envoye e-mail d'une connexion SSH raté (ssh-connexion.sh l'a noté, sans adresse,
-#                    dans <dossier du registre>/non-envoye) : envoyé à ce passage
+#     integrite-differences  différences trouvées par le contrôle d'intégrité (rappel ; les chemins
+#                    sont dans l'e-mail « URGENT intégrité » d'integrite.sh)
+#     integrite-muette  ce contrôle n'a pas tourné depuis 36 h
+#     piege          piège ouvert (drapeau « piege » de pieges.sh) : rappel quotidien
+#     pieges-muets   pièges posés (/etc/shhdrop/pieges) mais surveillance arrêtée
+#                    (shhdrop-pieges.service), liste vide, ou liste disparue après avoir été vue
+#                    (sauf pose en cours : drapeau pieges-pose de moins de 15 min)
+#     audit-muet     auditd arrêté ou règles non verrouillées (auditctl -s), fichier des règles
+#                    disparu, ou journal tourné qui couvre moins de 6 h (vidé de force ?)
+#     ssh-non-envoye e-mail d'une connexion SSH raté (noté sans adresse dans
+#                    <dossier du registre>/non-envoye) : envoyé à ce passage
 #
-#   L'état « integrite-muette » part aussi si l'état du contrôle d'intégrité disparaît après
-#   avoir été vu (vu-integrite ; de même vu-pieges, vu-audit).
-#   audit-muet et pieges-muets : leur début (heure Unix) est gardé dans <clé>-depuis, écrit dès
-#   le premier constat même si l'e-mail ne part pas, jamais déplacé par un rappel, effacé au
-#   retour à la normale ; urgence.sh et deverrouiller.sh le lisent comme drapeau du signal (A3,
-#   A4) et comme début de la fenêtre de l'enquête (A10) (I5, I6).
+#   « integrite-muette » part aussi si l'état d'intégrité disparaît après avoir été vu
+#   (vu-integrite ; de même vu-pieges, vu-audit).
+#   audit-muet et pieges-muets : leur début (heure Unix) est gardé dans <clé>-depuis, écrit même si
+#   l'e-mail ne part pas, jamais déplacé par un rappel ; urgence.sh et deverrouiller.sh le lisent.
 #   et, en URGENT aussi, une fois par jour :
-#     certificat-inconnu  un certificat émis pour le nom ou pour www.<nom> ces 3 derniers jours
-#                    n'est pas l'un de ceux que sert le site (journaux publics Certificate
-#                    Transparency, via crt.sh)
+#     certificat-inconnu  un certificat émis pour le nom ou www.<nom> ces 3 derniers jours n'est pas
+#                    servi par le site (journaux Certificate Transparency, via crt.sh)
 #   à prévoir (« À prévoir ») :
 #     disque-bientot  75 % ou plus, ou plein (90 %) dans moins de 14 jours au rythme du jour
 #     certificat-bientot  moins de 21 jours (Caddy renouvelle à 30 : le renouvellement échoue)
 #     domaine-bientot / hebergement-bientot  moins de 45 jours avant l'échéance
-#     domaine-illisible  l'échéance du domaine ne se lit plus (RDAP), ni SHH_DOMAINE_ECHEANCE
+#     domaine-illisible  échéance illisible (RDAP), sans SHH_DOMAINE_ECHEANCE
 #     maj-securite   mises à jour de sécurité du système en attente
 #     redemarrage    redémarrage demandé par une mise à jour (noyau, bibliothèques)
-#     unites         une unité systemd en échec (sauvegarde, minuteur…)
-#     charge         charge moyenne sur 15 min au-dessus de deux fois le nombre de cœurs
-#   (plus de rappel mensuel « essaie une restauration » : retiré le 8 décembre 2026, décision du
-#   propriétaire ; l'essai reste décrit au README §12.5 et par « urgence.sh restauration ».)
-#   bilan            chaque lundi, même sans problème : un seul e-mail résumé, en sections
-#                    (intégrité, mises à jour à faire dont résultats de securite.yml et Dependabot,
-#                    santé avec dates et états réels, connexions SSH de la semaine), un verdict
-#                    ✅ ⚠️ ❌ par ligne.
-#                    S'il n'arrive pas le lundi, c'est l'alerte elle-même qui ne marche plus.
-#                    Dit aussi l'état des défenses (pièges, phrase, audit, intégrité, journal
-#                    d'audit) : « Tout est OK » seulement si elles sont en place.
+#     unites         unité systemd en échec
+#     charge         charge sur 15 min au-dessus de deux fois le nombre de cœurs
+#   bilan            chaque lundi, même sans problème : un seul e-mail en sections (intégrité, mises
+#                    à jour dont securite.yml et Dependabot, santé, connexions SSH), un verdict
+#                    ✅ ⚠️ ❌ par ligne. « Tout est OK » seulement si les défenses (pièges, phrase,
+#                    audit, intégrité) sont en place. Pas de bilan le lundi : l'alerte est en panne.
 #
 #   alerte.sh --essai  un e-mail d'essai (phrase en tête), rien d'autre : code 0 envoyé, 1 raté,
 #                    2 aucun destinataire (SHH_ALERTE_A absente).
-# Un envoi raté (tout e-mail de courriel.sh) est noté dans <état>/envoi-echec : le bilan,
-# deploy/etat.sh (et deploy.sh) l'affichent avec la commande d'essai ; effacé au premier envoi réussi.
-# Rythme (bruit) : après un redémarrage, un seul URGENT « redemarre » (avec l'état du volume) ; ni
-# « volume » ni « serveur » en plus (volume fermé : la cause est dite ; 30 min après un démarrage
-# ou une réouverture du volume, le serveur démarre) ; « serveur » se tait aussi pendant une
-# installation (verrou de deploy.sh) et un site coupé exprès. Un état daté de plus de 5 min dans
-# le futur (horloge corrigée) est périmé. Contrôles de sécurité (intégrité, pièges, audit, SSH)
-# AVANT ceux qui passent par le réseau, chaque commande qui peut bloquer sous « timeout ».
-# Disque plein : un état qui ne s'écrit pas est gardé en mémoire (/run/shhdrop-alerte) ; jamais
-# d'arrêt. Un seul passage à la fois (verrou dans l'état).
+# Un envoi raté est noté dans <état>/envoi-echec : le bilan, deploy/etat.sh et deploy.sh
+# l'affichent avec la commande d'essai ; effacé au premier envoi réussi.
+# Après un redémarrage, un seul URGENT « redemarre » (avec l'état du volume) ; « serveur » se tait
+# aussi 30 min après un démarrage ou une réouverture du volume, pendant une installation et quand le
+# site est coupé exprès. Un état daté de plus de 5 min dans le futur (horloge corrigée) est périmé.
+# Les contrôles de sécurité passent AVANT ceux du réseau, et toute commande qui peut bloquer tourne
+# sous « timeout ». Disque plein : l'état va en mémoire (/run/shhdrop-alerte), sans arrêt. Un seul
+# passage à la fois.
 #
-# Modèle des e-mails de problème (conception 2026-12-08, §5 et §6) : « Raison : <une phrase> »,
-# une explication, puis « À faire : » et la commande « sudo <dépôt>/deploy/urgence.sh <cas> »
-# (chemin réel du dépôt, calculé : jamais /opt/shhdrop en dur ; cas_de donne le cas de chaque
-# clé, CAS_URGENCE la liste des cas). Objets clairs, sans nom technique.
+# E-mails de problème (conception 2026-12-08, §5, §6) : « Raison : <une phrase> », une explication,
+# puis « À faire : » et « sudo <dépôt>/deploy/urgence.sh <cas> » (chemin réel du dépôt ; cas_de donne
+# le cas de chaque clé, CAS_URGENCE la liste). Objets clairs, sans nom technique.
 # Drapeau « couper-volontaire » (dans SHH_ALERTE_ETAT, secondes Unix, écrit par
 # urgence.sh couper) : site coupé exprès, les alertes du certificat se taisent et le bilan le dit.
 #
@@ -125,18 +112,18 @@
 # /run/shhdrop-alerte), SHH_ALERTE_DEPLOY_VERROU (verrou de deploy.sh), SHH_ALERTE_AUDIT_JOURNAL
 # (sortie « <heure Unix du plus ancien évènement> <nombre de fichiers> » du journal d'audit).
 #
-# Tableau de bord (D42-71, deploy/entretien.sh) : à chaque passage, la section « systeme » de
-# entretien.json (mises à jour, redémarrage, retard) ; en dernier, une fois par jour, les failles
-# connues des dépendances de la version en service (deploy/dependances.sh, base publique OSV).
+# Tableau de bord (D42-71, deploy/entretien.sh) : à chaque passage, section « systeme » de
+# entretien.json ; en dernier, une fois par jour, les failles connues des dépendances de la version
+# en service (deploy/dependances.sh, base OSV).
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
-# Dossier réel du dépôt (commandes des e-mails) : jamais /opt/shhdrop en dur.
+# Chemin réel du dépôt (commandes des e-mails).
 depot=$(cd "$here/.." && pwd)
 die() { printf 'alerte : %s\n' "$*" >&2; exit 1; }
 env_file=${SHH_ENV_FILE:-$here/.env}
 [ -f "$env_file" ] || die "$env_file absent"
-# Lu en NOM=valeur, jamais exécuté (lire-env.sh : refusé s'il n'est pas à root ou modifiable par
+# Lu en NOM=valeur, jamais exécuté (lire-env.sh le refuse s'il n'est pas à root ou modifiable par
 # d'autres).
 # shellcheck source=deploy/lire-env.sh
 . "$here/lire-env.sh"
@@ -189,17 +176,16 @@ Si tu lis ce message, les alertes de la machine te parviennent. Vérifie que la 
 fi
 
 mkdir -p "$etat" && chmod 0700 "$etat"
-# Un seul passage à la fois (minuteur et lancement à la main) : le second sort sans rien faire.
-# (Dossier non inscriptible : verrou ouvert en lecture seule, le passage continue.)
+# Un seul passage à la fois. Dossier non inscriptible : verrou ouvert en lecture, le passage
+# continue.
 { exec 8>>"$etat/verrou"; } 2>/dev/null || exec 8</dev/null
 if ! flock -n 8 2>/dev/null; then
 	printf 'alerte : un autre passage est en cours : rien à faire\n' >&2
 	exit 0
 fi
 
-# État (dates d'envoi, caches) : écrit d'un coup (<nom>.neuf puis mv). Disque plein ou dossier
-# non inscriptible (A6) : l'état va en mémoire (SHH_ALERTE_ETAT_SECOURS, défaut /run/shhdrop-alerte,
-# effacé au redémarrage), qui l'emporte tant qu'il est plus récent ; jamais d'arrêt.
+# État écrit d'un coup (<nom>.neuf puis mv). Disque plein : il va en mémoire
+# (SHH_ALERTE_ETAT_SECOURS), qui l'emporte tant qu'il est plus récent ; jamais d'arrêt.
 secours=${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}
 secours_dit=0
 etat_fichier() {
@@ -243,9 +229,8 @@ etat_ecrire() { # <nom> <contenu>
 	printf 'alerte : état « %s » impossible à écrire (disque plein ?)\n' "$1" >&2
 	return 1
 }
-# fini <clé> : le contrôle a été lu et l'urgence n'y est plus. Absente deux heures de suite : son
-# état est effacé, sans e-mail, et la prochaine est envoyée tout de suite (une panne qui va et
-# vient reste à un e-mail par jour ; envoyer retire <clé>-absente).
+# fini <clé> : contrôle lu, urgence disparue. Absente deux heures de suite : état effacé sans
+# e-mail ; une panne intermittente reste à un e-mail par jour.
 fini() {
 	local t
 	etat_existe "$1" || return 0
@@ -286,12 +271,12 @@ jours_jusqua() {
 	printf '%s' $(((fin - now) / JOUR))
 }
 
-# Les cas de urgence.sh (liste fixe, comparée par ses essais à « urgence.sh --cas »).
+# Cas de urgence.sh (liste fixe).
 # shellcheck disable=SC2034 # lue par les essais (test-alerte.sh), qui la comparent à « urgence.sh --cas »
 CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme ssh-inconnue restauration phrase reglages pieges traces enquete"
 
-# cas_de <clé> : le cas de urgence.sh de cette clé d'alerte (table du §6) ; rien pour « retabli »
-# et « bilan ». Les clés « bientot » prennent le cas de la clé sans ce suffixe.
+# cas_de <clé> : cas de urgence.sh de cette clé d'alerte ; rien pour « retabli » et « bilan ». Les
+# clés « bientot » prennent le cas de la clé sans ce suffixe.
 cas_de() {
 	case $1 in
 	disque-*) echo disque ;;
@@ -315,9 +300,8 @@ cas_de() {
 	esac
 }
 
-# envoyer <clé> <période en s> <raison> [<objet>] [<explication>] : la raison tient en une phrase ;
-# l'e-mail est « Raison : … », l'explication, puis « À faire : » et la commande du cas de la clé.
-# Pour « bilan », la raison est le texte complet (composé plus bas).
+# envoyer <clé> <période en s> <raison> [<objet>] [<explication>] : la raison tient en une phrase.
+# Pour « bilan », la raison est le texte complet.
 envoyer() {
 	local cle=$1 periode=$2 raison=$3 objet=${4:-} explication=${5:-} last=0 niveau="À prévoir" cas texte
 	case $cle in
@@ -326,28 +310,24 @@ envoyer() {
 	moderation) niveau="À décider" ;;
 	*) niveau="URGENT" ;;
 	esac
-	# Site coupé volontairement : les contrôles du certificat le verraient, ils se taisent.
+		# Site coupé volontairement : les contrôles du certificat se taisent.
 	if [ "$couper" = 1 ]; then case $cle in certificat | certificat-bientot) return 0 ;; esac; fi
-	# Signal lu par urgence.sh et deverrouiller.sh : son début, écrit dès le premier constat,
-	# avant l'envoi (même si l'e-mail échoue) et jamais déplacé par un rappel (I5, I6).
+		# Début du signal, lu par urgence.sh et deverrouiller.sh : écrit avant l'envoi (même raté) et
+		# jamais déplacé par un rappel.
 	case $cle in audit-muet | pieges-muets) etat_existe "$cle-depuis" || etat_ecrire "$cle-depuis" "$now" || true ;; esac
 	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>raison ».
 	case $niveau in Bilan) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$raison") ;; esac
-	# Moins d'e-mails (décision du propriétaire, 8 décembre 2026) : une urgence est envoyée quand
-	# elle commence, puis rappelée au plus une fois par jour tant qu'elle dure (<période>) ;
-	# « À prévoir » n'envoie plus d'e-mail : c'est dans le bilan du lundi.
-	# (redemarre : un nouveau démarrage est un nouvel évènement, envoyé tout de suite ;
-	# ssh-non-envoye : chaque connexion non signalée est nouvelle, retirée une fois envoyée).
+		# Une urgence part quand elle commence puis au plus une fois par <période> ; « À prévoir » va
+		# dans le bilan. Un redémarrage ou une connexion SSH non signalée sont des évènements nouveaux.
 	rm -f -- "$etat/$cle-absente" "$secours/$cle-absente" 2>/dev/null || true
-	# État : la date du dernier envoi en premier mot ; le reste de la ligne est gardé (drapeau
-	# « piege » de pieges.sh : « <envoi> <n°> <heure de l'ouverture> »).
+		# État : date du dernier envoi en premier mot ; le reste de la ligne est gardé (« piege » :
+		# « <envoi> <n°> <heure de l'ouverture> »).
 	local reste="" lu="" lu2="" reste2="" f
 	f=$(etat_fichier "$cle")
 	if [ -f "$f" ]; then read -r last reste <"$f" || true; fi
 	lu=$last
 	[[ $last =~ ^[0-9]+$ ]] || last=0
-	# Date de plus de 5 min dans le futur (horloge avancée puis corrigée) : état périmé, sinon il
-	# ferait taire l'alerte jusqu'à cette date.
+		# Date dans le futur (horloge corrigée) : périmée, sinon elle ferait taire l'alerte.
 	if [ "$last" -gt $((now + 300)) ]; then last=0; fi
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
 	printf 'ALERTE %s %s : %s%s\n' "$niveau" "$cle" "$raison" "${explication:+ $explication}"
@@ -364,15 +344,14 @@ envoyer() {
 		cas=$(cas_de "$cle")
 		[ -z "$cas" ] || texte+=$'\n\nÀ faire :\n  $ sudo '"$depot/deploy/urgence.sh $cas"
 	fi
-	# Envoi (courriel.sh). Raté, ou mot de passe illisible : la date n'est pas écrite, l'essai
-	# reprend au passage suivant (courriel.sh note l'échec dans envoi-echec). Sans SHH_ALERTE_A :
-	# constat sur la sortie seulement.
+		# Envoi raté : la date n'est pas écrite, l'essai reprend au passage suivant. Sans SHH_ALERTE_A :
+		# constat sur la sortie seulement.
 	local code=0
 	courriel_envoyer "$niveau" "$cle" "$texte" "$objet" || code=$?
 	case $code in
 	0 | 2)
-		# Drapeau porteur (« piege ») : relu juste avant ; changé pendant l'envoi (nouvelle
-		# ouverture : pieges.sh a envoyé son propre e-mail) ou effacé (pieges.sh poser) : gardé tel quel.
+				# Drapeau « piege » relu juste avant : changé pendant l'envoi (nouvelle ouverture) ou effacé,
+				# il est gardé tel quel.
 		if [ -n "$reste" ]; then
 			f=$(etat_fichier "$cle")
 			if [ -f "$f" ]; then read -r lu2 reste2 <"$f" || true; fi
@@ -392,8 +371,8 @@ envoye() {
 	[ "$l" = "$now" ]
 }
 
-# retabli <sujet> <texte> <objet> : l'urgence <sujet> a été envoyée et n'est plus là : un seul
-# e-mail pour le dire, puis son état est effacé (la prochaine panne est envoyée tout de suite).
+# retabli <sujet> <texte> <objet> : l'urgence envoyée n'est plus là : un e-mail le dit, puis son
+# état est effacé (la prochaine panne part tout de suite).
 retabli() {
 	etat_existe "$1" || return 0
 	printf 'ALERTE Rétabli %s : %s\n' "$1" "$2"
@@ -403,13 +382,9 @@ retabli() {
 }
 
 # --- Redémarrage, volume ------------------------------------------------------------------------
-# Un redémarrage que personne n'a demandé peut cacher un accès à la machine (lecture du disque
-# ou de la mémoire à froid, démarrage sur un autre système) : prévenir aussitôt. L'identifiant
-# de démarrage du noyau change à chaque démarrage ; il n'est retenu qu'une fois l'alerte partie.
-# Un seul URGENT par redémarrage (A17) : il dit l'état du volume ; volume fermé, l'alerte
-# « volume » est notée envoyée en même temps (rappel un jour après) et « serveur » se tait (la
-# cause est le volume), comme 30 min après le démarrage ou la réouverture du volume (le serveur
-# démarre) : un seul « Rétabli » (volume) quand il est rouvert.
+# Un redémarrage non demandé peut cacher un accès à la machine (lecture à froid, autre système) :
+# l'identifiant de démarrage du noyau n'est retenu qu'une fois l'alerte partie. Volume fermé,
+# « volume » est notée envoyée en même temps et « serveur » se tait (la cause est le volume).
 if [ -n "${SHH_ALERTE_MONTE:-}" ]; then
 	monte=$(bash -c "$SHH_ALERTE_MONTE" 2>/dev/null || true)
 elif mountpoint -q "$root" 2>/dev/null; then
@@ -454,15 +429,11 @@ fi
 # --- Contrôles de sécurité (lecture locale, avant tout ce qui passe par le réseau, A14) --------
 
 # --- Intégrité (deploy/integrite.sh, chaque nuit) -----------------------------------------------
-# Son état (aucun chemin, aucune valeur : des résultats, des nombres, des dates et l'empreinte de
-# la base) est lu ici. Installée (état présent) mais muette depuis 36 h : quelqu'un a pu couper le
-# contrôle (minuteur arrêté, AIDE retiré) ; URGENT. État disparu après avoir été vu (vu-integrite) :
-# URGENT aussi. Différences : rappel URGENT une fois par jour ; le premier rappel un jour après
-# chaque e-mail « URGENT intégrité » d'integrite.sh (pas un second e-mail juste après, à chaque
-# incident), sauf si son envoi a échoué (envoi-echec). « courriel=non » : contrôle lancé à la
-# main (deploy.sh, pieges.sh poser, urgence.sh : liste affichée à l'écran), aucun e-mail n'est
-# parti : ni URGENT ni rappel d'ici (pas de fausse alerte pendant une installation), le contrôle
-# de la nuit envoie le sien. Résultat redevenu ok : integrite-differences effacé (I2).
+# État de deploy/integrite.sh (aucun chemin ni secret). Muet depuis 36 h, ou disparu après avoir été
+# vu : URGENT (contrôle coupé ?). Différences : rappel quotidien, le premier un jour après l'e-mail
+# « URGENT intégrité » sauf s'il a échoué. « courriel=non » (contrôle lancé à la main, pendant une
+# installation) : ni URGENT ni rappel, le contrôle de la nuit envoie le sien. Résultat redevenu ok :
+# integrite-differences effacé.
 integ_etat=${SHH_ALERTE_INTEGRITE:-/var/lib/shhdrop-integrite/etat}
 integ_resultat="" integ_date="" integ_base="" integ_image="" integ_volume="" integ_paquets="" integ_ecarts="" integ_courriel=""
 if [ -f "$integ_etat" ]; then
@@ -507,17 +478,15 @@ elif [ "$integ_resultat" = alerte ] && [ "$integ_courriel" != non ]; then
 fi
 
 # --- Pièges (deploy/pieges.sh ; conception 2026-12-08 §9) ---------------------------------------
-# Jamais de chemin de piège ici : le numéro seulement. Drapeau « piege » : pieges.sh a envoyé
-# l'URGENT tout de suite (date d'envoi 0 s'il a échoué : envoyé à ce passage), puis rappel une fois
-# par jour tant qu'il est là (pieges.sh poser l'efface). Surveillance : liste présente mais
-# service arrêté (ou liste vide), ou liste disparue après avoir été vue (vu-pieges) → URGENT ;
-# service revenu : l'état est effacé sans e-mail (la prochaine coupure part tout de suite). Pose
-# en cours (drapeau pieges-pose de pieges.sh poser, moins de 15 min) : rien n'est conclu.
+# Jamais le chemin d'un piège, seulement son numéro. Drapeau « piege » : pieges.sh a envoyé l'URGENT
+# (date 0 s'il a échoué : envoyé ici), puis rappel quotidien jusqu'à « pieges.sh poser ».
+# Surveillance arrêtée, liste vide ou disparue après avoir été vue : URGENT, sauf pose en cours
+# (pieges-pose de moins de 15 min).
 if etat_existe piege; then
 	read -r _ piege_n piege_t <"$(etat_fichier piege)" || true
 	[[ ${piege_n:-} =~ ^[0-9]+$ ]] || piege_n="?"
 	piege_h=$(date -u -d "@${piege_t:-x}" '+%Y-%m-%d %H:%M UTC' 2>/dev/null) || piege_h="?"
-	# Toutes les ouvertures depuis la pose (piege-ouvertures de pieges.sh, I3).
+		# Toutes les ouvertures depuis la pose (piege-ouvertures de pieges.sh).
 	piege_tout=""
 	read -r po_nb po_nums _ <<<"$(etat_lire piege-ouvertures)" || true
 	if [[ ${po_nb:-} =~ ^[0-9]{1,9}$ ]] && [[ ${po_nums:-} =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]]; then
@@ -553,19 +522,14 @@ elif [ "$pieges_etat" = ok ]; then
 fi
 
 # --- Enregistrement des commandes (auditd en mémoire ; conception 2026-12-08 §8 bis) ------------
-# Posé (règles de installer-surveillance.sh présentes) : auditd doit tourner (pid non nul) et, volume
-# chiffré ouvert, ses règles être verrouillées (« enabled 2 », posé par deverrouiller.sh après le
-# montage, avec les règles du volume) ; sinon URGENT, rappel chaque jour. Volume fermé (après un
-# redémarrage) : non verrouillées, c'est normal, dit dans le bilan. Revenu : l'état est
-# effacé sans e-mail. Nouvelles règles écrites mais verrouillées (installer-surveillance.sh, même
-# démarrage) : dit dans le bilan (« au prochain redémarrage »). Fichier des règles disparu après
-# avoir été vu (vu-audit) : URGENT. Journal (tmpfs /run/shhdrop-audit) déjà tourné et qui couvre
-# moins de 6 h : vidé de force par une rafale de commandes ? URGENT ; sa durée est dans le bilan.
+# Règles posées : auditd doit tourner et, volume ouvert, ses règles être verrouillées (« enabled 2 »,
+# posé par deverrouiller.sh), sinon URGENT ; volume fermé, c'est normal. Nouvelles règles
+# verrouillées jusqu'au redémarrage : dit dans le bilan. Fichier disparu après avoir été vu, ou
+# journal (tmpfs) tourné qui couvre moins de 6 h : URGENT.
 audit_regles=${SHH_ALERTE_AUDIT_REGLES:-/etc/audit/rules.d/shhdrop.rules}
 audit_etat=absent
-# Verrouillées SANS la surveillance des secrets du volume (marque de ce démarrage, posée par
-# deverrouiller.sh ou installer-surveillance.sh) : URGENT aussi. Lue AVANT d'effacer l'état
-# (sinon l'URGENT repartirait à chaque passage).
+# Verrouillées SANS la surveillance des secrets du volume : URGENT aussi. Lu AVANT d'effacer l'état,
+# sinon l'URGENT repartirait à chaque passage.
 audit_sans_volume=0
 if [ -n "$boot" ] && [ "$(head -c 100 "${SHH_ALERTE_AUDIT_SANS_VOLUME:-/var/lib/shhdrop-audit/sans-volume}" 2>/dev/null | tr -d '\n')" = "$boot" ]; then
 	audit_sans_volume=1
@@ -622,11 +586,9 @@ if [ -n "$boot" ] && [ "$(head -c 100 "${SHH_ALERTE_AUDIT_ATTENTE:-/var/lib/shhd
 fi
 
 # --- Connexions SSH non signalées (ssh-connexion.sh, A15) ---------------------------------------
-# E-mail de connexion raté : ssh-connexion.sh l'a noté dans <dossier du registre>/non-envoye
-# (heure, compte, empreinte ; jamais d'adresse). Envoyé ici ; les lignes envoyées sont retirées
-# (sous le verrou du registre) ; raté : gardées pour le passage suivant. Ligne hors motif (compte
-# avec une majuscule, par exemple) : jamais bloquée ni envoyée telle quelle ; son nombre est dit
-# dans l'URGENT (une connexion a pu avoir lieu), puis elle est retirée avec les autres (M6).
+# E-mail de connexion raté, noté par ssh-connexion.sh (heure, compte, empreinte ; jamais d'adresse) :
+# envoyé ici puis retiré sous le verrou du registre ; raté : gardé. Une ligne hors motif (majuscule
+# dans le compte) n'est jamais envoyée telle quelle : son nombre est dit dans l'URGENT.
 registre_ssh=${SHH_ALERTE_SSH:-/var/lib/shhdrop-ssh/connexions}
 ssh_attente=${registre_ssh%/*}/non-envoye
 ssh_motif='^[0-9]{1,12} [a-z_][a-z0-9_.-]{0,31} [A-Za-z0-9:+/=]{1,64}$'
@@ -661,9 +623,8 @@ if [ -s "$ssh_attente" ]; then
 fi
 
 # --- Service ------------------------------------------------------------------------------------
-# « serveur » se tait quand la cause est déjà dite ou attendue : volume fermé (alerte « volume »),
-# 30 min après un démarrage ou la réouverture du volume (le serveur démarre), site coupé exprès
-# (urgence.sh couper ; dit dans le bilan), installation en cours (verrou de deploy.sh tenu).
+# « serveur » se tait quand la cause est déjà dite ou attendue : volume fermé, 30 min après un
+# démarrage ou une réouverture, site coupé exprès, installation en cours (verrou de deploy.sh).
 installation=0
 deploy_verrou=${SHH_ALERTE_DEPLOY_VERROU:-$here/.deploy.lock}
 if [ -f "$deploy_verrou" ]; then
@@ -676,8 +637,8 @@ panne=""
 if ! grep -q '"ok":true' <<<"$sante"; then
 	panne="Le serveur ne répond plus à son contrôle de santé."
 elif [ -n "${SHH_DOMAIN:-}" ]; then
-	# Le contrôle de santé interroge le serveur dans son conteneur : Caddy arrêté ne s'y voit pas.
-	# (-k : un certificat expiré a sa propre alerte.)
+		# La santé est lue dans le conteneur du serveur : Caddy arrêté ne s'y voit pas. -k : le
+		# certificat expiré a sa propre alerte.
 	code_caddy=$(lire SHH_ALERTE_CADDY timeout 60 curl -sk -o /dev/null --noproxy '*' --max-time 10 --retry 2 --retry-delay 5 --retry-all-errors \
 		--resolve "$SHH_DOMAIN:443:127.0.0.1" -w '%{http_code}' "https://$SHH_DOMAIN/")
 	[[ $code_caddy =~ ^[1-5][0-9][0-9]$ ]] || panne="Caddy ne répond plus en HTTPS (le serveur, lui, répond)."
@@ -691,11 +652,10 @@ else
 	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
 fi
 if grep -q '"ok":true' <<<"$sante"; then
-	# Refus du serveur (24 décembre 2026) : refus_debit (requêtes au-delà d'une limite par
-	# adresse) et refus_capacite (réponses « serveur plein », maintenance ou gel compris) de
-	# /healthz, deux compteurs depuis le démarrage du serveur, sans adresse. Montés de 10 000 ou
-	# de 1 000 depuis le passage précédent (moins de 30 min) : une attaque ou une saturation est en
-	# cours. Compteur plus petit qu'avant : serveur redémarré, compté depuis zéro.
+		# refus_debit (limite par adresse) et refus_capacite (« serveur plein », maintenance et gel
+		# compris) de /healthz, cumulés depuis le démarrage : une hausse de 10 000 ou 1 000 depuis le
+		# passage précédent (moins de 30 min) signale une attaque. Compteur plus petit : serveur
+		# redémarré.
 	sature=""
 	for c in "debit 10000 par la limite de débit" "capacite 1000 faute de place"; do
 		read -r c_nom c_seuil c_texte <<<"$c"
@@ -713,7 +673,7 @@ if grep -q '"ok":true' <<<"$sante"; then
 	else
 		fini saturation
 	fi
-	# Personnes signalées qui attendent une décision (D42-208) : un nombre, jamais qui.
+		# Signalements en attente d'une décision (D42-208) : un nombre, jamais qui.
 	v=$(grep -o '"moderation":[0-9]\{1,9\}' <<<"$sante" | cut -d: -f2) || v=0
 	if [ "${v:-0}" -gt 0 ]; then
 		envoyer moderation $JOUR "$v dossier(s) à juger : contestation, 4e blocage ou danger pour un enfant." "Shhgone : signalements à voir" \
@@ -734,8 +694,7 @@ if [ "${docker_ko:-0}" -gt 0 ]; then
 else
 	fini conteneur
 fi
-# Isolement du relais d'appel (relais-pare-feu.nft, posé par deploy.sh) : un « flush ruleset »
-# l'efface sans arrêter son unité.
+# Un « flush ruleset » efface l'isolement du relais (relais-pare-feu.nft) sans arrêter son unité.
 if [ "${SHH_APPELS:-1}" != 0 ]; then
 	pf=$(lire SHH_ALERTE_PARE_FEU timeout 10 nft -n list table inet shhdrop_relais | grep -c 'skuid 65533 .*drop' || true)
 	if [ "$pf" = 2 ]; then
@@ -770,8 +729,7 @@ for d in "$root" /; do
 		envoyer "disque-$nom-inodes" $JOUR "Inodes du disque $nom à $ipct %." "Shhgone URGENT : disque presque plein ($ipct %)" \
 			"Il ne reste presque plus de numéros de fichiers (inodes) sur le disque $nom : supprime des fichiers inutiles."
 	fi
-	# Rythme : un échantillon par jour ; plein (90 %, le seuil de l'URGENT) dans moins de 14 jours
-	# → à prévoir.
+		# Un échantillon par jour ; plein (90 %) dans moins de 14 jours : à prévoir.
 	ech=$(etat_fichier "echantillon-$nom")
 	if [ -f "$ech" ]; then
 		read -r t0 p0 <"$ech" || true
@@ -831,9 +789,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	serie_servie=${SHH_ALERTE_CERT_SERIE:-$(printf '%s\n' "$cert_servi" | sed -n 's/^serial=//p')}
 	# Émetteur (bilan du lundi) : organisation de l'autorité, sinon son nom commun.
 	emetteur=${SHH_ALERTE_CERT_EMETTEUR:-$(printf '%s\n' "$cert_servi" | sed -n 's/^issuer=//p' | sed -nE 's/(^|.*, )O ?= ?([^,]+).*/\2/p; t; s/(^|.*, )CN ?= ?([^,]+).*/\2/p')}
-	# www.<nom> (redirection 308 vers le site, Caddyfile) : son propre certificat, demandé par
-	# le même Caddy avec le même compte ACME ; sa série est connue comme celle du site. Lu sur
-	# la même adresse (le nom du site) : aucun enregistrement www n'est nécessaire pour le lire.
+		# www.<nom> (redirection 308) a son propre certificat, même compte ACME ; lu sur la même adresse,
+		# aucun enregistrement www n'est nécessaire.
 	# shellcheck disable=SC2016 # $1 est développé par le bash -c, pas ici
 	serie_www=$(lire SHH_ALERTE_CERT_WWW bash -c 'timeout 15 openssl s_client -connect "$1:443" -servername "www.$1" </dev/null 2>/dev/null |
 		openssl x509 -noout -serial' _ "$SHH_DOMAIN" | sed -n 's/^serial=//p')
@@ -842,8 +799,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		jours_cert=$(jours_jusqua "$fin_cert")
 		t_fin=$(date -u -d "$fin_cert" +%s 2>/dev/null || true)
 		[ -n "$t_fin" ] && heures_cert=$(((t_fin - now) / HEURE))
-		# Certificat court (profil « shortlived », 6 jours, Caddyfile) : Caddy le renouvelle
-		# quand il lui reste environ 2 jours ; moins de 36 h, c'est que le renouvellement échoue.
+				# Certificat de 6 jours (« shortlived ») renouvelé vers 2 jours restants : sous 36 h, le
+				# renouvellement échoue.
 		t_debut=""
 		# Date vide : « date -d "" » rendrait minuit du jour, jamais l'utiliser.
 		if [ -n "${debut_cert:-}" ]; then t_debut=$(date -u -d "$debut_cert" +%s 2>/dev/null || true); fi
@@ -876,15 +833,15 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		fin_dom=$(printf '%s' "$rdap" | tr '{' '\n' | tr '}' '\n' | grep '"eventAction" *: *"expiration"' |
 			sed -n 's/.*"eventDate" *: *"\([^"]*\)".*/\1/p' | sed -n 1p || true)
 		if [ -n "$fin_dom" ]; then etat_ecrire domaine-echeance "$fin_dom" || true; fi
-		# Verrou de transfert chez le registraire (statut RDAP « client transfer prohibited »),
-		# pour le bilan du lundi : oui, non, ou rien si RDAP n'a pas répondu.
+				# Verrou de transfert chez le registraire (« client transfer prohibited ») : oui, non, ou
+				# rien si RDAP n'a pas répondu.
 		if [ -n "$rdap" ]; then
 			if grep -qi '"client transfer prohibited"' <<<"$rdap"; then dom_v=oui; else dom_v=non; fi
 			etat_ecrire domaine-verrou "$dom_v" || true
 		fi
 	fi
 	dom_verrou=$(etat_lire domaine-verrou)
-	# RDAP muet : la plus tardive de la dernière date lue et de la date notée (dates ISO, triées en texte).
+		# RDAP muet : la plus tardive de la dernière date lue et de la date notée.
 	[ -n "$fin_dom" ] || fin_dom=$(printf '%s\n' "$(etat_lire domaine-echeance)" "${SHH_DOMAINE_ECHEANCE:-}" | sort | tail -n 1)
 	jours_dom=""
 	if [ -n "$fin_dom" ]; then jours_dom=$(jours_jusqua "$fin_dom"); fi
@@ -898,15 +855,14 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	fi
 	if [ -n "$jours_dom" ] && [ "$jours_dom" -ge 7 ]; then fini domaine; fi
 
-	# Certificats émis pour le nom (journaux publics Certificate Transparency, via crt.sh, une
-	# fois par jour) : tout certificat émis ces 3 derniers jours qui n'est pas celui que sert
-	# Caddy est suspect (DNS détourné, autorité trompée, clé du serveur volée qui sert ailleurs).
-	# Une erreur de renouvellement suivie d'un nouvel essai le même jour peut aussi le déclencher.
+		# Certificate Transparency (crt.sh, une fois par jour) : un certificat récent que Caddy ne sert
+		# pas est suspect (DNS détourné, autorité trompée, clé volée). Un renouvellement raté puis
+		# relancé le même jour peut aussi le déclencher.
 	ct_cache=$(etat_fichier ct)
 	if etat_frais ct && [ -z "${SHH_ALERTE_CT:-}" ]; then
 		ct=$(cat "$ct_cache" 2>/dev/null || true)
 	else
-		# Le nom, puis www.<nom> (crt.sh ne rend que les certificats du nom exact demandé).
+				# crt.sh ne rend que les certificats du nom exact demandé.
 		ct=$(lire SHH_ALERTE_CT curl -sS --fail --max-time 60 --proto '=https' \
 			"https://crt.sh/?q=$SHH_DOMAIN&output=json&exclude=expired")
 		ct=$ct$(lire SHH_ALERTE_CT_WWW curl -sS --fail --max-time 60 --proto '=https' \
@@ -915,9 +871,8 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	fi
 	norm() { tr 'A-F' 'a-f' | tr -d ':' | sed 's/^0*//'; }
 	serie_ok=$(printf '%s' "$serie_servie" | norm)
-	# Numéros de série servis ces 10 derniers jours (vus toutes les 15 min) : avec des
-	# certificats de 6 jours, deux certificats légitimes peuvent tomber dans la fenêtre.
-	# Calculés en mémoire (disque plein : les séries vues ce passage comptent quand même).
+		# Séries servies ces 10 derniers jours : avec des certificats de 6 jours, plusieurs légitimes
+		# tombent dans la fenêtre. En mémoire : le disque plein ne les fait pas oublier.
 	series=$(etat_lire series-servies)
 	for vue in "$serie_ok" "$(printf '%s' "$serie_www" | norm)"; do
 		if [ -n "$vue" ] && ! grep -q " $vue\$" <<<"$series"; then series+=$'\n'"$now $vue"; fi
@@ -1015,14 +970,11 @@ else
 	fi
 	etat_ecrire maj-service-retard "$retard" || true
 fi
-# Aucun e-mail pour ce retard (décision du propriétaire, 8 décembre 2026) : des commits sur main
-# ne sont pas une version finie ; c'est le propriétaire qui publie et installe. Le nombre reste
-# dans le tableau de bord (section Entretien), à titre d'information.
+# Aucun e-mail pour ce retard : des commits sur main ne sont pas une version publiée.
 
 # --- Tableau de bord, section « Entretien » (D42-71, deploy/entretien.sh) -----------------------
-# Système : réécrit à chaque passage (le serveur le dit « inconnu » s'il a plus de 2 h). Que des
-# nombres vérifiés ; nombre de mises à jour inconnu (simulation d'apt ratée) : rien d'écrit (la
-# section vieillit, puis « inconnu » ; jamais « à jour » à tort) ; -1 : retard inconnu.
+# Réécrit à chaque passage (le serveur dit « inconnu » après 2 h). Simulation d'apt ratée : rien
+# d'écrit, jamais « à jour » à tort ; -1 : retard inconnu.
 ntp=$(lire SHH_ALERTE_NTP timeout 10 timedatectl show -p NTPSynchronized --value)
 if [[ ${n_maj:-} =~ ^[0-9]{1,6}$ && ${n_secu:-} =~ ^[0-9]{1,6}$ ]]; then
 	ent_maj=$n_maj ent_retard=-1 ent_reboot=false ent_horloge=null
@@ -1044,15 +996,11 @@ if [ "${unites:-0}" -gt 0 ]; then
 fi
 
 # --- Bilan du lundi (un seul e-mail, résumé ; preuve que l'alerte fonctionne) -------------------
-# Chaque lundi (heure UTC), même sans problème, en sections, une ligne par point, avec un verdict :
-# ✅ bon, ⚠️ à voir, ❌ à traiter. Pas d'e-mail le lundi = l'alerte, ou la machine, ne marche plus
-# (README §4). La partie GitHub (dernier passage de securite.yml, propositions Dependabot) est
-# lue par l'API de GitHub avec un jeton en LECTURE SEULE (/etc/shhdrop/alerte_github_jeton,
-# deploy/secret.sh) ; sans lui : « non configuré ». Connexions SSH de la semaine : registre de
-# ssh-connexion.sh (heure, compte, clé ; jamais d'adresse).
+# Chaque lundi (heure UTC), même sans problème, verdicts ✅ bon, ⚠️ à voir, ❌ à traiter. La partie
+# GitHub est lue avec un jeton en LECTURE SEULE (/etc/shhdrop/alerte_github_jeton,
+# deploy/secret.sh) ; sans lui : « non configuré ».
 v() { # <ok|av|ko> <texte> [<clé d'alerte>] : une ligne et son verdict (comptés ensuite dans le texte) ;
-	# un point à voir ou à traiter, avec une clé, est suivi de sa commande « urgence.sh <cas> »
-	# (cas_de) : il montera avec elle dans « À traiter en premier ».
+		# Un point à voir ou à traiter, avec une clé, est suivi de sa commande « urgence.sh <cas> ».
 	local cas=""
 	case $1 in
 	ok) printf '✅ %s\n' "$2" ;;
@@ -1064,10 +1012,8 @@ v() { # <ok|av|ko> <texte> [<clé d'alerte>] : une ligne et son verdict (compté
 		[ -z "$cas" ] || printf '     $ sudo %s/deploy/urgence.sh %s\n' "$depot" "$cas"
 	fi
 }
-# deplacer <variable> : retire d'une section ses points ❌ et ⚠️ (avec leurs lignes de suite, plus
-# en retrait : commandes, propositions) et les range dans haut_ko et haut_av ; la section dit
-# « N à traiter, voir en haut » (« N à voir, … » si aucun n'était ❌ ; chaque information une seule
-# fois, D42-72).
+# deplacer <variable> : déplace les points ❌ et ⚠️ d'une section (avec leurs lignes de suite) vers
+# haut_ko et haut_av ; la section dit « N à traiter, voir en haut » (D42-72).
 haut_ko="" haut_av=""
 _bloc="" _etat="" _n=0 _rouge=0
 _vider() {
@@ -1090,7 +1036,7 @@ deplacer() {
 		esac
 	done <<<"$_sec"
 	_vider
-	# Rouge (« à traiter ») si la section a perdu au moins un point ❌, orange (« à voir ») sinon.
+		# Rouge si la section a perdu un point ❌, orange sinon.
 	if [ "$_n" -gt 0 ]; then
 		if [ "$_rouge" = 1 ]; then reste+="${reste:+$'\n'}   $_n à traiter, voir en haut"; else reste+="${reste:+$'\n'}   $_n à voir, voir en haut"; fi
 	fi
@@ -1134,8 +1080,7 @@ bilan_dernier=$(etat_lire bilan)
 if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * JOUR)) ]; then
 	# 1. Intégrité.
 	s1=$(
-		# Muet (état effacé ou trop vieux) avant « non installé » : un état effacé n'est pas une
-		# machine neuve (vu-integrite).
+				# Muet avant « non installé » : un état effacé n'est pas une machine neuve (vu-integrite).
 		if [ "$integ_muette" = 1 ]; then
 			v ko "Empreinte du serveur : contrôle muet depuis plus de 36 h, ou état effacé (coupé ?)" integrite-muette
 		elif [ -z "$integ_resultat" ]; then
@@ -1167,11 +1112,11 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		if [ "$audit_attente" = 1 ]; then
 			v av "Enregistrement des commandes : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées)"
 		fi
-		# Durée couverte par le journal d'audit (C1) ; trop courte : constat audit-muet (section 5).
+				# Durée couverte par le journal d'audit ; trop courte : constat en section 5.
 		if [ -n "$audit_couvre" ] && ! { [[ ${aj_n:-} =~ ^[0-9]+$ ]] && [ "$aj_n" -gt 1 ] && [ "$audit_couvre" -lt 6 ]; }; then
 			v ok "Journal d'audit : couvre les $audit_couvre dernières heures"
 		fi
-		# Défenses (A16) : absentes → « à voir », jamais « Tout est OK » ; arrêtées : section 5.
+				# Défenses absentes : « à voir », jamais « Tout est OK » ; arrêtées : section 5.
 		case $pieges_etat in
 		ok) v ok "Pièges : $pieges_n posé(s), surveillance active" ;;
 		pose) v av "Pièges : pose en cours (pieges.sh poser)" ;;
@@ -1182,16 +1127,13 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		else
 			v av "Phrase de reconnaissance : non posée (sans elle, un faux e-mail d'alerte ne se reconnaît pas)" phrase-absente
 		fi
-		# deploy/.env lisible par d'autres comptes alors qu'il contient la phrase (lot I ne le
-		# refuse pas) : n'importe quel compte de la machine pourrait imiter une alerte.
+				# deploy/.env avec la phrase, lisible par d'autres : tout compte pourrait imiter une alerte.
 		env_mode=$(stat -c %a -- "$env_file" 2>/dev/null || echo 0)
 		if [[ $env_mode =~ ^[0-7]+$ ]] && (((8#$env_mode & 8#044) != 0)) && grep -q '^SHH_ALERTE_PHRASE=.' "$env_file" 2>/dev/null; then
 			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600 et refait la base d'intégrité avec cette seule différence ; un simple chmod serait signalé la nuit)"
 		fi
-		# TRACES d'incident encore sur le serveur (urgence.sh, D42-107) : volume chiffré et disque
-		# système ; à copier hors du serveur puis effacer, la copie détruite 6 mois au plus après
-		# l'incident (en cas de plainte : à la fin de la procédure ; sur le serveur, jamais plus de
-		# 6 mois : DÉPASSÉ).
+				# Traces d'incident encore sur le serveur (D42-107) : à copier ailleurs puis effacer ; jamais
+				# plus de 6 mois ici.
 		for td in "$root"/urgence/* "${SHH_URGENCE_RACINE:-/root/urgence}"/traces-*; do
 			[ -d "$td" ] && [ ! -L "$td" ] || continue
 			tn=${td##*/}
@@ -1202,8 +1144,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			if [ "$tj" -ge 183 ]; then v ko "$tx (DÉPASSÉ)" traces; else v av "$tx" traces; fi
 		done
 		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de ta dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
-		# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh ; plus d'e-mail à
-		# chacune depuis le 8 décembre 2026) : date, nouvelle base, raison.
+				# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh) : date, base, raison.
 		jb=${integ_etat%/*}/journal-base
 		if [ -r "$jb" ]; then
 			tail -n 200 -- "$jb" | while read -r t _ nb r; do
@@ -1351,9 +1292,8 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 				v ko "Site : https://$SHH_DOMAIN/ ne répond pas normalement (${code_site:-aucune réponse})" serveur
 			fi
 		fi
-		# Contrôle horaire de GitHub (verifier-site.yml) : site en ligne = une Release signée.
-		# Contrôle de moins de 3 h seulement ; un échec seul peut être une panne passagère (⚠️) ;
-		# 3 de suite : ❌. Sans jeton : « non vérifiable », jamais ✅ (A16).
+				# Site en ligne = une Release signée (verifier-site.yml) : contrôle de moins de 3 h ; un échec
+				# seul peut être passager (⚠️), 3 de suite : ❌ ; sans jeton, jamais ✅.
 		if [ "$couper" != 1 ] && gh_pret; then
 			vs=$(github "/actions/workflows/verifier-site.yml/runs?per_page=3&status=completed" 2>/dev/null |
 				jq -r '.workflow_runs[:3][] | "\(.conclusion) \(.created_at)"' 2>/dev/null | net) || vs=
@@ -1425,8 +1365,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			done
 		fi
 	)
-	# 5. Autres alertes en cours : seulement les constats que les sections 1 à 3 ne disent pas
-	# déjà (chaque information une seule fois dans le bilan, D42-72).
+		# 5. Seulement les constats que les sections 1 à 3 ne disent pas déjà (D42-72).
 	s5=$(
 		for c in "${constats[@]}"; do
 			IFS=$'\t' read -r c_niv c_cle c_txt <<<"$c"
@@ -1440,8 +1379,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 	)
 	n_ko=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^❌' || true)
 	n_av=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^⚠️' || true)
-	# « À traiter en premier » : chaque point ❌ puis ⚠️ avec sa commande, juste sous l'intro ; il
-	# n'est plus répété dans sa section (D42-72).
+		# Chaque point ❌ puis ⚠️ avec sa commande, sous l'intro, retiré de sa section (D42-72).
 	haut=""
 	if [ "$n_ko" != 0 ] || [ "$n_av" != 0 ]; then
 		deplacer s1
@@ -1480,9 +1418,8 @@ $s4"
 fi
 
 # --- Tableau de bord : failles connues des dépendances (D42-71, deploy/dependances.sh) ----------
-# Base publique OSV, sans jeton ; en dernier, après les alertes (un OSV lent ne les retarde
-# jamais). Une fois par jour, une fois par heure après un essai raté, et dès que la version en
-# service change. Ne fait jamais échouer l'alerte.
+# Base OSV, sans jeton, après les alertes (un OSV lent ne les retarde pas). Une fois par jour, par
+# heure après un échec, et dès que la version change. Ne fait jamais échouer l'alerte.
 deps_commit=$(cat "${SHH_ALERTE_RELEASE_COMMIT:-$here/.release.commit}" 2>/dev/null || true)
 if [[ $deps_commit =~ ^[0-9a-f]{40}$ ]] && command -v jq >/dev/null 2>&1; then
 	deps_prec=$(jq -c '.dependances // empty' "${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}/entretien.json" 2>/dev/null || true)

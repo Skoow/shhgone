@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Mise en ligne de Shhdrop (spec §15.3, D3, §28.7) : installe une version précise, désignée par
-# l'empreinte de son image (ghcr.io/skoow/shhgone, publiée et signée par release.yml) et le
-# numéro de sa Release signée, vérifie que l'image et son site sont ceux de la Release signée,
-# contrôle la santé, et revient à la version précédente si le contrôle échoue. Lancé à la main,
-# sur le serveur, depuis une copie du dépôt (/opt/shhdrop, README §2).
+# Mise en ligne (spec §15.3, §28.7) : installe la version désignée par l'empreinte de son image et le
+# numéro de sa Release signée (publiée par release.yml), vérifie image et site, contrôle la santé et
+# revient à la version précédente en cas d'échec. Lancé à la main sur le serveur, depuis la copie du
+# dépôt (README §2).
 #
 #   deploy/deploy.sh sha256:<64 chiffres hexadécimaux> <x.y.z> <commit de 40 chiffres hexadécimaux>
 #                                                         installe cette image, qui doit être
@@ -25,17 +24,14 @@
 #                                                         lignes « quoi : chemin ») sont acceptées
 #                                                         au contrôle d'avant, aucune autre
 #
-# Base d'intégrité (A1, vague finale du 8 décembre ; commun.sh, integrite_avant) : contrôlée
-# avant tout changement ; des différences arrêtent l'installation (sudo deploy/urgence.sh
-# integrite les trie), sauf les fichiers suivis de la copie avancée par les verrous et, avec
-# --apres-tri, la liste triée. Première installation (aucune base) : posée à la fin.
+# Base d'intégrité (commun.sh, integrite_avant) : des différences arrêtent l'installation (sudo
+# deploy/urgence.sh integrite les trie), sauf les fichiers suivis avancés par les verrous et la liste
+# de --apres-tri.
 #
-# Réglages : deploy/.env (modèle : deploy/env.example). Aucun secret qui ouvre quoi que ce soit :
-# on entre dans le panneau par un lien tiré par SSH (admin-lien.sh, README §4) ; la clé du serveur du compte est un fichier de
-# <SHH_DATA_ROOT>/secrets (README §12), jamais une variable. Tout deploy/.env est exporté aux
-# commandes de ce script (set -a). Compte par passkey activé (SHH_COMPTES: "1" dans
-# compose.yaml) : clé vérifiée avant l'installation, SHH_DOMAIN exigé à shhgone.com (rp.id des
-# passkeys, définitif) ; aucun e-mail, aucun relais.
+# Réglages : deploy/.env (modèle : deploy/env.example), tout exporté aux commandes de ce script.
+# Aucun secret qui ouvre quoi que ce soit : le panneau s'ouvre par un lien tiré par SSH
+# (admin-lien.sh) et la clé du serveur du compte est un fichier de <SHH_DATA_ROOT>/secrets. Compte
+# par passkey activé (compose.yaml) : SHH_DOMAIN doit être shhgone.com (rp.id, définitif).
 # Depuis la 1.0.7 : bases neuves (D42-221, bases.sh, README §3.4).
 # État : deploy/.release (empreinte en service) et deploy/.release.prev (la précédente), leurs
 # versions dans deploy/.release.version et deploy/.release.prev.version, leurs commits dans
@@ -43,22 +39,18 @@
 # deploy/.provenance/<x.y.z>/ ; dernier commit installé (verrou V2) dans
 # /etc/shhdrop/commit-installe.
 #
-# Provenance (spec §28.7 ; deploy/provenance.sh, README §3) : avant tout téléchargement de
-# l'image, cosign (binaire contrôlé par son empreinte épinglée) vérifie que release.json et
-# image.json de la Release web-v<x.y.z> sont signés par release.yml de ce dépôt sur cette
-# étiquette exactement, qu'image.json nomme ghcr.io/skoow/shhgone@<empreinte donnée> avec ce
-# manifeste, et que l'image est signée dans le registre par la même identité ; puis, avant tout
-# démarrage, le /site de l'image doit être ce manifeste, octet pour octet, ni plus ni moins. Après le
-# démarrage, le contrôle de santé lance verify-site.mjs à travers Caddy (le retour arrière suit
-# un écart). Aucune option, variable ni commande ne saute ces vérifications (spec §28.8, C2).
+# Provenance (spec §28.7 ; provenance.sh, README §3), avant tout téléchargement : cosign (contrôlé
+# par son empreinte) vérifie que release.json et image.json de web-v<x.y.z> sont signés par
+# release.yml de ce dépôt sur cette étiquette, que image.json lie l'empreinte donnée à ce manifeste,
+# et que l'image est signée par la même identité ; avant tout démarrage, son /site doit être ce
+# manifeste, octet pour octet ; après, verify-site.mjs le vérifie à travers Caddy. Rien ne saute ces
+# vérifications (spec §28.8).
 #
-# Verrous (deploy/verrous.sh, README §3.5), avant tout démarrage, sans option non plus : V1, le
-# commit du manifeste et chaque commit depuis le commit installé sont signés par une clé de
-# /etc/shhdrop/signataires-autorises ; V2, le commit installé est un ancêtre du nouveau ;
-# V3, le commit donné en argument est celui du manifeste. La copie du dépôt (celle de ce script)
-# est mise à jour par l'exploitant avec « git fetch origin » seulement (jamais « git pull ») : ce
-# script, celui du commit installé, vérifie le nouveau commit, avance la copie (git merge
-# --ff-only), puis relance le deploy.sh de ce commit vérifié, qui refait toutes les vérifications.
+# Verrous (verrous.sh, README §3.5), sans option non plus : V1, le commit du manifeste et chaque
+# commit depuis le commit installé sont signés (/etc/shhdrop/signataires-autorises) ; V2, le commit
+# installé est un ancêtre du nouveau ; V3, le commit donné est celui du manifeste. L'exploitant met
+# la copie à jour par « git fetch origin » seulement (jamais « git pull ») : le script installé
+# vérifie le nouveau commit, avance la copie (--ff-only) et relance le deploy.sh vérifié.
 #
 # Préproduction (README §15) : SHH_PREPROD=1 dans deploy/.env met la barrière du Caddyfile, avec
 # ce script comme avec deploy/preprod.sh (version de développement construite sur le serveur,
@@ -71,9 +63,8 @@
 #   - la signature prouve « construit par release.yml depuis ce commit », pas que le code est
 #     sain (README §3.1).
 set -euo pipefail
-# Fichiers publics (manifestes, état) lisibles par le contrôle, qui tourne sous 65532, même si
-# l'appelant a un umask 077 (maj.sh de la 1.0.1 : verify-site en EACCES). Les secrets sont
-# écrits avec leurs droits exacts (fichiers-secrets.sh, bases.sh), jamais par l'umask.
+# Fichiers publics lisibles par le contrôle (65532) même sous un umask 077. Les secrets sont écrits
+# avec leurs droits exacts, jamais par l'umask.
 umask 022
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -96,8 +87,8 @@ if [ "$1" = --apres-tri ]; then
 fi
 # shellcheck disable=SC2034 # lue par commun.sh (verrous)
 relance=deploy.sh
-# Installation : le jeton de préproduction qui manque est tiré par preflight (commun.sh) ;
-# sinon il est exigé tout de suite (jamais une valeur venue de l'environnement).
+# Installation : preflight tire le jeton de préproduction manquant ; sinon il est exigé tout de
+# suite.
 # shellcheck disable=SC2034 # lue par commun.sh
 jeton_preprod=lire
 case $1 in sha256:* | rollback) jeton_preprod=installer ;; esac
@@ -125,14 +116,14 @@ install_version() {
 	pare_feu_relais
 	pare_feu_debit
 	# Image (README §3.2), avant tout téléchargement : image.json et release.json signés par
-	# release.yml sur web-v<x.y.z>, image.json lie cette empreinte au manifeste, et l'image est
-	# signée dans le registre par la même identité.
+		# release.json et image.json signés par release.yml, et l'image signée dans le registre par la
+		# même identité (README §3.2).
 	verifier_image "$cosign" curl "$new" "$new_v" "$here/.provenance" ||
 		die "installation refusée : $new n'est pas l'image signée de la Release web-v$new_v (README §3.2)"
 	# Image absente : téléchargée par empreinte (le contenu est donc vérifié par Docker).
 	docker image inspect "$SHH_IMAGE_REPO@$new" >/dev/null 2>&1 || docker pull "$SHH_IMAGE_REPO@$new"
-	# Provenance (spec §28.7), avant tout démarrage : rien de l'image ne tourne tant que son site
-	# n'est pas celui du manifeste signé web-v<x.y.z>.
+		# Avant tout démarrage : rien de l'image ne tourne tant que son site n'est pas celui du
+		# manifeste signé.
 	verifier_provenance "$cosign" docker curl "$SHH_IMAGE_REPO@$new" "$new_v" "$here/.provenance" ||
 		die "installation refusée : le site de $new n'est pas prouvé conforme à la Release web-v$new_v (README §3)"
 	# V3 : le commit confirmé par le propriétaire est celui du manifeste signé.
@@ -182,13 +173,9 @@ status)
 	if etat_valide "$cur"; then dc "$cur" ps -a; fi
 	;;
 admin)
-	# Dans le conteneur en marche : même dossier de données, même compte. L'entrée standard
-	# est transmise (bannir - lit le pseudo dessus). Le code de sortie est celui de la commande.
-	# Décision du propriétaire du 6 décembre (campagne d'essais, n° 37) : tapé dans un terminal,
-	# « bannir - » demande le pseudo ici, en saisie masquée (read -s), validée
-	# par Entrée (exec -T ne donne pas de terminal au conteneur) ; printf est une commande
-	# interne du shell : le pseudo ne passe ni dans un argument de processus ni sur le disque.
-	# Par un tuyau (echo … | deploy.sh admin bannir -), l'entrée est transmise telle quelle.
+		# Dans le conteneur en marche ; le code de sortie est celui de la commande. « bannir - » tapé
+		# dans un terminal demande le pseudo ici, en saisie masquée : il ne passe ni en argument ni sur
+		# le disque. Par un tuyau, l'entrée est transmise telle quelle.
 	[ $# -ge 2 ] || usage
 	need_current
 	shift
@@ -206,15 +193,14 @@ admin)
 	dc "$cur" exec -T shhdrop /shhdrop admin "$@"
 	;;
 health)
-	# Santé du serveur en marche (JSON de /healthz : ok, refus_debit, refus_capacite ; aucune donnée
-	# d'utilisateur). Lue par alerte.sh (README §4).
+		# Santé (JSON de /healthz, sans donnée d'utilisateur), lue par alerte.sh.
 	[ $# -eq 1 ] || usage
 	need_current
 	dc "$cur" exec -T shhdrop /shhcheck health
 	;;
 diagnose)
-	# Le pilote de journal est « none » : un refus de démarrer ne se lit nulle part. Ici le
-	# serveur est arrêté puis lancé au premier plan ; Ctrl-C pour finir, puis réinstaller.
+		# Aucun journal de conteneur : ici le serveur est lancé au premier plan (Ctrl-C), puis à
+		# réinstaller.
 	[ $# -eq 1 ] || usage
 	need_current
 	dc "$cur" stop shhdrop

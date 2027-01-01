@@ -1,93 +1,78 @@
 #!/usr/bin/env bash
-# Commande d'urgence (conception docs/conception/specs/2026-12-08-alertes-urgence-design.md, §7, §8 ;
-# décision du propriétaire du 8 décembre 2026) : une commande par cas d'alerte, la seule forme de
-# commande qu'une vraie alerte te demande de coller :
+# Commande d'urgence : une commande par cas d'alerte, la seule qu'une vraie alerte demande de coller
+# (docs/conception/specs/2026-12-08-alertes-urgence-design.md §7, §8).
 #
 #   sudo <dépôt>/deploy/urgence.sh <cas> [arguments]
 #   sudo <dépôt>/deploy/urgence.sh --cas            liste des cas, un par ligne
 #
-# Toujours dans cet ordre : diagnostic en lecture seule, résumé en français, puis action seulement
-# si tu réponds « oui » (casse et espaces autour sans importance : « Oui », « OUI » ; toute autre
-# réponse, une ligne vide ou la fin de l'entrée : rien n'est fait). Jamais : de redémarrage de la
-# machine, d'effacement de traces (sauf « traces effacer », demandé par toi après les avoir
-# copiées), d'« integrite.sh refaire » sans « oui » et sans la liste affichée, de secret affiché ou
-# écrit. Seule lecture qui se fait sans « oui » : les traces et l'enquête quand une alerte
-# audit-muet ou pieges-muets est en cours sans fichier changé (elles ne changent
-# rien au système ; la question « Couper le site maintenant ? » suit).
+# Toujours : diagnostic en lecture seule, résumé, puis action seulement sur « oui » (casse et espaces
+# autour sans importance ; toute autre réponse, ligne vide ou fin d'entrée : rien). Jamais de
+# redémarrage de la machine, d'effacement de traces (sauf « traces effacer »), d'« integrite.sh
+# refaire » sans « oui » et sans la liste affichée, de secret affiché ou écrit. Seule lecture sans
+# « oui » : traces et enquête quand une alerte audit-muet ou pieges-muets est en cours sans fichier
+# changé ; la question « Couper le site maintenant ? » suit.
 #
-# La copie du dépôt doit être le commit installé (deploy/.release.commit), ou un descendant dont
-# chaque commit est signé par une clé autorisée (V1, /etc/shhdrop/signataires-autorises), présent
-# dans origin, jamais plus ancien que le commit installé (V2, /etc/shhdrop/commit-installe) :
-# c'est l'état laissé par une mise à jour refusée au contrôle, ou par un retour arrière (dit, pas
-# une compromission). Et aucun fichier suivi modifié ni marqué « skip-worktree » ou
-# « assume-unchanged ». Sinon : gros avertissement, lecture seule (aucun autre script du dépôt
-# lancé), code 2 ; seule action encore proposée : « couper » (docker et systemctl seulement, aucun
-# script du dépôt). C'est justement en cas de compromission que ce script doit encore parler.
-# Limite : un intrus root qui modifie urgence.sh lui-même n'est vu par aucun contrôle interne ;
-# celui-ci ne protège que d'une modification accidentelle ou partielle (README §6 : agir depuis un
-# autre poste).
+# La copie du dépôt doit être le commit installé (deploy/.release.commit), ou un descendant présent
+# dans origin, pas plus ancien que le commit installé (V2, /etc/shhdrop/commit-installe), dont chaque
+# commit est signé par une clé autorisée (V1, /etc/shhdrop/signataires-autorises), sans fichier suivi
+# modifié ni marqué « skip-worktree » ou « assume-unchanged ». Sinon : avertissement, lecture seule
+# (aucun autre script du dépôt lancé), code 2 ; seule action proposée : « couper » (docker et
+# systemctl seulement), car ce script doit répondre même en cas de compromission.
+# Limite : un intrus root qui modifie urgence.sh n'est vu par aucun contrôle interne (README §6 :
+# agir depuis un autre poste).
 #
-# Verrou de compromission (« volume », « redemarre », « hors-ligne », « remettre », et les actions
-# de « disque », « sauvegarde », « certificat », « systeme ») : compromission notée ou piège ouvert
-# (drapeaux « piege » ou « piege-ouvertures ») : refus, code 2, renvoi à « urgence.sh integrite »
-# (« remettre --force » seulement, avec un avertissement) ; « pieges poser » (qui efface ces
-# drapeaux) refusé de même, sauf « pieges poser --force » (M3) ; alerte audit-muet (auditd toujours
-# arrêté) en cours : avertissement, puis « oui » pour continuer (pas de refus : après un
-# redémarrage, le volume serait bloqué à tort).
+# Verrou de compromission (« volume », « redemarre », « hors-ligne », « remettre » et les actions de
+# « disque », « sauvegarde », « certificat », « systeme ») : compromission notée ou piège ouvert
+# (drapeaux « piege », « piege-ouvertures ») : refus, code 2, renvoi à « urgence.sh integrite »
+# (« remettre --force » passe avec un avertissement) ; « pieges poser », qui efface ces drapeaux,
+# est refusé de même sauf « --force ». Alerte audit-muet en cours : « oui » demandé pour continuer,
+# sans refus (le volume serait bloqué à tort après un redémarrage).
 #
-# Adresses IP : masquées (« [IP masquée] ») à l'écran et dans le rapport. Seule exception
-# (décision du propriétaire, D42-107) : les traces d'un incident présumé, cas (a) et (c) de
-# l'intégrité, dans <SHH_DATA_ROOT>/urgence/<AAAAMMJJ-HHMMSS>/ (volume chiffré, 0700), à copier
-# hors du serveur puis à effacer (« urgence.sh traces effacer ») ; la copie est détruite au plus
-# tard 6 mois après, ou, si une plainte est déposée, à la fin de la procédure. Disque plein : traces en mémoire (/run/shhdrop-traces-<date>, perdues au redémarrage),
-# dit. Un seul manifeste SHA256SUMS par dossier de traces (tous ses fichiers) : son empreinte, la
-# seule à garder, est affichée et envoyée par e-mail (courriel.sh). Une écriture ratée : « TRACES
-# INCOMPLÈTES », code non nul. Les cas ordinaires ne lancent ni last, ni who, ni ne lisent le
-# journal de sshd ; « couper » lance « ss -Hltnu » (ports en écoute seulement) pour vérifier.
-# Secrets (noms de deploy/secret.sh --liste, fiche_secret) : relus dans leurs fichiers et remplacés
-# par « [secret retiré] » avant tout affichage ou écriture ; jamais passés en argument.
+# Adresses IP masquées à l'écran et dans le rapport. Seule exception (D42-107) : les traces d'un
+# incident présumé (cas (a) et (c) de l'intégrité), dans <SHH_DATA_ROOT>/urgence/<AAAAMMJJ-HHMMSS>/
+# (volume chiffré, 0700), à copier hors du serveur puis à effacer (« urgence.sh traces effacer ») ;
+# la copie est détruite au plus tard 6 mois après, ou à la fin de la procédure si une plainte est
+# déposée. Disque plein : traces en mémoire (/run/shhdrop-traces-<date>, perdues au redémarrage).
+# Un manifeste SHA256SUMS par dossier : son empreinte, la seule à garder, est affichée et envoyée
+# par e-mail. Écriture ratée : « TRACES INCOMPLÈTES », code non nul. Les cas ordinaires ne lancent
+# ni last ni who et ne lisent pas le journal de sshd ; « couper » lance « ss -Hltnu » pour vérifier.
+# Secrets (deploy/secret.sh --liste, fiche_secret) : relus dans leurs fichiers et remplacés par
+# « [secret retiré] » avant tout affichage ou écriture ; jamais passés en argument.
 #
-# Rapport de chaque passage : /root/urgence/<AAAAMMJJ-HHMMSS>-<cas>.txt (0600) : ce qui a été vu et
-# fait, sans IP ni secret (trace pour le registre des violations).
-# Compromission présumée : <SHH_DATA_ROOT>/urgence/compromission (et <SHH_ALERTE_ETAT>/compromission,
-# lisible volume fermé) : date Unix ; « remettre » refuse tant qu'elle est notée, sauf --force.
+# Rapport de chaque passage : /root/urgence/<AAAAMMJJ-HHMMSS>-<cas>.txt (0600), sans IP ni secret
+# (registre des violations).
+# Compromission présumée : date Unix dans <SHH_DATA_ROOT>/urgence/compromission et dans
+# <SHH_ALERTE_ETAT>/compromission (lisible volume fermé) ; « remettre » refuse, sauf --force.
 # Drapeau <SHH_ALERTE_ETAT>/couper-volontaire (secondes Unix) : écrit par « couper » seulement si
-# tout est bien arrêté (Caddy, relais TURN, minuteur des actions du tableau de bord ; plus rien en
-# écoute sur 80, 443, 3478), effacé par « remettre », lu par alerte.sh. Drapeaux lus (alerte.sh,
-# pieges.sh) : piege, piege-ouvertures, pieges-pose (pose en cours : rien n'est conclu), audit-muet,
-# pieges-muets (et leur début <clé>-depuis, écrit même si l'e-mail n'est pas parti). Aucun drapeau ssh-inconnue n'est écrit : une connexion inconnue est la clé que tu
-# désignes (cas ssh-inconnue), ou une clé récente du registre des connexions (enquête).
+# tout est arrêté (Caddy, relais TURN, minuteur du tableau de bord, rien en écoute sur 80, 443,
+# 3478), effacé par « remettre », lu par alerte.sh. Drapeaux lus (alerte.sh, pieges.sh) : piege,
+# piege-ouvertures, pieges-pose (pose en cours : rien n'est conclu), audit-muet, pieges-muets (et
+# <clé>-depuis, écrit même si l'e-mail n'est pas parti). Aucun drapeau pour une connexion inconnue :
+# c'est la clé désignée (cas ssh-inconnue) ou une clé récente du registre (enquête).
 #
-# Codes de sortie : 0 réglé ; 1 reste à faire (hors serveur, refusé, ou incomplet) ; 2
-# compromission présumée (ou copie du dépôt modifiée, ou verrou de compromission) ; 64 usage.
+# Codes de sortie : 0 réglé ; 1 reste à faire (hors serveur, refusé ou incomplet) ; 2 compromission
+# présumée (ou copie du dépôt modifiée, ou verrou de compromission) ; 64 usage.
 #
 # Essais (deploy/test-urgence.sh) : SHH_URGENCE_RACINE (remplace /root/urgence),
 # SHH_URGENCE_SYSTEME (préfixe des fichiers du système lus), SHH_URGENCE_RUN (remplace /run),
 # SHH_URGENCE_SIGNATAIRES et SHH_URGENCE_COMMIT_INSTALLE (fichiers V1 et V2), SHH_ENV_FILE, et
 # SHH_URGENCE_<CMD> (commande de remplacement, arguments en "$@") pour ID, DOCKER, SYSTEMCTL,
-# AUDITCTL, SS, LAST, WHO,
-# JOURNALCTL, DF, DU, PS, DPKG, APT, SMARTCTL, TIMEDATECTL, UPTIME, DIG, CURL, CERT, LSBLK,
-# SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV, FIND, FILE, SESSION (session d'audit de ce script,
-# /proc/self/sessionid) et les scripts INTEGRITE, DEPLOY, SECRET,
-# DEVERROUILLER, PIEGES ; SHH_PIEGES_LISTE (liste des pièges) ; SHH_ALERTE_ETAT_SECOURS (dossier
-# de secours d'alerte.sh, /run/shhdrop-alerte). Refusées dans deploy/.env (lire-env.sh).
+# AUDITCTL, SS, LAST, WHO, JOURNALCTL, DF, DU, PS, DPKG, APT, SMARTCTL, TIMEDATECTL, UPTIME, DIG,
+# CURL, CERT, LSBLK, SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV, FIND, FILE, SESSION (session
+# d'audit, /proc/self/sessionid) et les scripts INTEGRITE, DEPLOY, SECRET, DEVERROUILLER, PIEGES ;
+# SHH_PIEGES_LISTE ; SHH_ALERTE_ETAT_SECOURS (dossier de secours d'alerte.sh, /run/shhdrop-alerte).
+# Toutes refusées dans deploy/.env (lire-env.sh).
 #
-# Pièges (deploy/pieges.sh) : leur chemin (et celui de leur liste) n'est jamais affiché ni écrit,
-# traces comprises : « piège n°k » (rang dans la liste), « dossier d'un piège », « liste des pièges ».
+# Le chemin des pièges (deploy/pieges.sh) et de leur liste n'est jamais affiché ni écrit, traces
+# comprises : « piège n°k » (rang dans la liste), « dossier d'un piège », « liste des pièges ».
 #
-# Enquête (« urgence.sh enquete [--depuis AAAA-MM-JJ] », conception §8 bis ; lancée aussi par le
-# cas integrite en (a) et (c), juste après les traces) : lit seulement, puis écrit dans le dossier
-# des traces (IP comprises) : enquete.txt (CHRONOLOGIE, PORTE D'ENTRÉE PROBABLE, CE QUE L'INTRUS A
-# VU, PRIS, MODIFIÉ OU LANCÉ, COMMENT CORRIGER), fichiers/ (outils déposés, exécutables effacés
-# encore en marche ; jamais un piège, une clé privée ni un fichier qui contient un secret),
-# empreintes.txt, audit/ (journal d'auditd en mémoire), journal.txt (journald en mémoire).
-# Fenêtre (A10) : depuis le plus ancien de ces repères : dernier contrôle d'intégrité propre
-# d'avant ce lancement (dernier-ok d'integrite.sh), ouverture d'un piège moins 1 h, première
-# connexion d'une clé SSH inconnue moins 1 h (clé apparue dans le registre plus d'un jour après
-# son début, ou désignée par « ssh-inconnue »), début d'une alerte audit-muet ;
-# aucun : 7 jours. Volume des données exclu. Lectures de pièges par AIDE (service ou ta session) :
-# « contrôle d'intégrité », jamais suspectes. Code 0 si l'enquête réussit. Une aide, pas une
-# preuve : chaque conclusion dit sur quoi elle repose.
+# Enquête (« urgence.sh enquete [--depuis AAAA-MM-JJ] », conception §8 bis ; lancée aussi par le cas
+# integrite en (a) et (c), après les traces) : lit seulement, puis écrit dans le dossier des traces
+# (IP comprises) : enquete.txt, fichiers/ (outils déposés, exécutables effacés encore en marche ;
+# jamais un piège, une clé privée ni un fichier contenant un secret), empreintes.txt, audit/
+# (journal d'auditd en mémoire), journal.txt (journald en mémoire). Fenêtre : voir fenetre().
+# Volume des données exclu. Code 0 si l'enquête réussit. Une aide, pas une preuve : chaque
+# conclusion dit sur quoi elle repose.
 set -euo pipefail
 export LC_ALL=C
 umask 077
@@ -125,9 +110,8 @@ enquete)
 *) [ $# -eq 0 ] || usage ;;
 esac
 
-# x <NOM> <commande> [arguments…] : SHH_URGENCE_<NOM> (essais) ou la commande réelle. L'entrée
-# standard est celle de l'appelant : les commandes non interactives sont lancées avec </dev/null
-# (une commande qui lirait l'entrée mangerait la réponse « oui » suivante).
+# x <NOM> <commande> [arguments…] : SHH_URGENCE_<NOM> (essais) ou la commande réelle. Les commandes
+# non interactives sont lancées avec </dev/null, sinon elles mangeraient la réponse « oui » suivante.
 x() {
 	local var=SHH_URGENCE_$1
 	shift
@@ -154,10 +138,9 @@ git_lecture() {
 	)
 }
 # copie_verifiee : 0 si aucun fichier suivi n'est modifié (ni caché par skip-worktree ou
-# assume-unchanged) et que HEAD est le commit installé (.release.commit) ; ou un descendant de
-# celui-ci (et du commit installé V2, s'il est noté), présent dans origin, dont chaque commit
-# depuis .release.commit est signé par une clé autorisée (V1, comme verrous.sh) : copie_desc reçoit
-# alors HEAD (mise à jour refusée au contrôle, non installée, ou retour arrière). 1 sinon.
+# assume-unchanged) et que HEAD est le commit installé (.release.commit), ou un descendant de
+# celui-ci et du commit V2, présent dans origin, signé commit par commit (V1) : copie_desc reçoit
+# alors HEAD (mise à jour non installée ou retour arrière). 1 sinon.
 copie_desc=""
 copie_verifiee() {
 	local c head modifs drapeaux inst sign liste
@@ -181,8 +164,8 @@ copie_verifiee() {
 	copie_desc=$head
 }
 
-# Copie du dépôt vérifiée AVANT de charger quoi que ce soit d'elle : modifiée, aucun de ses
-# scripts n'est chargé ni lancé (lire-env.sh, fichiers-secrets.sh pourraient l'être aussi).
+# La copie est vérifiée AVANT de charger quoi que ce soit d'elle : modifiée, aucun de ses scripts
+# n'est chargé ni lancé.
 lecture_seule=0
 env_refuse=0
 copie_verifiee || lecture_seule=1
@@ -228,8 +211,8 @@ etat_secours=${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}
 cur=$(cat "$here/.release" 2>/dev/null || true)
 prev=$(cat "$here/.release.prev" 2>/dev/null || true)
 run=${SHH_URGENCE_RUN:-/run}
-# Dernier contrôle d'intégrité propre, lu AVANT tout contrôle lancé ici (un contrôle propre
-# l'avance à maintenant : la fenêtre de l'enquête se refermerait sur l'instant, A10).
+# Lu AVANT tout contrôle lancé ici : un contrôle propre l'avance à maintenant et la fenêtre de
+# l'enquête se refermerait sur l'instant.
 dernier_ok_avant=$(head -c 20 "$sys/var/lib/shhdrop-integrite/dernier-ok" 2>/dev/null | tr -dc '0-9') || dernier_ok_avant=""
 if [ -z "$dernier_ok_avant" ] && grep -qx 'resultat=ok' "$sys/var/lib/shhdrop-integrite/etat" 2>/dev/null; then
 	dernier_ok_avant=$(sed -n 's/^date=\([0-9]\{1,\}\)$/\1/p' "$sys/var/lib/shhdrop-integrite/etat" | sed -n 1p)
@@ -281,14 +264,14 @@ charger_secrets() {
 		l=$(printf '%s' "$v" | od -An -v -tx1 | tr -d ' \n')
 		valeurs+=("$l" "${l^^}")
 	done
-	# La plus longue d'abord : une valeur qui en commence une autre n'en laisse pas la fin.
+		# La plus longue d'abord : une valeur qui en commence une autre ne laisse pas sa fin.
 	if [ "${#valeurs[@]}" -gt 0 ]; then
 		mapfile -t valeurs < <(printf '%s\n' "${valeurs[@]}" | awk '{print length($0) "\t" $0}' | sort -rn | cut -f2-)
 	fi
 	v="" l=""
 }
-# filtre_secrets : filtre (entrée → sortie, en flux) ; chaque valeur secrète remplacée par
-# « [secret retiré] ». Valeurs passées par un tube, jamais en argument.
+# filtre_secrets : chaque valeur secrète devient « [secret retiré] » (flux). Valeurs passées par un
+# tube, jamais en argument.
 filtre_secrets() {
 	awk -v f=/dev/fd/3 '
 	BEGIN {
@@ -309,10 +292,9 @@ sans_secret() { # <texte> : chaque valeur remplacée par « [secret retiré] »
 	for v in "${valeurs[@]}"; do t=${t//"$v"/[secret retiré]}; done
 	printf '%s' "$t"
 }
-# masquer_ip : filtre (entrée → sortie) qui remplace toute adresse IPv4 ou IPv6 par « [IP masquée] ».
-# Pas un numéro de version (« 1.2.3.4-1 », « 1.2.3.4.5 ») ni « :: » seul ou « std::string » :
-# une adresse est bordée de caractères qui ne prolongent ni un nom ni une version. Chaque règle
-# passe deux fois (deux adresses séparées d'un seul caractère).
+# masquer_ip : remplace toute adresse IPv4 ou IPv6 par « [IP masquée] », sans toucher aux numéros de
+# version, à « :: » seul ni à « std::string » : une adresse est bordée de caractères qui ne
+# prolongent ni un nom ni une version. Chaque règle passe deux fois (adresses séparées d'un caractère).
 masquer_ip() {
 	local v4='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' h='[0-9A-Fa-f]{1,4}'
 	local r4="s/(^|[^0-9A-Za-z._-])($v4\\.){3}$v4(\\.?\$|\\.[^0-9A-Za-z]|[^0-9A-Za-z.+~_-])/\\1[IP masquée]\\5/g"
@@ -321,13 +303,12 @@ masquer_ip() {
 	local rd="s/(^|[^0-9A-Za-z_:])::$h(:$h)*(\$|[^0-9A-Za-z_])/\\1[IP masquée]\\3/g"
 	sed -E -e "$r4" -e "$r4" -e "$r8" -e "$r8" -e "$rg" -e "$rg" -e "$rd" -e "$rd"
 }
-# nettoyer <texte> : secrets retirés, puis IP masquées, caractères de contrôle ôtés (un nom de
-# fichier choisi par un intrus ne pilote pas le terminal de root).
+# nettoyer <texte> : retire secrets, IP et caractères de contrôle (un nom de fichier choisi par un
+# intrus ne doit pas piloter le terminal de root).
 nettoyer() { sans_secret "$1" | tr -d '\000-\010\013-\037\177' | masquer_ip | masquer_pieges; }
-# masquer_pieges : filtre ; chaque piège de la liste → « piège n°k » (rang = numéro de ligne, comme
-# pieges.sh et integrite.sh), un dossier créé pour un piège → « dossier d'un piège », la liste →
-# « liste des pièges » ; aussi sous leur forme hexadécimale (arguments et noms dans le journal
-# d'auditd) → « piege-k ». Script sed préparé une fois (preparer_pieges).
+# masquer_pieges : chaque piège devient « piège n°k » (rang = numéro de ligne, comme pieges.sh et
+# integrite.sh), son dossier « dossier d'un piège », la liste « liste des pièges » ; aussi sous leur
+# forme hexadécimale (journal d'auditd) : « piege-k ».
 sed_pieges=""
 pieges_chemins=()
 preparer_pieges() {
@@ -354,8 +335,8 @@ preparer_pieges() {
 				h=$(hexa "$p") hx=$(hexa "$x")
 				printf 's|%s|%s|g\ns|%s|%s|g\n' "$e" "$n" "$h" "$hx"
 			done
-		# Nom seul (chemin relatif : « cd /root ; cat <nom> ») : entre deux caractères qui ne
-		# prolongent pas un nom de fichier, deux passes (noms collés) ; et en hexadécimal.
+				# Nom seul (chemin relatif) : entre deux caractères qui ne prolongent pas un nom de fichier,
+				# deux passes (noms collés) ; et en hexadécimal.
 		for l in "${noms[@]}"; do printf '%s\t%s\n' "${#l}" "$l"; done | sort -t$'\t' -k1,1rn | cut -f2- |
 			while IFS='|' read -r p n x; do
 				e=$(printf '%s' "$p" | sed 's/[].[*^$\\#]/\\&/g')
@@ -404,7 +385,7 @@ ecrire_rapport() {
 	[ "$c" = 0 ] || resultat "$c"
 	f=$rapports/$quand-$cas.txt
 	d=$(date '+%Y-%m-%d %H:%M:%S %Z')
-	# « Rapport : » seulement s'il a vraiment été écrit (disque plein : dit).
+		# « Rapport : » seulement s'il a vraiment été écrit (disque plein).
 	if { mkdir -p "$rapports" && chmod 0700 "$rapports" && nettoyer "urgence.sh $cas $* — $d
 Copie du dépôt : $(if [ "$env_refuse" = 1 ]; then echo "vérifiée, mais deploy/.env absent ou refusé (lecture seule)"; elif [ "$lecture_seule" = 1 ]; then echo "NON VÉRIFIÉE (lecture seule)"; elif [ -n "$copie_desc" ]; then echo "commit signé $copie_desc, plus récent que le commit installé (mise à jour non installée)"; else echo "commit installé, sans modification"; fi)
 
@@ -418,9 +399,8 @@ Code de sortie : $code
 	exit "$code"
 }
 
-# confirmer <question> [surete] : 0 seulement si la ligne lue vaut « oui », sans tenir compte de la
-# casse ni des espaces autour (« Oui » : majuscule automatique d'un téléphone). « surete » : posée
-# même en lecture seule (couper : docker et systemctl seulement).
+# confirmer <question> [surete] : 0 seulement pour « oui », casse et espaces autour ignorés.
+# « surete » : posée même en lecture seule (couper).
 confirmer() {
 	local r=""
 	if [ "$lecture_seule" = 1 ] && [ "${2:-}" != surete ]; then
@@ -440,8 +420,8 @@ confirmer() {
 	return 1
 }
 
-# script <NOM> <fichier de deploy/> [arguments…] : un autre script du dépôt, jamais en lecture
-# seule (copie modifiée : il pourrait l'être aussi). Entrée : /dev/null.
+# script <NOM> <fichier de deploy/> [arguments…] : autre script du dépôt, jamais en lecture seule
+# (il pourrait être modifié). Entrée : /dev/null.
 script() {
 	local nom=$1 f=$2
 	shift 2
@@ -507,8 +487,8 @@ sante_ok() { # 0 si le contrôle de santé répond « ok »
 }
 drapeau_couper() { [ -f "$etat/couper-volontaire" ]; }
 date_lisible() { date -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "?"; }
-# connexions_semaine : connexions SSH des 7 derniers jours, depuis le registre de ssh-connexion.sh
-# (date, compte, empreinte de la clé ; aucune adresse).
+# connexions_semaine : connexions SSH des 7 derniers jours (registre de ssh-connexion.sh : date,
+# compte, empreinte de la clé ; aucune adresse).
 connexions_semaine() {
 	local lim t u k
 	if [ ! -r "$sys/var/lib/shhdrop-ssh/connexions" ]; then
@@ -524,16 +504,15 @@ connexions_semaine() {
 compromission_notee() { [ -f "$root/urgence/compromission" ] || [ -f "$etat/compromission" ]; }
 
 # --- Verrou de compromission (A3) -----------------------------------------------------------------
-# auditd_tourne : 0 si auditd tourne (pid non nul) : un drapeau audit-muet qui attendait un
-# redémarrage est alors périmé (alerte.sh le réévalue à son passage).
+# auditd_tourne : 0 si auditd tourne (pid non nul) : un drapeau audit-muet en attente de
+# redémarrage est alors périmé.
 auditd_tourne() { x AUDITCTL auditctl -s </dev/null 2>/dev/null | awk '$1 == "pid" && $2 ~ /^[1-9][0-9]*$/ {ok = 1} END {exit !ok}'; }
 signaux_durs() { # compromission notée, piège ouvert : une ligne chacun
 	if compromission_notee; then echo "compromission présumée notée (urgence.sh integrite)"; fi
 	piege_ouvert
 }
-# signal_en_cours <clé> : alerte audit-muet ou pieges-muets en cours : date d'envoi (<clé>) ou
-# début (<clé>-depuis, écrit par alerte.sh même si l'e-mail n'est pas parti, I6), dans l'état ou
-# dans le dossier de secours en mémoire (disque plein, A6).
+# signal_en_cours <clé> : date d'une alerte en cours : envoi (<clé>) ou début (<clé>-depuis, écrit
+# même si l'e-mail n'est pas parti), dans l'état ou le dossier de secours (disque plein).
 signal_en_cours() {
 	local d
 	for d in "$etat" "$etat_secours"; do
@@ -545,9 +524,8 @@ signaux_doux() { # alerte audit-muet en cours, auditd toujours arrêté (pas de 
 	if signal_en_cours audit-muet && ! auditd_tourne; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
 	return 0
 }
-# garde <ce qui serait fait> [force] : 0 si l'action peut suivre. Compromission notée ou piège
-# ouvert : refus, code 2, renvoi à « urgence.sh integrite » (force : avertissement, puis suite) ;
-# audit-muet : avertissement, puis « oui » pour continuer.
+# garde <action> [force] : 0 si l'action peut suivre. Compromission ou piège ouvert : refus, code 2
+# (force : avertissement) ; audit-muet : « oui » demandé.
 garde() {
 	local quoi=$1 force=${2:-0} durs doux
 	durs=$(signaux_durs)
@@ -572,9 +550,8 @@ garde() {
 	return 0
 }
 
-# conteneur <service> : « état conformité » (conformité : ok, autre, absent) ; l'image doit être
-# celle de .release (serveur et Caddy, même image), par référence ET par empreinte réelle (comme
-# integrite.sh).
+# conteneur <service> : « état conformité » (ok, autre, absent) ; l'image doit être celle de
+# .release (serveur et Caddy : même image), par référence ET par empreinte réelle.
 conteneur() {
 	local id e ref img voulu attendu
 	id=$(x DOCKER docker ps -aq --filter label=com.docker.compose.project=shhdrop \
@@ -594,8 +571,8 @@ conteneur() {
 }
 
 # --- Accès à changer (§8.4) ---------------------------------------------------------------------
-# Une entrée par accès, sur deux lignes (lisible sur un téléphone) : « - accès : pourquoi », puis
-# « → comment ». Secrets : ceux de fichiers-secrets.sh et ceux que liste secret.sh --liste.
+# Une entrée par accès sur deux lignes (lisible sur un téléphone). Secrets : ceux de
+# fichiers-secrets.sh et de secret.sh --liste.
 acces_a_changer() { # <a|c>
 	local liste nom q comment monte_c l t lignes=() premiers=()
 	declare -A vus=()
@@ -645,12 +622,11 @@ acces_a_changer() { # <a|c>
 }
 
 # --- Traces d'incident (cas (a) et (c), et signaux sans différence ; D42-107) -----------------
-# Écriture ratée (disque plein) : le fichier est noté dans « incomplets » ; la fin le dit en tête
-# (« TRACES INCOMPLÈTES »), code 1 au moins, jamais une empreinte présentée comme preuve sans le dire.
+# Écriture ratée (disque plein) : le fichier est noté ; la fin dit « TRACES INCOMPLÈTES » en tête,
+# code 1 au moins : une empreinte n'est jamais présentée comme preuve sans le dire.
 incomplets=""
 incomplet() { incomplets+="${incomplets:+, }$1"; }
-# trace <fichier> <NOM> <commande…> : sortie gardée telle quelle (IP comprises), secrets retirés
-# avant l'écriture.
+# trace <fichier> <NOM> <commande…> : sortie brute (IP comprises), secrets retirés avant écriture.
 trace() {
 	local f=$1 s
 	shift
@@ -667,25 +643,23 @@ trace_fichiers() { # <fichier de traces> <chemins…> : contenu de fichiers du s
 	done
 }
 dt=""
-# dossier_traces : crée le dossier des traces (dt) : volume chiffré ; volume fermé, disque système
-# non chiffré après un « oui » de plus ; disque plein ou dossier impossible : en mémoire
-# ($run/shhdrop-traces-<date>, perdu au redémarrage), dit. 1 si refusé ou impossible.
+# dossier_traces : crée dt sur le volume chiffré ; volume fermé : disque système non chiffré après
+# un « oui » de plus ; disque plein : en mémoire ($run/shhdrop-traces-<date>). 1 si refusé ou
+# impossible.
 dossier_traces() {
 	local base
 	if monte; then
 		base=$root/urgence
 		dt=$base/$quand
 	else
-		# Volume fermé (cas volume, redemarre) : jamais déverrouillé ici. Les traces iraient sur le
-		# disque système, NON chiffré : seulement après un « oui » de plus.
+				# Volume fermé, jamais déverrouillé ici : le disque système n'est pas chiffré.
 		dire "Volume chiffré fermé : les traces ne peuvent aller que sur le disque système, NON chiffré" \
 			"($rapports/traces-$quand, 0700 root). Copie-les puis efface-les au plus vite (urgence.sh traces effacer)."
 		confirmer "Écrire les traces (IP comprises) sur le disque système non chiffré ?" || return 1
 		base=$rapports
 		dt=$rapports/traces-$quand
 	fi
-	# Le dossier doit se créer ET recevoir un fichier (disque plein : mkdir passe parfois, pas
-	# l'écriture).
+		# Le dossier doit se créer ET recevoir un fichier : disque plein, mkdir passe parfois.
 	if { mkdir -p "$base" && chmod 0700 "$base" && mkdir -m 0700 "$dt" && printf 'essai\n' >"$dt/.essai" && rm -f -- "$dt/.essai"; } 2>/dev/null; then
 		return 0
 	fi
@@ -744,13 +718,12 @@ prendre_traces() { # <liste des différences>
 	dire "Sessions ouvertes en ce moment (who ; adresses dans les traces seulement) :"
 	dire "$(x WHO who </dev/null 2>&1 | sed 's/^/    /')"
 }
-# sceller_traces : un seul manifeste SHA256SUMS de tous les fichiers du dossier (sous-dossiers
-# compris) ; son empreinte, la seule à garder hors du serveur, est affichée et envoyée par e-mail
-# (hors du serveur, datée par ton fournisseur ; sans IP ni secret). Écriture ratée : dit.
+# sceller_traces : un seul manifeste SHA256SUMS de tout le dossier ; son empreinte, à garder hors du
+# serveur, est affichée et envoyée par e-mail (datée par le fournisseur, sans IP ni secret).
 sceller_traces() {
 	local h vides
 	[ -n "$dt" ] && [ -d "$dt" ] || return 0
-	# (Calculé d'abord en mémoire : un fichier temporaire dans le dossier y serait compté.)
+		# Calculé en mémoire : un fichier temporaire dans le dossier y serait compté.
 	if ! { h=$(cd "$dt" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum) &&
 		printf '%s\n' "$h" >"$dt/SHA256SUMS" && chmod 0600 "$dt/SHA256SUMS"; } 2>/dev/null; then
 		incomplet SHA256SUMS
@@ -789,8 +762,8 @@ Ensuite seulement, efface-les du serveur :
 	fi
 }
 
-# date_compromission : date Unix de la découverte (la plus ancienne notée : les 72 h de la CNIL
-# partent d'elle) ; rien de noté : maintenant.
+# date_compromission : la plus ancienne date notée (les 72 h de la CNIL partent d'elle), sinon
+# maintenant.
 date_compromission() {
 	local t
 	t=$(cat -- "$etat/compromission" "$root/urgence/compromission" 2>/dev/null | grep -xE '[0-9]{1,11}' | sort -n | sed -n 1p) || true
@@ -809,12 +782,10 @@ noter_date() { # <dossier> <date> ; déjà notée : pas réécrite (disque plein
 }
 
 # --- couper (action) ----------------------------------------------------------------------------
-# couper_agir : gèle les créations (deploy.sh, pas en lecture seule), arrête Caddy et le relais TURN
-# (docker stop : les conteneurs restent, pour l'enquête ; jamais rm) et le minuteur des actions du
-# tableau de bord (systemctl stop), puis vérifie que plus rien n'écoute sur 80, 443 et 3478. Tout
-# bon : drapeau couper-volontaire. Sinon « COUPURE INCOMPLÈTE », code 1, aucun
-# drapeau. Ne rend jamais d'erreur (appelé sous set -e) ; écriture du drapeau impossible : dit, la
-# suite continue.
+# couper_agir : gèle les créations (pas en lecture seule), arrête Caddy et le relais TURN (docker
+# stop : conteneurs gardés pour l'enquête, jamais rm) et le minuteur du tableau de bord, puis vérifie
+# que rien n'écoute sur 80, 443 et 3478. Tout bon : drapeau couper-volontaire ; sinon « COUPURE
+# INCOMPLÈTE », code 1. Ne rend jamais d'erreur (appelé sous set -e).
 couper_agir() {
 	local s svc ids ok=1 gel=0 ecoute
 	if [ "$lecture_seule" = 1 ]; then
@@ -841,7 +812,7 @@ couper_agir() {
 			dire "$svc : arrêt en ÉCHEC :" "$s"
 		fi
 	done
-	# disable --now : arrêté ET désactivé (sinon il repartirait au redémarrage ; M1).
+		# disable --now : sans disable, le minuteur repartirait au redémarrage.
 	if x SYSTEMCTL systemctl disable --now shhdrop-action.timer </dev/null >/dev/null 2>&1; then dire "Minuteur des actions du tableau de bord : arrêté et désactivé."; else
 		ok=0
 		dire "Minuteur des actions du tableau de bord (shhdrop-action.timer) : arrêt en ÉCHEC."
@@ -871,7 +842,7 @@ couper_agir() {
 }
 
 # --- Cas ----------------------------------------------------------------------------------------
-# couper : toujours permis, même copie du dépôt modifiée ou deploy/.env refusé (A7) : docker et systemctl seulement.
+# couper : toujours permis (copie modifiée ou deploy/.env refusé) : docker et systemctl seulement.
 cas_couper() {
 	local e
 	titre "Couper le site"
@@ -888,8 +859,8 @@ cas_couper() {
 	couper_agir
 }
 
-# remettre [--force] : relance ce que couper a arrêté (Caddy, relais TURN si SHH_APPELS ≠ 0,
-# minuteur des actions), rouvre les créations. Verrou de compromission (garde).
+# remettre [--force] : relance ce que couper a arrêté (relais TURN si SHH_APPELS ≠ 0) et rouvre les
+# créations, sauf verrou de compromission.
 cas_remettre() {
 	local force=0 s svcs="caddy" profil=()
 	[ "${1:-}" = --force ] && force=1
@@ -926,7 +897,7 @@ cas_remettre() {
 	fi
 }
 
-# trier_integrite : lit les différences (une par ligne) sur l'entrée ; affiche a, b ou c.
+# trier_integrite : différences sur l'entrée, une par ligne ; affiche a, b ou c.
 #   a : seulement l'image du site ; b : seulement des fichiers de paquets mis à jour depuis la
 #   dernière base (dpkg.log) et conformes (dpkg --verify) ; c : tout le reste.
 trier_integrite() {
@@ -935,20 +906,18 @@ trier_integrite() {
 	while IFS= read -r l; do
 		[ -n "$l" ] || continue
 		if [[ $l == *"piège n°"* || $l == *"pièges n°"* || $l == *"liste des pièges"* || $l == *"dossier d'un piège"* ]]; then
-			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
-			# toujours (c), jamais (a) ni (b).
+						# Piège touché ou ouvert : toujours (c).
 			n_c=$((n_c + 1))
 		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ ghcr\.io/skoow/shhgone@sha256:[0-9a-f]{64}\ inattendue) ]]; then
-			# (a) seulement pour un de nos conteneurs (projet shhdrop de compose.yaml) : sur une
-			# autre empreinte que son image, ou sur une autre de nos images signées.
-			# Tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) :
-			# (c) ; la remise rapide le laisserait tourner, ou le supprimerait sans copie (I4).
+						# (a) seulement pour un conteneur du projet shhdrop sur une autre empreinte que son
+						# image. Tout autre conteneur (mineur, porte dérobée) : (c), sinon la remise rapide le
+						# laisserait tourner ou le supprimerait sans copie.
 			n_image=$((n_image + 1))
 		elif [[ $l =~ ^(ajouté|changé)\ :\ (/.*)$ ]]; then
 			p=${BASH_REMATCH[2]}
 			pkg=""
-			# dpkg -S lit un motif : un chemin avec * ? [ ou \ (integrite.sh écrit « ? » pour un
-			# caractère non imprimable) n'est jamais cherché. Sinon, une seule ligne « <paquet>: <p> ».
+						# dpkg -S lit un motif : un chemin avec * ? [ ou \ n'est jamais cherché (integrite.sh
+						# écrit « ? » pour un caractère non imprimable).
 			case $p in
 			*'*'* | *'?'* | *'['* | *\\*) ;;
 			*)
@@ -993,16 +962,15 @@ date_maj() { # jour de la dernière mise à jour lue dans dpkg.log
 	tournes "$sys/var/log/dpkg.log" | awk -v lim="$(limite_maj)" '($1 " " $2) >= lim && ($3 == "upgrade" || $3 == "install") {d = $1} END {print d}'
 }
 
-# controle_integrite : integrite.sh verifier, sortie dans integ_sortie ; 0 rien de changé,
-# 1 des différences (« En cause »), 2 contrôle impossible (verrou, erreur d'AIDE, sortie illisible).
-# --sans-courriel : la liste est affichée ici, pas d'e-mail « URGENT intégrité » de plus.
+# controle_integrite : integrite.sh verifier : 0 rien de changé, 1 différences (« En cause »),
+# 2 contrôle impossible. --sans-courriel : la liste est affichée ici.
 integ_sortie=""
 controle_integrite() {
 	local c=0
 	dire "Contrôle d'intégrité en cours (jusqu'à 10 min ; ne ferme pas la fenêtre, garde l'appli SSH au premier plan)…"
 	integ_sortie=$(script INTEGRITE integrite.sh verifier --sans-courriel) || c=$?
 	if [ "$c" = 0 ] && grep -q '^intégrité : rien de changé' <<<"$integ_sortie"; then return 0; fi
-	# Différences : code 0 (ancien contrat) ou 1 (contrat d'integrite.sh : 1 = différences).
+		# Différences : code 1 d'integrite.sh (0 accepté aussi).
 	if { [ "$c" = 0 ] || [ "$c" = 1 ]; } && grep -q '^En cause' <<<"$integ_sortie"; then return 1; fi
 	return 2
 }
@@ -1012,10 +980,9 @@ integrite_impossible() {
 	resultat 1
 }
 
-# piege_ouvert : « piège n°k ouvert le … » si le drapeau de pieges.sh est là (sinon rien).
-# Ouvertures comptées par pieges.sh (piege-ouvertures, « <nombre> <n°,n°…> <dernière> <première> » depuis la
-# pose ; un e-mail au plus par 10 min, donc le drapeau peut n'en nommer qu'une) : dites aussi, et
-# suffisent seules.
+# piege_ouvert : « piège n°k ouvert le … » si le drapeau de pieges.sh est là. piege-ouvertures
+# (« <nombre> <n°…> <dernière> <première> ») suffit seul : un e-mail au plus par 10 min, le drapeau
+# piege peut n'en nommer qu'un.
 piege_ouvert() {
 	local k="" t="" nb="" nums="" d=""
 	if [ -f "$etat/piege" ]; then
@@ -1033,8 +1000,8 @@ piege_ouvert() {
 	fi
 	return 0
 }
-# pose_en_cours : 0 si pieges.sh poser tourne (drapeau pieges-pose de moins de 15 min, pas dans le
-# futur de plus de 5 min) : ses changements ne sont pas encore dans la base, rien n'est conclu.
+# pose_en_cours : 0 si pieges.sh poser tourne (drapeau pieges-pose de moins de 15 min, au plus
+# 5 min dans le futur) : ses changements ne sont pas encore dans la base.
 pose_en_cours() {
 	local t m
 	t=$(head -c 20 "$etat/pieges-pose" 2>/dev/null | tr -dc '0-9') || t=""
@@ -1043,15 +1010,15 @@ pose_en_cours() {
 	[ "$t" -le $((m + 300)) ] && [ $((m - t)) -lt 900 ]
 }
 
-# signaux_integrite : alertes en cours qui ne laissent pas de fichier changé (A4), une par ligne.
+# signaux_integrite : alertes en cours qui ne laissent pas de fichier changé, une par ligne.
 signaux_integrite() {
 	if signal_en_cours audit-muet; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
 	if signal_en_cours pieges-muets; then echo "alerte « surveillance des pièges arrêtée » en cours (pieges-muets)"; fi
 	return 0
 }
-# alerte_sans_difference <signaux> <aucun|impossible> (A4) : jamais « Rien de changé » ni code 0 ;
-# traces et enquête tout de suite, sans « oui » (lecture seule du système ; elles n'écrivent que
-# dans le dossier des traces), sans couper ; puis « Couper le site maintenant ? ». Code 1.
+# alerte_sans_difference <signaux> <aucun|impossible> : jamais « Rien de changé » ni code 0 ; traces
+# et enquête sans « oui » (elles n'écrivent que dans le dossier des traces), puis proposition de
+# couper. Code 1.
 alerte_sans_difference() {
 	resultat 1
 	if [ "$2" = impossible ]; then dire "" "Contrôle d'intégrité impossible, et :" "$1"; else dire "" "Aucun fichier changé, mais :" "$1"; fi
@@ -1072,10 +1039,9 @@ alerte_sans_difference() {
 		"C'était toi (auditd ou pièges arrêtés exprès, ta connexion) : remets-les en route ; l'alerte s'efface d'elle-même."
 }
 
-# garder_preuve (tri (a), A8) : avant toute remise, le conteneur du site (image suspecte) est
-# décrit dans les traces (docker inspect, secrets retirés), copié en image
-# (shhdrop-preuve:conteneur-<date>, docker commit) et son image étiquetée
-# (shhdrop-preuve:image-<date>) : « urgence.sh disque » ne nettoie jamais une image étiquetée.
+# garder_preuve (tri (a)) : avant toute remise, décrit le conteneur suspect dans les traces, le copie
+# en image (shhdrop-preuve:conteneur-<date>) et étiquette son image (shhdrop-preuve:image-<date>) :
+# « urgence.sh disque » ne nettoie jamais une image étiquetée.
 garder_preuve() {
 	local id img s
 	id=$(x DOCKER docker ps -aq --filter label=com.docker.compose.project=shhdrop \
@@ -1100,11 +1066,11 @@ garder_preuve() {
 	fi
 }
 
-# signal_cle : clé SSH désignée inconnue par « ssh-inconnue » (compromission présumée, comme un
-# piège ouvert). flux_integrite : l'enquête est lancée par ce cas (son « À faire » en tient compte).
+# signal_cle : clé SSH désignée inconnue (compromission présumée). flux_integrite : enquête lancée
+# par le cas integrite.
 signal_cle=""
 flux_integrite=0
-# traces_ok : 1 si ce passage a pris les traces (lu aussi par ssh-inconnue avant le retrait).
+# traces_ok : ce passage a pris les traces (lu par ssh-inconnue avant le retrait).
 traces_ok=0
 cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans integ_sortie]
 	local s diffs="" tri d f c=0 piege signaux
@@ -1124,8 +1090,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		return 0
 	fi
 	if [ "${1:-}" != deja ]; then controle_integrite || c=$?; else c=1; fi
-	# Piège ouvert (drapeau de pieges.sh), clé désignée inconnue : compromission présumée (c), même
-	# sans différence ou contrôle impossible. Alertes en cours sans fichier changé : A4.
+		# Piège ouvert ou clé désignée inconnue : cas (c), même sans différence ou contrôle impossible.
 	piege=$(piege_ouvert)
 	signaux=$(signaux_integrite)
 	if [ "$c" = 2 ]; then
@@ -1157,7 +1122,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		diffs+="${diffs:+$'\n'}$signal_cle"
 	fi
 	if [ -n "$signaux" ]; then
-		# Jamais (b) avec une alerte en cours : elle compte comme une différence hors paquets.
+				# Une alerte en cours compte comme une différence hors paquets : jamais (b).
 		dire "" "En plus :" "$signaux"
 		diffs+="${diffs:+$'\n'}$signaux"
 	fi
@@ -1169,7 +1134,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 			"Tous les fichiers changés viennent de paquets mis à jour (dpkg.log, le $d) et conformes aux paquets officiels (dpkg --verify)." \
 			"Proposé : accepter cette liste dans une nouvelle base (integrite.sh refaire)."
 		confirmer "Accepter la liste ci-dessus (nouvelle base « mises à jour Debian du $d ») ?" || return 0
-		# La liste affichée est passée telle quelle : refaire refuse si elle a changé depuis.
+				# La liste affichée est passée telle quelle : refaire refuse si elle a changé.
 		f=$(mktemp)
 		tmp_a_effacer=$f
 		printf '%s\n' "$diffs" >"$f"
@@ -1206,7 +1171,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		if [ "$tri" = a ] && [ "$traces_ok" = 0 ]; then
 			dire "" "Remise de la version signée NON proposée : les traces (et la preuve du conteneur) passent d'abord. Relance : sudo $depot/deploy/urgence.sh integrite"
 		elif [ "$tri" = a ] && [[ $cur == preprod:* ]]; then
-			# deploy.sh --apres-tri ne remet qu'une version signée (sha256:… ou rollback) (M4).
+						# deploy.sh --apres-tri ne remet qu'une version signée (sha256:… ou rollback).
 			dire "" "Remise de la version signée NON proposée : une version de préproduction ($cur) est en service ; deploy.sh --apres-tri ne remet qu'une version signée (sha256:…)." \
 				"Le site reste coupé : prépare une machine neuve (README §6)."
 		elif [ "$tri" = a ]; then
@@ -1276,8 +1241,7 @@ cas_hors_ligne() {
 		fi
 		return 0
 	fi
-	# Arrêtés, sur la bonne image : relance des conteneurs tels quels (--no-recreate : ni image ni
-	# réglage changé ; ceux de deploy.sh restent).
+		# Arrêtés sur la bonne image : relance telle quelle (--no-recreate : ni image ni réglage changé).
 	garde "relancer le site" || return 0
 	if drapeau_couper; then
 		dire "Version en service arrêtée, image vérifiée. Site coupé volontairement : seul le serveur est relancé (Caddy : urgence.sh remettre)."
@@ -1438,7 +1402,7 @@ cas_systeme() {
 	titre "Système"
 	maj=$(x APT apt list --upgradable </dev/null 2>/dev/null | grep -c -- '-security' || true)
 	dire "Mises à jour de sécurité en attente : ${maj:-0}"
-	# Nom du fichier coupé en deux : test-urgence.sh refuse le mot entier dans ce script.
+		# Nom coupé en deux : test-urgence.sh refuse le mot entier dans ce script.
 	if [ -f "$sys/var/run/re""boot-required" ]; then
 		dire "Redémarrage demandé par une mise à jour : jamais lancé par ce script ; suis le README §5 (annonce, puis deverrouiller.sh)."
 		resultat 1
@@ -1474,8 +1438,8 @@ cas_restauration() {
 	resultat 1
 }
 
-# cas_ssh_inconnue : la clé désignée inconnue est une compromission présumée (c) : traces et enquête
-# d'abord (cas intégrité, la clé encore en place), retrait proposé ensuite seulement (I6, M5).
+# cas_ssh_inconnue : compromission présumée (c) : traces et enquête d'abord, la clé encore en place ;
+# le retrait n'est proposé qu'ensuite.
 cas_ssh_inconnue() {
 	local fichiers=() cles=() emp=() f l n=0 k=-1 choix e tmp
 	titre "Connexion SSH inconnue"
@@ -1540,8 +1504,8 @@ cas_phrase() {
 	if grep -q '^SHH_ALERTE_PHRASE=' "$env_file"; then dire "Une phrase est posée : elle sera remplacée."; else dire "Aucune phrase posée."; fi
 	dire "Elle ouvre chaque vraie alerte ; elle n'est jamais dans le dépôt. Saisie masquée, deux fois." \
 		"deploy/.env est sous contrôle d'intégrité : la base sera refaite avec cette seule différence, après ton « oui »."
-	# Avant d'écrire : le serveur doit être exactement l'empreinte saine (sinon la nouvelle base
-	# accepterait aussi autre chose).
+		# Avant d'écrire, le serveur doit être exactement sain, sinon la nouvelle base accepterait
+		# autre chose.
 	if [ "$lecture_seule" = 0 ]; then
 		controle_integrite || c=$?
 		case $c in
@@ -1574,7 +1538,7 @@ cas_phrase() {
 		resultat 1
 		return 0
 	fi
-	# Droits avant l'écriture : changés (0644 → 0600), integrite.sh dit « changé-droits » (I3).
+		# Droits lus avant l'écriture : changés (0644 → 0600), integrite.sh dit « changé-droits ».
 	d_avant=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
 	tmp=$(mktemp -- "$(dirname -- "$env_file")/.env.XXXXXX")
 	tmp_a_effacer=$tmp
@@ -1584,8 +1548,8 @@ cas_phrase() {
 		done <"$env_file" >"$tmp" && printf "SHH_ALERTE_PHRASE='%s'\n" "$p1" >>"$tmp"
 	} || ! x CHMOD chmod go-rwx -- "$tmp" </dev/null || ! remplacer_fichier "$tmp" "$env_file" ||
 		! x CHMOD chmod go-rwx -- "$env_file" </dev/null; then
-		# go-rwx : un deploy/.env lisible par d'autres comptes (0644) repasse en 0600 (la phrase y
-		# est) ; remplacer_fichier recopie les droits de l'ancien fichier.
+				# Un deploy/.env lisible par d'autres repasse en 0600 (la phrase y est) ;
+				# remplacer_fichier recopie les droits de l'ancien.
 		p1=""
 		rm -f -- "$tmp"
 		tmp_a_effacer=""
@@ -1598,18 +1562,17 @@ cas_phrase() {
 	refaire_base_env "$d_avant" "phrase de reconnaissance"
 }
 
-# refaire_base_env <droits d'avant> <raison> : après une écriture de deploy/.env par ce script,
-# nouvelle base d'intégrité avec cette seule différence, passée telle quelle (refaire refuse si
-# la liste du moment en contient une autre), après « oui ».
+# refaire_base_env <droits d'avant> <raison> : après une écriture de deploy/.env, nouvelle base
+# d'intégrité avec cette seule différence (--attendu), après « oui ».
 refaire_base_env() {
 	local d_avant=$1 raison=$2 env_reel d_apres q f s
 	env_reel=$(cd "$(dirname -- "$env_file")" && pwd -P)/${env_file##*/}
-	# Format réel d'integrite.sh (entrees) : droits changés → « changé-droits », sinon « changé ».
+		# Format d'integrite.sh : droits changés → « changé-droits », sinon « changé ».
 	d_apres=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
 	if [ -n "$d_avant" ] && [ "$d_avant" = "$d_apres" ]; then q=changé; else q=changé-droits; fi
 	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- $q : $env_reel"
 	if ! confirmer "Refaire la base d'intégrité avec cette seule différence ?"; then
-		# Jamais de refaire en aveugle conseillé (A1) : avec la seule ligne affichée (--attendu).
+				# Jamais de refaire en aveugle conseillé : avec la seule ligne affichée (--attendu).
 		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard (README §4, « Intégrité du serveur ») : écris dans un fichier la seule ligne « $q : $env_reel », puis sudo $depot/deploy/integrite.sh refaire --attendu <fichier> \"$raison\""
 		return 0
 	fi
@@ -1626,8 +1589,8 @@ refaire_base_env() {
 	tmp_a_effacer=""
 }
 
-# compte_acme : l'URI du compte ACME de Caddy (Let's Encrypt), lue dans son fichier de compte
-# (jamais la clé, jamais l'adresse de contact) ; rien si introuvable.
+# compte_acme : URI du compte ACME de Caddy (jamais la clé ni l'adresse de contact) ; rien si
+# introuvable.
 compte_acme() {
 	local j u
 	for j in "$root"/caddy/caddy/acme/acme-v02.api.letsencrypt.org-directory/users/*/*.json \
@@ -1643,9 +1606,8 @@ compte_acme() {
 	return 0
 }
 
-# reglages : les réglages du bilan du lundi dans deploy/.env (fin de la location du serveur,
-# sélecteurs DKIM), sans éditer le fichier à la main ; puis la base d'intégrité refaite avec
-# cette seule différence ; et l'enregistrement CAA à poser chez le registraire. Aucun secret.
+# reglages : réglages du bilan du lundi dans deploy/.env (fin de location, sélecteurs DKIM), base
+# d'intégrité refaite avec cette seule différence, puis enregistrement CAA à poser. Aucun secret.
 cas_reglages() {
 	local c=0 ech="" sel="" acme tmp l d_avant
 	titre "Réglages du bilan (deploy/.env)"
@@ -1740,9 +1702,8 @@ cas_traces() { # [effacer]
 	dire "Traces effacées du serveur. Détruis ta copie à la fin de l'enquête (6 mois au plus ; en cas de plainte, à la fin de la procédure)."
 }
 
-# pieges [liste|poser] : état des pièges (pieges.sh liste : « piège n°k », jamais un chemin) ;
-# « poser » : puis, après « oui », pieges.sh poser (nouveaux pièges, anciens retirés, base
-# d'intégrité refaite, surveillance relancée).
+# pieges [liste|poser] : état des pièges (« piège n°k », jamais un chemin) ; « poser » : après « oui »,
+# pieges.sh poser (nouveaux pièges, base refaite, surveillance relancée).
 cas_pieges() {
 	local s c=0
 	titre "Pièges"
@@ -1755,8 +1716,7 @@ cas_pieges() {
 		fi
 		return 0
 	fi
-	# Piège ouvert (drapeau piege ou piege-ouvertures, verrou A3) : poser les efface ; refusé,
-	# code 2, sauf --force (M3).
+		# Poser efface les drapeaux de piège ouvert : refusé, code 2, sauf --force.
 	s=$(signaux_durs)
 	if [ -f "$etat/piege" ] || [ -f "$etat/piege-ouvertures" ]; then
 		if [ "${2:-}" != --force ]; then
@@ -1773,9 +1733,8 @@ cas_pieges() {
 	confirmer "Poser les pièges ?" || return 0
 	c=0
 	s=$(script PIEGES pieges.sh poser) || c=$?
-	# La ligne « sudo cat <liste> » de pieges.sh deviendrait « sudo cat liste des pièges » (dire
-	# masque le chemin de la liste) : retirée, puis redite en clair, à l'écran seulement (jamais
-	# dans le rapport ; 8 décembre).
+		# « sudo cat <liste> » de pieges.sh serait masquée par dire : retirée, puis redite en clair à
+		# l'écran seulement, jamais dans le rapport.
 	local voir=0
 	if grep -c 'sudo cat ' <<<"$s" >/dev/null; then
 		voir=1
@@ -1792,16 +1751,14 @@ cas_pieges() {
 }
 
 # --- Enquête : chemin de l'attaque (conception §8 bis) ------------------------------------------
-# Lit seulement ; écrit dans le dossier des traces (dt), IP comprises, jamais un secret ni le chemin
-# d'un piège. Une aide, pas une preuve certaine : chaque conclusion dit sur quoi elle repose.
+# Lit seulement ; écrit dans dt, IP comprises, jamais un secret ni le chemin d'un piège.
 fenetre_debut="" fenetre_raison=""
-# fenetre [AAAA-MM-JJ] (A10, exercice I1) : sans --depuis, la fenêtre part du plus ancien de ces
-# repères, pour que l'entrée de l'intrus y soit (une fenêtre trop tardive compterait sa clé comme
-# « connue ») : dernier contrôle d'intégrité propre d'AVANT ce lancement (dernier_ok_avant),
-# ouverture d'un piège moins 1 h, première connexion d'une clé SSH inconnue moins 1 h, début de
-# l'alerte audit-muet ; aucun : 7 jours. Ouvertures de pièges : drapeau piege et piege-ouvertures.
-# Clé SSH inconnue (dans $ew/cles-inconnues, « première connexion<TAB>empreinte ») : apparue dans le
-# registre (35 jours) plus d'un jour après sa première ligne, ou désignée par « ssh-inconnue ».
+# fenetre [AAAA-MM-JJ] : sans --depuis, la fenêtre part du plus ancien de ces repères, pour contenir
+# l'entrée de l'intrus (sinon sa clé compterait comme « connue ») : dernier contrôle propre d'avant
+# ce lancement, ouverture d'un piège moins 1 h, première connexion d'une clé SSH inconnue moins 1 h,
+# début de l'alerte audit-muet ; aucun : 7 jours. Clé inconnue ($ew/cles-inconnues, « première
+# connexion<TAB>empreinte ») : apparue dans le registre (35 jours) plus d'un jour après sa première
+# ligne, ou désignée par « ssh-inconnue ».
 fenetre() {
 	local t="" c r="" k reg=$sys/var/lib/shhdrop-ssh/connexions
 	awk '$1 ~ /^[0-9]+$/ && NF >= 3 {
@@ -1832,7 +1789,7 @@ fenetre() {
 		[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant l'ouverture du piège"
 	fi
 	if [ -f "$etat/piege-ouvertures" ]; then
-		# « <nombre> <n°…> <dernière> <première> » : la première ouverture depuis la pose (I5).
+				# « <nombre> <n°…> <dernière> <première> » : première ouverture depuis la pose.
 		read -r _ _ t c _ <"$etat/piege-ouvertures" || true
 		if [[ $c =~ ^[0-9]+$ ]]; then
 			candidat $((c - 3600)) "depuis 1 h avant la première ouverture d'un piège"
@@ -1842,8 +1799,8 @@ fenetre() {
 	fi
 	t=$(cut -f1 "$ew/cles-inconnues" | grep -E '^[0-9]+$' | sort -n | sed -n 1p) || t=""
 	[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant la première connexion d'une clé SSH inconnue"
-	# Alerte audit-muet : son début (audit-muet-depuis d'alerte.sh, jamais déplacé par un rappel,
-	# I5) ; sinon (ancienne version) 1 jour avant la date du dernier envoi.
+		# Début de l'alerte audit-muet (audit-muet-depuis, jamais déplacé par un rappel) ; à défaut,
+		# 1 jour avant le dernier envoi.
 	c=$(head -c 20 "$etat/audit-muet-depuis" 2>/dev/null | tr -dc '0-9') || c=""
 	if [[ $c =~ ^[0-9]+$ ]]; then
 		candidat $((c - 3600)) "depuis 1 h avant le début de l'alerte « enregistrement des commandes arrêté »"
@@ -1879,16 +1836,15 @@ contient_secret() { # <fichier> : 0 s'il contient une valeur secrète (jamais co
 	grep -aqF -f <(printf '%s\n' "${valeurs[@]}") -- "$1" 2>/dev/null
 }
 
-# Évènements de la fenêtre, « heure<TAB>source<TAB>texte », dans $ew/chrono ; fichiers dans $ew/fichiers
-# (« heure<TAB>créé|modifié|changé<TAB>droits<TAB>chemin »).
+# Évènements de la fenêtre, « heure<TAB>source<TAB>texte », dans $ew/chrono ; fichiers dans
+# $ew/fichiers (« heure<TAB>créé|modifié|changé<TAB>droits<TAB>chemin »).
 ew=""
 evenements() {
 	local fin pr d t u k _r
 	fin=$(date +%s)
-	# 1. Fichiers du système (hors volume des données, dossiers des traces, pseudo-systèmes) :
-	# mtime, ctime (ne se règle pas à la main) et date de création (btime, si le système la donne).
-	# Un nom avec un saut de ligne inventerait des lignes : seul son dossier est dit. Une date au-delà
-	# de 11 chiffres serait sautée par date et décalerait les suivantes : bornée.
+		# 1. Fichiers du système : mtime, ctime (ne se règle pas à la main) et btime. Un nom avec un saut
+		# de ligne inventerait des lignes : seul son dossier est dit. Une date de plus de 11 chiffres
+		# serait sautée par date et décalerait les suivantes : bornée.
 	pr=(-path "$sys/proc" -o -path "$sys/sys" -o -path "$sys/dev" -o -path "$sys/run" -o -path "$sys$root"
 		-o -path "$rapports" -o -path "$ew" -o -path "$sys/var/lib/docker/overlay2/*/merged")
 	{ x FIND find "$sys/" "$sys/dev/shm" \( "${pr[@]}" \) -prune -o -path $'*\n*' -prune -printf '%T@ %C@ %B@ %m %h/(nom avec un saut de ligne)\n' -o \( -type f -o -type l \) -printf '%T@ %C@ %B@ %m %p\n' </dev/null 2>/dev/null || true; } |
@@ -1903,11 +1859,9 @@ evenements() {
 			if (m >= d && (b < 0 || m - b > 1 || b - m > 1)) print int(m) "\tmodifié\t" mo "\t" p
 			if (c >= d && c - m > 1 && (b < 0 || c - b > 1)) print int(c) "\tchangé\t" mo "\t" p
 		}' >"$ew/fichiers"
-	# Chronologie : fichiers notables seulement (dépôt d'outils, persistance, SUID, pièges, programmes
-	# du système changés hors mise à jour) ; tous
-	# les autres dans fichiers-modifies.txt.
-	# Programmes et bibliothèques du système changés hors d'une mise à jour (à plus de 10 min de
-	# toute ligne de dpkg.log) : signe fort, gardés aussi.
+		# Chronologie : fichiers notables seulement (outils, persistance, SUID, pièges, programmes du
+		# système changés à plus de 10 min de toute ligne de dpkg.log) ; les autres dans
+		# fichiers-modifies.txt.
 	printf '%s\n' "${pieges_chemins[@]}" >"$ew/pieges"
 	{ tournes "$sys/var/log/dpkg.log" | awk '$1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ {print $1 " " $2}' | date -f - +%s 2>/dev/null || true; } >"$ew/maj"
 	awk -F'\t' -v pf="$ew/pieges" -v mf="$ew/maj" -v dep="$depot/" -v rap="$rapports/" '
@@ -1921,8 +1875,8 @@ evenements() {
 		x = ($2 == "changé") ? " (droits, propriétaire ou date de modification changés après coup)" : ""
 		print $1 "\tfichier\t" $2 " : " $4 " (droits " $3 ")" x
 	}' "$ew/fichiers" >"$ew/chrono"
-	# 2. Connexions SSH (registre de ssh-connexion.sh : heure, compte, empreinte ; jamais d'adresse).
-	# Clés connues : toutes celles du registre, sauf les inconnues (fenetre, A10).
+		# 2. Connexions SSH (heure, compte, empreinte). Clés connues : toutes celles du registre, sauf
+		# les inconnues de fenetre().
 	: >"$ew/ssh-fenetre"
 	: >"$ew/cles-connues"
 	if [ -r "$sys/var/lib/shhdrop-ssh/connexions" ]; then
@@ -1967,8 +1921,8 @@ evenements() {
 		awk '$1 ~ /^[0-9]+$/ {t = int($1 / 1000000000); $1 = ""; sub(/^ /, ""); print t "\tdocker\t" $0}' >>"$ew/chrono" || true
 	sort -t$'\t' -k1,1n -s "$ew/chrono" -o "$ew/chrono"
 }
-# tournes <journal> : le journal et ses copies tournées (.N.gz, .N), la plus ancienne d'abord.
-# (Expressions awk sans intervalle {n} : mawk de Debian 12 ne les connaît pas.)
+# tournes <journal> : le journal et ses copies tournées, la plus ancienne d'abord. awk sans
+# intervalle {n}, inconnu du mawk de Debian 12.
 tournes() {
 	local f n
 	for n in $(seq 9 -1 1); do
@@ -1977,8 +1931,8 @@ tournes() {
 	done
 	cat -- "$1" 2>/dev/null || true
 }
-# journal_audit : journaux d'auditd en mémoire, TOUS les fichiers tournés présents (audit.log.N, N
-# quelconque : num_logs peut changer), du plus ancien (N le plus grand) au plus récent (audit.log).
+# journal_audit : tous les journaux d'auditd en mémoire (audit.log.N, N quelconque), du plus ancien
+# au plus récent.
 journal_audit() {
 	local d=$sys/run/shhdrop-audit f n max=0
 	for f in "$d"/audit.log.*; do
@@ -1993,9 +1947,9 @@ journal_audit() {
 	[ -f "$d/audit.log" ] && cat -- "$d/audit.log" 2>/dev/null
 	return 0
 }
-# lire_audit <début> <ta session> : journal brut d'auditd (entrée) →
-# « heure<TAB>commande|ta-session|service|sensible|piege<TAB>texte ». Ta session : celle (ses=) qui
-# lance cette enquête, ses commandes et celles du script ; à part, jamais une trace suspecte.
+# lire_audit <début> <ta session> : journal brut d'auditd →
+# « heure<TAB>commande|ta-session|service|sensible|piege<TAB>texte ». Ta session (ses=) lance cette
+# enquête : à part, jamais suspecte.
 lire_audit() {
 	awk -v d="$1" -v ms="${2:-}" -v pw="$sys/etc/passwd" '
 	BEGIN {
@@ -2059,7 +2013,7 @@ lire_audit() {
 				print t[id] "\t" (service ? "service" : (moi ? "ta-session" : "commande")) "\tcommande (" ctx ") : " cmd[id] ((cw[id] != "") ? "   [dossier " cw[id] "]" : "") e
 			} else if ((key[id] == "sensible" || key[id] == "piege") && ex[id] ~ /\/aide$/ && (service || moi)) {
 				# AIDE (contrôle d intégrité) lancé par un service ou par ta session : il lit tout,
-				# pièges compris ; gardé dans la chronologie, jamais une trace suspecte (exercice I2).
+								# AIDE lancé par un service ou ta session lit tout, pièges compris : jamais suspect.
 				print t[id] "\tintegrite\tfichier " (key[id] == "piege" ? "piège" : "sensible") " lu par le contrôle d'\''intégrité (AIDE) : " no[id] " (" ctx ")" e
 			} else if (key[id] == "sensible" || key[id] == "piege") {
 				print t[id] "\t" key[id] "\tfichier " (key[id] == "piege" ? "piège" : "sensible") " ouvert : " no[id] " par " ex[id] " (" ctx ")" e
@@ -2075,9 +2029,9 @@ PERSISTANCE_AWK='$4 ~ /^\/etc\/(passwd|shadow|group|gshadow|sudoers|crontab|anac
 	$4 ~ /^\/var\/spool\/cron\// || $4 ~ /^\/(usr\/)?lib\/systemd\/system\// ||
 	$4 ~ /\/\.ssh\/authorized_keys2?$/ || $4 ~ /\/\.(bashrc|profile|bash_profile|bash_login|bash_logout|zshrc)$/'
 
-# Traces suspectes de la fenêtre (« heure<TAB>texte », triées) : connexion SSH avec une clé jamais
-# vue avant, commande d'une session, piège ouvert, fichier sensible ouvert par une session, fichier
-# créé ou modifié là où un intrus dépose ou s'installe (pièges et copie du dépôt exceptés).
+# Traces suspectes (« heure<TAB>texte », triées) : connexion SSH d'une clé jamais vue, commande d'une
+# session, piège ouvert, fichier sensible ouvert par une session, fichier créé ou modifié là où un
+# intrus dépose ou s'installe (pièges et copie du dépôt exceptés).
 suspects() {
 	{
 		awk -F'\t' -v kc="$ew/cles-connues" 'BEGIN {while ((getline l < kc) > 0) c[l] = 1}
@@ -2088,14 +2042,14 @@ suspects() {
 			$2 == "changé" || ($4 in pg) || index($4, dep) == 1 || index($4, "/opt/shhdrop/") == 1 || index($4, rap) == 1 {next}
 			$4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || '"$PERSISTANCE_AWK"' {print $1 "\tfichier " $2 " : " $4}' "$ew/fichiers"
 	} | sort -t$'\t' -k1,1n -s >"$ew/suspects"
-	# Visites : traces séparées de plus de 30 min, ou nouvelle connexion SSH à clé inconnue.
+		# Visites : traces séparées de plus de 30 min, ou nouvelle connexion SSH d'une clé inconnue.
 	awk -F'\t' '{
 		if (n == 0 || $1 - f[n] > 1800 || ($2 ~ /^connexion SSH/ && c[n] > 0 && $1 != d[n])) { n++; d[n] = $1; p[n] = $2; c[n] = 0 }
 		f[n] = $1; c[n]++
 	} END {for (i = 1; i <= n; i++) print i "\t" d[i] "\t" f[i] "\t" c[i] "\t" p[i]}' "$ew/suspects" >"$ew/visites"
 }
 
-# section_resume : les trois questions du propriétaire, avec les éléments et la certitude.
+# section_resume : depuis quand, combien de visites, encore là ; avec les éléments et la certitude.
 encore_la=""
 section_resume() {
 	local t txt bord="" n_v moi p i ancetres=" " who_s who_ok=1 sessions ps_s vivants ss_s ss22 sortants elargir
@@ -2122,7 +2076,7 @@ section_resume() {
 	else
 		printf '   Certitude : moyenne (une date de fichier se change à la main ; la date de changement (ctime), non : voir la chronologie).\n'
 	fi
-	# Début du journal d'audit (exercice C1) : avant lui, aucune commande n'est retraçable.
+		# Début du journal d'audit : avant lui, aucune commande n'est retraçable.
 	t=$(journal_audit | grep -oE 'msg=audit\([0-9]+' | cut -d'(' -f2 | sort -n | sed -n 1p) || t=""
 	if [[ $t =~ ^[0-9]+$ ]]; then
 		if [ "$t" -gt "$fenetre_debut" ]; then
@@ -2142,13 +2096,11 @@ section_resume() {
 		done <"$ew/visites"
 	fi
 	printf '   Certitude : faible (traces regroupées par heure : plus de 30 min sans trace, ou une nouvelle connexion SSH à clé inconnue, ouvrent une visite).\n'
-	# 3. Encore là : sessions ouvertes (sauf la tienne, ce terminal), processus lancés pendant une
-	# visite et toujours vivants (sauf ce script et ses parents), leurs connexions établies.
-	# Ce script : ses parents (sudo, ton shell), lui-même et ses sous-shells, tout ce qu'il a lancé
-	# (descendants de $$ et de $BASHPID, par l'arbre des processus), et ta session d'audit. Un
-	# processus lancé pendant l'enquête par un autre compte ou une autre session compte.
+		# 3. Encore là : sessions ouvertes (sauf ce terminal), processus lancés pendant une visite et
+		# vivants, leurs connexions établies. Exclus : les parents de ce script, lui, ses descendants et
+		# ta session d'audit ; un autre compte ou une autre session comptent.
 	p=$$
-	# Terminaux de tous les parents : sudo (use_pty) en ouvre un second, who liste celui de SSH.
+		# Terminaux de tous les parents : sudo (use_pty) en ouvre un second, who liste celui de SSH.
 	moi=" "
 	for i in $(seq 1 50); do
 		ancetres+="$p "
@@ -2210,9 +2162,8 @@ section_resume() {
 	non) printf '   Certitude : moyenne (un intrus root peut cacher un processus ou partir avant ce contrôle).\n' ;;
 	*) printf '   Certitude : aucune (sessions ou processus illisibles).\n' ;;
 	esac
-	# À faire : sans redire ce qui est déjà fait (site déjà coupé, B2 ; enquête lancée par le cas
-	# intégrité, qui donne la suite lui-même, B3). L'isolement réseau chez l'hébergeur coupe aussi
-	# SSH (M3) : seulement depuis sa console, quand tu n'as plus besoin de la machine.
+		# « À faire » sans redire ce qui est fait. L'isolement réseau chez l'hébergeur coupe aussi SSH :
+		# seulement depuis sa console, quand la machine n'est plus nécessaire.
 	if [ "$flux_integrite" = 1 ]; then
 		p="suite ci-dessous, dans le terminal (accès à changer, machine neuve, README §6)"
 	else
@@ -2229,13 +2180,13 @@ section_resume() {
 	printf '\n'
 }
 
-# Pièce à l'appui pour la porte d'entrée : pistes classées, la première trouvée est la porte probable.
+# Pistes de la porte d'entrée, classées : la première trouvée est la porte probable.
 porte_probable=inconnue
 porte_section() { # <tri : a, c ou vide>
 	local t u k n=0 pistes=() appui=() shims l
 	declare -A connues=()
 	while IFS= read -r k; do [ -z "$k" ] || connues[$k]=1; done <"$ew/cles-connues"
-	# Clé SSH : connexion dans la fenêtre avec une clé inconnue (fenetre : apparue récemment dans le registre, ou désignée).
+		# Clé SSH : connexion dans la fenêtre avec une clé inconnue.
 	l=""
 	while IFS=$'\t' read -r t u k; do
 		[ -n "$t" ] || continue
@@ -2279,7 +2230,7 @@ porte_section() { # <tri : a, c ou vide>
 	printf 'Pistes cherchées, dans l'"'"'ordre : clé SSH, conteneur du site (évasion), compte de l'"'"'hébergeur, mise en ligne, inconnue.\n\n'
 }
 
-# Copie d'un fichier dans fichiers/ : « NNN-nom » (jamais un piège : il n'est pas copié du tout).
+# Copie d'un fichier dans fichiers/ : « NNN-nom » (jamais un piège).
 n_copies=0
 copier() { # <fichier à lire> <origine affichée> <note>
 	local src=$1 orig=$2 nom ty sum taille
@@ -2297,8 +2248,7 @@ copier() { # <fichier à lire> <origine affichée> <note>
 		printf '    %s : contient un secret de la machine : non copié (à changer, voir les accès à changer)\n' "$orig"
 		return 0
 	fi
-	# Clé privée déposée (volée ou de l'intrus) : jamais copiée (elle ouvrirait un accès à qui lit
-	# les traces) ; son empreinte seule.
+		# Clé privée : jamais copiée (elle ouvrirait un accès à qui lit les traces) ; empreinte seule.
 	if grep -aqE -- 'PRIVATE KEY-----|AGE-SECRET-KEY-' "$src" 2>/dev/null; then
 		printf '    %s : clé privée : non copiée (SHA-256 %s) ; si elle est à toi, elle est à changer\n' "$orig" "$(sha256sum <"$src" 2>/dev/null | cut -d' ' -f1)"
 		return 0
@@ -2439,9 +2389,8 @@ section_corriger() {
 	printf 'Ce rapport est une aide, pas une preuve certaine : chaque élément dit d'"'"'où il vient ; ce qui n'"'"'a pas été enregistré (lectures de fichiers ordinaires, journal effacé par un redémarrage) reste inconnu.\n'
 }
 
-# ecrire_trace <fichier sous dt> : entrée → fichier, en flux : caractères de contrôle ôtés (sauf
-# tabulation, saut de ligne et 0x1d, séparateur du format ENRICHED d'auditd), secrets retirés
-# (texte et hexadécimal), pièges masqués (IP gardées : traces d'incident).
+# ecrire_trace <fichier sous dt> : caractères de contrôle ôtés (sauf tabulation, saut de ligne et
+# 0x1d, séparateur ENRICHED d'auditd), secrets retirés, pièges masqués, IP gardées.
 ecrire_trace() {
 	if ! { tr -d '\000-\010\013-\034\036\037\177' | filtre_secrets | masquer_pieges >"$dt/$1"; } 2>/dev/null; then
 		cat >/dev/null
@@ -2454,15 +2403,14 @@ ecrire_trace() {
 # enqueter <tri : a, c ou vide> <différences d'intégrité> [AAAA-MM-JJ] : dans dt (déjà créé).
 enqueter() {
 	local tri=${1:-} diffs=${2:-} f n_c
-	# Dossier de travail en mémoire (tmpfs /run, hors de la recherche des fichiers) : il contient
-	# des IP décodées et des chemins de pièges, jamais sur le disque.
+		# Dossier de travail en mémoire : IP décodées et chemins de pièges, jamais sur le disque.
 	ew=$(mktemp -d -p "$run" shhdrop-enquete.XXXXXX) || {
 		dire "Enquête impossible : dossier de travail en mémoire ($run) non créé."
 		return 1
 	}
 	dossier_a_effacer=$ew
 	fenetre "${3:-}"
-	# Session d'audit de ce script (celle du terminal qui le lance) : ses commandes à part.
+		# Session d'audit du terminal qui lance ce script : ses commandes à part.
 	ma_session=$(x SESSION cat /proc/self/sessionid </dev/null 2>/dev/null) || ma_session=""
 	[[ $ma_session =~ ^[0-9]+$ ]] && [ "$ma_session" != 4294967295 ] || ma_session=""
 	mkdir -p "$dt/fichiers" "$dt/audit" && chmod 0700 "$dt/fichiers" "$dt/audit"
@@ -2482,8 +2430,7 @@ enqueter() {
 		section_vu "$diffs"
 		section_corriger
 	} >"$ew/enquete.txt"
-	# (Écrit d'abord en mémoire, sans tube : encore_la, porte_probable et les écritures ratées
-	# restent dans ce shell.)
+		# Sans tube : encore_la, porte_probable et les écritures ratées restent dans ce shell.
 	ecrire_trace enquete.txt <"$ew/enquete.txt"
 	ecrire_trace fichiers-modifies.txt < <(
 		printf 'Fichiers du système créés, modifiés ou changés dans la fenêtre (urgence.sh enquete ; « changé » : droits, propriétaire ou date de modification changés après coup)\n'
@@ -2495,7 +2442,7 @@ enqueter() {
 		ecrire_trace "audit/${f##*/}" <"$f"
 	done
 	ecrire_trace journal.txt < <(x JOURNALCTL journalctl -b --no-pager -o short-iso </dev/null 2>/dev/null || true)
-	# Copies : origine et type (l'empreinte de chaque fichier des traces est dans SHA256SUMS).
+		# Copies : origine et type (les empreintes sont dans SHA256SUMS).
 	ecrire_trace empreintes.txt <"$ew/empreintes"
 	n_c=$(grep -c '  fichiers/' "$dt/empreintes.txt" 2>/dev/null || true)
 	titre "Enquête : chemin de l'attaque"
@@ -2511,8 +2458,8 @@ enqueter() {
 	dossier_a_effacer=""
 }
 
-# enquete [--depuis AAAA-MM-JJ] : lecture seule du système ; écrit seulement le dossier des traces.
-# Code 0 si l'enquête et ses traces sont complètes (1 sinon).
+# enquete [--depuis AAAA-MM-JJ] : n'écrit que le dossier des traces. Code 0 si enquête et traces
+# complètes, 1 sinon.
 cas_enquete() {
 	titre "Enquête : retracer le chemin de l'attaque"
 	dire "Lit le système (fichiers changés, connexions SSH, commandes enregistrées par auditd, processus, réseau)," \

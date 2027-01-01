@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Empreinte du serveur sain, vérifiée chaque nuit (décision du propriétaire du 28 novembre ;
-# README, « Intégrité du serveur »). Lancé par systemd/shhdrop-integrite.timer (verifier), et
-# par deploy.sh, preprod.sh, secret.sh et admin-lien.sh après un changement légitime (refaire).
+# Empreinte du serveur sain, vérifiée chaque nuit (README, « Intégrité du serveur ») :
+# shhdrop-integrite.timer lance « verifier » ; deploy.sh, preprod.sh, secret.sh et admin-lien.sh
+# lancent « refaire » après un changement légitime.
 #
 #   deploy/integrite.sh verifier           contrôle de la nuit ; e-mail « URGENT intégrité » si
 #                                          quelque chose a changé (chemins seulement)
@@ -17,42 +17,29 @@
 #   deploy/integrite.sh empreinte          affiche l'empreinte de la base en service
 #
 # Ce qui est contrôlé :
-#   1. fichiers des paquets Debian : « dpkg --verify » (sommes des paquets officiels ; un fichier
-#      remplacé par une mise à jour redevient conforme). Les fichiers de configuration (« c »)
-#      sont laissés à AIDE. Un écart déjà présent à la base (rare : fichier qu'un paquet réécrit
-#      lui-même) est accepté, avec l'empreinte du fichier, et dit à l'écran quand la base est
-#      refaite ;
-#   2. AIDE (paquet Debian), limité à ce que les paquets ne couvrent pas : une partie de /etc
-#      (SSH, sudo, systemd, Docker, APT, cron, comptes, PAM, chargeur, sysctl, /etc/shhdrop…),
-#      ~/.ssh et fichiers de démarrage du shell des comptes, crontabs, /usr/local, /opt (dont la
-#      copie du dépôt, hors objets de git), binaires et unités système hors paquets (présence et
-#      droits seulement : leur contenu est celui de dpkg --verify), et, volume chiffré monté, ses
-#      dossiers et ses secrets (droits, taille et dates, jamais d'empreinte ni la valeur). Un
-#      fichier changé ou ajouté dont le contenu est exactement celui d'un paquet officiel (mise à
-#      jour automatique), un lien d'un paquet installé ou mis à jour depuis la base (dpkg.log), ou
-#      un fichier retiré par dpkg, est accepté : la base est alors mise à jour seule (dite dans le
-#      bilan du lundi, sans e-mail). Tout le reste est une différence ;
-#   3. bases de données (pas leur contenu, qui change sans cesse) : propriétaire, droits,
-#      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) pas plus récente
-#      que celle de la copie, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
-#      ouvertes en écriture ;
-#   4. conteneurs en marche (serveur, Caddy, relais) = image signée vérifiée par deploy.sh
-#      (deploy/.release) ; aucun autre conteneur ;
+#   1. fichiers des paquets Debian (dpkg --verify), hors configuration (« c »), laissée à AIDE. Un
+#      écart présent à la base est accepté avec l'empreinte du fichier, et dit quand elle est refaite ;
+#   2. AIDE, sur ce que les paquets ne couvrent pas : une partie de /etc, ~/.ssh et démarrage du
+#      shell des comptes, crontabs, /usr/local, /opt (dont la copie du dépôt, hors objets de git),
+#      binaires et unités hors paquets, et, volume monté, ses dossiers et secrets (droits, taille et
+#      dates, jamais d'empreinte ni de valeur). Un contenu exactement celui d'un paquet officiel, un
+#      lien d'un paquet changé depuis la base (dpkg.log) ou un retrait par dpkg sont acceptés : la
+#      base est mise à jour seule. Tout le reste est une différence ;
+#   3. bases de données (pas leur contenu) : propriétaire, droits, version du schéma pas plus
+#      récente que celle de la copie (en-tête lu sans ouvrir SQLite, donc sans verrou), aucun autre
+#      programme que le serveur ou la sauvegarde ne les ouvre en écriture ;
+#   4. conteneurs en marche = image signée vérifiée par deploy.sh (deploy/.release), aucun autre ;
 #   5. conformité : SFTP coupé, alerte de connexion SSH en place, journaux sans adresse IP
-#      (journaux.sh, comme deploy.sh).
+#      (journaux.sh).
 #
-# Jamais dans un e-mail, une sortie ou l'état : le contenu d'un fichier, une empreinte d'un
-# fichier, une adresse IP. Le rapport d'AIDE (qui contient des empreintes) reste en mémoire.
-# Pièges (deploy/pieges.sh, conception 2026-12-08 §9) : le chemin d'un piège est remplacé par
-# « piège n°k » (rang dans /etc/shhdrop/pieges) et celui de leur liste par « liste des pièges »,
-# dans tout ce qui s'affiche ou s'envoie (la configuration d'AIDE ne les nomme pas). Pendant que
-# ce script tient son verrou, le drapeau <état>/integrite-en-cours dit à pieges.sh d'ignorer les
-# ouvertures (AIDE lit aussi les pièges).
-# État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh pour le bilan du lundi ;
-# dernier-ok (heure du dernier contrôle propre), lu par urgence.sh enquete (début de la fenêtre).
-# Configuration d'auditd (/etc/audit : auditd.conf, rules.d) comprise dans la base, sauf
-# audit.rules et audit.rules.prev (générés par augenrules depuis rules.d) ; son journal (tmpfs
-# /run/shhdrop-audit) n'en est pas, comme tout /run.
+# Jamais dans un e-mail, une sortie ou l'état : contenu ou empreinte d'un fichier, adresse IP. Le
+# rapport d'AIDE, qui a des empreintes, reste en mémoire. Le chemin d'un piège (pieges.sh) devient
+# « piège n°k » et celui de leur liste « liste des pièges ». Sous le verrou, le drapeau
+# <état>/integrite-en-cours dit à pieges.sh d'ignorer les ouvertures (AIDE lit aussi les pièges).
+# État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh ; dernier-ok (heure du
+# dernier contrôle propre), lu par urgence.sh enquete.
+# /etc/audit est dans la base, sauf audit.rules et audit.rules.prev (générés par augenrules) ; le
+# journal d'auditd (/run) n'en est pas.
 #
 # Essais (deploy/test-integrite.sh) : SHH_INTEGRITE_RACINE (préfixe de tous les chemins lus),
 # SHH_INTEGRITE_ETAT, SHH_INTEGRITE_MAINTENANT, SHH_INTEGRITE_AIDE (binaire),
@@ -101,21 +88,20 @@ mkdir -p "$etat"
 chmod 0700 "$etat"
 exec 8>"$etat/verrou"
 flock -w 600 8 || die "un autre contrôle d'intégrité est en cours"
-# Drapeau lu par pieges.sh (avec ce verrou) : ses ouvertures des pièges sont ignorées.
+# Avec ce verrou : les ouvertures des pièges sont ignorées par pieges.sh.
 : >"$etat/integrite-en-cours"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"; rm -f -- "$etat/integrite-en-cours"' EXIT
 
-# propre <texte> : un chemin ou une ligne sans caractère de contrôle (un nom de fichier choisi
-# par un attaquant ne doit rien ajouter à l'e-mail).
+# propre <texte> : sans caractère de contrôle (un nom de fichier choisi par un attaquant ne doit
+# rien ajouter à l'e-mail).
 propre() { printf '%s' "$1" | tr -c '[:print:]' '?'; }
-# propre_raison <texte> : raison tapée par l'exploitant ; caractères de contrôle retirés, accents
-# gardés (tr -c '[:print:]' sous LC_ALL=C les changeait en « ?? »).
+# propre_raison <texte> : caractères de contrôle retirés, accents gardés (tr -c '[:print:]' sous
+# LC_ALL=C les changerait en « ?? »).
 propre_raison() { printf '%s' "$1" | tr -d '\000-\037\177'; }
-# masquer_pieges <texte> : chaque chemin d'un piège devient « piège n°k » (k : numéro de ligne
-# dans la liste, une ligne vide compte, comme pieges.sh), celui de leur liste « liste des
-# pièges », et une ligne qui finit par « : <dossier exact d'un piège> » finit par « dossier d'un
-# piège » (liste de pieges.sh, chemins avec la racine des essais).
+# masquer_pieges <texte> : chemin d'un piège → « piège n°k » (numéro de ligne dans la liste, ligne
+# vide comprise, comme pieges.sh), liste → « liste des pièges », ligne finissant par le dossier d'un
+# piège → « dossier d'un piège ».
 masquer_pieges() {
 	local t=$1 p k=0 l d fin="" sortie="" dossiers=()
 	if [ -f "$pieges_liste" ]; then
@@ -182,11 +168,8 @@ conf_systeme() {
 		tmpfiles.d update-motd.d audit alternatives; do
 		arbre "/etc/$d" Contenu
 	done
-	# Règles d'audit GÉNÉRÉES (A2, vague finale) : augenrules (au démarrage d'auditd) réécrit
-	# /etc/audit/audit.rules et sa copie .prev depuis rules.d, qui reste contrôlé (comme
-	# auditd.conf) ; les règles en service sont comparées par installer-surveillance.sh et
-	# alerte.sh (audit-muet). Sinon : fausse différence au premier redémarrage qui charge de
-	# nouvelles règles.
+		# augenrules réécrit audit.rules et .prev depuis rules.d, qui reste contrôlé : sinon fausse
+		# différence au premier redémarrage après de nouvelles règles.
 	printf '!/etc/audit/audit\\.rules$\n!/etc/audit/audit\\.rules\\.prev$\n'
 	for f in sudoers sudo.conf crontab anacrontab passwd shadow group gshadow subuid subgid \
 		ld.so.preload ld.so.conf profile bash.bashrc environment sysctl.conf modules hosts \
@@ -206,9 +189,8 @@ conf_systeme() {
 	echo "# Hors paquets : contenu complet."
 	arbre /usr/local Contenu
 	arbre /opt Contenu
-	# Copie du dépôt : ses objets et références changent à chaque « git fetch » (alerte.sh, une
-	# fois par jour) ; ils sont vérifiés par les verrous de deploy.sh (commits signés). Restent
-	# contrôlés : les fichiers suivis, .git/config, .git/hooks, .git/HEAD.
+		# Les objets et références de git changent à chaque « git fetch » et sont couverts par les
+		# commits signés : restent contrôlés les fichiers suivis, .git/config, .git/hooks, .git/HEAD.
 	d=$(re "$depot")
 	printf '!%s/\\.git/(objects|refs|logs|FETCH_HEAD|ORIG_HEAD|packed-refs|index|COMMIT_EDITMSG|AUTO_MERGE|shallow|lost-found|gc\\.log|gc\\.pid)\n' "$d"
 	printf '!%s/deploy/\\.deploy\\.lock$\n' "$d"
@@ -228,18 +210,16 @@ conf_volume() {
 	arbre "${donnees#"$r"}/secrets" Secret
 }
 
-# aide_lancer <systeme|volume> <--init|--check|--update> : rapport (liste des entrées, gardé en
-# mémoire) dans aide_rapport, code d'AIDE dans aide_code (0 rien, 1 à 7 des différences, 14 et plus : erreur).
+# aide_lancer <systeme|volume> <--init|--check|--update> : rapport dans aide_rapport (en mémoire),
+# code d'AIDE dans aide_code (0 rien, 1 à 7 différences, 14 et plus erreur).
 aide_code=0 aide_rapport=""
 aide_lancer() {
 	aide_code=0
 	aide_rapport=$("$aide_bin" -c "$confdir/integrite-$1.conf" "$2" 2>"$tmp/aide.err") || aide_code=$?
 }
 # entrees <rapport> : « ajouté|retiré|changé|changé-droits <chemin> » par ligne. « changé-droits » :
-# droits, propriétaire, groupe, capacités, ACL, attributs étendus, SELinux ou attributs ext2
-# changés (lettres p, u, g, C, A, X, S, E du résumé d'AIDE après le type du fichier), ou un
-# attribut apparu ou disparu (+ ou -, après la colonne de la taille) ; jamais pris pour une mise
-# à jour officielle (setuid sur un binaire, capacité ajoutée…).
+# droits, propriétaire, groupe, capacités, ACL, attributs ou SELinux changés, apparus ou disparus
+# (setuid, capacité ajoutée…) : jamais pris pour une mise à jour officielle.
 entrees() {
 	local s="" l q drapeaux chemin
 	while IFS= read -r l; do
@@ -259,9 +239,8 @@ entrees() {
 	done <<<"$1"
 }
 
-# compte_ok <entrées lues> : le nombre d'entrées lues est celui du résumé d'AIDE (« Added »,
-# « Removed » et « Changed entries: N », rapport d'aide_lancer) ; 0 sans différence (code 0).
-# Sinon (rapport d'un format inattendu, entrée illisible) : rend 1, jamais « rien de changé ».
+# compte_ok <entrées lues> : 0 si leur nombre est celui du résumé d'AIDE ; sinon (format inattendu,
+# entrée illisible) 1, jamais « rien de changé ».
 compte_ok() {
 	local l total="" lues
 	lues=$(grep -c . <<<"$1" || true)
@@ -275,8 +254,8 @@ compte_ok() {
 }
 
 # --- Paquets officiels --------------------------------------------------------------------------
-# possedes : chemins installés par un paquet (avec /bin… → /usr/bin… : /usr fusionné) ; sommes :
-# « md5  chemin » de chaque fichier ordinaire et de chaque fichier de configuration.
+# possedes : chemins installés par un paquet (/usr fusionné compris) ; sommes : « md5  chemin » de
+# chaque fichier ordinaire et de configuration.
 usrmerge() { sed -E 'p; s#^(([0-9a-f]{32}  )?/?)(bin|sbin|lib|lib32|lib64|libx32)/#\1usr/\3/#' | sort -u; }
 preparer_paquets() {
 	local info=$r/var/lib/dpkg/info
@@ -287,9 +266,8 @@ preparer_paquets() {
 		awk '/^Conffiles:/{c=1; next} /^[^ ]/{c=0} c && $1 ~ /^\// {sub(/^\//, "", $1); print $2 "  " $1}' \
 			"$r/var/lib/dpkg/status" 2>/dev/null || true
 	} | usrmerge >"$tmp/sommes"
-	# Paquets installés ou mis à jour depuis la base (dpkg.log et sa rotation, heure locale). Si
-	# l'heure a changé depuis la base, une heure de marge : celle du passage à l'heure d'hiver est
-	# écrite deux fois.
+		# Paquets installés ou mis à jour depuis la base (dpkg.log en heure locale). Si l'heure a changé
+		# depuis, une heure de marge : celle du passage à l'heure d'hiver est écrite deux fois.
 	local base
 	base=$(tail -n 1 "$etat/journal-base" 2>/dev/null | grep -oE '^[0-9]+' || echo 0)
 	if [ "$base" -ge 3600 ] && [ "$(date -d "@$base" +%z)" != "$(date -d "@$now" +%z)" ]; then base=$((base - 3600)); fi
@@ -297,8 +275,8 @@ preparer_paquets() {
 		awk -v base="$(date -d "@$base" '+%F %T')" \
 			'($1 " " $2) >= base && ($3 == "install" || $3 == "upgrade") {print $4; sub(/:.*/, "", $4); print $4}' | sort -u >"$tmp/recents"
 }
-# lien_recent <chemin> <cible> : vrai si un paquet qui installe ce chemin a changé depuis la base. dpkg ne garde
-# pas la cible des liens : hors du système (/usr, /etc) ou de /dev/null, ce n'est pas celle d'un paquet.
+# lien_recent <chemin> <cible> : vrai si un paquet qui installe ce chemin a changé depuis la base.
+# dpkg ne garde pas la cible : hors de /usr, /etc et /dev/null, ce n'est pas celle d'un paquet.
 lien_recent() {
 	local l m=$2
 	[[ $m == /* ]] || m=${1%/*}/$m
@@ -312,8 +290,8 @@ lien_recent() {
 # officiel <ajouté|changé|retiré> <chemin> : 0 si le changement vient d'un paquet officiel.
 officiel() {
 	local quoi=$1 p=$2 f=$r$2 m
-	# Droits, propriétaire ou capacités changés : jamais officiel (le contenu seul est comparé
-	# aux paquets). Fichier ajouté setuid, setgid ou avec des capacités : jamais non plus.
+		# Droits, propriétaire ou capacités changés, fichier ajouté setuid, setgid ou avec des
+		# capacités : jamais officiel (seul le contenu est comparé aux paquets).
 	[ "$quoi" != changé-droits ] || return 1
 	if [ "$quoi" = ajouté ] && { [ -u "$f" ] || [ -g "$f" ] || [ -n "$(getcap "$f" 2>/dev/null)" ]; }; then return 1; fi
 	if [ "$quoi" = retiré ]; then
@@ -356,8 +334,8 @@ dpkg_empreintes() {
 		if [ -f "$r$p" ]; then printf '%s  %s\n' "$(sha256sum <"$r$p" | cut -d' ' -f1)" "$p"; fi
 	done
 }
-# dpkg_accepte <ligne de dpkg_ecarts> : vrai si l'écart, et le contenu du fichier, sont ceux de la
-# base (base d'une version sans dpkg-empreintes : l'écart seul).
+# dpkg_accepte <ligne> : vrai si l'écart et le contenu sont ceux de la base (base sans
+# dpkg-empreintes : l'écart seul).
 dpkg_accepte() {
 	grep -qxF -- "$1" "$etat/dpkg-acceptes" 2>/dev/null || return 1
 	[ -f "$etat/dpkg-empreintes" ] || return 0
@@ -394,9 +372,8 @@ controle_bases() { # écrit un problème par ligne
 	done
 }
 controle_ecrivains() {
-	# Un seul « find » pour tous les descripteurs (une commande par descripteur remplissait le
-	# journal d'audit en mémoire : ~600 commandes par passage, exercice du 8 décembre) ; drapeaux
-	# lus par « read » (interne) ; readlink seulement pour les descripteurs ouverts sur une base.
+		# Un seul « find » pour tous les descripteurs : une commande par descripteur remplirait le
+		# journal d'audit en mémoire. readlink seulement pour ceux ouverts sur une base.
 	local proc=${SHH_INTEGRITE_PROC:-$r/proc} d=${donnees#"$r"}/data fd pid cible exe flags l vus=""
 	while IFS= read -r fd; do
 		pid=${fd%/fd/*}
@@ -474,24 +451,22 @@ empreinte() {
 	local f
 	for f in "$etat/systeme.db" "$etat/volume.db" "$confdir/integrite-systeme.conf" "$confdir/integrite-volume.conf" \
 		"$etat/dpkg-acceptes" "$etat/dpkg-empreintes" "$etat/paquets-avant"; do
-		# « if » et non « && » : un dernier fichier absent (aucune base, dossier d'état effacé)
-		# ne doit pas rendre 1, ce qui arrêtait verifier (set -e) avant l'URGENT.
+				# « if » et non « && » : un dernier fichier absent rendrait 1 et arrêterait verifier (set -e)
+				# avant l'URGENT.
 		if [ -f "$f" ]; then sha256sum <"$f" | cut -d' ' -f1; fi
 	done | sha256sum | cut -c1-16 | sed -E 's/(....)(....)(....)(....)/\1-\2-\3-\4/'
 }
 n_paquets=0 n_ecarts=0
-# ecrire_etat <resultat> <volume> [--sans-courriel] : avec --sans-courriel (contrôle lancé par
-# deploy.sh, pieges.sh poser ou urgence.sh : liste affichée à l'écran, aucun e-mail), la ligne
-# « courriel=non » dit à alerte.sh qu'aucun e-mail n'est parti : ni URGENT de sa part, ni
-# « déjà envoyé » (I2). Le contrôle de la nuit (sans l'option) envoie son URGENT lui-même.
+# ecrire_etat <resultat> <volume> [--sans-courriel] : « courriel=non » dit à alerte.sh qu'aucun
+# e-mail n'est parti : ni URGENT de sa part, ni « déjà envoyé ».
 ecrire_etat() {
 	{
 		printf 'resultat=%s\ndate=%s\nbase=%s\nimage=%s\nvolume=%s\npaquets=%s\necarts=%s\n' "$1" "$now" "$(empreinte)" "$image_etat" "$2" "$n_paquets" "$n_ecarts"
 		if [ "${3:-}" = --sans-courriel ]; then printf 'courriel=non\n'; fi
 	} >"$etat/etat.neuf"
 	mv -f "$etat/etat.neuf" "$etat/etat"
-	# Dernier contrôle propre (heure Unix) : début de la fenêtre de « urgence.sh enquete », gardé
-	# quand un contrôle suivant trouve des différences.
+		# Dernier contrôle propre (début de la fenêtre de « urgence.sh enquete »), gardé quand un
+		# contrôle suivant trouve des différences.
 	if [ "$1" = ok ]; then printf '%s\n' "$now" >"$etat/dernier-ok"; fi
 }
 journal_base() { # <ancienne> <nouvelle> <raison>
@@ -501,8 +476,8 @@ volume_monte() {
 	if [ -n "${SHH_INTEGRITE_MONTE:-}" ]; then [ "$SHH_INTEGRITE_MONTE" = oui ]; else mountpoint -q "$donnees"; fi
 }
 installee() { command -v "$aide_bin" >/dev/null 2>&1 && [ -f "$etat/systeme.db" ]; }
-# jamais_posee : aucune base n'a jamais été posée ici (ni base, ni journal des bases, ni
-# configuration d'AIDE). Même règle que integrite_jamais_posee (commun.sh).
+# jamais_posee : aucune base n'a jamais été posée. Même règle que integrite_jamais_posee
+# (commun.sh).
 jamais_posee() { [ ! -e "$etat/systeme.db" ] && [ ! -e "$etat/journal-base" ] && [ ! -e "$confdir/integrite-systeme.conf" ]; }
 
 # --- refaire ------------------------------------------------------------------------------------
@@ -525,9 +500,8 @@ refaire() { # <fichier attendu ou vide> [raison]
 	local attendu=$1 raison=${2:-mise à jour} avant apres volume=vérifié liste="" n=0 p tout="" hors=""
 	command -v "$aide_bin" >/dev/null 2>&1 || die "AIDE absent (apt-get install aide ; deploy.sh l'installe)"
 	avant=$(installee && empreinte || echo aucune)
-	# Ce qui a changé depuis l'ancienne base (accepté par cette nouvelle base) : chemins seulement.
-	# Liste illisible (AIDE en erreur, lecture des entrées en échec, différences annoncées sans
-	# aucune entrée lue) : arrêt avant d'écrire ou de remplacer quoi que ce soit.
+		# Différences avec l'ancienne base, chemins seulement. Liste illisible (erreur d'AIDE, entrées
+		# annoncées mais non lues) : arrêt avant d'écrire quoi que ce soit.
 	if installee; then
 		lister_refaire systeme || die "liste des changements illisible (base du système, AIDE code $aide_code) : rien n'est accepté, la base reste la même"
 		if volume_monte && [ -f "$etat/volume.db" ]; then
@@ -537,8 +511,8 @@ refaire() { # <fichier attendu ou vide> [raison]
 	dpkg_ecarts >"$tmp/dpkg"
 	dpkg_empreintes <"$tmp/dpkg" >"$tmp/dpkg-empreintes"
 	preparer_paquets
-	# Liste attendue (affichée avant « oui ») : une différence apparue depuis, ni attendue ni
-	# contenu d'un paquet officiel, fait tout refuser, avant d'écrire quoi que ce soit.
+		# Liste attendue : une différence apparue depuis, ni attendue ni officielle, fait tout refuser
+		# avant d'écrire.
 	if [ -n "$attendu" ]; then
 		[ -f "$attendu" ] || die "liste attendue $attendu absente : rien n'est accepté"
 		local base_ q2 p2
@@ -592,10 +566,8 @@ Changements acceptés par cette base depuis la précédente (chemins seulement) 
 	fi
 	texte+="
 Si tu n'as lancé ni mise à jour ni commande ces dernières minutes : README, « Que faire si une alerte d'intégrité arrive »."
-	# Aucun e-mail (décision du propriétaire, 8 décembre 2026 : trop d'e-mails, un à chaque
-	# installation) : la liste s'affiche ici, dans la fenêtre de qui a lancé la commande, et le
-	# bilan du lundi liste chaque base refaite de la semaine (journal-base). Une base refaite par
-	# un intrus avec les droits root passe par une connexion SSH, qui envoie son propre e-mail.
+		# Aucun e-mail : la liste s'affiche ici et le bilan du lundi dit chaque base refaite
+		# (journal-base). Un intrus root passe par SSH, qui envoie son propre e-mail.
 	printf '%s\n' "$(masquer_pieges "$texte")"
 }
 
@@ -675,9 +647,8 @@ Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]}
 NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
-	# E-mail : 200 lignes au plus. Sans e-mail (deploy.sh, urgence.sh) : liste entière, sinon les
-	# lignes non listées ne pouvaient jamais être acceptées comme attendues (installation de la
-	# 1.0.5 arrêtée le 10 décembre : 328 fichiers suivis changés, tous attendus).
+		# E-mail : 200 lignes au plus. Sans e-mail : liste entière, sinon les lignes non listées ne
+		# pourraient jamais être acceptées comme attendues.
 	local max=200
 	if [ "$sans_courriel" = --sans-courriel ]; then max=${#pbs[@]}; fi
 	for l in "${pbs[@]:0:max}"; do texte+=$'\n'"- $l"; done

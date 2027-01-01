@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154,SC2034 # here, args, relance : posées par deploy.sh et preprod.sh ; prev* : lues par deploy.sh
-# Partie commune de deploy.sh (Release signée) et de preprod.sh (version de développement en
-# préproduction, README §15) : réglages de deploy/.env, verrous V1 et V2, contrôles de la machine,
-# démarrage, contrôle de santé, retour arrière. Chargé par ces deux scripts seulement, depuis leur
-# dossier, après qu'ils ont posé :
+# Partie commune de deploy.sh (Release signée) et de preprod.sh (préproduction, README §15) :
+# réglages de deploy/.env, verrous V1 et V2, contrôles de la machine, démarrage, contrôle de santé,
+# retour arrière. Chargé par ces deux scripts, depuis leur dossier, après qu'ils ont posé :
 #   here     dossier du script (deploy/ de la copie du dépôt ; le script s'y est placé)
 #   args     ses arguments, pour relancer le script du commit vérifié (verrous)
 #   relance  nom du script à relancer (deploy.sh ou preprod.sh)
@@ -16,7 +15,7 @@
 
 # shellcheck source=deploy/journaux.sh
 . ./journaux.sh
-# Tableau de bord (D42-71) : résultat de chaque mise en service noté dans entretien.json.
+# Résultat de chaque mise en service noté dans entretien.json (D42-71).
 # shellcheck source=deploy/entretien.sh
 . ./entretien.sh
 
@@ -25,23 +24,22 @@ die() {
 	exit "${2:-1}"
 }
 
-# jeton_preprod (posée par le script appelant, avant ce fichier ; lue avant deploy/.env) :
-# « lire » (défaut) : jeton de préproduction exigé dès maintenant ; « installer » (deploy.sh et
-# preprod.sh qui installent) : s'il manque, il est tiré par preflight (secrets_auto), après les
+# jeton_preprod (posée par l'appelant, lue avant deploy/.env) : « lire » (défaut) : jeton exigé dès
+# maintenant ; « installer » (deploy.sh, preprod.sh) : s'il manque, preflight le tire, après les
 # verrous ; « sans » (outils qui ne joignent pas le site : secret.sh, etat.sh, admin-lien.sh).
 mode_jeton=${jeton_preprod:-lire}
 case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
 
 [ -f .env ] || die "deploy/.env absent (copier deploy/env.example et l'adapter)"
 # Lu en NOM=valeur, jamais exécuté ; refusé s'il n'est pas à root ou modifiable par d'autres
-# (lire-env.sh). Toutes ses variables sont exportées, comme avant.
+# (lire-env.sh). Toutes ses variables sont exportées.
 # shellcheck source=deploy/lire-env.sh
 . ./lire-env.sh
 lire_env ./.env 1 || die "deploy/.env refusé (voir ci-dessus)"
 : "${SHH_DOMAIN:?SHH_DOMAIN manquant dans deploy/.env}"
 : "${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant dans deploy/.env}"
-# Après deploy/.env : ses constantes (dépôt, identité, image, cosign épinglé) sont en lecture
-# seule et l'emportent sur toute variable du même nom venue de deploy/.env.
+# Après deploy/.env : ces constantes (dépôt, identité, image, cosign épinglé) sont en lecture seule
+# et l'emportent sur toute variable du même nom venue de deploy/.env.
 # shellcheck source=deploy/provenance.sh
 . ./provenance.sh
 # Image : ghcr.io/skoow/shhgone seulement (publiée et signée par release.yml, README §3.2) ;
@@ -54,8 +52,8 @@ depot_image_valide "$SHH_IMAGE_REPO" || exit 1
 . ./fichiers-secrets.sh
 # shellcheck source=deploy/bases.sh
 . ./bases.sh
-# Copie du dépôt vérifiée par les verrous : celle de ce script (ses Caddyfile, compose.yaml et
-# verify-site.mjs sont ceux qu'utilise l'installation), jamais une autre.
+# Copie du dépôt vérifiée par les verrous : celle de ce script (Caddyfile, compose.yaml et
+# verify-site.mjs utilisés par l'installation), jamais une autre.
 depot=$(cd "$here/.." && pwd)
 # Autorités pour le contrôle TLS. Changé seulement par les essais (autorité interne de Caddy).
 ca=${SHH_CHECK_CA:-/etc/ssl/certs/ca-certificates.crt}
@@ -70,11 +68,11 @@ prev_c=$(cat .release.prev.commit 2>/dev/null || true)
 valid() { [[ $1 =~ ^sha256:[0-9a-f]{64}$ ]]; }
 etat_valide() { valid "$1" || [[ $1 =~ ^preprod:[0-9a-f]{40}$ ]]; }
 secrets=$SHH_DATA_ROOT/secrets
-# fichiers_de <état> : dossier de compose.yaml, Caddyfile et maintenance.html à lancer avec l'image de
-# cet état. Version en service ou précédente dont le commit n'est pas celui de la copie (mise à jour
-# ratée, retour arrière) : ses propres fichiers, tirés de son commit, vérifié à son installation. Ceux
-# d'une version plus récente ne la démarrent pas toujours (l'image de la 1.0.7 n'a pas /caddy).
-# neuf (mettre_en_service) : état en cours d'installation, toujours avec les fichiers de la copie.
+# fichiers_de <état> : dossier de compose.yaml, Caddyfile et maintenance.html de l'image de cet état.
+# Version en service ou précédente dont le commit n'est pas celui de la copie (mise à jour ratée,
+# retour arrière) : ses propres fichiers, tirés de son commit, car ceux d'une version plus récente ne
+# la démarrent pas toujours. neuf : état en cours d'installation, toujours avec les fichiers de la
+# copie.
 neuf=""
 fichiers_de() {
 	local c="" d f
@@ -106,11 +104,9 @@ ref_image() {
 	esac
 }
 
-# Préproduction (README §15) : SHH_PREPROD=1 dans deploy/.env met la barrière du Caddyfile (le
-# public ne voit que la page de maintenance). Échec fermé : sans jeton bien réglé, rien ne
-# démarre (aucune ouverture au public par erreur). Le jeton ne vient jamais de deploy/.env :
-# seulement du fichier root 0600 de /etc/shhdrop, lu ici par root et donné à Caddy par son
-# environnement (Caddy ne lit pas le fichier).
+# Préproduction (README §15) : SHH_PREPROD=1 met la barrière du Caddyfile (le public ne voit que la
+# maintenance). Échec fermé : sans jeton bien réglé, rien ne démarre. Le jeton ne vient jamais de
+# deploy/.env : seulement du fichier root 0600 de /etc/shhdrop, donné à Caddy par son environnement.
 preprod=${SHH_PREPROD:-0}
 [ "$preprod" = 0 ] || [ "$preprod" = 1 ] || die "SHH_PREPROD doit valoir 0 ou 1 (deploy/.env, README §15)"
 [ -z "${SHH_PREPROD_JETON+x}" ] || die "deploy/.env : SHH_PREPROD_JETON n'a rien à y faire (le jeton est dans $PREPROD_JETON_FICHIER, README §15) : l'ôter"
@@ -139,11 +135,9 @@ if [ "$comptes" = 1 ] && [ "$SHH_DOMAIN" != shhgone.com ]; then
 fi
 profils=
 
-# Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
-# TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
-# ici à la première installation et gardé sur le volume chiffré. SHH_APPELS=0 dans deploy/.env :
-# coupés (relais arrêté, aucune route d'appel ; boutons grisés : « Les appels sont fermés sur ce
-# service pour le moment. »).
+# Appels (README §14) : activés par défaut. Le relais TURN est dans notre image (profil « appels ») ;
+# son secret, partagé avec le serveur, est tiré ici à la première installation et gardé sur le
+# volume chiffré. SHH_APPELS=0 : relais arrêté, aucune route d'appel.
 appels=${SHH_APPELS:-1}
 [ "$appels" = 0 ] || [ "$appels" = 1 ] || die "SHH_APPELS doit valoir 0 ou 1 (deploy/.env)"
 SHH_TURN_URLS="" SHH_TURN_SECRET_FILE=""
@@ -154,16 +148,15 @@ if [ "$appels" = 1 ]; then
 fi
 export SHH_TURN_URLS SHH_TURN_SECRET_FILE
 
-# secrets_auto : tire les secrets que la machine peut tirer seule, s'ils manquent (fichiers-secrets.sh :
-# jamais affichés, jamais écrasés, droits exacts ; une ligne « créé » ou « présent » chacun,
-# sans la valeur). Appelé par preflight seulement : volume chiffré monté, secrets/ contrôlé,
-# après les verrous.
+# secrets_auto : tire les secrets manquants que la machine peut tirer seule (jamais affichés ni
+# écrasés, droits exacts). Appelé par preflight seulement : volume monté, secrets/ contrôlé, après
+# les verrous.
 secrets_auto() {
 	local cle=$secrets/shh_comptes_cle
 	if [ "$comptes" = 1 ]; then
-		# Clé du serveur du compte (README §12.2) : tirée seulement s'il n'existe encore aucun
-		# compte. Une base de comptes sans sa clé, c'est une restauration où la clé manque : en
-		# tirer une autre perdrait l'unicité des pseudos sans rien dire. Refus : la remettre.
+				# Clé du serveur du compte (README §12.2) : tirée seulement sans aucun compte. Une base
+				# sans sa clé est une restauration incomplète : en tirer une autre perdrait l'unicité des
+				# pseudos sans rien dire.
 		if [ ! -e "$cle" ] && [ ! -L "$cle" ] && [ -e "$SHH_DATA_ROOT/data/comptes.db" ]; then
 			die "$cle absente, mais $SHH_DATA_ROOT/data/comptes.db existe : remettre la clé depuis sa copie hors ligne (base64 -d, README §12.2), jamais en tirer une autre"
 		fi
@@ -174,9 +167,8 @@ secrets_auto() {
 		fi
 	fi
 	if [ "$appels" = 1 ]; then
-		# Lu par le serveur (compte 65532) et par le relais (compte 65533, groupe 65532 : audit du
-		# 5 décembre 2026, isolement du relais) : 0440. Un fichier tiré avant (0400) est ouvert au
-		# groupe, sans toucher à sa valeur.
+				# Lu par le serveur (65532) et par le relais (65533, groupe 65532) : 0440. Un fichier en
+				# 0400 est ouvert au groupe sans toucher à sa valeur.
 		if [ -f "$secrets/shh_turn_secret" ] && [ ! -L "$secrets/shh_turn_secret" ] &&
 			[ "$(stat -c '%u:%g %a' -- "$secrets/shh_turn_secret")" = "65532:65532 400" ]; then
 			chmod 0440 -- "$secrets/shh_turn_secret" || die "$secrets/shh_turn_secret : chmod 0440 impossible"
@@ -211,11 +203,10 @@ commande_reinstallation() {
 	esac
 }
 
-# adresse_relais : adresse IPv4 de la machine où interroger le relais des appels (requête STUN) :
-# SHH_TURN_IP si elle est posée sur la machine, sinon l'adresse source de la route par défaut
-# (celle que le relais annonce, deploy/shhcheck/turn.go). Jamais 127.0.0.1 : le pare-feu du
-# relais (relais-pare-feu.nft) interdit au compte 65533 tout envoi vers la boucle locale, sa
-# réponse y serait jetée et le contrôle échouerait toujours (8 décembre). Rien trouvé : vide.
+# adresse_relais : IPv4 où interroger le relais (STUN) : SHH_TURN_IP, sinon l'adresse source de la
+# route par défaut (celle qu'annonce le relais, deploy/shhcheck/turn.go). Jamais 127.0.0.1 : le
+# pare-feu du relais interdit au compte 65533 tout envoi vers la boucle locale, le contrôle
+# échouerait toujours. Rien trouvé : vide.
 adresse_relais() {
 	local a=${SHH_TURN_IP:-} l
 	if [[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
@@ -235,9 +226,8 @@ adresse_relais() {
 ports_turn() {
 	[ "$appels" = 1 ] || return 0
 	local r res
-	# Plage relayée réservée : Linux n'y prend plus de port éphémère pour une autre connexion de
-	# la machine (sinon le relais ne pourrait pas allouer ce port, ou un autre service le
-	# prendrait ; audit du 5 décembre 2026). Gardé aux redémarrages par /etc/sysctl.d.
+		# Plage relayée réservée (gardée par /etc/sysctl.d) : sinon Linux y prendrait des ports
+		# éphémères et le relais ne pourrait pas les allouer.
 	res=$(sysctl -n net.ipv4.ip_local_reserved_ports 2>/dev/null) || res=
 	if [[ ",$res," != *,49160-49999,* ]]; then
 		r=49160-49999
@@ -265,11 +255,9 @@ ports_turn() {
 }
 
 # pare_feu_relais : le relais d'appel (compte 65533, réseau de la machine) ne joint ni la boucle
-# locale ni les réseaux de Docker (172.16.0.0/12, dont le serveur en 172.30.53.2) : compromis, il
-# ne pourrait pas parler au serveur comme Caddy et choisir l'adresse IP vue (audit du 5 décembre
-# 2026). Règles nftables de deploy/relais-pare-feu.nft, posées par l'unité
-# shhdrop-relais-pare-feu.service, avant Docker à chaque démarrage. Bloquant : sans elles, le
-# relais ne démarre pas.
+# locale ni les réseaux de Docker (172.16.0.0/12) : compromis, il ne peut pas parler au serveur comme
+# Caddy et choisir l'adresse IP vue. Règles nftables (relais-pare-feu.nft) posées avant Docker à
+# chaque démarrage. Bloquant : sans elles, le relais ne démarre pas.
 pare_feu_relais() {
 	[ "$appels" = 1 ] || return 0
 	local nft=${SHH_PF_NFT:-nft}
@@ -281,9 +269,8 @@ pare_feu_relais() {
 	echo "appels : relais isolé (compte 65533, ni boucle locale ni réseaux de Docker)"
 }
 
-# pare_feu_debit : plafonds réseau par adresse devant Caddy (deploy/debit-pare-feu.nft, README §1),
-# posés par l'unité shhdrop-debit-pare-feu.service à chaque démarrage. Bloquant, comme
-# l'isolement du relais.
+# pare_feu_debit : plafonds réseau par adresse devant Caddy (debit-pare-feu.nft, README §1), posés
+# à chaque démarrage. Bloquant.
 pare_feu_debit() {
 	local nft=${SHH_PF_NFT:-nft}
 	command -v "$nft" >/dev/null 2>&1 ||
@@ -318,17 +305,12 @@ controle_pare_feu_relais() {
 }
 
 # dc <état> <arguments de docker compose…>
-# « -f compose.yaml » explicite : sans lui, docker compose fusionne de lui-même un
-# compose.override.yaml posé à côté et suit COMPOSE_FILE (deploy/.env), qui pourraient changer
-# l'environnement du serveur sans rien dire. Un seul fichier fait foi : celui de la copie du
-# dépôt.
-# Même raison pour COMPOSE_PROFILES : posé ici (une valeur venue de deploy/.env démarrerait un relais
-# coupé). Caddyfile et page de maintenance sont montés dans Caddy : leur empreinte, en étiquette, fait
-# recréer le conteneur si l'un change (un fichier monté seul garde l'ancien contenu après un git merge).
+# « -f compose.yaml » explicite et COMPOSE_PROFILES posé ici : sinon un compose.override.yaml,
+# COMPOSE_FILE ou COMPOSE_PROFILES (deploy/.env) changeraient le serveur sans rien dire. Les
+# empreintes du Caddyfile et de la page de maintenance, en étiquette, font recréer Caddy si l'un
+# change (un fichier monté seul garde l'ancien contenu après un git merge).
 # ressources_machine : limites des conteneurs tirées de la machine (D42-51), relues à chaque
-# lancement de docker compose (installation, relance) : une machine plus grosse donne plus aux
-# conteneurs sans rien changer aux fichiers. Docker garde ces limites aux redémarrages de la
-# machine (restart: unless-stopped) jusqu'au prochain lancement par ces scripts.
+# lancement de docker compose ; Docker les garde aux redémarrages.
 #   serveur : mémoire = 1/4 de la machine (1 Gio à 16 Gio), GOMEMLIMIT = 90 % de cette mémoire
 #             (le serveur en tire ses places, README §11), processeurs = tous sauf un ;
 #   Caddy   : mémoire = 384 Mio + 3/8 de celle du serveur (3 Gio au plus), de quoi porter tous les
@@ -364,9 +346,9 @@ dc() {
 }
 need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }
 
-# heure_exigee <image> <suite|retour> : les apps se fient à l'heure de ce serveur (en-tête Date, D42-218).
-# Horloge non synchronisée (NTP) une minute de suite : nouvelle version refusée. Réinstallation ou retour
-# arrière : dit seulement, un redémarrage d'urgence n'attend pas (l'alerte de la machine suit).
+# heure_exigee <image> <suite|retour> : les apps se fient à l'heure du serveur (D42-218). Horloge non
+# synchronisée une minute de suite : nouvelle version refusée. Réinstallation ou retour arrière :
+# dit seulement, un redémarrage d'urgence n'attend pas.
 heure_exigee() {
 	local s
 	for s in 5 5 5 5 5 5 5 5 5 5 5 5 fin; do
@@ -384,8 +366,8 @@ heure_exigee() {
 preflight() {
 	local opts src
 	docker compose version >/dev/null 2>&1 || die "docker compose introuvable"
-	# Copie des bases avant une mise à jour (bases.sh) : sqlite3 et setpriv, vérifiés avant
-	# d'arrêter quoi que ce soit.
+		# Copie des bases avant une mise à jour (bases.sh) : sqlite3 et setpriv, exigés avant
+		# d'arrêter quoi que ce soit.
 	if ! command -v sqlite3 >/dev/null 2>&1 || ! command -v setpriv >/dev/null 2>&1; then
 		die "sqlite3 et setpriv exigés (copie des bases avant une mise à jour) : apt install sqlite3 util-linux (README §1)"
 	fi
@@ -396,8 +378,7 @@ preflight() {
 		die "$SHH_DATA_ROOT n'est pas monté avec noatime (options : $opts)"
 	[ -d "$SHH_DATA_ROOT/data" ] && [ -d "$SHH_DATA_ROOT/caddy" ] ||
 		die "$SHH_DATA_ROOT doit contenir data/ et caddy/ (compte 65532) : voir le README"
-	# Caddy non root : son dossier lui appartient, et la machine laisse un
-	# compte ordinaire écouter sur 80 et 443.
+		# Caddy non root : son dossier lui appartient et la machine le laisse écouter sur 80 et 443.
 	[ "$(stat -c '%u:%g %a' "$SHH_DATA_ROOT/caddy")" = "65532:65532 700" ] ||
 		die "$SHH_DATA_ROOT/caddy doit appartenir à 65532:65532, mode 0700 (Caddy non root) : chown -R 65532:65532 $SHH_DATA_ROOT/caddy && chmod 0700 $SHH_DATA_ROOT/caddy"
 	port=$(sysctl -n net.ipv4.ip_unprivileged_port_start 2>/dev/null || echo 1024)
@@ -415,26 +396,22 @@ preflight() {
 	if [[ $rmem =~ ^[0-9]+$ ]] && [ "$rmem" -lt 7500000 ]; then
 		printf 'attention : net.core.rmem_max vaut %s : HTTP/3 bridé ; poser net.core.rmem_max et net.core.wmem_max à 7500000 (README §1)\n' "$rmem" >&2
 	fi
-	# Secrets du compte (README §12) : dossier exigé même compte désactivé (monté dans le
-	# conteneur, jamais créé par Docker).
+		# Secrets du compte (README §12) : dossier exigé même compte désactivé, jamais créé par Docker.
 	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||
 		die "$secrets absent ou mal réglé : install -d -o root -g 65532 -m 0750 $secrets (README §12)"
 	secrets_auto
-	# Phrase de reconnaissance dans deploy/.env lisible par d'autres comptes (lire-env.sh,
-	# env_phrase_lisible) : remis en 0600 ici, après le contrôle d'intégrité (verrous) ; la base
-	# refaite à la fin prend ce changement de droits.
+		# deploy/.env avec la phrase, lisible par d'autres : remis en 0600 ici, après le contrôle
+		# d'intégrité des verrous ; la base refaite à la fin prend ce changement.
 	if [ "${env_phrase_lisible:-0}" = 1 ]; then
 		chmod go-rwx .env && echo "deploy/.env remis en 0600 (il contient la phrase de reconnaissance)"
 	fi
-	# Tableau de bord (D42-71) : dossier de l'état d'entretien (deploy/entretien.sh), monté en
-	# lecture seule dans le conteneur (compose.yaml) ; créé ici pour que Docker ne le crée pas.
+		# Dossier de l'état d'entretien (D42-71), monté en lecture seule : créé ici, pas par Docker.
 	local ent=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}
 	if [ -L "$ent" ] || ! install -d -o root -g root -m 0755 "$ent"; then
 		die "$ent : dossier impossible (install -d -o root -g root -m 0755 $ent)"
 	fi
-	# Boutons d'action du tableau de bord (D42-72) : dossier des demandes, sur le volume chiffré,
-	# monté EN ÉCRITURE dans le conteneur (compose.yaml) ; lu par entretien-action.sh (noms
-	# seulement). Un lien ou un autre propriétaire : refus.
+		# Demandes des boutons du tableau de bord (D42-72) : dossier du volume chiffré, monté en
+		# écriture ; entretien-action.sh n'en lit que les noms. Lien ou autre propriétaire : refus.
 	local dem=$SHH_DATA_ROOT/demandes
 	if [ -L "$dem" ] || ! install -d -o root -g 65532 -m 0770 "$dem"; then
 		die "$dem : dossier impossible (install -d -o root -g 65532 -m 0770 $dem)"
@@ -446,15 +423,12 @@ preflight() {
 		[ "$(stat -c %s "$secrets/shh_comptes_cle")" = 32 ] ||
 			die "$secrets/shh_comptes_cle : 32 octets attendus (README §12)"
 	fi
-	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
-	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
-	# journaux (qui exige le minuteur de purge). Un échec est dit, sans bloquer l'installation.
+		# Surveillance de la machine (README, « Intégrité du serveur »), avant le contrôle des journaux
+		# qui exige le minuteur de purge. Un échec est dit sans bloquer l'installation.
 	"$here/installer-surveillance.sh" ||
 		echo "AVERTISSEMENT : surveillance incomplète (ci-dessus) ; l'intégrité de la nuit et le bilan du lundi le diront." >&2
-	# Journaux de la machine (README §1, journaux.sh) :
-	# aucun syslog ni ancien journal sur le disque, journald en mémoire une heure au plus, sshd
-	# silencieux, ufw sans journal, suivi des connexions ramené à 30 min, registres des connexions
-	# (wtmp, btmp, lastlog, wtmpdb, lastlog2) vers /dev/null, minuteur de purge du journal. Bloquant.
+		# Journaux de la machine (README §1, journaux.sh) : rien sur le disque, journald en mémoire une
+		# heure au plus, registres de connexions vers /dev/null. Bloquant.
 	local sshd_t=absent pbs
 	if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then
 		sshd_t=$(PATH=$PATH:/usr/sbin sshd -T 2>/dev/null) || sshd_t=
@@ -462,16 +436,16 @@ preflight() {
 	pbs=$(controle_journaux "" "$sshd_t") ||
 		die "journaux de la machine (adresses IP), à corriger avant d'installer (README §1) :
 $pbs"
-	# Simple avertissement : la détection ne connaît que dm-crypt (LUKS), pas d'autre montage.
+		# Simple avertissement : seul dm-crypt (LUKS) est reconnu.
 	src=$(findmnt -no SOURCE -T "$SHH_DATA_ROOT")
 	if ! grep -qx crypt <<<"$(lsblk -s -n -o TYPE "$src" 2>/dev/null)"; then
 		printf 'AVERTISSEMENT : %s (%s) ne semble pas être sur un volume LUKS (spec §22).\n' "$SHH_DATA_ROOT" "$src" >&2
 	fi
 }
 
-# manifeste_etat <état> <version> : manifeste du site de cet état. Release : celui de la Release
-# signée, vérifié par deploy.sh (.provenance/<x.y.z>/) ; préproduction : celui que preprod.sh a
-# calculé du /site de l'image qu'il a construite (.preprod/<commit>/, non signé).
+# manifeste_etat <état> <version> : manifeste du site : celui de la Release signée
+# (.provenance/<x.y.z>/), ou, en préproduction, celui du /site de l'image (.preprod/<commit>/, non
+# signé).
 manifeste_etat() {
 	case $1 in
 	sha256:*) version_valide "$2" && printf '%s' "$here/.provenance/$2/release.json" ;;
@@ -480,9 +454,8 @@ manifeste_etat() {
 	esac
 }
 
-# site <arguments de curl…> : curl vers https://SHH_DOMAIN, résolu en 127.0.0.1, sans proxy. En
-# préproduction, avec le jeton (en-tête X-Shh-Preprod, lu depuis un descripteur : jamais sur la
-# ligne de commande, que ps montre).
+# site <arguments de curl…> : curl vers https://SHH_DOMAIN résolu en 127.0.0.1, sans proxy. En
+# préproduction, avec le jeton lu depuis un descripteur (jamais sur la ligne de commande).
 site() {
 	if [ "$preprod" = 1 ]; then
 		curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" \
@@ -492,7 +465,7 @@ site() {
 	fi
 }
 
-# Contrôle de santé d'une version en service : check <état> <version>. Rend 0 si tout passe.
+# check <état> <version> : contrôle de santé, 0 si tout passe.
 # refus_controle <cause> : écrit la cause et la garde pour le bilan (cause_controle).
 cause_controle=""
 refus_controle() {
@@ -503,9 +476,8 @@ check() {
 	local i code node image manifeste sortie
 	cause_controle=""
 	image=$(ref_image "$1") || return 1
-	# 1. Le serveur et Caddy se disent en bonne santé (/healthz local, via shhcheck). Seuls eux
-	#    décident du contrôle : un relais des appels qui ne démarre pas ne coupe jamais le
-	#    site (8 décembre 2026 : relais d'appel refusé derrière une adresse privée, site arrêté).
+		# 1. Santé du serveur et de Caddy (/healthz via shhcheck). Eux seuls décident : un relais des
+		#    appels en panne ne coupe jamais le site.
 	dc "$1" up -d --wait --wait-timeout 120 shhdrop caddy >/dev/null 2>&1 || {
 		refus_controle "conteneurs shhdrop et caddy pas en bonne santé (attente : 120 s au plus)"
 		return 1
@@ -515,9 +487,9 @@ check() {
 		[ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' shhdrop-relais-turn-1 2>/dev/null)" != "true false" ]; then
 		echo "AVERTISSEMENT : relais-turn ne tourne pas (le site reste en service ; sa cause : deploy/deploy.sh diagnose)." >&2
 	fi
-	# 2. De bout en bout à travers Caddy, sans dépendre du DNS : /api ne répond 200 que si
-	#    Caddy pose X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min :
-	#    à la première installation, Caddy doit d'abord obtenir son certificat.
+		# 2. De bout en bout à travers Caddy, sans DNS : /api ne répond 200 que si Caddy pose
+		#    X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min, le temps du premier
+		#    certificat.
 	code=000
 	for i in $(seq 1 40); do
 		code=$(site -o /dev/null -w '%{http_code}' "https://$SHH_DOMAIN/api/captcha" 2>/dev/null) || true
@@ -533,8 +505,7 @@ check() {
 		refus_controle "page d'accueil sans Strict-Transport-Security"
 		return 1
 	}
-	# 3 bis. Préproduction : la barrière est en place. Sans le jeton, l'accueil et l'API ne
-	#    rendent que la page de maintenance (503, marqueur) : jamais d'ouverture par erreur.
+		# 3 bis. Préproduction : sans le jeton, l'accueil et l'API ne rendent que la maintenance (503).
 	if [ "$preprod" = 1 ]; then
 		for i in / /api/captcha; do
 			grep -qix 'x-shhdrop-etat: maintenance' <<<"$(curl -sS --noproxy '*' --max-time 10 --cacert "$ca" \
@@ -551,9 +522,8 @@ check() {
 		refus_controle "pas d'échange de clés X25519MLKEM768 en TLS 1.3"
 		return 1
 	}
-	# 5. Appels : le relais TURN répond sur l'adresse de la machine (requête STUN « Binding » en
-	#    UDP, sans identifiants ; adresse_relais). Simple avertissement : sans lui, les appels
-	#    échouent, le reste marche.
+		# 5. Appels : le relais TURN répond à une requête STUN sur l'adresse de la machine. Simple
+		#    avertissement.
 	if [ "$appels" = 1 ]; then
 		local ip_relais
 		ip_relais=$(adresse_relais)
@@ -563,15 +533,12 @@ check() {
 			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
 			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
 		fi
-		# Le site annonce les appels ouverts (/api/status) : la 1.0.6 les fermait alors que tout le
-		# reste marchait.
+				# Le site doit aussi annoncer les appels ouverts (/api/status).
 		site "https://$SHH_DOMAIN/api/status" 2>/dev/null | grep -q '"appels":"ok"' ||
 			echo "AVERTISSEMENT : le site annonce les appels fermés (/api/status) alors que SHH_APPELS=1 : les appels ne marcheront pas." >&2
 	fi
-	# 6. Le site servi à travers Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses
-	#    variantes compressées et le repli monopage (web/scripts/verify-site.mjs de la copie du
-	#    dépôt, lancé par le Node épinglé du Dockerfile). Release : manifeste signé ;
-	#    préproduction : manifeste du /site de l'image construite.
+		# 6. Le site servi par Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses variantes
+		#    compressées et le repli monopage (verify-site.mjs, Node épinglé du Dockerfile).
 	if ! manifeste=$(manifeste_etat "$1" "$2") || [ ! -f "$manifeste" ]; then
 		refus_controle "aucun manifeste vérifié pour « $1 » (version « $2 » ; installée avant la vérification de provenance ?)"
 		return 1
@@ -587,11 +554,9 @@ check() {
 	printf '%s\n' "$sortie"
 }
 
-# verrous <commit> <suite|retour> : V1 et V2 (deploy/verrous.sh, README §3.5), puis la copie du
-# dépôt au bon commit. suite : nouveau commit ; si la copie n'y est pas encore, elle y est
-# avancée, puis le script de ce commit (vérifié) est relancé avec les mêmes arguments et refait
-# tout. retour : retour arrière ou réinstallation ; la copie doit être sur le commit installé
-# (ou sur un descendant qui passe V1 et V2).
+# verrous <commit> <suite|retour> : V1 et V2 (verrous.sh, README §3.5), puis la copie au bon commit.
+# suite : la copie est avancée, puis le script de ce commit vérifié est relancé avec les mêmes
+# arguments. retour : la copie doit être sur le commit installé ou un descendant qui passe V1 et V2.
 verrous() {
 	local c=$1 mode=$2 installe
 	if ! command -v git >/dev/null 2>&1 || ! command -v ssh-keygen >/dev/null 2>&1; then
@@ -601,11 +566,8 @@ verrous() {
 	installe=$(lire_commit_installe "$VERROUS_COMMIT_INSTALLE" 0) || die "installation refusée : commit installé illisible (V2, README §3.5)"
 	verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||
 		die "installation refusée : commit $c non vérifié (README §3.5)"
-	# Base d'intégrité jamais refaite en aveugle (A1) : contrôle AVANT tout changement ; des
-	# différences (autres que les fichiers suivis changés depuis le commit installé, vérifiés par
-	# V1 et V2) arrêtent tout ici.
-	# Mode « suite », script relancé après l'avance de la copie : contrôle déjà fait par le premier
-	# passage (integrite_avant_relance) ; AIDE n'est plus lancé deux fois (M5, 8 décembre).
+		# Base d'intégrité jamais refaite en aveugle : contrôle AVANT tout changement. Après la relance
+		# en mode « suite », le contrôle du premier passage est repris.
 	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"
 	if [ "$mode" = retour ]; then
 		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
@@ -621,8 +583,8 @@ verrous() {
 		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
 		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
 		exec 9>&-
-		# Sans la variable que ce fichier pose lui-même (sinon le script relancé la croirait
-		# venue de deploy/.env et refuserait, test-verrous.sh).
+				# Sans SHH_PREPROD_JETON : le script relancé la croirait venue de deploy/.env et
+				# refuserait.
 		exec env -u SHH_PREPROD_JETON "$here/$relance" "${args[@]}"
 	fi
 	resume_changements "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c"
@@ -630,26 +592,20 @@ verrous() {
 }
 
 # --- Base d'intégrité (README, « Intégrité du serveur ») --------------------------------------
-# A1 (vague finale du 8 décembre) : jamais refaite en aveugle. integrite_avant contrôle AVANT tout
-# changement (integrite.sh verifier --sans-courriel) : des différences arrêtent l'installation
-# (liste affichée, commande urgence.sh integrite) ; base propre : le script fait son travail, puis
-# integrite_apres refait la base à la sortie (ses propres changements), liste affichée en entier.
-# Seules exceptions, acceptées au contrôle d'avant : les fichiers suivis de la copie du dépôt
-# changés depuis le commit installé (avancés par les verrous, commits signés vérifiés), et la
-# liste triée par urgence.sh (deploy.sh --apres-tri <fichier>, tri (a) : lignes « quoi : chemin »,
-# comme integrite.sh refaire --attendu). Première installation (aucune base jamais posée) : rien
-# à contrôler, la première base est posée à la fin.
+# Jamais refaite en aveugle : integrite_avant contrôle AVANT tout changement et arrête
+# l'installation sur des différences ; integrite_apres refait la base à la sortie, liste affichée.
+# Seules différences acceptées avant : les fichiers suivis changés depuis le commit installé (commits
+# signés vérifiés) et la liste triée par urgence.sh (deploy.sh --apres-tri <fichier>, lignes
+# « quoi : chemin »). Première installation : rien à contrôler, la base est posée à la fin.
 integrite_etat=${SHH_INTEGRITE_ETAT:-/var/lib/shhdrop-integrite}
 # integrite_jamais_posee : même règle que jamais_posee d'integrite.sh.
 integrite_jamais_posee() {
 	[ ! -e "$integrite_etat/systeme.db" ] && [ ! -e "$integrite_etat/journal-base" ] &&
 		[ ! -e "${SHH_INTEGRITE_RACINE:-}/etc/shhdrop/integrite-systeme.conf" ]
 }
-# integrite_permis [commit installé] : lignes « quoi : chemin » acceptées au contrôle d'avant.
-# Pour chaque fichier suivi changé depuis le commit installé : changé, ajouté, retiré, et
-# changé-droits si son mode git change, ou si ses droits sur le disque sont exactement ceux du
-# commit (0644 ou 0755, à root) : un fichier écrit autrefois en 0600 (maj.sh 1.0.1, umask 077),
-# réécrit par git en 0644, arrêtait l'installation (8 décembre).
+# integrite_permis [commit installé] : lignes « quoi : chemin » acceptées au contrôle d'avant. Pour
+# chaque fichier suivi changé : changé, ajouté, retiré, et changé-droits si son mode git change ou
+# si ses droits sur le disque sont ceux du commit (0644 ou 0755, à root).
 integrite_permis() {
 	local installe=${1:-} reel l meta p m1 m2 d
 	if [ -n "${apres_tri:-}" ]; then sed 's/^- //' "$apres_tri"; fi
@@ -657,7 +613,7 @@ integrite_permis() {
 	reel=$(cd "$depot" && pwd -P)
 	while IFS= read -r l; do
 		meta=${l%%$'\t'*} p=${l#*$'\t'}
-		# Nom cité par git (caractère spécial) : jamais accepté (le contrôle s'arrête, côté sûr).
+				# Nom cité par git (caractère spécial) : jamais accepté, le contrôle s'arrête.
 		[[ $p != \"* ]] && [ -n "$p" ] && [ "$p" != "$l" ] || continue
 		read -r m1 m2 _ <<<"${meta#:}"
 		printf 'changé : %s/%s\najouté : %s/%s\nretiré : %s/%s\n' "$reel" "$p" "$reel" "$p" "$reel" "$p"
@@ -674,8 +630,8 @@ integrite_permis() {
 		done
 	done < <(git_sur "$depot" "$VERROUS_SIGNATAIRES" diff --raw --no-renames --no-abbrev "$installe" HEAD 2>/dev/null || true)
 }
-# integrite_acceptes : lignes « quoi : chemin » acceptées par integrite_avant (différences vues,
-# et toutes celles permises) ; gardées pour integrite_refaire si la base n'est pas refaite (M2).
+# integrite_acceptes : lignes acceptées par integrite_avant, gardées pour integrite_refaire si la
+# base n'est pas refaite.
 integrite_acceptes=""
 integrite_avant() { # [commit installé]
 	local sortie c=0 diffs permis l reste=""
@@ -712,9 +668,8 @@ Trie-les d'abord : sudo $depot/deploy/urgence.sh integrite
 puis relance cette commande."
 }
 
-# integrite_avant_garder <commit> : avant la relance du script du nouveau commit (mode « suite »,
-# exec : même processus), la liste acceptée par integrite_avant est gardée dans l'état
-# d'intégrité (root, 0600), liée à ce processus et à ce commit. Rien si aucune base n'est posée.
+# integrite_avant_garder <commit> : avant la relance (exec, même processus), garde la liste acceptée
+# (root, 0600), liée à ce processus et à ce commit.
 integrite_avant_garder() {
 	local f=$integrite_etat/avant-relance t
 	! integrite_jamais_posee || return 0
@@ -724,10 +679,9 @@ integrite_avant_garder() {
 		rm -f -- "$t"
 	fi
 }
-# integrite_avant_relance <commit> <installé> : 0 si le premier passage de ce processus a déjà fait
-# le contrôle d'avant pour ce commit (moins de 30 min) : sa liste acceptée est reprise, plus les
-# fichiers suivis changés depuis le commit installé (la copie vient d'avancer), et le fichier est
-# effacé (une seule reprise). Sinon 1 (fichier d'un autre processus ou trop ancien : effacé).
+# integrite_avant_relance <commit> <installé> : 0 si le premier passage de ce processus a contrôlé ce
+# commit depuis moins de 30 min : sa liste est reprise, avec les fichiers changés depuis, puis le
+# fichier est effacé. Sinon 1.
 integrite_avant_relance() {
 	local f=$integrite_etat/avant-relance permis
 	[ -f "$f" ] && [ ! -L "$f" ] || return 1
@@ -742,14 +696,11 @@ integrite_avant_relance() {
 	echo "intégrité : contrôle d'avant déjà fait par le premier passage (avant l'avance de la copie du dépôt)"
 }
 
-# integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base
-# d'intégrité (integrite.sh refaire) : après les verrous, la copie du dépôt, les unités, la
-# configuration de sshd et les secrets tirés ont pu changer légitimement. Toute la liste de ce
-# que la base accepte s'affiche à la fin (sans e-mail). preprod.sh, qui pose son propre
-# « trap EXIT », y rappelle integrite_fin.
+# integrite_apres <raison> : à la sortie, réussie ou non, refait la base : la copie, les unités,
+# sshd et les secrets ont pu changer légitimement. La liste acceptée est affichée, sans e-mail.
+# preprod.sh, qui pose son propre « trap EXIT », y rappelle integrite_fin.
 integrite_raison=""
-# Bilan encadré affiché tout à la fin (demande du propriétaire, 4 décembre 2026) : ce qui est en
-# ligne, en quelques lignes faciles à comparer. Rempli par mettre_en_service.
+# Bilan affiché tout à la fin, rempli par mettre_en_service.
 bilan_titre="" bilan_lignes=()
 afficher_bilan() {
 	[ -n "$bilan_titre" ] || return 0
@@ -764,13 +715,9 @@ integrite_apres() {
 	integrite_raison=$1
 	trap integrite_fin EXIT
 }
-# integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
-# lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
-# manifestes vérifiés deploy/.provenance/<x.y.z>/, ceux de deploy/.preprod/<commit>/ et fichiers de
-# deploy/.retour/<commit>/ (dossiers et fichiers), commit installé (V2), ports réservés au relais (sysctl), unités du pare-feu (relais, plafonds par adresse) et
-# leurs liens d'activation. Ajoutées à la liste gardée pour
-# « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
-# fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
+# integrite_ecrits_deploy : ce que deploy.sh ou preprod.sh écrit après le contrôle d'avant (états
+# .release*, manifestes, fichiers de .retour, commit V2, ports réservés, unités du pare-feu). Ajouté
+# à la liste de « refaire --attendu », qui refuserait sinon. Chemins fixes écrits par ce script.
 integrite_ecrits_deploy() {
 	local reel p u r=${SHH_PF_RACINE:-}
 	reel=$(cd "$depot" && pwd -P)
@@ -806,9 +753,8 @@ integrite_refaire() {
 		return 0
 	fi
 	printf '%s\n' "$sortie" | tail -n 5 | sed 's/^/intégrité : /' >&2
-	# Jamais de base refaite en aveugle (A1, M2) : la liste acceptée par integrite_avant est
-	# gardée (root, 0600, sous l'état d'intégrité, jamais /tmp) pour refaire --attendu, qui refuse
-	# toute autre différence ; urgence.sh integrite seulement si lui aussi refuse.
+		# La liste acceptée avant est gardée (root, 0600, jamais /tmp) pour « refaire --attendu », qui
+		# refuse toute autre différence.
 	local f="$integrite_etat/attendu-installation" t
 	if t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") &&
 		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; integrite_ecrits_deploy; } | sed '/^$/d' | sort -u >"$t" &&
@@ -826,8 +772,7 @@ integrite_refaire() {
 	integrite_ligne="Base d'intégrité  : NON REFAITE (voir l'avertissement ci-dessus)"
 	return 1
 }
-# alertes_etat : lignes du bilan sur les alertes par e-mail (M6, A15) : non réglées, ou un envoi
-# raté noté par alerte.sh (<état d'alerte>/envoi-echec).
+# alertes_etat : lignes du bilan sur les alertes par e-mail : non réglées ou envoi raté.
 alertes_etat() {
 	local ea=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
 	if [ -z "${SHH_ALERTE_A:-}" ] || [ ! -e "${SHH_ALERTE_MDP_FICHIER:-/etc/shhdrop/alerte_smtp_mdp}" ]; then
@@ -845,11 +790,10 @@ integrite_fin() {
 	afficher_bilan
 	sortie_finir
 }
-# sortie_sure : à partir d'ici, une fenêtre SSH qui se coupe n'arrête plus le script (la nouvelle
-# image a pu monter le schéma des bases : il va au bout, contrôle et retour arrière compris). Le
-# signal est ignoré, et l'affichage passe par un cat qui continue de lire une fois le terminal
-# perdu : écrire dedans directement échouerait, donc arrêterait le script (set -e).
-# sortie_finir : tout est affiché avant la fin du script.
+# sortie_sure : désormais une coupure SSH n'arrête plus le script (les bases ont pu changer de
+# schéma : il va au bout, retour arrière compris). SIGHUP est ignoré et l'affichage passe par un cat,
+# sinon écrire sur le terminal perdu arrêterait le script (set -e). sortie_finir : tout est affiché
+# avant la fin.
 sortie_pid=""
 sortie_sure() {
 	trap '' HUP
@@ -863,8 +807,8 @@ sortie_finir() {
 	sortie_pid=""
 }
 
-# noter_release <suffixe> <contenu>… : fichiers deploy/.release<suffixe>, tous écrits à part (disque
-# plein : rien n'est changé, rend 1), puis renommés d'une traite.
+# noter_release <suffixe> <contenu>… : fichiers deploy/.release<suffixe>, écrits à part puis
+# renommés d'une traite (disque plein : rien n'est changé, rend 1).
 noter_release() {
 	local f noms=()
 	while [ $# -gt 1 ]; do
@@ -880,9 +824,8 @@ noter_release() {
 	sync -- .
 }
 
-# lever_coupure <version> : installation publique réussie alors que le site était coupé exprès
-# (urgence.sh couper) : il est de nouveau en ligne, le drapeau est effacé (sinon alerte.sh tairait
-# une vraie panne). Rien d'autre n'est rouvert ; ce qui reste arrêté est dit.
+# lever_coupure <version> : installation réussie d'un site coupé exprès : le drapeau est effacé,
+# sinon alerte.sh tairait une vraie panne. Ce qui reste arrêté est dit.
 lever_coupure() {
 	local f=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}/couper-volontaire
 	[ "$1" != preprod ] && [ -f "$f" ] || return 0
@@ -894,15 +837,11 @@ lever_coupure() {
 	bilan_lignes+=("Encore arrêtés    : créations gelées, actions du tableau de bord ; pour les rouvrir : sudo $depot/deploy/urgence.sh remettre")
 }
 
-# mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image de cet état, la
-# contrôle (check), puis note l'état ; si le contrôle échoue, remet la version en service avant.
-# Appelé seulement après les verrous et les vérifications propres à chaque chemin (provenance et
-# V3 pour deploy.sh ; construction depuis le commit vérifié pour preprod.sh).
-# Bases (D42-32, bases.sh) : avant de changer d'image, le serveur en service est arrêté
-# proprement et ses bases copiées (copie cohérente, volume chiffré) ; si le contrôle échoue, les
-# bases dont le schéma a changé sont remises à cette copie avant de relancer l'ancienne image
-# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue. Depuis la
-# 1.0.7 seulement : bases neuves, les anciennes écartées, puis effacées ou remises (bases.sh, D42-221).
+# mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image, la contrôle (check),
+# note l'état ; en cas d'échec, remet la version en service. Appelé après les verrous et les
+# vérifications de chaque chemin. Bases (D42-32, bases.sh) : serveur arrêté et bases copiées avant de
+# changer d'image ; après un échec, les bases dont le schéma a changé sont remises (l'ancienne image
+# refuserait une base plus récente). Depuis la 1.0.7 : bases neuves (D42-221).
 mettre_en_service() {
 	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 depart=0 meme="" donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
 	local etats=(.version "$2" .commit "$3")
@@ -935,9 +874,7 @@ mettre_en_service() {
 	fi
 	echo "installation de $new"
 	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
-	# Appels coupés : le relais d'une activation précédente ne doit pas rester (un service hors
-	# profil n'est pas un « orphelin » pour --remove-orphans ; un ancien relais retiré de
-	# compose.yaml l'est).
+		# Appels coupés : un ancien relais hors profil n'est pas un « orphelin » pour --remove-orphans.
 	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
 	if check "$new" "$new_v"; then
 		if [ "$new" != "$cur" ]; then
@@ -947,11 +884,10 @@ mettre_en_service() {
 				if commit_valide "$cur_c"; then etats+=(.prev.commit "$cur_c"); else rm -f .release.prev.commit; fi
 			fi
 		fi
-		# Avant d'effacer la copie des bases : elle ne sert plus une fois cet état sur le disque.
+				# Avant d'effacer la copie des bases : inutile une fois cet état écrit sur le disque.
 		noter_release "${etats[@]}" ||
 			die "en service, mais son état (deploy/.release*) n'a pas pu être écrit (disque plein ?) : libère de la place, puis relance la même commande"
-		# V2 : le commit installé n'avance qu'après une installation réussie, et jamais en arrière
-		# (un retour arrière ou une réinstallation le laisse tel quel).
+				# V2 : le commit installé n'avance qu'après une réussite, jamais en arrière.
 		if [ "$mode" = suite ]; then
 			ecrire_commit_installe "$VERROUS_COMMIT_INSTALLE" "$new_c" ||
 				die "en service, mais $VERROUS_COMMIT_INSTALLE n'a pas pu être écrit : le corriger avant la prochaine installation (README §3.5)"

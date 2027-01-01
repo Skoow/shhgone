@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Envoi d'un e-mail à l'exploitant (README §4, « Surveillance »), partagé par alerte.sh,
-# pieges.sh, integrite.sh, ssh-connexion.sh, urgence.sh et entretien-action.sh ; etat.sh en
-# reprend l'état du serveur (courriel_etat_serveur). Chargé par eux (« . courriel.sh »), après
-# deploy/.env (lu par lire-env.sh) ; aucune adresse IP ni donnée d'utilisateur ne doit être dans
-# le texte donné.
+# Envoi d'un e-mail à l'exploitant (README §4, « Surveillance »), chargé par alerte.sh, pieges.sh,
+# integrite.sh, ssh-connexion.sh, urgence.sh et entretien-action.sh après deploy/.env ; etat.sh en
+# reprend l'état du serveur. Le texte donné ne doit avoir ni adresse IP ni donnée d'utilisateur.
 #
 #   courriel_envoyer <niveau> <sujet court> <texte> [<objet complet>]
 #
@@ -12,20 +10,12 @@
 # 3 réglages incomplets (SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et
 # SHH_ALERTE_FROM).
 #
-# Modèle unique (décision du propriétaire, 8 décembre 2026 ; carte unique le 14 décembre ;
-# conception docs/conception/specs/2026-12-08-alertes-urgence-design.md §5) : message MIME
-# « multipart/alternative », partie texte et partie HTML tirées du même texte. HTML : en tête
-# « Shhgone » et la phrase de reconnaissance (SHH_ALERTE_PHRASE, deploy/.env), puis une carte :
-#   1. pastille de la gravité (jamais le titre, que l'objet donne déjà : une information n'est
-#      dite qu'à un seul endroit, demande du propriétaire du 11 décembre) ;
-#   2. résumé (le premier paragraphe du texte, sa première phrase en titre ; ou les points à
-#      traiter d'un bilan), sauf pour une connexion SSH ;
-#   3. état du serveur (courriel_etat_serveur : site, appels, volume chiffré, disque), sauf pour
-#      une connexion SSH ;
-#   4. ce qu'il faut faire, seulement s'il y a une action : consignes et commandes ;
-#   5. détails (tout le reste) ; dans un bilan, une section par famille, ses contrôles bons
-#      comptés (« 7 OK ») et jamais détaillés (demande du propriétaire du 14 décembre). La
-#      partie texte garde la liste complète (secours des lecteurs sans HTML).
+# Message MIME « multipart/alternative » (conception 2026-12-08-alertes-urgence-design.md §5) :
+# texte et HTML tirés du même texte. HTML : « Shhgone » et la phrase de reconnaissance
+# (SHH_ALERTE_PHRASE), puis une carte : pastille de la gravité (le titre est déjà dans l'objet),
+# résumé, état du serveur (ni l'un ni l'autre pour une connexion SSH), ce qu'il faut faire s'il y a
+# une action, détails. Dans un bilan, une section par famille ; ses contrôles bons sont comptés
+# (« 7 OK »), la partie texte garde la liste complète.
 # Niveaux (bandeau et cadre) : Urgent #c4161c, Important #d9480f, Info #1c64d6
 # (_courriel_couleurs). HTML d'e-mail : tableaux et styles en ligne, aucune image, aucun script,
 # aucune police externe, aucun lien sauf celui du tableau de bord par le tunnel SSH
@@ -46,16 +36,13 @@
 # Réglages (deploy/.env) : SHH_ALERTE_A, SHH_ALERTE_SMTP_HOST (TLS implicite sur 465),
 # SHH_ALERTE_SMTP_USER, SHH_ALERTE_FROM ; mot de passe dans /etc/shhdrop/alerte_smtp_mdp (root
 # 0600, jamais une variable ; SHH_ALERTE_MDP_FICHIER pour les essais).
-# Essais seulement (refusées dans .env par lire-env.sh) : SHH_COURRIEL_ENVOI, commande qui reçoit
-# le message complet sur son entrée au lieu de curl ; SHH_COURRIEL_ETAT_SERVEUR, commande qui
-# donne l'état du serveur au lieu de le lire (jamais transmises par ssh-connexion.sh, qui vide
-# son environnement) ; courriel_lisible (plus bas) rend le message lisible aux bancs d'essai.
+# Essais seulement (refusées dans .env par lire-env.sh) : SHH_COURRIEL_ENVOI (reçoit le message au
+# lieu de curl) et SHH_COURRIEL_ETAT_SERVEUR (donne l'état du serveur) ; ssh-connexion.sh vide son
+# environnement, il ne les transmet pas.
 #
-# Envoi raté (code 1, A15) : noté dans <état des alertes>/envoi-echec (SHH_ALERTE_ETAT, défaut
-# /var/lib/shhdrop-alerte), « <premier échec> <dernier échec> <sujet> » (secondes Unix ; le
-# premier est gardé tant que ça dure), seulement si ce dossier existe déjà (jamais créé ici) ;
-# effacé au premier envoi réussi. Le bilan du lundi, etat.sh et deploy.sh le disent
-# (courriel_etat). Une écriture impossible (disque plein) ne change pas le code rendu.
+# Envoi raté (code 1) : noté dans <état des alertes>/envoi-echec (SHH_ALERTE_ETAT), « <premier échec>
+# <dernier échec> <sujet> », si ce dossier existe ; effacé au premier envoi réussi. Dit par le bilan,
+# etat.sh et deploy.sh (courriel_etat). Disque plein : le code rendu ne change pas.
 
 courriel_envoyer() {
 	local code=0
@@ -100,8 +87,7 @@ _courriel_envoyer_brut() {
 	[ -n "$objet" ] || objet="Shhgone $niveau : $cle"
 	# Objet sur une seule ligne (aucun en-tête ajouté par un texte venu d'ailleurs).
 	objet=${objet//[$'\r\n']/ }
-	# État du serveur : lu une fois, avant de composer le message ; aucun pour une
-	# connexion SSH (sans rapport avec la santé du site).
+		# État du serveur, lu une fois avant de composer ; aucun pour une connexion SSH.
 	_COURRIEL_ETAT_SRV=""
 	[ "$niveau" = Connexion ] || _COURRIEL_ETAT_SRV=$(courriel_etat_serveur)
 	_courriel_message() {
@@ -112,9 +98,8 @@ _courriel_envoyer_brut() {
 		printf 'alerte : envoi de « %s » impossible (SMTP), nouvel essai au prochain passage\n' "$cle" >&2
 		return 1
 	fi
-	# Mot de passe d'envoi des alertes : celui de /etc/shhdrop (disque système, lisible juste
-	# après un redémarrage, quand le volume chiffré est encore verrouillé). Illisible : constat
-	# sur la sortie, nouvel essai plus tard.
+		# Mot de passe sur le disque système, lisible après un redémarrage quand le volume est encore
+		# verrouillé. Illisible : nouvel essai plus tard.
 	mdp=${SHH_ALERTE_MDP_FICHIER:-/etc/shhdrop/alerte_smtp_mdp}
 	if [ ! -r "$mdp" ]; then
 		printf 'alerte : aucun mot de passe SMTP lisible (/etc/shhdrop/alerte_smtp_mdp absent) : « %s » non envoyée\n' "$cle" >&2
@@ -221,10 +206,9 @@ _courriel_decoder() {
 
 # --- État du serveur -----------------------------------------------------------------------------
 
-# courriel_etat_serveur : une ligne par élément, « <ok|av|ko|info> <texte> » : site, appels,
-# volume chiffré, disque des données. Lecture seule et courte (docker et df limités à 10 s) ;
-# rien n'est écrit. Aussi affiché en tête par etat.sh. SHH_COURRIEL_ETAT_SERVEUR (essais
-# seulement, refusée dans .env) : commande qui donne ces lignes.
+# courriel_etat_serveur : « <ok|av|ko|info> <texte> » par ligne : site, appels, volume chiffré, disque
+# des données. Lecture seule et courte (docker et df limités à 10 s). SHH_COURRIEL_ETAT_SERVEUR
+# (essais seulement) : commande qui donne ces lignes.
 courriel_etat_serveur() {
 	if [ -n "${SHH_COURRIEL_ETAT_SERVEUR:-}" ]; then
 		bash -c "$SHH_COURRIEL_ETAT_SERVEUR" 2>/dev/null || true
@@ -389,7 +373,7 @@ _courriel_analyser() {
 			continue
 		fi
 		if [ "$bilan" = 1 ] && [ "$bloc" = 0 ]; then
-			# Introduction du bilan, sans la légende des verdicts.
+						# Introduction du bilan, sans la légende des verdicts.
 			t=${_cx/ ✅ bon, ⚠️ à voir, ❌ à traiter./}
 			_DS+=("$sec") _DT+=(P) _DE+=("") _DV+=("${t% ✅ bon, ⚠️ à voir, ❌ à traiter.}") _DD+=("")
 			continue
@@ -438,10 +422,8 @@ _courriel_analyser() {
 	esac
 }
 
-# Niveau vu d'un coup d'œil (demande du propriétaire du 14 décembre) : trois seulement, dans
-# _NV, avec sa couleur _gc (cadre de la carte, bandeau, trait des consignes) et _gt (texte sur
-# ce fond) : Urgent (rouge), Important (orange : action en échec, à prévoir, rappel), Info (bleu :
-# information, rétabli, bilan sans problème, connexion SSH).
+# Trois niveaux seulement, dans _NV, avec leur couleur _gc et celle du texte _gt : Urgent (rouge),
+# Important (orange : action en échec, à prévoir, rappel), Info (bleu).
 _courriel_couleurs() {
 	_gt='#ffffff'
 	case $1 in
@@ -567,11 +549,7 @@ _courriel_e() {
 _COURRIEL_POLICE="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 _COURRIEL_MONO="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 
-# Carte unique (demande du propriétaire du 14 décembre : sobre, comme le site) : en tête
-# « Shhgone » et la phrase de reconnaissance ; puis une carte blanche : pastille de la gravité,
-# résumé (sa première phrase en titre), état du serveur, ce qu'il faut faire (trait de la couleur
-# de la gravité), détails ; dans un bilan, une section par famille, ses contrôles bons comptés
-# (« 7 OK ») sans être détaillés, ses problèmes déjà en haut.
+# Carte unique : phrase de reconnaissance, pastille, résumé, état du serveur, consignes, détails.
 _COURRIEL_TEXTE='#111418'
 _COURRIEL_DOUX='#6b7480'
 _COURRIEL_FILET='#eceef0'
@@ -647,8 +625,7 @@ FIN
 	printf '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n'
 	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:%s;">\n' "$_COURRIEL_POLICE"
 
-	# En tête : la marque, et la phrase de reconnaissance à droite (vue d'abord : elle prouve que
-	# l'e-mail vient du serveur ; demande du propriétaire du 11 décembre).
+		# La phrase de reconnaissance est vue d'abord : elle prouve que l'e-mail vient du serveur.
 	printf '<tr><td style="padding:0 4px 12px 4px;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="marque" style="font-size:14px;line-height:20px;font-weight:700;color:%s;"><span style="color:#2fbf8f;">&#9679;</span> Shhgone</td>' "$_COURRIEL_TEXTE"
 	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
 		_courriel_e "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
@@ -699,8 +676,7 @@ FIN
 		while read -r k l; do
 			[ -n "$l" ] || continue
 			_courriel_symbole "$k"
-			# Sur une ligne (demande du propriétaire du 14 décembre) : un élément bon ne dit que
-			# son nom, le point vert dit le reste ; un problème garde tout son texte.
+						# Sur une ligne : un élément bon ne dit que son nom, un problème garde tout son texte.
 			if [ "$k" = ok ]; then
 				case $l in "Site en ligne") l=Site ;; "Appels OK") l=Appels ;; "Volume chiffré ouvert") l=Volume ;; esac
 			fi
@@ -766,8 +742,7 @@ FIN
 				printf '<td class="texte filet" valign="top" style="padding:7px 0;border-top:1px solid %s;font-size:13px;color:%s;word-break:break-word;">%s</td></tr>\n' "$_COURRIEL_FILET" "$_COURRIEL_TEXTE" "$_ce"
 				;;
 			S)
-				# Une famille du bilan : son nom, et à droite son état ; ses contrôles bons comptés,
-				# jamais détaillés (demande du propriétaire du 14 décembre).
+								# Une famille du bilan : nom, état ; les contrôles bons comptés, jamais détaillés.
 				_courriel_famille "$j"
 				printf '<div class="famille" style="margin-top:10px;background:#f6f7f9;border-radius:12px;padding:10px 12px;">'
 				fam=1
@@ -779,8 +754,7 @@ FIN
 					printf '<td align="right" style="font-size:13px;font-weight:600;color:%s;white-space:nowrap;padding-left:8px;">%s</td>' "$_sc" "$_ce"
 				fi
 				printf '</tr></table>\n'
-				# Ses problèmes restés là (d'ordinaire, le bilan les a mis en haut), à traiter
-				# d'abord ; ses points bons ne sont jamais détaillés.
+								# Problèmes restés là, à traiter d'abord.
 				for e in ko av; do
 					for ((k = j + 1; k < n; k++)); do
 						[ "${_DT[k]}" != S ] || break
@@ -795,8 +769,7 @@ FIN
 				printf '<div class="doux" style="padding:2px 0;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"
 				;;
 			*)
-				# Bilan : ni son introduction ni « Rien à signaler », que la pastille et le titre
-				# disent déjà (une information à un seul endroit).
+								# Bilan : la pastille et le titre disent déjà l'introduction et « Rien à signaler ».
 				if [ "$1" = Bilan ] && [[ ${_DV[j]} == "Bilan du lundi de la machine"* || ${_DV[j]} == "Rien à signaler"* ]]; then continue; fi
 				_courriel_e "${_DV[j]}"
 				printf '<div class="doux" style="padding:6px 0 2px;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"
