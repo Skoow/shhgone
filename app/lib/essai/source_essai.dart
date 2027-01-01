@@ -590,9 +590,10 @@ class SourceEssai extends Source {
   @override
   bool get codeSecret => _codeSecret != null;
   @override
-  Future<void> poseCodeSecret(String code) async {
+  Future<bool> poseCodeSecret(String code) async {
     _codeSecret = code;
     notifyListeners();
+    return true;
   }
 
   @override

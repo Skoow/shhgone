@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/abri.dart';
@@ -48,7 +49,8 @@ class EcranVerrouillage extends StatelessWidget {
               'Code secret',
               info:
                   'Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la '
-                  'touche Rechercher du clavier.',
+                  'touche Rechercher du clavier. Après 5 codes faux de suite, il ne répond plus pendant une minute, puis '
+                  'de plus en plus longtemps, 1 h au plus.',
               valeur: s.codeSecret ? 'Défini' : 'Non défini',
               onTap: () async {
                 if (await s.prouve() && context.mounted) await _codeSecret(context);
@@ -73,7 +75,7 @@ class _CodeSecret extends StatefulWidget {
 }
 
 class _CodeSecretState extends State<_CodeSecret> {
-  static const _min = 6;
+  static const _min = 4, _max = 6;
   final _code = TextEditingController();
 
   @override
@@ -84,7 +86,7 @@ class _CodeSecretState extends State<_CodeSecret> {
 
   @override
   Widget build(BuildContext context) {
-    final code = _code.text.trim(), manque = _min - code.length;
+    final code = _code.text, manque = _min - code.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 18,
@@ -95,8 +97,11 @@ class _CodeSecretState extends State<_CodeSecret> {
               Expanded(
                 child: Champ(
                   texte: _code,
-                  indice: 'Nouveau code',
-                  max: 24,
+                  indice: '4 à 6 chiffres',
+                  nom: 'Nouveau code',
+                  clavier: TextInputType.number,
+                  filtres: [FilteringTextInputFormatter.digitsOnly],
+                  max: _max,
                   suggestions: false,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -109,10 +114,13 @@ class _CodeSecretState extends State<_CodeSecret> {
           'Enregistrer',
           onTap: manque > 0
               ? null
-              : () {
-                  Donnees.lis(context).poseCodeSecret(code);
-                  Navigator.of(context).pop();
-                  dit(context, 'Code enregistré', icone: 'check');
+              : () async {
+                  final nav = Navigator.of(context), fait = await Donnees.lis(context).poseCodeSecret(code);
+                  if (!mounted) return;
+                  if (fait) nav.pop();
+                  fait
+                      ? dit(nav.context, 'Code enregistré', icone: 'check')
+                      : dit(nav.context, 'Code non enregistré, à refaire', icone: 'warning');
                 },
         ),
       ],

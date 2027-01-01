@@ -101,7 +101,7 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Un bouton dont la fonction n'est pas branchée ne se montre plus avec le vrai moteur : `Fonction` et `branchees` dans `app/lib/modele/source.dart`, un essai pour
   chacune (`app/test/branchees_test.dart`). L'hôte ajoute une fonction à `branchees` le jour où elle marche vraiment.
 - Moyen, à faire respecter par le moteur, jamais par l'écran : une seule vue et pas de transfert d'un document à vue unique ; fin du partage de position ; qui écrit dans un
-  canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions et du code secret ; message protégé (seulement pour une personne vérifiée ou après une réponse acceptée, trois essais, ouvert
+  canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions verrouillées (celui des cachées l'est) ; message protégé (seulement pour une personne vérifiée ou après une réponse acceptée, trois essais, ouvert
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
 - Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
   permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canaux-design.md`.

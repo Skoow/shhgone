@@ -1772,7 +1772,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Groupe et canal** : on quitte, on ne supprime pas ; quitter retire la discussion de la liste. Membres visibles dans un groupe, jamais
     dans un canal. Une seule durée d'effacement. Thème du groupe ou du canal : celui des administrateurs, ou celui par défaut.
   - **Identité jetable** : 7 jours, prolongée trois fois au plus (28 jours), puis supprimée.
-  - **Code des discussions cachées** : lettres et chiffres, 4 à 12 signes ; il se tape dans la recherche de Discussions.
+  - **Code des discussions cachées** : remplacé par D42-285 (4 à 6 chiffres) ; il se tape dans la recherche de Discussions.
   - **Clé de récupération** : plus jamais effacée du presse-papiers par l'app ; affichée de nouveau ou remplacée dans les réglages, après le
     visage ou l'empreinte.
   - **Notes pour moi** : sans coches. **Répondeur** : écouté dans la discussion. **Thème personnalisé** : pour soi, ou le même pour les deux dans une
@@ -1862,7 +1862,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Validé** : échelle des blocages ; lecture des signalements par le propriétaire seul ; canaux dans la première version, membres cachés ; nom du groupe
     visible dans son lien ; noms qui se ressemblent autorisés, sans avertissement ; une nouvelle identité par jour.
   - **Discussions cachées** : code de 4 à 6 chiffres, au choix (remplace D42-280). La personne n'apparaît plus sur la Carte ; un groupe « Cachées » s'y montre
-    avec le code, pour voir et arrêter le partage.
+    avec le code, pour voir et arrêter le partage. Codé le 1er janvier 2027 (pont) : au 5e code faux de suite, une pause de 1 min, doublée à chaque faux, 1 h au
+    plus, gardée après un redémarrage et jamais montrée.
   - **Message protégé** : 3 à 5 questions prêtes et la sienne ; trois essais montrés par des marques ; ouvert, un cadenas ouvert. L'expéditeur ne voit plus le
     contenu dans sa bulle fermée. **Thème à deux** : nommé, proposé, accepté, puis un interrupteur dans la fiche.
   - **Caméra** : la même pour un Moment et une discussion, Photo ou Vidéo, un toucher lance et un autre arrête, temps et limite sous le bouton (1 min pour

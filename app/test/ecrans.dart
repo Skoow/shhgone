@@ -562,11 +562,11 @@ final Map<String, Chemin> ecrans = {
   },
   'cachees': (t) async {
     final s = source(t);
-    await s.poseCodeSecret('bateau');
+    await s.poseCodeSecret('4817');
     s.cacheDiscussion('papa', true);
     s.verrouilleDiscussion('max');
     await pose(t);
-    await t.enterText(find.byType(EditableText), 'bateau');
+    await t.enterText(find.byType(EditableText), '4817');
     await t.testTextInput.receiveAction(TextInputAction.search);
     await pose(t);
   },
@@ -574,7 +574,7 @@ final Map<String, Chemin> ecrans = {
   'codesecret': (t) async {
     await ecrans['verrou']!(t);
     await vers(t, find.text('Code secret'));
-    await t.enterText(find.byType(EditableText), 'bat');
+    await t.enterText(find.byType(EditableText), '48');
     await pose(t);
   },
   'pave': (t) async {

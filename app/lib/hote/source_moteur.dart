@@ -49,6 +49,7 @@ class SourceMoteur extends SansMoteur {
   late final Set<Fonction> branchees = {
     Fonction.verification,
     Fonction.codeQr,
+    Fonction.cachees,
     if (_essais) ...[Fonction.groupes, Fonction.sondages, Fonction.photos, Fonction.vocaux],
   };
 
@@ -167,6 +168,7 @@ class SourceMoteur extends SansMoteur {
       _aGarder?.cancel();
       _aGarder = null;
       _compte = const {};
+      _cachees = const {};
       _local = Local();
       _gens = {};
       _demandes = {};
@@ -188,6 +190,7 @@ class SourceMoteur extends SansMoteur {
     clesPerdues = false;
     if (avant != Porte.ouverte) _local = Local.lis(v['local'] as String? ?? '');
     _compte = v['compte']! as Action;
+    _cachees = v['cachees']! as Action;
     _recues = _liste(v['demandes']);
     _range();
   }
@@ -302,6 +305,7 @@ class SourceMoteur extends SansMoteur {
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
+      cachee: _estCachee(ik),
     );
   }
 
@@ -330,6 +334,7 @@ class SourceMoteur extends SansMoteur {
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
+      cachee: _estCachee(ik),
     );
   }
 
@@ -722,7 +727,33 @@ class SourceMoteur extends SansMoteur {
   // ------------------------------------------------------------ discussions
 
   @override
-  List<Discussion> get discussions => _discussions;
+  List<Discussion> get discussions => [
+    for (final d in _discussions)
+      if (!d.cachee) d,
+  ];
+
+  /// Le moteur tient le code et compte les essais ; l'écran n'en sait que ceci.
+  Action _cachees = const {};
+  bool _estCachee(String ik) => (_cachees['qui'] as List? ?? const []).contains(ik);
+
+  @override
+  bool get codeSecret => _cachees['code'] == true;
+  @override
+  Future<bool> poseCodeSecret(String code) => _fais('code_cachees', {'code': code});
+  @override
+  void cacheDiscussion(String discussion, bool oui) => _fais('cacher', {'ik': discussion, 'oui': oui});
+  @override
+  List<Discussion> get cachees => [
+    if (_cachees['montrees'] == true)
+      for (final d in _discussions)
+        if (d.cachee) d,
+  ];
+  @override
+  Future<void> montreCachees(String saisi) => _fais('montrer_cachees', {'code': saisi});
+  @override
+  void recache() {
+    if (_cachees['montrees'] == true) _fais('recacher');
+  }
 
   /// Un contact sans message a déjà sa discussion, vide.
   @override

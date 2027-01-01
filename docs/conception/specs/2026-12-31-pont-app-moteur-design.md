@@ -64,6 +64,9 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 - **Fichier** : un journal d'écritures. Un lot est entier ou absent (longueur et somme de contrôle) : une coupure ne laisse
   jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le fichier à la
   compaction : en quittant l'app, et 5 s après un effacement (`2027-01-01-base-locale-design.md` §2).
+- **Discussions cachées** (D42-285) : lesquelles, sel et empreinte Argon2id du code (4 à 6 chiffres, il sert peut-être ailleurs), codes faux de suite et fin
+  de la pause. Un essai est rangé comme faux **avant** d'être jugé : tuer l'app ne le rend pas. Au 5e faux, 1 min de pause, puis 2, 4… 60 min au plus, à l'heure du
+  serveur ; sans elle, aucun code ne s'essaie. Pendant la pause même le bon code ne montre rien, et la réponse du moteur est toujours la même.
 - **Pièces jointes** : à part du journal, un dossier par pièce et un fichier scellé par segment de 4 Mio, liés à la pièce et à
   leur place. Une photo ou un vocal passe de la mémoire de l'app au moteur, sans copie en clair sur le disque (§9). Le fichier choisi est d'abord scellé en entier ici, puis envoyé d'ici : le changer ou l'effacer ensuite ne casse
   rien. Les segments voyagent sur des connexions à part, sans session. Une pièce que plus aucun message ne nomme quitte le disque
@@ -78,6 +81,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Ce qu'elle peut tenter | Qui l'en empêche |
 |---|---|
 | Sauter le verrou, lire les messages gardés | personne : elle est sur ce téléphone, déverrouillé, avec le trousseau. Le verrou protège de la personne qui a le téléphone en main, pas d'une app remplacée |
+| Essayer tous les codes des discussions cachées | l'app d'origine : le moteur compte et fait attendre (environ 24 essais par jour au plus). Une app remplacée lit tout : le code cache à qui a le téléphone en main, il ne chiffre rien de plus |
 | Garder un message effacé, taire une capture | personne chez elle ; écrit dans la conception de la messagerie |
 | Écrire à qui ne l'a pas acceptée, inonder | le serveur : jetons, boîte à deux, limites |
 | Agir sans session, garder une session retirée | le serveur, à chaque requête |

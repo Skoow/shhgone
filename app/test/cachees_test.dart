@@ -20,12 +20,12 @@ void main() {
     expect(s.discussions.map((d) => d.id), contains('papa'));
     await touche(t, 'Ouvrir le réglage');
     await vers(t, find.text('Code secret'));
-    await t.enterText(find.byType(EditableText), 'bat');
+    await t.enterText(find.byType(EditableText), '48');
     await pose(t);
-    expect(find.text('encore 3'), findsOne);
+    expect(find.text('encore 2'), findsOne);
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, isFalse);
-    await t.enterText(find.byType(EditableText), 'bateau');
+    await t.enterText(find.byType(EditableText), '4817');
     await pose(t);
     await touche(t, 'Enregistrer');
     expect(s.codeSecret, isTrue);
@@ -33,16 +33,16 @@ void main() {
 
   testWidgets('cachée : ni liste, ni non-lus, ni choix ; un mauvais code ressemble à une recherche vide', (t) async {
     final s = await ouvre(t);
-    await s.poseCodeSecret('bateau');
+    await s.poseCodeSecret('4817');
     final n = s.discussions.fold(0, (n, d) => n + d.nonLus);
     await tiens(t, 'Papa');
     await touche(t, find.text('Cacher'));
     expect(find.text('Papa'), findsNothing);
     expect(s.discussions.fold(0, (n, d) => n + d.nonLus), lessThan(n));
-    await cherche(t, 'bateaux');
+    await cherche(t, '4818');
     expect(find.text('Aucun résultat.'), findsOne);
     expect(find.text('Cachées'), findsNothing);
-    await cherche(t, 'bateau');
+    await cherche(t, '4817');
     expect(find.text('Cachées'), findsOne);
     expect(find.text('Papa'), findsOne);
     await onglet(t, 'Contacts');

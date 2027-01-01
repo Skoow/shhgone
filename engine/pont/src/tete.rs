@@ -2,6 +2,7 @@
 //!
 //! Un événement entre ([`Tete::traiter`]), les actions sortent, à faire dans l'ordre. Ce qui suit un
 //! rangement attend sa réponse : le moteur ne la reçoit qu'une fois les octets sur le disque.
+use crate::cachees::{self, Cachees};
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
 use crate::pieces::{Joint, Piece};
@@ -115,6 +116,8 @@ enum Pour {
     Segment(u64, Piece, u64),
     SegmentEcrit(u64),
     SegmentHttp(u64),
+    /// Code des discussions cachées, compté avant d'être essayé.
+    Code(u64, Zeroizing<String>),
     /// Rangement que personne n'attend.
     Rien,
 }
@@ -209,6 +212,7 @@ pub struct Tete {
     /// Réponses à l'écran, dites après la vue qu'elles ont changée.
     fins: Vec<Value>,
     local: Option<Secret>,
+    cachees: Cachees,
 
     reveil_app: Option<u64>,
     a_ouvrir: Option<u64>,
@@ -337,6 +341,7 @@ impl Tete {
             recues: Vec::new(),
             fins: Vec::new(),
             local: None,
+            cachees: Cachees::default(),
             reveil_app: None,
             a_ouvrir: None,
             essais: 0,
@@ -486,6 +491,7 @@ impl Tete {
             }
             "arriere" => {
                 self.partie = Some(self.t());
+                self.cachees.montrees = false;
                 self.a_relever = None;
                 self.file.push_back(Evenement::ArrierePlan);
             }
@@ -624,6 +630,46 @@ impl Tete {
             return Some(Err("absent"));
         }
         match quoi {
+            "cacher" => {
+                let (ik, oui) = (octets(r.mot("ik"))?, r.vrai("oui")?);
+                if oui && !self.cachees.a_un_code() {
+                    return Some(Err("refuse"));
+                }
+                let qui = &mut self.cachees.qui;
+                if oui {
+                    qui.insert(ik);
+                } else {
+                    qui.remove(&ik);
+                }
+                self.cachees.montrees = false;
+                self.garder_cachees(Pour::Rien);
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
+            "code_cachees" => {
+                let code = r.mot("code")?;
+                let sel = cles::tirer(&hasard()).ok()?;
+                if !cachees::valable(code) || self.cachees.poser(code, *sel).is_err() {
+                    return Some(Err("refuse"));
+                }
+                self.garder_cachees(Pour::Rien);
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
+            "montrer_cachees" => {
+                let code = Zeroizing::new(r.mot("code")?.to_owned());
+                if cachees::valable(&code) && self.cachees.compter(self.heure()) {
+                    self.garder_cachees(Pour::Code(n, code));
+                } else {
+                    self.reussir(n, json!({}));
+                }
+                return Some(Ok(()));
+            }
+            "recacher" => {
+                self.cachees.montrees = false;
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
             "joindre" => return self.joindre(n, r),
             "piece" => return self.ouvrir_piece(n, r),
             "regarder" => {
@@ -1466,6 +1512,7 @@ impl Tete {
         self.coffres = Default::default();
         self.recues.clear();
         self.local = None;
+        self.cachees = Cachees::default();
         self.a_montrer.clear();
         self.en_route.clear();
         self.regardes.clear();
@@ -1490,6 +1537,11 @@ impl Tete {
             }
             Err(_) => self.repondre_moteur(pour, Rep::Range(false)),
         }
+    }
+
+    fn garder_cachees(&mut self, pour: Pour) {
+        let o = Zeroizing::new(self.cachees.en_octets());
+        self.garder(vec![("cachees".to_owned(), Some(o))], pour);
     }
 
     /// Sous la clé lisible compte fermé.
@@ -1578,6 +1630,8 @@ impl Tete {
         }
         let [profil, prive] = copies;
         self.local = simples.remove("local");
+        let cachees = simples.remove("cachees");
+        self.cachees = cachees.and_then(|o| Cachees::lire(&o)).unwrap_or_default();
         self.app = Some(App::nouvelle(Ouverture {
             profil: Coffre::ouvrir(profil.0, profil.1),
             prive: Coffre::ouvrir(prive.0, prive.1),
@@ -2097,6 +2151,13 @@ impl Tete {
         }
         let e = match pour {
             Pour::Rien => return,
+            Pour::Code(n, code) => {
+                if ok && self.cachees.essayer(&code) {
+                    self.garder_cachees(Pour::Rien);
+                }
+                // Bon ou faux, la réponse est la même.
+                return self.reussir(n, json!({}));
+            }
             Pour::Requete(requete) => {
                 let reponse = http.map(|r| contacts::Recue {
                     statut: r.statut,
@@ -2234,6 +2295,9 @@ impl Tete {
             // Seul l'écran le lit : ses réglages et ses brouillons.
             let local = self.local.as_ref();
             v["local"] = json!(local.and_then(|o| str::from_utf8(o).ok()));
+            let c = &self.cachees;
+            let qui: Vec<_> = c.qui.iter().map(|ik| b64u(ik)).collect();
+            v["cachees"] = json!({ "qui": qui, "code": c.a_un_code(), "montrees": c.montrees });
         }
         let empreinte = sha256(v.to_string().as_bytes());
         if empreinte != self.montre {

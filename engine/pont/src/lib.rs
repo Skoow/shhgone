@@ -3,6 +3,7 @@
 //! fait que du réseau, du stockage d'octets scellés et des minuteurs, dans l'ordre des actions rendues.
 #![deny(unsafe_code)]
 
+mod cachees;
 mod coffret;
 mod ffi;
 mod flux;

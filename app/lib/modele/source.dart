@@ -365,7 +365,9 @@ abstract class Source extends ChangeNotifier {
   void refermeVerrou(String discussion) {}
 
   bool get codeSecret => false;
-  Future<void> poseCodeSecret(String code) async {}
+
+  /// 4 à 6 chiffres ; faux : pas enregistré.
+  Future<bool> poseCodeSecret(String code) async => false;
   void cacheDiscussion(String discussion, bool oui) {}
 
   /// Une personne cachée ne se voit pas non plus dans Contacts et Appels.
@@ -374,7 +376,7 @@ abstract class Source extends ChangeNotifier {
   /// Vides tant que [montreCachees] n'a pas reçu le bon code.
   List<Discussion> get cachees => const [];
 
-  /// Ne dit jamais si le code était bon.
+  /// Ne dit jamais si le code était bon, ni qu'une pause court après cinq codes faux.
   Future<void> montreCachees(String saisi) async {}
   void recache() {}
 
