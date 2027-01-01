@@ -6,6 +6,8 @@ const SONS = {
   "Comète"(c, s, t, r) { [0, .09, .18].forEach((d, i) => note(c, s, t + d, .2, r ? 620 : 1250, r ? 1180 : 560, .3 / 3 ** i)); },
   // Quelqu'un entre dans l'appel : deux notes qui montent.
   "Arrivée"(c, s, t) { note(c, s, t, .12, 523, 523, .22); note(c, s, t + .11, .22, 784, 784, .22); },
+  // Le rappel d'un rendez-vous sûr : trois appels montants, deux fois, qu'on ne prend pour aucun message.
+  Rappel(c, s, t) { [0, .55].forEach((d) => [587, 740, 988].forEach((f, i) => note(c, s, t + d + i * .11, .2, f, f, .42))); },
   // Un satellite : deux petites notes rondes.
   Satellite(c, s, t, r) { note(c, s, t, .13, r ? 988 : 659, r ? 988 : 659, .26); note(c, s, t + .085, .22, r ? 659 : 988, r ? 659 : 988, .24); },
 };

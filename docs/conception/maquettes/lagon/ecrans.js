@@ -251,7 +251,7 @@ Object.assign(ECRANS, {
     const quitte = ["sign-out", "Quitter", `data-a="quitter"`], invite = ["user-plus", "Inviter", `data-a="ajoutm" ${peut ? "" : `aria-disabled="true"`}`];
     return page(g.canal ? "Canal" : "Groupe", `${hautFiche(x.qui, { nom: adm ? `<label class="nomg"><input data-s="nomgroupe" value="${NOMS[x.qui]}" aria-label="Nom du ${t}" maxlength="40">${ic("pencil-simple")}</label>` : NOMS[x.qui], sous: `${g.m.length} membres${g.fin ? `, encore ${reste(g)}` : ""}`, coin: "", actes: adm ? [invite, ["link", "Lien", `data-a="liengroupe"`], quitte] : [invite, quitte] })}
     ${adm && g.d.length ? gr(`<button class="entr" data-va="entrees">${ic("user-circle-plus")}<span>Demandes d'entrée</span><em class="nb">${g.d.length}</em>${ic("caret-right")}</button>`) : ""}${g.canal && !adm ? "" : choixDuree(x)}${gr(rg("bell", "Notifications", notifDe(x, x.qui), "notifde"))}
-    ${section(adm ? `Pour tout le ${t}` : "Choisi par les administrateurs", rg("palette", "Thème", x.themes[x.qui] ? THEMES[x.themes[x.qui]].n : "Celui de l'app", "themes", "", fige1), inter("user-plus", "Les membres peuvent inviter", "grinv", g.inv, fige1), inter("check", adm ? ti("Accepter chaque arrivée", "arrivee") : "Accepter chaque arrivée", "gracc", g.acc !== false, fige1))}
+    ${section(adm ? `Pour tout le ${t}` : "Choisi par les administrateurs", rg("palette", "Thème", x.themes[x.qui] ? esc(THEMES[x.themes[x.qui]].n) : "Par défaut", "themes", "", fige1), inter("user-plus", "Les membres peuvent inviter", "grinv", g.inv, fige1), inter("check", adm ? ti("Accepter chaque arrivée", "arrivee") : "Accepter chaque arrivée", "gracc", g.acc !== false, fige1))}
     <h3 class="titreg">${g.canal && !adm ? "Administrateurs" : "Membres"}</h3><div class="gr">${(g.canal && !adm ? g.a : g.m).map((k) => k === "moi" ? `<button disabled>${av(k)}<span>Vous</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>` : `<div class="vuq" data-k="${k}" onpointerdown="tireMembre(event, this)"><span class="vua dr">Écrire${ic("chat-circle-dots!")}</span><div class="vuf"><button class="vup" data-a="membre" data-k="${k}">${CONTACTS.includes(k) ? avs(k) : av(k)}<span>${NOMS[k]}</span>${g.a.includes(k) && !(g.canal && !adm) ? "<small>Administrateur</small>" : ""}${ic("caret-right")}</button></div></div>`).join("")}${(g.i || []).map((k) => `<button disabled>${av(k)}<span>${NOMS[k]}</span><small>Invitation envoyée</small></button>`).join("")}</div>`, "conversation");
   },
   // Qui demande à entrer, par le lien ou par un membre. Toucher ouvre sa fiche.
@@ -295,12 +295,14 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 // Un message protégé porte un seul contenu. Avant l'ouverture, la bulle montre seulement sa sorte (icône et silhouette) et « Toucher pour ouvrir » ;
 // derrière : le visage ou l'empreinte de la personne confirmée. Personne non confirmée : elle répond d'abord à une question, l'expéditeur juge,
 // et le message ne quitte son téléphone qu'après. Une seule réponse.
-const maQuestion = (t, suite) => `<div class="rdv valide"><div class="scelle">${CADENAS}<b class="sc"><small>Votre question</small><em>${t}</em></b></div>${suite}</div>`;
-const saReponse = (n, r) => `<p class="repq"><small>${n} répond</small>${r}</p><div><button class="p" data-a="repvalide">Accepter</button><button data-a="reprefuse">Refuser</button></div>`;
+const maQuestion = (t, suite) => `<div class="rdv valide"><div class="scelle">${CADENAS}<b class="sc"><em>${t}</em></b></div>${suite}</div>`;
+const saReponse = (n, r) => `<p class="repq"><small>${n} répond</small>${r}</p><div><button data-a="reprefuse">Refuser</button><button class="p" data-a="repvalide">Accepter</button></div>`;
+// Les trois essais sont un anneau en trois parts autour du visage : une part s'éteint à chaque échec.
+const anneau3 = (n) => `<span class="an3" role="img" aria-label="Essai ${Math.min(3, n + 1)} sur 3"><svg viewBox="0 0 64 64" aria-hidden="true">${[0, 1, 2].map((k) => `<path class="${k < n ? "off" : ""} ${k === n - 1 ? "vient" : ""}" d="M36.2 4.300A28 28 0 0 1 58.100 42.200" transform="rotate(${k * 120} 32 32)"/>`).join("")}</svg>${ic("user-focus")}</span>`;
 const SCELLES = [];
 const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;
-  return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><small>Confirmer votre identité</small><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Saisir la réponse" aria-label="Votre réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
+  return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Votre réponse" aria-label="Votre réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
     : `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour ouvrir</em></b></div><button class="toucher" data-a="descelle" aria-label="Toucher pour ouvrir"></button>`; };
 // Raté : une bulle rouge avec une croix prend la place du message, qui est effacé.
 const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>*", m.parentNode), () => { m.className = "b rate" + (m.classList.contains("moi") ? " moi" : ""); delete m.dataset.fin; $(".peau", m).innerHTML = `${ic("x-circle")}<span><b>${t}</b>${suite}</span>`; }); if (!fige()) $(".peau", m).animate([{ opacity: 0, transform: "scale(.94)" }, {}], { duration: T2, easing: VITE }); };
@@ -326,7 +328,7 @@ const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
 // Chez l'expéditeur : chaque essai raté se compte sur son message ; au troisième, il est effacé des deux côtés.
 let essaiRate = false;
-const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "3 essais sur 3, message effacé"); const p = $(".peau", m); grandit(p, () => { $(".att", p)?.remove(); $(".pied", p).insertAdjacentHTML("beforebegin", `<p class="quest att">${ic("user-focus")}Visage non reconnu, ${n} sur 3</p>`); }); }, 2400 * n));
+const essaisRates = (x, m) => [1, 2, 3].forEach((n) => setTimeout(() => { if (!m.isConnected) return; if (n === 3) return rate(m, `Visage non reconnu chez ${NOMS[x.qui]}`, "Message effacé"); const p = $(".peau", m); grandit(p, () => { $(".visr", p)?.remove(); $(".att", p)?.remove(); $(".pied", p).insertAdjacentHTML("beforebegin", `<div class="quest att visr">${anneau3(n)}<span>Visage non reconnu</span></div>`); }); }, 2400 * n));
 const garde = (contenu) => `<div class="msggarde">${CADENAS}<div>${contenu}</div></div>`;
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
@@ -370,6 +372,9 @@ const laPhoto = (x) => (x.photo ? vuePhoto(x.photo) : scene) + (x.film ? lecteur
 // Dernières photos du téléphone (exemples) : une teinte, et une durée si c'est une vidéo.
 const PELLICULE = [[0, 14], [60, 0], [140, 0], [200, 0], [285, 32], [320, 0], [100, 0]];
 const teintee = (t) => { const i = $(`.pellicule img[style*="(${t}deg)"]`), c = document.createElement("canvas"), g = c.getContext("2d"); c.width = i.naturalWidth; c.height = i.naturalHeight; g.filter = `hue-rotate(${t}deg)`; g.drawImage(i, 0, 0); return c.toDataURL("image/jpeg", .9); };
+// Ce qui va partir, entier et centré dans son cadre ; le toucher l'ouvre, sans rien consommer, et l'on revient à la fenêtre pour l'envoyer.
+const aOuvrir = (h, nom, plus = "", c = "") => `<div class="choisie obj ${c}">${h}<button class="couvre" data-a="voirenvoi" aria-label="Ouvrir ${nom}"></button>${plus}</div><p class="tch" aria-hidden="true">Toucher pour ouvrir</p>`;
+const pageDoc = (n) => `<div class="feuillet"><b>${n.replace(".pdf", "")}</b>${[88, 96, 72, 0, 94, 90, 60, 0, 97, 82, 91, 40].map((w) => `<i style="width:${w}%"></i>`).join("")}</div>`;
 const envois = (x) => x.moment ? gros("Choisir qui le voit", "momentqui") : `<input class="legende" data-s="legende" placeholder="Ajouter un mot" aria-label="Mot sous l'image" maxlength="300" autocomplete="off"><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`;
 const filme = (x, v) => { x.film = 0; let t0, h, att; const b = $(".prise", v), mot = $(".mot", v), nom = mot.innerHTML; b.oncontextmenu = () => false;
   b.onpointerdown = () => { att = setTimeout(() => { t0 = Date.now(); v.classList.add("filme"); const tic = () => { const s = Math.floor((Date.now() - t0) / 1000); mot.innerHTML = `<b class="chronof" role="timer"><i></i>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</b>`; }; tic(); h = setInterval(tic, 200); }, 350); };
@@ -398,7 +403,10 @@ const ACT = {
     addEventListener("pointermove", bouge); addEventListener("pointerup", leve, { once: true });
   },
   // Envoyer plus tard : moi seul vois qu'il attend ; la personne reçoit un message ordinaire à l'heure choisie.
-  plustard(x) { x.feuille(`<h2>Envoyer plus tard</h2>${["dans 1 heure", "ce soir à 20:00", "demain à 9:00", "le 31 décembre à minuit"].map((q) => `<button class="ligne" data-a="tardenvoie" data-q="${q}"><span>${q[0].toUpperCase() + q.slice(1)}</span>${ic("caret-right")}</button>`).join("")}`); },
+  plustard(x) { x.feuille(`<h2>Envoyer plus tard</h2><div class="quand">${[["sun-horizon", "Ce soir", "20:00", "ce soir à 20:00"], ["sun", "Demain", "9:00", "demain à 9:00"]].map(([i, j, h, q]) => `<button data-a="tardenvoie" data-q="${q}">${ic(i)}<span>${j}</span><b>${h}</b></button>`).join("")}</div><button class="ligne" data-a="tardchoix">${ic("calendar-dots")}<span>Personnaliser</span>${ic("caret-right")}</button>`); },
+  // Le jour dans une rangée, l'heure dans le sélecteur du téléphone ; le bouton dit ce qui sera fait. Une heure passée ne s'envoie pas.
+  tardchoix(x) { x.feuille(`<h2>Jour et heure</h2><div class="joursc" role="radiogroup" aria-label="Jour">${Array.from({ length: 30 }, (_, n) => { const d = new Date(Date.now() + n * 864e5), t = (o) => d.toLocaleDateString("fr-FR", o); return `<button role="radio" aria-checked="${n === 1}" data-a="tardjour" data-n="${n}" data-t="${n ? n > 1 ? "le " + t({ weekday: "long", day: "numeric", month: "long" }) : "demain" : "aujourd'hui"}"><small>${n ? n > 1 ? t({ weekday: "short" }) : "Demain" : "Auj."}</small><b>${d.getDate()}</b><small>${t({ month: "short" })}</small></button>`; }).join("")}</div><label class="heurec"><span>Heure</span><input type="time" data-s="tardheure" value="09:00" required></label>${gros("", "tardenvoie")}`); SAISIE.tardheure(x); },
+  tardjour(x, b) { x.coche(b); SAISIE.tardheure(x); b.scrollIntoView({ inline: "center", block: "nearest", behavior: fige() ? "auto" : "smooth" }); },
   tardenvoie(x, b) { x.ferme(); if (x.vocal) x.stop(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(`<span class="tard">${ic("clock-countdown")}Partira ${b.dataset.q}</span>${x.scelle[0]}`, "plustard " + x.scelle[1]); },
   // Changeur de voix, fait sur le téléphone. L'autre personne voit toujours que la voix est modifiée.
   // Dans Réglages et en appel : un interrupteur, puis la voix dessous. Pour un vocal prêt à partir : la voix seulement.
@@ -413,7 +421,8 @@ const ACT = {
   voixchoix(x, b) { if (ACT.voixgrise(x, b)) return; const v = b.dataset.q; if (["reglages", "appel"].includes(x.nom)) { voixGardee = v; $$(".voixg button", x.el).forEach((q) => q.setAttribute("aria-pressed", q === b)); return poseVoix(x, v); } x.ferme(); if (x.vocal) x.stop(); x.ajoute(x.scelle[0] + VMOD, ""); },
   protface(x) { x.ferme(); if (x.vocal) x.stop(); $(".guide", x.el)?.remove(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
   // Personne non confirmée : le message attend sur mon téléphone ; il part quand j'ai jugé sa réponse bonne.
-  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Votre question à ${n}</h2><p class="aide">Le message reste sur ce téléphone. Il est envoyé seulement si la réponse est validée.</p><p class="apercuq"><small>Votre message</small><span class="repbul mien">${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p><p class="etiq">Votre question</p><label class="champl"><input data-s="motprot" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Votre question"></label>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
+  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Question à ${n}${PI}</h2><p class="aide" hidden>Le message reste sur ce téléphone jusqu'à ce que vous acceptiez la réponse.</p><div class="qenv">${duo2("question")}<input data-s="motprot" maxlength="80" placeholder="Votre question" aria-label="Votre question" autocomplete="off"><p class="qsug">${["Où s'est-on rencontrés ?", "Notre dernier repas ?"].map((q) => `<button data-a="qsug">${q}</button>`).join("")}</p></div><p class="qmsg">${ic("lock-simple!")}<span>${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
+  qsug(x, b) { const i = $("[data-s=motprot]", x.el); i.value = b.textContent.replace(/\u00a0/g, " "); i.dispatchEvent(new Event("input", { bubbles: true })); },
   motenvoie(x) {
     const q = x.qui, n = NOMS[q], t = esc($("[data-s=motprot]", x.el).value.trim()), perdu = PERDU.delete(q); x.ferme(); if (x.vocal) x.stop(); const i = $(".champ textarea", x.el); $(".guide", x.el)?.remove(); if (i) { i.value = ""; x.bouton(); }
     x.ajoute(maQuestion(t, `<p class="quest att">${ic("hourglass-medium")}En attente de sa réponse</p>`), "prot"); if (perdu) PERDU.add(q);
@@ -422,13 +431,13 @@ const ACT = {
   tard(x, b) { tard = !tard; b.setAttribute("aria-checked", tard); },
   descelle(x, b) {
     const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n], p = s.parentNode, m = p.closest(".b"); b.remove(); $("em", s).hidden = true; let n = 0;
-    allonge(p, `<div class="quest face">${ic("user-focus")}<b>Face ID</b></div>`);
+    allonge(p, `<div class="quest face">${anneau3(0)}<b>Face ID</b></div>`);
     // Visage non reconnu : trois essais, comptés à l'écran ; au troisième, le message s'efface et l'expéditeur le sait.
     const essai = () => setTimeout(() => {
       const f = $(".face", p); if (!f) return; if (!essaiRate) return devoile(x, s, c); n++;
-      if (n === 3) return rate(m, "Visage non reconnu", "3 essais sur 3, message effacé");
-      grandit(p, () => { f.innerHTML = `${ic("user-focus")}<b>Visage non reconnu</b><span class="essaisf" role="img" aria-label="Essai ${n} sur 3">${[1, 2, 3].map((k) => `<i class="${k <= n ? "on" : ""}"></i>`).join("")}${n} essai${n > 1 ? "s" : ""} sur 3</span><button data-a="refface">Réessayer</button>`; }); if (!fige()) f.animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
-      p.refaire = () => { grandit(p, () => { f.innerHTML = `${ic("user-focus")}<b>Face ID</b>`; }); essai(); };
+      if (n === 3) return rate(m, "Visage non reconnu", "Message effacé");
+      grandit(p, () => { f.innerHTML = `${anneau3(n)}<b>Visage non reconnu</b><button data-a="refface">Réessayer</button>`; }); if (!fige()) f.animate([{ translate: 0 }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: 0 }], { duration: 320 });
+      p.refaire = () => { grandit(p, () => { f.innerHTML = `${anneau3(n)}<b>Face ID</b>`; }); essai(); };
     }, 900); essai();
   },
   // Acceptée, le message arrive fermé : il ne se lit qu'une fois, la personne l'ouvre quand elle est prête.
@@ -499,7 +508,7 @@ const ACT = {
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui], k = x.membre, l = $(`.dem[data-k="${k}"]`, x.el), fin = () => { g.d = g.d.filter((d) => d[0] !== k); relit(x); }; x.ferme(); l ? replie(l, fin) : fin(); },
   // fichiers
-  image(x, b) { const [t, f] = PELLICULE[b?.dataset.i] || [0, 0]; x.photo = t ? teintee(t) : ""; x.prise = null; x.film = f; x.muet = false; x.selfie = false; x.feuille(`<div class="choisie"><img class="apercu" src="${x.photo || paysage}" alt="${x.film ? "Vidéo" : "Photo"} choisie">${x.film ? lecteur(x.film) : ""}</div>${$(".prisevue", x.el) ? `<p class="marquep">${x.film ? "Vidéo" : "Photo"} du téléphone, sans marque</p>` : ""}${envois(x)}`); $(".prisevue", x.el)?.remove(); },
+  image(x, b) { const [t, f] = PELLICULE[b?.dataset.i] || [0, 0]; x.photo = t ? teintee(t) : ""; x.prise = null; x.film = f; x.muet = false; x.selfie = false; x.feuille(`${aOuvrir(`<img class="apercu" src="${x.photo || paysage}" alt="${x.film ? "Vidéo" : "Photo"} choisie">${x.film ? lecteur(x.film) : ""}`, x.film ? "la vidéo" : "la photo")}${$(".prisevue", x.el) ? `<p class="marquep">${x.film ? "Vidéo" : "Photo"} du téléphone, sans marque</p>` : ""}${envois(x)}`); $(".prisevue", x.el)?.remove(); },
   photoune(x) { const h = marque(x); x.ferme(); x.ajoute((x.film ? unique(1) : UNIQUE) + h, h && "pris"); x.film = 0; },
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : le vocal est effacé chez les deux.
   ecouteune(x, b) {
@@ -515,7 +524,7 @@ const ACT = {
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = x.selfie ? autoportrait() : ""; x.modifiee = false; x.muet = false; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false; ACT.apercupris(x); },
   apercupris(x) { const quoi = x.film ? "Vidéo" : "Photo", sans = { doute: `Le téléphone ne peut pas confirmer une scène réelle : il s'agit peut-être d'un écran ou d'une impression. La photo est envoyée sans la mention « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.` }[x.prise];
-    x.feuille(`<div class="choisie instant"><img class="apercu" src="${x.photo || paysage}" alt="${quoi} prise à l'instant">${x.film ? lecteur(x.film, x.muet) : ""}<button data-a="retouche">${ic("pencil-simple")}Modifier</button></div>${sans ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>${sans}</p>` : `<p class="marquep ${x.modifiee ? "mod" : "ok"}">${ic("camera")}Prise à l'instant${x.modifiee ? ", modifiée" : ""}</p>`}${x.film && voixDefaut !== "Normale" ? `<p class="marquep">${ic("user-sound")}Voix modifiée : ${voixDefaut}</p>` : ""}${envois(x)}`); },
+    x.feuille(`${aOuvrir(`<img class="apercu" src="${x.photo || paysage}" alt="${quoi} prise à l'instant">${x.film ? lecteur(x.film, x.muet) : ""}`, x.film ? "la vidéo" : "la photo", `<button data-a="retouche">${ic("pencil-simple")}Modifier</button>`, "instant")}${sans ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>${sans}</p>` : `<p class="marquep ${x.modifiee ? "mod" : "ok"}">${ic("camera")}Prise à l'instant${x.modifiee ? ", modifiée" : ""}</p>`}${x.film && voixDefaut !== "Normale" ? `<p class="marquep">${ic("user-sound")}Voix modifiée : ${voixDefaut}</p>` : ""}${envois(x)}`); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
@@ -578,7 +587,7 @@ const ACT = {
     const v = $(".voixrond", e); if (!v.classList.contains("salle")) { v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${caze(x.qui)}</div>`); }
     x.attendus.add(k); $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`; x.sonnent(); },
   envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x), m = $("[data-s=legende]", x.el)?.value.trim(); x.ferme(); x.ajoute(laPhoto(x) + h + (x.film && voixDefaut !== "Normale" ? VMOD : "") + (m ? `<p class="leg">${esc(m)}</p>` : ""), (h ? "photo pris" : "photo") + (m ? " avecleg" : "")); x.film = 0; },
-  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}<small>Toucher pour l'ouvrir</small><button class="couvre" data-a="ouvredoc" aria-label="Ouvrir Programme.pdf"></button></div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
+  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2>${aOuvrir(pageDoc("Programme.pdf"), "Programme.pdf", `<p class="nomdoc"><b>Programme.pdf</b><small>820 Ko</small></p>`, "doc")}<div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
   // Mon document : je peux l'ouvrir avant de l'envoyer, et après.
   docpart(x, b) { const une = b.dataset.une; x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko", "", une) + (une ? "" : `<button class="couvre" data-a="ouvredoc" aria-label="Ouvrir Programme.pdf"></button>`)); },
   // Le pourcentage est dans le rond, à la place de l'icône ; à la fin, le rond montre le résultat.
@@ -596,7 +605,8 @@ const ACT = {
     requestAnimationFrame(tic);
   },
   arretedoc(x, b) { const d = b.closest(".docu"); d.outerHTML = docu(d.dataset.n, d.dataset.t, "demande", d.matches(".une")); },
-  ouvredoc(x, b) { const m = b.closest(".b,.choixdoc"), d = $(".docu", m), une = d.matches(".une"); vision(x, `<div class="feuillet"><b>${d.dataset.n.replace(".pdf", "")}</b>${[88, 96, 72, 0, 94, 90, 60, 0, 97, 82, 91, 40].map((w) => `<i style="width:${w}%"></i>`).join("")}</div>`, une ? m : null, une ? "Effacé en fermant" : ""); },
+  ouvredoc(x, b) { const m = b.closest(".b"), d = $(".docu", m), une = d.matches(".une"); vision(x, pageDoc(d.dataset.n), une ? m : null, une ? "Effacé en fermant" : ""); },
+  voirenvoi(x, b) { const c = b.parentNode, i = $("img", c); vision(x, i ? `<img src="${i.src}" alt="${i.alt}">${$(".lecv", c) ? `<div class="film"><i></i></div>` : ""}` : pageDoc("Programme.pdf"), null, "", i); const v = $$(".vision", x.el).pop(); v.classList.add("avant"); $(".rond", v).innerHTML = ic("caret-left"); $(".rond", v).setAttribute("aria-label", "Précédent"); glisseRetour(x, v); },
   // La fenêtre ressemble au sondage envoyé. Une réponse vide attend toujours en bas : écrire dedans en ouvre une autre.
   sondage(x) { x.feuille(`<h2>Nouveau sondage</h2><div class="sondn"><input class="qn" data-s="sond" placeholder="Poser une question" aria-label="Question" maxlength="120" autocomplete="off">${[1, 2].map(repN).join("")}</div>${gr(`<button role="switch" aria-checked="false" data-a="bascule" data-id="multi">${ic("check")}<span>Plusieurs réponses</span><i class="int"></i></button>`, `<button role="switch" aria-checked="false" data-a="bascule" data-id="cache">${ic("eye-slash")}<span>Résultats à la fin du vote</span><i class="int"></i></button>`)}<p class="etiq">Durée du vote</p>${seg(finsVote(x).map((f) => f[0]), Math.min(1, finsVote(x).length - 1), "segm")}${gros("Envoyer", "envoiesond", "", "disabled")}`); },
   moinsrep(x, b) { b.parentNode.remove(); SAISIE.sond(x); },
@@ -768,6 +778,7 @@ const SAISIE = {
     }, 900);
   },
   idnom() {},
+  tardheure(x) { const j = $(".joursc [aria-checked=true]", x.el), h = $("[data-s=tardheure]", x.el).value, b = $(".feuille .gros", x.el), [a, m] = h.split(":"), q = `${j.dataset.t} à ${+a}:${m}`; b.disabled = !h || (j.dataset.n === "0" && h <= "18:07"); b.textContent = b.disabled ? "Heure passée" : `Envoyer ${q}`; b.dataset.q = q; },
   motprot(x, i) { $("[data-a=motenvoie]", x.el).disabled = i.value.trim().length < 3; },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   // Mes contacts aussitôt ; un nom de compte entier, après une courte pause : le serveur ne répond qu'au nom exact, jamais à un début de nom.
@@ -822,6 +833,14 @@ function cadrer(x, src) {
   x.cadreok = () => { const t = document.createElement("canvas"), k = 512 / T, l = m.naturalWidth * b * z * k, h = m.naturalHeight * b * z * k; t.width = t.height = 512; t.getContext("2d").drawImage(m, 256 + X * k - l / 2, 256 + Y * k - h / 2, l, h); return t.toDataURL("image/webp", .9); };
 }
 function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p class="finv">${ic("hourglass-medium!")}${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
+// Glisser vers la droite : la page suit le doigt et rend la fenêtre d'envoi, restée dessous.
+function glisseRetour(x, v) {
+  v.addEventListener("pointerdown", (e0) => {
+    if (!e0.isPrimary || e0.target.closest("button") || +$(":scope>img", v)?.style.scale > 1) return; const a = allure(), k = x.el.offsetWidth / x.el.getBoundingClientRect().width, W = x.el.offsetWidth; let sens, d = 0;
+    suis(e0, (e) => { const dx = (e.clientX - e0.clientX) * k, dy = (e.clientY - e0.clientY) * k; if (!sens) { if (Math.hypot(dx, dy) < 9) return; sens = dx > Math.abs(dy) ? "x" : "non"; } if (sens !== "x") return; a.note(e.timeStamp, dx); d = Math.max(0, dx); v.style.transform = `translateX(${d}px)`; },
+      (e) => { if (sens !== "x") return; avale(x); const vit = a.v(e.timeStamp), part = e.type === "pointerup" && d + vit * .3 > W * .4; v.style.transform = ""; const z = v.animate([{ transform: `translateX(${d}px)` }, { transform: `translateX(${part ? W : 0}px)` }], { ...elan(part ? W - d : d, part ? vit : -vit), fill: part ? "forwards" : "none" }); if (part) z.onfinish = () => v.remove(); });
+  }, true);
+}
 // La photo grandit depuis sa place dans la bulle, et y retourne : même image, recadrée comme dans la bulle au départ.
 function depuis(x, m, de) {
   if (fige()) return; m.style.animation = "none"; const a = x.boite(de), b = x.boite(m); if (!b.h || !a.w) return;
@@ -857,7 +876,7 @@ const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAd
 // Toute information écrite dans une discussion par l'app prévient aussi : notification du téléphone, et cette bande si l'app est ouverte ailleurs. Comme la barre d'appel, elle pousse l'écran et ne cache rien.
 function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".bavis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforebegin", `<button class="bavis" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b>${t}</span>${ic(i)}</button>`); passager($(".bavis", x.el), 4000); }
 // Ce qui se montre un instant par-dessus l'écran, sans rien déplacer : s'en va seul, ou tout de suite d'un glissement vers le haut.
-function passager(a, ms) { let y; const part = () => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }; setTimeout(part, ms); a.style.touchAction = "none"; a.onpointerdown = (e) => { y = e.clientY; a.setPointerCapture(e.pointerId); }; a.onpointermove = (e) => { if (y - e.clientY > 14) { y = NaN; a.addEventListener("click", (c) => c.stopPropagation(), true); part(); } }; }
+function passager(a, ms) { let y; const part = () => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }; setTimeout(part, ms); a.style.touchAction = "none"; a.onpointerdown = (e) => { y = e.clientY; if (a.matches("button")) a.setPointerCapture(e.pointerId); }; a.onpointermove = (e) => { if (y - e.clientY > 14) { y = NaN; a.addEventListener("click", (c) => c.stopPropagation(), true); part(); } }; }
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
 function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => poseSys(x, evt("user-plus", NOMS[k], "A rejoint le groupe", { k }))); relit(x); }
 

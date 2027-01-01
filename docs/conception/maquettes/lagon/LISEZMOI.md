@@ -16,7 +16,7 @@ d'exemple.
 - **Réactions** accrochées sous la bulle, du côté du centre, sans jamais couvrir le trait ; heure et coches cerclées, toujours en bas à droite ; coches lues, réactions, trait et compteurs ont une couleur à eux.
 - **Toucher la photo en haut d'une discussion** : effacement de mes messages, notifications, thème, code de sécurité,
   tout effacer, bloquer (quitter pour un groupe), signaler. Le « + » ne sert qu'à envoyer : photos, document,
-  position (un lieu, une fois), contact, rendez-vous sûr, et sondage dans un groupe ; l'appareil photo et le micro
+  position (en direct pour une durée, ou un point fixe), contact, rendez-vous sûr, et sondage dans un groupe ; l'appareil photo et le micro
   sont deux boutons à part, à droite de la barre.
 - **Demandes de contact** : une ligne par personne, accepter ou refuser ; la toucher ouvre sa demande : photo, mot, Accepter, Refuser, Bloquer.
 - **Écrans de l'étape 2** (`ecrans.js`, lancés par `lancement.js`) : groupe (créer, gérer, demandes d'entrée, lien,
@@ -34,8 +34,8 @@ d'exemple.
   conversations ; un réglage les coupe. Le même semis sert à l'ouverture.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
-- **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.
-- **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle.
+- **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : dans la discussion, en tête du vocal.
+- **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle. Les trois essais sont un anneau en trois parts.
 - **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Onest (OFL). Icônes : Phosphor (MIT). Émojis : les nôtres, dessinés par `../outils/emojis.cjs` (qui écrit `emojis.js`), mains comprises
@@ -323,3 +323,7 @@ d'exemple.
 - 1er janvier 2027 (D42-280) : « Abonnement », deux cartes à glisser (Confort 3,50 €, Premium 5,50 €) et un tableau ; clé de récupération
   copiée puis vérifiée par un groupe retapé au hasard ; jetable de 7 jours, prolongée trois fois au plus ; groupe : réglages des administrateurs
   grisés pour les autres, demandes d'entrée sur leur page, lien de 1 jour à toujours ; nom de compte cherché seul, exact, après une pause.
+- 1er janvier 2027 (D42-280) : `discussions.css`, les retouches de Discussions et des conversations : catégories en icônes et couleurs, appuis longs,
+  archives, discussions cachées, envoi d'une photo ou d'un document, position, message protégé, envoi plus tard, thème à deux.
+  Rendez-vous sûr (`phares.js`) : rappels à 5 et 1 minute, une minute de plus, puis position en direct. Pour l'essayer sans attendre,
+  toucher l'heure dans la bulle passe à l'étape suivante ; chez l'autre, ouvrir Noé, « Je veille », puis toucher l'heure.

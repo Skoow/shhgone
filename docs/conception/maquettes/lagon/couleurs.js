@@ -130,3 +130,16 @@ Object.assign(ACT, {
   epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}</span><small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${ic("caret-right")}</small></button>`).join("")}`); },
   remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
 });
+
+// Le même thème pour deux : on propose le sien ou celui de l'autre, l'autre accepte. Ensuite chacun reste libre d'en changer.
+const duos = {}, THEMEDE = { lina: "petale", sarah: "foret" }, sonTheme = (k) => THEMEDE[k] || "foret";
+const ligneDuo = (x) => { const q = x.qui, e = duos[q]; return `<button class="ligne" data-a="memetheme" ${e ? "disabled" : ""}>${ic("users")}<span>Le même pour nous deux</span>${e ? `<small class="etduo">${e === "ok" ? ic("check") + "Actif" : "Proposé"}</small>` : ic("caret-right")}</button>`; };
+const pose2 = (x, q, t, qui) => { duos[q] = "ok"; x.themes[q] = t; fondu(() => x.teinte()); poseSys(x, evt("palette", "Même thème pour vous deux", qui)); };
+Object.assign(ACT, {
+  memetheme(x) { const q = x.qui, photo = THEMES[x.themes[q] || themeApp].photo; x.feuille(`<h2>Le même pour nous deux</h2><div class="duoth" role="radiogroup" aria-label="Thème à partager">${[[x.themes[q] || themeApp, "Le vôtre", "moi"], [sonTheme(q), `Celui de ${NOMS[q]}`, q]].map(([t, n, k], i) => `<button role="radio" aria-checked="${photo ? i === 1 : i === 0}" data-a="duochoix" data-t="${t}" ${photo && !i ? "disabled" : ""}><span class="duov">${vignette(t)}${av(k)}</span>${n}</button>`).join("")}</div>${gros(`Proposer à ${NOMS[q]}`, "proposetheme")}`); },
+  duochoix(x, b) { x.coche(b); },
+  proposetheme(x) { const q = x.qui, b = $(".duoth [aria-checked=true]", x.el), t = b.dataset.t, mien1 = b === b.parentNode.firstElementChild; duos[q] = "att"; x.ferme(); x.dit(`Thème proposé à ${NOMS[q]}`, 0, 0, "palette"); setTimeout(() => { if (duos[q] !== "att" || x.qui !== q) return; pose2(x, q, t, mien1 ? "le vôtre" : `celui de ${NOMS[q]}`); }, 3000); },
+  duooui(x, b) { const m = b.closest(".propt"), t = m.dataset.t; m.remove(); pose2(x, x.qui, t, `celui de ${NOMS[x.qui]}`); },
+  duonon(x, b) { const m = b.closest(".propt"); x.sort(m, { opacity: 0 }); },
+});
+const proposeTheme = (k) => `<div class="sys propt" data-t="${sonTheme(k)}">${vignette(sonTheme(k))}<p><b>Le même thème ?</b><small>Proposé par ${NOMS[k]}</small></p><div><button data-a="duonon">Refuser</button><button class="p" data-a="duooui">Accepter</button></div></div>`;

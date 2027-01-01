@@ -109,18 +109,45 @@ Object.assign(ACT, {
   },
   questoui(x, b) { const m = b.closest(".b"); reconnu(x); if (m) { $(".dansb2", m).remove(); confirme(m); return; } vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
   questnon(x, b) { const m = b.closest(".b"); if (m) $(".dansb2", m).remove(); pasElle(x, "Réponse incorrecte à votre question."); },
-  // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, la personne ou le groupe reçoit le lieu.
-  rdv(x) { const g = GROUPES[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2><p class="aide" hidden>${g ? "La personne qui accepte" : NOMS[x.qui]} voit ma position jusqu'à « Je vais bien ». Sans réponse 10 minutes après l'heure, l'alerte part.</p><div class="champl"><input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120"></div><p class="etiq">Prévenir ${g ? "le groupe" : NOMS[x.qui]} si je ne réponds pas dans</p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "segm")}${gros("Commencer", "rdvgo", "", "disabled")}`); },
-  // La carte dit tout : jusqu'à quand, qui veille, et ce qui part si je ne réponds pas.
+  // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, ma position part en direct, jusqu'à ce que je l'arrête.
+  rdv(x) { const g = GROUPES[x.qui], n = g ? "Le groupe" : NOMS[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2><p class="aide" hidden>Rappels à 5 minutes puis à 1 minute de l'heure, puis une minute de plus. Sans réponse, la position part en direct ; vous seul pouvez l'arrêter.</p><div class="champl"><input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120"></div><p class="etiq">${n} reçoit votre position sans réponse dans</p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "segm")}${gros("Commencer", "rdvgo", "", "disabled")}`); },
   rdvgo(x) {
-    const k = GROUPES[x.qui] ? GROUPES[x.qui].m.find((m) => m !== "moi") : x.qui, qui = NOMS[k], lieu = esc($("[data-id=lieu]", x.el).value.trim()), fin = Date.now() + [1, 2, 3, 5][$(".feuille .seg [aria-checked=true]", x.el).dataset.i] * 36e5; x.ferme();
-    x.ajoute(`<div class="rdv moncote" data-t="${fin}" data-k="${k}" data-lieu="${lieu}"><b>${ic("shield-check")}Rendez-vous sûr</b><p class="rh"><small>Réponse avant</small><time>${heure(fin)}</time><em data-rebours="${fin}"></em></p><span class="veilleur" role="status">${av(k)}<em>${qui}<small>Demande envoyée</small></em></span><button class="rsi" data-a="rdvvoit">Si je ne réponds pas ?${ic("caret-right")}</button><div><button data-a="rdvplus">+ 30 min</button><button class="p" data-a="rdvfin">Je vais bien</button></div></div>`, "riche");
-    const v = $$(".veilleur", x.el).pop(); setTimeout(() => { if (!v.isConnected) return; v.classList.add("ok"); $("small", v).textContent = "Position visible, recherche possible"; if (!VEILLEURS.has(k)) VEILLEURS.set(k, directs.get(k) || 0); partage(x, k, (directs.get(k) || 0) | 1); v.insertAdjacentHTML("beforeend", ic("check-circle!")); }, 3200);
+    const k = GROUPES[x.qui] ? GROUPES[x.qui].m.find((m) => m !== "moi") : x.qui, lieu = esc($("[data-id=lieu]", x.el).value.trim()), t = Date.now() + [1, 2, 3, 5][$(".feuille .seg [aria-checked=true]", x.el).dataset.i] * 36e5; x.ferme();
+    x.ajoute(`<div class="rdv moncote" data-k="${k}"><b>${ic("shield-check")}Rendez-vous sûr</b>${heureRdv("Réponse avant", t)}<span class="veilleur" role="status">${av(k)}<em>${NOMS[k]}<small>Demande envoyée</small></em></span><div><button data-a="rdvplus">+ 30 min</button><button class="p" data-a="rdvfin">Je vais bien</button></div></div>`, "riche"); decompte();
+    const r = $$(".rdv.moncote", x.el).pop(), v = $(".veilleur", r); RDVS.push({ x, q: x.qui, k, t, r, lieu, e: 0, moi: true });
+    setTimeout(() => { if (!v.isConnected || r.matches(".bien,.vif")) return; v.classList.add("ok"); $("small", v).textContent = "Veille acceptée"; v.insertAdjacentHTML("beforeend", ic("check-circle!")); }, 3200);
   },
-  rdvvoit(x, b) { const r = b.closest(".rdv"), t = heure(+r.dataset.t + 6e5), n = NOMS[r.dataset.k]; x.feuille(`<h2>Sans réponse</h2><p class="aide">Confirmation demandée à ${$("time", r).textContent} si tout va bien. Sans réponse, ${n} reçoit cette alerte à ${t} :</p><div class="alerterdv"><b>${ic("shield-warning")}${esc(nomMoi)} n'a pas répondu</b><p>${r.dataset.lieu}</p><div class="minicarte">${PLAN}${moiIci}</div><small>Position partagée jusqu'à « Je vais bien »</small></div>`); },
-  veille(x, b) { const r = b.closest(".rdv"); r.classList.add("bien"); $("span", r).textContent = "Veille active jusqu'à 22:00"; $("div", r).remove(); },
+  veille(x, b) { const r = b.closest(".rdv"), d = new Date(); d.setHours(22, 0, 0, 0); if (d < Date.now()) d.setDate(d.getDate() + 1); RDVS.push({ x, q: x.qui, k: x.qui, t: +d, r, e: 0 }); grandit(r.closest(".peau"), () => { $(":scope>div", r).remove(); $(":scope>span", r).outerHTML = `${heureRdv("Réponse avant", +d)}<span class="veilleur ok">${av(x.qui)}<em>${NOMS[x.qui]}<small>Vous veillez</small></em>${ic("check-circle!")}</span>`; }); decompte(); },
   veillenon(x, b) { const r = b.closest(".rdv"); $("span", r).textContent = "Veille refusée"; $("div", r).remove(); },
-  rdvplus(x, b) { const r = b.closest(".rdv"); r.dataset.t = +r.dataset.t + 18e5; $("time", r).textContent = heure(+r.dataset.t); $("[data-rebours]", r).dataset.rebours = r.dataset.t; decompte(); },
-  rdvfin(x, b) { const r = b.closest(".rdv"), k = r.dataset.k; if (VEILLEURS.has(k)) { partage(x, k, VEILLEURS.get(k)); VEILLEURS.delete(k); } r.classList.add("bien"); grandit(r.closest(".peau"), () => { $(".rh", r).innerHTML = `<small>Réponse envoyée à</small><time>${heure(Date.now())}</time>`; $(".veilleur small", r).textContent = "Prévenu : tout va bien"; $(".rsi", r).remove(); $(":scope>div", r).remove(); }); },
+  // Maquette seulement : toucher l'heure passe à l'étape suivante, sans attendre.
+  rdvavance(x, b) { const d = leRdv(b); if (!d) return; if (d.e === 4) return finRdv(d); d.t = Date.now() + [3e5, 6e4, 0, -6e4, 0][d.e]; remetRdv(d); battre(); },
+  rdvplus(x, b) { const d = leRdv(b); d.t += 18e5; d.e = 0; otebande(d); d.r.classList.remove("presse"); remetRdv(d); },
+  rdvfin(x, b) { const d = leRdv(b); if (d) finRdv(d); },
 });
+// Un rendez-vous vit ici tant qu'il n'est pas fini : 0 attente, 1 rappel à 5 min, 2 rappel à 1 min, 3 dernière minute, 4 position en direct.
+const RDVS = [], leRdv = (b) => RDVS.find((d) => d.r === b.closest(".rdv") || d.b?.contains(b));
+const heureRdv = (t, h) => `<div class="rh"><button data-a="rdvavance" tabindex="-1"><small>${t}</small><time>${heure(h)}</time></button><em data-rebours="${h}"></em></div>`;
+const remetRdv = (d) => { const h = d.t + (d.e === 3 ? 6e4 : 0); $(".rh time", d.r).textContent = heure(d.t); $("[data-rebours]", d.r).dataset.rebours = h; if (d.b) $("[data-rebours]", d.b).dataset.rebours = h; decompte(); };
+const otebande = (d) => { const b = d.b; d.b = null; if (!b) return; b.classList.add("part"); setTimeout(() => b.remove(), 300); };
+// Le rappel : vibration et son à lui si les sons sont ouverts, et une bande où l'on répond d'un geste, sur tout écran.
+function rappelRdv(d) {
+  otebande(d); const s = OPT.son; if (SW.vibre[2]) navigator.vibrate?.([180, 90, 180, 90, 380]); if (s[2][s[3]] !== "Aucun") son("Rappel");
+  const x = d.x; x.el.insertAdjacentHTML("beforeend", `<div class="rapb ${d.e > 1 ? "presse" : ""}" role="alert"><button data-va="conversation" data-q="${d.q}"><i>${ic("bell-ringing!")}</i><span><b>Tout va bien ?</b><small>Encore <em data-rebours="${d.t}"></em></small></span></button><button data-a="rdvfin">Je vais bien</button></div>`); d.b = $$(".rapb", x.el).pop(); passager(d.b, d.e === 1 ? 7000 : 125e3);
+}
+const ETAPESR = [null, rappelRdv, (d) => { rappelRdv(d); d.r.classList.add("presse"); },
+  (d) => { d.r.classList.add("presse"); $(".rh small", d.r).textContent = d.moi ? "Dernière minute" : "En attente d'une réponse"; if (d.moi) rappelRdv(d); remetRdv(d); },
+  (d) => { otebande(d); const { x, k, r, moi } = d, bit = moi ? 1 : 2; if (!moi) OU[k] = [...ou(k)].with(2, "à l'instant"); if (moi) VEILLEURS.set(k, directs.get(k) || 0); partage(x, k, (directs.get(k) || 0) | bit);
+    const pose = () => { r.classList.remove("presse"); r.classList.add("vif"); $(".rh", r).outerHTML = `<button class="minicarte" data-a="${moi ? "madirecte" : "cartedirect"}" aria-label="Agrandir la carte">${PLAN}${moi ? moiIci : pointeur(k, "vivant")}</button>`; $(".veilleur", r).outerHTML = `<p class="dlive"><b><i></i>Position en direct</b><small>${moi ? `${NOMS[k]} vous suit` : `Sans réponse depuis ${heure(d.t)}`}</small></p>`; $(":scope>div:last-child", r)?.remove(); if (moi) r.insertAdjacentHTML("beforeend", `<div><button class="p" data-a="rdvfin">Arrêter mon partage</button></div>`); };
+    r.isConnected ? grandit(r.closest(".peau"), pose) : pose(); if (!moi) { son("Rappel"); previensRdv(d); } }];
+// Chez la personne qui veille, ailleurs dans l'app : une bande qui mène à la carte dans la discussion.
+const previensRdv = (d) => { if (d.x.nom === "conversation" && d.x.qui === d.q) return; previens(d.x, d.q, "map-pin", "Position en direct"); };
+function finRdv(d) {
+  otebande(d); RDVS.splice(RDVS.indexOf(d), 1); const { x, k, r, moi } = d, vif = d.e === 4; if (vif) { partage(x, k, moi ? VEILLEURS.get(k) : directs.get(k) & 1); VEILLEURS.delete(k); }
+  const pose = () => { r.classList.remove("presse", "vif"); r.classList.add("bien"); if (moi) r.dataset.t = Date.now(); const t = `<div class="rh"><button disabled><small>${moi ? vif ? "Partage arrêté à" : "Réponse envoyée à" : "Réponse reçue à"}</small><time>${heure(Date.now())}</time></button></div>`; (vif ? $(".minicarte", r) : $(".rh", r)).outerHTML = t; $(".dlive", r)?.remove(); $(".veilleur small", r) && ($(".veilleur small", r).textContent = moi ? "Prévenu" : "Tout va bien"); $$(":scope>div:not(.rh)", r).forEach((z) => z.remove()); };
+  r.isConnected ? grandit(r.closest(".peau"), pose) : pose();
+}
+function battre() {
+  for (const d of [...RDVS]) { const s = (d.t - Date.now()) / 1000, e = s > 300 ? 0 : s > 60 ? 1 : s > 0 ? 2 : s > -60 ? 3 : 4; if (e > d.e) { d.e = e; if (d.moi || e > 2) ETAPESR[e](d); } if (d.b && !d.b.isConnected && !d.b.matches(".part")) d.x.el.append(d.b); }
+}
+setInterval(battre, 1000);
 SAISIE.rdv = (x, i) => { $("[data-a=rdvgo]", x.el).disabled = i.value.trim().length < 3; };
