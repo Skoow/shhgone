@@ -765,11 +765,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .barrec.vo::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:#ffffff38}.bfait{z-index:1;position:absolute;left:0;right:0;bottom:0;height:6px;border-radius:0 3px 3px 0;background:#fff;transform:scaleX(0);transform-origin:0 0}
 .enplus{--haut:108px}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-60px;opacity:0}}
 @media(max-width:700px){.barrec{box-sizing:content-box;padding-block:max(0px,var(--sat,0px) - var(--colle)) min(5px,var(--sat,0px))}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 56px)}}
-/* Position partagée : le repère bat dans l'en-tête, deux ondes en partent. */
-.quip{position:relative;flex:1;min-width:0;display:flex}.quip:has(.posdir) .qui small{padding-right:30px}
-.posdir{position:absolute;right:0;bottom:-4px;width:46px;height:44px;display:grid;place-items:center;color:var(--la,#16A34A)}.posdir .ic{width:18px;height:18px;z-index:1}
-.posdir::before,.posdir::after{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px;border-radius:50%;border:1.6px solid currentColor;opacity:0;animation:ondep 2.4s linear infinite}.posdir::after{animation-delay:1.2s}@keyframes ondep{0%{scale:.6;opacity:0}25%{opacity:.75}100%{scale:1;opacity:0}}
-@media(prefers-reduced-motion:reduce){.posdir::before,.posdir::after{animation:none;opacity:.5}.posdir::after{scale:.75;opacity:.3}}
+/* Il partage sa position : un rond vert, centré au bout de la barre du nom ; une onde part de lui tant que le point arrive. */
+.quip{position:relative;flex:1;min-width:0;display:flex}.ctete .quip:has(.posdir) .qui{padding-right:50px}.posdir{position:absolute;right:0;top:50%;translate:0 -50%;width:50px;height:50px;display:grid;place-items:center;color:var(--la,#16A34A)}.posdir i{position:relative;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,currentColor 15%,var(--carte));transition:scale var(--t2) var(--vite)}.posdir:active i{scale:.92}.posdir i::after{content:"";position:absolute;inset:0;border-radius:50%;border:1.6px solid currentColor;opacity:0;animation:ondep 2.6s ease-out infinite}.app .posdir .ic{width:20px;height:20px}@keyframes ondep{from{scale:.94;opacity:.7}70%,to{scale:1.3;opacity:0}}
+@media(prefers-reduced-motion:reduce){.posdir i::after{animation:none}}
 /* Carte : le nom des rues, et mon point. */
 .plan text{font:600 9.5px var(--pt,sans-serif);fill:#5a6472;stroke:#fff;stroke-width:2.4px;paint-order:stroke;letter-spacing:.02em}.nuit .plan text{fill:#c3cad6;stroke:#1a2130}
 .pin.ici{--cap:0deg}.gcarte .pin .av{--t:36px}.gcarte .pin.ici .av{--t:27px;box-shadow:0 0 0 1.5px #fff}.cap{position:absolute;inset:-5px;border-radius:50% 50% 50% 0;rotate:calc(var(--cap) + 135deg);transition:rotate .6s;background:#2F7BF0;box-shadow:0 0 0 1.5px #fff,0 2px 8px #0005}

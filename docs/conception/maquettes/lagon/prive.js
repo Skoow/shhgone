@@ -1,7 +1,8 @@
 // Discussions : silence, archive, suppression, verrou, masquage. Tout reste sur le téléphone, l'autre n'en sait rien.
-const archives = new Set(), verrous = new Set(), caches = new Set();
+// effacees : discussions supprimées, sorties de la liste ; la personne reste dans les contacts et un message les fait revenir.
+const archives = new Set(), effacees = new Set(), verrous = new Set(), caches = new Set();
 let codePrive = "", revele = false;
-const range = (k) => partis.has(k) || archives.has(k) || caches.has(k);
+const range = (k) => partis.has(k) || effacees.has(k) || archives.has(k) || caches.has(k);
 OPT.verdisc = ["lock-simple", "Méthode d'ouverture", ["Face ID", "Code", "Face ID et code"], 0, "Méthode demandée pour ouvrir une discussion verrouillée."];
 
 // Verrou : Face ID, code, ou les deux ; redemandé dès qu'on quitte la discussion.
@@ -22,12 +23,9 @@ const glisseBarre = (b) => { const c = b.cloneNode(true), p = b.parentNode; b.re
 Object.assign(ACT, {
   // Gestes rapides seulement. Un groupe ou un canal se quitte ; il ne se supprime pas. La discussion tenue reste nette au-dessus du voile.
   menudisc(x, l) {
-    x.ferme(); const k = x.disc = l.dataset.q, g = GROUPES[k], r = x.boite(l), ep = epingles.has(k), arch = archives.has(k), ve = verrous.has(k), bt = ([i, t, a]) => `<button class="${a === "supdisc" ? "d" : ""}" data-a="${a}" data-k="${k}">${ic(i)}<span>${t}</span></button>`;
-    const haut = [[ep ? "push-pin!" : "push-pin", ep ? "Désépingler" : "Épingler", "epingledisc"], k !== "notes" && [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Son" : "Silence", "silence"], [arch ? "tray" : "archive", arch ? "Remettre" : "Archiver", "archive"], k !== "notes" && !caches.has(k) && ["tag", "Catégorie", "rangerdisc"]].filter(Boolean);
-    const bas = [[ve ? "lock-simple-open" : "lock-simple", ve ? "Retirer le verrou" : "Verrouiller", "verrou1"], caches.has(k) ? ["eye", "Ne plus cacher", "decache"] : ["eye-slash", "Cacher", "cache"], g ? ["sign-out", g.canal ? "Quitter le canal" : "Quitter le groupe", "quitterdisc"] : ["trash", "Supprimer", "supdisc"]];
-    x.el.insertAdjacentHTML("beforeend", `<div class="voile flou net"></div><div class="menu verre mdisc"><div class="mhaut" style="--n:${haut.length}">${haut.map(bt).join("")}</div>${bas.map(bt).join("")}</div>`);
-    const c = l.cloneNode(true); c.className = "li porte"; c.inert = true; c.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; $(".voile.net", x.el).append(c);
-    const m = $(".menu", x.el), sous = r.y + r.h + 10, H = x.el.offsetHeight, place = sous + m.offsetHeight < H - 12; m.style.top = (place ? sous : Math.max(56, r.y - m.offsetHeight - 10)) + "px"; m.style.setProperty("--oy", place ? "top" : "bottom");
+    const k = l.dataset.q, g = GROUPES[k], ep = epingles.has(k), ve = verrous.has(k), cachee = caches.has(k), notes = k === "notes";
+    x.appuiLong(l, [[ep ? "push-pin-slash" : "push-pin", ep ? "Retirer" : "Épingler", "epingledisc"], !notes && [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Son" : "Silence", "silence"], !notes && !cachee && ["tag", "Catégorie", "rangerdisc"]],
+      [[ve ? "lock-simple-open" : "lock-simple", ve ? "Retirer le verrou" : "Verrouiller", "verrou1"], cachee ? ["eye", "Ne plus cacher", "decache"] : ["eye-slash", "Cacher", "cache"], g ? ["sign-out", g.canal ? "Quitter le canal" : "Quitter le groupe", "quitterdisc", 1] : ["trash", "Supprimer", "supdisc", 1]], { d: `data-k="${k}"` }); x.disc = k;
   },
   nettdisc(x, b) { x.qui = b.dataset.k; ACT.nettoyer(x); },
   epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },
@@ -35,7 +33,7 @@ Object.assign(ACT, {
   archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
   remettre(x, b) { archives.delete(b.dataset.k); retireBarre(x, b.closest(".finb")); x.dit("De retour dans la liste", 0, 0, "check"); },
   supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); relit(x); },
-  supdisc(x, b) { const k = b.dataset.k; partis.add(k); x.defais = () => partis.delete(k); relit(x); x.dit("Discussion supprimée", true); },
+  supdisc(x, b) { x.qui = b.dataset.k; ACT.nettoyer(x, 0, 1); },
   quitterdisc(x, b) { x.qui = b.dataset.k; x.sur(`Quitter ${NOMS[x.qui]} ?`, "Plus aucun message n'est reçu. Les messages envoyés restent jusqu'à la fin de leur minuteur.", "Quitter", "retire", "ferme"); },
   verrou1(x, b) {
     const k = b.dataset.k; if (verrous.has(k)) return scanne(x, () => { verrous.delete(k); relit(x); });
