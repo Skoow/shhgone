@@ -377,7 +377,7 @@ essai_image img-plein "$D" "$V"
 verifier_provenance "$work/cosign" "$work/docker" "$work/curl" "$FAUX_IMAGE" "$V" "$work/cimg-img-bon" >/dev/null 2>&1 || ko "img-bon : provenance du site refusée après verifier_image"
 grep -q -- -fsSL "$FAUX_JOURNAL" && ko "img-bon : release.json retéléchargé par verifier_provenance"
 
-# Cache laissé par une installation d'avant image.json (release.json seul) : tout est téléchargé.
+# Cache avec release.json seul, sans image.json : tout est téléchargé.
 cp -R "$work/cache-bon" "$work/cimg-ancien-cache"
 [ ! -e "$work/cimg-ancien-cache/$V/image.json" ] || ko "ancien-cache : cas d'essai faux"
 essai_image ancien-cache "$D" "$V"
@@ -424,7 +424,7 @@ refuse_image img-json-autre-etiquette "signature refusée : .*image.json"
 publie_image 1.2.2 "$D" "$V"
 essai_image img-json-autre-version "$D" "$V"
 refuse_image img-json-autre-version "ne correspond pas"
-# Release sans image.json (publiée avant ce changement) : rien n'est installé.
+# Release sans image.json : rien n'est installé.
 publie "$V" "$work/bon"
 rm -f "$FAUX_RELEASE/image.json" "$FAUX_RELEASE/image.json.sigstore.json"
 essai_image img-absent "$D" "$V"
@@ -550,7 +550,7 @@ grep -qiE -- '--(no|skip|sans)-?(verif|image|sign)|SHH_(SKIP|SANS)_|IMAGE_NON_SI
 #     le seul job qui en a le droit, signée, image.json signé et publié.
 rel=$repo/.github/workflows/release.yml
 [ "$(grep -c 'packages: write' "$rel")" = 1 ] || ko "release.yml : packages: write ailleurs que dans publier-image"
-# Numéro de l'étiquette transmis (SHH_VERSION, version lisible du 6 décembre), même script.
+# Numéro de l'étiquette transmis (SHH_VERSION), même script.
 grep -qE '^ +SHH_VERSION=\$\{BASH_REMATCH\[1\]\} deploy/construire-image.sh "\$RUNNER_TEMP/image"$' "$rel" || ko "release.yml : image non construite par construire-image.sh"
 grep -q '"$RUNNER_TEMP/cosign" sign --yes "$PROVENANCE_IMAGE@$EMPREINTE"' "$rel" || ko "release.yml : image non signée"
 grep -q 'sign-blob --yes --bundle image.json.sigstore.json image.json' "$rel" || ko "release.yml : image.json non signé"
@@ -581,11 +581,11 @@ empreinte_signee "$work/maj3.json" 2.0.1 "$C1" >/dev/null 2>&1 && ko "empreinte_
 grep -q 'verifier_signature "$cosign" "$version" "$tmp/image.json" "$tmp/image.json.sigstore.json"' "$here/maj.sh" || ko "maj.sh : signature d'image.json non vérifiée"
 grep -q 'controle_cosign "$cosign" "$COSIGN_SHA256"' "$here/maj.sh" || ko "maj.sh : cosign non contrôlé"
 # Pas de umask 077 : deploy.sh en hériterait, et le cache de provenance deviendrait illisible pour
-# le conteneur node de verify-site (EACCES vu en production le 4 décembre 2026).
+# le conteneur node de verify-site (EACCES).
 grep -q '^umask' "$here/maj.sh" && ko "maj.sh : umask changé (cache de provenance illisible par verify-site)"
 grep -q 'exec ./deploy.sh "$digest" "$version" "$commit"' "$here/maj.sh" || ko "maj.sh : deploy.sh non lancé"
-# deploy.sh et preprod.sh posent eux-mêmes umask 022 : un appelant en umask 077 (maj.sh de la
-# 1.0.1, 8 décembre 2026) ne rend plus le manifeste illisible pour verify-site (65532).
+# deploy.sh et preprod.sh posent eux-mêmes umask 022 : un appelant en umask 077 ne rend pas le
+# manifeste illisible pour verify-site (65532).
 for s in deploy.sh preprod.sh; do
 	[ "$(grep -m1 -E '^(umask|set -euo)' "$here/$s")" = "set -euo pipefail" ] && [ "$(grep -m2 -E '^(umask|set -euo)' "$here/$s" | tail -n1)" = "umask 022" ] ||
 		ko "$s : umask 022 absent en tête"

@@ -24,9 +24,9 @@
 #   8. site coupé exprès (couper-volontaire) : drapeau levé par une installation publique réussie
 #      seulement, ce qui reste arrêté est dit ;
 #   9. ports du relais (ports_turn) : une règle ufw refusée est dite et n'arrête rien ;
-#  10. départ de la 1.0.7 : bases neuves, anciennes effacées après un contrôle réussi seulement, remises
-#      telles quelles sinon ; coupé à chaque étape, il se finit ou se défait à la relance ; jamais une
-#      seconde fois, ni devant une autre base.
+#  10. départ de la 1.0.7 : bases neuves, anciennes effacées après un contrôle réussi seulement,
+#      remises telles quelles sinon ; coupé à chaque étape, il se finit ou se défait à la relance ;
+#      jamais une seconde fois, ni devant une autre base.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd)

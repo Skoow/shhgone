@@ -101,7 +101,7 @@ grep -qxF "Subject: $objet" "$w/objet.eml" || ko "objet : relu « $(grep '^Subje
 grep -q '^Subject: Shhgone URGENT : &lt;script&gt;' "$w/piege.eml" && ko "objet : échappé à tort dans l'en-tête"
 grep -q '^Subject: Shhgone URGENT : <script>  Bcc: espion@exemple.test$' "$w/piege.eml" || ko "objet ASCII : $(grep '^Subject' "$w/piege.eml")"
 gravite objet Important "#d9480f" "À prévoir"
-# Le titre n'est que dans l'objet : jamais répété dans le corps (demande du 11 décembre).
+# Le titre n'est que dans l'objet : jamais répété dans le corps.
 grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : titre répété dans le corps HTML"
 grep -qF 'Échéance du nom de domaine' "$w/objet.txt" && ko "objet : titre répété dans la partie texte"
 [ "$(sed -n 1p "$w/objet.txt")" = "À prévoir" ] || ko "objet : première ligne de la partie texte « $(sed -n 1p "$w/objet.txt") »"
@@ -139,7 +139,7 @@ grep -qxF '❌ Sauvegarde : aucune réussie' "$w/rouge.txt" || ko "rouge : point
 grep -qxF '⚠️ disque système à 78 %' "$w/rouge.txt" || ko "rouge : point de section absent de la partie texte"
 n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/rouge.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
 # État du serveur (Bon Bon), puis chaque famille, problèmes en premier : ❌, ⚠️ ; ses points bons
-# comptés, jamais détaillés (14 décembre) ; aucun bloc qui répète les points (D42-72).
+# comptés, jamais détaillés ; aucun bloc qui répète les points (D42-72).
 [ "$n" = "Bon Bon Problème À voir À voir " ] || ko "rouge : ordre des pastilles « $n »"
 grep -qF 'Mémoire : 60 % disponible' "$w/rouge.html" && ko "rouge : point bon détaillé dans le HTML"
 grep -qF '>1 à traiter · 1 à voir · 1 OK</td>' "$w/rouge.html" || ko "rouge : état de la famille Santé"
@@ -192,7 +192,7 @@ envoi ssh Connexion ssh $'Heure : 2026-12-11 10:24:42 UTC\nCompte : debian' "Shh
 gravite ssh Info "#1c64d6" "Connexion SSH"
 grep -qF '>Compte</td>' "$w/ssh.html" || ko "ssh : tableau nom : valeur"
 grep -qF '>Heure</td>' "$w/ssh.html" || ko "ssh : heure hors des détails"
-# Connexion SSH : ni état du serveur (sans rapport), ni résumé, ni titre (demande du 11 décembre).
+# Connexion SSH : ni état du serveur (sans rapport), ni résumé, ni titre.
 grep -qF 'class="gris etat"' "$w/ssh.html" && ko "ssh : rectangle de l'état du serveur"
 grep -qF 'class="blanc"' "$w/ssh.html" && ko "ssh : rectangle du résumé"
 grep -qE '^(État du serveur|Résumé)' "$w/ssh.txt" && ko "ssh : état ou résumé dans la partie texte"
@@ -248,7 +248,7 @@ grep -qF '>Raison : ailleurs.</div>' "$w/raison_milieu.html" || ko "raison_milie
 envoi phrase URGENT disque "$modele" "Shhgone URGENT : disque presque plein" # sans phrase
 grep -q 'Phrase :' "$w/phrase.txt" "$w/phrase.html" && ko "phrase : « Phrase : » sans la variable"
 SHH_ALERTE_PHRASE=essai-phrase envoi phrase URGENT disque "$modele" "Shhgone URGENT : disque presque plein"
-# En haut, à droite de « Shhgone », avant la carte (demandes du propriétaire, 11 et 14 décembre) ;
+# En haut, à droite de « Shhgone », avant la carte ;
 # partie texte : juste sous la gravité.
 [ "$(sed -n 2p "$w/phrase.txt")" = "Phrase : essai-phrase" ] || ko "phrase : texte, deuxième ligne « $(sed -n 2p "$w/phrase.txt") »"
 grep -qF 'class="phrase"' < <(grep -F 'class="marque"' "$w/phrase.html") || ko "phrase : pas en tête, à côté de la marque"
@@ -350,7 +350,7 @@ rc=0
 SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || rc=$?
 [ "$rc" = 1 ] || ko "code envoi raté : $rc"
 
-# 7. Envoi raté noté (A15) : envoi-echec seulement si le dossier d'état existe ; premier échec
+# 7. Envoi raté noté : envoi-echec seulement si le dossier d'état existe ; premier échec
 # gardé ; effacé au premier envoi réussi ; courriel_etat le dit avec la commande d'essai.
 SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || true
 [ ! -e "$w/alerte" ] || ko "envoi_echec : dossier d'état créé"

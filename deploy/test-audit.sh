@@ -40,7 +40,7 @@ grep -qxF -- "-w /srv/shhdrop/secrets -p rwa -k sensible" <<<"$lv" || ko "regles
 [ "$(head -n 1 <<<"$lv")" = "-c" ] || ko "regles_volume : -c n'est pas en premier (Rule exists arrêterait le chargement avant le verrou)"
 [ "$(tail -n 1 <<<"$lv")" = "-e 2" ] || ko "regles_volume : -e 2 n'est pas en dernier"
 [ "$(grep -c '^-e ' <<<"$lv")" = 1 ] || ko "regles_volume : -e plusieurs fois"
-# CRYPTO_KEY_USER et CRYPTO_SESSION (sshd, champ addr=) : exclus aussi (A20, vague finale).
+# CRYPTO_KEY_USER et CRYPTO_SESSION (sshd, champ addr=) : exclus aussi.
 for t in USER_LOGIN USER_AUTH USER_ACCT CRED_ACQ CRED_DISP CRED_REFR USER_START USER_END USER_ERR LOGIN CRYPTO_KEY_USER CRYPTO_SESSION; do
 	grep -qxF -- "-a never,exclude -F msgtype=$t" <<<"$lignes" || ko "regles : message $t (adresse IP) non exclu"
 done
@@ -56,7 +56,7 @@ for a in b64 b32; do
 		fi
 	done
 done
-# Bruit des robots SSH (8 décembre) : lancement de sshd avant connexion (auid non posé) exclu,
+# Bruit des robots SSH : lancement de sshd avant connexion (auid non posé) exclu,
 # avant la règle des commandes ; rien d'autre de sshd.
 for a in b64 b32; do
 	n_toujours=$(grep -nxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" | cut -d: -f1 | sed -n 1p)
@@ -185,8 +185,8 @@ appele "apt install -y --no-install-recommends auditd" || ko "pose : paquet audi
 conf=$s/etc/audit/auditd.conf
 grep -qxF 'log_file = /run/shhdrop-audit/audit.log' "$conf" || ko "pose : log_file absent de auditd.conf"
 grep -qxF 'max_log_file_action = ROTATE' "$conf" || ko "pose : max_log_file_action"
-# journal_256 (A13, vague finale) : 8 fichiers de 32 Mo (256 Mo) ; le bruit de nos minuteurs
-# (~46 Mio par jour mesurés le 8 décembre) effaçait 32 Mo en moins d'un jour.
+# journal_256 : 8 fichiers de 32 Mo (256 Mo) ; avec ~46 Mio de bruit par jour de nos minuteurs,
+# 32 Mo tiendraient moins d'un jour.
 grep -qxF 'max_log_file = 32' "$conf" || ko "journal_256 : max_log_file"
 grep -qxF 'num_logs = 8' "$conf" || ko "journal_256 : num_logs"
 # Place restante : jamais de suspension (admin_space_left plus petit que l'espace libre du tmpfs).

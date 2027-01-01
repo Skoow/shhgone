@@ -24,7 +24,7 @@
 #   6. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
 #      une seule valeur ; sans préproduction (SHH_PREPROD absent), Cache-Control de l'amont
 #      inchangé, ni marqueur, /acces/<jeton> relayé comme tout chemin, aucun témoin posé ;
-#   7. WebSocket anonyme jamais multiplexé (lot du 16 décembre, décision 14) : Caddy lancé avec
+#   7. WebSocket anonyme jamais multiplexé : Caddy lancé avec
 #      le GODEBUG de compose.yaml n'annonce pas SETTINGS_ENABLE_CONNECT_PROTOCOL en HTTP/2 (RFC
 #      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws hors de
 #      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3

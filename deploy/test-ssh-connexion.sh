@@ -108,8 +108,8 @@ duree=$((($(date +%s%N) - debut) / 1000000))
 [ "$duree" -lt 2000 ] || ko "lent : la connexion a attendu ${duree} ms"
 echo echec >"$w/mode"
 pam open_session || ko "echec : code non nul"
-# A15 : e-mail raté noté (heure, compte, empreinte ; jamais d'adresse) près du registre, pour
-# alerte.sh qui le renvoie au passage suivant.
+# E-mail raté noté (heure, compte, empreinte ; jamais d'adresse) près du registre, pour alerte.sh
+# qui le renvoie au passage suivant.
 attendre "$w/registre/non-envoye" || ko "non_envoye : e-mail raté non noté"
 grep -qE "^[0-9]+ debian SHA256:[A-Za-z0-9+/]{43}\$" "$w/registre/non-envoye" || ko "non_envoye : « $(cat "$w/registre/non-envoye" 2>/dev/null) »"
 grep -qF "$IP" "$w/registre/non-envoye" && ko "non_envoye : adresse IP"

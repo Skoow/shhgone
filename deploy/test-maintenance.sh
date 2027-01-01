@@ -62,7 +62,7 @@ debut=$(date -u -d '2026-12-02 05:00' +%s) # 06:00 à Paris (heure d'hiver, UTC+
 [ "$(stat -c '%u:%g %a' "$f")" = "$proprio 600" ] || ko "droits : $(stat -c '%u:%g %a' "$f")"
 [ -z "$(find "$d" -name '.maintenance.*')" ] || ko "fichier temporaire resté"
 grep -q '06:00 (Paris, 05:00 UTC)' <<<"$sortie" || ko "heure dite : $sortie"
-# ADMIN-17 : jours et mois en français quelle que soit la locale de la machine ; « 1er ».
+# Jours et mois en français quelle que soit la locale de la machine ; « 1er ».
 [ "$(LC_ALL=C annonce_heure "$debut")" = "mercredi 2 décembre 2026 à 06:00 (Paris, 05:00 UTC)" ] ||
 	ko "date en français : $(LC_ALL=C annonce_heure "$debut")"
 [ "$(LC_ALL=C annonce_heure "$(date -u -d '2026-12-01 05:00' +%s)")" = "mardi 1er décembre 2026 à 06:00 (Paris, 05:00 UTC)" ] ||

@@ -168,8 +168,8 @@ for tour in 1 2 3 4 5 6; do
 	done <"$L"
 	grep -qxF -- "- changé : dossier d'un piège" "$w/poser.out" || ko "poser ($tour) : « dossier d'un piège » absent"
 	grep -qE '^refaire --attendu .+ pièges posés$' "$w/integrite.log" || ko "poser ($tour) : integrite.sh refaire --attendu … « pièges posés » non lancé ($(cat "$w/integrite.log"))"
-	# A1 : contrôle d'intégrité avant tout changement ; A18 : service relancé et règles d'audit
-	# écrites AVANT la nouvelle base, drapeau de pose pendant la pose, retiré à la fin.
+	# Contrôle d'intégrité avant tout changement ; service relancé et règles d'audit écrites AVANT la
+	# nouvelle base, drapeau de pose pendant la pose, retiré à la fin.
 	[ "$(head -n 1 "$w/ordre.log")" = "integrite verifier" ] || ko "poser ($tour) : pas de contrôle d'intégrité en premier ($(paste -sd, "$w/ordre.log"))"
 	o=$(grep -nE '^(systemctl restart|surv|integrite refaire)' "$w/ordre.log" | cut -d: -f2- | sed 's/ shhdrop-pieges.service//' | paste -sd, -)
 	[ "$o" = "systemctl restart,surv,integrite refaire" ] || ko "poser ($tour) : ordre « $o » (relance, règles d'audit, puis base)"
@@ -203,8 +203,8 @@ SHH_PIEGES_RACINE=$v "$P" poser >"$w/vide.out" 2>&1 || c=$?
 [ "$c" != 0 ] || ko "poser_vide : code 0 sans dossier où poser"
 [ ! -e "$v/etc/shhdrop/pieges" ] || ko "poser_vide : liste écrite"
 
-# A1 : différences ou contrôle impossible avant la pose : rien n'est changé, liste masquée,
-# renvoi à urgence.sh integrite.
+# Différences ou contrôle impossible avant la pose : rien n'est changé, liste masquée, renvoi à
+# urgence.sh integrite.
 cp "$L" "$w/liste.avant"
 for mode in differences impossible; do
 	echo "$mode" >"$w/integ.mode"
@@ -261,7 +261,7 @@ args=$(cat "$w/inotify.args")
 grep -qxF 'Subject: Shhgone URGENT : un piège a été ouvert' "$w/courriels" || ko "ouverture : objet ($(grep '^Subject' "$w/courriels"))"
 grep -qF 'piège n°2' "$w/courriels" || ko "ouverture : « piège n°2 » absent"
 t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/courriels" | sed '1,3d')
-# Gravité seule en première ligne : le titre n'est que dans l'objet (demande du 11 décembre).
+# Gravité seule en première ligne : le titre n'est que dans l'objet.
 case $(head -n 1 <<<"$t") in URGENT) ;; *) ko "ouverture : gravité pas seule en première ligne" ;; esac
 sed -n '/^Résumé$/{n;p;q;}' <<<"$t" | grep -c '^Le piège n°2 a été ouvert à ' >/dev/null || ko "ouverture : raison absente du début du résumé"
 grep -qxF "  \$ sudo $depot/deploy/urgence.sh integrite" <<<"$t" || ko "ouverture : commande urgence.sh integrite absente ou au mauvais chemin"
@@ -271,7 +271,7 @@ read -r envoi k quand <"$w/alerte/piege" || true
 [ "$k" = 2 ] || ko "ouverture : drapeau piege sans le numéro 2 ($(cat "$w/alerte/piege"))"
 [[ $quand =~ ^[0-9]+$ ]] && [ "$envoi" = "$quand" ] || ko "ouverture : drapeau piege « $(cat "$w/alerte/piege") »"
 [ "$(stat -c %a "$w/alerte/piege")" = 600 ] || ko "ouverture : drapeau en $(stat -c %a "$w/alerte/piege")"
-# I3 : un e-mail « piège » au plus par 10 min, tous pièges confondus (quota SMTP) ; les ouvertures
+# Un e-mail « piège » au plus par 10 min, tous pièges confondus (quota SMTP) ; les ouvertures
 # suivantes sont notées (nombre, numéros), aucune perdue, et dites dans l'e-mail suivant.
 printf '%s\n%s\n%s\n' "$p2" "$p2" "$p1" >"$w/evenements"
 : >"$w/courriels"
@@ -295,8 +295,8 @@ grep -qF ': 5 ouverture(s), piège(s) n°2,1.' "$w/courriels" || ko "rafale : ou
 grep -qF 'piège n°1 a été ouvert' "$w/courriels" || ko "rafale : première ouverture absente"
 read -r nb nums _ <"$w/alerte/piege-ouvertures" 2>/dev/null || true
 [ "${nb:-}" = 44 ] && [ "${nums:-}" = 2,1,3 ] || ko "rafale : ouvertures perdues « $(cat "$w/alerte/piege-ouvertures" 2>/dev/null) »"
-# I5 : la PREMIÈRE ouverture depuis la pose est gardée (4e champ ; fenêtre de l'enquête, A10),
-# la dernière avance : « <nombre> <n°…> <dernière> <première> ».
+# La PREMIÈRE ouverture depuis la pose est gardée (4e champ : fenêtre de l'enquête), la dernière
+# avance : « <nombre> <n°…> <dernière> <première> ».
 read -r _ _ der prem <"$w/alerte/piege-ouvertures" 2>/dev/null || true
 [[ ${prem:-} =~ ^[0-9]+$ ]] && [ "$prem" = "$quand" ] || ko "premiere_ouverture : première ouverture « ${prem:-} » au lieu de $quand"
 [[ ${der:-} =~ ^[0-9]+$ ]] && [ "$der" -ge "$quand" ] || ko "premiere_ouverture : dernière ouverture « ${der:-} »"
@@ -321,7 +321,7 @@ read -r _ _ _ prem <"$w/alerte/piege-ouvertures" 2>/dev/null || true
 [ "${prem:-}" = $((quand - 50)) ] || ko "premiere_ouverture : ancien format, première « ${prem:-} »"
 cp "$w/ouvertures.sauve" "$w/alerte/piege-ouvertures"
 cp "$w/piege.sauve" "$w/alerte/piege"
-# I5 : drapeau daté de plus de 5 min dans le futur (horloge corrigée) : périmé, e-mail envoyé.
+# Drapeau daté de plus de 5 min dans le futur (horloge corrigée) : périmé, e-mail envoyé.
 printf '%s 2 %s\n' "$(($(date +%s) + 5 * 86400))" "$(($(date +%s) + 5 * 86400))" >"$w/alerte/piege"
 printf '%s\n' "$p1" >"$w/evenements"
 : >"$w/courriels"
@@ -370,7 +370,7 @@ echo liste >"$w/inotify.mode"
 : >"$w/courriels"
 "$P" surveiller >"$w/perime.out" 2>&1 || true
 [ "$(mails)" = 1 ] || ko "drapeau_perime : ouverture ignorée sans verrou tenu"
-# M10 : contrôle d'intégrité de plus de 30 min (bloqué ?) : les ouvertures ne sont plus ignorées.
+# Contrôle d'intégrité de plus de 30 min (bloqué ?) : les ouvertures ne sont plus ignorées.
 rm -f "$w/alerte/piege" "$w/stop"
 touch -d '-31 min' "$w/integ/integrite-en-cours"
 flock "$w/integ/verrou" -c "i=0; while [ ! -e '$w/stop' ] && [ \$i -lt 400 ]; do sleep 0.05; i=\$((i + 1)); done" &
@@ -407,7 +407,7 @@ c=0
 [ ! -s "$w/inotify.args" ] || ko "env : inotifywait lancé malgré deploy/.env refusé"
 cp "$w/env.sauve" "$w/env"
 
-# --- Ronde 1 de relecture ------------------------------------------------------------------------
+# --- Fuites de chemins, ordre et droits ----------------------------------------------------------
 # stderr d'inotifywait (« Couldn't watch <chemin> ») : masqué.
 printf '%s\n' "$(sed -n 2p "$L")" >"$w/evenements"
 echo erreur >"$w/inotify.mode"

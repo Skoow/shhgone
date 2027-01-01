@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Test de la sauvegarde et de la restauration de comptes.db et de stats.db (conception du compte §21.13), sur des
-# données factices, en mémoire (/dev/shm), avec le vrai serveur Go.
+# Test de la sauvegarde et de la restauration de comptes.db et de stats.db, sur des données
+# factices, en mémoire (/dev/shm), avec le vrai serveur Go.
 #
 # Ce qui est prouvé :
 #   1. un compte de test est créé par le vrai parcours (ALTCHA, inscription/debut, passkey ES256
@@ -17,10 +17,10 @@
 #      refusée sans --remplacer, et refusée base ouverte même avec --remplacer ;
 #   5. serveur relancé sur la base restaurée et la même clé : connexion par la passkey et
 #      récupération par la clé du compte de test réussies, mêmes h, passkey, enveloppe et coffre
-#      de profil ; avec une autre clé du serveur aussi (depuis le compte par passkey, K_serveur ne
-#      sert plus qu'à l'unicité des pseudos : sa perte ne perd pas les comptes, conception §7.4) ;
+#      de profil ; avec une autre clé du serveur aussi (elle ne sert qu'à l'unicité des pseudos :
+#      sa perte ne perd pas les comptes) ;
 #   6. le pseudo n'est nulle part dans la base restaurée ni dans les sorties du serveur ;
-#   7. une sauvegarde d'avant la remise à zéro (schéma 23 ou moins, D42-221) est refusée ;
+#   7. une sauvegarde de schéma 23 ou moins (D42-221) est refusée ;
 #   8. comptes supprimés depuis une sauvegarde (README §12.4, §12.5 ; D42-114) : le compte de
 #      test, sauvegardé, est supprimé par le vrai serveur (POST /api/account/delete), qui le note
 #      dans data/supprimes ; « sauvegarder.sh supprimes » l'envoie au stockage (objet

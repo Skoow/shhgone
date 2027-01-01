@@ -268,9 +268,9 @@ check "via Caddy : PUT de 6 Mio → 413" \
 	test "$(c -X PUT --data-binary "@$cli/trop.bin" -D "$cli/h-413" -o "$cli/b-413" -w '%{http_code}' "$A/api/boxes/files/segments/0")" = 413
 check "413 de Caddy : ni Server, ni Via, corps vide" bash -c "! grep -qiE '^(server|via):' '$cli/h-413' && test ! -s '$cli/b-413'"
 check "413 de Caddy : CSP, X-Frame-Options, nosniff, HSTS" bash -c "grep -qi '^content-security-policy: default-src .none.' '$cli/h-413' && grep -qi '^x-frame-options: deny' '$cli/h-413' && grep -qi '^x-content-type-options: nosniff' '$cli/h-413' && grep -qi '^strict-transport-security:' '$cli/h-413'"
-# En-têtes trop grands (audit du 12 décembre) : Caddy coupe lui-même la requête (aucune réponse,
-# code 000), ou net/http la refuse (431, ou 502 de Caddy si la connexion est fermée tôt) ; une
-# réponse, s'il y en a une, porte les en-têtes stricts, une seule fois.
+# En-têtes trop grands : Caddy coupe lui-même la requête (aucune réponse, code 000), ou net/http la
+# refuse (431, ou 502 de Caddy si la connexion est fermée tôt) ; une réponse, s'il y en a une, porte
+# les en-têtes stricts, une seule fois.
 grand=$(head -c 22000 /dev/zero | tr '\0' a)
 grandc=$(c -H "X-Grand: $grand" -D "$cli/h-431" -o /dev/null -w '%{http_code}' "$A/" || true)
 check "via Caddy : en-têtes de 22 000 octets → coupée, 431 ou 502 (reçu $grandc), en-têtes stricts si réponse" bash -c "

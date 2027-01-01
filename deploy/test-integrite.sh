@@ -133,7 +133,7 @@ b1=$(etat base)
 [[ $b1 =~ ^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$ ]] || ko "base : empreinte « $b1 »"
 grep -q "Base d'intégrité : $b1 (précédente : aucune)" "$w/base.out" || ko "base : empreinte non affichée"
 propre base
-# tutoiement (A20) : texte affiché par refaire.
+# tutoiement : texte affiché par refaire.
 grep -qE '\b(vous|votre|vos)\b' "$w/base.out" && ko "tutoiement : vouvoiement dans la sortie de refaire ($(grep -aE '\b(vous|votre|vos)\b' "$w/base.out"))"
 
 # 2. Rien de changé : silence (aucun e-mail), même empreinte.
@@ -173,8 +173,8 @@ t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/c
 grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
 grep -q '^Ce que tu dois faire$' <<<"$t" || ko "integrite_modele : bloc « Ce que tu dois faire » absent"
 grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif « sudo deploy/ » dans l'e-mail"
-# integrite_sans_refaire (A1, I7) : l'e-mail ne propose jamais « refaire » (qui accepte tout sans
-# tri) ni « deploy.sh la refait / le réinstalle » : seulement urgence.sh integrite, qui trie.
+# integrite_sans_refaire : l'e-mail ne propose jamais « refaire » (qui accepte tout sans tri) ni
+# « deploy.sh la refait / le réinstalle » : seulement urgence.sh integrite, qui trie.
 grep -qE 'integrite\.sh refaire|deploy\.sh (la refait|le réinstalle|l.installe)' "$w/change.mail" && ko "integrite_sans_refaire : l'e-mail propose de refaire la base sans tri ($(grep -aE 'refaire|deploy\.sh' "$w/change.mail" | head -n 3))"
 grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
 grep -qF ">Le contrôle d&#39;intégrité a trouvé un écart.</div>" <<<"$h" || ko "integrite_modele : raison absente du résumé HTML"
@@ -195,7 +195,7 @@ propre refaite
 lance apres verifier
 [ ! -s "$w/apres.mail" ] || ko "apres : e-mail après réinitialisation : $(grep Subject "$w/apres.mail")"
 
-# audit_rules_genere (A2) : /etc/audit/audit.rules et sa copie .prev, réécrits par augenrules au
+# audit_rules_genere : /etc/audit/audit.rules et sa copie .prev, réécrits par augenrules au
 # démarrage depuis rules.d (contrôlé), sont hors de la base : un redémarrage qui charge de
 # nouvelles règles ne donne aucune différence. rules.d et auditd.conf restent contrôlés.
 mkdir -p "$r/etc/audit/rules.d"
@@ -217,7 +217,7 @@ grep -qF -- "- changé : /etc/audit/auditd.conf" "$w/audit-regles.mail" || ko "a
 rm -rf "$r/etc/audit"
 lance audit-fin refaire "règles d'audit retirées"
 
-# liste_longue (B5) : plus de 200 différences : la liste s'arrête à 200, avec le nombre des
+# liste_longue : plus de 200 différences : la liste s'arrête à 200, avec le nombre des
 # autres, sans renvoyer à « integrite.sh verifier » (qui enverrait un URGENT de plus et ne donne
 # pas plus de 200 lignes non plus).
 mkdir -p "$r/usr/local/lib/beaucoup"
@@ -225,8 +225,8 @@ for i in $(seq 1 205); do : >"$r/usr/local/lib/beaucoup/f$i"; done
 lance longue verifier
 grep -qE -- "^- … et [0-9]+ autre\(s\)" "$w/longue.mail" || ko "liste_longue : nombre des autres absent ($(grep -a -- '- …' "$w/longue.mail"))"
 grep -qF 'integrite.sh verifier' "$w/longue.mail" && ko "liste_longue : renvoi à integrite.sh verifier"
-# liste_entiere : sans e-mail (deploy.sh, urgence.sh), toutes les lignes : deploy.sh ne pouvait
-# pas accepter des lignes non listées (installation de la 1.0.5 arrêtée, 10 décembre).
+# liste_entiere : sans e-mail (deploy.sh, urgence.sh), toutes les lignes : deploy.sh ne peut pas
+# accepter des lignes non listées.
 lance longue-entiere verifier --sans-courriel
 [ "$(grep -c -- '^- .*/usr/local/lib/beaucoup/f' "$w/longue-entiere.out")" -ge 205 ] || ko "liste_entiere : liste coupée ($(grep -c -- '^- ' "$w/longue-entiere.out") lignes)"
 grep -qE -- "^- … et [0-9]+ autre\(s\)" "$w/longue-entiere.out" && ko "liste_entiere : « … et N autre(s) » sans e-mail"
@@ -269,7 +269,7 @@ grep -q "liste fausse" "$w/etat/journal-base" && ko "attendu : refus noté au jo
 printf 'changé-droits : /etc/ssh/moduli\n' >"$w/attendu"
 lance att2 refaire --attendu "$w/attendu" "liste juste"
 [ "$(etat base)" != "$b4" ] || ko "attendu : liste juste refusée ($(cat "$w/att2.err"))"
-# phrase_env (I3) : urgence.sh phrase réécrit deploy/.env et le remet en 0600. Sortie réelle
+# phrase_env : urgence.sh phrase réécrit deploy/.env et le remet en 0600. Sortie réelle
 # (vrai AIDE) : .env en 0644 avant → « changé-droits : » (pas « changé : ») ; déjà en 0600 →
 # « changé : ». La liste attendue d'urgence.sh doit être celle-là (test-urgence.sh).
 envp=/opt/shhdrop/deploy/.env

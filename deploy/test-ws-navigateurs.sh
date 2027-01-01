@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Essai du WebSocket anonyme dans de vrais navigateurs à travers le Caddyfile de production (lot
-# de corrections du 16 décembre, tâche 7) : le WebSocket des boîtes ne doit
-# jamais partager la connexion HTTP/2 ou HTTP/3 de la page (décision 14). Sur la boucle locale :
+# Essai du WebSocket anonyme dans de vrais navigateurs à travers le Caddyfile de production : le
+# WebSocket des boîtes ne doit jamais partager la connexion HTTP/2 ou HTTP/3 de la page. Sur la boucle locale :
 # le Caddyfile (plus les 2 lignes de l'autorité interne, comme test-preprod.sh) devant un amont
 # python3 qui répond aux WebSocket par un écho et note le protocole reçu par Caddy (en-tête de banc
 # ajouté à une copie). Navigateurs de Playwright (web/node_modules) :

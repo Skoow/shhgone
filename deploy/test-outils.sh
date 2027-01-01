@@ -59,7 +59,7 @@ chmod 0644 "$e"
 		[ "$SHH_CR" = fin ] && [ "$SHH_DERNIERE" = sans-fin-de-ligne ] || exit 2
 	[ "$(bash -c 'printf %s "$SHH_A"')" = "deux mots" ] || exit 3
 ) || ko "lire_env : fichier valable mal lu (code $?)"
-# Même valeur qu'au shell d'avant (« . .env ») pour chaque forme acceptée.
+# Même valeur qu'avec « . .env » pour chaque forme acceptée.
 (
 	set -a
 	# shellcheck disable=SC1090
@@ -101,14 +101,14 @@ refuse_env ldpreload "LD_PRELOAD=/tmp/VALEUR-SECRETE.so" "LD_PRELOAD refusée"
 refuse_env compose "COMPOSE_FILE=VALEUR-SECRETE.yaml" "COMPOSE_FILE refusée"
 refuse_env minuscules "here=/tmp/VALEUR-SECRETE" "here refusée"
 refuse_env fonction "SHH_F() { touch $work/execute; }" "forme NOM=valeur attendue"
-# Variables des essais (commandes exécutées en root) : jamais lues dans .env (audit du 5 décembre).
+# Variables des essais (commandes exécutées en root) : jamais lues dans .env.
 refuse_env courriel "SHH_COURRIEL_ENVOI='touch VALEUR-SECRETE'" "SHH_COURRIEL_ENVOI refusée"
 refuse_env courriel_etat "SHH_COURRIEL_ETAT_SERVEUR='touch VALEUR-SECRETE'" "SHH_COURRIEL_ETAT_SERVEUR refusée"
 refuse_env osv "SHH_OSV_COMMANDE=/tmp/VALEUR-SECRETE" "SHH_OSV_COMMANDE refusée"
 refuse_env ca "SHH_CHECK_CA=/tmp/VALEUR-SECRETE.pem" "SHH_CHECK_CA refusée"
 refuse_env alerte "SHH_ALERTE_DOCKER='touch VALEUR-SECRETE'" "SHH_ALERTE_DOCKER refusée"
 refuse_env audit_regles "SHH_ALERTE_AUDIT_REGLES=/tmp/VALEUR-SECRETE" "SHH_ALERTE_AUDIT_REGLES refusée"
-# Liste blanche (8 décembre) : toute autre SHH_ALERTE_*, SHH_INTEGRITE_*, SHH_ENTRETIEN_DIR,
+# Liste blanche : toute autre SHH_ALERTE_*, SHH_INTEGRITE_*, SHH_ENTRETIEN_DIR,
 # SHH_ENV_FILE refusée (commande lancée en root, ou état et intégrité réduits au silence).
 refuse_env alerte_github "SHH_ALERTE_GITHUB='touch VALEUR-SECRETE'" "SHH_ALERTE_GITHUB refusée"
 refuse_env alerte_dig "SHH_ALERTE_DIG='touch VALEUR-SECRETE'" "SHH_ALERTE_DIG refusée"
@@ -196,7 +196,7 @@ chmod 0600 "$work/env-reglages"
 if ! (lire_env "$work/env-reglages" 0 && [ "$SHH_ALERTE_PHRASE" = phrase-essai ] && [ "$SHH_ALERTE_GITHUB_DEPOT" = Skoow/shhgone ]) 2>/dev/null; then
 	ko "lire_env : réglage d'alerte documenté refusé"
 fi
-# phrase_lisible (A20, décision du contrôleur du 8 décembre) : .env lisible par d'autres comptes
+# phrase_lisible : .env lisible par d'autres comptes
 # avec la phrase de reconnaissance : jamais refusé (toutes les alertes se tairaient), indiqué par
 # env_phrase_lisible=1 ; deploy.sh le remet en 0600 après son contrôle d'intégrité.
 for cas in "0644 phrase 1" "0640 phrase 1" "0600 phrase 0" "0644 sans 0"; do
@@ -436,9 +436,9 @@ grep -qE 'read -rs -p "Valeur' "$here/secret.sh" || ko "secret.sh : saisie non m
 grep -qE '^\[ -t 0 \] \|\|' "$here/secret.sh" || ko "secret.sh : terminal non exigé"
 grep -q '\[ ! -t 1 \]' "$here/lien-acces.sh" || ko "lien-acces.sh : terminal non exigé"
 grep -q '\[ ! -t 0 \] || \[ ! -t 1 \]' "$here/admin-lien.sh" || ko "admin-lien.sh : terminal non exigé"
-# Décision du propriétaire du 6 décembre (n° 36) : deverrouiller.sh exige un terminal et laisse
-# cryptsetup demander la phrase lui-même (jamais lue, passée ni écrite par le script) ; options
-# de montage fixes ; volume par UUID. preparer-machine.sh demande « o/N » avant tout changement.
+# deverrouiller.sh exige un terminal et laisse cryptsetup demander la phrase lui-même (jamais lue,
+# passée ni écrite par le script) ; options de montage fixes ; volume par UUID. preparer-machine.sh
+# demande « o/N » avant tout changement.
 d=$here/deverrouiller.sh
 grep -q '{ \[ -t 0 \] && \[ -t 1 \]; } || die' "$d" || ko "deverrouiller.sh : terminal non exigé"
 grep -qx '	cryptsetup open "$dev" "$nom" || die .*' "$d" || ko "deverrouiller.sh : ouverture du volume changée"
@@ -655,7 +655,7 @@ EOF
 	done
 	grep -qE '^  shh_comptes_cle +présent' <(tr -d '\r' <"$o-etat") || ko "etat.sh : secrets non listés"
 	# Aucune valeur de secret dans aucune sortie (sauf le lien, affiché exprès, sur un terminal
-	# seulement ; le jeton du tableau de bord ne l'est plus).
+	# seulement).
 	for v in VALEURADMIN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU; do
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
@@ -664,7 +664,7 @@ EOF
 	[ "$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')" = "$etc_avant" ] || ko "vrai /etc/shhdrop touché"
 fi
 
-# adresse_relais (commun.sh, 8 décembre) : jamais 127.0.0.1 (le pare-feu du relais y jette la
+# adresse_relais (commun.sh) : jamais 127.0.0.1 (le pare-feu du relais y jette la
 # réponse) ; SHH_TURN_IP si elle est sur la machine, sinon la source de la route par défaut.
 ar=$(sed -n '/^adresse_relais() {/,/^}/p' "$here/commun.sh")
 if [ -z "$ar" ]; then ko "commun.sh : adresse_relais absente"; else
@@ -707,7 +707,7 @@ if [ -z "$rm_f" ]; then ko "commun.sh : ressources_machine absente"; else
 fi
 # sauvegarder.sh : « ok » (fichier de la dernière réussite) jamais masqué par une variable locale.
 grep -nE 'local .*\bok\b' "$here/sauvegarder.sh" && ko "sauvegarder.sh : « local ok » masque le fichier de la dernière réussite"
-# integrite_permis (commun.sh, 8 décembre) : « changé-droits » d'un fichier suivi et changé
+# integrite_permis (commun.sh) : « changé-droits » d'un fichier suivi et changé
 # accepté si ses droits sur le disque sont exactement ceux du commit (0644 ou 0755, root) ;
 # jamais pour d'autres droits.
 ip_f=$(sed -n '/^integrite_permis() {/,/^}/p' "$here/commun.sh")

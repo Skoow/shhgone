@@ -604,7 +604,7 @@ else
 	echo "test-verrous : preprod.sh sous verrous non essayé (root et unshare avec overlay exigés : sudo deploy/test-verrous.sh)" >&2
 fi
 
-# 15. Base d'intégrité jamais refaite en aveugle (A1, vague finale) : integrite_avant et
+# 15. Base d'intégrité jamais refaite en aveugle : integrite_avant et
 #     integrite_refaire de commun.sh, avec un faux integrite.sh (mode dans $work/fi-mode) et un
 #     petit dépôt git (fichiers suivis changés depuis le commit installé : acceptés).
 fi_d=$work/fi
@@ -715,9 +715,9 @@ echo ko >"$work/fi-mode"
 fi_lance refaire-ko integrite_refaire "deploy.sh essai"
 grep -qF "NON refaite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec non dit"
 grep -qF "urgence.sh integrite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec sans commande de tri"
-# M2 : jamais de base refaite en aveugle conseillée (A1) : seulement urgence.sh integrite, qui trie.
+# Jamais de base refaite en aveugle conseillée : seulement urgence.sh integrite, qui trie.
 grep -qF 'integrite.sh refaire "' "$work/fi-refaire-ko.err" && ko "integrite_refaire : échec qui conseille integrite.sh refaire en aveugle ($(grep -F 'integrite.sh refaire' "$work/fi-refaire-ko.err"))"
-# M2 bis : refaire en échec après un contrôle d'avant qui a accepté des différences (copie du
+# refaire en échec après un contrôle d'avant qui a accepté des différences (copie du
 # dépôt avancée) : la liste acceptée est gardée en 0600 sous l'état d'intégrité (jamais /tmp),
 # affichée, avec la commande exacte refaire --attendu <ce fichier> ; urgence.sh integrite
 # seulement si celle-ci refuse aussi.
@@ -730,8 +730,8 @@ fa=$fi_d/etat/attendu-installation
 [ -f "$fa" ] && [ "$(stat -c %a "$fa")" = 600 ] || ko "liste_gardee : fichier absent ou pas en 0600 ($(stat -c %a "$fa" 2>&1))"
 if ! { grep -qxF "changé : $irr/a.txt" "$fa" && grep -qxF "ajouté : $irr/neuf" "$fa"; }; then ko "liste_gardee : liste acceptée absente ($(cat "$fa" 2>&1))"; fi
 grep -qF -- "- changé : $irr/a.txt" "$work/fi-garde.err" || ko "liste_gardee : liste non affichée"
-# Défaut 4 du 8 décembre : ce que deploy.sh écrit lui-même après le contrôle d'avant est dans la
-# liste gardée (sinon refaire --attendu refuse) ; seulement la liste du contrôle d'avant affichée.
+# Ce que deploy.sh écrit lui-même après le contrôle d'avant est dans la liste gardée (sinon
+# refaire --attendu refuse) ; seulement la liste du contrôle d'avant est affichée.
 for l in "changé : $irr/deploy/.release" "ajouté : $irr/deploy/.release.prev.commit" "ajouté : $irr/deploy/.provenance/9.9.9" \
 	"ajouté : $irr/deploy/.provenance/9.9.9/release.json" "changé : /etc/shhdrop/commit-installe"; do
 	grep -qxF -- "$l" "$fa" || ko "liste_gardee : « $l » absent"
@@ -743,7 +743,7 @@ rm -rf "$irr/deploy/.provenance"
 grep -qF "integrite.sh refaire --attendu $fa \"deploy.sh essai\"" "$work/fi-garde.err" || ko "liste_gardee : commande exacte absente ($(cat "$work/fi-garde.err"))"
 grep -F "urgence.sh integrite" "$work/fi-garde.err" | grep -cF "refuse" >/dev/null || ko "liste_gardee : urgence.sh integrite cité sans condition"
 rm -f "$fa"
-# avant_relance (M5, 8 décembre) : mode « suite », la copie avancée, le script relancé (même
+# avant_relance : mode « suite », la copie avancée, le script relancé (même
 # processus) reprend le contrôle d'avant du premier passage sans relancer AIDE, une seule fois ;
 # un fichier d'un autre processus est ignoré et effacé.
 echo diff >"$work/fi-mode"
@@ -769,7 +769,7 @@ n_r=$(grep -n 'integrite_avant_relance "$c" "$installe" || integrite_avant "$ins
 n_g=$(grep -n '^		integrite_avant_garder "$c"$' "$com" | cut -d: -f1 || true)
 n_x=$(grep -n 'exec env -u SHH_PREPROD_JETON' "$com" | cut -d: -f1 || true)
 [ -n "$n_r" ] && [ -n "$n_g" ] && [ -n "$n_x" ] && [ "$n_r" -lt "$n_g" ] && [ "$n_g" -lt "$n_x" ] || ko "verrous() : reprise ou garde du contrôle d'avant absente ou mal placée"
-# alertes_etat (M6, A15) : alertes non réglées, ou envoi raté, dits dans le bilan.
+# alertes_etat : alertes non réglées, ou envoi raté, dits dans le bilan.
 : >"$work/fi-mdp"
 fi_lance alertes eval 'SHH_ALERTE_A= SHH_ALERTE_MDP_FICHIER=$work/fi-mdp; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'
 grep -qF "NON RÉGLÉES" "$work/fi-alertes.out" || ko "alertes_etat : alertes non réglées non dites"
