@@ -101,7 +101,8 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Moyen, à faire respecter par le moteur, jamais par l'écran : une seule vue et pas de transfert d'un document à vue unique ; fin du partage de position ; qui écrit dans un
   canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions et du code secret ; message protégé (seulement pour une personne vérifiée ou après une réponse acceptée, trois essais, ouvert
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
-- Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas.
+- Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
+  permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canal-design.md`.
 - Moyen : effacement de la clé de récupération du presse-papiers après une minute ; code iPhone jamais compilé ; sur Android, il attend le retour de l'app au premier plan.
 - Moyen, **enregistrement d'un appel** : seul l'écran existe, rien n'est enregistré. Avant de le brancher : une app modifiée peut enregistrer sans le dire, et l'écran de la
   maquette enregistre dès le premier instant, avant tout refus ; l'accord de l'autre d'abord serait plus sûr, aussi pour la loi. Question au propriétaire.
@@ -327,7 +328,7 @@ Essais sur de vrais téléphones
   gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation et envoi faits. Reste (§8) :
-  écrans, texte scellé, clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
+  écrans, texte scellé (proposition au §9, à valider), clé du propriétaire et lecture des textes dans le panneau, photos, réponses écrites, « ne plus écrire ni appeler » au deuxième
   blocage, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).

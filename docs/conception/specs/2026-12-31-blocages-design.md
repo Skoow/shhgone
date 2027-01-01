@@ -122,7 +122,57 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 ## 8. Reste à faire avant d'ouvrir
 
 - App : écrans. Moteur : scellement des textes ; lire et contester son blocage (`/api/limited/…`).
-- Clé du propriétaire : format de chiffrement à choisir (HPKE, RFC 9180, proposé) et lecture dans le panneau.
+- Clé du propriétaire et lecture des textes : proposition au §9, à valider.
 - Photos, réponse écrite à la personne, réponse à qui signale.
 - « Ne plus écrire ni appeler » au deuxième blocage (§3).
 - Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.
+
+## 9. Proposition : texte scellé vers la clé du propriétaire (à valider, rien n'est codé)
+
+**Chiffrement.** HPKE (RFC 9180), mode base, par la bibliothèque déjà dans le moteur (`hpke-rs` du fournisseur d'OpenMLS), avec les paramètres
+des demandes de contact : X-Wing (X25519 et ML-KEM-768, 0x647a), HKDF-SHA-384, AES-256-GCM. Aucune dépendance nouvelle.
+
+| Élément | Valeur |
+|---|---|
+| Octets envoyés (16 384, toujours) | clé encapsulée 1 120 ‖ chiffré 15 248 ‖ étiquette 16 |
+| Clair (15 248) | version u8 ‖ jour u32 ‖ longueur u16 ‖ texte UTF-8 ‖ zéros |
+| `info` | `shhgone/v1/signalement/texte`, ou `shhgone/v1/contestation/texte` |
+| Données liées (AAD) | signalement : ik X ‖ motif ; contestation : ik |
+
+- L'AAD empêche de montrer un texte sous une autre personne ou un autre motif. Le jour est dans le clair, car le serveur garde le sien, qui peut
+  différer d'un jour. Qui signale n'est nommé nulle part : le propriétaire n'en a pas besoin.
+- Texte de 1 000 caractères au plus dans l'app, vide permis ; la taille envoyée ne change pas.
+
+**Clé publique** : 1 216 octets, écrits dans le code de l'app, donc couverts par la signature de la version. Jamais donnée par le serveur : il
+pourrait y mettre la sienne et tout lire.
+
+**Clé privée** : 32 octets au hasard, d'où la paire est dérivée (`DeriveKeyPair`). Créée sur l'ordinateur du propriétaire par un petit programme
+Go du dépôt, montrée une seule fois à lui seul, rangée dans son gestionnaire de mots de passe avec une copie hors ligne. Ni le serveur, ni le
+panneau, ni une session de développement ne la voient.
+
+**Lire** :
+
+1. Dans le panneau, « Télécharger les textes » donne un fichier encore chiffré, avec la personne visée et le motif de chacun.
+2. Le programme, lancé sur l'ordinateur du propriétaire, demande la clé en saisie masquée et affiche les textes, caractères de commande retirés. Il
+   n'écrit rien et n'ouvre aucune connexion.
+
+Le panneau ne déchiffre pas lui-même : sa page vient du serveur, qui pourrait alors prendre la clé.
+
+Le programme n'utilise que `crypto/hpke`, de la bibliothèque standard de Go. Essayé hors du dépôt avec Go 1.27.5 : il ouvre cinq demandes
+scellées par le moteur (`engine/vectors/demande-v3.json`). Des vecteurs communs seront à écrire avec le code.
+
+**Changer de clé** : une version de l'app porte la nouvelle ; le programme essaie la nouvelle puis l'ancienne, gardée 90 jours après la dernière
+version qui s'en sert. Clé volée : en changer aussitôt ; les textes encore gardés se lisent alors avec elle, d'où leur effacement à 90 jours.
+
+**Photos** (trois au plus, après le texte) : chacune chiffrée comme un fichier de conversation, sous une clé tirée au hasard et écrite dans le
+clair du texte. Il faut une route de dépôt contre le même jeton, une taille fixe et l'effacement avec le signalement. Seules les photos que la
+personne choisit partent.
+
+**App modifiée** : elle peut envoyer 16 384 octets qui ne s'ouvrent pas, ou un texte inventé. Le programme dit « illisible » ; un texte n'est
+jamais une preuve de ce que l'autre a écrit, l'écran de lecture doit le rappeler.
+
+**Limites.** Clé perdue : les textes en attente sont illisibles. Un serveur malveillant peut fabriquer un texte (la clé est publique) ou en cacher
+un ; il n'en lit aucun. Qui signale dit ce qu'il veut dans son texte, y compris des données sur d'autres : à couvrir dans le registre des traitements.
+
+**À décider par le propriétaire** : ce chiffrement ; la lecture par un programme sur son ordinateur ; le gestionnaire de mots de passe comme
+endroit de la clé.
