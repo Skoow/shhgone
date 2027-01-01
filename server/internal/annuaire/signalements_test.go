@@ -447,6 +447,41 @@ func TestContester(t *testing.T) {
 	}
 }
 
+// Décidé : levé ou banni, plus rien à contester ; gardé, une contestation déjà répondue ne se refait pas.
+func TestContesterApresLaDecision(t *testing.T) {
+	for etat, attendu := range map[int]error{Leve: ErrSansEntree, Banni: ErrSansEntree, Garde: ErrDejaContestee} {
+		b := bancSignale(t)
+		x := b.personne(t, "xavier", 40)
+		b.foule(t, x.id, 5, 3, 1)
+		if err := b.contester(x.id); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.a.Decider(b.file(t)[0].N, etat); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.contester(x.id); !errors.Is(err, attendu) {
+			t.Error(etat, err)
+		}
+	}
+}
+
+// Attaque : une lecture ou une contestation interceptée, rejouée plus tard, ou datée d'avance.
+func TestBlocageSignatureDUnAutreJour(t *testing.T) {
+	b := bancSignale(t)
+	x := b.personne(t, "xavier", 40)
+	b.foule(t, x.id, 5, 3, 1)
+	texte := make([]byte, compte.TailleTexte)
+	for ecart, attendu := range map[int]error{-2: ErrPreuve, -1: nil, 2: ErrPreuve} {
+		jour := uint32(int(b.a.jour()) + ecart)
+		if _, err := b.a.LireLimite(x.id.ik, jour, [64]byte(ed25519.Sign(x.id.priv, enonceLimite(x.id.ik, jour)))); !errors.Is(err, attendu) {
+			t.Error("lire", ecart, err)
+		}
+		if err := b.a.Contester(x.id.ik, jour, texte, [64]byte(ed25519.Sign(x.id.priv, enonceContestation(x.id.ik, jour, texte)))); !errors.Is(err, attendu) {
+			t.Error("contester", ecart, err)
+		}
+	}
+}
+
 // 90 jours après la fin d'un blocage : niveau zéro et plus rien en base ; texte d'une contestation : 30 jours.
 func TestOubliApres90Jours(t *testing.T) {
 	b := bancSignale(t)

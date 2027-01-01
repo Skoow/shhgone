@@ -6379,6 +6379,89 @@ fn blocage_lu_puis_conteste_une_fois() {
     assert_eq!(a.m.limite(None), None);
 }
 
+/// Chaque mot du serveur dit une seule chose ; ce qu'il ne dit jamais est refusé, pas deviné.
+#[test]
+fn blocage_mots_du_serveur() {
+    use Contestation::*;
+    use EtatLimite::*;
+    let lire = |change: Value| {
+        let mut o = json!({
+            "niveau": 1, "motif": 1, "debut": 0, "fin": 0, "etat": "en_cours", "contestation": "",
+        });
+        let neufs = change.as_object().unwrap().clone();
+        o.as_object_mut().unwrap().extend(neufs);
+        annuaire::lire_limite(&annuaire::Reponse {
+            statut: 200,
+            date_ms: None,
+            corps: &serde_json::to_vec(&o).unwrap(),
+        })
+    };
+    for (mot, etat) in [
+        ("en_cours", EnCours),
+        ("a_decider", ADecider),
+        ("leve", Leve),
+        ("garde", Garde),
+        ("banni", Banni),
+    ] {
+        let l = lire(json!({ "etat": mot })).unwrap().unwrap();
+        assert_eq!(l.etat, etat);
+    }
+    for (mot, c) in [("", Aucune), ("attend", Attend), ("repondue", Repondue)] {
+        let l = lire(json!({ "contestation": mot })).unwrap().unwrap();
+        assert_eq!(l.contestation, c);
+    }
+    for (n, motif) in [
+        (1, Motif::Harcelement),
+        (2, Motif::Arnaque),
+        (3, Motif::FauxNom),
+        (4, Motif::Sexuel),
+        (5, Motif::Enfant),
+        (6, Motif::Autre),
+    ] {
+        assert_eq!(lire(json!({ "motif": n })).unwrap().unwrap().motif, motif);
+    }
+    for niveau in 1..=4 {
+        let l = lire(json!({ "niveau": niveau })).unwrap().unwrap();
+        assert_eq!(l.niveau, niveau);
+    }
+    for tordue in [
+        json!({ "niveau": 0 }),
+        json!({ "niveau": 5 }),
+        json!({ "motif": 0 }),
+        json!({ "motif": 7 }),
+        json!({ "etat": "autre" }),
+        json!({ "contestation": "autre" }),
+        json!({ "contestation": null }),
+    ] {
+        let r = lire(tordue.clone());
+        assert_eq!(r, Err(annuaire::Erreur::ReponseInvalide), "{tordue}");
+    }
+}
+
+/// Contestation refusée ou coupée : rien n'est dit « en attente », et on peut la refaire.
+#[test]
+fn blocage_contestation_ratee_ne_compte_pas() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    srv.blocage = json!({
+        "niveau": 1, "motif": 2, "debut": 0, "fin": 3600, "etat": "en_cours", "contestation": "",
+    });
+    assert_eq!(lire_limite(&mut srv, &mut a, None), Ok(()));
+    let contestation = |a: &App| a.m.limite(None).unwrap().contestation;
+    srv.signalements = false;
+    let ferme = Err(refus(404, "not_found"));
+    assert_eq!(contester(&mut srv, &mut a, None), ferme);
+    assert_eq!(contestation(&a), Contestation::Aucune);
+    srv.signalements = true;
+    srv.coupee = Some("POST limited/contest");
+    assert_eq!(contester(&mut srv, &mut a, None), Err(Erreur::Reseau));
+    srv.coupee = None;
+    assert_eq!(contestation(&a), Contestation::Aucune);
+    assert_eq!(contester(&mut srv, &mut a, None), Ok(()));
+    assert_eq!(contestation(&a), Contestation::Attend);
+}
+
 /// Une identité ajoutée : sa clé, sans session, et rien ne passe à la première.
 #[test]
 fn blocage_d_une_identite_ajoutee_reste_le_sien() {
@@ -6406,9 +6489,13 @@ fn blocage_un_a_la_fois_et_ferme_en_route() {
     let actions = a.envoyer(Evenement::LireLimite { demande: 902 });
     a.derouler(&mut srv, actions);
     assert_eq!(a.demandees.remove(&902), Some(Err(Erreur::EnCours)));
+    // La réponse d'une autre requête n'est pas la sienne.
+    assert!(a.chercher(&mut srv, "alice").is_ok());
+    assert!(!a.demandees.contains_key(&901));
     let actions = a.envoyer(Evenement::Fermer);
     a.derouler(&mut srv, actions);
     assert_eq!(a.demandees.remove(&901), Some(Err(Erreur::Ferme)));
+    assert_eq!(lire_limite(&mut srv, &mut a, None), Err(Erreur::Ferme));
 }
 
 fn bloquer_geste() -> Geste {
