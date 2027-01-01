@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
 
@@ -13,10 +11,9 @@ import '../test/hote/banc.dart';
 /// (`make banc-app`).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final semer = Platform.environment['SHH_SEMER'];
   final conversations = int.parse(Platform.environment['SHH_CONVERSATIONS'] ?? '200');
 
-  test('grosse base locale', skip: semer == null ? 'make banc-app' : false, () async {
+  test('grosse base locale', skip: telephoneBinaire == null ? 'make banc-app' : false, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);
     final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
@@ -61,7 +58,7 @@ void main() {
       final l = total - semes,
           ici = min(l ~/ 4, 4900 - chezLui),
           ailleurs = groupes.isEmpty ? 0 : (l - ici) ~/ groupes.length;
-      if (l > 0) await _seme(semer!, telA, ib, {ib: ici, for (final g in groupes) g: ailleurs}, semes);
+      if (l > 0) await seme(telA, ib, {ib: ici, for (final g in groupes) g: ailleurs}, semes);
       semes = total;
       chezLui += ici;
 
@@ -111,31 +108,4 @@ Future<void> _jusque(bool Function() f) async {
     if (DateTime.now().isAfter(fin)) fail('attente vaine');
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
-}
-
-Future<void> _seme(String semer, TelephoneEssai t, String ami, Map<String, int> fils, int deja) async {
-  final g = Gardes.ouvre(t.dossier);
-  String b64(List<int> o) => base64Url.encode(o).replaceAll('=', '');
-  final p = await Process.start(semer, []);
-  final q = {
-    'cle': b64(t.trousseau['contenu']!),
-    'ami': ami,
-    'deja': deja,
-    'fils': [
-      for (final MapEntry(:key, :value) in fils.entries) [key, value],
-    ],
-  };
-  p.stdin
-    ..writeln(jsonEncode(q))
-    ..writeAll([for (final MapEntry(:key, :value) in g.tout.entries) '$key ${b64(value)}'], '\n');
-  p.stdin.close().ignore();
-  p.stderr.transform(utf8.decoder).listen(stderr.write);
-  final l = await p.stdout.transform(utf8.decoder).transform(const LineSplitter()).toList();
-  if (await p.exitCode != 0) fail('semer');
-  g.ecris([
-    for (final x in l)
-      if (x.split(' ') case [final nom, final o]) (nom, base64Url.decode(base64Url.normalize(o))),
-  ]);
-  if (!g.assure()) fail('disque');
-  g.ferme();
 }

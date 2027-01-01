@@ -1,4 +1,4 @@
-.PHONY: test test-engine test-moteur-serveur test-hotes test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
+.PHONY: test test-engine test-moteur-serveur test-hotes banc-app test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
 
 test: test-engine test-go test-web test-e2e
 
@@ -23,6 +23,12 @@ test-hotes:
 	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
 	cd engine && cargo build --locked -p shhdrop-pont --lib --examples
 	cd app && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_PONT="$(CURDIR)/engine/target/debug/libshhdrop_pont.so" SHH_TELEPHONE="$(CURDIR)/engine/target/debug/examples/telephone" flutter test --no-pub test/hote
+
+# Ce que coûte une grosse base locale (ouverture, message reçu et envoyé, disque), moteur en version optimisée.
+banc-app:
+	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
+	cd engine && cargo build --locked --release -p shhdrop-pont --lib --examples
+	cd app && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_PONT="$(CURDIR)/engine/target/release/libshhdrop_pont.so" SHH_TELEPHONE="$(CURDIR)/engine/target/release/examples/telephone" flutter test --no-pub --timeout none outils/banc_test.dart
 
 test-go:
 	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./...

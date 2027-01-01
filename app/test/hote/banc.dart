@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/medias.dart';
 import 'package:flutter_test/flutter_test.dart' show fail;
 import 'package:shhgone/hote/plateforme.dart';
@@ -314,4 +315,32 @@ Future<void> amis(SourceMoteur x, SourceMoteur y) async {
   await attend(() => y.demandes.isNotEmpty, 'demande');
   y.repondsDemande(y.demandes.single, accepte: true);
   await attend(() => [x, y].every((s) => s.contacts.any((p) => p.id == (s == x ? y : x).moi.id)), 'contacts');
+}
+
+/// App fermée : copies du premier message de la discussion [ami] dans chacun des [fils], [deja] étant déjà semées.
+Future<void> seme(TelephoneEssai t, String ami, Map<String, int> fils, int deja) async {
+  final g = Gardes.ouvre(t.dossier);
+  String b64(List<int> o) => base64Url.encode(o).replaceAll('=', '');
+  final p = await Process.start('${File(telephoneBinaire!).parent.path}/semer', []);
+  final q = {
+    'cle': b64(t.trousseau['contenu']!),
+    'ami': ami,
+    'deja': deja,
+    'fils': [
+      for (final MapEntry(:key, :value) in fils.entries) [key, value],
+    ],
+  };
+  p.stdin
+    ..writeln(jsonEncode(q))
+    ..writeAll([for (final MapEntry(:key, :value) in g.tout.entries) '$key ${b64(value)}'], '\n');
+  p.stdin.close().ignore();
+  p.stderr.transform(utf8.decoder).listen(stderr.write);
+  final l = await p.stdout.transform(utf8.decoder).transform(const LineSplitter()).toList();
+  if (await p.exitCode != 0) fail('semer');
+  g.ecris([
+    for (final x in l)
+      if (x.split(' ') case [final nom, final o]) (nom, base64Url.decode(base64Url.normalize(o))),
+  ]);
+  if (!g.assure()) fail('disque');
+  g.ferme();
 }
