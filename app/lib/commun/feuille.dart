@@ -4,12 +4,13 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'composants.dart';
 
-/// Une feuille qui monte du bas : on la ferme en la tirant, en touchant dehors ou par la croix.
+/// Une feuille qui monte du bas : on la ferme en la tirant, en touchant dehors ou par la croix, sauf si elle [retient].
 Future<T?> feuille<T>(
   BuildContext context, {
   String? titre,
   String? info,
   Widget? suite,
+  bool retient = false,
   required WidgetBuilder contenu,
 }) {
   final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
@@ -20,7 +21,10 @@ Future<T?> feuille<T>(
       (x) => Th(
         c: th.c,
         police: th.police,
-        child: _Corps(titre: titre, info: info, suite: suite, contenu: contenu),
+        child: PopScope(
+          canPop: !retient,
+          child: _Corps(titre: titre, info: info, suite: suite, retient: retient, contenu: contenu),
+        ),
       ),
     ),
   );
@@ -65,9 +69,10 @@ class _Feuille<T> extends PopupRoute<T> {
 }
 
 class _Corps extends StatefulWidget {
-  const _Corps({this.titre, this.info, this.suite, required this.contenu});
+  const _Corps({this.titre, this.info, this.suite, this.retient = false, required this.contenu});
   final String? titre, info;
   final Widget? suite;
+  final bool retient;
   final WidgetBuilder contenu;
 
   @override
@@ -85,7 +90,7 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
   }
 
   void _lache(DragEndDetails d) {
-    if (_bas.value > 110 || d.velocity.pixelsPerSecond.dy > 700) {
+    if (!widget.retient && (_bas.value > 110 || d.velocity.pixelsPerSecond.dy > 700)) {
       Navigator.of(context).pop();
     } else {
       _bas.animateTo(0, curve: vite);
@@ -123,7 +128,10 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                         width: 40,
                         height: 4,
                         margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(color: c.trait, borderRadius: BorderRadius.circular(3)),
+                        decoration: BoxDecoration(
+                          color: widget.retient ? null : c.trait,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
                       ),
                     ),
                     if (widget.titre != null)
@@ -154,7 +162,7 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                   ],
                 ),
               ),
-              if (widget.titre != null)
+              if (widget.titre != null && !widget.retient)
                 Positioned(
                   right: 16,
                   top: 20,

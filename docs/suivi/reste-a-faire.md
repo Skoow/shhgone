@@ -105,7 +105,10 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
 - Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
   permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canal-design.md`.
-- Moyen : effacement de la clé de récupération du presse-papiers après une minute ; sur Android, il attend le retour de l'app au premier plan.
+- Faible : la clé de récupération copiée reste dans le presse-papiers, où une autre app affichée peut la lire (D42-280, choix du propriétaire). Elle est cachée dans
+  l'aperçu d'Android et ne part pas vers un autre appareil Apple.
+- Moyen, **discussion cachée** : la personne quitte aussi Contacts, Appels, les Moments et le choix d'un contact. Elle se voit encore dans la carte, les catégories, les
+  listes de la confidentialité et les membres d'un groupe commun ; à trancher avec la maquette.
 - Moyen, **enregistrement d'un appel** : seul l'écran existe, rien n'est enregistré. Avant de le brancher : une app modifiée peut enregistrer sans le dire, et l'écran de la
   maquette enregistre dès le premier instant, avant tout refus ; l'accord de l'autre d'abord serait plus sûr, aussi pour la loi. Question au propriétaire.
 - Moyen : pendant un appel réduit, la barre du haut ne dit pas que l'appel s'enregistre (la maquette non plus). À trancher avec la question précédente.

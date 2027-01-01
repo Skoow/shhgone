@@ -30,8 +30,9 @@ class _EcranAppelsState extends State<EcranAppels> {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), n = s.maintenant;
+    final appels = s.appels.where((a) => !s.cachee(a.avec));
     final l = [
-      for (final a in s.appels)
+      for (final a in appels)
         if (switch (_tri) {
           _Tri.tous => true,
           _Tri.manques => a.sens == SensAppel.manque,
@@ -53,7 +54,7 @@ class _EcranAppelsState extends State<EcranAppels> {
               Filtre(
                 'Manqués',
                 choisi: _tri == _Tri.manques,
-                nombre: s.appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
+                nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
                 fondNombre: const Color(0xFFCF2F4B),
                 onTap: () => trie(_Tri.manques),
               ),

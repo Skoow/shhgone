@@ -74,7 +74,7 @@ class RangeeMoments extends StatelessWidget {
               ),
               if (miens.isNotEmpty)
                 _Vignette(miens.last, nom: 'Le mien', onTap: () => _ouvre(context, (_) => const _Vue(null))),
-              for (final (p, l) in s.moments)
+              for (final (p, l) in s.moments.where((m) => !s.cachee(m.$1.id)))
                 _Vignette(
                   l.last,
                   de: p,

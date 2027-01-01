@@ -384,7 +384,7 @@ void main() {
     await touche(t, "J'ai au moins 15 ans et j'accepte les conditions");
     await touche(t, 'Créer mon compte');
     expect(find.text('K7QF'), findsOne);
-    await touche(t, "Je l'ai gardée");
+    await gardeClef(t);
     expect(s.porte, Porte.bienvenue);
     await touche(t, find.text('Passer'));
     expect(s.porte, Porte.ouverte);

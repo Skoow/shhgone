@@ -77,7 +77,7 @@ Future<void> choisisContact(BuildContext context, String titre, ValueChanged<Per
       contenu: (f) => Column(
         children: [
           for (final p in Donnees.of(f).contacts)
-            if (p.id != sauf)
+            if (p.id != sauf && !Donnees.of(f).cachee(p.id))
               Touche(
                 onTap: () {
                   Navigator.of(f).pop();

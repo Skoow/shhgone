@@ -741,7 +741,19 @@ final Map<String, Chemin> ecrans = {
   'guide': (t) async {
     await ecrans['valider']!(t);
     await touche(t, 'Créer mon compte');
-    await touche(t, "Je l'ai gardée");
+    await gardeClef(t);
+  },
+  'clemontree': (t) async {
+    await ecrans['valider']!(t);
+    await touche(t, 'Créer mon compte');
+  },
+  'clecopiee': (t) async {
+    await ecrans['clemontree']!(t);
+    await touche(t, 'Copier');
+  },
+  'clegroupe': (t) async {
+    await ecrans['clecopiee']!(t);
+    await touche(t, 'Suivant');
   },
   'guide2': (t) async {
     await ecrans['guide']!(t);

@@ -21,14 +21,13 @@ import UniformTypeIdentifiers
       .setMethodCallHandler(plateforme.traite)
     FlutterMethodChannel(name: "shhgone/medias", binaryMessenger: prise.messenger())
       .setMethodCallHandler(medias.traite)
-    // Un secret copié : jamais partagé avec un autre appareil, effacé par le système après une minute.
+    // Un secret copié : jamais partagé avec un autre appareil.
     FlutterMethodChannel(name: "shhgone/copie", binaryMessenger: prise.messenger()).setMethodCallHandler { appel, rend in
       guard appel.method == "secret", let texte = appel.arguments as? String else {
         return rend(FlutterMethodNotImplemented)
       }
       UIPasteboard.general.setItems(
-        [[UTType.utf8PlainText.identifier: texte]],
-        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+        [[UTType.utf8PlainText.identifier: texte]], options: [.localOnly: true])
       rend(nil)
     }
   }

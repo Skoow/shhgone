@@ -50,6 +50,37 @@ void main() {
     expect(find.text('Cachées'), findsNothing);
   });
 
+  testWidgets('cachée : la personne quitte aussi Contacts et Appels', (t) async {
+    final s = await ouvre(t);
+    for (final a in s.appels) {
+      if (!s.contacts.any((p) => p.id == a.avec)) continue;
+      s.cacheDiscussion(a.avec, true);
+    }
+    final noms = [
+      for (final p in s.contacts)
+        if (s.cachee(p.id)) p,
+    ];
+    expect(noms, isNotEmpty);
+    await pose(t);
+    for (final o in ['Contacts', 'Appels']) {
+      await onglet(t, o);
+      for (final p in noms) {
+        expect(find.text(p.nom), findsNothing, reason: '${p.nom}, $o');
+      }
+    }
+    await touche(t, 'Nouvel appel');
+    for (final p in noms) {
+      expect(find.text(p.nom), findsNothing);
+    }
+    await touche(t, 'Fermer');
+
+    // Chercher son nom de compte ne dit pas qu'elle est là.
+    await onglet(t, 'Contacts');
+    await t.enterText(find.byType(EditableText), noms.first.compte);
+    await pose(t);
+    expect(find.text('Ajouter @${noms.first.compte}'), findsOne);
+  });
+
   testWidgets('verrouillée : rien ne se lit avant le bon code, redemandé à chaque entrée', (t) async {
     final s = await ouvre(t);
     s.regle(s.reglages.choisit(Choix.ouverture, 1));

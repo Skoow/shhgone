@@ -54,9 +54,10 @@ class _EcranContactsState extends State<EcranContacts> {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), tape = _cherche.text.trim(), mot = nu(tape);
     final nom = tape.startsWith('@') ? tape.substring(1) : tape;
-    final inconnu = compteValable(nom) && [...s.contacts, s.moi].every((p) => nu(p.compte) != nu(nom));
+    final visibles = s.contacts.where((p) => !s.cachee(p.id));
+    final inconnu = compteValable(nom) && [...visibles, s.moi].every((p) => nu(p.compte) != nu(nom));
     final l = [
-      for (final p in s.contacts)
+      for (final p in visibles)
         if (mot.isEmpty || nu(p.nom).contains(mot) || p.compte.contains(mot)) p,
     ];
     final favoris = mot.isEmpty ? l.where((p) => p.favori).toList() : const <Personne>[];

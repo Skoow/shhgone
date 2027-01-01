@@ -356,6 +356,9 @@ abstract class Source extends ChangeNotifier {
   Future<void> poseCodeSecret(String code) async {}
   void cacheDiscussion(String discussion, bool oui) {}
 
+  /// Une personne cachée ne se voit pas non plus dans Contacts et Appels.
+  bool cachee(String id) => discussion(id)?.cachee ?? false;
+
   /// Vides tant que [montreCachees] n'a pas reçu le bon code.
   List<Discussion> get cachees => const [];
 

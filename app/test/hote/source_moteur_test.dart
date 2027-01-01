@@ -100,7 +100,7 @@ void main() {
     await touche(t, find.bySemanticsLabel("J'ai au moins 15 ans et j'accepte les conditions"));
     await touche(t, find.text('Créer mon compte'));
     await attend(() => telA.gestes > 0 && find.textContaining('récupération').evaluate().isNotEmpty, 'clé montrée');
-    await touche(t, find.text("Je l'ai gardée"));
+    await gardeClef(t);
     await touche(t, find.text('Passer'));
     await attend(() => a.porte == Porte.ouverte, 'compte ouvert');
     expect(find.text('Discussions').hitTestable(), findsWidgets);

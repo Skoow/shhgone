@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -22,31 +23,95 @@ Future<void> montreClef(BuildContext context, String clef) => feuille(
   info:
       "Elle ouvre le compte en cas de perte du téléphone. Nous n'y avons pas accès\u202F: sans elle ni passkey, le compte "
       'est perdu.',
-  contenu: (f) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _Huit([for (final g in clef.split('-')) Text(g, style: _lettres(f))]),
-      const SizedBox(height: 18),
-      Row(
-        spacing: 10,
-        children: [
-          Expanded(child: Gros("Je l'ai gardée", petit: true, onTap: () => Navigator.of(f).pop())),
-          Expanded(
-            child: Gros(
+  retient: true,
+  contenu: (_) => _Montre(clef.split('-')),
+);
+
+enum _Pas { neuve, copiee, groupe }
+
+/// La clé, puis un de ses groupes à retaper : la preuve qu'elle est gardée.
+class _Montre extends StatefulWidget {
+  const _Montre(this.clef);
+  final List<String> clef;
+  @override
+  State<_Montre> createState() => _MontreState();
+}
+
+class _MontreState extends State<_Montre> {
+  final _tape = TextEditingController(), _demande = Random().nextInt(8);
+  var _pas = _Pas.neuve, _faux = false;
+
+  @override
+  void dispose() {
+    _tape.dispose();
+    super.dispose();
+  }
+
+  void _va(_Pas p) => setState(() => _pas = p);
+
+  void _finis() {
+    final t = _tape.text.toUpperCase().replaceAll('O', '0').replaceAll(RegExp('[IL]'), '1');
+    if (t == widget.clef[_demande]) return Navigator.of(context).pop();
+    setState(() => _faux = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groupe = _pas == _Pas.groupe;
+    Widget deux(Widget a, Widget b) => Row(
+      spacing: 10,
+      children: [
+        Expanded(child: a),
+        Expanded(child: b),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (groupe) ...[
+          Text('Retaper le groupe ${_demande + 1}', style: style(15.5, 400, Th.of(context).gris)),
+          const SizedBox(height: 10),
+          Case(
+            child: Champ(
+              texte: _tape,
+              indice: '4 caractères',
+              nom: 'Groupe ${_demande + 1}',
+              taille: 24,
+              graisse: 620,
+              centre: true,
+              suggestions: false,
+              filtres: [LengthLimitingTextInputFormatter(4)],
+              onChanged: (_) => setState(() => _faux = false),
+            ),
+          ),
+          _Erreur(_faux ? 'Ce groupe ne correspond pas' : null),
+        ] else
+          _Huit([for (final g in widget.clef) Text(g, style: _lettres(context))]),
+        const SizedBox(height: 18),
+        switch (_pas) {
+          _Pas.neuve => deux(
+            Gros("Je l'ai gardée", petit: true, onTap: () => _va(_Pas.groupe)),
+            Gros(
               'Copier',
               petit: true,
               genre: Genre.doux,
               onTap: () {
-                copieSecret(clef);
-                dit(f, 'Clé copiée', icone: 'copy');
+                copieSecret(widget.clef.join('-'));
+                dit(context, 'Clé copiée', icone: 'copy');
+                _va(_Pas.copiee);
               },
             ),
           ),
-        ],
-      ),
-    ],
-  ),
-);
+          _Pas.copiee => Gros('Suivant', petit: true, onTap: () => _va(_Pas.groupe)),
+          _Pas.groupe => deux(
+            Gros('Précédent', petit: true, genre: Genre.doux, onTap: () => _va(_Pas.copiee)),
+            Gros('Continuer', petit: true, onTap: _tape.text.length == 4 ? _finis : null),
+          ),
+        },
+      ],
+    );
+  }
+}
 
 Future<void> changeClef(BuildContext context) async {
   final s = Donnees.lis(context);

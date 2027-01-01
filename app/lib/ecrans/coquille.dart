@@ -124,7 +124,7 @@ class _Barre extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context);
-    final manques = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque).length;
+    final manques = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque && !s.cachee(a.avec)).length;
     final autres = [
       for (final i in s.identites)
         if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,

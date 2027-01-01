@@ -8,7 +8,6 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val copie by lazy { Copie(applicationContext) }
     private val medias by lazy { Medias(this) }
 
     override fun onCreate(etat: Bundle?) {
@@ -22,7 +21,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/copie").setMethodCallHandler { appel, rend ->
             val texte = appel.arguments as? String
             if (appel.method == "secret" && texte != null) {
-                copie.garde(texte)
+                copieSecret(applicationContext, texte)
                 rend.success(null)
             } else {
                 rend.notImplemented()
@@ -47,10 +46,5 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         medias.quitte()
         super.onDestroy()
-    }
-
-    override fun onWindowFocusChanged(oui: Boolean) {
-        super.onWindowFocusChanged(oui)
-        copie.fenetre(oui)
     }
 }

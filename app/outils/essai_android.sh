@@ -30,11 +30,6 @@ attendu=$(python3 -c 'import hashlib; print(hashlib.md5(bytes(i * 7 & 255 for i 
 for f in 'Essai.pdf' "$("${adb[@]}" shell 'ls /sdcard/Download' | tr -d '\r' | grep '(')"; do
 	recu=$("${adb[@]}" shell "md5sum '/sdcard/Download/$f'")
 	echo "$f : $recu"
-	for _ in 1 2 3 4 5; do "${adb[@]}" exec-out "cat '/sdcard/Download/$f'" | python3 -c '
-import sys
-a, b = sys.stdin.buffer.read(), bytes(i * 7 & 255 for i in range(1 << 20)) * 2
-d = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
-print(len(a), d, d is not None and (a[d - 8:d + 80], b[d - 8:d + 24]))'; done
 	[ "${recu%% *}" = "$attendu" ]
 done
 grep -q 'ESSAI : premier écran' "$sortie"
