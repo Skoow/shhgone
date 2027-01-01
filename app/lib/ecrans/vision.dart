@@ -26,8 +26,8 @@ Future<void> voisDocument(
   return mot == null ? l : Abri(child: l);
 });
 
-/// Une photo, ou la première image d'une vidéo, entière avant son envoi.
-Future<void> voisPhoto(BuildContext context, Photo p) => vision(
+/// Une photo, ou la première image d'une vidéo, entière. [onTelecharge] : elle ne va sur le téléphone que par lui.
+Future<void> voisPhoto(BuildContext context, Photo p, {bool avant = false, VoidCallback? onTelecharge}) => vision(
   context,
   (x) => ColoredBox(
     color: const Color(0xFF05100F),
@@ -38,7 +38,34 @@ Future<void> voisPhoto(BuildContext context, Photo p) => vision(
           maxScale: 4,
           child: Image.memory(p.image!, fit: BoxFit.contain, semanticLabel: p.film == null ? 'Photo' : 'Vidéo'),
         ),
-        const _Sortie(avant: true),
+        _Sortie(avant: avant),
+        if (onTelecharge != null)
+          Positioned(
+            left: 32,
+            right: 32,
+            bottom: 24 + MediaQuery.paddingOf(x).bottom,
+            child: Center(
+              child: Touche(
+                onTap: () {
+                  Navigator.of(x).pop();
+                  onTelecharge();
+                },
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(24)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 9,
+                    children: [
+                      const Ic('download-simple', taille: 20, couleur: _blanc),
+                      Text('Télécharger', style: style(16, 600, _blanc)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     ),
   ),

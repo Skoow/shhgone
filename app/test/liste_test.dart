@@ -154,10 +154,6 @@ void main() {
 
     await t.longPress(find.bySemanticsLabel('Discussions').last);
     await pose(t);
-    await touche(t, find.text('Tout'));
-    expect(find.text('${s.discussions.length} choisies'), findsOne);
-    await touche(t, find.text('Tout'));
-    expect(find.text('Choisir'), findsOne);
     await touche(t, find.text('Max'));
     await touche(t, 'Supprimer');
     expect(find.text('Sur ce téléphone seulement'), findsOne);
@@ -178,5 +174,24 @@ void main() {
     await touche(t, find.text('Proposer à Lina'));
     expect(s.themeDuo('lina')!.theme, s.themes.single);
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('six catégories tiennent sur un petit écran, sans couleur en double', (t) async {
+    final s = await ouvre(t, taille: etroit);
+    s.rangeCategories([
+      ...s.categories,
+      for (final (i, n) in ['Un nom assez long', 'Voisins'].indexed) Categorie(n, couleur: 4 + 2 * i, icone: 20 + i),
+    ]);
+    await pose(t);
+    expect(s.categories, hasLength(6));
+    await touche(t, find.bySemanticsLabel(RegExp('^Un nom assez long')));
+    expect(find.text('Un nom assez long'), findsNothing);
+    for (final k in s.categories) {
+      expect(t.getRect(find.bySemanticsLabel(RegExp('^${k.nom}'))).right, lessThanOrEqualTo(320));
+    }
+    await touche(t, 'Toutes les catégories');
+    await touche(t, find.text('Modifier'));
+    await touche(t, 'Modifier Voisins');
+    expect(find.bySemanticsLabel(RegExp(r'^(Bleu|Violet|Rose|Orange|Ambre|Vert|Turquoise|Gris)$')), findsNWidgets(3));
   });
 }

@@ -28,7 +28,7 @@ int suisCategorie(List<Categorie> avant, List<Categorie> l, int rang) {
   return rang <= l.length && !avant.contains(l[rang - 1]) ? rang : 0;
 }
 
-/// Toutes les catégories, les huit comprises. Rend le rang choisi (0 : toutes), ou rien.
+/// Toutes les catégories, en liste. Rend le rang choisi (0 : toutes), ou rien.
 Future<int?> choisisCategorie(BuildContext context, int choisie) => feuille<int>(
   context,
   titre: 'Catégories',
@@ -536,16 +536,18 @@ class _ReglageState extends State<_Reglage> {
         const SizedBox(height: 6),
         Row(
           children: [
+            // Une couleur prise par une autre n'est plus proposée.
             for (final (i, (nom, _, _)) in Categorie.couleurs.indexed)
-              Expanded(
-                child: Touche(
-                  nom: nom,
-                  choisi: i + 1 == _couleur,
-                  retrait: .88,
-                  onTap: () => setState(() => _couleur = i + 1),
-                  child: SizedBox(height: 44, child: Center(child: _Rond(i + 1, i + 1 == _couleur))),
+              if (!_s.categories.any((k) => k != _de && k.teinte == i + 1))
+                Expanded(
+                  child: Touche(
+                    nom: nom,
+                    choisi: i + 1 == _couleur,
+                    retrait: .88,
+                    onTap: () => setState(() => _couleur = i + 1),
+                    child: SizedBox(height: 44, child: Center(child: _Rond(i + 1, i + 1 == _couleur))),
+                  ),
                 ),
-              ),
           ],
         ),
         const SizedBox(height: 16),

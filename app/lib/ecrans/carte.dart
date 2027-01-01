@@ -78,10 +78,6 @@ class _EcranCarteState extends State<EcranCarte> {
       for (final id in z.membres)
         if ((s.personne(id), s.position(id)) case (final p?, final o?)) (p, o),
     ];
-    final partages = [
-      for (final p in s.contacts)
-        if (s.partageVers(p.id)) p.nom,
-    ];
     final surs = [
       for (final id in z.membres)
         if (s.urgence(id) != Urgence.non) s.personne(id)!.nom,
@@ -147,20 +143,24 @@ class _EcranCarteState extends State<EcranCarte> {
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 10, 32, 14),
             child: Text(
-              'Personne ne partage sa position ici',
+              "Chacun accepte avant d'apparaître ici.",
               textAlign: TextAlign.center,
               style: style(16, 400, c.gris),
             ),
-          )
-        else
-          Groupe(filet: 81, [for (final (p, o) in surCarte) _Proche(p, o, cercle: z.id)]),
-        Groupe([
-          Ligne(
-            'map-pin',
-            'Ma position partagée',
-            valeur: partages.isEmpty ? 'Personne ne la voit' : 'Avec ${enumere(partages)}',
-            onTap: () => maPosition(context),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 4, 30, 8),
+          child: Row(
+            children: [
+              Expanded(child: Text('Membres', style: style(14.5, 500, c.gris))),
+              Text('Me voit', style: style(14.5, 500, c.gris)),
+            ],
+          ),
+        ),
+        Groupe(filet: 81, [
+          for (final (p, o) in surCarte) _Proche(p, o, cercle: z.id),
+          for (final id in z.membres)
+            if ((s.personne(id), s.position(id)) case (final p?, null)) _Proche(p, null, cercle: z.id),
         ]),
         Groupe(titre: 'Pour ${z.nom}', [
           Ligne(
@@ -249,12 +249,12 @@ class _MiniCarteState extends State<_MiniCarte> {
 class _Proche extends StatelessWidget {
   const _Proche(this.p, this.o, {required this.cercle});
   final Personne p;
-  final Position o;
+  final Position? o;
   final String cercle;
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context);
+    final s = Donnees.of(context), c = Th.of(context), o = this.o, vu = s.partageVers(p.id);
     Widget marque(String icone, String t, Color k) => Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Row(
@@ -278,35 +278,37 @@ class _Proche extends StatelessWidget {
         Expanded(
           child: Touche(
             retrait: .985,
-            onTap: () => ouvreCarte(context, cercle, sur: p.id),
+            onTap: o == null
+                ? () => ficheProche(context, p.id, cercle: cercle)
+                : () => ouvreCarte(context, cercle, sur: p.id),
             child: Container(
               constraints: const BoxConstraints(minHeight: 72),
-              padding: const EdgeInsets.fromLTRB(0, 8, 16, 8),
-              child: Row(
-                spacing: 10,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p.nom, style: style(16, 500, c.encre).copyWith(height: 1.3)),
-                        Text(o.adresse, style: style(14.5, 450, c.gris).copyWith(height: 1.3)),
-                        if (o.batterie != null)
-                          marque('moon', 'Téléphone éteint', Color(c.nuit ? 0xFFFFC061 : 0xFF9A5B00)),
-                        if (s.urgence(p.id) == Urgence.oui)
-                          marque(
-                            'shield-check!',
-                            "Recherche d'urgence activée",
-                            Color(c.nuit ? 0xFF35C98A : 0xFF178A5B),
-                          ),
-                      ],
+                  Text.rich(
+                    TextSpan(
+                      text: p.nom,
+                      children: [if (o != null) TextSpan(text: '  ${recue(s, o)}', style: style(13.5, 400, c.gris))],
                     ),
+                    style: style(16, 500, c.encre).copyWith(height: 1.3),
                   ),
-                  Text(recue(s, o), style: style(13.5, 400, c.gris)),
+                  Text(o?.adresse ?? 'Position masquée', style: style(14.5, 450, c.gris).copyWith(height: 1.3)),
+                  if (o?.batterie != null) marque('moon', 'Téléphone éteint', Color(c.nuit ? 0xFFFFC061 : 0xFF9A5B00)),
+                  if (s.urgence(p.id) == Urgence.oui)
+                    marque('shield-check!', "Recherche d'urgence activée", Color(c.nuit ? 0xFF35C98A : 0xFF178A5B)),
                 ],
               ),
             ),
           ),
+        ),
+        Touche(
+          coche: vu,
+          nom: '${p.nom} voit ma position',
+          onTap: () => s.partage(p.id, !vu),
+          child: SizedBox(width: 68, height: 56, child: Center(child: Interrupteur(vu))),
         ),
       ],
     );

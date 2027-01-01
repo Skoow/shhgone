@@ -92,7 +92,7 @@ void main() {
     await t.enterText(find.byType(EditableText), "Voici l'adresse");
     await pose(t);
     await touche(t, 'Envoyer');
-    expect(s.messages('sarah').last.modifie, true);
+    expect(s.messages('sarah').where((m) => m.modifie), hasLength(1));
     expect(find.text('modifié'), findsOne);
   });
 
@@ -211,7 +211,7 @@ void main() {
 
   testWidgets('répondre aux demandes', (t) async {
     final s = await ouvre(t);
-    await touche(t, '3 demandes reçues');
+    await touche(t, find.text('3 demandes'));
     await touche(t, 'Refuser');
     await touche(t, 'Accepter');
     expect(s.demandes, hasLength(1));

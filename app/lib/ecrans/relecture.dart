@@ -137,7 +137,7 @@ class _RelectureState extends State<_Relecture> {
       children: [
         AOuvrir(
           nom: p.film == null ? 'la photo' : 'la vidéo',
-          onOuvre: () => voisPhoto(context, p),
+          onOuvre: () => voisPhoto(context, p, avant: true),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 300),
             child: Stack(

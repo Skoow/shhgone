@@ -178,10 +178,7 @@ class _Places extends MultiChildLayoutDelegate {
     final he = emojis ? e.height + 8 : 0.0;
     final p = layoutChild(
       _Id.panneau,
-      BoxConstraints(
-        maxWidth: t.width <= 350 ? 280 : 296,
-        maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56)),
-      ),
+      BoxConstraints(maxWidth: 236, maxHeight: max(120, bas - haut - he - 10 - min(r.height, 56))),
     );
     final h = min(r.height, max(0.0, bas - haut - he - p.height - 10));
     final y = max(haut + he, min(r.top, bas - p.height - 10 - h));
@@ -261,7 +258,7 @@ class _Panneau extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), petit = MediaQuery.sizeOf(context).width <= 350;
+    final c = Th.of(context);
     Widget rond(String icone, double cote, double dessin, Color fond, Color encre) => Container(
       width: cote,
       height: cote,
@@ -273,15 +270,15 @@ class _Panneau extends StatelessWidget {
       onTap: () => _puis(context, x.fait),
       retrait: .985,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 50),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         child: Row(
           spacing: 13,
           children: [
             x.danger
-                ? rond(x.icone, 36, 20, melange(c.danger, c.carte, .1), c.danger)
-                : rond(x.icone, 36, 20, melange(c.encre, c.carte, .06), melange(c.encre, c.carte, .78)),
-            Expanded(child: Text(x.nom, style: style(16.5, 500, x.danger ? c.danger : c.encre))),
+                ? rond(x.icone, 32, 19, melange(c.danger, c.carte, .1), c.danger)
+                : rond(x.icone, 32, 19, melange(c.encre, c.carte, .06), melange(c.encre, c.carte, .78)),
+            Expanded(child: Text(x.nom, style: style(16, 500, x.danger ? c.danger : c.encre))),
           ],
         ),
       ),
@@ -301,7 +298,7 @@ class _Panneau extends StatelessWidget {
               children: [
                 if (haut.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+                    padding: const EdgeInsets.fromLTRB(8, 13, 8, 10),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -313,7 +310,7 @@ class _Panneau extends StatelessWidget {
                               child: Column(
                                 spacing: 7,
                                 children: [
-                                  rond(x.icone, petit ? 48 : 52, 24, melange(c.action, c.carte, .11), c.action),
+                                  rond(x.icone, 44, 22, melange(c.action, c.carte, .11), c.action),
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(x.nom, style: style(12.5, 560, c.encre).copyWith(height: 1.2)),
@@ -328,7 +325,7 @@ class _Panneau extends StatelessWidget {
                 for (final (i, l) in groupes.indexed) ...[
                   if (i > 0 || haut.isNotEmpty) Container(height: 1, color: c.trait),
                   for (final (j, x) in l.indexed) ...[
-                    if (j > 0) Container(height: 1, margin: const EdgeInsets.only(left: 65), color: c.trait),
+                    if (j > 0) Container(height: 1, margin: const EdgeInsets.only(left: 59), color: c.trait),
                     Padding(
                       padding: EdgeInsets.only(top: j == 0 ? 5 : 0, bottom: j == l.length - 1 ? 5 : 0),
                       child: ligne(x),

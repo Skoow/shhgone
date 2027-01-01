@@ -12,6 +12,7 @@ import '../commun/emoji.dart';
 import '../commun/temps.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
@@ -86,9 +87,38 @@ class Bulle extends StatelessWidget {
                 bottomLeft: Radius.circular(moi ? 18 : 4),
                 bottomRight: Radius.circular(moi ? 4 : 18),
               ),
-              child: ImagePhoto(x),
+              child: x.image == null || !actif
+                  ? ImagePhoto(x)
+                  : Touche(
+                      nom: 'Ouvrir la ${x.film == null ? 'photo' : 'vidéo'}',
+                      retrait: .99,
+                      onTap: () => voisPhoto(
+                        context,
+                        x,
+                        onTelecharge: !moi && !x.gardee && s.sait(Fonction.telechargePhoto)
+                            ? () => s.telechargePhoto(d.id, m.id)
+                            : null,
+                      ),
+                      child: ImagePhoto(x),
+                    ),
             ),
           ),
+          if (x.gardee)
+            Positioned(
+              left: 11,
+              top: epingle ? 30 : 11,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(7, 4, 10, 4),
+                decoration: BoxDecoration(color: const Color(0xB80B1D2A), borderRadius: BorderRadius.circular(13)),
+                child: Row(
+                  spacing: 5,
+                  children: [
+                    const Ic('download-simple', taille: 15, couleur: _blanc),
+                    Text('Téléchargée', style: style(12.5, 600, _blanc)),
+                  ],
+                ),
+              ),
+            ),
           if (x.mot.isEmpty) Positioned(right: 9, bottom: 10, left: 8, child: bas),
         ],
       );

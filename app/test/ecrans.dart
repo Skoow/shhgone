@@ -75,7 +75,7 @@ final Map<String, Chemin> ecrans = {
   },
   'discussions': (_) async {},
   'categories': (t) => touche(t, 'Toutes les catégories'),
-  'demandes': (t) => touche(t, '3 demandes reçues'),
+  'demandes': (t) => touche(t, find.text('3 demandes')),
   'appels': (t) => onglet(t, 'Appels'),
   'enregistres': (t) async {
     await onglet(t, 'Appels');
@@ -92,7 +92,8 @@ final Map<String, Chemin> ecrans = {
     await vers(t, find.bySemanticsLabel('Fiche de Papa'));
   },
   'position': (t) async {
-    await onglet(t, 'Carte');
+    await onglet(t, 'Réglages');
+    await vers(t, find.text('Confidentialité'));
     await vers(t, find.text('Ma position partagée'));
   },
   'posplus': (t) async {
@@ -109,7 +110,7 @@ final Map<String, Chemin> ecrans = {
   },
   'membres': (t) async {
     await onglet(t, 'Carte');
-    await vers(t, find.text('Membres'));
+    await vers(t, find.bySemanticsLabel(RegExp(r'^Membres, \d')));
   },
   'groupecarte': (t) async {
     await onglet(t, 'Carte');
@@ -552,6 +553,16 @@ final Map<String, Chemin> ecrans = {
   'duoessai': (t) async {
     await ecrans['sarahconv']!(t);
     await touche(t, find.text('Essayer'));
+  },
+  'photovue': (t) async {
+    final s = source(t);
+    s.arriveMessage('noe', s.messages('lina').map((m) => m.contenu).whereType<Photo>().first);
+    await discussion(t, 'Noé');
+    await touche(t, find.bySemanticsLabel('Ouvrir la photo').last);
+  },
+  'photogardee': (t) async {
+    await ecrans['photovue']!(t);
+    await touche(t, find.text('Télécharger'));
   },
   'protege': (t) async {
     await ecrans['envoi']!(t);

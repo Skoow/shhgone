@@ -72,7 +72,15 @@ class Texte extends Contenu {
 }
 
 class Photo extends Contenu {
-  const Photo(this.image, {this.largeur = 232, this.hauteur = 164, this.vueUnique = false, this.mot = '', this.film});
+  const Photo(
+    this.image, {
+    this.largeur = 232,
+    this.hauteur = 164,
+    this.vueUnique = false,
+    this.mot = '',
+    this.film,
+    this.gardee = false,
+  });
 
   /// La photo, ou la première image d'une vidéo de durée [film].
   final Uint8List? image;
@@ -81,13 +89,17 @@ class Photo extends Contenu {
   final bool vueUnique;
   final String mot;
 
-  Photo avec({bool? vueUnique, String? mot}) => Photo(
+  /// Écrite sur ce téléphone, à ma demande seulement.
+  final bool gardee;
+
+  Photo avec({bool? vueUnique, String? mot, bool? gardee}) => Photo(
     image,
     largeur: largeur,
     hauteur: hauteur,
     film: film,
     vueUnique: vueUnique ?? this.vueUnique,
     mot: mot ?? this.mot,
+    gardee: gardee ?? this.gardee,
   );
 }
 
@@ -553,7 +565,7 @@ class Discussion {
 /// Une catégorie de discussions. Les deux automatiques se remplissent seules.
 class Categorie {
   const Categorie(this.nom, {this.icone = 0, this.couleur = 0, this.auto, this.discussions = const {}});
-  static const max = 8, nomMax = 20;
+  static const max = 6, nomMax = 20;
 
   /// Listes fermées : le code est le rang plus un, gardé dans le coffre. On ajoute à la fin, on ne change ni ne retire rien.
   static const icones = [

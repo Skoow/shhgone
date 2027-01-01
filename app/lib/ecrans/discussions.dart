@@ -14,6 +14,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'barre_choix.dart';
+import 'carte.dart' show enumere;
 import 'categories.dart';
 import 'conversation.dart';
 import 'demandes.dart';
@@ -74,11 +75,6 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     return BarreChoix(
       l.isEmpty ? 'Choisir' : '${l.length} choisie${l.length > 1 ? 's' : ''}',
       onFini: widget.onFini,
-      tout: () => setState(() {
-        final toutes = l.length == liste.length;
-        _choisies.clear();
-        if (!toutes) _choisies.addAll(liste.map((d) => d.id));
-      }),
       gestes: [
         if (s.sait(Fonction.archives)) GesteChoix('archive', 'Archiver', l.isEmpty ? null : () => _archive(l)),
         if (s.sait(Fonction.suppression))
@@ -116,7 +112,6 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     final choisit = widget.choisit;
     final page = PageTitre(
       titre: 'Discussions',
-      droite: choisit || s.demandes.isEmpty ? null : _PileDemandes(s.demandes),
       sous: _Endormi(
         choisit,
         Column(
@@ -152,6 +147,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
       ),
       plus: choisit ? null : Plus('plus', nom: 'Nouvelle discussion', onTap: () => nouvelleDiscussion(context)),
       enfants: [
+        if (!choisit && _rang == 0 && mot.isEmpty && s.demandes.isNotEmpty) _RangeeDemandes(s.demandes),
         if (cachees.isNotEmpty && !choisit) _Cachees(cachees, _ouverte),
         if (!choisit && _rang == 0 && mot.isEmpty && archivees.isNotEmpty) LigneArchivees(archivees),
         if (liste.isEmpty)
@@ -259,35 +255,62 @@ class _Cachees extends StatelessWidget {
   }
 }
 
-/// Les demandes en attente : trois photos au plus, et leur nombre.
-class _PileDemandes extends StatelessWidget {
-  const _PileDemandes(this.demandes);
+/// Les demandes en attente, en tête de liste : les visages et les noms.
+class _RangeeDemandes extends StatelessWidget {
+  const _RangeeDemandes(this.demandes);
   final List<Demande> demandes;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), n = demandes.length, vues = demandes.take(3).toList();
-    return Touche(
-      nom: n > 1 ? '$n demandes reçues' : 'Une demande reçue',
-      onTap: () => va(context, (_) => const EcranDemandes()),
-      child: Verre(
-        rayon: 24,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+    final c = Th.of(context), n = demandes.length, vues = demandes.take(2).toList();
+    final noms = [for (final d in demandes) d.groupe?.nom ?? d.personne.nom];
+    final qui = enumere(n > 2 ? [...noms.take(2), '${n - 2} autre${n > 3 ? 's' : ''}'] : noms);
+    final fond = melange(c.action, c.carte, .11), titre = '$n demande${n > 1 ? 's' : ''}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Touche(
+        nom: '$titre, $qui',
+        retrait: .985,
+        onTap: () => va(context, (_) => const EcranDemandes()),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(22)),
           child: Row(
+            spacing: 12,
             children: [
               SizedBox(
-                width: 32 + 21.0 * (vues.length - 1),
-                height: 32,
+                width: 42 + 26.0 * (vues.length - 1),
+                height: 42,
                 child: Stack(
                   children: [
                     for (final (i, d) in vues.indexed)
-                      Positioned(left: 21.0 * i, child: Avatar(d.personne, taille: 32, rond: true, bouclier: false)),
+                      Positioned(
+                        left: 26.0 * i,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(color: c.carte, shape: BoxShape.circle),
+                          child: Avatar(d.personne, taille: 38, rond: true, bouclier: false),
+                        ),
+                      ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text('$n', style: style(16, 700, c.encre)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titre, style: style(16, 640, c.action).copyWith(height: 1.3)),
+                    Text(
+                      qui,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style(14.5, 400, c.gris).copyWith(height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              Ic('caret-right', taille: 18, couleur: c.action),
             ],
           ),
         ),
@@ -296,8 +319,9 @@ class _PileDemandes extends StatelessWidget {
   }
 }
 
-/// Les catégories : grises au repos, la choisie prend sa couleur. Elles glissent ; un non lu hors de vue s'annonce au bord.
-class BarreCategories extends StatefulWidget {
+/// Les catégories : grises au repos, la choisie prend sa couleur. Toutes se voient : si la place manque, le nom de la
+/// choisie s'efface.
+class BarreCategories extends StatelessWidget {
   const BarreCategories({
     super.key,
     required this.categories,
@@ -311,137 +335,73 @@ class BarreCategories extends StatefulWidget {
   final ValueChanged<int> onChoix;
 
   @override
-  State<BarreCategories> createState() => _BarreCategoriesState();
-}
-
-class _BarreCategoriesState extends State<BarreCategories> {
-  final _defile = ScrollController(), _cles = <int, GlobalKey>{};
-  var _loin = (gauche: 0, droite: 0);
-
-  @override
-  void initState() {
-    super.initState();
-    _defile.addListener(_mesure);
-  }
-
-  @override
-  void dispose() {
-    _defile.dispose();
-    super.dispose();
-  }
-
-  void _mesure() {
-    if (!mounted || !_defile.hasClients) return;
-    final cadre = _defile.position.context.storageContext.findRenderObject()! as RenderBox;
-    var g = 0, d = 0;
-    for (var i = 1; i <= widget.categories.length; i++) {
-      final b = _cles[i]?.currentContext?.findRenderObject() as RenderBox?;
-      if (i == widget.choisie || b == null || !b.hasSize) continue;
-      final x = b.localToGlobal(Offset.zero, ancestor: cadre).dx;
-      if (x < 0) g += widget.nonLus(i - 1);
-      if (x + b.size.width > cadre.size.width) d += widget.nonLus(i - 1);
-    }
-    if (_loin != (gauche: g, droite: d)) setState(() => _loin = (gauche: g, droite: d));
-  }
-
-  void _montre(int i) {
-    final x = _cles[i]?.currentContext;
-    if (x != null) Scrollable.ensureVisible(x, alignment: .5, duration: t3, curve: vite);
-  }
-
-  void _choisis(int i) {
-    widget.onChoix(i);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _montre(i));
-  }
-
-  Widget _bord(int n, {required bool droite}) {
-    final c = Th.of(context), p = _defile.position;
-    return Touche(
-      nom: '$n non lu${n > 1 ? 's' : ''} plus loin',
-      onTap: () => _defile.animateTo(droite ? p.maxScrollExtent : 0, duration: t3, curve: vite),
-      child: Container(
-        height: 32,
-        margin: EdgeInsets.only(left: droite ? 0 : 2, right: droite ? 14 : 0),
-        padding: const EdgeInsets.symmetric(horizontal: 7),
-        decoration: BoxDecoration(color: c.action, borderRadius: BorderRadius.circular(16)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            if (!droite) Ic('caret-left', taille: 14, couleur: c.sur),
-            Text('${n.clamp(0, 99)}', textScaler: TextScaler.noScaling, style: style(12.5, 700, c.sur)),
-            if (droite) Ic('caret-right', taille: 14, couleur: c.sur),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), l = widget.categories, gauche = _loin.gauche, droite = _loin.droite;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _mesure());
+    final c = Th.of(context), l = categories;
     return Padding(
-      padding: const EdgeInsets.only(left: 16, top: 2),
-      child: Row(
-        children: [
-          Touche(
-            nom: 'Toutes les catégories',
-            onTap: () async {
-              final i = await choisisCategorie(context, widget.choisie);
-              if (i != null) _choisis(i);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
-                child: Ic('squares-four', taille: 21, couleur: c.gris),
-              ),
+      padding: const EdgeInsets.only(left: 16, top: 2, right: 14),
+      child: LayoutBuilder(
+        builder: (context, b) {
+          double large(String t) => (TextPainter(
+            text: TextSpan(
+              text: t,
+              style: DefaultTextStyle.of(context).style.merge(style(choisie > 0 ? 16 : 14.5, 600)),
             ),
-          ),
-          Expanded(
-            child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (r) => LinearGradient(
-                    colors: const [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                    stops: [
-                      gauche > 0 ? 36 / r.width : 0,
-                      (gauche > 0 ? 52 : 6) / r.width,
-                      1 - (droite > 0 ? 74 : 14) / r.width,
-                      1 - (droite > 0 ? 54 : 0) / r.width,
-                    ],
-                  ).createShader(r),
-                  child: SingleChildScrollView(
-                    controller: _defile,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(6, 7, 14, 7),
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        for (var i = 0; i <= l.length; i++)
-                          _Puce(
-                            key: _cles[i] ??= GlobalKey(),
-                            i == 0 ? null : l[i - 1],
-                            choisie: i == widget.choisie,
-                            nonLus: i == 0 ? 0 : widget.nonLus(i - 1),
-                            onTap: () => _choisis(i),
-                          ),
-                      ],
-                    ),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout()).width;
+          final petit = b.maxWidth < 320;
+          final pris = 36 + 6 + 12 + large('Tous') + 32 + l.length * (40 + 6) + 10;
+          final serre = pris + (choisie == 0 ? 0 : large(l[choisie - 1].nom) + 19) > b.maxWidth;
+          Widget puce(int i) => _Puce(
+            i == 0 ? null : l[i - 1],
+            choisie: i == choisie,
+            serre: serre,
+            petit: petit,
+            nonLus: i == 0 ? 0 : nonLus(i - 1),
+            onTap: () => onChoix(i),
+          );
+          return Row(
+            children: [
+              Touche(
+                nom: 'Toutes les catégories',
+                onTap: () async {
+                  final i = await choisisCategorie(context, choisie);
+                  if (i != null) onChoix(i);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Container(
+                    width: serre && petit ? 30 : 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
+                    child: Ic('squares-four', taille: serre && petit ? 18 : 21, couleur: c.gris),
                   ),
                 ),
-                if (gauche > 0) Align(alignment: Alignment.centerLeft, child: _bord(gauche, droite: false)),
-                if (droite > 0) Align(alignment: Alignment.centerRight, child: _bord(droite, droite: true)),
-              ],
-            ),
-          ),
-        ],
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    spacing: serre ? (petit ? 4 : 5) : 6,
+                    children: [
+                      puce(0),
+                      for (var i = 1; i <= l.length; i++)
+                        if (serre)
+                          Flexible(
+                            flex: i == choisie ? 6 : 5,
+                            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 48), child: puce(i)),
+                          )
+                        else
+                          puce(i),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -449,9 +409,16 @@ class _BarreCategoriesState extends State<BarreCategories> {
 
 /// Une catégorie de la barre ; sans elle, toutes.
 class _Puce extends StatelessWidget {
-  const _Puce(this.k, {super.key, required this.choisie, required this.nonLus, required this.onTap});
+  const _Puce(
+    this.k, {
+    required this.choisie,
+    required this.serre,
+    required this.petit,
+    required this.nonLus,
+    required this.onTap,
+  });
   final Categorie? k;
-  final bool choisie;
+  final bool choisie, serre, petit;
   final int nonLus;
   final VoidCallback onTap;
 
@@ -459,7 +426,8 @@ class _Puce extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Th.of(context), nom = k?.nom ?? 'Tous';
     final t = k == null ? null : tonsCategorie(k!.teinte, nuit: c.nuit);
-    final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur;
+    final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, seule = serre && k != null;
+    final haut = serre && petit ? (k == null ? 34.0 : 30.0) : (choisie ? 42.0 : 36.0);
     return Touche(
       nom: '$nom${nonLus > 0 ? ', $nonLus non lu${nonLus > 1 ? 's' : ''}' : ''}',
       choisi: choisie,
@@ -470,13 +438,14 @@ class _Puce extends StatelessWidget {
           AnimatedContainer(
             duration: t2,
             curve: vite,
-            height: choisie ? 42 : 36,
-            constraints: const BoxConstraints(minWidth: 40),
-            margin: EdgeInsets.symmetric(horizontal: choisie ? 5 : 0, vertical: choisie ? 0 : 3),
-            padding: EdgeInsets.only(
-              left: k == null ? (choisie ? 16 : 13) : (choisie ? 12 : 10),
-              right: k == null ? (choisie ? 16 : 13) : (choisie ? 16 : 10),
-            ),
+            height: haut,
+            constraints: BoxConstraints(minWidth: seule ? 0 : 40),
+            margin: EdgeInsets.symmetric(horizontal: choisie ? (serre ? 3 : 5) : 0, vertical: (42 - haut) / 2),
+            padding: switch (k) {
+              _ when seule => EdgeInsets.zero,
+              null => EdgeInsets.symmetric(horizontal: serre ? (petit ? 9 : 11) : (choisie ? 16 : 13)),
+              _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : 10),
+            },
             decoration: BoxDecoration(
               color: choisie ? ton : c.creux,
               borderRadius: BorderRadius.circular(21),
@@ -488,12 +457,13 @@ class _Puce extends StatelessWidget {
                   : null,
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: seule ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (k != null) Ic(k!.dessin, taille: choisie ? 23 : 20, couleur: choisie ? sur : c.gris),
-                if (choisie && k != null) const SizedBox(width: 8),
-                if (choisie || k == null)
+                if (k != null)
+                  Ic(k!.dessin, taille: serre && petit ? 18 : (choisie ? 23 : 20), couleur: choisie ? sur : c.gris),
+                if (choisie && k != null && !serre) const SizedBox(width: 8),
+                if (k == null || choisie && !serre)
                   Text(nom, style: style(choisie ? 16 : 14.5, 600, choisie ? sur : c.gris).copyWith(height: 1.2)),
               ],
             ),

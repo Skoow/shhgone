@@ -11,10 +11,9 @@ import '../theme/oklch.dart';
 
 /// En bas pendant un choix multiple : arrêter, ce qui est choisi, et les gestes.
 class BarreChoix extends StatelessWidget {
-  const BarreChoix(this.texte, {super.key, required this.onFini, this.tout, required this.gestes});
+  const BarreChoix(this.texte, {super.key, required this.onFini, required this.gestes});
   final String texte;
   final VoidCallback onFini;
-  final VoidCallback? tout;
   final List<GesteChoix> gestes;
 
   @override
@@ -43,21 +42,6 @@ class BarreChoix extends StatelessWidget {
               ),
             ),
           ),
-          if (tout != null)
-            Touche(
-              onTap: tout,
-              child: Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: ton, borderRadius: BorderRadius.circular(23)),
-                child: Text(
-                  'Tout',
-                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                  style: style(15, 600, c.action),
-                ),
-              ),
-            ),
           for (final g in gestes)
             Opacity(
               opacity: g.fait == null ? .35 : 1,

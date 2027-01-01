@@ -8,7 +8,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-/// Les demandes reçues : accepter à gauche, refuser à droite.
+/// Les demandes reçues : refuser à gauche, accepter à droite.
 class EcranDemandes extends StatelessWidget {
   const EcranDemandes({super.key});
 
@@ -80,11 +80,11 @@ class _Demande extends StatelessWidget {
           ),
           Row(
             children: [
-              Expanded(child: Gros('Accepter', onTap: () => s.repondsDemande(d, accepte: true))),
-              const SizedBox(width: 10),
               Expanded(
                 child: Gros('Refuser', genre: Genre.doux, onTap: () => s.repondsDemande(d, accepte: false)),
               ),
+              const SizedBox(width: 10),
+              Expanded(child: Gros('Accepter', onTap: () => s.repondsDemande(d, accepte: true))),
             ],
           ),
         ],

@@ -9,6 +9,7 @@ import 'outils.dart';
 final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.photos: (ecrans['joindre']!, () => find.bySemanticsLabel(RegExp(r'^Photo(, vidéo)?$'))),
   Fonction.relecture: (ecrans['envoiephoto']!, () => find.text('Toucher pour ouvrir')),
+  Fonction.telechargePhoto: (ecrans['photovue']!, () => find.text('Télécharger')),
   Fonction.videos: (ecrans['joindre']!, () => _nom('Photo, vidéo')),
   Fonction.camera: (ecrans['conversation']!, () => _nom('Appareil photo')),
   Fonction.vocaux: (ecrans['conversation']!, () => _nom('Message vocal')),

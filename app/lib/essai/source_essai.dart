@@ -1431,6 +1431,10 @@ class SourceEssai extends Source {
 
   void _document(String discussion, String message, Document Function(Document) f) =>
       _message(discussion, message, (m) => m.avec(contenu: f(m.contenu as Document)));
+  @override
+  void telechargePhoto(String discussion, String message) =>
+      _message(discussion, message, (m) => m.avec(contenu: (m.contenu as Photo).avec(gardee: true)));
+
   final _arrivees = <String, Timer>{};
   @override
   void telecharge(String discussion, String message) {

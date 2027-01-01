@@ -16,6 +16,7 @@ enum Fonction {
   // dans une discussion
   photos,
   relecture,
+  telechargePhoto,
   videos,
   camera,
   vocaux,
@@ -351,6 +352,7 @@ abstract class Source extends ChangeNotifier {
   /// Celles d'un document reçu ou envoyé. À vue unique, l'ouvrir le retire de la discussion.
   Future<List<Uint8List>> ouvreDocument(String discussion, String message) async => const [];
   void telecharge(String discussion, String message) {}
+  void telechargePhoto(String discussion, String message) {}
   void arreteTelechargement(String discussion, String message) {}
 
   /// Rendez-vous sûr : l'alerte part sans l'app de la personne, même téléphone éteint.
