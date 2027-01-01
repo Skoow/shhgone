@@ -858,3 +858,36 @@ fn trame_d_une_epoque_inventee() {
     m.dire_a(C, g, &[A], "oui");
     assert!(m.apps[C].p4.terminees.is_empty());
 }
+
+/// App modifiée : elle dit cent fois qu'elle part. Un seul retrait est gardé, dans l'état de l'administrateur.
+#[test]
+fn depart_repete() {
+    let (mut m, g, boite) = Monde::trio();
+    let id = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
+    let c = Conv::de_json(&m.disque(B, &boite)).unwrap();
+    let mut conv = Conversation::importer(&c.mls).unwrap();
+    m.tuer(B);
+    m.tuer(A);
+    for _ in 0..100 {
+        let clair = encoder(&Enveloppe {
+            id: shhdrop_salon::nouvel_id().unwrap(),
+            heure_ms: T0 + m.t,
+            regle: Regle::Desactive,
+            message: Message::Depart,
+        });
+        let mls = conv.envoyer(&id, &clair.unwrap()).unwrap();
+        let en_tete = EnTete4 {
+            volatile: false,
+            minuteur: Minuteur::SeptJours,
+        };
+        for t in conv.sceller(en_tete, &mls).unwrap() {
+            m.injecter(boite, t.to_vec());
+        }
+    }
+    m.serveur.retenir = true;
+    m.ouvrir(A);
+    let c = Conv::de_json(&m.disque(A, &boite)).unwrap();
+    assert_eq!(c.groupe.unwrap().gestes, [GesteGroupe::Retirer(ik(2))]);
+    m.liberer();
+    assert_eq!(m.membres(C, g), [(A, true, true), (C, false, true)]);
+}

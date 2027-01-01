@@ -107,8 +107,19 @@ interdit de couper. Les jetons déjà tirés le jour même restent valables jusq
 | ajouter quelqu'un pendant un blocage | serveur : ni jeton, ni QR, ni lien ; sauf jetons tirés avant, jusqu'au soir |
 | y échapper par une identité neuve | serveur : pas de jeton d'identité pendant le blocage |
 | changer de clé d'identité | blocage attaché au compte : il reste. L'attestation porte l'ancienne clé : plus signalable avec elle (limite) |
+| mettre sa clé d'identité dans l'entrée d'annuaire de quatre comptes ou plus | **personne encore** : proposition ci-dessous |
 | lire le blocage d'un autre, ou savoir qui l'a signalée | serveur : signature exigée ; jamais dit, ni combien |
 | envoyer autre chose qu'un texte | rien ne l'ouvre : le panneau ne lit pas encore les textes |
+
+**À corriger avant d'ouvrir (gravité élevée, trouvé le 1er janvier 2027, vérifié par un essai).** Rien n'empêche deux comptes de publier la même
+clé d'identité : elle est publique, son certificat aussi. Le serveur ne tient que les trois premières entrées d'une clé, rangées par identifiant :
+
+- qui harcèle fait publier sa clé par d'autres comptes à lui ; les blocages tombent sur eux, le sien y échappe ;
+- une personne qui signale peut voir ses signalements comptés au nom d'un autre compte qui a copié sa clé, donc refusés au bout de dix.
+
+Proposé : une clé d'identité n'est qu'à une entrée (refus comme pour une boîte déjà prise), et l'entrée est signée par cette clé avec sa boîte,
+pour que personne ne prenne la place d'un autre en copiant sa clé. Une signature de plus à l'écriture d'une entrée ; format changé au moteur et au
+serveur, donc avant la sortie de l'app.
 
 ## 5. Liste d'attaques (`docs/suivi/2026-12-26-audit-securite.md` §6)
 
@@ -141,6 +152,7 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 - App : écrans. Moteur : scellement des textes.
 - Clé du propriétaire et lecture des textes : proposition au §9, à valider.
 - Photos, réponse écrite à la personne, réponse à qui signale.
+- Une clé d'identité, une seule entrée (§4).
 - « Ne plus écrire ni appeler » au deuxième blocage (§3).
 - Avocat : durées, décision automatique (RGPD, art. 22), texte du motif.
 

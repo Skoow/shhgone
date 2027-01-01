@@ -336,7 +336,10 @@ impl Conversations {
         let mut membres = f.membres.iter();
         let nous = membres.any(|m| m.ik == *self.nous() && m.administrateur);
         let y = x.groupe.as_mut().filter(|_| nous)?;
-        y.gestes.push(GesteGroupe::Retirer(ik));
+        let retirer = GesteGroupe::Retirer(ik);
+        if !y.gestes.contains(&retirer) {
+            y.gestes.push(retirer);
+        }
         self.transport.pret(&boite).then_some(Pas::Gerer)
     }
 

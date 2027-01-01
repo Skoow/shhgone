@@ -2,6 +2,7 @@ package boites
 
 import (
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -315,5 +316,22 @@ func TestGroupeCompteurSuitLaPlace(t *testing.T) {
 	}
 	if len(suivis) != 1 || suivis[0] != [2][16]byte{seauMembre(lecteur(g.membre)), seauMembre(neuf)} {
 		t.Fatal(suivis)
+	}
+}
+
+// Attaque : une trame volatile, comptée dans aucun seau, serait recopiée à 200 connexions. Aucune app n'en
+// envoie dans un groupe : refusée, rien n'est remis.
+func TestGroupeSansVolatile(t *testing.T) {
+	g := nouveauGroupe(t)
+	c, d := g.b.ouvrir(t, 64, toujours), g.b.ouvrir(t, 64, toujours)
+	d.envoyer(t, msgAbonner(Abonnement{g.id, g.membre, 0}))
+	d.lire(t)
+	c.envoyer(t, msgMembre(g.chef, msgVolatil(g.e, tramePalier(1, true))))
+	if r := c.lire(t); r[0] != EnrRefus || r[17] != RefusTrame {
+		t.Fatal(r[0], r[17])
+	}
+	c.envoyer(t, msgMembre(g.chef, msgDeposer(depot(), g.e, trames(1))))
+	if r := d.lire(t); r[0] != EnrTrame || binary.BigEndian.Uint64(r[17:]) != 1 {
+		t.Fatal("volatile remise :", r[:25])
 	}
 }

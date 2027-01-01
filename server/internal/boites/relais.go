@@ -83,9 +83,10 @@ func (s *Service) deposerRelayer(a Acces, depot [16]byte, ts [][]byte, retire *[
 
 // relayerVolatil : trame volatile de la boîte de a remise aux abonnés en direct, sauf à
 // la connexion qui l'envoie ; jamais rangée. File pleine : perdue (normal pour une volatile).
-// Refus : ErrBoite ; en-tête invalide ou non volatil (ErrRequete).
+// Refus : ErrBoite ; en-tête invalide ou non volatil, ou boîte de groupe, où une trame sans seau serait recopiée à
+// MaxLecteurs connexions (ErrRequete).
 func (s *Service) relayerVolatil(acces Acces, trame []byte, sauf *connexion) error {
-	if vol, err := LireEnTete4(trame); err != nil || !vol {
+	if vol, err := LireEnTete4(trame); err != nil || !vol || acces.Membre != nil {
 		return ErrRequete
 	}
 	_, id := deriver(acces.Ecriture)

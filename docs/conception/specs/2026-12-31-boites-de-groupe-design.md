@@ -61,6 +61,8 @@ Plus de code, plus de cas rares, moins de protection.
 | Retiré : lire ou acquitter à la place d'un membre | Serveur : le jeton du membre ne se calcule plus |
 | Membre : changer la liste, fermer la boîte | Serveur : pas administrateur |
 | Membre : saturer la boîte | Serveur : 60 dépôts par minute, changer de jeton n'y change rien ; puis retrait |
+| Membre : trames volatiles, recopiées à 200 connexions sans être comptées | Serveur : refusées dans un groupe, où aucune app n'en envoie (1er janvier 2027) |
+| Membre : dire cent fois qu'il part, pour remplir l'état des administrateurs | Leur app : un seul retrait gardé (1er janvier 2027) |
 | Administrateur retiré : se servir des invitations qu'il a faites | Retirées avec lui ; un Commit qui en garde une est refusé par chaque membre |
 | Administrateur : attribuer son invitation à un autre, pour qu'elle lui survive | Chaque membre : Commit refusé |
 | Membre qui a proposé quelqu'un, puis retiré : se servir du jeton qu'il lui a donné | L'invitation porte aussi son nom : elle part avec lui |
@@ -72,7 +74,12 @@ Plus de code, plus de cas rares, moins de protection.
 **Ce qui reste possible :**
 
 - un administrateur en place peut fermer la boîte ou bloquer sa liste (époque énorme) : il pouvait déjà détruire le groupe ;
-- un membre en place peut poser un faux point ; un invité qui n'a pas répondu a les droits d'un membre jusqu'à ce qu'on retire
+- un membre en place peut poser un faux point, à une époque énorme : plus personne n'entre ni ne revient, même une fois ce membre
+  retiré (gravité moyenne). Proposé : un point posé par un administrateur remplace toujours celui d'un membre, et l'app d'un administrateur
+  repose le sien après un retrait ;
+- un sondage compte un vote d'après l'heure que dit le votant, pour ne pas perdre celui d'un téléphone éteint à la fin : une app modifiée
+  peut donc voter après la fin, chez tous, tant que le sondage est affiché ;
+- un invité qui n'a pas répondu a les droits d'un membre jusqu'à ce qu'on retire
   l'invitation ;
 - entre le Commit de retrait et la liste, une requête s'écoule ; si l'app de l'administrateur est tuée là, la liste part à son
   retour ;
