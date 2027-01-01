@@ -6,12 +6,9 @@
 # journal public Rekor) et publié dans la Release GitHub avec son bundle, SHA256SUMS et
 # dist.tar.gz. deploy/deploy.sh refuse toute image dont le site n'est pas ce manifeste.
 #
-# L'image du serveur (deploy/README.md §3.2) : construite
-# par deploy/construire-image.sh sur deux machines (même empreinte exigée), son /site comparé au
-# manifeste, publiée sur ghcr.io/skoow/shhgone (paquet public, lu sans identifiant) et signée
-# sans clé par la même identité ; image.json (version, commit, image@empreinte, SHA-256 de
-# release.json), signé lui aussi et publié dans la Release, lie l'image au manifeste. deploy.sh
-# exige tout cela avant de télécharger l'image.
+# L'image du serveur (deploy/README.md §3.2) est construite sur deux machines (même empreinte), son
+# /site comparé au manifeste, publiée sur ghcr.io/skoow/shhgone et signée par la même identité ;
+# image.json, signé aussi, la lie au manifeste. deploy.sh exige tout cela.
 #
 # Aucun secret : la signature vient de l'identité de ce workflow, vérifiée ensuite par
 #   cosign verify-blob release.json --bundle release.json.sigstore.json \
@@ -24,12 +21,8 @@
 # Le manifeste n'est pas commité avant l'étiquette (spec §28.2) : un commit ne peut pas contenir
 # le manifeste de son propre build.
 #
-# Numéro affiché par le site (« Version 1.0.1 », demande du 4 décembre) : SHH_VERSION, tiré de
-# l'étiquette, donné à TOUS les builds qui doivent donner les mêmes octets : job repro de ci.yml
-# (même règle sur GITHUB_REF), repro-docker, le site de ce job manifeste, l'image (job image,
-# deploy/construire-image.sh). Un build sans le même numéro donnerait un autre site : les
-# comparaisons ci-dessous (SHA256SUMS du job repro, controle_site de l'image) échouent alors, et
-# check-dist --version exige que le site signé affiche le numéro de l'étiquette.
+# Numéro affiché par le site : SHH_VERSION, tiré de l'étiquette, donné à TOUS les builds qui doivent
+# donner les mêmes octets (repro, repro-docker, manifeste, image), sinon les comparaisons échouent.
 name: release
 
 on:

@@ -6,12 +6,10 @@
 #   compilé depuis crates.io par `cargo +<version> install --locked` (sources vérifiées par les
 #   sommes de contrôle du verrou), par ce même Rust épinglé.
 #
-# Pas de cache pour wasm-bindgen (≈ 75 s de compilation par job) : un cache est inscriptible par
-# tout code qui tourne dans un job de main, y compris une dépendance npm piégée (npm test, Vitest,
-# Playwright), qui pourrait y remplacer le binaire et piéger le .wasm de tous les builds suivants,
-# démo GitHub Pages comprise. Sauvegarder le cache avant npm ne suffit pas : un jeton d'exécution
-# lu dans la mémoire du runner permet d'évincer puis de réécrire une entrée. Un binaire compilé
-# dans le job, avant toute étape npm, ne dépend que de crates.io et du verrou.
+# Pas de cache pour wasm-bindgen (≈ 75 s de compilation) : un cache est inscriptible par tout code
+# d'un job de main, dépendance npm piégée comprise, qui pourrait remplacer le binaire et piéger les
+# .wasm suivants. Compilé dans le job avant toute étape npm, il ne dépend que de crates.io et du
+# verrou.
 name: engine-toolchain
 description: Rust épinglé (rustfmt, clippy, cible wasm32) et wasm-bindgen-cli 0.2.131
 inputs:

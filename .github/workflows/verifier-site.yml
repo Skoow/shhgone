@@ -7,10 +7,9 @@
 # Un écart, une signature refusée ou une erreur réseau fait échouer le job : GitHub envoie
 # l'e-mail habituel d'échec de workflow. Jamais « vert » sur une erreur.
 #
-# Toujours active (décision du propriétaire, 8 décembre 2026), même si la sonde (sonde.yml) est
-# éteinte : hôte = variable du dépôt SHH_SITE_HOTE, sinon shhgone.com. Limites : ce job ne voit que ce que le serveur LUI sert ; un serveur compromis
-# qui ne piège que certaines victimes (adresse IP, navigateur) passe inaperçu ; les en-têtes
-# (CSP…) ne sont pas contrôlés. Plus de tolérance de la préproduction depuis l'ouverture au public.
+# Toujours active, même sans la sonde (sonde.yml) : hôte = variable SHH_SITE_HOTE, sinon shhgone.com.
+# Limites : ne voit que ce que le serveur lui sert (un piège visant certaines victimes passe
+# inaperçu) ; les en-têtes (CSP…) ne sont pas contrôlés.
 name: verifier-site
 
 on:

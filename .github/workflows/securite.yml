@@ -24,9 +24,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache: false
-      # govulncheck v1.11.0, publié le 10 décembre 2026 (proxy.golang.org), donc plus de 7 jours
-      # avant son épinglage le 21 décembre (règle des dépendances, spec §24). Même version que le job
-      # go de ci.yml et que le job caddy ci-dessous : en changer ici, c'est le changer là-bas.
+      # govulncheck : même version que le job go de ci.yml et le job caddy ci-dessous.
       - name: govulncheck
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
@@ -34,10 +32,8 @@ jobs:
       - name: govulncheck (relais TURN)
         working-directory: deploy/shhcheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-  # Caddy (deploy/caddy, compilé dans notre image depuis le 21 décembre 2026) : ses dépendances
-  # (modules de Caddy, montées de deploy/caddy/go.mod) et la bibliothèque standard de Go. Job à part
-  # du job go : un nom à lui dans l'alerte (deploy/alerte.sh). Une faille trouvée = monter Caddy ou
-  # le module en cause dans deploy/caddy/go.mod.
+  # Caddy (deploy/caddy, compilé dans notre image) : ses modules et la bibliothèque standard. Job à
+  # part pour un nom à lui dans l'alerte (alerte.sh). Faille : monter Caddy ou le module.
   caddy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -118,11 +114,9 @@ jobs:
         run: |
           npm audit
           cd tools/svelte-check && npm audit
-  # Analyse de NOTRE code Go (serveur et deploy/shhcheck) par gosec, décision du propriétaire du
-  # 28 novembre. Chaque résultat est soit corrigé, soit une exception motivée, ligne par ligne,
-  # dans deploy/analyse/gosec-acceptes.txt (deploy/analyse-acceptes.sh) : un résultat nouveau fait
-  # échouer le job. gosec v2.31.0, publié le 21 décembre 2026 (proxy.golang.org), donc plus de
-  # 7 jours avant son épinglage ; compilé ici par le Go de server/go.mod, rien d'envoyé.
+  # Analyse de NOTRE code Go (serveur et shhcheck) par gosec : chaque résultat est corrigé ou motivé
+  # dans deploy/analyse/gosec-acceptes.txt ; un résultat nouveau fait échouer le job. Compilé par le
+  # Go de server/go.mod, rien d'envoyé.
   gosec:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -146,13 +140,9 @@ jobs:
           jq -s '{"Golang errors": (.[0]."Golang errors" + .[1]."Golang errors"), Issues: (.[0].Issues + .[1].Issues)}' \
             "$RUNNER_TEMP/gosec-server.json" "$RUNNER_TEMP/gosec-shhcheck.json" > "$RUNNER_TEMP/gosec.json"
           deploy/analyse-acceptes.sh gosec "$RUNNER_TEMP/gosec.json" deploy/analyse/gosec-acceptes.txt
-  # Analyse de NOTRE code Go, TypeScript et JavaScript par Semgrep OSS (même décision), sans compte
-  # ni envoi de code (--metrics=off, aucune connexion au registre : règles publiques lues depuis
-  # leur dépôt, à un commit épinglé). Semgrep 1.190.0, publié le 17 décembre 2026 (PyPI) ; règles
-  # semgrep/semgrep-rules au commit bcee624f du 14 décembre 2026 (dossiers go, javascript,
-  # typescript : règles de sécurité et de justesse, celles de p/ci et p/security-audit pour ces
-  # langages). Exceptions motivées : deploy/analyse/semgrep-acceptes.txt. Limite : les
-  # dépendances Python de Semgrep ne sont pas épinglées par empreinte (pip, sans --require-hashes).
+  # Analyse de NOTRE code Go, TypeScript et JavaScript par Semgrep OSS, sans compte ni envoi de code ;
+  # règles de semgrep/semgrep-rules à un commit épinglé. Exceptions : semgrep-acceptes.txt. Limite :
+  # les dépendances Python de Semgrep ne sont pas épinglées par empreinte.
   semgrep:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -178,15 +168,10 @@ jobs:
             --config "$R/go" --config "$R/javascript" --config "$R/typescript" \
             --json -o "$RUNNER_TEMP/semgrep.json" server deploy/shhcheck web/src web/scripts
           deploy/analyse-acceptes.sh semgrep "$RUNNER_TEMP/semgrep.json" deploy/analyse/semgrep-acceptes.txt
-  # Contrôle externe du site en ligne (décision du 28 novembre), en plus de sonde.yml (le site
-  # répond, certificat, toutes les 15 min) et de verifier-site.yml (site servi = une Release
-  # signée, toutes les heures : rien de refait ici) : ports ouverts attendus seulement, TLS 1.3
-  # avec X25519MLKEM768 (shhcheck de ce dépôt : OpenSSL de l'exécuteur trop ancien), TLS 1.2
-  # refusé, HTTP redirigé, en-têtes de sécurité. Aucun secret : en préproduction, les en-têtes du
-  # serveur (derrière la barrière, jeton exigé) ne sont pas vérifiés, et c'est dit. Inactif tant
-  # que SHH_SONDE_HOTE n'est pas posée. IPv4 seulement (les exécuteurs de GitHub n'ont pas
-  # d'IPv6). UDP : 443 (HTTP/3) et 3478 (relais des appels) sont attendus ouverts, mais un
-  # balayage UDP ne prouve rien (pas de réponse = ouvert ou filtré) : seul 3478 est essayé (STUN).
+  # Contrôle externe du site, en plus de sonde.yml et verifier-site.yml : ports ouverts attendus
+  # seulement, TLS 1.3 avec X25519MLKEM768 (shhcheck, OpenSSL de l'exécuteur trop ancien), TLS 1.2
+  # refusé, HTTP redirigé, en-têtes de sécurité (non vérifiés en préproduction, et c'est dit). Inactif
+  # sans SHH_SONDE_HOTE. IPv4 seulement. Un balayage UDP ne prouve rien : seul 3478 est essayé (STUN).
   site:
     if: ${{ vars.SHH_SONDE_HOTE != '' }}
     runs-on: ubuntu-24.04
