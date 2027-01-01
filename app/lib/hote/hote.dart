@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'gardes.dart';
+import 'journal.dart';
 import 'moteur.dart';
 import 'pieces.dart';
 import 'plateforme.dart';
@@ -160,7 +161,7 @@ class _Poste {
       _pieces = Pieces(_d.dossier),
       _reseau = Reseau(_d.site, _d.demarrage['app']! as String);
 
-  static void entre(_Depart d) => _Poste(d)._commence();
+  static void entre(_Depart d) => sansJournal(() => _Poste(d)._commence());
 
   final _Depart _d;
   final Moteur _moteur;
