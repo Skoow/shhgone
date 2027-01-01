@@ -1956,3 +1956,19 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-293, conceptions écrites** (1er janvier 2027 ; rien de codé) : panneau sur l'ordinateur du propriétaire (`2027-01-01-panneau-local-design.md`) et Confort offert
   (`2027-01-01-confort-offert-design.md`). À savoir : une session de 30 jours est moins stricte qu'un jeton collé à chaque fois ; les règles de Google restent à lire, et Apple est à interroger
   avant de coder le cadeau. L'essai `jetable_recreee_apres_le_blocage_n_envoie_pas_de_demande` prouve D42-177 pour une jetable recréée.
+- **D42-294, retouches et gros fichiers** (demande du propriétaire, 1er janvier 2027 ; dans la maquette, à porter dans l'app et le serveur ; corrige D42-291) :
+  - **Demandes** : une pastille à droite du titre « Discussions » ; absente sans demande. La rangée en tête de liste est retirée.
+  - **Catégories** : le bouton à part est retiré. Toucher « Tous » quand il est déjà choisi ouvre la gestion des catégories.
+  - **Choix multiple** : aucune discussion n'a de contour à l'entrée ; il apparaît sur celles que l'on coche. Les pastilles de non-lus restent.
+  - **Menu d'un message** : Répondre, Épingler, Choisir, puis Copier. Sur une photo reçue ou un document, Télécharger prend la place de Copier. Glisser une bulle à gauche ou à droite répond.
+  - **Message protégé** : fermé, l'icône de son genre (texte, photo, vocal) revient devant ; ouvert, cadenas blanc levé, sans vert. « Visage non reconnu » : toute la bulle se touche pour réessayer.
+  - **Code secret** : 4 ou 6 chiffres, jamais 5 ; les cases affichées suivent le code enregistré.
+  - **Moments** : Privé par défaut, à gauche, avec « Tous » ou une ou plusieurs catégories. Visibles 3 jours, 7 avec Confort, 15 avec Premium (30 avant). On publie avec l'identité ouverte ; pour une
+    autre, on change d'identité.
+  - **Position sur la fiche** : « En temps réel » sur le contour de la carte ; dans la carte, la distance et l'heure de la mesure.
+  - **Confort offert** : à une seule personne, sans changement ni retrait, tant que dure Premium.
+  - **Gros fichiers**, mêmes règles pour tous, payant ou non. Décidé : un seul en attente à la fois, aucun plafond par jour ; durée comptée depuis l'envoi et affichée sur la bulle ; effacé du serveur
+    30 s après un téléchargement complet et vérifié ; à l'échéance sans téléchargement, effacé de la discussion et du serveur, avec un avis dans la discussion et « Renvoyer ».
+    **Proposé, à confirmer** : 12 h (le propriétaire hésite entre 6 et 12 h ; 6 h ne couvrent pas une nuit), 2 Go au plus (il hésite avec 3 Go ou plus), et « gros » à partir de 100 Mo.
+    Dans un groupe, effacé quand tous l'ont reçu, ou à l'échéance. Disque trop plein : l'envoi est refusé avant de commencer. « Renvoyer » demande que le fichier soit encore sur le téléphone.
+  - **Calcul du disque** : 400 Go utilisables sur 500 font 200 fichiers de 2 Go en attente en même temps, 133 de 3 Go, 80 de 5 Go.
