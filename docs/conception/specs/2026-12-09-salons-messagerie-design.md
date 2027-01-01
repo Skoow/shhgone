@@ -2,8 +2,8 @@
 
 > Service retiré le 30 décembre 2026 (D42-216).
 
-Décisions du propriétaire du 9 décembre : « prends les meilleures décisions, cale-toi au mieux sur
-l'interface de WhatsApp ». On reprend la disposition et les usages de WhatsApp. On ne reprend jamais
+Décisions du propriétaire du 9 décembre : les choix sont délégués à l'assistant, avec
+l'interface de WhatsApp pour modèle. On reprend la disposition et les usages de WhatsApp. On ne reprend jamais
 son logo ni ses couleurs (décision n° 4 du 9 décembre) : les couleurs restent celles de Shhdrop.
 > **Note du 17 décembre 2026** : la « fenêtre glissante de 60 min » et « liste fermée après 60 min » citées
 > ci-dessous sont remplacées le 16 décembre par le verrou d'ouverture (décision du propriétaire ; conception du
@@ -68,7 +68,7 @@ disposition.
   - Un appel sonne même quand on n'est pas dans la conversation.
   - Le serveur ne voit pas plus qu'aujourd'hui : une connexion par salon, comme si l'on avait
     plusieurs onglets ouverts.
-- **Plafond** (révisé le 10 décembre, décision du propriétaire : « au maximum », un WebSocket par
+- **Plafond** (révisé le 10 décembre, décision du propriétaire : le plus haut possible, un WebSocket par
   salon gardé pour que le serveur ne relie pas les salons d'une personne). Le serveur accepte
   désormais 32 WebSocket par adresse (250 par /48 ou par IPv4 depuis le 22 décembre 2026, 64 avant ; correction du
   24 décembre 2026). Le site garde connectés jusqu'à 30 salons, les

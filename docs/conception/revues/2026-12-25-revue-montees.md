@@ -1,7 +1,7 @@
 # Revue de chaîne d'approvisionnement : montées du 25 décembre 2026
 
-> Décision du propriétaire (25 décembre 2026) : « Mets tout à jour, l'app n'est pas lancée, si des changements
-> interviennent c'est le moment. » Tout ce qui est en retard est monté, y compris ce qui change un format ou les
+> Décision du propriétaire (25 décembre 2026) : tout mettre à jour tant que l'app n'est pas
+> lancée, le meilleur moment pour un changement. Tout ce qui est en retard est monté, y compris ce qui change un format ou les
 > octets du moteur, et les versions exactes épinglées, avec la revue ci-dessous. Garde-fou gardé : une version publiée
 > depuis moins de 7 jours n'est pas prise (aucune ne corrige une faille qui nous touche). Suivi et dates :
 > `docs/suivi/2026-12-25-tri-dependabot.md`.

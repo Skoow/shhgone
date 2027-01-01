@@ -12,7 +12,7 @@ Demandes du propriétaire du 8 décembre (`docs/suivi/reprise.md`, point 4, l. 6
 
 ## 1. Intention et pourquoi
 
-Aujourd'hui, un invité ne peut entrer que si un membre est en ligne pour l'ajouter (Commit + Welcome). Le propriétaire : « tu ne sais pas quand la personne va rejoindre, il faudrait que tu restes en ligne tout le temps ». Un salon où l'on attend quelqu'un qui n'est pas là est perçu comme cassé. De même, après une exclusion, un membre absent revient aujourd'hui avec l'ancienne clé et ne peut plus rien lire (manque signalé en C-F3) ; et l'admin qui a perdu le mot de passe ne peut pas le redonner.
+Aujourd'hui, un invité ne peut entrer que si un membre est en ligne pour l'ajouter (Commit + Welcome). Le propriétaire signale qu'on ne sait pas quand la personne viendra : il faudrait rester en ligne tout le temps. Un salon où l'on attend quelqu'un qui n'est pas là est perçu comme cassé. De même, après une exclusion, un membre absent revient aujourd'hui avec l'ancienne clé et ne peut plus rien lire (manque signalé en C-F3) ; et l'admin qui a perdu le mot de passe ne peut pas le redonner.
 
 But : l'entrée, le retour et le changement d'invitation se font **sans personne en ligne**, avec les mêmes garanties qu'aujourd'hui : le serveur ne voit rien, l'arrivant ne lit rien d'avant son arrivée, l'exclu ne lit rien après son exclusion.
 

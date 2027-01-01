@@ -1,6 +1,6 @@
 # Alertes qui disent quoi faire : e-mails d'urgence, commande d'urgence, pièges
 
-Date : 8 décembre 2026. **Livré dans la version 1.0.4** (décision du propriétaire). Validé dans son principe par le propriétaire le même jour (« oui fais ça c'est très bien »).
+Date : 8 décembre 2026. **Livré dans la version 1.0.4** (décision du propriétaire). Principe validé par le propriétaire le même jour.
 Touche : `deploy/courriel.sh`, `deploy/alerte.sh`, `deploy/integrite.sh`, `deploy/ssh-connexion.sh`, nouveaux `deploy/urgence.sh` et `deploy/pieges.sh`, `deploy/installer-surveillance.sh`, `deploy/deverrouiller.sh`, `deploy/lire-env.sh`, nouveaux `deploy/audit.rules` et `deploy/audit-volume.rules`, `deploy/README.md`, `docs/juridique/registre-traitements.md`.
 Vague finale (8 décembre, relectures « avant, pendant, après » une attaque, arbitrages A1 à A18) : touche aussi `deploy/commun.sh`, `deploy/deploy.sh`, `deploy/preprod.sh`, `deploy/secret.sh`, `deploy/admin-jeton.sh`, `deploy/entretien-action.sh`, `deploy/etat.sh` ; résumé au §14.
 
@@ -72,7 +72,7 @@ Il veut aussi garder un coup d'avance sur un attaquant qui lirait le dépôt pub
 
 ## 5. Modèle des e-mails (`courriel.sh`)
 
-**Modèle unique depuis la version 1.0.5** (validé par le propriétaire le 8 décembre : « oui ce template d'email me paraît mieux ») : tous les e-mails (alertes, rétablissements, bilan du lundi, intégrité, pièges, connexion SSH, traces d'incident, actions du tableau de bord) ont les mêmes cinq rectangles empilés, dans la partie HTML comme dans la partie texte :
+**Modèle unique depuis la version 1.0.5** (validé par le propriétaire le 8 décembre) : tous les e-mails (alertes, rétablissements, bilan du lundi, intégrité, pièges, connexion SSH, traces d'incident, actions du tableau de bord) ont les mêmes cinq rectangles empilés, dans la partie HTML comme dans la partie texte :
 
 1. **Gravité et titre** : le mot de la gravité sur sa couleur (URGENT `#c4161c`, Signalement `#d9480f`, À prévoir `#e8a400` avec un texte foncé, Rappel `#1c64d6`, Rétabli et bilan sans problème `#1f8a4c`, Information `#4a5866`), puis le titre tiré de l'objet (sans « Shhgone » ni la gravité). Bilan du lundi : vert sans problème, ambre avec seulement des points à voir, rouge avec des points à traiter. Action du tableau de bord : selon ses verdicts (échec : Signalement).
 2. **État du serveur** (`courriel_etat_serveur`, lu une fois à l'envoi, docker et df limités à 10 s, rien d'écrit) : site en ligne, en démarrage, hors ligne ou coupé volontairement ; appels (relais TURN) ; volume chiffré ouvert ou fermé ; disque des données. Le même résumé ouvre `etat.sh`. Remplaçable dans les bancs seulement (`SHH_COURRIEL_ETAT_SERVEUR`, refusée dans `.env`).
@@ -315,7 +315,7 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - Ces deux fichiers, **générés** à chaque démarrage, sont hors de la base AIDE ; `rules.d/*.rules` et `auditd.conf` y restent (A2). Sinon, un redémarrage qui charge de nouvelles règles donnait une fausse compromission (c).
 - **`alerte.sh`** envoie l'URGENT `audit-muet` si `auditd` s'arrête, si ses règles ne sont pas verrouillées alors que le volume est ouvert, si elles l'ont été sans la surveillance des secrets du volume, si notre fichier de règles a été effacé (A16), ou si le journal déjà tourné ne couvre plus que moins de 6 h (vidé de force ?). Tant qu'elle dure et que `auditd` est arrêté, `urgence.sh` et `deverrouiller.sh` avertissent (§7) et `deverrouiller.sh` ne remet pas le site en ligne.
 - **Coût** : un peu de processeur à chaque commande lancée. Les commandes de santé des conteneurs sont exclues, pour ne pas remplir la mémoire.
-- **Bruit des robots SSH** (version 1.0.5, propriétaire, 8 décembre : « fais au mieux ») : chaque connexion entrante, même refusée, fait relancer `sshd` par lui-même avant l'authentification (`sshd -R` ; depuis OpenSSH 9.8 et 10, `sshd-session` puis `sshd-auth`, avec l'argument `-R`). Ces lancements, sans session (`auid` non posé), sont exclus (`deploy/audit.rules`, avant la règle des commandes ; un programme absent de la machine : règle retirée à l'installation). Tout ce qui est lancé ensuite (même par un `sshd` attaqué avant connexion) a un autre `exe` et reste enregistré, comme tout ce que fait une session ouverte. Les connexions refusées ne sont dans aucun e-mail (l'e-mail de connexion part à l'ouverture d'une session ; le bilan ne liste que les sessions). Limite : les lectures de fichiers de `/etc/ssh` par un `sshd` ancien (avant 9.8, qui relit sa configuration à chaque connexion) restent enregistrées (« sensible », par un service) : une surveillance (`-w`) ne se filtre pas par programme sans changer sa forme.
+- **Bruit des robots SSH** (version 1.0.5, choix laissé à la session par le propriétaire, 8 décembre) : chaque connexion entrante, même refusée, fait relancer `sshd` par lui-même avant l'authentification (`sshd -R` ; depuis OpenSSH 9.8 et 10, `sshd-session` puis `sshd-auth`, avec l'argument `-R`). Ces lancements, sans session (`auid` non posé), sont exclus (`deploy/audit.rules`, avant la règle des commandes ; un programme absent de la machine : règle retirée à l'installation). Tout ce qui est lancé ensuite (même par un `sshd` attaqué avant connexion) a un autre `exe` et reste enregistré, comme tout ce que fait une session ouverte. Les connexions refusées ne sont dans aucun e-mail (l'e-mail de connexion part à l'ouverture d'une session ; le bilan ne liste que les sessions). Limite : les lectures de fichiers de `/etc/ssh` par un `sshd` ancien (avant 9.8, qui relit sa configuration à chaque connexion) restent enregistrées (« sensible », par un service) : une surveillance (`-w`) ne se filtre pas par programme sans changer sa forme.
 - **Bruit de nos propres minuteurs** (A13) : ils remplissaient le journal en quelques heures. `entretien-action.sh` sort sans lancer de commande quand son dossier de demandes est vide (builtins de bash) ; mesure avant et après avec le vrai `auditd` dans le rapport du lot. On **n'exclut pas** les commandes de service par `exe=/bin/bash` : une porte dérobée lancée par un service doit rester visible.
 - **Limites, dites honnêtement** :
   - un redémarrage efface le journal ;
@@ -385,7 +385,7 @@ Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés e
 
 ## 10 bis. Promesse publique et registre (D42-107)
 
-- **Textes publics du site inchangés** (décision du propriétaire, 8 décembre : « ils n'ont pas tout à savoir »). La phrase « aucune adresse IP enregistrée » reste telle quelle.
+- **Textes publics du site inchangés** (décision du propriétaire, 8 décembre : ce détail n'est pas donné au public). La phrase « aucune adresse IP enregistrée » reste telle quelle.
 - **Risque signalé, accepté par le propriétaire** (gravité moyenne, juridique) :
   - pendant un incident, cette phrase devient inexacte ;
   - le RGPD (art. 12 et 13) demande d'informer des traitements, même en termes généraux ;

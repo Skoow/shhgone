@@ -1,12 +1,12 @@
 # Consigne : un site de messagerie spectaculaire (Shhgone)
 
-Verdict du propriétaire sur les 6 sites de `docs/conception/maquettes/service/` : « pas mal. J'aime les sites qui ont beaucoup d'éléments, pro, compliqués, où l'on voit
-que ce sont des sites durs à réaliser. » La structure de site de service est bonne ; il manque l'ambition technique et la richesse. Vise le niveau des sites primés de lancement de
+Verdict du propriétaire sur les 6 sites de `docs/conception/maquettes/service/` : un début correct ; il préfère un site riche, professionnel, dont on voit
+qu'il est difficile à réaliser. La structure de site de service est bonne ; il manque l'ambition technique et la richesse. Vise le niveau des sites primés de lancement de
 produit : le visiteur se dit « ils ont dû y passer des mois ». Mais on comprend toujours en 3 secondes que c'est une app de messagerie, et on voit la vraie app.
 
 Regarde aussi `a-clair`, `e-essai` et `f-galerie` (ordi.jpg, puis leur code) : reprends leurs écrans, bulles, textes justes ; dépasse-les nettement, ne les recopie pas.
 
-## Ce que « dur à réaliser » veut dire ici
+## Ce que « difficile à réaliser » veut dire ici
 - De la vraie technique : WebGL2 écrit à la main (aucune bibliothèque, aucune ressource extérieure), scènes pilotées par le défilement avec une chorégraphie continue (rien qui apparaît juste en
   fondu vers le haut), matière et lumière crédibles, profondeur, transitions entre sections qui se transforment l'une en l'autre, interface de l'app vivante dans la scène.
 - De la densité maîtrisée : beaucoup de vrais éléments par écran (interface, détails, données, états qui bougent), alignés sur une grille stricte, hiérarchie claire. Riche, jamais brouillon.
@@ -25,7 +25,7 @@ Regarde aussi `a-clair`, `e-essai` et `f-galerie` (ordi.jpg, puis leur code) : r
 Rapport final court : ce qui est fait, ce que tu as vérifié, limites réelles.
 
 # Décision du propriétaire (25 décembre, soir), prime sur tout ce qui précède
-« Aucun intérêt d'afficher sur le site l'option Face ID ou QR code ou appel vidéo ou audio. » Donc : aucune section, aucun écran, aucune icône, aucune promesse sur Face ID (ni « C'est bien toi ? », ni visage au trait),
+Le site ne met pas en avant Face ID, le QR code ni les appels audio ou vidéo. Donc : aucune section, aucun écran, aucune icône, aucune promesse sur Face ID (ni « C'est bien toi ? », ni visage au trait),
 QR code, appels audio ou vidéo, ni étapes d'inscription qui les montrent. Une mention brève reste possible dans les questions seulement si elle répond à une vraie question. L'écran de l'app utilisé dans une
 scène ne met pas ces fonctions en avant (les onglets et icônes normaux de l'interface peuvent rester).
 Le site montre seulement ce que les autres messageries n'ont pas, ou pas aussi bien :
@@ -38,7 +38,7 @@ Le site montre seulement ce que les autres messageries n'ont pas, ou pas aussi b
 Vérité : une capture d'écran reste possible ; un téléphone éteint n'efface qu'une fois rallumé et connecté ; l'app n'est pas sortie.
 
 # Précision du propriétaire (25 décembre, soir)
-« Pas de numéro, pas d'e-mail, etc., ça c'est des vrais plus, la sécurité, open source, confidentialité, et nos fonctionnalités. » Ces plus passent AU PREMIER PLAN, pas dans une ligne de bas de page :
+Les vrais atouts sont l'absence de numéro et d'e-mail, la sécurité, le code ouvert, la confidentialité et les fonctions de l'app. Ils passent AU PREMIER PLAN, pas dans une ligne de bas de page :
 - premier écran : « Ni numéro, ni e-mail » se lit tout de suite, avec le titre ;
 - une grande scène à part pour l'inscription sans rien donner : ce que les autres demandent d'habitude (numéro, e-mail, carnet d'adresses) se désagrège, il ne reste qu'un nom de compte (ne nommer aucune autre messagerie) ;
 - une grande scène « sécurité et confidentialité » : chiffré sur le téléphone, le serveur ne reçoit que des blocs illisibles, aucun traceur, aucune publicité ;

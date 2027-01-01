@@ -29,7 +29,7 @@ déjà dans l'arbre), Go 1.26 (`coder/websocket` v1.8.15 déjà épinglé, SQLit
 
 ## Décisions prises (à relire par le propriétaire)
 
-Prises sans le propriétaire (consigne du 15 décembre : « pas de questions ») ; chacune se défait sans casser
+Prises sans le propriétaire (consigne du 15 décembre : avancer sans lui poser de questions) ; chacune se défait sans casser
 le reste.
 
 1. **`S_conv` = exportateur MLS** (`"shhgone/v1/s-conv"`, 32 o) de l'**époque 1** (après l'Add fusionné, la

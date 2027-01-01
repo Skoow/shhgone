@@ -1428,7 +1428,7 @@ Retours : « transitions, animation » ; « le thème doit respirer la sécurit�
 
 ### 20.11 Accueil v4 : un voyage de section en section
 
-Retours : « des sections séparées, chacune avec son fond », « un peu plat », « plus d'animation », puis sur l'appel final (« je n'aime pas trop ») et le schéma (« pas beau, niveau expert »).
+Le propriétaire demande des sections séparées, chacune avec son fond, plus de relief et d'animation, un autre appel final, et un schéma plus beau et plus simple.
 
 - **Fonds de section** (`ui/SectionBg.svelte`), sur toute la largeur de la fenêtre (`100cqw` du conteneur `page` posé sur `#app` ; jamais `100vw`, qui compte la barre de défilement ; pas sur `<body>`, dont le fond cesserait de passer au canevas et cacherait l'aurore) : héros « nuit » (trame de points autour du coffre), « Comment ça marche » « marée » (coupe en biais, réglure), « Pourquoi c'est sûr » « coffre » (encre, guilloché, lumière qui tombe), limites « ambre » (hachures fines), questions « chiffre » (texte chiffré décoratif en filigrane, S1), appel final « aube » (courbe en haut). Coutures en fondu de 140 px. Parallaxe de 3 à 6 % en `transform` (`animation-timeline: view()`). Luminance de chaque fond ≤ 0,050 (K5), mesurée en e2e (`home.spec.ts`, contenu caché par CSSOM). Retirés en contraste forcé et renforcé.
 - **Relief** : cartes (étapes, affirmations, questions, sceaux) à bord dégradé qui accroche la lumière, lumière intérieure, ombre portée ; reflet menthe sous le pointeur fin (`magnet`) ; soulèvement au survol par la propriété `translate` (indépendante des animations de défilement).

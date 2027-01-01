@@ -229,7 +229,7 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
 - Offrir l'abonnement (14 décembre) : 1 mois ou 1 an pour un contact, par code à usage unique (le serveur ne sait
   pas qui offre à qui). Pas de formule famille ni de stickers à l'unité.
 - Plan de l'étape 1 validé (14 décembre) ; un agent par tâche, relu par un autre.
-- Taille du site (14 décembre, remplace D42-112) : « ne mets pas de taille inutile » ; le plafond bloquant de la CI
+- Taille du site (14 décembre, remplace D42-112) : aucun poids inutile ; le plafond bloquant de la CI
   (mesure de départ + 10 %) a été retiré le même jour par le propriétaire : `check-dist.mjs` affiche les poids,
   rien ne bloque.
 - Demandes des forums retenues (14 décembre, gratuites sauf mention) : mentions @ (groupe en sourdine mais notifié
@@ -272,8 +272,8 @@ exception ajoutée ; la monter dès sa sortie. Repli si elle tarde : compiler Ca
 CI, image signée et vérifiée comme celle du serveur (3 à 5 h).
 Fait le 21 décembre (repli) : `deploy/caddy`, Go 1.27.5 et modules montés, dans l'image du site. Restent 4 avis de
 `go-jose/v3` (GO-2026-6810 à 6813, aucune version corrigée en v3) : **fait le 22 décembre**,
-`github.com/smallstep/certificates` v0.31.0 montée sans attendre les 7 jours (décision du propriétaire : « on ne
-reporte rien »), écarts relus (`docs/conception/revues/2026-12-22-montee-caddy.md`) ; govulncheck de `deploy/caddy`
+`github.com/smallstep/certificates` v0.31.0 montée sans attendre les 7 jours (décision du propriétaire : ne rien
+reporter), écarts relus (`docs/conception/revues/2026-12-22-montee-caddy.md`) ; govulncheck de `deploy/caddy`
 ajouté au job `go` de la CI.
 
 Réponses du propriétaire (15 décembre 2026) :
@@ -404,7 +404,7 @@ Bilan : lot de corrections du 16 décembre (plan `docs/superpowers/plans/2026-12
 - [x] Boîte de demandes relevée par curseur : tâche 11, `TestReleverCurseur`.
 - [x] Trou pendant le rattrapage, acquittement borné, époque lue dans le point : tâche 4, `TestTrouPendantRattrapage`,
   `TestAcquitterAuDelaDuDernier`, `TestPointEpoqueTropGrande`.
-- [x] Inscription (décision du propriétaire, 16 décembre : « le nombre de rechargements ne doit pas être limité ») : la
+- [x] Inscription (décision du propriétaire, 16 décembre : rechargements sans limite) : la
   préparation n'est comptée dans aucune limite ; seule reste la limite de 10 comptes par jour (et par /64, 30 par
   /48), comptée à la création. Tâche 15 : `TestInscriptionDebutSansLimite` (commit `853e5d6`).
 - [x] **Corrigé (tâche 2)** : écart à la décision du 16 décembre ci-dessous, `clair_efface_a_l_echeance_1_h`,
@@ -599,7 +599,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       Braise), jamais celle de la bulle ;
     - QR code dans « Mon profil », ouvert depuis Contacts et Réglages, plus dans la page Contacts ;
     - ouverture : le nom de l'app se défait en points et devient le S. Sans verrou, l'app s'ouvre juste après.
-    - deuxième retour (« un peu cheap », « ressemble trop aux autres », logo à retravailler) : charte « la soie », un
+    - deuxième retour (rendu pas assez soigné, trop proche des autres apps, logo à retravailler) : charte « la soie », un
       ruban unique pour l'ouverture, les en-têtes, les fonds, les appels, les vocaux et l'effacement ; nouveau S, à
       valider avant de remplacer le logo actuel du site et des icônes ; demandes de contact sur une seule ligne.
     - troisième retour (22 décembre) : verre à la manière d'Apple ; message effacé qui monte en fragments (remplace
@@ -621,7 +621,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       carte ; « Répondre à l'appel » à gauche, comme Accepter. À trancher : délai du verrou des apps (16 décembre :
       immédiat à 1 h ; 17 décembre : jamais, 30 min, 1 h ou 1 à 59 min) ; où choisir « Message protégé ».
     - sixième retour (22 décembre), décisions du propriétaire :
-      - logo ruban, écriture du nom, animation et teinte de l'ouverture refusés : « pas professionnel ». Quatre
+      - logo ruban, écriture du nom, animation et teinte de l'ouverture refusés : rendu jugé trop peu professionnel. Quatre
         logos proposés (`maquettes/lagon/logos/`), choix attendu ;
       - réaction soudée au côté de la bulle (remplace « sous la bulle ») ; halos d'appel tous sur le même rythme ;
       - photo reçue : on peut l'enregistrer, sauf une photo à voir une seule fois ;
@@ -661,7 +661,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       - photo : flouter au doigt, dessiner, recadrer, annuler, sur le téléphone seulement (visages trouvés tout seuls :
         plus tard, avec le détecteur du système) ; sondage avec fin et résultats cachés ; « @Tous » réservé aux administrateurs.
     - neuvième retour (22 décembre) :
-      - réactions : elles gâchaient les images et les bulles. Elles entrent dans la pastille de l'heure ; la bulle et
+      - réactions : elles gênaient la lecture des images et des bulles. Elles entrent dans la pastille de l'heure ; la bulle et
         l'image ne changent plus. L'arrondi du côté est retiré. Confirmé par le propriétaire ;
       - « Sans son » sort de l'appui long : une barre « Envoyer sans son » apparaît seulement tard le soir (22 h à 7 h),
         l'heure est celle du téléphone, l'envoi normal reste possible ;

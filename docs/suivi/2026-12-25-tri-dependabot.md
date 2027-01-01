@@ -11,7 +11,7 @@ sécurité lié. `npm audit` : 0 faille (site et outil svelte-check).
 | 17 | `actions/setup-node` | 7.1.0 → 7.2.0 | Actions | non | 1er déc. | **Prise** (empreinte de commit) ; aucun changement cassant |
 | 37 | `@types/node` | 26.6.10 → 26.6.12 | npm | non | 10 déc. | Déjà faite le 24 décembre : demande périmée |
 | 28 | `serde` | 1.0.228 → 1.0.230 | Cargo | non | | Déjà dans `Cargo.lock` : demande périmée |
-| 30 | `unicode-segmentation` | =1.13.3 → 1.14.0 | Cargo | non | 8 déc. | **Prise** sur décision du propriétaire (25 décembre, « mets tout à jour, l'app n'est pas lancée ») : changement de format (comptage des graphèmes en Unicode 18), deux cas ajoutés aux vecteurs, conséquence écrite dans la conception du salon |
+| 30 | `unicode-segmentation` | =1.13.3 → 1.14.0 | Cargo | non | 8 déc. | **Prise** sur décision du propriétaire (25 décembre : tout mettre à jour avant le lancement de l'app) : changement de format (comptage des graphèmes en Unicode 18), deux cas ajoutés aux vecteurs, conséquence écrite dans la conception du salon |
 | 16 | image `rust` | 1.99.1 → 1.100.1 | Docker | non (notes de version lues : 1.100.1 corrige une régression de la 1.100.0) | 27 nov. | **Prise** (même décision) : chaîne d'outils, deux images, CI ; tables `char` en Unicode 18, les trois `.wasm` changent d'octets. Rust 1.101.0 (24 décembre) : le 31 |
 
 Une fois ces commits poussés, Dependabot ferme seul les sept demandes.

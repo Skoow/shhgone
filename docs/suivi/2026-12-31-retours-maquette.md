@@ -7,7 +7,7 @@
 - ☑ P2. Commande « Lancer une sauvegarde ».
 - ☑ P3. Commande « Maintenance » : app et site fermés, message affiché aux deux endroits.
 - ☑ P4. Envoyer une sauvegarde et restaurer une sauvegarde.
-- ☑ P5. « Demandes refusées » : intérêt ?
+- ☑ P5. « Demandes refusées » : dire à quoi cela sert.
 - ☑ P6. Activité : plus de visuel.
 - ☑ P7. Santé : panneau des choses les plus importantes, visibles vite.
 - ☑ P8. Commandes : trier l'utile, l'inutile, ce qui manque.
@@ -41,7 +41,7 @@
 ## Appels
 - ☑ A1. Vidéo dès le départ en appel vidéo ; tourner la caméra montre l'arrière.
 - ☑ A2. Changer de voix : voix utiles et voix drôles.
-- ☑ A3. Appel réduit : toucher n'importe où dans le vert le rouvre (déjà bon).
+- ☑ A3. Appel réduit : toucher n'importe où dans le vert le rouvre (validé).
 - ☑ A4. Appel à plusieurs : même mouvement bleu qu'à deux, à la hauteur de la voix.
 - ☑ A5. Appel de groupe : sonnerie, puis une autre pour ceux qui n'ont pas répondu.
 - ☑ A6. Quitter un appel : ni notification, ni « Rejoindre » après être parti.
@@ -59,7 +59,7 @@
 - ☑ R4. « Photo et nom » : à retirer.
 - ☑ R5. « Masquer mon adresse IP en appel » : interrupteur visible, phrase courte.
 - ☑ R6. « Ne pas déranger » : suivre celui du téléphone.
-- ☑ R7. « Tester une notification » : utile ici ?
+- ☑ R7. « Tester une notification » : utilité à revoir.
 - ☑ R8. « Quand redemander Face ID » : à clarifier.
 - ☑ R9. Compte : nom du menu ; Face ID pour y entrer ; intérêt d'afficher la clé ; la changer.
 - ☑ R10. Changer de téléphone : 8 chiffres mal affichés, décompte de 2 min, titre centré.
@@ -75,8 +75,8 @@
 - ☑ T2. Wi-Fi : le dessin du Wi-Fi, sans mot ni barres.
 - ☑ T3. Lecture : ×1 au moins 5 fois plus lent, ×4 au plus.
 - ☑ T4. Adresses enregistrées de la personne en vert, avec un « i », aussi dans Étapes.
-- ☑ T5. Sous « Papa » : « trajet 72 heures » mal dit.
-- ☑ T6. « Sarah en route, arrive dans 12 min » : comment le sait-on ?
+- ☑ T5. Sous « Papa » : « trajet 72 heures » à reformuler.
+- ☑ T6. « Sarah en route, arrive dans 12 min » : dire d'où vient l'heure.
 - ☑ T7. « Dire quand j'arrive » : choisir Maison et Travail.
 - ☑ T8. « Me localiser en urgence » : active d'office les autres options.
 - ☑ T9. Trajet enregistré introuvable en revenant sur la carte.
@@ -84,7 +84,7 @@
 
 ## Ouverture (demande du 31 décembre)
 
-- ☑ O1 : trois ouvertures comparées. Le propriétaire hésitait ; retenu : la photo va se ranger dans son onglet (D42-266, à confirmer à l'usage). Dans l'app : `maquettes/lagon/envol.js`. Couvre C1.
+- ☑ O1 : trois ouvertures comparées. Le propriétaire n'a pas tranché ; retenu : la photo va se ranger dans son onglet (D42-266, à confirmer à l'usage). Dans l'app : `maquettes/lagon/envol.js`. Couvre C1.
 
 ## Sixième série (31 décembre, soir ; D42-268)
 

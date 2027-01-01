@@ -1,6 +1,6 @@
 # Revue des dépendances (chaîne d'approvisionnement) — 15 décembre 2026
 
-> Demande du propriétaire : « revoir toutes les librairies, retirer ce qu'on n'utilise pas, réduire la surface d'attaque ». Les revues déjà faites ne sont pas refaites : `2026-11-22-revue-go-webauthn.md` (go-webauthn et ses dépendances), `2026-12-01-revue-mls-post-quantique.md` (OpenMLS, hpke-rs, libcrux-sha3), `2026-12-14-revue-altcha-v2.md` (ALTCHA, retiré depuis). Les versions épinglées par décision du propriétaire ne sont pas changées.
+> Demande du propriétaire : revoir toutes les bibliothèques, retirer celles qui ne servent pas, réduire la surface d'attaque. Les revues déjà faites ne sont pas refaites : `2026-11-22-revue-go-webauthn.md` (go-webauthn et ses dépendances), `2026-12-01-revue-mls-post-quantique.md` (OpenMLS, hpke-rs, libcrux-sha3), `2026-12-14-revue-altcha-v2.md` (ALTCHA, retiré depuis). Les versions épinglées par décision du propriétaire ne sont pas changées.
 
 ## 1. Méthode et couverture
 

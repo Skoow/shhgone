@@ -60,7 +60,7 @@ Trois niveaux, du plus sobre au plus gourmand. L'idée du propriétaire est la b
 - Le téléphone **suivi** enregistre son chemin **en local**, chiffré, au fil de l'eau, en profitant des positions déjà
   prises pour (a) — **pas de GPS en plus**. Il garde **72 h** glissantes.
 - Il ne **téléverse pas** un flux continu : il **groupe** les points chiffrés et les envoie par paquets (toutes les
-  15 min environ en mouvement, rien à l'arrêt, tout de suite si un proche regarde ; DEC D42-262), ce qui réduit les réveils radio — **moins de batterie**, comme l'a dit le propriétaire.
+  15 min environ en mouvement, rien à l'arrêt, tout de suite si un proche regarde ; DEC D42-262), ce qui réduit les réveils radio — **moins de batterie**, le but demandé par le propriétaire.
 - Le proche qui veut « revoir le trajet » **récupère** ces points chiffrés depuis le serveur (qui ne les lit pas) et
   les rejoue **sur son propre téléphone**. Les données notées par le téléphone suivi (heure, batterie, réseau,
   précision, boussole) voyagent avec les points.

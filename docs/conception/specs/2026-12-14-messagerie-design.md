@@ -69,7 +69,7 @@ d'être soigné au-delà de ce qu'il faut pour essayer.
 | B. Comme SimpleX | aucun identifiant de compte côté transport ; une paire de boîtes anonymes par conversation | le serveur ne relie rien à un compte | pas de recherche par pseudo (QR ou lien seulement) |
 | **C. Mélange (choisi)** | le pseudo ne sert qu'à **déposer une demande de contact** ; chaque conversation vit dans **sa propre boîte anonyme** | recherche par pseudo + transport anonyme | le serveur sait qu'un compte a reçu une demande (pas de qui) ; voir §11 |
 
-Choix du propriétaire (14 décembre) : **C**, « il faut recherche par pseudo ».
+Choix du propriétaire (14 décembre) : **C**, la recherche par pseudo est nécessaire.
 
 ## 5. Identité
 
