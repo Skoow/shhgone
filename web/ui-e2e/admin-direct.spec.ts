@@ -1,4 +1,4 @@
-// Tableau de bord d'administration en direct (vrai serveur, programme du propriétaire) : deux onglets, coupure et reprise, navigation,
+// Tableau de bord d'administration en direct (vrai serveur, programme shhlire) : deux onglets, coupure et reprise, navigation,
 // entrée par un lien et sortie. Les nombres eux-mêmes : server/cmd/shhdrop/stats_test.go.
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";

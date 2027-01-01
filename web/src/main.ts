@@ -13,7 +13,7 @@ await langReady;
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app introuvable");
-// Squelette (app.html, U13) écrit au build : remplacé par l'application vivante.
+// Squelette (app.html) écrit au build : remplacé par l'application vivante.
 target.replaceChildren();
 target.removeAttribute("data-squelette");
 

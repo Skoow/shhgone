@@ -6,7 +6,7 @@ import { MEM_WINDOW, findIn, needle, scanProcessMemory, scanRegions } from "./sc
 
 const W = MEM_WINDOW;
 
-// Relecture C-2 : chaque forme d'une aiguille est trouvée dans une meule qui ne
+// Chaque forme d'une aiguille est trouvée dans une meule qui ne
 // contient qu'elle (brut, base64url, base64, hex minuscules et majuscules ; texte : UTF-16LE
 // et UTF-16BE).
 describe("needle : formes cherchées", () => {

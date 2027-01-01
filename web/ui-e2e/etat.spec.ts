@@ -1,4 +1,4 @@
-// Page « État du service » (28 novembre) : un voyant par service, lu de GET /api/status ;
+// Page « État du service » : un voyant par service, lu de GET /api/status ;
 // lien dans le pied de page ; serveur injoignable dit tel quel ; version anglaise ; axe.
 import { axe, capture, expect, test } from "./fixtures";
 

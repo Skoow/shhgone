@@ -76,7 +76,7 @@ describe("dictionnaires", () => {
       "account.err.coffre": "Tes données chiffrées ne s'ouvrent pas sur cet appareil. Reconnecte-toi.",
     };
     for (const [k, v] of Object.entries(exacts)) expect((fr as Record<string, string>)[k], k).toBe(v);
-    // Aucune étape ni promesse de code de secours (décision 1, §21.2).
+    // Aucune étape ni promesse de code de secours (§21.2).
     for (const [k, v] of Object.entries(fr)) if (k.startsWith("account.")) expect(v, k).not.toMatch(/secours/i);
   });
 

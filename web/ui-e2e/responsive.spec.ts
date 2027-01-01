@@ -1,5 +1,5 @@
-// Mise en page des pages publiques aux largeurs de téléphone courantes (audit responsive du
-// 3 décembre 2026) : 320 (petit Android), 375 (iPhone SE et mini), 402 (iPhone Pro récent),
+// Mise en page des pages publiques aux largeurs de téléphone courantes : 320 (petit Android), 375
+// (iPhone SE et mini), 402 (iPhone Pro récent),
 // 430 (iPhone Pro Max) et le téléphone en paysage (844 × 390), en français et en anglais (les
 // textes anglais ont d'autres longueurs). Pour chaque page : aucun défilement horizontal, aucun
 // élément visible qui sort de l'écran sans être dans une zone qui défile ou rogne,
@@ -67,7 +67,7 @@ for (const lang of ["fr", "en"] as const) {
   });
 }
 
-// Point 8 (9 décembre) : sur téléphone, un libellé court tient sur une ligne. Lignes comptées sur
+// Sur téléphone, un libellé court tient sur une ligne. Lignes comptées sur
 // les boîtes du texte (pas la hauteur de l'élément, que la marge intérieure gonfle).
 const lignes = (page: Page, sel: string) =>
   page.locator(sel).first().evaluate((el) => {

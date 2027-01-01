@@ -1,6 +1,5 @@
-// Préférences d'affichage (décisions du propriétaire du 6 décembre, campagne d'essais) :
-// n° 17 (thème gardé sur l'appareil, appliqué avant le premier affichage, sur toutes les pages)
-// et D42-108 (8 décembre : plus de lien de langue ni de choix gardé ).
+// Préférences d'affichage : thème gardé sur l'appareil, appliqué avant le premier affichage sur
+// toutes les pages ; ni lien de langue ni choix de langue gardé (D42-108).
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
@@ -13,7 +12,7 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
   test.use({ locale: "fr-FR", colorScheme: "dark" });
 
   test("sans compte : le choix tient sur une page d'information, sur une ancienne adresse, au rechargement, sans éclair", async ({ page, shh }) => {
-    // Interrupteur du pied de page, au même endroit sur ordinateur et téléphone (9 décembre).
+    // Interrupteur du pied de page, au même endroit sur ordinateur et téléphone.
     const basculer = async () => {
       await page.locator("footer[data-foot] [data-theme-toggle]").click();
     };
@@ -35,7 +34,7 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await calme(page);
-    // Retour au réglage de l'appareil : la clé est retirée ; plus de langue gardée (D42-108).
+    // Retour au réglage de l'appareil : la clé est retirée ; aucune langue gardée (D42-108).
     await page.goto(shh.origin + "/contact");
     await basculer();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
@@ -43,8 +42,7 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
   });
 });
 
-// D42-108 (8 décembre, revient sur la décision n° 16) : plus de lien de langue ni de choix gardé ;
-// un ancien choix gardé est effacé.
+// D42-108 : ni lien de langue ni choix gardé ; un ancien choix gardé est effacé.
 test.describe("langue du navigateur (D42-108)", () => {
   test.use({ locale: "fr-FR" });
 

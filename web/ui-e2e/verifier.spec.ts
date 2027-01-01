@@ -1,6 +1,6 @@
-// « Vérifier cette version » (spec §28.4) : section de la page Sécurité (25 novembre ; ancienne
-// page à part). L'adresse « /verify » (et « /en/verify »), citée par les Releases, le README et
-// la spec, ouvre la page Sécurité à cette section, sans « # » (réservé aux clés). Le lien de la
+// « Vérifier cette version » (spec §28.4) : section de la page Sécurité. L'adresse « /verify » (et
+// « /en/verify »), citée par les Releases, le README et la spec, ouvre la page Sécurité à cette
+// section, sans « # » (réservé aux clés). Le lien de la
 // page Sécurité y descend sur place ; « Version xxxxxxx », en bas du pied de page, y mène ; plus de
 // lien à part dans le pied. Commandes à recopier avec l'identité exacte du signataire ; limites
 // honnêtes ; aucune empreinte affichée par la page elle-même ; aucune ressource tierce (gardes de
@@ -75,7 +75,7 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   await expect(page).toHaveTitle(/^Vérifier cette version · Shhgone$/);
   await page.screenshot({ path: `${SHOTS}contact-securite-verifier-${w(isMobile)}.png` });
 
-  // Pied de page : plus de lien à part ; « Version xxxxxxx » mène à la section.
+  // Pied de page : pas de lien à part ; « Version xxxxxxx » mène à la section.
   const foot = page.locator("footer[data-foot]");
   await expect(foot.getByRole("list").getByRole("link", { name: "Vérifier cette version" })).toHaveCount(0);
   const version = foot.locator("[data-build]");

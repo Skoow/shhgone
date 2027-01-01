@@ -61,7 +61,7 @@ export function findExternalUrls(text) {
   return out;
 }
 
-/** Squelette (U13) écrit au build dans app.html : la coque sans contenu, ou undefined. */
+/** Squelette écrit au build dans app.html : la coque sans contenu, ou undefined. */
 const squeletteDe = (html) => /<div id="app" data-squelette><!--shh-shell-->([\s\S]*?)<!--\/shh-shell--><\/div>/.exec(html)?.[1];
 
 function checkSquelette(page, shell) {
@@ -269,7 +269,7 @@ export function checkDist(dir, pages = [], seo = false) {
     if (!/\.html$|\.css$/.test(f.rel)) continue;
     // Pages d'information : leur contenu écrit cite des liens sortants (<a href>, ouverts par la
     // personne, jamais chargés par la page) ; seuls ces liens-là sont admis. Même chose pour le
-    // pied de page du squelette d'app.html (U13).
+    // pied de page du squelette d'app.html.
     let text = f.data.toString("utf8");
     if (INFO_PAGES.includes(f.rel) || EN_PAGES.includes(f.rel) || f.rel === "index.html" || f.rel === "app.html")
       text = text

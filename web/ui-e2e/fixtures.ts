@@ -28,8 +28,7 @@ export type Shh = {
 /**
  * Seule violation CSP injectée par l'outil, jamais par la page : pour une capture, Playwright
  * (WebKit seulement, `shouldToggleStyleSheetToSyncAnimations`) ajoute puis retire un
- * `<style>body {}</style>` en ligne, que style-src refuse. Établi dans la trace CI du run
- * 41982565598 : le message tombe pendant « taking page screenshot », après l'audit axe.
+ * `<style>body {}</style>` en ligne, que style-src refuse (pendant « taking page screenshot »).
  * Écart toléré, au plus UNE fois par canal (événement, console) et par capture, et seulement
  * pendant capture() sous WebKit ; tout autre message, ou un second, reste une violation.
  */
@@ -116,15 +115,11 @@ export async function probe(url: string, timeoutMs = 10_000): Promise<number> {
 }
 
 /**
- * Premier `page.goto` d'un test : relancé (au plus 2 fois) s'il expire sans aucune réponse.
- * Constat (trace CI du run 42026598153, i18n.spec.ts:72, webkit-desktop) : la requête de document
- * part, aucune réponse n'arrive en 60 s, alors que le serveur est vivant (les 40 autres tests du
- * même projet passent). Cause côté WebKit/réseau local non reproductible ici (pas de WebKit sur
- * ce poste). Le plafond de 60 s d'un test entier rendait ce défaut fatal ; un nouvel essai
- * après 15 s le surmonte. Chaque relance est consignée en annotation (jamais silencieuse), avec
- * l'état du serveur à ce moment, pour qu'une cause serveur réapparaisse dans les rapports.
- * Un `timeout` explicite du test est respecté et désactive le mécanisme. Aucune assertion de
- * contenu n'est touchée : seul le transport de la toute première requête est répété.
+ * Premier `page.goto` d'un test : relancé (au plus 2 fois) s'il expire sans aucune réponse. Sous
+ * WebKit, la requête de document peut partir sans réponse alors que le serveur est vivant ; cause non
+ * établie. Chaque relance est consignée en annotation, avec l'état du serveur à ce moment, pour
+ * qu'une cause serveur apparaisse dans les rapports. Un `timeout` explicite du test désactive le
+ * mécanisme. Aucune assertion de contenu n'est touchée : seule la première requête est répétée.
  */
 function retryFirstGoto(page: Page, origin: string): void {
   const goto = page.goto.bind(page) as Page["goto"];
@@ -155,7 +150,7 @@ type Gardes = { cspViolations: string[]; foreignRequests: string[] };
 async function guard(ctx: BrowserContext, origin: string, g: Gardes = { cspViolations: [], foreignRequests: [] }): Promise<Gardes> {
   // Toute capture de la page (page.screenshot appelé par un spec, pas seulement capture()) :
   // sous WebKit, Playwright injecte une feuille de style que la CSP refuse ; ce refus-là, et
-  // lui seul, est ignoré le temps de la capture (CI rouge : 92 faux échecs).
+  // lui seul, est ignoré le temps de la capture.
   const preparer = (page: Page) => {
     harness.set(page, { capturing: false, event: 0, console: 0 });
     const rawShot = page.screenshot.bind(page);
@@ -219,15 +214,15 @@ export const test = base.extend<{ shh: Shh; shhServer: Pick<StartOpts, "binary" 
    * Exceptions non attrapées (erreur levée ou promesse rejetée sans gestionnaire) de toute page
    * du contexte du test, onglets ouverts en cours de test compris (`weberror`). Automatique : un
    * test qui n'utilise pas `shh` est gardé aussi. Une seule fait échouer le test (« Transition
-   * was skipped » passait inaperçu). Les contextes créés à la main (invités, destinataires) sont
+   * was skipped » compris). Les contextes créés à la main (invités, destinataires) sont
    * gardés aussi, et n'ont le droit de joindre aucun hôte tiers.
    */
   pageErrors: [
     async ({ context, browser, browserName }, use) => {
       // WebKit seulement : l'interception de Playwright (page.route) perd parfois une partie
       // d'un corps de requête Blob quand le test retient la requête (sleep, barrière) : le
-      // serveur reçoit un segment plus court que son Content-Length et répond 400. Reproduit
-      // en local (WebKit 27.2, run) ; sans page.route, ou avec un corps en
+      // serveur reçoit un segment plus court que son Content-Length et répond 400 (reproduit avec
+      // WebKit 27.2) ; sans page.route, ou avec un corps en
       // octets, les mêmes envois passent. Défaut de l'outil, pas du site (Safari envoie le Blob
       // entier hors interception) : dans le banc WebKit, le corps Blob d'un XMLHttpRequest
       // part donc en octets, mêmes octets.
@@ -272,9 +267,8 @@ export const test = base.extend<{ shh: Shh; shhServer: Pick<StartOpts, "binary" 
    */
   shhServer: [{}, { option: true }],
   shh: async ({ page, browser, shhServer, pageErrors }, use) => {
-    // 30 s : dans la CI, sous la charge des navigateurs, deux démarrages ont dépassé 10 s (job
-    // appels, 17 décembre 2026 ; le serveur fait ≈ 100 fsync en démarrant). Un serveur qui
-    // s'arrête échoue toujours aussitôt.
+    // 30 s : sous la charge des navigateurs en CI, le démarrage peut dépasser 10 s (le serveur fait
+    // environ 100 fsync en démarrant). Un serveur qui s'arrête échoue toujours aussitôt.
     const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, env: { SHH_STATIC_DIR: DIST, ...shhServer.env }, timeoutMs: 30_000 });
     // Compte activé : le site est ouvert sur http://localhost:<port> (SHH_ORIGIN du serveur de
     // test) : c'est le rp.id des passkeys, et les navigateurs refusent une adresse IP comme rp.id.
@@ -313,9 +307,8 @@ async function during<T>(page: Page, shot: () => Promise<T>): Promise<T> {
   try {
     const r = await shot();
     // Un tour de tâche dans la page : le refus du style de la capture est signalé par un événement
-    // mis en file, qu'un aller-retour seul ne laisse pas toujours passer (WebKit, mesuré juste après
-    // l'injection du style : 4 sur 160 arrivés après ; 0 sur 160 avec ce tour). Arrivé après, il
-    // comptait comme une violation.
+    // mis en file, qu'un aller-retour seul ne laisse pas toujours passer (WebKit). Arrivé après la
+    // capture, il compterait comme une violation.
     await page.evaluate(() => new Promise((ok) => setTimeout(ok)));
     return r;
   } finally {
@@ -331,7 +324,7 @@ export function captureOf(l: Locator, o: Parameters<Locator["screenshot"]>[0]): 
 /**
  * Presse-papiers autorisé pour les tests. WebKit ne connaît pas « clipboard-write » : la
  * demander lève « Unknown permission », et la liste refusée reste attachée au contexte, si bien
- * que le newPage() suivant lève à son tour (CI). On ne la demande donc jamais
+ * que le newPage() suivant lève à son tour. On ne la demande donc jamais
  * sous WebKit (l'écriture y est permise après un geste, sans permission).
  */
 export async function grantClipboard(ctx: BrowserContext, origin?: string): Promise<void> {
@@ -340,8 +333,8 @@ export async function grantClipboard(ctx: BrowserContext, origin?: string): Prom
 }
 
 /**
- * WebKit (Playwright) ne lit pas le presse-papiers du système en mode sans tête : la page
- * témoin se fermait (« Target page… has been closed », CI). On y relève donc ce
+ * WebKit (Playwright) ne lit pas le presse-papiers du système en mode sans tête (la page témoin
+ * se ferme). On y relève donc ce
  * que le site écrit, au point d'écriture lui-même (navigator.clipboard.writeText), sans rien
  * changer à son comportement ; readClipboard rend la dernière écriture de l'onglet.
  */
@@ -376,7 +369,7 @@ export async function capture(page: Page, nom: string): Promise<string> {
 
 /** Audit axe WCAG 2.1 A et AA ; renvoie les violations (à comparer à []). */
 export async function axe(page: Page) {
-  // Contraste mesuré sur l'état final : on attend la fin des entrées (finies, ≤ 900 ms, K1). Une
+  // Contraste mesuré sur l'état final : on attend la fin des entrées (finies, ≤ 900 ms). Une
   // entrée en cours a une opacité < 1 qu'axe compterait comme un défaut de contraste. Les
   // boucles d'ambiance et les animations liées au défilement ne sont pas attendues.
   await page.evaluate(() =>
@@ -387,7 +380,7 @@ export async function axe(page: Page) {
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
-  // Toutes les règles, « meta-viewport » comprise : le zoom est permis (rétabli).
+  // Toutes les règles, « meta-viewport » comprise : le zoom est permis.
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   return r.violations;
 }

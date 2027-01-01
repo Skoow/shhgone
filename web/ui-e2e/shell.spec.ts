@@ -13,7 +13,7 @@ test("l'accueil se charge sous la CSP, sans violation ni requête tierce", async
 });
 
 // /s/… et /m/… n'ont jamais été des routes : 404 de l'interface, « noindex » comme toute page qui
-// n'est pas publique (audit du 28 novembre).
+// n'est pas publique.
 for (const p of ["/s/x", "/m/x"]) {
   test(`${p} : 404 de l'interface, X-Robots-Tag: noindex`, async ({ page, shh }) => {
     const res = await page.goto(shh.origin + p);
@@ -30,14 +30,14 @@ test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version
   const foot = page.locator("footer[data-foot]");
   await foot.scrollIntoViewIfNeeded();
   await expect(foot).toBeVisible();
-  // Trois groupes titrés, ordinateur comme téléphone (2 décembre : sur téléphone, deux colonnes
-  // alignées à gauche, plus de liens centrés deux par deux) ; chaque liste garde son nom.
+  // Trois groupes titrés, ordinateur comme téléphone (sur téléphone, deux colonnes alignées à
+  // gauche) ; chaque liste garde son nom.
   for (const c of ["Confiance", "Légal", "Aide"]) {
     await expect(foot.getByText(c, { exact: true })).toBeVisible();
     await expect(foot.getByRole("list", { name: c })).toBeVisible();
   }
   if (isMobile) {
-    // Téléphone (12 décembre) : trois colonnes côte à côte, liens centrés dans leur colonne, cibles
+    // Téléphone : trois colonnes côte à côte, liens centrés dans leur colonne, cibles
     // de 44 px, sans défilement horizontal.
     const boites = await foot.locator(".fl").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round((r.left + r.width / 2) / 8), h: r.height })));
     expect(new Set(boites.map((b) => b.x)).size).toBe(3);
@@ -46,10 +46,9 @@ test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version
   }
   for (const l of ["Sécurité", "Confidentialité", "Open source sur GitHub", "Signaler un abus", "Conditions d'utilisation", "Mentions légales", "Contact", "État du service"])
     await expect(foot.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible();
-  // 7 liens (« Vérifier cette version » est une section de Sécurité, plus un lien à part ; « Contact »
-  // ajouté le 25 novembre), plus le logo (retour à l'accueil, UI7) et « Version xxxxxxx », qui mène
-  // à cette section ; « État du service » ajouté le 28 novembre (D42-34).
-  // Plus de lien « English / Français » (D42-108, 8 décembre) : la version est en bas à droite.
+  // 7 liens (« Vérifier cette version » est une section de Sécurité, pas un lien à part), plus le
+  // logo (retour à l'accueil) et « Version xxxxxxx », qui mène à cette section. Pas de lien
+  // « English / Français » (D42-108) : la version est en bas à droite.
   await expect(foot.getByRole("link")).toHaveCount(10);
   await expect(foot.locator("[data-langue-lien]")).toHaveCount(0);
   const [sig, ver, pied] = await Promise.all([foot.locator(".base .sig").boundingBox(), foot.locator("[data-build]").boundingBox(), foot.locator(".base").boundingBox()]);
@@ -59,7 +58,7 @@ test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version
   await expect(foot.getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
   await expect(foot.getByRole("link", { name: /^Open source/ })).toHaveAttribute("href", "https://github.com/Skoow/shhgone");
   await expect(foot.getByRole("link", { name: /^Open source/ })).toHaveAttribute("rel", "noopener noreferrer");
-  // Retours UI9 : plus de mention « aucune publicité » ; le nom en bas à gauche, « © 2026 » à côté.
+  // Aucune mention « aucune publicité » ; le nom en bas à gauche, « © 2026 » à côté.
   await expect(foot.getByText(/publicité/)).toHaveCount(0);
   await expect(foot.locator(".base .sig")).toHaveText(/^Shhgone\s*©\s2026$/);
   await expect(foot.locator("[data-build]")).toHaveText(/^Version ([0-9a-f]{7}|dev|\d+\.\d+\.\d+)$/);
@@ -67,10 +66,10 @@ test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version
   // Ni liste de langues ni nettoyage automatique.
   await expect(foot.getByRole("combobox")).toHaveCount(0);
   await expect(foot.getByRole("group", { name: "Langue" })).toHaveCount(0);
-  // Un seul interrupteur : le thème, 9 décembre ; aucun nettoyage automatique.
+  // Un seul interrupteur : le thème ; aucun nettoyage automatique.
   await expect(foot.getByRole("switch")).toHaveCount(1);
   await expect(foot.getByRole("switch", { name: "Thème sombre" })).toBeVisible();
-  // Plus de « À propos » (pied B) : la phrase de la marque le dit déjà.
+  // Pas de « À propos » : la phrase de la marque le dit.
   await expect(foot.getByText("Shhgone chiffre sur ton appareil avant l'envoi.", { exact: false })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(600); // fin des apparitions au défilement
@@ -102,9 +101,7 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
     await expect(og("og:url"), p).toHaveAttribute("content", "https://shhgone.com" + p);
     await expect(og("og:image"), p).toHaveAttribute("content", "https://shhgone.com/og-image.png");
     await expect(page.locator('script[type="application/ld+json"]'), p).toHaveCount(p === "/" || p === "/en" ? 1 : 0);
-    // Un robot d'indexation n'a pas de stockage : « /en… » vaut choix de l'anglais sur l'appareil
-    // (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) et renverrait les pages
-    // françaises suivantes vers leur version « /en ».
+    // Stockage vidé, comme celui d'un robot d'indexation.
     await page.evaluate(() => localStorage.clear());
   }
   const img = await request.get(shh.origin + "/og-image.png");
@@ -173,7 +170,7 @@ test("vitesse : JS et CSS servis compressés (brotli) ; fichiers à empreinte en
   await expect(page.locator("main h1").first()).toBeVisible();
   expect([...new Set(seen.map((s) => s.url.split(".").pop()))].sort()).toEqual(["css", "js"]);
   // Chaque fichier téléchargé une seule fois. Exception : WebKit 27.2 redemande une feuille de style qui porte
-  // une empreinte SRI (mesuré le 25 décembre 2026 : sans elle, une seule demande). L'empreinte reste.
+  // une empreinte SRI (une seule demande sans elle). L'empreinte reste.
   const recus = await page.evaluate(() =>
     (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
       .filter((e) => /\/assets\/index-[^/]+\.(js|css)$/.test(e.name))
@@ -184,7 +181,7 @@ test("vitesse : JS et CSS servis compressés (brotli) ; fichiers à empreinte en
   expect(browserName === "webkit" ? [1, 2] : [1], JSON.stringify(recus)).toContain(fois("css"));
   for (const s of seen) {
     // WebKit sous Linux n'annonce brotli qu'en HTTPS : en HTTP (serveur de test), il reçoit la
-    // variante gzip, précompressée elle aussi (CI). Les autres reçoivent brotli.
+    // variante gzip, précompressée elle aussi. Les autres reçoivent brotli.
     expect(s.enc, s.url).toBe(browserName === "webkit" ? "gzip" : "br");
     // Le nom porte l'empreinte du contenu, et index.html (jamais en cache) fixe ce nom et son
     // empreinte SRI : un fichier en cache ne peut pas être une autre version.

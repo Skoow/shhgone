@@ -93,7 +93,7 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
   strictEqual(options.rp.id, "localhost");
   deepStrictEqual((await json(n, "POST", "/api/account/username/check", { etape, p_canon: pCanon, pseudo: pseudo.toLowerCase() })).corps, { libre: true });
   const auth = new Authentificateur(-7, true);
-  options.user.name = pseudo; // le site met le pseudo dans la feuille du système (Q6) ; jamais envoyé
+  options.user.name = pseudo; // le site met le pseudo dans la feuille du système ; jamais envoyé
   const { credential: brut, passkey, sortie } = auth.creer(options, web);
   notStrictEqual(sortie, null);
   // Comme un navigateur, l'authentificateur rend la sortie PRF au script ; le site la retire.

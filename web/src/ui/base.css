@@ -183,7 +183,7 @@ html.vt-reduced::view-transition-new(root) {
 #app {
   overflow-x: clip;
 }
-/* Squelette d'app.html (U13, pages/ShellStatic.svelte) : avant le script, seul le logo (un lien
+/* Squelette d'app.html (pages/ShellStatic.svelte) : avant le script, seul le logo (un lien
    ordinaire) se voit ; menus, boutons et pied, en français et inertes sans
    script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts). */
 #app[data-squelette] > :not(header),

@@ -1,7 +1,6 @@
-// Pages du compte sur téléphone (9 décembre) :
-// - point C : le fond continu (.deux) va jusqu'au bas de <main>, sans bande du fond de nuit au
-//   défilement (plus de pied de page sur les écrans de l'app depuis le 12 décembre) ;
-// - point B : le formulaire commence à --haut-carte, comme les fenêtres et les cartes de message.
+// Pages du compte sur téléphone :
+// - le fond continu (.deux) va jusqu'au bas de <main>, sans bande du fond de nuit au défilement ;
+// - le formulaire commence à --haut-carte, comme les fenêtres et les cartes de message.
 // Thème sombre et clair. Captures test-results/captures/compte/.
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -44,7 +43,7 @@ test.describe("panneaux", () => {
   }
 });
 
-// Compte et cadre (audit visuel du 15 décembre : M6, B11, B13, B16), sur Chromium (authentificateur virtuel), téléphone (iPhone 13) et ordinateur
+// Compte et cadre, sur Chromium (authentificateur virtuel), téléphone (iPhone 13) et ordinateur
 // (1440 × 900). Captures clair et sombre : test-results/captures/compte-cadre/.
 const CADRE = fileURLToPath(new URL("../test-results/captures/compte-cadre/", import.meta.url));
 const { defaultBrowserType: _, ...iphone } = devices["iPhone 13"];
@@ -74,7 +73,7 @@ test.describe("compte et cadre", () => {
 
       test(`« Se déconnecter » à une seule place, titre sans carte, thème (${a.nom})`, async ({ page, shh }) => {
         mkdirSync(CADRE, { recursive: true });
-        // B11 : libellé « Thème » fixe, l'interrupteur dit l'état (pied de page ; la page Compte n'en a pas).
+        // Libellé « Thème » fixe, l'interrupteur dit l'état (pied de page ; la page Compte n'en a pas).
         await page.goto(shh.origin + "/page-inconnue");
         const theme = page.locator("footer[data-foot] [data-theme-toggle]");
         await expect(theme).toHaveRole("switch");
@@ -95,12 +94,12 @@ test.describe("compte et cadre", () => {
         await ouvrirCompte(page, shh, "Cap");
         await expect(page.locator("[data-profil]")).toBeVisible();
 
-        // B16 : plus de carte de titre ; « Compte » reste le titre lu (h1), sans être redit à l'écran.
+        // Pas de carte de titre : « Compte » reste le titre lu (h1), sans être redit à l'écran.
         const h1 = page.getByRole("heading", { level: 1, name: "Mon compte", exact: true });
         await expect(h1).toHaveCount(1);
         expect(await h1.evaluate((e) => e.parentElement!.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
-        // B13 : « Se déconnecter » dans le compte (téléphone) ; sur
+        // « Se déconnecter » dans le compte (téléphone) ; sur
         // ordinateur, le menu du nom de compte le garde (une seule place par appareil).
         const sortie = page.locator("[data-compte-sortie]");
         if (a.mobile) {

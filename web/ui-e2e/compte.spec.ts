@@ -157,7 +157,7 @@ test("autre navigateur : le premier est fermé ; l'ancienne passkey retirée, no
     await p2.locator("[data-demande-faire]").click();
     await expect(pks).toHaveCount(2, { timeout: 30_000 });
 
-    // Nouvelle clé, proposée après usage (Q10).
+    // Nouvelle clé, proposée après usage.
     await p2.locator('[data-ouvre="cle"]').click();
     await bouton(p2, "Créer une nouvelle clé").click();
     await expect(p2.locator("[data-cle] .g")).toHaveCount(8, { timeout: 30_000 });
@@ -259,8 +259,8 @@ test("une seule preuve : la demande attend le téléphone, s'annule ; refusée, 
   await expect(bloc(page).locator("[data-telephone-etat]")).toContainText("Aucun téléphone connecté", { timeout: 20_000 });
 });
 
-// Demande du propriétaire (30 décembre 2026) : téléphone perdu, sa passkey retirée, plus aucune passkey ; le nouveau téléphone
-// entre par la clé de récupération et le code du site ; puis le compte se supprime sans passkey.
+// Téléphone perdu, sa passkey retirée, plus aucune passkey : le nouveau téléphone entre par la clé de
+// récupération et le code du site ; puis le compte se supprime sans passkey.
 test("téléphone perdu : déconnecté avec sa passkey, la seule ; la clé ouvre toujours le compte, et suffit à le supprimer", async ({ page, shh }) => {
   const c = await compteDeLApp(shh, `Per${randomBytes(3).toString("hex")}`);
   await saisirCle(page, shh.origin, c.cle);
@@ -469,7 +469,7 @@ function preuveDe(body: string): { took: number; niveau: number } {
   return { took: p.took, niveau: Number(/\.(\d)\?expires=/.exec(p.salt)![1]) };
 }
 
-// Décision du 26 novembre : ALTCHA sur la connexion (après le geste) et la récupération ; temps de
+// ALTCHA sur la connexion (après le geste) et la récupération ; temps de
 // calcul relevés, tels quels puis avec le processeur ralenti 4 fois (téléphone moyen).
 for (const ralenti of [1, 4]) {
   test(`anti-robot : preuve jointe à la clé de récupération et à la connexion, niveau 0 (processeur ×${ralenti})`, async ({ page, shh, requetes }) => {

@@ -48,7 +48,7 @@ export function renderHome(lang: Lang = "fr"): Rendered {
   return { body, title: routeTitle("home"), description: t("seo.home"), path: INDEXED.home };
 }
 
-/** Squelette d'app.html (U13) : la coque seule, sans contenu, en français. */
+/** Squelette d'app.html : la coque seule, sans contenu, en français. */
 export function renderShell(): string {
   void setLang("fr");
   router.current = { name: "connexion" }; // écran sans « Retour » ni onglet courant

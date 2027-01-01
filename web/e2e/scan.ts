@@ -87,11 +87,9 @@ export async function scanProcessMemory(pid: number, needles: Needle[]): Promise
 export type Region = { start: number; end: number; rw: boolean };
 
 /**
- * Cœur de la fouille, séparé pour être testé avec une mémoire simulée. Rend la main à la
- * boucle d'événements après chaque fenêtre : en CI, une fouille d'un seul tenant (≈ 60 s,
- * run 44666763368) dépassait l'IdleTimeout du serveur (60 s) sans que Node voie la connexion
- * gardée se fermer, ni réponde aux pings des WebSocket du salon ; le test suivant tombait sur
- * « reseau » ou un siège déconnecté.
+ * Cœur de la fouille, séparé pour être testé avec une mémoire simulée. Rend la main à la boucle
+ * d'événements après chaque fenêtre : une fouille d'un seul tenant dépasse l'IdleTimeout du serveur
+ * (60 s) sans que Node voie la connexion gardée se fermer, et le test suivant échoue.
  */
 export async function scanRegions(
   regions: Region[],

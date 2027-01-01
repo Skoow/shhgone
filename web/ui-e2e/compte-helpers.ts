@@ -87,7 +87,7 @@ export async function authentificateur(page: Page, prf = true): Promise<CDPSessi
   return cdp;
 }
 
-/** Clé de récupération saisie sur cet appareil . */
+/** Clé de récupération saisie sur cet appareil. */
 export async function saisirCle(page: Page, origin: string, cle: string): Promise<void> {
   await page.goto(origin + "/account/recovery");
   await champ(page, "Clé de récupération").fill(cle);

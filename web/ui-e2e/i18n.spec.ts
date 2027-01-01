@@ -24,12 +24,12 @@ test.describe("français par défaut", () => {
     await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
     await expect(en.page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(en.page).toHaveTitle("Page not found · Shhgone");
-    // Titre par route (scan UX B9) : Sécurité, puis l'accueil.
+    // Titre par route : Sécurité, puis l'accueil.
     await openSecurity(en.page);
     await expect(en.page).toHaveTitle("Security and encryption · Shhgone");
     // Pages bilingues : l'adresse donne la langue.
     await expect(en.page).toHaveURL(shh.origin + "/en/security");
-    // Plus de choix gardé (D42-108, 8 décembre) : rien sur l'appareil, « / » reste « / ».
+    // Aucun choix gardé (D42-108) : rien sur l'appareil, « / » reste « / ».
     expect(await en.page.evaluate(() => ({ ...localStorage }))).toEqual({});
     await en.page.goto(shh.origin + "/");
     await expect(en.page).toHaveURL(shh.origin + "/");

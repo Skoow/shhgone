@@ -69,7 +69,7 @@ describe("check-dist.mjs", () => {
     const { "app.html": _a, ...noApp } = ok;
     expect(checkDist(site(noApp), ["security.html"])).toContain("app.html : page de l'application sans accueil écrit absente");
     expect(checkDist(site({ ...ok, "app.html": HOME("<h1>U</h1>") }), ["security.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
-    // Squelette (U13) : la coque sans contenu ; ses liens sortants (pied de page) sont admis.
+    // Squelette : la coque sans contenu ; ses liens sortants (pied de page) sont admis.
     const SHELL = (inner: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div></body>`);
     const coque = '<header><a class="logo" href="/">S</a></header> <main id="contenu"><!----><!----></main> <footer><a href="https://github.com/x">code</a></footer>';
     expect(checkDist(site({ ...ok, "app.html": SHELL(coque) }), ["security.html"])).toEqual([]);

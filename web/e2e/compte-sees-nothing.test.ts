@@ -161,7 +161,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     jetons.push(nv.corps.session);
     expect((await json("GET", "/api/account", undefined, S)).status).toBe(401);
     expect((await site("GET", "/api/account", undefined, SR)).corps.telephone).toEqual({ depuis: new Date().toISOString().slice(0, 7), passkey: b64u(A.pk.id) });
-    // Nouvelle clé de récupération (proposée après usage, Q10) : seul v_r part.
+    // Nouvelle clé de récupération (proposée après usage) : seul v_r part.
     r2 = alea(16);
     const d2 = W.cleRecupDerivees(r2);
     aR2 = d2.aR as Bytes;
@@ -247,7 +247,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const cols = etat.colonnes as { t: string; c: string; ty: string }[];
     expect(cols.length).toBeGreaterThan(25);
     // Seules colonnes TEXT (schéma 12) : le pseudo affiché et sa forme canonique des comptes
-    // « trouvables », pour les suggestions en tapant (décision du propriétaire du 14 décembre).
+    // « trouvables », pour les suggestions en tapant.
     const texte = new Set(["annuaire.pseudo_affiche", "annuaire.canon"]);
     for (const x of cols) expect(texte.has(`${x.t}.${x.c}`) ? ["TEXT"] : ["BLOB", "INTEGER"], `${x.t}.${x.c}`).toContain(x.ty);
     // Seule exception : passkeys.sign_count (schéma 4, conception du compte §6.3), le compteur de

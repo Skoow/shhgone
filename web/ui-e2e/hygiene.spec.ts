@@ -57,13 +57,9 @@ async function entry(page: Page, secrets: string[]) {
  * (entrée du même document créée par pushState, ou about:blank, autre document).
  * Rend les adresses visitées, de la première à la dernière.
  *
- * `forward` faux (tous les appels sous WebKit) : pas de parcours « Avant ». En CI :
- * « Page crashed » du processus WebKit dans page.goForward, sur des variantes
- * différentes d'une exécution à l'autre (navigations de fragment, page fixe sans script du site),
- * sur téléphone comme sur ordinateur, alors qu'elles passaient à l'exécution précédente :
- * plantage du navigateur de test (probable, non prouvé : pas de WebKit ici), pas du site. Le
- * parcours Retour complet reste vérifié sous WebKit (toutes les entrées : aucun #, aucune fuite) ;
- * Chromium vérifie aussi Avant.
+ * `forward` faux (tous les appels sous WebKit) : pas de parcours « Avant », car page.goForward y fait
+ * planter le processus (« Page crashed », probablement le navigateur de test, non prouvé). Le
+ * parcours Retour complet reste vérifié sous WebKit ; Chromium vérifie aussi Avant.
  */
 async function walkHistory(page: Page, secrets: string[], forward = true): Promise<string[]> {
   const n = await historyLength(page);
@@ -231,7 +227,7 @@ test.describe("intégrité des scripts et des styles (spec §28.3)", () => {
     });
     // Page de l'application (app.html, sans contenu écrit au build : l'accueil, lui, est prérendu
     // et s'affiche sans script) : sans script exécuté, seul le squelette
-    // reste (U13 : coque sans contenu, jamais montée), rien de l'application.
+    // reste (coque sans contenu, jamais montée), rien de l'application.
     await page.goto(shh.origin + "/account/sign-in");
     await page.waitForLoadState("load");
     expect(await page.evaluate(() => (window as unknown as { __piege?: number }).__piege)).toBeUndefined();

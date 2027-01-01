@@ -21,7 +21,7 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites ; minimum légal
   for (const x of ["adresse IP", "clé de récupération"]) await expect(main).toContainText(x);
   const text = await main.innerText();
   expect(text).not.toMatch(/100\s?%|sécurisé à|audit|Suisse|Islande/i);
-  // Retours UI6 : corps sans jargon ni noms d'algorithmes ; détails repliés en bas, liens publics.
+  // Corps sans jargon ni noms d'algorithmes ; détails repliés en bas, liens publics.
   expect(text).not.toMatch(/AES|Argon|HKDF|WebCrypto|libsodium|Permissions-Policy|SHA-/);
   const tech = page.locator("[data-tech]");
   await expect(tech).not.toHaveAttribute("open");
@@ -46,16 +46,15 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
   // Signalement complet par écrit (DSA art. 16) : lien, explication, nom et e-mail, bonne foi.
   await expect(page.locator("main")).toContainText("de bonne foi");
   // Mentions légales : éditeur entrepreneur individuel (EI) (LCEN art. 1-1, I), sans emplacement à
-  // compléter (décision du propriétaire, 2 décembre 2026), point de contact unique du DSA (art. 11
-  // et 12), hébergeur OVH.
+  // compléter, point de contact unique du DSA (art. 11 et 12), hébergeur OVH.
   await page.goto(shh.origin + "/legal");
   await expect(page.getByRole("heading", { level: 1, name: "Mentions légales" })).toBeVisible();
-  await expect(page.locator("[data-draft]")).toHaveCount(0); // bandeau retiré (2 décembre)
+  await expect(page.locator("[data-draft]")).toHaveCount(0); // aucun bandeau de brouillon
   await expect(page.locator("main")).not.toContainText("compléter par le propriétaire");
   await expect(page.locator("main")).toContainText("contact@shhgone.com");
   await expect(page.locator("main")).toContainText("OVH SAS");
   await expect(page.locator("main")).toContainText("entrepreneur individuel");
-  await expect(page.locator("main")).not.toContainText("TVA"); // aucune mention de TVA sur les pages (2 décembre)
+  await expect(page.locator("main")).not.toContainText("TVA"); // aucune mention de TVA sur les pages
   await expect(page.locator("main")).toContainText("Shhgone est édité par un entrepreneur individuel (EI).");
   await expect(page.locator("main")).toContainText("Directeur de la publication : l'éditeur.");
   await expect(page.locator("main")).not.toContainText("article 1-1, II");
@@ -66,7 +65,7 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
   await expect(page.locator("main")).toContainText("aucun outil automatique de modération");
   expect(await page.locator("main").innerText()).not.toMatch(/@|SAS|SARL|OVH|Hetzner|Scaleway/);
   await expect(page.getByRole("heading", { level: 1, name: "Conditions d'utilisation", exact: true })).toBeVisible();
-  // Plus rien à vendre : ni prix, ni paiement, ni rétractation.
+  // Rien à vendre : ni prix, ni paiement, ni rétractation.
   expect(await page.locator("main").innerText()).not.toMatch(/€|paiement|rétract|micro-entreprise/iu);
   expect(await axe(page)).toEqual([]);
   await expect(page.locator("main")).not.toContainText("compléter par le propriétaire");
@@ -78,7 +77,7 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
     expect(await page.locator("main").innerText()).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.-]+/);
     await expect(page.locator('main a[href^="mailto:"]')).toHaveCount(0);
   }
-  // Les pages qui renvoyaient au « contact des mentions légales » mènent à la page Contact.
+  // Ces pages mènent à la page Contact.
   for (const p of ["/privacy", "/report", "/legal"]) {
     await page.goto(shh.origin + p);
     await expect(page.locator('main a[href="/contact"]').first()).toBeVisible();
@@ -86,8 +85,7 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
   }
 });
 
-// Emplacements à compléter retirés de toutes les pages (décision du propriétaire, 2 décembre 2026) :
-// aucune forme entre crochets, en français comme en anglais.
+// Aucun emplacement à compléter entre crochets, en français comme en anglais.
 test("pages d'information (FR et EN) : aucun emplacement « [À COMPLÉTER » ni semblable", async ({ page, shh }) => {
   const EMPLACEMENT = /\[\s*(?:[àa]\s+(?:compl[ée]ter|d[ée]signer|v[ée]rifier)|to\s+be\s+(?:completed|appointed|checked))/iu;
   for (const p of ["/security", "/privacy", "/terms", "/legal", "/report", "/contact"])
@@ -134,7 +132,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
       .poll(async () => (await mail.getByRole("button", { name: "Adresse copiée" }).count()) > 0 || (await page.evaluate(() => getSelection()?.toString())) === "contact@shhgone.com")
       .toBe(true);
   }
-  // Pied de page : « Contact » dans la colonne « Aide » (1er décembre).
+  // Pied de page : « Contact » dans la colonne « Aide ».
   const foot = page.locator("footer[data-foot]");
   const aide = foot.getByRole("list", { name: "Aide" });
   await expect(aide.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact");
@@ -156,7 +154,7 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
     const foot = page.locator("footer[data-foot]");
     await foot.scrollIntoViewIfNeeded();
     const lists = foot.getByRole("list");
-    // Trois colonnes (1er décembre), liens par ordre alphabétique : Confiance (Confidentialité,
+    // Trois colonnes, liens par ordre alphabétique : Confiance (Confidentialité,
     // Open source, Sécurité) ; Légal (Conditions, Mentions) ; Aide (Contact, État du service, Signaler).
     // Libellé entier (lu par les lecteurs d'écran) ; sur téléphone, un libellé court est affiché à la place.
     const libelles = (nom: string) => foot.getByRole("list", { name: nom }).getByRole("listitem").evaluateAll((lis) => lis.map((li) => (li.querySelector(".lg") ?? li).textContent ?? ""));
@@ -167,7 +165,7 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
     expect(confiance[2]).toBe("Sécurité");
     expect((await libelles("Légal")).map((x) => x.trim())).toEqual(["Conditions d'utilisation", "Mentions légales"]);
     expect((await libelles("Aide")).map((x) => x.trim())).toEqual(["Contact", "État du service", "Signaler un abus"]);
-    // Colonnes par ordre alphabétique, titres en vrais titres (h2), jamais des liens (9 décembre).
+    // Colonnes par ordre alphabétique, titres en vrais titres (h2), jamais des liens.
     expect(await foot.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Aide", "Confiance", "Légal"]);
     expect(await foot.locator("h2.ch a").count()).toBe(0);
     // Interrupteur du thème : au même endroit (sous la phrase de la marque) sur ordinateur et téléphone ;
@@ -182,7 +180,7 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
     await expect(sw).toHaveAttribute("aria-checked", avant!);
     const swb = (await sw.boundingBox())!;
     if (isMobile) {
-      // Téléphone (12 décembre) : le logo et « Thème » sur une ligne ; plus de phrase de la marque.
+      // Téléphone : le logo et « Thème » sur une ligne ; pas de phrase de la marque.
       await expect(foot.locator(".tag")).toBeHidden();
       const logo = (await foot.locator(".foot-logo").boundingBox())!;
       expect(Math.abs(swb.y + swb.height / 2 - (logo.y + logo.height / 2))).toBeLessThan(4);
@@ -199,7 +197,7 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
       })),
     );
     // Trois colonnes titrées, alignées en haut, côte à côte, sur ordinateur comme sur téléphone
-    // (retour du propriétaire du 12 décembre : libellés courts sur téléphone pour tenir).
+    // (libellés courts sur téléphone pour tenir).
     {
       const cols = await foot.locator(".col").evaluateAll((c) => c.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), left: Math.round(r.left) })));
       expect(cols).toHaveLength(3);
@@ -223,10 +221,10 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
 test("en-tête : air au-dessus du logo, sans roue des Réglages ; pied de page ; captures", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(shh.origin + "/security");
-  // Le premier élément de la barre (logo, ou « Retour » sur téléphone) n'est plus collé en haut.
+  // Le premier élément de la barre (logo, ou « Retour » sur téléphone) n'est pas collé en haut.
   const first = await page.locator(isMobile ? "header.top .bar" : "header.top a.logo").boundingBox();
   expect(first!.y).toBeGreaterThanOrEqual(8);
-  // Plus de roue des Réglages : son contenu est dans le pied de page.
+  // Pas de roue des Réglages : son contenu est dans le pied de page.
   await expect(page.getByRole("banner").getByRole("button", { name: "Réglages" })).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}entete-${w(isMobile)}.png` });
   const foot = page.locator("footer[data-foot]");
