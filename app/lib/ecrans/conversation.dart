@@ -270,7 +270,7 @@ class _ConversationState extends State<_Conversation> {
       entrees: [
         if (d.ecrit(_s.moi.id)) Entree('arrow-bend-up-left', 'Répondre', () => _repondre(m)),
         if (x is Texte) Entree('copy', 'Copier', () => Clipboard.setData(ClipboardData(text: x.texte))),
-        if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id)),
+        if (m.etat == EtatEnvoi.echec) Entree('arrow-clockwise', 'Renvoyer', () => _s.renvoie(d.id, m.id)),
         if (moi && x is Texte && m.etat != EtatEnvoi.vu && m.etat != EtatEnvoi.echec)
           Entree('pencil-simple', 'Modifier', () {
             setState(() {
@@ -528,7 +528,11 @@ class _ConversationState extends State<_Conversation> {
                             padding: EdgeInsets.only(bottom: k == 0 ? 0 : 6),
                             child: switch (x.contenu) {
                               final Avis a => Center(
-                                child: BulleAvis(a, onEfface: () => s.efface(d.id, x.id, partout: false)),
+                                child: BulleAvis(
+                                  a,
+                                  onGeste: () => s.renvoie(d.id),
+                                  onEfface: () => s.efface(d.id, x.id, partout: false),
+                                ),
                               ),
                               _ when _coches != null && !parti => LigneACocher(
                                 nom: enMots(x.contenu),

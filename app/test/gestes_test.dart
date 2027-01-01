@@ -285,6 +285,18 @@ void main() {
     expect(find.text('Discussions').hitTestable(), findsWidgets);
   });
 
+  testWidgets("sans réseau, créer un compte ne dit pas que le nom est pris", (t) async {
+    final s = await ouvre(t);
+    await ecrans['creer']!(t);
+    s.refuse = true;
+    await touche(t, 'Suivant');
+    expect(find.text('Déjà pris'), findsNothing);
+    expect(find.text('Pas de réseau'), findsOne);
+    s.refuse = false;
+    await touche(t, 'Suivant');
+    expect(find.text('@hugom2'), findsOne);
+  });
+
   testWidgets('créer un compte : nom pris refusé, accord obligatoire, clé montrée puis guide', (t) async {
     final s = await ouvre(t);
     await ecrans['bienvenue']!(t);

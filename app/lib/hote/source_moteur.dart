@@ -147,7 +147,7 @@ class SourceMoteur extends SansMoteur {
   }
 
   Discussion _enDiscussion(String ik, [Action f = const {}]) {
-    final p = _gens[ik]!, l = f['dernier'] as Action?;
+    final p = _gens[ik]!, l = f['dernier'] as Action?, non = l != null && _nonVu(l);
     return Discussion(
       id: ik,
       nom: p.nom,
@@ -155,7 +155,9 @@ class SourceMoteur extends SansMoteur {
       heure: _date(f['activite'] as int? ?? 0),
       nonLus: f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
-      apercu: l == null ? const Apercu('') : Apercu(enMots(_contenu(l)), etat: l['moi'] == true ? _etat(l) : null),
+      apercu: l == null
+          ? const Apercu('')
+          : Apercu(enMots(non ? nonVus([l]) : _contenu(l)), etat: l['moi'] == true && !non ? _etat(l) : null),
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
@@ -166,7 +168,7 @@ class SourceMoteur extends SansMoteur {
 
   static EtatEnvoi _etat(Action l) => switch (l['etat']) {
     'vu' || 'recu' => EtatEnvoi.vu,
-    'envoye' || 'non_vu' => EtatEnvoi.envoye,
+    'envoye' => EtatEnvoi.envoye,
     'echec' => EtatEnvoi.echec,
     _ => EtatEnvoi.attente,
   };
@@ -432,7 +434,32 @@ class SourceMoteur extends SansMoteur {
 
   @override
   List<Message> messages(String discussion) =>
-      _messages[discussion] ??= [for (final l in _lignes[discussion] ?? const <Action>[]) _message(discussion, l)];
+      _messages[discussion] ??= _fil(discussion, _lignes[discussion] ?? const []);
+
+  static bool _nonVu(Action l) => l['etat'] == 'non_vu';
+
+  /// Mes messages effacés sans avoir été vus tiennent en une ligne (D42-117), à la place du dernier.
+  List<Message> _fil(String ik, List<Action> lignes) {
+    final non = lignes.where(_nonVu).toList();
+    return [
+      for (final l in lignes)
+        if (!_nonVu(l))
+          _message(ik, l)
+        else if (l == non.last)
+          Message(id: l['id']! as String, de: moi.id, heure: _date(l['heure']! as int), contenu: nonVus(non)),
+    ];
+  }
+
+  /// D'un « Dès lu », aucune copie n'est gardée : rien à renvoyer.
+  static Avis nonVus(List<Action> l) {
+    final n = l.length, gardes = l.where((x) => x['sorte'] != 'vide').length;
+    return Avis(
+      'eye-slash',
+      n == 1 ? '1 message non vu a été effacé' : '$n messages non vus ont été effacés',
+      gardes == 0 || gardes == n ? '' : '$gardes à renvoyer',
+      gardes == 0 ? '' : 'Renvoyer',
+    );
+  }
 
   @override
   void marqueLue(String discussion) {
@@ -476,7 +503,7 @@ class SourceMoteur extends SansMoteur {
   });
 
   @override
-  void renvoie(String discussion) => _fais('renvoyer', {'ik': discussion});
+  void renvoie(String discussion, [String? message]) => _fais('renvoyer', {'ik': discussion, 'id': ?message});
 
   Action? _ligne(String discussion, String message) =>
       _lignes[discussion]?.where((l) => l['id'] == message).firstOrNull;
@@ -490,8 +517,13 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  void efface(String discussion, String message, {required bool partout}) =>
-      _fais('effacer', {'ik': discussion, 'id': message, 'oui': partout});
+  void efface(String discussion, String message, {required bool partout}) {
+    final l = _ligne(discussion, message);
+    final ids = l != null && _nonVu(l) ? [for (final x in _lignes[discussion]!.where(_nonVu)) x['id']] : [message];
+    for (final id in ids) {
+      _fais('effacer', {'ik': discussion, 'id': id, 'oui': partout});
+    }
+  }
 
   /// Le moteur bascule : redire la même réaction la retire.
   @override
@@ -514,11 +546,11 @@ class SourceMoteur extends SansMoteur {
   Personne? get connu => _connu;
 
   @override
-  Future<bool> compteLibre(String compte) async {
+  Future<bool?> compteLibre(String compte) async {
     try {
       return (await _hote.demande('libre', {'pseudo': compte}))['libre']! as bool;
     } on Refus {
-      return false;
+      return null;
     }
   }
 

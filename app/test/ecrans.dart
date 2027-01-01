@@ -67,6 +67,11 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Envoyer');
     await menu(t, 'Je pars maintenant');
   },
+  'nonvus': (t) async {
+    await discussion(t, 'Lina');
+    source(t).effaceNonVus('lina', const [Texte('On se voit demain ?'), Texte('À 18 h ?')]);
+    await pose(t);
+  },
   'discussions': (_) async {},
   'categories': (t) => touche(t, 'Toutes les catégories'),
   'demandes': (t) => touche(t, '3 demandes reçues'),

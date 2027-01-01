@@ -128,6 +128,8 @@ fn ligne(
         Corps::Retour => ("retour", "", None),
         Corps::Invitation { nom, .. } => ("invitation", nom.as_str(), None),
         Corps::Sondage(s) => ("sondage", s.question.as_str(), None),
+        // « Dès lu » jamais vu : sa copie n'est pas gardée.
+        Corps::Vide if l.etat == Etat::NonVu => ("vide", "", None),
         Corps::Vide => return None,
     };
     let cite = cite.and_then(|id| d.ligne(ik, id));

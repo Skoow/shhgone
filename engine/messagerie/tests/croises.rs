@@ -2134,7 +2134,11 @@ impl Monde {
                 if pour_deux { "nettoie" } else { "nettoie seul" }
             }
             62 => {
-                self.dire(i, "renvoyer", |demande| D::Renvoyer { demande, ik });
+                self.dire(i, "renvoyer", |demande| D::Renvoyer {
+                    demande,
+                    ik,
+                    id: None,
+                });
                 "renvoie"
             }
             63 => {
@@ -3179,7 +3183,11 @@ fn pieces_nommees_jusqu_au_dernier_message() {
     };
     assert_eq!(nommees(&m), 1);
     m.avancer(7 * JOUR_MS + MINUTE);
-    m.dire(A, "renvoyer", |demande| D::Renvoyer { demande, ik });
+    m.dire(A, "renvoyer", |demande| D::Renvoyer {
+        demande,
+        ik,
+        id: None,
+    });
     m.calmer();
     m.avancer(MINUTE);
     m.fermer_app(A);
@@ -4283,9 +4291,9 @@ fn refuse_par_le_serveur_puis_renvoye_sans_doublon() {
     m.calmer();
     assert_eq!(m.fil(A, B)[1].etat, Suite::Echec);
     assert_eq!(m.fil(B, A).len(), 1);
-    let ik = m.ik(B);
+    let (ik, id) = (m.ik(B), Some(m.fil(A, B)[1].id));
     for _ in 0..2 {
-        m.dire(A, "renvoyer", |demande| D::Renvoyer { demande, ik });
+        m.dire(A, "renvoyer", |demande| D::Renvoyer { demande, ik, id });
     }
     m.calmer();
     for l in [m.fil(A, B), m.fil(B, A)] {

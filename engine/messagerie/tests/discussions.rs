@@ -655,6 +655,34 @@ fn heures_menteuses_bornees() {
     assert!(m.tels[A].m.fil(&ik(B)).next().is_none());
 }
 
+/// « Renvoyer » un message pas parti ne renvoie que lui ; les non vus effacés se renvoient ensemble, sans lui.
+#[test]
+fn renvoyer_un_seul_message() {
+    let mut m = Monde::nouveau();
+    m.dire(A, "jamais vu", SEPT_JOURS);
+    m.avancer(7 * JOUR);
+    m.tels[A].refus = Some(conversations::Erreur::Perdue);
+    let un = m.dire(A, "un", UNE_HEURE);
+    m.dire(A, "deux", UNE_HEURE);
+    m.tels[A].refus = None;
+    let restent = |m: &Monde| {
+        let etats = m.tels[A].m.fil(&ik(B)).map(|l| l.etat);
+        etats
+            .filter(|e| matches!(e, Etat::NonVu | Etat::Echec))
+            .collect::<Vec<_>>()
+    };
+    let id = Some(un);
+    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik, id })
+        .unwrap();
+    assert_eq!(m.textes(B), ["un"]);
+    assert_eq!(restent(&m), [Etat::NonVu, Etat::Echec]);
+    let id = None;
+    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik, id })
+        .unwrap();
+    assert_eq!(m.textes(B), ["un", "jamais vu"]);
+    assert_eq!(restent(&m), [Etat::Echec]);
+}
+
 /// Pas vu en 7 jours : gardé 24 h de plus chez l'expéditeur seulement, pour « Renvoyer ».
 #[test]
 fn non_vus_renvoyes_ou_effaces() {
@@ -681,7 +709,11 @@ fn non_vus_renvoyes_ou_effaces() {
     m.hostile(A, [1; 16], Message::Vu { ids });
     assert_eq!(m.ligne(A, &texte_long).unwrap().vu, None);
 
-    let r = m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik });
+    let r = m.fin(A, |demande, ik| Evenement::Renvoyer {
+        demande,
+        ik,
+        id: None,
+    });
     assert_eq!(r, Ok(None));
     assert_eq!(m.textes(B), ["renvoie-moi"]);
     assert!(m.ligne(A, &texte_long).is_none());
@@ -1483,8 +1515,12 @@ fn envoi_refuse_ou_remis_a_plus_tard() {
     let id = m.dire(A, "perdu", UNE_HEURE);
     assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
     m.tels[A].refus = Some(conversations::Erreur::RetourEnCours);
-    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
-        .unwrap();
+    m.fin(A, |demande, ik| Evenement::Renvoyer {
+        demande,
+        ik,
+        id: Some(id),
+    })
+    .unwrap();
     let l = m.tels[A].m.fil(&ik(B)).next().unwrap();
     assert!(l.id != id && l.etat == Etat::Attente);
     // App tuée puis relancée : l'envoi attend toujours, puis part.
@@ -2299,8 +2335,12 @@ fn en_tete_illisible_message_en_attente_a_renvoyer() {
         assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
         m.relancer(A);
         assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
-        m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
-            .unwrap();
+        m.fin(A, |demande, ik| Evenement::Renvoyer {
+            demande,
+            ik,
+            id: Some(id),
+        })
+        .unwrap();
         assert_eq!(m.textes(B), ["perdu"]);
     }
 }
@@ -2766,8 +2806,12 @@ fn fichier_renvoye() {
     m.avancer(7 * JOUR);
     assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::NonVu);
     m.fichiers.l.clear();
-    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
-        .unwrap();
+    m.fin(A, |demande, ik| Evenement::Renvoyer {
+        demande,
+        ik,
+        id: None,
+    })
+    .unwrap();
     let id = m.tels[B].m.fil(&ik(A)).next().unwrap().id;
     m.agir(B, id, Acte::Telecharger).unwrap();
     assert_eq!(la_piece(&m, B), la_piece(&m, A));
@@ -2782,8 +2826,12 @@ fn fichier_renvoye_a_un_absent() {
     m.tels[B].passent = 0;
     m.avancer(7 * JOUR);
     m.fichiers.l.clear();
-    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
-        .unwrap();
+    m.fin(A, |demande, ik| Evenement::Renvoyer {
+        demande,
+        ik,
+        id: None,
+    })
+    .unwrap();
     m.tels[B].passent = usize::MAX;
     m.ev(B, Evenement::Reseau);
     let id = m.tels[B].m.fil(&ik(A)).next().unwrap().id;

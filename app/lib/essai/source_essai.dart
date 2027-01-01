@@ -1020,12 +1020,12 @@ class SourceEssai extends Source {
   }
 
   @override
-  Future<bool> compteLibre(String compte) async =>
-      !_personnes.values.any((p) => p.id != moi.id && p.compte.toLowerCase() == compte.toLowerCase());
+  Future<bool?> compteLibre(String compte) async =>
+      refuse ? null : !_personnes.values.any((p) => p.id != moi.id && p.compte.toLowerCase() == compte.toLowerCase());
   static const _clef = 'K7QF-3MWX-9RTB-H2VN-6PDZ-4CSE-R3PG-0EFT';
   @override
   Future<String?> creeCompte(String compte) async {
-    if (!await compteLibre(compte)) return null;
+    if (await compteLibre(compte) != true) return null;
     _personnes[moi.id] = _moi = Personne(id: 'moi', nom: compte, compte: compte, teinte: 212);
     return _clef;
   }
@@ -1160,18 +1160,25 @@ class SourceEssai extends Source {
   }
 
   @override
-  void renvoie(String discussion) {
-    final rates = [
+  void renvoie(String discussion, [String? message]) {
+    final effaces = _nonVus.remove(discussion);
+    final l = [
       for (final m in _lus(discussion))
-        if (m.etat == EtatEnvoi.echec) m,
+        if (m.id == (message ?? effaces?.$1)) m,
     ];
-    _fils[discussion] = [
-      for (final m in _lus(discussion))
-        if (m.etat != EtatEnvoi.echec) m,
-    ];
-    for (final m in rates) {
-      ecris(discussion, m.contenu);
+    if (l.isEmpty) return;
+    _fils[discussion] = [..._lus(discussion).where((x) => x != l.single)];
+    for (final c in message == null ? effaces!.$2 : [l.single.contenu]) {
+      ecris(discussion, c);
     }
+  }
+
+  final _nonVus = <String, (String, List<Contenu>)>{};
+
+  /// Sept jours sans être vus.
+  void effaceNonVus(String discussion, List<Contenu> l) {
+    final avis = Avis('eye-slash', '${l.length} messages non vus ont été effacés', '', 'Renvoyer');
+    _nonVus[discussion] = (_pose(discussion, avis), l);
   }
 
   /// Ce que ferait l'autre téléphone : recevoir, lire, puis répondre.

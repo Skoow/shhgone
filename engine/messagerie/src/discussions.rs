@@ -256,9 +256,13 @@ pub enum Evenement {
         ik: Ik,
         pour_deux: bool,
     },
-    /// « Renvoyer » : mes messages effacés sans avoir été vus, et ceux qui ne sont pas partis,
-    /// comme de nouveaux messages.
-    Renvoyer { demande: u64, ik: Ik },
+    /// « Renvoyer », comme un nouveau message : le mien, `id`, pas parti ou effacé sans avoir été vu ;
+    /// sans `id`, tous ceux effacés sans avoir été vus (D42-117).
+    Renvoyer {
+        demande: u64,
+        ik: Ik,
+        id: Option<Id>,
+    },
     /// Discussion épinglée en haut de la liste, sur ce téléphone.
     EpinglerDiscussion { demande: u64, ik: Ik, pose: bool },
     /// La coche du contact est tombée, c'est écrit (réponse à [`Action::Suspect`]).
@@ -1225,10 +1229,14 @@ impl Discussion {
         self.fil.tete_touchee = true;
     }
 
-    fn renvoyer(&mut self, cx: &Cx) -> Result<(), Refus> {
+    fn renvoyer(&mut self, cx: &Cx, un: Option<Id>) -> Result<(), Refus> {
         let a_renvoyer = |l: &&Ligne| {
             let garde = matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_));
-            garde && matches!(l.etat, Etat::NonVu | Etat::Echec)
+            garde
+                && match un {
+                    Some(id) => l.id == id && matches!(l.etat, Etat::NonVu | Etat::Echec),
+                    None => l.etat == Etat::NonVu,
+                }
         };
         let l = self.fil.lignes.values().filter(a_renvoyer);
         for id in l.map(|l| l.id).collect::<Vec<_>>() {
@@ -2153,10 +2161,10 @@ impl Discussions {
                 });
                 d.apres.push(Apres::Reponse(demande, r));
             }
-            Evenement::Renvoyer { demande, ik } => {
+            Evenement::Renvoyer { demande, ik, id } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                let r = d.renvoyer(cx).map(|()| None);
+                let r = d.renvoyer(cx, id).map(|()| None);
                 d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::EpinglerDiscussion { demande, ik, pose } => {

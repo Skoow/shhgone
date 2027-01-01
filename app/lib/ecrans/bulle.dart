@@ -854,9 +854,9 @@ class _VocalState extends State<_Vocal> {
 
 /// Une nouvelle de l'app, au milieu du fil.
 class BulleAvis extends StatelessWidget {
-  const BulleAvis(this.a, {super.key, required this.onEfface});
+  const BulleAvis(this.a, {super.key, required this.onGeste, required this.onEfface});
   final Avis a;
-  final VoidCallback onEfface;
+  final VoidCallback onGeste, onEfface;
 
   @override
   Widget build(BuildContext context) {
@@ -886,6 +886,16 @@ class BulleAvis extends StatelessWidget {
               ],
             ),
           ),
+          if (a.geste.isNotEmpty)
+            Touche(
+              onTap: onGeste,
+              child: Container(
+                height: 44,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(a.geste, style: style(15, 650, c.action)),
+              ),
+            ),
           Touche(
             nom: 'Effacer cette information',
             onTap: onEfface,

@@ -138,8 +138,8 @@ abstract class Source extends ChangeNotifier {
   /// Demande le visage ou le code du téléphone. La source compte les essais et efface au dernier.
   Future<void> ouvreProtege(String discussion, String message) async {}
 
-  /// Ceux de mes messages qui ne sont pas partis, comme de nouveaux messages.
-  void renvoie(String discussion);
+  /// Comme un nouveau message : [message], qui n'est pas parti ; sinon tous ceux effacés sans avoir été vus.
+  void renvoie(String discussion, [String? message]);
 
   /// Refusé (faux) si le message a déjà été lu.
   bool modifie(String discussion, String message, String texte);
@@ -202,8 +202,8 @@ abstract class Source extends ChangeNotifier {
   /// Le compte que ce téléphone connaît déjà, jusqu'à « Se déconnecter ».
   Personne? get connu;
 
-  /// Faux si le nom est pris ou réservé.
-  Future<bool> compteLibre(String compte);
+  /// Faux si le nom est pris ou réservé ; rien : le serveur n'a pas répondu.
+  Future<bool?> compteLibre(String compte);
 
   /// Crée la passkey puis le compte ; rend la clé de récupération, montrée une seule fois. Rien : refusé ou abandonné.
   Future<String?> creeCompte(String compte);

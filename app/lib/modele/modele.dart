@@ -282,8 +282,11 @@ class RendezVous extends Contenu {
 
 /// Une phrase de l'app elle-même dans la conversation.
 class Avis extends Contenu {
-  const Avis(this.icone, this.texte, [this.detail = '']);
+  const Avis(this.icone, this.texte, [this.detail = '', this.geste = '']);
   final String icone, texte, detail;
+
+  /// Nom du seul geste proposé ; vide : aucun.
+  final String geste;
 }
 
 /// Un contenu en quelques mots, pour un aperçu ou une réponse.

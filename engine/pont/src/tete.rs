@@ -730,7 +730,11 @@ impl Tete {
                 ik: ik()?,
                 pour_deux: r.vrai("oui")?,
             }),
-            "renvoyer" => fil(D::Renvoyer { demande, ik: ik()? }),
+            "renvoyer" => fil(D::Renvoyer {
+                demande,
+                ik: ik()?,
+                id: id(),
+            }),
             "lus" => {
                 let ids = r.liste("ids")?.iter().map(|x| octets(x.as_str()));
                 let (ik, ids) = (ik()?, ids.collect::<Option<Vec<Id>>>()?);

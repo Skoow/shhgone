@@ -86,11 +86,12 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
     setState(() => _attend = true);
     final libre = await Donnees.lis(context).compteLibre(_nom.text);
     if (!mounted) return;
-    if (libre) return _va(_Temps.valider);
+    if (libre == true) return _va(_Temps.valider);
     setState(() {
-      _refuse = true;
+      _refuse = libre == false;
       _attend = false;
     });
+    if (libre == null) dit(context, 'Pas de réseau', icone: 'x');
   }
 
   Future<void> _cree() async {
