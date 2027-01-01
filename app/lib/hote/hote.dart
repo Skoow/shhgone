@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'gardes.dart';
 import 'moteur.dart';
+import 'pieces.dart';
 import 'plateforme.dart';
 import 'reseau.dart';
 
@@ -90,7 +91,7 @@ class Hote {
           case 'fin':
             final c = _attendues.remove(a['n']);
             final e = a['erreur'] as String?;
-            e == null ? c?.complete(a['ok'] as Action) : c?.completeError(Refus(e));
+            e == null ? c?.complete({...a['ok'] as Action, 'octets': ?o}) : c?.completeError(Refus(e));
           case 'cles':
             _systeme(a, () async {
               final l = [await _plateforme.puce(), await _plateforme.lis('veille'), await _plateforme.lis('contenu')];
@@ -134,6 +135,7 @@ class _Poste {
   _Poste(this._d)
     : _moteur = Moteur(chemin: _d.bibliotheque),
       _gardes = Gardes.ouvre(Directory(_d.dossier)),
+      _pieces = Pieces(_d.dossier),
       _reseau = Reseau(_d.site, _d.demarrage['app']! as String);
 
   static void entre(_Depart d) => _Poste(d)._commence();
@@ -141,6 +143,7 @@ class _Poste {
   final _Depart _d;
   final Moteur _moteur;
   final Gardes _gardes;
+  final Pieces _pieces;
   final Reseau _reseau;
   final _boite = ReceivePort();
   Timer? _reveil, _menage;
@@ -254,6 +257,7 @@ class _Poste {
           _gardes.ecris([
             for (final x in (a['l']! as List).cast<List>()) (x[0] as String, x[1] == null ? null : octets[x[1] as int]),
           ], vide: a['vider']! as bool);
+          if (a['vider'] == true) _balaie(const {});
         } on FileSystemException {
           gardes = false;
         }
@@ -264,6 +268,17 @@ class _Poste {
       switch (a['a']) {
         case 'http':
           _demande(a, de(a));
+        case 'segment':
+          _segment(a, de(a));
+        case 'source_lire':
+          _rends(a, Pieces.source(a['chemin']! as String, a['de']! as int, a['fin']! as int));
+        case 'piece_lire':
+          _rends(a, _pieces.lis(a['dossier']! as String, a['de']! as int));
+        case 'piece_ecrire':
+          final ok = _pieces.ecris(a['dossier']! as String, a['de']! as int, de(a)!);
+          scheduleMicrotask(() => _donne({'e': 'range', 'n': a['n'], 'ok': ok}));
+        case 'pieces_garder':
+          _balaie((a['l']! as List).cast<String>().toSet());
         case 'ws_ouvrir':
           final c = a['c']! as int;
           _reseau.ouvre(
@@ -298,6 +313,28 @@ class _Poste {
     );
     if (r?.date case final d? when d > (_date ?? 0)) _date = d;
     _donne({'e': 'http', 'n': a['n'], 'statut': ?r?.statut, 'o': ?(r == null ? null : 0)}, [?r?.corps]);
+  }
+
+  Future<void> _segment(Action a, Uint8List? corps) async {
+    final r = await _reseau.segment(
+      a['methode']! as String,
+      a['chemin']! as String,
+      a['jeton']! as String,
+      corps,
+      max: a['max']! as int,
+    );
+    _donne({'e': 'http', 'n': a['n'], 'statut': ?r?.statut, 'o': ?(r == null ? null : 0)}, [?r?.corps]);
+  }
+
+  void _rends(Action a, Uint8List? o) =>
+      scheduleMicrotask(() => _donne({'e': 'octets', 'n': a['n'], 'o': ?(o == null ? null : 0)}, [?o]));
+
+  void _balaie(Set<String> pieces) {
+    try {
+      _pieces.garde(pieces);
+    } on FileSystemException {
+      // Au prochain passage.
+    }
   }
 
   void _compacte() {

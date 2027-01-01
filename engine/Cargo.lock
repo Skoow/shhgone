@@ -1861,6 +1861,7 @@ dependencies = [
  "serde_json",
  "shhdrop-core",
  "shhdrop-messagerie",
+ "shhdrop-salon",
  "zeroize",
 ]
 

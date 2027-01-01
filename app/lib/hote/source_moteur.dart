@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' hide Action;
 
@@ -46,6 +47,9 @@ class SourceMoteur extends SansMoteur {
   final _messages = <String, List<Message>>{}, _demandees = <String>{};
   int? _ecart;
 
+  /// Photos ouvertes, par message ; rien : en route.
+  final _photos = <String, Uint8List?>{};
+
   Future<void> ferme() async {
     _garde();
     _vie.dispose();
@@ -62,6 +66,7 @@ class SourceMoteur extends SansMoteur {
         final ik = a['ik']! as String;
         _lignes[ik] = _liste(a['lignes']);
         _messages.remove(ik);
+        _oublie();
       case 'vue':
         _lisVue(a);
         if (!_prete.isCompleted) _prete.complete();
@@ -86,6 +91,7 @@ class SourceMoteur extends SansMoteur {
       _demandes = {};
       _discussions = [];
       _lignes.clear();
+      _photos.clear();
       _messages.clear();
       _demandees.clear();
       return;
@@ -147,10 +153,46 @@ class SourceMoteur extends SansMoteur {
     _ => EtatEnvoi.attente,
   };
 
-  static Contenu _contenu(Action l) {
+  /// Une photo effacée quitte aussi la mémoire.
+  void _oublie() {
+    if (_photos.isEmpty) return;
+    final la = {
+      for (final l in _lignes.values)
+        for (final x in l) x['id'],
+    };
+    _photos.removeWhere((id, _) => !la.contains(id));
+  }
+
+  /// La photo d'un message à l'écran : demandée au serveur si elle n'est pas encore là.
+  Uint8List? _photo(String ik, Action l) {
+    final p = l['piece'] as Action?, id = l['id']! as String;
+    if (p?['sorte'] != 'image') return null;
+    if (p!['etat'] == 'propose') {
+      _fais('telecharger', {'ik': ik, 'id': id, 'oui': true});
+    } else if (p['etat'] == 'ici' && !_photos.containsKey(id)) {
+      _photos[id] = null;
+      _ouvrePhoto(ik, id);
+    }
+    return _photos[id];
+  }
+
+  Future<void> _ouvrePhoto(String ik, String id) async {
+    try {
+      final o = (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets'] as Uint8List?;
+      if (!_photos.containsKey(id)) return;
+      _photos[id] = o;
+      _messages.remove(ik);
+      notifyListeners();
+    } on Refus {
+      // Elle a disparu d'ici : la bulle reste vide.
+    }
+  }
+
+  static Contenu _contenu(Action l, [Uint8List? photo]) {
     final texte = l['texte']! as String;
     return switch (l['sorte']) {
       'texte' => Texte(texte),
+      'fichier' when (l['piece'] as Action?)?['sorte'] == 'image' => Photo(photo),
       'fichier' => Avis('image', 'Fichier', texte),
       'invitation' => Avis('users-three', 'Invitation dans un groupe', texte),
       'sondage' => Avis('chart-bar', 'Sondage', texte),
@@ -169,7 +211,7 @@ class SourceMoteur extends SansMoteur {
       id: l['id']! as String,
       de: qui,
       heure: heure,
-      contenu: _contenu(l),
+      contenu: _contenu(l, _photo(ik, l)),
       etat: _etat(l),
       fin: fin == null ? null : _date(fin),
       duree: _durees[l['minuteur']],
@@ -393,6 +435,27 @@ class SourceMoteur extends SansMoteur {
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
   }
+
+  /// Le fichier [chemin] que la personne a choisi : copié ici, scellé, puis envoyé. [sorte] : `image`,
+  /// `video`, `vocal` ou `fichier`.
+  Future<bool> envoieFichier(
+    String discussion,
+    String chemin, {
+    required String nom,
+    required String mime,
+    required int taille,
+    required String sorte,
+    Duration? duree,
+  }) => _fais('joindre', {
+    'ik': discussion,
+    'chemin': chemin,
+    'nom': nom,
+    'mime': mime,
+    'taille': taille,
+    'sorte': sorte,
+    'duree': ?duree?.inMilliseconds,
+    'minuteur': _minuteur(discussion),
+  });
 
   @override
   void renvoie(String discussion) => _fais('renvoyer', {'ik': discussion});

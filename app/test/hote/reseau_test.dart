@@ -49,6 +49,25 @@ void main() {
     expect(await r.demande('GET', '/ici', {}, null), isNull);
   });
 
+  test('un segment voyage sans rien du compte, jusqu\'à la taille attendue', () async {
+    final vus = <HttpHeaders>[], ports = <int>{};
+    s.listen((q) async {
+      vus.add(q.headers);
+      ports.add(q.connectionInfo!.remotePort);
+      await q.drain<void>();
+      q.response.add(Uint8List(3 << 20));
+      await q.response.close();
+    });
+    await r.demande('GET', '/compte', {'X-Shh-Session': 's'}, null);
+    expect((await r.segment('GET', '/s', 'j', null, max: 3 << 20))!.corps, hasLength(3 << 20));
+    expect(await r.segment('GET', '/s', 'j', null, max: (3 << 20) - 1), isNull);
+    final noms = <String>{};
+    vus[1].forEach((n, _) => noms.add(n));
+    expect(noms, {'host', 'authorization', 'x-shh-app-version'});
+    expect(vus[1].value('authorization'), 'Bearer j');
+    expect(ports.length, greaterThan(1), reason: 'connexion à part');
+  });
+
   test('un point de reprise passe (66 343 octets au plus), une trame démesurée ferme', () async {
     s.transform(WebSocketTransformer()).listen((w) {
       w

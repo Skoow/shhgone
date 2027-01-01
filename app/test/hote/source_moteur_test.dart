@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,6 +157,21 @@ void main() {
     b.efface(idA, b.messages(idA).last.id, partout: true);
     await attend(() => a.messages(idB).length == 1, 'effacé');
     await attend(() => find.text('Salut Alice', findRichText: true).evaluate().isEmpty, "effacé de l'écran");
+
+    // Une photo : prise chez l'autre dès que la discussion la montre.
+    final petite = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png');
+    final octets = petite.readAsBytesSync();
+    expect(
+      await vrai(
+        () => b.envoieFichier(idA, petite.path, nom: 'a.png', mime: 'image/png', taille: octets.length, sorte: 'image'),
+      ),
+      isTrue,
+    );
+    Photo? photo() => a.messages(idB).map((m) => m.contenu).whereType<Photo>().firstOrNull;
+    await attend(() => photo()?.image != null, 'photo reçue');
+    expect(photo()!.image, octets);
+    b.efface(idA, b.messages(idA).last.id, partout: true);
+    await attend(() => photo() == null, 'photo effacée');
 
     // Réglages : le verrou et les accusés suivent la personne, le reste est gardé ici.
     a

@@ -77,6 +77,12 @@ vrai serveur (`make test-hotes`, CI). Reste :
   jeton « signalement », ni la preuve « l'autre m'a parlé », ni le texte scellé (conception `2026-12-31-blocages-design.md` §8) ; les photos d'un signalement n'ont pas de route.
 - Nom : le nom de compte ne change pas dans l'app (décision du propriétaire du 25 décembre : pas pour maintenant ; le moteur ne le porte pas). Le nom affiché n'existe
   ni dans le moteur ni chez les contacts : les deux champs restent cachés.
+- Pièces jointes : le pont sait les sceller, envoyer, recevoir et effacer (photo de 5 Mo essayée entre deux hôtes, vrai serveur) ; une photo reçue se montre. Reste, moyen :
+  choisir une photo (redessinée sur le téléphone, sans lieu ni appareil), prendre et écouter un son, écrire un document dans Téléchargements : code natif. Serveur de
+  production fermé (`SHH_FICHIERS=0`).
+- Message protégé, écran et moteur à accorder avant de le brancher : l'écran retient le contenu jusqu'à une réponse jugée bonne, le moteur a la question à part et l'envoie tout de
+  suite ; l'écran compte trois visages non reconnus, le moteur seulement les codes faux ; et « visage ou code du téléphone » demande du code natif. D42-193 est encore « proposé ».
+- Sondage : le moteur n'en a que dans un groupe ; viendra avec eux.
 - Moyen, écrans : sans réseau, la création du compte répond « Déjà pris ».
 - Moyen : « N messages non vus ont été effacés · Renvoyer » (D42-117) : le moteur le tient, aucun écran ne le dit. « Renvoyer » un message pas parti les renvoie aussi.
 - Moyen : ménage app fermée (D42-227), notifications.

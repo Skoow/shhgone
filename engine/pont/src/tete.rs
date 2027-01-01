@@ -4,6 +4,7 @@
 //! rangement attend sa réponse : le moteur ne la reçoit qu'une fois les octets sur le disque.
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
+use crate::pieces::Piece;
 use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage};
 use crate::trame::{Recu, Secret, Sortie};
 use crate::vues;
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use shhdrop_core::cles::{self, Enveloppe, ouvrir_contenu, sceller_contenu};
 use shhdrop_core::compte::{cle_prive, cle_profil};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::format::bucket_for;
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
@@ -20,12 +22,13 @@ use shhdrop_messagerie::coffres::{
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Neuf, Rangement};
-use shhdrop_messagerie::fichiers::{Quoi, Reponse as RepFichier};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Neuf, Rangement};
+use shhdrop_messagerie::fichiers::{Quoi, Reponse as RepFichier, Transfert};
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
+use shhdrop_salon::{PALIER_MAX, SortePiece};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
@@ -49,6 +52,8 @@ const REFAIRE: u64 = 5_000;
 const REFAIRE_MAX: u64 = 60_000;
 /// Réglages de cet appareil, tenus par l'écran.
 const LOCAL_MAX: usize = 1 << 20;
+/// Pièce rendue d'un coup à l'écran ; au-delà, elle ne s'ouvre pas dans l'app.
+const PIECE_MAX: u64 = 32 << 20;
 
 /// Ce téléphone connaît ce compte ; gardé sous la clé `veille`.
 struct Compte {
@@ -103,8 +108,13 @@ enum Pour {
     Appareil(u64),
     Jetons(u64),
     Boite(u64, Id, Option<u64>),
-    Fil(u64),
+    /// Vrai : des messages s'effacent, leurs pièces avec.
+    Fil(u64, bool),
     Signature(u64),
+    /// Segment d'une pièce à lire : elle, et où il commence.
+    Segment(u64, Piece, u64),
+    SegmentEcrit(u64),
+    SegmentHttp(u64),
     /// Rangement que personne n'attend.
     Rien,
 }
@@ -116,6 +126,8 @@ enum Demande {
     Relever,
     /// Recherche d'un compte, puis demande de contact avec ce message.
     Ajouter(u64, String),
+    /// Pièce copiée ici, puis message : la pièce appartient à personne jusque-là.
+    Joindre(u64, Ik, Id),
     /// Rien à en dire.
     Muette,
 }
@@ -135,6 +147,8 @@ enum Fini {
     Cle(u64, Result<Zeroizing<String>, Mot>),
     CodeDonne(u64, Result<(String, u64), Mot>),
     Supprime(u64, Result<(), Mot>),
+    Copiee(u64, Ik, Neuf, u8, bool),
+    Ouverte(u64, Option<Secret>),
     Etat(Option<Recue>),
     Partie(Option<u64>),
 }
@@ -183,6 +197,8 @@ pub struct Tete {
     versions: BTreeMap<Id, u64>,
     /// Lignes de discussion gardées, pour effacer toutes celles d'une personne.
     noms: BTreeSet<String>,
+    /// Pièces copiées que leur message ne nomme pas encore.
+    copiees: BTreeSet<(Ik, Id)>,
     /// Dernier coffre scellé lu ou écrit, et son numéro.
     coffres: [(u64, Vec<u8>); 2],
     ouverte: bool,
@@ -313,6 +329,7 @@ impl Tete {
             retenus: VecDeque::new(),
             versions: BTreeMap::new(),
             noms: BTreeSet::new(),
+            copiees: BTreeSet::new(),
             coffres: Default::default(),
             ouverte: false,
             recues: Vec::new(),
@@ -593,6 +610,11 @@ impl Tete {
         if self.app.is_none() || self.verrouille {
             return Some(Err("absent"));
         }
+        match quoi {
+            "joindre" => return self.joindre(n, r),
+            "piece" => return self.ouvrir_piece(n, r),
+            _ => {}
+        }
         let demande = self.lien.prendre().numero();
         let ik = || octets(r.mot("ik"));
         let id = || octets(r.mot("id"));
@@ -691,6 +713,11 @@ impl Tete {
             "effacer" => agir(Acte::Supprimer {
                 pour_deux: r.vrai("oui")?,
             }),
+            "telecharger" => agir(if r.vrai("oui")? {
+                Acte::Telecharger
+            } else {
+                Acte::Arreter
+            }),
             "reagir" => agir(Acte::Reagir(r.mot("texte")?.to_owned())),
             "epingler" => agir(Acte::Epingler(r.vrai("oui")?)),
             "epingler_fil" => fil(D::EpinglerDiscussion {
@@ -724,6 +751,115 @@ impl Tete {
             self.a_ouvrir = self.a_ouvrir.map(|_| self.t());
         }
         Some(Ok(()))
+    }
+
+    /// Le fichier choisi est d'abord scellé ici, en entier ; le message ne part qu'ensuite.
+    fn joindre(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
+        let (ik, chemin) = (octets(r.mot("ik"))?, r.mot("chemin")?.to_owned());
+        let (taille, minuteur) = (r.entier("taille")?, r.entier("minuteur")?.try_into().ok()?);
+        let sorte = match r.mot("sorte")? {
+            "fichier" => SortePiece::Fichier,
+            "image" => SortePiece::Image,
+            "video" => SortePiece::Video,
+            "vocal" => SortePiece::Vocal,
+            _ => return None,
+        };
+        let (mut id, k) = ([0; 16], self.k_contenu.as_ref()?);
+        getrandom::fill(&mut id).ok()?;
+        let quoi = Neuf::Fichier {
+            piece: id,
+            nom: Zeroizing::new(r.mot("nom")?.to_owned()),
+            mime: r.mot("mime")?.to_owned(),
+            taille,
+            sorte,
+            duree_ms: r.entier("duree").and_then(|d| d.try_into().ok()),
+        };
+        if bucket_for(taille).ok().is_none_or(|b| b > PALIER_MAX) {
+            return Some(Err("limite"));
+        }
+        let (l, p) = (self.lien.clone(), Piece::nouvelle(k, &ik, &id));
+        self.copiees.insert((ik, id));
+        self.flots.push(Box::pin(async move {
+            let ok = p.copier(&l, &chemin, taille).await;
+            Fini::Copiee(n, ik, quoi, minuteur, ok)
+        }));
+        Some(Ok(()))
+    }
+
+    fn copiee(&mut self, n: u64, ik: Ik, quoi: Neuf, minuteur: u8, ok: bool) {
+        let Neuf::Fichier { piece, .. } = quoi else {
+            return;
+        };
+        // « Se déconnecter » est passé par là.
+        if !self.copiees.contains(&(ik, piece)) {
+            return self.rater(n, "absent");
+        }
+        if !ok {
+            self.copiees.remove(&(ik, piece));
+            self.balayer();
+            return self.rater(n, "stockage");
+        }
+        let demande = self.lien.prendre().numero();
+        self.demandes
+            .insert(demande, Demande::Joindre(n, ik, piece));
+        self.file.push_back(Evenement::Discussions(D::Envoyer {
+            demande,
+            ik,
+            quoi,
+            minuteur,
+        }));
+    }
+
+    /// Octets d'une pièce entière sur ce téléphone.
+    fn ouvrir_piece(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
+        let (ik, id) = (octets(r.mot("ik"))?, octets(r.mot("id"))?);
+        let d = self.app.as_ref().and_then(App::discussions);
+        let Some((Corps::Piece(p), k)) = d
+            .and_then(|d| d.ligne(&ik, &id))
+            .map(|l| &l.corps)
+            .zip(self.k_contenu.as_ref())
+        else {
+            return Some(Err("absent"));
+        };
+        if matches!(p.transfert, Transfert::Reception { .. }) {
+            return Some(Err("absent"));
+        }
+        if p.taille > PIECE_MAX {
+            return Some(Err("limite"));
+        }
+        let (l, taille, p) = (
+            self.lien.clone(),
+            p.taille,
+            Piece::nouvelle(k, &ik, &p.piece),
+        );
+        self.flots.push(Box::pin(async move {
+            Fini::Ouverte(n, p.entiere(&l, taille).await)
+        }));
+        Some(Ok(()))
+    }
+
+    /// Ne laisse sur le disque que les pièces qu'un message nomme, et celles qu'on copie.
+    fn balayer(&mut self) {
+        let Some(k) = &self.k_contenu else { return };
+        let Some(d) = self.app.as_ref().and_then(App::discussions) else {
+            return;
+        };
+        let gens: BTreeSet<Ik> = self
+            .noms
+            .iter()
+            .filter_map(|x| octets(x.split('/').nth(1)))
+            .collect();
+        let nommees = gens.iter().flat_map(|ik| {
+            d.fil(ik).filter_map(|l| match &l.corps {
+                Corps::Piece(p) => Some((*ik, p.piece)),
+                _ => None,
+            })
+        });
+        let l: BTreeSet<String> = nommees
+            .chain(self.copiees.iter().copied())
+            .map(|(ik, id)| Piece::nouvelle(k, &ik, &id).dossier)
+            .collect();
+        self.dire(json!({ "a": "pieces_garder", "l": l }));
     }
 
     fn reussir(&mut self, n: u64, r: Value) {
@@ -763,7 +899,10 @@ impl Tete {
     }
 
     fn finir(&mut self, f: Fini) {
-        if !matches!(f, Fini::Rien | Fini::Etat(_) | Fini::Partie(_)) {
+        if !matches!(
+            f,
+            Fini::Rien | Fini::Etat(_) | Fini::Partie(_) | Fini::Copiee(..) | Fini::Ouverte(..)
+        ) {
             self.occupe = false;
         }
         match f {
@@ -818,6 +957,15 @@ impl Tete {
             Fini::Supprime(n, Ok(())) => self.partir(Some(n)),
             Fini::Supprime(n, Err(e)) => self.rater(n, e),
             Fini::Etat(r) => self.etat(r.as_ref()),
+            Fini::Copiee(n, ik, quoi, minuteur, ok) => self.copiee(n, ik, quoi, minuteur, ok),
+            Fini::Ouverte(n, o) => match o {
+                Some(o) => {
+                    let rang = self.lien.prendre().sortie.poser(o);
+                    self.fins
+                        .push(json!({ "a": "fin", "n": n, "ok": {}, "o": rang }));
+                }
+                None => self.rater(n, "absent"),
+            },
             Fini::Partie(n) => {
                 self.chercher_preuve();
                 if let Some(n) = n {
@@ -1072,12 +1220,13 @@ impl Tete {
         self.attendus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
-            if let Demande::Ecran(n) | Demande::Ajouter(n, _) = d {
+            if let Demande::Ecran(n) | Demande::Ajouter(n, _) | Demande::Joindre(n, ..) = d {
                 self.rater(n, "absent");
             }
         }
         self.versions.clear();
         self.noms.clear();
+        self.copiees.clear();
         self.coffres = Default::default();
         self.recues.clear();
         self.local = None;
@@ -1305,6 +1454,7 @@ impl Tete {
             Ok(()) => {
                 self.file.append(&mut self.retenus);
                 self.ouverte = true;
+                self.balayer();
                 self.essais = 0;
                 self.a_relever = self.partie.is_none().then_some(t);
                 self.profil_lu();
@@ -1336,8 +1486,18 @@ impl Tete {
     }
 
     fn rendu(&mut self, demande: u64, r: Result<(), Mot>) {
-        if let Some(Demande::Ecran(n) | Demande::Ajouter(n, _)) = self.demandes.remove(&demande) {
-            self.rendre(n, r, |()| json!({}));
+        match self.demandes.remove(&demande) {
+            Some(Demande::Ecran(n) | Demande::Ajouter(n, _)) => {
+                self.rendre(n, r, |()| json!({}));
+            }
+            Some(Demande::Joindre(n, ik, id)) => {
+                self.copiees.remove(&(ik, id));
+                if r.is_err() {
+                    self.balayer();
+                }
+                self.rendre(n, r, |()| json!({}));
+            }
+            _ => {}
         }
     }
 
@@ -1551,7 +1711,8 @@ impl Tete {
                         self.noms.remove(x);
                     }
                 }
-                self.garder(l, Pour::Fil(ecriture));
+                let efface = l.iter().any(|x| x.1.is_none());
+                self.garder(l, Pour::Fil(ecriture, efface));
             }
             Q::Effacer { ecriture, ik } => {
                 self.a_montrer.insert(ik);
@@ -1563,13 +1724,13 @@ impl Tete {
                     self.noms.remove(x);
                 }
                 let l = l.into_iter().map(|x| (x, None)).collect();
-                self.garder(l, Pour::Fil(ecriture));
+                self.garder(l, Pour::Fil(ecriture, true));
             }
             Q::Reponse { demande, resultat } => {
                 use discussions::Refus as R;
                 let r = resultat.map(drop).map_err(|e| match e {
                     R::Absent => "absent",
-                    R::Pleine => "limite",
+                    R::Pleine | R::TropGros => "limite",
                     R::CleRecup => "cle_recuperation",
                     _ => "refuse",
                 });
@@ -1581,18 +1742,49 @@ impl Tete {
                 let n = self.lien.prendre().signer(enonce);
                 self.attendus.insert(n, Pour::Signature(demande));
             }
-            // Fichiers pas encore branchés : le moteur réessaiera.
-            Q::Fichier { demande, quoi, .. } => {
-                let reponse = match quoi {
-                    Quoi::Lire { .. } => RepFichier::Lu(None),
-                    Quoi::Ecrire { .. } => RepFichier::Ecrit(false),
-                    _ => RepFichier::Http {
-                        statut: None,
-                        octets: Vec::new(),
-                    },
+            Q::Fichier {
+                demande,
+                ik,
+                piece,
+                quoi,
+            } => {
+                let Some(k) = &self.k_contenu else { return };
+                let p = Piece::nouvelle(k, &ik, &piece);
+                let mut lien = self.lien.prendre();
+                let (n, pour) = match quoi {
+                    Quoi::Lire { de, .. } => (
+                        lien.lire_piece(&p.dossier, de),
+                        Pour::Segment(demande, p, de),
+                    ),
+                    Quoi::Ecrire { de, octets } => {
+                        let Some(o) = p.sceller(de, &octets) else {
+                            let reponse = RepFichier::Ecrit(false);
+                            let e = D::Fichier { demande, reponse };
+                            return self.file.push_back(Evenement::Discussions(e));
+                        };
+                        (
+                            lien.ecrire_piece(&p.dossier, de, o),
+                            Pour::SegmentEcrit(demande),
+                        )
+                    }
+                    Quoi::Envoyer {
+                        chemin,
+                        jeton,
+                        octets,
+                    } => (
+                        lien.segment(&chemin, &jeton, 0, Some(octets)),
+                        Pour::SegmentHttp(demande),
+                    ),
+                    Quoi::Recevoir {
+                        chemin,
+                        jeton,
+                        taille,
+                    } => (
+                        lien.segment(&chemin, &jeton, taille, None),
+                        Pour::SegmentHttp(demande),
+                    ),
                 };
-                let e = D::Fichier { demande, reponse };
-                self.file.push_back(Evenement::Discussions(e));
+                self.attendus.insert(n, pour);
             }
             _ => {}
         }
@@ -1670,7 +1862,27 @@ impl Tete {
                 let issue = if ok { Issue::Ok } else { Issue::Echec };
                 Evenement::Contacts(C::Conversations(V::Range { ecriture, issue }))
             }
-            Pour::Fil(ecriture) => Evenement::Discussions(D::Range { ecriture, ok }),
+            Pour::Fil(ecriture, efface) => {
+                if ok && efface {
+                    self.balayer();
+                }
+                Evenement::Discussions(D::Range { ecriture, ok })
+            }
+            Pour::Segment(demande, p, de) => {
+                let lu = octets.and_then(|o| p.ouvrir(de, &o));
+                let reponse = RepFichier::Lu(lu);
+                Evenement::Discussions(D::Fichier { demande, reponse })
+            }
+            Pour::SegmentEcrit(demande) => {
+                let reponse = RepFichier::Ecrit(ok);
+                Evenement::Discussions(D::Fichier { demande, reponse })
+            }
+            Pour::SegmentHttp(demande) => {
+                let (statut, octets) =
+                    http.map_or((None, Vec::new()), |r| (Some(r.statut), r.corps));
+                let reponse = RepFichier::Http { statut, octets };
+                Evenement::Discussions(D::Fichier { demande, reponse })
+            }
             Pour::Signature(demande) => {
                 let preuve = octets.map(|o| (self.reglage.puce, o.to_vec()));
                 Evenement::Discussions(D::Signe { demande, preuve })

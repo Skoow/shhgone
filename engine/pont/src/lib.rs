@@ -6,6 +6,7 @@
 mod coffret;
 mod ffi;
 mod flux;
+mod pieces;
 mod porte;
 mod tete;
 mod trame;

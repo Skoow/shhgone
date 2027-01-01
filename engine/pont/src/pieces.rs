@@ -1,0 +1,90 @@
+//! Photos, vocaux et fichiers sur le disque : un dossier par pièce, un enregistrement scellé par segment.
+use crate::coffret::{Cle, Coffret};
+use crate::flux::Lien;
+use crate::trame::Secret;
+use shhdrop_core::encoding::b64u;
+use shhdrop_core::fichier::{plage, segments_utiles};
+use shhdrop_messagerie::Ik;
+use zeroize::Zeroizing;
+
+pub type Id = [u8; 16];
+
+pub struct Piece {
+    coffret: Coffret,
+    nom: String,
+    /// Nom sur le disque.
+    pub dossier: String,
+}
+
+impl Piece {
+    pub fn nouvelle(cle: &Cle, ik: &Ik, id: &Id) -> Self {
+        let (coffret, nom) = (
+            Coffret::nouveau(cle),
+            format!("p/{}/{}", b64u(ik), b64u(id)),
+        );
+        let dossier = coffret.range(&nom);
+        Self {
+            coffret,
+            nom,
+            dossier,
+        }
+    }
+
+    pub fn sceller(&self, de: u64, clair: &[u8]) -> Option<Secret> {
+        let nom = format!("{}/{de}", self.nom);
+        self.coffret.sceller(&nom, clair).ok()
+    }
+
+    pub fn ouvrir(&self, de: u64, scelle: &[u8]) -> Option<Secret> {
+        let range = self.coffret.range(&format!("{}/{de}", self.nom));
+        Some(self.coffret.ouvrir(&range, scelle)?.1)
+    }
+
+    /// Scelle ici, segment par segment, le fichier choisi ; faux s'il a changé de taille ou si le disque est plein.
+    pub async fn copier(&self, l: &Lien, chemin: &str, taille: u64) -> bool {
+        for n in 0..segments_utiles(taille) as u32 {
+            let (de, a) = plage(taille, n);
+            let Some(clair) = l.lire_source(chemin, de, a).await else {
+                return false;
+            };
+            if clair.len() as u64 != a - de {
+                return false;
+            }
+            let Some(o) = self.sceller(de, &clair) else {
+                return false;
+            };
+            if !l.ecrire_piece(&self.dossier, de, o).await {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub async fn entiere(&self, l: &Lien, taille: u64) -> Option<Secret> {
+        let mut tout = Zeroizing::new(Vec::with_capacity(taille as usize));
+        for n in 0..segments_utiles(taille) as u32 {
+            let de = plage(taille, n).0;
+            let o = l.lire_piece(&self.dossier, de).await?;
+            tout.extend_from_slice(&self.ouvrir(de, &o)?);
+        }
+        (tout.len() as u64 == taille).then_some(tout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_segment_ne_s_ouvre_qu_a_sa_place() {
+        let (k, ik) = (Cle::new([1; 32]), [2; 32]);
+        let a = Piece::nouvelle(&k, &ik, &[3; 16]);
+        let b = Piece::nouvelle(&k, &ik, &[4; 16]);
+        let o = a.sceller(0, b"photo").unwrap();
+        assert_eq!(a.ouvrir(0, &o).unwrap()[..], *b"photo");
+        assert!(a.ouvrir(1, &o).is_none(), "autre place");
+        assert!(b.ouvrir(0, &o).is_none(), "autre pièce");
+        assert_ne!(a.dossier, b.dossier);
+        assert!(!o.windows(5).any(|x| x == b"photo"));
+    }
+}

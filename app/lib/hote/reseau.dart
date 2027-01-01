@@ -8,17 +8,18 @@ typedef Recue = ({int statut, int? date, Uint8List corps});
 /// Ce que le moteur demande au réseau, tel quel : un essai, sans redirection, sans cache ni cookie, sans
 /// `Origin`, sans rien qui décrive le téléphone.
 class Reseau {
-  Reseau(this.site, this._app)
-    : _http = HttpClient()
-        ..userAgent = null
-        ..autoUncompress = false
-        ..idleTimeout = const Duration(seconds: 30)
-        ..connectionTimeout = _patience
-        ..findProxy = ((_) => 'DIRECT');
+  Reseau(this.site, this._app) : _http = _client(), _fichiers = _client();
+
+  static HttpClient _client() => HttpClient()
+    ..userAgent = null
+    ..autoUncompress = false
+    ..idleTimeout = const Duration(seconds: 30)
+    ..connectionTimeout = _patience
+    ..findProxy = (_) => 'DIRECT';
 
   /// `https://…`, sans chemin.
   final Uri site;
-  final HttpClient _http;
+  final HttpClient _http, _fichiers;
 
   /// Le serveur refuse une app trop ancienne.
   final String _app;
@@ -30,11 +31,33 @@ class Reseau {
   static const _corpsMax = 2 << 20, _trameMax = 1 << 20;
 
   /// Rien : pas de réponse, ou pas celle du serveur.
-  Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) async {
+  Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) =>
+      _essaie(_http, methode, chemin, entetes, corps, max: _corpsMax, patience: _patience * 2);
+
+  /// Segment de fichier, sur des connexions qui ne portent rien du compte. Le serveur attend 5 min au plus.
+  Future<Recue?> segment(String methode, String chemin, String jeton, Uint8List? corps, {required int max}) => _essaie(
+    _fichiers,
+    methode,
+    chemin,
+    {'Authorization': 'Bearer $jeton', if (corps != null) 'Content-Type': 'application/octet-stream'},
+    corps,
+    max: max < 4096 ? 4096 : max,
+    patience: const Duration(minutes: 5),
+  );
+
+  Future<Recue?> _essaie(
+    HttpClient http,
+    String methode,
+    String chemin,
+    Map<String, String> entetes,
+    Uint8List? corps, {
+    required int max,
+    required Duration patience,
+  }) async {
     HttpClientRequest? q;
     try {
       return await () async {
-        q = await _http.openUrl(methode, site.replace(path: chemin));
+        q = await http.openUrl(methode, site.replace(path: chemin));
         final r = q!;
         r
           ..followRedirects = false
@@ -50,10 +73,10 @@ class Reseau {
         final b = BytesBuilder(copy: false);
         await for (final x in rep) {
           b.add(x);
-          if (b.length > _corpsMax) throw const HttpException('');
+          if (b.length > max) throw const HttpException('');
         }
         return (statut: rep.statusCode, date: _date(rep.headers), corps: b.takeBytes());
-      }().timeout(_patience * 2);
+      }().timeout(patience);
     } on Exception {
       q?.abort();
       return null;
@@ -115,5 +138,6 @@ class Reseau {
   void ferme() {
     _voulues.toList().forEach(quitte);
     _http.close(force: true);
+    _fichiers.close(force: true);
   }
 }

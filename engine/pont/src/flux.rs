@@ -106,6 +106,34 @@ impl Partage {
         n
     }
 
+    /// Segment d'une pièce, qui commence à l'octet `de`.
+    pub fn lire_piece(&mut self, dossier: &str, de: u64) -> u64 {
+        let n = self.numero();
+        self.sortie
+            .dire(json!({ "a": "piece_lire", "n": n, "dossier": dossier, "de": de }));
+        n
+    }
+
+    pub fn ecrire_piece(&mut self, dossier: &str, de: u64, scelle: Secret) -> u64 {
+        let n = self.numero();
+        let rang = self.sortie.poser(scelle);
+        self.sortie
+            .dire(json!({ "a": "piece_ecrire", "n": n, "dossier": dossier, "de": de, "o": rang }));
+        n
+    }
+
+    /// Sur une connexion à part, sans rien du compte.
+    pub fn segment(&mut self, chemin: &str, jeton: &str, max: usize, o: Option<Vec<u8>>) -> u64 {
+        let n = self.numero();
+        let methode = if o.is_some() { "PUT" } else { "GET" };
+        let rang = o.map(|o| self.sortie.poser(Zeroizing::new(o)));
+        self.sortie.dire(
+            json!({ "a": "segment", "n": n, "methode": methode, "chemin": chemin,
+            "jeton": jeton, "max": max, "o": rang }),
+        );
+        n
+    }
+
     pub fn signer(&mut self, enonce: Vec<u8>) -> u64 {
         let n = self.numero();
         let rang = self.sortie.poser(Zeroizing::new(enonce));
@@ -194,6 +222,25 @@ impl Lien {
             n
         };
         self.range(action).await
+    }
+
+    /// Octets `[de, a)` du fichier choisi par la personne.
+    pub async fn lire_source(&self, chemin: &str, de: u64, a: u64) -> Option<Secret> {
+        let action = |p: &mut Partage| {
+            let n = p.numero();
+            p.sortie
+                .dire(json!({ "a": "source_lire", "n": n, "chemin": chemin, "de": de, "fin": a }));
+            n
+        };
+        self.octets(action).await
+    }
+
+    pub async fn lire_piece(&self, dossier: &str, de: u64) -> Option<Secret> {
+        self.octets(|p| p.lire_piece(dossier, de)).await
+    }
+
+    pub async fn ecrire_piece(&self, dossier: &str, de: u64, scelle: Secret) -> bool {
+        self.range(|p| p.ecrire_piece(dossier, de, scelle)).await
     }
 
     pub async fn ranger(&self, vider: bool, l: Vec<(String, Option<Secret>)>) -> bool {

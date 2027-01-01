@@ -15,6 +15,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 shhdrop-core = { path = "../core" }
 shhdrop-messagerie = { path = "../messagerie" }
+shhdrop-salon = { path = "../salon" }
 serde_json = "1"
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 getrandom = { version = "=0.4.4", default-features = false }

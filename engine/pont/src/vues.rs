@@ -7,7 +7,9 @@ use shhdrop_messagerie::app::App;
 use shhdrop_messagerie::coffres::{Bouclier, Verrou};
 use shhdrop_messagerie::contacts::DemandeRecue;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
-use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Ligne};
+use shhdrop_messagerie::discussions::{Corps, Discussions, Etat, Ligne, Piece};
+use shhdrop_messagerie::fichiers::Transfert;
+use shhdrop_salon::SortePiece;
 
 pub fn demande(d: &DemandeRecue) -> Value {
     json!({ "n": d.n, "ik": b64u(&d.ik), "pseudo": d.pseudo, "message": d.message, "qr": d.qr,
@@ -87,6 +89,25 @@ fn etat(conv: Option<&Conversations>, l: &Ligne, vu: bool, maintenant: u64) -> &
     }
 }
 
+fn piece(d: &Discussions, ik: &Ik, l: &Ligne, p: &Piece) -> Value {
+    let sorte = match p.sorte {
+        SortePiece::Fichier => "fichier",
+        SortePiece::Image => "image",
+        SortePiece::Video => "video",
+        SortePiece::Vocal => "vocal",
+    };
+    let etat = match &p.transfert {
+        Transfert::Envoi { .. } | Transfert::Recue => "ici",
+        Transfert::Reception { voulue: true, .. } => "arrive",
+        Transfert::Reception { .. } => "propose",
+        Transfert::Disparue => "disparue",
+        Transfert::Illisible => "illisible",
+    };
+    let (faits, sur) = d.progres(ik, &l.id).unwrap_or((0, 1));
+    json!({ "sorte": sorte, "mime": p.mime, "taille": p.taille, "duree": p.duree_ms, "etat": etat,
+        "faits": faits, "sur": sur })
+}
+
 fn ligne(
     d: &Discussions,
     conv: Option<&Conversations>,
@@ -117,8 +138,12 @@ fn ligne(
     let vu = d.vu_montre(l);
     let est = |e: Option<&Ligne>| e.is_some_and(|e| e.id == l.id);
     let epingles = [est(d.epingle(ik)), est(d.epingle_autre(ik))];
+    let piece = match &l.corps {
+        Corps::Piece(p) => Some(piece(d, ik, l, p)),
+        _ => None,
+    };
     Some(json!({
-        "id": b64u(&l.id), "moi": l.moi, "heure": l.heure, "sorte": sorte, "texte": texte,
+        "id": b64u(&l.id), "moi": l.moi, "piece": piece, "heure": l.heure, "sorte": sorte, "texte": texte,
         "cite": cite, "minuteur": l.minuteur, "etat": etat(conv, l, vu.is_some(), maintenant),
         // Lu, le compte à rebours se montre ; la lecture tue par l'autre ne se devine pas.
         "fin": vu.or(l.vu.filter(|_| !l.moi)).map(|_| l.fin()),

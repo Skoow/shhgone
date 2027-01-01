@@ -63,6 +63,10 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 - **Fichier** : un journal d'écritures. Un lot est entier ou absent (longueur et somme de contrôle) : une coupure ne laisse
   jamais un demi-état. Un seul processus à la fois (verrou). Ce qui est remplacé ou effacé quitte le fichier à la
   compaction : à l'ouverture, en quittant l'app, et 5 s après le dernier effacement.
+- **Pièces jointes** : à part du journal, un dossier par pièce et un fichier scellé par segment de 4 Mio, liés à la pièce et à
+  leur place. Le fichier choisi est d'abord scellé en entier ici, puis envoyé d'ici : le changer ou l'effacer ensuite ne casse
+  rien. Les segments voyagent sur des connexions à part, sans session. Une pièce que plus aucun message ne nomme quitte le disque
+  avec lui, et à l'ouverture si l'app a été tuée entre-temps.
 - **Gardé avant envoyé** : les actions sont faites dans l'ordre ; ce qui suit un rangement attend la réponse du moteur, que
   le moteur n'a qu'une fois le lot synchronisé sur le disque. Un rangement raté est dit, jamais supposé réussi.
 - **« Se déconnecter »** : fichier effacé, trousseau vidé, puis le serveur. La clé de la puce reste (D42-119).
@@ -80,7 +84,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 ## 6. Liste d'attaques (audit du 26 décembre, §6)
 
 1. **App modifiée** : §5.
-2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, 1 Mio par trame : un point de reprise en fait déjà 64 Kio passés), sans redirection ;
+2. **Serveur malveillant** : rien de neuf ne lui est envoyé. Réponses bornées (2 Mio, la taille attendue pour un segment, 1 Mio par trame : un point de reprise en fait déjà 64 Kio passés), sans redirection ;
    la trame est refusée une fois reçue : `dart:io` ne sait pas la borner avant (un faux serveur peut épuiser la mémoire de l'app, rien de plus) ;
    lues par le moteur seulement. Une heure fausse est l'affaire du moteur (D42-218).
 3. **Entrées** : §2. Aucun nom de fichier ne vient d'un message : un seul fichier, à un nom fixe.
@@ -95,8 +99,12 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 
 ## 7. Limites
 
-- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : groupes, pièces jointes, sondages, messages protégés,
-  appels, Moments, carte, identités ajoutées, signalement, changement de nom, QR code.
+- Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : groupes, choix d'une pièce jointe, sondages, messages protégés,
+  appels, Moments, carte, identités ajoutées, signalement, changement de nom.
+- Pièces jointes : envoi, réception et effacement marchent jusqu'au vrai serveur, et une photo reçue se montre. Aucun bouton ne
+  les propose : il manque le code natif (choisir une photo, prendre un son, écrire dans Téléchargements), et le serveur de
+  production les refuse (`SHH_FICHIERS=0`). Avant de brancher le choix d'une photo, elle doit être redessinée sur le téléphone :
+  telle quelle, elle porte le lieu et l'appareil. Une pièce de plus de 32 Mio ne s'ouvre pas dans l'app.
 - Vérification d'identité : « On s'est parlé » retient la clé du téléphone d'où l'autre a écrit en dernier ; rien écrit, rien à
   retenir, et l'écran le dit. La clé du visage, le scan en personne et « C'est bien toi ? » ne sont pas branchés. Une voix reconnue
   prouve la personne, pas la clé (D42-196).

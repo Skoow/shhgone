@@ -21,7 +21,8 @@ use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
 
 const AD_MORCEAU: &[u8] = b"shhdrop/v2/element-ad";
-const SEG_CLAIR: u64 = SEG_CHUNKS as u64 * CHUNK as u64;
+/// Octets du fichier par segment ; le dernier en a moins.
+pub const SEG_CLAIR: u64 = SEG_CHUNKS as u64 * CHUNK as u64;
 
 /// Fichier à envoyer. `r` et `k` : tirés une fois au hasard pour lui, jamais pour un autre.
 pub struct Fichier<'a> {

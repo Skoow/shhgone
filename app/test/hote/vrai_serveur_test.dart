@@ -164,6 +164,34 @@ void main() {
       await a.attend(() => a.fils[ikB]!.last['etat'] == 'envoye');
       expect(b.textes(ikA).where((x) => x == quatre), hasLength(1));
 
+      // Une photo de plusieurs segments ; l'original de la personne n'est qu'un fichier choisi.
+      const repere = 'contenu-repere-de-la-photo-', nomPhoto = 'plage-de-juillet.jpg';
+      final photo = utf8.encode(repere * 200000),
+          choisie = File('${a.tel.dossier.parent.path}/shh-choisie-$pid')..writeAsBytesSync(photo);
+      addTearDown(choisie.deleteSync);
+      final envoi = {'ik': ikB, 'chemin': choisie.path, 'nom': nomPhoto, 'mime': 'image/jpeg', 'sorte': 'image'};
+      // Le fichier n'est pas celui annoncé : rien ne part, rien ne reste.
+      await expectLater(
+        a.h.demande('joindre', {...envoi, 'taille': photo.length + 1, 'minuteur': 3}),
+        refus('stockage'),
+      );
+      int restes(Bout x) {
+        final d = Directory('${x.tel.dossier.path}/pieces');
+        return d.existsSync() ? d.listSync().length : 0;
+      }
+
+      expect(restes(a), 0);
+      await a.h.demande('joindre', {...envoi, 'taille': photo.length, 'minuteur': 3});
+      Action piece(Bout x, String ik) => (x.fils[ik]!.last['piece'] as Action?) ?? const {};
+      await b.attend(() => piece(b, ikA)['etat'] == 'propose');
+      final idPhoto = b.fils[ikA]!.last['id'];
+      expect((piece(b, ikA)['sorte'], piece(b, ikA)['taille']), ('image', photo.length));
+      await expectLater(b.h.demande('piece', {'ik': ikA, 'id': idPhoto}), refus('absent'));
+      await b.h.demande('telecharger', {'ik': ikA, 'id': idPhoto, 'oui': true});
+      await b.attend(() => piece(b, ikA)['etat'] == 'ici');
+      expect((await b.h.demande('piece', {'ik': ikA, 'id': idPhoto}))['octets'], photo);
+      expect((restes(a), restes(b)), (1, 1));
+
       await a.attend(() => !a.textes(ikB).contains(bref), s: 40);
       expect(DateTime.now().difference(lu).inSeconds, greaterThanOrEqualTo(28));
       await b.attend(() => !b.textes(ikA).contains(bref), s: 10);
@@ -189,7 +217,7 @@ void main() {
       ];
       expect(aiguilles(un).any((x) => contient(temoin, x)), isTrue, reason: 'témoin : la fouille trouve en base64');
       for (final MapEntry(:key, :value) in lieux.entries) {
-        for (final s in [bonjour, un, deux, corrige, bref, trois, quatre]) {
+        for (final s in [bonjour, un, deux, corrige, bref, trois, quatre, repere, nomPhoto]) {
           for (final x in aiguilles(s)) {
             expect(contient(value, x), isFalse, reason: '« $s » lisible : $key');
           }
@@ -200,6 +228,11 @@ void main() {
           }
         }
       }
+
+      // Effacée pour les deux, elle quitte les deux téléphones.
+      await a.h.demande('effacer', {'ik': ikB, 'id': idPhoto, 'oui': true});
+      await a.attend(() => restes(a) == 0);
+      await b.attend(() => restes(b) == 0);
 
       bool bouclier(String e) => b.liste('contacts').single[e] == true;
       await b.h.demande('reconnaitre', {'ik': ikA});
