@@ -18,3 +18,8 @@ shhdrop-messagerie = { path = "../messagerie" }
 serde_json = "1"
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 getrandom = { version = "=0.4.4", default-features = false }
+
+[dev-dependencies]
+# Essais seulement (`examples/telephone.rs`) : la puce et les passkeys d'un faux téléphone. Même version
+# que shhdrop-messagerie.
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "alloc"] }

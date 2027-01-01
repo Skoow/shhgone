@@ -380,7 +380,7 @@ jobs:
   # App (app/, Flutter) : format, analyse, essais de chaque écran, et compilation.
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -404,6 +404,15 @@ jobs:
           flutter test --no-pub
           ! grep -rnE '\b(print|debugPrint)\(' lib
           ! grep -rnE "import 'package:flutter/(material|cupertino)" lib
+      # L'hôte de l'app (pont, réseau, stockage) face au vrai serveur : « le serveur ne voit rien », bloquant.
+      - uses: ./.github/actions/engine-toolchain
+        with:
+          wasm-bindgen: "false"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: make test-hotes
   # Sauvegarde et restauration de comptes.db (deploy/test-restauration.sh) : en
   # root (montage tmpfs, serveur sous le compte 65532), avec age et sqlite3 de la distribution.
   # Ajouté le 29 novembre : hors de la CI, ce test était cassé depuis la preuve anti-robot de la

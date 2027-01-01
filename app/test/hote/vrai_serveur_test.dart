@@ -1,0 +1,205 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/hote/hote.dart';
+import 'package:shhgone/hote/moteur.dart';
+
+import 'banc.dart';
+
+class Bout {
+  Bout(this.tel, this.srv);
+  final TelephoneEssai tel;
+  final Serveur srv;
+  late Hote h;
+  Action vue = {};
+  final fils = <String, List<Action>>{};
+  final _change = StreamController<void>.broadcast();
+
+  Future<void> ouvre() async {
+    vue = {};
+    fils.clear();
+    h = await Hote.lance(
+      site: srv.site,
+      plateforme: tel,
+      bibliotheque: pont,
+      vue: (a) {
+        if (a['a'] == 'vue') vue = a;
+        if (a['a'] == 'fil') fils[a['ik']! as String] = (a['lignes']! as List).cast();
+        _change.add(null);
+      },
+    );
+    await attend(() => vue.isNotEmpty);
+  }
+
+  Future<void> attend(bool Function() f, {int s = 30}) async {
+    final fin = DateTime.now().add(Duration(seconds: s));
+    while (!f()) {
+      if (DateTime.now().isAfter(fin)) fail('attente vaine : $vue $fils');
+      await _change.stream.first.timeout(const Duration(milliseconds: 200), onTimeout: () {});
+    }
+  }
+
+  Future<String> inscris(String nom) async {
+    expect(await h.demande('libre', {'pseudo': nom}), {'libre': true});
+    final cle = (await h.demande('creer'))['cle']! as String;
+    await h.demande('gardee');
+    return cle;
+  }
+
+  Action get compte => vue['compte']! as Action;
+  List<Action> liste(String k) => ((k == 'demandes' ? vue : compte)[k]! as List).cast();
+  List<String> textes(String ik) => [for (final l in fils[ik] ?? <Action>[]) l['texte']! as String];
+}
+
+Matcher refus(String mot) => throwsA(isA<Refus>().having((r) => r.mot, 'mot', mot));
+
+void main() {
+  final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
+
+  test(
+    'deux téléphones conversent par le vrai serveur',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final srv = await Serveur.lance();
+      addTearDown(srv.ferme);
+      final a = Bout(await TelephoneEssai.allume(srv), srv), b = Bout(await TelephoneEssai.allume(srv), srv);
+      addTearDown(a.tel.eteins);
+      addTearDown(b.tel.eteins);
+      await Future.wait([a.ouvre(), b.ouvre()]);
+      expect(a.vue['porte'], 'bienvenue');
+      await Future.wait([a.inscris('alice_x'), b.inscris('bruno_x')]);
+      await Future.wait([a.attend(() => a.vue['porte'] == 'ouverte'), b.attend(() => b.vue['porte'] == 'ouverte')]);
+      await a.attend(() => a.compte['pseudo'] == 'alice_x' && a.compte['statut'] == 'ouverte');
+
+      // Un nom que personne n'a.
+      await expectLater(a.h.demande('ajouter', {'pseudo': 'personne_x'}), refus('absent'));
+
+      // Demande, puis accord.
+      const bonjour = "Bonjour Bruno, c'est Alice du marché";
+      await a.h.demande('ajouter', {'pseudo': 'bruno_x', 'message': bonjour});
+      await b.h.demande('relever');
+      await b.attend(() => b.liste('demandes').isNotEmpty);
+      final d = b.liste('demandes').single;
+      expect((d['pseudo'], d['message']), ('alice_x', bonjour));
+      expect(a.compte['attendues'], [b.compte['ik']]);
+      await b.h.demande('accepter', {'depot': d['n']});
+      final ikA = a.compte['ik']! as String, ikB = b.compte['ik']! as String;
+      await a.attend(() => a.liste('contacts').any((c) => c['ik'] == ikB && c['ouverte'] == true));
+      await b.attend(() => b.liste('contacts').any((c) => c['ik'] == ikA && c['ouverte'] == true));
+      expect(a.liste('contacts').single['pseudo'], 'bruno_x');
+      await b.attend(() => b.liste('demandes').isEmpty);
+
+      // Écrire, recevoir, vu.
+      const un = 'Rendez-vous devant la fontaine à midi', deux = "Entendu, à tout à l'heure alors";
+      await a.h.demande('ecrire', {'ik': ikB, 'texte': un, 'minuteur': 3});
+      await b.attend(() => b.textes(ikA).contains(un));
+      await a.attend(() => a.fils[ikB]!.single['etat'] == 'envoye');
+      final m = b.fils[ikA]!.single;
+      expect((m['moi'], m['non_lu']), (false, true));
+      expect(b.liste('discussions').single['non_lus'], 1);
+      await b.h.demande('lus', {
+        'ik': ikA,
+        'ids': [m['id']],
+      });
+      await a.attend(() => a.fils[ikB]!.single['etat'] == 'vu' && a.fils[ikB]!.single['fin'] != null);
+
+      // Répondre, réagir, modifier, effacer chez les deux.
+      await b.h.demande('ecrire', {'ik': ikA, 'texte': deux, 'minuteur': 3, 'id': m['id']});
+      await a.attend(() => a.textes(ikB).contains(deux));
+      final r = a.fils[ikB]!.last;
+      expect(r['cite'], [true, un]);
+      await a.h.demande('reagir', {'ik': ikB, 'id': r['id'], 'texte': '👍'});
+      await b.attend(() => b.fils[ikA]!.last['sa'] == '👍');
+      const corrige = 'Entendu, mais plutôt à treize heures';
+      await b.h.demande('modifier', {'ik': ikA, 'id': r['id'], 'texte': corrige});
+      await a.attend(() => a.textes(ikB).contains(corrige) && a.fils[ikB]!.last['modifie'] == true);
+      await b.h.demande('effacer', {'ik': ikA, 'id': r['id'], 'oui': true});
+      await a.attend(() => !a.textes(ikB).contains(corrige));
+      expect(a.textes(ikB), [un]);
+
+      // « Dès lu » : parti 30 s après la lecture, des deux côtés.
+      const bref = 'Le code de la porte est 4817';
+      await a.h.demande('ecrire', {'ik': ikB, 'texte': bref, 'minuteur': 1});
+      await b.attend(() => b.textes(ikA).contains(bref));
+      await b.h.demande('lus', {
+        'ik': ikA,
+        'ids': [b.fils[ikA]!.last['id']],
+      });
+      final lu = DateTime.now();
+      await a.attend(() => a.fils[ikB]!.last['etat'] == 'vu');
+
+      // App fermée pendant que l'autre écrit, puis rouverte par la passkey.
+      await a.h.ferme();
+      const trois = 'Écrit pendant que le téléphone est fermé';
+      await b.h.demande('ecrire', {'ik': ikA, 'texte': trois, 'minuteur': 3});
+      await a.ouvre();
+      expect((a.vue['porte'], a.vue['connu'], a.vue['compte']), ('verrouillee', 'alice_x', null));
+      expect(a.fils, isEmpty);
+      a.tel.refuse = true;
+      await expectLater(a.h.demande('entrer'), refus('abandon'));
+      a.tel.refuse = false;
+      await a.h.demande('entrer');
+      await a.attend(() => a.textes(ikB).contains(trois) && a.textes(ikB).contains(un));
+
+      // Le réseau tombe, le serveur aussi ; ce qui est écrit part à son retour, une fois.
+      await srv.tue();
+      srv.coupe();
+      const quatre = 'Écrit sans réseau';
+      await a.h.demande('ecrire', {'ik': ikB, 'texte': quatre, 'minuteur': 3});
+      await a.attend(() => a.fils[ikB]!.last['etat'] == 'attente');
+      await srv.relance();
+      a.h.dis('reseau');
+      b.h.dis('reseau');
+      await b.attend(() => b.textes(ikA).contains(quatre));
+      await a.attend(() => a.fils[ikB]!.last['etat'] == 'envoye');
+      expect(b.textes(ikA).where((x) => x == quatre), hasLength(1));
+
+      await a.attend(() => !a.textes(ikB).contains(bref), s: 40);
+      expect(DateTime.now().difference(lu).inSeconds, greaterThanOrEqualTo(28));
+      await b.attend(() => !b.textes(ikA).contains(bref), s: 10);
+
+      // Ni le serveur, ni le réseau, ni le disque des téléphones ne montrent un mot.
+      await Future<void>.delayed(const Duration(seconds: 6));
+      List<int> dossier(Directory d) => [
+        for (final f in d.listSync(recursive: true).whereType<File>()) ...f.readAsBytesSync(),
+      ];
+      final lieux = {
+        'réseau': srv.passe,
+        'serveur': dossier(srv.donnees),
+        'téléphone A': dossier(a.tel.dossier),
+        'téléphone B': dossier(b.tel.dossier),
+      };
+      for (final MapEntry(:key, :value) in lieux.entries) {
+        expect(value.length, greaterThan(1000), reason: key);
+      }
+      expect(contient(srv.passe, '/api/account/'.codeUnits), isTrue, reason: 'témoin : le relais voit les requêtes');
+      final temoin = [
+        0,
+        ...base64Url.encode([7, ...utf8.encode(un)]).codeUnits,
+      ];
+      expect(aiguilles(un).any((x) => contient(temoin, x)), isTrue, reason: 'témoin : la fouille trouve en base64');
+      for (final MapEntry(:key, :value) in lieux.entries) {
+        for (final s in [bonjour, un, deux, corrige, bref, trois, quatre]) {
+          for (final x in aiguilles(s)) {
+            expect(contient(value, x), isFalse, reason: '« $s » lisible : $key');
+          }
+        }
+        for (final t in [a.tel, b.tel]) {
+          for (final k in t.trousseau.values) {
+            expect(contient(value, k), isFalse, reason: 'clé du trousseau : $key');
+          }
+        }
+      }
+
+      // « Se déconnecter » ne laisse rien.
+      await a.h.demande('deconnecter');
+      expect((a.vue['porte'], a.vue['connu'], a.tel.trousseau.length), ('bienvenue', null, 0));
+      await a.h.ferme();
+      expect(File('${a.tel.dossier.path}/gardes').lengthSync(), 14);
+      await b.h.ferme();
+    },
+  );
+}

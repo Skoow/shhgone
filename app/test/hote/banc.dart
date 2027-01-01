@@ -1,0 +1,219 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:shhgone/hote/plateforme.dart';
+
+/// Où sont les programmes de l'essai (`make test-hotes`) ; rien : l'essai est sauté.
+final String? serveurBinaire = Platform.environment['SHH_SERVEUR'];
+final String? pont = Platform.environment['SHH_PONT'];
+final String? telephoneBinaire = Platform.environment['SHH_TELEPHONE'];
+
+/// Le vrai serveur, avec des données jetables, derrière un relais qui garde tout ce qui passe.
+class Serveur {
+  Serveur._(this._dossier, this._port, this._relais, this._sonde);
+
+  static Future<Serveur> lance() async {
+    final d = Directory.systemTemp.createTempSync('shh-hotes-');
+    final alea = Random.secure();
+    List<int> tire() => List.generate(32, (_) => alea.nextInt(256));
+    final secrets = Directory('${d.path}/secrets')..createSync();
+    Directory('${d.path}/donnees').createSync();
+    File('${secrets.path}/cle').writeAsBytesSync(tire());
+    File('${secrets.path}/turn')
+        .writeAsStringSync([for (final x in tire()) x.toRadixString(16).padLeft(2, '0')].join());
+    await Process.run('chmod', ['400', '${secrets.path}/cle', '${secrets.path}/turn']);
+    final libre = await ServerSocket.bind('127.0.0.1', 0), port = libre.port;
+    await libre.close();
+    final s = Serveur._(d, port, await ServerSocket.bind('127.0.0.1', 0), <int>[]);
+    s._relais.listen(s._relaie);
+    await s.relance();
+    return s;
+  }
+
+  final Directory _dossier;
+  final int _port;
+  final ServerSocket _relais;
+  final List<int> _sonde;
+  final _ouvertes = <Socket>{};
+  late Process _proc;
+
+  Directory get donnees => Directory('${_dossier.path}/donnees');
+  String get origine => 'http://localhost:$_port';
+  Uri get site => Uri.parse('http://localhost:${_relais.port}');
+
+  /// Tout ce qui est passé sur le réseau, dans les deux sens.
+  List<int> get passe => _sonde;
+
+  Future<void> relance() async {
+    final s = '${_dossier.path}/secrets';
+    _proc = await Process.start(
+      serveurBinaire!,
+      ['serve'],
+      includeParentEnvironment: false,
+      environment: {
+        'SHH_DATA_DIR': donnees.path,
+        'SHH_LISTEN': '127.0.0.1:$_port',
+        'SHH_ORIGIN': origine,
+        'SHH_COMPTES': '1',
+        'SHH_COMPTES_CLE_FILE': '$s/cle',
+        'SHH_TURN_URLS': 'turn:127.0.0.1:9?transport=udp',
+        'SHH_TURN_SECRET_FILE': '$s/turn',
+        'SHH_FICHIERS': '1',
+        'SHH_STORAGE_MAX': '4294967296',
+      },
+    );
+    final pret = Completer<void>();
+    for (final f in [_proc.stdout, _proc.stderr]) {
+      f.transform(utf8.decoder).listen((x) {
+        if (x.contains('SHH_LISTENING ') && !pret.isCompleted) pret.complete();
+      });
+    }
+    await pret.future.timeout(const Duration(seconds: 10));
+  }
+
+  /// Arrêt brutal.
+  Future<void> tue() async {
+    _proc.kill(ProcessSignal.sigkill);
+    await _proc.exitCode;
+  }
+
+  /// Le réseau tombe : toutes les connexions sont coupées.
+  void coupe() {
+    for (final s in _ouvertes.toList()) {
+      s.destroy();
+    }
+  }
+
+  Future<void> _relaie(Socket a) async {
+    _ouvertes.add(a);
+    final Socket b;
+    try {
+      b = await Socket.connect('127.0.0.1', _port);
+    } on SocketException {
+      a.destroy();
+      return;
+    }
+    _ouvertes.add(b);
+    void lie(Socket de, Socket vers) {
+      void fin() {
+        vers.destroy();
+        _ouvertes.remove(de);
+      }
+
+      de.listen(
+        (o) {
+          _sonde.addAll(o);
+          vers.add(o);
+        },
+        onError: (_) => fin(),
+        onDone: fin,
+      );
+      unawaited(de.done.then((_) {}, onError: (_) {}));
+    }
+
+    lie(a, b);
+    lie(b, a);
+  }
+
+  Future<void> ferme() async {
+    await tue();
+    coupe();
+    await _relais.close();
+    _dossier.deleteSync(recursive: true);
+  }
+}
+
+/// Un faux téléphone : trousseau en mémoire, puce et passkeys tenues par `engine/pont/examples/telephone.rs`.
+class TelephoneEssai implements Plateforme {
+  TelephoneEssai._(this._proc, this._reponses);
+
+  static Future<TelephoneEssai> allume(Serveur s) async {
+    final p = await Process.start(telephoneBinaire!, [s.origine]);
+    final l = StreamIterator(p.stdout.transform(utf8.decoder).transform(const LineSplitter()));
+    return TelephoneEssai._(p, l);
+  }
+
+  final Process _proc;
+  final StreamIterator<String> _reponses;
+  final dossier = Directory.systemTemp.createTempSync('shh-tel-');
+  final trousseau = <String, Uint8List>{};
+  var _file = Future<void>.value();
+
+  /// La personne refuse la prochaine demande de passkey.
+  var refuse = false;
+  var gestes = 0;
+
+  Future<Uint8List?> _demande(String q, [String? o]) {
+    final c = Completer<Uint8List?>();
+    _file = _file.then((_) async {
+      _proc.stdin.writeln(jsonEncode({'q': q, 'o': ?o}));
+      await _proc.stdin.flush();
+      await _reponses.moveNext();
+      final r = base64Url.decode(base64Url.normalize(_reponses.current));
+      c.complete(r.isEmpty ? null : r);
+    });
+    return c.future;
+  }
+
+  @override
+  Future<Telephone> telephone() async => Telephone(
+    dossier: dossier.path,
+    demarrage: 'essai',
+    marque: 'Essai',
+    modele: 'Linux',
+    systeme: 'Linux',
+    app: '0',
+  );
+  @override
+  Future<Uint8List?> lis(String nom) async => trousseau[nom];
+  @override
+  Future<void> garde(String nom, Uint8List? cle) async {
+    cle == null ? trousseau.remove(nom) : trousseau[nom] = cle;
+  }
+
+  @override
+  Future<Uint8List> puce() async => (await _demande('puce'))!;
+  @override
+  Future<Uint8List?> signe(Uint8List enonce) => _demande('signer', base64Url.encode(enonce).replaceAll('=', ''));
+  @override
+  Future<Uint8List?> creePasskey(String options) => _passkey('creer', options);
+  @override
+  Future<Uint8List?> utilisePasskey(String options) => _passkey('obtenir', options);
+
+  Future<Uint8List?> _passkey(String q, String options) async {
+    gestes++;
+    return refuse ? null : _demande(q, options);
+  }
+
+  Future<void> eteins() async {
+    _proc.kill();
+    await _proc.exitCode;
+    dossier.deleteSync(recursive: true);
+  }
+}
+
+/// Vrai si [aiguille] est dans [foin].
+bool contient(List<int> foin, List<int> aiguille) {
+  for (var i = 0; i + aiguille.length <= foin.length; i++) {
+    var j = 0;
+    while (j < aiguille.length && foin[i + j] == aiguille[j]) {
+      j++;
+    }
+    if (j == aiguille.length) return true;
+  }
+  return false;
+}
+
+/// Les mêmes mots, tels qu'on les lirait : en clair et en base64, aux trois décalages.
+List<List<int>> aiguilles(String s) {
+  final o = utf8.encode(s);
+  return [
+    o,
+    for (var d = 0; d < 3; d++)
+      for (final c in [base64, base64Url])
+        ascii.encode(c.encode([...List.filled(d, 0), ...o, 0, 0]).substring(4, 4 + (o.length ~/ 3 - 1) * 4)),
+  ];
+}

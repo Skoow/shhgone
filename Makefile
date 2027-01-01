@@ -1,4 +1,4 @@
-.PHONY: test test-engine test-moteur-serveur test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
+.PHONY: test test-engine test-moteur-serveur test-hotes test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
 
 test: test-engine test-go test-web test-e2e
 
@@ -16,6 +16,13 @@ test-moteur-serveur:
 	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
 	cd deploy/shhcheck && go build -o ../../engine/target/serveur-essai/ .
 	cd engine && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_RELAIS="$(CURDIR)/engine/target/serveur-essai/shhcheck" cargo test --locked -p shhdrop-messagerie --test vrai_serveur -- --nocapture
+
+# Deux hôtes Dart (pont, réseau, stockage de l'app) conversent par le vrai serveur, sur Linux ; la fouille cherche
+# leurs mots sur le réseau, chez le serveur et sur leur disque. `flutter test` le saute sans ces trois variables.
+test-hotes:
+	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
+	cd engine && cargo build --locked -p shhdrop-pont --lib --examples
+	cd app && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_PONT="$(CURDIR)/engine/target/debug/libshhdrop_pont.so" SHH_TELEPHONE="$(CURDIR)/engine/target/debug/examples/telephone" flutter test --no-pub test/hote
 
 test-go:
 	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./...

@@ -1,0 +1,323 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'gardes.dart';
+import 'moteur.dart';
+import 'plateforme.dart';
+import 'reseau.dart';
+
+/// Une demande refusée ; [mot] : la raison, en un mot du moteur (conception du pont §3).
+class Refus implements Exception {
+  const Refus(this.mot);
+  final String mot;
+  @override
+  String toString() => mot;
+}
+
+/// Le moteur, son réseau et son stockage, dans un isolat à eux. Vu du fil d'affichage : des demandes, et
+/// des vues qui arrivent quand elles changent.
+class Hote {
+  Hote._(this._plateforme, this._vue);
+
+  /// [site] : `https://…` ; [bibliotheque] : chemin de celle du moteur, pour les essais.
+  static Future<Hote> lance({
+    required Uri site,
+    required Plateforme plateforme,
+    required void Function(Action) vue,
+    String? bibliotheque,
+  }) async {
+    final h = Hote._(plateforme, vue);
+    final tel = await plateforme.telephone();
+    h._arrivees.listen(h._recois);
+    h._isolat = await Isolate.spawn(_Poste.entre, (
+      versMoi: h._arrivees.sendPort,
+      site: site,
+      bibliotheque: bibliotheque,
+      dossier: tel.dossier,
+      demarrage: {
+        'hote': site.host,
+        'demarrage': tel.demarrage,
+        'marque': tel.marque,
+        'modele': tel.modele,
+        'systeme': tel.systeme,
+        'app': tel.app,
+      },
+    ), errorsAreFatal: false);
+    await h._pret.future;
+    return h;
+  }
+
+  final Plateforme _plateforme;
+  final void Function(Action) _vue;
+  final _arrivees = ReceivePort();
+  final _pret = Completer<void>();
+  final _attendues = <int, Completer<Action>>{};
+  late final Isolate _isolat;
+  late final SendPort _vers;
+  var _suite = 0;
+
+  /// Lève [Refus].
+  Future<Action> demande(String quoi, [Action champs = const {}, Uint8List? octets]) {
+    final n = ++_suite;
+    dis(quoi, {...champs, 'n': n}, octets);
+    return (_attendues[n] = Completer()).future;
+  }
+
+  /// Sans réponse : premier plan, arrière-plan, réseau revenu.
+  void dis(String quoi, [Action champs = const {}, Uint8List? octets]) =>
+      _vers.send(({...champs, 'e': quoi, 'o': ?(octets == null ? null : 0)}, [?octets]));
+
+  Future<void> ferme() async {
+    final fini = ReceivePort();
+    _isolat.addOnExitListener(fini.sendPort);
+    _vers.send(null);
+    await fini.first;
+    _arrivees.close();
+    for (final c in _attendues.values) {
+      c.completeError(const Refus('absent'));
+    }
+  }
+
+  void _recois(Object? m) {
+    switch (m) {
+      case SendPort():
+        _vers = m;
+        _pret.complete();
+      case (final Action a, final Uint8List? o):
+        switch (a['a']) {
+          case 'fin':
+            final c = _attendues.remove(a['n']);
+            final e = a['erreur'] as String?;
+            e == null ? c?.complete(a['ok'] as Action) : c?.completeError(Refus(e));
+          case 'cles':
+            _systeme(a, () async {
+              final l = [await _plateforme.puce(), await _plateforme.lis('veille'), await _plateforme.lis('contenu')];
+              return l;
+            });
+          case 'trousseau':
+            _systeme(a, () async {
+              await _plateforme.garde(a['nom'] as String, o);
+              return true;
+            });
+          case 'signer':
+            _systeme(a, () => _plateforme.signe(o!));
+          case 'passkey':
+            final options = a['options'] as String;
+            _systeme(
+              a,
+              () => a['genre'] == 'creer' ? _plateforme.creePasskey(options) : _plateforme.utilisePasskey(options),
+            );
+          default:
+            _vue(a);
+        }
+    }
+  }
+
+  /// Un échec du système ne dit que « non » : rien de ce qu'il raconte ne va plus loin.
+  Future<void> _systeme(Action a, Future<Object?> Function() f) async {
+    Object? r;
+    try {
+      r = await f();
+    } on Exception {
+      r = null;
+    }
+    _vers.send((a['a'], a['n'], r));
+  }
+}
+
+typedef _Depart = ({SendPort versMoi, Uri site, String? bibliotheque, String dossier, Action demarrage});
+
+/// Dans l'isolat : fait les actions du moteur dans l'ordre, et lui rend ce qui arrive.
+class _Poste {
+  _Poste(this._d)
+    : _moteur = Moteur(chemin: _d.bibliotheque),
+      _gardes = Gardes.ouvre(Directory(_d.dossier)),
+      _reseau = Reseau(_d.site);
+
+  static void entre(_Depart d) => _Poste(d)._commence();
+
+  final _Depart _d;
+  final Moteur _moteur;
+  final Gardes _gardes;
+  final Reseau _reseau;
+  final _boite = ReceivePort();
+  Timer? _reveil, _menage;
+  var _pret = false, _chutes = 0;
+
+  /// Dates les plus récentes du serveur : redites à chaque événement, le moteur garde la bonne.
+  int? _date;
+
+  void _commence() {
+    _boite.listen(_recois);
+    _d.versMoi.send(_boite.sendPort);
+    _demandeCles();
+  }
+
+  void _demandeCles() {
+    _pret = false;
+    _d.versMoi.send((<String, Object?>{'a': 'cles', 'n': 0}, null));
+  }
+
+  void _recois(Object? m) {
+    switch (m) {
+      case null:
+        _ferme();
+      case (final Action e, final List<Uint8List> o):
+        _donne(e, o);
+      case ('cles', _, final List<Object?> l):
+        _demarre(l[0]! as Uint8List, l[1] as Uint8List?, l[2] as Uint8List?);
+      case ('cles', _, _):
+        // Le trousseau ne répond pas encore (téléphone jamais déverrouillé) : plus tard.
+        Timer(const Duration(seconds: 2), _demandeCles);
+      case ('trousseau', final int n, final Object? ok):
+        _donne({'e': 'range', 'n': n, 'ok': ok == true});
+      case (_, final int n, final Object? o):
+        _donne({'e': 'octets', 'n': n, 'o': ?(o == null ? null : 0)}, [?o as Uint8List?]);
+    }
+  }
+
+  void _demarre(Uint8List puce, Uint8List? veille, Uint8List? contenu) {
+    final l = _gardes.tout.entries.toList(), cles = [puce, ?veille, ?contenu];
+    _pret = true;
+    _donne(
+      {
+        ..._d.demarrage,
+        'e': 'demarrer',
+        'puce': 0,
+        'veille': ?(veille == null ? null : 1),
+        'contenu': ?(contenu == null ? null : cles.length - 1),
+        'gardes': [
+          for (final (i, e) in l.indexed) [e.key, cles.length + i],
+        ],
+      },
+      [...cles, for (final e in l) e.value],
+    );
+    veille?.fillRange(0, veille.length, 0);
+    contenu?.fillRange(0, contenu.length, 0);
+  }
+
+  void _donne(Action e, [List<Uint8List> o = const []]) {
+    if (!_pret) {
+      if (e['n'] case final int n when e['e'] != 'range' && e['e'] != 'octets' && e['e'] != 'http') {
+        _rate(n);
+      }
+      return;
+    }
+    final r = _moteur.traite({...e, 't': horloge(), 'date': ?_date}, o);
+    if (r != null) return _fais(r);
+    if (e['n'] case final int n) _rate(n);
+    // Un message refusé ne change rien ; une tête perdue ne répond plus à personne.
+    if (_moteur.traite({'e': 'heure', 't': horloge()}) case final r?) {
+      return _fais(r);
+    }
+    _pret = false;
+    Timer(Duration(seconds: ++_chutes), _relance);
+  }
+
+  void _rate(int n) => _d.versMoi.send((<String, Object?>{'a': 'fin', 'n': n, 'erreur': 'interne'}, null));
+
+  /// Tête neuve, avec ce qui est gardé.
+  void _relance() {
+    _reveil?.cancel();
+    _moteur.renait();
+    _demandeCles();
+  }
+
+  void _fais(Actions r) {
+    final (actions, octets) = r;
+    Uint8List? de(Action a) => a['o'] == null ? null : octets[a['o']! as int];
+    // Les lots de suite partent au disque d'un coup ; rien d'autre ne se fait avant qu'ils y soient.
+    final lots = <int>[];
+    var gardes = true;
+    void assure() {
+      if (lots.isEmpty) return;
+      try {
+        _gardes.assure();
+      } on FileSystemException {
+        gardes = false;
+      }
+      for (final n in lots) {
+        scheduleMicrotask(() => _donne({'e': 'range', 'n': n, 'ok': gardes}));
+      }
+      lots.clear();
+      if (_gardes.mort) {
+        _menage ??= Timer(const Duration(seconds: 5), _compacte);
+      }
+    }
+
+    for (final a in actions) {
+      if (a['a'] == 'ranger') {
+        try {
+          _gardes.ecris([
+            for (final x in (a['l']! as List).cast<List>()) (x[0] as String, x[1] == null ? null : octets[x[1] as int]),
+          ], vide: a['vider']! as bool);
+        } on FileSystemException {
+          gardes = false;
+        }
+        lots.add(a['n']! as int);
+        continue;
+      }
+      assure();
+      switch (a['a']) {
+        case 'http':
+          _demande(a, de(a));
+        case 'ws_ouvrir':
+          final c = a['c']! as int;
+          _reseau.ouvre(
+            c,
+            ouverte: () => _donne({'e': 'ws_ouvert', 'c': c}),
+            recu: (o) => _donne({'e': 'ws', 'c': c, 'o': 0}, [o]),
+            ferme: (code) => _donne({'e': 'ws_ferme', 'c': c, 'code': code}),
+          );
+        case 'ws_envoyer':
+          _reseau.envoie(a['c']! as int, de(a)!);
+        case 'ws_fermer':
+          _reseau.quitte(a['c']! as int);
+        case 'reveil':
+          _reveil?.cancel();
+          final t = a['t'] as int?;
+          _reveil = t == null ? null : Timer(Duration(milliseconds: t - horloge()), () => _donne({'e': 'heure'}));
+        case 'relancer':
+          _relance();
+        default:
+          _d.versMoi.send((a, de(a)));
+      }
+    }
+    assure();
+  }
+
+  Future<void> _demande(Action a, Uint8List? corps) async {
+    final r = await _reseau.demande(
+      a['methode']! as String,
+      a['chemin']! as String,
+      (a['entetes']! as Map).cast(),
+      corps,
+    );
+    if (r?.date case final d? when d > (_date ?? 0)) _date = d;
+    _donne({'e': 'http', 'n': a['n'], 'statut': ?r?.statut, 'o': ?(r == null ? null : 0)}, [?r?.corps]);
+  }
+
+  void _compacte() {
+    _menage = null;
+    try {
+      _gardes.compacte();
+    } on FileSystemException {
+      // Disque plein : au prochain effacement.
+    }
+  }
+
+  void _ferme() {
+    _reveil?.cancel();
+    _menage?.cancel();
+    _pret = false;
+    _moteur.ferme();
+    _reseau.ferme();
+    _gardes
+      ..compacte()
+      ..ferme();
+    _boite.close();
+    Isolate.exit();
+  }
+}

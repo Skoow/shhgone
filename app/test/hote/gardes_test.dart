@@ -1,0 +1,95 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/hote/gardes.dart';
+
+Uint8List o(List<int> l) => Uint8List.fromList(l);
+
+void main() {
+  late Directory d;
+  setUp(() => d = Directory.systemTemp.createTempSync('shh-gardes-'));
+  tearDown(() => d.deleteSync(recursive: true));
+  File f() => File('${d.path}/gardes');
+
+  test('ce qui est écrit se relit, le dernier gagne', () {
+    Gardes.ouvre(d)
+      ..ecris([
+        ('a', o([1, 2])),
+        ('b', o([])),
+      ])
+      ..ecris([
+        ('a', o([3])),
+        ('c', o([4])),
+      ])
+      ..ecris([('c', null)])
+      ..assure()
+      ..ferme();
+    final g = Gardes.ouvre(d);
+    expect(g.tout, {
+      'a': [3],
+      'b': <int>[],
+    });
+    g
+      ..ecris([
+        ('z', o([9])),
+      ], vide: true)
+      ..ferme();
+    final h = Gardes.ouvre(d);
+    expect(h.tout, {
+      'z': [9],
+    });
+    h.ferme();
+  });
+
+  test('un lot coupé est absent en entier, ceux d\'avant restent', () {
+    Gardes.ouvre(d)
+      ..ecris([
+        ('a', o([1])),
+      ])
+      ..ferme();
+    final avant = f().readAsBytesSync();
+    Gardes.ouvre(d)
+      ..ecris([
+        ('a', o([2])),
+        ('b', o([7, 7, 7])),
+      ])
+      ..ferme();
+    final tout = f().readAsBytesSync();
+    for (var n = avant.length; n < tout.length; n++) {
+      f().writeAsBytesSync(tout.sublist(0, n));
+      final g = Gardes.ouvre(d);
+      expect(g.tout, {
+        'a': [1],
+      }, reason: 'coupé à $n');
+      g.ferme();
+    }
+    for (var i = avant.length; i < tout.length; i++) {
+      f().writeAsBytesSync(o(tout)..[i] ^= 1);
+      final g = Gardes.ouvre(d);
+      expect(g.tout, {
+        'a': [1],
+      }, reason: 'abîmé à $i');
+      g.ferme();
+    }
+  });
+
+  test('ce qui est effacé quitte le fichier', () {
+    final secret = List.filled(40, 0xAB), g = Gardes.ouvre(d);
+    bool contient() => f().readAsBytesSync().join(',').contains(secret.join(','));
+    g
+      ..ecris([('a', o(secret))])
+      ..ecris([('a', null)]);
+    expect((g.mort, contient()), (true, true));
+    g
+      ..compacte()
+      ..ecris([
+        ('b', o([1])),
+      ]);
+    expect((g.mort, contient()), (false, false));
+    g.ferme();
+    final h = Gardes.ouvre(d);
+    expect(h.tout.keys, ['b']);
+    h.ferme();
+  });
+}
