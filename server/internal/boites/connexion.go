@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -121,7 +122,7 @@ type connexion struct {
 //     code 4) ;
 //   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt ou d'un point avant son écriture (refus :
 //     0x83 code 2, renvoyé plus tard comme une boîte pleine ; refusé ensuite, ou point qui n'ajoute rien : rendus) ;
-//   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
+//   - Message (limits.AllowMessage) : seau de la boîte, ou du membre d'un groupe, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point, chaque demande de relais
 //     et chaque fermeture, et chaque demande sur un fichier (refus : 0x83 code 4).
@@ -135,6 +136,8 @@ type connexion struct {
 // Fichier : jeton signé des segments du fichier id, d'envoi (lecteur zéro) ou de lecture par le
 // lecteur attendu d'empreinte l ; nil : fichiers fermés.
 //
+// Suivre (limits.SuivreMessages) : le seau Message d'un membre suit sa place (0x11) ; nil : aucun.
+//
 // Fermee : tout est fermé (maintenance.Porte) : la connexion se ferme en 1001 à la veille suivante ; nil :
 // jamais.
 //
@@ -144,7 +147,8 @@ type Limites struct {
 	Demande func(n int) bool
 	Depot   func() bool
 	Octets  func(n int) (rendre func(), ok bool)
-	Message func(boite [16]byte) (rendre func(), ok bool)
+	Message func(seau [16]byte) (rendre func(), ok bool)
+	Suivre  func(avant, apres [16]byte)
 	Point   func() bool
 	Jeton   func() bool
 	Relais  func(lecteur []byte) ([]byte, error)
@@ -373,7 +377,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !ok {
 			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}
-		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames, d.Retire, lim.Message)
+		premier, err := c.s.deposerRelayer(d.acces(), d.Id, d.Trames, d.Retire, lim.Message)
 		if err != nil {
 			rendre()
 			return c.refuser(d.Id, err, RefusTrame)
@@ -383,22 +387,25 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe([16]byte{}, RefusLimite))
 		}
-		if err := c.s.relayerVolatil(d.Ecriture, d.Trames[0], c); err != nil {
+		if err := c.s.relayerVolatil(d.acces(), d.Trames[0], c); err != nil {
 			return c.refuser([16]byte{}, err, RefusTrame)
 		}
 	case DemLu:
 		return c.acquitter(d.Boite, d.Lecture, d.Rang)
-	case DemCreer:
+	case DemCreer, DemLister, DemPrendrePlace:
 		permis := lim.Jeton
-		if len(d.Jeton) == 0 {
+		if len(d.Jeton) == 0 { // changement
 			permis = lim.Point // jusqu'à MaxLecteurs lignes réécrites
 		}
 		if !lim.Depot() || !permis() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		id, err := c.s.creerPrevenir(d.Ecriture, d.Lecteurs, d.Jeton)
+		id, err := c.changer(d)
 		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
+		}
+		if d.Type == DemPrendrePlace && lim.Suivre != nil {
+			lim.Suivre(seauMembre(lecteur(*d.Membre)), seauMembre(d.Place))
 		}
 		return c.repondre(EnrResultatDe(d.Id, id[:]))
 	case DemPoserPoint:
@@ -409,7 +416,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !ok {
 			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}
-		ajoute, err := c.s.poserPoint(d.Ecriture, d.Point)
+		ajoute, err := c.s.poserPoint(d.acces(), d.Point)
 		if !ajoute {
 			rendre()
 		}
@@ -421,7 +428,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Point() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		_, p, err := c.s.LirePoint(d.Ecriture, d.Morceau)
+		_, p, err := c.s.LirePoint(d.acces(), d.Morceau)
 		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
@@ -456,6 +463,28 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		return c.fichier(d, lim)
 	}
 	return 0
+}
+
+// changer : 0x05, 0x10 et 0x11 ; rend la boîte.
+func (c *connexion) changer(d Demande) ([16]byte, error) {
+	s := c.s
+	switch d.Type {
+	case DemLister:
+		return s.changerPrevenir(d.Ecriture, func() error {
+			_, err := s.Lister(d.acces(), d.Epoque, d.Membres, d.Jeton)
+			return err
+		}, func(l [32]byte) bool { return slices.ContainsFunc(d.Membres, func(m Membre) bool { return m.L == l }) })
+	case DemPrendrePlace:
+		return s.changerPrevenir(d.Ecriture, func() error { return s.PrendrePlace(d.acces(), d.Place) },
+			func(l [32]byte) bool { return l != lecteur(*d.Membre) || l == d.Place })
+	default:
+		return s.changerPrevenir(d.Ecriture, func() error {
+			_, err := s.Creer(d.Ecriture, d.Lecteurs, d.Jeton)
+			return err
+		}, func(l [32]byte) bool {
+			return slices.ContainsFunc(d.Lecteurs, func(j [32]byte) bool { return lecteur(j) == l })
+		})
+	}
 }
 
 // presenter : 0x0E ; la connexion vaut jusqu'à la fin de ce laissez-passer, et celle qui le tenait se ferme.

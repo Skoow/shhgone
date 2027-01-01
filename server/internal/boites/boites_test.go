@@ -438,10 +438,10 @@ func TestVerifierSansEcrire(t *testing.T) {
 	b := nouveauBanc(t)
 	e, id := b.boite(t, alea32())
 	ch := b.compter(t, `SELECT total_changes()`)
-	if got, err := b.s.Verifier(e); err != nil || got != id {
+	if got, err := b.s.Verifier(Acces{Ecriture: e}); err != nil || got != id {
 		t.Fatal(got, err)
 	}
-	if _, err := b.s.Verifier(alea32()); !errors.Is(err, ErrBoite) {
+	if _, err := b.s.Verifier(Acces{Ecriture: alea32()}); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 	if b.compter(t, `SELECT total_changes()`) != ch {
@@ -681,7 +681,7 @@ func TestPointPlusHautGarde(t *testing.T) {
 			t.Fatal(ep, err)
 		}
 	}
-	if ep, p, err := b.s.LirePoint(e, 0); ep != 3 || !bytes.Equal(p, point(3, 3)) || err != nil {
+	if ep, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); ep != 3 || !bytes.Equal(p, point(3, 3)) || err != nil {
 		t.Fatal(ep, err)
 	}
 	if err := b.s.PoserPoint(alea32(), point(9, 9)); !errors.Is(err, ErrBoite) {
@@ -697,7 +697,7 @@ func TestPointEpoqueLueDansLePoint(t *testing.T) {
 		if err := b.s.PoserPoint(e, point(ep, 1)); err != nil {
 			t.Fatal(ep, err)
 		}
-		if got, p, err := b.s.LirePoint(e, 0); got != ep || !bytes.Equal(p, point(ep, 1)) || err != nil {
+		if got, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); got != ep || !bytes.Equal(p, point(ep, 1)) || err != nil {
 			t.Fatal(ep, got, err)
 		}
 	}
@@ -714,7 +714,7 @@ func TestPointMarqueFausse(t *testing.T) {
 			t.Fatal(m, err)
 		}
 	}
-	if _, _, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrPasDePoint) {
+	if _, _, err := b.s.LirePoint(Acces{Ecriture: e}, 0); !errors.Is(err, ErrPasDePoint) {
 		t.Fatal(err)
 	}
 }
@@ -731,7 +731,7 @@ func TestPointEpoqueTropGrande(t *testing.T) {
 			t.Fatal(ep, err)
 		}
 	}
-	if ep, p, _ := b.s.LirePoint(e, 0); ep != 5 || !bytes.Equal(p, point(5, 5)) {
+	if ep, p, _ := b.s.LirePoint(Acces{Ecriture: e}, 0); ep != 5 || !bytes.Equal(p, point(5, 5)) {
 		t.Fatal(ep)
 	}
 }
@@ -740,7 +740,7 @@ func TestPointEpoqueTropGrande(t *testing.T) {
 func TestLirePointAbsent(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
-	if ep, p, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrPasDePoint) || errors.Is(err, ErrBoite) || ep != 0 || p != nil {
+	if ep, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); !errors.Is(err, ErrPasDePoint) || errors.Is(err, ErrBoite) || ep != 0 || p != nil {
 		t.Fatal(ep, p, err)
 	}
 }
@@ -748,7 +748,7 @@ func TestLirePointAbsent(t *testing.T) {
 // Boîte inconnue (jamais créée, ou effacée par la purge) : ErrBoite, jamais ErrPasDePoint.
 func TestLirePointBoiteInconnue(t *testing.T) {
 	b := nouveauBanc(t)
-	if _, _, err := b.s.LirePoint(alea32(), 0); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.s.LirePoint(Acces{Ecriture: alea32()}, 0); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 	e, _ := b.boite(t, alea32())
@@ -759,7 +759,7 @@ func TestLirePointBoiteInconnue(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.s.LirePoint(Acces{Ecriture: e}, 0); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }
@@ -777,7 +777,7 @@ func TestBoiteEcheance(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Verifier(e); err != nil {
+	if _, err := b.s.Verifier(Acces{Ecriture: e}); err != nil {
 		t.Fatal("effacée trop tôt :", err)
 	}
 	b.clk.Add(24 * time.Hour)
@@ -799,7 +799,7 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Verifier(e); err != nil {
+	if _, err := b.s.Verifier(Acces{Ecriture: e}); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(24 * time.Hour)
@@ -815,8 +815,8 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee"},
-		"lecteurs":       {"boite", "l", "curseur"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe"},
+		"lecteurs":       {"boite", "l", "curseur", "administre"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":       {"fichier", "l"},
@@ -925,7 +925,7 @@ func TestBudgetMessagerieRefuse(t *testing.T) {
 	if o := b.s.Octets(); o != 3*TailleTrame+TaillePoint || len(b.rangs(t, id)) != 3 {
 		t.Fatal(o, b.rangs(t, id))
 	}
-	if _, _, err := b.s.LirePoint(e2, 0); !errors.Is(err, ErrPasDePoint) {
+	if _, _, err := b.s.LirePoint(Acces{Ecriture: e2}, 0); !errors.Is(err, ErrPasDePoint) {
 		t.Fatal(err)
 	}
 }
@@ -1066,14 +1066,14 @@ func TestBoiteGardeeSiOuverte(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Verifier(e); err != nil {
+	if _, err := b.s.Verifier(Acces{Ecriture: e}); err != nil {
 		t.Fatal("boîte ouverte il y a 429 jours effacée :", err)
 	}
 	b.clk.Add(24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Verifier(e); !errors.Is(err, ErrBoite) {
+	if _, err := b.s.Verifier(Acces{Ecriture: e}); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }
@@ -1198,7 +1198,7 @@ func TestPointCoupure(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ep, p, err := s.LirePoint(e, 0)
+		ep, p, err := s.LirePoint(Acces{Ecriture: e}, 0)
 		if err != nil || !bytes.Equal(p, points[ep]) {
 			t.Fatal("coupure à l'octet", fin, ": époque", ep, err)
 		}
@@ -1206,7 +1206,7 @@ func TestPointCoupure(t *testing.T) {
 		if err := db.QueryRow(`SELECT count(*) FROM morceaux_point`).Scan(&n); err != nil || s.Octets() != n*TaillePoint {
 			t.Fatal(n, s.Octets(), err)
 		}
-		if _, p, err = s.LirePoint(e, 1); ep == 3 && (err != nil || !bytes.Equal(p, morceau(3, 1, 2, 4))) {
+		if _, p, err = s.LirePoint(Acces{Ecriture: e}, 1); ep == 3 && (err != nil || !bytes.Equal(p, morceau(3, 1, 2, 4))) {
 			t.Fatal("coupure à l'octet", fin, ": second morceau", err)
 		}
 		vus[ep]++
@@ -1231,14 +1231,14 @@ func TestPointEtBoiteEnsemble(t *testing.T) {
 	if err := b.s.PoserPoint(e, point(2, 2)); err == nil {
 		t.Fatal("accepté")
 	}
-	if ep, p, err := b.s.LirePoint(e, 0); ep != 1 || !bytes.Equal(p, point(1, 1)) || err != nil || b.s.Octets() != TaillePoint {
+	if ep, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); ep != 1 || !bytes.Equal(p, point(1, 1)) || err != nil || b.s.Octets() != TaillePoint {
 		t.Fatal(ep, err, b.s.Octets())
 	}
 }
 
 // Base d'une autre version, plus ancienne ou plus récente : jamais ouverte, jamais changée.
 func TestBaseAutreVersion(t *testing.T) {
-	for _, v := range []int{1, VersionBase - 1, VersionBase + 1} {
+	for _, v := range []int{1, 3, VersionBase + 1} {
 		p := filepath.Join(t.TempDir(), "messagerie.db")
 		db, err := OuvrirBase(p)
 		if err != nil {
@@ -1284,9 +1284,9 @@ func TestFermer(t *testing.T) {
 	}
 	refus := map[string]error{}
 	_, refus["dépôt"] = b.s.Deposer(e, [16]byte{1}, trames(1))
-	_, refus["volatile"] = b.s.Verifier(e)
+	_, refus["volatile"] = b.s.Verifier(Acces{Ecriture: e})
 	refus["point posé"] = b.s.PoserPoint(e, point(2, 2))
-	_, _, refus["point lu"] = b.s.LirePoint(e, 0)
+	_, _, refus["point lu"] = b.s.LirePoint(Acces{Ecriture: e}, 0)
 	_, refus["lecteurs remplacés"] = b.s.Creer(e, [][32]byte{alea32()}, nil)
 	_, refus["recréée"] = b.s.Creer(e, [][32]byte{alea32()}, jeton())
 	for quoi, err := range refus {
@@ -1318,7 +1318,7 @@ func TestVolatileApresFermeture(t *testing.T) {
 	tr := b.s.tranche(id)
 	tr.mu.Lock()
 	fin := make(chan error, 1)
-	go func() { fin <- b.s.relayerVolatil(e, trame(true), nil) }()
+	go func() { fin <- b.s.relayerVolatil(Acces{Ecriture: e}, trame(true), nil) }()
 	time.Sleep(50 * time.Millisecond)
 	err := b.s.Fermer(id, l)
 	tr.mu.Unlock()
@@ -1412,7 +1412,7 @@ func TestPointEnMorceaux(t *testing.T) {
 	}
 	lire := func(i byte, attendu []byte) {
 		t.Helper()
-		ep, p, err := b.s.LirePoint(e, i)
+		ep, p, err := b.s.LirePoint(Acces{Ecriture: e}, i)
 		if attendu == nil {
 			if !errors.Is(err, ErrPasDePoint) {
 				t.Fatal(err)
@@ -1525,7 +1525,7 @@ func TestPointInacheveEfface(t *testing.T) {
 	purger(6)
 	b.clk.Add(24 * time.Hour)
 	purger(4)
-	if ep, p, err := b.s.LirePoint(e, 0); err != nil || ep != 1 || !bytes.Equal(p, point(1, 1)) {
+	if ep, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); err != nil || ep != 1 || !bytes.Equal(p, point(1, 1)) {
 		t.Fatal(ep, err)
 	}
 	b.clk.Add(24 * time.Hour)
@@ -1617,7 +1617,7 @@ func TestDeposerEnRetirant(t *testing.T) {
 	pris := b.s.Octets()
 	r := [16]byte{2}
 	for range 2 {
-		if p, err := b.s.deposer(e, [16]byte{4}, trames(1), &r); err != nil || p != 7 {
+		if p, err := b.s.deposer(Acces{Ecriture: e}, [16]byte{4}, trames(1), &r); err != nil || p != 7 {
 			t.Fatal(p, err)
 		}
 	}
@@ -1648,10 +1648,10 @@ func TestDeposerEnRetirant(t *testing.T) {
 		t.Fatal("un voisin a changé")
 	}
 	inconnu := [16]byte{99}
-	if _, err := b.s.deposer(e, [16]byte{5}, trames(1), &inconnu); err != nil {
+	if _, err := b.s.deposer(Acces{Ecriture: e}, [16]byte{5}, trames(1), &inconnu); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.deposer(alea32(), [16]byte{6}, trames(1), &r); !errors.Is(err, ErrBoite) {
+	if _, err := b.s.deposer(Acces{Ecriture: alea32()}, [16]byte{6}, trames(1), &r); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }

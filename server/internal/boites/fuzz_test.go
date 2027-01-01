@@ -26,7 +26,7 @@ func FuzzDemande(f *testing.F) {
 				continue
 			}
 			// 0x80 et plus : enregistrements du serveur, jamais une demande.
-			if d.Type != m[0] || d.Type >= 0x80 || len(d.Trames) > MaxDepot || len(d.Abonnements) > MaxAbonnerParMessage || len(d.Lecteurs) > 255 {
+			if d.Type != m[0] && (m[0] != DemMembre || d.Membre == nil) || d.Type >= 0x80 || len(d.Trames) > MaxDepot || len(d.Abonnements) > MaxAbonnerParMessage || len(d.Lecteurs) > 255 || len(d.Membres) > 255 {
 				t.Fatalf("demande hors bornes : %#02x", d.Type)
 			}
 			for _, tr := range d.Trames {
@@ -49,6 +49,7 @@ func demandesValides() [][]byte {
 		msgVolatil(x, trame(true)), msgCreer(id, x, [][32]byte{x, {1}}, jeton()), msgPoserPoint(id, x, point(1, 0)),
 		msgLirePoint(id, x), msgRelais(id, id, x), msgFermer(id, id, x), msgCreerFichier(id, x, x, 1, 1),
 		msgFichier(DemOuvrirFic, id, id, x, id), msgFichier(DemFinirFic, id, id, x, id), passeNeuf(),
+		msgMembre(x, msgDeposer(id, x, trames(1))), msgMembre(x, msgListe(id, x, 1, []Membre{{L: x}, {x, true}}, jeton())), msgMembre(x, msgPlace(id, x, x)),
 	}
 }
 

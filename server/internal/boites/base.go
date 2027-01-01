@@ -17,8 +17,9 @@ import (
 // (plus grand rang effacé par l'âge) ; époque du point de reprise gardé (u64, 0 : aucun) ;
 // inacheve : jour du premier morceau d'un point pas encore entier (0 : aucun ; Purger) ;
 // fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
-// ni qui l'a fermée ni quand). rowid au hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations.
-// lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
+// ni qui l'a fermée ni quand) ; groupe (0 : à deux ; sinon époque de la dernière liste des membres, plus un). rowid au hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations.
+// lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)), curseur (dernier rang acquitté) et administre (1 :
+// administrateur anonyme d'un groupe). Une invitation en attente a la ligne d'un membre.
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
 // fichiers, attendus : fichiers.go.
@@ -64,17 +65,22 @@ const schemaBase = `
 CREATE TABLE base(id BLOB NOT NULL CHECK(typeof(id)='blob' AND length(id)=16));
 INSERT INTO base VALUES(randomblob(16));`
 
-// VersionBase : PRAGMA user_version de messagerie.db, le schéma de départ (D42-221). Une version suivante
+// schemaGroupes : version 5.
+const schemaGroupes = `
+ALTER TABLE boites ADD COLUMN groupe INTEGER NOT NULL DEFAULT 0 CHECK(typeof(groupe)='integer' AND groupe >= 0);
+ALTER TABLE lecteurs ADD COLUMN administre INTEGER NOT NULL DEFAULT 0 CHECK(administre IN (0, 1));`
+
+// VersionBase : PRAGMA user_version de messagerie.db ; 4 : le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
-const VersionBase = 4
+const VersionBase = 5
 
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

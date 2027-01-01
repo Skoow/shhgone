@@ -58,6 +58,7 @@ func vecteursAttendus() vecteursWS {
 	ps, an := remplir("passe", taillePasse), AnnoncePasses{Periode: 994000, Kids: [3][32]byte{{}, h32("kid"), h32("kid-suivant")}}
 	l2, j := h32("lecture-2"), remplir("jeton", 70)
 	relais := []byte(`{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"bbbbbbbbbbbbbbbbbbbbbbbbbbb=","ttl_s":14400}`)
+	ma := Membre{lecteur(l), true}
 	ab := Abonnement{boite, l, 3}
 	ab2 := Abonnement{h16("boite-2"), l2, 0}
 	m := func(label string, t byte, champs map[string]string, b []byte) messageWS {
@@ -69,7 +70,7 @@ func vecteursAttendus() vecteursWS {
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
 			"par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +
-			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion ; 0x8A (empreintes des clés des laissez-passer) : le deuxième, et après chaque 0x0E accepté. 0x0E (laissez-passer) : premier message du client ; tout autre avant lui ferme en 4008. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
+			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion ; 0x8A (empreintes des clés des laissez-passer) : le deuxième, et après chaque 0x0E accepté. 0x0E (laissez-passer) : premier message du client ; tout autre avant lui ferme en 4008. 0x0F : au nom d'un membre de groupe, suivi du message entier (jeton du membre, puis les champs de ce message). Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
 			"époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
 		Codes: map[string]int{"boite": RefusBoite, "pleine": RefusPleine, "trame": RefusTrame, "limite": RefusLimite,
@@ -92,6 +93,13 @@ func vecteursAttendus() vecteursWS {
 			m("lire le point", DemLirePoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:])}, msgLirePoint(id, e)),
 			m("relais d'appel", DemRelais, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgRelais(id, boite, l)),
 			m("laissez-passer", DemPasse, map[string]string{"jeton": x(ps)}, append([]byte{DemPasse}, ps...)),
+			m("déposer au nom d'un membre", DemMembre, map[string]string{"membre": x(l[:]), "id": x(id[:]), "ecriture": x(e[:]), "k": "1", "trame_0": x(tr)},
+				msgMembre(l, msgDeposer(id, e, [][]byte{tr}))),
+			m("liste d'un groupe", DemMembre, map[string]string{"membre": x(l[:]), "id": x(id[:]), "ecriture": x(e[:]), "epoque": u64(9), "n": "2",
+				"l_0": x(ma.L[:]), "administre_0": "1", "l_1": x(l2[:]), "administre_1": "0", "jeton": x(j)},
+				msgMembre(l, msgListe(id, e, 9, []Membre{ma, {L: l2}}, j))),
+			m("prendre sa place", DemMembre, map[string]string{"membre": x(l[:]), "id": x(id[:]), "ecriture": x(e[:]), "l": x(l2[:])},
+				msgMembre(l, msgPlace(id, e, l2))),
 			m("fermer", DemFermer, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgFermer(id, boite, l)),
 		},
 		Serveur: []messageWS{
@@ -141,10 +149,13 @@ func TestVecteursBoitesWS(t *testing.T) {
 	vecteurs(t, fichierWS, &f)
 	for _, c := range f.Client {
 		d, err := LireDemande(unhex(t, c.Octets))
-		if err != nil || int(d.Type) != c.Type {
+		if err != nil || int(d.Type) != c.Type && c.Type != DemMembre {
 			t.Fatalf("%s : %v", c.Label, err)
 		}
 		ch := c.Champs
+		if m := ch["membre"]; (m != "") != (d.Membre != nil) || m != "" && m != x(d.Membre[:]) {
+			t.Errorf("%s : membre", c.Label)
+		}
 		ok := true
 		switch d.Type {
 		case DemAbonner:
@@ -167,6 +178,14 @@ func TestVecteursBoitesWS(t *testing.T) {
 			for i, l := range d.Lecteurs {
 				ok = ok && x(l[:]) == ch["lecture_"+string('0'+rune(i))]
 			}
+		case DemLister:
+			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && u64(d.Epoque) == ch["epoque"] && x(d.Jeton) == ch["jeton"] && strconv.Itoa(len(d.Membres)) == ch["n"]
+			for i, m := range d.Membres {
+				k := string('0' + rune(i))
+				ok = ok && x(m.L[:]) == ch["l_"+k] && m.Administre == (ch["administre_"+k] == "1")
+			}
+		case DemPrendrePlace:
+			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Place[:]) == ch["l"]
 		case DemPoserPoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Point) == ch["point"]
 		case DemPasse:

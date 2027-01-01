@@ -55,5 +55,5 @@ un fichier à un compte, interdit).
 
 ## 6. Étapes, une fois tranché
 
-Émission (`compte`, clé et quota de la semaine), casiers (`boites`, une table et une colonne, message `0x0F`, champ de plus dans `0x0A`), moteur et vecteurs communs,
+Émission (`compte`, clé et quota de la semaine), casiers (`boites`, une table et une colonne, message `0x12`, champ de plus dans `0x0A`), moteur et vecteurs communs,
 banc de temps des deux routes, essai de bout en bout, puis `SHH_FICHIERS=1`. Aucune dépendance de plus.

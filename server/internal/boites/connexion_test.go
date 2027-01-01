@@ -231,6 +231,25 @@ func msgLu(id [16]byte, l [32]byte, rang uint64) []byte {
 	return binary.BigEndian.AppendUint64(append(append([]byte{DemLu}, id[:]...), l[:]...), rang)
 }
 
+// msgMembre : 0x0F ; msgListe : 0x10 ; msgPlace : 0x11.
+func msgMembre(j [32]byte, m []byte) []byte { return append(append([]byte{DemMembre}, j[:]...), m...) }
+
+func msgListe(id [16]byte, e [32]byte, epoque uint64, ms []Membre, j []byte) []byte {
+	m := append(append([]byte{DemLister}, id[:]...), e[:]...)
+	m = append(binary.BigEndian.AppendUint64(m, epoque), byte(len(ms)))
+	for _, x := range ms {
+		m = append(append(m, x.L[:]...), 0)
+		if x.Administre {
+			m[len(m)-1] = 1
+		}
+	}
+	return append(binary.BigEndian.AppendUint16(m, uint16(len(j))), j...)
+}
+
+func msgPlace(id [16]byte, e, l [32]byte) []byte {
+	return append(append(append([]byte{DemPrendrePlace}, id[:]...), e[:]...), l[:]...)
+}
+
 // recevoirTrames : 0x81 de la boîte id jusqu'à 0x85 (aJour) ou n trames ; rend les rangs.
 func (c *client) recevoirTrames(t testing.TB, id [16]byte, n int, aJour bool) (rangs []uint64, tr [][]byte) {
 	t.Helper()
@@ -315,7 +334,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range 20 {
-			if _, err := b.s.deposerRelayer(e, [16]byte{1, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
+			if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
 				t.Error(err)
 			}
 		}
@@ -329,7 +348,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	// Direct, puis plus aucune lecture : la file déborde (tenuMax), l'abonnement repart en
 	// rattrapage sans attendre.
 	for i := range 2 * debord / MaxDepot {
-		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
+		if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{2, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -461,7 +480,7 @@ func TestDepuisBorneAuRang(t *testing.T) {
 	if m := c.lire(t); !bytes.Equal(m, enrAJour(id, 3)) {
 		t.Fatalf("0x85 porte le rang atteint : %x", m)
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
+	if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
@@ -706,7 +725,7 @@ func TestLuParLaConnexion(t *testing.T) {
 	if c, _, _ := b.abonner(id, l); c != 3 {
 		t.Fatal(c)
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
+	if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
@@ -827,7 +846,7 @@ func TestTrouPendantRattrapageVide(t *testing.T) {
 			t.Fatalf("%x, attendu %x", m[:min(len(m), 25)], a)
 		}
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
+	if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 5}) {
@@ -1465,7 +1484,7 @@ func TestReponseApresEcriture(t *testing.T) {
 		t.Fatalf("%x", m)
 	}
 	s = figer(t, chemin)
-	if ep, lu, err := s.LirePoint(e, 0); err != nil || ep != 7 || !bytes.Equal(lu, p) {
+	if ep, lu, err := s.LirePoint(Acces{Ecriture: e}, 0); err != nil || ep != 7 || !bytes.Equal(lu, p) {
 		t.Fatal("point posé :", ep, err)
 	}
 
@@ -1480,7 +1499,7 @@ func TestReponseApresEcriture(t *testing.T) {
 	if lues, err := s.Lire(id, 0, 10); err != nil || len(lues) != 0 {
 		t.Fatal("trames d'une boîte fermée :", len(lues), err)
 	}
-	if _, _, err := s.LirePoint(e, 0); !errors.Is(err, ErrFermee) {
+	if _, _, err := s.LirePoint(Acces{Ecriture: e}, 0); !errors.Is(err, ErrFermee) {
 		t.Fatal("point d'une boîte fermée :", err)
 	}
 }
@@ -1506,7 +1525,7 @@ func TestAbonnerDejaAJour(t *testing.T) {
 	}
 	c := abonner(0)
 	direct(c, 0)
-	b.s.deposerRelayer(e, [16]byte{1}, trames(2), nil, libres)
+	b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1}, trames(2), nil, libres)
 	if len(c.file) != 2 {
 		t.Fatal(len(c.file), "trames remises")
 	}
@@ -1534,7 +1553,7 @@ func TestTranchesDistinctes(t *testing.T) {
 	defer b.s.tranche(id).mu.Unlock()
 	fait := make(chan error, 1)
 	go func() {
-		_, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres)
+		_, err := b.s.deposerRelayer(Acces{Ecriture: e}, [16]byte{1}, trames(1), nil, libres)
 		fait <- err
 	}()
 	select {

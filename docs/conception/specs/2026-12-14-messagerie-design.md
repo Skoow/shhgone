@@ -314,7 +314,8 @@ lot de corrections du 16 décembre.
   d'un bloc** par l'auteur de chaque Commit d'ajout ou de retrait (même requête, avec le jeton d'écriture) ; un
   faux lecteur ne peut donc être inscrit que par un membre. Le jeton de lecture d'un membre est tiré de `S_conv` et
   de la clé de sa feuille (`transport-v1.json`) : tout membre peut le calculer, donc acquitter à sa place (plan de
-  l'étape 2, décision 4). 200 lecteurs au plus. Une trame relevée par tous est effacée.
+  l'étape 2, décision 4). Pour un groupe, chacun a un jeton à lui et les administrateurs seuls changent la liste
+  (D42-276, `2026-12-31-boites-de-groupe-design.md`). 200 lecteurs au plus. Une trame relevée par tous est effacée.
 - **Une seule connexion anonyme par appareil** : le WebSocket des boîtes (`GET /api/boxes/ws`), sans session de
   compte ni accueil ; ouverte et gardée par un laissez-passer anonyme d'une heure au plus (D42-228, D42-247,
   `2026-12-31-laissez-passer-design.md`). Toute opération qui nomme une boîte passe par lui : abonnement (1 024 boîtes au plus par

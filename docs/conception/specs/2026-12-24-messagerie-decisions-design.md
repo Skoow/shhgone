@@ -1683,3 +1683,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     de 15 % (programme petites entreprises, à demander) : 2,48 € et 3,90 €. À 2,50 € et 5 €, il faudrait plus de 40 % d'abonnés Plus pour gagner
     autant qu'avec 3,50 € seul.
   - **Site** : les trois propositions du 31 décembre sont refusées par le propriétaire.
+- **D42-276 (31 décembre 2026, correction de sécurité, à confirmer par le propriétaire)** : un membre retiré d'un groupe, ou un invité qui a
+  refusé, n'a plus aucun droit sur sa boîte. Chaque membre a un jeton connu de lui seul ; le serveur tient la liste, que seuls les
+  administrateurs changent. Il apprend donc, sans compte ni nom, qu'une boîte est celle d'un groupe et lesquels de ses membres anonymes
+  l'administrent. Détail : `2026-12-31-boites-de-groupe-design.md`.

@@ -1,6 +1,7 @@
 // Package boites : boîtes de conversation de la messagerie (conception docs/conception/specs/
 // 2026-12-14-messagerie-design.md §7 ; plan de l'étape 2, décisions 3 à 15). Une boîte par
-// conversation, auto-certifiée : le serveur tire v et l'identifiant du jeton d'écriture, garde les
+// conversation, auto-certifiée : le serveur tire v et l'identifiant du jeton d'écriture (Acces : ce qu'il faut
+// de plus dans un groupe), garde les
 // trames SHC4 telles que reçues, par rang, jusqu'à ce que tous les lecteurs les aient acquittées
 // ou au 7e jour, et le dernier point de reprise scellé. Il ne reçoit que le jeton d'écriture, des
 // jetons de lecture et des octets scellés ; il ne garde ni l'un ni les autres en clair.
@@ -13,6 +14,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,7 +60,8 @@ var (
 	// ErrPleine : MaxTrames gardées, ou budget de la messagerie atteint ; le message reste « pas
 	// encore remis » et repart plus tard.
 	ErrPleine = errors.New("boite_pleine")
-	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé.
+	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé, ou liste d'une époque
+	// inférieure à celle de la dernière liste.
 	ErrPerime = errors.New("point_perime")
 	// ErrPasDePoint : boîte connue, aucun point posé encore (à relire plus tard, pas perdue).
 	ErrPasDePoint = errors.New("no_point")
@@ -178,6 +181,58 @@ func verifie(v [32]byte, garde []byte, err error) error {
 	return err
 }
 
+// Acces : jeton d'écriture d'une boîte, connu de toute la conversation, et pour une boîte de groupe le
+// jeton du membre qui demande, connu de lui seul (conception 2026-12-31-boites-de-groupe-design.md) : le
+// premier désigne la boîte, le second seul y donne un droit.
+type Acces struct {
+	Ecriture [32]byte
+	Membre   *[32]byte
+}
+
+// Membre d'un groupe : empreinte de son jeton (lecteur), et s'il administre.
+type Membre struct {
+	L          [32]byte
+	Administre bool
+}
+
+// etat d'une boîte, lu avec le droit de qui demande.
+type etat struct {
+	id           [16]byte
+	rang, epoque int64
+	groupe       int64 // 0 : à deux ; sinon époque de la dernière liste, plus un
+	administre   bool
+}
+
+// ouvrir : boîte de a, lue par q. Refus, avec la même erreur : boîte inconnue, membre absent de la liste
+// du groupe, boîte à deux demandée au nom d'un membre (ErrBoite) ; puis ErrFermee.
+func ouvrir(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, a Acces) (etat, error) {
+	v, id := deriver(a.Ecriture)
+	x := etat{id: id}
+	var l any
+	if a.Membre != nil {
+		h := lecteur(*a.Membre)
+		l = h[:]
+	}
+	var g []byte
+	var fermee bool
+	var droit sql.NullBool
+	err := q.QueryRow(`SELECT v, rang, epoque, fermee, groupe, (SELECT administre FROM lecteurs l WHERE l.boite=b.boite AND l.l=?2)
+		FROM boites b WHERE boite=?1`, id[:], l).Scan(&g, &x.rang, &x.epoque, &fermee, &x.groupe, &droit)
+	if err := verifie(v, g, err); err != nil {
+		return x, err
+	}
+	if (x.groupe > 0) != (a.Membre != nil) || x.groupe > 0 && !droit.Valid {
+		return x, ErrBoite
+	}
+	x.administre = droit.Bool
+	if fermee {
+		return x, ErrFermee
+	}
+	return x, nil
+}
+
 func (s *Service) jour() int64 { return s.now().Unix() / jourS }
 
 func (s *Service) tx(f func(*store.Tx) error) error { return s.lots.Tx(f) }
@@ -189,64 +244,96 @@ func (s *Service) tx(f func(*store.Tx) error) error { return s.lots.Tx(f) }
 // MaxLecteurs lecteurs (ErrRequete) ; erreur de depenser ; boîte vue puis effacée par la purge
 // avant la transaction (ErrReessayer : jamais recréée sans jeton) ; boîte fermée (ErrFermee).
 func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, error) {
-	if len(ls) < 1 || len(ls) > MaxLecteurs {
+	ms := make([]Membre, len(ls))
+	for i, x := range ls {
+		ms[i].L = lecteur(x)
+	}
+	return s.creer(Acces{Ecriture: e}, 0, ms, jeton)
+}
+
+// Lister : comme Creer, pour une boîte de groupe : ses membres ms à l'époque epoque, demandés par un
+// administrateur. Refus de plus : ErrBoite (pas administrateur, ou boîte à deux) ; ErrPerime (une liste d'une
+// époque plus haute est déjà là) ; ErrRequete (aucun administrateur, ou, pour créer, un autre que le demandeur).
+func (s *Service) Lister(a Acces, epoque uint64, ms []Membre, jeton []byte) ([16]byte, error) {
+	administre := func(m Membre) bool { return m.Administre }
+	if a.Membre == nil {
+		return [16]byte{}, ErrBoite
+	}
+	if epoque > EpoqueMax || !slices.ContainsFunc(ms, administre) {
 		return [16]byte{}, ErrRequete
 	}
-	v, id := deriver(e)
-	var g []byte
-	var fermee bool
-	err := s.lecture.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
-	existait := true
-	switch err := verifie(v, g, err); {
-	case err == nil && fermee:
-		return [16]byte{}, ErrFermee
-	case errors.Is(err, ErrBoite):
+	return s.creer(a, int64(epoque)+1, ms, jeton)
+}
+
+func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]byte, error) {
+	if len(ms) < 1 || len(ms) > MaxLecteurs {
+		return [16]byte{}, ErrRequete
+	}
+	v, id := deriver(a.Ecriture)
+	var existait bool
+	if err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM boites WHERE boite=?)`, id[:]).Scan(&existait); err != nil {
+		return [16]byte{}, err
+	}
+	if existait {
+		if _, err := ouvrir(s.lecture, a); err != nil {
+			return [16]byte{}, err
+		}
+	} else {
+		if a.Membre != nil && !slices.Contains(ms, Membre{lecteur(*a.Membre), true}) {
+			return [16]byte{}, ErrRequete
+		}
 		if err := s.depenser(jeton); err != nil {
 			return [16]byte{}, err
 		}
-		existait = false
-	case err != nil:
-		return [16]byte{}, err
 	}
 	if crochetCreer != nil {
 		crochetCreer()
 	}
+	// Une empreinte annoncée par deux membres garde le plus fort des deux rôles.
+	roles := make(map[[32]byte]bool, len(ms))
+	for _, m := range ms {
+		roles[m.L] = roles[m.L] || m.Administre
+	}
 	j := s.jour()
 	var lus int64
 	var retires [][16]byte
-	err = s.tx(func(tx *store.Tx) error {
-		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(rowid, boite, v, cree, dernier, rang, trou, epoque)
-			VALUES(random(),?,?,?,?,0,0,0)`, id[:], v[:], j, j)
+	err := s.tx(func(tx *store.Tx) error {
+		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(rowid, boite, v, cree, dernier, rang, trou, epoque, groupe)
+			VALUES(random(),?,?,?,?,0,0,0,?)`, id[:], v[:], j, j, groupe)
 		if err != nil {
 			return err
 		}
-		if n, err := r.RowsAffected(); err != nil || n == 1 && existait {
+		n, err := r.RowsAffected()
+		if err != nil || n == 1 && existait {
 			return cmp.Or(err, ErrReessayer)
 		}
-		var rang int64
-		err = tx.QueryRow(`SELECT v, rang, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang, &fermee)
-		if err := verifie(v, g, err); err != nil {
-			return err
+		var x etat
+		if n == 0 {
+			if x, err = ouvrir(tx, a); err != nil {
+				return err
+			}
+			if groupe > 0 && !x.administre {
+				return ErrBoite
+			}
+			if groupe < x.groupe {
+				return ErrPerime
+			}
+			if groupe > x.groupe {
+				if _, err := tx.Exec(`UPDATE boites SET groupe=? WHERE boite=?`, groupe, id[:]); err != nil {
+					return err
+				}
+			}
 		}
-		if fermee {
-			return ErrFermee
-		}
-		args := make([]any, 0, len(ls)+1)
-		args = append(args, id[:])
-		for _, x := range ls {
-			l := lecteur(x)
+		args, ins := []any{id[:]}, make([]any, 0, 4*len(roles))
+		for l, administre := range roles {
 			args = append(args, l[:])
+			ins = append(ins, id[:], l[:], x.rang, administre)
 		}
-		marques := strings.Repeat(",?", len(ls))[1:]
-		if _, err := tx.Tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+marques+`)`, args...); err != nil {
+		if _, err := tx.Tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+strings.Repeat(",?", len(roles))[1:]+`)`, args...); err != nil {
 			return err
 		}
-		ins := make([]any, 0, 3*len(ls))
-		for _, l := range args[1:] {
-			ins = append(ins, id[:], l, rang)
-		}
-		if _, err := tx.Tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur) VALUES`+
-			strings.Repeat(",(?,?,?)", len(ls))[1:], ins...); err != nil {
+		if _, err := tx.Tx.Exec(`INSERT INTO lecteurs(boite, l, curseur, administre) VALUES`+strings.Repeat(",(?,?,?,?)", len(roles))[1:]+`
+			ON CONFLICT(boite, l) DO UPDATE SET administre=excluded.administre WHERE administre<>excluded.administre`, ins...); err != nil {
 			return err
 		}
 		if lus, err = effacerLus(tx, id); err != nil {
@@ -261,6 +348,47 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	s.efface(lus)
 	s.retirerFichiers(retires)
 	return id, nil
+}
+
+// PrendrePlace : l'invité au jeton d'accès a.Membre met à la place l'empreinte l du sien, depuis le
+// dernier rang ; le jeton d'accès ne vaut plus rien. Des fichiers de l'ancienne empreinte (aucun pour un
+// invité) sont effacés : changer d'empreinte ne rend pas de place. Refus : ErrBoite, ErrFermee.
+func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
+	if a.Membre == nil {
+		return ErrBoite
+	}
+	avant := lecteur(*a.Membre)
+	var id [16]byte
+	var lus int64
+	var retires [][16]byte
+	err := s.tx(func(tx *store.Tx) error {
+		x, err := ouvrir(tx, a)
+		if err != nil || avant == l {
+			return err
+		}
+		id = x.id
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur, administre) VALUES(?,?,?,?)`, id[:], l[:], x.rang, x.administre); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l=?`, id[:], avant[:]); err != nil {
+			return err
+		}
+		if lus, err = effacerLus(tx, id); err != nil {
+			return err
+		}
+		if retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? AND auteur=? RETURNING fichier`, id[:], avant[:]); err != nil {
+			return err
+		}
+		sans, err := fichiersSansLecteur(tx, id)
+		retires = append(retires, sans...)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.efface(lus)
+	s.retirerFichiers(retires)
+	return nil
 }
 
 // efface : lus octets de trames viennent d'être effacés (place rendue, WAL à vider).
@@ -293,11 +421,11 @@ func effacerLus(tx *store.Tx, id [16]byte) (int64, error) {
 // la dernière). Refus : ErrRequete (dont un renvoi plus long que les rangs avant lui) ; ErrBoite ;
 // ErrFermee ; ErrPleine (MaxTrames gardées, ou budget atteint).
 func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (uint64, error) {
-	return s.deposer(e, depot, ts, nil)
+	return s.deposer(Acces{Ecriture: e}, depot, ts, nil)
 }
 
 // deposer : Deposer ; vide aussi le dépôt retire, s'il est encore gardé.
-func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]byte) (premier uint64, err error) {
+func (s *Service) deposer(a Acces, depot [16]byte, ts [][]byte, retire *[16]byte) (premier uint64, err error) {
 	if len(ts) < 1 || len(ts) > MaxDepot {
 		return 0, ErrRequete
 	}
@@ -306,22 +434,16 @@ func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]b
 			return 0, ErrRequete
 		}
 	}
-	v, id := deriver(e)
 	n := int64(len(ts))
 	j := s.jour()
 	var pris int64
 	var vide bool
 	err = s.tx(func(tx *store.Tx) error {
-		var g []byte
-		var rang int64
-		var fermee bool
-		err := tx.QueryRow(`SELECT v, rang, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang, &fermee)
-		if err := verifie(v, g, err); err != nil {
+		x, err := ouvrir(tx, a)
+		if err != nil {
 			return err
 		}
-		if fermee {
-			return ErrFermee
-		}
+		id, rang := x.id, x.rang
 		var der int64
 		switch err := tx.QueryRow(`SELECT rang FROM trames WHERE boite=? AND id=?`, id[:], depot[:]).Scan(&der); {
 		case err == nil:
@@ -393,20 +515,10 @@ func vider(tx *store.Tx, id, depot [16]byte) (bool, error) {
 	return n > 0, err
 }
 
-// Verifier : boîte du jeton d'écriture e, sans rien écrire (trame volatile relayée) ; ErrBoite,
-// ErrFermee.
-func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
-	v, id := deriver(e)
-	var g []byte
-	var fermee bool
-	err := s.lecture.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
-	if err := verifie(v, g, err); err != nil {
-		return [16]byte{}, err
-	}
-	if fermee {
-		return [16]byte{}, ErrFermee
-	}
-	return id, nil
+// Verifier : boîte de a, sans rien écrire (trame volatile relayée) ; ErrBoite, ErrFermee.
+func (s *Service) Verifier(a Acces) ([16]byte, error) {
+	x, err := ouvrir(s.lecture, a)
+	return x.id, err
 }
 
 // abonner : curseur du lecteur j, dernier rang donné de la boîte, plus grand rang effacé par
@@ -434,11 +546,11 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 	return uint64(c), uint64(r), uint64(t), fermee, nil
 }
 
-// Fermer : boîte id fermée par le lecteur de jeton j, définitif : trames, point et fichiers effacés dans la
+// Fermer : boîte id fermée par le lecteur de jeton j (un administrateur, pour un groupe), définitif : trames, point et fichiers effacés dans la
 // même transaction, plus aucun dépôt, trame volatile, point ni remplacement de lecteurs
 // (ErrFermee) ; les lecteurs restent, pour l'apprendre en s'abonnant, jusqu'à la purge de la boîte
 // (JoursBoite, JoursVide). Rien n'est gardé de qui ferme ni de quand. Déjà fermée : rien. Refus :
-// lecteur inconnu (ErrBoite).
+// lecteur inconnu ou membre qui n'administre pas (ErrBoite).
 func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 	l := lecteur(j)
 	var rendus int64
@@ -446,8 +558,8 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 	err := s.tx(func(tx *store.Tx) error {
 		var fermee bool
 		var points int64
-		err := tx.QueryRow(`SELECT b.fermee, `+pointsDe+` FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
-			id[:], l[:]).Scan(&fermee, &points)
+		err := tx.QueryRow(`SELECT b.fermee, `+pointsDe+` FROM lecteurs l JOIN boites b USING(boite)
+			WHERE l.boite=? AND l.l=? AND (b.groupe=0 OR l.administre)`, id[:], l[:]).Scan(&fermee, &points)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrBoite
@@ -554,12 +666,12 @@ const pointsDe = `(SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite
 // haute. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
 // ErrFermee ; ErrPleine (budget atteint ; un point remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
-	_, err := s.poserPoint(e, p)
+	_, err := s.poserPoint(Acces{Ecriture: e}, p)
 	return err
 }
 
 // poserPoint : PoserPoint ; ajoute : la boîte garde un morceau de plus qu'avant.
-func (s *Service) poserPoint(e [32]byte, p []byte) (ajoute bool, err error) {
+func (s *Service) poserPoint(a Acces, p []byte) (ajoute bool, err error) {
 	if len(p) != TaillePoint {
 		return false, ErrRequete
 	}
@@ -577,21 +689,15 @@ func (s *Service) poserPoint(e [32]byte, p []byte) (ajoute bool, err error) {
 	if epoque > EpoqueMax {
 		return false, ErrRequete
 	}
-	v, id := deriver(e)
 	var pris int64
 	err = s.tx(func(tx *store.Tx) error {
-		var g []byte
-		var ep, avant, apres int64
-		var fermee bool
-		err := tx.QueryRow(`SELECT v, epoque, fermee, `+pointsDe+` FROM boites b WHERE boite=?`, id[:]).Scan(&g, &ep, &fermee, &avant)
-		if err := verifie(v, g, err); err != nil {
+		x, err := ouvrir(tx, a)
+		if err != nil {
 			return err
 		}
-		if fermee {
-			return ErrFermee
-		}
-		var enCours int64
-		if err := tx.QueryRow(`SELECT coalesce(max(epoque), 0) FROM morceaux_point WHERE boite=?`, id[:]).Scan(&enCours); err != nil {
+		id, ep := x.id, x.epoque
+		var enCours, avant, apres int64
+		if err := tx.QueryRow(`SELECT coalesce(max(epoque), 0), count(*) FROM morceaux_point WHERE boite=?`, id[:]).Scan(&enCours, &avant); err != nil {
 			return err
 		}
 		if epoque <= uint64(ep) || epoque < uint64(enCours) {
@@ -657,21 +763,17 @@ func poserMorceau(tx *store.Tx, id [16]byte, ep, epoque int64, i, n byte, p []by
 
 // LirePoint : morceau i du point gardé (0 : le point, ou son premier morceau, qui dit leur nombre)
 // et son époque. Refus : ErrBoite ; ErrFermee ; ErrPasDePoint.
-func (s *Service) LirePoint(e [32]byte, i byte) (uint64, []byte, error) {
-	v, id := deriver(e)
-	var g, p []byte
-	var ep int64
-	var fermee bool
-	err := s.lecture.QueryRow(`SELECT v, epoque, (SELECT m.point FROM morceaux_point m WHERE m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2), fermee
-		FROM boites b WHERE boite=?1`, id[:], i).Scan(&g, &ep, &p, &fermee)
-	if err := verifie(v, g, err); err != nil {
+func (s *Service) LirePoint(a Acces, i byte) (uint64, []byte, error) {
+	x, err := ouvrir(s.lecture, a)
+	if err != nil {
 		return 0, nil, err
 	}
-	if fermee {
-		return 0, nil, ErrFermee
-	}
-	if p == nil {
+	var p []byte
+	var ep int64
+	err = s.lecture.QueryRow(`SELECT b.epoque, m.point FROM boites b JOIN morceaux_point m ON m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2
+		WHERE b.boite=?1`, x.id[:], i).Scan(&ep, &p)
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil, ErrPasDePoint
 	}
-	return uint64(ep), p, nil
+	return uint64(ep), p, err
 }

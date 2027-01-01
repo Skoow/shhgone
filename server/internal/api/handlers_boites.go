@@ -94,6 +94,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Depot:   a.lim.AllowDepot(),
 		Octets:  a.lim.AllowDepotOctets(ip),
 		Message: a.lim.AllowMessage,
+		Suivre:  a.lim.SuivreMessages,
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
 		Passes:  a.passes,

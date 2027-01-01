@@ -44,19 +44,26 @@ func (s *Service) desinscrire(a *abonnement) {
 	}
 }
 
+// seauMembre : seau des dépôts du membre d'empreinte l.
+func seauMembre(l [32]byte) [16]byte { return [16]byte(l[:16]) }
+
 // deposerRelayer : Deposer sous le verrou de la tranche de la boîte, puis les trames remises aux
 // abonnés en direct ; les enregistrements 0x81 sont construits une fois pour tous. message :
-// seau de la boîte (Limites.Message), refus ErrReessayer ; rendu si le dépôt est refusé.
-func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]byte, message func([16]byte) (func(), bool)) (uint64, error) {
-	_, id := deriver(e)
-	rendre, ok := message(id)
+// seau de la boîte, ou du membre d'un groupe (Limites.Message), refus ErrReessayer ; rendu si le dépôt est refusé.
+func (s *Service) deposerRelayer(a Acces, depot [16]byte, ts [][]byte, retire *[16]byte, message func([16]byte) (func(), bool)) (uint64, error) {
+	_, id := deriver(a.Ecriture)
+	seau := id
+	if a.Membre != nil {
+		seau = seauMembre(lecteur(*a.Membre))
+	}
+	rendre, ok := message(seau)
 	if !ok {
 		return 0, ErrReessayer
 	}
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	premier, err := s.deposer(e, depot, ts, retire)
+	premier, err := s.deposer(a, depot, ts, retire)
 	if err != nil {
 		rendre()
 		return 0, err
@@ -74,18 +81,18 @@ func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, retire
 	return premier, nil
 }
 
-// relayerVolatil : trame volatile de la boîte du jeton e remise aux abonnés en direct, sauf à
+// relayerVolatil : trame volatile de la boîte de a remise aux abonnés en direct, sauf à
 // la connexion qui l'envoie ; jamais rangée. File pleine : perdue (normal pour une volatile).
 // Refus : ErrBoite ; en-tête invalide ou non volatil (ErrRequete).
-func (s *Service) relayerVolatil(e [32]byte, trame []byte, sauf *connexion) error {
+func (s *Service) relayerVolatil(acces Acces, trame []byte, sauf *connexion) error {
 	if vol, err := LireEnTete4(trame); err != nil || !vol {
 		return ErrRequete
 	}
-	_, id := deriver(e)
+	_, id := deriver(acces.Ecriture)
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, err := s.Verifier(e); err != nil { // sous le verrou : rien après l'annonce de fermeture
+	if _, err := s.Verifier(acces); err != nil { // sous le verrou : rien après l'annonce de fermeture
 		return err
 	}
 	var enr []byte
@@ -101,22 +108,19 @@ func (s *Service) relayerVolatil(e [32]byte, trame []byte, sauf *connexion) erro
 	return nil
 }
 
-// creerPrevenir : Creer sous le verrou de la tranche de la boîte, puis les connexions des lecteurs
-// retirés fermées en 4006 : elles l'apprennent en se réabonnant (0x84).
-func (s *Service) creerPrevenir(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, error) {
+// changerPrevenir : changer (Creer, Lister ou PrendrePlace) sous le verrou de la tranche de la boîte du
+// jeton e, puis les connexions des lecteurs que garde ne garde pas fermées en 4006 : elles l'apprennent en se
+// réabonnant (0x84).
+func (s *Service) changerPrevenir(e [32]byte, changer func() error, garde func(l [32]byte) bool) ([16]byte, error) {
 	_, id := deriver(e)
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, err := s.Creer(e, ls, jeton); err != nil {
+	if err := changer(); err != nil {
 		return id, err
 	}
-	gardes := make(map[[32]byte]bool, len(ls))
-	for _, l := range ls {
-		gardes[lecteur(l)] = true
-	}
 	for a := range t.abonnes[id] {
-		if !gardes[a.lecteur] {
+		if !garde(a.lecteur) {
 			a.c.arreter(CodeTropLent)
 		}
 	}

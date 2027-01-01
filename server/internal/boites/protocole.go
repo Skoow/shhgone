@@ -40,22 +40,28 @@ import (
 //     dépôt retire, s'il est encore gardé, est vidé (message effacé avant d'être remis). Seul qui
 //     l'a déposé connaît son identifiant ;
 //   - 0x0E laissez-passer : jeton 354 (annuaire/passes.go), premier message de la connexion, puis un nouveau avant
-//     la fin du précédent ; sans réponse que 0x8A, sinon CodePasse.
+//     la fin du précédent ; sans réponse que 0x8A, sinon CodePasse ;
+//   - 0x0F au nom d'un membre : jeton 32 ‖ message 0x02, 0x04, 0x06, 0x07, 0x0D, 0x10 ou 0x11. Obligatoire pour ces
+//     demandes sur la boîte d'un groupe, refusé sur une boîte à deux (RefusBoite) ;
+//   - 0x10 liste des membres d'un groupe : id ‖ ecriture 32 ‖ époque u64 ‖ n u8 ‖ n × (empreinte 32 ‖ administre u8) ‖
+//     longueur u16 ‖ jeton « demande » (boîte absente : créée ; sinon jeton ignoré, par un administrateur ; époque
+//     plus basse que la dernière : RefusPerime). 0x05 y est refusé, et 0x09 réservé à un administrateur ;
+//   - 0x11 prendre sa place : id ‖ ecriture 32 ‖ empreinte 32, à la place de celle du jeton d'accès présenté.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt ; avant ou après les 0x81 de
 //     ce dépôt si la connexion est abonnée à la boîte) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x0D (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02, 0x05 à 0x0D, 0x10 et 0x11 (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
-//     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
+//     tard) ; RefusLimite : seau de la connexion, de la boîte ou du membre d'un groupe (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
 //   - 0x85 à jour : boite ‖ rang u64 (fin du rattrapage ; rang atteint : un client au-delà a un
 //     curseur faux et relit la boîte) ;
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
-//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x0A, 0x0B : EnrFichierDe) ;
+//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x10, 0x11 : boite 16 ; 0x0A, 0x0B : EnrFichierDe) ;
 //   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
 //     enregistrement de cette boîte (une trame déjà en file peut encore suivre) ;
@@ -80,6 +86,9 @@ const (
 	DemFinirFic       = 0x0C
 	DemDeposerRetirer = 0x0D
 	DemPasse          = 0x0E
+	DemMembre         = 0x0F
+	DemLister         = 0x10
+	DemPrendrePlace   = 0x11
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -104,8 +113,8 @@ const (
 	RefusFichier = 10 // fichier inconnu, effacé, ou qui n'attend pas ce lecteur
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
-	// trames en retirant (66 306 octets) ; la création borne son jeton à ce qui reste.
-	LimiteLecture = 66310
+	// trames en retirant, au nom d'un membre (66 339 octets) ; la création borne son jeton à ce qui reste.
+	LimiteLecture = 66343
 	// MaxAbonnerParMessage : abonnements par message 0x01 ; MaxAbonnements : par WebSocket.
 	MaxAbonnerParMessage = 64
 	MaxAbonnements       = 1024
@@ -143,14 +152,18 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x0D
-	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A, 0x0D
+	Id          [16]byte     // 0x02, 0x05 à 0x0D, 0x10, 0x11
+	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A, 0x0D, 0x10, 0x11
+	Membre      *[32]byte    // jeton présenté par 0x0F ; Type est alors celui du message qu'il porte
 	Trames      [][]byte     // 0x02, 0x0D (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
 	Boite       [16]byte     // 0x03, 0x08, 0x09, 0x0B, 0x0C
 	Lecture     [32]byte     // 0x03, 0x08 à 0x0C
 	Rang        uint64       // 0x03
 	Lecteurs    [][32]byte   // 0x05
-	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
+	Epoque      uint64       // 0x10
+	Membres     []Membre     // 0x10
+	Place       [32]byte     // 0x11
+	Jeton       []byte       // 0x05, 0x10 (nil : remplacement) ; sous-tranche du message
 	Point       []byte       // 0x06 ; sous-tranche du message
 	Morceau     byte         // 0x07 (0 : le point, ou son premier morceau)
 	Fichier     [16]byte     // 0x0B, 0x0C
@@ -159,10 +172,26 @@ type Demande struct {
 	Retire      *[16]byte    // 0x0D
 }
 
+func (d Demande) acces() Acces { return Acces{d.Ecriture, d.Membre} }
+
 // LireDemande : tailles exactes ; les en-têtes des trames sont vérifiés par Deposer et le relais.
-func LireDemande(b []byte) (Demande, error) {
+func LireDemande(b []byte) (Demande, error) { return lireDemande(b, false) }
+
+// lireDemande : membre : portée par 0x0F, permise ou obligatoire selon son type.
+func lireDemande(b []byte, membre bool) (Demande, error) {
 	if len(b) == 0 {
 		return Demande{}, ErrProtocole
+	}
+	switch b[0] {
+	case DemDeposer, DemDeposerRetirer, DemVolatil, DemPoserPoint, DemLirePoint:
+	case DemLister, DemPrendrePlace:
+		if !membre {
+			return Demande{}, ErrProtocole
+		}
+	default:
+		if membre {
+			return Demande{}, ErrProtocole
+		}
 	}
 	d := Demande{Type: b[0]}
 	p := b[1:]
@@ -237,6 +266,42 @@ func LireDemande(b []byte) (Demande, error) {
 		if len(p) > o+2 {
 			d.Jeton = p[o+2:]
 		}
+	case DemMembre:
+		if len(p) < 32 {
+			return Demande{}, ErrProtocole
+		}
+		x, err := lireDemande(p[32:], true)
+		if err != nil {
+			return Demande{}, err
+		}
+		x.Membre = (*[32]byte)(bytes.Clone(p[:32]))
+		return x, nil
+	case DemLister:
+		if len(p) < 57 {
+			return Demande{}, ErrProtocole
+		}
+		n := int(p[56])
+		o := 57 + n*33
+		if len(p) < o+2 || len(p) != o+2+int(binary.BigEndian.Uint16(p[o:])) {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture, d.Epoque = [16]byte(p), [32]byte(p[16:]), binary.BigEndian.Uint64(p[48:])
+		d.Membres = make([]Membre, n)
+		for i := range n {
+			x := p[57+i*33:]
+			if x[32] > 1 {
+				return Demande{}, ErrProtocole
+			}
+			d.Membres[i] = Membre{[32]byte(x), x[32] == 1}
+		}
+		if len(p) > o+2 {
+			d.Jeton = p[o+2:]
+		}
+	case DemPrendrePlace:
+		if len(p) != 80 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture, d.Place = [16]byte(p), [32]byte(p[16:]), [32]byte(p[48:])
 	case DemPoserPoint:
 		if len(p) != 48+TaillePoint {
 			return Demande{}, ErrProtocole

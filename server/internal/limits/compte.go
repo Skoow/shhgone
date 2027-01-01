@@ -425,6 +425,19 @@ func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok
 	}
 }
 
+// SuivreMessages : le seau de avant devient celui de apres (membre d'un groupe qui change de jeton) : il ne
+// repart pas d'un seau plein.
+func (l *Limiter) SuivreMessages(avant, apres [16]byte) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a, n := string(avant[:]), string(apres[:])
+	b := l.messages[a]
+	delete(l.messages, a)
+	if b != nil && l.messages[n] == nil {
+		l.messages[n] = b
+	}
+}
+
 // AllowMessage : un dépôt dans la boîte id, compté à l'appel sous son seau (MessagesSeconde,
 // MessagesRafale), quelle que soit la connexion ; rendre() le rend (dépôt refusé ensuite) et
 // oublie un seau redevenu plein (boîte inconnue : rien ne reste). Clé : l'identifiant de la

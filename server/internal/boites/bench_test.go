@@ -167,7 +167,7 @@ func BenchmarkLirePoint(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for range bm.N {
-		if _, p, err := b.s.LirePoint(e, 0); err != nil || len(p) != TaillePoint {
+		if _, p, err := b.s.LirePoint(Acces{Ecriture: e}, 0); err != nil || len(p) != TaillePoint {
 			bm.Fatal(err)
 		}
 	}
@@ -307,7 +307,7 @@ func BenchmarkRelais4(bm *testing.B) {
 				}
 				var d [16]byte
 				rand.Read(d[:])
-				if _, err := b.s.deposerRelayer(e, d, t, nil, libres); err != nil {
+				if _, err := b.s.deposerRelayer(Acces{Ecriture: e}, d, t, nil, libres); err != nil {
 					bm.Fatal(err)
 				}
 			}
@@ -358,6 +358,61 @@ func BenchmarkLuWS(bm *testing.B) {
 					r = uint64(i%(MaxTrames-1) + 2)
 				}
 				p.entree <- msgLu(id, l, r)
+			}
+		})
+	}
+}
+
+// Boîte d'un groupe de n membres : dépôt au nom d'un membre, liste remplacée, invité qui prend sa place.
+func BenchmarkGroupe(bm *testing.B) {
+	for _, n := range []int{10, MaxLecteurs} {
+		b := nouveauBanc(bm)
+		a := Acces{alea32(), new([32]byte)}
+		l := []Membre{inscrit(*a.Membre, true)}
+		for len(l) < n {
+			l = append(l, inscrit(alea32(), false))
+		}
+		epoque := uint64(1)
+		if _, err := b.s.Lister(a, epoque, l, jeton()); err != nil {
+			bm.Fatal(err)
+		}
+		bm.Run("deposer/"+strconv.Itoa(n), func(bm *testing.B) {
+			ts := trames(1)
+			for i := range bm.N {
+				if i%MaxTrames == 0 {
+					bm.StopTimer()
+					if _, err := b.db.Exec(`DELETE FROM trames`); err != nil {
+						bm.Fatal(err)
+					}
+					bm.StartTimer()
+				}
+				if _, err := b.s.deposer(a, depot(), ts, nil); err != nil {
+					bm.Fatal(err)
+				}
+			}
+		})
+		bm.Run("lister/"+strconv.Itoa(n), func(bm *testing.B) {
+			for range bm.N {
+				epoque++
+				l[n-1] = inscrit(alea32(), false) // un retrait et une arrivée
+				if _, err := b.s.Lister(a, epoque, l, nil); err != nil {
+					bm.Fatal(err)
+				}
+			}
+		})
+		bm.Run("place/"+strconv.Itoa(n), func(bm *testing.B) {
+			acces := alea32()
+			l[n-1] = inscrit(acces, false)
+			if _, err := b.s.Lister(a, epoque+1, l, nil); err != nil {
+				bm.Fatal(err)
+			}
+			epoque++
+			for range bm.N {
+				sien := alea32()
+				if err := b.s.PrendrePlace(Acces{a.Ecriture, &acces}, lecteur(sien)); err != nil {
+					bm.Fatal(err)
+				}
+				acces = sien
 			}
 		})
 	}

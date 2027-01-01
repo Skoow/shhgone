@@ -317,7 +317,7 @@ func TestCreerParWebSocket(t *testing.T) {
 		t.Fatalf("%x", m)
 	}
 	id := [16]byte(m[17:])
-	if v, err := b.Verifier([32]byte(ecr)); err != nil || v != id {
+	if v, err := b.Verifier(boites.Acces{Ecriture: [32]byte(ecr)}); err != nil || v != id {
 		t.Fatal(v, err)
 	}
 	l2 := rnd(32)

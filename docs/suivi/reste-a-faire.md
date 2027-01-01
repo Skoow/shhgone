@@ -167,8 +167,7 @@ développement seulement : regarder avant d'effacer.
    (« SHP2 », table `morceaux_point`). Prouvé par `engine/salon/tests/groupe_200.rs` (arbre plein, 557 Ko, retraits et retours) et
    `TestPointEnMorceaux`.
    Moteur fait le 31 décembre 2026 (créer, inviter, accepter, écrire, gérer, quitter, retour, contenu, sondages ; `engine/messagerie/README.md`, huitième
-   tranche). **Condition pour ouvrir, gravité élevée** : `S_conv` étant fixe, un membre retiré peut encore déposer, remplacer les lecteurs et
-   poser un faux point ; correction proposée au serveur (droits par lecteur), à trancher. Reste aussi : fichiers,
+   tranche) ; boîte fermée aux membres retirés (D42-276, `2026-12-31-boites-de-groupe-design.md`). Reste : fichiers,
    messages protégés et épingle dans un groupe, écrire à un membre hors contacts (D42-256), photo et lien du groupe, puis les anciennes parties de `groupe.rs` et `politique.rs` qui ne servent plus.
    Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
    lu par tous fait sortir ≈ 1,3 Mo à 50 membres et ≈ 21 Mo à 200, tous téléphones réunis (calcul : membres² × 0,53 Ko, paquets de
