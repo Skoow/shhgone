@@ -65,6 +65,9 @@ jobs:
           for so in app/android/app/src/main/jniLibs/*/libshhdrop_pont.so; do
             ls -l "$so"
             [ "$("$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only "$so" | grep -c ' T shh_')" = 4 ]
+            # Pages de 16 Ko, exigées par Android 15 et Google Play (64 bits).
+            case $so in */armeabi-v7a/*) continue ;; esac
+            ! "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | grep LOAD | grep -v '0x4000$'
           done
       - name: APK de mise au point
         if: ${{ !inputs.empreintes }}

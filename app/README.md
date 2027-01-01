@@ -23,13 +23,16 @@ flutter build web --no-web-resources-cdn -t lib/essai.dart                 # pag
 
 Deux téléphones par le vrai serveur, sur Linux : `make test-hotes` à la racine.
 
-La bibliothèque du moteur se construit avant l'app (commandes pas encore essayées, faute de SDK Android et de Mac) :
+Le moteur se construit avant l'app, puis elle démarre jusqu'au premier écran sur l'appareil donné :
 
 ```sh
-cd engine
-cargo build --release --locked -p shhdrop-pont --target aarch64-linux-android   # .so dans app/android/app/src/main/jniLibs/arm64-v8a/
-cargo build --release --locked -p shhdrop-pont --target aarch64-apple-ios       # .a liée à Runner par -force_load
+outils/moteur.sh android        # ou ios, ou simulateur (sur un Mac)
+outils/essai_telephone.sh <id>  # `flutter devices`
 ```
+
+GitHub fait les deux chaque nuit, sans signature (`.github/workflows/telephones.yml`). Ce que Gradle télécharge est épinglé par
+empreinte dans `android/gradle/verification-metadata.xml`. Après un changement de version : lancer ce travail avec « empreintes »,
+qui refuse ce qui a moins de 7 jours, et reprendre le fichier écrit dans son journal.
 
 Passkeys : il faut aussi le domaine associé `webcredentials:shhgone.com` (iPhone) et l'empreinte de la clé de signature
 (Android) dans `SHH_WEBAUTHN_ORIGINES_APPS`.

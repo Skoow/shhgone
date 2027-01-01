@@ -66,7 +66,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **Pont entre l'app et le moteur** (1er janvier, conception `2026-12-31-pont-app-moteur-design.md`) : `engine/pont`, `app/lib/hote`. Inscription, clé de
 récupération, code d'un nouveau téléphone, verrou, hors ligne, demande, discussion à deux, effacement : essayés entre deux hôtes Dart et par les vrais écrans, sur le
 vrai serveur (`make test-hotes`, CI). Reste :
-- Élevé : code natif iPhone et Android (trousseau, puce, passkeys : `Plateforme.swift`, `Plateforme.kt`) jamais compilé ni essayé (ni Mac ni SDK Android ici).
+- Code natif iPhone et Android : compilé chaque nuit par GitHub (`telephones.yml`) ; l'app démarre jusqu'au premier écran sur un simulateur iPhone (iOS 26) et un
+  émulateur Android (16), où le trousseau et la puce répondent (1er janvier 2027). Élevé, reste : les passkeys et de vrais téléphones (Secure Enclave, StrongBox).
   Les noms des champs de passkey d'Android (sources d'AndroidX) et l'API PRF d'iOS 18 (documentation d'Apple) ont été relus le 1er janvier 2027, et le nom du compte ajouté pour la
   fenêtre d'Android. Reste à essayer sur de vrais téléphones avant toute version d'essai.
 - Vérification d'identité (1er janvier 2027) : branchée au moteur, essayée sur le vrai serveur jusqu'au changement de téléphone. Reste : clé du visage,
@@ -103,7 +104,7 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
 - Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
   permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canal-design.md`.
-- Moyen : effacement de la clé de récupération du presse-papiers après une minute ; code iPhone jamais compilé ; sur Android, il attend le retour de l'app au premier plan.
+- Moyen : effacement de la clé de récupération du presse-papiers après une minute ; sur Android, il attend le retour de l'app au premier plan.
 - Moyen, **enregistrement d'un appel** : seul l'écran existe, rien n'est enregistré. Avant de le brancher : une app modifiée peut enregistrer sans le dire, et l'écran de la
   maquette enregistre dès le premier instant, avant tout refus ; l'accord de l'autre d'abord serait plus sûr, aussi pour la loi. Question au propriétaire.
 - Moyen : pendant un appel réduit, la barre du haut ne dit pas que l'appel s'enregistre (la maquette non plus). À trancher avec la question précédente.
