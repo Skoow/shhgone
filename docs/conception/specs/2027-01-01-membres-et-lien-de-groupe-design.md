@@ -34,7 +34,7 @@ Mêmes messages que le lien d'un canal (0x14, 0x17, 0x18, 0x1A, 0x1B), dans deux
 
 - **Poser** : un administrateur seulement, pour 1, 7 (par défaut) ou 30 jours, ou sans fin (D42-299). Le lien sert plusieurs fois. Il porte un secret ; le serveur ne garde qu'une empreinte, l'heure de fin et un bloc scellé avec le nom du groupe.
 - **Ouvrir** : la page ou l'app montre le nom du groupe. La personne envoie sa demande, scellée vers les administrateurs, contre un jeton anonyme. 50 en attente au plus, 7 jours ; la 51e est refusée sans prendre son jeton.
-- **Accepter** : toujours par un administrateur. L'arrivée est une invitation ordinaire ; personne ne devient contact. La demande s'efface du serveur dès que la personne est dans la liste.
+- **Accepter** : toujours par un administrateur. L'arrivée est une invitation ordinaire ; personne ne devient contact. Le serveur n'accepte la réponse de l'administrateur qu'une fois la personne dans la liste ; la réponse prend la place de la demande, 7 jours, et s'efface quand la personne entre.
 - **Remplacer ou couper** : l'ancien lien cesse tout de suite ; les demandes déjà reçues restent. Qui l'a déjà ouvert garde le nom du groupe, rien d'autre.
 
 | App modifiée | Qui l'arrête |
@@ -44,12 +44,27 @@ Mêmes messages que le lien d'un canal (0x14, 0x17, 0x18, 0x1A, 0x1B), dans deux
 | Un lien de 60 jours | le serveur : 30 jours au plus, ou sans fin |
 | Remplir les 50 places | un jeton anonyme par demande, par adresse une limite ; **limite** : 50 jetons, de quelques comptes, bloquent les arrivées. « Remplacer le lien » arrête les suivantes, l'administrateur refuse les autres |
 | Prendre le lien d'un autre groupe ou d'un canal | le serveur : une empreinte déjà prise est refusée |
-| Un administrateur retiré qui connaît le lien | il peut seulement demander. L'app d'un administrateur doit remplacer le lien à chaque retrait |
+| Un administrateur retiré qui connaît le lien | il peut seulement demander. Le lien ne change pas à chaque départ, sinon un lien imprimé ne servirait plus |
+| Demander au nom d'un autre | l'app de l'administrateur : la demande est signée par l'identité du demandeur |
 
 **Ce que le serveur apprend** : qu'un groupe a un lien, sa fin et combien de demandes attendent. Ni le nom, ni qui demande.
 Un lien inconnu, fini ou remplacé reçoit `RefusRequete` tant que les canaux sont fermés, `RefusBoite` ensuite : l'app dit « Ce lien ne marche plus » dans les deux cas.
 
-**Temps** : poser 0,40 ms, ouvrir 0,01 ms, demander 0,73 ms avec 49 en attente, lire cinq demandes 0,43 ms. Changer la liste d'un groupe : inchangé (1,5 à 1,9 ms à 200 membres, avant comme après).
+**Temps** : poser 0,40 ms, ouvrir 0,01 ms, demander 0,73 ms avec 49 en attente, lire cinq demandes 0,3 à 0,4 ms, lire sa réponse moins de 0,01 ms. Changer la liste d'un groupe : inchangé (1,5 à 1,9 ms à 200 membres, avant comme après).
+
+**Le secret du groupe n'est pas dans le lien.** Sinon, qui tient à la fois le lien et le serveur lirait la liste des membres dans le point de reprise. Le lien montre le nom ; le secret vient avec la réponse.
+
+**Formats, à coder dans le moteur** (mêmes fonctions que le canal, aucune nouvelle primitive) :
+
+1. Une graine du lien (32 octets) et sa fin sont dans l'état signé du groupe : tous les administrateurs ont la même. Elle donne la clé HPKE des demandes, en suite hybride.
+2. Secret du lien, 16 octets, dans l'adresse : SHA-256 de l'étiquette, de l'identifiant du groupe, de l'empreinte de la clé des demandes et d'un tirage. Il engage cette clé : le serveur ne peut pas mettre la sienne.
+3. Accueil : identifiant, nom, clé des demandes et tirage, scellés avec une clé tirée du secret du lien. Qui ouvre refait le secret.
+4. Demande, 12 288 octets, scellée vers la clé des demandes : certificat et signature de l'identité, entrée d'annuaire signée, photo, et un secret de réponse de 32 octets tiré au hasard. L'empreinte déposée est celle d'un jeton d'accès
+   propre à ce groupe.
+5. Accepter : `Admettre` avec cette empreinte, nouvelle liste au serveur, puis réponse de 512 octets : secret et nom du groupe, scellés avec le secret de réponse. Gardée à faire jusqu'à ce que le serveur l'ait prise.
+6. Le demandeur vérifie que l'identifiant du groupe est bien l'empreinte du secret reçu, puis entre comme tout invité.
+
+**Limite** : la graine du lien est lisible par tous les membres, car l'état du groupe l'est. Un membre qui tiendrait aussi le serveur pourrait lire les demandes. Par l'app, même modifiée, il ne les reçoit pas.
 
 ## 3. Deux réglages d'administrateur
 
