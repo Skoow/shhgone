@@ -2041,7 +2041,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     de 20 membres, auteur et invités en attente compris.
   - **Codé, moteur et pont** (1er janvier 2027) :
     - **épingle** : un message vu et épinglé reste jusqu'à la fin de l'épingle, 24 h après l'heure où elle a été posée, la même des deux côtés. Retirée avant, il reprend son heure, et part aussitôt si elle est passée.
-      Si sa propre durée finit après l'épingle, seule l'épingle part. **Une app modifiée** qui épingle sans fin ne retient pas le message de l'autre au-delà de 8 jours après l'envoi : c'est le téléphone de
+      Sinon il part avec l'épingle, même si sa propre durée finissait plus tard (D42-300). **Une app modifiée** qui épingle sans fin ne retient pas le message de l'autre au-delà de 8 jours après l'envoi : c'est le téléphone de
       l'autre qui compte. Une heure dans le futur est ramenée à l'heure de réception ; une heure trop ancienne n'épingle rien. Le serveur ne voit ni l'épingle ni sa fin. Limite, comme avant : rien n'empêche
       une app modifiée de garder sa propre copie. Dans un groupe, chacun ne retient que la dernière épingle des autres : une plus ancienne ne tient plus le message que chez son auteur ;
     - **âge du compte** : pour soi, sur son propre profil, au mois près. Le serveur disait déjà cette date à la session du compte (« Membre depuis ») ; il n'apprend rien. **Pas pour les contacts** : elle n'existe chez eux
@@ -2059,6 +2059,17 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Serveur** : il n'apprend rien. L'épingle voyage chiffrée et la note naît sur l'appareil, une seule fois, même si l'app était fermée à l'heure dite.
   - **Limite qui reste** : un message qui devait s'effacer peut donc être gardé par l'autre, et effacer la discussion après coup ne retire pas la note. Une capture d'écran ou une app modifiée le permettait déjà ; pour
     un texte qui ne doit jamais rester, il y a le message protégé et la vue unique, qui ne s'épinglent pas.
+  - **Codé, moteur, pont et source de l'app** (1er janvier 2027) :
+    - les notes sont une discussion à part sur l'appareil, sans personne en face : rien n'en part. Leur clé n'est celle d'aucun compte. Elles sont chiffrées et survivent à « Se déconnecter » comme les discussions ;
+    - **une seule fois** : la note est écrite avant que le message quitte la discussion, sous le même identifiant. App tuée entre les deux : une note, ni zéro ni deux ;
+    - **effacé par son auteur avant la fin** : le passage attend que les boîtes soient relues jusqu'au bout. Sans réseau, le message reste donc dans la discussion de qui l'a épinglé jusqu'à la connexion suivante ;
+    - **mon propre message** épinglé que l'autre n'a pas encore vu : la note naît à l'heure dite, le message attend toujours d'être vu, puis suit sa durée ;
+    - **fichier** : une photo, un vocal ou un document ; l'épingler le télécharge. Un gros fichier pas encore téléchargé, ou le mien (jamais copié par
+      l'app), part sans note ;
+    - **un compte, un téléphone** : les notes restent sur celui-ci, comme les messages. Un nouveau téléphone ne les a pas ;
+    - **app modifiée** : épingler un message le fait partir de chez son auteur au bout de 24 h, et elle peut en garder une copie de toute façon. À deux, effacer pour
+      les deux le permettait déjà. **Dans un groupe, c'est nouveau** : un membre qui épingle le message d'un autre le fait partir de chez tous au bout de 24 h, alors qu'il ne peut pas l'effacer. À trancher par le
+      propriétaire : garder ainsi, ou réserver l'épingle des messages des autres aux administrateurs.
 - **D42-301, menu sur deux colonnes, effacer plusieurs appels** (demande du propriétaire, 1er janvier 2027 ; les deux colonnes sont remplacées par D42-302) :
   - **Menu d'un appui long**, sur un message, une note ou une discussion : un petit panneau de deux colonnes, l'icône puis son nom, du côté de la bulle ; ce qui efface en dernier, en rouge. Remplace la ligne de D42-299.
   - **Tenir l'onglet Appels** : on choisit plusieurs appels et on les supprime, comme tenir l'onglet Discussions. Sur ce téléphone seulement ; l'enregistrement d'un appel part avec lui, et la confirmation le dit.
