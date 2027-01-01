@@ -29,12 +29,12 @@ class Personne {
   /// Ses couleurs, s'il est abonné à Confort.
   final Confort? confort;
 
-  Personne avec({String? nom, String? compte, bool? favori, bool? verifiee}) => Personne(
+  Personne avec({String? nom, String? compte, bool? favori, bool? verifiee, Uint8List? photo}) => Personne(
     id: id,
     nom: nom ?? this.nom,
     compte: compte ?? this.compte,
     teinte: teinte,
-    photo: photo,
+    photo: photo ?? this.photo,
     verifiee: verifiee ?? this.verifiee,
     aRevoir: aRevoir,
     enLigne: enLigne,

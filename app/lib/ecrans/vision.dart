@@ -12,12 +12,16 @@ import '../theme/trace.dart';
 const _blanc = Color(0xFFFFFFFF);
 
 /// Ce qui s'ouvre en grand, sur fond sombre. [mot] : ce qu'il en reste une fois fermé.
-Future<void> voisDocument(BuildContext context, Future<List<Uint8List>> pages, String nom, {String? mot}) {
+Future<void> voisDocument(BuildContext context, Future<List<Uint8List>> pages, String nom, {String? mot}) =>
+    vision(context, (_) => _Pages(pages, nom, mot));
+
+/// Un écran sombre par-dessus le reste, aux couleurs de la nuit.
+Future<T?> vision<T>(BuildContext context, WidgetBuilder page) {
   final c = Couleurs(Donnees.lis(context).reglages.teinte, nuit: true);
-  return Navigator.of(context).push(_Vision((_) => Th(c: c, child: _Pages(pages, nom, mot))));
+  return Navigator.of(context).push(_Vision<T>((x) => Th(c: c, child: page(x))));
 }
 
-class _Vision extends PageRoute<void> {
+class _Vision<T> extends PageRoute<T> {
   _Vision(this.page);
   final WidgetBuilder page;
 

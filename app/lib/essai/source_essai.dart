@@ -383,12 +383,19 @@ class SourceEssai extends Source {
   @override
   void choisisIdentite(String compte) {
     _identites[_active] = _identites[_active].avec(
-      personne: Personne(id: _moi.compte, nom: _moi.nom, compte: _moi.compte, teinte: _moi.teinte),
+      personne: Personne(id: _moi.compte, nom: _moi.nom, compte: _moi.compte, teinte: _moi.teinte, photo: _moi.photo),
       nonLus: 0,
     );
     _active = _rang(compte);
     final p = _identites[_active].personne;
-    _personnes[moi.id] = _moi = Personne(id: 'moi', nom: p.nom, compte: p.compte, teinte: p.teinte, jetable: p.jetable);
+    _personnes[moi.id] = _moi = Personne(
+      id: 'moi',
+      nom: p.nom,
+      compte: p.compte,
+      teinte: p.teinte,
+      photo: p.photo,
+      jetable: p.jetable,
+    );
     notifyListeners();
   }
 
@@ -548,6 +555,12 @@ class SourceEssai extends Source {
   void recache() {
     if (!_montre) return;
     _montre = false;
+    notifyListeners();
+  }
+
+  @override
+  void changePhoto(Uint8List image) {
+    _personnes[moi.id] = _moi = _moi.avec(photo: image);
     notifyListeners();
   }
 

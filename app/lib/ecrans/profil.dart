@@ -14,6 +14,7 @@ import '../commun/page.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'cadrer.dart';
 import 'groupe.dart';
 
 /// Un lien pour devenir contact, à une seule personne.
@@ -172,7 +173,7 @@ class _EcranProfilState extends State<EcranProfil> {
               ),
               Touche(
                 nom: 'Changer ma photo',
-                onTap: () => aVenir(context),
+                onTap: () => changeMaPhoto(context),
                 child: SizedBox.square(
                   dimension: 108,
                   child: Stack(

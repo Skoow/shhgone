@@ -251,6 +251,9 @@ abstract class Source extends ChangeNotifier {
   void supprimeDiscussion(String discussion) {}
   void remetsDiscussion(String discussion) {}
 
+  /// Une image de 512 sur 512, déjà cadrée et sans donnée cachée.
+  void changePhoto(Uint8List image) {}
+
   /// Efface tous les messages, chez les deux si c'est permis ; la discussion reste.
   void videDiscussion(String discussion) {}
 

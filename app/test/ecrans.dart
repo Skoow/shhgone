@@ -312,6 +312,11 @@ final Map<String, Chemin> ecrans = {
     await ecrans['notes']!(t);
     await touche(t, 'Notes pour moi, voir la fiche');
   },
+  'cadrer': (t) async {
+    await ecrans['profil']!(t);
+    await touche(t, 'Changer ma photo');
+    await calcule(t);
+  },
   'menudisc': (t) => tiens(t, 'Famille'),
   'coderequis': (t) async {
     await tiens(t, 'Papa');
