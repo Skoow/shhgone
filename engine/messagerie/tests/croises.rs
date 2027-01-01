@@ -4781,6 +4781,45 @@ fn membre_qui_propose() {
     assert!(m.conversations(B).unwrap().proposes(&g).is_empty());
 }
 
+/// Écrire à un membre qu'on n'a pas en contact : sa fiche du groupe suffit, et il voit le groupe commun
+/// avant de répondre. Une `ik` d'un autre, ou de personne dans le groupe : refusé.
+#[test]
+fn ecrire_a_un_membre_hors_contacts() {
+    let mut m = Monde::nouveau(3, 5);
+    m.lier(A, B);
+    m.lier(A, 2);
+    let g = m.groupe(A, &[B, 2]);
+    let (ikb, ikc) = (m.ik(B), m.ik(2));
+    let chercher = |m: &mut Monde, groupe, ik| {
+        m.contact(B, "chercher", |demande| C::ChercherMembre {
+            demande,
+            groupe,
+            ik,
+        });
+        m.calmer();
+    };
+    for (groupe, ik) in [(g, [9; 32]), (ikc, ikc)] {
+        chercher(&mut m, groupe, ik);
+        assert!(m.tels[B].trouve.is_none());
+    }
+    // Le nom appartient à un autre compte (C en a dit un faux, ou l'a rendu depuis).
+    let autre = m.srv.fiches["alice"].clone();
+    let sienne = m.srv.fiches.insert("carole".into(), autre).unwrap();
+    chercher(&mut m, g, ikc);
+    assert!(m.tels[B].trouve.is_none());
+    m.srv.fiches.insert("carole".into(), sienne);
+    chercher(&mut m, g, ikc);
+    m.demander(B, false);
+    m.calmer();
+    m.relever(2);
+    m.calmer();
+    let d = &m.tels[2].relevees[0];
+    assert_eq!((d.ik, d.pseudo.as_deref()), (ikb, Some("bob")));
+    let c = m.conversations(2).unwrap();
+    assert_eq!(c.groupes_communs(&ikb), [g]);
+    assert!(c.groupes_communs(&[9; 32]).is_empty());
+}
+
 /// Une photo envoyée au groupe : chacun la reçoit, le serveur l'efface après le dernier, et l'auteur
 /// seul apprend qui l'a enregistrée.
 #[test]

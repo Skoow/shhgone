@@ -86,7 +86,7 @@ pub enum Erreur {
     EnCours,
     /// Jeton refusé par la bibliothèque (clé, demande ou signature aveugle fausse).
     Jeton,
-    /// `ik` ou boîte rendue par le serveur autre que celle du QR.
+    /// `ik` ou boîte rendue par le serveur autre que celle du QR ou du membre du groupe.
     IkDifferente,
     /// Identité, boîte ou secret du QR absents du coffre (jamais inscrit), ou pas d'inscription
     /// dans cette ouverture.
@@ -465,6 +465,10 @@ pub enum Evenement {
     /// Recherche par pseudo exact. Fin :
     /// [`Action::Trouve`] (`None` : personne).
     Chercher { demande: u64, pseudo: String },
+    /// Un membre de `groupe`, hors contacts : cherché par le pseudo qu'il y dit, refusé si l'annuaire
+    /// rend une autre `ik` (`IkDifferente`). Fin : [`Action::Trouve`] (`None` : il ne se trouve pas
+    /// par son nom).
+    ChercherMembre { demande: u64, groupe: Ik, ik: Ik },
     /// Suggestions (comptes « trouvables ») 300 ms après la dernière frappe, à partir de 3
     /// caractères. Fin : [`Action::Suggestions`].
     Suggerer { demande: u64, debut: String },
@@ -727,6 +731,8 @@ pub enum Action {
 enum Tache {
     Chercher {
         pseudo: String,
+        /// `ik` exigée.
+        membre: Option<Ik>,
     },
     /// Début de pseudo, en minuscules.
     Suggerer(String),
@@ -745,10 +751,7 @@ enum Tache {
         pseudo: String,
     },
     /// Demande scellée déposée dans la boîte de demandes.
-    Depot {
-        boite: [u8; 16],
-        demande: Vec<u8>,
-    },
+    Depot { boite: [u8; 16], demande: Vec<u8> },
 }
 
 impl Tache {
@@ -1790,7 +1793,23 @@ impl Identite {
                     let resultat = Ok(None);
                     return out.push(Action::Trouve { demande, resultat });
                 };
-                self.file(commun, cx, demande, Tache::Chercher { pseudo }, out);
+                let membre = None;
+                self.file(commun, cx, demande, Tache::Chercher { pseudo, membre }, out);
+            }
+            Evenement::ChercherMembre {
+                demande,
+                groupe,
+                ik,
+            } => {
+                let fiche = self.conversations.as_ref().and_then(|c| c.fiche(&groupe));
+                let l = fiche.into_iter().flat_map(|f| f.membres);
+                let dit = l.filter(|m| m.ik == ik).find_map(|m| m.pseudo);
+                let Some(pseudo) = dit.and_then(|p| pseudo_nouveau(&p).ok()) else {
+                    let resultat = Err(Erreur::Absent);
+                    return out.push(Action::Trouve { demande, resultat });
+                };
+                let membre = Some(ik);
+                self.file(commun, cx, demande, Tache::Chercher { pseudo, membre }, out);
             }
             Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, out),
             Evenement::ChercherQr { demande, texte } => {
@@ -2713,7 +2732,7 @@ impl Identite {
             && let (Some(f), Some(r)) = (self.fenetre, &self.recherche)
         {
             let quoi = match &r.tache {
-                Tache::Chercher { pseudo } => annuaire::rechercher(pseudo, &f),
+                Tache::Chercher { pseudo, .. } => annuaire::rechercher(pseudo, &f),
                 Tache::Suggerer(debut) => annuaire::suggerer(debut, &f),
                 _ => return,
             };
@@ -2850,14 +2869,17 @@ impl Identite {
                 };
                 let fiche = |kp| annuaire::lire_fiche(r, kp).map_err(Erreur::Annuaire);
                 let issue = match &x.tache {
-                    Tache::Chercher { pseudo } => {
-                        Issue::Trouve(fiche(false)?.map(|fiche| Resultat {
+                    Tache::Chercher { pseudo, membre } => match fiche(false)? {
+                        Some(f) if membre.is_some_and(|ik| f.ik != ik) => {
+                            return Err(Erreur::IkDifferente);
+                        }
+                        f => Issue::Trouve(f.map(|fiche| Resultat {
                             fiche,
                             pseudo: Some(pseudo.clone()),
                             secret_qr: None,
                             lien: false,
-                        }))
-                    }
+                        })),
+                    },
                     Tache::Suggerer(_) => {
                         Issue::Suggestions(annuaire::lire_suggestions(r).map_err(Erreur::Annuaire)?)
                     }

@@ -1450,6 +1450,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-256, membres de mes groupes hors contacts** (demande du propriétaire, 31 décembre 2026) : on peut écrire à quelqu'un d'un groupe commun sans l'avoir en contact. Une barre fine, toujours en haut de la discussion, dit le groupe commun et porte « Ajouter » et « Bloquer ».
   Réglage « Membres de groupes » : tout, messages (défaut proposé), rien. Dans un canal, les membres ne se voient pas : seuls les administrateurs y sont joignables.
   - À concevoir avec les groupes : c'est l'app du destinataire qui filtre, car le serveur ne sait pas qui est dans quel groupe ; il borne seulement le nombre de messages non demandés par jour. Mode strict : personne.
+  - **Codé le 1er janvier 2027, première partie** : un membre est cherché par le pseudo qu'il dit dans le groupe (`ChercherMembre`), l'annuaire
+    doit rendre son `IK` du groupe, puis la demande ordinaire part, avec son premier message. Chez lui, `groupes_communs` dit le
+    groupe. Rien de neuf pour le serveur : 50 demandes par jour et par compte, un jeton anonyme chacune. Qui ne se trouve pas par son nom ne reçoit rien.
+    Une app modifiée ne peut pas se dire membre : l'app qui reçoit compare elle-même l'`IK` de la demande à celles du groupe.
+  - **À décider par le propriétaire** : la discussion s'ouvre-t-elle avant « Ajouter » ? D42-252 (aucune demande ne s'accepte toute seule) et
+    l'anti-objectif de la conception (« un inconnu peut écrire sans que sa demande ait été acceptée ») disent non. Proposé : le premier message
+    se lit dans la demande, « Ajouter » ouvre la suite. Le réglage « Membres de groupes » n'aurait alors plus d'objet, « Qui peut me trouver » suffit :
+    filtrer les seuls membres de groupes laisserait passer les mêmes personnes par la recherche.
 - **D42-257, effacement et taille des fichiers** (rappel du propriétaire, 31 décembre 2026 ; remplace, dans la conception de la messagerie §9, « vidéos et documents effacés dès qu'ils sont vus ») :
   - **Messages, photos, vocaux et vidéos** : la même règle, le minuteur de la conversation.
   - **Fichiers** : 24 h au plus au serveur, quel que soit le minuteur ; effacés du serveur dès que le téléphone qui les reçoit les a écrits et vérifiés en entier. Un seul téléchargement : ensuite, il faut les renvoyer.

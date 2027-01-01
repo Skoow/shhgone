@@ -100,6 +100,16 @@ Plus de code, plus de cas rares, moins de protection.
   le secret ni le jeton ne passent par le groupe ; l'administrateur n'a pas besoin de connaître le contact. Le serveur ne voit que des
   messages ordinaires, puis une liste.
 
+### À décider par le propriétaire
+
+- **Lien du groupe (D42-265, 24 h, une personne)**. Ce qui existe suffit : le lien personnel de qui invite, la demande reçue, puis l'invitation au
+  groupe (un membre propose, un administrateur admet). Il manque l'enchaînement automatique. Proposé : la demande prouve le lien dont elle
+  vient, l'app de qui l'a donné se souvient du groupe, et l'accepter envoie aussitôt l'invitation. La personne devient alors un contact de qui
+  a donné le lien. Une entrée sans devenir contact demanderait une demande d'un genre nouveau.
+- **Message protégé dans un groupe**. Proposé : chaque membre l'ouvre pour lui, une fois, avec son visage ou son empreinte ; l'auteur voit qui
+  l'a ouvert ; un échec n'est dit qu'à l'auteur, et seule la coche « vérifié » que l'auteur donnait à ce membre tombe. La question reste réservée
+  aux discussions à deux.
+
 ## 6. Protocole
 
 - `0x0F` au nom d'un membre : `jeton 32 ‖ message` `0x02`, `0x04`, `0x06`, `0x07`, `0x0D`, `0x10` ou `0x11`. Sans lui, une boîte de groupe

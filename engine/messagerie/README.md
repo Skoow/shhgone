@@ -1268,6 +1268,9 @@ Essais : `tests/conversations/groupes.rs`, 28 scénarios à travers le faux serv
 passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ ; `tests/vrai_serveur.rs`, le
 même groupe face au vrai serveur, où l'app du membre retiré tente chaque demande.
 
+**Écrire à un membre hors contacts** (D42-256) : `Evenement::ChercherMembre { groupe, ik }` des contacts, puis `Demander` comme après
+une recherche. Chez lui, `Conversations::groupes_communs(&ik)` donne les groupes à nommer sur la demande (et sur une fiche).
+
 ### Contenu d'un groupe
 
 `src/discussions/groupes.rs` : les fils des discussions à deux, avec l'`auteur` de chaque message (`Recu.auteur`) et les

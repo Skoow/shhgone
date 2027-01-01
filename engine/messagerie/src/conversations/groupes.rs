@@ -74,6 +74,16 @@ impl Conversations {
         self.fiche_de(&self.boite_de(ik)?)
     }
 
+    /// Groupes où `ik` est entré comme nous. Lit chaque groupe : à demander pour une fiche ou une
+    /// demande reçue, pas à chaque ligne affichée.
+    pub fn groupes_communs(&self, ik: &Ik) -> Vec<Ik> {
+        let la = |g: &Ik| {
+            let l = self.fiche(g).into_iter().flat_map(|f| f.membres);
+            l.into_iter().any(|m| m.ik == *ik && m.pseudo.is_some())
+        };
+        self.groupes().copied().filter(la).collect()
+    }
+
     fn fiche_de(&self, boite: &IdBoite) -> Option<FicheGroupe> {
         if let Some(c) = self.convs.get(boite) {
             return c.fiche();
