@@ -46,8 +46,8 @@ use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, InvitationLue, MessageConv, Motif,
-    Parle, TAILLE_TEXTE_SCELLE, Trousseau, code_securite, creer_conversation, effacer_json,
-    graine_identite_neuve, id_groupe, jeton_lien, jeton_qr, key_package_compte,
+    Parle, TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite, creer_conversation,
+    effacer_json, graine_identite_neuve, id_groupe, jeton_lien, jeton_qr, key_package_compte,
     key_package_compte_ordinaire, lire_entree_signee, lire_invitation_lien, lire_invitation_qr,
     nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
@@ -2627,7 +2627,9 @@ impl Identite {
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         let (cle, s_boite, t) = secrets(commun, self.soi)?;
-        let k = t.cle_certifiee(&cle).map_err(Erreur::Moteur)?;
+        let k = t
+            .cle_certifiee(&cle, &boite_demandes(s_boite))
+            .map_err(Erreur::Moteur)?;
         let Some(i) = &self.inscription else {
             return Ok(());
         };
@@ -3367,7 +3369,7 @@ impl Identite {
             cert: f.cert_cle,
         };
         let auj = commun.jour;
-        verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
+        verifier_cle_demandes(&f.ik, &cle, &f.boite, auj).map_err(Erreur::Moteur)?;
         let niveau = commun.jeu(self.soi).and_then(|c| c.niveau);
         let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
         self.envoi = Some(Envoi {

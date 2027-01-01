@@ -478,7 +478,7 @@ func insIdentite(t *testing.T, db *sql.DB, id [16]byte, px []byte, jetable int, 
 		h, j, f = nil, jetable, fin
 	}
 	if _, err := db.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
-			VALUES(?1, ?2, ?3, ?4, ?5, zeroblob(32), zeroblob(1216), zeroblob(64), ?6, 0);
+			VALUES(?1, ?2, ?3, ?4, ?5, CAST(?1 || ?1 AS BLOB), zeroblob(1216), zeroblob(64), ?6, 0);
 		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, zeroblob(2432), 1);
 		INSERT INTO kp_pris(id, e) VALUES(?1, zeroblob(32));
 		INSERT INTO annuaire_liens(boite, e, fin) VALUES(?6, zeroblob(32), ?7);

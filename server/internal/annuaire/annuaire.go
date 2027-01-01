@@ -37,6 +37,8 @@ const (
 var (
 	ErrRequete    = compte.ErrRequete
 	ErrBoitePrise = errors.New("boite_prise")
+	// ErrClePrise : clé d'identité déjà publiée par une autre entrée.
+	ErrClePrise   = errors.New("cle_prise")
 	ErrSansEntree = errors.New("sans_entree")
 	// ErrClePerimee : clé de demandes bien certifiée mais trop vieille ou datée de l'avenir
 	// (horloge de l'appareil) : l'appareil en fait une nouvelle.
@@ -150,7 +152,8 @@ func (s *Service) txDe(c compte.Courante, f func(*sql.Tx) error) error {
 // pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
 // (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de
 // RotationCleJours jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo
-// (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; session fermée
+// (compte.ErrPseudoAutre) ; boîte ou clé d'identité d'une autre entrée (ErrBoitePrise,
+// ErrClePrise) ; session fermée
 // (compte.ErrSession). Pseudo en clair oublié : journal vidé avant la réponse.
 func (s *Service) EcrireEntree(c compte.Courante, e Ecriture) ([]byte, error) {
 	if err := s.verifier(e); err != nil {
@@ -190,7 +193,7 @@ func (s *Service) verifier(e Ecriture) error {
 	switch {
 	case !compte.PseudoExactForme(e.Pseudo),
 		e.Niveau < Trouvable || e.Niveau > Introuvable,
-		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.JourCle, e.CertCle[:]):
+		!CleDemandesCertifiee(e.IK[:], Boite(e.SBoite), e.CleDemandes, e.JourCle, e.CertCle[:]):
 		return ErrRequete
 	case !cleRecente(e.JourCle, s.jour(), RotationCleJours):
 		return ErrClePerimee

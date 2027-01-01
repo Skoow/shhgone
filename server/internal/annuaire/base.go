@@ -35,16 +35,20 @@ func nulSiVide(s string) any {
 }
 
 // ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change
-// (ils sont signés par l'ancienne identité). Boîte déjà tenue par une autre entrée : ErrBoitePrise. oublie :
+// (ils sont signés par l'ancienne identité). Boîte ou ik déjà tenue par une autre entrée, même échue :
+// ErrBoitePrise, ErrClePrise. oublie :
 // un pseudo en clair a disparu (journal à vider, store.Vider).
 func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
-	var autre []byte
-	err = tx.QueryRow(`SELECT id FROM annuaire WHERE boite=? AND id<>?`, l.boite[:], l.id[:]).Scan(&autre)
+	var boite, cle bool
+	err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM annuaire WHERE boite=?1 AND id<>?3), EXISTS(SELECT 1 FROM annuaire WHERE ik=?2 AND id<>?3)`,
+		l.boite[:], l.ik[:], l.id[:]).Scan(&boite, &cle)
 	switch {
-	case err == nil:
-		return false, ErrBoitePrise
-	case !errors.Is(err, sql.ErrNoRows):
+	case err != nil:
 		return false, err
+	case boite:
+		return false, ErrBoitePrise
+	case cle:
+		return false, ErrClePrise
 	}
 	if l.canon == "" {
 		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM annuaire WHERE id=? AND canon IS NOT NULL)`, l.id[:]).Scan(&oublie); err != nil {

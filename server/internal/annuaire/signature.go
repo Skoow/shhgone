@@ -12,8 +12,8 @@ import (
 const (
 	// EtiquetteAnnuaire : préfixe de l'énoncé signé d'une entrée d'annuaire.
 	EtiquetteAnnuaire = "shhgone/v1/annuaire"
-	// EtiquetteCleDemandes : préfixe de l'énoncé signé par ik pour certifier la clé de demandes.
-	EtiquetteCleDemandes = "shhgone/v3/cle-demandes"
+	// EtiquetteCleDemandes : préfixe de l'énoncé signé par ik pour certifier la clé de demandes et sa boîte.
+	EtiquetteCleDemandes = "shhgone/v4/cle-demandes"
 	// EtiquetteCleJetons : préfixe de l'énoncé signé par le serveur pour publier une clé de jetons
 	// (Signataire.CleJetons).
 	EtiquetteCleJetons = "shhgone/v1/cle-jetons"
@@ -100,20 +100,21 @@ func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
 	return ed25519.Sign(s.cle, append(m, spki...))
 }
 
-// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v3/cle-demandes » ‖
-// jour (u32 gros-boutiste, jour de création de la clé) ‖ cle, la clé faisant exactement
+// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v4/cle-demandes » ‖ boite
+// (la sienne : recopié pour une autre entrée, il ne vaut rien, D42-278) ‖ jour (u32 gros-boutiste, jour de création de la clé) ‖ cle, la clé faisant exactement
 // TailleCleDemandes octets ; mêmes verdicts de signature que
 // verifier_cle_demandes du moteur (verify_strict) : ed25519.Verify (point de la courbe, S
 // canonique, R comparé octet pour octet), plus le refus d'une ik ou d'un R de petit ordre, que
 // verify_strict refuse et ed25519.Verify accepterait (signature valable pour tout message avec
 // le point neutre). Vecteurs : cles_demandes et refus_cle_demandes de demande-v3.json (dont
 // ik_petit_ordre, certificat_version_2).
-func CleDemandesCertifiee(ik, cle []byte, jour uint32, cert []byte) bool {
+func CleDemandesCertifiee(ik []byte, boite [16]byte, cle []byte, jour uint32, cert []byte) bool {
 	if len(cle) != TailleCleDemandes {
 		return false
 	}
-	m := make([]byte, 0, len(EtiquetteCleDemandes)+4+len(cle))
-	m = binary.BigEndian.AppendUint32(append(m, EtiquetteCleDemandes...), jour)
+	m := make([]byte, 0, len(EtiquetteCleDemandes)+20+len(cle))
+	m = append(append(m, EtiquetteCleDemandes...), boite[:]...)
+	m = binary.BigEndian.AppendUint32(m, jour)
 	return signe(ik, append(m, cle...), cert)
 }
 

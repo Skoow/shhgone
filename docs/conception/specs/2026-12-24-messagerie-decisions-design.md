@@ -1721,3 +1721,19 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     à afficher comme du texte ; fichiers en 0600, dates effacées ; routes du panneau derrière son jeton et deux appuis ; rien d'une personne
     n'est lu, gardé ni journalisé. Essais : `TestEtatAnnonces`, `TestPausesEtAnnonces`, `TestTableauDeBord`, `web/ui-e2e/admin-direct.spec.ts`.
   - **Temps** : `GET /api/status` 0,014 ms (`BenchmarkRouteEtatService`).
+- **D42-278, une clé d'identité, une seule entrée (1er janvier 2027, correction de sécurité)** :
+  - **Défaut** : clé d'identité, clé de demandes et certificat sont publics. Un autre compte pouvait les publier sous son pseudo : blocages détournés
+    (`2026-12-31-blocages-design.md` §4) et, dans la recherche, le pseudo de l'un montré avec la clé de l'autre. Personne ne pouvait pour autant
+    lire une demande ni écrire au nom d'un autre : la demande, liée à la boîte, ne s'ouvrait chez aucun des deux, et la clé privée manquait.
+  - **Preuve** : `IK` signe « shhgone/v4/cle-demandes » ‖ boîte (16) ‖ jour ‖ clé de demandes. La boîte vient d'un secret que seule l'entrée visée
+    connaît : ailleurs, le certificat ne vaut rien, pour le serveur comme pour l'app qui écrit. Ni champ, ni signature, ni envoi de plus : le
+    serveur reçoit ce qu'il recevait déjà.
+  - **Une entrée par clé** : refus `cle_prise` (409), même à qui tient la clé, jugé dans la transaction et par un index unique. La première la garde.
+  - **Cas** : autre téléphone ou récupération, même compte, même entrée ; entrée effacée ou compte supprimé, clé libre aussitôt ; identité ajoutée
+    supprimée, clé libre à la passe du jour (l'app en fait toujours une neuve) ; deux comptes à la fois, un seul passe ; copie tentée avant la vraie,
+    refusée, la vraie passe. Clé privée volée : le voleur peut publier si l'entrée n'existe pas ; rien ne distingue alors les deux.
+  - **Entrées déjà en base** : aucune. La 1.0.7, seule en ligne, est au schéma 11 et sera effacée (D42-221) ; le schéma 24 n'a jamais été installé et
+    change donc sans migration. Une base d'essai au schéma 24 se recrée.
+  - **Attaques** (`2026-12-26-audit-securite.md` §6) : copie, rejeu dans une autre boîte, ancien format, course : refusés (`une_cle_test.go`, vecteurs
+    `boite_autre`, `certificat_sans_boite`, `certificat_version_3`, essai `entree_recopiee_refusee` face au vrai serveur).
+  - **Temps, avant puis après** : écrire l'entrée 0,67 puis 0,64 ms ; créer une identité 0,96 puis 0,96 ms ; la réécrire 0,67 puis 0,70 ms.

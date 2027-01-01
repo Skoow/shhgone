@@ -14,8 +14,10 @@
 //!   sur le serveur), puis effacée : les demandes scellées pour elle ne s'ouvrent plus, même avec
 //!   le trousseau. Limite : tant qu'une clé est gardée, qui la vole ouvre les demandes scellées
 //!   pour elle ; une personne qui n'ouvre pas l'app ne change pas de clé.
-//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v3/cle-demandes » ‖ jour
-//!   (u32 gros-boutiste, jours depuis 1970 UTC, jour de création) ‖ clé de demandes) (64 octets).
+//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v4/cle-demandes » ‖ boîte
+//!   de demandes (16) ‖ jour (u32 gros-boutiste, jours depuis 1970 UTC, jour de création) ‖ clé de demandes) (64 octets).
+//!   La boîte est propre à une entrée d'annuaire, qui en tient seule le secret : recopié sous un autre pseudo, le
+//!   certificat ne vaut ni pour le serveur ni pour qui écrit (D42-278).
 //!   `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul chemin de scellement) : le
 //!   serveur ne peut pas substituer sa propre clé. Il refuse aussi (`cle_demandes_perimee`) une clé
 //!   de plus de `VALIDITE_CLE_JOURS` (30) jours ou datée de l'avenir, à `TOLERANCE_JOURS` (1) jour
@@ -30,10 +32,7 @@
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v3/demande/scellee »,
 //!   AAD = identifiant de la boîte de demandes visée (16 octets ; lot du 20 décembre 2026) : une
-//!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Sans cela, un compte qui
-//!   publie l'`ik`, la clé de demandes et le certificat d'un autre sous son propre pseudo
-//!   pourrait faire suivre à ce dernier les demandes faites pour lui : l'expéditeur parlerait à
-//!   l'un en croyant parler à l'autre. Clair (15 248 octets) : version (1, = 2) ‖ `ik` (32) ‖ preuve
+//!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Clair (15 248 octets) : version (1, = 2) ‖ `ik` (32) ‖ preuve
 //!   « on s'est parlé » ([`Parle`], jour (4) ‖ signature (64)) ‖ présence de la preuve QR
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
 //!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
@@ -63,10 +62,9 @@
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
 //! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « qr-affiche », « lien », « cle-jetons »,
-//! « parle », « signalement » ; et
-//! `shhgone/v3/…` « cle-demandes », « demande/scellee ». Ces deux-là portent la **version de la clé
+//! « parle », « signalement » ; `shhgone/v4/cle-demandes` ; `shhgone/v3/demande/scellee`. Ces deux-là portent la **version de la clé
 //! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
-//! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante. Une
+//! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante ; v4 (certificat seul) : lié à la boîte. Une
 //! clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre pas
 //! (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de suite ou de format est
 //! une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
@@ -100,8 +98,8 @@ pub const PREFIXE_QR: &str = "shg1:";
 pub const PREFIXE_LIEN: &str = "shl1:";
 /// `info` HPKE d'une demande scellée.
 pub const INFO_DEMANDE: &[u8] = b"shhgone/v3/demande/scellee";
-/// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe, suivi du jour et de la clé).
-pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v3/cle-demandes";
+/// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe, suivi de la boîte, du jour et de la clé).
+pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v4/cle-demandes";
 /// Une nouvelle clé de demandes après ce nombre de jours.
 pub const ROTATION_CLE_JOURS: u32 = 7;
 /// Une clé de demandes sert à sceller jusqu'à ce nombre de jours après sa création.
@@ -231,8 +229,14 @@ fn paire(alea: &[u8; 32]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
     Ok((prive, paire.public))
 }
 
-fn enonce_cle_demandes(jour: u32, cle_demandes: &[u8]) -> Vec<u8> {
-    [ETIQUETTE_CLE_DEMANDES, &jour.to_be_bytes(), cle_demandes].concat()
+fn enonce_cle_demandes(boite: &[u8; 16], jour: u32, cle_demandes: &[u8]) -> Vec<u8> {
+    [
+        ETIQUETTE_CLE_DEMANDES,
+        boite,
+        &jour.to_be_bytes(),
+        cle_demandes,
+    ]
+    .concat()
 }
 
 /// Une clé du trousseau : son aléa, son jour de création et, pour une ancienne, le jour où sa
@@ -315,13 +319,13 @@ impl Trousseau {
         }
     }
 
-    /// Clé courante, son jour et son certificat par l'`IK` du compte, à publier dans l'annuaire.
-    pub fn cle_certifiee(&self, cle: &CleIdentite) -> Result<CleDemandes> {
+    /// Clé courante, son jour et son certificat par l'`IK` du compte pour sa boîte de demandes, à publier dans l'annuaire.
+    pub fn cle_certifiee(&self, cle: &CleIdentite, boite: &[u8; 16]) -> Result<CleDemandes> {
         let c = &self.cles[0];
         let (_, publique) = paire(&c.alea)?;
         let cert = cle
             .signataire()
-            .sign(&enonce_cle_demandes(c.jour, &publique))
+            .sign(&enonce_cle_demandes(boite, c.jour, &publique))
             .to_bytes();
         Ok(CleDemandes {
             cle: publique,
@@ -408,12 +412,17 @@ impl Trousseau {
     }
 }
 
-/// Vérifie une clé de demandes pour l'`IK` attendue, au jour `auj` du serveur. Refus
+/// Vérifie une clé de demandes pour l'`IK` attendue et la boîte `boite` où la demande ira, au jour `auj` du serveur. Refus
 /// `cle_demandes_invalide` : clé de mauvaise taille, `ik` hors de la courbe, certificat faux, d'une
-/// autre `IK`, d'un autre jour ou d'une autre version (`verify_strict`) ; puis
+/// autre `IK`, d'une autre boîte, d'un autre jour ou d'une autre version (`verify_strict`) ; puis
 /// `cle_demandes_perimee` : clé de plus de `VALIDITE_CLE_JOURS` jours ou datée de l'avenir, à
 /// `TOLERANCE_JOURS` jour près. `sceller_demande` l'appelle lui-même.
-pub fn verifier_cle_demandes(ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Result<()> {
+pub fn verifier_cle_demandes(
+    ik: &[u8; 32],
+    c: &CleDemandes,
+    boite: &[u8; 16],
+    auj: u32,
+) -> Result<()> {
     let refus = Error::CleDemandesInvalide;
     if c.cle.len() != TAILLE_CLE_DEMANDES {
         return Err(refus);
@@ -421,7 +430,7 @@ pub fn verifier_cle_demandes(ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Result
     VerifyingKey::from_bytes(ik)
         .map_err(|_| refus)?
         .verify_strict(
-            &enonce_cle_demandes(c.jour, &c.cle),
+            &enonce_cle_demandes(boite, c.jour, &c.cle),
             &Signature::from_bytes(&c.cert),
         )
         .map_err(|_| refus)?;
@@ -588,7 +597,7 @@ pub fn sceller_demande(
     boite_b: &[u8; 16],
     auj: u32,
 ) -> Result<[u8; TAILLE_DEMANDE]> {
-    verifier_cle_demandes(ik_b, cle_b, auj)?;
+    verifier_cle_demandes(ik_b, cle_b, boite_b, auj)?;
     let message = message_demande(&d.message)?;
     if d.welcome.is_empty() {
         return Err(Error::DemandeInvalide);
@@ -758,7 +767,7 @@ mod tests {
 
     /// Clé de demandes courante du compte `n`.
     fn cd(n: u8) -> CleDemandes {
-        trousseau(n).cle_certifiee(&cle(n)).unwrap()
+        trousseau(n).cle_certifiee(&cle(n), &BOITE).unwrap()
     }
 
     /// Scelle pour la clé `c`, présentée comme celle de `cle(2)`, au jour `JOUR`.
@@ -819,7 +828,7 @@ mod tests {
             crate::signalement::ETIQUETTE_SIGNALEMENT,
         ];
         for (i, a) in e.iter().enumerate() {
-            assert!(a.starts_with(b"shhgone/v1/") || a.starts_with(b"shhgone/v3/"));
+            assert!(a.starts_with(b"shhgone/v"));
             for (j, b) in e.iter().enumerate() {
                 assert!(i == j || !b.starts_with(a), "{a:?} préfixe de {b:?}");
             }
@@ -849,7 +858,7 @@ mod tests {
         assert_eq!(pk, cd(2));
         assert_ne!(pk.cle, cd(3).cle);
         let autre = Trousseau::nouveau(&[9; 32], JOUR);
-        assert_ne!(autre.cle_certifiee(&cle(2)).unwrap().cle, pk.cle);
+        assert_ne!(autre.cle_certifiee(&cle(2), &BOITE).unwrap().cle, pk.cle);
         let d = demande("Salut, c'est Chloé 👋");
         let blob = sc(&d, &pk).unwrap();
         let (o, empreinte) = ouvrir(2, &blob).unwrap();
@@ -1161,7 +1170,7 @@ mod tests {
     fn cle_demandes_certifiee() {
         let (a, b) = (cle(1), cle(2));
         let c = cd(1);
-        verifier_cle_demandes(&a.ik(), &c, JOUR).unwrap();
+        verifier_cle_demandes(&a.ik(), &c, &BOITE, JOUR).unwrap();
         let refus = Err(Error::CleDemandesInvalide);
         let avec = |f: &dyn Fn(&mut CleDemandes)| {
             let mut x = c.clone();
@@ -1169,17 +1178,17 @@ mod tests {
             x
         };
         // Signature d'une autre IK sur la même clé ; clé d'une autre IK ; autre IK attendue.
-        let cert_b = trousseau(1).cle_certifiee(&b).unwrap().cert;
+        let cert_b = trousseau(1).cle_certifiee(&b, &BOITE).unwrap().cert;
         assert_eq!(
-            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = cert_b), JOUR),
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = cert_b), &BOITE, JOUR),
             refus
         );
         let cle_b = cd(2).cle;
         assert_eq!(
-            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cle = cle_b.clone()), JOUR),
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cle = cle_b.clone()), &BOITE, JOUR),
             refus
         );
-        assert_eq!(verifier_cle_demandes(&b.ik(), &c, JOUR), refus);
+        assert_eq!(verifier_cle_demandes(&b.ik(), &c, &BOITE, JOUR), refus);
         // Jour, clé ou signature modifiés ; tailles fausses.
         for f in [
             (&|x: &mut CleDemandes| x.jour += 1) as &dyn Fn(&mut CleDemandes),
@@ -1188,21 +1197,25 @@ mod tests {
             &|x| x.cle.truncate(1_215),
             &|x| x.cle.push(0),
         ] {
-            assert_eq!(verifier_cle_demandes(&a.ik(), &avec(f), JOUR), refus);
+            assert_eq!(
+                verifier_cle_demandes(&a.ik(), &avec(f), &BOITE, JOUR),
+                refus
+            );
         }
-        // Certificat de la version 2 (sans jour) sur la même clé.
-        let v2 = a
+        // Autre boîte ; certificat de la version 3 (sans boîte) sur la même clé.
+        assert_eq!(verifier_cle_demandes(&a.ik(), &c, &[0; 16], JOUR), refus);
+        let v3 = a
             .signataire()
-            .sign(&[&b"shhgone/v2/cle-demandes"[..], &c.cle].concat())
+            .sign(&[&b"shhgone/v3/cle-demandes"[..], &JOUR.to_be_bytes(), &c.cle].concat())
             .to_bytes();
         assert_eq!(
-            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = v2), JOUR),
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = v3), &BOITE, JOUR),
             refus
         );
         // `ik` hors de la courbe.
         let mut y = [0u8; 32];
         y[0] = 2;
-        assert_eq!(verifier_cle_demandes(&y, &c, JOUR), refus);
+        assert_eq!(verifier_cle_demandes(&y, &c, &BOITE, JOUR), refus);
     }
 
     /// Âge d'une clé bien certifiée : du jour de l'appareil − 31 à + 1, sinon périmée ; un
@@ -1211,27 +1224,27 @@ mod tests {
     fn cle_demandes_perimee() {
         let (ik, c) = (cle(1).ik(), cd(1));
         for auj in [JOUR - 1, JOUR, JOUR + 30, JOUR + 31] {
-            verifier_cle_demandes(&ik, &c, auj).unwrap();
+            verifier_cle_demandes(&ik, &c, &BOITE, auj).unwrap();
         }
         for auj in [0, JOUR - 2, JOUR + 32, u32::MAX] {
             assert_eq!(
-                verifier_cle_demandes(&ik, &c, auj),
+                verifier_cle_demandes(&ik, &c, &BOITE, auj),
                 Err(Error::CleDemandesPerimee),
                 "{auj}"
             );
         }
         // Bornes de u32 : pas de débordement.
         let t = Trousseau::nouveau(&[1; 32], u32::MAX);
-        let c = t.cle_certifiee(&cle(1)).unwrap();
-        verifier_cle_demandes(&ik, &c, u32::MAX).unwrap();
+        let c = t.cle_certifiee(&cle(1), &BOITE).unwrap();
+        verifier_cle_demandes(&ik, &c, &BOITE, u32::MAX).unwrap();
         assert_eq!(
-            verifier_cle_demandes(&ik, &c, 0),
+            verifier_cle_demandes(&ik, &c, &BOITE, 0),
             Err(Error::CleDemandesPerimee)
         );
         let mut faux = c;
         faux.cert[1] ^= 1;
         assert_eq!(
-            verifier_cle_demandes(&ik, &faux, 0),
+            verifier_cle_demandes(&ik, &faux, &BOITE, 0),
             Err(Error::CleDemandesInvalide)
         );
     }
@@ -1274,14 +1287,14 @@ mod tests {
     fn trousseau_rotation() {
         let b = cle(2);
         let mut t = trousseau(2);
-        let c0 = t.cle_certifiee(&b).unwrap();
+        let c0 = t.cle_certifiee(&b, &BOITE).unwrap();
         let blob0 = sc(&demande("avant"), &c0).unwrap();
         assert!(!t.tourner(&[1; 32], JOUR + 6));
-        assert_eq!(t.cle_certifiee(&b).unwrap(), c0);
+        assert_eq!(t.cle_certifiee(&b, &BOITE).unwrap(), c0);
         assert!(!t.a_publier());
         assert!(t.tourner(&[1; 32], JOUR + 7));
         assert!(t.a_publier());
-        let c1 = t.cle_certifiee(&b).unwrap();
+        let c1 = t.cle_certifiee(&b, &BOITE).unwrap();
         assert_eq!(c1.jour, JOUR + 7);
         assert_ne!(c1.cle, c0.cle);
         let blob1 = sceller_demande(&demande("après"), &b.ik(), &c1, &BOITE, JOUR + 7).unwrap();
@@ -1311,7 +1324,7 @@ mod tests {
         let mut r = trousseau(2);
         assert!(!r.tourner(&[5; 32], JOUR - 1));
         assert!(r.tourner(&[5; 32], JOUR - 2));
-        assert_eq!(r.cle_certifiee(&b).unwrap().jour, JOUR - 2);
+        assert_eq!(r.cle_certifiee(&b, &BOITE).unwrap().jour, JOUR - 2);
         assert!(r.ouvrir_demande(&blob0, &BOITE).is_ok());
     }
 

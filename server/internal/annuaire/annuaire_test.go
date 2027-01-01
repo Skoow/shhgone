@@ -123,18 +123,18 @@ func (b *banc) courante(h [16]byte) compte.Courante {
 // jourBanc : jour de l'horloge d'un banc neuf (2026-12-14), jours depuis 1970 UTC.
 const jourBanc = 20801
 
-// identite : clé d'identité, clé de demandes (1 216 octets), son jour et son certificat.
+// identite : clé d'identité, clé de demandes (1 216 octets) et son jour.
 type identite struct {
 	priv ed25519.PrivateKey
 	ik   [32]byte
 	cle  []byte
 	jour uint32
-	cert [64]byte
 }
 
-// certCle : certificat de la clé de demandes cle du jour jour (énoncé écrit à part).
-func certCle(priv ed25519.PrivateKey, jour uint32, cle []byte) [64]byte {
-	m := binary.BigEndian.AppendUint32([]byte("shhgone/v3/cle-demandes"), jour)
+// certCle : certificat de la clé de demandes cle du jour jour pour la boîte de sb (énoncé écrit à part).
+func certCle(priv ed25519.PrivateKey, sb [32]byte, jour uint32, cle []byte) [64]byte {
+	b := sha256.Sum256(append([]byte("shhgone/v1/boite-demandes"), sb[:]...))
+	m := binary.BigEndian.AppendUint32(append([]byte("shhgone/v4/cle-demandes"), b[:16]...), jour)
 	return [64]byte(ed25519.Sign(priv, append(m, cle...)))
 }
 
@@ -143,21 +143,27 @@ func nouvelleIdentite() identite {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cle := make([]byte, TailleCleDemandes)
 	rand.Read(cle)
-	return identite{priv: priv, ik: [32]byte(pub), cle: cle, jour: jourBanc, cert: certCle(priv, jourBanc, cle)}
+	return identite{priv: priv, ik: [32]byte(pub), cle: cle, jour: jourBanc}
 }
 
 // cleDu : la même identité avec une clé de demandes neuve du jour jour.
 func (id identite) cleDu(jour uint32) identite {
 	id.cle = make([]byte, TailleCleDemandes)
 	rand.Read(id.cle)
-	id.jour, id.cert = jour, certCle(id.priv, jour, id.cle)
+	id.jour = jour
 	return id
 }
 
 func (id identite) ecriture(pseudo string, n Niveau) Ecriture {
 	var sb [32]byte
 	rand.Read(sb[:])
-	return Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, JourCle: id.jour, CertCle: id.cert, SBoite: sb, Niveau: n}
+	return Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, JourCle: id.jour, CertCle: certCle(id.priv, sb, id.jour, id.cle), SBoite: sb, Niveau: n}
+}
+
+// dans : e signée pour la boîte de sb.
+func (id identite) dans(e Ecriture, sb [32]byte) Ecriture {
+	e.SBoite, e.CertCle = sb, certCle(id.priv, sb, e.JourCle, e.CleDemandes)
+	return e
 }
 
 func (b *banc) cleRecherche(t testing.TB, h [16]byte) []byte {
@@ -231,7 +237,8 @@ func TestEntreeNiveaux(t *testing.T) {
 		t.Error("compte inconnu :", err)
 	}
 	// Boîte d'un autre compte (même s_boite) : refusée, rien n'est écrit.
-	e3 := nouvelleIdentite().ecriture("Bob", Introuvable)
+	bob := nouvelleIdentite()
+	e3 := bob.ecriture("Bob", Introuvable)
 	boites := func() (b1, b2 []byte) {
 		t.Helper()
 		if err := errors.Join(b.db.QueryRow(`SELECT boite FROM annuaire WHERE h=?`, h[:]).Scan(&b1),
@@ -241,7 +248,7 @@ func TestEntreeNiveaux(t *testing.T) {
 		return b1, b2
 	}
 	av1, av2 := boites()
-	e3.SBoite = pose.SBoite
+	e3 = bob.dans(e3, pose.SBoite)
 	if _, err := b.a.EcrireEntree(b.courante(h2), e3); !errors.Is(err, ErrBoitePrise) {
 		t.Error("boîte prise :", err)
 	}
@@ -270,7 +277,7 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 	a, z := nouvelleIdentite(), nouvelleIdentite()
 	cas := map[string]Ecriture{}
 	e := a.ecriture("lea", Trouvable)
-	e.CertCle = z.cert
+	e.CertCle = certCle(z.priv, e.SBoite, a.jour, a.cle)
 	cas["autre certificat"] = e
 	e = a.ecriture("lea", Trouvable)
 	e.IK = z.ik
@@ -282,8 +289,11 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 	e.JourCle--
 	cas["autre jour"] = e
 	e = a.ecriture("lea", Trouvable)
-	e.CertCle = [64]byte(ed25519.Sign(a.priv, append([]byte("shhgone/v2/cle-demandes"), a.cle...)))
-	cas["certificat de la version 2"] = e
+	e.CertCle = [64]byte(ed25519.Sign(a.priv, append(binary.BigEndian.AppendUint32([]byte("shhgone/v3/cle-demandes"), a.jour), a.cle...)))
+	cas["certificat de la version 3, sans boîte"] = e
+	e = a.ecriture("lea", Trouvable)
+	e.SBoite[0]++
+	cas["autre boîte"] = e
 	e = a.ecriture("lea", Trouvable)
 	e.CleDemandes = e.CleDemandes[1:]
 	cas["clé courte"] = e
@@ -699,8 +709,7 @@ func TestCleDemandesTropVieilleAbsente(t *testing.T) {
 	if got := b.compter(t, `SELECT count(*) FROM kp`); got != restants {
 		t.Fatal("KeyPackage pris pour une clé trop vieille")
 	}
-	neuve := id.cleDu(jourBanc+32).ecriture("lea", Trouvable)
-	neuve.SBoite = e.SBoite
+	neuve := id.dans(id.cleDu(jourBanc+32).ecriture("lea", Trouvable), e.SBoite)
 	if _, err := b.a.EcrireEntree(b.courante(h), neuve); err != nil {
 		t.Fatal(err)
 	}

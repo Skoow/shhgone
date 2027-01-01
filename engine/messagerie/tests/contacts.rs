@@ -1109,7 +1109,7 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     // Clé de demandes publiée : celle du trousseau, au jour du serveur.
     let k = Trousseau::importer(&d).unwrap();
     let k = k
-        .cle_certifiee(&CleIdentite::depuis_graine(&graine))
+        .cle_certifiee(&CleIdentite::depuis_graine(&graine), &f.boite)
         .unwrap();
     assert_eq!((f.cle, f.jour_cle), (k.cle.to_vec(), u64::from(JOUR)));
     assert_eq!(jour_du_certificat(&f.kps[1], &a.ik()), JOUR);
@@ -2224,6 +2224,27 @@ fn double_clic_deux_envois_simultanes_vers_le_meme_compte_un_seul_depot_la_secon
     assert_eq!(b.ouvrir_depot(&srv, 0).0.message, "x");
     // Ensuite, l'autre passe.
     assert_eq!(a.demander(&mut srv, &g, "z"), Ok(()));
+}
+
+/// Un serveur qui laisserait passer la copie : qui cherche « mallory » ne demande rien à Bob.
+#[test]
+fn entree_recopiee_sous_un_autre_pseudo_rien_ne_part() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let _b = App::compte(&mut srv, "bob");
+    let mut copie = srv.fiches["bob"].clone();
+    copie.boite = [7; 16];
+    srv.fiches.insert("mallory".to_owned(), copie);
+    let f = a.fiche(&mut srv, "mallory");
+    let (n, depenses) = (srv.journal.len(), srv.depenses.len());
+    assert_eq!(
+        a.demander(&mut srv, &f, ""),
+        Err(Erreur::Moteur(shhdrop_salon::Error::CleDemandesInvalide))
+    );
+    assert_eq!((srv.journal.len(), srv.depenses.len()), (n, depenses));
+    // Bob reste joignable sous son nom.
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
 }
 
 #[test]

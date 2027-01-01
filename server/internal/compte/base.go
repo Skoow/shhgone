@@ -215,7 +215,7 @@ CREATE INDEX annuaire_canon ON annuaire(canon);
 CREATE INDEX annuaire_suggestions ON annuaire(substr(canon, 1, 3), length(pseudo_affiche), lower(pseudo_affiche), canon, pseudo_affiche)
   WHERE canon IS NOT NULL;
 CREATE UNIQUE INDEX annuaire_boite ON annuaire(boite);
-CREATE INDEX annuaire_ik ON annuaire(ik);
+CREATE UNIQUE INDEX annuaire_ik ON annuaire(ik);
 CREATE TABLE kp(
   id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(KPMax-1) + `),

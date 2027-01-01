@@ -81,6 +81,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "pseudo")
 	case errors.Is(err, annuaire.ErrBoitePrise):
 		writeErr(w, http.StatusConflict, "boite_prise")
+	case errors.Is(err, annuaire.ErrClePrise):
+		writeErr(w, http.StatusConflict, "cle_prise")
 	case errors.Is(err, annuaire.ErrClePerimee):
 		// Clé de demandes trop vieille ou de l'avenir : l'appareil en fait une nouvelle.
 		writeErr(w, http.StatusBadRequest, "cle_perimee")
@@ -144,7 +146,7 @@ func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
 
 // ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau } → { entree } (entrée
 // signée du jour du serveur ; niveau « trouvable » ou « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
-// autre compte : 409 boite_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
+// autre compte : 409 boite_prise ; ik déjà publiée par une autre entrée : 409 cle_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
 // ou de l'avenir : 400 cle_perimee).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	var b corpsEcriture

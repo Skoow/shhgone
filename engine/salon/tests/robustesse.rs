@@ -410,7 +410,7 @@ fn colis_demande_et_identite_sans_panique() {
             message: "Bonjour".into(),
         },
         &cle.ik(),
-        &trousseau.cle_certifiee(&cle).unwrap(),
+        &trousseau.cle_certifiee(&cle, &boite).unwrap(),
         &boite,
         20_000,
     )

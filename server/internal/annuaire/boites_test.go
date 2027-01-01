@@ -352,8 +352,7 @@ func TestServeurNeLitPasLeContenu(t *testing.T) {
 		Scan(&ligne); err != nil || bytes.Contains(ligne, e.SBoite[:]) {
 		t.Fatal("s_boite gardé", err)
 	}
-	e2 := e
-	rand.Read(e2.SBoite[:])
+	e2 := nouvelleIdentite().ecriture("lea", Trouvable)
 	if _, err := b.a.EcrireEntree(b.courante(h), e2); err != nil || len(b.releve(t, e2.SBoite)) != 1 || len(b.releve(t, e.SBoite)) != 0 {
 		t.Fatal("dépôt resté sur l'ancienne boîte", err)
 	}

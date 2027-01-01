@@ -115,17 +115,23 @@ fn trousseau_b_apres() -> Trousseau {
 }
 
 fn cd_a() -> CleDemandes {
-    trousseau_a().cle_certifiee(&cle("graine/a")).unwrap()
+    trousseau_a()
+        .cle_certifiee(&cle("graine/a"), &boite_a())
+        .unwrap()
 }
 
 /// Clé de demandes courante du destinataire (jour `JOUR`).
 fn cd_b() -> CleDemandes {
-    trousseau_b().cle_certifiee(&cle("graine/b")).unwrap()
+    trousseau_b()
+        .cle_certifiee(&cle("graine/b"), &boite_b())
+        .unwrap()
 }
 
 /// Ancienne clé de demandes du destinataire (jour `JOUR` − 7).
 fn cd_b_ancienne() -> CleDemandes {
-    trousseau_b_avant().cle_certifiee(&cle("graine/b")).unwrap()
+    trousseau_b_avant()
+        .cle_certifiee(&cle("graine/b"), &boite_b())
+        .unwrap()
 }
 
 fn trousseau_de(v: &Value) -> Trousseau {
@@ -147,6 +153,11 @@ fn sceller_a_part(clair: &[u8], pk: &[u8], info: &[u8], boite: &[u8; 16]) -> Vec
         .hpke_seal(suite.hpke_config(), pk, info, boite, clair)
         .unwrap();
     [ct.kem_output.as_slice(), ct.ciphertext.as_slice()].concat()
+}
+
+/// Boîte de demandes de l'expéditeur des vecteurs.
+fn boite_a() -> [u8; 16] {
+    boite_demandes(&derive("boite/a"))
 }
 
 /// Boîte de demandes du destinataire des vecteurs, liée à chaque demande par l'AAD.
@@ -196,8 +207,14 @@ fn jetable(mut o: Vec<u8>) -> Vec<u8> {
 }
 
 /// Énoncé du certificat de la clé de demandes, écrit à part.
-fn enonce_cle(jour: u32, pk: &[u8]) -> Vec<u8> {
-    [&b"shhgone/v3/cle-demandes"[..], &jour.to_be_bytes(), pk].concat()
+fn enonce_cle(boite: &[u8; 16], jour: u32, pk: &[u8]) -> Vec<u8> {
+    [
+        &b"shhgone/v4/cle-demandes"[..],
+        boite,
+        &jour.to_be_bytes(),
+        pk,
+    ]
+    .concat()
 }
 
 // ------------------------------------------------------------------------- sections
@@ -206,7 +223,7 @@ fn constants() -> Value {
     json!({
         "etiquette_annuaire": "shhgone/v1/annuaire",
         "etiquette_boite": "shhgone/v1/boite-demandes",
-        "etiquette_cle_demandes": "shhgone/v3/cle-demandes",
+        "etiquette_cle_demandes": "shhgone/v4/cle-demandes",
         "etiquette_cle_jetons": "shhgone/v1/cle-jetons",
         "etiquette_preuve_qr": "shhgone/v1/demande/qr",
         "garde_cle_jours": GARDE_CLE_JOURS,
@@ -230,16 +247,17 @@ fn constants() -> Value {
     })
 }
 
-/// Clé de demandes certifiée, jugée au jour `auj` de l'appareil.
-fn cas_cle(label: &str, ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Value {
+/// Clé de demandes certifiée, jugée pour la boîte `boite` au jour `auj` de l'appareil.
+fn cas_cle(label: &str, ik: &[u8; 32], c: &CleDemandes, boite: &[u8; 16], auj: u32) -> Value {
     let mut o = Map::new();
     o.insert("label".into(), label.into());
     o.insert("ik".into(), hex(ik).into());
     o.insert("cle_demandes".into(), hex(&c.cle).into());
+    o.insert("boite".into(), hex(boite).into());
     o.insert("jour".into(), c.jour.into());
     o.insert("sig".into(), hex(&c.cert).into());
     o.insert("auj".into(), auj.into());
-    if let Err(e) = verifier_cle_demandes(ik, c, auj) {
+    if let Err(e) = verifier_cle_demandes(ik, c, boite, auj) {
         o.insert("error".into(), e.to_string().into());
     }
     Value::Object(o)
@@ -250,21 +268,22 @@ fn cas_cle(label: &str, ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Value {
 fn cles_demandes() -> Value {
     let (a, b) = (cle("graine/a"), cle("graine/b"));
     let (ca, cb, cv) = (cd_a(), cd_b(), cd_b_ancienne());
+    let (ax, bx) = (boite_a(), boite_b());
     let fin = Trousseau::nouveau(&derive("alea/a0"), u32::MAX)
-        .cle_certifiee(&a)
+        .cle_certifiee(&a, &boite_a())
         .unwrap();
     json!([
-        cas_cle("a", &a.ik(), &ca, JOUR),
-        cas_cle("b", &b.ik(), &cb, JOUR),
-        cas_cle("b_ancienne", &b.ik(), &cv, JOUR),
-        cas_cle("du_lendemain", &a.ik(), &ca, JOUR - 1),
-        cas_cle("de_30_jours", &a.ik(), &ca, JOUR + 30),
-        cas_cle("de_31_jours", &a.ik(), &ca, JOUR + 31),
-        cas_cle("jour_max", &a.ik(), &fin, u32::MAX),
-        cas_cle("du_surlendemain", &a.ik(), &ca, JOUR - 2),
-        cas_cle("de_32_jours", &a.ik(), &ca, JOUR + 32),
-        cas_cle("jour_max_vue_du_jour_zero", &a.ik(), &fin, 0),
-        cas_cle("vue_du_jour_max", &a.ik(), &ca, u32::MAX),
+        cas_cle("a", &a.ik(), &ca, &ax, JOUR),
+        cas_cle("b", &b.ik(), &cb, &bx, JOUR),
+        cas_cle("b_ancienne", &b.ik(), &cv, &bx, JOUR),
+        cas_cle("du_lendemain", &a.ik(), &ca, &ax, JOUR - 1),
+        cas_cle("de_30_jours", &a.ik(), &ca, &ax, JOUR + 30),
+        cas_cle("de_31_jours", &a.ik(), &ca, &ax, JOUR + 31),
+        cas_cle("jour_max", &a.ik(), &fin, &ax, u32::MAX),
+        cas_cle("du_surlendemain", &a.ik(), &ca, &ax, JOUR - 2),
+        cas_cle("de_32_jours", &a.ik(), &ca, &ax, JOUR + 32),
+        cas_cle("jour_max_vue_du_jour_zero", &a.ik(), &fin, &ax, 0),
+        cas_cle("vue_du_jour_max", &a.ik(), &ca, &ax, u32::MAX),
     ])
 }
 
@@ -289,13 +308,34 @@ fn refus_cle_demandes() -> Value {
     sig_neutre[32..].fill(0);
     sig_neutre[32] = 1;
     let sk_a = SigningKey::from_bytes(&derive("graine/a"));
-    // Certificat de la version 2 (sans jour, d'avant la clé tournante) sur la clé d'aujourd'hui.
+    let boite = boite_a();
+    // Certificats d'avant, sur la clé d'aujourd'hui : version 2 (sans jour), version 3 (sans boîte).
     let sig_v2 = sk_a
         .sign(&[&b"shhgone/v2/cle-demandes"[..], &ca.cle].concat())
         .to_bytes();
-    // Étiquette de la version 3 sans le jour.
+    let sig_v3 = sk_a
+        .sign(
+            &[
+                &b"shhgone/v3/cle-demandes"[..],
+                &ca.jour.to_be_bytes(),
+                &ca.cle,
+            ]
+            .concat(),
+        )
+        .to_bytes();
+    // Étiquette de la version 4 sans le jour, puis sans la boîte.
     let sig_sans_jour = sk_a
-        .sign(&[&b"shhgone/v3/cle-demandes"[..], &ca.cle].concat())
+        .sign(&[&b"shhgone/v4/cle-demandes"[..], &boite, &ca.cle].concat())
+        .to_bytes();
+    let sig_sans_boite = sk_a
+        .sign(
+            &[
+                &b"shhgone/v4/cle-demandes"[..],
+                &ca.jour.to_be_bytes(),
+                &ca.cle,
+            ]
+            .concat(),
+        )
         .to_bytes();
     let cas: Vec<(&str, [u8; 32], CleDemandes)> = vec![
         ("certificat_version_2", a.ik(), avec(&|c| c.cert = sig_v2)),
@@ -304,6 +344,13 @@ fn refus_cle_demandes() -> Value {
             a.ik(),
             avec(&|c| c.cert = sig_sans_jour),
         ),
+        ("certificat_version_3", a.ik(), avec(&|c| c.cert = sig_v3)),
+        (
+            "certificat_sans_boite",
+            a.ik(),
+            avec(&|c| c.cert = sig_sans_boite),
+        ),
+        ("boite_autre", a.ik(), ca.clone()),
         ("jour_autre", a.ik(), avec(&|c| c.jour += 1)),
         ("sig_autre_ik", a.ik(), avec(&|c| c.cert = cb.cert)),
         ("cle_autre_ik", a.ik(), avec(&|c| c.cle = cb.cle.clone())),
@@ -322,7 +369,12 @@ fn refus_cle_demandes() -> Value {
     Value::Array(
         cas.into_iter()
             .map(|(label, ik, c)| {
-                let v = cas_cle(label, &ik, &c, c.jour);
+                let boite = if label == "boite_autre" {
+                    boite_b()
+                } else {
+                    boite
+                };
+                let v = cas_cle(label, &ik, &c, &boite, c.jour);
                 assert_eq!(v["error"], "cle_demandes_invalide", "{label}");
                 v
             })
@@ -372,7 +424,7 @@ fn rotation() -> Value {
                     _ => t.as_mut().unwrap().publiee(jour),
                 }
                 let t = t.as_ref().unwrap();
-                let c = t.cle_certifiee(&b).unwrap();
+                let c = t.cle_certifiee(&b, &boite_b()).unwrap();
                 o.insert("etat".into(), hex(&t.exporter()).into());
                 o.insert("a_publier".into(), t.a_publier().into());
                 o.insert(
@@ -894,7 +946,8 @@ fn refus_ouverture(ancien: Option<&Value>) -> Value {
     Value::Array(v)
 }
 
-/// Cas de scellement refusé : étiquette, demande, `IK` attendue, clé de demandes, jour de l'appareil.
+/// Cas de scellement refusé vers la boîte de B (`boite_autre` : vers celle de A) : étiquette, demande, `IK` attendue, clé
+/// de demandes, jour de l'appareil.
 type CasScellement = (&'static str, Demande, [u8; 32], CleDemandes, u32);
 
 /// Scellement refusé avant tout chiffrement (donc déterministe). La clé est vérifiée en premier
@@ -976,6 +1029,7 @@ fn refus_scellement() -> Value {
             JOUR,
         ),
         ("ik_attendue_autre", base.clone(), a.ik(), cb.clone(), JOUR),
+        ("boite_autre", base.clone(), ik, cb.clone(), JOUR),
         (
             "cle_courte",
             base.clone(),
@@ -996,6 +1050,11 @@ fn refus_scellement() -> Value {
     Value::Array(
         cas.into_iter()
             .map(|(label, d, ik, c, auj)| {
+                let boite = if label == "boite_autre" {
+                    boite_a()
+                } else {
+                    boite_b()
+                };
                 json!({
                     "label": label,
                     "demande": demande_json(&d),
@@ -1003,9 +1062,9 @@ fn refus_scellement() -> Value {
                     "cle_demandes": hex(&c.cle),
                     "jour": c.jour,
                     "sig": hex(&c.cert),
-                    "boite": hex(&boite_b()),
+                    "boite": hex(&boite),
                     "auj": auj,
-                    "error": sceller_demande(&d, &ik, &c, &boite_b(), auj).unwrap_err().to_string(),
+                    "error": sceller_demande(&d, &ik, &c, &boite, auj).unwrap_err().to_string(),
                 })
             })
             .collect(),
@@ -1097,7 +1156,7 @@ fn build(ancien: Option<&Value>) -> Value {
         "about".into(),
         "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
 Clé de demandes (tournante) : paire X-Wing tirée au hasard, jamais de la graine d'identité : DeriveKeyPair(aléa) du KEM de la suite MLS 0x0011 (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(aléa ‖ « HPKE-v1 » ‖ « KEM » ‖ 0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)), aléa de 32 octets donné par l'appelant ; clé publique 1 216 octets. \
-Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v3/cle-demandes » ‖ jour de création (u32 gros-boutiste, jours depuis 1970 UTC) ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_b = { clé, jour, sig }, boite_b, auj), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide » ; puis âge au jour auj de l'appareil qui scelle : auj − 31 ≤ jour ≤ auj + 1 (30 jours de validité, 1 jour d'écart d'horloge), sinon « cle_demandes_perimee » (cles_demandes ; refus_cle_demandes). Le serveur refuse à l'écriture une clé de plus de 8 jours ou de plus d'un jour dans l'avenir. \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v4/cle-demandes » ‖ boîte de demandes (16) ‖ jour de création (u32 gros-boutiste, jours depuis 1970 UTC) ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue et la boîte où la demande ira par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_b = { clé, jour, sig }, boite_b, auj), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide » ; puis âge au jour auj de l'appareil qui scelle : auj − 31 ≤ jour ≤ auj + 1 (30 jours de validité, 1 jour d'écart d'horloge), sinon « cle_demandes_perimee » (cles_demandes ; refus_cle_demandes). Le serveur refuse à l'écriture une clé de plus de 8 jours ou de plus d'un jour dans l'avenir. \
 Trousseau (rotation, refus_trousseau) : clés d'un compte, la courante d'abord. tourner(aléa, auj) efface les anciennes dont la remplaçante est publiée depuis plus de 31 jours (auj > jour de publication + 31), puis fait une nouvelle clé courante du jour auj si auj ≥ jour de la courante + 7, ou si la courante est datée de plus d'un jour dans l'avenir (jour > auj + 1) ; publiee(auj) note la publication pour les anciennes qui l'attendaient ; une ancienne dont la remplaçante n'est pas publiée n'est jamais effacée. État gardé : 0x01 ‖ nombre de clés (u8, 1 à 255) ‖ par clé : aléa (32) ‖ jour (u32 gros-boutiste) ‖ jour de publication de la remplaçante (u32, 0xFFFFFFFF : pas encore ; toujours pour la courante) ; sinon « etat_illisible ». Une demande s'ouvre par la courante puis par les anciennes gardées. \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
 Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64, bit haut 0x80 posé pour une identité jetable) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
@@ -1159,7 +1218,8 @@ fn vecteurs_demande() {
     // Rejeu à partir des seules entrées.
     for c in v["cles_demandes"].as_array().unwrap() {
         let (ik, k, auj) = (arr(&c["ik"]), cle_demandes_de(c), jour_de(&c["auj"]));
-        match verifier_cle_demandes(&ik, &k, auj) {
+        let boite = arr(&c["boite"]);
+        match verifier_cle_demandes(&ik, &k, &boite, auj) {
             Ok(()) => assert!(c.get("error").is_none(), "{}", c["label"]),
             Err(e) => assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]),
         }
@@ -1167,7 +1227,7 @@ fn vecteurs_demande() {
         ed25519_dalek::VerifyingKey::from_bytes(&ik)
             .unwrap()
             .verify_strict(
-                &enonce_cle(k.jour, &k.cle),
+                &enonce_cle(&boite, k.jour, &k.cle),
                 &ed25519_dalek::Signature::from_bytes(&k.cert),
             )
             .unwrap();
@@ -1180,7 +1240,8 @@ fn vecteurs_demande() {
         );
     }
     for c in v["refus_cle_demandes"].as_array().unwrap() {
-        let e = verifier_cle_demandes(&arr(&c["ik"]), &cle_demandes_de(c), jour_de(&c["auj"]))
+        let (ik, boite) = (arr(&c["ik"]), arr(&c["boite"]));
+        let e = verifier_cle_demandes(&ik, &cle_demandes_de(c), &boite, jour_de(&c["auj"]))
             .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
@@ -1230,9 +1291,11 @@ fn vecteurs_demande() {
         assert_eq!(hex(&t.exporter()), s(&c["etat"]));
         assert_eq!(hex(&etat), s(&c["etat"]));
         assert_eq!(t.a_publier(), c["a_publier"].as_bool().unwrap());
-        let k = trousseau_de(&c["etat"]).cle_certifiee(&b).unwrap();
+        let k = trousseau_de(&c["etat"])
+            .cle_certifiee(&b, &boite_b())
+            .unwrap();
         assert_eq!(k, cle_demandes_de(&c["cle"]));
-        assert_eq!(k, t.cle_certifiee(&b).unwrap());
+        assert_eq!(k, t.cle_certifiee(&b, &boite_b()).unwrap());
     }
     for c in v["refus_trousseau"].as_array().unwrap() {
         match Trousseau::importer(&unhex(s(&c["etat"]))) {

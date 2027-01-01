@@ -132,28 +132,23 @@ func (s *Service) Signaler(r Signalement, jeton []byte) error {
 		if err != nil {
 			return err
 		}
-		ids, err := identitesDe(tx, r.Vise)
+		id, err := identiteDe(tx, r.Vise)
+		if errors.Is(err, ErrSansEntree) || err == nil && bytes.Equal(id[:], qui) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			if bytes.Equal(id[:], qui) {
-				continue
-			}
-			lien := s.empreinte("lien", id[:], qui)
-			res, err := tx.Exec(`INSERT OR IGNORE INTO signalements(lien, id, jour, motif, auteur, texte) VALUES(?,?,?,?,?,?)`,
-				lien, id[:], int64(s.jour())*jourS, r.Motif, auteur, r.Texte)
-			if err != nil {
-				return err
-			}
-			if n, err := res.RowsAffected(); err != nil || n == 0 {
-				return err
-			}
-			if err := s.peserTx(tx, id, r.Motif); err != nil {
-				return err
-			}
+		lien := s.empreinte("lien", id[:], qui)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO signalements(lien, id, jour, motif, auteur, texte) VALUES(?,?,?,?,?,?)`,
+			lien, id[:], int64(s.jour())*jourS, r.Motif, auteur, r.Texte)
+		if err != nil {
+			return err
 		}
-		return nil
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return s.peserTx(tx, id, r.Motif)
 	})
 }
 
@@ -171,7 +166,7 @@ func (s *Service) empreinte(quoi string, vs ...[]byte) []byte {
 // empreinte.
 func (s *Service) auteurTx(tx *sql.Tx, ik [32]byte) (auteur, qui []byte, err error) {
 	auj := int64(s.jour()) * jourS
-	err = tx.QueryRow(`SELECT c.h FROM annuaire a JOIN comptes c ON c.h=a.h WHERE a.ik=? AND c.cree_jour<=? ORDER BY c.h LIMIT 1`,
+	err = tx.QueryRow(`SELECT c.h FROM annuaire a JOIN comptes c ON c.h=a.h WHERE a.ik=? AND c.cree_jour<=?`,
 		ik[:], auj-anciennete*jourS).Scan(&qui)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ik[:], nil
@@ -188,19 +183,17 @@ func (s *Service) auteurTx(tx *sql.Tx, ik [32]byte) (auteur, qui []byte, err err
 	return auteur, qui, err
 }
 
-// identitesDe : l'identité de clé ik. Une clé est publique et son certificat aussi : une autre entrée peut la copier. La
-// première identité d'un compte passe avant, et trois au plus sont tenues.
-func identitesDe(q lecteur, ik [32]byte) ([][16]byte, error) {
-	var out [][16]byte
-	err := lignes(q, func(r *sql.Rows) error {
-		var id []byte
-		if err := r.Scan(&id); err != nil {
-			return err
-		}
-		out = append(out, [16]byte(id))
-		return nil
-	}, `SELECT id FROM annuaire WHERE ik=? ORDER BY h IS NULL, id LIMIT 3`, ik[:])
-	return out, err
+// identiteDe : l'identité de clé ik ; aucune : ErrSansEntree.
+func identiteDe(q lecteur, ik [32]byte) ([16]byte, error) {
+	var id []byte
+	err := q.QueryRow(`SELECT id FROM annuaire WHERE ik=?`, ik[:]).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return [16]byte{}, ErrSansEntree
+	}
+	if err != nil {
+		return [16]byte{}, err
+	}
+	return [16]byte(id), nil
 }
 
 // blocage : une ligne de blocages.
@@ -383,16 +376,14 @@ func (s *Service) LireLimite(ik [32]byte, jour uint32, sig [64]byte) (*Limite, e
 }
 
 func blocageDe(q lecteur, ik [32]byte) (*blocage, error) {
-	ids, err := identitesDe(q, ik)
+	id, err := identiteDe(q, ik)
+	if errors.Is(err, ErrSansEntree) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		if b, err := dernier(q, id, false); err != nil || b != nil {
-			return b, err
-		}
-	}
-	return nil, nil
+	return dernier(q, id, false)
 }
 
 // Contester : garde le texte chiffré contre le dernier blocage de l'identité ik, prouvée par sig, même fini : la réponse

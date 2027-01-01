@@ -34,7 +34,7 @@ func finJour(maintenant int64, jours int) int64 {
 // contre un jeton « identité », dépensé seulement si elle est créée. Rend l'entrée signée et la fin
 // exacte d'une jetable (0 : fixe). La même (boîte, ik et pseudo : réponse perdue) est rendue sans
 // jeton ni changement. Refus : ceux d'EcrireEntree sur la forme ; ErrJeton ; compte.ErrPseudoPris ;
-// ErrBoitePrise.
+// ErrBoitePrise ; ErrClePrise.
 func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []byte, fin int64, err error) {
 	if jours != 0 && jours != 1 && jours != 7 && jours != 30 {
 		return nil, 0, ErrRequete

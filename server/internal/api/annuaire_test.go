@@ -58,11 +58,16 @@ func corpsEntree(pseudo, niveau string) (map[string]any, ed25519.PublicKey) {
 func corpsEntreePriv(pseudo, niveau string) (map[string]any, ed25519.PrivateKey) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cle := rnd(annuaire.TailleCleDemandes)
-	m := binary.BigEndian.AppendUint32([]byte(annuaire.EtiquetteCleDemandes), jourEnv)
-	cert := ed25519.Sign(priv, append(m, cle...))
+	sb := rnd(32)
 	b := map[string]any{"pseudo": pseudo, "ik": enc.EncodeToString(pub), "cle_demandes": enc.EncodeToString(cle),
-		"jour_cle": jourEnv, "cert_cle": enc.EncodeToString(cert), "s_boite": enc.EncodeToString(rnd(32)), "niveau": niveau}
+		"jour_cle": jourEnv, "cert_cle": certCle(priv, sb, jourEnv, cle), "s_boite": enc.EncodeToString(sb), "niveau": niveau}
 	return b, priv
+}
+
+func certCle(priv ed25519.PrivateKey, sb []byte, jour uint32, cle []byte) string {
+	b := annuaire.Boite([32]byte(sb))
+	m := binary.BigEndian.AppendUint32(append([]byte(annuaire.EtiquetteCleDemandes), b[:]...), jour)
+	return enc.EncodeToString(ed25519.Sign(priv, append(m, cle...)))
 }
 
 // Routes de l'annuaire (session) : PUT de l'entrée → entrée signée vérifiable par la clé de
@@ -94,7 +99,7 @@ func TestAnnuaireRoutes(t *testing.T) {
 		}
 	}
 
-	corps, _ := corpsEntree("lea", "trouvable")
+	corps, priv1 := corpsEntreePriv("lea", "trouvable")
 	// Refus : sans session, autre pseudo, champ en trop, null, certificat faux, niveau inconnu.
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", body: mustJSON(corps)}), 401, `{"error":"session"}`)
 	autre, _ := corpsEntree("bob", "trouvable")
@@ -122,10 +127,10 @@ func TestAnnuaireRoutes(t *testing.T) {
 	vieille, _ := corpsEntree("lea", "trouvable")
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cleV, _ := enc.DecodeString(vieille["cle_demandes"].(string))
-	enonce := binary.BigEndian.AppendUint32([]byte(annuaire.EtiquetteCleDemandes), jourEnv-9)
+	sb, _ := enc.DecodeString(vieille["s_boite"].(string))
 	vieille["ik"] = enc.EncodeToString(priv.Public().(ed25519.PublicKey))
 	vieille["jour_cle"] = jourEnv - 9
-	vieille["cert_cle"] = enc.EncodeToString(ed25519.Sign(priv, append(enonce, cleV...)))
+	vieille["cert_cle"] = certCle(priv, sb, jourEnv-9, cleV)
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(vieille)}), 400, `{"error":"cle_perimee"}`)
 	// Jour de la clé absent, négatif ou hors de 32 bits : 400.
 	for _, j := range []any{nil, -1, int64(1 << 32), "20761", 1.5} {
@@ -141,11 +146,25 @@ func TestAnnuaireRoutes(t *testing.T) {
 	}
 	// Boîte d'un autre compte (même s_boite) : 409, jamais 500.
 	in2 := e.inscrire(t, remoteB, "bob")
-	c2, _ := corpsEntree("bob", "trouvable")
-	c2["s_boite"] = corps["s_boite"]
+	c2, priv2 := corpsEntreePriv("bob", "trouvable")
+	sb1, _ := enc.DecodeString(corps["s_boite"].(string))
+	cle2, _ := enc.DecodeString(c2["cle_demandes"].(string))
+	c2["s_boite"], c2["cert_cle"] = corps["s_boite"], certCle(priv2, sb1, jourEnv, cle2)
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(corps)}), 200, "")
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: map[string]string{"X-Shh-Session": in2.session},
 		body: mustJSON(c2)}), 409, `{"error":"boite_prise"}`)
+	// Clé d'identité d'un autre compte : recopiée, 400 ; par qui la tient, 409.
+	copie, _ := corpsEntree("bob", "trouvable")
+	for _, k := range []string{"ik", "cle_demandes", "cert_cle"} {
+		copie[k] = corps[k]
+	}
+	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: map[string]string{"X-Shh-Session": in2.session},
+		body: mustJSON(copie)}), 400, `{"error":"bad_request"}`)
+	sb3, _ := enc.DecodeString(copie["s_boite"].(string))
+	cle1, _ := enc.DecodeString(corps["cle_demandes"].(string))
+	copie["cert_cle"] = certCle(priv1, sb3, jourEnv, cle1)
+	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: map[string]string{"X-Shh-Session": in2.session},
+		body: mustJSON(copie)}), 409, `{"error":"cle_prise"}`)
 
 	// KeyPackages : 1 à 20, un de dernier recours.
 	kps := []string{enc.EncodeToString(rnd(2780)), enc.EncodeToString(rnd(2780))}

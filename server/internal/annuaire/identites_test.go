@@ -111,8 +111,8 @@ func TestCreerIdentiteJeton(t *testing.T) {
 		}
 	}
 	_, prise, _ := b.inscrit(t, "bob", Trouvable, 1)
-	e := nouvelleIdentite().ecriture("velo", Trouvable)
-	e.SBoite = prise.SBoite
+	id := nouvelleIdentite()
+	e := id.dans(id.ecriture("velo", Trouvable), prise.SBoite)
 	if _, _, err := b.a.CreerIdentite(e, 7, j); !errors.Is(err, ErrBoitePrise) {
 		t.Fatal("boîte d'un compte :", err)
 	}
@@ -148,13 +148,12 @@ func TestCreerIdentiteRejouee(t *testing.T) {
 	if n := b.compter(t, `SELECT fin_jour FROM annuaire WHERE h IS NULL`); n != avant {
 		t.Fatal("fin repoussée :", n, avant)
 	}
-	autre := id.ecriture("lou", Trouvable)
-	autre.SBoite = e.SBoite
+	autre := id.dans(id.ecriture("lou", Trouvable), e.SBoite)
 	if _, _, err := b.a.CreerIdentite(autre, 1, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("autre pseudo :", err)
 	}
-	autre = nouvelleIdentite().ecriture("velo", Trouvable)
-	autre.SBoite = e.SBoite
+	id = nouvelleIdentite()
+	autre = id.dans(id.ecriture("velo", Trouvable), e.SBoite)
 	if _, _, err := b.a.CreerIdentite(autre, 1, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("autre ik :", err)
 	}
@@ -186,13 +185,13 @@ func TestEcrireIdentite(t *testing.T) {
 	}
 	auj := uint32(b.clk.Now().Unix() / jourS)
 	redatee := ef
-	redatee.JourCle, redatee.CertCle = auj, certCle(fixe.priv, auj, ef.CleDemandes)
+	redatee.JourCle, redatee.CertCle = auj, certCle(fixe.priv, ef.SBoite, auj, ef.CleDemandes)
 	if _, err := b.a.EcrireIdentite(redatee, nil); !errors.Is(err, ErrJeton) {
 		t.Fatal("même clé redatée sans jeton :", err)
 	}
 	renouveler := func(id identite, e Ecriture) Ecriture {
 		id = id.cleDu(auj)
-		e.CleDemandes, e.JourCle, e.CertCle = id.cle, id.jour, id.cert
+		e.CleDemandes, e.JourCle, e.CertCle = id.cle, id.jour, certCle(id.priv, e.SBoite, id.jour, id.cle)
 		return e
 	}
 	j := b.jetonsDe(t, h, Demande, 2)

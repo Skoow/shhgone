@@ -155,7 +155,8 @@ sans erreur (20 décembre, revue Privixa).
    La demande scellée est **liée à la boîte de B** (identifiant de 16 octets en AAD HPKE, revue Privixa du
    20 décembre) : un compte M qui republie sous son pseudo l'`IK`, la clé de demandes et le certificat de B
    (rejouables) reçoit les demandes scellées pour B, mais ne peut pas les recopier dans la boîte de B, où elles
-   ne s'ouvrent plus ; B ne parle donc jamais à quelqu'un qui croit parler à M.
+   ne s'ouvrent plus ; B ne parle donc jamais à quelqu'un qui croit parler à M. Depuis le 1er janvier 2027 (D42-278),
+   M ne peut plus publier cette copie : le certificat porte la boîte de B.
    Dépôt **sans session**, contre un jeton anonyme de demande (anti-spam). Une demande dépense 3 jetons de
    demande (KeyPackage, boîte, dépôt) : **50 demandes par jour**, QR compris (décision du propriétaire du
    15 décembre).
@@ -181,7 +182,7 @@ sans erreur (20 décembre, revue Privixa).
   vecteurs `engine/vectors/demande-v3.json`). La demande est scellée (HPKE) pour la **clé de demandes** de B, publiée
   dans son entrée d'annuaire. Cette clé n'est plus tirée de la graine d'identité : elle est tirée au hasard sur
   l'appareil et **remplacée chaque semaine** (7 jours), à l'ouverture de l'app, au moment où l'entrée est réécrite.
-  `IK` signe la clé **et son jour de création** ; qui écrit à B vérifie la signature, puis l'âge de la clé à
+  `IK` signe la clé, **son jour de création** et, depuis le 1er janvier 2027 (D42-278, étiquette `v4`), **la boîte de l'entrée** ; qui écrit à B vérifie la signature, puis l'âge de la clé à
   l'heure du serveur (§8 ; avant le 30 décembre 2026 : à l'horloge de l'appareil) :
   **30 jours** au plus, 1 jour d'écart toléré, sinon rien n'est scellé (`cle_demandes_perimee`).
   Les clés privées (courante et anciennes) vivent dans le coffre privé, donc suivent le compte d'un appareil à
@@ -192,7 +193,7 @@ sans erreur (20 décembre, revue Privixa).
   KeyPackage pris). Il garde le **jour de la clé**, rien de plus : la colonne du jour de la dernière écriture de
   l'entrée, jamais lue, est remplacée par celui-ci (`comptes.db` version 17 ; les entrées de l'ancien format sont
   effacées à la migration et republiées par les appareils ; comptes, passkeys, coffres et pseudos gardés).
-  Les anciens formats (certificat sans jour, étiquettes `v2`) sont refusés.
+  Les anciens formats (certificat sans jour ou sans boîte, étiquettes `v2` et `v3`) sont refusés.
   **Limites, dites honnêtement** :
   - une clé de demandes volée (appareil ou coffre compromis) ouvre encore les demandes scellées pour elle : celles
     déjà déposées, et celles que des expéditeurs lui scelleraient tant qu'elle est acceptée, soit **31 jours au

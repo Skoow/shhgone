@@ -646,6 +646,38 @@ fn nouveau_telephone_demande_du_site_et_passkey_recreee() {
     sessions::changer_de_telephone(&m.srv, &mut m.tels[a.tel].compte);
 }
 
+/// App modifiée : l'entrée publique de `a` recopiée sous le pseudo de `z`, dans une boîte à lui.
+#[test]
+fn entree_recopiee_refusee() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let [a, z] = [0, 1].map(|i| m.inscrire(PSEUDOS[i], &Prive::default()));
+    let chemin = "/api/directory/entry";
+    let corps = |m: &Monde, rang: usize| -> Value {
+        let http = m.srv.http.borrow();
+        let e = http.iter().filter(|e| e.chemin == chemin).nth(rang);
+        serde_json::from_slice(e.unwrap().corps()).unwrap()
+    };
+    let (d_a, d_z) = (corps(&m, 0), corps(&m, 1));
+    assert_eq!(d_a["ik"], Value::from(b64u(&a.ik)));
+    let session = [("X-Shh-Session", m.tels[z.tel].compte.session.clone())];
+    let ecrire = |m: &Monde, c: &Value| {
+        let c = serde_json::to_vec(c).unwrap();
+        let r = m
+            .srv
+            .requete("PUT", chemin, &session, Some(("application/json", &c)));
+        r.unwrap().statut
+    };
+    let mut copie = d_a.clone();
+    copie["pseudo"] = d_z["pseudo"].clone();
+    for s_boite in [b64u(&[7; 32]), d_z["s_boite"].as_str().unwrap().to_owned()] {
+        copie["s_boite"] = s_boite.into();
+        assert_eq!(ecrire(&m, &copie), 400);
+    }
+    assert_eq!(ecrire(&m, &d_z), 200);
+    assert_eq!(m.chercher(a, PSEUDOS[1]).unwrap().fiche.ik, z.ik);
+    assert_eq!(m.chercher(z, PSEUDOS[0]).unwrap().fiche.ik, a.ik);
+}
+
 #[test]
 fn moteur_et_serveur() {
     let Some(mut m) = Monde::lancer() else { return };
