@@ -79,4 +79,4 @@
 /* Signaler : tout au milieu */
 .app .qsig.qsig{flex-direction:column;gap:10px;text-align:center}.qsig .av{--t:68px}.app .motifsig .motif{justify-items:center;align-content:center;text-align:center}.recit1 .texsig{text-align:center}.app .notesig{display:block;text-align:center;text-wrap:balance}.notesig .ic{display:inline-block;margin-right:5px;vertical-align:-3px}.recit1 .joint{justify-content:center}.recit1 .joint:has(.pj+.pj+.pj){justify-content:flex-start}
 .app .onglets{touch-action:none}.hisse{position:absolute;z-index:6;left:50%;bottom:calc(74px + max(14px,var(--sab)));margin-left:-28px;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--carte);color:var(--gris);box-shadow:0 6px 24px #0003;pointer-events:none;transition:background var(--t1),color var(--t1)}.hisse .ic{width:26px;height:26px}.hisse.pret{background:var(--action);color:#fff}.nuit .hisse.pret{color:#0B0C10}
-.feuille .cmp{margin:0;padding:0}.feuille .aide.fin{margin:12px 2px 0}
+.feuille .cmp{margin:0;padding:2px 4px 2px 14px}.feuille .aide.fin{margin:12px 2px 0}
