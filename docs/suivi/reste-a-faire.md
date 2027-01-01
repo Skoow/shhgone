@@ -104,7 +104,7 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   canal ; marque « Voix modifiée » ; nombre d'essais du code des discussions et du code secret ; message protégé (seulement pour une personne vérifiée ou après une réponse acceptée, trois essais, ouvert
   une fois, 30 secondes) ; vocal à écoute unique ; envoi programmé gardé sur le téléphone ; droit aux thèmes créés et à la voix (Confort).
 - Moyen, **canal** : un membre ne doit recevoir que les administrateurs (D42-256) et des nombres de réactions ; l'écran cache les autres noms, ce qui ne suffit pas. MLS ne le
-  permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canal-design.md`.
+  permet pas ; proposition et questions au propriétaire : `docs/conception/specs/2027-01-01-canaux-design.md`.
 - Faible : la clé de récupération copiée reste dans le presse-papiers, où une autre app affichée peut la lire (D42-280, choix du propriétaire). Elle est cachée dans
   l'aperçu d'Android et ne part pas vers un autre appareil Apple.
 - Moyen, **discussion cachée** : la personne quitte aussi Contacts, Appels, les Moments et le choix d'un contact. Elle se voit encore dans la carte, les catégories, les

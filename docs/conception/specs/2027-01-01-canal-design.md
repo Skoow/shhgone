@@ -1,5 +1,7 @@
 # Canal : un membre ne reçoit que les administrateurs (proposition)
 
+**Remplacée le même jour par `2027-01-01-canaux-design.md`, plus complète.** Gardée pour mémoire.
+
 1er janvier 2027, d'après D42-202, D42-206 et D42-256. **Rien n'est codé.** Le canal reste fermé tant que le propriétaire n'a pas choisi.
 
 ## 1. MLS ne le permet pas
