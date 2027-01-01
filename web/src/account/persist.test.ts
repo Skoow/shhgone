@@ -1,7 +1,7 @@
-// Ce que le compte garde sur l'appareil (conception compte §9, D7 ; conception du compte par
-// passkey §5.5) : session gardée (toujours, D42-65) et clé locale (passkey qui n'ouvre pas les
-// données ici), chiffrées par une clé AES-GCM NON EXTRACTIBLE dans IndexedDB `shhdrop-compte` ;
-// rien en clair ; « Se déconnecter » supprime la base entière.
+// Ce que le compte garde sur l'appareil (conception compte §9 ; compte par passkey §5.5) : session
+// (D42-65) et clé locale (passkey qui n'ouvre pas les données ici), chiffrées par une clé AES-GCM
+// non extractible dans IndexedDB `shhdrop-compte` ; rien en clair ; « Se déconnecter » supprime la
+// base entière.
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { COMPTE_DB, effacer, lire, lireCle, lireGen, retirerAnciens, sauver, sauverCle, sauverGen, sessionGardee, type Sauvegarde } from "./persist";
@@ -82,7 +82,7 @@ describe("persistance de la session et de la clé locale", () => {
   });
 });
 
-// D42-43 : plus grand gen vu, gardé à part de la session.
+// Plus grand gen vu, gardé à part de la session (D42-43).
 describe("gen vu du coffre de profil", () => {
   it("jamais moins que déjà retenu ; un autre compte : rien ; h jamais écrit ; effacés avec la base", async () => {
     const idb = fakeIndexedDB();

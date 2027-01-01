@@ -10,11 +10,9 @@ import { addSri, sha384 } from "./scripts/sri.mjs";
 import { esc, seoHead, SITE_ORIGIN } from "./scripts/seo-head.mjs";
 
 /**
- * Intégrité des sous-ressources (spec §28.3) : une empreinte SHA-384 sur chaque script et
- * feuille de style de index.html, calculée sur les fichiers écrits. Le navigateur refuse
- * alors tout script ou style dont les octets ne correspondent pas ; l'empreinte de
- * index.html fixe tout ce qu'il charge. Contrôle : scripts/check-dist.mjs. precompress
- * passe après (closeBundle).
+ * Intégrité des sous-ressources (spec §28.3) : empreinte SHA-384 sur chaque script et feuille de
+ * style des pages, calculée sur les fichiers écrits ; celle de index.html fixe tout ce qu'il
+ * charge. precompress passe après (closeBundle). Contrôle : scripts/check-dist.mjs.
  */
 export function sri(): Plugin {
   let outDir = "";
@@ -142,12 +140,11 @@ export function powWorker(): Plugin {
 }
 
 /**
- * Une seule langue au démarrage (rapport de performance, D4) : ./en-source, importé par
- * src/i18n/, est remplacé par en-source.verified.ts en production : le dictionnaire anglais est écrit en
- * JSON sous assets/locale-en-EMPREINTE.js (extension .js : cache immuable et compression du
- * serveur Go, sans le changer) ; son adresse et son empreinte SHA-384 vont dans le script, jamais
- * ses textes. Contrôle : scripts/check-dist.mjs.
- */
+  * Une seule langue au démarrage : ./en-source, importé par src/i18n/, est remplacé en production
+  * par en-source.verified.ts. Le dictionnaire anglais est écrit en JSON sous
+  * assets/locale-en-EMPREINTE.js (.js : cache immuable et compression du serveur Go) ; son adresse
+  * et son empreinte SHA-384 vont dans le script, jamais ses textes. Contrôle : check-dist.mjs.
+  */
 export function langAsset(): Plugin {
   const VIRTUAL = "virtual:shh-lang";
   const here = fileURLToPath(new URL(".", import.meta.url));
@@ -246,9 +243,8 @@ export function infoPages(): Plugin {
           // version anglaise « /en… » ; les deux se citent (hreflang fr, en, x-default = fr), avec
           // leur aperçu de lien (Open Graph) et, pour l'accueil, le JSON-LD (scripts/seo-head.mjs).
           const robots = (path: string | undefined, lang: "fr" | "en" = "fr", title = "", description = "") => seoHead({ path, lang, title, description });
-          // Rapidité (28 novembre) : une page dont le contenu ou le squelette est déjà écrit au build
-          // s'affiche sans script ; ses scripts sont demandés en priorité basse, après les feuilles
-          // de style, l'image d'ambiance et les polices qui font le premier affichage.
+          // Une page écrite au build s'affiche sans script : ses scripts sont demandés en priorité basse,
+          // après les feuilles de style, l'image d'ambiance et les polices du premier affichage.
           const basse = (html: string) => {
             const out = html.replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin href=/g, '<link rel="modulepreload" fetchpriority="low" crossorigin href=');
             if (!out.includes('fetchpriority="low"')) throw new Error("pages séparées : script de la page introuvable (priorité basse)");
@@ -268,10 +264,8 @@ export function infoPages(): Plugin {
           {
             const indexFile = join(outDir, "index.html");
             const accueilFile = join(outDir, "accueil.html");
-            // app.html : servie pour les adresses de l'application (« /account », « /login »…) et le
-            // 404 (serveur Go, static.go). « noindex » : ce ne sont pas des pages à indexer. Squelette (U13) : la coque sans contenu (ambiance et logo
-            // visibles, le reste caché par base.css tant que #app porte data-squelette), au lieu
-            // d'un écran vide avant le script.
+            // app.html : servie pour les adresses de l'application et le 404 (static.go), en « noindex ».
+            // Son squelette (coque sans contenu, voir base.css) évite un écran vide avant le script.
             const appHtml = readFileSync(indexFile, "utf8");
             const vide = '<div id="app"><!--shh-home--></div>';
             if (!appHtml.includes(vide)) throw new Error(`index.html sans ${vide}`);
@@ -339,8 +333,8 @@ export function buildId(command: "build" | "serve"): string {
 }
 
 /**
- * Numéro de version publié (« 1.0.1 »), affiché dans le pied de page à la place du commit
- * (demande du propriétaire du 4 décembre). Le numéro est choisi à l'étiquette web-v<x.y.z>, après
+ * Numéro de version publié (« 1.0.1 »), affiché dans le pied de page à la place du commit.
+ * Le numéro est choisi à l'étiquette web-v<x.y.z>, après
  * le commit : il ne peut venir que de l'environnement, SHH_VERSION, donné par la Release
  * (release.yml, et ci.yml qu'elle appelle : job repro et image comparée) et par qui refait le build
  * d'une version (README du déploiement §3.3, deploy/construire-image.sh). Même forme que
@@ -366,7 +360,7 @@ export const VERSION_RE = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0
 export const COMPRESSIBLE = /\.(js|css|html|svg|webmanifest|xml|txt|wasm)$/;
 
 /**
- * Vitesse (retours CLEAN2) : à côté de chaque fichier texte (ou .wasm) de plus de 1 Kio, une variante
+ * À côté de chaque fichier texte (ou .wasm) de plus de 1 Kio, une variante
  * brotli (.br, qualité 11) et gzip (.gz, niveau 9, sans date : reproductible), servies par le
  * serveur Go selon Accept-Encoding. Les octets décompressés sont identiques (SRI inchangée ;
  * contrôle : scripts/check-dist.mjs).

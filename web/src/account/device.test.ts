@@ -10,7 +10,7 @@ const L = lienPasskey(new Uint8Array(16).fill(7));
 
 describe("nom d'appareil", () => {
   it("navigateur et sorte d'appareil, rien d'autre (ni version, ni système précis)", () => {
-    // COMPTE-10 (6 décembre) : famille du système, jamais de version.
+    // Famille du système, jamais de version.
     expect(nomAppareil("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")).toBe("Firefox · Linux");
     expect(nomAppareil("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")).toBe("Safari · iPhone");
     expect(nomAppareil("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")).toBe("Chrome · Android");
@@ -24,8 +24,8 @@ describe("nom d'appareil", () => {
   });
 });
 
-// Décision du 25 novembre (conception §18) : téléphone ou tablette → passkey de l'appareil ;
-// ordinateur → téléphone d'abord. Sans reniflage de l'agent.
+// Téléphone ou tablette : passkey de l'appareil ; ordinateur : téléphone d'abord. Sans reniflage de
+// l'agent.
 describe("téléphone ou ordinateur", () => {
   const mm = (coarse: boolean) => (q: string) => ({ matches: q === "(pointer: coarse)" && coarse });
   it("userAgentData.mobile à true : mobile, quel que soit le pointeur", () => {
@@ -65,7 +65,7 @@ describe("étiquette chiffrée", () => {
     }
   });
 
-  // COMPTE-9 (6 décembre) : contrôles et inversions de sens retirés, au scellement et à la lecture.
+  // Contrôles et inversions de sens retirés, au scellement et à la lecture.
   it("nom nettoyé : ni contrôle ni inversion de sens", async () => {
     const k = await key();
     expect(nettoyerNom(" iPad\u202Etxt.exe\u0007 ")).toBe("iPadtxt.exe");

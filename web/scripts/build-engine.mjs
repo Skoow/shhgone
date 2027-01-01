@@ -3,10 +3,10 @@
 //   1. cargo build --release --target wasm32-unknown-unknown -p shhdrop-wasm --locked
 //      (chaîne d'outils épinglée par engine/rust-toolchain.toml, dépendances par Cargo.lock) ;
 //   2. wasm-bindgen --target web (sans les sections « name » et « producers » : 70 Ko de noms
-//      de fonctions inutiles au site), version exacte 0.2.131 (celle de la crate wasm-bindgen,
-//      installée par `cargo install wasm-bindgen-cli --version 0.2.131 --locked`).
-//      `--experimental-reset-state-function` : __wbg_reset_state() refait une instance neuve du
-//      même module après une panique (spec moteur §7 ; web/src/engine/index.ts).
+//      de fonctions inutiles au site), en version 0.2.131, celle de la crate wasm-bindgen
+//      (`cargo install wasm-bindgen-cli --version 0.2.131 --locked`).
+//      `--experimental-reset-state-function` : __wbg_reset_state() refait une instance neuve
+//      après une panique (spec moteur §7 ; src/engine/index.ts).
 // Les chemins de ~/.cargo (sources des crates, cités par les messages de panique) sont réécrits
 // en /cargo : .wasm ne porte ni le dossier personnel de qui le construit, ni rien qui change
 // d'une machine à l'autre (build reproductible, web/scripts/repro.sh). L'option passe par

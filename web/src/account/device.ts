@@ -1,15 +1,13 @@
-// Nom donné à une passkey (conception compte §8.5) : calculé sur l'appareil à partir du seul
-// navigateur et de la famille du système (« Chrome · Windows », campagne d'essais du 6 décembre,
-// COMPTE-10 : deux ordinateurs s'appelaient tous deux « Chrome · ordinateur »), sinon de la sorte
-// d'appareil (« Firefox · ordinateur »), jamais aucune version ; chiffré par K_etiquette avant
-// d'être envoyé (64 octets fixes : le serveur n'en apprend
-// pas la longueur) :
+// Nom donné à une passkey (conception compte §8.5), calculé sur l'appareil : navigateur et famille
+// du système (« Chrome · Windows »), sinon sorte d'appareil (« Firefox · ordinateur »), jamais de
+// version. Chiffré par K_etiquette avant l'envoi, sur 64 octets fixes (le serveur n'en apprend pas
+// la longueur) :
 //   nonce (12) ‖ AES-256-GCM(K_etiquette, nonce, clair (36), AD = « SHH-CETQ2 » ‖ h ‖ SHA-256(lien)),
 //   lien = 0x01 ‖ cred_id (nom d'une passkey) (0x02 : anciens noms de session, encore dans
 //   les vecteurs),
 //   clair = longueur (1) ‖ nom en UTF-8 (35 octets au plus, coupé sur un caractère) ‖ zéros.
-// Le lien (audit du 29 novembre) : un serveur ne peut pas échanger les noms entre les passkeys
-// d'un même compte. Vecteurs communs : engine/vectors/etiquette-v2.json (D42-20).
+// Le lien empêche un serveur d'échanger les noms entre les passkeys d'un compte. Vecteurs
+// communs : engine/vectors/etiquette-v2.json.
 import { concat, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -30,9 +28,8 @@ export function nomAppareil(ua: string): string {
 }
 
 /**
- * Nom d'appareil ou de passkey sans caractères de contrôle ni d'inversion de sens (campagne
- * d'essais du 6 décembre, COMPTE-9 : un U+202E retournait l'affichage du nom), espaces au bord
- * retirées. Appliqué avant le scellement et à la lecture (noms déjà gardés).
+ * Nom sans caractères de contrôle ni d'inversion de sens (un U+202E retournerait l'affichage),
+ * espaces du bord retirées. Appliqué au scellement et à la lecture.
  */
 export function nettoyerNom(nom: string): string {
   return nom.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "").trim();
@@ -71,7 +68,7 @@ export async function ouvrirEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8
   }
 }
 
-// --- Téléphone ou ordinateur (décision du 25 novembre, conception du compte §19) -----------------
+// --- Téléphone ou ordinateur (conception du compte §19) ------------------------------------------
 
 /** Ce que lit estMobile (injecté par les tests ; par défaut, le navigateur). */
 export type Ecran = { matchMedia?: (q: string) => { matches: boolean }; userAgentData?: { mobile?: unknown } | undefined };

@@ -1,5 +1,5 @@
-// Référencement (audit du 28 novembre) : balises des pages indexées, plan du site exact, titres et
-// descriptions dans les longueurs que les moteurs affichent, description par défaut des gabarits.
+// Référencement : balises des pages indexées, plan du site exact, longueurs des titres et des
+// descriptions, description par défaut des gabarits.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

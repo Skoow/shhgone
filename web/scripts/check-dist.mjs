@@ -17,10 +17,8 @@ const EN_PROBE = "Speak freely. It disappears.";
 const PASSKEY_PROBE = /navigator\??\.credentials/;
 
 /**
- * Poids des modules et du script d'entrée : affichés, jamais bloquants (décision du propriétaire
- * du 9 décembre, D42-112 ; plafond de taille retiré le 14 décembre 2026, décision du propriétaire).
- * `tailles` rend les octets transférés (variante brotli) de chacun, pour la sortie de la commande
- * et le suivi.
+ * Poids des modules et du script d'entrée : affichés, jamais bloquants (D42-112).
+ * `tailles` rend les octets transférés (variante brotli) de chacun.
  */
 const SUIVIS = [
   { motif: /^assets\/engine-[^/]+\.wasm$/, nom: "moteur" },
@@ -88,11 +86,8 @@ function files(dir) {
 const VERSION_FORM = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
 
 /**
- * Numéro de version publié (--version x.y.z, Release : release.yml) : le site construit l'affiche
- * (demande du 4 décembre). Les scripts contiennent le numéro (__SHH_VERSION__, vite.config.ts),
- * et le pied de page écrit au build (app.html, et les pages d'information présentes) dit
- * « Version x.y.z ». Prouve que le build signé a bien reçu SHH_VERSION, et le numéro de
- * l'étiquette. Rend la liste des problèmes.
+ * Numéro de version publié (--version x.y.z) : les scripts le contiennent et le pied de page écrit
+ * au build dit « Version x.y.z ». Prouve que le build signé a reçu SHH_VERSION. Rend les problèmes.
  */
 export function checkVersion(dir, version) {
   if (!VERSION_FORM.test(version)) return [`--version « ${version} » : x.y.z attendu (étiquette web-v<x.y.z>)`];
@@ -126,11 +121,9 @@ function pngSize(data) {
 }
 
 /**
- * Référencement du build de production (audit du 28 novembre) : chaque page indexée, française et
- * anglaise, a sa canonique, ses trois hreflang, son aperçu de lien complet (og:url = canonique,
- * image du site de 1200 × 630) ; toute autre page HTML porte « noindex », sans aperçu de lien ; le
- * JSON-LD n'est que sur les deux accueils, du JSON valide qui ne cite que notre domaine et
- * schema.org.
+ * Référencement du build : chaque page indexée a sa canonique, ses trois hreflang et son aperçu
+ * de lien complet (image de 1200 × 630) ; toute autre page HTML porte « noindex », sans aperçu ;
+ * le JSON-LD n'est que sur les deux accueils et ne cite que notre domaine et schema.org.
  */
 export function checkSeo(byRel) {
   const problems = [];
@@ -215,10 +208,9 @@ export function checkDist(dir, pages = [], seo = false) {
 
   // Spec §28.3 : chaque script et feuille de style de index.html porte une empreinte exacte.
   problems.push(...checkSri("index.html", index, (rel) => byRel.get(rel) ?? null, "/"));
-  // Pages séparées : chaque page d'information a son fichier, ses
-  // empreintes SRI, son contenu déjà écrit (titre h1) avant tout script, son titre d'onglet, et
-  // ne charge pas le moteur (aucun script qu'elle cite ne le cite). L'accueil (index.html, en.html)
-  // non plus (tâche 18, 16 décembre).
+  // Chaque page d'information a son fichier, ses empreintes SRI, son titre d'onglet et son contenu
+  // écrit (titre h1) avant tout script. Ni elle ni l'accueil (index.html, en.html) ne chargent le
+  // moteur.
   const sansMoteur = (page, html) => {
     const scripts = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="\/?([^"]+\.js)"/g)].map((m) => m[1]);
     for (const rel of scripts) {
@@ -245,12 +237,9 @@ export function checkDist(dir, pages = [], seo = false) {
     if (/\sstyle="/.test(app)) problems.push(`${page} : attribut style dans le contenu (la CSP n'admet aucun style en ligne)`);
   }
 
-  // Accueil écrit au build (référencement) : index.html porte le contenu de
-  // l'accueil (titre h1) avant le script, sans attribut style ni adresse de développement ;
-  // app.html (autres adresses de l'application, 404) est la même page sans ce contenu : au plus
-  // le squelette (U13, coque sans contenu entre <!--shh-shell--> et <!--/shh-shell-->, sous
-  // #app[data-squelette]), sans titre ni contenu principal, sans attribut style ni adresse de
-  // développement.
+  // index.html porte le contenu de l'accueil (titre h1) avant le script. app.html (autres adresses,
+  // 404) n'en a au plus que le squelette (coque sans contenu, sous #app[data-squelette]). Ni l'un
+  // ni l'autre n'a d'attribut style ni d'adresse de développement.
   if (pages.length > 0) {
     const home = /<!--shh-home-->([\s\S]*?)<!--\/shh-home-->/.exec(index)?.[1];
     if (home === undefined) problems.push("index.html : accueil non écrit (repères <!--shh-home--> absents)");
@@ -328,12 +317,9 @@ export function checkDist(dir, pages = [], seo = false) {
   // contrôle d'intégrité (fetch + integrity). Le script principal ne
   // contient aucun octet .wasm (magie « \0asm » version 1, en base64 ou en tableau de
   // nombres), ne cite aucun de ces fichiers sans son empreinte SHA-384, et aucun n'est orphelin.
-  // Scripts du site (points d'entrée et morceaux partagés des pages séparées) : tout script
-  // sous assets/ sauf les scripts lus avec leur empreinte : dictionnaire
-  // anglais (données lues par fetch), et tout script de Worker
-  // (« worker » dans le nom : le Worker anti-robot, assets/pow-worker-*.js, ; ou un Worker émis par Vite, ?worker). new Worker(url) n'ayant pas de contrôle
-  // d'intégrité, chacun doit être cité avec son empreinte SHA-384 (lu par fetch avec
-  // `integrity`, puis lancé depuis un Blob).
+  // Scripts du site : tout script sous assets/, sauf ceux lus avec leur empreinte (dictionnaire
+  // anglais et Workers, « worker » dans le nom). new Worker(url) n'a pas de contrôle d'intégrité :
+  // un Worker doit être cité avec son empreinte SHA-384 (fetch avec `integrity`, puis Blob).
   const WORKER = /^assets\/[^/]*worker[^/]*\.js$/i;
   const mains = all.filter((f) => /^assets\/(?!locale-)[^/]+\.js$/.test(f.rel) && !WORKER.test(f.rel)).map((f) => ({ rel: f.rel, text: f.data.toString("utf8") }));
   for (const m of mains) {
@@ -351,8 +337,7 @@ export function checkDist(dir, pages = [], seo = false) {
   for (const f of all)
     if ((/^assets\/(?:[^/]+\.wasm|locale-[^/]+\.js)$/i.test(f.rel) || WORKER.test(f.rel)) && !mains.some((m) => m.text.includes(`/${f.rel}`)))
       problems.push(`${f.rel} : orphelin, aucun script principal ne le cite avec son empreinte SHA-384`);
-  // Une seule langue au démarrage (D4) : le dictionnaire anglais (assets/locale-en-*.js, cité avec
-  // son empreinte ci-dessus) n'est pas aussi dans le script principal.
+  // Le dictionnaire anglais (assets/locale-en-*.js) n'est pas aussi dans le script principal.
   if (all.some((f) => /^assets\/locale-en-[^/]+\.js$/.test(f.rel)))
     for (const m of mains) if (m.text.includes(EN_PROBE)) problems.push(`${m.rel} : dictionnaire anglais dans le script principal (il doit rester dans assets/locale-en-*.js)`);
   // Moteur WebAssembly : précompressé comme le texte (vite.config.ts, COMPRESSIBLE ; servi par
@@ -362,9 +347,8 @@ export function checkDist(dir, pages = [], seo = false) {
     const missing = [".br", ".gz"].filter((e) => !byRel.has(f.rel + e));
     if (missing.length) problems.push(`${f.rel} : sans variante ${missing.join(" ni ")} : le moteur serait téléchargé sans compression`);
   }
-  // A7 : polices et images du site sous assets/, nom à empreinte (Vite) : cache d'un an chez le
-  // serveur Go (static.go, immutableAsset). Seuls les fichiers publics d'adresse fixe (icônes,
-  // logo, manifeste) restent à la racine, en no-store.
+  // Polices et images sous assets/, nom à empreinte : cache d'un an chez le serveur Go.
+  // Les fichiers publics d'adresse fixe (icônes, logo, manifeste) restent à la racine, en no-store.
   for (const f of all) {
     const font = /\.woff2?$/i.test(f.rel);
     const image = /\.(png|svg|webp|jpe?g|gif|avif)$/i.test(f.rel) && f.rel.includes("/");
@@ -387,7 +371,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     for (const p of problems) console.error(`check-dist : ${p}`);
     process.exit(1);
   }
-  // Information seulement (D42-112) : jamais un échec.
+  // Information seulement, jamais un échec (D42-112).
   for (const t of tailles(dir)) console.log(`check-dist : ${t}`);
   console.log(`check-dist : ${dir} conforme`);
 }

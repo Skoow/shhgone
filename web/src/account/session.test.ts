@@ -1,7 +1,7 @@
-// Le compte sur l'appareil (conception 2026-11-22-compte-passkey-design.md §3, §5, §17) contre
-// un faux serveur en mémoire et un faux authentificateur (passkey.test-helper.ts) : connexion (enveloppes essayées une à une),
-// repli par la clé locale ou la clé de récupération, réparation des enveloppes, passkeys,
-// nouvelle clé, coffres, session gardée sur l'appareil (toujours, D42-65), déconnexion qui efface tout (clé locale comprise).
+// Le compte sur l'appareil (conception 2026-11-22-compte-passkey-design.md §3, §5, §17), contre un
+// faux serveur et un faux authentificateur (passkey.test-helper.ts) : connexion, repli par la clé
+// locale ou la clé de récupération, réparation des enveloppes, passkeys, nouvelle clé, coffres,
+// session gardée, déconnexion qui efface tout.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { b64u, unb64u } from "../engine/pure";
@@ -161,13 +161,13 @@ describe("connexion et réparation des enveloppes", () => {
     const avant = compte().passkeys[0]!.envs.length;
     expect(await C.ouvrirAvecCle(texte.toLowerCase(), P)).toBe("posee");
     expect(C.account.etat).toBe("ouvert");
-    // COMPTE-14 (6 décembre) : clé retapée pour réparer, après une vraie connexion par passkey :
-    // pas d'alerte « Ta clé de récupération a servi ».
+    // Clé retapée pour réparer après une connexion par passkey : pas d'alerte « Ta clé de
+    // récupération a servi ».
     expect(C.account.recupere).toBe(false);
     expect(C.account.cleLocale).toBe(false);
     expect(compte().passkeys[0]!.envs).toHaveLength(avant + 1);
-    // Un seul appareil par compte (13 décembre) : pas de recup, qui fermerait la session de la
-    // passkey ; Env_r lue et l'enveloppe posée par cette session (liée), qui reste la seule.
+    // Pas de recup, qui fermerait la session de la passkey : Env_r est lue et l'enveloppe posée
+    // par cette session, qui reste la seule.
     expect(srv.requetes.some((r) => r.path.endsWith("/recovery"))).toBe(false);
     const parPasskey = [...srv.sessions.values()];
     expect(parPasskey).toHaveLength(1);
@@ -424,8 +424,8 @@ describe("passkeys du compte", () => {
   });
 });
 
-// Décision du 25 novembre (conception §18) : sur ordinateur, la passkey est demandée au téléphone
-// (QR du navigateur, indice « hybrid ») ; « Ajouter mon téléphone » est l'ajout de passkey standard.
+// Sur ordinateur, la passkey est demandée au téléphone (QR du navigateur, indice « hybrid ») ;
+// « Ajouter mon téléphone » est l'ajout de passkey ordinaire.
 describe("parcours téléphone (QR) sur ordinateur", () => {
   const indices = (o: { hints?: string[] } | undefined) => o?.hints;
 
@@ -519,9 +519,8 @@ describe("coffres", () => {
     expect(srv.requetes.filter((r) => r.method === "PUT" || r.path.includes("username"))).toEqual([]);
   });
 
-  // Campagne d'essais du 6 décembre (COMPTE-1 et 2 ; décision du propriétaire n° 12) : une écriture
-  // faite pendant la session, puis l'ancien coffre servi au rechargement (session gardée) : refusé,
-  // rien d'ouvert ni d'écrit, l'erreur dédiée ; le bon coffre revenu, la session rouvre.
+  // Coffre ancien servi au rechargement (session gardée) après une écriture : refusé, rien d'ouvert
+  // ni d'écrit ; le bon coffre revenu, la session rouvre.
   it("session gardée : un coffre plus ancien servi au rechargement est refusé, rien n'est écrit", async () => {
     await inscription();
     const c = compte();
@@ -544,8 +543,8 @@ describe("coffres", () => {
     expect(C.account.profil?.langue).toBe("en");
   });
 
-  // D42-43 : l'appareil retient les plus grands gen vus ; à la connexion suivante, un coffre plus
-  // ancien donné par le serveur est refusé.
+  // L'appareil retient les plus grands gen vus : à la connexion suivante, un coffre plus ancien est
+  // refusé (D42-43).
   it("retour en arrière d'une connexion à l'autre : refusé ; « Se déconnecter » l'oublie", async () => {
     await inscription();
     const c = compte();
@@ -595,7 +594,7 @@ describe("coffres", () => {
   });
 });
 
-// 30 décembre 2026 : « Ton téléphone ». Le site n'a ni clé d'appareil ni coffre privé.
+// « Ton téléphone » : le site n'a ni clé d'appareil ni coffre privé.
 describe("téléphone", () => {
   it("connecté, code, déconnexion : session récente exigée par le serveur ; les requêtes exactes", async () => {
     const cle = await inscription();
@@ -677,7 +676,7 @@ describe("session et déconnexion", () => {
     await C.restaurer();
     expect(C.account.etat).toBe("absent");
     expect(gardes()).toEqual(["gens"]);
-    // COMPTE-7 (6 décembre) : la page de connexion le dira ; remis à faux à l'ouverture suivante.
+    // La page de connexion le dit ; remis à faux à l'ouverture suivante.
     expect(C.account.sessionFermee).toBe("session");
     await inscription("Lea2");
     expect(C.account.sessionFermee).toBe(false);
@@ -857,7 +856,7 @@ describe("session et déconnexion", () => {
       autre.postMessage("deconnexion");
       autre.close();
       await vi.waitFor(() => expect(C.account.etat).toBe("absent"));
-      // La coque suit : plus de « Mon compte » ni de « Déconnexion » (le drapeau restait vrai).
+      // La coque suit : plus de « Mon compte » ni de « Déconnexion ».
       expect(accountFlag.connected).toBe(false);
       expect(vus).toEqual(["deconnexion"]);
     } finally {
@@ -897,8 +896,7 @@ describe("session et déconnexion", () => {
   });
 });
 
-// D42-148 (24 décembre) : plus aucun chemin de passkey retenu sur l'appareil, sur ordinateur comme
-// sur téléphone.
+// Aucun chemin de passkey n'est retenu sur l'appareil (D42-148).
 describe("aucun chemin de passkey retenu", () => {
   it("ordinateur : connexion « hybride » : rien de gardé ni d'envoyé", async () => {
     await inscription();
@@ -918,9 +916,8 @@ describe("aucun chemin de passkey retenu", () => {
   });
 });
 
-// Anti-robot du compte (décision du 26 novembre) : la preuve de la connexion n'est demandée
-// qu'APRÈS navigator.credentials.get et part avec connexion/fin ; celle de recup après le
-// contrôle local de la clé. Rien entre le geste et la cérémonie.
+// La preuve anti-robot de la connexion n'est demandée qu'après navigator.credentials.get et part
+// avec connexion/fin ; celle de recup après le contrôle local de la clé.
 describe("preuve anti-robot de la connexion et de la récupération", () => {
   /** Branche un navigateur qui note, au moment de la cérémonie, les requêtes et preuves déjà faites. */
   function noterAuGeste(a: FauxAuthentificateur) {
@@ -991,7 +988,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
 });
 
 describe("suppression du compte", () => {
-  // Décision du propriétaire, 26 décembre 2026 : « Supprimer mon compte » supprime toutes les identités.
+  // « Supprimer mon compte » supprime toutes les identités.
   it("suppression : identités ajoutées par une app (coffre relu) supprimées AVANT le compte, sans session ; échec : le compte reste, réessai possible", async () => {
     const texte = await inscription();
     const c = compte();

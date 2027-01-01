@@ -177,8 +177,7 @@ describe("serialize et sumsOf", () => {
     const sums = join(dirs.at(-1)!, "SHA256SUMS");
     // execFileSync lève si sha256sum sort en erreur (empreinte fausse, ligne mal formée).
     const out = execFileSync("sha256sum", ["-c", "--strict", sums], { cwd: d, encoding: "utf8" });
-    // Les coreutils récents mettent entre guillemets les noms qui contiennent une espace
-    // ('assets/a b.js': OK) : on compare les noms sans ces guillemets (CI).
+    // Les coreutils récents mettent entre guillemets les noms avec espace ('assets/a b.js': OK).
     const lines = out.trim().split("\n").map((l) => l.replace(/^'(.*)'(: OK)$/, "$1$2"));
     expect(lines).toEqual(["assets/a b.js: OK", "index.html: OK", "é.txt: OK"]);
   });

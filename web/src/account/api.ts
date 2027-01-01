@@ -4,8 +4,8 @@
 // - toutes les routes sont sous /api/account/, sauf supprimerIdentite, sans session ; le jeton de
 //   session ne part vers aucune autre route ;
 // - JSON strict : clés exactes, jamais `null` (le serveur le refuse), secrets en base64url sans
-//   bourrage ; rien dans l'URL ; credentials: "same-origin" (témoin de préproduction seulement, retiré par
-//   Caddy), sans redirection ;
+//   bourrage ; rien dans l'URL ; credentials: "same-origin" (pour le seul témoin de préproduction,
+//   retiré par Caddy), sans redirection ;
 // - un seul essai : aucune route du compte n'est rejouée d'elle-même (une écriture de
 //   coffre ou une connexion ne se renvoient qu'à la demande de l'écran).
 // Erreurs : CompteError (code du serveur, date, gen, Retry-After) ; coupure
@@ -142,10 +142,7 @@ async function requete(...args: Parameters<typeof lireTexte>): Promise<Obj> {
 
 // --- Preuve anti-robot, cérémonies ---------------------------------------------------------------
 
-/**
- * Preuve anti-robot ALTCHA, exigée par connexion/fin (après le geste) et recup (décision du
- * 26 novembre).
- */
+/** Preuve anti-robot ALTCHA, exigée par connexion/fin (après le geste) et recup. */
 export type Preuve = { altcha: string; hp: string; shown_at: string };
 /** Champs anti-robot d'une requête : jamais d'autres champs que ceux de la preuve. */
 const champsPreuve = (p: Preuve) => ({ altcha: p.altcha, hp: p.hp, shown_at: p.shown_at });
@@ -180,8 +177,7 @@ export async function connexionDebut(n: Net): Promise<Ceremonie> {
 export type Ouverture = { session: string; h: Bytes; credId: Bytes; enveloppes: Bytes[]; blobProfil: Bytes; genProfil: number };
 
 /**
- * Fin de connexion, avec la preuve anti-robot (décision du 26 novembre) : elle part ici, APRÈS
- * le geste, jamais avec connexion/debut, chargée avant le geste.
+ * Fin de connexion : la preuve anti-robot part ici, après le geste, jamais avec connexion/debut.
  */
 export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean }, p: Preuve): Promise<Ouverture> {
   const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, ...champsPreuve(p) } });
@@ -358,7 +354,7 @@ export async function fermerTelephone(n: Net, session: string, passkey: boolean)
 
 // --- Coffres, déconnexion (session) ---------------------------------------------------
 
-/** Coffre → segment d'adresse (adresses en anglais, D42-39). */
+/** Coffre → segment d'adresse (en anglais, D42-39). */
 const SORTE = { profil: "profile", prive: "private" } as const;
 
 export async function lireCoffre(n: Net, session: string, sorte: "profil" | "prive"): Promise<{ blob: Bytes; gen: number }> {

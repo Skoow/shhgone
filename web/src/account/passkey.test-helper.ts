@@ -162,7 +162,7 @@ export function fauxServeur() {
   const FAUSSE_ENTREE = b64u(rnd(32)); // le site doit l'ignorer (E_prf du moteur)
   const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
   const err = (status: number, error: string, extra = {}) => ok({ error, ...extra }, status);
-  // Un compte n'a qu'une session (13 décembre) : une nouvelle ferme la précédente.
+  // Un compte n'a qu'une session : une nouvelle ferme la précédente.
   const ouvrirSession = (h: string, cred: string | null, parRecup: boolean, cle = false) => {
     for (const [t, x] of sessions) if (x.h === h) sessions.delete(t);
     const t = b64u(rnd(32));

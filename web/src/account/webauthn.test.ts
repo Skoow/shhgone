@@ -87,8 +87,8 @@ describe("options", () => {
     expect(optionsAssertion({ challenge: "AAAA", allowCredentials: [{ type: "public-key", id: "AQID" }] }, E).allowCredentials).toEqual([{ type: "public-key", id: new Uint8Array([1, 2, 3]) }]);
   });
 
-  // Décision du 25 novembre (§18) : sur ordinateur, téléphone d'abord (QR), « cet ordinateur » en
-  // repli à la connexion seulement ; D42-59 (2 décembre) : aucune création sur l'ordinateur.
+  // Sur ordinateur : téléphone d'abord (QR), « cet ordinateur » en repli à la connexion seulement ;
+  // aucune création sur l'ordinateur (D42-59).
   it("parcours : « hybride » = hints hybrid (+ cross-platform à la création) ; défaut = rien", () => {
     const h = (o: unknown) => (o as { hints?: string[] }).hints;
     const hyb = optionsCreation(creation, "Lea", E, "hybride");

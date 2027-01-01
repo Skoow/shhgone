@@ -15,7 +15,7 @@
 //   octets, sinon « pas de PRF » (repli par la clé de récupération, §5.5). prf.enabled : vrai
 //   seulement s'il vaut exactement true.
 // - Annulation (NotAllowedError) : Error("annule"), que les écrans n'affichent pas.
-// - Parcours (décision du 25 novembre, conception §19) : « defaut » (téléphone ou tablette :
+// - Parcours (conception §19) : « defaut » (téléphone ou tablette :
 //   passkey de l'appareil, options inchangées) ; « hybride » (ordinateur : passkey gardée sur le
 //   téléphone, QR du navigateur ; indice WebAuthn niveau 3 `hints: ["hybrid"]` et, à la création,
 //   `authenticatorAttachment: "cross-platform"` pour les navigateurs qui ignorent les indices, comme
@@ -241,8 +241,8 @@ export async function obtenir(options: PublicKeyCredentialRequestOptions): Promi
 }
 
 /**
- * Deuxième geste après une création sans sortie PRF (§3.1, 2 bis ; ajout d'une passkey) : une
- * assertion locale limitée à cette passkey, défi tiré ici (rien n'est envoyé au serveur).
+ * Deuxième geste après une création sans sortie PRF (§3.1, 2 bis) : assertion locale limitée à
+ * cette passkey, défi tiré ici (rien n'est envoyé au serveur).
  */
 export async function prfApresCreation(rpId: string, credId: Uint8Array, ePrf: Uint8Array, parcours: Parcours = "defaut"): Promise<Bytes | null> {
   const a = await obtenir({

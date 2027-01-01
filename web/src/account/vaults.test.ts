@@ -324,7 +324,6 @@ describe("lecture du coffre de profil", () => {
     await expect(c.relire()).rejects.toThrow("coffre_recule");
   });
 
-  // COMPTE-1 et 2 (6 décembre).
   it("gen annoncé mais coffre illisible : jamais retenu", async () => {
     const { s, c, vus } = await banc(3, 1);
     s.blob = new Uint8Array(s.blob.length) as typeof s.blob;

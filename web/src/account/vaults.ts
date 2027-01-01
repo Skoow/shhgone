@@ -1,13 +1,12 @@
 // Les deux coffres du compte (conception compte §21.2, §21.5, §37.2 ; serveur : compte/coffres.go).
-// Forme commune, prouvée par engine/vectors/compte-v3.json : « SHH-ACCT1 » (privé, clé K_prive tirée
-// de K_compte) ou « SHH-PROF1 » (profil, clé K_profil tirée elle aussi de K_compte : plus de
-// séquestre, le serveur ne lit ni l'un ni l'autre) (9) ‖ gen (8, gros-boutiste) ‖ nonce (12) ‖
+// Forme commune, prouvée par engine/vectors/compte-v3.json : « SHH-ACCT1 » (privé, clé K_prive) ou
+// « SHH-PROF1 » (profil, clé K_profil), les deux tirées de K_compte : le serveur ne lit ni l'un ni
+// l'autre. Forme : en-tête (9) ‖ gen (8, gros-boutiste) ‖ nonce (12) ‖
 // AES-256-GCM(clé, nonce, clair, AD = en-tête ‖ h ‖ gen) ; clair = longueur (4) ‖ JSON ‖ zéros,
 // au plus petit palier de 4, 16, 64 ou 256 Kio qui le contient.
 // - Coffre de profil : pseudo, photo (≤ 64 Ko), langue, réglages, pass, photos des identités
-//   ajoutées (apps) ; RIEN d'autre (aucune clé, aucun lien). Le serveur ne peut pas l'ouvrir (séquestre retiré le 22 novembre) ; règle
-//   gardée par prudence : rien de secret n'y va. JSON strict `v: 1` ; une version inconnue n'est
-//   ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
+//   ajoutées (apps) ; rien d'autre (aucune clé, aucun lien), par prudence. JSON strict `v: 1` ;
+//   une version inconnue n'est ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
 // - Coffre privé : clés, contacts et réglages de la messagerie (CoffrePrive).
 // - Le site lit seulement (D42-225) : l'app écrit. Un gen plus petit que le plus grand vu est refusé
 //   (coffre_recule : retour en arrière du serveur ou rejeu d'un vieux coffre).
@@ -55,22 +54,15 @@ export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: 
 // --- Contenu ---------------------------------------------------------------------------------
 
 /**
- * Réglages du compte (§21.15.4 ; ceux de l'appareil seul n'y sont pas).
- * `garder_salons` et `garder_recus` (« Garder les liens que j'ouvre ») retirés avec l'historique
- * local des liens (25 novembre, spec §33) : un coffre ancien qui les porte est lu sans erreur
- * (champ inconnu ignoré) et réécrit sans eux.
+ * Réglages du compte (§21.15.4 ; ceux de l'appareil seul n'y sont pas). Un champ inconnu d'un
+ * ancien coffre est ignoré à la lecture et n'est pas réécrit.
+ * - `proposerProfil` : sans réglage (D42-65), toujours écrit `true` : la forme du coffre est
+ *   commune avec les apps (compte-v3.json).
+ * - `theme` : absent = celui de l'appareil ; écrit seulement s'il est choisi, une valeur inconnue
+ *   est lue comme absente.
+ * - `verrou` : verrou d'ouverture de l'app, `{ actif, delai }` (ms, l'un de DELAIS_VERROU) ; écrit
+ *   seulement s'il est choisi ; absent = actif, 5 min ; un délai inconnu donne le défaut.
  */
-// `proposer_profil` : plus de réglage depuis le 2 décembre (D42-65 : pseudo et photo toujours
-// proposés dans les salons) ; toujours écrit `true` (forme du coffre inchangée, vecteurs communs
-// compte-v3.json et apps, D42-20) ; une valeur `false` d'un ancien coffre est lue sans effet.
-// `theme` (5 décembre, UI §3.4) : thème clair ou sombre choisi par le bouton soleil et lune ;
-// absent = suivre le réglage de l'appareil. Écrit seulement s'il est choisi : un profil sans choix
-// garde exactement sa forme d'avant (vecteurs compte-v3.json, apps D42-20) ; une valeur inconnue
-// d'une version future est lue comme absente.
-// `verrou` (16 décembre, décision du propriétaire) : verrou d'ouverture de l'app, `{ actif, delai }`
-// (délai en ms, l'un de DELAIS_VERROU) ; il suit la personne sur un nouvel appareil. Écrit
-// seulement s'il est choisi ; absent = actif, 5 min ; un délai inconnu d'une version future est lu
-// comme absent (le sens sûr).
 export type Reglages = { proposerProfil: boolean; theme?: ThemeCompte; verrou?: ReglageVerrou };
 export const DELAIS_VERROU = [0, 60_000, 300_000, 900_000, 3_600_000] as const;
 export const DELAI_DEFAUT = 300_000;
@@ -91,8 +83,8 @@ export type Profil = {
   reglages: Reglages;
   pass: string | null;
   /**
-   * Rappel des 6 mois (28 novembre) : mois (« AAAA-MM ») de la dernière preuve que la personne a sa clé de
-   * récupération ; écrit seulement s'il est connu.
+   * Mois (« AAAA-MM ») de la dernière preuve que la personne a sa clé de récupération (rappel des
+   * 6 mois) ; écrit seulement s'il est connu.
    */
   cleVerifiee?: string;
   /** Champs inconnus de la racine, réécrits en dernier (dont `identites`, photos des identités ajoutées des apps). */
@@ -103,46 +95,41 @@ const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reg
 /** Entrée de la liste `pass`. */
 export type EntreePrivee = { id: string } & Record<string, unknown>;
 /**
- * `pass` (conception du paiement §6.2, DP-8) : pass des offres payantes, dans le coffre PRIVÉ
- * (ouvert par une passkey ou la clé de récupération, comme le profil) ; écrit seulement s'il
- * en existe (un coffre sans pass garde exactement sa forme d'avant, vecteurs compte-v3.json).
+ * `pass` (conception du paiement §6.2) : pass des offres payantes, dans le coffre privé ; écrit
+ * seulement s'il en existe (un coffre sans pass garde sa forme, vecteurs compte-v3.json).
  */
 /**
- * `cleVerifiee` (rappel des 6 mois, 28 novembre) : mois (« AAAA-MM ») de la dernière preuve que la
- * personne a sa clé de récupération (inscription, clé retapée, nouvelle clé). Au mois près, dans
- * le coffre PRIVÉ (illisible par le serveur), écrit seulement s'il est connu : un coffre sans lui
- * garde sa forme d'avant (vecteurs compte-v3.json).
+ * `cleVerifiee` : mois (« AAAA-MM ») de la dernière preuve que la personne a sa clé de
+ * récupération (inscription, clé retapée, nouvelle clé). Gardé dans le coffre privé, illisible par
+ * le serveur ; écrit seulement s'il est connu.
  */
 /**
- * Messagerie, étape 1 (conception messagerie 2026-12-14 §5, §6) : champs du coffre PRIVÉ, tous
- * facultatifs, écrits seulement s'ils existent (listes : seulement non vides, comme `pass`) : un
- * coffre sans eux garde exactement sa forme d'avant (`v: 1`). Jamais envoyés en clair au serveur.
+ * Messagerie (conception messagerie 2026-12-14 §5, §6) : champs facultatifs du coffre privé, écrits
+ * seulement s'ils existent (listes : seulement non vides), pour qu'un coffre sans eux garde sa forme
+ * (`v: 1`). Jamais envoyés en clair au serveur.
  * - `identite` : graine de la clé d'identité Ed25519 (32 octets, hex minuscule) ; SECRET.
- * - `contacts` : `ik` (hex, unique), `pseudo` (tel que vu à l'acceptation), `verifie` (vérifié
- *   en personne : QR scanné ou code de sécurité comparé), `depuis` (jour du serveur, jours depuis
- *   le 1er janvier 1970 UTC, jamais l'horloge de l'appareil).
+ * - `contacts` : `ik` (hex, unique), `pseudo` (vu à l'acceptation), `verifie` (QR scanné ou code de
+ *   sécurité comparé), `depuis` (jour du serveur depuis le 1er janvier 1970 UTC, jamais l'horloge
+ *   de l'appareil).
  * - `refuses`, `bloques` : `ik` (hex, uniques) ; jugés sur l'appareil seulement.
  * - `boite` : `s_boite` (32 octets, hex), secret de la boîte de demandes.
  * - `qr` : secret du QR en cours (16 octets, hex), à usage unique.
  * - `entree` : dernière entrée d'annuaire signée reçue du serveur (octets du moteur, hex).
- * - `niveau` : niveau de l'entrée d'annuaire (« trouvable » ou « introuvable ») choisi par la
- *   personne ; l'entrée est réécrite avec lui, jamais avec l'état d'un onglet.
- * Messagerie, étape 2 (plan du transport, décision 24 ; JSON `{ ik, s_conv }`) :
- * - `conversations` : `ik` de l'autre (hex, unique) et `S_conv` (32 octets, hex) ; SECRET. Écrit
- *   avant tout dépôt dans la boîte : retour par le point de reprise quand l'état de l'appareil
- *   est perdu.
+ * - `niveau` : « trouvable » ou « introuvable », choisi par la personne ; l'entrée est réécrite avec
+ *   lui, jamais avec l'état d'un onglet.
+ * - `conversations` (JSON `{ ik, s_conv }`) : `ik` de l'autre (unique) et `S_conv` (32 octets,
+ *   hex) ; SECRET. Écrit avant tout dépôt dans la boîte : retour par le point de reprise si l'état
+ *   de l'appareil est perdu.
  * - `appareil` : identité d'appareil exportée avant ses KeyPackages (clé d'appareil et certificat,
  *   hex, 4 096 octets au plus) ; SECRET. `revenir` exige la même clé d'appareil.
- * Apps (25 décembre 2026) :
- * - `bloquePar` (JSON `bloque_par`) : `ik` (hex, uniques) des comptes qui nous ont bloqués (mention
- *   « Tu as été bloqué » des apps) ; le site ne s'en sert pas, il le relit et le réécrit sans le
- *   perdre, après `demandes`, seulement s'il n'est pas vide.
- * - `scannes` : `ik` (hex, uniques) qui ont prouvé avoir scanné notre QR, pas encore acceptés ni refusés :
- *   la preuve a été jugée, puis le QR changé (D42-214) ; écrit après `bloque_par`.
- * - `bloquesInfos` (JSON `bloques_infos`) : pour la page « Personnes bloquées » des apps, `ik` (hex,
- *   unique), `pseudo` (nom de compte), `nom` (nom affiché), `depuis` (jour du serveur), ces quatre
- *   champs exactement ; un bloqué peut ne pas en avoir. Le site ne s'en sert pas, il le relit et le
- *   réécrit sans le perdre, après `scannes`, seulement s'il n'est pas vide.
+ * Champs des apps, que le site relit et réécrit sans s'en servir, seulement s'ils sont non vides :
+ * - `bloquePar` (JSON `bloque_par`) : `ik` des comptes qui nous ont bloqués ; écrit après
+ *   `demandes`.
+ * - `scannes` : `ik` qui ont prouvé avoir scanné notre QR, ni acceptés ni refusés (D42-214) ; écrit
+ *   après `bloque_par`.
+ * - `bloquesInfos` (JSON `bloques_infos`) : `ik`, `pseudo` (nom de compte), `nom` (nom affiché),
+ *   `depuis` (jour du serveur), ces quatre champs exactement ; un bloqué peut ne pas en avoir ;
+ *   écrit après `scannes`.
  */
 export type BloqueInfo = { ik: string; pseudo: string; nom: string; depuis: number };
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
@@ -366,8 +353,9 @@ export function coffreLu<T>(o: {
   valeur: T;
   gen: number;
   /**
-   * Gen authentifié (coffre déchiffré) plus grand que le plus grand vu : la session le retient sur l'appareil
-   * AVANT que la valeur serve (D42-43 ; campagne d'essais du 6 décembre, COMPTE-1 et 2).
+  /**
+   * Gen d'un coffre déchiffré, plus grand que le plus grand vu : la session le retient sur
+   * l'appareil avant que la valeur serve (D42-43).
    */
   surGen?: (g: number) => Promise<void>;
 }): CoffreLu<T> {

@@ -1,7 +1,5 @@
-// Thème choisi, appliqué avant le premier affichage (décision du propriétaire du 6 décembre,
-// campagne d'essais, n° 17) : script classique, bloquant, chargé dans <head> de chaque page (sans
-// script en ligne : CSP « script-src 'self' », empreinte SRI posée au build). Lit la seule clé
-// « shh-theme » (« light » ou « dark », src/app/preferences.ts) ; rien d'autre, aucune requête.
+// Applique le thème choisi avant le premier affichage : script bloquant, sans script en ligne
+// (CSP « script-src 'self' »). Lit la seule clé « shh-theme » (src/app/preferences.ts).
 (function () {
   var t = null;
   try {

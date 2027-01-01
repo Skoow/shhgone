@@ -47,9 +47,9 @@ export function fichierTexte(texte: string, entete: string, lignes: readonly str
 }
 
 /**
- * Nom du fichier de la clé (campagne d'essais du 6 décembre, COMPTE-8) : pseudo et jour, pour
- * savoir quelle clé ouvre quel compte et laquelle est la plus récente. Le pseudo n'est fait que de
- * A-Z a-z 0-9 - _ (D42-47) : rien à échapper ; autre chose (jamais attendu) est retiré.
+ * Nom du fichier de la clé : pseudo et jour, pour savoir quel compte elle ouvre et laquelle est la
+ * plus récente. Le pseudo n'est fait que de A-Z a-z 0-9 - _ (D42-47) ; tout autre caractère est
+ * retiré.
  */
 export function nomFichierCle(prefixe: string, pseudo: string, jour: string): string {
   const p = pseudo.replace(/[^A-Za-z0-9_-]/g, "");

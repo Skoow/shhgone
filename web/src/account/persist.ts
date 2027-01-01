@@ -1,24 +1,20 @@
-// Ce que le compte garde sur cet appareil (conception compte §9, D7 ; conception du compte par
-// passkey §5.5). EXCEPTION ÉCRITE à « aucun stockage navigateur » (source-rules.test.ts) : base
-// IndexedDB `shhdrop-compte`, nommée et lue seulement ici. Enregistrements chacun chiffré
-// AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base :
-// - « session » : toujours (plus de case « Rester connecté » depuis D42-65, 2 décembre) : jeton
-//   de session, h, K_compte, passkey de la session, plus grand gen vu ; effacée par « Se
-//   déconnecter » ;
-// - « cle » : clé locale de l'appareil (h, K_compte), gardée quand la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
-//   connexion redemanderait la clé de récupération (§5.5). L'écran le dit. Retirée dès qu'une passkey les ouvre ;
-// - « gens » (décision du propriétaire du 1er décembre, D42-43) : le plus grand numéro de
-//   version (`gen`) vu du coffre de profil : à la connexion
-//   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
-//   serveur). Un entier et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
-//   effacés par « Se déconnecter » avec le reste, gardés quand le serveur ferme la session.
+// Ce que le compte garde sur cet appareil (conception compte §9 ; compte par passkey §5.5).
+// Exception écrite à « aucun stockage navigateur » (source-rules.test.ts) : la base IndexedDB
+// `shhdrop-compte`, nommée et lue seulement ici. Chaque enregistrement est chiffré en AES-256-GCM
+// par une clé non extractible gardée dans la base :
+// - « session » (D42-65) : jeton, h, K_compte, passkey de la session, plus grand gen vu ;
+// - « cle » : h et K_compte, gardés quand la passkey n'ouvre pas les données ici (pas de PRF, ou
+//   sortie PRF sans enveloppe), pour ne pas redemander la clé de récupération à chaque connexion
+//   (§5.5) ; retirée dès qu'une passkey les ouvre ;
+// - « gens » (D42-43) : plus grand `gen` vu du coffre de profil, pour refuser un retour en arrière
+//   du serveur ; un entier et un SHA-256 de h, sans h, clé ni jeton. Gardé quand le serveur ferme
+//   la session.
 // Les anciens enregistrements (`ANCIENS`) sont effacés au chargement.
-// Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
-// lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
-// « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
-// redemandée. Limite (faible) : le jeton et les clés passent par une chaîne JSON le temps du
-// chiffrement ; une chaîne JavaScript ne s'efface pas.
-// Apps (D42-20) : trousseau du système à la place, même contenu.
+// Limites : la clé de chiffrement est sur le même appareil, cela ne protège que d'une lecture naïve
+// du stockage ; la vraie protection est le verrouillage de l'appareil (R13). Le jeton et les clés
+// passent par une chaîne JSON, qui ne s'efface pas.
+// « Se déconnecter » supprime la base entière, clé comprise.
+// Apps : trousseau du système à la place, même contenu.
 import { idbBackend, type Backend, type Rec } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
 
@@ -26,7 +22,7 @@ export const COMPTE_DB = "shhdrop-compte";
 const SESSION = "session";
 const CLE = "cle";
 const GENS = "gens";
-/** 60 min d'inactivité, chemin de passkey (D42-148), clé de la liste de Salons, verrou d'ouverture. */
+/** 60 min d'inactivité, chemin de passkey, clé de la liste de Salons, verrou d'ouverture. */
 const ANCIENS = ["activite", "parcours", "liste", "verrou"];
 type Id = typeof SESSION | typeof CLE | typeof GENS;
 const AAD = {
@@ -187,8 +183,8 @@ export const oublierSession = (idb: IDBFactory): Promise<void> => retirer(idb, [
 export const effacer = (idb: IDBFactory): Promise<void> => base(idb).drop();
 
 /**
- * Barre du haut des pages d'information : une session est-elle gardée sur cet appareil ? Lecture
- * locale, sans rien déchiffrer ni créer (ni jeton ni K_compte en mémoire), aucune requête.
+ * Une session est-elle gardée sur cet appareil ? (barre du haut des pages d'information) Lecture
+ * locale : rien n'est déchiffré ni créé, aucune requête.
  */
 export async function sessionGardee(idb: IDBFactory): Promise<boolean> {
   const b = base(idb);

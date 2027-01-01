@@ -1,13 +1,9 @@
-// Référencement (audit du 28 novembre) : balises de <head> des pages indexées, écrites au build par
-// le greffon infoPages (vite.config.ts), et plan du site (public/sitemap.xml, comparé par
-// seo-head.test.ts). Rien ici ne charge de ressource tierce : toutes les adresses sont celles du
-// site (origine fixe, chemin fixe, jamais de « # »), l'image d'aperçu est un fichier du site.
+// Balises de <head> des pages indexées, écrites au build par infoPages (vite.config.ts), et plan du
+// site (public/sitemap.xml). Aucune ressource tierce : adresses du site seulement, sans « # ».
 //
-// Aperçus de lien (Open Graph, carte Twitter/X) : seulement sur les pages publiques indexées.
-// Jamais sur l'application (app.html).
-// Données structurées (JSON-LD, schema.org) : sur les deux accueils seulement, WebSite et
-// Organization (le nom du service, son adresse et son logo : aucune donnée personnelle, l'éditeur
-// reste anonyme). Pas de FAQPage : Google ne l'affiche plus que pour des sites officiels ou de santé.
+// Aperçus de lien (Open Graph, carte X) : seulement sur les pages publiques indexées.
+// JSON-LD (WebSite et Organization, aucune donnée personnelle) : sur les deux accueils seulement.
+// Pas de FAQPage : Google ne l'affiche que pour les sites officiels ou de santé.
 
 export const SITE_ORIGIN = "https://shhgone.com";
 /** Image d'aperçu (scripts/gen-icons.mjs) : 1200 × 630, le format conseillé par Open Graph et X. */

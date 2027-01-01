@@ -1,4 +1,4 @@
-// check-dist.mjs (UI §14.3, A41) : le site construit, sans reste de l'ancien service.
+// check-dist.mjs : le site construit est conforme et sans reste de l'ancien service.
 import { execFileSync } from "node:child_process";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -233,7 +233,7 @@ describe("check-dist.mjs", () => {
       "assets/pow-worker-AbCd1234.js : son empreinte SHA-384 n'est pas inscrite dans le script principal (chargement sans contrôle d'intégrité)",
     ]);
     expect(prod(`const w="/assets/pow-worker-AbCd1234.js",i="${hash}";`, { "assets/pow-worker-AbCd1234.js": w })).toEqual([]);
-    // Ancien chemin (new Worker sur le fichier émis par Vite, ?worker&url) : cité sans empreinte, refusé.
+    // new Worker sur un fichier émis par Vite (?worker&url) : cité sans empreinte, refusé.
     expect(prod('new Worker("/assets/pow.worker-CqXgVHIX.js",{type:"module"});', { "assets/pow.worker-CqXgVHIX.js": w })).toEqual([
       "assets/pow.worker-CqXgVHIX.js : son empreinte SHA-384 n'est pas inscrite dans le script principal (chargement sans contrôle d'intégrité)",
     ]);
@@ -400,8 +400,8 @@ it("sonde EN_PROBE présente dans en.ts (sinon le contrôle du dictionnaire angl
   expect(readFileSync(new URL("../src/i18n/en.ts", import.meta.url), "utf8")).toContain(JSON.stringify(probe).slice(1, -1));
 });
 
-// Numéro publié (demande du 4 décembre ; release.yml : check-dist --version) : le build signé
-// affiche le numéro de l'étiquette, dans ses scripts et dans le pied de page écrit au build.
+// check-dist --version : le build signé affiche le numéro de l'étiquette, dans ses scripts et dans
+// le pied de page écrit au build.
 describe("check-dist.mjs --version", () => {
   const APP = (v: string) => PROD_INDEX.replace("<body></body>", `<body><footer><a data-build href="/verify">Version ${v}</a></footer></body>`);
   const ok = () => site({ "index.html": PROD_INDEX, "app.html": APP("1.0.1"), "assets/index-a.js": "var v=`1.0.1`;", "assets/autre-b.js": "console.info(3)" });

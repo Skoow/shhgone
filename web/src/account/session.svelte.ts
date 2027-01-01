@@ -12,7 +12,7 @@
 //   enveloppe alors qu'une sortie PRF existe : enveloppe réparée (reparation.ts) ; sinon la clé
 //   reste gardée sur l'appareil (persist.ts).
 // - Session toujours gardée sur l'appareil (persist.ts, chiffrée), jusqu'à « Se déconnecter »
-//   (décision du propriétaire du 2 décembre, D42-65 : plus de case « Rester connecté »).
+//   (D42-65).
 // - Coffre de profil (vaults.ts : pseudo, photo, langue, réglages, téléphone), chiffré par une clé tirée de
 //   K_compte ; le site le lit, l'app seule l'écrit. Le coffre privé, secrets de la messagerie, est à l'app : le serveur ne le donne au site que juste après
 //   un geste de passkey ou la clé, pour supprimer le compte avec ses identités ajoutées (supprimerTout).
@@ -75,20 +75,19 @@ class EtatCompte {
   etat = $state<"absent" | "verrouille" | "ouvert">("absent");
   profil = $state.raw<Profil | undefined>(undefined);
   /**
-   * Bandeau de §12.4 : coffre illisible, ou plus ancien que celui déjà vu sur cet appareil (« coffre_recule »,
-   * D42-43 ; décision du propriétaire du 6 décembre, campagne d'essais, n° 12 : bloqué et expliqué,
-   * rien n'est effacé ni fusionné, sortie par « Se déconnecter »).
+   * Coffre illisible, ou plus ancien que celui déjà vu sur cet appareil (D42-43) : bloqué et
+   * expliqué (§12.4), rien n'est effacé ; sortie par « Se déconnecter ».
    */
   erreur = $state.raw<"coffre_illisible" | "coffre_recule" | undefined>(undefined);
   /** Le téléphone tel que l'app le déclare dans le coffre de profil. */
   telephone = $state.raw<TelephoneDeclare | null>(null);
   /**
-   * Session fermée par le serveur : ailleurs, échue ou bannie (« session »), demande refusée par le téléphone
-   * (« refus »), ou compte supprimé (« supprime ») ; la page de connexion le dit (campagne d'essais du
-   * 6 décembre, COMPTE-7 et 22). En mémoire seulement ; remis à faux à l'ouverture suivante.
+   * Session fermée par le serveur : ailleurs, échue ou bannie (« session »), demande refusée par le
+   * téléphone (« refus ») ou compte supprimé (« supprime »). En mémoire seulement ; dit par la page
+   * de connexion, remis à faux à l'ouverture suivante.
    */
   sessionFermee = $state<false | "session" | "refus" | "supprime">(false);
-  /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
+  /** Session ouverte par la clé de récupération, pas encore renouvelée (bandeau). */
   recupere = $state(false);
   /** Nouvelle clé envoyée, réponse perdue : l'ancienne ou la nouvelle ouvre le compte, on ne sait pas laquelle. */
   cleIncertaine = $state(false);
@@ -158,8 +157,7 @@ function oublierMemoire(): void {
   ouverte = suppressionEnvoyee = null;
   oublierEtapes();
   account.etat = "absent";
-  // La coque (« Mon compte », « Déconnexion ») suit l'état, par tous les chemins : déconnexion
-  // ici ou dans un autre onglet (ecouterAutresOnglets n'appelait que oublierMemoire), session échue.
+  // La coque suit l'état par tous les chemins : déconnexion ici ou dans un autre onglet, session échue.
   deps.signalerOuvert(false);
   account.profil = account.erreur = undefined;
   account.telephone = account.infos = account.passkeys = null;
@@ -228,7 +226,7 @@ async function sauverSession(o: Ouverte): Promise<void> {
   const idb = deps.idb();
   // Session oubliée entre-temps (déconnexion ici ou dans un autre onglet) : jamais réécrite.
   if (!idb || ouverte !== o) return;
-  // Plus grand gen vu (D42-43) : retour en arrière refusé à la connexion suivante.
+  // Plus grand gen vu : un retour en arrière sera refusé à la connexion suivante (D42-43).
   await sauverGen(idb, o.h, o.profil.gen).catch(() => undefined);
   if (ouverte !== o) return;
   await sauver(idb, { jeton: o.jeton, h: o.h, kCompte: o.kCompte, credId: o.credId, parRecup: account.recupere, genProfil: o.profil.gen }).catch(() => undefined);
@@ -240,15 +238,15 @@ type Source = { blob: Uint8Array; gen: number } | { relire: number };
 async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credId: Bytes | null; recupere: boolean; cleLocale: boolean; restauree?: boolean; profil: Source }): Promise<void> {
   const avant = oublis;
   const cles = await clesDuCompte(s.kCompte);
-  // Coffre donné par le serveur à la connexion : jamais plus ancien que le dernier vu sur cet appareil
-  // pour ce compte (D42-43 ; sans base, ou autre compte : aucun contrôle).
+  // Le coffre donné à la connexion n'est jamais plus ancien que le dernier vu ici pour ce compte
+  // (D42-43 ; sans base, ou autre compte : aucun contrôle).
   const idb = deps.idb();
   const dejaVu = (idb ? await lireGen(idb, s.h).catch(() => null) : null) ?? 0;
   const src = s.profil;
   let profil: CoffreLu<Profil>;
   try {
     // Session gardée (« relire ») : son gen n'est réécrit qu'à memoriser ; le plus grand gen vu
-    // compte aussi (COMPTE-1 et 2).
+    // compte aussi.
     const gen = "relire" in src ? Math.max(src.relire, dejaVu) : src.gen;
     if (gen < dejaVu) throw new Error("coffre_recule");
     profil = coffreLu<Profil>({
@@ -259,7 +257,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
       deJson: profilDeJson,
       valeur: "blob" in src ? profilDeJson(await ouvrir("profil", cles.profil, s.h, src.blob, src.gen)) : (undefined as unknown as Profil),
       gen,
-      // Chaque gen authentifié plus grand est retenu tout de suite (D42-43), sauf si la session est oubliée depuis.
+      // Chaque gen authentifié plus grand est retenu aussitôt, sauf si la session est oubliée depuis (D42-43).
       surGen: idb ? (g) => ecrireAppareil(async () => (avant === oublis ? sauverGen(idb, s.h, g) : undefined)) : undefined,
     });
     if ("relire" in src) await profil.relire();
@@ -344,9 +342,9 @@ export async function preparerConnexion(): Promise<void> {
  * chargée d'avance ; sinon chargée maintenant, ce que Safari peut refuser). « ouvert » ; ou
  * « cle_requise » : la passkey a connecté le compte mais n'ouvre pas les données sur cet appareil
  * (pas de PRF, ou sortie PRF différente) et l'appareil n'en garde aucune clé : ouvrirAvecCle.
- * `parcours` (§19) : « hybride » sur ordinateur (passkey du téléphone, QR), « local », « defaut ».
- * `preuve` : la preuve anti-robot, demandée seulement APRÈS la cérémonie (calculée en tâche de
- * fond depuis l'ouverture de l'écran) et jointe à connexion/fin : rien entre le geste et
+ * `parcours` (§19) : « hybride » sur ordinateur (passkey du téléphone, QR), ou « defaut ».
+ * `preuve` : preuve anti-robot, demandée après la cérémonie (calculée en tâche de fond depuis
+ * l'ouverture de l'écran) et jointe à connexion/fin : rien entre le geste et
  * navigator.credentials.get.
  */
 export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preuve>): Promise<"ouvert" | "cle_requise"> {
@@ -408,8 +406,7 @@ export async function annulerCle(): Promise<void> {
 export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve>): Promise<Resultat | "recup"> {
   const r = await recupCle.lire(saisie);
   if (cleAttendue) return reparerParCle(cleAttendue, r);
-  // Preuve anti-robot de recup, demandée après le contrôle local de la clé (une clé mal recopiée
-  // ne consomme pas de défi).
+  // La preuve anti-robot vient après le contrôle local : une clé mal recopiée ne consomme pas de défi.
   let p: Preuve;
   try {
     p = await preuve();
@@ -448,13 +445,11 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
 }
 
 /**
- * Clé retapée après une connexion par passkey dont les données ne s'ouvraient pas : Env_r est lue
- * par la session de la passkey et ouverte sur l'appareil (une autre clé : cle_autre_compte). Pas de
- * recup : une seule session du site par compte, celle qu'elle ouvrirait fermerait celle
- * de la passkey, seule à pouvoir poser l'enveloppe. L'enveloppe est réparée par cette session
- * (liée et récente), qui reste la session gardée ; si aucune enveloppe ne marche après, la clé
- * reste gardée sur l'appareil (§5.5). Pas d'alerte « Votre clé de récupération a servi »
- * (COMPTE-14).
+ * Clé retapée après une connexion par passkey dont les données ne s'ouvraient pas : Env_r, lue par
+ * la session de la passkey, est ouverte sur l'appareil (autre clé : cle_autre_compte). Pas de recup :
+ * la session qu'elle ouvrirait fermerait celle de la passkey, seule à pouvoir poser l'enveloppe.
+ * Si aucune enveloppe ne marche ensuite, la clé reste gardée sur l'appareil (§5.5). Pas d'alerte
+ * « Votre clé de récupération a servi ».
  */
 async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: Bytes): Promise<Resultat> {
   let envR: Bytes;
@@ -581,7 +576,7 @@ export async function confirmerParCle(saisie: string): Promise<void> {
   recenteDepuis = cleDepuis = deps.maintenant();
 }
 
-// --- Téléphone (30 décembre 2026 ; conception du compte par passkey §3.7) --------------------------
+// --- Téléphone (conception du compte par passkey §3.7) ------------------------------------------
 
 /** Code à taper sur un téléphone pour le connecter (session récente) ; en connecter un déconnecte l'autre. */
 export async function codeTelephone(): Promise<string> {
@@ -627,11 +622,10 @@ export async function preparerAjout(): Promise<"pret" | "recent" | "attente"> {
 
 /**
  * Geste « Créer la passkey » (après preparerAjout) : « ajoutee », ou « second » (sortie PRF
- * annoncée mais pas rendue : finirAjout après un deuxième geste). Ajoutée sur cet appareil avec PRF :
- * elle ouvre les données ici (enveloppe téléversée). « Ajouter mon téléphone » (§18) : parcours
- * « hybride » (QR du navigateur) ; c'est le même ajout standard, aucun transfert de clé : la sortie
- * PRF de la passkey du téléphone, si elle revient par le QR, sert à poser son enveloppe ; sinon la
- * passkey est ajoutée sans enveloppe (repli §5.5 sur le téléphone) : « sans_prf ».
+ * annoncée mais pas rendue : finirAjout après un deuxième geste). Avec PRF, elle ouvre les données
+ * (enveloppe téléversée). « Ajouter mon téléphone » (§18) est le même ajout en parcours « hybride » :
+ * aucun transfert de clé ; sans sortie PRF par le QR, la passkey est ajoutée sans enveloppe
+ * (« sans_prf », repli §5.5).
  */
 export async function ajouterPasskey(nom: string, parcours: Parcours = "defaut"): Promise<"ajoutee" | "sans_prf" | "second"> {
   ouverteOuErreur();
@@ -668,8 +662,8 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
       if (!a.incertaine || !(await auCompte(o, a.c.credId))) throw e;
     }
     ajoutEnCours = null;
-    // Session ouverte par la clé de récupération (aucune passkey liée) : une passkey créée sur CET
-    // appareil devient « cette passkey » (essais du 28 novembre : l'ordinateur ne marquait aucune).
+    // Session ouverte par la clé de récupération (aucune passkey liée) : une passkey créée sur cet
+    // appareil devient « cette passkey ».
     if (o.credId === null && a.c.attachement === "platform" && ouverte === o) {
       lierPasskey(o, a.c.credId);
       await memoriser(o).catch(() => undefined);
@@ -828,9 +822,8 @@ export async function restaurer(): Promise<void> {
   if (!s) return;
   account.etat = "verrouille";
   account.sessionGardee = true;
-  // Barre du haut pendant la réouverture (point 2 du 4 décembre, même règle que les pages
-  // d'information) : une session gardée → « Mon compte », jamais « Se connecter » un instant.
-  // Session échue : oublierAppareil remet faux.
+  // Une session gardée affiche « Mon compte » dès la réouverture, jamais « Se connecter » un
+  // instant ; si elle est échue, oublierAppareil remet faux.
   deps.signalerOuvert(true);
   const local = idb ? await lireCle(idb, s.h) : null;
   const cleLocale = local !== null;
@@ -951,11 +944,10 @@ export function nomAppareilIci(): string {
 // --- Suppression du compte -------------------------------------------------------------------------
 
 /**
- * Supprime le compte (§21.12, §3.6), juste après une preuve (geste de passkey ou clé). D'abord les
- * identités ajoutées par une app, par leur s_boite lu dans le coffre privé, sans session
- * (décision du propriétaire, 26 décembre 2026) ; un échec arrête tout avant la suppression du compte.
- * Puis le compte ; l'appareil l'oublie, et chaque passkey est signalée inconnue au gestionnaire là où
- * l'API existe.
+ * Supprime le compte (§3.6), juste après une preuve (geste de passkey ou clé). D'abord les identités
+ * ajoutées par une app, par leur s_boite lu dans le coffre privé, sans session ; un échec arrête
+ * tout avant la suppression du compte. Puis le compte : l'appareil l'oublie, et chaque passkey est
+ * signalée inconnue au gestionnaire là où l'API existe.
  */
 export async function supprimerTout(): Promise<void> {
   const o = ouverteOuErreur();
