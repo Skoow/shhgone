@@ -128,8 +128,7 @@ func TestCheckExp(t *testing.T) {
 	}
 }
 
-// La comparaison à math.MaxUint32 ne compilait pas en 32 bits ; le jeton
-// contenant \n (ignoré par le base64 de Go) est refusé.
+// Un jeton contenant \n (ignoré par le base64 de Go) est refusé.
 func TestTokenRejectsNewline(t *testing.T) {
 	now := t0
 	s := newSigner(&now)

@@ -72,8 +72,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:pointBoite48": "§9.5 seaux du point de reprise (WebSocket des boîtes) par /48 (6/s, rafale de 360), HMAC du jour, pleins oubliés à la minute",
 	"store/lots.go:prets":           "§9.5 requêtes SQL préparées, clé : leur texte, sans aucune valeur (64 au plus)",
 	"store/lecture.go:prets":        "§9.5 requêtes SQL préparées, clé : leur texte, sans aucune valeur",
-	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
-	// adresse ni trame, perdu au redémarrage.
+	// Boîtes de la messagerie : état de transport en mémoire, aucune adresse ni trame, perdu au redémarrage.
 	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",
 	"boites/boites.go:passes":  "§9.5 laissez-passer présentés : leur SHA-256 → la connexion ouverte avec, retiré avec elle",
 	"boites/connexion.go:abos": "§9.5 abonnements d'une connexion : id de boîte → curseur de remise, empreinte du lecteur et son curseur acquitté, au plus 1 024, oubliés avec la connexion",
@@ -208,10 +207,8 @@ func TestNoUnlistedCounter(t *testing.T) {
 	}
 }
 
-// sortants : appels qui ouvrent une connexion sortante (spec §35.1) ; interdits partout, sauf
-// boucleLocale.
-// Plus aucune sortie SMTP (compte par passkey) : net/smtp est interdit
-// partout.
+// sortants : appels qui ouvrent une connexion sortante (spec §35.1) ; interdits partout, sauf boucleLocale. net/smtp
+// est interdit partout.
 var sortants = map[string]bool{
 	"http.Client": true, "http.Get": true, "http.Post": true, "http.PostForm": true, "http.Head": true,
 	"http.DefaultClient": true, "http.NewRequest": true, "http.NewRequestWithContext": true,
@@ -226,11 +223,10 @@ var sortants = map[string]bool{
 // par nom de paquet ci-dessous).
 var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": true, "crypto/tls": true}
 
-// boucleLocale : seule exception, la ligne de commande « shhdrop admin etat »
-// (cmd/shhdrop/admin_aide.go), qui lit GET /healthz/admin du serveur en marche sur la boucle
-// locale (spec §15.3 ; campagne d'essais du 6 décembre, ADMIN-12 à 17). Un seul http.Client et
-// un seul http.Transport, sans mandataire, vers 127.0.0.1 en littéral : vérifié par le texte
-// exact ci-dessous (boucleLocaleTexte), pour qu'aucune autre adresse ne s'y glisse.
+// boucleLocale : seule exception, la ligne de commande « shhdrop admin etat » (cmd/shhdrop/admin_aide.go), qui lit
+// GET /healthz/admin du serveur en marche sur la boucle locale (spec §15.3). Un seul http.Client et un seul
+// http.Transport, sans mandataire, vers 127.0.0.1 en littéral : vérifié par le texte exact ci-dessous
+// (boucleLocaleTexte), pour qu'aucune autre adresse ne s'y glisse.
 var boucleLocale = map[string]bool{"http.Client": true, "http.Transport": true}
 
 var boucleLocaleTexte = []string{
@@ -238,16 +234,14 @@ var boucleLocaleTexte = []string{
 	`c.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz/admin")`,
 }
 
-// magasins : seule sortie vers Internet, le bannissement du téléphone (internal/telephone, décision du
-// propriétaire du 29 décembre, D42-208), éteinte sans réglage : un client, une requête, trois adresses
-// d'Apple et de Google écrites en toutes lettres.
+// magasins : seule sortie vers Internet, le bannissement du téléphone (internal/telephone, D42-208), éteinte sans
+// réglage : un client, une requête, trois adresses d'Apple et de Google écrites en toutes lettres.
 var magasins = map[string]bool{"http.Client": true, "http.NewRequest": true}
 
 var magasinsAdresses = []string{"https://api.devicecheck.apple.com", "https://oauth2.googleapis.com/token", "https://playintegrity.googleapis.com"}
 
-// TestNoOutgoingHTTP : aucun client sortant hors du client de boucle locale de la ligne de commande (boucleLocale)
-// et du bannissement du téléphone (magasins) ;
-// aucun client SMTP nulle part (plus d'exception SMTP, conception du compte par passkey §8).
+// TestNoOutgoingHTTP : aucun client sortant hors du client de boucle locale de la ligne de commande (boucleLocale) et
+// du bannissement du téléphone (magasins) ; aucun client SMTP nulle part (conception du compte par passkey §8).
 func TestNoOutgoingHTTP(t *testing.T) {
 	locaux, dehors := map[string]int{}, map[string]int{}
 	var adresses []string
@@ -308,8 +302,8 @@ func TestNoOutgoingHTTP(t *testing.T) {
 	}
 }
 
-// TestPlusDeCourriel : le paquet internal/courriel n'existe plus, et aucune source du serveur
-// n'importe un paquet d'envoi d'e-mails (conception du compte par passkey §8).
+// TestPlusDeCourriel : pas de paquet internal/courriel, et aucune source du serveur n'importe un paquet d'envoi
+// d'e-mails (conception du compte par passkey §8).
 func TestPlusDeCourriel(t *testing.T) {
 	if _, err := os.Stat("courriel"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("internal/courriel existe encore :", err)
