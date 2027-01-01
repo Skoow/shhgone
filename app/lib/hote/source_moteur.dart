@@ -52,6 +52,7 @@ class SourceMoteur extends SansMoteur {
     Fonction.coupeLien,
     Fonction.cachees,
     Fonction.notes,
+    Fonction.rangeNotes,
     Fonction.gardeEpingle,
     if (_essais) ...[
       Fonction.groupes,
@@ -564,14 +565,14 @@ class SourceMoteur extends SansMoteur {
 
   Message _message(String ik, Action l) {
     // Une note née d'une épingle ne dit ni de qui elle vient, ni à qui elle répondait.
-    final garde = l['nom'] != null,
+    final garde = l['garde'] == true,
         qui = garde ? '' : (l['moi'] == true ? moi.id : l['auteur'] as String? ?? ik),
         cite = garde ? null : l['cite'] as List?,
         fin = l['fin'] as int?,
         lu = l['lu'] as int?;
     final [bool mien, bool sien] = l['epingles']! as List;
     if (!garde && personne(qui) == null) {
-      _membres[qui] = Personne(id: qui, nom: l['nom'] as String? ?? 'Ancien membre', compte: '');
+      _membres[qui] = Personne(id: qui, nom: 'Ancien membre', compte: '');
     }
     final heure = _date(l['heure']! as int), reactions = <String, Set<String>>{};
     for (final (String? id, String? e) in [
@@ -594,6 +595,8 @@ class SourceMoteur extends SansMoteur {
       epingle: mien || sien ? (mien ? moi.id : l['epingle_de'] as String? ?? ik, _date(l['epingle']! as int)) : null,
       modifie: l['modifie'] == true,
       garde: garde,
+      haut: l['haut'] == true,
+      coches: (l['coches'] as List?)?.cast<bool>(),
       repond: cite == null ? null : (cite[0] == true ? moi.id : cite[2] as String? ?? ik, cite[1] as String),
     );
   }
@@ -1434,6 +1437,20 @@ class SourceMoteur extends SansMoteur {
   @override
   void epingle(String discussion, String message, bool oui) =>
       _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui});
+
+  @override
+  void gardeNote(String note, bool oui) => _fais('garder_en_haut', {'ik': Discussion.idNotes, 'id': note, 'oui': oui});
+
+  @override
+  void poseListe(String titre, List<(String, bool)> lignes, {String? note}) => _fais('lister', {
+    'id': ?note,
+    'texte': [titre, for (final (l, _) in lignes) l].join('\n'),
+    'coches': [for (final (_, c) in lignes) c],
+  });
+
+  @override
+  void cocheNote(String note, int rang, bool oui) =>
+      _fais('cocher', {'ik': Discussion.idNotes, 'id': note, 'rang': rang, 'oui': oui});
 
   // ------------------------------------------------------------ porte et compte
 

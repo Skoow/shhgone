@@ -76,6 +76,20 @@ void main() {
       a.efface(Discussion.idNotes, notes.last.id, partout: false);
       await attend(() => a.messages(Discussion.idNotes).length == 1, 'note effacée');
 
+      // Une liste, cochée, reprise d'un coup, gardée en haut ; une note simple en devient une.
+      a.poseListe('Courses', const [('Pain', false), ('Lait', false)]);
+      await attend(() => a.messages(Discussion.idNotes).length == 2, 'liste');
+      Message liste() => a.messages(Discussion.idNotes).last;
+      a
+        ..gardeNote(liste().id, true)
+        ..cocheNote(liste().id, 1, true);
+      await attend(() => liste().haut && liste().liste!.$2.last.$2, 'en haut, une case cochée');
+      expect((liste().liste!.$1, liste().garde), ('Courses', false));
+      a.poseListe('', const [('Lait', true), ('Œufs', false)], note: liste().id);
+      await attend(() => liste().liste!.$1.isEmpty, 'liste reprise');
+      expect((liste().haut, '${liste().liste!.$2}'), (true, '[(Lait, true), (Œufs, false)]'));
+      expect(a.messages(Discussion.idNotes).first.coches, isNull);
+
       // Micro refusé : rien ne s'ouvre, et cela se sait.
       ma.permis = false;
       expect((await a.prendsVocal(ib), a.prise.value), (false, null));

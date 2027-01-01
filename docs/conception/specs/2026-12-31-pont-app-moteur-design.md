@@ -163,8 +163,8 @@ Canaux (1er janvier 2027, `2027-01-01-canaux-design.md`) : le pont les connaît,
 4. `dernier` : le dernier administrateur nomme quelqu'un avant de partir, ou ferme le canal.
 5. Aucun texte ne promet que le serveur ne peut jamais savoir qui publie : ce serait faux (conception des canaux §5).
 
-Mes notes (D42-303) : `garder_en_haut {id, oui}`, `lister {id?, texte, coches}` (sans `id`, une note neuve ; `texte` : un titre, vide ou non, puis une
-ligne par case), `cocher {id, rang, oui}`. Chaque ligne dit `garde` (née d'une épingle), `haut` et `coches`. `compte.seul` : le serveur ne connaît plus la
+Mes notes (D42-303) : `garder_en_haut {ik, id, oui}`, `lister {id?, texte, coches}` (sans `id`, une note neuve ; `texte` : un titre, vide ou non, puis une
+ligne par case), `cocher {ik, id, rang, oui}` (`ik` : celui des notes). Chaque ligne dit `garde` (née d'une épingle), `haut` et `coches`. `compte.seul` : le serveur ne connaît plus la
 session ; rien ne part.
 
 Identités ajoutées, pas branchées (D42-199) : `Action::DiscussionsDe { id, Signer }` demande une clé de puce propre à `id`, jamais envoyée au
