@@ -98,7 +98,7 @@ func fixtureAvec(t *testing.T, regler func(*config.Config)) *fixtureComptes {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cpt.db.Close(); cpt.msg.Close() })
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil); err != nil {
 		t.Fatal(err)
 	}
 	f := &fixtureComptes{cfg: cfg, cpt: cpt, d: adminDeps{presents: &adminui.Repos[compte.Presents]{}, machine: &adminui.Mesures{}, probes: sondesVides(), start: time.Now(),
@@ -247,6 +247,20 @@ func TestTableauDeBordModeration(t *testing.T) {
 		t.Fatal("banni deux fois", c)
 	}
 	if _, c := f.req(t, "POST", "/api/limited", `{"vue":"a_decider"}`); c != `{"gens":[],"total":0}` {
+		t.Fatal(c)
+	}
+}
+
+// Moments publics, vrais services : la liste, et rien d'ouvert par défaut, même avec les signalements.
+func TestTableauDeBordMoments(t *testing.T) {
+	if code, _ := fixtureAvec(t, func(c *config.Config) { c.Signalements = true }).req(t, "POST", "/api/moments", `{}`); code != 404 {
+		t.Fatal("ouverts par défaut", code)
+	}
+	f := fixtureAvec(t, func(c *config.Config) { c.Signalements, c.Moments = true, true })
+	if code, c := f.req(t, "POST", "/api/moments", `{}`); code != 200 || c != `{"moments":[],"total":0}` {
+		t.Fatal(code, c)
+	}
+	if _, c := f.req(t, "GET", "/api/state", ""); !strings.Contains(c, `"en_cours":0,"moments":0}`) {
 		t.Fatal(c)
 	}
 }

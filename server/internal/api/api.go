@@ -552,20 +552,25 @@ func jsonType(r *http.Request) bool {
 	return v[0] == "application/json" || strings.EqualFold(v[0], "application/json; charset=utf-8")
 }
 
-// validSegmentToken : segment d'un fichier de la messagerie (PUT avec un jeton FichierEnvoi, GET
-// avec un jeton FichierLecture) dont le jeton est signé et non expiré : ces requêtes ont leur propre
+// validSegmentToken : segment d'un fichier de la messagerie ou d'un Moment public (PUT avec un jeton d'envoi, GET
+// avec un jeton de lecture) dont le jeton est signé et non expiré : ces requêtes ont leur propre
 // limite (SegmentsPerMin) ; l'état du fichier est revérifié ensuite.
 func (s *server) validSegmentToken(r *http.Request) bool {
+	envoi, lecture := token.FichierEnvoi, token.FichierLecture
 	n, ok := strings.CutPrefix(r.URL.Path, "/api/boxes/files/segments/")
+	if !ok {
+		envoi, lecture = token.MomentEnvoi, token.MomentLecture
+		n, ok = strings.CutPrefix(r.URL.Path, "/api/moments/segments/")
+	}
 	if !ok || n == "" || strings.Contains(n, "/") {
 		return false
 	}
 	var kind byte
 	switch r.Method {
 	case http.MethodPut:
-		kind = token.FichierEnvoi
+		kind = envoi
 	case http.MethodGet:
-		kind = token.FichierLecture
+		kind = lecture
 	default:
 		return false
 	}
@@ -598,6 +603,9 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if s.annuaire != nil && s.annuaire.SignalementsOuverts() {
 		if m, err := s.annuaire.LireModeration(); err == nil {
 			n := m.Contestent + m.ADecider
+			if m.Moments != nil {
+				n += *m.Moments
+			}
 			sante.Moderation = &n
 		}
 	}

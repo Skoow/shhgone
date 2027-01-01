@@ -248,8 +248,13 @@ func capacityOf(cfg config.Config) api.Capacity {
 	return api.Capacity{Uploads: c.Uploads, Downloads: c.Downloads, Telephones: c.Telephones}
 }
 
-// dirFichiers : fichiers de la messagerie sous SHH_DATA_DIR.
-const dirFichiers = "fichiers"
+// dirFichiers, dirMoments : fichiers de la messagerie et Moments publics sous SHH_DATA_DIR. Les Moments : au plus SHH_STORAGE_MAX / partMoments,
+// en plus des fichiers.
+const (
+	dirFichiers = "fichiers"
+	dirMoments  = "moments"
+	partMoments = 4
+)
 
 // ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, refusés pendant leur gel. Ouverts
 // même avec SHH_FICHIERS=0, pour effacer ceux déjà gardés. En production (derrière le proxy), pas de
@@ -399,7 +404,7 @@ func emetteurJetons(origine string) string {
 
 // brancherComptes : service du compte (aucune connexion sortante, sauf telephoneDe), sur le
 // limiteur de l'API.
-func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter) error {
+func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, gate *blob.Gate) error {
 	if cpt != nil {
 		wa, err := compte.NouvellesCeremonies(cfg.Origin, cfg.WebAuthnOriginesApps)
 		if err != nil {
@@ -416,7 +421,12 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter) error
 		}
 		cpt.svc = svc
 		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
-			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements}); err != nil {
+			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin), Signalements: cfg.Signalements, Moments: cfg.Moments}); err != nil {
+			return err
+		}
+		gels := maintenance.Gels(cfg.DataDir)
+		st := &blob.Store{Dir: filepath.Join(cfg.DataDir, dirMoments), NoSparse: cfg.BehindProxy, Gate: gate}
+		if err := cpt.annuaire.OuvrirMoments(st, cfg.StorageMaxBytes/partMoments, func() bool { return gels.Gele(maintenance.Fichiers) }); err != nil {
 			return err
 		}
 	}
@@ -489,7 +499,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		if err := ouvrirFichiers(cfg, cpt, gate); err != nil {
 			return err
 		}
-		if err := brancherComptes(cfg, cpt, lim); err != nil {
+		if err := brancherComptes(cfg, cpt, lim, gate); err != nil {
 			return err
 		}
 		defer cpt.svc.Close()
@@ -575,6 +585,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		entretien.Go(func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour) })
 		entretien.Go(func() { janitor.Demandes(jctx, func() error { return cpt.svc.Echeances(cfg.Now()) }, time.Minute) })
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
+		entretien.Go(func() { janitor.Fichiers(jctx, cpt.annuaire.PurgerMoments, time.Minute) })
 		entretien.Go(func() {
 			janitor.Cles(jctx, func(ctx context.Context) error {
 				// Les laissez-passer d'abord : la connexion des boîtes les attend.

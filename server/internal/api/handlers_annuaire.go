@@ -11,6 +11,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
+	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
 // Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6 ; plan de
@@ -62,6 +63,17 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/limited/read", a.lireLimite)
 		mux.HandleFunc("POST /api/limited/contest", a.contester)
 	}
+	if a.a.MomentsOuverts() {
+		mux.HandleFunc("POST /api/moments", a.publierMoment)
+		mux.HandleFunc("POST /api/moments/list", a.listerMoments)
+		mux.HandleFunc("POST /api/moments/mine", a.mesMoments)
+		mux.HandleFunc("POST /api/moments/delete", a.supprimerMoment)
+		mux.HandleFunc("POST /api/moments/contest", a.contesterMoment)
+		mux.HandleFunc("POST /api/moments/report", a.signalerMoment)
+		mux.HandleFunc("PUT /api/moments/segments/{n}", a.envoyerMoment)
+		mux.HandleFunc("GET /api/moments/segments/{n}", a.lireMoment)
+		mux.HandleFunc("/api/moments/segments/{n}", methodNotAllowed)
+	}
 }
 
 // failAnnuaire : erreurs propres à l'annuaire, puis celles du compte (failCompte).
@@ -75,6 +87,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		}{"limited", bloque.Fin})
 	case errors.Is(err, annuaire.ErrSignalements):
 		writeErr(w, http.StatusTooManyRequests, "signalements")
+	case errors.Is(err, annuaire.ErrMomentsPleins):
+		writeErr(w, http.StatusConflict, "full")
 	case errors.Is(err, annuaire.ErrDejaContestee):
 		writeErr(w, http.StatusConflict, "deja_contestee")
 	case errors.Is(err, compte.ErrPseudoAutre):
@@ -95,6 +109,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusForbidden, "fenetre")
 	case errors.Is(err, annuaire.ErrPreuve):
 		writeErr(w, http.StatusForbidden, "preuve")
+	case errors.Is(err, segments.ErrNotFound), errors.Is(err, segments.ErrBadRequest):
+		fail(w, err)
 	case errors.Is(err, privacypass.ErrOccupe):
 		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
 	default:

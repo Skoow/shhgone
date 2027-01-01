@@ -14,8 +14,8 @@
 #                    compte est désactivé (SHH_COMPTES)
 #   SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_APP_VERSION_MIN :
 #                    apps iOS et Android (README §12), vides tant qu'aucune app n'est publiée
-#   SHH_FICHIERS, SHH_SIGNALEMENTS, SHH_CANAUX, SHH_ATTESTATION, SHH_PLAY_CLE_FILE, SHH_PLAY_CLE_PUBLIQUE :
-#                    fichiers de la messagerie, signalements, canaux et attestation de l'app (README §12), fermés par défaut
+#   SHH_FICHIERS, SHH_SIGNALEMENTS, SHH_CANAUX, SHH_MOMENTS_PUBLICS, SHH_ATTESTATION, SHH_PLAY_CLE_FILE, SHH_PLAY_CLE_PUBLIQUE :
+#                    fichiers de la messagerie, signalements, canaux, Moments publics et attestation de l'app (README §12), fermés par défaut
 #
 # Réseau : Caddy utilise le réseau de la machine (il voit donc toujours la vraie adresse
 # du client, en IPv4 comme en IPv6, sans dépendre de la traduction d'adresses de Docker).
@@ -117,6 +117,8 @@ services:
       SHH_SIGNALEMENTS: ${SHH_SIGNALEMENTS:-}
       # Canaux (1 = ouverts, D42-289) : vide = fermés, tant que tout n'est pas relu.
       SHH_CANAUX: ${SHH_CANAUX:-}
+      # Moments publics (1 = ouverts, D42-292 ; exige SHH_SIGNALEMENTS=1) : vide = fermés.
+      SHH_MOMENTS_PUBLICS: ${SHH_MOMENTS_PUBLICS:-}
       SHH_ATTESTATION: ${SHH_ATTESTATION:-}
       SHH_PLAY_CLE_FILE: ${SHH_PLAY_CLE_FILE:-}
       SHH_PLAY_CLE_PUBLIQUE: ${SHH_PLAY_CLE_PUBLIQUE:-}

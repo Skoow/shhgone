@@ -56,6 +56,8 @@ const (
 	JetonsIdentiteParJour = 1
 	// JetonsSignalementParJour : signalements par compte et par jour (D42-208).
 	JetonsSignalementParJour = 3
+	// MomentsParJour : Moments publics par identité, par sorte et par jour (D42-273).
+	MomentsParJour = 10
 	// RecherchesPer64, RecherchesPer48 : fenêtres de recherche ouvertes, clés par boîte et boîtes
 	// de demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et
 	// par /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures
@@ -205,6 +207,14 @@ func (l *Limiter) AllowDemande(h [16]byte, cred []byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.jetonsJour, l.cleLocked("demande", append(h[:], cred...)), DemandesParJour)
+}
+
+// AllowMoment : un Moment public de l'identité id, compté à l'appel ; même table, sorte « moment » et la sienne ; refus : JourRetry.
+func (l *Limiter) AllowMoment(id [16]byte, sorte uint8) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.jetonsJour, l.cleLocked("moment", append(id[:], sorte)), MomentsParJour)
 }
 
 // AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (EcrituresCoffreParHeure

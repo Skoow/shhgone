@@ -874,7 +874,7 @@ lance moderation
 attendu moderation "Bilan bilan"
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"refus_debit\":0,\"refus_capacite\":0,\"moderation\":3}"'
 SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance moderation
-grep -q "^ALERTE À décider moderation : 3 personne(s)" "$work/moderation.out2" || ko "moderation : muette ($(cat "$work/moderation.out2"))"
+grep -q "^ALERTE À décider moderation : 3 dossier(s)" "$work/moderation.out2" || ko "moderation : muette ($(cat "$work/moderation.out2"))"
 SHH_ALERTE_MAINTENANT=$((NOW + 1800)) relance moderation
 [ "$(nb_alertes "$work/moderation.out2")" = 0 ] || ko "moderation : rappel avant un jour"
 

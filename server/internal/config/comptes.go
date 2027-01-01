@@ -52,6 +52,16 @@ func comptesFromEnv(c *Config) error {
 	default:
 		return fmt.Errorf("SHH_CANAUX invalide (0 ou 1): %q", v)
 	}
+	switch v := os.Getenv("SHH_MOMENTS_PUBLICS"); v {
+	case "", "0":
+	case "1":
+		if !c.Signalements {
+			return errors.New("SHH_MOMENTS_PUBLICS=1 exige SHH_SIGNALEMENTS=1")
+		}
+		c.Moments = true
+	default:
+		return fmt.Errorf("SHH_MOMENTS_PUBLICS invalide (0 ou 1): %q", v)
+	}
 	if v := os.Getenv("SHH_COMPTES_JOUR"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 100000 {

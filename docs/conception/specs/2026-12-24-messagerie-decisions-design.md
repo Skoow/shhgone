@@ -1943,3 +1943,16 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     que sur l'ordinateur, à travers SSH : rien n'est joignable d'Internet. Un raccourci rouvre le tunnel et la page. Pas de filtre par adresse IP : elle change, elle est partagée par
     toute la box, et le tunnel est plus strict. La clé des signalements reste demandée à chaque lecture. Une commande coupe toutes les sessions.
   - **Envoi direct entre téléphones** : étude `docs/conception/etudes/2027-01-01-envoi-direct.md`, à décider.
+- **D42-292, Moments publics sur le serveur** (D42-280, D42-285 ; codé le 1er janvier 2027 : serveur et panneau ; fermé, `SHH_MOMENTS_PUBLICS`) :
+  - **Chiffrés, jamais lus** : le serveur garde des octets, leur empreinte et la signature de l'auteur. Sans session : les deux profils d'une personne ne sont pas reliés. Jamais une
+    identité jetable, introuvable ou bloquée ; 10 photos et 10 vidéos par jour ; 3 jours pour tous tant que le serveur ne connaît pas les offres (`server/internal/offres`).
+  - **Signalés** : masqués à dix comptes, sans dossier ; dossier si l'auteur conteste, et dès le premier « Danger pour un enfant ». « Laisser en ligne », « Retirer », « Retirer et bloquer ».
+  - **Écart à signaler** : la photo du dossier est celle du serveur, signée par l'auteur, et non une copie scellée par l'app de qui signale. Une copie pourrait être truquée pour accuser
+    quelqu'un. Elle n'est pas scellée une deuxième fois vers le propriétaire : un Moment public peut être ouvert par tous.
+  - **À confirmer** : un seul compte, même neuf, masque trois Moments par jour avec « Danger pour un enfant » ; 550 Mio par jour et par identité ; Moment retiré gardé 30 jours.
+  - **Limite** : D42-289 compte les Moments dans l'espace en ligne ; le serveur ne peut pas les additionner aux messages sans relier une identité à ses boîtes.
+  - **Essais** : `moments_test.go` (annuaire, api, adminui), chaque protection vérifiée par une mutation, `admin-moderation.spec.ts`. Temps : publier une photo de 5 Mio 12,4 ms, liste de 60 Moments
+    0,25 ms, mes Moments 0,35 ms.
+- **D42-293, conceptions écrites** (1er janvier 2027 ; rien de codé) : panneau sur l'ordinateur du propriétaire (`2027-01-01-panneau-local-design.md`) et Confort offert
+  (`2027-01-01-confort-offert-design.md`). À savoir : une session de 30 jours est moins stricte qu'un jeton collé à chaque fois ; les règles de Google restent à lire, et Apple est à interroger
+  avant de coder le cadeau. L'essai `jetable_recreee_apres_le_blocage_n_envoie_pas_de_demande` prouve D42-177 pour une jetable recréée.

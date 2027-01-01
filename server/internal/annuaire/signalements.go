@@ -309,7 +309,10 @@ func (s *Service) peserTx(tx *sql.Tx, id [16]byte, motif uint8) error {
 		if motif == MotifEnfant {
 			etat = ADecider
 		}
-		return s.bloquerTx(tx, d, etat)
+		if err := s.bloquerTx(tx, d, etat); err != nil {
+			return err
+		}
+		return suiviTx(tx, d)
 	case motif == MotifEnfant:
 		if force {
 			_, err := tx.Exec(`UPDATE blocages SET etat=? WHERE n=?`, ADecider, d.n)
@@ -346,8 +349,8 @@ func (s *Service) motifTx(tx *sql.Tx, b *blocage, etat int) error {
 	return err
 }
 
-// bloquerTx : la ligne b passe au niveau suivant de l'échelle, à partir de maintenant ; ses signalements ne
-// compteront plus, et ses liens d'invitation s'effacent s'ils sont refusés à ce niveau.
+// bloquerTx : la ligne b passe au niveau suivant de l'échelle, à partir de maintenant ; ses liens d'invitation s'effacent s'ils sont
+// refusés à ce niveau.
 func (s *Service) bloquerTx(tx *sql.Tx, b *blocage, etat int) error {
 	now := s.now()
 	var niveau, avant int
@@ -369,8 +372,8 @@ func (s *Service) bloquerTx(tx *sql.Tx, b *blocage, etat int) error {
 	if _, err := tx.Exec(`UPDATE blocages SET niveau=?, fin=?, debut_jour=? WHERE n=?`, niveau, fin, int64(s.jour())*jourS, b.n); err != nil {
 		return err
 	}
-	if err := suiviTx(tx, b); err != nil || niveau < niveauIdentites {
-		return err
+	if niveau < niveauIdentites {
+		return nil
 	}
 	_, err = tx.Exec(`DELETE FROM annuaire_liens WHERE boite IN (SELECT boite FROM annuaire WHERE id=?)`, b.id[:])
 	return err
@@ -662,10 +665,11 @@ func (s *Service) Decider(n int64, etat int) error {
 		}
 		if etat == Garde && b.niveau == 0 {
 			err = s.bloquerTx(tx, b, Garde)
-		} else {
-			err = suiviTx(tx, b)
 		}
 		if err != nil {
+			return err
+		}
+		if err := suiviTx(tx, b); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE blocages SET etat=?, conteste=iif(conteste=1, 2, conteste), decide_jour=? WHERE n=?`, etat, int64(s.jour())*jourS, n)
@@ -710,6 +714,8 @@ type Moderation struct {
 	Contestent int `json:"contestent"`
 	ADecider   int `json:"a_decider"`
 	EnCours    int `json:"en_cours"`
+	// Moments : dossiers de Moments publics ; nil : fermés.
+	Moments *int `json:"moments,omitempty"`
 }
 
 // LireModeration : comptés dans la base.
@@ -717,5 +723,9 @@ func (s *Service) LireModeration() (m Moderation, err error) {
 	err = s.lecture.QueryRow(`SELECT count(*) FILTER (WHERE `+VueContestent.condition()+`), count(*) FILTER (WHERE `+VueADecider.condition()+`),
 		count(*) FILTER (WHERE `+VueEnCours.condition()+`)
 		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours)
+	if err == nil && s.MomentsOuverts() {
+		m.Moments = new(int)
+		err = s.lecture.QueryRow(`SELECT count(*) FROM moments WHERE dossier=1`).Scan(m.Moments)
+	}
 	return m, err
 }

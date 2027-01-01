@@ -291,7 +291,7 @@ function fermer(message) {
   copie = null; actionsPossibles = false; points = [];
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   oublierVersions();
-  bannisVus = ''; gensVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
+  bannisVus = ''; gensVus = ''; momentsVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
@@ -321,13 +321,14 @@ async function appel(methode, chemin, corps) {
       : { Authorization: 'Bearer ' + s.jeton, 'Content-Type': 'text/plain' },
     body: corps, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     // Tunnel figé : la lecture échoue. Actions : au-delà de l'échéance du serveur (20 s).
-    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : corps instanceof File ? 3600000 : 30000)]),
+    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : corps instanceof File ? 3600000 : chemin === '/api/moments/file' ? 300000 : 30000)]),
   });
   const date = Date.parse(r.headers.get('Date'));
   if (date) decalage = date - Date.now();
-  const json = await r.json().catch(() => null);
+  const binaire = r.headers.get('Content-Type') === 'application/octet-stream';
+  const lu = await (binaire ? r.blob() : r.json()).catch(() => null);
   if (session !== s) throw new Error('session fermée');
-  return { ok: r.ok, statut: r.status, json };
+  return { ok: r.ok, statut: r.status, json: binaire ? null : lu, octets: binaire ? lu : null };
 }
 
 // lirePage : le script que sert ce port, demandé sans le jeton : est-ce bien notre serveur, à la même
@@ -407,6 +408,7 @@ async function suivre(s) {
     suivreHistorique();
     suivreBannis();
     suivreGens();
+    suivreMoments();
     if (tour % 10 === 0) {
       chargerEntretien();
       if (!versionsLues) chargerVersions();
@@ -516,7 +518,7 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
 
 let comptesActifs = false;
 let fichiersActifs = false;
-let signalementsActifs = false;
+let signalementsActifs = false, momentsActifs = false;
 let page = 0;
 let bannisVus = ''; // nombre de bannis et jour de la liste affichée
 let numero = ''; // « B-… » cherché ; vide : toute la liste
@@ -536,6 +538,7 @@ function sections(s) {
   comptesActifs = !!s.comptes_actif;
   fichiersActifs = !!s.fichiers_actif;
   signalementsActifs = !!s.signalements_actif;
+  momentsActifs = !!s.moments_actif;
   montrerVue();
 }
 
@@ -803,6 +806,14 @@ $('chercher').addEventListener('submit', async (ev) => {
 const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTIFS[a.motif - 1] + ', ' + DUREES[a.niveau]
   + (a.etat === ETAT_LEVE ? ', levé' : a.etat === ETAT_GARDE ? ', maintenu' : ''), 'meta'));
 
+function telecharger(blob, nom) {
+  const a = el('a'), url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 // boutonTextes : les textes encore chiffrés d'une personne, dans un fichier que le programme de lecture ouvre.
 function boutonTextes(n, resultat) {
   const b = el('button', 'Télécharger les textes', 'discret serveur');
@@ -816,11 +827,7 @@ function boutonTextes(n, resultat) {
     majBoutons();
     if (!r) return;
     if (!r.ok || !r.json || r.json.introuvable) { resultat.textContent = r.ok ? 'Ces textes sont déjà effacés.' : PAS_SUR; return; }
-    const a = el('a'), url = URL.createObjectURL(new Blob([JSON.stringify(r.json)], { type: 'application/json' }));
-    a.href = url;
-    a.download = 'signalements-' + (r.json.nom || n) + '.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    telecharger(new Blob([JSON.stringify(r.json)], { type: 'application/json' }), 'signalements-' + (r.json.nom || n) + '.json');
     resultat.textContent = 'Fichier téléchargé, à ouvrir avec le programme de lecture.';
   });
   return b;
@@ -870,6 +877,96 @@ function lignePersonne(g) {
   if (aJuger) bouton(g.niveau ? 'Maintenir' : 'Bloquer', 'garder', g.niveau ? 'maintenir le blocage' : 'bloquer selon l’échelle', g.niveau ? 'Blocage maintenu.' : 'Bloqué.');
   if (g.compte) bouton('Bannir', 'bannir', 'bannir ce compte', 'Banni. Le compte sera effacé dans 7 jours ; « Comptes bannis » permet de le rendre.');
   if (g.motifs.length || g.conteste) boutons.append(boutonTextes(g.n, resultat));
+  li.append(texte, boutons, resultat);
+  return li;
+}
+
+// ----- Moments publics signalés (D42-292) -----
+
+// Ni image, ni aperçu : le serveur ne garde que des octets chiffrés, que le programme de lecture ouvre.
+let momentsVus = '', listesMoments = 0;
+
+function suivreMoments() {
+  const { r, p } = ici(), m = dernierEtat && dernierEtat.moderation;
+  if (r !== 'moderation' || p !== 'moments' || !m) return;
+  const cle = m.moments + ' ' + Math.floor(heureServeur() / 60);
+  if (cle === momentsVus || document.querySelector('#moments-liste .arme')) return;
+  momentsVus = cle;
+  chargerMoments();
+}
+
+async function chargerMoments() {
+  const n = ++listesMoments, r = await envoyer('POST', '/api/moments', {});
+  if (!r || n !== listesMoments) return;
+  const box = $('moments-liste'), etat = $('moments-etat');
+  if (!r.ok || !r.json) {
+    etat.textContent = 'Lecture impossible, nouvel essai en cours.';
+    setTimeout(() => { momentsVus = ''; }, 2000);
+    return;
+  }
+  const { moments, total } = r.json;
+  etat.textContent = total === 0 ? 'Aucun Moment à juger.' : total > moments.length ? 'Les ' + moments.length + ' premiers sur ' + nombre.format(total) + '.' : '';
+  const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
+  const lignes = moments.map((m) => la.get(JSON.stringify(m)) || ligneMoment(m));
+  [...box.children].forEach((li, i) => { if (li.decidee) lignes.splice(Math.min(i, lignes.length), 0, li); });
+  box.replaceChildren(...lignes);
+  if (box.contains(focus)) focus.focus({ preventScroll: true });
+  majBoutons();
+}
+
+// boutonMoment : le Moment encore chiffré, avec la signature de son auteur.
+function boutonMoment(m, resultat) {
+  const b = el('button', 'Télécharger', 'discret serveur');
+  b.type = 'button';
+  b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    b.enVol = true;
+    majBoutons();
+    const r = await envoyer('POST', '/api/moments/file', { m: m.m });
+    b.enVol = false;
+    majBoutons();
+    if (!r) return;
+    if (!r.ok || !r.octets) { resultat.textContent = r.ok ? 'Ce Moment est déjà jugé.' : PAS_SUR; return; }
+    telecharger(r.octets, 'moment-' + m.m + '.bin');
+    resultat.textContent = 'Fichier téléchargé, à ouvrir avec le programme de lecture.';
+  });
+  return b;
+}
+
+function ligneMoment(m) {
+  const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
+  li.cle = JSON.stringify(m);
+  resultat.setAttribute('role', 'status');
+  const qui = m.nom || 'Nom non public', quoi = m.video ? 'Vidéo' : 'Photo', retire = m.etat === 3;
+  tete.append(el('span', qui));
+  if (m.conteste === 1) tete.append(pastille('attention', 'Conteste'));
+  texte.append(tete, el('p', quoi + (retire ? ' retirée' : ' masquée') + ' · ' + MOTIFS[m.motif - 1] + ' (' + (m.motifs.find((x) => x.motif === m.motif) || { total: 0 }).total + ')'
+    + (m.fin === 0 ? ' · supprimée par l’auteur' : m.fin <= heureServeur() ? ' · durée finie' : ' · visible jusqu’au ' + heureFr(m.fin) + ' si elle est laissée en ligne'), 'meta'));
+  const autres = m.motifs.filter((x) => x.motif !== m.motif);
+  if (autres.length) texte.append(el('p', 'Aussi signalée : ' + autres.map((x) => MOTIFS[x.motif - 1] + ' (' + x.total + ')').join(', '), 'meta'));
+  const bouton = (nom, action, confirme, dit) => {
+    const b = el('button', nom, (action === 'bloquer' ? 'detruire' : 'discret') + ' serveur');
+    b.type = 'button';
+    confirmer(b, () => [confirme, async () => {
+      const r = await envoyer('POST', '/api/moments/action', { m: m.m, action });
+      if (!r) return;
+      if (!r.ok || !r.json) { resultat.textContent = messageErreur(r); return; }
+      li.className = 'leve';
+      li.cle = '';
+      li.decidee = true;
+      li.tabIndex = -1;
+      li.replaceChildren(el('p', qui + ' : ' + (r.json.introuvable ? 'déjà jugé.' : dit)));
+      li.focus({ preventScroll: true });
+      reveiller();
+    }]);
+    boutons.append(b);
+  };
+  // Plus rien à remettre en ligne : la même décision classe le dossier et efface le Moment.
+  if (m.fin <= heureServeur()) bouton('Classer', 'laisser', 'classer et effacer ce Moment', 'Dossier classé, Moment effacé.');
+  else bouton('Laisser en ligne', 'laisser', 'laisser ce Moment en ligne', 'Moment laissé en ligne.');
+  bouton(retire ? 'Maintenir le retrait' : 'Retirer', 'retirer', retire ? 'maintenir le retrait' : 'retirer ce Moment', retire ? 'Retrait maintenu.' : 'Moment retiré.');
+  bouton('Retirer et bloquer', 'bloquer', 'retirer ce Moment et bloquer son auteur', 'Moment retiré, auteur bloqué selon l’échelle.');
+  boutons.append(boutonMoment(m, resultat));
   li.append(texte, boutons, resultat);
   return li;
 }
@@ -1107,6 +1204,7 @@ function feuxModeration(e) {
   return [
     m.contestent > 0 && compter(m.contestent, 'Modération', 'attention', m.contestent === 1 ? '1 personne conteste son blocage' : nombre.format(m.contestent) + ' personnes contestent leur blocage', '#moderation/contestent'),
     m.a_decider > 0 && compter(m.a_decider, 'Modération', 'grave', pluriel(m.a_decider, 'personne', 'personnes') + ' à juger', '#moderation/decider'),
+    m.moments > 0 && compter(m.moments, 'Modération', 'grave', pluriel(m.moments, 'Moment', 'Moments') + ' à juger', '#moderation/moments'),
   ];
 }
 
@@ -1878,6 +1976,8 @@ const PAGES = {
     { id: 'contestent', nom: 'Contestent', icone: 'moderation', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'contestent') },
     { id: 'decider', nom: 'À décider', icone: 'faute', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'a_decider') },
     { id: 'cours', nom: 'En cours', icone: 'temps', g: 'Signalements', si: () => signalementsActifs, sous: (e) => combien(e, 'en_cours') },
+    { id: 'moments', nom: 'Moments', icone: 'faute', g: 'Signalements', si: () => momentsActifs,
+      sous: (e) => (!e.moderation ? 'Base illisible' : e.moderation.moments ? pluriel(e.moderation.moments, 'Moment', 'Moments') + ' à juger' : 'Aucun') },
     { id: 'nom', nom: 'Chercher un nom', icone: 'compteur', g: 'Signalements', si: () => signalementsActifs, sous: () => 'Signalé, bloqué ou en attente' },
     { id: 'bannir', nom: 'Bannir un compte', icone: 'moderation', g: 'Bannissements', sous: () => 'Bloqué tout de suite, effacé dans 7 jours' },
     { id: 'bannis', nom: 'Comptes bannis', icone: 'compteur', g: 'Bannissements', sous: (e) => (!e.comptes ? 'Base illisible' : e.comptes.bannis ? nombre.format(e.comptes.bannis) : 'Personne') },
@@ -2054,7 +2154,7 @@ function montrerVue() {
 addEventListener('hashchange', () => {
   montrerVue();
   for (const li of document.querySelectorAll('.gens > li')) if (li.decidee) li.remove();
-  gensVus = '';
+  gensVus = ''; momentsVus = '';
   majPoints();
   const { r, p, choisie } = ici(), h = choisie ? $('t-' + r + '-' + p) : $('s-' + r).querySelector('h2');
   if (choisie) $('p-' + r + '-' + p).querySelector('.lecture').scrollTop = 0;

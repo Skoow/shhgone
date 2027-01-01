@@ -20,6 +20,9 @@ const (
 	// FichierEnvoi, FichierLecture : segments d'un fichier de la messagerie.
 	FichierEnvoi   byte = 'e'
 	FichierLecture byte = 'l'
+	// MomentEnvoi, MomentLecture : segments d'un Moment public.
+	MomentEnvoi   byte = 'm'
+	MomentLecture byte = 'n'
 )
 
 // ErrInvalid : jeton malformé, falsifié, expiré ou destiné à autre chose.

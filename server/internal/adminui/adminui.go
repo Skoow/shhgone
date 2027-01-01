@@ -57,6 +57,8 @@ type Config struct {
 	Comptes *Comptes
 	// Moderation : signalements et blocages (SHH_SIGNALEMENTS=1 ; nil sinon).
 	Moderation *Moderation
+	// Moments : Moments publics signalés (SHH_MOMENTS_PUBLICS=1 ; nil sinon).
+	Moments *Moments
 	// Historique : les historique.MaxJours derniers jours finis et tous les mois finis de stats.db (D42-57) ; nil :
 	// historique indisponible, route refusée comme inconnue.
 	Historique func() (Historique, error)
@@ -199,6 +201,9 @@ type file struct {
 //	POST /api/ban                { pseudo, motif }
 //	POST /api/limited               { vue, pseudo? } : personnes signalées (moderation.go)
 //	POST /api/limited/texts         { n } : ses textes, encore scellés
+//	POST /api/moments               {} : Moments publics à juger (moments.go)
+//	POST /api/moments/file          { m } : énoncé signé et octets encore chiffrés
+//	POST /api/moments/action        { m, action: "laisser", "retirer" ou "bloquer" }
 //	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
@@ -388,6 +393,17 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.textes(w, r)
 		default:
 			a.limitesAction(w, r)
+		}
+	case "POST /api/moments", "POST /api/moments/action", "POST /api/moments/file":
+		switch {
+		case a.c.Moments == nil:
+			refuse(w)
+		case r.URL.Path == "/api/moments":
+			a.moments(w, r)
+		case r.URL.Path == "/api/moments/file":
+			a.momentFichier(w, r)
+		default:
+			a.momentAction(w, r)
 		}
 	default:
 		refuse(w)

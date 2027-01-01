@@ -500,32 +500,10 @@ func complet(masque []byte, segs int) bool {
 	return true
 }
 
-// LectureFichier : un segment lu en flux, coupé dès que le fichier est effacé. À fermer.
-type LectureFichier struct {
-	*blob.Section
-	ctx context.Context
-	fin func()
-}
-
-func (x *LectureFichier) Read(p []byte) (int, error) {
-	if x.ctx.Err() != nil {
-		return 0, context.Cause(x.ctx)
-	}
-	return x.Section.Read(p)
-}
-
-// Context : annulé à l'effacement du fichier (cause segments.ErrRevoked), ou par le parent.
-func (x *LectureFichier) Context() context.Context { return x.ctx }
-
-func (x *LectureFichier) Close() error {
-	x.fin()
-	return x.Section.Close()
-}
-
 // LireSegment : segment n du fichier prêt id pour le lecteur attendu d'empreinte l
 // (EtatFichier.Lecteur). Refus : ErrFichier ; segments.ErrBadRequest (n) ; segments.ErrBudget
 // (segments.ReadBudget par lecteur : le fichier deux fois).
-func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n int) (_ *LectureFichier, err error) {
+func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n int) (_ *segments.Lecture, err error) {
 	// Inscrite avant la vérification : un effacement coupe la lecture, ou elle ne le voit plus.
 	ctx, fin := s.fic.flux.Start(ctx, nomBlob(id))
 	defer func() {
@@ -563,5 +541,5 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 		sec.Close()
 		return nil, segments.ErrBudget
 	}
-	return &LectureFichier{Section: sec, ctx: ctx, fin: fin}, nil
+	return segments.NewLecture(ctx, sec, fin), nil
 }

@@ -38,9 +38,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Tout fermer** (D42-267) : fait sur le serveur, le site, le panneau et le moteur (`maintenance.rs`). App : l'écran de maintenance.
 - **Mes listes, retouche des prises, carte par groupes** (D42-268) : maquette faite. Catégories : faites dans le moteur (D42-281). App : les montrer. Reste : carte par groupes après les groupes ; retouche avec l'interface.
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
-- **Moments publics et signalements** (D42-275) : maquettes de l'app et du panneau faites. Conception du serveur écrite
-  (`docs/conception/specs/2026-12-31-moments-publics-design.md`) : à reprendre selon D42-280 (chiffrés, non lus, photo et vidéo prises à l'instant) ; restent conservation et transmission aux autorités
-  avec l'avocat, puis à coder. L'échelle des blocages (D42-208), sa condition, est faite sur le serveur, fermée. Public fermé d'ici là.
+- **Moments publics** (D42-292) : serveur et panneau faits, fermés (`SHH_MOMENTS_PUBLICS`). Reste (conception `2026-12-31-moments-publics-design.md` §9) : moteur, lecture d'un Moment signalé,
+  « Vu par », durées des offres, écrans, filtre demandé par Apple et Google, conservation et autorités avec l'avocat, registre et analyse d'impact.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
 - **Deux offres** (D42-280) : Confort 3,50 €, Premium 5,50 € ; contenu de Premium montré au propriétaire, à valider.
 - **Neuvième série de retours** (D42-280) : maquette, puis moteur (membres hors contacts, lien et invitations de groupe, jetable prolongée, thème à deux), puis app.
@@ -334,7 +333,7 @@ Essais sur de vrais téléphones
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208, D42-287, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Moteur : attestation, envoi,
   « signaler et bloquer » d'un seul geste, lecture et contestation de son blocage faits. Reste (§8) :
-  écrans, clé du propriétaire à créer (`shhlire cle`) et sa partie publique dans l'app, photos, réponses écrites, ce que l'échelle retire dans les groupes, canaux et Moments publics, avocat.
+  écrans, clé du propriétaire à créer (`shhlire cle`) et sa partie publique dans l'app, photos d'une conversation signalée, réponses écrites, ce que l'échelle retire dans les groupes et canaux, avocat.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir

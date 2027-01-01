@@ -64,7 +64,7 @@ func TestSetupComptesActive(t *testing.T) {
 // transmise avec ou sans compte.
 func TestReglages(t *testing.T) {
 	cfg := config.Config{DataDir: t.TempDir(), Origin: origineTest, AppVersionMin: [3]int{1, 4, 0}}
-	if err := brancherComptes(cfg, nil, nil); err != nil {
+	if err := brancherComptes(cfg, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r := reglages(cfg, nil, api.Turn{}); r.Comptes != nil || r.Annuaire != nil || r.Boites != nil || r.Origin != "" ||
@@ -79,7 +79,7 @@ func TestReglages(t *testing.T) {
 	}
 	defer cpt.db.Close()
 	defer cpt.msg.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil || cpt.svc == nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil); err != nil || cpt.svc == nil {
 		t.Fatal(err)
 	}
 	if r := reglages(cfg, cpt, api.Turn{}); r.Comptes != cpt.svc || r.Annuaire != cpt.annuaire || r.Boites != cpt.boites ||
@@ -98,7 +98,7 @@ func TestBrancherComptesEffacement(t *testing.T) {
 	}
 	defer cpt.db.Close()
 	defer cpt.msg.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil); err != nil {
 		t.Fatal(err)
 	}
 	h := inscrireTest(t, cpt.db, cpt.cles, "lea")

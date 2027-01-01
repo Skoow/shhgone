@@ -298,7 +298,38 @@ END;
 CREATE TRIGGER blocages_identite AFTER DELETE ON annuaire WHEN OLD.h IS NULL BEGIN
   DELETE FROM signalements WHERE id=OLD.id;
   DELETE FROM blocages WHERE id=OLD.id;
-END`
+END;
+` + ddlMoments
+
+// ddlMoments (D42-292 ; conception docs/conception/specs/2026-12-31-moments-publics-design.md ; accès par internal/annuaire).
+// moments : fin (heures depuis 1970 UTC ; 0 : supprimé par l'auteur), masque (segments reçus ; NULL : complet), etat (0 visible, 1 masqué,
+// 2 laissé en ligne, 3 retiré), dossier (attend le propriétaire), conteste (0 non, 1 attend, 2 répondu), texte (contestation scellée).
+// signalements_moments : lien (empreinte à clé de la personne et du Moment), compte (il compte pour le seuil). Jamais sauvegardées.
+var ddlMoments = `CREATE TABLE moments(
+  m BLOB PRIMARY KEY CHECK(` + blobN("m", 16) + `),
+  id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2)),
+  morceaux INTEGER NOT NULL CHECK(morceaux BETWEEN 1 AND 800),
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
+  empreinte BLOB NOT NULL CHECK(` + blobN("empreinte", 32) + `),
+  sig BLOB NOT NULL CHECK(` + blobN("sig", 64) + `),
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0),
+  masque BLOB CHECK(masque IS NULL OR (typeof(masque)='blob' AND length(masque) BETWEEN 1 AND 2)),
+  etat INTEGER NOT NULL DEFAULT 0 CHECK(etat BETWEEN 0 AND 3),
+  dossier INTEGER NOT NULL DEFAULT 0 CHECK(dossier IN (0,1)),
+  motif INTEGER NOT NULL DEFAULT 0 CHECK(motif BETWEEN 0 AND 6),
+  conteste INTEGER NOT NULL DEFAULT 0 CHECK(conteste BETWEEN 0 AND 2),
+  decide_jour INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("decide_jour") + `),
+  texte BLOB CHECK(texte IS NULL OR (` + blobN("texte", TailleTexte) + `))) WITHOUT ROWID;
+CREATE INDEX moments_id ON moments(id, fin);
+CREATE INDEX moments_fin ON moments(fin);
+CREATE INDEX moments_dossiers ON moments(m) WHERE dossier=1;
+CREATE TABLE signalements_moments(
+  lien BLOB PRIMARY KEY CHECK(` + blobN("lien", 32) + `),
+  m BLOB NOT NULL REFERENCES moments(m) ON DELETE CASCADE,
+  motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 6),
+  compte INTEGER NOT NULL CHECK(compte IN (0,1))) WITHOUT ROWID;
+CREATE INDEX signalements_moments_m ON signalements_moments(m)`
 
 // TailleTexte : texte scellé d'un signalement ou d'une contestation, toujours cette taille.
 const TailleTexte = 16384

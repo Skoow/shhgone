@@ -1,6 +1,6 @@
 // Modération du tableau de bord (D42-208), vrai serveur : des blocages écrits dans sa base, montrés, puis décidés.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Page } from "@playwright/test";
@@ -11,10 +11,11 @@ const JOUR = 86400, HEURE = 3600;
 let srv: TestServer;
 let db: DatabaseSync;
 
-test.beforeEach(async () => {
-  srv = await startServer({ comptes: { cle: randomBytes(32), admin: JETON }, env: { SHH_SIGNALEMENTS: "1" } });
+async function demarrer(env?: Record<string, string>): Promise<void> {
+  srv = await startServer({ comptes: { cle: randomBytes(32), admin: JETON }, env: { SHH_SIGNALEMENTS: "1", ...env } });
   db = new DatabaseSync(join(srv.dataDir, "comptes.db"), { timeout: 5000 });
-});
+}
+test.beforeEach(() => demarrer());
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   db.close();
@@ -172,4 +173,56 @@ test("identité ajoutée : aucun bouton « Bannir » ; rien en attente : les pag
   await expect(page.locator("#gens-cours > li").getByRole("button")).toHaveText(["Débloquer", "Télécharger les textes"]);
   await page.goto(`${srv.adminOrigin}/#moderation/contestent`);
   await expect(page.locator("#gens-contestent-etat")).toHaveText("Personne ne conteste.");
+});
+
+/** Un Moment public à juger, ligne et octets ; fin : heures à partir de maintenant, 0 : supprimé par l'auteur. */
+function moment(nom: string, o: { video?: boolean; motif: number; etat?: number; conteste?: number; fin?: number }): { m: Buffer; octets: Buffer } {
+  personne({ nom, niveau: 0, motif: 1 });
+  const m = randomBytes(16), octets = randomBytes(48 + 65552), id = (db.prepare("SELECT id FROM annuaire WHERE canon=?").get(nom) as { id: Uint8Array }).id;
+  mkdirSync(join(srv.dataDir, "moments"), { recursive: true });
+  db.prepare(`INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, etat, dossier, motif, conteste, decide_jour)
+    VALUES(?,?,?,1,1,zeroblob(32),zeroblob(64),?,?,1,?,?,?)`).run(m, id, o.video ? 2 : 1, o.fin === 0 ? 0 : Math.floor(maintenant() / HEURE) + (o.fin ?? 50),
+    o.etat ?? 1, o.motif, o.conteste ?? 0, o.etat === 3 ? jour() : 0);
+  writeFileSync(join(srv.dataDir, "moments", m.toString("base64url")), octets);
+  db.prepare("INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(?,?,?,1)").run(randomBytes(32), m, o.motif);
+  return { m, octets };
+}
+
+test("Moments signalés : jamais l'image, trois décisions, un fichier encore chiffré", async ({ page }) => {
+  db.close();
+  await srv.dispose();
+  await demarrer({ SHH_MOMENTS_PUBLICS: "1" });
+  const danger = moment("martin_l", { motif: 5 });
+  const retire = moment("ines_b", { video: true, motif: 1, etat: 3, conteste: 1 });
+  const parti = moment("leo_b", { motif: 5, fin: 0 });
+  await ouvrir(page, "accueil");
+  await expect(page.locator("#feux")).toContainText("3 Moments à juger");
+  await page.goto(`${srv.adminOrigin}/#moderation/moments`);
+  const l = page.locator("#moments-liste > li"), ligne = (nom: string) => l.filter({ hasText: nom });
+  await expect(l).toHaveCount(3);
+  await expect(page.locator("#moments-liste").locator("img, video, canvas")).toHaveCount(0);
+  await expect(ligne("martin_l")).toContainText("Photo masquée · Danger pour un enfant (1)");
+  await expect(ligne("ines_b")).toContainText("Vidéo retirée · Harcèlement ou menaces (1)");
+  await expect(ligne("ines_b")).toContainText("Conteste");
+  await expect(ligne("leo_b")).toContainText("supprimée par l’auteur");
+  const [fichier] = await Promise.all([page.waitForEvent("download"), ligne("martin_l").getByRole("button", { name: "Télécharger" }).click()]);
+  expect(fichier.suggestedFilename()).toBe(`moment-${danger.m.toString("base64url")}.bin`);
+  const lu = readFileSync(await fichier.path());
+  expect(lu.subarray(0, 17).toString()).toBe("shhgone/v1/moment");
+  expect(lu.subarray(-danger.octets.length).equals(danger.octets)).toBe(true);
+  const etat = (m: Buffer) => db.prepare("SELECT etat, dossier, conteste FROM moments WHERE m=?").get(m);
+  await decider(page, ligne("ines_b"), "Laisser en ligne");
+  await expect.poll(() => etat(retire.m)).toMatchObject({ etat: 2, dossier: 0, conteste: 2 });
+  await decider(page, ligne("martin_l"), "Retirer et bloquer");
+  await expect(ligne("martin_l")).toContainText("Moment retiré, auteur bloqué");
+  expect(etat(danger.m)).toMatchObject({ etat: 3, dossier: 0 });
+  expect(db.prepare("SELECT niveau, motif FROM blocages WHERE etat=3").all()).toEqual([{ niveau: 1, motif: 5 }]);
+  await decider(page, ligne("leo_b"), "Classer");
+  await expect.poll(() => etat(parti.m)).toBeUndefined();
+});
+
+test("Moments fermés : aucune page", async ({ page }) => {
+  await ouvrir(page, "moderation");
+  await expect(page.locator("#lignes-moderation")).toContainText("En cours");
+  await expect(page.locator("#lignes-moderation")).not.toContainText("Moments");
 });

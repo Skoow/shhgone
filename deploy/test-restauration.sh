@@ -241,7 +241,9 @@ setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comp
 	 INSERT INTO attentes(h, geste, fin, par_cle) SELECT h, 4, 4102444800, 1 FROM comptes;
 	 INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat, conteste) SELECT 1, h, 1, 1, 1, 86400, 4102444800, 0, 1 FROM comptes LIMIT 1;
 	 INSERT INTO contestations(n, texte) VALUES(1, x'$signale');
-	 INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(32), h, 86400, 1, 1, x'$signale' FROM comptes LIMIT 1;"
+	 INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(32), h, 86400, 1, 1, x'$signale' FROM comptes LIMIT 1;
+	 INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, dossier, texte) SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 9999999, 1, x'$signale' FROM comptes LIMIT 1;
+	 INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(zeroblob(32), zeroblob(16), 5, 1);"
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
 check "envoi bloqué : coupé au bout d'une minute" \
 	grep -qF -- '--connect-timeout 15 --speed-limit 1 --speed-time 60' "$here/sauvegarder.sh"
@@ -271,6 +273,8 @@ check "comptes : la copie n'a aucune demande de contact" test "$(sqlite3 "$work/
 check "comptes : la copie n'a aucun geste demandé" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM attentes;')" = 0
 check "comptes : la copie n'a ni signalement ni contestation, et garde les blocages" \
 	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM signalements), (SELECT count(*) FROM contestations), (SELECT count(*) FROM blocages);')" = "0|0|1"
+check "comptes : la copie n'a aucun Moment public" \
+	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM moments) + (SELECT count(*) FROM signalements_moments);')" = 0
 refuse "comptes : aucun octet d'un texte de signalement dans la copie déchiffrée" grep -qaF -- "$(printf '\310%.0s' $(seq 1 64))" "$work/cclair.db"
 refuse "comptes : aucun octet d'une demande dans la copie déchiffrée" grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$work/cclair.db"
 # Copie d'avant le retrait des demandes (elle en a une) et geste demandé, échu : la restauration les efface (section 4).

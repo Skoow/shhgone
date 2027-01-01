@@ -69,6 +69,8 @@ type Config struct {
 	Signalements bool
 	// Canaux (SHH_CANAUX=1) : canaux (D42-289), avec SHH_COMPTES=1. Fermés par défaut tant que tout n'est pas relu.
 	Canaux bool
+	// Moments (SHH_MOMENTS_PUBLICS=1) : Moments publics (D42-292), avec SHH_SIGNALEMENTS=1. Fermés par défaut.
+	Moments bool
 	// ComptesCleFile (SHH_COMPTES_CLE_FILE) : fichier de K_serveur (32 octets, 0400 ou 0600),
 	// chemin absolu hors de SHH_DATA_DIR. Obligatoire avec SHH_COMPTES=1.
 	ComptesCleFile string

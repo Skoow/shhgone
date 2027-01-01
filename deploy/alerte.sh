@@ -716,8 +716,8 @@ if grep -q '"ok":true' <<<"$sante"; then
 	# Personnes signalées qui attendent une décision (D42-208) : un nombre, jamais qui.
 	v=$(grep -o '"moderation":[0-9]\{1,9\}' <<<"$sante" | cut -d: -f2) || v=0
 	if [ "${v:-0}" -gt 0 ]; then
-		envoyer moderation $JOUR "$v personne(s) à juger : contestation, 4e blocage ou danger pour un enfant." "Shhgone : signalements à voir" \
-			"Le tableau de bord, rubrique « Modération », montre qui conteste, qui est à décider et quels blocages sont en cours."
+		envoyer moderation $JOUR "$v dossier(s) à juger : contestation, 4e blocage ou danger pour un enfant." "Shhgone : signalements à voir" \
+			"Le tableau de bord, rubrique « Modération », montre les personnes et les Moments à juger, et les blocages en cours."
 	else
 		fini moderation
 	fi
