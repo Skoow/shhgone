@@ -9,11 +9,10 @@ import (
 	"time"
 )
 
-// Passkeys du compte, réauthentification, nouvelle clé de récupération (conception du compte par
-// passkey §3.5, §6.4). Toujours par une session ; ajout, retrait et nouvelle clé par une session
-// récente (connexion, récupération ou reauth de moins de 5 min).
+// Passkeys du compte, réauthentification, nouvelle clé de récupération. Toujours par une session ; ajout, retrait et
+// nouvelle clé par une session récente (connexion, récupération ou reauth de moins de 5 min).
 
-// ErrPasskeysMax : 10 passkeys déjà (conception §6.3).
+// ErrPasskeysMax : 10 passkeys déjà.
 var ErrPasskeysMax = errors.New("passkeys_max")
 
 // PasskeyVue : une ligne de GET passkeys. L'appareil sait quelle passkey a ouvert la session
@@ -232,12 +231,11 @@ var ErrSansPasskey = errors.New("sans_passkey")
 // ErrEnveloppesMax : la passkey a déjà ses 4 enveloppes.
 var ErrEnveloppesMax = errors.New("enveloppes_max")
 
-// PasskeysEnveloppe : passkeys/enveloppe (session) : une enveloppe PRF de plus pour la passkey
-// qui a signé la dernière assertion de CETTE session (jamais un cred_id venu du corps), après
-// une ouverture réussie par un autre moyen (sortie PRF différente, « enveloppes multiples »).
-// La même enveloppe déjà là : rien à faire ; une cinquième : ErrEnveloppesMax. Aucune route
-// n'en retire : elles partent avec la passkey (une session volée ne peut pas effacer le bon
-// chemin d'ouverture).
+// PasskeysEnveloppe : passkeys/enveloppe (session) : une enveloppe PRF de plus pour la passkey qui a signé la
+// dernière assertion de CETTE session (jamais un cred_id venu du corps), après une ouverture réussie par un autre
+// moyen (sortie PRF différente). La même enveloppe déjà là : rien à faire ; une cinquième : ErrEnveloppesMax. Aucune
+// route n'en retire : elles partent avec la passkey (une session volée ne peut pas effacer le bon chemin
+// d'ouverture).
 func (s *Service) PasskeysEnveloppe(c Courante, env []byte) error {
 	// Session récente exigée : sinon une session volée remplirait les 4 places d'enveloppes
 	// inutiles, et aucune route ne les retire (connexion/fin et reauth/fin en donnent une).

@@ -1,9 +1,7 @@
 package compte
 
-// Temps des routes de compte les plus appelées (mesure de départ du 14 décembre 2026,
-// docs/suivi/2026-12-14-mesure-rapidite.md) : la vérification d'une session (chaque requête du
-// compte la fait) et la lecture d'un coffre (ouverture du compte sur un appareil). Base SQLite
-// sur le disque du dossier temporaire, comme en service.
+// Temps des routes de compte les plus appelées : vérification d'une session (faite à chaque requête) et lecture d'un
+// coffre (ouverture du compte sur un appareil). Base SQLite sur le disque du dossier temporaire, comme en service.
 //
 //	go test -run '^$' -bench 'Session|LireCoffre|Supprimer' -benchmem ./internal/compte/
 

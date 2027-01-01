@@ -13,8 +13,7 @@ import (
 	"time"
 )
 
-// Suppression du compte et effacements (conception du compte §8.5, §12.4, §21.12 ; conception du
-// compte par passkey §3.6 : plus d'attente).
+// Suppression du compte et effacements.
 
 // Suppression : lignes du compte, de ses passkeys, de ses sessions et de son bannissement,
 // coffres, v_r, Env_r, enveloppes, clés publiques et pseudo effacés (fichier et WAL, base encore
@@ -183,8 +182,7 @@ func TestFileSupprimes(t *testing.T) {
 
 func alea8() []byte { k := alea32(); return k[:8] }
 
-// Pseudo changé : l'ancien reste pris 30 jours, même pour son ancien titulaire (conception de la
-// messagerie §6) ; compte inactif effacé : pareil.
+// Pseudo changé : l'ancien reste pris 30 jours, même pour son ancien titulaire ; compte inactif effacé : pareil.
 func TestPseudoLibereGarde(t *testing.T) {
 	b := nouveauBanc(t)
 	_, j, _ := b.inscrire(t, "lea")
@@ -210,9 +208,9 @@ func TestPseudoLibereGarde(t *testing.T) {
 	}
 }
 
-// Identité ajoutée échue (conception 2026-12-25-identites §6) : effacée à fin_jour, jamais avant,
-// avec ses KeyPackages et ses demandes ; notée dans la file ; son pseudo pris tant qu'elle est là
-// (inscription, changement de pseudo, quelle que soit la casse), puis gardé 30 jours.
+// Identité ajoutée échue : effacée à fin_jour, jamais avant, avec ses KeyPackages et ses demandes ; notée dans la
+// file ; son pseudo pris tant qu'elle est là (inscription, changement de pseudo, quelle que soit la casse), puis
+// gardé 30 jours.
 func TestIdentiteEchue(t *testing.T) {
 	b := nouveauBanc(t)
 	_, j, _ := b.inscrire(t, "lea")

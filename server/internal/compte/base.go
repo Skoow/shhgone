@@ -8,63 +8,51 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Schéma de comptes.db (conception du compte par passkey §6.3 ; règles de la
-// conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID sauf comptes, 0600). Seulement des
-// BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
-// au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande (attentes) et la fin d'un blocage (blocages, à l'heure ronde). Cette base survit aux redémarrages et
-// est sauvegardée (§21.13).
+// Schéma de comptes.db (PRAGMA de store.Pragmas, WITHOUT ROWID sauf comptes, 0600). Seulement des BLOB et des INTEGER
+// (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit
+// UTC, multiple de 86 400) ou au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande
+// (attentes) et la fin d'un blocage (blocages, à l'heure ronde). La base survit aux redémarrages et est sauvegardée.
 //
-// comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_exact (empreinte à clé du
-// pseudo affiché, casse ignorée, D42-61, D42-183 : EmpreinteExacte) ; pseudo_jour, pseudo_jour2,
-// pseudo_jour3 (jours des 3 derniers changements de pseudo comptés, le plus récent d'abord ; 0 = aucun) ;
-// v_r (SHA-256 de A_r, index unique : la clé de récupération seule retrouve le compte) ; env_r
-// (K_compte enveloppée par la clé de récupération, 60) ; coffres de profil et privé au palier
-// exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription :
-// « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
-// Pas de WITHOUT ROWID, et les coffres en dernier : SQLite relit la ligne entière à chaque comparaison d'une clé
-// d'une telle table, donc les coffres de chaque compte croisé. rowid au hasard (inscription) : l'ordre des
-// lignes ne dit pas l'ordre des inscriptions.
-// passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8,
-// −257) ; be (passkey synchronisable) ; etiquette (libellé chiffré par l'appareil, 64, ou
-// rien) ; mois d'ajout. sign_count : dernier compteur de signatures. Jamais d'AAGUID, de transports,
-// d'attestation, de BS ni de date d'usage.
-// enveloppes : K_compte enveloppée par une sortie PRF de la passkey cred_id (60), au plus 4 par
-// passkey (n de 0 à 3) : une même passkey peut rendre des sorties différentes selon le chemin
-// (local, QR) ou la version (iCloud, 1Password) ; chaque sortie observée a son enveloppe
-// (« enveloppes multiples »). Ni date, ni ordre d'usage ; effacées
-// avec la passkey, jamais une à une.
-// sessions : t_v (SHA-256 du jeton) ; h (effacée avec lui) ; site 1 : session du
-// site, 0 : de l'app, une de chaque au plus par compte ; mois d'ajout ; jour d'échéance ; cred (passkey qui a ouvert ou confirmé la
-// session, NULL si c'est la clé de récupération).
-// bannis (D42-60, D42-167 ; la ligne survit au compte banni) : id
-// (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ;
-// p_exact (empreinte à clé du pseudo exact du compte, D42-61 : lui seul reste indisponible, jamais
-// ses sosies) ; h du compte tant qu'il est bloqué (NULL dès son effacement) ; telephones (téléphones
-// marqués chez Apple ou Google pour ce bannissement, D42-208). Ni identité ;
-// aucune échéance : levé seulement à la main.
-// bans_leves : bannissements levés dont des marques restent à effacer, combien. Ni téléphone, ni
-// compte, ni date.
-// pseudos_liberes (conception de la messagerie §6, anti-usurpation) : empreinte (p_exact) d'un pseudo
-// libéré par un changement de pseudo ou un compte effacé (par la personne ou après 13 mois sans usage ; pas par un bannissement, D42-61), pris par personne,
-// pas même son ancien titulaire, avant fin_jour (30 jours) ; effacée ensuite (Effacer). Ni h ni
-// autre lien vers le compte.
-// appareils (conception du compte par passkey §3.7) : le téléphone du compte, un seul : empreinte e de sa clé
-// publique (ECDSA P-256) ; coupe 1 : déconnecté depuis le site, il ne revient qu'avec un code ; mois
-// d'ajout ; att_mois, mois de la dernière attestation de l'app (0 : jamais, D42-155) ; t_v, empreinte du jeton de sa
-// dernière session, gardée après la fin de celle-ci pour pouvoir lui dire de tout effacer (NULL : « Se déconnecter »
-// l'a déjà fait, ou l'ordre est donné) ; cred, la passkey de cette session (NULL : clé de récupération). Rien qui le décrive.
-// attentes (§3.8) : le geste grave demandé depuis le site : sa sorte, son échéance (à la minute), si la clé de
-// récupération l'a demandé, et la passkey à retirer (cred) ; effacée dès qu'il est fait, refusé, annulé ou perdu.
-// a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain
-// contact ; supprime 1 : parce que son compte est supprimé ; lots, ceux de laissez-passer
-// qu'il peut encore demander pour prévenir ses contacts (PrendreLot) ; sans lien avec le compte, sans date ; effacée quand le
-// téléphone l'a fait.
-// comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le
-// site avec une seule preuve. passkeys.seule : ajoutée depuis le site avec une seule preuve.
-// bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
-// refusée ensuite à l'inscription et à l'ajout, avec sa clé publique COSE, son algorithme et son
-// drapeau BE (D42-61) : seule une signature vérifiée de cette passkey reçoit « banni » à la
-// connexion ; effacées avec le bannissement.
+// comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_exact (empreinte à clé du pseudo affiché, casse
+// ignorée, D42-61, D42-183 : EmpreinteExacte) ; pseudo_jour, pseudo_jour2, pseudo_jour3 (jours des 3 derniers
+// changements de pseudo comptés, le plus récent d'abord ; 0 = aucun) ; v_r (SHA-256 de A_r, index unique : la clé de
+// récupération seule retrouve le compte) ; env_r (K_compte enveloppée par la clé de récupération, 60) ; coffres de
+// profil et privé au palier exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription
+// : « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
+// Pas de WITHOUT ROWID, et les coffres en dernier : sinon SQLite relirait la ligne entière, coffres compris, à chaque
+// comparaison de clé. rowid au hasard (inscription) : l'ordre des lignes ne dit pas l'ordre des inscriptions.
+// passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8, −257) ; be (passkey
+// synchronisable) ; etiquette (libellé chiffré par l'appareil, 64, ou rien) ; mois d'ajout. sign_count : dernier
+// compteur de signatures. Jamais d'AAGUID, de transports, d'attestation, de BS ni de date d'usage.
+// enveloppes : K_compte enveloppée par une sortie PRF de la passkey cred_id (60), au plus 4 par passkey (n de 0 à 3)
+// : une passkey peut rendre des sorties différentes selon le chemin (local, QR) ou le fournisseur, et chaque sortie
+// observée a son enveloppe. Ni date ni ordre d'usage ; effacées avec la passkey, jamais une à une.
+// sessions : t_v (SHA-256 du jeton) ; h (effacée avec lui) ; site 1 : session du site, 0 : de l'app, une de chaque au
+// plus par compte ; mois d'ajout ; jour d'échéance ; cred (passkey qui l'a ouverte ou confirmée, NULL si c'est la clé
+// de récupération).
+// bannis (D42-60, D42-167 ; la ligne survit au compte) : id (8, montré au fondateur) ; jour du bannissement ; motif
+// (catégorie 1 à 10) ; p_exact (empreinte à clé du pseudo exact, D42-61 : jamais ses sosies) ; h tant que le compte
+// est bloqué (NULL dès son effacement) ; telephones (téléphones marqués chez Apple ou Google pour ce bannissement,
+// D42-208). Aucune identité, aucune échéance : levé seulement à la main.
+// bans_leves : bannissements levés dont des marques restent à effacer, et combien. Ni téléphone, ni compte, ni date.
+// pseudos_liberes (anti-usurpation) : p_exact d'un pseudo libéré par un changement ou un compte effacé (par la
+// personne ou après 13 mois sans usage, pas par un bannissement, D42-61), pris par personne, pas même son ancien
+// titulaire, avant fin_jour (30 jours), puis effacée (Effacer). Aucun lien vers le compte.
+// appareils : le téléphone du compte, un seul : empreinte e de sa clé publique (ECDSA P-256) ; coupe 1 : déconnecté
+// depuis le site, il ne revient qu'avec un code ; mois d'ajout ; att_mois, mois de la dernière attestation de l'app
+// (0 : jamais, D42-155) ; t_v, empreinte du jeton de sa dernière session, gardée après la fin de celle-ci pour
+// pouvoir lui dire de tout effacer (NULL : « Se déconnecter » l'a déjà fait, ou l'ordre est donné) ; cred, la passkey
+// de cette session (NULL : clé de récupération). Rien qui le décrive.
+// attentes : le geste grave demandé depuis le site : sorte, échéance (à la minute), si la clé de récupération l'a
+// demandé, passkey à retirer (cred) ; effacée dès qu'il est fait, refusé, annulé ou perdu.
+// a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain contact ;
+// supprime 1 : son compte est supprimé ; lots : lots de laissez-passer qu'il peut encore demander pour prévenir ses
+// contacts (PrendreLot). Sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
+// comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le site avec
+// une seule preuve. passkeys.seule : ajoutée depuis le site avec une seule preuve.
+// bannis_passkeys : SHA-256 de l'identifiant (cred_e, 32) de chaque passkey du compte banni, refusée à l'inscription
+// et à l'ajout, avec clé publique COSE, algorithme et drapeau BE (D42-61) : seule une signature vérifiée de cette
+// passkey reçoit « banni » à la connexion ; effacées avec le bannissement.
 var schemaComptes = `
 CREATE TABLE comptes(
   h BLOB PRIMARY KEY CHECK(` + blobN("h", 16) + `),
@@ -152,42 +140,37 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
   lots INTEGER NOT NULL CHECK(lots BETWEEN 0 AND 6*supprime)) WITHOUT ROWID;
 ` + ddlAnnuaire
 
-// ddlAnnuaire (conception de la messagerie §6 ; accès par
-// internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le compte
-// (suppression, bannissement, purge des comptes inactifs : cascade) et que le changement de
-// pseudo remette cle_recherche à NULL dans la même transaction (ChangerPseudo).
-// annuaire : id ; h (compte) de la première identité, id = h, NULL pour une identité ajoutée : rien
-// n'écrit à quel compte elle appartient, ni ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des
-// lignes ne dit pas l'ordre des créations) ; elle seule a p_exact (comme comptes),
-// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo en
-// minuscules ; NULL : introuvable par la recherche, ou pseudo changé
-// depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
-// (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
-// cert_cle (signature par ik du jour et de la clé, 64), vérifiés à l'écriture ; boite
-// (identifiant de la boîte de demandes, 16) ; pseudo_affiche
-// et canon (pseudo affiché, casse choisie, et le même en minuscules, pour les suggestions en tapant) : seules colonnes TEXT de comptes.db, remplies au
-// niveau « trouvable » seulement (jamais sans clé de recherche), NULL au niveau
-// « introuvable » et au changement de pseudo. Aucun autre pseudo en clair, ni entrée signée
-// (rendue à l'appareil, jamais gardée), ni secret.
-// kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19,
-// exactement un « de dernier recours » (index unique partiel ; le « au moins un » est vérifié à
-// l'écriture), effacés avec l'entrée. kp_pris : SHA-256 des KeyPackages ordinaires déjà donnés,
-// gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
-// oublié au premier lot qui ne les contient plus, ou avec l'entrée.
-// annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
-// et par sorte (1 recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure ; 6 espace, gardée sept jours), effacée après le lendemain ; jamais sauvegardée
-// (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
-// avec le jour, deux jours (internal/annuaire/jetons.go).
+// ddlAnnuaire (accès par internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le
+// compte (suppression, bannissement, purge des comptes inactifs : cascade) et que ChangerPseudo remette cle_recherche
+// à NULL dans la même transaction.
+// annuaire : id ; h (compte) de la première identité (id = h), NULL pour une identité ajoutée : rien n'écrit à quel
+// compte elle appartient ni quelles sont ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des lignes ne dit pas
+// l'ordre des créations) ; elle seule a p_exact (comme comptes), jetable et fin_jour (effacée ce jour-là : Effacer) ;
+// cle_recherche (empreinte à clé du pseudo en minuscules ; NULL : introuvable par la recherche, ou pseudo changé
+// depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes (clé publique X-Wing,
+// 1 216), jour_cle (jour de création annoncé par l'appareil) et cert_cle (signature par ik du jour et de la clé, 64),
+// vérifiés à l'écriture ; boite (identifiant de la boîte de demandes, 16) ; pseudo_affiche et canon (pseudo affiché,
+// casse choisie, et le même en minuscules, pour les suggestions en tapant) : seules colonnes TEXT de comptes.db,
+// remplies au niveau « trouvable » seulement (jamais sans clé de recherche), NULL au niveau « introuvable » et au
+// changement de pseudo. Aucun autre pseudo en clair, ni entrée signée (rendue à l'appareil, jamais gardée), ni
+// secret.
+// kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19, exactement un « de
+// dernier recours » (index unique partiel ; le « au moins un » est vérifié à l'écriture), effacés avec l'entrée.
+// kp_pris : SHA-256 des KeyPackages ordinaires déjà donnés, gardé tant que l'appareil les repose (lot republié tel
+// quel) pour ne jamais les redonner ; oublié au premier lot qui ne les contient plus, ou avec l'entrée.
+// annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris et par sorte (1
+// recherche, 2 demande, 3 identité, 5 signalement ; 4 laissez-passer, par demi-heure ; 6 espace, gardée sept jours),
+// effacée après le lendemain ; jamais sauvegardée (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses :
+// SHA-256 des jetons dépensés, avec le jour, gardés deux jours.
 // annuaire_liens (D42-264, D42-282) : SHA-256 du jeton de chaque lien d'invitation pas encore ouvert, son bloc scellé
-// (TailleBlocLien octets, que le serveur ne sait pas ouvrir) et son échéance à l'heure ronde ; effacé dès qu'il a servi. Ni qui l'a reçu, ni qui l'a ouvert.
-// demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
-// telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
-// hasard (n, 53 bits aléatoires, moins de 2^53 : entier exact en JSON ; unique par le hasard, la
-// clé ne l'impose pas) et le jour du dépôt ; DemandesParBoite au plus
-// par boîte ; effacées par l'appareil, à DemandesJours jours (Effacer) ou avec l'entrée, et
-// suivent la boîte quand l'entrée en change (cascade). Ni expéditeur, ni heure, ni s_boite. Clé
-// (boite, jour, n) : le relevé lit dans l'ordre de la clé, sans tri ; index demandes_jour pour
-// la purge ; jour avant le blob : ni l'un ni l'autre ne lit les 16 Kio des dépôts qu'ils écartent.
+// (TailleBlocLien octets, que le serveur ne sait pas ouvrir) et son échéance à l'heure ronde ; effacé dès qu'il a
+// servi. Ni qui l'a reçu, ni qui l'a ouvert.
+// demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées telles quelles
+// (TailleDemande octets) avec un numéro aléatoire (n, moins de 2^53 : entier exact en JSON ; unicité due au hasard,
+// la clé ne l'impose pas) et le jour du dépôt ; DemandesParBoite au plus par boîte ; effacées par l'appareil, à
+// DemandesJours jours (Effacer) ou avec l'entrée, et suivent la boîte quand l'entrée en change (cascade). Ni
+// expéditeur, ni heure, ni s_boite. Clé (boite, jour, n) : le relevé lit sans tri ; index demandes_jour pour la purge
+// ; jour avant le blob pour ne pas lire les 16 Kio des dépôts écartés.
 var ddlAnnuaire = `CREATE TABLE annuaire(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 16) + `),
   h BLOB REFERENCES comptes(h) ON DELETE CASCADE CHECK(h IS NULL OR h = id),
@@ -251,17 +234,16 @@ CREATE TABLE demandes(
 CREATE INDEX demandes_jour ON demandes(jour);
 ` + ddlBlocages
 
-// ddlBlocages (D42-208 ; conception docs/conception/specs/2026-12-31-blocages-design.md ; accès par
-// internal/annuaire) : id est celui de l'identité visée (annuaire.id, ou comptes.h pour la première) ; les
-// déclencheurs effacent tout avec elle.
-// blocages : une ligne par blocage ou par alerte (niveau 0) ; rang (ordre pour cette identité), fin (à l'heure ronde),
+// ddlBlocages (D42-208 ; accès par internal/annuaire) : id est celui de l'identité visée (annuaire.id, ou comptes.h
+// pour la première) ; les déclencheurs effacent tout avec elle.
+// blocages : une ligne par blocage ou alerte (niveau 0) ; rang (ordre pour cette identité), fin (à l'heure ronde),
 // etat (0 en cours ou fini, 1 à décider, 2 levé, 3 gardé, 4 banni), conteste (0 non, 1 attend, 2 répondu).
-// contestations : le texte chiffré vers la clé du propriétaire, que le serveur ne sait pas ouvrir ; à part, pour que les
+// contestations : texte chiffré vers la clé du propriétaire, que le serveur ne sait pas ouvrir ; à part pour que les
 // sauvegardes ne l'emportent pas, comme signalements.
-// signalements : lien (empreinte à clé de la personne qui signale et de l'identité visée : un seul par couple), auteur
-// (empreinte à clé de son compte, pour la limite de 30 jours ; NULL : ne compte pas), blocage (celui qu'il a déclenché), photos (numéro
-// de leur fichier, tiré au hasard ; recues : un bit par photo arrivée).
-// Ni qui a signalé, ni l'attestation, ni l'heure.
+// signalements : lien (empreinte à clé de la personne qui signale et de l'identité visée : un seul par couple),
+// auteur (empreinte à clé de son compte, pour la limite de 30 jours ; NULL : ne compte pas), blocage (celui qu'il a
+// déclenché), photos (numéro aléatoire de leur fichier ; recues : un bit par photo arrivée). Ni qui a signalé, ni
+// l'attestation, ni l'heure.
 var ddlBlocages = `CREATE TABLE blocages(
   n INTEGER PRIMARY KEY CHECK(n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
   id BLOB NOT NULL CHECK(` + blobN("id", 16) + `),
@@ -305,10 +287,12 @@ CREATE TRIGGER blocages_identite AFTER DELETE ON annuaire WHEN OLD.h IS NULL BEG
 END;
 ` + ddlMoments
 
-// ddlMoments (D42-292 ; conception docs/conception/specs/2026-12-31-moments-publics-design.md ; accès par internal/annuaire).
-// moments : fin (heures depuis 1970 UTC ; 0 : supprimé par l'auteur), masque (segments reçus ; NULL : complet), etat (0 visible, 1 masqué,
-// 2 laissé en ligne, 3 retiré), dossier (attend le propriétaire), conteste (0 non, 1 attend, 2 répondu), texte (contestation scellée).
-// signalements_moments : lien (empreinte à clé de la personne et du Moment), compte (il compte pour le seuil). Jamais sauvegardées.
+// ddlMoments (D42-292 ; accès par internal/annuaire).
+// moments : fin (heures depuis 1970 UTC ; 0 : supprimé par l'auteur), masque (segments reçus ; NULL : complet), etat
+// (0 visible, 1 masqué, 2 laissé en ligne, 3 retiré), dossier (attend le propriétaire), conteste (0 non, 1 attend, 2
+// répondu), texte (contestation scellée).
+// signalements_moments : lien (empreinte à clé de la personne et du Moment), compte (il compte pour le seuil). Jamais
+// sauvegardées.
 var ddlMoments = `CREATE TABLE moments(
   m BLOB PRIMARY KEY CHECK(` + blobN("m", 16) + `),
   id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
@@ -338,19 +322,16 @@ CREATE INDEX signalements_moments_m ON signalements_moments(m)`
 // TailleTexte : texte scellé d'un signalement ou d'une contestation, toujours cette taille.
 const TailleTexte = 16384
 
-// KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
-// 0x0011 (2 780 octets) : au moins les deux clés X-Wing (clé d'init et
-// clé de chiffrement de la feuille, 1 216 octets chacune), au plus 4 Kio. Le serveur ne lit pas
-// MLS : seulement ces bornes.
+// KeyPackages de l'annuaire : au plus KPMax par compte ; un KeyPackage MLS de la suite 0x0011 fait 2 780 octets (au
+// moins les deux clés X-Wing de 1 216 octets) et au plus 4 Kio. Le serveur ne lit pas MLS : seulement ces bornes.
 const (
 	KPMax       = 20
 	KPTailleMin = 2 * 1216
 	KPTailleMax = 4096
 )
 
-// Boîte de demandes : demande scellée de TailleDemande octets pile (TAILLE_DEMANDE du moteur,
-// engine/salon/src/demande.rs), DemandesParBoite au plus par boîte (une boîte ne remplit pas le
-// disque : 3,1 Mio au plus), gardée DemandesJours jours.
+// Boîte de demandes : demande scellée de TailleDemande octets pile (TAILLE_DEMANDE du moteur), DemandesParBoite au
+// plus par boîte (3,1 Mio au plus, pour ne pas remplir le disque), gardée DemandesJours jours.
 const (
 	TailleDemande    = 16384
 	DemandesParBoite = 200
@@ -380,9 +361,8 @@ func coffreCheck(col string) string {
 		4096+45, 16384+45, 65536+45, 262144+45)
 }
 
-// VersionBase : PRAGMA user_version de comptes.db. 24 : schéma de départ (remise à zéro, D42-221) ; la
-// 1.0.7 est au schéma 11, les versions 12 à 23 n'ont jamais été en ligne ; 25 : annuaire.prolongee ; 26 : clés des jetons d'espace. Une version suivante ajoute son
-// étape à OuvrirBase et ce numéro monte d'un (deploy/integrite.sh le lit ici).
+// VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
+// numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace.
 const VersionBase = 26
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque

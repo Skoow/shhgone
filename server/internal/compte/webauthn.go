@@ -16,15 +16,12 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-// Cérémonies WebAuthn (conception du compte par passkey §6.1, §6.2 ; dépendances épinglées :
-// docs/conception/revues/2026-11-22-revue-go-webauthn.md §5). Configuration
-// figée, construite une fois depuis SHH_ORIGIN : rp.id = hôte de l'origine, origines acceptées =
-// SHH_ORIGIN et les origines Android exactes de SHH_WEBAUTHN_ORIGINES_APPS, rien d'autre ;
-// attestation « none » exigée (le code d'attestation de la bibliothèque ne voit jamais une donnée
-// reçue) ; algorithmes −7, −8, −257 ; aucun fournisseur de métadonnées (aucune sortie réseau) ;
-// UV exigé ; dernier compteur de signatures gardé et comparé ; BE
-// gardé, BS ignoré. Le serveur ne reçoit jamais de sortie PRF : une réponse qui en contient est
-// refusée (le site doit retirer prf.results de clientExtensionResults avant l'envoi).
+// Cérémonies WebAuthn. Configuration figée, construite une fois depuis SHH_ORIGIN : rp.id = hôte de l'origine,
+// origines acceptées = SHH_ORIGIN et les origines Android exactes de SHH_WEBAUTHN_ORIGINES_APPS, rien d'autre ;
+// attestation « none » exigée (le code d'attestation de la bibliothèque ne voit jamais une donnée reçue) ;
+// algorithmes −7, −8, −257 ; aucun fournisseur de métadonnées (aucune sortie réseau) ; UV exigé ; dernier compteur de
+// signatures gardé et comparé ; BE gardé, BS ignoré. Le serveur ne reçoit jamais de sortie PRF : une réponse qui en
+// contient est refusée (le site doit retirer prf.results de clientExtensionResults avant l'envoi).
 
 // EntreePRF : E_prf = SHA-256(« shhdrop/v3/compte/prf/1 »), envoyée dans prf.eval.first
 // (constants.entree_prf de engine/vectors/compte-v3.json).
@@ -32,7 +29,7 @@ var EntreePRF = sha256.Sum256([]byte("shhdrop/v3/compte/prf/1"))
 
 var b64 = base64.RawURLEncoding
 
-// RPNom : rp.name des cérémonies (conception §6.2).
+// RPNom : rp.name des cérémonies.
 const RPNom = "Shhgone"
 
 // algorithmes : ES256, EdDSA, RS256 (dans cet ordre de préférence).
@@ -107,8 +104,8 @@ func NouvellesCeremonies(origine string, originesApps []string) (*Ceremonies, er
 // vérification exigée, passkeys permises, algorithmes, extensions demandées). Jamais écrit.
 type defi = webauthn.SessionData
 
-// utilisateur : le compte vu par la bibliothèque. Name et DisplayName vides : le site y met le
-// pseudo avant l'appel au navigateur (conception §6.2) ; le serveur ne le voit jamais.
+// utilisateur : le compte vu par la bibliothèque. Name et DisplayName vides : le site y met le pseudo avant l'appel
+// au navigateur ; le serveur ne le voit jamais.
 type utilisateur struct {
 	h  []byte
 	pk []webauthn.Credential
@@ -185,8 +182,8 @@ func (c *Ceremonies) debutAssertion(h []byte, permises []Passkey) (json.RawMessa
 	return b, sd, err
 }
 
-// sansSecret : une réponse qui porte une sortie PRF (ou hmac-secret) est refusée : le serveur ne
-// doit jamais la recevoir (conception §1, anti-objectif) ; le site la retire avant l'envoi.
+// sansSecret : refuse une réponse qui porte une sortie PRF (ou hmac-secret) : le serveur ne doit jamais la recevoir ;
+// le site la retire avant l'envoi.
 func sansSecret(o protocol.AuthenticationExtensionsClientOutputs) error {
 	if (o.PRF != nil && o.PRF.Results != nil) || o.HMACGetSecret != nil {
 		return ErrRequete
@@ -231,15 +228,13 @@ func (c *Ceremonies) finCreation(h [16]byte, sd *defi, reponse []byte) (Passkey,
 // banni et effacé (h inconnu : seule sa signature est vérifiée, puis ErrBanni).
 type chercheur func(credID []byte) (h [16]byte, p Passkey, ban *BanVue, err error)
 
-// verifierAssertion : réponse de navigator.credentials.get vérifiée. h nul : connexion découvrable
-// (le userHandle doit être le h de la passkey) ; sinon le compte h (reauth : passkey de ce
-// compte). Rend le compte, le cred_id et le compteur de signatures reçu, à garder
-// (Service.noterCompteur). Compteur qui ne progresse pas alors que la passkey en tient un (gardé
-// ou reçu non nul : clone possible, WebAuthn §6.1.1) : refus. Passkey synchronisée (compteur
-// toujours 0) : jamais refusée pour cela. Toute erreur de vérification : ErrIdentifiants (même
-// réponse, conception §6.4). Passkey d'un compte banni et effacé (chercheur) : ErrBanni, seulement après
-// la vérification complète de la signature avec sa clé publique gardée (D42-61) : sans la passkey,
-// on ne peut pas apprendre qu'un identifiant a été banni.
+// verifierAssertion : réponse de navigator.credentials.get vérifiée. h nul : connexion découvrable (le userHandle
+// doit être le h de la passkey) ; sinon le compte h (reauth : passkey de ce compte). Rend le compte, le cred_id et le
+// compteur de signatures reçu, à garder (Service.noterCompteur). Compteur qui ne progresse pas alors que la passkey
+// en tient un (clone possible, WebAuthn §6.1.1) : refus ; une passkey synchronisée (compteur toujours 0) n'est jamais
+// refusée pour cela. Toute erreur de vérification : ErrIdentifiants (même réponse). Passkey d'un compte banni et
+// effacé : ErrBanni, seulement après vérification complète de la signature avec sa clé publique gardée (D42-61) :
+// sans la passkey, on ne peut pas apprendre qu'un identifiant a été banni.
 func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche chercheur, h *[16]byte, permises []Passkey) ([16]byte, []byte, uint32, error) {
 	p, err := protocol.ParseCredentialRequestResponseBytes(reponse)
 	if err != nil {

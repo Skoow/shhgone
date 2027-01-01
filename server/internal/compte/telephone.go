@@ -10,9 +10,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/telephone"
 )
 
-// Bannir le téléphone (D42-208, conception 2026-12-25-attestation-design.md §7) : Apple ou Google garde
-// une marque sur le téléphone, lue à la création d'un compte et à chaque attestation. Le serveur ne reçoit aucun identifiant
-// de téléphone et ne garde que le nombre de téléphones marqués par bannissement.
+// Bannir le téléphone (D42-208) : Apple ou Google garde une marque sur le téléphone, lue à la création d'un compte et
+// à chaque attestation. Le serveur ne reçoit aucun identifiant de téléphone et ne garde que le nombre de téléphones
+// marqués par bannissement.
 
 // ErrTelephoneBanni : téléphone marqué, aucun compte ne s'y crée ni ne s'y ouvre.
 var ErrTelephoneBanni = errors.New("telephone_banni")

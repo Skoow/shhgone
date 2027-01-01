@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// Suppression et effacements (conception §8.5, §12.4, §21.12, §16 durées) : on supprime ce
-// dont la personne est l'auteur ou l'admin.
+// Suppression et effacements : on supprime ce dont la personne est l'auteur ou l'admin.
 
 // Supprimer (session récente ; depuis le site, geste grave : attentes.go) : efface
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
@@ -83,13 +82,11 @@ const clePerimeeJours = 31
 
 const sqlClesPerimees = `UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE jour_cle<? AND canon IS NOT NULL`
 
-// Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un
-// bannissement depuis BlocageJours jours pleins (et leurs
-// passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
-// d'un inactif gardé PseudoGardeJours jours), identités ajoutées échues (avec leurs KeyPackages et
-// leurs demandes ; notées et leur pseudo gardé de même), pseudos libérés échus, sessions échues,
-// demandes de contact déposées depuis DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés (aucun identifiant n'en
-// sort).
+// Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un bannissement depuis
+// BlocageJours jours pleins (leurs passkeys et sessions partent par cascade ; notés dans la file des comptes effacés
+// ; le pseudo d'un inactif est gardé PseudoGardeJours jours), identités ajoutées échues (avec KeyPackages et demandes
+// ; notées, pseudo gardé de même), pseudos libérés et sessions échus, demandes de contact de plus de DemandesJours
+// jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
 func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
 	var hs, ids [][16]byte
@@ -155,14 +152,13 @@ func effacesTx(tx *sql.Tx, q string, args ...any) ([][16]byte, error) {
 	return out, rows.Err()
 }
 
-// noter : file des comptes effacés (Config.Supprimes), dans la transaction qui les efface : un
-// fichier vide par compte, nommé par son h en hexadécimal (16 octets tirés au hasard, jamais
-// réutilisés ; aussi l'identifiant WebAuthn du compte), ou par l'id d'une identité ajoutée, rendu
-// durable avant la validation.
-// deploy/sauvegarder.sh les envoie, chiffrés, au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
-// de nouveau (README §12.5). Un échec annule l'effacement ; une validation ratée retire les
-// fichiers (retirer). Limite : arrêt brutal entre la note et la validation, la file nomme un compte
-// encore là, qu'une restauration effacerait ; l'ordre inverse laisserait revenir un compte effacé.
+// noter : file des comptes effacés (Config.Supprimes), dans la transaction qui les efface : un fichier vide par
+// compte, nommé par son h en hexadécimal (16 octets aléatoires, jamais réutilisés ; aussi son identifiant WebAuthn),
+// ou par l'id d'une identité ajoutée, rendu durable avant la validation. deploy/sauvegarder.sh les envoie, chiffrés,
+// au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface de nouveau (README §12.5). Un
+// échec annule l'effacement ; une validation ratée retire les fichiers (retirer). Limite : un arrêt brutal entre la
+// note et la validation laisse dans la file un compte encore là, qu'une restauration effacerait ; l'ordre inverse
+// laisserait revenir un compte effacé.
 func (s *Service) noter(hs [][16]byte) error {
 	if s.supprimes == "" || len(hs) == 0 {
 		return nil

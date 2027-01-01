@@ -10,9 +10,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/telephone"
 )
 
-// Attestation de l'app (D42-155, conception 2026-12-25-attestation-design.md) : preuve d'Apple ou de
-// Google que la clé d'appareil vient de notre app, à l'inscription puis chaque mois. Le serveur n'en
-// garde que le mois. Périmée, elle ne ferme que l'entrée d'annuaire, les KeyPackages et les jetons.
+// Attestation de l'app (D42-155) : preuve d'Apple ou de Google que la clé d'appareil vient de notre app, à
+// l'inscription puis chaque mois. Le serveur n'en garde que le mois. Périmée, elle ne ferme que l'entrée d'annuaire,
+// les KeyPackages et les jetons.
 
 // Attestation : Verifier rend nil, attestation.ErrRefusee ou attestation.ErrVersion. Sans Exigee
 // (« mesure »), les preuves sont comptées et rien n'est refusé.
@@ -107,10 +107,9 @@ func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 	return s.nouvelleEtapeLocked(&etape{sorte: etapeAttestation, h: c.H, bloc: blocCompte(c.H)}, now)
 }
 
-// AttestationFin : attest/finish, pour la clé de l'appareil qui a ouvert la session (sinon
-// ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non. téléphone marqué, sans p.Levee qui
-// efface la marque : ErrTelephoneBanni, la session est fermée. Apple en
-// panne : ErrBusy, la session reste et l'app réessaie.
+// AttestationFin : attest/finish, pour la clé de l'appareil qui a ouvert la session (sinon ErrRequete) ; l'étape ne
+// sert qu'une fois, preuve juste ou non. Téléphone marqué, sans p.Levee qui efface la marque : ErrTelephoneBanni, la
+// session est fermée. Apple en panne : ErrBusy, la session reste et l'app réessaie.
 func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p attestation.Preuve) error {
 	cleE, err := app.verifier(jeton)
 	if err != nil {

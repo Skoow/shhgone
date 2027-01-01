@@ -10,15 +10,12 @@ import (
 	"testing"
 )
 
-// Audit R2 (5 décembre) : CanonPseudo (Go) donne exactement pseudo_canon du moteur Rust pour tout
-// pseudo que le serveur accepte, prouvé par TOUS les vecteurs pseudo communs : compte-v3.json
-// (pseudo, constants.reserves) et salon-v4.json (pseudo du salon). Une entrée que le moteur
-// refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme).
-// Depuis la décision du propriétaire du 6 décembre (campagne d'essais, n° 27), un pseudo de SALON
-// peut porter des accents (pseudo_salon_valide : « Léa », « Chloé ») ; celui du COMPTE reste
-// A-Z, a-z, 0-9 et « _ » (D42-159). Un vecteur du salon accentué est donc refusé comme
-// pseudo de compte, et sa clé d'unicité (pseudo_salon_canon : sans les accents) a la forme
-// canonique ASCII ; un vecteur du salon sans accent suit exactement la règle du compte (D42-221).
+// CanonPseudo (Go) donne exactement pseudo_canon du moteur Rust pour tout pseudo que le serveur accepte, prouvé par
+// tous les vecteurs pseudo communs : compte-v3.json (pseudo, constants.reserves) et salon-v4.json (pseudo du salon).
+// Une entrée que le moteur refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme). Un pseudo de salon
+// peut porter des accents (pseudo_salon_valide : « Léa », « Chloé »), pas celui du compte (A-Z, a-z, 0-9 et « _ »,
+// D42-159) : un vecteur du salon accentué est refusé comme pseudo de compte, et sa clé d'unicité (pseudo_salon_canon,
+// sans les accents) a la forme canonique ASCII ; sans accent, il suit la règle du compte (D42-221).
 func TestCanonPseudoVecteurs(t *testing.T) {
 	lire := func(nom string, v any) {
 		b, err := os.ReadFile("../../../engine/vectors/" + nom)
@@ -156,7 +153,7 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 		}
 		affiche, cle := dehex(*p.OutHex), dehex(*p.KeyHex)
 		if !utf8Ascii(affiche) {
-			// Accents permis dans le salon seulement (n° 27) : refusé comme pseudo de compte.
+			// Accents permis dans le salon seulement : refusé comme pseudo de compte.
 			if PseudoExactForme(entree) || PseudoExactForme(affiche) {
 				t.Errorf("salon-v3 %s : pseudo accentué %q accepté comme pseudo de compte", p.Label, affiche)
 			}

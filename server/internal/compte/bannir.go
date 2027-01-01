@@ -12,27 +12,24 @@ import (
 	"unicode"
 )
 
-// Bannissement (décisions du propriétaire : D42-60 et D42-61, 2 décembre 2026 ; D42-167,
-// 26 décembre), toujours décidé par une personne. Tout de suite : la session du compte et son
-// entrée d'annuaire sont effacées, et le compte est bloqué (plus de session). BlocageJours jours
-// pleins plus tard, la passe quotidienne l'efface comme une suppression ; levé avant, il est rendu
-// tel quel. Il reste une ligne bannis, désignée par un identifiant aléatoire de 8 octets
-// (« B-XXXX-XXXX-XXXXX ») : le jour, le motif, l'empreinte à clé du pseudo exact (D42-61 : lui seul
-// reste indisponible, ses sosies redeviennent libres), h tant que le compte existe, et dans
-// bannis_passkeys, pour chacune de ses passkeys, le SHA-256 de son identifiant, sa clé publique, son
-// algorithme et son drapeau BE. Ce pseudo exact et ces passkeys sont refusés (inscription,
-// changement de pseudo, ajout d'une passkey) tant que le bannissement n'est pas levé à la main ; à la
-// connexion, une signature vérifiée de l'une d'elles reçoit ErrBanni (identifiant, motif, jour
-// d'effacement : de quoi contester), jamais avant la vérification.
-// Limites : une nouvelle passkey et un autre pseudo font un nouveau compte, sauf depuis un téléphone
-// marqué (telephone.go) ; rien n'identifie un appareil (aucun traçage).
+// Bannissement (D42-60, D42-61, D42-167), toujours décidé par une personne. La session du compte et son entrée
+// d'annuaire sont effacées aussitôt et le compte est bloqué. BlocageJours jours pleins plus tard, la passe
+// quotidienne l'efface comme une suppression ; levé avant, il est rendu tel quel. Il reste une ligne bannis, désignée
+// par un identifiant aléatoire de 8 octets (« B-XXXX-XXXX-XXXXX ») : jour, motif, empreinte à clé du pseudo exact
+// (lui seul reste indisponible, ses sosies redeviennent libres), h tant que le compte existe, et dans
+// bannis_passkeys, pour chaque passkey, SHA-256 de son identifiant, clé publique, algorithme et drapeau BE. Ce pseudo
+// et ces passkeys sont refusés (inscription, changement de pseudo, ajout) tant que le bannissement n'est pas levé à
+// la main ; à la connexion, seule une signature vérifiée de l'une d'elles reçoit ErrBanni (identifiant, motif, jour
+// d'effacement, de quoi contester).
+// Limites : une nouvelle passkey et un autre pseudo font un nouveau compte, sauf depuis un téléphone marqué
+// (telephone.go) ; rien n'identifie un appareil (aucun traçage).
 
 // BlocageJours : jours pleins entre un bannissement et l'effacement du compte.
 const BlocageJours = 7
 
-// ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé. Jeton
-// (nul : bannissement du téléphone éteint) : pour marquer ce téléphone (MarquerTelephone). Coffre : pour l'app seule et tant que
-// le compte existe, de quoi lire le nom du compte dans le coffre de profil ; le serveur, lui, ne l'a pas.
+// ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé. Jeton (nul si le
+// bannissement du téléphone est éteint) : pour marquer ce téléphone (MarquerTelephone). Coffre : pour l'app seule et
+// tant que le compte existe, de quoi lire le nom du compte dans le coffre de profil ; le serveur ne l'a pas.
 type ErrBanni struct {
 	BanVue
 	Jeton  [32]byte
@@ -41,7 +38,7 @@ type ErrBanni struct {
 
 func (ErrBanni) Error() string { return "banni" }
 
-// pageBans : lignes par page de la liste (§21.14.4) ; pagesMax borne le décalage demandé.
+// pageBans : lignes par page de la liste ; pagesMax borne le décalage demandé.
 const (
 	pageBans = 50
 	pagesMax = 100000
@@ -59,9 +56,8 @@ type BanVue struct {
 // crockford : base32 de Crockford (sans I, L, O, U), pour lire l'identifiant à voix haute.
 var crockford = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
 
-// idBan : « B-XXXX-XXXX-XXXXX » (13 caractères pour les 8 octets). Écart à la conception
-// (§21.11 montre « B-7KQ2-M9XA », 8 caractères = 40 bits) : les 8 octets de la colonne id
-// s'écrivent en 13 caractères ; couper à 8 rendrait l'identifiant ambigu.
+// idBan : « B-XXXX-XXXX-XXXXX » (13 caractères pour les 8 octets de la colonne id ; plus court, l'identifiant serait
+// ambigu).
 func idBan(k [8]byte) string {
 	e := crockford.EncodeToString(k[:])
 	return "B-" + e[:4] + "-" + e[4:8] + "-" + e[8:]
@@ -191,9 +187,8 @@ func (s *Service) CompteDe(exact []byte) ([16]byte, error) {
 	return h, err
 }
 
-// Bannir (§13, §21.11) le compte h, motif 1 à 10 (catégorie de §21.10.1) : dans une transaction, la
-// ligne bannis et ses passkeys sont écrites, et ses sessions et son entrée
-// d'annuaire effacées ; WAL vidé. Compte inconnu ou déjà bloqué : ErrEtape. Au-delà de 20 par heure :
+// Bannir le compte h, motif 1 à 10 : dans une transaction, la ligne bannis et ses passkeys sont écrites, ses sessions
+// et son entrée d'annuaire effacées ; WAL vidé. Compte inconnu ou déjà bloqué : ErrEtape. Au-delà de 20 par heure :
 // ErrLimit.
 func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 	if !motifOK(motif) {
@@ -278,12 +273,10 @@ func bannirPasskeysTx(tx *sql.Tx, h [16]byte, id [8]byte) error {
 	return nil
 }
 
-// LeverBan (§21.11) : le bannissement id (« B-… ») est levé (contestation acceptée, erreur) : ligne
-// et passkeys bannies effacées ; le pseudo exact et les passkeys redeviennent disponibles. Compte
-// encore bloqué : rendu tel quel ; déjà effacé : il ne revient pas.
-// Rend l'état d'avant. Identifiant mal formé : ErrRequete ; inconnu : ErrEtape. Dans la même limite
-// que bannir (20 par heure) : sans elle, un jeton d'administration volé levait tous les
-// bannissements un par un.
+// LeverBan lève le bannissement id (« B-… ») : ligne et passkeys bannies effacées, le pseudo exact et les passkeys
+// redeviennent disponibles. Compte encore bloqué : rendu tel quel ; déjà effacé : il ne revient pas. Rend l'état
+// d'avant. Identifiant mal formé : ErrRequete ; inconnu : ErrEtape. Même limite que Bannir (20 par heure) : sans
+// elle, un jeton d'administration volé lèverait tous les bannissements un par un.
 func (s *Service) LeverBan(id string) (BanVue, error) {
 	k, ok := lireIDBan(id)
 	if !ok {

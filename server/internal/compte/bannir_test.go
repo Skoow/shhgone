@@ -10,10 +10,9 @@ import (
 	"time"
 )
 
-// Bannissement (D42-60, D42-167), par compte seulement (conception du compte par passkey §7.4) :
-// identifiant opaque B-…, compte bloqué puis effacé, entrée minimale (passkeys :
-// empreinte, clé publique, algorithme, BE ; jour, motif ; plus d'empreinte du pseudo, D42-61)
-// gardée jusqu'à la levée à la main ; 20 par heure au plus.
+// Bannissement (D42-60, D42-167), par compte seulement : identifiant opaque B-…, compte bloqué puis effacé, entrée
+// minimale (passkeys : empreinte, clé publique, algorithme, BE ; jour, motif) gardée jusqu'à la levée à la main ; 20
+// par heure au plus.
 
 // ban : bannissement réussi (échoue sinon).
 func (b *banc) ban(t *testing.T, h [16]byte, motif uint8) BanVue {
@@ -253,8 +252,9 @@ func TestBannissementDefinitif(t *testing.T) {
 	if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); n[0] != "1" {
 		t.Fatal(n)
 	}
-	// Le pseudo exact du banni reste indisponible, à l'inscription ;
-	// en majuscules aussi (même pseudo, autre casse : décision du propriétaire du 2 décembre).
+	// Le pseudo exact du banni reste indisponible à l'inscription, en majuscules aussi.
+	// @88 T
+	// après les corrections libres
 	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(lettres(2))); err != nil || libre {
 		t.Fatal(libre, err)
 	}

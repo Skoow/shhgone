@@ -12,14 +12,11 @@ import (
 	"testing"
 )
 
-// vecteursV3 : engine/vectors/compte-v3.json (compte par passkey, conception
-// 2026-11-22-compte-passkey-design.md §5, §14), produit par le moteur Rust, rejoué
-// ici pour ce qui concerne le serveur : v_r = SHA-256(A_r)
-// (la route recup cherche le compte par cette empreinte), longueurs exactes des champs reçus
-// (h, A_r, v_r, enveloppes de 60 octets, identifiant de passkey de 1 à 1 023 octets, coffres de
-// palier + 45 octets), p_canon des pseudos et pseudos réservés. Le serveur ne déchiffre jamais
-// une enveloppe ni un coffre : le test les ouvre seulement pour prouver que les vecteurs sont
-// cohérents avec les clés dont le serveur ne dispose pas.
+// vecteursV3 : engine/vectors/compte-v3.json, produit par le moteur Rust, rejoué pour ce qui concerne le serveur :
+// v_r = SHA-256(A_r) (la route recup cherche le compte par cette empreinte), longueurs exactes des champs reçus (h,
+// A_r, v_r, enveloppes de 60 octets, identifiant de passkey de 1 à 1 023 octets, coffres de palier + 45 octets),
+// p_canon des pseudos et pseudos réservés. Le serveur ne déchiffre jamais une enveloppe ni un coffre : le test les
+// ouvre seulement pour prouver que les vecteurs sont cohérents avec les clés dont le serveur ne dispose pas.
 type vecteursV3 struct {
 	Constants struct {
 		EnveloppeLen int    `json:"enveloppe_len"`

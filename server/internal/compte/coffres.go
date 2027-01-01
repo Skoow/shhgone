@@ -6,12 +6,11 @@ import (
 	"errors"
 )
 
-// Coffres (conception §21.2.2, §21.6.2) : « SHH-PROF1 » (profil) et « SHH-ACCT1 »
-// (privé, chiffré par K_compte seulement) ; chacun = en-tête (9) ‖ gen (8, gros-boutiste) ‖
-// nonce (12) ‖ chiffré du clair bourré au palier (4, 16, 64 ou 256 Kio) ‖ étiquette (16). Le
-// serveur n'ouvre jamais un coffre : il vérifie la forme, le palier et que gen dépasse if_gen
-// (le gen est dans l'AD : le client le refuse s'il ne correspond pas), et garde le plus grand. gen vaut
-// if_gen + 1, sauf après une restauration de comptes.db : l'app remet sa copie au-dessus du plus grand vu.
+// Coffres : « SHH-PROF1 » (profil) et « SHH-ACCT1 » (privé, chiffré par K_compte seulement) ; chacun = en-tête (9) ‖
+// gen (8, gros-boutiste) ‖ nonce (12) ‖ chiffré du clair bourré au palier (4, 16, 64 ou 256 Kio) ‖ étiquette (16). Le
+// serveur n'ouvre jamais un coffre : il vérifie la forme, le palier et que gen dépasse if_gen, et garde le plus grand
+// (le gen est dans l'AD : le client refuse un gen qui ne correspond pas). gen vaut if_gen + 1, sauf après une
+// restauration de comptes.db : l'app remet sa copie au-dessus du plus grand vu.
 
 // Coffre : sorte de coffre.
 type Coffre uint8
@@ -48,9 +47,9 @@ func genDe(c Coffre, b []byte) uint64 {
 	return binary.BigEndian.Uint64(b[9:17])
 }
 
-// LireCoffre : le coffre et son gen. Le coffre privé (secrets de la messagerie) ne se lit depuis le site
-// que pour supprimer le compte et ses identités ajoutées : juste après un geste de passkey ou la clé de récupération,
-// les deux tant qu'un téléphone est à prévenir (attend) ; sans téléphone, une seule en connecterait déjà un, qui lit tout.
+// LireCoffre : le coffre et son gen. Le coffre privé (secrets de la messagerie) ne se lit depuis le site que pour
+// supprimer le compte et ses identités ajoutées : juste après un geste de passkey ou la clé de récupération, les deux
+// tant qu'un téléphone est à prévenir (attend) ; sans téléphone, une seule en connecterait déjà un, qui lit tout.
 func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 	if sorte != Profil && sorte != Prive {
 		return nil, 0, ErrRequete

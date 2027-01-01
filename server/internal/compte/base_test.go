@@ -42,9 +42,8 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 	return out
 }
 
-// Conception du compte par passkey §6.3 : schéma exact de comptes.db (tables, colonnes,
-// index), rien d'autre ; aucune colonne texte ; aucune colonne d'adresse, de mot de passe, de
-// TOTP, de séquestre, d'AAGUID, de BS ni de date d'usage.
+// Schéma exact de comptes.db (tables, colonnes, index), rien d'autre ; aucune colonne texte ; aucune colonne
+// d'adresse, de mot de passe, de TOTP, de séquestre, d'AAGUID, de BS ni de date d'usage.
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_cred,index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
@@ -407,9 +406,9 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 	}
 }
 
-// Base d'une autre version (1.0.7 : 11, versions jamais en ligne, plus récente) : refusée sans y
-// toucher ; droits et contenu de la base du même schéma gardés à la réouverture (store.Ouvrir).
-// La passe quotidienne tient l'écriture de comptes.db : elle ne lit que les clés périmées, jamais tous les comptes.
+// Base d'une autre version : refusée sans y toucher ; droits et contenu de la base du même schéma gardés à la
+// réouverture (store.Ouvrir). La passe quotidienne tient l'écriture de comptes.db : elle ne lit que les clés
+// périmées, jamais tous les comptes.
 func TestClesPerimeesParIndex(t *testing.T) {
 	db, _ := ouvrir(t)
 	rows, err := db.Query("EXPLAIN QUERY PLAN "+sqlClesPerimees, 0)
@@ -511,9 +510,8 @@ func insIdentite(t *testing.T, db *sql.DB, id [16]byte, px []byte, jetable int, 
 	}
 }
 
-// Identité ajoutée (conception 2026-12-25-identites §4.4) : jamais rattachée à un compte ; pseudo,
-// sorte et fin tous présents ; tous absents pour la première, dont l'id est le h du compte. Le
-// compte effacé emporte la première, jamais une ajoutée.
+// Identité ajoutée : jamais rattachée à un compte ; pseudo, sorte et fin tous présents ; tous absents pour la
+// première, dont l'id est le h du compte. Le compte effacé emporte la première, jamais une ajoutée.
 func TestIdentitesContraintes(t *testing.T) {
 	db, _ := ouvrir(t)
 	if err := insCompte(db, h1, "", ""); err != nil {

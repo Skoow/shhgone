@@ -10,24 +10,20 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Étapes en mémoire (conception du compte par passkey §6.2) : une cérémonie WebAuthn commencée
-// (inscription, connexion, réauthentification, ajout de passkey), désignée par un jeton de
-// 32 octets rendu au client ; la table ne garde que SHA-256 du jeton. Usage unique, 15 min (30 pour l'inscription)
-// (contrainte de Safari, §3 : les options sont chargées avant le clic), 20 000 vivantes au plus.
-// Rien sur disque : un redémarrage les perd.
+// Étapes en mémoire : cérémonie WebAuthn commencée (inscription, connexion, réauthentification, ajout de passkey),
+// désignée par un jeton de 32 octets rendu au client ; la table ne garde que son SHA-256. Usage unique, 15 min (30
+// pour l'inscription ; Safari impose de charger les options avant le clic), 20 000 vivantes au plus. Rien sur disque
+// : un redémarrage les perd.
 const (
 	dureeEtape = 15 * time.Minute
-	// dureeInscription : l'étape d'inscription couvre aussi le temps de noter puis de vérifier la
-	// clé de récupération, entre la feuille de passkey et inscription/fin (trop court, la
-	// passkey resterait orpheline). Le pseudo reste réservé autant.
+	// dureeInscription : couvre aussi le temps de noter puis vérifier la clé de récupération, entre la feuille de
+	// passkey et inscription/fin (trop court, la passkey resterait orpheline). Le pseudo reste réservé autant.
 	dureeInscription = 30 * time.Minute
 	etapesMax        = 20000
-	// plafondEtapes : étapes vivantes par bloc (/48, ou compte pour un ajout de passkey) et par
-	// sorte ; au-delà, la plus ancienne du groupe est remplacée. Un bloc qui tient déjà une étape
-	// de cette sorte remplace aussi sa plus ancienne quand la table est pleine, au lieu d'être
-	// refusé ; reserveEtapes : le dernier quart ne va qu'à un groupe vide. Avant (2 500 par bloc,
-	// refus au-delà), environ 17 blocs remplissaient la table par connexion/debut, et toute
-	// personne qui tenait déjà une étape recevait « occupé » (19 décembre).
+	// plafondEtapes : étapes vivantes par bloc (/48, ou compte pour un ajout de passkey) et par sorte ; au-delà, la
+	// plus ancienne du groupe est remplacée, de même quand la table est pleine pour un groupe qui en tient déjà une,
+	// au lieu d'un refus. Un plafond large laisserait peu de blocs remplir la table. reserveEtapes : le dernier quart
+	// ne va qu'à un groupe vide.
 	plafondEtapes = 60
 	reserveEtapes = etapesMax / limits.FairReserve
 )
@@ -169,11 +165,9 @@ func (s *Service) blocIP(ip netip.Addr) string {
 // blocCompte : bloc d'un ajout de passkey (session du compte h, pas d'adresse).
 func blocCompte(h [16]byte) string { return "h|" + string(h[:]) }
 
-// pseudoReserveLocked : une inscription vivante autre que sauf, venue d'un AUTRE bloc, a réservé
-// l'empreinte px. Une inscription du même bloc (même connexion, clé HMAC du jour) ne bloque pas :
-// sans cela, recharger la page ou recommencer une inscription rendait son propre pseudo
-// « pas disponible » pendant 15 min (décision du 2 décembre). L'unicité finale reste garantie par
-// la base à inscription/fin.
+// pseudoReserveLocked : une inscription vivante autre que sauf, venue d'un AUTRE bloc, a réservé l'empreinte px.
+// Celle du même bloc (clé HMAC du jour) ne bloque pas, pour que recharger ou recommencer l'inscription ne rende pas
+// son propre pseudo indisponible. L'unicité finale reste garantie par la base à inscription/fin.
 func (s *Service) pseudoReserveLocked(px [32]byte, sauf [32]byte, bloc string, now time.Time) bool {
 	for k, e := range s.et.m {
 		if k != sauf && e.sorte == etapeInscription && e.px == px && now.Before(e.expire) &&

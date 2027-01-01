@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Point 14 (4 décembre) : les limites au jour du compte (comptes créés par connexion, plafond
-// SHH_COMPTES_JOUR du serveur) se remettent à zéro à minuit à Paris, heure d'été comprise.
+// Les limites au jour du compte (comptes créés par connexion, plafond SHH_COMPTES_JOUR du serveur) se remettent à
+// zéro à minuit à Paris, heure d'été comprise.
 func TestJourDeParisDuCompte(t *testing.T) {
 	for _, c := range []struct {
 		at    time.Time

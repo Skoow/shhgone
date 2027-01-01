@@ -6,9 +6,7 @@ import (
 	"time"
 )
 
-// Agrégats des comptes pour le tableau de bord (conception §21.14.2). Que des
-// entiers : aucun champ texte, aucune liste qui désigne un compte ; lus en direct dans
-// comptes.db, compteurs depuis le démarrage en mémoire.
+// Agrégats des comptes pour le tableau de bord : que des entiers, aucun champ texte ni liste qui désigne un compte.
 
 // entiersSeulement : chaque champ (récursivement) est un entier ou un tableau d'entiers.
 func entiersSeulement(t *testing.T, ty reflect.Type, chemin string) {
@@ -46,7 +44,6 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Plus de « Récents », « Confirmés » ni d'ancienneté (6 décembre, campagne d'essais, ADMIN-3).
 	want := AgregatsComptes{Comptes: 5, Actifs: 3,
 		Passkeys: 5, PasskeysPRF: 4, ComptesSansSynchro: 1,
 		Bannis: 2}

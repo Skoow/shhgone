@@ -6,12 +6,10 @@ import (
 	"time"
 )
 
-// Paramètres du compte (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
-// passkey §3.6, §6.4) : état et export. Toujours par une session.
+// Paramètres du compte : état et export, toujours par une session.
 
-// Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON). Plus de TOTP,
-// d'attente de récupération ni de retrait de TOTP ; plus de bannissement : un compte banni
-// n'a plus de session (D42-167).
+// Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON). Un compte banni n'a pas de session
+// (D42-167).
 type Etat struct {
 	H      [16]byte
 	CreeLe string
@@ -80,9 +78,8 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	return et, err
 }
 
-// PasskeyExport : une passkey dans l'export (conception §3.6) : mois d'ajout, liée ou
-// synchronisable, avec ou sans enveloppe PRF, clé publique COSE (portabilité), dernier compteur de
-// signatures.
+// PasskeyExport : une passkey dans l'export : mois d'ajout, liée ou synchronisable, avec ou sans enveloppe PRF, clé
+// publique COSE (portabilité), dernier compteur de signatures.
 type PasskeyExport struct {
 	Ajoutee  string
 	BE, PRF  bool
@@ -99,10 +96,8 @@ type TelephoneExport struct {
 	Atteste string
 }
 
-// Export : données du serveur sur ce compte (§12.4) : jours, mois, téléphone, passkeys,
-// entrée de l'annuaire.
-// Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
-// déchiffré (profil, listes).
+// Export : données du serveur sur ce compte : jours, mois, téléphone, passkeys, entrée de l'annuaire. Aucune
+// empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a déchiffré (profil, listes).
 type Export struct {
 	CreeLe, VuMois string
 	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord

@@ -8,13 +8,10 @@ import (
 	"time"
 )
 
-// Table des étapes WebAuthn (20 000). Avant le 19 décembre : 2 500 étapes par bloc, et
-// connexion/debut (sans preuve, 180 par minute par /48) remplissait les trois quarts partagés avec
-// environ 17 blocs ; dès lors, toute personne qui tenait déjà une étape (connexion préchargée par
-// la page) recevait « occupé » à l'inscription comme à la connexion. Maintenant : 60 étapes au plus
-// par bloc et par sorte, la plus ancienne remplacée au-delà ; un bloc qui tient déjà une étape de
-// cette sorte remplace la plus ancienne au lieu d'être refusé ; le dernier quart ne va qu'à un
-// bloc qui ne tient aucune étape de cette sorte.
+// Table des étapes WebAuthn (20 000) : 60 étapes au plus par bloc et par sorte, la plus ancienne remplacée au-delà ;
+// un bloc qui tient déjà une étape de cette sorte remplace la plus ancienne au lieu d'être refusé ; le dernier quart
+// ne va qu'à un bloc qui n'en tient aucune. Sans cela, quelques blocs rempliraient la table avec connexion/debut
+// (sans preuve) et tous les autres recevraient « occupé ».
 func TestEtapesPlafondParBloc(t *testing.T) {
 	b := nouveauBanc(t)
 	s := b.s

@@ -9,10 +9,9 @@ import (
 	"time"
 )
 
-// Gestes graves venant du site (D42-225 ; conception du compte par passkey §3.8). Avec une seule preuve,
-// ils attendent l'accord du téléphone, ou 24 h sans refus de sa part : le téléphone montre la demande et se
-// verrouille. Une demande à la fois par compte ; la base n'en garde que la sorte de geste, l'échéance (à la
-// minute) et si la clé de récupération l'a faite, jusqu'à sa clôture.
+// Gestes graves venant du site (D42-225). Avec une seule preuve, ils attendent l'accord du téléphone, ou 24 h sans
+// refus de sa part : le téléphone montre la demande et se verrouille. Une demande à la fois par compte ; la base ne
+// garde que la sorte de geste, l'échéance (à la minute) et si la clé de récupération l'a faite, jusqu'à sa clôture.
 
 // Geste : sorte de geste grave.
 type Geste uint8
@@ -108,9 +107,8 @@ func (s *Service) deuxPreuves(q lecteur, c Courante, now time.Time) (bool, error
 	return entieres, err
 }
 
-// txGrave : f, si la session c peut faire le geste g, sur la passkey cred (GesteRetrait), maintenant ; sinon ErrAttente.
-// L'accord sert une fois.
-// seule : le site l'a fait avec une seule preuve.
+// txGrave : exécute f si la session c peut faire maintenant le geste g (sur la passkey cred pour GesteRetrait), sinon
+// ErrAttente. L'accord sert une fois. seule : le site l'a fait avec une seule preuve.
 func (s *Service) txGrave(c Courante, g Geste, cred []byte, f func(tx *sql.Tx, seule bool) error) error {
 	return s.txDe(c, func(tx *sql.Tx) error {
 		if err := s.permisTx(tx, c, g, cred); err != nil {
@@ -143,10 +141,10 @@ func (s *Service) permisTx(tx *sql.Tx, c Courante, g Geste, cred []byte) error {
 	return err
 }
 
-// Demander (site, session récente) : demande le geste g ; nil : il peut se faire tout de suite. La même demande
-// déjà en cours est rendue telle quelle ; une autre : ErrDemande. limits.DemandesParJour par preuve et par jour.
-// vise : la passkey à retirer (GesteRetrait ; pas une du compte : ErrEtape). Celle du téléphone est notée ici : s'il en
-// change ou se déconnecte ensuite, c'est elle qui part.
+// Demander (site, session récente) : demande le geste g ; nil : il peut se faire tout de suite. La même demande en
+// cours est rendue telle quelle ; une autre : ErrDemande. limits.DemandesParJour par preuve et par jour. vise :
+// passkey à retirer (GesteRetrait ; pas une du compte : ErrEtape). Celle du téléphone est notée ici : s'il en change
+// ou se déconnecte ensuite, c'est elle qui part.
 func (s *Service) Demander(c Courante, g Geste, vise []byte) (*Attente, error) {
 	if !c.Site {
 		return nil, ErrSorte
@@ -219,9 +217,9 @@ func (s *Service) Annuler(c Courante) error {
 	})
 }
 
-// Repondre (app, geste de passkey de moins de 2 min) à la demande vue, celle que le téléphone affiche ; une autre l'a
-// remplacée : ErrEtape. Accepter : tout de suite. Refuser : la demande disparaît, la session du site se ferme
-// et la clé de récupération est à changer si elle a servi à demander.
+// Repondre (app, geste de passkey de moins de 2 min) à la demande vue, celle que le téléphone affiche ; remplacée
+// depuis : ErrEtape. Accepter : exécution immédiate. Refuser : la demande disparaît, la session du site se ferme et
+// la clé de récupération est à changer si elle a servi à demander.
 func (s *Service) Repondre(c Courante, vue Attente, accepter bool) error {
 	if c.Site {
 		return ErrSorte
@@ -335,8 +333,9 @@ func (s *Service) executer(ou string, now time.Time, args ...any) error {
 	return errors.Join(errs...)
 }
 
-// ordonnerTx : ferme la session de l'app du compte h ; son téléphone doit tout effacer, à son premier contact, sans limite de
-// durée, même si cette session était déjà fermée. L'ordre ne garde que l'empreinte de son jeton, et si le compte est supprimé.
+// ordonnerTx : ferme la session d'app du compte h ; son téléphone doit tout effacer à son premier contact, sans
+// limite de durée, même si la session était déjà fermée. L'ordre ne garde que l'empreinte du jeton et si le compte
+// est supprimé.
 func ordonnerTx(tx *sql.Tx, h [16]byte, supprime bool) ([32]byte, error) {
 	tv, err := fermerSessionTx(tx, h, false)
 	if err != nil {
@@ -350,8 +349,8 @@ func ordonnerTx(tx *sql.Tx, h [16]byte, supprime bool) ([32]byte, error) {
 	return tv, err
 }
 
-// LotsSupprime : lots de laissez-passer du téléphone d'un compte supprimé, en tout (D42-247) : de quoi effacer ses messages chez
-// ses contacts (D42-236), sans garder un accès sans fin s'il ne s'efface pas.
+// LotsSupprime : total de lots de laissez-passer du téléphone d'un compte supprimé (D42-247), pour effacer ses
+// messages chez ses contacts (D42-236) sans accès sans fin s'il ne s'efface pas.
 const LotsSupprime = 6
 
 // Partie : au lieu d'une session, le téléphone d'un compte supprimé ; pour PrendreLot seulement. H : le début de l'empreinte de

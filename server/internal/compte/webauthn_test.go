@@ -405,8 +405,8 @@ func TestRPIDProduction(t *testing.T) {
 	}
 }
 
-// Configuration figée (conception §6.1) : chaque champ vérifié ; aucune autre
-// configuration possible (construite seulement par NouvellesCeremonies).
+// Configuration figée : chaque champ vérifié ; aucune autre configuration possible (construite seulement par
+// NouvellesCeremonies).
 func TestConfigurationFigee(t *testing.T) {
 	c := ceremoniesTest(t)
 	cfg := c.w.Config

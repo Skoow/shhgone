@@ -10,19 +10,18 @@ import (
 	"time"
 )
 
-// Sessions (conception §8.5) : jeton de 32 octets (crypto/rand) rendu une fois, envoyé dans
-// X-Shh-Session ; la base n'en garde que SHA-256 (t_v), le mois d'ajout et le jour d'échéance.
-// Aucune heure, aucune adresse IP, aucun nom d'appareil. Deux au plus par compte, une de
-// l'app et une du site (décision du propriétaire, 30 décembre 2026) : la connexion ferme la précédente de sa
-// sorte, et l'index unique sessions_h refuse qu'il y en ait une troisième.
+// Sessions : jeton de 32 octets (crypto/rand) rendu une fois, envoyé dans X-Shh-Session ; la base n'en garde que
+// SHA-256 (t_v), le mois d'ajout et le jour d'échéance. Aucune heure, adresse IP ni nom d'appareil. Deux au plus par
+// compte, une de l'app et une du site : la connexion ferme la précédente de sa sorte, et l'index unique sessions_h
+// refuse une troisième.
 //
-//   - simple : 2 h sans usage (suivi en mémoire), et au plus jusqu'à la fin du jour UTC suivant
-//     (expire_jour fixé à la création) ;
-//   - app : 13 mois sans l'ouvrir (expire_jour reculé au plus une fois par jour), sans autre plafond (décision du propriétaire,
-//     1er janvier 2027, D42-299) ; son compte inactif est effacé peu après (moisInactif) ;
-//   - site, « rester connecté » : 30 jours sans usage, 90 jours au plus. Écart assumé : la base ne garde que le mois d'ajout (cree_mois, §8.2) ;
-//     le plafond est compté depuis ce mois (cree_mois + 90 jours), donc entre 59 et 90 jours
-//     après la création, jamais plus. Un plafond exact demanderait le jour d'ajout (signalé).
+//   - simple : 2 h sans usage (suivi en mémoire), et au plus jusqu'à la fin du jour UTC suivant (expire_jour fixé à
+//     la création) ;
+//   - app : 13 mois sans l'ouvrir (expire_jour reculé au plus une fois par jour), sans autre plafond (D42-299) ; son
+//     compte inactif est effacé peu après (moisInactif) ;
+//   - site, « rester connecté » : 30 jours sans usage, 90 jours au plus. Écart assumé : la base ne garde que le mois
+//     d'ajout (cree_mois) ; le plafond est compté depuis ce mois (cree_mois + 90 jours), donc entre 59 et 90 jours
+//     après la création, jamais plus. Un plafond exact demanderait le jour d'ajout.
 //   - récente : moins de 5 min après la connexion ou un reauth juste (mémoire).
 //
 // Un redémarrage remet l'inactivité à zéro (depuis le démarrage) sans prolonger aucun plafond.

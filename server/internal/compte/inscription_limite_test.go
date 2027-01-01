@@ -12,11 +12,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Décision du propriétaire du 16 décembre : la préparation (inscription/debut) ne compte dans
-// aucune limite, la page peut se recharger sans fin ; seuls les comptes créés sont comptés (10 par
-// jour par connexion). Avant, chaque préparation usait une limite de l'heure, dont le délai plus
-// court remplaçait celui de minuit (audit visuel du 15 décembre : 2 h 21 sur un appareil, 21 min
-// sur l'autre).
+// inscription/debut ne compte dans aucune limite, la page peut se recharger sans fin ; seuls les comptes créés sont
+// comptés (10 par jour par connexion).
 func TestInscriptionDebutSansLimite(t *testing.T) {
 	b := nouveauBanc(t)
 	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now})

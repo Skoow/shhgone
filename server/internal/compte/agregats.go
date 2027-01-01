@@ -2,11 +2,9 @@ package compte
 
 import "sync/atomic"
 
-// Agrégats des comptes pour le tableau de bord (conception §21.14.2). Que des
-// entiers : lus en direct dans comptes.db (aucune ligne n'en sort), ou comptés depuis le
-// démarrage en mémoire (un entier chacun, sans clé, perdus au redémarrage, comme
-// internal/usage). Avec peu de comptes, un agrégat peut désigner une personne (§21.14.2) :
-// rien n'est enregistré.
+// Agrégats des comptes pour le tableau de bord. Que des entiers, lus dans comptes.db ou comptés en mémoire depuis le
+// démarrage (perdus au redémarrage). Avec peu de comptes, un agrégat peut désigner une personne : rien n'est
+// enregistré.
 
 // compteurs : depuis le démarrage du processus.
 type compteurs struct {
@@ -16,7 +14,7 @@ type compteurs struct {
 	tousEffaces atomic.Int64
 }
 
-// Mouvements : comptes créés et effacés depuis le démarrage (historique du tableau de bord, D42-57).
+// Mouvements : comptes créés et effacés depuis le démarrage (D42-57).
 func (s *Service) Mouvements() (crees, effaces int64) {
 	return s.cpt.inscriptions.Load(), s.cpt.tousEffaces.Load()
 }
@@ -33,9 +31,7 @@ func (s *Service) Presents() (p Presents, err error) {
 
 // AgregatsComptes : comptes de l'état du tableau de bord.
 type AgregatsComptes struct {
-	// Comptes, et ceux dont le dernier usage est du mois en cours. Plus de « Récents », « Confirmés » ni
-	// de répartition par ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
-	// ADMIN-3 : l'ancienneté du compte est retirée).
+	// Comptes, et ceux dont le dernier usage est du mois en cours. Aucune répartition par ancienneté.
 	Comptes int `json:"comptes"`
 	Actifs  int `json:"actifs"`
 	// Passkeys enregistrées, dont avec enveloppe PRF ; comptes sans aucune passkey
@@ -55,8 +51,8 @@ type AgregatsComptes struct {
 	EchecsConnexion int64 `json:"echecs_connexion"`
 	Recuperations   int64 `json:"recuperations"`
 	Suppressions    int64 `json:"suppressions"`
-	// Attestations de l'app reçues (D42-155, SHH_ATTESTATION) : justes, absentes d'une inscription,
-	// refusées, d'une app trop ancienne ; jamais par plateforme.
+	// Attestations de l'app (D42-155, SHH_ATTESTATION) : justes, absentes d'une inscription, refusées, d'une app trop
+	// ancienne ; jamais par plateforme.
 	AttJustes   int64 `json:"attestations_justes"`
 	AttAbsentes int64 `json:"attestations_absentes"`
 	AttRefusees int64 `json:"attestations_refusees"`

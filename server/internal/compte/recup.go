@@ -9,9 +9,8 @@ import (
 	"time"
 )
 
-// Récupération par la clé de récupération (conception du compte par passkey §3.4, §5.4, §6.4).
-// L'appareil tire A_r = HKDF(R, « shhdrop/v3/compte/recup/acces ») de la clé tapée et l'envoie ;
-// le serveur cherche v_r = SHA-256(A_r) par l'index unique (aucune comparaison en boucle, aucune
+// Récupération par la clé de récupération. L'appareil tire A_r = HKDF(R, « shhdrop/v3/compte/recup/acces ») de la clé
+// tapée et l'envoie ; le serveur cherche v_r = SHA-256(A_r) par l'index unique (aucune comparaison en boucle, aucune
 // clé du serveur) et rend Env_r, que seul R ouvre. A_r n'est ni gardé, ni journalisé, ni rendu.
 
 // Ouverture : réponse d'une connexion (par passkey ou par la clé de récupération). Enveloppes :

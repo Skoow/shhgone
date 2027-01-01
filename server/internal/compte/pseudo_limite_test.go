@@ -6,9 +6,8 @@ import (
 	"time"
 )
 
-// Décision du propriétaire du 26 décembre : le pseudo choisi à l'inscription est définitif, tout
-// changement compte dès le premier jour, 3 sur 12 mois glissants ; seuls les jours des 3 derniers
-// changements sont gardés.
+// Le pseudo choisi à l'inscription compte comme définitif : tout changement compte dès le premier jour, 3 sur 12 mois
+// glissants ; seuls les jours des 3 derniers changements sont gardés.
 func TestPseudoTroisParAnDesLInscription(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, lettres(500))

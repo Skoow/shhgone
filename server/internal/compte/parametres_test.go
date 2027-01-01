@@ -13,8 +13,7 @@ import (
 	"time"
 )
 
-// État du compte et export (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
-// passkey §3.6, §6.4 : plus de TOTP, d'attente de récupération ni d'adresse).
+// État du compte et export.
 
 // État (GET /api/account) : date au jour.
 func TestEtatCompte(t *testing.T) {
@@ -49,7 +48,7 @@ func TestEtatCompte(t *testing.T) {
 	}
 }
 
-// L'état ne porte plus rien du compte par e-mail.
+// L'état ne porte rien d'un compte par e-mail.
 func TestEtatSansTOTP(t *testing.T) {
 	for _, ty := range []reflect.Type{reflect.TypeFor[Etat](), reflect.TypeFor[Export]()} {
 		for i := range ty.NumField() {

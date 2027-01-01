@@ -15,15 +15,11 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Service : compte par passkey (conception du compte par passkey §6 ; sessions, pseudo,
-// coffres, bannissement et suppression de la conception du compte, inchangés ; ancienneté retirée
-// le 6 décembre, campagne d'essais, ADMIN-3). Le
-// serveur ne reçoit jamais la sortie PRF d'une passkey, la clé de récupération R ni K_compte ;
-// il garde les clés publiques des passkeys, des enveloppes chiffrées par l'appareil et
-// v_r = SHA-256(A_r).
+// Service : compte par passkey. Le serveur ne reçoit jamais la sortie PRF d'une passkey, la clé de récupération R ni
+// K_compte ; il garde les clés publiques des passkeys, des enveloppes chiffrées par l'appareil et v_r = SHA-256(A_r).
 //
-// Mémoire seulement : défis WebAuthn et étapes (defis.go), activité des sessions
-// (sessions.go), perdus au redémarrage. Disque : comptes.db (base.go), dates au jour ou au mois.
+// Mémoire seulement : défis WebAuthn et étapes (defis.go), activité des sessions (sessions.go), perdus au
+// redémarrage. Disque : comptes.db (base.go), dates au jour ou au mois.
 type Service struct {
 	db      *sql.DB
 	lecture *store.Lecture // toutes les lectures hors d'une transaction
@@ -31,8 +27,8 @@ type Service struct {
 	wa      *Ceremonies // nil : ligne de commande (bannissements), aucune cérémonie
 	lim     *limits.Limiter
 	now     func() time.Time
-	// jour : comptes créés au plus par jour de Paris, pour tout le serveur (SHH_COMPTES_JOUR,
-	// conception §7.2 : coupe-circuit) ; creesJour et jourCrees sous mu.
+	// jour : comptes créés au plus par jour de Paris, pour tout le serveur (SHH_COMPTES_JOUR, coupe-circuit) ;
+	// creesJour et jourCrees sous mu.
 	jour                 int
 	creesJour, jourCrees int64
 
@@ -59,14 +55,12 @@ type Config struct {
 	Ceremonies *Ceremonies
 	Limites    *limits.Limiter
 	Now        func() time.Time
-	// Jour : comptes créés au plus par jour pour tout le serveur (0 : 500, la valeur par défaut
-	// de SHH_COMPTES_JOUR).
+	// Jour : comptes créés au plus par jour pour tout le serveur (0 : 500, la valeur par défaut de SHH_COMPTES_JOUR).
 	Jour int
 	// Attestation de l'app (SHH_ATTESTATION) ; nil : éteinte.
 	Attestation *Attestation
-	// Supprimes : dossier de la file des comptes effacés (SHH_DATA_DIR/supprimes), relevée et
-	// envoyée au stockage des sauvegardes par deploy/sauvegarder.sh (README §12.4) ; vide : rien
-	// n'est noté (tests).
+	// Supprimes : dossier de la file des comptes effacés (SHH_DATA_DIR/supprimes), relevée et envoyée au stockage des
+	// sauvegardes par deploy/sauvegarder.sh (README §12.4) ; vide : rien n'est noté (tests).
 	Supprimes string
 }
 
@@ -74,7 +68,7 @@ type Config struct {
 // deploy/sauvegarder.sh).
 const DossierSupprimes = "supprimes"
 
-// ComptesJourDefaut : plafond global de comptes créés par jour (conception §7.2).
+// ComptesJourDefaut : plafond global de comptes créés par jour.
 const ComptesJourDefaut = 500
 
 // NewService : rien n'est lu ni écrit.
@@ -104,10 +98,9 @@ func NewService(c Config) (*Service, error) {
 // Close : connexions de lecture fermées ; avant la fermeture de la base.
 func (s *Service) Close() error { return s.lecture.Close() }
 
-// Erreurs fixes (conception du compte §8.6 ; conception du compte par passkey §6.4) ; l'API les
-// traduit en codes HTTP. Aucune ne cite un pseudo ni une valeur reçue. ErrIdentifiants : même
-// erreur pour une passkey inconnue, une signature fausse, un userHandle qui ne correspond pas
-// et une clé de récupération inconnue.
+// Erreurs fixes, que l'API traduit en codes HTTP. Aucune ne cite un pseudo ni une valeur reçue. ErrIdentifiants :
+// même erreur pour une passkey inconnue, une signature fausse, un userHandle qui ne correspond pas et une clé de
+// récupération inconnue.
 var (
 	ErrRequete      = errors.New("bad_request")
 	ErrIdentifiants = errors.New("identifiants")
@@ -131,7 +124,7 @@ type ErrConflit struct{ Gen uint64 }
 
 func (e ErrConflit) Error() string { return "conflict" }
 
-// OptionsSession : « Rester connecté » ; Site : session du site, sinon de l'app.
+// OptionsSession : Site : session du site, sinon de l'app.
 type OptionsSession struct {
 	Persistante bool
 	Site        bool
@@ -152,8 +145,8 @@ func dateJour(j int64) string { return time.Unix(j, 0).UTC().Format("2006-01-02"
 // heureSuivante : délai jusqu'à l'heure UTC suivante (fenêtres des limites à l'heure).
 func heureSuivante(t time.Time) time.Duration { return t.Truncate(time.Hour).Add(time.Hour).Sub(t) }
 
-// jourSuivant : délai jusqu'au prochain minuit à Paris (fenêtres des limites au jour, point 14
-// du 4 décembre ; les dates gardées dans comptes.db restent des jours UTC, jourDe).
+// jourSuivant : délai jusqu'au prochain minuit à Paris (fenêtres des limites au jour ; les dates gardées dans
+// comptes.db restent des jours UTC, jourDe).
 func jourSuivant(t time.Time) time.Duration { return paris.JusquaMinuit(t) }
 
 // tirer : octets aléatoires (crypto/rand ne renvoie pas d'erreur sous Linux).
@@ -178,10 +171,9 @@ func (o *octets16) Scan(v any) error {
 	return nil
 }
 
-// Passkey : ce que le serveur garde d'une passkey (conception §6.3) : identifiant, clé publique
-// COSE, algorithme, BE, libellé chiffré (64 octets ou nil). Env : première enveloppe PRF donnée
-// à la création (60 octets ou nil), rangée dans enveloppes. Jamais d'AAGUID, de transports,
-// d'attestation ni de BS.
+// Passkey : ce que le serveur garde d'une passkey : identifiant, clé publique COSE, algorithme, BE, libellé chiffré
+// (64 octets ou nil). Env : première enveloppe PRF donnée à la création (60 octets ou nil), rangée dans enveloppes.
+// Jamais d'AAGUID, de transports, d'attestation ni de BS.
 type Passkey struct {
 	CredID    []byte
 	ClePub    []byte
@@ -196,7 +188,7 @@ type Passkey struct {
 	Seule bool
 }
 
-// Limites des passkeys (conception §6.3).
+// Limites des passkeys.
 const (
 	CredIDMax     = 1023
 	ClePubMax     = 1024
@@ -213,9 +205,9 @@ func (p Passkey) valide() bool {
 		algOK(p.Alg) && (p.Env == nil || len(p.Env) == EnveloppeLen) && (p.Etiquette == nil || len(p.Etiquette) == 64)
 }
 
-// NouveauCompte : ce que l'appareil envoie à inscription/fin, hors passkey (conception §6.4) :
-// pseudo canonique et pseudo exact (jamais gardés : seulement leurs empreintes), v_r, Env_r, les
-// deux coffres. Rien qui ouvre un coffre : ni sortie PRF, ni R, ni A_r, ni K_compte.
+// NouveauCompte : ce que l'appareil envoie à inscription/fin, hors passkey : pseudo canonique et pseudo exact (jamais
+// gardés : seulement leurs empreintes), v_r, Env_r, les deux coffres. Rien qui ouvre un coffre : ni sortie PRF, ni R,
+// ni A_r, ni K_compte.
 type NouveauCompte struct {
 	PCanon     []byte
 	PExact     []byte
@@ -356,8 +348,8 @@ UNION ALL SELECT 1 FROM bannis WHERE p_exact=?1 LIMIT 1`, px[:], jourDe(now)).Sc
 	return err == nil, err
 }
 
-// PseudoGardeJours : un pseudo libéré (changement de pseudo, compte effacé) n'est repris par
-// personne avant 30 jours (conception de la messagerie §6, anti-usurpation).
+// PseudoGardeJours : un pseudo libéré (changement, compte effacé) n'est repris par personne avant 30 jours
+// (anti-usurpation).
 const PseudoGardeJours = 30
 
 // finGarde : fin de la garde d'un pseudo libéré maintenant : fin du jour UTC PseudoGardeJours
@@ -410,15 +402,12 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	return err == nil && !pris && permis, err
 }
 
-// PseudoVerifierEtape : pseudo/verifier pendant une inscription (étape vivante), 300 par heure
-// et par étape (§21.5). Libre : le pseudo est réservé à cette étape jusqu'à son échéance
-// (conception du compte par passkey §6.4 : évite une passkey créée pour un pseudo pris
-// entre-temps) ; réservé par une autre inscription vivante : pris (même réponse).
+// PseudoVerifierEtape : pseudo/verifier pendant une inscription (étape vivante), 300 par heure et par étape. Libre :
+// le pseudo est réservé à cette étape jusqu'à son échéance (évite une passkey créée pour un pseudo pris entre-temps)
+// ; réservé par une autre inscription vivante : pris (même réponse).
 //
-// Aussi plafonné par connexion et par /48 (300 et 1 000 par heure, conception du compte §7.2,
-// mesure de l'audit du 5 décembre) : sans cela, chaque nouvelle étape donnait 300
-// vérifications de plus et un /48 qui fait tourner ses /64 pouvait dresser la liste des pseudos
-// pris.
+// Aussi plafonné par connexion et par /48 (300 et 1 000 par heure) : sans cela, chaque nouvelle étape donnerait 300
+// vérifications de plus et un /48 qui fait tourner ses /64 pourrait dresser la liste des pseudos pris.
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	// Requête mal formée (p_canon vide ou qui n'est pas celui du pseudo) : refusée sans être
 	// comptée.
@@ -475,10 +464,9 @@ func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error)
 	return s.pseudoLibre(pCanon, exact)
 }
 
-// PseudoChangementsAn : changements de pseudo permis sur 12 mois glissants (décision du
-// propriétaire du 6 décembre, campagne d'essais, n° 13 ; avant : un tous les 123 jours). Les jours
-// des 3 derniers changements sont gardés (pseudo_jour, pseudo_jour2, pseudo_jour3 : jours, jamais
-// d'heure ; 0 = aucun) : rien de plus que ce qu'il faut pour la règle.
+// PseudoChangementsAn : changements de pseudo permis sur 12 mois glissants. Les jours des 3 derniers changements sont
+// gardés (pseudo_jour, pseudo_jour2, pseudo_jour3 : jamais d'heure ; 0 = aucun), rien de plus que ce qu'exige la
+// règle.
 const PseudoChangementsAn = 3
 
 // pseudoAttente : 0 si un changement est permis à now, sinon l'attente jusqu'au premier
@@ -495,15 +483,15 @@ func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duratio
 // unAnApres : le même jour, un an plus tard (29 février → 1er mars), minuit UTC.
 func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
 
-// ChangerPseudo (app) : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste
-// pris pour les autres pendant PseudoGardeJours (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
-// (le nouveau doit toujours être libre). Le sien dans une autre casse : pas un changement, sauf si
-// c'est celui d'un banni.
+// ChangerPseudo (app) : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste pris
+// pour les autres pendant PseudoGardeJours. Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris (le
+// nouveau doit toujours être libre). Le sien dans une autre casse : pas un changement, sauf si c'est celui d'un
+// banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	if c.Site {
 		return ErrSorte
 	}
-	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
+	// p_canon recalculé depuis le pseudo affiché : sinon 400, sans rien changer.
 	if !CanonCorrespond(pCanon, exact) {
 		return ErrRequete
 	}
@@ -560,9 +548,9 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	return nil
 }
 
-// pseudoOublieTx : le pseudo du compte h a changé (casse comprise) ; son entrée d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
-// pseudo_affiche et canon NULL) jusqu'à la prochaine
-// écriture de l'appareil, qui envoie le nouveau pseudo (messagerie étape 1). Sans entrée : rien.
+// pseudoOublieTx : le pseudo du compte h a changé (casse comprise) ; son entrée d'annuaire n'est plus trouvable par
+// la recherche ni proposée en suggestion (cle_recherche, pseudo_affiche et canon NULL) jusqu'à la prochaine écriture
+// de l'appareil, qui envoie le nouveau pseudo. Sans entrée : rien.
 func pseudoOublieTx(tx *sql.Tx, h [16]byte) error {
 	_, err := tx.Exec(`UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE h=?`, h[:])
 	return err
@@ -596,9 +584,8 @@ func fermerAutreTx(tx *sql.Tx, c Courante, cred []byte) error {
 	return err
 }
 
-// vider : WAL replié et ramené à zéro après un effacement (§8.2 : WAL vidé après chaque
-// effacement ; secure_delete a déjà écrasé les pages libérées). Au mieux : base occupée par la
-// commande d'administration, la passe de chaque minute (janitor) recommence.
+// vider : WAL replié et ramené à zéro après un effacement (secure_delete a déjà écrasé les pages libérées). Au mieux
+// : base occupée par la commande d'administration, la passe de chaque minute (janitor) recommence.
 func (s *Service) vider() {
 	_ = store.Vider(s.db)
 }

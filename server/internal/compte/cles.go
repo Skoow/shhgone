@@ -1,7 +1,6 @@
-// Package compte : compte par passkey et clé de récupération, sans e-mail, pour la messagerie
-// (conception docs/conception/specs/2026-11-22-compte-passkey-design.md). Le serveur ne reçoit
-// jamais la sortie PRF d'une passkey, la clé de récupération ni la clé du compte : seulement les
-// clés publiques des passkeys, des enveloppes chiffrées par l'appareil et l'empreinte v_r.
+// Package compte : compte par passkey et clé de récupération, sans e-mail, pour la messagerie. Le serveur ne reçoit
+// jamais la sortie PRF d'une passkey, la clé de récupération ni la clé du compte : seulement les clés publiques des
+// passkeys, des enveloppes chiffrées par l'appareil et l'empreinte v_r.
 package compte
 
 import (
@@ -13,12 +12,9 @@ import (
 	"os"
 )
 
-// Cles : sous-clés de K_serveur, HKDF-SHA-256 à sel vide (conception du compte §5.2, §21.2.2).
-// K_pseudo (« shhdrop/v2/serveur/compte/pseudo », inchangée) ; graine Ed25519 de la clé qui signe
-// les entrées de l'annuaire (« shhgone/v1/serveur/annuaire », messagerie étape 1, internal/annuaire).
-// Les sous-clés email, mdp, totp et sequestre ont disparu avec l'e-mail (conception du compte par
-// passkey §7.4) : perdre K_serveur perd l'unicité des pseudos et la clé de l'annuaire (les entrées
-// déjà signées ne se vérifient plus), plus les comptes.
+// Cles : sous-clés de K_serveur, HKDF-SHA-256 à sel vide. K_pseudo (« shhdrop/v2/serveur/compte/pseudo ») ; graine
+// Ed25519 qui signe les entrées de l'annuaire (« shhgone/v1/serveur/annuaire »). Perdre K_serveur perd l'unicité des
+// pseudos et la clé de l'annuaire (les entrées déjà signées ne se vérifient plus), pas les comptes.
 type Cles struct {
 	Pseudo   [32]byte // p_exact
 	Annuaire [32]byte // graine Ed25519 de l'annuaire

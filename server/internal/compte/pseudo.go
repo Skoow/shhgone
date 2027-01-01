@@ -24,10 +24,9 @@ var (
 	ErrPseudoReserve = errors.New("pseudo_reserve")
 )
 
-// reserves.txt : formes canoniques (pseudo_canon du moteur Rust, squelette UTS #39 compris)
-// des pseudos réservés, exactement constants.reserves de engine/vectors/compte-v3.json. Le
-// serveur recalcule le canon d'un pseudo ASCII (CanonPseudo, audit R2 du 5 décembre) et exige
-// qu'il soit le p_canon reçu ; aucune bibliothèque Unicode côté Go : un pseudo n'admet que
+// reserves.txt : formes canoniques (pseudo_canon du moteur Rust, squelette UTS #39 compris) des pseudos réservés,
+// exactement constants.reserves de engine/vectors/compte-v3.json. Le serveur recalcule le canon d'un pseudo ASCII
+// (CanonPseudo) et exige qu'il soit le p_canon reçu ; aucune bibliothèque Unicode côté Go : un pseudo n'admet que
 // A-Z, a-z, 0-9 et « _ » (D42-159).
 //
 //go:embed reserves.txt
@@ -45,8 +44,8 @@ func lireReserves(s string) []string {
 	return out
 }
 
-// interdits.txt : pseudos interdits côté serveur seulement (rôles, autorités, marques,
-// insultes), lus une fois au démarrage.
+// interdits.txt : pseudos interdits côté serveur seulement (rôles, autorités, marques, insultes), lus une fois au
+// démarrage.
 //
 //go:embed interdits.txt
 var interditsTxt string
@@ -61,10 +60,8 @@ func doitInterdits(s string) ([]string, []string, []string) {
 	return l[0], l[1], l[2]
 }
 
-// lireInterdits : lignes « exact <forme> », « contient <forme> » et « bord <forme> » (au début ou
-// à la fin : campagne d'essais du 6 décembre, COMPTE-11 : « admin1 », « Support-Team ») ; la
-// suite de la ligne, après la forme, est un commentaire ; vides et « # » ignorées ; toute autre
-// ligne refusée.
+// lireInterdits : lignes « exact <forme> », « contient <forme> » et « bord <forme> » (au début ou à la fin) ; la
+// suite de la ligne, après la forme, est un commentaire ; lignes vides et « # » ignorées ; toute autre ligne refusée.
 func lireInterdits(s string) ([3][]string, error) {
 	var out [3][]string
 	for i, l := range strings.Split(s, "\n") {
@@ -85,9 +82,9 @@ func lireInterdits(s string) ([3][]string, error) {
 // chiffresLettres : chiffres lus comme des lettres (« 5upp0r7 ») ; « 0 » et « 1 » le sont déjà dans p_canon.
 var chiffresLettres = strings.NewReplacer("3", "e", "4", "a", "5", "s", "7", "t", "8", "b", "9", "g")
 
-// interdit : p_canon réservé (reserves.txt, commun au moteur) ou interdit (interdits.txt), même
-// déguisé (décision du propriétaire, 28 décembre 2026) : chiffres pour des lettres ; pour les noms du
-// service et les rôles, lettres doublées ou oubliées ; une lettre d'écart avec Shhgone ou Shhdrop.
+// interdit : p_canon réservé (reserves.txt, commun au moteur) ou interdit (interdits.txt), même déguisé : chiffres
+// pour des lettres ; pour les noms du service et les rôles, lettres doublées ou oubliées ; une lettre d'écart avec
+// Shhgone ou Shhdrop.
 func interdit(p string) bool {
 	q := chiffresLettres.Replace(p)
 	if enListe(p) || enListe(q) || unEcart(q, "shhgone") || unEcart(q, "shhdrop") {
@@ -156,9 +153,9 @@ const (
 	pseudoCanonMaxForme = 2 * pseudoMax
 )
 
-// FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable (sans ce
-// contrôle, « Lea » ou « adm1n » envoyés par un client modifié ou ancien auraient une autre
-// empreinte que « lea » ou « adrnln » et passeraient l'unicité).
+// FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable. Sans ce contrôle, « Lea » ou «
+// adm1n » envoyés par un client modifié ou ancien auraient une autre empreinte que « lea » ou « adrnln » et
+// passeraient l'unicité.
 func FormeCanonique(p []byte) bool {
 	if len(p) < pseudoCanonMin || len(p) > pseudoCanonMaxForme {
 		return false
@@ -172,10 +169,9 @@ func FormeCanonique(p []byte) bool {
 	return true
 }
 
-// permis : p_canon peut nommer quelqu'un. Vide, de plus de PseudoCanonMax octets, en UTF-8 invalide ou
-// hors de la forme canonique (FormeCanonique) : ErrPseudoCanon ; réservé ou interdit :
-// ErrPseudoReserve. Ne vérifie pas que p_canon est celui du pseudo affiché : le service le fait avant
-// (CanonCorrespond, audit R2).
+// permis : p_canon peut nommer quelqu'un. Vide, trop long (PseudoCanonMax), en UTF-8 invalide ou hors de la forme
+// canonique : ErrPseudoCanon ; réservé ou interdit : ErrPseudoReserve. Ne vérifie pas que p_canon est celui du pseudo
+// affiché : le service le fait avant (CanonCorrespond).
 func permis(pCanon []byte) error {
 	if len(pCanon) == 0 || len(pCanon) > PseudoCanonMax || !utf8.Valid(pCanon) {
 		return ErrPseudoCanon
@@ -190,10 +186,10 @@ func permis(pCanon []byte) error {
 	return nil
 }
 
-// PseudoExactForme : p a la forme d'un pseudo affiché (pseudo_nouveau du moteur ; D42-159, D42-188) :
-// 3 à 24 caractères A-Z, a-z, 0-9 et « _ », une lettre ou un chiffre en premier, deux au moins en
-// tout. La seule règle, pour tous les comptes et toutes les identités (D42-221). Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures, émojis) n'a
-// rien à retirer ni à refuser : le pseudo affiché est le pseudo reçu.
+// PseudoExactForme : p a la forme d'un pseudo affiché (pseudo_nouveau du moteur ; D42-159, D42-188) : 3 à 24
+// caractères A-Z, a-z, 0-9 et « _ », une lettre ou un chiffre en premier, deux au moins en tout. La même règle pour
+// tous les comptes et toutes les identités (D42-221). Pour un tel pseudo, la règle Unicode du moteur (NFC,
+// invisibles, écritures, émojis) n'a rien à retirer ni à refuser.
 func PseudoExactForme(p []byte) bool {
 	if len(p) < pseudoMin || len(p) > pseudoMax {
 		return false
@@ -243,11 +239,10 @@ func CanonPseudo(p []byte) ([]byte, bool) {
 	return out, true
 }
 
-// CanonCorrespond : p_canon est exactement la forme canonique du pseudo affiché exact (audit R2,
-// 5 décembre) : sans ce contrôle, un client modifié inscrivait le pseudo affiché « admin » sous un
-// p_canon libre sans rapport (réservés, interdits et unicité ne valaient que pour les clients
-// honnêtes). Le pseudo affiché est déjà reçu en clair (D42-61, pour p_exact) : rien de plus
-// n'est envoyé au serveur. Pas un secret : comparaison ordinaire.
+// CanonCorrespond : p_canon est exactement la forme canonique du pseudo affiché exact. Sans ce contrôle, un client
+// modifié inscrirait le pseudo affiché « admin » sous un p_canon libre sans rapport, et les réservés, interdits et
+// l'unicité ne vaudraient que pour les clients honnêtes. Le pseudo affiché est déjà reçu en clair (D42-61, pour
+// p_exact). Pas un secret : comparaison ordinaire.
 func CanonCorrespond(pCanon, exact []byte) bool {
 	c, ok := CanonPseudo(exact)
 	return ok && bytes.Equal(c, pCanon)

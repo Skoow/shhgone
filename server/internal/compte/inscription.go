@@ -13,17 +13,15 @@ import (
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
-// Inscription et connexion par passkey (conception du compte par passkey §3.1, §3.2, §5.2,
-// §5.3, §6.4, §7.2). Les options sont rendues avant le geste (contrainte de Safari, §3) ; le
-// défi vit dureeInscription ou dureeEtape dans une étape en mémoire, à usage unique.
+// Inscription et connexion par passkey. Les options sont rendues avant le geste (contrainte de Safari) ; le défi vit
+// dureeInscription ou dureeEtape dans une étape en mémoire, à usage unique.
 
 var errSansCeremonies = errors.New("compte : cérémonies WebAuthn absentes (Config.Ceremonies)")
 
-// InscriptionDebut : inscription/debut (l'anti-robot est vérifié avant, par l'API). Ne compte dans
-// aucune limite (décision du propriétaire du 16 décembre : rien n'y est consommé, la page peut se
-// recharger sans fin) ; plafonds des comptes (SHH_COMPTES_JOUR, 10 par jour par
-// connexion) dits dès ici, sans rien compter, pour ne pas faire créer une passkey qui ne servira
-// pas ; h de 16 octets tiré ici (user.id de WebAuthn). Rien n'est écrit.
+// InscriptionDebut : inscription/debut (l'anti-robot est vérifié avant, par l'API). Ne compte dans aucune limite : la
+// page peut se recharger sans fin. Les plafonds de création (SHH_COMPTES_JOUR, 10 par jour par connexion) sont
+// annoncés dès ici, sans rien compter, pour ne pas faire créer une passkey inutilisable. h (16 octets, user.id de
+// WebAuthn) est tiré ici ; rien n'est écrit.
 func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
 		return [32]byte{}, nil, errSansCeremonies
@@ -50,9 +48,9 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 	return jeton, opts, nil
 }
 
-// plafondJourLocked : SHH_COMPTES_JOUR comptes déjà créés aujourd'hui (jour de Paris, point 14),
-// pour tout le serveur ; le dernier quart (limits.FairReserve) ne va qu'à un bloc qui n'a créé
-// aucun compte aujourd'hui, pour que quelques adresses ne ferment pas l'inscription à tous.
+// plafondJourLocked : SHH_COMPTES_JOUR comptes déjà créés aujourd'hui (jour de Paris), pour tout le serveur ; le
+// dernier quart (limits.FairReserve) ne va qu'à un bloc qui n'a créé aucun compte aujourd'hui, pour que quelques
+// adresses ne ferment pas l'inscription à tous.
 func (s *Service) plafondJourLocked(now time.Time, ip netip.Addr) bool {
 	if j := paris.Etiquette(now); j != s.jourCrees {
 		s.jourCrees, s.creesJour = j, 0
@@ -111,7 +109,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 		return [32]byte{}, [16]byte{}, err
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(f.Env), bytes.Clone(f.CredEtiquette)
-	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400.
+	// p_canon recalculé depuis le pseudo affiché : sinon 400.
 	if !CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}

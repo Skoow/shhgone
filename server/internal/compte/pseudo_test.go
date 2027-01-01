@@ -31,9 +31,8 @@ func TestPseudoReserve(t *testing.T) {
 	}
 }
 
-// interditsServeurVecteurs : vecteurs pseudo de compte-v3.json non réservés pour le moteur (liste
-// commune reserves.txt) mais interdits par le serveur seul (interdits.txt) : « Admin2 » a un rôle
-// à la fin (« bord adrnln », COMPTE-11, campagne d'essais du 6 décembre : « admin1 » refusé).
+// interditsServeurVecteurs : vecteurs pseudo de compte-v3.json non réservés pour le moteur (reserves.txt) mais
+// interdits par le serveur seul (interdits.txt) : « Admin2 » a un rôle à la fin (« bord adrnln »).
 var interditsServeurVecteurs = map[string]bool{"non_reserve_suffixe": true}
 
 // verifierInterditsServeurVecteurs : chaque exception est bien un vecteur non réservé pour le
@@ -101,9 +100,11 @@ func TestPseudoPermisRefus(t *testing.T) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
-	// Forme canonique : 2 à 48 octets, a-z sans i ni m, 2-9. (« adrnlnx » n'est plus ici : un rôle au
-	// début du pseudo est refusé depuis COMPTE-11, campagne d'essais du 6 décembre ; « badrnlnton »
-	// garde le rôle au milieu.)
+	// Forme canonique : 2 à 48 octets, a-z sans i ni m, 2-9. « badrnlnton » garde le rôle au milieu, donc permis.
+	// @230 T
+	// rôles au début ou à la fin
+	// @231 T
+	// mots qui imitent l'interface
 	for _, ok := range []string{"ab", strings.Repeat("rn", 24), "lea", "badrnlnton", "z29"} {
 		if err := permis([]byte(ok)); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
@@ -151,8 +152,8 @@ func TestPseudoInterdits(t *testing.T) {
 	}
 }
 
-// Noms du service déguisés (décision du propriétaire, 28 décembre 2026) : chiffres pour des lettres,
-// lettres doublées ou oubliées, une lettre d'écart avec Shhgone.
+// Noms du service déguisés : chiffres pour des lettres, lettres doublées ou oubliées, une lettre d'écart avec
+// Shhgone.
 func TestPseudoDeguises(t *testing.T) {
 	refuse := func(p string) bool {
 		canon, ok := CanonPseudo([]byte(p))
