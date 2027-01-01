@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/avatar.dart';
+import '../commun/barre.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -82,29 +83,19 @@ class _EcranAppelsState extends State<EcranAppels> {
     final choisit = widget.choisit;
     final page = PageTitre(
       titre: 'Appels',
-      muet: true,
-      sous: Endormi(
+      barre: Endormi(
         choisit,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 8,
-              children: [
-                Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
-                Filtre(
-                  'Manqués',
-                  choisi: _tri == _Tri.manques,
-                  nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
-                  fondNombre: const Color(0xFFCF2F4B),
-                  onTap: () => trie(_Tri.manques),
-                ),
-                Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
-              ],
-            ),
+        FiltresBarre([
+          Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
+          Filtre(
+            'Manqués',
+            choisi: _tri == _Tri.manques,
+            nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
+            fondNombre: const Color(0xFFCF2F4B),
+            onTap: () => trie(_Tri.manques),
           ),
-        ),
+          Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
+        ]),
       ),
       plus: choisit
           ? null

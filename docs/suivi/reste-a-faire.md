@@ -282,6 +282,8 @@ développement seulement : regarder avant d'effacer.
   App faite ; le dessin de l'âge est prêt (`app/lib/commun/age.dart`), posé nulle part.
 - **D42-307** (1er janvier 2027) : logo sur Discussions, Contacts, Appels et Carte. Une barre de verre avec le S en tête ; son point est vert
   en ligne, rouge hors réseau ; grand S en points, centré derrière la page ; tirer la page vers le bas dessine le S et vérifie les nouveaux messages.
+  App faite, sauf tirer la page, en attente du propriétaire. Le point suit la vraie connexion (`app/lib/hote/reseau.dart`) : rouge après 3 s sans
+  réponse du serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;

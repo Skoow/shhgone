@@ -67,8 +67,7 @@ class _EcranContactsState extends State<EcranContacts> {
     void ouvre(Personne p) => ouvreDiscussion(context, p.id);
     return PageTitre(
       titre: 'Contacts',
-      muet: true,
-      sous: Recherche(
+      barre: Recherche(
         texte: _cherche,
         indice: 'Rechercher',
         fins: [
@@ -76,8 +75,7 @@ class _EcranContactsState extends State<EcranContacts> {
             Rond(
               'qr-code',
               nom: 'Mon QR code',
-              glace: Glace.vitre,
-              lisse: true,
+              verre: false,
               couleur: c.encre,
               onTap: () => va<void>(context, (_) => const EcranProfil()),
             ),
@@ -87,26 +85,15 @@ class _EcranContactsState extends State<EcranContacts> {
               Rond(
                 'demande',
                 nom: 'Demandes de contact${demandes > 0 ? ', $demandes' : ''}',
-                glace: Glace.vitre,
-                lisse: true,
+                verre: false,
                 couleur: c.action,
                 onTap: () => mesDemandes(context),
               ),
               if (demandes > 0)
                 Positioned(
-                  right: -4,
-                  top: -4,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [BoxShadow(color: c.fond, spreadRadius: 2)],
-                        ),
-                        child: Nombre(demandes, haut: 20, corps: 12),
-                      ),
-                    ),
-                  ),
+                  right: 3,
+                  top: 2,
+                  child: IgnorePointer(child: ExcludeSemantics(child: Nombre(demandes))),
                 ),
             ],
           ),

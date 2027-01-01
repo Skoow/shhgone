@@ -210,6 +210,7 @@ class _Poste {
   int? _date;
 
   void _commence() {
+    _reseau.onEtat = (oui) => _d.versMoi.send((<String, Object?>{'a': 'reseau', 'oui': oui}, null));
     _boite.listen(_recois);
     _d.versMoi.send(_boite.sendPort);
     _nettoie();

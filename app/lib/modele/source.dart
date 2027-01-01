@@ -87,6 +87,9 @@ abstract class Source extends ChangeNotifier {
   Set<Fonction> get branchees => const {};
   bool sait(Fonction f) => branchees.contains(f);
 
+  /// Le serveur ne répond plus.
+  bool get horsReseau => false;
+
   /// L'heure du serveur, seule qui compte.
   DateTime get maintenant;
 

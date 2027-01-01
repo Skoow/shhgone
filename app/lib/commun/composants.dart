@@ -279,68 +279,36 @@ class Nombre extends StatelessWidget {
   }
 }
 
+/// Dans la barre du logo : choisi, sa couleur pleine ; sinon le mot seul, sur la glace de la barre.
 class Filtre extends StatelessWidget {
-  const Filtre(
-    this.texte, {
-    super.key,
-    required this.choisi,
-    required this.onTap,
-    this.nombre = 0,
-    this.fondNombre,
-    this.annonce = false,
-    this.haut = 34,
-  });
+  const Filtre(this.texte, {super.key, required this.choisi, required this.onTap, this.nombre = 0, this.fondNombre});
   final String texte;
-  final bool choisi, annonce;
+  final bool choisi;
   final VoidCallback onTap;
   final int nombre;
   final Color? fondNombre;
-  final double haut;
-
-  /// Choisi ou neuf : sa couleur, pleine. Sinon une vitre.
-  Widget _pose(Couleurs c, bool neuf, Widget mots) {
-    final boite = AnimatedContainer(
-      duration: t2,
-      height: haut,
-      padding: EdgeInsets.only(left: 13, right: nombre > 0 && !choisi ? 10 : 13),
-      decoration: BoxDecoration(
-        color: choisi ? c.action : c.action.withValues(alpha: neuf ? .12 : 0),
-        borderRadius: BorderRadius.circular(haut / 2),
-        border: neuf ? Border.all(color: c.action.withValues(alpha: .5)) : null,
-      ),
-      child: mots,
-    );
-    return choisi || neuf ? boite : Verre(rayon: haut / 2, glace: Glace.vitre, lisse: true, child: boite);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), neuf = annonce && nombre > 0 && !choisi;
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
     return Touche(
       onTap: onTap,
       choisi: choisi,
-      child: _pose(
-        c,
-        neuf,
-        Row(
+      child: AnimatedContainer(
+        duration: t2,
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: EdgeInsets.symmetric(horizontal: etroit ? 9 : 13),
+        decoration: BoxDecoration(
+          color: c.action.withValues(alpha: choisi ? 1 : 0),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
           mainAxisSize: MainAxisSize.min,
+          spacing: etroit ? 5 : 7,
           children: [
-            Text(
-              texte,
-              style: style(
-                14.5,
-                600,
-                choisi
-                    ? c.sur
-                    : neuf
-                    ? c.action
-                    : c.encre,
-              ),
-            ),
-            if (nombre > 0 && !choisi) ...[
-              const SizedBox(width: 7),
+            Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
+            if (nombre > 0 && !choisi)
               Nombre(nombre, fond: fondNombre, encre: fondNombre == null ? null : const Color(0xFFFFFFFF)),
-            ],
           ],
         ),
       ),

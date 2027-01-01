@@ -11,6 +11,7 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'anneau.dart';
+import 'barre.dart';
 import 'composants.dart';
 import 'feuille.dart';
 
@@ -29,6 +30,7 @@ class PageTitre extends StatelessWidget {
     required this.titre,
     required this.enfants,
     this.muet = false,
+    this.barre,
     this.retour = false,
     this.onRetour,
     this.droite,
@@ -41,6 +43,9 @@ class PageTitre extends StatelessWidget {
 
   /// Un onglet : la barre du bas dit déjà où l'on est. Le titre reste pour le lecteur d'écran.
   final bool muet;
+
+  /// Dans la barre du logo, qui tient lieu d'en-tête.
+  final Widget? barre;
   final bool retour;
 
   /// Sans rien, « Retour » quitte la page.
@@ -65,10 +70,11 @@ class PageTitre extends StatelessWidget {
     return FondPage(
       child: Stack(
         children: [
+          if (barre != null) const Positioned.fill(child: FondLogo()),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (muet)
+              if (muet || barre != null)
                 Semantics(
                   container: true,
                   header: true,
@@ -110,6 +116,7 @@ class PageTitre extends StatelessWidget {
                     ],
                   ),
                 ),
+              if (barre case final b?) BarreLogo(child: b),
               ?sous,
               Expanded(
                 child: Fondu(

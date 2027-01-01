@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
+import '../commun/barre.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -50,7 +51,7 @@ class _EcranCarteState extends State<EcranCarte> {
     if (cercles.isEmpty) {
       return PageTitre(
         titre: 'Carte',
-        muet: true,
+        barre: const SizedBox(),
         enfants: [
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 20),
@@ -79,43 +80,24 @@ class _EcranCarteState extends State<EcranCarte> {
     ];
     return PageTitre(
       titre: 'Carte',
-      muet: true,
-      enfants: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final x in cercles) Filtre(x.nom, choisi: x == z, onTap: () => setState(() => _choisi = x.id)),
-              if (cercles.length < Cercle.max)
-                Touche(
-                  nom: 'Nouveau groupe sur la carte',
-                  onTap: () async {
-                    final id = await _nouveau(context);
-                    if (id != null && mounted) setState(() => _choisi = id);
-                  },
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: Center(
-                      child: Verre(
-                        rayon: 17,
-                        glace: Glace.vitre,
-                        lisse: true,
-                        child: SizedBox(
-                          width: 38,
-                          height: 34,
-                          child: Center(child: Ic('plus', taille: 17, couleur: c.encre)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+      barre: FiltresBarre([
+        for (final x in cercles) Filtre(x.nom, choisi: x == z, onTap: () => setState(() => _choisi = x.id)),
+        if (cercles.length < Cercle.max)
+          Touche(
+            nom: 'Nouveau groupe sur la carte',
+            onTap: () async {
+              final id = await _nouveau(context);
+              if (id != null && mounted) setState(() => _choisi = id);
+            },
+            child: SizedBox.square(
+              dimension: 44,
+              child: Center(child: Ic('plus', taille: 17, couleur: c.encre)),
+            ),
           ),
-        ),
+      ]),
+      enfants: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 2, 14, 18),
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
           child: Touche(
             nom: 'Agrandir la carte',
             retrait: .99,

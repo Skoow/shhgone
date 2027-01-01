@@ -1,3 +1,5 @@
+import 'dart:ui' show PointMode;
+
 import 'package:flutter/widgets.dart';
 
 import 'trace.dart';
@@ -102,20 +104,20 @@ class _Oeil1 extends CustomPainter {
 final _s = lisTrace('M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47');
 
 class Logo extends StatelessWidget {
-  const Logo({super.key, required this.taille, required this.couleur, this.trait = 13, this.point});
-  final double taille, trait;
+  const Logo({super.key, required this.taille, required this.couleur, this.trait = 13, this.point, this.rayon = 7.5});
+  final double taille, trait, rayon;
   final Color couleur;
   final Color? point;
 
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(taille), painter: _Logo(couleur, trait, point ?? couleur));
+      CustomPaint(size: Size.square(taille), painter: _Logo(couleur, trait, point ?? couleur, rayon));
 }
 
 class _Logo extends CustomPainter {
-  _Logo(this.couleur, this.trait, this.point);
+  _Logo(this.couleur, this.trait, this.point, this.rayon);
   final Color couleur, point;
-  final double trait;
+  final double trait, rayon;
 
   @override
   void paint(Canvas z, Size t) => z
@@ -128,8 +130,54 @@ class _Logo extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..color = couleur,
     )
-    ..drawCircle(const Offset(23.5, 78), 7.5, Paint()..color = point);
+    ..drawCircle(const Offset(23.5, 78), rayon, Paint()..color = point);
 
   @override
-  bool shouldRepaint(_Logo o) => o.couleur != couleur;
+  bool shouldRepaint(_Logo o) => o.couleur != couleur || o.point != point || o.trait != trait || o.rayon != rayon;
+}
+
+/// Le logo en points, de plus en plus fins vers le bas.
+class LogoPoints extends CustomPainter {
+  const LogoPoints(this.couleur);
+  final Color couleur;
+
+  static const _pas = 2.5, _haut = 15.5;
+
+  /// Par ligne, les points de la trame que le trait du logo recouvre.
+  static final List<(double, List<Offset>)> _lignes = () {
+    final m = _s.computeMetrics().single;
+    final trace = [for (var d = 0.0; d <= m.length; d += .5) m.getTangentForOffset(d)!.position];
+    bool dedans(Offset p) =>
+        (p - const Offset(23.5, 78)).distance <= 7.5 || trace.any((q) => (p - q).distanceSquared <= 49);
+    return [
+      for (var y = _haut; y <= 86; y += _pas)
+        (
+          y,
+          [
+            for (var x = 15.0; x <= 85; x += _pas)
+              if (dedans(Offset(x, y))) Offset(x, y),
+          ],
+        ),
+    ];
+  }();
+
+  @override
+  void paint(Canvas z, Size t) {
+    z
+      ..scale(t.width / 80)
+      ..translate(-10, -10);
+    for (final (y, l) in _lignes) {
+      z.drawPoints(
+        PointMode.points,
+        l,
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.83 - (y - _haut) * .00875
+          ..color = couleur.withValues(alpha: couleur.a * (.94 - (y - _haut) * .0075)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(LogoPoints o) => o.couleur != couleur;
 }

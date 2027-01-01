@@ -116,6 +116,10 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Appels');
     await touche(t, find.text('Enregistrés'));
   },
+  'horsreseau': (t) async {
+    source(t).coupeReseau(true);
+    await pose(t);
+  },
   'contacts': (t) => onglet(t, 'Contacts'),
   'carte': (t) => onglet(t, 'Carte'),
   'cartegr': (t) async {

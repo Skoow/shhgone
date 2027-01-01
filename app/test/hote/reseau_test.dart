@@ -49,6 +49,50 @@ void main() {
     expect(await r.demande('GET', '/ici', {}, null), isNull);
   });
 
+  test('le réseau perdu se dit au bout de trois secondes, et son retour aussitôt', () async {
+    final dits = <bool>[], port = s.port;
+    r.onEtat = dits.add;
+    void sert(HttpServer x) => x.listen((q) => q.response.close());
+    sert(s);
+    expect(await r.demande('GET', '/', {}, null), isNotNull);
+    await s.close(force: true);
+    expect(await r.demande('GET', '/', {}, null), isNull);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(dits, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 2300));
+    expect(dits, [false]);
+    s = await HttpServer.bind('127.0.0.1', port);
+    sert(s);
+    expect(await r.demande('GET', '/', {}, null), isNotNull);
+    expect(dits, [false, true]);
+  });
+
+  test('une connexion perdue puis rouverte aussitôt ne dit rien ; quittée par le moteur non plus', () async {
+    final dits = <bool>[];
+    r.onEtat = dits.add;
+    final recues = <WebSocket>[];
+    s.listen(
+      (q) async => recues.add(
+        await WebSocketTransformer.upgrade(q)
+          ..listen((_) {}),
+      ),
+    );
+    Future<void> relie(int c, [void Function(int)? ferme]) {
+      final ok = Completer<void>();
+      r.ouvre(c, ouverte: ok.complete, recu: (_) {}, ferme: ferme ?? (_) {});
+      return ok.future;
+    }
+
+    final perdue = Completer<void>();
+    await relie(1, (_) => perdue.complete());
+    await recues.single.close();
+    await perdue.future;
+    await relie(2);
+    r.quitte(2);
+    await Future<void>.delayed(const Duration(milliseconds: 3300));
+    expect(dits, isEmpty);
+  });
+
   test('un segment voyage sans rien du compte, jusqu\'à la taille attendue', () async {
     final vus = <HttpHeaders>[], ports = <int>{};
     s.listen((q) async {

@@ -29,12 +29,34 @@ class Reseau {
   final _ws = <int, WebSocket>{};
   final _voulues = <int>{};
 
+  /// Le serveur répond, ou non depuis [_doute] : une reprise plus courte ne se dit pas.
+  void Function(bool)? onEtat;
+  var _joint = true;
+  Timer? _coupure;
+  static const _doute = Duration(seconds: 3);
+
+  void _vu(bool oui) {
+    if (oui) {
+      _coupure?.cancel();
+      _coupure = null;
+      if (!_joint) onEtat?.call(_joint = true);
+    } else if (_joint && _ws.isEmpty) {
+      _coupure ??= Timer(_doute, () {
+        _coupure = null;
+        onEtat?.call(_joint = false);
+      });
+    }
+  }
+
   static const _patience = Duration(seconds: 15);
   static const _corpsMax = 2 << 20, _trameMax = 1 << 20;
 
   /// Rien : pas de réponse, ou pas celle du serveur.
-  Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) =>
-      _essaie(_http, methode, chemin, entetes, corps, max: _corpsMax, patience: _patience * 2);
+  Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) async {
+    final r = await _essaie(_http, methode, chemin, entetes, corps, max: _corpsMax, patience: _patience * 2);
+    _vu(r != null);
+    return r;
+  }
 
   /// Segment de fichier, sur des connexions qui ne portent rien du compte. Le serveur attend 5 min au plus.
   Future<Recue?> segment(String methode, String chemin, String jeton, Uint8List? corps, {required int max}) => _essaie(
@@ -103,7 +125,9 @@ class Reseau {
     _voulues.add(c);
     void finie(int code) {
       _ws.remove(c);
-      if (_voulues.remove(c)) ferme(code);
+      if (!_voulues.remove(c)) return;
+      _vu(false);
+      ferme(code);
     }
 
     final WebSocket w;
@@ -121,6 +145,7 @@ class Reseau {
     // Deux pings sans réponse, et la connexion est tenue pour morte : 40 s au plus.
     w.pingInterval = const Duration(seconds: 20);
     _ws[c] = w;
+    _vu(true);
     ouverte();
     w.listen(
       (m) => m is Uint8List && m.length <= _trameMax ? recu(m) : w.close(WebSocketStatus.unsupportedData),
@@ -138,6 +163,8 @@ class Reseau {
   }
 
   void ferme() {
+    onEtat = null;
+    _coupure?.cancel();
     _voulues.toList().forEach(quitte);
     _http.close(force: true);
     _boites.close(force: true);

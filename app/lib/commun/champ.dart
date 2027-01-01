@@ -166,13 +166,13 @@ class Case extends StatelessWidget {
   }
 }
 
+/// Le champ de recherche d'une page, posé dans sa barre de verre.
 class Recherche extends StatelessWidget {
   const Recherche({
     super.key,
     required this.texte,
     required this.indice,
     this.fins = const [],
-    this.marge = 16,
     this.onChanged,
     this.onValide,
   });
@@ -181,57 +181,37 @@ class Recherche extends StatelessWidget {
 
   /// À droite du champ.
   final List<Widget> fins;
-  final double marge;
   final ValueChanged<String>? onChanged, onValide;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context);
-    final champ = Verre(
-      rayon: 22,
-      glace: Glace.vitre,
-      lisse: true,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          children: [
-            Ic('magnifying-glass', taille: 20, couleur: c.gris),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
-            ),
-            ValueListenableBuilder(
-              valueListenable: texte,
-              builder: (_, v, _) => v.text.isEmpty
-                  ? const SizedBox(width: 8)
-                  : Touche(
-                      nom: 'Effacer la recherche',
-                      onTap: () {
-                        texte.clear();
-                        onChanged?.call('');
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        child: Ic('x', taille: 17, couleur: c.gris),
-                      ),
-                    ),
-            ),
-          ],
+    return Row(
+      children: [
+        const SizedBox(width: 8),
+        Ic('magnifying-glass', taille: 20, couleur: c.gris),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
         ),
-      ),
-    );
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: marge),
-      child: fins.isEmpty
-          ? champ
-          : Row(
-              spacing: 8,
-              children: [
-                Expanded(child: champ),
-                ...fins,
-              ],
-            ),
+        ValueListenableBuilder(
+          valueListenable: texte,
+          builder: (_, v, _) => v.text.isEmpty
+              ? const SizedBox(width: 8)
+              : Touche(
+                  nom: 'Effacer la recherche',
+                  onTap: () {
+                    texte.clear();
+                    onChanged?.call('');
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Ic('x', taille: 17, couleur: c.gris),
+                  ),
+                ),
+        ),
+        ...fins,
+      ],
     );
   }
 }

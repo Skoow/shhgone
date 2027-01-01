@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
+import '../commun/barre.dart';
 import '../commun/categorie.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
@@ -108,39 +109,39 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     final choisit = widget.choisit, neuves = s.discussion(Discussion.idNotes)?.nonLus ?? 0;
     final page = PageTitre(
       titre: 'Discussions',
-      muet: true,
+      barre: Endormi(
+        choisit,
+        Recherche(
+          texte: _cherche,
+          indice: 'Rechercher',
+          fins: [
+            if (s.sait(Fonction.notes))
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Rond(
+                    'notebook',
+                    nom: 'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
+                    onTap: () => ouvreDiscussion(context, Discussion.idNotes),
+                    verre: false,
+                    couleur: c.gris,
+                  ),
+                  if (neuves > 0) Positioned(right: 3, top: 2, child: IgnorePointer(child: Nombre(neuves))),
+                ],
+              ),
+          ],
+          onChanged: (_) => setState(() {}),
+          onValide: (t) async {
+            await s.montreCachees(t.trim());
+            if (mounted && s.cachees.isNotEmpty) setState(_cherche.clear);
+          },
+        ),
+      ),
       sous: Endormi(
         choisit,
         Column(
           children: [
-            Recherche(
-              texte: _cherche,
-              marge: 20,
-              indice: 'Rechercher',
-              fins: [
-                if (s.sait(Fonction.notes))
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Rond(
-                        'notebook',
-                        nom:
-                            'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
-                        onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-                        glace: Glace.vitre,
-                        lisse: true,
-                        couleur: c.gris,
-                      ),
-                      if (neuves > 0) Positioned(right: -2, top: -2, child: IgnorePointer(child: Nombre(neuves))),
-                    ],
-                  ),
-              ],
-              onChanged: (_) => setState(() {}),
-              onValide: (t) async {
-                await s.montreCachees(t.trim());
-                if (mounted && s.cachees.isNotEmpty) setState(_cherche.clear);
-              },
-            ),
+            const HorsReseau(),
             BarreCategories(
               categories: cats,
               choisie: _rang,

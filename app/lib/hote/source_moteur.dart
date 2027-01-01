@@ -100,6 +100,9 @@ class SourceMoteur extends SansMoteur {
     return s;
   }
 
+  @override
+  var horsReseau = false;
+
   var _voilee = false, _retours = 0;
   @override
   bool get voilee => _voilee;
@@ -173,6 +176,8 @@ class SourceMoteur extends SansMoteur {
       case 'jeter':
         unawaited(_jette(a['piece']! as String));
         return;
+      case 'reseau':
+        horsReseau = a['oui'] == false;
       case 'heure':
         _ecart = a['ecart']! as int;
       case 'fil':

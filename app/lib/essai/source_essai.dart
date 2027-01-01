@@ -32,6 +32,14 @@ class SourceEssai extends Source {
 
   /// Ce qui demande le réseau ou l'autre téléphone échoue.
   var refuse = false;
+  var _coupe = false;
+  @override
+  bool get horsReseau => _coupe;
+  void coupeReseau(bool oui) {
+    _coupe = oui;
+    notifyListeners();
+  }
+
   @override
   var clesPerdues = false;
 
