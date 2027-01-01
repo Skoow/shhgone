@@ -4,14 +4,25 @@
 //! tête qui a paniqué est lâchée. Un tampon rendu commence par sa longueur (`u32` petit-boutiste).
 #![allow(unsafe_code)]
 use crate::tete::Tete;
-use crate::trame::{Recu, Secret};
+use crate::trame::{Recu, Secret, Sortie};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use zeroize::Zeroize;
 
-/// `None` : en attente de son premier événement.
-type Une = Arc<Mutex<Option<Tete>>>;
+type Une = Arc<Mutex<Etat>>;
+
+/// Ce qui est gardé arrive en plusieurs fois, puis `demarrer`.
+enum Etat {
+    Attend(Vec<(String, Secret)>),
+    Vit(Box<Tete>),
+}
+
+impl Default for Etat {
+    fn default() -> Self {
+        Self::Attend(Vec::new())
+    }
+}
 
 static TETES: Mutex<(u64, BTreeMap<u64, Une>)> = Mutex::new((0, BTreeMap::new()));
 #[cfg(not(test))]
@@ -61,7 +72,7 @@ pub unsafe extern "C" fn shh_traiter(tete: u64, octets: *const u8, n: usize) -> 
 }
 
 /// Une panique dans `f` lâche la tête.
-fn proteger(tete: u64, f: impl FnOnce(&mut Option<Tete>) -> Option<Secret>) -> *mut u8 {
+fn proteger(tete: u64, f: impl FnOnce(&mut Etat) -> Option<Secret>) -> *mut u8 {
     let Some(une) = prendre(&TETES).1.get(&tete).cloned() else {
         return std::ptr::null_mut();
     };
@@ -74,11 +85,20 @@ fn proteger(tete: u64, f: impl FnOnce(&mut Option<Tete>) -> Option<Secret>) -> *
     }
 }
 
-fn traiter(tete: &mut Option<Tete>, o: &[u8]) -> Option<Secret> {
+fn traiter(etat: &mut Etat, o: &[u8]) -> Option<Secret> {
     let mut r = Recu::lire(o)?;
-    match tete {
-        Some(t) => t.traiter(r),
-        None => Some(tete.insert(Tete::demarrer(&mut r)?).suite()),
+    match etat {
+        Etat::Vit(t) => t.traiter(r),
+        Etat::Attend(l) if r.mot("e")? == "gardes" => {
+            l.extend(r.gardes()?);
+            Some(Sortie::default().en_octets())
+        }
+        Etat::Attend(l) => {
+            let mut t = Box::new(Tete::demarrer(&mut r, std::mem::take(l))?);
+            let o = t.suite();
+            *etat = Etat::Vit(t);
+            Some(o)
+        }
     }
 }
 
@@ -145,7 +165,7 @@ mod tests {
     }
 
     fn demarrer() -> Vec<u8> {
-        let v = json!({ "e": "demarrer", "t": 5, "hote": "localhost", "puce": 0, "gardes": [] });
+        let v = json!({ "e": "demarrer", "t": 5, "hote": "localhost", "puce": 0 });
         message(&v, &[&[4; 65]])
     }
 

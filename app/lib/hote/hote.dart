@@ -128,6 +128,20 @@ class Hote {
   }
 }
 
+/// Une trame du pont s'arrête à 32 Mio et 4 096 morceaux.
+Iterable<List<MapEntry<String, Uint8List>>> _parLots(Iterable<MapEntry<String, Uint8List>> tout) sync* {
+  var lot = <MapEntry<String, Uint8List>>[], taille = 0;
+  for (final e in tout) {
+    if (lot.length == 2000 || lot.isNotEmpty && taille + e.value.length > 8 << 20) {
+      yield lot;
+      (lot, taille) = ([], 0);
+    }
+    lot.add(e);
+    taille += e.value.length;
+  }
+  if (lot.isNotEmpty) yield lot;
+}
+
 typedef _Depart = ({SendPort versMoi, Uri site, String? bibliotheque, String dossier, Action demarrage});
 
 /// Dans l'isolat : fait les actions du moteur dans l'ordre, et lui rend ce qui arrive.
@@ -183,21 +197,28 @@ class _Poste {
   }
 
   void _demarre(Uint8List puce, Uint8List? veille, Uint8List? contenu) {
-    final l = _gardes.tout.entries.toList(), cles = [puce, ?veille, ?contenu];
+    final cles = [puce, ?veille, ?contenu];
     _pret = true;
-    _donne(
-      {
-        ..._d.demarrage,
-        'e': 'demarrer',
-        'puce': 0,
-        'veille': ?(veille == null ? null : 1),
-        'contenu': ?(contenu == null ? null : cles.length - 1),
-        'gardes': [
-          for (final (i, e) in l.indexed) [e.key, cles.length + i],
-        ],
-      },
-      [...cles, for (final e in l) e.value],
-    );
+    for (final l in _parLots(_gardes.tout.entries)) {
+      final r = _moteur.traite(
+        {
+          'e': 'gardes',
+          'l': [
+            for (final (i, e) in l.indexed) [e.key, i],
+          ],
+        },
+        [for (final e in l) e.value],
+      );
+      // Sans tout ce qui est gardé, il repartirait d'un état ancien.
+      if (r == null) return _tombe();
+    }
+    _donne({
+      ..._d.demarrage,
+      'e': 'demarrer',
+      'puce': 0,
+      'veille': ?(veille == null ? null : 1),
+      'contenu': ?(contenu == null ? null : cles.length - 1),
+    }, cles);
     veille?.fillRange(0, veille.length, 0);
     contenu?.fillRange(0, contenu.length, 0);
   }
@@ -216,6 +237,10 @@ class _Poste {
     if (_moteur.traite({'e': 'heure', 't': horloge()}) case final r?) {
       return _fais(r);
     }
+    _tombe();
+  }
+
+  void _tombe() {
     _pret = false;
     Timer(Duration(seconds: ++_chutes), _relance);
   }

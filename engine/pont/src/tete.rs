@@ -285,8 +285,8 @@ fn mot_contact(e: &contacts::Erreur) -> Mot {
 }
 
 impl Tete {
-    /// Premier événement : ce que le téléphone dit de lui, ses clés et son disque.
-    pub fn demarrer(r: &mut Recu) -> Option<Self> {
+    /// Ce que le téléphone dit de lui, ses clés et son disque.
+    pub fn demarrer(r: &mut Recu, gardes: Vec<(String, Secret)>) -> Option<Self> {
         let puce = r.octets("puce")?;
         let reglage = Reglage {
             hote: r.mot("hote")?.to_owned(),
@@ -297,14 +297,6 @@ impl Tete {
         let telephone = Telephone::declare(marque, modele, systeme, de("app"));
         let demarrage = r.mot("demarrage").map(str::to_owned);
         let (k_veille, k_contenu) = (cle_de(r.octets("veille")), cle_de(r.octets("contenu")));
-        let l = r.liste("gardes")?.iter().map(|x| {
-            let rang = x.get(1)?.as_u64()?;
-            Some((x.get(0)?.as_str()?.to_owned(), rang))
-        });
-        let mut gardes = Vec::new();
-        for (range, rang) in l.collect::<Option<Vec<_>>>()? {
-            gardes.push((range, r.morceau(rang)?));
-        }
         let mut t = Self {
             lien: Lien::default(),
             reglage,

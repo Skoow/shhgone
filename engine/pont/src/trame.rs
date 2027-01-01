@@ -59,7 +59,19 @@ impl Recu {
         self.morceau(rang)
     }
 
-    pub fn morceau(&mut self, rang: u64) -> Option<Secret> {
+    /// Enregistrements du disque : des noms, chacun suivi du rang de ses octets.
+    pub fn gardes(&mut self) -> Option<Vec<(String, Secret)>> {
+        let l = self.liste("l")?.iter().map(|x| {
+            let rang = x.get(1)?.as_u64()?;
+            Some((x.get(0)?.as_str()?.to_owned(), rang))
+        });
+        let l: Vec<_> = l.collect::<Option<_>>()?;
+        l.into_iter()
+            .map(|(range, rang)| Some((range, self.morceau(rang)?)))
+            .collect()
+    }
+
+    fn morceau(&mut self, rang: u64) -> Option<Secret> {
         let m = self.morceaux.get_mut(usize::try_from(rang).ok()?)?;
         Some(std::mem::take(m))
     }
