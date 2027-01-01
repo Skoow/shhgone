@@ -89,9 +89,10 @@ type jetons struct {
 	emetteur string
 	signe    Signataire
 	file     *privacypass.File
-	passes   *privacypass.File // celle des laissez-passer : le même compte peut demander les deux ensemble
-	mu       sync.Mutex
-	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
+	// Files des laissez-passer et de l'espace : un compte demande ses jetons de chaque sorte en même temps.
+	passes, espace *privacypass.File
+	mu             sync.Mutex
+	cache          []cleJeton // de la veille à J+JoursAvance, absentes comprises
 }
 
 // cle : clé (jour, ou début de la demi-heure pour un laissez-passer ; sorte), lue ou tirée (creer) ; SK nil si absente et

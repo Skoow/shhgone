@@ -123,7 +123,7 @@ func NewService(c Config) (*Service, error) {
 		return nil, err
 	}
 	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now, signalements: c.Signalements, momentsOuverts: c.Moments, fichiers: c.Fichiers,
-		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File, passes: privacypass.NouvelleFile()},
+		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File, passes: privacypass.NouvelleFile(), espace: privacypass.NouvelleFile()},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte][]qrActif{}}}, nil
 }
 

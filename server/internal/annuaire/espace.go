@@ -62,7 +62,7 @@ func (s *Service) EmettreEspace(ctx context.Context, c compte.Courante, jour int
 			return nil, ErrRequete
 		}
 	}
-	rendre, err := s.jetons.file.Prendre(ctx, c.H)
+	rendre, err := s.jetons.espace.Prendre(ctx, c.H)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 func bancEspace(t testing.TB) *banc {
@@ -155,5 +156,29 @@ func BenchmarkVerifierEspace(bm *testing.B) {
 		if _, err := b.a.VerifierEspace(l[0]); err != nil {
 			bm.Fatal(err)
 		}
+	}
+}
+
+// Un compte prend ses lots d'espace pendant qu'il demande ses autres jetons ; un seul lot à la fois.
+func TestEspaceEnMemeTemps(t *testing.T) {
+	b := bancEspace(t)
+	h := b.compte(t, "moi")
+	for _, f := range []*privacypass.File{b.a.jetons.file, b.a.jetons.passes} {
+		rendre, err := f.Prendre(t.Context(), h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.espaceDe(t, h, b.auj()); err != nil {
+			t.Error(err)
+		}
+		rendre()
+	}
+	rendre, err := b.a.jetons.espace.Prendre(t.Context(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rendre()
+	if _, err := b.espaceDe(t, h, b.auj()); !errors.Is(err, privacypass.ErrOccupe) {
+		t.Fatal(err)
 	}
 }

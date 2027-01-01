@@ -174,10 +174,11 @@ installer() (
 	mettre_en_service "$1" "$v" "$(printf 'b%.0s' {1..40})" suite
 )
 comptes() { base comptes 'SELECT count(*) FROM comptes;'; }
+schema=$(sed -nE 's/^const VersionBase = ([0-9]+)$/\1/p' "$repo/server/internal/compte/base.go")
 # neuves : bases neuves et vides, secrets utiles seulement, plus rien de la 1.0.7.
 neuves() {
 	[ "$(cat "$r/.release")" = neuf ] && [ ! -e "$r/.release.prev" ] && [ ! -e "$r/remise-107" ] &&
-		[ "$(base comptes 'PRAGMA user_version;')" = 25 ] && [ "$(comptes)" = 0 ] &&
+		[ "$(base comptes 'PRAGMA user_version;')" = "$schema" ] && [ "$(comptes)" = 0 ] &&
 		[ -z "$(cd "$r/data" && find . -mindepth 1 ! -name 'comptes.db*' ! -name 'messagerie.db*' ! -name 'stats.db*' ! -name fichiers ! -name supprimes)" ] &&
 		[ ! -e "$r/data/comptes.db.avant-restauration" ] &&
 		[ "$(find "$r/secrets" -type f -printf '%f\n' | sort | tr '\n' ' ')" = "shh_comptes_cle shh_turn_secret " ] &&
