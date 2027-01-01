@@ -1,42 +1,28 @@
 #!/usr/bin/env bash
-# Provenance du site (spec §28.2, §28.7) : le site contenu dans une image n'est installé que
-# s'il est, octet pour octet, celui d'un manifeste de version (release.json) signé sans clé par
-# le workflow .github/workflows/release.yml de ce dépôt, sur une étiquette web-v<x.y.z>.
-# Fichier chargé par deploy.sh (après deploy/.env : les constantes ci-dessous, en lecture
-# seule, ne peuvent pas venir de lui), par le banc d'essai deploy/test-provenance.sh
-# (make lint-deploy) et par le job « signer » de release.yml (contrôle croisé de manifeste_de).
+# Provenance du site (spec §28.2, §28.7) : le site d'une image n'est installé que s'il est, octet pour
+# octet, celui d'un manifeste (release.json) signé sans clé par release.yml de ce dépôt, sur une
+# étiquette web-v<x.y.z>. Chargé par deploy.sh (après deploy/.env, qui ne peut donc pas changer les
+# constantes en lecture seule), test-provenance.sh et le job « signer » de release.yml. Les commandes
+# lancées (cosign, docker, curl) sont des arguments, imitées par les essais ; AUCUNE option ne saute
+# la vérification (spec §28.8).
 #
-# Chaque fonction reçoit les commandes qu'elle lance (cosign, docker, curl) en argument : le banc
-# d'essai leur substitue des imitations, sans réseau. deploy.sh passe toujours les vraies
-# commandes ; il n'existe AUCUNE option, variable ou commande pour sauter la vérification
-# (spec §28.8, C2).
-#
-# L'image elle-même : construite par release.yml sur
-# la même étiquette (deux builds sur deux machines, même empreinte exigée), publiée sur
-# ghcr.io/skoow/shhgone et signée sans clé par la même identité ; son empreinte est liée au
-# manifeste par image.json, signé lui aussi, que deploy.sh exige égal, octet pour octet, à celui
-# qu'il recalcule de l'empreinte donnée (verifier_image, avant tout téléchargement de l'image).
-#
-# Ce que la vérification prouve : l'image (binaires du serveur et de shhcheck compris) et son
-# site ont été construits par release.yml, depuis le commit public nommé dans le manifeste
-# (journal public Rekor). Ce qu'elle ne prouve pas : que ce code est sain.
+# L'image est construite par release.yml sur la même étiquette (deux builds, même empreinte exigée),
+# publiée sur ghcr.io/skoow/shhgone, signée par la même identité et liée au manifeste par image.json,
+# signé lui aussi. La vérification prouve que l'image et son site viennent de ce commit public
+# (journal Rekor), pas que le code est sain.
 
-# Dépôt public et identité exacte du signataire. Le nom du dépôt est celui que GitHub inscrit
-# dans le certificat (remote du dépôt : Skoow/shhgone).
+# Dépôt et identité exacte du signataire, tels que GitHub les inscrit dans le certificat.
 readonly PROVENANCE_DEPOT=Skoow/shhgone
 readonly PROVENANCE_EMETTEUR=https://token.actions.githubusercontent.com
-# Seul dépôt d'images accepté (en minuscules, comme l'exige le registre), public : le serveur le
-# lit sans identifiant.
+# Seul dépôt d'images accepté, public (en minuscules, comme l'exige le registre).
 readonly PROVENANCE_IMAGE=ghcr.io/skoow/shhgone
-# cosign épinglé (README §3) : v3.1.6, publiée le 25 novembre 2026 ; empreinte du binaire
-# cosign-linux-amd64 relevée le 15 décembre 2026 dans cosign_checksums.txt de la Release et
-# recalculée sur le binaire téléchargé (identiques). À chaque montée de version : changer les
-# deux ensemble, ici et dans le README (et dans les workflows release.yml et verifier-site.yml).
+# cosign épinglé (README §3) ; l'empreinte est celle de cosign_checksums.txt, recalculée sur le
+# binaire. À chaque montée de version : changer les deux ensemble, ici, dans le README et dans
+# release.yml et verifier-site.yml.
 readonly COSIGN_VERSION=v3.1.6
 # shellcheck disable=SC2034 # lue par deploy.sh et le banc d'essai
 readonly COSIGN_SHA256=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
-# Taille maximale d'un fichier téléchargé (manifeste, bundle) : le manifeste du site fait
-# quelques dizaines de kio.
+# Taille maximale d'un fichier téléchargé (manifeste, bundle).
 readonly PROVENANCE_MAX_OCTETS=4194304
 
 # version_valide <x.y.z> : rend 0 si la version a la forme des étiquettes web-v<x.y.z>.
@@ -81,11 +67,9 @@ verifier_signature() {
 	}
 }
 
-# manifeste_de <dossier> <x.y.z> <commit> : écrit sur la sortie standard le release.json que
-# web/scripts/release-manifest.mjs écrirait pour ce dossier (même ordre, mêmes octets ; le banc
-# d'essai et release.yml le vérifient). Sans Node ni jq sur le serveur. Refuse ce qui ne peut pas
-# être un fichier du site : lien, fichier spécial, nom hors de [A-Za-z0-9._@+-] (aucun nom du
-# site n'en a d'autre ; il n'y a donc rien à échapper en JSON), dossier sans fichier.
+# manifeste_de <dossier> <x.y.z> <commit> : release.json tel que l'écrit release-manifest.mjs (mêmes
+# octets). Sans Node ni jq. Refuse lien, fichier spécial, nom hors de [A-Za-z0-9._@+-] (rien à
+# échapper en JSON) et dossier vide.
 manifeste_de() {
 	local dir=$1 version=$2 commit=$3 rel taille somme autre n=0 sep=
 	if [ ! -d "$dir" ] || [ -L "$dir" ]; then
@@ -128,9 +112,8 @@ commit_du_manifeste() {
 	printf '%s' "${BASH_REMATCH[1]}"
 }
 
-# controle_site <dossier> <release.json> <x.y.z> : le dossier est exactement le manifeste
-# (mêmes fichiers, ni plus ni moins, mêmes tailles et empreintes, même version). Le manifeste
-# est relu ici entier, octet pour octet : aucun analyseur JSON n'interprète un fichier reçu.
+# controle_site <dossier> <release.json> <x.y.z> : le dossier est exactement le manifeste (fichiers,
+# tailles, empreintes, version). Aucun analyseur JSON n'interprète un fichier reçu.
 controle_site() {
 	local dir=$1 json=$2 version=$3 commit attendu
 	commit=$(commit_du_manifeste "$json") || return 1
@@ -173,8 +156,8 @@ telecharger() {
 	}
 }
 
-# mettre_en_cache <dossier vérifié> <cache/x.y.z> <fichier…> : chaque fichier écrit à part, puis
-# renommé : un fichier tronqué (disque plein) dans le cache ferait refuser la version à chaque essai.
+# mettre_en_cache <dossier vérifié> <cache/x.y.z> <fichier…> : écrit à part puis renommé ; un fichier
+# tronqué dans le cache ferait refuser la version à chaque essai.
 mettre_en_cache() {
 	local de=$1 vers=$2 f
 	shift 2
@@ -207,7 +190,7 @@ verifier_provenance() {
 	}
 	dir=$cache/$version
 	tmp=$(mktemp -d)
-	# Fichiers absents du cache : téléchargés à part, mis en cache seulement une fois vérifiés.
+		# Absents du cache : téléchargés à part, mis en cache seulement une fois vérifiés.
 	if [ ! -f "$dir/release.json" ] || [ ! -f "$dir/release.json.sigstore.json" ]; then
 		if telecharger "$curl" "$(url_release "$version" release.json)" "$tmp/release.json" &&
 			telecharger "$curl" "$(url_release "$version" release.json.sigstore.json)" "$tmp/release.json.sigstore.json"; then
@@ -246,12 +229,9 @@ image_node() {
 }
 
 # verifier_site_servi <docker> <image node> <verify-site.mjs> <release.json> <domaine> <autorités> :
-# verify-site.mjs (copie du dépôt, pas du site) contre https://<domaine>, résolu en 127.0.0.1 :
-# chaque fichier du manifeste, ses variantes compressées et le repli monopage, à travers Caddy
-# (spec §28.7). Node vient de l'image épinglée du Dockerfile : rien à installer sur la machine.
-# Préproduction (README §15) : SHH_PREPROD_JETON, s'il est dans l'environnement, est transmis par
-# nom (« -e NOM » : la valeur ne passe pas sur la ligne de commande) ; verify-site.mjs l'envoie
-# alors en en-tête X-Shh-Preprod pour passer la barrière de Caddy. Vide ou absent : rien.
+# verify-site.mjs (copie du dépôt) contre https://<domaine> résolu en 127.0.0.1, à travers Caddy,
+# avec le Node épinglé du Dockerfile. SHH_PREPROD_JETON est transmis par nom (« -e NOM ») : sa valeur
+# ne passe pas sur la ligne de commande.
 verifier_site_servi() {
 	local docker=$1 node=$2 script=$3 json=$4 domaine=$5 ca=$6
 	"$docker" run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
@@ -275,10 +255,8 @@ depot_image_valide() {
 	}
 }
 
-# description_image <x.y.z> <commit> <sha256:…> <SHA-256 de release.json> : écrit image.json, qui
-# lie l'image au manifeste du site. Même fonction dans release.yml, qui le signe, et dans
-# deploy.sh, qui le recalcule et compare octet pour octet : aucun analyseur JSON ne lit le
-# fichier reçu.
+# description_image <x.y.z> <commit> <sha256:…> <SHA-256 de release.json> : écrit image.json. Même
+# fonction dans release.yml, qui le signe, et deploy.sh, qui le recalcule et compare octet pour octet.
 description_image() {
 	printf '{\n  "schema": 1,\n  "name": "shhdrop-image",\n  "version": "%s",\n  "commit": "%s",\n  "image": "%s@%s",\n  "release.json": "%s"\n}\n' \
 		"$1" "$2" "$PROVENANCE_IMAGE" "$3" "$4"

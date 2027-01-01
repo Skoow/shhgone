@@ -1,31 +1,19 @@
 #!/usr/bin/env bash
-# Installe et tient à jour la surveillance de la machine (README, « Intégrité du serveur ») ;
-# lancé en root par deploy.sh et preprod.sh (commun.sh, preflight), à chaque installation, sans
-# rien à taper ni aucun secret. Idempotent : ne change que ce qui diffère, et le dit.
+# Installe et tient à jour la surveillance de la machine (README, « Intégrité du serveur ») ; lancé
+# en root par deploy.sh et preprod.sh à chaque installation, sans rien à taper. Idempotent.
 #
-#   1. AIDE (paquet Debian, sans ses recommandations) ; le contrôle quotidien d'aide-common, s'il
-#      est là, est masqué (il couvrirait tout /etc avec sa propre base : doublon bruyant) ;
-#   2. unités systemd de deploy/systemd : alerte (toutes les 15 min), purge du journal (tous les
-#      quarts d'heure), intégrité (chaque nuit), actions du tableau de bord (chaque minute,
-#      D42-72), envoi des comptes supprimés (chaque minute, si la sauvegarde est installée,
-#      D42-114), surveillance des pièges (service activé ; lancé seulement si la liste
-#      /etc/shhdrop/pieges existe, relancé si son unité change ; paquet inotify-tools), avec le
-#      chemin de cette copie du dépôt ;
-#   3. alerte à chaque connexion SSH : ligne pam_exec « optional » dans /etc/pam.d/sshd, et
-#      « user_readenv=1 » retiré (l'environnement d'un compte ne doit pas atteindre un
-#      programme lancé en root par PAM) ;
-#   4. SFTP et scp coupés : ligne « Subsystem sftp » mise en commentaire dans la configuration de
-#      sshd, après « sshd -t » (sinon remise telle quelle), puis rechargement de sshd (les
-#      sessions ouvertes ne sont pas coupées ; la connexion SSH par clé et les tunnels -L restent) ;
-#   5. auditd (conception 2026-12-08 §8 bis) : commandes et fichiers sensibles enregistrés dans un
-#      journal en mémoire (tmpfs /run/shhdrop-audit, 8 × 32 Mo), jamais sur le disque ; règles de
-#      deploy/audit.rules (+ pièges de la liste, + authorized_keys) chargées ; volume monté : règles
-#      de deploy/audit-volume.rules puis verrou (-e 2), comme deverrouiller.sh ; déjà verrouillées
-#      et différentes, elles attendent le prochain redémarrage (dit, pas un échec).
+#   1. AIDE (sans ses recommandations) ; le contrôle quotidien d'aide-common est masqué (doublon) ;
+#   2. unités de deploy/systemd : alerte (15 min), purge du journal, intégrité (nuit), actions du
+#      tableau de bord (chaque minute, D42-72), envoi des comptes supprimés (si la sauvegarde est
+#      installée, D42-114), surveillance des pièges (lancée si /etc/shhdrop/pieges existe) ;
+#   3. alerte à chaque connexion SSH (pam_exec « optional ») et « user_readenv=1 » retiré
+#      (l'environnement d'un compte ne doit pas atteindre un programme lancé en root par PAM) ;
+#   4. SFTP et scp coupés après « sshd -t » (sinon configuration remise), sessions et tunnels -L
+#      gardés ;
+#   5. auditd : voir plus bas.
 #
-# Code 0 : tout est en place ; 1 : un point n'a pas pu être posé (dit sur la sortie d'erreur) :
-# deploy.sh continue (une panne du miroir Debian ne doit pas bloquer un correctif), l'intégrité
-# de la nuit et le bilan du lundi le disent.
+# Code 0 : tout est en place ; 1 : un point manque (dit), deploy.sh continue (un miroir Debian en
+# panne ne doit pas bloquer un correctif) ; l'intégrité et le bilan le disent.
 #
 # Essais (deploy/test-integrite.sh) : SHH_SURV_RACINE (préfixe des fichiers de /etc),
 # SHH_SURV_SYSTEMCTL, SHH_SURV_SSHD, SHH_SURV_APT, SHH_SURV_AIDE, SHH_SURV_AUDITCTL,
@@ -61,9 +49,7 @@ if ! command -v "$aide_" >/dev/null 2>&1; then
 	DEBIAN_FRONTEND=noninteractive "$apt_" install -y --no-install-recommends aide >/dev/null ||
 		pb "AIDE non installé (apt-get install aide) : l'intégrité ne sera pas vérifiée"
 fi
-# Outils du bilan du lundi (alerte.sh) et du tableau de bord (entretien.sh, dependances.sh,
-# D42-71) : jq (réponses de GitHub et d'OSV, état d'entretien), dig (DNSSEC, CAA,
-# SPF, DKIM, DMARC) ; des pièges (pieges.sh) : inotifywait. Paquets Debian.
+# Outils du bilan et du tableau de bord (jq, dig) et des pièges (inotifywait). Paquets Debian.
 manque=()
 command -v jq >/dev/null 2>&1 || manque+=(jq)
 command -v dig >/dev/null 2>&1 || manque+=(bind9-dnsutils)
@@ -79,8 +65,8 @@ for u in dailyaidecheck.timer dailyaidecheck.service; do
 	fi
 done
 
-# 2. Unités systemd (chemin de cette copie du dépôt) ; envoi des comptes supprimés seulement là où
-# la sauvegarde quotidienne est installée (README §12.4).
+# 2. Unités systemd ; l'envoi des comptes supprimés seulement là où la sauvegarde quotidienne est
+# installée (README §12.4).
 recharger=0
 pieges_change=0
 actives=()
@@ -108,8 +94,7 @@ for u in "${unites[@]}"; do
 	case $u in *.timer) actives+=("$u") ;; esac
 done
 if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
-# Site coupé volontairement (urgence.sh couper : drapeau couper-volontaire) : le minuteur des
-# actions du tableau de bord reste arrêté et désactivé ; urgence.sh remettre le relance (M1).
+# Site coupé volontairement : le minuteur des actions reste désactivé ; urgence.sh remettre le relance.
 coupe=${SHH_ALERTE_ETAT:-$r/var/lib/shhdrop-alerte}/couper-volontaire
 for u in "${actives[@]}"; do
 	if [ "$u" = shhdrop-action.timer ] && [ -f "$coupe" ]; then
@@ -123,8 +108,7 @@ for u in "${actives[@]}"; do
 		pb "$u : activation impossible"
 	fi
 done
-# Pièges : service activé (démarrage de la machine) ; lancé, ou relancé si son unité a changé,
-# seulement si la liste existe (sinon ConditionPathExists le laisse arrêté).
+# Pièges : service activé ; lancé, ou relancé si son unité a changé, seulement si la liste existe.
 u=shhdrop-pieges.service
 "$systemctl_" is-enabled --quiet "$u" 2>/dev/null || "$systemctl_" enable "$u" >/dev/null 2>&1 || pb "$u : activation impossible"
 if [ -f "$r/etc/shhdrop/pieges" ]; then
@@ -192,30 +176,22 @@ if [ "$change" = 1 ]; then
 	fi
 fi
 
-# 5. auditd en mémoire (conception 2026-12-08 §8 bis) : chaque commande et chaque ouverture d'un
-# fichier sensible, journal dans un tmpfs (/run/shhdrop-audit), jamais sur le disque.
-# Taille (A13, vague finale du 8 décembre) : AUDIT_FICHIERS fichiers de AUDIT_FICHIER_MO Mo
-# (256 Mo) ; tmpfs d'un fichier de plus (marge : jamais plein avant la rotation ; la mémoire
-# n'est prise qu'à mesure que le journal se remplit). Nos minuteurs écrivaient ~46 Mio par jour
-# (mesure de l'exercice) : 32 Mo tenaient moins d'un jour. Réglable ici (commit signé).
-#   - paquet auditd installé sans le laisser démarrer avec sa configuration d'origine (journal dans
-#     /var/log/audit, sur le disque) : policy-rc.d le temps de l'installation ;
-#   - auditd.conf, montage tmpfs, auditd lié au montage ; copie des évènements dans journald coupée
-#     (systemd-journald-audit.socket masqué : le journal en mémoire n'est pas noyé) ;
-#   - règles de deploy/audit.rules (+ pièges de la liste, clé « piege », avant les fichiers
-#     sensibles ; + authorized_keys des comptes) dans /etc/audit/rules.d/shhdrop.rules (0600),
-#     chargées au démarrage sans verrou ; celles du volume chiffré et le verrou (-e 2) dans
-#     /etc/audit/shhdrop-volume.rules (0600), posées après le montage (deverrouiller.sh, ou ici si le
-#     volume est monté). Non verrouillées : chargées (augenrules) ; déjà verrouillées et différentes :
-#     écrites pour le prochain démarrage, dit (pas un échec), noté pour le bilan du lundi
-#     (/var/lib/shhdrop-audit/en-attente : boot_id du démarrage en cours) ;
-#   - /etc/audit/audit.rules (chemins des pièges), réécrit en 0640 par augenrules à chaque
-#     démarrage d'auditd : remis en 0600 juste après (ExecStartPost).
+# 5. auditd (conception 2026-12-08 §8 bis) : chaque commande et ouverture d'un fichier sensible, dans
+# un journal en tmpfs (/run/shhdrop-audit), jamais sur le disque. AUDIT_FICHIERS fichiers de
+# AUDIT_FICHIER_MO Mo, tmpfs d'un fichier de plus (jamais plein avant la rotation) ; les minuteurs
+# écrivent environ 46 Mio par jour, des fichiers de 32 Mo tiendraient moins d'un jour.
+#   - paquet installé sans démarrer avec sa configuration d'origine (journal sur le disque) :
+#     policy-rc.d pendant l'installation ;
+#   - auditd.conf, montage tmpfs, copie dans journald coupée (socket masqué) ;
+#   - audit.rules (+ pièges, clé « piege », + authorized_keys) dans rules.d/shhdrop.rules (0600),
+#     chargées au démarrage sans verrou ; règles du volume et verrou (-e 2) dans
+#     shhdrop-volume.rules, posées après le montage. Déjà verrouillées et différentes : au prochain
+#     démarrage, noté dans /var/lib/shhdrop-audit/en-attente (boot_id) ;
+#   - /etc/audit/audit.rules (chemins des pièges) remis en 0600 après augenrules (ExecStartPost).
 auditctl_=${SHH_SURV_AUDITCTL:-auditctl}
 augenrules_=${SHH_SURV_AUGENRULES:-augenrules}
 mountpoint_=${SHH_SURV_MOUNTPOINT:-mountpoint}
-# Laissé par une installation d'auditd coupée net (courant) : plus aucun service ne serait relancé
-# par une mise à jour du système.
+# Reste d'une installation coupée net : aucun service ne serait plus relancé par les mises à jour.
 if grep -qsxF '# Shhdrop : aucun service lancé pendant cette installation.' "$r/usr/sbin/policy-rc.d"; then
 	rm -f -- "$r/usr/sbin/policy-rc.d"
 	echo "surveillance : policy-rc.d d'une installation interrompue retiré"
@@ -302,9 +278,8 @@ RequiresMountsFor=/run/shhdrop-audit
 ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.prev" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "auditd.service.d/shhdrop.conf : écriture impossible" ;; esac
 	if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
-	# Taille changée, tmpfs déjà monté (auditd y écrit) : remonté avec les nouvelles options, sans
-	# le démonter (« reload » d'une unité de montage) ; sinon la taille n'aurait changé qu'au
-	# prochain redémarrage.
+		# Taille changée, tmpfs monté : « reload » le remonte sans le démonter, sinon la taille ne
+		# changerait qu'au redémarrage.
 	if [ "$montage_change" = 1 ] && "$mountpoint_" -q "$r/run/shhdrop-audit" >/dev/null 2>&1; then
 		"$systemctl_" reload 'run-shhdrop\x2daudit.mount' >/dev/null 2>&1 ||
 			pb "journal d'audit : tmpfs non agrandi (systemctl reload 'run-shhdrop\\x2daudit.mount')"
@@ -314,10 +289,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 	[ -L "$r/etc/systemd/system/systemd-journald-audit.socket" ] ||
 		"$systemctl_" mask --now systemd-journald-audit.socket >/dev/null 2>&1 || pb "systemd-journald-audit.socket : masquage impossible"
 
-	# Règles voulues : celles du dépôt, chemins de cette machine ; les pièges avant les fichiers
-	# sensibles (la première règle qui correspond l'emporte : un piège dans /root/.ssh sort
-	# « piege »), puis l'authorized_keys de chaque compte ; sans doublon (auditctl s'arrête sur
-	# « Rule exists »). Un piège au chemin refusé ici est signalé par son numéro, jamais son chemin.
+		# Règles voulues : les pièges avant les fichiers sensibles (la première qui correspond
+		# l'emporte), puis l'authorized_keys de chaque compte, sans doublon (auditctl s'arrête sur
+		# « Rule exists »). Un chemin de piège refusé est signalé par son numéro.
 	audit_pieges=()
 	audit_cles=()
 	if [ -f "$r/etc/shhdrop/pieges" ]; then
@@ -355,8 +329,7 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				p=1
 				for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done
 			fi
-			# Bruit des robots SSH : exclusion d'un programme de sshd absent de cette machine
-			# retirée (auditctl la refuserait ; règles chargées ≠ voulues).
+						# Exclusion d'un programme de sshd absent retirée : auditctl la refuserait.
 			if [[ $l =~ -F\ exe=(/usr/sbin/sshd|/usr/lib/openssh/[a-z-]+)\  ]] && [ ! -e "$r${BASH_REMATCH[1]}" ]; then continue; fi
 			printf '%s\n' "$l"
 		done <"$here/audit.rules"
@@ -376,10 +349,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 		c=2
 	fi
 	[ "$c" != 2 ] || pb "$volume_regles : écriture impossible (deploy/audit-volume.rules lisible ?)"
-	# canon : règles (fichier ou « auditctl -l ») ramenées à une forme comparable, une par ligne,
-	# triées : options de contrôle (-D, -b, -f, -e, -c) retirées ; -w et dir=/path= → chemin= (sans « / »
-	# final) ; -p → perm= ; -k → key= ; « -a liste,action » dans l'ordre alphabétique ; auid non
-	# posé (unset, -1, 4294967295) → auid=unset.
+		# canon : règles (fichier ou « auditctl -l ») ramenées à une forme comparable, triées : options
+		# de contrôle retirées, -w et dir=/path= → chemin=, -p → perm=, -k → key=, auid non posé →
+		# auid=unset.
 	canon() {
 		awk '
 		/^[[:space:]]*(#|$)/ || $0 == "No rules" {next}
@@ -400,8 +372,7 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				} else t[++n] = o
 			}
 			# Surveillance d une liste de chemins : « -a always,exit » est implicite pour -w.
-			# Mots triés dans awk (tri par insertion : mawk sans asort), aucun processus par règle
-			# (une longue liste ne doit pas prendre des minutes).
+						# Tri par insertion (mawk sans asort), sans processus par règle.
 			m = 0; split("", u)
 			for (j = 1; j <= n; j++) if (t[j] != "" && !(ch && t[j] == "a=always,exit")) {
 				x = t[j]; k = ++m
@@ -425,8 +396,8 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 		fi
 		read -r a_enabled a_pid < <(audit_etat)
 	elif [ "$audit_change" = 1 ] && [ "$log_avant" != "log_file = /run/shhdrop-audit/audit.log" ]; then
-		# Journal ailleurs (sur le disque ?) : un « reload » ne change pas de fichier ; « systemctl
-		# restart » est refusé (RefuseManualStop d'auditd.service) : arrêté par signal, puis lancé.
+				# Journal ailleurs : « reload » ne change pas de fichier et « restart » est refusé
+				# (RefuseManualStop) : arrêt par signal, puis lancement.
 		"$systemctl_" kill --signal=TERM auditd.service >/dev/null 2>&1 || pb "auditd : arrêt impossible"
 		for _ in 1 2 3 4 5 6 7 8 9 10; do
 			"$systemctl_" is-active --quiet auditd.service 2>/dev/null || break
@@ -444,9 +415,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 	# Volume monté : règles voulues = démarrage + volume (et verrou) ; sinon démarrage seulement.
 	volume_monte=0
 	if "$mountpoint_" -q "$donnees_audit" >/dev/null 2>&1; then volume_monte=1; fi
-	# verrouiller : règles du volume puis -e 2 (comme deverrouiller.sh) ; 0 si verrouillées. auditctl
-	# en échec (une règle refusée, -c continue) : chaque surveillance du volume est cherchée dans
-	# « auditctl -l » ; absente : dit, et marque de ce démarrage pour l'URGENT d'alerte.sh.
+		# verrouiller : règles du volume puis -e 2 ; 0 si verrouillées. Avec -c une règle refusée
+		# n'arrête pas : chaque surveillance du volume est vérifiée dans « auditctl -l », sinon marque
+		# de ce démarrage pour l'URGENT d'alerte.sh.
 	sans_volume=$r/var/lib/shhdrop-audit/sans-volume
 	verrouiller() {
 		local rc=0 w sans=0 l

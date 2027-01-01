@@ -1,39 +1,28 @@
-# Image du serveur Shhdrop : binaires Go statiques (serveur, shhcheck, Caddy) + site construit (web/dist).
+# Image du serveur : binaires Go statiques (serveur, shhcheck, Caddy) et site construit (web/dist).
 # Contexte : la racine du dépôt.
 #
 #   docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID=$(git rev-parse --short=7 HEAD) -t shhdrop:local .
 #
-# SHH_VERSION (facultatif, x.y.z) : numéro publié affiché par le site ; l'image d'une Release est
-# construite avec celui de son étiquette (deploy/construire-image.sh).
+# SHH_VERSION (facultatif, x.y.z) : numéro publié affiché par le site, celui de l'étiquette pour une
+# Release (deploy/construire-image.sh).
 #
-# SHH_BUILD_ID est obligatoire : le contexte n'a pas de dossier .git (.dockerignore), et le
-# numéro de version du site (pied de page) doit être celui du build public pour que les
-# empreintes de dist/ soient les mêmes que celles de la CI (spec §28).
+# SHH_BUILD_ID est obligatoire : le contexte n'a pas de .git et le numéro affiché par le site doit
+# être celui du build public pour que dist/ ait les mêmes empreintes que la CI (spec §28).
 #
-# Images de base épinglées par empreinte (index multi-architecture), relevées le
-# 10 novembre 2026 sur registry-1.docker.io et mirror.gcr.io (node 26.13.1 et golang 1.27.4,
-# reconstruite le 16 novembre : relevées le 2 décembre 2026, identiques sur les deux ; golang 1.27.5,
-# correctif de sécurité GO-2026-7052 : relevée le 11 décembre 2026, identique sur les deux ; node 26.15.1 :
-# relevée le 25 décembre 2026, identique sur les deux). À chaque montée de version :
-# changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
-# « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
-# télécharge rien). Node : version exacte, celle de web/.node-version (26.15.1, la CI ; engines de web/package.json).
-# Rust : la version de engine/rust-toolchain.toml (relevée le 25 décembre 2026).
+# Images de base épinglées par empreinte (index multi-architecture), identiques sur
+# registry-1.docker.io et mirror.gcr.io. À chaque montée de version : changer l'étiquette ET
+# l'empreinte. Go = « toolchain » de server/go.mod (GOTOOLCHAIN=local), Node = web/.node-version,
+# Rust = engine/rust-toolchain.toml.
 #
-# Reproductibilité (spec §28.1, §28.7) : -trimpath, -buildvcs=false, identifiant de build
-# vide, CGO coupé (modernc.org/sqlite est en Go pur), npm ci sur le verrou. L'image publiée
-# (ghcr.io/skoow/shhgone) est construite par deploy/construire-image.sh, qui fixe aussi les
-# dates des fichiers (SOURCE_DATE_EPOCH, rewrite-timestamp), BuildKit épinglé et aucune
-# attestation : release.yml la construit sur deux machines et exige la même empreinte
-# (deploy/README.md §3.2).
+# Reproductibilité (spec §28.1, §28.7) : -trimpath, -buildvcs=false, identifiant de build vide, CGO
+# coupé, npm ci sur le verrou. L'image publiée est construite par construire-image.sh (dates figées,
+# BuildKit épinglé, aucune attestation) : release.yml la construit sur deux machines et exige la même
+# empreinte (deploy/README.md §3.2).
 
 # --- Moteur WebAssembly -----------------------------------------------------------------
-# Mêmes commandes et mêmes options que web/scripts/build-engine.mjs (qui ne tourne pas ici :
-# pas de Node dans cette étape) : le .wasm obtenu est identique, octet pour octet, à celui de la
-# CI et du poste de développement (chemins de CARGO_HOME réécrits en /cargo ; comparé à chaque
-# push par le job repro-docker de la CI, étape engine-pkg ci-dessous). Image glibc
-# (Debian), pas Alpine : cargo mêle le triplet de l'hôte (…-linux-gnu / …-linux-musl) aux noms
-# internes des crates, et un hôte musl donnerait un autre .wasm que la CI (vérifié).
+# Mêmes options que web/scripts/build-engine.mjs (pas de Node ici) : le .wasm est identique octet
+# pour octet à celui de la CI (comparé par le job repro-docker). Image glibc et non Alpine : cargo
+# mêle le triplet de l'hôte aux noms internes des crates, un hôte musl donne un autre .wasm.
 FROM rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS engine
 ENV TZ=UTC LANG=C.UTF-8
 # wasm-bindgen-cli : version exacte de la crate wasm-bindgen (engine/Cargo.lock), verrou compris.
@@ -46,8 +35,7 @@ RUN CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo" \
  && wasm-bindgen --target web --remove-name-section --remove-producers-section --experimental-reset-state-function \
     --out-dir /out/pkg --out-name shhdrop_wasm target/wasm32-unknown-unknown/release/shhdrop_wasm.wasm
 
-# Le pkg seul, pour la CI (job repro-docker de .github/workflows/ci.yml), qui le compare à celui
-# de ses propres builds ; n'entre pas dans l'image :
+# Le pkg seul, pour la comparaison du job repro-docker ; n'entre pas dans l'image :
 #   docker build -f deploy/Dockerfile --target engine-pkg --output type=local,dest=<dossier> .
 FROM scratch AS engine-pkg
 COPY --from=engine /out/pkg /pkg
@@ -55,15 +43,12 @@ COPY --from=engine /out/pkg /pkg
 # --- Site -------------------------------------------------------------------------------
 FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 ENV TZ=UTC LANG=C.UTF-8 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
-# Hash court du commit construit, 7 à 40 chiffres hexadécimaux minuscules : sans lui, l'image
-# s'arrête ici (vite.config.ts, buildId, refuse aussi un build sans identifiant).
+# Hash court du commit (7 à 40 chiffres hexadécimaux) : sans lui, le build s'arrête.
 ARG SHH_BUILD_ID
 RUN test -n "$SHH_BUILD_ID" || { echo "SHH_BUILD_ID manquant : --build-arg SHH_BUILD_ID=\$(git rev-parse --short=7 HEAD)" >&2; exit 1; } \
  && printf '%s' "$SHH_BUILD_ID" | grep -Eqx '[0-9a-f]{7,40}' || { echo "SHH_BUILD_ID invalide : 7 à 40 chiffres hexadécimaux minuscules" >&2; exit 1; }
-# Numéro publié x.y.z (étiquette web-v<x.y.z>), affiché par le site à la place du commit ; vide
-# hors Release. Donné par deploy/construire-image.sh et par la CI (repro-docker) : il entre dans
-# les octets du site, qui doivent rester ceux des builds de la Release (vite.config.ts,
-# buildVersion, refuse aussi un numéro hors format).
+# Numéro publié x.y.z, affiché à la place du commit ; vide hors Release. Il entre dans les octets du
+# site, qui doivent rester ceux des builds de la Release.
 ARG SHH_VERSION
 RUN [ -z "$SHH_VERSION" ] || printf '%s' "$SHH_VERSION" | grep -Eqx '(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})' || { echo "SHH_VERSION invalide : x.y.z attendu (étiquette web-v<x.y.z>), ou vide" >&2; exit 1; }
 WORKDIR /src/web
@@ -73,14 +58,12 @@ RUN npm ci --ignore-scripts
 COPY web/ ./
 # Moteur construit à l'étape précédente ; build:engine vérifie seulement leur présence.
 COPY --from=engine /out/pkg ./src/engine/pkg
-# check-dist.mjs : le build de production est conforme (variantes .br et .gz exactes,
-# un seul module WebAssembly, aucune adresse http(s):// externe dans les pages et le CSS). Un
-# écart arrête le build de l'image.
-# Avec un numéro publié, check-dist --version exige aussi que le site l'affiche.
+# check-dist.mjs arrête le build si la production n'est pas conforme (variantes .br et .gz exactes,
+# un seul module WebAssembly, aucune adresse externe) et, avec un numéro publié, si le site ne
+# l'affiche pas.
 RUN SHH_ENGINE_PREBUILT=1 npm run build && node scripts/check-dist.mjs ${SHH_VERSION:+--version "$SHH_VERSION"}
 
-# Le site seul, pour la CI (job repro-docker), qui compare chaque fichier aux empreintes de ses
-# propres builds (même SHH_BUILD_ID) ; n'entre pas dans l'image :
+# Le site seul, pour le job repro-docker (même SHH_BUILD_ID) ; n'entre pas dans l'image :
 #   docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID=… --target web-dist --output type=local,dest=<dossier> .
 FROM scratch AS web-dist
 COPY --from=web /src/web/dist /dist
@@ -92,23 +75,19 @@ WORKDIR /src/server
 COPY server/go.mod server/go.sum ./
 RUN go mod download && go mod verify
 COPY server/ ./
-# Empreinte du commit gravée dans le binaire (main.buildID), affichée par le tableau de bord
-# d'administration : sans .git ni empreinte vcs (-buildvcs=false), la page ne pouvait pas dire
-# quel code tourne. Même SHH_BUILD_ID, même binaire : la reproductibilité tient. Forme
-# revérifiée ici (ARG propre à cette étape : la valeur ne peut rien injecter dans -ldflags).
+# Commit gravé dans le binaire (main.buildID), affiché par le tableau de bord (pas de vcs avec
+# -buildvcs=false). Forme revérifiée ici : la valeur ne peut rien injecter dans -ldflags.
 ARG SHH_BUILD_ID
 RUN printf '%s' "$SHH_BUILD_ID" | grep -Eqx '[0-9a-f]{7,40}' || { echo "SHH_BUILD_ID manquant ou invalide : 7 à 40 chiffres hexadécimaux minuscules" >&2; exit 1; } \
  && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.buildID=$SHH_BUILD_ID" -o /out/shhdrop ./cmd/shhdrop
-# shhcheck : contrôle de santé du conteneur, test TLS hybride, contrôle « joindre » et relais
-# TURN des appels (deploy/shhcheck ; dépendances épinglées par go.sum, vérifiées comme celles du serveur).
+# shhcheck : santé du conteneur, test TLS hybride, contrôle « joindre » et relais TURN des appels.
 WORKDIR /src/shhcheck
 COPY deploy/shhcheck/go.mod deploy/shhcheck/go.sum ./
 RUN go mod download && go mod verify
 COPY deploy/shhcheck/ ./
 RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/shhcheck .
-# Caddy (proxy TLS de compose.yaml), compilé ici depuis deploy/caddy plutôt que pris dans l'image
-# officielle : ses modules à failles connues y sont montés (deploy/caddy/go.mod) et il est signé
-# avec le reste de l'image (21 décembre 2026).
+# Caddy compilé depuis deploy/caddy et non pris dans l'image officielle : les modules à failles
+# connues sont montés et le binaire est signé avec l'image.
 WORKDIR /src/caddy
 COPY deploy/caddy/go.mod deploy/caddy/go.sum ./
 RUN go mod download && go mod verify
@@ -118,10 +97,8 @@ RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/caddy 
 RUN mkdir -m 0700 /out/data
 
 # --- Image finale : rien d'autre que trois binaires, le site et les certificats racine ----
-# scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Le serveur n'a aucune
-# connexion sortante. Certificats racine (shhcheck : test TLS, contrôle « joindre » ; Caddy :
-# Let's Encrypt), copiés de l'étape server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
-# crypto/x509 sous Linux.
+# scratch : ni shell, ni bibliothèque, ni paquets. Le serveur n'a aucune connexion sortante. Les
+# certificats racine servent à shhcheck (test TLS, « joindre ») et à Caddy (Let's Encrypt).
 FROM scratch
 # Relie le paquet ghcr.io/skoow/shhgone à son dépôt (page du paquet sur GitHub).
 LABEL org.opencontainers.image.source=https://github.com/Skoow/shhgone

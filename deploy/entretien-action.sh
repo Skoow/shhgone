@@ -1,58 +1,35 @@
 #!/bin/bash
-# Actions d'entretien demandées depuis le tableau de bord (D42-72 ; README §4, « Tableau de bord
-# d'administration », « Boutons d'action »). Lancé chaque minute par le minuteur
-# deploy/systemd/shhdrop-action.timer (posé par installer-surveillance.sh, à chaque deploy.sh),
-# en root, sur la machine.
+# Actions d'entretien demandées depuis le tableau de bord (D42-72 ; README §4, « Boutons d'action »),
+# lancées en root chaque minute par shhdrop-action.timer.
 #
-# Liste FERMÉE, sans aucun paramètre :
-#   sauvegarde  « systemctl start shhdrop-sauvegarde.service » : la sauvegarde de la nuit, même
-#               unité, mêmes protections (attend sa fin si elle tourne déjà) ;
-#   systeme     paquets Debian : « apt-get update », puis « apt-get upgrade » non interactif, qui
-#               ne supprime jamais de paquet et n'en installe aucun nouveau (ni dist-upgrade, ni
-#               autoremove) ; fichiers de configuration modifiés gardés ; jamais de redémarrage :
-#               s'il en faut un, il est seulement dit (tableau de bord et e-mail) ;
-#   site        dernière version du site : la plus haute étiquette web-v<x.y.z> du dépôt, si elle
-#               est PLUS RÉCENTE que la version en service (jamais la même, jamais une plus
-#               ancienne) ; ses release.json, image.json et l'image sont vérifiés comme par
-#               deploy.sh (provenance.sh, verifier_image : cosign épinglé, signatures de
-#               release.yml sur cette étiquette exactement, image signée dans le registre et liée
-#               au manifeste). Elle n'est PAS installée : deploy.sh exige le commit donné par la
-#               conversation de développement (verrou V3, README §3.5), que seul le propriétaire
-#               apporte ; l'e-mail donne la commande à lancer par SSH, avec l'empreinte vérifiée
-#               et la place du commit à confirmer (jamais le commit lui-même, qui serait recopié).
+# Liste FERMÉE, sans paramètre :
+#   sauvegarde  démarre shhdrop-sauvegarde.service (ou attend sa fin) ;
+#   systeme     « apt-get update » puis « upgrade » : aucun paquet ajouté ni retiré, configurations
+#               gardées, jamais de redémarrage (seulement dit) ;
+#   site        vérifie, comme deploy.sh, la plus haute Release web-v<x.y.z> si elle est PLUS RÉCENTE
+#               que la version en service. Elle n'est PAS installée : le commit (verrou V3) vient du
+#               propriétaire ; l'e-mail donne la commande, sans le commit (il serait recopié).
 #
-# Demande : un fichier du dossier <SHH_DATA_ROOT>/demandes (root:65532 0770, sur le volume chiffré,
-# monté en écriture dans le conteneur : /run/demandes), écrit par le serveur sur un POST
-# authentifié. Seul son NOM compte, comparé à la liste : le contenu n'est jamais ouvert (aucun
-# texte venu du conteneur n'est lu par root ni n'atteint une commande). Un lien, un dossier, un
-# autre nom : effacés sans suite. Chaque demande est effacée avant d'être traitée.
+# Demande : un fichier de <SHH_DATA_ROOT>/demandes (root:65532 0770, monté en écriture dans le
+# conteneur). Seul son NOM compte : le contenu n'est jamais ouvert (aucun texte du conteneur n'est
+# lu par root). Lien, dossier ou autre nom : effacés. Chaque demande est effacée avant traitement.
 #
-# Limites : une même action au plus une fois par 15 min (sinon refusée : notée, et un e-mail de
-# refus au plus par 15 min et par action) ; une seule action à la fois (verrou, et minuteur d'une
-# seule unité) ; chaque action a une durée bornée. Pire cas d'un conteneur piraté (risque accepté,
-# README) : lancer ces trois actions sans danger, au plus quatre fois par heure chacune.
+# Limites : une action au plus par 15 min (refus noté, un e-mail par 15 min), une seule à la fois,
+# durée bornée. Un conteneur piraté peut au pire lancer ces trois actions sans danger (README).
 #
-# Résultat : section « actions » de entretien.json (deploy/entretien.sh), lue par le tableau de
-# bord : état (en_cours, reussie, echec, a_jour, pret), dates de début, de fin et du dernier refus,
-# nombre de paquets mis à jour et redémarrage demandé (systeme), version et empreinte vérifiées
-# (site). Un e-mail au propriétaire à chaque action lancée (courriel.sh), avec le résultat ; jamais
-# la sortie brute d'apt ou de cosign (adresses de miroirs, noms de machines), seulement des
-# nombres, la version et l'empreinte ; le détail reste dans journald (en mémoire).
+# Résultat : section « actions » de entretien.json et un e-mail par action ; jamais la sortie brute
+# d'apt ou de cosign (miroirs, noms de machines), qui reste dans journald.
 #
-# Essais (deploy/test-entretien-action.sh) : le banc charge ce fichier (rien n'est lancé quand il
-# est chargé), remplace les fonctions qui touchent la machine (lancer_sauvegarde, lancer_apt,
-# etiquettes_site, verifier_site) et appelle principal. Variables lues : SHH_ENV_FILE,
-# SHH_ACTIONS_ETAT (dossier d'état, défaut /var/lib/shhdrop-actions), SHH_ACTIONS_REBOOT (fichier
-# de redémarrage demandé), SHH_ENTRETIEN_DIR (entretien.sh) ; aucune ne saute une vérification.
+# Essais (deploy/test-entretien-action.sh) : le banc charge ce fichier, remplace lancer_sauvegarde,
+# lancer_apt, etiquettes_site et verifier_site, puis appelle principal. Variables : SHH_ENV_FILE,
+# SHH_ACTIONS_ETAT (défaut /var/lib/shhdrop-actions), SHH_ACTIONS_REBOOT, SHH_ENTRETIEN_DIR.
 set -uo pipefail
 umask 077
 export LC_ALL=C
 
-# Passage à vide (A13, vague finale du 8 décembre) : lancé chaque minute, il ne lance AUCUNE
-# commande quand il n'y a rien à faire (commandes internes de bash seulement) : chaque commande
-# lancée est écrite dans le journal d'audit en mémoire (~22 Mio par jour mesurés avant). Seul le
-# dossier des demandes est regardé (SHH_DATA_ROOT lu dans deploy/.env, rien n'est exécuté) ; vide
-# ou absent : fin. Sinon, ou réglage illisible ici : passage complet (lire_env et ses contrôles).
+# Passage à vide : AUCUNE commande externe quand il n'y a rien à faire (chaque commande est écrite
+# dans le journal d'audit en mémoire). SHH_DATA_ROOT est lu dans deploy/.env sans rien exécuter ;
+# dossier des demandes vide ou absent : fin. Sinon, ou réglage illisible : passage complet.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 	rapide_env=${SHH_ENV_FILE:-${BASH_SOURCE[0]%/*}/.env} rapide_racine="" rapide_l=""
 	if [ -f "$rapide_env" ] && [ ! -L "$rapide_env" ]; then
@@ -91,8 +68,8 @@ declare -A NOMS=([sauvegarde]="Sauvegarde" [systeme]="Mises à jour du système"
 
 journal() { printf 'action : %s\n' "$*" >&2; }
 
-# noter <action> <objet JSON> [remplacer] : état de cette action dans la section « actions » de
-# entretien.json (fusionné avec le précédent, ou remplacé). Ne fait jamais échouer l'appelant.
+# noter <action> <objet JSON> [remplacer] : état de l'action dans entretien.json. Ne fait jamais
+# échouer l'appelant.
 noter() {
 	local a=$1 o=$2 mode=${3:-fusion} d=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien} prec
 	prec=$(jq -c 'select(type == "object" and .v == 1) | .actions | select(type == "object")' "$d/entretien.json" 2>/dev/null) || prec=""
@@ -107,8 +84,8 @@ courriel() {
 	courriel_envoyer Action "${NOMS[$1]}" "$3" "Shhgone Action : ${NOMS[$1]}, $2" >/dev/null 2>&1 || true
 }
 
-# --- Actions : chacune pose r_etat (reussie, echec, a_jour, pret), r_json (champs en plus, JSON
-# commençant par une virgule) et r_texte (corps de l'e-mail). -------------------------------------
+# --- Actions : chacune pose r_etat (reussie, echec, a_jour, pret), r_json (champs en plus, commençant
+# par une virgule) et r_texte (corps de l'e-mail). ---------------------------------------------
 
 lancer_sauvegarde() { timeout 2h systemctl start shhdrop-sauvegarde.service; }
 
@@ -179,8 +156,8 @@ verifier_site() {
 	cosign=$(command -v cosign || true)
 	controle_cosign "$cosign" "$COSIGN_SHA256" || return 1
 	tmp=$(mktemp -d) || return 1
-	# L'empreinte n'est prise dans image.json qu'une fois sa signature vérifiée ; verifier_image
-	# refait ensuite toute la chaîne avec elle (image.json recalculé, signature de l'image).
+		# L'empreinte n'est prise dans image.json qu'une fois sa signature vérifiée ; verifier_image
+		# refait toute la chaîne avec elle.
 	if telecharger curl "$(url_release "$v" image.json)" "$tmp/image.json" &&
 		telecharger curl "$(url_release "$v" image.json.sigstore.json)" "$tmp/image.json.sigstore.json" &&
 		verifier_signature "$cosign" "$v" "$tmp/image.json" "$tmp/image.json.sigstore.json"; then
@@ -213,7 +190,7 @@ action_site() {
 		r_texte="❌ Dernière version du site : étiquettes web-v* illisibles (GitHub injoignable ?)"
 		return
 	fi
-	# Jamais la même, jamais une plus ancienne : seulement une version strictement plus récente.
+		# Seulement une version strictement plus récente.
 	if [ "$dern" = "$cur" ] || [ "$(printf '%s\n%s\n' "$cur" "$dern" | sort -V | tail -n 1)" = "$cur" ]; then
 		r_etat=a_jour
 		r_json=",\"version\":\"$cur\""
@@ -269,8 +246,8 @@ $r_texte
 Si ce n'est pas toi qui l'as demandée, une session du panneau ou le serveur est peut-être compromis : sudo deploy/admin-lien.sh --couper (README, « Que faire si une alerte d'intégrité arrive »)."
 }
 
-# lire_demandes <dossier> : actions demandées (fichiers ordinaires dont le nom est dans la
-# liste), dans l'ordre de la liste ; tout est effacé, demandes comprises. Le contenu n'est jamais lu.
+# lire_demandes <dossier> : actions demandées, dans l'ordre de la liste ; tout est effacé, le contenu
+# n'est jamais lu.
 lire_demandes() {
 	local d=$1 a p
 	demandes=()

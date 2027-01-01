@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Verrous de mise en ligne (README §3.5, spec §28.7) :
-# contre un compte GitHub volé qui pousserait un code piégé que le propriétaire installerait
-# ensuite par erreur. Trois verrous, tous obligatoires, sans option, variable ni commande pour
-# les sauter :
+# Verrous de mise en ligne (README §3.5, spec §28.7), contre un compte GitHub volé qui pousserait un
+# code piégé que le propriétaire installerait par erreur. Tous obligatoires, rien ne les saute :
 #   V1  le commit installé (champ « commit » du release.json vérifié) est dans la copie du dépôt
 #       et signé par une clé du fichier des signataires autorisés ; chaque commit depuis le
 #       commit installé précédent aussi (fusions comprises) ;
@@ -10,18 +8,16 @@
 #   V3  le propriétaire confirme le commit exact (40 chiffres hexadécimaux, donnés par la
 #       conversation de développement, un autre canal que GitHub) : il doit être celui du
 #       manifeste signé.
-# Fichier chargé par deploy.sh (après deploy/.env : les constantes ci-dessous, en lecture seule,
-# ne peuvent pas venir de lui) et par le banc d'essai deploy/test-verrous.sh (make lint-deploy).
-# Chaque fonction reçoit ses chemins et le propriétaire attendu en argument : le banc d'essai lui
-# donne un dépôt, des clés et des fichiers temporaires. deploy.sh passe toujours les constantes.
-# Aucun accès réseau ici : la copie du dépôt est mise à jour par l'exploitant (git fetch).
+# Chargé par deploy.sh (après deploy/.env, qui ne peut donc pas changer les constantes) et par
+# test-verrous.sh ; les fonctions reçoivent chemins et propriétaire attendu. Aucun accès réseau : la
+# copie est mise à jour par l'exploitant (git fetch).
 
-# Fichier des signataires autorisés (format allowedSignersFile de git, signatures SSH) et commit
-# installé : hors de la copie du dépôt, à root, modifiables par root seulement.
+# Signataires autorisés (allowedSignersFile, signatures SSH) et commit installé : hors de la copie du
+# dépôt, modifiables par root seulement.
 # shellcheck disable=SC2034 # lue par deploy.sh
 readonly VERROUS_SIGNATAIRES=/etc/shhdrop/signataires-autorises
 readonly VERROUS_COMMIT_INSTALLE=/etc/shhdrop/commit-installe
-# Résumé des changements : lignes de « git log --oneline » et fichiers de « git diff --stat » au plus.
+# Lignes au plus du résumé des changements (journal et fichiers).
 readonly VERROUS_RESUME_MAX=30
 
 # commit_valide <commit> : 40 chiffres hexadécimaux en minuscules (jamais une forme courte).
@@ -29,13 +25,10 @@ commit_valide() {
 	[[ $1 =~ ^[0-9a-f]{40}$ ]]
 }
 
-# git_sur <dépôt> <signataires> <arguments de git…> : git sans configuration du système ni de
-# l'utilisateur (donc sans safe.directory : la copie doit appartenir au compte qui lance
-# deploy.sh), sans variable GIT_* héritée (deploy/.env est exporté), sans crochet, sans
-# fsmonitor ni pager. Vérification des signatures : SSH seulement, par ssh-keygen et le fichier
-# des signataires ; gpg et x509 sont remplacés par « false » (une signature GPG, celle des
-# modifications faites sur le site de GitHub par exemple, n'est donc jamais « bonne », même si
-# une clé de confiance traîne dans un trousseau de la machine).
+# git_sur <dépôt> <signataires> <arguments…> : git sans configuration système ni utilisateur (la
+# copie doit donc appartenir au compte qui déploie), sans variable GIT_*, crochet, fsmonitor ni
+# pager. Signatures SSH seulement : gpg et x509 sont remplacés par « false » (la signature GPG du
+# site de GitHub n'est jamais « bonne »).
 git_sur() {
 	local depot=$1 signataires=$2 v
 	shift 2
@@ -50,8 +43,8 @@ git_sur() {
 	)
 }
 
-# sans_controle : retire les caractères de contrôle (sauf tabulation et fin de ligne) d'un texte
-# venu du dépôt (sujets de commit, noms de fichiers) avant de l'afficher dans le terminal de root.
+# sans_controle : retire les caractères de contrôle d'un texte venu du dépôt avant de l'afficher dans
+# le terminal de root.
 sans_controle() {
 	LC_ALL=C tr -d '\000-\010\013-\037\177'
 }
@@ -109,9 +102,8 @@ controle_signataires() {
 	}
 }
 
-# lire_commit_installe <fichier> <uid> : écrit le dernier commit installé, ou rien s'il n'y en a
-# pas encore (première installation sous verrous). Un fichier présent mais mal réglé ou illisible
-# est refusé, jamais pris pour une absence.
+# lire_commit_installe <fichier> <uid> : dernier commit installé, ou rien (première installation).
+# Un fichier mal réglé ou illisible est refusé, jamais pris pour une absence.
 lire_commit_installe() {
 	local f=$1 uid=$2 c
 	if [ ! -e "$f" ] && [ ! -L "$f" ]; then
@@ -142,12 +134,9 @@ objet_commit() {
 }
 
 # verifier_commit <dépôt> <signataires> <installé ou vide> <commit> <suite|retour> :
-#   suite  : installation d'un nouveau commit. V1 sur le commit ; puis, s'il y a un commit
-#            installé, V2 (ancêtre du nouveau) et V1 sur chaque commit entre les deux, fusions
-#            comprises (%G? = G : bonne signature d'un signataire autorisé). Sans commit installé
-#            (première installation sous verrous) : V1 sur le commit seulement, dit clairement.
-#   retour : retour arrière ou réinstallation d'une image déjà installée. V1 sur le commit, qui
-#            doit être le commit installé ou l'un de ses ancêtres (histoire déjà vérifiée).
+#   suite  : V1 sur le commit ; s'il y a un commit installé, V2 puis V1 sur chaque commit entre les
+#            deux, fusions comprises (%G? = G).
+#   retour : V1 sur le commit, qui doit être le commit installé ou un ancêtre.
 verifier_commit() {
 	local depot=$1 sign=$2 installe=$3 c=$4 mode=$5 err liste n mauvais
 	if ! commit_valide "$c"; then
@@ -207,8 +196,7 @@ verifier_commit() {
 	echo "verrous : $c signé par une clé autorisée, descendant de $installe, $n commit(s) signés entre les deux."
 }
 
-# controle_commit_annonce <release.json vérifié> <commit> : V3, le commit confirmé par le
-# propriétaire est celui du manifeste signé.
+# controle_commit_annonce <release.json vérifié> <commit> : V3.
 controle_commit_annonce() {
 	local m
 	m=$(commit_du_manifeste "$1") || return 1
@@ -218,9 +206,8 @@ controle_commit_annonce() {
 	fi
 }
 
-# contexte_du_commit <dépôt> <signataires> <commit> <dossier vide> : extrait dans le dossier les
-# fichiers suivis de ce commit, et rien d'autre (git archive : ni fichier non suivi ou ignoré, ni
-# modification de la copie de travail). Contexte de construction de preprod.sh.
+# contexte_du_commit <dépôt> <signataires> <commit> <dossier vide> : les seuls fichiers suivis de ce
+# commit (git archive), contexte de construction de preprod.sh.
 contexte_du_commit() {
 	local depot=$1 sign=$2 c=$3 dest=$4
 	if [ ! -d "$dest" ] || [ -n "$(ls -A -- "$dest")" ]; then
@@ -253,10 +240,9 @@ copie_au_commit() {
 	fi
 }
 
-# copie_verifiee <dépôt> <signataires> <installé> : pour un retour arrière ou une réinstallation,
-# la copie (Caddyfile, compose.yaml, deploy.sh…) est sur le commit installé, ou sur un descendant
-# qui passe V1 et V2 (après une installation qui a échoué au contrôle, la copie reste sur le
-# nouveau commit, vérifié), sans fichier suivi modifié.
+# copie_verifiee <dépôt> <signataires> <installé> : pour un retour ou une réinstallation, la copie est
+# sur le commit installé, ou sur un descendant qui passe V1 et V2 (installation refusée au
+# contrôle), sans fichier suivi modifié.
 copie_verifiee() {
 	local depot=$1 sign=$2 installe=$3 head
 	head=$(git_sur "$depot" "$sign" rev-parse --verify --quiet HEAD) || head=
@@ -267,10 +253,9 @@ copie_verifiee() {
 	copie_au_commit "$depot" "$sign" "$head"
 }
 
-# avancer_copie <dépôt> <signataires> <installé ou vide> <commit> : avance la copie au commit,
-# déjà vérifié par verifier_commit (git merge --ff-only, sans réseau). Exige une copie propre
-# sur le commit installé (le deploy.sh qui fait les vérifications est alors celui d'un commit
-# vérifié), ou, à la première installation, sur un ancêtre du commit.
+# avancer_copie <dépôt> <signataires> <installé ou vide> <commit> : avance la copie (--ff-only) au
+# commit vérifié. Exige une copie propre sur le commit installé (le deploy.sh qui vérifie vient
+# alors d'un commit vérifié), ou sur un ancêtre à la première installation.
 avancer_copie() {
 	local depot=$1 sign=$2 installe=$3 c=$4 head
 	head=$(git_sur "$depot" "$sign" rev-parse --verify --quiet HEAD) || head=
@@ -293,9 +278,8 @@ avancer_copie() {
 	copie_au_commit "$depot" "$sign" "$c"
 }
 
-# resume_changements <dépôt> <signataires> <installé ou vide> <commit> : ce qui change depuis le
-# commit installé, borné (VERROUS_RESUME_MAX lignes de journal et de fichiers), sans caractère
-# de contrôle.
+# resume_changements <dépôt> <signataires> <installé ou vide> <commit> : changements depuis le commit
+# installé, bornés, sans caractère de contrôle.
 resume_changements() {
 	local depot=$1 sign=$2 installe=$3 c=$4 n stat lignes
 	if [ -z "$installe" ]; then
@@ -314,7 +298,7 @@ resume_changements() {
 	stat=$(git_sur "$depot" "$sign" diff --stat=100 --no-ext-diff --no-textconv "$installe" "$c" | sans_controle)
 	lignes=$(printf '%s\n' "$stat" | grep -c . || true)
 	if [ "$lignes" -gt $((VERROUS_RESUME_MAX + 1)) ]; then
-		# (sed et non head, qui fermerait le tube avant la fin : printf échouerait, l'installation aussi.)
+				# sed et non head, qui fermerait le tube : printf échouerait, l'installation aussi.
 		printf '%s\n' "$stat" | sed -n "1,${VERROUS_RESUME_MAX}p"
 		echo " … et $((lignes - 1 - VERROUS_RESUME_MAX)) autre(s) fichier(s)"
 		printf '%s\n' "$stat" | tail -n 1
@@ -324,18 +308,14 @@ resume_changements() {
 }
 
 # --- Préproduction (README §15) -----------------------------------------------------------------
-# Jeton de préproduction : 64 chiffres hexadécimaux tirés sur le serveur, accepté par Caddy à la
-# place d'un mot de passe : en-tête X-Shh-Preprod (contrôles de deploy.sh et preprod.sh) ou
-# témoin posé par le lien /acces/<jeton> (navigateurs du propriétaire). Hors de la copie du
-# dépôt, jamais dans deploy/.env ni dans git ; lu par root seulement (deploy.sh, preprod.sh), donné
-# à Caddy par son environnement. En lecture seule, comme les constantes ci-dessus (fichier chargé
-# après deploy/.env).
+# Jeton de préproduction : 64 chiffres hexadécimaux tirés sur le serveur, accepté par Caddy en
+# en-tête X-Shh-Preprod ou en témoin (lien /acces/<jeton>). Hors de la copie, jamais dans deploy/.env
+# ni git ; lu par root et donné à Caddy par son environnement.
 # shellcheck disable=SC2034 # lue par commun.sh
 readonly PREPROD_JETON_FICHIER=/etc/shhdrop/preprod-jeton
 
-# lire_jeton_preprod <fichier> <uid> : écrit le jeton. Le fichier est ordinaire (pas un lien), à
-# <uid>, droits 0600 ou 0400 ; son dossier à <uid>, ni groupe ni autres en écriture ; contenu :
-# 64 chiffres hexadécimaux en minuscules et une fin de ligne, rien d'autre.
+# lire_jeton_preprod <fichier> <uid> : écrit le jeton. Fichier ordinaire à <uid>, 0600 ou 0400, dans
+# un dossier à <uid> non inscriptible par d'autres ; 64 chiffres hexadécimaux et une fin de ligne.
 lire_jeton_preprod() {
 	local f=$1 uid=$2 d j
 	d=$(dirname -- "$f")

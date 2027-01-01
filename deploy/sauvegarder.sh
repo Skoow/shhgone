@@ -1,39 +1,25 @@
 #!/usr/bin/env bash
-# Sauvegarde quotidienne chiffrée de comptes.db (conception du compte §21.13) et de stats.db.
-# Lancée par le minuteur systemd deploy/systemd/shhdrop-sauvegarde.timer, en root, sur la
-# machine (jamais dans le conteneur : le serveur Go n'a aucune sortie de plus pour elle).
+# Sauvegarde quotidienne chiffrée de comptes.db (conception du compte §21.13) et de stats.db, lancée
+# en root par shhdrop-sauvegarde.timer sur la machine : le serveur Go n'a aucune sortie pour elle.
 #
-# Ce qu'elle fait, dans l'ordre :
-#   1. copie cohérente de chaque base (« sqlite3 .backup », serveur en marche ou non), faite
-#      sous le compte propriétaire de la base (65532), dans <SHH_DATA_ROOT>/sauvegarde/ : le
-#      clair temporaire ne quitte jamais le volume chiffré (refus sinon) ;
-#   2. PRAGMA integrity_check de la copie (une copie abîmée n'est pas envoyée) ; clés de
-#      jetons et demandes en sont retirées ;
-#   3. chiffrement par age (format age-encryption.org/v1, X25519) vers la clé PUBLIQUE de
-#      l'exploitant ; le clair est effacé aussitôt après ;
-#   4. envoi du seul chiffré au stockage objet (compte en écriture seule, chez un autre
-#      fournisseur que l'hébergeur), puis effacement du chiffré local.
-# Fichiers envoyés : comptes-<date>.db.age et stats-<date>.db.age (totaux par jour et par mois du
-# tableau de bord : des nombres seulement). Rien d'autre n'est sauvegardé : ni messagerie.db, ni ses
-# fichiers, ni la clé du serveur (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
-# la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
-# lister ni effacer.
+# Dans l'ordre :
+#   1. copie cohérente (« sqlite3 .backup ») sous le compte 65532, dans <SHH_DATA_ROOT>/sauvegarde/ :
+#      le clair ne quitte jamais le volume chiffré ;
+#   2. PRAGMA integrity_check ; clés de jetons et demandes retirées de la copie ;
+#   3. chiffrement age (X25519) vers la clé PUBLIQUE de l'exploitant, clair effacé aussitôt ;
+#   4. envoi du seul chiffré au stockage objet (écriture seule, autre fournisseur que l'hébergeur).
+# Envoyés : comptes-<date>.db.age et stats-<date>.db.age (des totaux seulement). Rien d'autre : ni
+# messagerie.db, ni ses fichiers, ni K_serveur, gardée hors ligne (README §12). La rotation de
+# 30 jours est la règle de cycle de vie du stockage : le compte ne peut ni lister ni effacer.
 #
-# Comptes supprimés (README §12.4, §12.5 ; D42-114) : le serveur note chaque compte qu'il efface
-# (suppression, bannissement, inactivité) dans <SHH_DATA_ROOT>/data/supprimes/, un fichier vide
-# nommé par l'identifiant h du compte (16 octets tirés au hasard, jamais réutilisés ; c'est aussi
-# l'identifiant WebAuthn de ses passkeys, connu des appareils et des gestionnaires de passkeys
-# avec le pseudo : jamais en clair hors du volume). « sauvegarder.sh supprimes » (minuteur
-# shhdrop-supprimes.timer, chaque minute) les envoie, datés de l'envoi, en un objet
-# supprimes-<date>.txt.age chiffré par age vers la même clé publique que les copies, au même
-# stockage et par le même accès en écriture seule (30 jours, même règle de cycle de vie), les
-# ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de toute
-# sauvegarde ; créée au premier envoi, jamais vide à sa création : sur un volume neuf, restaurer.sh
-# refuse sans les objets du stockage ; lignes de plus de 31 jours retirées par la sauvegarde
-# quotidienne), puis les
-# retire de la file. Un échec laisse la file intacte : le passage suivant la reprend ; la
-# sauvegarde quotidienne la vide aussi, et échoue (alerte après 26 h) si l'envoi échoue.
-# restaurer.sh efface ces comptes de nouveau d'une copie restaurée.
+# Comptes supprimés (README §12.4, §12.5 ; D42-114) : le serveur note chaque compte effacé dans
+# <SHH_DATA_ROOT>/data/supprimes/, fichier vide nommé par l'identifiant h du compte, jamais en clair
+# hors du volume (c'est aussi l'identifiant WebAuthn de ses passkeys). « sauvegarder.sh supprimes »
+# (chaque minute) les envoie en un objet supprimes-<date>.txt.age, chiffré de même, les ajoute à
+# <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, hors sauvegarde ; jamais vide à sa création :
+# sur un volume neuf, restaurer.sh refuse sans les objets du stockage ; lignes de plus de 31 jours
+# retirées), puis les retire de la file. Un échec laisse la file intacte ; la sauvegarde quotidienne
+# la vide aussi et échoue si l'envoi échoue. restaurer.sh efface de nouveau ces comptes d'une copie.
 #
 # Usage : sauvegarder.sh (sauvegarde quotidienne) | sauvegarder.sh supprimes (file seulement).
 #
@@ -48,8 +34,8 @@
 #                                 écriture seule, root 0600 ; défaut :
 #                                 <SHH_DATA_ROOT>/sauvegarde-acces.curl (README §12)
 #
-# Codes de sortie : 0 sauvegarde envoyée (ou rien à sauvegarder : compte désactivé ; « supprimes » : file vide, envoyée, ou sauvegarde en cours qui s'en charge), 1 échec.
-# La sortie ne contient ni clé, ni adresse, ni contenu : le nom du fichier envoyé et sa taille.
+# Codes : 0 envoyée (ou rien à faire ; « supprimes » : file vide, envoyée, ou laissée à la sauvegarde
+# en cours), 1 échec. La sortie n'a que le nom et la taille du fichier envoyé.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -60,8 +46,7 @@ die() {
 	exit 1
 }
 
-# Tableau de bord (D42-71, deploy/entretien.sh) : chaque passage, réussi ou non, est noté à sa
-# sortie (heure de l'essai, réussite, dernière réussite) ; jamais de nom de fichier ni d'adresse.
+# Chaque passage, réussi ou non, est noté au tableau de bord (D42-71), sans nom ni adresse.
 # shellcheck source=deploy/entretien.sh
 . "$here/entretien.sh"
 ok=${SHH_SAUVEGARDE_OK:-/var/lib/shhdrop-sauvegarde/ok}
@@ -84,8 +69,8 @@ trap noter_entretien EXIT
 
 env_file=${SHH_ENV_FILE:-$here/.env}
 [ -f "$env_file" ] || die "$env_file absent"
-# Lu en NOM=valeur, jamais exécuté (lire-env.sh : refusé s'il n'est pas à root ou modifiable par
-# d'autres) ; ses variables sont exportées, comme avant.
+# Lu en NOM=valeur, jamais exécuté (lire-env.sh le refuse s'il n'est pas à root ou modifiable par
+# d'autres) ; ses variables sont exportées.
 # shellcheck source=deploy/lire-env.sh
 . "$here/lire-env.sh"
 lire_env "$env_file" 1 || die "$env_file refusé (voir ci-dessus)"
@@ -106,9 +91,8 @@ https://?*/ | file:///?*/) ;;
 *) die "SHH_SAUVEGARDE_URL invalide : https://…/ (ou file:///…/ pour les essais), barre finale comprise" ;;
 esac
 [[ $url =~ ^[A-Za-z0-9:/._~%-]+$ ]] || die "SHH_SAUVEGARDE_URL : caractère non permis"
-# verifier_acces <fichier> : fichier d'accès au stockage (configuration curl, lue par « curl -K » :
-# identifiants, et toute option de curl) ; même règle que lire-env.sh pour .env, plus stricte sur
-# la lecture : fichier ordinaire (pas un lien), au compte qui lance (root), droits 0600 ou 0400.
+# verifier_acces <fichier> : accès au stockage, lu par « curl -K » (qui accepte toute option) :
+# fichier ordinaire, au compte qui lance, droits 0600 ou 0400.
 verifier_acces() {
 	local f=$1 u m
 	[ ! -L "$f" ] || die "$f : lien symbolique refusé (accès au stockage : fichier ordinaire attendu)"
@@ -154,8 +138,8 @@ stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
 
-# retirer_table <table> : vide la table de la copie $clair (sous as_owner), sans
-# page libre qui garde ses octets (secure_delete, VACUUM), et le vérifie.
+# retirer_table <table> : vide la table de la copie, sans page libre qui garde ses octets
+# (secure_delete, VACUUM), et le vérifie.
 retirer_table() {
 	local n
 	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM $1; VACUUM;" >/dev/null ||
@@ -175,8 +159,7 @@ sauver() {
 	[ -f "$db" ] && [ ! -L "$db" ] && [ "$(findmnt -no TARGET -T "$db")" = "$cible" ] ||
 		die "$db : fichier ordinaire sur le volume chiffré attendu"
 
-	# SQLite sous le compte propriétaire de la base : ses fichiers -wal et -shm, s'il les crée
-	# (serveur arrêté), restent lisibles par le serveur.
+		# Sous le compte propriétaire : les fichiers -wal et -shm créés restent lisibles par le serveur.
 	local owner_uid owner_gid as_owner
 	owner_uid=$(stat -c %u "$db")
 	owner_gid=$(stat -c %g "$db")
@@ -194,8 +177,8 @@ sauver() {
 	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
 		die "copie de $base.db impossible"
 
-	# 2. Intégrité, et c'est bien la base attendue ; stats.db n'a que ses deux tables, en nombres
-	# entiers : des totaux, rien d'autre ne part (même contrôle dans restaurer.sh).
+		# 2. Intégrité et bonne base ; stats.db n'a que ses deux tables de nombres entiers (même contrôle
+		# dans restaurer.sh).
 	integre=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || integre=
 	[ "$integre" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
 	if [ "$base" = stats ]; then
@@ -207,10 +190,10 @@ sauver() {
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "$tables") || n=
 	[ "$n" = 1 ] || die "copie de $base.db sans les tables attendues : rien n'est envoyé"
 
-	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volée, elle ne doit pas
-	# permettre de signer des jetons), demandes de contact scellées (une demande effacée par
-	# l'appareil n'y survit pas ; perdues à la restauration, README §12.5), gestes demandés depuis le site, signalements,
-	# contestations et Moments publics (les blocages restent). Tables absentes d'une base plus ancienne : sautées.
+		# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
+		# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
+		# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
+		# Tables absentes d'une base ancienne : sautées.
 	for t in annuaire_cles demandes attentes signalements contestations moments signalements_moments; do
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
 			retirer_table "$t"
@@ -230,10 +213,8 @@ sauver() {
 	chiffre=
 }
 
-# envoyer <fichier> <nom> <délai max en s> : dépôt au stockage, sous $url<nom> ; un envoi bloqué
-# 60 s est repris. Accès https :
-# fichier de configuration curl (identifiants hors de la ligne de commande, invisibles dans la
-# liste des processus).
+# envoyer <fichier> <nom> <délai max en s> : dépôt sous $url<nom>, repris après 60 s de blocage.
+# Identifiants dans le fichier de configuration curl, invisibles dans la liste des processus.
 envoyer() {
 	local args
 	args=(-sS --fail --connect-timeout 15 --speed-limit 1 --speed-time 60 --max-time "$3" --retry 3 --retry-delay 30 -o /dev/null -T "$1")
@@ -247,8 +228,8 @@ envoyer() {
 	curl "${args[@]}" "$url$2" || die "envoi de $2 impossible"
 }
 
-# envoyer_supprimes : file des comptes effacés par le serveur envoyée en un objet, ajoutée à la
-# liste locale, puis vidée de ce qui est parti (en-tête du script). Un nom inattendu arrête tout.
+# envoyer_supprimes : envoie la file en un objet, l'ajoute à la liste locale, puis vide ce qui est
+# parti. Un nom inattendu arrête tout.
 envoyer_supprimes() {
 	local f n noms=()
 	[ -d "$file" ] && [ ! -L "$file" ] || return 0
@@ -263,8 +244,7 @@ envoyer_supprimes() {
 	printf '%s\n' "${noms[@]^^}" | sed "s/^/$stamp /" >"$sup/envoi" || die "liste des comptes supprimés : écriture impossible"
 	age -r "$dest" -o "$sup/envoi.age" "$sup/envoi" || die "chiffrement de la liste des comptes supprimés impossible"
 	envoyer "$sup/envoi.age" "supprimes-$stamp.txt.age" 600
-	# Liste entière à part, puis renommée : un ajout coupé (disque plein) y laisserait une ligne
-	# mal formée, et restaurer.sh refuserait toute restauration.
+		# Écrite à part puis renommée : une ligne coupée ferait refuser toute restauration.
 	[ -f "$sup/liste" ] || : >"$sup/liste"
 	if ! cat -- "$sup/liste" "$sup/envoi" >"$sup/liste.nouvelle" || ! sync -- "$sup/liste.nouvelle" ||
 		! mv -f -- "$sup/liste.nouvelle" "$sup/liste"; then
