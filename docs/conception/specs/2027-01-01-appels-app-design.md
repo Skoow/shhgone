@@ -10,7 +10,7 @@ Deux personnes ; les groupes viendront après.
 | Moteur | la signalisation, chiffrée dans la conversation ; qui sonne, occupé, sans réponse, raccroché ; les clés de trame ; le filtre des adresses ; le bail du micro |
 | Pont (`engine/pont/src/appels.rs`) | les gestes de l'écran et ce que dit le média, en événements du moteur ; les ordres au média ; la vue de l'appel |
 | App (`app/lib/hote/appels.dart`) | l'appel à l'écran, l'historique |
-| Média (`MediaAppel`) | micro, caméra, son, WebRTC, chiffrement de chaque trame. **Pas encore écrit** : la bibliothèque reste à choisir (§5) |
+| Média (`MediaAppel`) | micro, caméra, son, WebRTC, chiffrement de chaque trame. **Pas encore écrit** : bibliothèque choisie, pas installée (`revues/2027-01-01-revue-webrtc.md`) |
 
 Sans média, `Fonction.appels` est fermée : aucun bouton, aucune sonnerie, aucun micro. Les essais ont un faux média.
 

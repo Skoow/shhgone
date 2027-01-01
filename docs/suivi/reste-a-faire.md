@@ -234,7 +234,7 @@ développement seulement : regarder avant d'effacer.
    plus tard, « déposé » dit trop tôt après un renvoi.
 2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
 3. Appels à deux dans ces écrans (`docs/conception/specs/2027-01-01-appels-app-design.md`) : pont, app et historique faits le
-   1er janvier 2027, fermés au public tant que rien ne tient le micro. Reste : choisir la bibliothèque WebRTC, puis le média
+   1er janvier 2027, fermés au public tant que rien ne tient le micro. Reste : la bibliothèque WebRTC (D42-308), puis le média
    (exemple qui marchait dans un navigateur : `web/e2e/client/appels.ts` et `appel.ts`, commit `43d66a9`), sonnerie app fermée.
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
    Tailles prêtes depuis le 29 décembre 2026 : un groupe s'arrêtait à 64 Ko (46 membres, ou environ 24 une fois que chacun avait
@@ -289,6 +289,9 @@ développement seulement : regarder avant d'effacer.
   un profil est actif (quatre niveaux), et où.
   App faite, sauf l'activité d'un profil. Le point suit la vraie connexion (`app/lib/hote/reseau.dart`), rouge après 3 s sans réponse du
   serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore.
+- **D42-308** (1er janvier 2027) : pour le son des appels, libwebrtc compilée par webrtc-sdk, appelée par notre Kotlin et notre Swift, sans greffon Flutter. Revue faite,
+  **pas installée** (`docs/conception/revues/2027-01-01-revue-webrtc.md`) : basée sur Chromium 150, elle ne semble pas reprendre des failles de WebRTC corrigées dans Chrome depuis.
+  À trancher : s'en servir pour coder sans ouvrir les appels (recommandé), la compiler nous-mêmes, ou attendre.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
