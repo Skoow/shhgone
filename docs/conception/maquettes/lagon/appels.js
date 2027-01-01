@@ -24,3 +24,17 @@ ECRANS.histo = (x) => {
 };
 ACT.histo = (x, b) => { x.qui = b.dataset.q; x.va("histo"); };
 ACT.varep = (x, b) => { x.va("conversation", { qui: b.dataset.q }); const m = $$(".b:has(.repn)", x.el).pop(); if (m) x.montre(m); };
+// Tenir l'onglet Appels : choisir plusieurs appels et les effacer, comme les discussions.
+const appelsChoisis = (x) => $$(".tridisc .lia[aria-checked=true]", x.el).map((l) => l.dataset.h), nbAppels = (n) => `${n} appel${n > 1 ? "s" : ""}`;
+Object.assign(ACT, {
+  choisirappels(x) {
+    if (x.nom !== "appels") x.va("appels"); x.ferme(); const l = $$(".lia", x.el); if (!l.length || $(".barchoix", x.el)) return;
+    $(".ecran", x.el).classList.add("tridisc"); l.forEach((b) => { [...b.children].forEach((e) => (e.inert = true)); b.dataset.a = "cocheappel"; b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", false); b.insertAdjacentHTML("afterbegin", `<i class="coched">${ic("check")}</i>`); });
+    $(".onglets", x.el).insertAdjacentHTML("afterend", `<div class="barchoix bardisc"><button data-a="findisc" aria-label="Terminer">${ic("x")}</button><b aria-live="polite"></b><button class="dang" data-a="suppappels" aria-label="Supprimer">${ic("trash")}</button></div>`);
+    ACT.compteappels(x);
+  },
+  cocheappel(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); ACT.compteappels(x); },
+  compteappels(x) { const n = appelsChoisis(x).length; $(".bardisc b", x.el).textContent = n ? `${n} choisi${n > 1 ? "s" : ""}` : "Choisir"; $(".bardisc .dang", x.el).disabled = !n; },
+  suppappels(x) { const l = appelsChoisis(x), n = l.length, e = l.filter((h) => ENREGA.has(h)).length; x.feuille(`<h2 class="une">Supprimer ${n > 1 ? nbAppels(n) : "cet appel"} ?</h2><div class="dessinf">${duo2("trash")}<p><b>${nbAppels(n)}${e ? `, ${e} enregistré${e > 1 ? "s" : ""}` : ""}</b>Sur ce téléphone seulement</p></div><div class="deux"><button data-a="ferme">Annuler</button><button class="p danger" data-a="videappels">Supprimer</button></div>`); },
+  videappels(x) { appelsChoisis(x).forEach((h) => APPELSOTES.add(h)); x.ferme(); relit(x); },
+});

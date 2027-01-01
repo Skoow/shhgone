@@ -2021,7 +2021,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Discussions** : recherche, « Tous » et photos sur le même bord gauche ; « Tous » a la hauteur des catégories, gris au repos, clair avec un contour quand il est choisi ; le bouton des notes touche la
     recherche, qui ne cherche que dans Discussions. Ordre des onglets : Appels, Carte, Contacts, Discussions, Profil ; Carte toujours là.
   - **Demandes** : dans Contacts, sur un bouton tout à droite, avec leur nombre, repris sur l'onglet. Le QR code est collé à la recherche.
-  - **Menu d'un message** et d'une discussion : une seule ligne droite de ronds avec leur nom.
+  - **Menu d'un message** et d'une discussion : une seule ligne droite de ronds avec leur nom (*remplacé par D42-301 : deux colonnes*).
   - **Infos d'un message** : le message en haut, puis Envoyé, Reçu et Lu avec chacun son heure ; « Épinglé » et « S'efface » seulement quand il y a lieu, avec le temps qui reste.
   - **Épingle** : un message épinglé ne s'efface pas avant la fin de l'épingle ; à la fin, le message et le bandeau partent ensemble. Épingle retirée avant : le message reprend son propre décompte.
   - **Âge d'une identité** : le nombre d'années au centre d'un hexagone, une facette de plus tous les deux mois, une couleur par année. Choisi parmi six séries.
@@ -2040,3 +2040,17 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     l'ouvrir, sans autre plafond (celle du site ne change pas : 30 jours, 90 au plus) ; identité jetable, 7 jours et trois prolongations, comptées par le serveur ; gros fichier refusé au-delà
     de 20 membres, auteur et invités en attente compris.
   - **Limite de la session longue** : un jeton volé dans un téléphone ouvert vaut aussi longtemps qu'il sert. La déconnexion du téléphone depuis « Mon compte » le coupe aussitôt.
+- **D42-300, l'épingle finit dans les notes, aucun transfert** (décision du propriétaire, 1er janvier 2027 ; complète D42-127 et D42-299) :
+  - **Aucun transfert** d'un message vers quelqu'un d'autre : ce qui est écrit à une personne reste avec elle. « Transférer » est retiré de la sélection de messages. Copier un texte reste possible.
+  - **Fin de l'épingle** : au bout des 24 h, le message quitte la discussion chez tout le monde et entre dans « Notes pour moi » de la personne qui a mis l'épingle, **à gauche**, avec le nom de son auteur et son
+    heure d'origine. Ce qu'on écrit soi-même dans ses notes est **à droite**. Sans réaction, sans coche, sans minuteur.
+  - **Jamais dans les notes** : épingle retirée avant la fin ou remplacée par une autre ; message effacé par son auteur avant la fin ; message protégé, à vue unique, question, sondage, rendez-vous sûr, position en
+    direct, contact, gros fichier pas encore téléchargé.
+  - **Les notes ne s'effacent jamais seules**, même si leur auteur est bloqué ensuite. Toucher une note ouvre son menu (répondre, choisir, copier, effacer) ; la fiche des notes les nettoie toutes.
+  - **L'auteur le sait** : l'épingle se voit sur sa bulle, et les infos du message disent « Épinglé par Lina », puis « Ensuite, dans ses notes ». Il peut effacer son message avant la fin : il n'entre alors pas dans les notes.
+  - **Serveur** : il n'apprend rien. L'épingle voyage chiffrée et la note naît sur l'appareil, une seule fois, même si l'app était fermée à l'heure dite.
+  - **Limite qui reste** : un message qui devait s'effacer peut donc être gardé par l'autre, et effacer la discussion après coup ne retire pas la note. Une capture d'écran ou une app modifiée le permettait déjà ; pour
+    un texte qui ne doit jamais rester, il y a le message protégé et la vue unique, qui ne s'épinglent pas.
+- **D42-301, menu sur deux colonnes, effacer plusieurs appels** (demande du propriétaire, 1er janvier 2027) :
+  - **Menu d'un appui long**, sur un message, une note ou une discussion : un petit panneau de deux colonnes, l'icône puis son nom, du côté de la bulle ; ce qui efface en dernier, en rouge. Remplace la ligne de D42-299.
+  - **Tenir l'onglet Appels** : on choisit plusieurs appels et on les supprime, comme tenir l'onglet Discussions. Sur ce téléphone seulement ; l'enregistrement d'un appel part avec lui, et la confirmation le dit.

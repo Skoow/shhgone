@@ -131,13 +131,13 @@
 /* Fiche : la carte suit la personne ; la distance, petite, dans l'angle. */
 .suitc{position:absolute;inset:0;overflow:hidden}.suitc .plan,.suitc .pin{transition:transform .6s linear,left .6s linear,top .6s linear}.app .suitc .plan{overflow:visible;transform-origin:50% 50%}
 .app .zvif .ou{left:auto;right:8px;bottom:8px;display:flex;align-items:baseline;gap:6px;padding:3px 9px;border-radius:11px;font-size:12.5px;line-height:17px}.app .zvif .ou i{display:inline;margin:0;font-size:12px}
-/* Menu d'un appui long : une ligne, chaque icône au-dessus de son nom. */
-.app .mapp.menu.mapp{display:grid;grid-template-columns:repeat(var(--n),1fr);left:12px!important;right:12px!important;width:auto;min-width:0;padding:10px 6px 9px;border-radius:26px}
-.app .mapp.mapp>button{display:grid;justify-items:center;align-content:start;gap:6px;width:auto;min-width:0;min-height:0;padding:0;border:0;border-radius:16px;background:none;font-size:11.5px;font-weight:550;line-height:15px;color:var(--encre);white-space:nowrap}
-.app .mapp.mapp>button>i{width:40px;height:40px;background:var(--pm);color:var(--action)}.app .mapp.mapp>button>i .ic{width:21px;height:21px;margin:0;color:inherit}
-.app .mapp.mapp>.d.d{margin:0;padding:0;border:0;color:var(--danger)}.app .mapp.mapp>.d.d>i{background:color-mix(in srgb,var(--danger) 11%,var(--carte));color:var(--danger)}
-.app .mapp[data-n="7"]>button{font-size:10.5px;letter-spacing:-.01em}.app .mapp[data-n="7"]>button>i{width:38px;height:38px}
-@media(max-width:350px){.app .mapp.menu.mapp{left:8px!important;right:8px!important;padding-inline:3px}.app .mapp.mapp>button{font-size:10px;letter-spacing:-.015em}.app .mapp.mapp>button>i{width:36px;height:36px}.app .mapp[data-n="7"].mapp{grid-template-columns:repeat(4,1fr);row-gap:12px}.app .mapp[data-n="7"].mapp>button{font-size:11.5px}}
+/* Menu d'un appui long : un petit panneau de deux colonnes, l'icône puis son nom. Un nombre impair : le dernier prend toute la ligne. */
+.app .mapp.menu.mapp{display:grid;grid-template-columns:1fr 1fr;width:max-content;min-width:0;max-width:calc(100% - 16px);gap:2px;padding:7px;border-radius:26px}
+.app .mapp.mapp>button{display:flex;align-items:center;gap:11px;width:auto;min-width:0;min-height:48px;margin:0;padding:5px 14px 5px 7px;border:0;border-radius:20px;background:none;font-size:15.5px;font-weight:540;color:var(--encre);white-space:nowrap}.app .mapp.mapp>button:active{background:var(--creux)}
+.app .mapp.mapp>button>i{width:36px;height:36px;background:var(--pm);color:var(--action)}.app .mapp.mapp>button>i .ic{width:20px;height:20px;margin:0;color:inherit}
+.app .mapp.mapp>button:last-child:nth-child(odd){grid-column:1/-1}
+.app .mapp.mapp>.d.d{color:var(--danger)}.app .mapp.mapp>.d.d>i{background:color-mix(in srgb,var(--danger) 11%,var(--carte));color:var(--danger)}
+@media(max-width:350px){.app .mapp.mapp>button{gap:9px;padding-right:10px;font-size:15px}}
 /* Infos d'un message : le message, ses étapes, puis ce qui lui reste. */
 .msginfo{display:flex;justify-content:flex-end;max-height:190px;margin:0 0 14px;overflow:hidden;border-radius:22px}.app .msginfo .b{margin:0;animation:none}
 .infos.fins li+li::before{display:none}.infos.fins li+li{border-top:1px solid var(--trait)}.app .infos .tps{font-size:14px;line-height:22px;padding:1px 11px;border-radius:12px;color:var(--encre)}.app .infos .tps .mince rect{rx:12px}
