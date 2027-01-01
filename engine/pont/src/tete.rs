@@ -160,6 +160,8 @@ enum Fini {
     /// Vrai : l'original est à sa place, le message peut repartir.
     Retrouve(u64, Ik, Id, bool),
     Ouverte(u64, Option<Secret>),
+    /// Preuve anti-robot pour demander à entrer par ce lien de groupe.
+    Prouve(u64, Zeroizing<[u8; 16]>, Result<Vec<u8>, Mot>),
     Etat(Option<Recue>),
     Partie(Option<u64>),
 }
@@ -307,6 +309,7 @@ fn mot_conversation(e: conversations::Erreur) -> Mot {
     match e {
         E::Reseau | E::RetourEnCours => "reseau",
         E::CoffrePlein | E::Jeton | E::CanalPlein => "limite",
+        E::TropDeDemandes => "trop_demandes",
         E::ConversationInconnue | E::LienInconnu => "absent",
         E::DejaMembre => "deja",
         E::DernierAdministrateur => "dernier",
@@ -706,6 +709,15 @@ impl Tete {
             }
             "joindre" => return self.joindre(n, r),
             "renvoyer_gros" => return self.renvoyer_gros(n, r),
+            "demander_groupe" => {
+                let Ok(lien) = lire_lien(r.mot("lien")?) else {
+                    return Some(Err("absent"));
+                };
+                let l = self.lien.clone();
+                let preuve = async move { Fini::Prouve(n, lien, porte::preuve_groupe(l).await) };
+                self.flots.push(Box::pin(preuve));
+                return Some(Ok(()));
+            }
             "piece" => return self.ouvrir_piece(n, r),
             "regarder" => {
                 let ik = octets(r.mot("ik"))?;
@@ -928,17 +940,19 @@ impl Tete {
             "photo_groupe" => gerer(vec![GesteGroupe::Photo(photo)]),
             "membres_invitent" => gerer(vec![GesteGroupe::MembresInvitent(r.vrai("oui")?)]),
             "accord_groupe" => gerer(vec![GesteGroupe::Accord(r.vrai("oui")?)]),
-            // `jours` : 1, 7, 30, ou 0 sans fin ; `neuf` : l'adresse change.
+            // `jours` : 7 ou 30 ; `unique` : pour une personne, 7 seulement ; `neuf` : l'adresse change.
             "lien_groupe" => de_lien(L::Poser {
                 demande,
                 ik: ik()?,
                 jours: Some(r.entier("jours")?.try_into().ok()?),
+                seul: r.vrai("unique")?,
                 neuf: r.vrai("neuf")?,
             }),
             "couper_groupe" => de_lien(L::Poser {
                 demande,
                 ik: ik()?,
                 jours: None,
+                seul: false,
                 neuf: false,
             }),
             "repondre_groupe" => de_lien(L::Repondre {
@@ -947,13 +961,8 @@ impl Tete {
                 l: octets(r.mot("qui"))?,
                 oui: r.vrai("oui")?,
             }),
-            "ouvrir_groupe" | "demander_groupe" => match lire_lien(r.mot("lien")?) {
-                Ok(lien) if quoi == "ouvrir_groupe" => de_lien(L::Ouvrir { demande, lien }),
-                Ok(lien) => de_lien(L::Demander {
-                    demande,
-                    lien,
-                    entree: Vec::new(),
-                }),
+            "ouvrir_groupe" => match lire_lien(r.mot("lien")?) {
+                Ok(lien) => de_lien(L::Ouvrir { demande, lien }),
                 Err(_) => return Some(Err("absent")),
             },
             "admettre" => {
@@ -1392,6 +1401,22 @@ impl Tete {
                 }));
             }
             Fini::Copiee(n, ik, id, quoi, minuteur) => self.copiee(n, ik, id, quoi, minuteur),
+            Fini::Prouve(n, _, Ok(_)) if self.app.is_none() || self.verrouille => {
+                self.rater(n, "absent");
+            }
+            Fini::Prouve(n, _, Err(e)) => self.rater(n, e),
+            Fini::Prouve(n, lien, Ok(preuve)) => {
+                let demande = self.lien.prendre().numero();
+                self.demandes.insert(demande, Demande::Ecran(n));
+                let e = L::Demander {
+                    demande,
+                    lien,
+                    entree: Vec::new(),
+                    preuve,
+                };
+                let e = Evenement::Contacts(C::Conversations(V::Lien(e)));
+                self.file.push_back(e);
+            }
             Fini::Ouverte(n, o) => match o {
                 Some(o) => self.rendre_octets(n, o),
                 None => self.rater(n, "absent"),

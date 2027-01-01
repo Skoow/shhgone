@@ -11,13 +11,14 @@ const JOUR: u64 = 24 * HEURE;
 const DEMANDE: u8 = 0x1B;
 const ATTENTE: u8 = 0x1A;
 const REPONDRE: u8 = 0x18;
+const PREUVE: &[u8] = b"preuve";
 
 type Lien = Zeroizing<[u8; 16]>;
 
 #[derive(Default)]
 pub struct Liens {
-    /// Groupe → empreinte du lien, fin, accueil.
-    poses: BTreeMap<IdBoite, ([u8; 32], u32, Vec<u8>)>,
+    /// Groupe → empreinte du lien, fin, pour une personne, accueil (vide : déjà servi).
+    poses: BTreeMap<IdBoite, ([u8; 32], u32, bool, Vec<u8>)>,
     /// Empreinte de qui demande → groupe, marque, heure, demande ou réponse.
     pub demandes: BTreeMap<[u8; 32], (IdBoite, u64, u64, Vec<u8>)>,
     marque: u64,
@@ -28,9 +29,10 @@ pub struct Liens {
 impl Serveur {
     fn par_lien(&self, jeton: &[u8], heure: u64) -> Option<(IdBoite, &[u8])> {
         let h = protocole::empreinte_lien(jeton.try_into().unwrap());
-        let vivant = |fin: u32| fin == 0 || u64::from(fin) > heure;
+        let vivant = |fin: u32| u64::from(fin) > heure;
         let mut l = self.liens.poses.iter();
-        let (b, (_, _, a)) = l.find(|(_, (x, fin, _))| *x == h && vivant(*fin))?;
+        let (b, (.., a)) =
+            l.find(|(_, (x, fin, _, a))| *x == h && vivant(*fin) && !a.is_empty())?;
         Some((*b, a))
     }
 
@@ -57,14 +59,18 @@ impl Serveur {
                 if self.boites[&boite].lecteurs.contains_key(&l) {
                     return Err(8);
                 }
-                if autres.count() >= 50 {
-                    return Err(2);
+                if autres.count() >= 100 {
+                    return Err(11);
                 }
                 let demande = &corps[64..64 + TAILLE_DEMANDE_GROUPE];
-                assert!(
-                    !corps[64 + TAILLE_DEMANDE_GROUPE..].is_empty(),
-                    "sans jeton"
-                );
+                let suite = &corps[64 + TAILLE_DEMANDE_GROUPE..];
+                let n = 2 + usize::from(u16::from_be_bytes(suite[..2].try_into().unwrap()));
+                assert_eq!(&suite[2..n], PREUVE);
+                assert!(suite.len() > n, "sans jeton");
+                let pose = self.liens.poses.get_mut(&boite).unwrap();
+                if pose.2 {
+                    pose.3.clear();
+                }
                 self.liens.marque += 1;
                 let d = (boite, self.liens.marque, heure, demande.to_vec());
                 self.liens.demandes.insert(l, d);
@@ -100,13 +106,16 @@ impl Serveur {
             0x17 => {
                 let fin = u32::from_be_bytes(corps[32..36].try_into().unwrap());
                 let h = u32::try_from(heure).unwrap();
-                let accueil = corps[36..].to_vec();
-                let bon = fin == 0 || fin > h && fin <= h + 30 * 24 + 1;
+                let (seul, accueil) = (corps[36] == 1, corps[37..].to_vec());
+                let bon = fin > h && fin <= h + if seul { 7 } else { 30 } * 24 + 1;
                 if !bon || accueil.len() % 4096 != 0 || accueil.len() > 32_768 {
                     return Err(8);
                 }
-                let pose = (corps[..32].try_into().unwrap(), fin, accueil);
-                self.liens.poses.insert(boite, pose);
+                let pose = (corps[..32].try_into().unwrap(), fin, seul, accueil);
+                let servi = |p: &([u8; 32], u32, bool, Vec<u8>)| p.0 == pose.0 && p.3.is_empty();
+                if !self.liens.poses.get(&boite).is_some_and(servi) {
+                    self.liens.poses.insert(boite, pose);
+                }
                 Ok(vec![])
             }
             _ => {
@@ -159,10 +168,22 @@ impl Monde {
     }
 
     fn poser(&mut self, i: usize, ik: Ik, jours: Option<u16>, neuf: bool) -> Result<(), Erreur> {
+        self.poser_pour(i, ik, jours, false, neuf)
+    }
+
+    fn poser_pour(
+        &mut self,
+        i: usize,
+        ik: Ik,
+        jours: Option<u16>,
+        seul: bool,
+        neuf: bool,
+    ) -> Result<(), Erreur> {
         let r = self.lier(i, |demande| E::Poser {
             demande,
             ik,
             jours,
+            seul,
             neuf,
         });
         r.unwrap().map(|_| ())
@@ -185,6 +206,7 @@ impl Monde {
             demande,
             lien,
             entree,
+            preuve: PREUVE.to_vec(),
         });
         r.unwrap().map(|_| ())
     }
@@ -317,16 +339,17 @@ fn lien_remplace_et_coupe() {
     let (mut m, g, boite, lien) = Monde::lie(4);
     let fin = m.moteur(A).lien_groupe(&g).unwrap().1;
     assert_eq!(u64::from(fin), T0 / HEURE + 7 * 24);
-    m.poser(A, g, Some(0), false).unwrap();
+    m.poser(A, g, Some(30), false).unwrap();
+    let fin = fin + 23 * 24;
     assert_eq!(
         m.moteur(A).lien_groupe(&g),
-        Some((lien.clone(), 0)),
+        Some((lien.clone(), fin, false)),
         "même adresse"
     );
-    assert_eq!(m.serveur.liens.poses[&boite].1, 0);
+    assert_eq!(m.serveur.liens.poses[&boite].1, fin);
 
     m.demander_entree(C, &lien).unwrap();
-    m.poser(A, g, Some(1), true).unwrap();
+    m.poser(A, g, Some(7), true).unwrap();
     let neuf = m.lien(A, g);
     assert_ne!(neuf, lien);
     assert!(matches!(m.ouvrir_lien(D, &lien), Err(Erreur::LienInconnu)));
@@ -345,7 +368,53 @@ fn lien_remplace_et_coupe() {
         Err(Erreur::LienInconnu)
     ));
     assert_eq!(m.gardees(D), 0);
-    assert!(matches!(m.poser(A, g, Some(3), false), Err(Erreur::Refuse)));
+    for (jours, seul) in [(0, false), (1, false), (0, true), (30, true)] {
+        let r = m.poser_pour(A, g, Some(jours), seul, false);
+        assert!(matches!(r, Err(Erreur::Refuse)), "{jours}, {seul}");
+    }
+}
+
+/// Pour une personne : la première demande le tue au serveur, puis à l'écran des administrateurs ; les demandes de plusieurs
+/// liens de suite se lisent toutes.
+#[test]
+fn lien_pour_une_personne() {
+    let (mut m, g, boite, plusieurs) = Monde::lie(4);
+    m.poser_pour(A, g, Some(7), true, false).unwrap();
+    let (un, _, seul) = m.moteur(A).lien_groupe(&g).unwrap();
+    assert!(seul && un != plusieurs);
+    assert!(m.ouvrir_lien(D, &plusieurs).is_err());
+    m.demander_entree(C, &un).unwrap();
+    assert!(matches!(
+        m.demander_entree(D, &un),
+        Err(Erreur::LienInconnu)
+    ));
+    // Le nom change avant que l'administrateur lise : l'accueil reposé ne le ranime pas.
+    m.gerer(A, g, vec![GesteGroupe::Renommer("Été".into())])
+        .unwrap();
+    assert!(m.ouvrir_lien(D, &un).is_err());
+    m.devant(A);
+    assert_eq!(m.attendent(A, g).len(), 1);
+    assert!(m.moteur(A).lien_groupe(&g).is_none());
+    assert!(!m.serveur.liens.poses.contains_key(&boite));
+    m.poser_pour(A, g, Some(7), true, false).unwrap();
+    let deux = m.lien(A, g);
+    // Hors ligne, puis une durée de trop : elle ne touche pas un lien pour une personne.
+    m.poser_pour(A, g, Some(7), true, false).unwrap();
+    let trois = m.lien(A, g);
+    assert_ne!(deux, trois, "toujours un neuf");
+    m.gerer(A, g, vec![GesteGroupe::FinLien(u32::MAX)]).unwrap();
+    assert!(m.ouvrir_lien(D, &trois).is_ok());
+    let deux = trois;
+    m.demander_entree(D, &deux).unwrap();
+    m.devant(A);
+    let l = m.attendent(A, g);
+    assert_eq!(l.len(), 2, "les deux liens s'ouvrent");
+    for (l, _) in l {
+        m.repondre(A, g, l, true).unwrap();
+    }
+    m.devant(C);
+    m.devant(D);
+    assert_eq!(m.presents(A, g), 4);
 }
 
 #[test]
@@ -448,14 +517,14 @@ fn administrateur_retire() {
 #[test]
 fn trop_de_demandes() {
     let (mut m, g, boite, lien) = Monde::lie(3);
-    for n in 0..50 {
+    for n in 0..100 {
         let d = (boite, n + 1, T0 / HEURE, vec![1; TAILLE_DEMANDE_GROUPE]);
         m.serveur.liens.demandes.insert([n as u8; 32], d);
     }
-    m.serveur.liens.marque = 50;
+    m.serveur.liens.marque = 100;
     assert!(matches!(
         m.demander_entree(C, &lien),
-        Err(Erreur::CanalPlein)
+        Err(Erreur::TropDeDemandes)
     ));
     assert_eq!(m.gardees(C), 0);
     // Toutes les pages sont lues ; les fausses demandes rendent leurs places.
@@ -539,6 +608,7 @@ fn coupee_partout() {
                     demande,
                     lien,
                     entree: vec![],
+                    preuve: PREUVE.to_vec(),
                 })
             });
         };
@@ -597,7 +667,7 @@ fn gestes_hors_ligne() {
     ];
     m.gerer(A, g, reglages).unwrap();
     m.poser(A, g, Some(30), true).unwrap();
-    m.poser(A, g, Some(0), false).unwrap();
+    m.poser(A, g, Some(7), false).unwrap();
     m.tuer(A);
     m.ouvrir(A);
     m.en_ligne(A);
@@ -605,7 +675,7 @@ fn gestes_hors_ligne() {
         let f = m.moteur(i).fiche(&g).unwrap();
         assert_eq!(
             (f.membres_invitent, f.accord, f.lien),
-            (false, false, Some(0))
+            (false, false, u32::try_from(T0 / HEURE + 7 * 24).ok())
         );
     }
     let neuf = m.lien(A, g);

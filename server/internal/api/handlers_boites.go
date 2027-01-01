@@ -101,7 +101,14 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
 		Passes:  a.passes,
 		Canaux:  a.canaux,
-		Fermee:  func() bool { return a.porte.Etat() != nil },
+		Humain: func(preuve []byte) bool {
+			var p struct {
+				Altcha  string `json:"altcha"`
+				ShownAt string `json:"shown_at"`
+			}
+			return json.Unmarshal(preuve, &p) == nil && a.antiRobot(p.Altcha, p.ShownAt, "", ip) == nil
+		},
+		Fermee: func() bool { return a.porte.Etat() != nil },
 	}
 	if a.turn.actif() {
 		lim.Relais = a.relais

@@ -330,6 +330,7 @@ fn erreur(e: Erreur) -> &'static str {
             Code::Requete => "requete",
             Code::Fermee => "fermee",
             Code::Fichier => "fichier",
+            Code::Demandes => "demandes",
         },
     }
 }

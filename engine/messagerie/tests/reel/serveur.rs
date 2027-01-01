@@ -310,8 +310,8 @@ impl Serveur {
         let cle = base64(&alea::<16>());
         let m = format!(
             "GET /api/boxes/ws HTTP/1.1\r\nHost: localhost:{}\r\nUpgrade: websocket\r\n\
-             Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {cle}\r\n\r\n",
-            self.port
+             Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {cle}\r\n{}: {}\r\n\r\n",
+            self.port, ENTETES[0].0, ENTETES[0].1
         );
         flux.write_all(m.as_bytes()).ok()?;
         // Octet par octet : rien de la première trame n'est pris avec l'en-tête.

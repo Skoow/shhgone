@@ -820,7 +820,7 @@ func TestColonnesBoites(t *testing.T) {
 		"trames":          {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":        {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":        {"fichier", "l"},
-		"liens_groupe":    {"boite", "marque", "lien", "fin", "accueil"},
+		"liens_groupe":    {"boite", "marque", "lien", "fin", "seul", "accueil"},
 		"demandes_groupe": {"boite", "l", "marque", "jour", "demande"},
 		"canaux":          {"boite", "n", "v", "marque", "avis", "lien", "fin", "suspendu", "accueil"},
 		"abonnes":         {"boite", "l", "numero", "servi", "marque", "jour", "remise", "fiche", "reponses"},

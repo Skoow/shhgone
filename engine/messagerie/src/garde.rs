@@ -14,7 +14,7 @@ use crate::transport::Raison;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::{
-    GesteGroupe, Graine, Minuteur, Motif, Parle, TAILLE_PREUVE_CANAL, TAILLE_TEXTE_SCELLE,
+    GesteGroupe, Graine, LienPose, Minuteur, Motif, Parle, TAILLE_PREUVE_CANAL, TAILLE_TEXTE_SCELLE,
 };
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -115,9 +115,13 @@ impl Groupe {
             GesteGroupe::Photo(p) => json!(["photo", p.as_ref().map(|p| b64u(p))]),
             GesteGroupe::Minuteur(m) => json!(["minuteur", *m as u8]),
             GesteGroupe::Lien(l) => {
-                let (graine, fin) = l.as_ref().map(|(g, fin)| (g, fin)).unzip();
-                json!(["lien", graine.map(|g: &Graine| b64u(g.as_bytes())), fin])
+                let l = l
+                    .as_ref()
+                    .map(|l| (b64u(l.graine.as_bytes()), l.fin, l.seul));
+                let (graine, fin, seul) = l.unwrap_or_default();
+                json!(["lien", graine, fin, seul])
             }
+            GesteGroupe::LienServi(g) => json!(["lien_servi", b64u(g.as_bytes())]),
             GesteGroupe::FinLien(fin) => json!(["fin_lien", fin]),
             GesteGroupe::MembresInvitent(oui) => json!(["membres_invitent", oui]),
             GesteGroupe::Accord(oui) => json!(["accord", oui]),
@@ -166,11 +170,16 @@ impl Groupe {
                 "renommer" => GesteGroupe::Renommer(x.as_str()?.to_owned()),
                 "photo" => GesteGroupe::Photo(if x.is_null() { None } else { Some(octets(x)?) }),
                 "minuteur" => GesteGroupe::Minuteur(Minuteur::depuis(entier(x)?.try_into().ok()?)?),
-                "lien" if x.is_null() => GesteGroupe::Lien(None),
+                "lien" if x == "" => GesteGroupe::Lien(None),
                 "lien" => {
                     let fin = entier(v.get(2)?)?.try_into().ok()?;
-                    GesteGroupe::Lien(Some((Graine::new(tab(x)?), fin)))
+                    GesteGroupe::Lien(Some(LienPose {
+                        graine: Graine::new(tab(x)?),
+                        fin,
+                        seul: v.get(3)?.as_bool()?,
+                    }))
                 }
+                "lien_servi" => GesteGroupe::LienServi(Graine::new(tab(x)?)),
                 "fin_lien" => GesteGroupe::FinLien(entier(x)?.try_into().ok()?),
                 "membres_invitent" => GesteGroupe::MembresInvitent(x.as_bool()?),
                 "accord" => GesteGroupe::Accord(x.as_bool()?),

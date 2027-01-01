@@ -140,8 +140,10 @@ pub enum Erreur {
     FichierPlein,
     /// Lien de canal ou de groupe retiré, remplacé ou fini ; demande d'entrée qui n'attend plus.
     LienInconnu,
-    /// Le canal ou le groupe a tous ses membres, ou trop de demandes attendent.
+    /// Le canal ou le groupe a tous ses membres, ou trop de demandes attendent dans ce canal.
     CanalPlein,
+    /// Trop de demandes attendent dans ce groupe : réessayer plus tard.
+    TropDeDemandes,
     DejaMembre,
     /// Geste réservé aux administrateurs.
     NonAdministrateur,

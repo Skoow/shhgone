@@ -144,6 +144,8 @@ type connexion struct {
 //
 // Canaux : canaux ouverts (SHH_CANAUX=1).
 //
+// Humain : preuve anti-robot d'une demande d'entrée par le lien d'un groupe, consommée ; nil : toutes refusées.
+//
 // Fermee : tout est fermé (maintenance.Porte) : la connexion se ferme en 1001 à la veille suivante ; nil :
 // jamais.
 //
@@ -162,6 +164,7 @@ type Limites struct {
 	Place   func(n int64) (rendre func(), ok bool)
 	Passes  Passes
 	Canaux  bool
+	Humain  func(preuve []byte) bool
 	Fermee  func() bool
 }
 
@@ -625,6 +628,8 @@ func (c *connexion) refuser(id [16]byte, err error, requete byte) int {
 		code = RefusNoPoint
 	case errors.Is(err, ErrFichier):
 		code = RefusFichier
+	case errors.Is(err, ErrDemandes):
+		code = RefusDemandes
 	default:
 		return CodeInterne
 	}

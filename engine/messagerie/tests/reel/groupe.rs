@@ -18,6 +18,10 @@ impl Monde {
     }
 
     fn poser_lien(&mut self, v: Voix, ik: Ik, jours: Option<u16>, neuf: bool) {
+        self.poser_pour(v, ik, jours, false, neuf);
+    }
+
+    fn poser_pour(&mut self, v: Voix, ik: Ik, jours: Option<u16>, seul: bool, neuf: bool) {
         self.faire(v.tel, "lien changé", |demande| {
             de_lien(
                 v,
@@ -25,6 +29,7 @@ impl Monde {
                     demande,
                     ik,
                     jours,
+                    seul,
                     neuf,
                 },
             )
@@ -52,8 +57,14 @@ impl Monde {
     }
 
     fn demander_au_lien(&mut self, v: Voix, lien: &Lien) {
+        let p = compte::preuve(&self.srv);
+        assert_eq!(self.demander_avec(v, lien, &p), Ok(()));
+    }
+
+    fn demander_avec(&mut self, v: Voix, lien: &Lien, p: &Value) -> Result<(), String> {
         let lien = lien.clone();
-        self.faire(v.tel, "demande d'entrée", |demande| {
+        let preuve = p.to_string().into_bytes();
+        let e = |demande| {
             let entree = Vec::new();
             de_lien(
                 v,
@@ -61,9 +72,14 @@ impl Monde {
                     demande,
                     lien,
                     entree,
+                    preuve,
                 },
             )
-        });
+        };
+        match self.demande(v.tel, "demande d'entrée", e) {
+            Rendu::Fait(r) => r,
+            _ => unreachable!(),
+        }
     }
 
     fn demande_vue(&mut self, chef: Voix, ik: Ik, v: Voix) -> [u8; 32] {
@@ -164,7 +180,7 @@ fn lien_de_groupe_face_au_serveur() {
         m.srv.sql("messagerie.db", q)
     };
     assert_eq!(demandes(&m), [[12_288]]);
-    m.poser_lien(a, ik, Some(0), true);
+    m.poser_lien(a, ik, Some(30), true);
     let neuf = m.lien_pose(a, ik, &lien);
     assert!(m.ouvrir_groupe(z, &lien).is_err());
     let l = m.demande_vue(a, ik, z);
@@ -179,7 +195,8 @@ fn lien_de_groupe_face_au_serveur() {
     let (ja, jb) = (jeton(&m, a), jeton(&m, b));
     let cles = cles_boite(&s);
     let e = cles.ecriture();
-    let pose = [&[1; 32][..], &[0; 4], &[2; 4096]].concat();
+    let fin = u32::try_from(m.t() / 3_600_000).unwrap() + 24;
+    let pose = [&[1; 32][..], &fin.to_be_bytes(), &[0], &[2; 4096]].concat();
     let accepte = [&l[..], &[3; 512]].concat();
     let lire = [&[3][..], &[0; 8]].concat();
     for (sorte, corps) in [
@@ -193,9 +210,19 @@ fn lien_de_groupe_face_au_serveur() {
         assert!(r.is_err(), "{sorte:#x}");
     }
     // App modifiée d'un administrateur : accepter sans mettre dans la liste, 60 jours, accueil mal taillé.
-    let heure = u32::try_from(m.t() / 3_600_000).unwrap() + 60 * 24;
-    let long = [&[1; 32][..], &heure.to_be_bytes(), &[2; 4096]].concat();
-    for (sorte, corps) in [(0x18, &accepte[..]), (0x17, &long), (0x17, &pose[..100])] {
+    let heure = u32::try_from(m.t() / 3_600_000).unwrap();
+    let lien_de = |jours: u32, seul: u8| {
+        let fin = if jours == 0 { 0 } else { heure + jours * 24 };
+        [&[1; 32][..], &fin.to_be_bytes(), &[seul], &[2; 4096]].concat()
+    };
+    let (long, sans_fin, unique) = (lien_de(60, 0), lien_de(0, 0), lien_de(30, 1));
+    for (sorte, corps) in [
+        (0x18, &accepte[..]),
+        (0x17, &long),
+        (0x17, &sans_fin),
+        (0x17, &unique),
+        (0x17, &pose[..100]),
+    ] {
         let r = fichier::demander(&m.voie(a), Some(&ja), sorte, &[e, corps]);
         assert!(r.is_err(), "{sorte:#x}");
     }
@@ -222,6 +249,26 @@ fn lien_de_groupe_face_au_serveur() {
     m.attendre("demande effacée à l'entrée", |m| demandes(m).is_empty());
     assert!(empreinte_lecteur(&jeton(&m, z)) != l, "jeton changé");
 
+    // Pour une personne : preuve fausse ou déjà servie refusée sans l'user ; la première demande le tue.
+    m.poser_pour(a, ik, Some(7), true, false);
+    let seul = m.lien_pose(a, ik, &neuf);
+    let w = m.inscrire("wilma", &Prive::default());
+    let p = compte::preuve(&m.srv);
+    let mut fausse = p.clone();
+    fausse["altcha"] = "e30=".into();
+    assert!(m.demander_avec(w, &seul, &fausse).is_err());
+    assert_eq!(m.demander_avec(w, &seul, &p), Ok(()));
+    assert!(m.ouvrir_groupe(b, &seul).is_err());
+    let l = m.demande_vue(a, ik, w);
+    m.attendre("lien servi retiré", |m| {
+        m.conv(a).lien_groupe(&ik).is_none()
+    });
+    m.juger(a, ik, l, false);
+    m.poser_lien(a, ik, Some(7), true);
+    let neuf = m.lien_pose(a, ik, &seul);
+    assert!(m.demander_avec(w, &neuf, &p).is_err(), "preuve rejouée");
+    m.etape("lien pour une personne");
+
     m.poser_lien(a, ik, None, false);
     m.attendre("lien coupé", |m| m.ouvrir_groupe(b, &neuf).is_err());
     let q = "SELECT count(*) FROM liens_groupe WHERE lien IS NOT NULL OR accueil IS NOT NULL";
@@ -233,7 +280,7 @@ fn lien_de_groupe_face_au_serveur() {
     for v in [a, b, z] {
         l.extend(m.secrets(v));
     }
-    for x in [&lien, &neuf] {
+    for x in [&lien, &neuf, &seul] {
         l.push(Aiguille::octets("secret du lien", &**x));
     }
     assert_eq!(m.srv.fouiller(&l), BTreeSet::new());

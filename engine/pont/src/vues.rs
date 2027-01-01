@@ -17,8 +17,8 @@ use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
-/// La fiche, le secret du lien et sa fin, ceux-ci aux administrateurs.
-pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32)>);
+/// La fiche, et le lien (secret, fin, pour une personne) aux administrateurs.
+pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32, bool)>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
 
 /// Groupes où `ik` est entré comme nous.
@@ -116,7 +116,8 @@ fn groupe(app: &App, ik: &Ik, (f, lien): &Groupe) -> Value {
     json!({
         "ik": b64u(ik), "nom": f.nom, "minuteur": f.minuteur as u8,
         "membres_invitent": f.membres_invitent, "accord": f.accord,
-        "lien": lien.as_ref().map(|(s, _)| b64u(&**s)), "fin_lien": lien.as_ref().map(|l| l.1),
+        "lien": lien.as_ref().map(|l| b64u(&*l.0)), "fin_lien": lien.as_ref().map(|l| l.1),
+        "unique": lien.as_ref().is_some_and(|l| l.2),
         "demandes": demandes.map(arrivee).collect::<Vec<_>>(),
         "photo": f.photo.as_ref().map(|o| b64u(&sha256(o))),
         "membres": membres.collect::<Vec<_>>(),

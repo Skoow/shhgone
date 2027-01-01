@@ -144,6 +144,14 @@ async fn preuve(l: &Lien) -> Resultat<Preuve> {
     Ok(p)
 }
 
+/// Preuve jointe à une demande d'entrée dans un groupe.
+pub async fn preuve_groupe(l: Lien) -> Resultat<Vec<u8>> {
+    let p = preuve(&l).await?;
+    Ok(json!({ "altcha": p.altcha, "shown_at": p.shown_at })
+        .to_string()
+        .into_bytes())
+}
+
 fn champs(p: &Preuve) -> compte::Preuve<'_> {
     compte::Preuve {
         altcha: &p.altcha,

@@ -74,7 +74,8 @@ fn table_des_codes_de_refus() {
     }
     let x = &fichier("boites-fichiers-ws-v1.json")["codes"]["fichier"];
     assert!(*x == 10 && Code::lire(10) == Some(Code::Fichier));
-    assert!(Code::lire(0).is_none() && Code::lire(11).is_none());
+    assert!(Code::lire(11) == Some(Code::Demandes));
+    assert!(Code::lire(0).is_none() && Code::lire(12).is_none());
 }
 
 /// Chaque message du client refait par le codec à partir de ses seuls champs.

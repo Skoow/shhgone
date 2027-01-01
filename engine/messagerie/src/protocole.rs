@@ -64,6 +64,8 @@ pub enum Code {
     Fermee = 9,
     /// Fichier inconnu, effacé, ou qui ne nous attend pas.
     Fichier = 10,
+    /// Lien d'un groupe : trop de demandes en attente.
+    Demandes = 11,
 }
 
 impl Code {
@@ -79,6 +81,7 @@ impl Code {
             8 => Self::Requete,
             9 => Self::Fermee,
             10 => Self::Fichier,
+            11 => Self::Demandes,
             _ => return None,
         })
     }
@@ -300,6 +303,19 @@ pub fn empreinte_lien(jeton: &Jeton) -> [u8; 32] {
 /// `0x1A` : réponse à notre demande d'entrée dans un groupe, sous notre jeton d'accès.
 pub fn lire_reponse_groupe(id: &Id, acces: &Jeton) -> Vec<u8> {
     message(0x1A, &[id, &[1], acces])
+}
+
+/// `0x1B` pour un groupe : avant le jeton, la preuve anti-robot, { altcha, shown_at } en JSON, 65 535 octets au plus.
+pub fn demander_groupe(
+    id: &Id,
+    lien: &Jeton,
+    l: &Jeton,
+    demande: &[u8],
+    preuve: &[u8],
+    jeton: &[u8],
+) -> Vec<u8> {
+    let n = (preuve.len() as u16).to_be_bytes();
+    demander_entree(id, lien, l, demande, &[&n, preuve, jeton].concat())
 }
 
 /// `0x1B` : demande d'entrée, `l` étant l'empreinte de notre jeton, contre un jeton « demande ».

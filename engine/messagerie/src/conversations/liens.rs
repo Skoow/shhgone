@@ -6,26 +6,28 @@ use crate::garde::tab;
 use crate::protocole::SurCanal;
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
-    AccueilGroupe, DemandeGroupe, Graine, MEMBRES_MAX, TAILLE_DEMANDE_GROUPE, empreinte_lecteur,
-    graine_lien_groupe, jeton_lien_groupe, ouvrir_accueil_groupe, ouvrir_reponse_groupe,
-    sceller_reponse_groupe,
+    AccueilGroupe, DemandeGroupe, Graine, LienPose, MEMBRES_MAX, TAILLE_DEMANDE_GROUPE,
+    empreinte_lecteur, graine_lien_groupe, jeton_lien_groupe, ouvrir_accueil_groupe,
+    ouvrir_reponse_groupe, sceller_reponse_groupe,
 };
 
 type Lien = Zeroizing<[u8; 16]>;
 
-/// Durées d'un lien, en jours ; 0 : sans fin (D42-299).
-pub const JOURS_LIEN: [u16; 4] = [0, 1, 7, 30];
+/// Durées d'un lien, en jours (D42-303) ; pour une personne : la première seulement.
+pub const JOURS_LIEN: [u16; 2] = [7, 30];
 /// Demandes et réponses relues en gardant l'app ouverte.
 const RELEVE: u64 = 10 * 60_000;
 /// Demandes lues d'un coup (serveur).
 const PAGE: usize = 5;
 
 pub enum Evenement {
-    /// D'un administrateur. `jours` : une de [`JOURS_LIEN`], `None` : lien coupé ; `neuf` : l'adresse change.
+    /// D'un administrateur. `jours` : une de [`JOURS_LIEN`], `None` : lien coupé ; `seul` : pour une personne, mort à la
+    /// première demande ; `neuf` : l'adresse change, comme toujours avec `seul`.
     Poser {
         demande: u64,
         ik: Ik,
         jours: Option<u16>,
+        seul: bool,
         neuf: bool,
     },
     /// Réponse d'un administrateur à la demande de la ligne `l`.
@@ -37,13 +39,15 @@ pub enum Evenement {
     },
     /// Regarder où mène un lien ; fin : [`Action::AccueilCanal`].
     Ouvrir { demande: u64, lien: Lien },
-    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts. Fini dès que la
+    /// Demander à entrer ; `entree` : la nôtre, signée par l'annuaire, mise par les contacts ; `preuve` : anti-robot, faite par
+    /// l'app comme à l'inscription ([`protocole::demander_groupe`]). Fini dès que la
     /// demande est au serveur ; puis [`Action::Rentre`] ; refusée, ou sans réponse depuis sept jours, elle
     /// quitte [`Conversations::demandes_faites`].
     Demander {
         demande: u64,
         lien: Lien,
         entree: Vec<u8>,
+        preuve: Vec<u8>,
     },
 }
 
@@ -72,8 +76,10 @@ impl Evenement {
     }
 }
 
-/// Ce que dit l'accueil posé : secret et fin du lien, nom du groupe.
-type Pose = (Option<(Lien, u32)>, String);
+/// Secret d'un lien, sa fin (heures depuis 1970), et s'il est pour une personne.
+pub type LienVu = (Lien, u32, bool);
+/// Ce que dit l'accueil posé : le lien, le nom du groupe.
+type Pose = (Option<LienVu>, String);
 
 /// Requête en route.
 enum Sur {
@@ -95,8 +101,8 @@ struct Recues {
     prochaine: u64,
 }
 
-/// Accueil du lien, jeton du lien, notre entrée d'annuaire signée.
-type Envoi = (AccueilGroupe, Jeton, Vec<u8>);
+/// Accueil du lien, jeton du lien, notre entrée d'annuaire signée, preuve anti-robot.
+type Envoi = (AccueilGroupe, Jeton, Vec<u8>, Vec<u8>);
 
 enum Depot {
     Ranger(u64),
@@ -172,11 +178,11 @@ fn clef(id: &Ik) -> IdBoite {
 impl Conversations {
     // ------------------------------------------------------------ pour l'écran
 
-    /// Secret du lien du groupe `ik` et sa fin (heures depuis 1970 ; 0 : sans fin), pour un administrateur.
-    pub fn lien_groupe(&self, ik: &Ik) -> Option<(Lien, u32)> {
+    /// Lien du groupe `ik`, pour un administrateur.
+    pub fn lien_groupe(&self, ik: &Ik) -> Option<LienVu> {
         let c = self.convs.get(&self.boite_de(ik)?)?;
-        let (lien, fin) = c.lien(self.nous())?;
-        Some((lien.secret(), fin))
+        let (lien, l) = c.lien(self.nous())?;
+        Some((lien.secret(), l.fin, l.seul))
     }
 
     /// Demandes d'entrée dans le groupe `ik`, sous l'empreinte à rendre à [`Evenement::Repondre`].
@@ -201,8 +207,9 @@ impl Conversations {
                 demande,
                 ik,
                 jours,
+                seul,
                 neuf,
-            } => self.poser(cx, *demande, ik, *jours, *neuf, out),
+            } => self.poser(cx, *demande, ik, *jours, (*seul, *neuf), out),
             Evenement::Repondre {
                 demande,
                 ik,
@@ -254,25 +261,26 @@ impl Conversations {
         demande: u64,
         ik: &Ik,
         jours: Option<u16>,
-        neuf: bool,
+        (seul, neuf): (bool, bool),
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         let boite = self.boite_de(ik).filter(|b| self.est_groupe(b));
         let boite = boite.ok_or(Erreur::ConversationInconnue)?;
-        if jours.is_some_and(|j| !JOURS_LIEN.contains(&j)) {
+        let permis = &JOURS_LIEN[..if seul { 1 } else { 2 }];
+        if jours.is_some_and(|j| !permis.contains(&j)) {
             return Err(Erreur::Refuse);
         }
-        let fin = |j: u16| match j {
-            0 => 0,
-            j => u32::try_from(cx.maintenant / HEURE).unwrap_or(u32::MAX) + u32::from(j) * 24,
-        };
-        let a_un_lien = self.fiche_de(&boite).is_some_and(|f| f.lien.is_some());
+        let heure = u32::try_from(cx.maintenant / HEURE).unwrap_or(u32::MAX);
+        let fin = |j: u16| heure.saturating_add(u32::from(j) * 24);
+        let garde = !neuf && !seul && self.lien_groupe(ik).is_some_and(|l| !l.2);
         let geste = match jours.map(fin) {
             None => GesteGroupe::Lien(None),
-            Some(fin) if a_un_lien && !neuf => GesteGroupe::FinLien(fin),
-            Some(fin) => {
-                GesteGroupe::Lien(Some((graine_lien_groupe().map_err(Erreur::Moteur)?, fin)))
-            }
+            Some(fin) if garde => GesteGroupe::FinLien(fin),
+            Some(fin) => GesteGroupe::Lien(Some(LienPose {
+                graine: graine_lien_groupe().map_err(Erreur::Moteur)?,
+                fin,
+                seul,
+            })),
         };
         let sorte = Sorte::Gerer(vec![geste]);
         self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);
@@ -333,14 +341,17 @@ impl Conversations {
     fn a_poser(&self, cx: &Cx, boite: &IdBoite) -> Option<(Pose, Vec<u8>)> {
         let c = self.convs.get(boite).filter(|_| self.administrons(boite))?;
         let nom = c.fiche()?.nom;
-        let vivant = |fin: u32| fin == 0 || u64::from(fin) > cx.maintenant / HEURE;
-        let Some((lien, fin)) = c.lien(self.nous()).filter(|l| vivant(l.1)) else {
+        let vivant = |fin: u32| u64::from(fin) > cx.maintenant / HEURE;
+        let Some((lien, LienPose { fin, seul, .. })) =
+            c.lien(self.nous()).filter(|l| vivant(l.1.fin))
+        else {
             return Some(((None, nom), Vec::new()));
         };
         let secret = lien.secret();
         let jeton = protocole::empreinte_lien(&jeton_lien_groupe(&secret));
-        let corps = [&jeton[..], &fin.to_be_bytes(), &lien.accueil(&nom).ok()?].concat();
-        Some(((Some((secret, fin)), nom), corps))
+        let accueil = lien.accueil(&nom).ok()?;
+        let corps = [&jeton[..], &fin.to_be_bytes(), &[u8::from(seul)], &accueil].concat();
+        Some(((Some((secret, fin, seul)), nom), corps))
     }
 
     pub(super) fn poser_lien(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
@@ -462,6 +473,8 @@ impl Conversations {
         let nous = self.identite.certificat().ik();
         let present = |ik: &Ik| (f.membres.iter()).any(|m| m.ik == *ik && m.pseudo.is_some());
         let blocs = d.as_chunks::<{ 8 + 32 + TAILLE_DEMANDE_GROUPE }>().0;
+        let seul = c.lien(nous).map(|l| l.1).filter(|l| l.seul);
+        let mut servi = None;
         let mut refusees = Vec::new();
         for b in blocs {
             let (marque, o) = b.split_at(8);
@@ -470,7 +483,9 @@ impl Conversations {
             r.marque = r.marque.max(marque);
             let mut ligne = Jeton::default();
             ligne.copy_from_slice(l);
-            match c.ouvrir_demande(nous, &ligne, o) {
+            let (d, graine) = c.ouvrir_demande(nous, &ligne, o).unzip();
+            servi = servi.or(graine.filter(|g| seul.as_ref().is_some_and(|l| l.graine == *g)));
+            match d {
                 Some(d) if !present(&d.ik) => drop(r.l.insert(ligne, d)),
                 // Illisible pour tous, ou déjà membre : elle prendrait une place pendant sept jours.
                 _ => refusees.push(ligne),
@@ -479,6 +494,11 @@ impl Conversations {
         out.push(Action::Groupe { ik: *c.ik_autre() });
         for l in refusees {
             self.refuser(cx, boite, l, None, out);
+        }
+        // Le serveur ne le montre plus : notre écran non plus.
+        if let Some(g) = servi {
+            let sorte = Sorte::Gerer(vec![GesteGroupe::LienServi(g)]);
+            self.ajouter(cx, boite, sorte, Fin::Rien, out);
         }
         if blocs.len() == PAGE {
             self.relever_lien(cx, boite, out);
@@ -506,8 +526,12 @@ impl Conversations {
                     demande,
                     lien,
                     entree,
+                    preuve,
                 },
-            ) => self.preparer(*demande, a, jeton_lien_groupe(lien), entree, out),
+            ) => {
+                let envoi = (a, jeton_lien_groupe(lien), entree.clone(), preuve.clone());
+                self.preparer(*demande, Box::new(envoi), out)
+            }
             (Ok(a), _) => {
                 let (demande, resultat) = (e.demande(), Ok((a.id, a.nom)));
                 out.push(Action::AccueilCanal { demande, resultat });
@@ -522,17 +546,14 @@ impl Conversations {
     fn preparer(
         &mut self,
         demande: u64,
-        a: AccueilGroupe,
-        lien: Jeton,
-        entree: &[u8],
+        envoi: Box<Envoi>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
-        if self.boite_de(&a.id).is_some() {
+        if self.boite_de(&envoi.0.id).is_some() {
             return Err(Erreur::DejaMembre);
         }
         self.numero += 1;
-        let (n, boite) = (self.numero, clef(&a.id));
-        let envoi = Box::new((a, lien, entree.to_vec()));
+        let (n, boite) = (self.numero, clef(&envoi.0.id));
         if let Some(e) = self.liens.entrees.get_mut(&boite) {
             if e.depot.is_some() || e.efface.is_some() {
                 return Err(Erreur::PasMaintenant);
@@ -612,18 +633,19 @@ impl Conversations {
         let Some((etat, _, envoi)) = &mut e.depot else {
             return false;
         };
-        let (a, lien, entree) = &**envoi;
+        let (a, lien, entree, preuve) = &**envoi;
         let photo = self.vignette.as_ref().and_then(Option::as_deref);
         let prete = self.identite.jeton_lien(&a.id).and_then(|acces| {
             let l = empreinte_lecteur(&acces);
             let o = a.demander(&self.identite, &l, &e.reponse, entree, photo)?;
             Ok((l, o))
         });
-        let (lien, prete) = (*lien, prete.ok().zip(jeton));
+        let (lien, preuve) = (*lien, preuve.clone());
+        let prete = prete.ok().zip(jeton);
         *etat = Depot::Parti;
         match prete {
             Some(((l, o), jeton)) => {
-                let m = |id: &Id| protocole::demander_entree(id, &lien, &l, &o, jeton);
+                let m = |id: &Id| protocole::demander_groupe(id, &lien, &l, &o, &preuve, jeton);
                 self.demander_lien(cx, Sur::Deposer(boite), m, out);
             }
             None => self.deposee(boite, Err(Erreur::Refuse), out),
@@ -762,7 +784,7 @@ impl Conversations {
             Sur::Deposer(boite) => {
                 let resultat = match r {
                     Ok(_) => Ok(()),
-                    Err(Refus(Code::BoitePleine)) => Err(Erreur::CanalPlein),
+                    Err(Refus(Code::Demandes)) => Err(Erreur::TropDeDemandes),
                     Err(Refus(Code::Jeton)) => {
                         // Réserve de jetons à jeter.
                         out.push(Action::Reponse {

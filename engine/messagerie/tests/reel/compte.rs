@@ -97,7 +97,7 @@ fn poster_de(
 }
 
 /// Preuve anti-robot, à envoyer 3 s au moins après l'avoir reçue.
-fn preuve(srv: &Serveur) -> Value {
+pub fn preuve(srv: &Serveur) -> Value {
     let recu = Instant::now();
     let d = srv
         .requete("GET", "/api/captcha", &[], None)

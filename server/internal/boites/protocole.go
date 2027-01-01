@@ -117,16 +117,17 @@ const (
 	EnrBase             = 0x89
 	EnrPasses           = 0x8A
 
-	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
-	RefusPleine  = 2
-	RefusTrame   = 3  // trame refusée (dépôt, volatile)
-	RefusLimite  = 4  // trop de requêtes, ou à refaire : renvoyer plus tard
-	RefusJeton   = 5  // jeton « demande » refusé
-	RefusPerime  = 6  // point d'une époque déjà atteinte
-	RefusNoPoint = 7  // boîte connue, aucun point encore
-	RefusRequete = 8  // requête refusée (lecteurs, point mal formé)
-	RefusFermee  = 9  // boîte fermée : conversation finie, ne pas renvoyer
-	RefusFichier = 10 // fichier inconnu, effacé, ou qui n'attend pas ce lecteur
+	RefusBoite    = 1 // boîte inconnue ou jeton d'écriture faux
+	RefusPleine   = 2
+	RefusTrame    = 3  // trame refusée (dépôt, volatile)
+	RefusLimite   = 4  // trop de requêtes, ou à refaire : renvoyer plus tard
+	RefusJeton    = 5  // jeton « demande » refusé
+	RefusPerime   = 6  // point d'une époque déjà atteinte
+	RefusNoPoint  = 7  // boîte connue, aucun point encore
+	RefusRequete  = 8  // requête refusée (lecteurs, point mal formé)
+	RefusFermee   = 9  // boîte fermée : conversation finie, ne pas renvoyer
+	RefusFichier  = 10 // fichier inconnu, effacé, ou qui n'attend pas ce lecteur
+	RefusDemandes = 11 // lien d'un groupe : trop de demandes en attente
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
 	// trames en retirant, au nom d'un membre (66 339 octets) ; la création borne son jeton à ce qui reste.

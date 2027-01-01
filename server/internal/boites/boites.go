@@ -60,6 +60,8 @@ var (
 	// ErrPleine : MaxTrames gardées, ou budget de la messagerie atteint ; le message reste « pas
 	// encore remis » et repart plus tard.
 	ErrPleine = errors.New("boite_pleine")
+	// ErrDemandes : trop de demandes d'entrée attendent déjà dans ce groupe ; réessayer plus tard.
+	ErrDemandes = errors.New("trop_demandes")
 	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé, ou liste d'une époque
 	// inférieure à celle de la dernière liste.
 	ErrPerime = errors.New("point_perime")

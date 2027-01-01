@@ -849,7 +849,7 @@ func (c *connexion) canal(d Demande, lim Limites) int {
 		octets := rendre
 		rendre = func() { r(); octets() }
 	}
-	donnees, err := c.s.lienDeGroupe(d)
+	donnees, err := c.s.lienDeGroupe(d, lim.Humain)
 	if errors.Is(err, ErrBoite) {
 		if donnees, err = nil, ErrRequete; lim.Canaux {
 			donnees, err = c.s.demandeCanal(d)

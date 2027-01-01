@@ -1670,6 +1670,7 @@ fn base_des_boites(srv: &Serveur) {
             "liens_groupe.marque",
             "liens_groupe.lien",
             "liens_groupe.fin",
+            "liens_groupe.seul",
             "liens_groupe.accueil",
             "morceaux_point.boite",
             "morceaux_point.epoque",
