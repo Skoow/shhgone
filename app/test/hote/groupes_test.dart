@@ -8,14 +8,6 @@ import 'package:shhgone/modele/source.dart';
 
 import 'banc.dart';
 
-Future<void> attend(bool Function() f, String quoi) async {
-  final fin = DateTime.now().add(const Duration(seconds: 40));
-  while (!f()) {
-    if (DateTime.now().isAfter(fin)) fail('attente vaine : $quoi');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-}
-
 List<String> textes(SourceMoteur s, String g) => [
   for (final m in s.messages(g))
     if (m.contenu case Texte(:final texte)) texte,
@@ -37,24 +29,13 @@ void main() {
         addTearDown(t.eteins);
       }
       Future<SourceMoteur> ouvre(int i, {bool groupes = true}) =>
-          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont, groupes: groupes);
+          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: groupes);
       final [a, b, c] = [for (var i = 0; i < 3; i++) await ouvre(i)];
       for (final (s, nom) in [(a, 'alice_g'), (b, 'bruno_g'), (c, 'chloe_g')]) {
         expect(await s.compteLibre(nom), isTrue);
         await s.creeCompte(nom);
         await s.clefGardee();
       }
-      Future<void> amis(SourceMoteur x, SourceMoteur y) async {
-        // Un compte neuf entre dans l'annuaire un instant après sa création.
-        while (await x.ajoute(y.moi.compte) == Ajout.absent) {
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-        }
-        y.releve();
-        await attend(() => y.demandes.isNotEmpty, 'demande');
-        y.repondsDemande(y.demandes.single, accepte: true);
-        await attend(() => [x, y].every((s) => s.contacts.any((p) => p.id == (s == x ? y : x).moi.id)), 'contacts');
-      }
-
       await amis(a, b);
       await amis(b, c);
       final [ia, ib, ic] = [a.moi.id, b.moi.id, c.moi.id];

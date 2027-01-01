@@ -1,0 +1,109 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		E55A00000000000000000001 /* Project */ = {
+			isa = PBXProject;
+			buildConfigurationList = E55A00000000000000000006;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				fr,
+				Base,
+			);
+			mainGroup = E55A00000000000000000002;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E55A00000000000000000005 /* Essai */,
+			);
+		};
+		E55A00000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				E55A00000000000000000003 /* Essai */,
+				E55A00000000000000000004 /* Essai.xctest */,
+			);
+			sourceTree = "<group>";
+		};
+		E55A00000000000000000003 /* Essai */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Essai;
+			sourceTree = "<group>";
+		};
+		E55A00000000000000000004 /* Essai.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = Essai.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		E55A00000000000000000005 /* Essai */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E55A00000000000000000007;
+			buildPhases = (
+				E55A0000000000000000000A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E55A00000000000000000003 /* Essai */,
+			);
+			name = Essai;
+			productName = Essai;
+			productReference = E55A00000000000000000004 /* Essai.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		E55A00000000000000000006 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E55A00000000000000000008 /* Debug */,
+			);
+			defaultConfigurationName = Debug;
+		};
+		E55A00000000000000000007 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E55A00000000000000000009 /* Debug */,
+			);
+			defaultConfigurationName = Debug;
+		};
+		E55A00000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		E55A00000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.shhgone.essai;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E55A0000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+	};
+	rootObject = E55A00000000000000000001 /* Project */;
+}

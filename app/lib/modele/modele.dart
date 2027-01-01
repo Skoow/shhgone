@@ -230,6 +230,7 @@ class Document extends Contenu {
     this.etat = EtatFichier.ici,
     this.part = 0,
     this.vueUnique = false,
+    this.dossier = '',
   });
   final String nom;
   final int octets;
@@ -242,6 +243,9 @@ class Document extends Contenu {
   final double part;
   final bool vueUnique;
 
+  /// Où il est écrit sur le téléphone ; vide : nulle part, il s'ouvre dans l'app.
+  final String dossier;
+
   Document avec({EtatFichier? etat, double? part, bool? vueUnique}) => Document(
     nom,
     octets,
@@ -249,6 +253,7 @@ class Document extends Contenu {
     etat: etat ?? this.etat,
     part: part ?? this.part,
     vueUnique: vueUnique ?? this.vueUnique,
+    dossier: dossier,
   );
 }
 
@@ -316,7 +321,7 @@ String enMots(Contenu c) => switch (c) {
 /// Peut partir vers une autre discussion : jamais ce qui ne se lit qu'une fois, ni ce qui n'a de sens qu'ici.
 bool seTransfere(Contenu c) => switch (c) {
   Photo(:final vueUnique) => !vueUnique,
-  Document(:final vueUnique, :final etat) => !vueUnique && etat == EtatFichier.ici,
+  Document(:final vueUnique, :final etat, :final dossier) => !vueUnique && etat == EtatFichier.ici && dossier.isEmpty,
   Lieu(:final direct) => !direct,
   Vocal(:final ecouteUnique) => !ecouteUnique,
   Texte() || FicheContact() => true,

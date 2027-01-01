@@ -13,8 +13,6 @@ abstract class SansMoteur extends Source {
 
   // --- pièces
   @override
-  void joins(String discussion, Piece p) {}
-  @override
   void nomme(String discussion, String message, String nom) {}
 
   // --- personnes et compte

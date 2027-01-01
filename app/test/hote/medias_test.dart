@@ -1,0 +1,140 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' show AppLifecycleState;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/hote/source_moteur.dart';
+import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/reglages.dart';
+import 'package:shhgone/modele/source.dart';
+
+import 'banc.dart';
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
+
+  test(
+    'photo, vocal et document, du téléphone de l’un à celui de l’autre',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final srv = await Serveur.lance();
+      addTearDown(srv.ferme);
+      final tels = [for (var i = 0; i < 2; i++) await TelephoneEssai.allume(srv)];
+      for (final t in tels) {
+        addTearDown(t.eteins);
+      }
+      final ma = MediasEssai(), mb = MediasEssai();
+      Future<SourceMoteur> ouvre(int i, MediasEssai m) =>
+          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], medias: m, bibliotheque: pont, essais: true);
+      final a = await ouvre(0, ma), b = await ouvre(1, mb);
+      for (final (s, nom) in [(a, 'alice_m'), (b, 'bruno_m')]) {
+        expect(await s.compteLibre(nom), isTrue);
+        await s.creeCompte(nom);
+        await s.clefGardee();
+      }
+      await amis(a, b);
+      final ia = a.moi.id, ib = b.moi.id;
+      T? dernier<T extends Contenu>(SourceMoteur s, String d) =>
+          s.messages(d).map((m) => m.contenu).whereType<T>().lastOrNull;
+
+      // Abandon : rien ne part. Choisie pendant que l'app s'est verrouillée : elle attend la porte.
+      await a.joins(ib, Piece.galerie);
+      a.regle(a.reglages.choisit(Choix.delai, 0));
+      await attend(() => a.reglages.rang(Choix.delai) == 0, 'verrou immédiat');
+      final image = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png').readAsBytesSync();
+      ma
+        ..image = image
+        ..pendant = () async {
+          for (final e in const <AppLifecycleState>[.inactive, .hidden, .inactive, .resumed]) {
+            binding.handleAppLifecycleStateChanged(e);
+          }
+          await attend(() => a.porte == Porte.verrouillee, 'verrouillée');
+        };
+      final part = a.joins(ib, Piece.galerie);
+      await attend(() => a.porte == Porte.verrouillee, 'verrouillée');
+      await a.entre();
+      await part;
+      await attend(() => dernier<Photo>(b, ia)?.image != null, 'photo');
+      expect(dernier<Photo>(b, ia)!.image, image);
+      expect(b.messages(ia), hasLength(1));
+
+      // Micro refusé : rien ne s'ouvre, et cela se sait.
+      ma.permis = false;
+      expect((await a.prendsVocal(ib), a.prise.value), (false, null));
+      ma.permis = true;
+
+      // Deux bouts autour d'une pause, le micro fermé entre les deux, font un seul vocal.
+      expect(await a.prendsVocal(ib), isTrue);
+      await attend(() => a.prise.value!.onde.length > 2, 'voix');
+      a.pauseVocal(true);
+      await attend(() => !ma.micro, 'micro fermé');
+      final duree = a.prise.value!.duree;
+      a.pauseVocal(false);
+      await attend(() => a.prise.value!.duree > duree, 'reprise');
+      final v = a.finisVocal();
+      expect((v.onde.length, a.prise.value), (30, null));
+      await a.ecris(ib, v);
+      expect(ma.micro, isFalse);
+      await attend(() => dernier<Vocal>(b, ia) != null, 'vocal');
+      final recu = dernier<Vocal>(b, ia)!;
+      expect(recu.duree.inMilliseconds, v.duree.inMilliseconds);
+      await attend(() => mb.joue_ != null || (b.joueVocal(recu, Duration.zero, 1), false).$2, 'écouté');
+      final [x, y] = [mb.joue_!.sublist(0, 3000).toSet(), mb.joue_!.sublist(3000).toSet()];
+      expect((mb.joue_!.length, x.length, y.length, y.single - x.single), (6000, 1, 1, 1));
+
+      // Jeté puis remis ; l'app quittée ferme le micro.
+      await a.prendsVocal(ib);
+      a
+        ..jetteVocal()
+        ..remetsVocal();
+      expect(a.prise.value!.enPause, isTrue);
+      a.jetteVocal();
+
+      // Un document de plus d'un segment : refusé par le disque, il se redemande ; puis il est entier.
+      final gros = Uint8List.fromList(List.generate(5 << 20, (i) => i * 31 + i ~/ 4096));
+      final f = File('${tels[1].dossier.path}/${Random().nextInt(1 << 30)}')..writeAsBytesSync(gros);
+      expect(
+        await b.envoieFichier(
+          ia,
+          f.path,
+          nom: 'Plan.pdf',
+          mime: 'application/pdf',
+          taille: gros.length,
+          sorte: 'fichier',
+        ),
+        isTrue,
+      );
+      await attend(() => dernier<Document>(a, ib) != null, 'document');
+      Document doc() => dernier<Document>(a, ib)!;
+      expect((doc().nom, doc().octets, doc().etat), ('Plan.pdf', gros.length, EtatFichier.aTelecharger));
+      final id = a.messages(ib).last.id;
+      ma.plein = true;
+      a.telecharge(ib, id);
+      await attend(() => doc().etat == EtatFichier.arrive, 'arrive');
+      await attend(() => doc().etat == EtatFichier.aTelecharger, 'plus de place');
+      expect(ma.dossier, isEmpty);
+      ma.plein = false;
+      a.telecharge(ib, id);
+      await attend(() => doc().etat == EtatFichier.ici, 'écrit');
+      expect(doc().dossier, 'Téléchargements');
+      expect(ma.dossier['Plan.pdf'], gros);
+
+      for (final s in [a, b]) {
+        await s.ferme();
+      }
+    },
+  );
+
+  test('fermé au public', skip: sauf, () async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final tel = await TelephoneEssai.allume(srv);
+    addTearDown(tel.eteins);
+    final s = await SourceMoteur.ouvre(site: srv.site, plateforme: tel, medias: MediasEssai(), bibliotheque: pont);
+    expect([Fonction.photos, Fonction.vocaux, Fonction.documents].any(s.sait), isFalse);
+    await s.ferme();
+  });
+}

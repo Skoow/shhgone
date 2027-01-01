@@ -1,0 +1,252 @@
+import AVFoundation
+import Flutter
+import ImageIO
+import PhotosUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Photos, vocaux et documents (`lib/hote/medias.dart`). Un échec ne rend que « refus ».
+final class Medias: NSObject {
+  private let fil = DispatchQueue(label: "shhgone.medias")
+  /// Ce qui attend la réponse de la personne.
+  private var photo: FlutterResult?
+  private var dossier: ((URL?) -> Void)?
+
+  func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
+    let a = appel.arguments as? [String: Any] ?? [:]
+    switch appel.method {
+    case "photo": choisis(rend)
+    case "enregistre":
+      AVAudioSession.sharedInstance().requestRecordPermission { oui in
+        oui ? hors(self.fil, rend) { try self.enregistre() } : DispatchQueue.main.async { rend(false) }
+      }
+    case "niveau": hors(fil, rend) { self.niveau() }
+    case "finis": hors(fil, rend) { FlutterStandardTypedData(bytes: try self.finis()) }
+    case "joue":
+      guard let o = (a["son"] as? FlutterStandardTypedData)?.data, let de = a["de"] as? Int,
+        let vitesse = a["vitesse"] as? Double
+      else { return rend(nil) }
+      hors(fil, rend) { try self.joue(o, Double(de) / 1000, Float(vitesse)) }
+    case "tais": hors(fil, rend) { self.tais() }
+    case "ouvre": ouvre(a["nom"] as? String ?? "", rend)
+    case "ajoute":
+      let o = (a["o"] as? FlutterStandardTypedData)?.data ?? Data()
+      hors(fil, rend) { try self.sortie.exige().write(contentsOf: o) }
+    case "ferme":
+      let garde = a["garde"] as? Bool ?? false
+      hors(fil, rend) { try self.ferme(garde: garde) }
+    default: rend(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func montre(_ v: UIViewController) -> Bool {
+    let f = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    guard let bas = f?.rootViewController, bas.presentedViewController == nil else { return false }
+    bas.present(v, animated: true)
+    return true
+  }
+
+  // MARK: photo : le sélecteur du système ne donne que celle qui est choisie, sans permission
+
+  private func choisis(_ rend: @escaping FlutterResult) {
+    var c = PHPickerConfiguration()
+    c.filter = .images
+    c.preferredAssetRepresentationMode = .current
+    let v = PHPickerViewController(configuration: c)
+    v.delegate = self
+    guard photo == nil, montre(v) else { return rend(nil) }
+    v.presentationController?.delegate = self
+    photo = rend
+  }
+
+  private func rendsPhoto(_ p: NSItemProvider?) {
+    guard let rend = photo else { return }
+    photo = nil
+    guard let p else { return rend(nil) }
+    _ = p.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { o, _ in
+      hors(self.fil, rend) { FlutterStandardTypedData(bytes: try self.redessine(o.exige())) }
+    }
+  }
+
+  private func redessine(_ o: Data) throws -> Data {
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: 2048,
+    ]
+    let s = try CGImageSourceCreateWithData(o as CFData, nil).exige()
+    let i = UIImage(cgImage: try CGImageSourceCreateThumbnailAtIndex(s, 0, options as CFDictionary).exige())
+    let f = UIGraphicsImageRendererFormat()
+    f.scale = 1
+    f.opaque = true
+    f.preferredRange = .standard
+    return UIGraphicsImageRenderer(size: i.size, format: f).jpegData(withCompressionQuality: 0.85) { c in
+      UIColor.white.setFill()
+      c.fill(CGRect(origin: .zero, size: i.size))
+      i.draw(at: .zero)
+    }
+  }
+
+  // MARK: vocal
+
+  private var micro: AVAudioRecorder?
+  private var lecteur: AVAudioPlayer?
+  private var son: AVAudioSession { .sharedInstance() }
+
+  private func enregistre() throws -> Bool {
+    tais()
+    _ = try? finis()
+    try son.setCategory(.playAndRecord, options: .defaultToSpeaker)
+    try son.setActive(true)
+    // Des trames sans en-tête de fichier : ni date, ni appareil.
+    let m = try AVAudioRecorder(
+      url: FileManager.default.temporaryDirectory.appendingPathComponent("vocal.aac"),
+      settings: [
+        AVAudioFileTypeKey: kAudioFileAAC_ADTSType, AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24000,
+        AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000,
+      ])
+    micro = m
+    m.isMeteringEnabled = true
+    guard m.prepareToRecord() else { throw Refus() }
+    try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: m.url.path)
+    guard m.record() else { throw Refus() }
+    return true
+  }
+
+  private func niveau() -> Double? {
+    guard let m = micro, m.isRecording else { return nil }
+    m.updateMeters()
+    return pow(10, Double(m.peakPower(forChannel: 0)) / 20)
+  }
+
+  private func finis() throws -> Data {
+    guard let m = micro else { return Data() }
+    micro = nil
+    m.stop()
+    defer {
+      m.deleteRecording()
+      try? son.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    return try Data(contentsOf: m.url)
+  }
+
+  private func joue(_ o: Data, _ de: TimeInterval, _ vitesse: Float) throws {
+    tais()
+    try son.setCategory(.playback)
+    try son.setActive(true)
+    let l = try AVAudioPlayer(data: o)
+    l.enableRate = true
+    l.rate = vitesse
+    l.currentTime = de
+    guard l.play() else { throw Refus() }
+    lecteur = l
+  }
+
+  private func tais() {
+    guard let l = lecteur else { return }
+    lecteur = nil
+    l.stop()
+    try? son.setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  // MARK: document : dans le dossier que la personne a choisi une fois, sinon dans celui de l'app
+
+  private var sortie: FileHandle?
+  /// Le fichier en cours, son nom une fois entier, et son dossier.
+  private var enCours: (part: URL, nom: String, dossier: URL)?
+
+  /// L'accès au dossier choisi, que le système a donné à cette app seule ; vide : refusé.
+  private var garde: URL {
+    get throws {
+      try FileManager.default
+        .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        .appendingPathComponent("telechargements")
+    }
+  }
+
+  private func ouvre(_ nom: String, _ rend: @escaping FlutterResult) {
+    fil.async {
+      guard let o = try? Data(contentsOf: self.garde) else {
+        return DispatchQueue.main.async { self.demandeDossier(nom, rend) }
+      }
+      if o.isEmpty { return hors(self.fil, rend) { try self.commence(nom, dans: nil) } }
+      var vieux = false
+      guard let d = try? URL(resolvingBookmarkData: o, bookmarkDataIsStale: &vieux), !vieux,
+        d.startAccessingSecurityScopedResource()
+      else { return DispatchQueue.main.async { self.demandeDossier(nom, rend) } }
+      hors(self.fil, rend) { try self.commence(nom, dans: d) }
+    }
+  }
+
+  private func demandeDossier(_ nom: String, _ rend: @escaping FlutterResult) {
+    let v = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+    v.delegate = self
+    guard dossier == nil, montre(v) else { return rend(FlutterError(code: "refus", message: nil, details: nil)) }
+    dossier = { d in
+      hors(self.fil, rend) {
+        let acces = d?.startAccessingSecurityScopedResource() ?? false
+        var u = try self.garde, hors = URLResourceValues()
+        try (acces ? d?.bookmarkData() ?? Data() : Data()).write(to: u)
+        hors.isExcludedFromBackup = true
+        try u.setResourceValues(hors)
+        return try self.commence(nom, dans: acces ? d : nil)
+      }
+    }
+  }
+
+  private func commence(_ nom: String, dans choisi: URL?) throws -> String {
+    try ferme(garde: false)
+    let d = try choisi ?? FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    let part = d.appendingPathComponent(UUID().uuidString + ".part")
+    enCours = (part, nom, d)
+    guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw Refus() }
+    sortie = try FileHandle(forWritingTo: part)
+    guard let choisi else { return "Shhgone" }
+    return try choisi.resourceValues(forKeys: [.localizedNameKey]).localizedName ?? choisi.lastPathComponent
+  }
+
+  private func ferme(garde: Bool) throws {
+    guard let (part, nom, d) = enCours else { return }
+    let s = sortie
+    (enCours, sortie) = (nil, nil)
+    defer {
+      // Renommé, il n'est plus là ; sinon il ne reste rien de lui.
+      try? FileManager.default.removeItem(at: part)
+      d.stopAccessingSecurityScopedResource()
+    }
+    if garde { try s.exige().synchronize() }
+    try s?.close()
+    guard garde else { return }
+    let n = nom as NSString
+    for i in 1... {
+      let suite = n.pathExtension.isEmpty ? "" : "." + n.pathExtension
+      let u = d.appendingPathComponent(i == 1 ? nom : "\(n.deletingPathExtension) \(i)\(suite)")
+      if FileManager.default.fileExists(atPath: u.path) { continue }
+      return try FileManager.default.moveItem(at: part, to: u)
+    }
+  }
+}
+
+extension Medias: PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate, UIDocumentPickerDelegate {
+  func picker(_ v: PHPickerViewController, didFinishPicking l: [PHPickerResult]) {
+    v.dismiss(animated: true)
+    rendsPhoto(l.first?.itemProvider)
+  }
+
+  func presentationControllerDidDismiss(_: UIPresentationController) { rendsPhoto(nil) }
+
+  private func rendsDossier(_ d: URL?) {
+    let f = dossier
+    dossier = nil
+    f?(d)
+  }
+
+  func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt l: [URL]) { rendsDossier(l.first) }
+  func documentPickerWasCancelled(_: UIDocumentPickerViewController) { rendsDossier(nil) }
+}
+
+extension Optional {
+  fileprivate func exige() throws -> Wrapped {
+    guard let self else { throw Refus() }
+    return self
+  }
+}

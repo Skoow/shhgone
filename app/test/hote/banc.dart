@@ -4,7 +4,12 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:shhgone/hote/medias.dart';
+import 'package:flutter_test/flutter_test.dart' show fail;
 import 'package:shhgone/hote/plateforme.dart';
+import 'package:shhgone/hote/source_moteur.dart';
+import 'package:shhgone/modele/modele.dart';
 
 /// Où sont les programmes de l'essai (`make test-hotes`) ; rien : l'essai est sauté.
 final String? serveurBinaire = Platform.environment['SHH_SERVEUR'];
@@ -217,4 +222,80 @@ List<List<int>> aiguilles(String s) {
       for (final c in [base64, base64Url])
         ascii.encode(c.encode([...List.filled(d, 0), ...o, 0, 0]).substring(4, 4 + (o.length ~/ 3 - 1) * 4)),
   ];
+}
+
+/// Photos, micro et Téléchargements, sans le système.
+class MediasEssai implements Medias {
+  Uint8List? image;
+  var permis = true, plein = false;
+  Uint8List? joue_;
+  var _tours = 0;
+  final _ouvert = BytesBuilder();
+  String? _nom;
+
+  /// Ce que Téléchargements contient.
+  final dossier = <String, Uint8List>{};
+
+  /// Pendant que la personne choisit.
+  Future<void> Function()? pendant;
+
+  @override
+  Future<Uint8List?> photo() async {
+    await pendant?.call();
+    return image;
+  }
+
+  var micro = false;
+  @override
+  Future<bool> enregistre() async => micro = permis;
+  @override
+  Future<double?> niveau() async => micro ? .5 : null;
+  @override
+  Future<Uint8List> finis() async {
+    micro = false;
+    return Uint8List.fromList(List.filled(3000, ++_tours));
+  }
+
+  @override
+  Future<void> joue(Uint8List son, Duration de, double vitesse) async => joue_ = son;
+  @override
+  Future<void> tais() async => joue_ = null;
+
+  @override
+  Future<String> ouvreFichier(String nom) async {
+    _nom = nom;
+    _ouvert.clear();
+    return 'Téléchargements';
+  }
+
+  @override
+  Future<void> ajoute(Uint8List o) async {
+    if (plein) throw PlatformException(code: 'refus');
+    _ouvert.add(o);
+  }
+
+  @override
+  Future<void> fermeFichier({required bool garde}) async {
+    if (garde) dossier[_nom!] = _ouvert.takeBytes();
+  }
+}
+
+Future<void> attend(bool Function() f, String quoi) async {
+  final fin = DateTime.now().add(const Duration(seconds: 40));
+  while (!f()) {
+    if (DateTime.now().isAfter(fin)) fail('attente vaine : $quoi');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
+/// Deux contacts.
+Future<void> amis(SourceMoteur x, SourceMoteur y) async {
+  // Un compte neuf entre dans l'annuaire un instant après sa création.
+  while (await x.ajoute(y.moi.compte) == Ajout.absent) {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+  y.releve();
+  await attend(() => y.demandes.isNotEmpty, 'demande');
+  y.repondsDemande(y.demandes.single, accepte: true);
+  await attend(() => [x, y].every((s) => s.contacts.any((p) => p.id == (s == x ? y : x).moi.id)), 'contacts');
 }

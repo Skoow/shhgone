@@ -4,7 +4,7 @@
 //! rangement attend sa réponse : le moteur ne la reçoit qu'une fois les octets sur le disque.
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
-use crate::pieces::Piece;
+use crate::pieces::{Joint, Piece};
 use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage};
 use crate::trame::{Recu, Secret, Sortie};
 use crate::vues::{self, Groupes};
@@ -872,10 +872,19 @@ impl Tete {
         Some(Ok(()))
     }
 
-    /// Le fichier choisi est d'abord scellé ici, en entier ; le message ne part qu'ensuite.
-    fn joindre(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
-        let (ik, chemin) = (octets(r.mot("ik"))?, r.mot("chemin")?.to_owned());
-        let (taille, minuteur) = (r.entier("taille")?, r.entier("minuteur")?.try_into().ok()?);
+    /// Ce qui est joint est d'abord scellé ici, en entier ; le message ne part qu'ensuite.
+    fn joindre(&mut self, n: u64, r: &mut Recu) -> Option<Result<(), Mot>> {
+        let (joint, taille) = match r.octets("o") {
+            Some(o) => {
+                let taille = o.len() as u64;
+                (Joint::Ici(o), taille)
+            }
+            None => (
+                Joint::Fichier(r.mot("chemin")?.to_owned()),
+                r.entier("taille")?,
+            ),
+        };
+        let (ik, minuteur) = (octets(r.mot("ik"))?, r.entier("minuteur")?.try_into().ok()?);
         let sorte = match r.mot("sorte")? {
             "fichier" => SortePiece::Fichier,
             "image" => SortePiece::Image,
@@ -899,7 +908,7 @@ impl Tete {
         let (l, p) = (self.lien.clone(), Piece::nouvelle(k, &ik, &id));
         self.copiees.insert((ik, id));
         self.flots.push(Box::pin(async move {
-            let ok = p.copier(&l, &chemin, taille).await;
+            let ok = p.copier(&l, &joint, taille).await;
             Fini::Copiee(n, ik, quoi, minuteur, ok)
         }));
         Some(Ok(()))
@@ -943,7 +952,12 @@ impl Tete {
         if matches!(p.transfert, Transfert::Reception { .. }) {
             return Some(Err("absent"));
         }
-        if p.taille > PIECE_MAX {
+        // Un seul segment, pour un document trop grand pour la mémoire.
+        let segment = match r.entier("segment") {
+            Some(s) => Some(u32::try_from(s).ok()?),
+            None => None,
+        };
+        if segment.is_none() && p.taille > PIECE_MAX {
             return Some(Err("limite"));
         }
         let (l, taille, p) = (
@@ -952,7 +966,11 @@ impl Tete {
             Piece::nouvelle(k, &ik, &p.piece),
         );
         self.flots.push(Box::pin(async move {
-            Fini::Ouverte(n, p.entiere(&l, taille).await)
+            let o = match segment {
+                Some(s) => p.segment(&l, taille, s).await,
+                None => p.entiere(&l, taille).await,
+            };
+            Fini::Ouverte(n, o)
         }));
         Some(Ok(()))
     }

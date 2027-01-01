@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Le serveur ; aucune autre permission tant qu'aucune ne sert. -->
+    <!-- Le serveur ; le micro d'un vocal, demandé au premier ; Téléchargements, avant Android 10 seulement. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Sans micro, l'app sert quand même. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:label="Shhgone"
         android:name="${applicationName}"

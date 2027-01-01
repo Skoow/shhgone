@@ -19,7 +19,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,7 +67,9 @@ jobs:
             [ "$("$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only "$so" | grep -c ' T shh_')" = 4 ]
             # Pages de 16 Ko, exigées par Android 15 et Google Play (64 bits).
             case $so in */armeabi-v7a/*) continue ;; esac
-            ! "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | grep LOAD | grep -v '0x4000$'
+            if "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | grep LOAD | grep -v '0x4000$'; then
+              exit 1
+            fi
           done
       - name: APK de mise au point
         if: ${{ !inputs.empreintes }}
@@ -75,25 +77,33 @@ jobs:
         run: |
           flutter build apk --debug --no-pub
           unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep '\.so$'
-      - name: Premier écran sur un émulateur
+      # Le plus récent, puis le plus ancien que l'app accepte (minSdk).
+      - name: Essai sur deux émulateurs
         if: ${{ !inputs.empreintes }}
         run: |
           sudo chmod 666 /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          outils="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$outils/sdkmanager" --install emulator platform-tools "system-images;android-36;google_apis;x86_64" > /dev/null
-          echo no | "$outils/avdmanager" create avd -n essai -k "system-images;android-36;google_apis;x86_64" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
-            > "$RUNNER_TEMP/emulateur.log" 2>&1 &
-          adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null)\" = 1 ]; do sleep 2; done" \
-            || { cat "$RUNNER_TEMP/emulateur.log"; exit 1; }
-          app/outils/essai_telephone.sh emulator-5554
+          outils="$ANDROID_HOME/cmdline-tools/latest/bin" adb="$ANDROID_HOME/platform-tools/adb" rate=0
+          "$outils/sdkmanager" --install emulator platform-tools > /dev/null
+          for api in 36 24; do
+            echo "=== Android, API $api"
+            image="system-images;android-$api;google_apis;x86_64"
+            "$outils/sdkmanager" --install "$image" > /dev/null
+            echo no | "$outils/avdmanager" create avd -n "essai$api" -k "$image" -d pixel_6
+            "$ANDROID_HOME/emulator/emulator" -avd "essai$api" -no-window -no-audio -no-snapshot -no-boot-anim \
+              -gpu swiftshader_indirect > "$RUNNER_TEMP/emulateur.log" 2>&1 &
+            timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 2; done" \
+              || { cat "$RUNNER_TEMP/emulateur.log"; exit 1; }
+            app/outils/essai_android.sh emulator-5554 || rate=1
+            "$adb" -s emulator-5554 emu kill
+            wait %% || true
+          done
+          exit "$rate"
   iphone:
     if: ${{ !inputs.empreintes }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -123,8 +133,8 @@ jobs:
           flutter build ios --release --no-codesign --no-pub
           xcrun dyld_info -exports build/ios/iphoneos/Runner.app/Runner | grep shh_
           [ "$(xcrun dyld_info -exports build/ios/iphoneos/Runner.app/Runner | grep -c ' _shh_')" = 4 ]
-      - name: Premier écran sur un simulateur
+      - name: Essai sur un simulateur
         run: |
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last.udid')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-          app/outils/essai_telephone.sh "$id"
+          app/outils/essai_iphone.sh "$id"

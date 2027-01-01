@@ -1208,11 +1208,12 @@ class SourceEssai extends Source {
   @override
   ValueListenable<Prise?> get prise => _prise;
   @override
-  void prendsVocal(String discussion) {
+  Future<bool> prendsVocal(String discussion) async {
     _jetee = null;
     final d = Prise(discussion, Duration.zero, const []);
     _prise.value = _fixe == null ? d : d.avec(duree: const Duration(seconds: 7), onde: _onde(30, 3));
     _ecoute();
+    return true;
   }
 
   void _ecoute() {

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let plateforme = Plateforme()
+  private let medias = Medias()
 
   override func application(
     _ application: UIApplication,
@@ -18,6 +19,8 @@ import UniformTypeIdentifiers
     guard let prise = engineBridge.pluginRegistry.registrar(forPlugin: "shhgone/copie") else { return }
     FlutterMethodChannel(name: "shhgone/plateforme", binaryMessenger: prise.messenger())
       .setMethodCallHandler(plateforme.traite)
+    FlutterMethodChannel(name: "shhgone/medias", binaryMessenger: prise.messenger())
+      .setMethodCallHandler(medias.traite)
     // Un secret copié : jamais partagé avec un autre appareil, effacé par le système après une minute.
     FlutterMethodChannel(name: "shhgone/copie", binaryMessenger: prise.messenger()).setMethodCallHandler { appel, rend in
       guard appel.method == "secret", let texte = appel.arguments as? String else {

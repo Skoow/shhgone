@@ -666,6 +666,7 @@ class _VocalState extends State<_Vocal> {
   static final _enCours = ValueNotifier<Object?>(null);
   var _place = Duration.zero, _ecrit = false, _vitesse = 1.0;
   Timer? _temps;
+  late final _s = Donnees.lis(context);
 
   @override
   void initState() {
@@ -675,6 +676,7 @@ class _VocalState extends State<_Vocal> {
 
   @override
   void dispose() {
+    if (_temps != null) _s.arreteVocal();
     _temps?.cancel();
     _enCours.removeListener(_cede);
     super.dispose();
@@ -692,11 +694,21 @@ class _VocalState extends State<_Vocal> {
   }
 
   void _bascule() {
-    if (_temps != null) return setState(_arrete);
+    if (_temps == null) return unawaited(_joue());
+    _s.arreteVocal();
+    setState(_arrete);
+  }
+
+  Future<void> _joue() async {
     _enCours.value = this;
+    if (!await _s.joueVocal(widget.v, _place, _vitesse) || !mounted || _enCours.value != this) return;
+    _arrete();
     _temps = Timer.periodic(_pas, (_) => _va(_place + _pas * _vitesse));
     setState(() {});
   }
+
+  /// D'un autre endroit, ou à une autre vitesse.
+  void _reprends() => _temps == null ? null : _joue();
 
   void _va(Duration d) => setState(() {
     _place = Duration(milliseconds: d.inMilliseconds.clamp(0, widget.v.duree.inMilliseconds));
@@ -756,14 +768,22 @@ class _VocalState extends State<_Vocal> {
                   part: _place.inMilliseconds / max(1, w.v.duree.inMilliseconds),
                   plein: k,
                   vide: k.withValues(alpha: 0.28),
-                  onVa: w.vif ? (p) => _va(w.v.duree * p) : null,
+                  onVa: w.vif
+                      ? (p) {
+                          _va(w.v.duree * p);
+                          _reprends();
+                        }
+                      : null,
                 ),
               ),
               if (ouvert) ...[
                 const SizedBox(width: 11),
                 Touche(
                   nom: 'Vitesse',
-                  onTap: () => setState(() => _vitesse = _vitesse == 2 ? 1 : _vitesse + .5),
+                  onTap: () {
+                    setState(() => _vitesse = _vitesse == 2 ? 1 : _vitesse + .5);
+                    _reprends();
+                  },
                   child: Container(
                     width: 42,
                     height: 26,

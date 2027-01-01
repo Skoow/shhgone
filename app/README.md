@@ -27,7 +27,7 @@ Le moteur se construit avant l'app, puis elle démarre jusqu'au premier écran s
 
 ```sh
 outils/moteur.sh android        # ou ios, ou simulateur (sur un Mac)
-outils/essai_telephone.sh <id>  # `flutter devices`
+outils/essai_android.sh <id>    # ou essai_iphone.sh ; `flutter devices`
 ```
 
 GitHub fait les deux chaque nuit, sans signature (`.github/workflows/telephones.yml`). Ce que Gradle télécharge est épinglé par

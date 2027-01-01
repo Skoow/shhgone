@@ -131,7 +131,7 @@ class _CarteDocumentState extends State<CarteDocument> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (x.etat == EtatFichier.ici)
+          if (x.etat == EtatFichier.ici && x.dossier.isEmpty)
             Touche(nom: 'Ouvrir ${x.nom}', retrait: .985, onTap: onOuvre, child: tete)
           else
             tete,
@@ -172,6 +172,7 @@ class _Tete extends StatelessWidget {
     if (x.etat == EtatFichier.rate) return 'Pas téléchargé';
     final poids = enOctets(x.octets);
     if (x.etat == EtatFichier.arrive) return '${enOctets((x.octets * x.part).round())} sur $poids';
+    if (x.dossier.isNotEmpty) return '$poids · ${x.dossier}';
     return x.vueUnique ? '$poids · Une seule vue' : poids;
   }
 

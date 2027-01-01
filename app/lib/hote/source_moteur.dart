@@ -1,16 +1,19 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math';
 import 'dart:ui' show ImageDescriptor, ImmutableBuffer;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' hide Action;
 
 import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
-import '../modele/source.dart' show Fonction;
+import '../modele/source.dart' show Fonction, Piece;
 import '../theme/couleurs.dart';
 import 'hote.dart';
 import 'local.dart';
+import 'medias.dart';
 import 'moteur.dart' show Action, horloge;
 import 'plateforme.dart';
 import 'sans_moteur.dart';
@@ -35,17 +38,18 @@ Future<bool> montrable(Uint8List photo) async {
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
-  SourceMoteur._(this._site, this._avecGroupes);
+  SourceMoteur._(this._site, this._medias, this._essais);
   final Uri _site;
+  final Medias _medias;
 
-  /// Groupes et sondages marchent, mais restent fermés au public : seuls les essais les ouvrent.
-  final bool _avecGroupes;
+  /// Ce qui marche mais reste fermé au public : seuls les essais l'ouvrent.
+  final bool _essais;
 
   @override
   late final Set<Fonction> branchees = {
     Fonction.verification,
     Fonction.codeQr,
-    if (_avecGroupes) ...[Fonction.groupes, Fonction.sondages],
+    if (_essais) ...[Fonction.groupes, Fonction.sondages, Fonction.photos, Fonction.vocaux],
   };
 
   /// Prête quand l'app sait quelle porte montrer.
@@ -53,12 +57,19 @@ class SourceMoteur extends SansMoteur {
     required Uri site,
     required Plateforme plateforme,
     String? bibliotheque,
-    bool groupes = false,
+    Medias medias = const MediasNatifs(),
+    bool essais = false,
   }) async {
-    final s = SourceMoteur._(site, groupes);
+    final s = SourceMoteur._(site, medias, essais);
     s._hote = await Hote.lance(site: site, plateforme: plateforme, bibliotheque: bibliotheque, vue: s._recois);
     await s._prete.future;
-    s._vie = AppLifecycleListener(onHide: () => s._hote.dis('arriere'), onShow: () => s._hote.dis('avant'));
+    s._vie = AppLifecycleListener(
+      onHide: () {
+        s.pauseVocal(true);
+        s._hote.dis('arriere');
+      },
+      onShow: () => s._hote.dis('avant'),
+    );
     return s;
   }
 
@@ -109,6 +120,7 @@ class SourceMoteur extends SansMoteur {
         _lignes[ik] = _liste(a['lignes']);
         _messages.remove(ik);
         _oublie();
+        _ecrisDocuments(ik);
       case 'vue':
         _lisVue(a);
         if (!_prete.isCompleted) _prete.complete();
@@ -134,6 +146,8 @@ class SourceMoteur extends SansMoteur {
       _discussions = [];
       _lignes.clear();
       _photos.clear();
+      _aEcrire.clear();
+      _ecrits.clear();
       _photosGroupes.clear();
       _apparus.clear();
       _membres = {};
@@ -177,7 +191,7 @@ class SourceMoteur extends SansMoteur {
     }
     _gens[moi.id] = moi;
     _messages.clear();
-    _groupes = _avecGroupes ? tous : const {};
+    _groupes = _essais ? tous : const {};
     _candidats = {};
     _membres = {
       for (final g in _groupes.values)
@@ -185,7 +199,7 @@ class SourceMoteur extends SansMoteur {
           if (!_gens.containsKey(m['ik'])) m['ik']! as String: _membre(m),
     };
     _invitations = {
-      if (_avecGroupes)
+      if (_essais)
         for (final i in _liste(_compte['invitations']))
           if (_gens[i['ik']] case final p?) Demande(p, '', groupe: _enAttente(i)): (p.id, i['id']! as String),
     };
@@ -256,7 +270,7 @@ class SourceMoteur extends SansMoteur {
       heure: activite == 0 ? _apparus[ik] ??= maintenant : _date(activite),
       nonLus: f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
-      apercu: l == null ? const Apercu('Aucun message', icone: 'users-three') : _apercu(l),
+      apercu: l == null ? const Apercu('Aucun message', icone: 'users-three') : _apercu(ik, l),
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
@@ -271,8 +285,9 @@ class SourceMoteur extends SansMoteur {
     return _photosGroupes[empreinte];
   }
 
-  Apercu _apercu(Action l) =>
-      _nonVu(l) ? Apercu(enMots(nonVus([l]))) : Apercu(enMots(_contenu(l)), etat: l['moi'] == true ? _etat(l) : null);
+  Apercu _apercu(String ik, Action l) => _nonVu(l)
+      ? Apercu(enMots(nonVus([l])))
+      : Apercu(enMots(_contenu(ik, l)), etat: l['moi'] == true ? _etat(l) : null);
 
   Discussion _enDiscussion(String ik, [Action f = const {}]) {
     final p = _gens[ik]!, l = f['dernier'] as Action?;
@@ -283,7 +298,7 @@ class SourceMoteur extends SansMoteur {
       heure: _date(f['activite'] as int? ?? 0),
       nonLus: f['non_lus'] as int? ?? 0,
       epinglee: f['epinglee'] == true,
-      apercu: l == null ? const Apercu('') : _apercu(l),
+      apercu: l == null ? const Apercu('') : _apercu(ik, l),
       notif: _local.notifs[ik],
       teinte: _local.teintes[ik],
       duree: _durees[_minuteur(ik)]!,
@@ -309,13 +324,13 @@ class SourceMoteur extends SansMoteur {
     _photos.removeWhere((id, _) => !la.contains(id));
   }
 
-  /// La photo d'un message à l'écran : demandée au serveur si elle n'est pas encore là.
+  /// La photo d'un message à l'écran. Comme un vocal, elle est demandée au serveur si elle n'est pas encore là.
   Uint8List? _photo(String ik, Action l) {
     final p = l['piece'] as Action?, id = l['id']! as String;
-    if (p?['sorte'] != 'image') return null;
+    if (p?['sorte'] != 'image' && p?['sorte'] != 'vocal') return null;
     if (p!['etat'] == 'propose') {
       _fais('telecharger', {'ik': ik, 'id': id, 'oui': true});
-    } else if (p['etat'] == 'ici' && !_photos.containsKey(id)) {
+    } else if (p['sorte'] == 'image' && p['etat'] == 'ici' && !_photos.containsKey(id)) {
       _photos[id] = null;
       _ouvrePhoto('piece', {'ik': ik, 'id': id}, _photos, id);
     }
@@ -334,11 +349,13 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
-  Contenu _contenu(Action l, [Uint8List? photo]) {
+  Contenu _contenu(String ik, Action l, [Uint8List? photo]) {
     final texte = l['texte']! as String;
     return switch (l['sorte']) {
       'texte' => Texte(texte),
       'fichier' when (l['piece'] as Action?)?['sorte'] == 'image' => Photo(photo),
+      'fichier' when (l['piece'] as Action?)?['sorte'] == 'vocal' => _vocal(ik, l),
+      'fichier' when _essais => _document(l),
       'fichier' => Avis('image', 'Fichier', texte),
       'invitation' when l['auteur'] != null => Avis('user-plus', 'Entrée proposée', texte),
       'invitation' => Avis('users-three', 'Invitation dans un groupe', texte),
@@ -348,6 +365,34 @@ class SourceMoteur extends SansMoteur {
       'capture' => const Avis('camera', "Capture d'écran"),
       _ => const Avis('info', "Message d'une version plus récente"),
     };
+  }
+
+  /// L'onde ne voyage pas dans le message : toutes ses barres ont la même hauteur.
+  Vocal _vocal(String ik, Action l) => Vocal(
+    Duration(milliseconds: (l['piece']! as Action)['duree'] as int? ?? 0),
+    List.filled(_barres, .4),
+    ref: '$ik/${l['id']}',
+  );
+
+  Document _document(Action l) {
+    final p = l['piece']! as Action, dossier = _ecrits[l['id']];
+    return Document(
+      l['texte']! as String,
+      p['taille']! as int,
+      ref: l['id']! as String,
+      dossier: dossier ?? '',
+      part: dossier == '' ? 1 : (p['faits']! as int) / (p['sur']! as int),
+      etat: switch (p['etat']) {
+        'arrive' => EtatFichier.arrive,
+        'propose' => EtatFichier.aTelecharger,
+        'ici' => switch (dossier) {
+          null => EtatFichier.aTelecharger,
+          '' => EtatFichier.arrive,
+          _ => EtatFichier.ici,
+        },
+        _ => EtatFichier.rate,
+      },
+    );
   }
 
   Sondage _sondage(String question, Action s) {
@@ -388,7 +433,7 @@ class SourceMoteur extends SansMoteur {
       id: l['id']! as String,
       de: qui,
       heure: heure,
-      contenu: _contenu(l, _photo(ik, l)),
+      contenu: _contenu(ik, l, _photo(ik, l)),
       etat: _etat(l),
       fin: fin == null ? null : _date(fin),
       duree: _durees[l['minuteur']],
@@ -710,6 +755,8 @@ class SourceMoteur extends SansMoteur {
         'minuteur': _minuteur(discussion),
       });
     }
+    if (c is Photo && c.image != null) await _joint(discussion, c.image!, 'photo.jpg', 'image/jpeg', 'image');
+    if (c is Vocal) await _ecrisVocal(discussion, c);
     if (c is! Texte) return;
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
@@ -735,6 +782,237 @@ class SourceMoteur extends SansMoteur {
     'duree': ?duree?.inMilliseconds,
     'minuteur': _minuteur(discussion),
   });
+
+  Future<bool> _joint(String discussion, Uint8List o, String nom, String mime, String sorte, [Duration? duree]) =>
+      _fais('joindre', {
+        'ik': discussion,
+        'nom': nom,
+        'mime': mime,
+        'sorte': sorte,
+        'duree': ?duree?.inMilliseconds,
+        'minuteur': _minuteur(discussion),
+      }, o);
+
+  /// Le sélecteur du système a pu faire verrouiller l'app : la photo attend que la porte se rouvre.
+  @override
+  Future<void> joins(String discussion, Piece p) async {
+    if (p != Piece.galerie) return;
+    final compte = moi.compte;
+    try {
+      final o = await _medias.photo();
+      if (o == null) return;
+      await _ouverte();
+      if (moi.compte == compte) await ecris(discussion, Photo(o));
+    } on PlatformException {
+      // Illisible : rien ne part.
+    }
+  }
+
+  Future<void> _ouverte() {
+    final c = Completer<void>();
+    void vois() {
+      if (_porte != Porte.ouverte) return;
+      removeListener(vois);
+      c.complete();
+    }
+
+    addListener(vois);
+    vois();
+    return c.future;
+  }
+
+  /// Le son d'un message : « discussion/message ».
+  Future<Uint8List?> _piece(String ref) async {
+    final [ik, id] = ref.split('/');
+    try {
+      return (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
+    } on Refus {
+      return null;
+    }
+  }
+
+  // ------------------------------------------------------------ vocaux
+
+  static const _barres = 30;
+  static const _pas = Duration(milliseconds: 80);
+  final _prise = ValueNotifier<Prise?>(null);
+  Prise? _jetee;
+
+  /// Ce qui a été dit, un bout par ouverture du micro : celui qu'on enregistre, puis ceux qui partent.
+  var _bouts = <Uint8List>[];
+  final _neufs = <String, List<Uint8List>>{};
+  var _rang = 0;
+
+  /// Le micro s'ouvre et se ferme dans l'ordre des gestes.
+  var _micro = Future<void>.value();
+  final _chrono = Stopwatch();
+  Timer? _ecoute;
+
+  @override
+  ValueListenable<Prise?> get prise => _prise;
+
+  @override
+  Future<bool> prendsVocal(String discussion) {
+    arreteVocal();
+    _jetee = null;
+    _bouts = [];
+    _prise.value = Prise(discussion, Duration.zero, const []);
+    return _ouvreMicro();
+  }
+
+  bool get _enregistre => _prise.value?.enPause == false;
+
+  Future<bool> _ouvreMicro() {
+    final ouvert = _micro.then((_) async {
+      if (!_enregistre) return true;
+      try {
+        if (!await _medias.enregistre()) {
+          _prise.value = null;
+          return false;
+        }
+      } on PlatformException {
+        _prise.value = null;
+        return false;
+      }
+      if (!_enregistre) return true;
+      _chrono
+        ..reset()
+        ..start();
+      _ecoute?.cancel();
+      _ecoute = Timer.periodic(_pas, (_) => _mesure());
+      return true;
+    });
+    _micro = ouvert;
+    return ouvert;
+  }
+
+  Future<void> _mesure() async {
+    final x = await _medias.niveau(), p = _prise.value;
+    if (p == null || p.enPause) return;
+    if (x == null) return pauseVocal(true);
+    _prise.value = p.avec(duree: p.duree + _chrono.elapsed, onde: [...p.onde, max(.06, sqrt(x))]);
+    _chrono.reset();
+  }
+
+  @override
+  void pauseVocal(bool oui) {
+    final p = _prise.value;
+    if (p == null || p.enPause == oui) return;
+    _prise.value = p.avec(enPause: oui);
+    if (!oui) return unawaited(_ouvreMicro());
+    _ecoute?.cancel();
+    final bouts = _bouts;
+    _micro = _micro.then((_) async {
+      try {
+        bouts.add(await _medias.finis());
+      } on PlatformException {
+        // Ce bout est perdu ; les autres restent.
+      }
+    });
+  }
+
+  @override
+  void jetteVocal() {
+    pauseVocal(true);
+    _jetee = _prise.value;
+    _prise.value = null;
+  }
+
+  @override
+  void remetsVocal() => _prise.value ??= _jetee;
+
+  @override
+  Vocal finisVocal({Voix? voix}) {
+    final p = _prise.value!, o = p.onde, ref = 'neuf/${_rang++}';
+    jetteVocal();
+    _jetee = null;
+    _neufs[ref] = _bouts;
+    return Vocal(p.duree, [for (var i = 0; i < _barres && o.isNotEmpty; i++) o[i * o.length ~/ _barres]], ref: ref);
+  }
+
+  /// Refusé, un vocal neuf revient dans la barre de saisie, en pause.
+  Future<void> _ecrisVocal(String discussion, Vocal v) async {
+    final neuf = _neufs.remove(v.ref);
+    await _micro;
+    final o = neuf == null ? await _piece(v.ref) : Uint8List.fromList([for (final x in neuf) ...x]);
+    if (o == null || o.isEmpty) return;
+    if (await _joint(discussion, o, 'vocal.aac', 'audio/aac', 'vocal', v.duree)) return;
+    if (neuf == null || _prise.value != null) return;
+    _bouts = neuf;
+    _prise.value = Prise(discussion, v.duree, v.onde, enPause: true);
+  }
+
+  @override
+  Future<bool> joueVocal(Vocal v, Duration de, double vitesse) async {
+    try {
+      final o = await _piece(v.ref);
+      if (o != null) await _medias.joue(o, de, vitesse);
+      return o != null;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  void arreteVocal() => _medias.tais();
+
+  // ------------------------------------------------------------ documents
+
+  /// À écrire dans Téléchargements dès qu'ils sont là ; puis le dossier où ils sont, vide tant qu'ils s'écrivent.
+  final _aEcrire = <String>{};
+  final _ecrits = <String, String>{};
+  var _fichiers = Future<void>.value();
+
+  @override
+  void telecharge(String discussion, String message) {
+    _aEcrire.add(message);
+    _fais('telecharger', {'ik': discussion, 'id': message, 'oui': true});
+    _ecrisDocuments(discussion);
+  }
+
+  @override
+  void arreteTelechargement(String discussion, String message) {
+    if (_aEcrire.remove(message)) _fais('telecharger', {'ik': discussion, 'id': message, 'oui': false});
+  }
+
+  void _ecrisDocuments(String ik) {
+    if (_aEcrire.isEmpty) return;
+    for (final l in _lignes[ik] ?? const <Action>[]) {
+      if ((l['piece'] as Action?)?['etat'] != 'ici' || !_aEcrire.remove(l['id'])) continue;
+      _ecrits[l['id']! as String] = '';
+      _fichiers = _fichiers.then((_) => _ecrisDocument(ik, l));
+    }
+    _messages.remove(ik);
+    notifyListeners();
+  }
+
+  Future<void> _ecrisDocument(String ik, Action l) async {
+    final id = l['id']! as String, taille = (l['piece']! as Action)['taille']! as int;
+    String? dossier;
+    try {
+      final ou = await _medias.ouvreFichier(l['texte']! as String);
+      var entier = false;
+      try {
+        for (var fait = 0, n = 0; fait < taille; n++) {
+          final o = (await _hote.demande('piece', {'ik': ik, 'id': id, 'segment': n}))['octets']! as Uint8List;
+          await _medias.ajoute(o);
+          fait += o.length;
+        }
+        entier = true;
+      } finally {
+        await _medias.fermeFichier(garde: entier);
+      }
+      dossier = ou;
+    } on Refus {
+      // Effacé entre-temps, ou porte fermée.
+    } on PlatformException {
+      // Plus de place, ou dossier refusé.
+    }
+    if (!_ecrits.containsKey(id)) return;
+    dossier == null ? _ecrits.remove(id) : _ecrits[id] = dossier;
+    _messages.remove(ik);
+    notifyListeners();
+  }
 
   @override
   void renvoie(String discussion, [String? message]) => _fais('renvoyer', {'ik': discussion, 'id': ?message});

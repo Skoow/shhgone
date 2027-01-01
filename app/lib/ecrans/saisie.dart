@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../commun/champ.dart';
+import '../commun/annonce.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
@@ -88,10 +89,11 @@ class _SaisieState extends State<Saisie> {
     if (_texte.text.trim().isNotEmpty) widget.onEnvoie(_prends());
   }
 
-  void _parle() {
+  Future<void> _parle() async {
     widget.foyer.unfocus();
     setState(() => _emojis = false);
-    _s.prendsVocal(widget.d.id);
+    if (await _s.prendsVocal(widget.d.id) || !mounted) return;
+    dit(context, 'Micro non permis : réglages du téléphone', icone: 'microphone');
   }
 
   void _ajoute(String e) {
@@ -163,7 +165,7 @@ class _SaisieState extends State<Saisie> {
                   children: [
                     if (!edite && w.onJoint != null) rond('plus', 'Joindre', w.onJoint!),
                     Expanded(child: champ!),
-                    if (!edite && !plein && _s.sait(Fonction.photos))
+                    if (!edite && !plein && _s.sait(Fonction.camera))
                       rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
                     if (plein && !edite)
                       AppuiEnvoi(

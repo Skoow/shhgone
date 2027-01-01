@@ -1,14 +1,21 @@
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/main.dart' as app;
 
 /// La vraie app sur un vrai système : le code natif répond, puis le premier écran se montre
-/// (`outils/essai_telephone.sh`).
+/// (`outils/essai_android.sh`, `outils/essai_iphone.sh`).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await _natif(const PlateformeNative());
+    await _photo(const MediasNatifs());
+    await _vocal(const MediasNatifs());
+    await _document(const MediasNatifs());
     await app.main();
     await _attend('Créer un compte');
     _dit('premier écran');
@@ -17,11 +24,17 @@ Future<void> main() async {
   }
 }
 
-// ignore: avoid_print
-void _dit(String x) => print('ESSAI : $x');
+/// Lu aussi hors de l'app, sur le simulateur.
+late final File _journal;
+void _dit(String x) {
+  // ignore: avoid_print
+  print('ESSAI : $x');
+  _journal.writeAsStringSync('ESSAI : $x\n', mode: FileMode.append);
+}
 
 Future<void> _natif(Plateforme p) async {
   final t = await p.telephone();
+  _journal = File('${Directory(t.dossier).parent.path}/essai')..writeAsStringSync('');
   _dit('${t.marque} ${t.modele}, ${t.systeme}, app ${t.app}, démarrage ${t.demarrage == null ? 'inconnu' : 'connu'}');
 
   final cle = Uint8List.fromList(List.generate(32, (i) => i));
@@ -36,6 +49,47 @@ Future<void> _natif(Plateforme p) async {
   final k = await p.puce();
   _verifie(k.length == 65 && k.first == 4 && _memes(await p.puce(), k), 'puce');
   _verifie((await p.signe(cle))!.first == 0x30, 'signature');
+}
+
+/// `outils/essai.jpg`, choisie dans le sélecteur du système : couchée, avec lieu et appareil.
+Future<void> _photo(Medias m) async {
+  final o = (await m.photo())!, texte = String.fromCharCodes(o);
+  _verifie(o[0] == 0xff && o[1] == 0xd8, 'photo choisie, ${o.length} octets');
+  _verifie(!texte.contains('ESSAI') && !texte.contains('2027'), 'ni appareil ni date');
+  final image = await decodeImageFromList(o);
+  _verifie(image.width == 1024 && image.height == 2048, 'redressée et réduite');
+  final p = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+  int rouge(int y) => p.getUint8((y * image.width + 500) * 4);
+  _verifie(rouge(200) > 150 && rouge(1800) < 80, 'dans le bon sens');
+}
+
+Future<void> _vocal(Medias m) async {
+  final l = <int>[];
+  for (var i = 0; i < 2; i++) {
+    _verifie(await m.enregistre(), 'micro ouvert');
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    final x = await m.niveau();
+    _verifie(x != null && x >= 0 && x <= 1, 'niveau $x');
+    final o = await m.finis();
+    _verifie(o.length > 500 && o[0] == 0xff && o[1] & 0xf6 == 0xf0, 'vocal, ${o.length} octets');
+    l.addAll(o);
+  }
+  _verifie(await m.niveau() == null && (await m.finis()).isEmpty, 'micro fermé');
+  await m.joue(Uint8List.fromList(l), const Duration(seconds: 1), 1.5);
+  await Future<void>.delayed(const Duration(seconds: 1));
+  await m.tais();
+  _verifie(await _refuse(() => m.joue(Uint8List(2000), Duration.zero, 1)), 'écouté ; un faux son refusé');
+}
+
+Future<void> _document(Medias m) async {
+  final o = Uint8List.fromList(List.generate(1 << 20, (i) => i * 7));
+  for (final garde in [true, true, false]) {
+    final ou = await m.ouvreFichier('Essai.pdf');
+    await m.ajoute(o);
+    await m.ajoute(o);
+    await m.fermeFichier(garde: garde);
+    _dit('document ${garde ? 'gardé' : 'jeté'}, $ou');
+  }
 }
 
 void _verifie(bool oui, String quoi) => oui ? _dit(quoi) : throw StateError(quoi);

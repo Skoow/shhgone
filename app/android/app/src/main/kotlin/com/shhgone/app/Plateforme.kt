@@ -31,12 +31,25 @@ import java.security.ProviderException
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
+
+/** Sur [fil], jamais sur celui de l'affichage ; rien d'un échec n'en sort. */
+internal fun Activity.hors(fil: Executor, rend: MethodChannel.Result, f: () -> Any?) = fil.execute {
+    val r = runCatching(f)
+    runOnUiThread {
+        when {
+            r.isFailure -> rend.error("refus", null, null)
+            r.getOrNull() == Unit -> rend.success(null)
+            else -> rend.success(r.getOrNull())
+        }
+    }
+}
 
 /**
  * Ce que l'app demande au téléphone (`lib/hote/plateforme.dart`) : trousseau, puce, passkeys.
@@ -51,19 +64,11 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
             "telephone" -> rend.success(telephone())
             "creePasskey" -> passkey(rend) { creer(appel.argument<String>("options")!!, it) }
             "utilisePasskey" -> passkey(rend) { utiliser(appel.argument<String>("options")!!, it) }
-            "lis" -> hors(rend) { lire(appel.argument<String>("nom")!!) }
-            "garde" -> hors(rend) { garder(appel.argument<String>("nom")!!, appel.argument<ByteArray>("cle")) }
-            "puce" -> hors(rend) { puce() }
-            "signe" -> hors(rend) { signer(appel.argument<ByteArray>("enonce")!!) }
+            "lis" -> activite.hors(fil, rend) { lire(appel.argument<String>("nom")!!) }
+            "garde" -> activite.hors(fil, rend) { garder(appel.argument<String>("nom")!!, appel.argument<ByteArray>("cle")) }
+            "puce" -> activite.hors(fil, rend) { puce() }
+            "signe" -> activite.hors(fil, rend) { signer(appel.argument<ByteArray>("enonce")!!) }
             else -> rend.notImplemented()
-        }
-    }
-
-    /** Le Keystore peut prendre du temps : jamais sur le fil d'affichage. */
-    private fun hors(rend: MethodChannel.Result, f: () -> ByteArray?) = fil.execute {
-        val r = runCatching(f)
-        activite.runOnUiThread {
-            if (r.isSuccess) rend.success(r.getOrNull()) else rend.error("refus", null, null)
         }
     }
 

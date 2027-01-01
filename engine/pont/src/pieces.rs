@@ -16,6 +16,12 @@ pub struct Piece {
     pub dossier: String,
 }
 
+/// Ce que la personne joint : un fichier du téléphone, ou des octets jamais écrits en clair sur le disque.
+pub enum Joint {
+    Fichier(String),
+    Ici(Secret),
+}
+
 impl Piece {
     pub fn nouvelle(cle: &Cle, ik: &Ik, id: &Id) -> Self {
         let (coffret, nom) = (
@@ -40,11 +46,17 @@ impl Piece {
         Some(self.coffret.ouvrir(&range, scelle)?.1)
     }
 
-    /// Scelle ici, segment par segment, le fichier choisi ; faux s'il a changé de taille ou si le disque est plein.
-    pub async fn copier(&self, l: &Lien, chemin: &str, taille: u64) -> bool {
+    /// Scelle ici, segment par segment, ce qui est joint ; faux s'il a changé de taille ou si le disque est plein.
+    pub async fn copier(&self, l: &Lien, joint: &Joint, taille: u64) -> bool {
         for n in 0..segments_utiles(taille) as u32 {
             let (de, a) = plage(taille, n);
-            let Some(clair) = l.lire_source(chemin, de, a).await else {
+            let clair = match joint {
+                Joint::Fichier(chemin) => l.lire_source(chemin, de, a).await,
+                Joint::Ici(o) => o
+                    .get(de as usize..a as usize)
+                    .map(|o| Zeroizing::new(o.to_vec())),
+            };
+            let Some(clair) = clair else {
                 return false;
             };
             if clair.len() as u64 != a - de {
@@ -60,12 +72,16 @@ impl Piece {
         true
     }
 
+    pub async fn segment(&self, l: &Lien, taille: u64, n: u32) -> Option<Secret> {
+        let (de, a) = plage(taille, n);
+        let o = l.lire_piece(&self.dossier, de).await?;
+        self.ouvrir(de, &o).filter(|o| o.len() as u64 == a - de)
+    }
+
     pub async fn entiere(&self, l: &Lien, taille: u64) -> Option<Secret> {
         let mut tout = Zeroizing::new(Vec::with_capacity(taille as usize));
         for n in 0..segments_utiles(taille) as u32 {
-            let de = plage(taille, n).0;
-            let o = l.lire_piece(&self.dossier, de).await?;
-            tout.extend_from_slice(&self.ouvrir(de, &o)?);
+            tout.extend_from_slice(&self.segment(l, taille, n).await?);
         }
         (tout.len() as u64 == taille).then_some(tout)
     }

@@ -4,46 +4,46 @@ import Flutter
 import Security
 import UIKit
 
+struct Refus: Error {}
+
+/// Sur `fil`, jamais sur celui de l'affichage ; rien d'un échec n'en sort.
+func hors(_ fil: DispatchQueue, _ rend: @escaping FlutterResult, _ f: @escaping () throws -> Any?) {
+  fil.async {
+    let r = Result { try f() }
+    DispatchQueue.main.async {
+      switch r {
+      case .success(let x): rend(x is Void ? nil : x)
+      case .failure: rend(FlutterError(code: "refus", message: nil, details: nil))
+      }
+    }
+  }
+}
+
 /// Ce que l'app demande au téléphone (`lib/hote/plateforme.dart`) : trousseau, puce, passkeys.
 /// Un échec ne rend que son nom, jamais le texte du système.
 final class Plateforme: NSObject {
   private let fil = DispatchQueue(label: "shhgone.plateforme")
   private var enCours: FlutterResult?
 
-  private struct Refus: Error {}
-
   func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
     let a = appel.arguments as? [String: Any] ?? [:]
     let nom = a["nom"] as? String ?? ""
     switch appel.method {
-    case "telephone": hors(rend) { try self.telephone() }
-    case "lis": hors(rend) { try self.lis(nom).map { FlutterStandardTypedData(bytes: $0) } }
+    case "telephone": hors(fil, rend) { try self.telephone() }
+    case "lis": hors(fil, rend) { try self.lis(nom).map { FlutterStandardTypedData(bytes: $0) } }
     case "garde":
       let cle = (a["cle"] as? FlutterStandardTypedData)?.data
-      hors(rend) {
+      hors(fil, rend) {
         try self.garde(nom, cle)
         return nil
       }
-    case "puce": hors(rend) { FlutterStandardTypedData(bytes: try self.publique()) }
+    case "puce": hors(fil, rend) { FlutterStandardTypedData(bytes: try self.publique()) }
     case "signe":
       guard let o = (a["enonce"] as? FlutterStandardTypedData)?.data else { return rend(nil) }
-      hors(rend) { FlutterStandardTypedData(bytes: try self.signe(o)) }
+      hors(fil, rend) { FlutterStandardTypedData(bytes: try self.signe(o)) }
     case "creePasskey": passkey(a["options"] as? String, rend, creation: true)
     case "utilisePasskey": passkey(a["options"] as? String, rend, creation: false)
     default: rend(FlutterMethodNotImplemented)
-    }
-  }
-
-  /// La puce peut prendre du temps : jamais sur le fil d'affichage.
-  private func hors(_ rend: @escaping FlutterResult, _ f: @escaping () throws -> Any?) {
-    fil.async {
-      let r = Result { try f() }
-      DispatchQueue.main.async {
-        switch r {
-        case .success(let x): rend(x)
-        case .failure: rend(FlutterError(code: "refus", message: nil, details: nil))
-        }
-      }
     }
   }
 

@@ -15,7 +15,10 @@ typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) b
 enum Fonction {
   // dans une discussion
   photos,
+  videos,
+  camera,
   vocaux,
+  vueUnique,
   documents,
   lieux,
   fiches,
@@ -118,7 +121,9 @@ abstract class Source extends ChangeNotifier {
   /// Le micro n'est ouvert que de [prendsVocal] à la pause, à l'envoi ou à l'abandon.
   ValueListenable<Prise?> get prise => _sansPrise;
   static final _sansPrise = ValueNotifier<Prise?>(null);
-  void prendsVocal(String discussion) {}
+
+  /// Faux : la personne n'a pas permis le micro.
+  Future<bool> prendsVocal(String discussion) async => false;
   void pauseVocal(bool oui) {}
   void uneEcoute(bool oui) {}
 
@@ -128,6 +133,10 @@ abstract class Source extends ChangeNotifier {
 
   /// Ferme le micro et rend ce qui a été dit, avec [voix] ou, sinon, la voix des réglages.
   Vocal finisVocal({Voix? voix}) => const Vocal(Duration.zero, []);
+
+  /// Fait entendre un vocal à partir de [de] ; faux : il n'est pas là. Un seul à la fois.
+  Future<bool> joueVocal(Vocal v, Duration de, double vitesse) async => true;
+  void arreteVocal() {}
 
   /// Reste sur ce téléphone et part à [quand] ; l'autre reçoit un message ordinaire.
   void programme(String discussion, Contenu c, DateTime quand, {String? repond}) {}
