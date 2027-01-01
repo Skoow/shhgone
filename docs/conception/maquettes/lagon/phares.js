@@ -33,18 +33,25 @@ function pasElle(x, d) {
   const n = NOMS[x.qui], appel = x.nom === "appel"; OSES.delete(x.qui); VERIF.delete(x.qui); PERDU.add(x.qui); preuveAppel(x, false); plusVerifie(x, d);
   x.feuille(`<h2>${/ajouté|deux fois/.test(d) ? "C'est peut-être quelqu'un d'autre" : `Ce n'est sans doute pas ${n}`}</h2><p class="aide">${d} Mieux vaut ne rien envoyer d'important avant d'avoir revérifié.</p>${appel ? `<div class="deux"><button class="p danger" data-fin="1" data-va="conversation" data-r="1">Raccrocher</button><button data-a="ferme">Rester</button></div>` : gros("OK", "ferme")}`);
 }
+// Où effacer : deux lignes, les mêmes pour un message et pour toute la discussion.
+const ouEff = (i, t, d, a, p = "") => `<button data-a="${a}" ${p}>${duo2(i)}<span><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${ic("caret-right")}</button>`;
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },
   // Sélection : transférer ou supprimer. Les messages protégés et à vue unique ne se transfèrent pas.
   choisirmsg(x) {
     const deja = x.cible; x.ferme(); const c = $(".conv", x.el); if (c.classList.contains("tri")) return; c.classList.add("tri");
-    $(".pose", c).insertAdjacentHTML("beforeend", `<div class="barchoix verre"><button data-a="finchoix" aria-label="Annuler">${ic("x")}</button><b></b>${[["share-fat", "Transférer", "transfere"], ["trash", "Supprimer", "supchoix"]].map(([i, t, a]) => `<button data-a="${a}" disabled>${ic(i)}${t}</button>`).join("")}</div>`);
-    $$(".b", c).forEach((b) => { b.insertAdjacentHTML("beforeend", `<button class="cocheb" role="checkbox" aria-checked="${b === deja}" data-a="cochemsg" aria-label="Choisir ce message">${ic("check")}</button>`); }); x.cible = null; ACT.compteChoix(x);
+    $(".pose", c).insertAdjacentHTML("beforeend", `<div class="barchoix"><button data-a="finchoix" aria-label="Annuler">${ic("x")}</button><b aria-live="polite"></b>${[["share-fat", "Transférer", "transfere"], ["trash", "Supprimer", "supchoix"]].map(([i, t, a]) => `<button data-a="${a}" aria-label="${t}" disabled>${ic(i)}</button>`).join("")}</div>`);
+    $$(".b", c).forEach((b) => { b.insertAdjacentHTML("beforeend", `<button class="cocheb" role="checkbox" aria-checked="${b === deja}" data-a="cochemsg" aria-label="Choisir ce message" style="--cx:${b.offsetLeft - 14}px">${ic("check")}</button>`); }); x.cible = null; ACT.compteChoix(x);
   },
-  finchoix(x) { $(".conv", x.el).classList.remove("tri"); $$(".barchoix,.cocheb", x.el).forEach((e) => e.remove()); },
+  finchoix(x) { $(".conv", x.el)?.classList.remove("tri"); $$(".barchoix,.cocheb", x.el).forEach((e) => e.remove()); },
   cochemsg(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); ACT.compteChoix(x); },
-  compteChoix(x) { const l = choisis(x); $(".barchoix b", x.el).textContent = l.length || ""; $$(".barchoix [data-a]:not([data-a=finchoix])", x.el).forEach((b) => (b.disabled = !l.length || (b.dataset.a === "transfere" && l.some(secret)))); },
-  supchoix(x) { const l = choisis(x); ACT.finchoix(x); l.forEach((b) => x.efface(b, !b.matches(".moi"))); },
+  compteChoix(x) { const l = choisis(x); $(".barchoix b", x.el).textContent = l.length ? `${l.length} choisi${l.length > 1 ? "s" : ""}` : "Choisir des messages"; $$(".barchoix [data-a]:not([data-a=finchoix])", x.el).forEach((b) => (b.disabled = !l.length || (b.dataset.a === "transfere" && l.some(secret)))); },
+  supchoix(x) { ACT.demandesup(x, choisis(x)); },
+  // Ce qui va partir se revoit en petit, puis deux choix : chez soi, ou partout si la règle le permet.
+  demandesup(x, l) {
+    x.supl = l; const g = GROUPES[x.qui], n = l.length, nom = NOMS[x.qui], tous = !g || g.a.includes("moi") || l.every((b) => b.matches(".moi")), vus = l.slice(0, 3);
+    x.feuille(`<h2>Supprimer ${n > 1 ? `${n} messages` : "ce message"} ?</h2><div class="supv">${vus.map((b) => `<p class="${b.matches(".moi") ? "moi" : ""}">${$(".vue", b) ? `<img src="${$(".vue", b).src}" alt="">` : ""}<span>${esc(x.resume(b))}</span></p>`).join("")}${n > 3 ? `<small>et ${n - 3} autre${n > 4 ? "s" : ""}</small>` : ""}</div><div class="ouquoi">${ouEff("user", "Pour moi", x.qui === "notes" ? "" : g ? "Toujours visible par les autres" : `Toujours visible par ${nom}`, "supprime")}${x.qui === "notes" ? "" : ouEff("users", g ? "Pour tous" : "Pour les deux", tous ? (g ? "Effacé chez tous les membres" : `Effacé aussi chez ${nom}`) : "Seulement pour vos propres messages", "supprime", tous ? 'data-tous="1"' : "disabled")}</div>`);
+  },
   transfere(x) { x.feuille(`<h2>Transférer à</h2>${liste(CONTACTS.filter((k) => !partis.has(k) && !caches.has(k) && k !== x.qui), "transfereok")}`); },
   transfereok(x, b) { const l = choisis(x).map((m) => { const p = $(".peau", m).cloneNode(true); $$(".pied,.reaction,.citation,.mince,.de,.trb.pris", p).forEach((e) => e.remove()); return [p.innerHTML, m.matches(".photo") ? "photo" : ""]; }); ACT.finchoix(x); x.ferme(); x.va("conversation", { qui: b.dataset.k }); l.forEach(([h, c], i) => x.plus(() => x.ajoute(h, c), 160 * i)); },
   // Une personne se signale une seule fois : un motif, et un texte si on veut (obligatoire pour « Autre »).

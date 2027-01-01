@@ -17,7 +17,7 @@ const INFOS = {
   delai: "Délai sans utiliser l'app, ouverte ou non, avant de redemander Face ID. « Immédiat » : dès que l'app est quittée. Jamais pendant un appel, un vocal ou une vidéo. En cas d'échec, le code du téléphone ouvre l'app.",
   accord: "Un groupe n'est jamais rejoint sans accord, même sur invitation d'un contact.",
   apercu: "Le titre et l'image d'un lien sont préparés sur le téléphone qui l'envoie, puis chiffrés.",
-  cachees: "Pour les afficher : saisir ce code dans Rechercher, en haut de Discussions, puis valider avec la touche Rechercher du clavier.",
+  cachees: "Une discussion cachée disparaît de Discussions, Contacts et Appels. Pour la revoir, le code se tape dans Rechercher, en haut de Discussions, puis se valide au clavier. Une position partagée reste visible sur la Carte.",
   tout: "Efface les messages envoyés chez les autres, les discussions de ce téléphone et les groupes. Conservés : le compte, les contacts et les trajets enregistrés.",
   volume: "Cinq appuis rapides sur le bouton de volume bas ouvrent « Tout effacer », même téléphone verrouillé. Une confirmation est toujours demandée.",
   suppr: "Suppression définitive : nom, contacts, discussions et trajets. Un compte jamais ouvert pendant 14 mois est aussi supprimé.",
@@ -195,7 +195,7 @@ function glisseLigne(x, l, e) {
   glisse(x, e, () => {
     if (l.closest(".idg")) return l.closest(".idg");
     const g = document.createElement("div"), k = l.dataset.q, rendu = archives.has(k); g.className = "idg disc";
-    g.innerHTML = `<div class="idp"><div class="ida"><button data-a="nettdisc" data-k="${k}">${ic("broom")}<span>Nettoyer</span></button>${caches.has(k) ? `<button data-a="decache" data-k="${k}">${ic("eye")}<span>Ne plus cacher</span></button>` : `<button data-a="archive" data-k="${k}">${ic(rendu ? "arrow-u-up-left" : "archive")}<span>${rendu ? "Désarchiver" : "Archiver"}</span></button>`}${glisseSup("supdisc", `data-k="${k}"`)}</div></div>`;
+    g.innerHTML = `<div class="idp"><div class="ida"><button data-a="nettdisc" data-k="${k}">${ic("broom")}<span>Nettoyer</span></button>${caches.has(k) ? `<button data-a="decache" data-k="${k}">${ic("eye")}<span>Ne plus cacher</span></button>` : `<button data-a="archive" data-k="${k}">${ic(rendu ? "arrow-u-up-left" : "archive")}<span>${rendu ? "Désarchiver" : "Archiver"}</span></button>`}${GROUPES[k] ? `<button class="d" data-a="quitterdisc" data-k="${k}">${ic("sign-out")}<span>Quitter</span></button>` : glisseSup("supdisc", `data-k="${k}"`)}</div></div>`;
     l.before(g); g.firstElementChild.prepend(l); return g;
   });
 }
@@ -458,7 +458,7 @@ const ACT = {
   },
   // contacts
   ajouter(x, b) { const k = b.dataset.k; x.demandeA = b; x.feuille(`${nomPersonne(k)}<p class="etiq">Votre message pour ${NOMS[k]}</p>${mots("mots", b.closest(".b") ? `C'est ${NOMS.moi}, j'ai ton contact par ${NOMS[b.closest(".b").dataset.de || x.qui]}.` : "")}${gros("Envoyer la demande", "envoiedem", "", `data-k="${k}"`)}`); },
-  envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.classList.add("fait"); c.innerHTML = `${ic("check")}<span>Demande envoyée</span>`; const b = c.closest(".b"); if (b) setTimeout(() => x.efface(b), 2200); } else if (c?.closest(".resul")) { c.disabled = true; $(".m>span", c).textContent = "Demande envoyée"; $(":scope>.ic", c).outerHTML = ic("check"); } else x.dit("Demande envoyée"); },
+  envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.classList.add("fait"); c.innerHTML = `${ic("check")}<span>Demande envoyée</span>`; const b = c.closest(".b"); if (b) setTimeout(() => x.efface(b), 2200); } else if (c?.closest(".resul")) { c.disabled = true; $(".m>span", c).textContent = "Demande envoyée"; $(":scope>.ic", c).outerHTML = ic("check"); } else { if (c?.closest(".finb")) { c.disabled = true; c.textContent = "Demandé"; } x.dit("Demande envoyée"); } },
   monlien(x) { x.feuille(`<h2>Mon lien${PI}</h2><p class="aide" hidden>La personne qui l'ouvre devient un contact. Lien à usage unique, renouvelé à chaque ouverture de cette fenêtre.</p><p class="aide">Pour une seule personne, pendant 24 h.</p>${champLien()}`); },
   finedite(x) { x.finEdite(); },
   copielien(x, b) { navigator.clipboard?.writeText("https://" + b.previousElementSibling.textContent).catch(() => {}); x.fait(b, ""); },
@@ -656,6 +656,8 @@ const ACT = {
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
   secoursfin(x) { x.ferme(); x.va("secours"); x.dit("Terminé. Les contacts sont informés."); },
+  fermecom(x, b) { commune.add(b.dataset.k); retireBarre(x, b.closest(".finb")); },
+  pasappel(x) { x.dit("Appels entre contacts seulement", 0, 0, "phone-x"); },
   mesnotes(x) { x.va("conversation", { qui: "notes" }); },
   // Photo anti-capture : floue, elle ne se révèle que sous le doigt. Une capture d'écran n'en prend qu'un morceau.
   anti(x) {
@@ -664,8 +666,10 @@ const ACT = {
   },
   finanti(x) { $(".anti", x.el).remove(); },
   // Nettoyer : chez moi seulement, ou chez nous deux. Rien ne reste sur le serveur dans les deux cas.
-  nettoyer(x) { const g = GROUPES[x.qui]; x.feuille(`<h2>Nettoyer la discussion</h2><button class="ligne" data-a="nettmoi"><span>Pour moi</span><small>Sur ce téléphone${ic("caret-right")}</small></button><button class="ligne" data-a="vider"><span>${g ? "Mes messages, chez tous" : "Pour nous deux"}</span><small>${g ? "" : "Chez " + NOMS[x.qui] + " aussi"}${ic("caret-right")}</small></button>`); },
-  nettmoi(x) { x.ferme(); x.nettoie(); },
+  // Deux choix, puis une confirmation qui redit ce qui part, et d'où.
+  nettoyer(x) { const g = GROUPES[x.qui]; if (x.qui === "notes") return ACT.nettconf(x, { dataset: {} }); x.feuille(`<h2>Nettoyer la discussion</h2><div class="ouquoi">${ouEff("user", "Pour moi", g ? "Le groupe garde la sienne" : `${NOMS[x.qui]} garde la sienne`, "nettconf")}${ouEff("users", g ? "Pour tous" : "Pour les deux", g ? "Vos messages, chez chacun" : `Effacée aussi chez ${NOMS[x.qui]}`, "nettconf", 'data-tous="1"')}</div>`); },
+  nettconf(x, b) { const q = x.qui, g = GROUPES[q], tous = b.dataset.tous && q !== "notes", n = $$(".b:not(.efface)", x.filDe(q)).length, quoi = q === "notes" ? `${n} note${n > 1 ? "s" : ""}` : `${n} message${n > 1 ? "s" : ""}`;
+    x.feuille(`<h2>Tout effacer ?</h2><div class="dessinf">${duo2("broom")}<p><b>${quoi}</b>${q === "notes" ? "Sur ce téléphone" : !tous ? "Sur ce téléphone seulement" : g ? "Ici, et vos messages chez tous les membres" : `Ici et chez ${NOMS[q]}`}</p></div><div class="deux"><button class="p danger" data-a="vide">Effacer</button><button data-a="ferme">Annuler</button></div>`); },
   medias(x) { x.feuille(`<h2>Photos et fichiers</h2><p class="aide">Ce qui n'est pas encore effacé.</p><div class="grillem">${[[scene, "52 min", .86], [scene, "23 h", .96], [`<span class="fichm">${rondf(fichier("Devis.pdf"))}Devis.pdf</span>`, "6 j", .85]].map(([c, r, p]) => `<span class="tuile">${c}<small class="reste"><i style="--p:${p}"></i>${r}</small></span>`).join("")}</div>`); },
   communs(x) { const q = x.qui, l = communs(q); x.feuille(`<h2>Groupes en commun</h2><div class="choixc">${l.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b></span></button>`).join("")}</div>${gros("Créer un groupe avec " + NOMS[q], "@nvgroupe")}`); },
   codeannule(x) { x.va(x.code.retour || "verrou", { retour: 1 }); },
