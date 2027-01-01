@@ -1,0 +1,20 @@
+[package]
+name = "shhdrop-pont"
+version = "0.1.0"
+description = "Liaison C du moteur de la messagerie, pour l'app Flutter (dart:ffi)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# Android et Linux : bibliothèque partagée ; iOS : archive statique ; rlib : essais.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+# Aucune crate nouvelle : toutes sont déjà compilées par shhdrop-messagerie, mêmes versions.
+[dependencies]
+shhdrop-core = { path = "../core" }
+shhdrop-messagerie = { path = "../messagerie" }
+serde_json = "1"
+zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
+getrandom = { version = "=0.4.4", default-features = false }

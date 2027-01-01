@@ -1853,6 +1853,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "shhdrop-pont"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "serde_json",
+ "shhdrop-core",
+ "shhdrop-messagerie",
+ "zeroize",
+]
+
+[[package]]
 name = "shhdrop-salon"
 version = "0.1.0"
 dependencies = [

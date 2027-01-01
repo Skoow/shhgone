@@ -5,7 +5,7 @@
 # shhdrop-messagerie : logique du client de la messagerie pour les apps (machine à états pure :
 # événements, actions ; engine/messagerie/README.md), sans liaison WebAssembly : le site ne s'en sert pas.
 [workspace]
-members = ["core", "messagerie", "salon", "wasm"]
+members = ["core", "messagerie", "pont", "salon", "wasm"]
 resolver = "2"
 
 [workspace.package]

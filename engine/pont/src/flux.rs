@@ -1,0 +1,250 @@
+//! Cérémonies en plusieurs pas (inscription, entrée, geste) : écrites d'une traite en `async`, avancées
+//! à la main à chaque événement. Attendre, c'est demander une action à l'hôte et lire sa réponse.
+use crate::trame::{Secret, Sortie};
+use serde_json::{Value, json};
+use shhdrop_core::encoding::b64u;
+use shhdrop_messagerie::annuaire::{Corps, Methode, Reponse, Requete};
+use std::collections::{BTreeMap, BTreeSet};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll, Waker};
+use zeroize::Zeroizing;
+
+/// Réponse HTTP.
+pub struct Recue {
+    pub statut: u16,
+    pub corps: Vec<u8>,
+}
+
+impl Recue {
+    pub fn lue(&self) -> Reponse<'_> {
+        Reponse {
+            statut: self.statut,
+            date_ms: None,
+            corps: &self.corps,
+        }
+    }
+}
+
+/// Ce que l'hôte répond à une action numérotée.
+pub enum Rep {
+    /// `None` : pas de réponse du serveur.
+    Http(Option<Recue>),
+    /// Passkey ou puce ; `None` : abandon ou refus.
+    Octets(Option<Secret>),
+    /// Disque ou trousseau.
+    Range(bool),
+}
+
+/// Preuve anti-robot prête.
+pub struct Preuve {
+    pub altcha: String,
+    pub shown_at: String,
+    /// Le serveur la refuse avant.
+    pub des: u64,
+}
+
+#[derive(Default)]
+pub struct Partage {
+    pub t: u64,
+    pub sortie: Sortie,
+    pub session: Option<Zeroizing<String>>,
+    pub preuve: Option<Preuve>,
+    numero: u64,
+    attendus: BTreeSet<u64>,
+    reponses: BTreeMap<u64, Rep>,
+    reveils: BTreeSet<u64>,
+}
+
+impl Partage {
+    pub fn numero(&mut self) -> u64 {
+        self.numero += 1;
+        self.numero
+    }
+
+    /// Requête du moteur, telle quelle : un essai.
+    pub fn http(&mut self, q: &Requete) -> u64 {
+        let n = self.numero();
+        let methode = match q.methode {
+            Methode::Get => "GET",
+            Methode::Post => "POST",
+            Methode::Put => "PUT",
+        };
+        let mut entetes = serde_json::Map::new();
+        if let Some(s) = self.session.as_ref().filter(|_| q.session) {
+            entetes.insert("X-Shh-Session".to_owned(), json!(**s));
+        }
+        if let Some(j) = &q.jeton {
+            let jeton = format!("PrivateToken token={}", b64u(j));
+            entetes.insert("Authorization".to_owned(), json!(jeton));
+        }
+        let corps = match &q.corps {
+            Corps::Aucun => None,
+            Corps::Json(o) => Some(("application/json", o.clone())),
+            Corps::Brut(o) => Some(("application/octet-stream", Zeroizing::new(o.clone()))),
+        };
+        let rang = corps.map(|(sorte, o)| {
+            entetes.insert("Content-Type".to_owned(), json!(sorte));
+            self.sortie.poser(o)
+        });
+        self.sortie
+            .dire(json!({ "a": "http", "n": n, "methode": methode,
+            "chemin": format!("/api/{}", q.route), "entetes": entetes, "o": rang }));
+        n
+    }
+
+    /// `l` : nom sur le disque et octets scellés ; absents : effacé. D'un bloc.
+    pub fn ranger(&mut self, vider: bool, l: Vec<(String, Option<Secret>)>) -> u64 {
+        let n = self.numero();
+        let l = l.into_iter().map(|(range, o)| {
+            let rang = o.map(|o| self.sortie.poser(o));
+            json!([range, rang])
+        });
+        let l: Vec<Value> = l.collect();
+        self.sortie
+            .dire(json!({ "a": "ranger", "n": n, "vider": vider, "l": l }));
+        n
+    }
+
+    pub fn signer(&mut self, enonce: Vec<u8>) -> u64 {
+        let n = self.numero();
+        let rang = self.sortie.poser(Zeroizing::new(enonce));
+        self.sortie
+            .dire(json!({ "a": "signer", "n": n, "o": rang }));
+        n
+    }
+
+    /// Faux : personne n'attend cette réponse ici.
+    pub fn repondre(&mut self, n: u64, r: Rep) -> Result<(), Rep> {
+        if !self.attendus.remove(&n) {
+            return Err(r);
+        }
+        self.reponses.insert(n, r);
+        Ok(())
+    }
+
+    /// Prochaine heure attendue par une cérémonie.
+    pub fn reveil(&self) -> Option<u64> {
+        self.reveils.first().copied()
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Lien(Arc<Mutex<Partage>>);
+
+impl Lien {
+    pub fn prendre(&self) -> MutexGuard<'_, Partage> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn demander(&self, action: impl FnOnce(&mut Partage) -> u64) -> Rep {
+        let n = {
+            let mut p = self.prendre();
+            let n = action(&mut p);
+            p.attendus.insert(n);
+            n
+        };
+        std::future::poll_fn(|_| match self.prendre().reponses.remove(&n) {
+            Some(r) => Poll::Ready(r),
+            None => Poll::Pending,
+        })
+        .await
+    }
+
+    pub async fn http(&self, q: Requete) -> Option<Recue> {
+        match self.demander(|p| p.http(&q)).await {
+            Rep::Http(r) => r,
+            _ => None,
+        }
+    }
+
+    async fn octets(&self, action: impl FnOnce(&mut Partage) -> u64) -> Option<Secret> {
+        match self.demander(action).await {
+            Rep::Octets(o) => o,
+            _ => None,
+        }
+    }
+
+    async fn range(&self, action: impl FnOnce(&mut Partage) -> u64) -> bool {
+        matches!(self.demander(action).await, Rep::Range(true))
+    }
+
+    /// Cérémonie de passkey ; `genre` : `creer` ou `obtenir`.
+    pub async fn passkey(&self, genre: &str, options: &str) -> Option<Secret> {
+        let action = |p: &mut Partage| {
+            let n = p.numero();
+            p.sortie
+                .dire(json!({ "a": "passkey", "n": n, "genre": genre, "options": options }));
+            n
+        };
+        self.octets(action).await
+    }
+
+    pub async fn signer(&self, enonce: Vec<u8>) -> Option<Secret> {
+        self.octets(|p| p.signer(enonce)).await
+    }
+
+    /// Clé du trousseau ; absente : effacée.
+    pub async fn trousseau(&self, nom: &str, cle: Option<Secret>) -> bool {
+        let action = |p: &mut Partage| {
+            let n = p.numero();
+            let rang = cle.map(|o| p.sortie.poser(o));
+            p.sortie
+                .dire(json!({ "a": "trousseau", "n": n, "nom": nom, "o": rang }));
+            n
+        };
+        self.range(action).await
+    }
+
+    pub async fn ranger(&self, vider: bool, l: Vec<(String, Option<Secret>)>) -> bool {
+        self.range(|p| p.ranger(vider, l)).await
+    }
+
+    /// Jusqu'à l'heure monotone `a`.
+    pub async fn attendre(&self, a: u64) {
+        std::future::poll_fn(|_| {
+            let mut p = self.prendre();
+            if p.t >= a {
+                p.reveils.remove(&a);
+                return Poll::Ready(());
+            }
+            p.reveils.insert(a);
+            Poll::Pending
+        })
+        .await;
+    }
+}
+
+pub type Flot<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+pub fn avancer<T>(f: &mut Flot<T>) -> Option<T> {
+    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(x) => Some(x),
+        Poll::Pending => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn une_ceremonie_avance_a_chaque_reponse() {
+        let l = Lien::default();
+        let m = l.clone();
+        let mut f: Flot<bool> = Box::pin(async move {
+            m.attendre(50).await;
+            m.trousseau("x", None).await && m.passkey("creer", "{}").await.is_none()
+        });
+        assert!(avancer(&mut f).is_none());
+        assert_eq!(l.prendre().reveil(), Some(50));
+        l.prendre().t = 50;
+        assert!(avancer(&mut f).is_none());
+        assert_eq!(l.prendre().reveil(), None);
+        assert!(l.prendre().repondre(2, Rep::Range(true)).is_err());
+        assert!(l.prendre().repondre(1, Rep::Range(true)).is_ok());
+        assert!(avancer(&mut f).is_none());
+        assert!(l.prendre().repondre(2, Rep::Octets(None)).is_ok());
+        assert_eq!(avancer(&mut f), Some(true));
+    }
+}

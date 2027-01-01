@@ -45,7 +45,7 @@ impl Contenu for Profil {
 /// Modification du contenu, rejouée sur le coffre du serveur après un conflit : elle ne dépend
 /// que de la valeur qu'on lui donne. Faux : elle ne s'applique pas à ce contenu, rien n'est écrit
 /// ([`Erreur::Refusee`]).
-pub type Modification<T> = Box<dyn Fn(&mut T) -> bool>;
+pub type Modification<T> = Box<dyn Fn(&mut T) -> bool + Send>;
 
 /// Lecture ou écriture ratée chez l'app.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

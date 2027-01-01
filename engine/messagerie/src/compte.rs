@@ -101,8 +101,9 @@ pub(crate) fn credential(octets: &[u8]) -> Resultat<Value> {
     Ok(c.into())
 }
 
-/// Dans la réponse du système : identifiant de la passkey, sortie PRF, et vrai si elle est annoncée.
-pub(crate) fn passkey_lue(octets: &[u8]) -> Resultat<(Vec<u8>, Option<Cle>, bool)> {
+/// Dans la réponse du système : identifiant de la passkey, sortie PRF (SECRET), et vrai si elle est
+/// annoncée.
+pub fn passkey_lue(octets: &[u8]) -> Resultat<(Vec<u8>, Option<Cle>, bool)> {
     let mut v: Value = serde_json::from_slice(octets).map_err(|_| INVALIDE)?;
     let id = dec(v.get("rawId"));
     let prf = &v["clientExtensionResults"]["prf"];
