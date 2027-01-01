@@ -279,8 +279,14 @@ Essais sur de vrais téléphones
   de vrais réseaux.
 - Bannir le téléphone (DEC D42-208) : serveur fait, éteint (`2026-12-25-attestation-design.md` §7.1). Reste : clé DeviceCheck d'Apple, bêta du
   rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app.
+- **Pauses, message à tous, mise à jour obligatoire** (DEC D42-277) : serveur et panneau faits. App : lire `pauses`, `message` et `version_min` dans
+  `GET /api/status`, à l'ouverture puis au retour dans l'app, et sur 503 `frozen` ou 403 `app_outdated` ; ne plus envoyer de message ni de position en pause, sauf « Appeler à l'aide ».
+- **Accès offerts** (rubrique « Offerts » de la maquette) : rien n'est codé, le serveur n'a plus rien pour porter le droit depuis le retrait de Plus et Pro (D42-216). Il manque, avec les
+  achats : un droit Confort attaché au compte (fin, origine achetée ou offerte) ; un lien à usage unique gardé en empreinte, lié au compte qui l'ouvre ; ce que le serveur donne en plus
+  quand ce droit est là ; son retrait et son décompte dans le panneau. Le nom « pour t'y retrouver » de la maquette serait une donnée personnelle gardée au serveur : à remplacer par
+  un numéro. Question : le serveur saura donc quels comptes ont Confort, ce que le registre doit dire.
 - Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : présentation, restauration et historique d'un an faits. Reste à coder : comptes robots,
-  interrupteurs (messages, appels, position, contacts, achats), message à tous, version minimale, historique de 5 ans (à lire dans les totaux par mois, déjà
+  achats en pause (avec les achats), historique de 5 ans (à lire dans les totaux par mois, déjà
   gardés sans limite), paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
 - Signalement (DEC D42-208, `docs/conception/specs/2026-12-31-blocages-design.md`) : serveur et panneau faits, fermés (`SHH_SIGNALEMENTS`). Reste (§8) : moteur et

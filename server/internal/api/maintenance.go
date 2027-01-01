@@ -3,6 +3,7 @@ package api
 import (
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -18,7 +19,7 @@ type offres struct{ appels, compte bool }
 
 // États d'un service, page « État du service » du site et apps : « ok » ; « maintenance »
 // (redémarrage imminent : nouvelles créations fermées, ce qui est en cours continue) ;
-// « suspendu » (nouveaux comptes et nouveaux fichiers gelés par l'administrateur) ; « ferme » (service
+// « suspendu » (en pause, par l'administrateur) ; « ferme » (service
 // pas ouvert sur ce serveur). Rien d'autre (ni version, ni charge, ni erreur) : ce que dit ce
 // serveur de lui-même, sans détail interne.
 const (
@@ -51,14 +52,17 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 		imminente = e.Imminente
 	}
 	ferme := s.porte.Etat()
-	gel := maintenance.Gele(s.gelComptes)
-	etat := func(ouvert, gelable bool) string {
+	pauses, vmin := s.gels.Pauses(), ""
+	if v := s.versionMin.Etat(); v != (maintenance.Version{}) {
+		vmin = v.String()
+	}
+	etat := func(ouvert bool, fonction string) string {
 		switch {
 		case !ouvert:
 			return etatFerme
 		case imminente, ferme != nil:
 			return etatMaintenance
-		case gelable && gel:
+		case slices.Contains(pauses, fonction):
 			return etatSuspendu
 		}
 		return etatOK
@@ -68,7 +72,13 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 		Services    services `json:"services"`
 		// Ferme : tout est fermé (D42-267), et ce qu'en dit l'exploitant.
 		Ferme *maintenance.Fermeture `json:"ferme,omitempty"`
-	}{a, services{Appels: etat(s.offres.appels, false), Compte: etat(s.offres.compte, true)}, ferme})
+		// Pauses : fonctions en pause (maintenance.Fonctions) ; l'app dit laquelle, et cesse de la proposer.
+		Pauses []string `json:"pauses,omitempty"`
+		// Message à tous, une ligne en haut de l'app ; VersionMin : en dessous, l'app demande à être mise à jour.
+		Message    string `json:"message,omitempty"`
+		VersionMin string `json:"version_min,omitempty"`
+	}{a, services{Appels: etat(s.offres.appels, maintenance.Appels), Compte: etat(s.offres.compte, maintenance.Comptes)}, ferme,
+		pauses, s.message.Etat(), vmin})
 }
 
 // refusMaintenance : en mode « redémarrage imminent », répond 503 {"error":"maintenance",
@@ -90,9 +100,9 @@ func (s *server) refusMaintenance(w http.ResponseWriter) bool {
 	return true
 }
 
-// refusGel : 503 frozen si l'exploitant a gelé les nouveaux comptes.
-func (s *server) refusGel(w http.ResponseWriter) bool {
-	if !maintenance.Gele(s.gelComptes) {
+// refusGel : 503 frozen si l'exploitant a mis la fonction en pause.
+func (s *server) refusGel(w http.ResponseWriter, fonction string) bool {
+	if !s.gels.Gele(fonction) {
 		return false
 	}
 	writeErr(w, http.StatusServiceUnavailable, "frozen")

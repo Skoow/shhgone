@@ -84,7 +84,7 @@ func TestServeRefusesForeignDataDir(t *testing.T) {
 	startServe(t, baseCfg(filepath.Join(t.TempDir(), "neuf")))
 	startServe(t, baseCfg(t.TempDir()))
 	dir := t.TempDir()
-	for _, nom := range []string{maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme, "maintenance", "stats.db", "stats.db-wal"} {
+	for _, nom := range []string{"gel-comptes", "gel-position", maintenance.Ferme, maintenance.Message, maintenance.VersionMin, "maintenance", "stats.db", "stats.db-wal"} {
 		os.WriteFile(filepath.Join(dir, nom), nil, 0o600)
 	}
 	startServe(t, baseCfg(dir))
@@ -383,7 +383,7 @@ func TestDurcissementMemoireNonDesactivableEnProduction(t *testing.T) {
 		!strings.Contains(erreurs.String(), "SHH_DISABLE_DUMPABLE_HARDENING") {
 		t.Fatalf("admin en production avec le durcissement éteint : code %d, %q", code, erreurs.String())
 	}
-	if _, err := os.Stat(filepath.Join(cfg.DataDir, maintenance.GelComptes)); err == nil {
+	if _, err := os.Stat(maintenance.Gels(cfg.DataDir).Fichier(maintenance.Comptes)); err == nil {
 		t.Fatal("commande exécutée malgré le refus")
 	}
 	// Hors production (essais) : permise.

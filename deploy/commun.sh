@@ -985,9 +985,9 @@ mettre_en_service() {
 			fi
 		fi
 		local q
-		for q in comptes fichiers; do
+		for q in comptes contacts messages appels fichiers position; do
 			if [ -e "$donnees/gel-$q" ]; then
-				bilan_lignes+=("Nouveaux $q GELÉS ; pour les rouvrir : sudo $depot/deploy/deploy.sh admin unfreeze $q")
+				bilan_lignes+=("En pause : $q ; pour rétablir : sudo $depot/deploy/deploy.sh admin unfreeze $q")
 			fi
 		done
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.

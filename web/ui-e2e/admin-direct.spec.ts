@@ -15,7 +15,7 @@ test.describe.configure({ mode: "serial" });
 
 // Changer de page sans recharger ; la session reste ouverte.
 const aller = (page: Page, ancre: string) => page.goto(`${srv.adminOrigin}/#${ancre}`);
-const etatGel = (page: Page) => page.locator("#p-commandes-comptes .tete .sous");
+const etatPause = (page: Page) => page.locator("#p-commandes-comptes .tete .sous");
 
 async function ouvrir(page: Page): Promise<void> {
   await page.goto(srv.adminOrigin! + "/#commandes/comptes");
@@ -28,30 +28,30 @@ async function ouvrir(page: Page): Promise<void> {
 // L'état relu en boucle peut être en route quand l'essai finit.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
-test("deux onglets : un gel se voit dans l'autre en moins d'une seconde, sans changer une confirmation en cours", async ({ context }) => {
+test("deux onglets : une pause se voit dans l'autre en moins d'une seconde, sans changer une confirmation en cours", async ({ context }) => {
   const [a, b] = [await context.newPage(), await context.newPage()];
   await ouvrir(a);
   await ouvrir(b);
-  const [ga, gb] = [a.locator("#gel-comptes"), b.locator("#gel-comptes")];
+  const [ga, gb] = [a.locator("#pause-comptes"), b.locator("#pause-comptes")];
   await gb.click();
-  await expect(gb).toHaveText("Confirmer : geler");
+  await expect(gb).toHaveText("Confirmer : mettre en pause");
   await ga.dblclick(); // un double-clic arme, il ne confirme pas
-  await expect(ga).toHaveText("Confirmer : geler");
+  await expect(ga).toHaveText("Confirmer : mettre en pause");
   await a.waitForTimeout(500);
   const t = Date.now();
   await ga.click();
-  await expect(ga).toHaveText("Rétablir");
-  await expect(etatGel(b)).toHaveText("Gelés", { timeout: 1000 });
+  await expect(ga).toHaveText("Reprendre");
+  await expect(etatPause(b)).toHaveText("En pause", { timeout: 1000 });
   expect(Date.now() - t).toBeLessThan(1500);
-  await gb.click(); // l'action armée reste « geler » : jamais l'inverse de ce qui est écrit
-  await expect(b.locator("#gel-comptes-resultat")).toHaveText("Nouveaux comptes gelés.");
-  await expect(gb).toHaveText("Rétablir");
+  await gb.click(); // l'action armée reste « mettre en pause » : jamais l'inverse de ce qui est écrit
+  await expect(b.locator("#pause-comptes-resultat")).toHaveText("En pause.");
+  await expect(gb).toHaveText("Reprendre");
   await expect(gb).toBeFocused();
   await b.goto("about:blank");
   await ga.click();
   await a.waitForTimeout(500);
   await ga.click();
-  await expect(etatGel(a)).toHaveText("Ouverts");
+  await expect(etatPause(a)).toHaveText("Ouverts");
 });
 
 test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas pendant la coupure", async ({ page }) => {
@@ -64,8 +64,8 @@ test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas 
   await expect(page.locator("#perdu")).toBeVisible();
   await expect(page.locator("#fraicheur")).toHaveText(/^Figé depuis/);
   await expect(page.locator(".serveur:not([aria-disabled=true])")).toHaveCount(0);
-  await page.locator("#gel-comptes").click({ force: true });
-  await expect(page.locator("#gel-comptes")).toHaveText("Geler");
+  await page.locator("#pause-comptes").click({ force: true });
+  await expect(page.locator("#pause-comptes")).toHaveText("Mettre en pause");
   expect(jetons).toBeLessThanOrEqual(3); // les lectures déjà lancées
   const avant = jetons;
   await page.waitForTimeout(2500);
@@ -73,23 +73,58 @@ test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas 
   await page.unroute("**/*");
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
   await expect(page.locator("#perdu")).toBeHidden();
-  await expect(page.locator("#gel-comptes")).toHaveAttribute("aria-disabled", "false");
+  await expect(page.locator("#pause-comptes")).toHaveAttribute("aria-disabled", "false");
 });
 
 test("une coupure se voit à la première lecture ratée ; « Confirmer » n'envoie plus rien", async ({ page }) => {
   await ouvrir(page);
-  await page.click("#gel-comptes");
+  await page.click("#pause-comptes");
   let actions = 0;
   await page.route("**/api/**", (r) => {
-    if (r.request().url().includes("freeze")) actions++;
+    if (r.request().url().includes("/api/pause")) actions++;
     return r.abort();
   });
   await expect(page.locator("#perdu")).toBeVisible({ timeout: 1000 });
-  await expect(page.locator("#gel-comptes")).toHaveText("Geler");
-  await page.locator("#gel-comptes").dispatchEvent("click");
+  await expect(page.locator("#pause-comptes")).toHaveText("Mettre en pause");
+  await page.locator("#pause-comptes").dispatchEvent("click");
   await page.waitForTimeout(500);
-  await page.locator("#gel-comptes").dispatchEvent("click");
+  await page.locator("#pause-comptes").dispatchEvent("click");
   expect(actions).toBe(0);
+});
+
+test("pauses, message à tous et version minimale : dits par le serveur à l'app, puis retirés", async ({ page }) => {
+  await ouvrir(page);
+  const etat = async () => (await (await fetch(srv.origin + "/api/status")).json()) as Record<string, unknown>;
+  const confirmer = async (id: string) => {
+    await page.click(id);
+    await expect(page.locator(id)).toContainText("Confirmer");
+    await page.waitForTimeout(450);
+    await page.click(id);
+  };
+  for (const f of ["messages", "appels", "position", "contacts"]) {
+    await aller(page, "commandes/" + f);
+    await confirmer("#pause-" + f);
+    await expect(page.locator(`#pause-${f}-resultat`)).toHaveText("En pause.");
+    expect((await etat()).pauses).toEqual([f]);
+    await expect(page.locator(`#pause-${f}`)).toHaveText("Reprendre");
+    await confirmer("#pause-" + f);
+    await expect(page.locator(`#pause-${f}-resultat`)).toHaveText("C’est reparti.");
+    expect((await etat()).pauses).toBeUndefined();
+  }
+  for (const [q, champ, faux, texte] of [["message", "message", "", "Coupure prévue à 22 h."], ["version", "version_min", "1.4", "1.4.0"]]) {
+    await aller(page, "commandes/" + q);
+    await expect(page.locator(`#${q}-retirer`)).toBeHidden();
+    await page.fill(`#${q}-texte`, faux);
+    await page.click(`#${q}-poser`);
+    await expect(page.locator(`#${q}-poser`)).not.toContainText("Confirmer");
+    await page.fill(`#${q}-texte`, texte);
+    await confirmer(`#${q}-poser`);
+    await expect(page.locator(`#p-commandes-${q} .tete .sous`)).toContainText(texte);
+    await expect.poll(async () => (await etat())[champ]).toBe(texte);
+    await confirmer(`#${q}-retirer`);
+    await expect(page.locator(`#${q}-resultat`)).toHaveText("Retiré.");
+    await expect.poll(async () => (await etat())[champ]).toBeUndefined();
+  }
 });
 
 test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) => {

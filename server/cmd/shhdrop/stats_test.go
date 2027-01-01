@@ -443,17 +443,17 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	verifier("un appel")
 
 	// Gel des comptes : une inscription refusée (503). Gel des fichiers : refus dans l'app.
-	b.admin("/api/freeze/comptes", "")
-	b.admin("/api/freeze/fichiers", "")
+	b.admin("/api/pause", `{"fonction":"comptes","pause":true}`)
+	b.admin("/api/pause", `{"fonction":"fichiers","pause":true}`)
 	b.post("/api/account/signup/begin", "", b.preuve(map[string]any{}), 503)
 	x.u.RefusCapacite = 1
 	b.demande(c, boites.EnrRefus, []byte{boites.DemCreerFic}, alea(16), b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1, 1})
 	verifier("gel")
-	if s := b.etat().Sante; !s.ComptesGeles || !s.FichiersGeles || !s.FichiersActif {
+	if s := b.etat().Sante; len(s.Pauses) != 2 || !s.FichiersActif {
 		t.Fatalf("gels : %+v", s)
 	}
-	b.admin("/api/unfreeze/comptes", "")
-	b.admin("/api/unfreeze/fichiers", "")
+	b.admin("/api/pause", `{"fonction":"comptes","pause":false}`)
+	b.admin("/api/pause", `{"fonction":"fichiers","pause":false}`)
 
 	// Bannissement : le compte reste compté (bloqué 7 jours) ; levé, plus rien.
 	var ban compte.BanVue

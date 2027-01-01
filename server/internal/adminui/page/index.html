@@ -15,6 +15,10 @@
   <symbol id="d-activite" viewBox="0 0 24 24"><path d="M3 13h4l3-8 4 14 3-6h4"/></symbol>
   <symbol id="d-sante" viewBox="0 0 24 24"><path d="M12 20C5 15 3 11 4 8c1-4 6-4 8 0 2-4 7-4 8 0 1 3-1 7-8 12z"/></symbol>
   <symbol id="d-commandes" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+  <symbol id="d-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="d-carte" viewBox="0 0 24 24"><path d="M12 21c-5-6-7-9-7-12a7 7 0 0 1 14 0c0 3-2 6-7 12M12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></symbol>
+  <symbol id="d-app" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol>
+  <symbol id="d-annonce" viewBox="0 0 24 24"><path d="M4 10v4h4l8 5V5l-8 5zM19 9v6"/></symbol>
   <symbol id="d-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
   <symbol id="d-copie" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
   <symbol id="d-mise" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
@@ -271,7 +275,7 @@
             <dl class="faits" id="indicateurs"></dl>
             <div class="bulle-info" id="i-sante-vitesse" popover>
             <p>Temps mis pour répondre aux demandes courtes de la dernière heure. Sous 100 ms, personne ne le sent.</p>
-            <p>Les refus viennent du serveur plein, des inscriptions gelées ou d’une maintenance.</p>
+            <p>Les refus viennent du serveur plein, des inscriptions en pause ou d’une maintenance.</p>
           </div>
           </div>
         </article>
@@ -406,30 +410,115 @@
             </div>
           </div>
         </article>
-        <article class="page" id="p-commandes-comptes" hidden>
+        <article class="page" id="p-commandes-messages" hidden>
           <div class="lecture">
-            <p class="phrase">Gelés, personne ne peut plus s’inscrire. Les comptes existants marchent comme avant.</p>
-            <p class="note" id="maint-etat" hidden></p>
+            <p class="phrase">En pause, l’app n’envoie plus de message. Ils attendent sur le téléphone et partent à la reprise. « Appeler à l’aide » marche toujours.</p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">Les messages sont en pause, ils partiront tout seuls.</p>
+            <div class="bulle-info" id="i-commandes-messages" popover>
+              <p>L’app seule tient cette pause : le serveur ne voit pas ce qu’il y a dans un message, et le refuser couperait aussi « Appeler à l’aide ». Une app modifiée passe outre.</p>
+            </div>
           </div>
           <div class="actes">
-            <p class="resultat" id="gel-comptes-resultat" role="status"></p>
-            <button class="ambre serveur" type="button" id="gel-comptes"></button>
-          </div>
-        </article>
-        <article class="page" id="p-commandes-fichiers" hidden>
-          <div class="lecture">
-            <p class="phrase">Gelés, aucun nouveau fichier ne part. Ceux déjà envoyés se téléchargent toujours.</p>
-          </div>
-          <div class="actes">
-            <p class="resultat" id="gel-fichiers-resultat" role="status"></p>
-            <button class="ambre serveur" type="button" id="gel-fichiers"></button>
+            <p class="resultat" id="pause-messages-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-messages"></button>
           </div>
         </article>
         <article class="page" id="p-commandes-appels" hidden>
           <div class="lecture">
-            <p class="phrase">Une autorisation d’appel déjà donnée vaut jusqu’à 4 h : seul l’arrêt du relais coupe les appels en cours. Il repart à la prochaine mise en ligne.</p>
-            <p class="note">À taper sur le serveur, par SSH :</p>
-            <code class="commande">sudo docker stop shhdrop-relais-turn-1</code>
+            <p class="phrase">En pause, aucun nouvel appel ne passe. Ceux en cours vont au bout.</p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">Les appels sont en pause.</p>
+            <div class="bulle-info" id="i-commandes-appels" popover>
+              <p>Une autorisation d’appel déjà donnée vaut jusqu’à 4 h. Pour couper aussi les appels en cours, par SSH : <code>sudo docker stop shhdrop-relais-turn-1</code>. Le relais repart à la prochaine mise en ligne.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="pause-appels-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-appels"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-fichiers" hidden>
+          <div class="lecture">
+            <p class="phrase">En pause, ni photo, ni vidéo, ni document ne part. Ceux déjà envoyés se téléchargent toujours, et les messages écrits continuent.</p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">L’envoi de fichiers est en pause.</p>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="pause-fichiers-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-fichiers"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-position" hidden>
+          <div class="lecture">
+            <p class="phrase">En pause, l’app ne partage plus de position. « Appeler à l’aide » marche toujours.</p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">Le partage de position est en pause.</p>
+            <div class="bulle-info" id="i-commandes-position" popover>
+              <p>L’app seule tient cette pause : le serveur ne voit pas ce qu’il y a dans un message, et le refuser couperait aussi « Appeler à l’aide ». Une app modifiée passe outre.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="pause-position-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-position"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-comptes" hidden>
+          <div class="lecture">
+            <p class="phrase">En pause, personne ne peut créer de compte. Les comptes existants marchent comme avant.</p>
+            <p class="note" id="maint-etat" hidden></p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">Les inscriptions rouvrent bientôt.</p>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="pause-comptes-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-comptes"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-contacts" hidden>
+          <div class="lecture">
+            <p class="phrase">En pause, plus aucune demande de contact ne part. Utile contre une vague d’arnaques.</p>
+            <h4 class="titre">Ce que les gens lisent</h4>
+            <p class="dire">Les demandes de contact sont en pause.</p>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="pause-contacts-resultat" role="status"></p>
+            <button class="ambre serveur" type="button" id="pause-contacts"></button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-message" hidden>
+          <div class="lecture">
+            <p class="phrase">Une ligne en haut de l’app, chez tout le monde, jusqu’à ce qu’elle soit retirée.</p>
+            <form class="saisie" id="dire-message" autocomplete="off">
+              <label for="message-texte">Message</label>
+              <input id="message-texte" type="text" maxlength="120" required>
+            </form>
+            <div class="bulle-info" id="i-commandes-message" popover>
+              <p>120 caractères au plus, affichés tels quels, sans traduction. N’importe qui peut lire ce message, même sans compte.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="message-resultat" role="status"></p>
+            <button class="discret serveur" type="button" id="message-retirer">Retirer</button>
+            <button class="agir serveur" type="submit" form="dire-message" id="message-poser">Envoyer</button>
+          </div>
+        </article>
+        <article class="page" id="p-commandes-version" hidden>
+          <div class="lecture">
+            <p class="phrase">Une app plus ancienne demande à être mise à jour avant de s’ouvrir. À garder pour une faille grave.</p>
+            <form class="saisie" id="dire-version" autocomplete="off">
+              <label for="version-texte">Version minimale</label>
+              <input id="version-texte" type="text" inputmode="decimal" maxlength="17" placeholder="1.4.0" pattern="\d{1,5}\.\d{1,5}\.\d{1,5}" required>
+            </form>
+            <div class="bulle-info" id="i-commandes-version" popover>
+              <p>Le serveur refuse les versions plus anciennes. Une version qui n’existe pas encore dans les magasins bloque tout le monde.</p>
+              <p>L’app dit elle-même sa version : une app modifiée peut mentir.</p>
+            </div>
+          </div>
+          <div class="actes">
+            <p class="resultat" id="version-resultat" role="status"></p>
+            <button class="discret serveur" type="button" id="version-retirer">Retirer</button>
+            <button class="ambre serveur" type="submit" form="dire-version" id="version-poser">Demander la mise à jour</button>
           </div>
         </article>
         <article class="page" id="p-commandes-maj" hidden>

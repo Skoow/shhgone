@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"go/ast"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/paris"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
@@ -559,6 +561,12 @@ func TestDemandesRoutes(t *testing.T) {
 	expect(t, deposer(boite, d, jr[0]), 403, `{"error":"jeton"}`)
 	expect(t, deposer(enc.EncodeToString(rnd(16)), d, jd[1]), 200, `{}`)
 	expect(t, deposer(boite, d, jd[1]), 403, `{"error":"jeton"}`)
+	// Nouveaux contacts en pause : refusé, jeton gardé.
+	geler(t, e.env, maintenance.Contacts)
+	expect(t, deposer(boite, d, jd[0]), 503, `{"error":"frozen"}`)
+	if err := os.Remove(e.gel(maintenance.Contacts)); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, deposer(boite, d, jd[0]), 200, `{}`)
 
 	lire := func(b, s string) *httptest.ResponseRecorder {

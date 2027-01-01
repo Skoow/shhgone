@@ -9,6 +9,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
@@ -552,7 +553,7 @@ func (a annuaireAPI) poserLien(w http.ResponseWriter, r *http.Request) {
 // « Authorization: PrivateToken token=<jeton de demande> » → {} ; boîte inconnue ou pleine : la
 // même réponse, jeton dépensé. Autre taille : 400, jeton non dépensé.
 func (a annuaireAPI) deposer(w http.ResponseWriter, r *http.Request) {
-	if !a.limiteConnexion(w, r) {
+	if !a.limiteConnexion(w, r) || a.refusGel(w, maintenance.Contacts) {
 		return
 	}
 	boite, err1 := secret(r.PathValue("boite"), 16)

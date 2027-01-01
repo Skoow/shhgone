@@ -59,7 +59,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gele(e.gel(maintenance.GelFichiers)) }, 1<<42); err != nil {
+	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gels(e.dir).Gele(maintenance.Fichiers) }, 1<<42); err != nil {
 		t.Fatal(err)
 	}
 	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Passes: passesLibres{}, Fichiers: true, Turn: turnEssai(e.clk.Now)})
@@ -400,6 +400,17 @@ func TestRelaisDAppelWS(t *testing.T) {
 		return r
 	}
 	a, a2, x := demander(l1), demander(l1), demander(l2)
+	// Appels en pause : refusés comme quand ils sont fermés, même sur une connexion déjà ouverte.
+	c, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requeteWS(t, c, append(append(append([]byte{boites.DemAbonner, 0, 1}, id[:]...), l1...), make([]byte, 8)...))
+	geler(t, e.env, maintenance.Appels)
+	dem := rnd(16)
+	if m := requeteWS(t, c, append(append(append([]byte{boites.DemRelais}, dem...), id[:]...), l1...)); !bytes.Equal(m, boites.EnrRefusDe([16]byte(dem), boites.RefusRequete)) {
+		t.Fatalf("appels en pause : %x", m[:min(len(m), 20)])
+	}
 	exp, nom, _ := strings.Cut(a.Username, ":")
 	if exp != strconv.FormatInt(e.clk.Now().Add(turnTTL).Unix(), 10) || a.TTL != int64(turnTTL/time.Second) || len(a.URLs) != 1 {
 		t.Fatalf("%+v", a)

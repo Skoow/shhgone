@@ -228,9 +228,9 @@ type server struct {
 	usage *usage.Counters
 	// latences : temps de réponse de l'API sur la dernière heure (mesurer), en mémoire.
 	latences *usage.Latences
-	// now : horloge. gelComptes, gelFichiers : fichiers de gel (Reglages).
-	now                     func() time.Time
-	gelComptes, gelFichiers string
+	now      func() time.Time
+	// gels : fonctions en pause (Reglages).
+	gels maintenance.Gels
 	// annuaire : compté par healthz ; nil : comptes désactivés.
 	annuaire *annuaire.Service
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
@@ -239,8 +239,9 @@ type server struct {
 	porte *maintenance.Porte
 	// offres : services ouverts (GET /api/status), fixés par newHandler.
 	offres offres
-	// versionMin : version minimale de l'app (apps.go) ; zéro : aucune exigence.
-	versionMin [3]int
+	// message, versionMin : annonces de l'exploitant à l'app (Reglages).
+	message    *maintenance.Lecture[string]
+	versionMin *maintenance.Lecture[maintenance.Version]
 }
 
 func newServerCap(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
@@ -303,9 +304,9 @@ type Reglages struct {
 	Turn Turn
 	// Now : horloge ; nil : time.Now.
 	Now func() time.Time
-	// GelComptes, GelFichiers : fichiers de gel (maintenance.Gele) ; vide : gelé. Celui des fichiers
-	// n'est ici que lu pour EtatLocal : boites.OuvrirFichiers l'applique.
-	GelComptes, GelFichiers string
+	// Gels : fonctions en pause ; vide : toutes. Celle des fichiers n'est ici qu'annoncée : boites.OuvrirFichiers
+	// l'applique.
+	Gels maintenance.Gels
 	// Comptes : service du compte (SHH_COMPTES=1).
 	Comptes *compte.Service
 	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; sans
@@ -320,8 +321,9 @@ type Reglages struct {
 	Fichiers bool
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
-	// AppVersionMin : version minimale de l'app (SHH_APP_VERSION_MIN, apps.go) ; zéro : aucune.
-	AppVersionMin [3]int
+	// VersionMin : version minimale de l'app (apps.go) ; nil : aucune. Message : message à tous ; nil : aucun.
+	VersionMin *maintenance.Lecture[maintenance.Version]
+	Message    *maintenance.Lecture[string]
 	// Maintenance : annonce d'une maintenance programmée (maintenance.go de ce paquet) ; nil :
 	// aucune (GET /api/status répond toujours, sans maintenance).
 	Maintenance *maintenance.Suivi
@@ -331,8 +333,8 @@ type Reglages struct {
 
 func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 	api := http.NewServeMux()
-	s.maint, s.porte, s.versionMin = reg.Maintenance, reg.Porte, reg.AppVersionMin
-	s.gelComptes, s.gelFichiers, s.annuaire = reg.GelComptes, reg.GelFichiers, reg.Annuaire
+	s.maint, s.porte, s.versionMin, s.message = reg.Maintenance, reg.Porte, reg.VersionMin, reg.Message
+	s.gels, s.annuaire = reg.Gels, reg.Annuaire
 	if reg.Now != nil {
 		s.now, s.latences.Now = reg.Now, reg.Now
 	}
@@ -454,7 +456,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 			writeErr(w, http.StatusServiceUnavailable, "closed")
 			return
 		}
-		if s.versionRefusee(r) {
+		if r.URL.Path != "/api/status" && s.versionRefusee(r) {
 			writeErr(w, http.StatusForbidden, "app_outdated")
 			return
 		}

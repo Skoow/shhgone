@@ -19,6 +19,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,9 +43,12 @@ type Config struct {
 	Peers []netip.Prefix
 	// State : état agrégé, lu à chaque demande.
 	State func() (State, error)
-	// Geler, Degeler : gel et dégel (maintenance.GelComptes ou GelFichiers ; dégel de maintenance.Ferme :
-	// tout rouvert).
-	Geler, Degeler func(gel string) error
+	// Geler met une fonction en pause ; Retirer efface un fichier du dossier de données (maintenance : gel, Ferme, Message,
+	// VersionMin).
+	Geler   func(fonction string) error
+	Retirer func(fichier string) error
+	// Message, Version : ce qui est dit à toutes les apps ; maintenance.ErrAnnonce : refusé.
+	Message, Version func(texte string) error
 	// Fermer : tout fermé, app et site (D42-267).
 	Fermer func(maintenance.Fermeture) error
 	// Now : horloge (nil : time.Now).
@@ -188,8 +192,8 @@ type file struct {
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
 //	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
 //	POST /api/restauration           sauvegarde chiffrée, gardée telle quelle (recue.go)
-//	POST /api/freeze/comptes, /api/freeze/fichiers      gel des nouveaux comptes, des nouveaux fichiers
-//	POST /api/unfreeze/comptes, /api/unfreeze/fichiers  dégel
+//	POST /api/pause                 { fonction, pause } : une fonction (maintenance.Fonctions) en pause, ou rétablie
+//	POST /api/message, /api/version  { texte } : message à tous, version minimale de l'app ; vide : retiré
 //	POST /api/banned                { page } (liste) ou { id } (un numéro) ; jamais de paramètre d'URL
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
@@ -350,18 +354,16 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.demanderAction(w, r)
 	case "POST /api/restauration":
 		a.recevoir(w, r)
-	case "POST /api/freeze/comptes":
-		agir(w, a.c.Geler, maintenance.GelComptes)
-	case "POST /api/freeze/fichiers":
-		agir(w, a.c.Geler, maintenance.GelFichiers)
-	case "POST /api/unfreeze/comptes":
-		agir(w, a.c.Degeler, maintenance.GelComptes)
-	case "POST /api/unfreeze/fichiers":
-		agir(w, a.c.Degeler, maintenance.GelFichiers)
+	case "POST /api/pause":
+		a.pause(w, r)
+	case "POST /api/message":
+		a.annoncer(w, r, a.c.Message, maintenance.Message)
+	case "POST /api/version":
+		a.annoncer(w, r, a.c.Version, maintenance.VersionMin)
 	case "POST /api/close":
 		a.fermer(w, r)
 	case "POST /api/open":
-		agir(w, a.c.Degeler, maintenance.Ferme)
+		agir(w, a.c.Retirer, maintenance.Ferme)
 	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban":
 		if a.c.Comptes == nil {
 			refuse(w)
@@ -481,11 +483,48 @@ func (a *admin) fermer(w http.ResponseWriter, r *http.Request) {
 	agir(w, func(string) error { return err }, "")
 }
 
-// agir : gel ou dégel. Pas de contrôle d'origine en plus : une requête forgée par un autre
+func (a *admin) pause(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Fonction string `json:"fonction"`
+		Pause    bool   `json:"pause"`
+	}
+	if _, ok := lireJSON(r, &q); !ok || !slices.Contains(maintenance.Fonctions[:], q.Fonction) {
+		requeteFausse(w)
+		return
+	}
+	if q.Pause {
+		agir(w, a.c.Geler, q.Fonction)
+		return
+	}
+	agir(w, a.c.Retirer, maintenance.Gels("").Fichier(q.Fonction))
+}
+
+// annoncer : { texte } ; vide : fichier retiré ; refusé : 400, rien n'a changé.
+func (a *admin) annoncer(w http.ResponseWriter, r *http.Request, poser func(string) error, fichier string) {
+	var q struct {
+		Texte string `json:"texte"`
+	}
+	if _, ok := lireJSON(r, &q); !ok {
+		requeteFausse(w)
+		return
+	}
+	if q.Texte == "" {
+		agir(w, a.c.Retirer, fichier)
+		return
+	}
+	err := poser(q.Texte)
+	if errors.Is(err, maintenance.ErrAnnonce) {
+		requeteFausse(w)
+		return
+	}
+	agir(w, func(string) error { return err }, "")
+}
+
+// agir : pause, reprise ou annonce. Pas de contrôle d'origine en plus : une requête forgée par un autre
 // site ne peut pas poser l'en-tête Authorization (il exige une autorisation CORS que ce
 // serveur ne donne jamais), et le serveur ne lit aucun en-tête hors de sa liste blanche (§36 S2).
-func agir(w http.ResponseWriter, f func(string) error, gel string) {
-	if err := f(gel); err != nil {
+func agir(w http.ResponseWriter, f func(string) error, quoi string) {
+	if err := f(quoi); err != nil {
 		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 		return
 	}

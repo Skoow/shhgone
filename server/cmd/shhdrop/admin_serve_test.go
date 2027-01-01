@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -139,7 +140,7 @@ func TestTableauDeBord(t *testing.T) {
 	}
 	if st.Stockage.FichiersMax != 1<<30 || st.Stockage.MessagesMax != 0 ||
 		st.Stockage.DisqueLibre == 0 || st.Stockage.DisqueTotal < st.Stockage.DisqueLibre ||
-		st.Sante.ComptesGeles || st.Sante.FichiersGeles || st.Sante.ComptesActif ||
+		len(st.Sante.Pauses) != 0 || st.Sante.ComptesActif ||
 		st.Machine.Memoire.Utilise == 0 || st.Machine.Processeur.Total == 0 || st.Sante.FichiersActif ||
 		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 ||
 		st.Sante.RelaisTurn ||
@@ -177,30 +178,36 @@ func TestTableauDeBord(t *testing.T) {
 		t.Fatalf("usage non nul au démarrage : %+v", st.Usage)
 	}
 
-	// Gel puis dégel, comme « shhdrop admin freeze|unfreeze ».
-	gele := func() [2]bool {
+	// Pauses et annonces : l'état du panneau les relit, GET /api/status les dit à l'app (api, TestPauses).
+	sante := func(chemin, corps string) adminui.Sante {
+		t.Helper()
+		if c, b := adminReq(t, "POST", "http://"+adm+chemin, jetonAdmin, corps); c != 200 {
+			t.Fatal(chemin, corps, c, b)
+		}
 		_, b := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 		var e adminui.State
 		json.Unmarshal([]byte(b), &e)
-		return [2]bool{e.Sante.ComptesGeles, e.Sante.FichiersGeles}
+		return e.Sante
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{true, false} {
-		t.Fatal("geler")
+	for _, f := range maintenance.Fonctions {
+		for range 2 {
+			if p := sante("/api/pause", `{"fonction":"`+f+`","pause":true}`).Pauses; !slices.Equal(p, []string{f}) {
+				t.Fatal(f, p)
+			}
+		}
+		if p := sante("/api/pause", `{"fonction":"`+f+`","pause":false}`).Pauses; len(p) != 0 {
+			t.Fatal(f, p)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, maintenance.GelComptes)); err != nil {
-		t.Fatal("fichier de gel absent")
+	if m := sante("/api/message", `{"texte":"Coupure ce soir."}`).Message; m != "Coupure ce soir." {
+		t.Fatal(m)
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{true, false} {
-		t.Fatal("geler deux fois")
+	if v := sante("/api/version", `{"texte":"1.4.0"}`).VersionMin; v != "1.4.0" {
+		t.Fatal(v)
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{} {
-		t.Fatal("dégeler")
-	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/fichiers", jetonAdmin, ""); c != 200 || gele() != [2]bool{false, true} {
-		t.Fatal("geler les fichiers")
-	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze/fichiers", jetonAdmin, ""); c != 200 || gele() != [2]bool{} {
-		t.Fatal("dégeler les fichiers")
+	sante("/api/message", `{"texte":""}`)
+	if e := sante("/api/version", `{"texte":""}`); e.Message != "" || e.VersionMin != "" {
+		t.Fatalf("%+v", e)
 	}
 
 	// Tout fermé depuis le panneau, qui reste ouvert ; l'effet sur l'API : TestToutFerme (api).
@@ -224,7 +231,7 @@ func TestTableauDeBord(t *testing.T) {
 	if c, b := adminReq(t, "GET", "http://"+adm+"/api/state", "", ""); c != 404 || strings.Contains(b, "sante") {
 		t.Fatalf("état sans jeton : %d", c)
 	}
-	for _, p := range []string{"/api/state", "/api/freeze/comptes", "/api/close", "/api/open", "/api/destroy", "/admin.js", "/admin.css"} {
+	for _, p := range []string{"/api/state", "/api/pause", "/api/message", "/api/version", "/api/close", "/api/open", "/api/destroy", "/admin.js", "/admin.css"} {
 		for _, m := range []string{"GET", "POST"} {
 			c, b := adminReq(t, m, "http://"+pub+p, jetonAdmin, "")
 			if c == 200 || strings.Contains(b, "sante") || strings.Contains(b, "Poste de pilotage") || strings.Contains(b, "jeton") {
@@ -235,7 +242,7 @@ func TestTableauDeBord(t *testing.T) {
 	if _, b := adminReq(t, "GET", "http://"+pub+"/", "", ""); strings.Contains(b, "Poste de pilotage") {
 		t.Fatal("la page d'administration est servie sur le port public")
 	}
-	if _, err := os.Stat(filepath.Join(dir, maintenance.GelComptes)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(maintenance.Gels(dir).Fichier(maintenance.Comptes)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("le port public a gelé le serveur")
 	}
 }

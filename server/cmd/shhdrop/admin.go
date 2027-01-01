@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -61,32 +63,30 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 	}
 }
 
-// runGel : « freeze|unfreeze [comptes|fichiers] » ; sans rien, les deux (deploy/urgence.sh).
+// runGel : « freeze|unfreeze [<fonction>] » (maintenance.Fonctions) ; sans rien, comptes et fichiers (deploy/urgence.sh).
 func runGel(args []string, cfg config.Config, stdout io.Writer, usage func(string) int, fail func(error) int) int {
-	quoi, fichiers := "nouveaux comptes et nouveaux fichiers", []string{maintenance.GelComptes, maintenance.GelFichiers}
+	fonctions := []string{maintenance.Comptes, maintenance.Fichiers}
 	switch {
 	case len(args) == 1:
-	case len(args) == 2 && args[1] == "comptes":
-		quoi, fichiers = "nouveaux comptes", fichiers[:1]
-	case len(args) == 2 && args[1] == "fichiers":
-		quoi, fichiers = "nouveaux fichiers", fichiers[1:]
+	case len(args) == 2 && slices.Contains(maintenance.Fonctions[:], args[1]):
+		fonctions = args[1:]
 	default:
-		return usage(args[0] + " : comptes, fichiers, ou rien pour les deux")
+		return usage(args[0] + " : " + strings.Join(maintenance.Fonctions[:], ", ") + ", ou rien pour comptes et fichiers")
 	}
 	dir, err := adminDataDir(cfg.DataDir)
 	if err != nil {
 		return fail(err)
 	}
-	faire, fait := freeze, "suspendus"
+	faire, fait := freeze, "en pause"
 	if args[0] == "unfreeze" {
-		faire, fait = unfreeze, "rétablis"
+		faire, fait = unfreeze, "de retour"
 	}
-	for _, f := range fichiers {
-		if err := faire(filepath.Join(dir, f)); err != nil {
+	for _, f := range fonctions {
+		if err := faire(maintenance.Gels(dir).Fichier(f)); err != nil {
 			return fail(err)
 		}
 	}
-	fmt.Fprintf(stdout, "%s %s (%s)\n", quoi, fait, dir)
+	fmt.Fprintf(stdout, "%s : %s (%s)\n", strings.Join(fonctions, ", "), fait, dir)
 	return 0
 }
 
@@ -104,7 +104,8 @@ func runPorte(ferme bool, cfg config.Config, stdout io.Writer, fail func(error) 
 		fmt.Fprintf(stdout, "app et site rouverts (%s)\n", dir)
 		return 0
 	}
-	if err := fermer(dir, maintenance.Fermeture{}); err != nil {
+	err = poser(dir, maintenance.Ferme, func(p string) error { return maintenance.Fermer(p, maintenance.Fermeture{}, time.Now()) })
+	if err != nil {
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "app et site fermés (%s) ; rouvrir : shhdrop admin ouvrir\n", dir)

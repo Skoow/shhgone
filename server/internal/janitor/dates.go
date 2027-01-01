@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
@@ -12,12 +13,12 @@ import (
 )
 
 // fichiersDeDonnees : fichiers du dossier de données hors de fichiers/ (brouillé par sa propre
-// passe, boites.PurgerFichiers), relatifs à ce dossier : gel, fermeture, bases SQLite avec leurs deux fichiers
+// passe, boites.PurgerFichiers), relatifs à ce dossier : fermeture, annonces (les gels s'y ajoutent), bases SQLite avec leurs deux fichiers
 // du mode WAL (comptes : l'heure de la dernière connexion ou inscription ; historique du tableau
 // de bord : la minute du dernier relevé où quelque chose a changé ; messagerie : l'heure du
 // dernier message), file des comptes effacés (compte.DossierSupprimes : l'heure du dernier
 // effacement).
-var fichiersDeDonnees = []string{maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme,
+var fichiersDeDonnees = []string{maintenance.Ferme, maintenance.Message, maintenance.VersionMin,
 	"comptes.db", "comptes.db-wal", "comptes.db-shm",
 	"stats.db", "stats.db-wal", "stats.db-shm",
 	"messagerie.db", "messagerie.db-wal", "messagerie.db-shm",
@@ -35,7 +36,11 @@ var fichiersDeDonnees = []string{maintenance.GelComptes, maintenance.GelFichiers
 // appels disque.
 func brouillerDates(dir string, gate *blob.Gate) error {
 	var first error
-	for _, n := range append(fichiersDeDonnees, "") {
+	noms := append(slices.Clone(fichiersDeDonnees), "")
+	for _, f := range maintenance.Fonctions {
+		noms = append(noms, maintenance.Gels("").Fichier(f))
+	}
+	for _, n := range noms {
 		p := filepath.Join(dir, n)
 		err := gate.Do(func() error { return os.Chtimes(p, time.Unix(0, 0), time.Unix(0, 0)) })
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && first == nil {

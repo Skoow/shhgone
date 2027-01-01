@@ -26,12 +26,12 @@ func TestAdminFreeze(t *testing.T) {
 		{[]string{"unfreeze"}, false, false},
 		{[]string{"unfreeze"}, false, false},
 	} {
-		fait := map[string]string{"freeze": "suspendus", "unfreeze": "rétablis"}[c.args[0]]
+		fait := map[string]string{"freeze": "en pause", "unfreeze": "de retour"}[c.args[0]]
 		if code, out, e := run(cfg, c.args...); code != 0 || !strings.Contains(out, cfg.DataDir) || !strings.Contains(out, fait) {
 			t.Fatal(c.args, code, out, e)
 		}
-		for f, gele := range map[string]bool{maintenance.GelComptes: c.comptes, maintenance.GelFichiers: c.fichiers} {
-			fi, err := os.Stat(filepath.Join(cfg.DataDir, f))
+		for f, gele := range map[string]bool{maintenance.Comptes: c.comptes, maintenance.Fichiers: c.fichiers, maintenance.Appels: false} {
+			fi, err := os.Stat(maintenance.Gels(cfg.DataDir).Fichier(f))
 			if (err == nil) != gele || err == nil && fi.Mode().Perm() != 0o600 {
 				t.Fatal(c.args, f, err, fi)
 			}
@@ -49,7 +49,7 @@ func TestAdminFermerOuvrir(t *testing.T) {
 		if code, out, e := run(cfg, c.cmd); code != 0 || !strings.Contains(out, c.dit) {
 			t.Fatal(c.cmd, code, out, e)
 		}
-		if maintenance.Gele(f) != c.ferme {
+		if maintenance.Pose(f) != c.ferme {
 			t.Fatal(c.cmd)
 		}
 	}
@@ -92,7 +92,7 @@ func TestAdminRefusesWrongDataDir(t *testing.T) {
 // ctime est ramené par le janitor).
 func TestGelSansDate(t *testing.T) {
 	dir := t.TempDir()
-	gel := filepath.Join(dir, maintenance.GelComptes)
+	gel := maintenance.Gels(dir).Fichier(maintenance.Comptes)
 	epoch := time.Unix(0, 0)
 	if err := freeze(gel); err != nil {
 		t.Fatal(err)

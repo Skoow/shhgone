@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // Routes du compte par passkey (conception du compte par passkey §6.4). Les objets WebAuthn
@@ -55,7 +56,7 @@ func ecrireEtapeOptions(w http.ResponseWriter, e [32]byte, opts json.RawMessage)
 
 // inscriptionDebut : { altcha, hp, shown_at } → { etape, options } (user.id = h, 16 octets).
 func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
-	if a.refusMaintenance(w) || a.refusGel(w) {
+	if a.refusMaintenance(w) || a.refusGel(w, maintenance.Comptes) {
 		return
 	}
 	var b struct {
@@ -85,7 +86,7 @@ func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
 // attestation { sorte, preuve } : apps seulement. Réussie, la difficulté de la preuve anti-robot de cette connexion double
 // pour l'heure qui suit (captcha.RecordCreate).
 func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
-	if a.refusGel(w) {
+	if a.refusGel(w, maintenance.Comptes) {
 		return
 	}
 	var b struct {

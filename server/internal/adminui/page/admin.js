@@ -136,7 +136,8 @@ function afficher(e) {
   dessinerCourbes();
   dessinerEvolution();
   if (h) { afficherResume(s, h); afficherErreurs(s, h); }
-  for (const q of Object.keys(GELS)) boutonGel(q);
+  for (const q of Object.keys(PAUSES)) boutonPause(q);
+  annoncesEnCours();
   boutonFerme();
   etatRestauration();
   majPoints();
@@ -209,13 +210,10 @@ function appels(e) {
   poser(d);
 }
 
-// Gels : chacun son bouton et son état.
-const GELS = {
-  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes' },
-  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers' },
-};
+// Fonctions qui se mettent en pause (maintenance.Fonctions) : chacune sa page, son bouton et son état.
+const PAUSES = { messages: 'Messages', appels: 'Appels', fichiers: 'Fichiers', position: 'Position', comptes: 'Nouveaux comptes', contacts: 'Nouveaux contacts' };
 
-const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
+const enPause = (q) => !!dernierEtat && dernierEtat.sante.pauses.includes(q);
 
 const estFerme = () => !!dernierEtat && dernierEtat.sante.ferme;
 
@@ -234,11 +232,22 @@ function apercu() {
   $('apercu-retour').textContent = $('ferme-retour').value ? 'Retour prévu vers ' + $('ferme-retour').value + '.' : '';
 }
 
-function boutonGel(q) {
-  const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
-  const b = $('gel-' + q);
-  if (!b.dataset.arme) b.textContent = estGele(q) ? 'Rétablir' : 'Geler';
-  if (q === 'comptes') maintenanceAnnoncee(m);
+function boutonPause(q) {
+  const b = $('pause-' + q);
+  if (!b.dataset.arme) b.textContent = enPause(q) ? 'Reprendre' : 'Mettre en pause';
+  if (q === 'comptes') maintenanceAnnoncee(dernierEtat ? dernierEtat.sante.maintenance : 'aucune');
+}
+
+// Annonces : message à tous et version minimale, sous le nom de leur champ dans l'état.
+const ANNONCES = {
+  message: { champ: 'message', envoyer: 'envoyer à tout le monde', faite: 'Message affiché.', refus: 'Message refusé : 120 caractères au plus.' },
+  version: { champ: 'version_min', envoyer: 'bloquer les versions plus anciennes', faite: 'Mise à jour demandée.', refus: 'Version refusée : trois nombres, comme 1.4.0.' },
+};
+
+const annonce = (q) => (dernierEtat ? dernierEtat.sante[ANNONCES[q].champ] : '');
+
+function annoncesEnCours() {
+  for (const q of Object.keys(ANNONCES)) $(q + '-retirer').hidden = !annonce(q);
 }
 
 // Annoncée et annulée sur la machine (ADMIN-4 ; deploy/annonce.sh, README §5).
@@ -442,17 +451,35 @@ $('entree').addEventListener('submit', async (ev) => {
   suivre(s);
 });
 
-for (const q of Object.keys(GELS)) {
-  confirmer($('gel-' + q), () => {
+for (const q of Object.keys(PAUSES)) {
+  confirmer($('pause-' + q), () => {
     // Décidé au premier appui : un autre onglet peut changer l'état avant le second.
-    const gele = estGele(q);
-    return [gele ? 'rétablir' : 'geler', async () => {
-      const r = await envoyer('POST', (gele ? '/api/unfreeze/' : '/api/freeze/') + q);
+    const pause = !enPause(q);
+    return [pause ? 'mettre en pause' : 'reprendre', async () => {
+      const r = await envoyer('POST', '/api/pause', { fonction: q, pause });
       if (!r) return;
-      $('gel-' + q + '-resultat').textContent = r.ok ? GELS[q].nom + (gele ? ' rétablis.' : ' gelés.') : PAS_SUR;
+      $('pause-' + q + '-resultat').textContent = r.ok ? (pause ? 'En pause.' : 'C’est reparti.') : PAS_SUR;
       reveiller();
     }];
   });
+}
+
+for (const [q, a] of Object.entries(ANNONCES)) {
+  const champ = $(q + '-texte'), poser = async (texte, fait) => {
+    const r = await envoyer('POST', '/api/' + q, { texte });
+    if (!r) return;
+    $(q + '-resultat').textContent = r.ok ? fait : r.statut === 400 ? a.refus : PAS_SUR;
+    if (r.ok) champ.value = '';
+    reveiller();
+  };
+  champ.addEventListener('input', () => desarmer($(q + '-poser')));
+  confirmer($(q + '-poser'), () => {
+    const texte = champ.value.trim();
+    if (!champ.reportValidity() || !texte) return null;
+    return [a.envoyer, () => poser(texte, a.faite)];
+  });
+  confirmer($(q + '-retirer'), () => ['retirer', () => poser('', 'Retiré.')]);
+  $('dire-' + q).addEventListener('submit', (ev) => { ev.preventDefault(); $(q + '-poser').click(); });
 }
 
 // prochaine : secondes Unix de la prochaine fois qu'il sera « HH:MM », ou 0 sans heure.
@@ -1032,7 +1059,7 @@ function feuxModeration(e) {
 
 function lesPoints(e) {
   return [feuMachine(e), feuComptes(e), feuErreurs(e), ...feuxEntretien(), feuMaintenance(e), ...feuxModeration(e),
-    ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi', '#commandes/' + q))].filter(Boolean);
+    ...Object.keys(PAUSES).filter(enPause).map((q) => feu(PAUSES[q], 'attention', 'En pause', '#commandes/' + q))].filter(Boolean);
 }
 
 const ORDRE = ['grave', 'inconnu', 'attention', 'attente', 'ok'];
@@ -1824,9 +1851,14 @@ const PAGES = {
     { id: 'maintenance', nom: 'Maintenance', icone: 'pause', g: 'Tout fermer', sous: () => (estFerme() ? 'App et site fermés' : 'Tout est ouvert') },
     { id: 'sauvegarder', nom: 'Sauvegarder maintenant', icone: 'copie', g: 'Données', si: () => actionsPossibles, sous: () => dernierePasse() },
     { id: 'restaurer', nom: 'Restaurer une sauvegarde', icone: 'mise', g: 'Données', si: () => !!dernierEntretien && dernierEntretien.recue.possible, sous: () => 'Après une grosse panne' },
-    { id: 'comptes', nom: 'Nouveaux comptes', icone: 'compteur', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (estGele('comptes') ? 'Gelés' : 'Ouverts') },
-    { id: 'fichiers', nom: 'Nouveaux fichiers', icone: 'fichier', g: 'Fermer une seule fonction', si: () => fichiersActifs, sous: () => (estGele('fichiers') ? 'Gelés' : 'Ouverts') },
-    { id: 'appels', nom: 'Appels', icone: 'appel', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: (e) => (e.sante.appels_offerts ? 'Ouverts' : 'Fermés') },
+    { id: 'messages', nom: PAUSES.messages, icone: 'message', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (enPause('messages') ? 'En pause' : 'Ouverts') },
+    { id: 'appels', nom: PAUSES.appels, icone: 'appel', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: (e) => (enPause('appels') ? 'En pause' : e.sante.appels_offerts ? 'Ouverts' : 'Fermés') },
+    { id: 'fichiers', nom: PAUSES.fichiers, icone: 'fichier', g: 'Fermer une seule fonction', si: () => fichiersActifs, sous: () => (enPause('fichiers') ? 'En pause' : 'Ouverts') },
+    { id: 'position', nom: PAUSES.position, icone: 'carte', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (enPause('position') ? 'En pause' : 'Ouverte') },
+    { id: 'comptes', nom: PAUSES.comptes, icone: 'compteur', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (enPause('comptes') ? 'En pause' : 'Ouverts') },
+    { id: 'contacts', nom: PAUSES.contacts, icone: 'groupe', g: 'Fermer une seule fonction', si: () => comptesActifs, sous: () => (enPause('contacts') ? 'En pause' : 'Ouverts') },
+    { id: 'message', nom: 'Message à tous', icone: 'annonce', g: 'App', si: () => comptesActifs, sous: () => annonce('message') || 'Aucun affiché' },
+    { id: 'version', nom: 'Mise à jour obligatoire', icone: 'app', g: 'App', si: () => comptesActifs, sous: () => (annonce('version') ? 'Dès la version ' + annonce('version') : 'Aucune') },
     { id: 'maj', nom: 'Mises à jour du système', icone: 'mise', g: 'Machine', si: () => actionsPossibles, sous: () => ETATS_ENTRETIEN.systeme[dernierEntretien.systeme.etat] },
     { id: 'nouvelle', nom: 'Nouvelle version', icone: 'version', g: 'Machine', si: () => actionsPossibles, sous: () => ETATS_ENTRETIEN.service[dernierEntretien.service.etat] },
   ],

@@ -3,22 +3,27 @@ package maintenance
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
-func TestGele(t *testing.T) {
-	d := t.TempDir()
-	f := filepath.Join(d, GelComptes)
-	if Gele(f) {
-		t.Fatal("gelé sans fichier")
+func TestGels(t *testing.T) {
+	g := Gels(t.TempDir())
+	if p := g.Pauses(); p == nil || len(p) != 0 {
+		t.Fatal(p)
 	}
-	if err := os.WriteFile(f, nil, 0o600); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{Position, Comptes} {
+		if err := os.WriteFile(g.Fichier(f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// Échec fermé : chemin vide, ou illisible (un fichier à la place d'un dossier).
-	for _, p := range []string{f, "", filepath.Join(f, "x")} {
-		if !Gele(p) {
-			t.Fatalf("%q : pas gelé", p)
+	if p := g.Pauses(); !slices.Equal(p, []string{Comptes, Position}) || g.Gele(Appels) {
+		t.Fatal(p)
+	}
+	// Échec fermé : dossier vide, ou illisible (un fichier à sa place).
+	for _, x := range []Gels{"", Gels(filepath.Join(string(g), "gel-comptes"))} {
+		if p := x.Pauses(); len(p) != len(Fonctions) {
+			t.Fatalf("%q : %v", x, p)
 		}
 	}
 }

@@ -1688,3 +1688,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   refusé, n'a plus aucun droit sur sa boîte. Chaque membre a un jeton connu de lui seul ; le serveur tient la liste, que seuls les
   administrateurs changent. Il apprend donc, sans compte ni nom, qu'une boîte est celle d'un groupe et lesquels de ses membres anonymes
   l'administrent. Détail : `2026-12-31-boites-de-groupe-design.md`.
+- **D42-277, pauses, message à tous, mise à jour obligatoire (1er janvier 2027)** : codé sur le serveur et dans le panneau, d'après la maquette
+  validée ; l'app reste à faire.
+  - **Ce que dit `GET /api/status`** (sans session, le même pour tous) : `pauses` (liste parmi `comptes`, `contacts`, `messages`, `appels`, `fichiers`,
+    `position`), `message` (120 caractères) et `version_min`. Absent : rien. Une app trop ancienne lit encore cette route, et elle seule.
+  - **Ce que le serveur tient** : nouveaux comptes et demandes de contact (503 `frozen`, jeton gardé), identifiants d'appel (refus « appels fermés »),
+    fichiers neufs. Un appel en cours va au bout ; une autorisation déjà donnée vaut 4 h.
+  - **Ce que l'app seule tient** : messages et position. Le serveur ne distingue pas un message d'une position ni d'un appel à l'aide ; tout refuser
+    couperait l'appel à l'aide. « Tout fermer » (D42-267) reste là pour cela.
+  - **Écart à la maquette** : une seule pause « Appels » ; le serveur ne voit pas si un appel a une image. « Achats » viendra avec eux.
+  - **Version minimale** : la plus haute de `SHH_APP_VERSION_MIN` et du panneau ; fichier abîmé : le réglage du serveur reste. Une version pas encore
+    dans les magasins bloquerait tout le monde : le panneau le dit.
+  - **App modifiée** : elle peut ignorer les pauses de l'app, taire le message, ou mentir sur sa version ; elle n'obtient ni compte, ni contact, ni
+    appel, ni fichier pendant leur pause. Seule l'attestation (D42-155, éteinte) prouverait la version ; elle ne lit que `SHH_APP_VERSION_MIN`.
+  - **Attaques** (`2026-12-26-audit-securite.md` §6) : nom de fonction pris dans une liste fermée, jamais un chemin ; texte imprimable de 120 caractères,
+    à afficher comme du texte ; fichiers en 0600, dates effacées ; routes du panneau derrière son jeton et deux appuis ; rien d'une personne
+    n'est lu, gardé ni journalisé. Essais : `TestEtatAnnonces`, `TestPausesEtAnnonces`, `TestTableauDeBord`, `web/ui-e2e/admin-direct.spec.ts`.
+  - **Temps** : `GET /api/status` 0,014 ms (`BenchmarkRouteEtatService`).

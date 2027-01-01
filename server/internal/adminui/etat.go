@@ -82,9 +82,11 @@ type Usage struct {
 type Sante struct {
 	// DepuisS : secondes depuis le démarrage du processus (heure gardée en mémoire seulement), à la
 	// minute après la première.
-	DepuisS       int64 `json:"en_marche_depuis_s"`
-	ComptesGeles  bool  `json:"comptes_geles"`
-	FichiersGeles bool  `json:"fichiers_geles"`
+	DepuisS int64 `json:"en_marche_depuis_s"`
+	// Pauses : fonctions en pause (maintenance.Fonctions) ; Message à tous, et VersionMin de l'app : vides, rien.
+	Pauses     []string `json:"pauses"`
+	Message    string   `json:"message"`
+	VersionMin string   `json:"version_min"`
 	// Ferme : tout est fermé, app et site (D42-267).
 	Ferme bool `json:"ferme"`
 	// ComptesActif : SHH_COMPTES=1 (la page montre alors bannissements et comptes).

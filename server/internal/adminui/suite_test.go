@@ -39,7 +39,7 @@ func TestSeulementCeQuiChange(t *testing.T) {
 	if w := b.faire(req{method: "POST", path: "/api/state", corps: vu, hdr: [][2]string{bon()}}); w.Body.String() != "{}" {
 		t.Fatalf("rien de changé : %s", w.Body.String())
 	}
-	st.Sante.ComptesGeles = true
+	st.Sante.Pauses = []string{"comptes"}
 	vu2, noms := lire("POST", vu)
 	if !slices.Equal(noms, []string{"sante"}) || vu2 == vu {
 		t.Fatalf("un gel : %v", noms)

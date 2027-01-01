@@ -15,7 +15,7 @@ func TestPorte(t *testing.T) {
 	p := NouvellePorte(f, func() time.Time { return now })
 	voir := func(veut *Fermeture) {
 		t.Helper()
-		now = now.Add(relectureFerme)
+		now = now.Add(relectureCourte)
 		if e := p.Etat(); (e == nil) != (veut == nil) || e != nil && *e != *veut {
 			t.Fatalf("%+v, attendu %+v", e, veut)
 		}

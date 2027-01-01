@@ -40,7 +40,7 @@ func nouveauBancComptes(avecComptes bool) *bancComptes {
 		Peers:     []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 		State:     func() (State, error) { b.etats++; return State{}, nil },
 		Geler:     func(f string) error { b.gels = append(b.gels, f); return nil },
-		Degeler:   func(f string) error { b.degels = append(b.degels, f); return nil },
+		Retirer:   func(f string) error { b.degels = append(b.degels, f); return nil },
 	}
 	if avecComptes {
 		c.Comptes = &Comptes{

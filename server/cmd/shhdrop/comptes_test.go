@@ -68,7 +68,7 @@ func TestReglages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r := reglages(cfg, nil, api.Turn{}); r.Comptes != nil || r.Annuaire != nil || r.Boites != nil || r.Origin != "" ||
-		r.AppVersionMin != cfg.AppVersionMin {
+		r.VersionMin.Etat() != cfg.AppVersionMin {
 		t.Fatalf("%+v", r)
 	}
 	cfg = adminSetup(t)
@@ -83,7 +83,7 @@ func TestReglages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r := reglages(cfg, cpt, api.Turn{}); r.Comptes != cpt.svc || r.Annuaire != cpt.annuaire || r.Boites != cpt.boites ||
-		r.Origin != origineTest || r.AppVersionMin != cfg.AppVersionMin {
+		r.Origin != origineTest || r.VersionMin.Etat() != cfg.AppVersionMin {
 		t.Fatalf("%+v", r)
 	}
 }

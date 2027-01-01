@@ -34,6 +34,7 @@ type banc struct {
 	h            http.Handler
 	etats        int
 	gels, degels []string
+	dits         []string // messages et versions posés
 	etat         func() (State, error)
 	fermetures   []maintenance.Fermeture
 }
@@ -52,7 +53,9 @@ func nouveauBanc() *banc {
 			return State{}, nil
 		},
 		Geler:   func(f string) error { b.gels = append(b.gels, f); return nil },
-		Degeler: func(f string) error { b.degels = append(b.degels, f); return nil },
+		Retirer: func(f string) error { b.degels = append(b.degels, f); return nil },
+		Message: func(s string) error { return b.dire("message " + s) },
+		Version: func(s string) error { return b.dire("version " + s) },
 		Fermer: func(f maintenance.Fermeture) error {
 			if f.Retour == 1 {
 				return maintenance.ErrFermeture
@@ -90,7 +93,17 @@ func (b *banc) faire(q req) *httptest.ResponseRecorder {
 
 func bon() [2]string { return [2]string{"Authorization", "Bearer " + jeton} }
 
-func (b *banc) appels() int { return b.etats + len(b.gels) + len(b.degels) + len(b.fermetures) }
+func (b *banc) dire(s string) error {
+	if strings.HasSuffix(s, "refus") {
+		return maintenance.ErrAnnonce
+	}
+	b.dits = append(b.dits, s)
+	return nil
+}
+
+func (b *banc) appels() int {
+	return b.etats + len(b.gels) + len(b.degels) + len(b.dits) + len(b.fermetures)
+}
 
 // Jeton absent, faux, de mauvaise longueur, mal présenté ; route inconnue, mauvaise méthode,
 // paramètre d'URL, pair hors boucle locale, requête relayée : exactement la même réponse
@@ -111,9 +124,9 @@ func TestRefusUniforme(t *testing.T) {
 		"sans Bearer":             {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", jeton}}},
 		"Basic":                   {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
 		"deux en-têtes":           {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
-		"geler sans jeton":        {method: "POST", path: "/api/freeze/comptes"},
+		"geler sans jeton":        {method: "POST", path: "/api/pause"},
 		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
-		"mauvaise méthode":        {method: "GET", path: "/api/freeze/comptes", hdr: [][2]string{bon()}},
+		"mauvaise méthode":        {method: "GET", path: "/api/pause", hdr: [][2]string{bon()}},
 		"mauvaise méthode 2":      {method: "PUT", path: "/api/state", hdr: [][2]string{bon()}},
 		"paramètre d'URL":         {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
 		"jeton dans l'URL":        {method: "GET", path: "/api/state?token=" + jeton},
@@ -155,30 +168,43 @@ func TestPasDeWipe(t *testing.T) {
 
 func TestEtatEtActions(t *testing.T) {
 	b := nouveauBanc()
-	b.etat = func() (State, error) { return State{Sante: Sante{ComptesGeles: true}}, nil }
+	b.etat = func() (State, error) { return State{Sante: Sante{Pauses: []string{"comptes"}}}, nil }
 	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	var st State
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.ComptesGeles || st.Sante.FichiersGeles {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || len(st.Sante.Pauses) != 1 {
 		t.Fatalf("état : %d %s", w.Code, w.Body.String())
 	}
 	// Pair de confiance (la machine, par où arrive le tunnel dans le conteneur de production).
 	if w := b.faire(req{method: "GET", path: "/api/state", pair: "172.30.53.1:999", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatalf("pair de confiance refusé : %d", w.Code)
 	}
-	for _, q := range []string{"comptes", "fichiers"} {
-		for _, r := range []string{"freeze", "unfreeze"} {
-			if w := b.faire(req{method: "POST", path: "/api/" + r + "/" + q, hdr: [][2]string{bon()}}); w.Code != 200 {
-				t.Fatalf("%s %s : %d", r, q, w.Code)
-			}
-		}
-	}
-	if want := []string{maintenance.GelComptes, maintenance.GelFichiers}; !slices.Equal(b.gels, want) || !slices.Equal(b.degels, want) {
-		t.Fatalf("gels %v, dégels %v", b.gels, b.degels)
-	}
 	b.etat = func() (State, error) { return State{}, errors.New("base /data/blobs/IDSECRET illisible") }
 	w = b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	if w.Code != 500 || strings.Contains(w.Body.String(), "IDSECRET") {
 		t.Fatalf("erreur d'état : %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Pauses : une fonction de la liste fermée, rien d'autre ; annonces : vide retire, refusée : 400.
+func TestPausesEtAnnonces(t *testing.T) {
+	b := nouveauBanc()
+	for _, c := range []struct {
+		chemin, corps string
+		code          int
+	}{
+		{"pause", `{"fonction":"appels","pause":true}`, 200}, {"pause", `{"fonction":"appels","pause":false}`, 200},
+		{"pause", `{"fonction":"position"}`, 200}, {"pause", `{"fonction":"../ferme","pause":true}`, 400},
+		{"pause", `{"fonction":"","pause":true}`, 400}, {"pause", `{"fonction":"appels","pause":1}`, 400}, {"pause", ``, 400},
+		{"message", `{"texte":"Bonjour."}`, 200}, {"message", `{"texte":""}`, 200}, {"message", `{"texte":"refus"}`, 400}, {"message", `{"x":""}`, 400},
+		{"version", `{"texte":"1.4.0"}`, 200}, {"version", `{"texte":""}`, 200}, {"version", `{"texte":["1.4.0"]}`, 400},
+	} {
+		if w := b.faire(req{method: "POST", path: "/api/" + c.chemin, corps: c.corps, hdr: [][2]string{bon()}}); w.Code != c.code {
+			t.Errorf("%s %s : %d", c.chemin, c.corps, w.Code)
+		}
+	}
+	if !slices.Equal(b.gels, []string{"appels"}) || !slices.Equal(b.dits, []string{"message Bonjour.", "version 1.4.0"}) ||
+		!slices.Equal(b.degels, []string{"gel-appels", "gel-position", maintenance.Message, maintenance.VersionMin}) {
+		t.Fatal(b.gels, b.dits, b.degels)
 	}
 }
 
@@ -267,13 +293,13 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// L'état ne porte que des nombres, des booléens, les trois chaînes de configuration et l'état
+// L'état ne porte que des nombres, des booléens, les chaînes écrites par l'exploitant (réglages, message à tous), ses fonctions en pause et l'état
 // de la maintenance (« aucune », « annoncee » ou « imminente », ADMIN-4 de la campagne d'essais
 // du 6 décembre ; valeurs vérifiées par TestTableauDeBord) : le
 // type lui-même est vérifié, pour qu'un champ ajouté plus tard (liste, identifiant, date)
 // fasse échouer ce test.
 func TestEtatQueDesAgregats(t *testing.T) {
-	chaines := map[string]bool{"Sante.Origine": true, "Sante.Maintenance": true}
+	chaines := map[string]bool{"Sante.Origine": true, "Sante.Maintenance": true, "Sante.Message": true, "Sante.VersionMin": true}
 	var voir func(chemin string, ty reflect.Type)
 	voir = func(chemin string, ty reflect.Type) {
 		switch ty.Kind() {
@@ -299,6 +325,10 @@ func TestEtatQueDesAgregats(t *testing.T) {
 			if !chaines[chemin] {
 				t.Errorf("chaîne non prévue dans l'état : %s", chemin)
 			}
+		case reflect.Slice:
+			if chemin != "Sante.Pauses" { // noms de maintenance.Fonctions
+				t.Errorf("liste non prévue dans l'état : %s", chemin)
+			}
 		default:
 			t.Errorf("type non agrégé dans l'état : %s (%s)", chemin, ty.Kind())
 		}
@@ -319,7 +349,7 @@ func TestHoteControle(t *testing.T) {
 		"localhost:", "localhost:99999", "localhost:0x50", "localhost:9191:9191", "localhost:9191 ", " localhost:9191",
 		"localhost.", "localhost:9191/", "user@localhost:9191", "0.0.0.0:9191"} {
 		for _, q := range []req{{method: "GET", path: "/"}, {method: "GET", path: "/admin.js"},
-			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/freeze/comptes", hdr: [][2]string{bon()}}} {
+			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/pause", hdr: [][2]string{bon()}}} {
 			q.hote = h
 			w := b.faire(q)
 			if w.Code != ref.Code || !bytes.Equal(w.Body.Bytes(), ref.Body.Bytes()) || !reflect.DeepEqual(w.Header(), ref.Header()) {

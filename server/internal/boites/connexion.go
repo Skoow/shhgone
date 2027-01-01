@@ -131,7 +131,7 @@ type connexion struct {
 //
 // Passes : laissez-passer (annuaire.Service) ; obligatoire.
 //
-// Relais : identifiants du relais d'appel (JSON) pour le lecteur d'une boîte ; nil : appels fermés.
+// Relais : identifiants du relais d'appel (JSON) pour le lecteur d'une boîte ; nil, ou réponse nil : appels fermés.
 //
 // Fichier : jeton signé des segments du fichier id, d'envoi (lecteur zéro) ou de lecture par le
 // lecteur attendu d'empreinte l ; nil : fichiers fermés.
@@ -449,6 +449,9 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		r, err := lim.Relais(a.lecteur[:])
 		if err != nil {
 			return CodeInterne
+		}
+		if r == nil {
+			return c.repondre(EnrRefusDe(d.Id, RefusRequete))
 		}
 		return c.repondre(EnrResultatDe(d.Id, r))
 	case DemFermer:

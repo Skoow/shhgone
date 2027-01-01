@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/api"
@@ -29,9 +30,9 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
                         argument ; N de 1 à 10, catégorie du motif)
   bannis liste          bannissements en cours
   bannis lever <B-…>    lève un bannissement (compte rendu s'il n'est pas encore effacé)
-  freeze | unfreeze [comptes|fichiers]
-                        suspend ou rétablit les nouveaux comptes, les nouveaux fichiers, ou les
-                        deux ; messages, appels et connexions des comptes existants continuent
+  freeze | unfreeze [comptes|contacts|messages|appels|fichiers|position]
+                        met une fonction en pause ou la rétablit ; sans rien : nouveaux comptes et
+                        nouveaux fichiers. messages et position : l'app seule les tient
   fermer | ouvrir       ferme ou rouvre tout, app et site ; rien n'est effacé
 `
 
@@ -134,14 +135,11 @@ func runEtat(cfg config.Config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "serveur injoignable : il est arrêté, ou il démarre (deploy/deploy.sh status)")
 		return 1
 	}
-	oui := func(b bool, vrai, faux string) string {
-		if b {
-			return vrai
-		}
-		return faux
+	if len(e.Pauses) == 0 {
+		fmt.Fprintln(stdout, "En pause : rien")
+	} else {
+		fmt.Fprintf(stdout, "EN PAUSE : %s (shhdrop admin unfreeze <fonction> pour rétablir)\n", strings.Join(e.Pauses, ", "))
 	}
-	fmt.Fprintln(stdout, "Nouveaux comptes :", oui(e.ComptesGeles, "GELÉS (shhdrop admin unfreeze comptes pour rétablir)", "ouverts"))
-	fmt.Fprintln(stdout, "Nouveaux fichiers :", oui(e.FichiersGeles, "GELÉS (shhdrop admin unfreeze fichiers pour rétablir)", "ouverts"))
 	if e.Ferme {
 		fmt.Fprintln(stdout, "App et site : FERMÉS (shhdrop admin ouvrir pour rouvrir)")
 	}

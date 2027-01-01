@@ -66,6 +66,16 @@ func BenchmarkRouteEtatCompte(b *testing.B) {
 	}
 }
 
+func BenchmarkRouteEtatService(b *testing.B) {
+	e := newEnvCompte(b)
+	e.servir(Reglages{Comptes: e.svc})
+	for i := range b.N {
+		if w := e.do(req{method: "GET", path: "/api/status", remote: remoteN(i % 5000)}); w.Code != 200 {
+			b.Fatal(i, w.Code, w.Body.String())
+		}
+	}
+}
+
 // BenchmarkRoutePage : une page du site (hors /api), avec son compteur par adresse.
 func BenchmarkRoutePage(b *testing.B) {
 	e := newEnv(b, false, nil)

@@ -5,46 +5,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
-func TestVersionApp(t *testing.T) {
-	for _, c := range []struct {
-		s  string
-		v  [3]int
-		ok bool
-	}{
-		{"1.4.0", [3]int{1, 4, 0}, true},
-		{"0.0.1", [3]int{0, 0, 1}, true},
-		{"12.345.99999", [3]int{12, 345, 99999}, true},
-		{"", [3]int{}, false},
-		{"1.4", [3]int{}, false},
-		{"1.4.0.1", [3]int{}, false},
-		{"1.4.", [3]int{}, false},
-		{".4.0", [3]int{}, false},
-		{"1..0", [3]int{}, false},
-		{"1.4.0 ", [3]int{}, false},
-		{"v1.4.0", [3]int{}, false},
-		{"1.4.-1", [3]int{}, false},
-		{"1.4.100000", [3]int{}, false},
-		{"1.4.0-beta", [3]int{}, false},
-	} {
-		v, ok := versionApp(c.s)
-		if ok != c.ok || (ok && v != c.v) {
-			t.Errorf("versionApp(%q) = %v, %v", c.s, v, ok)
-		}
-	}
-}
-
-func FuzzVersionApp(f *testing.F) {
-	for _, s := range []string{"", "1.4.0", "1..", "99999.99999.99999", "1.4.0\n"} {
-		f.Add(s)
-	}
-	f.Fuzz(func(t *testing.T, s string) {
-		v, ok := versionApp(s)
-		if ok && (len(s) > 17 || strings.Count(s, ".") != 2 || v[0] > 99999 || v[1] > 99999 || v[2] > 99999) {
-			t.Fatalf("%q accepté : %v", s, v)
-		}
-	})
+// versionMin : version minimale du réglage du serveur, sans fichier.
+func versionMin(v maintenance.Version) *maintenance.Lecture[maintenance.Version] {
+	return maintenance.NouvelleVersionMin("", v, nil)
 }
 
 // Version minimale de l'app (D42-155) : sans réglage, l'en-tête X-Shh-App-Version est ignoré ;
@@ -54,7 +21,7 @@ func TestVersionMinApp(t *testing.T) {
 	e := newEnv(t, false, nil)
 	statut := func(version string) (int, string) {
 		t.Helper()
-		r := req{method: "GET", path: "/api/status"}
+		r := req{method: "GET", path: "/api/inconnue"}
 		if version != "-" {
 			r.hdr = map[string]string{"X-Shh-App-Version": version}
 		}
@@ -62,20 +29,20 @@ func TestVersionMinApp(t *testing.T) {
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
 	for _, v := range []string{"-", "0.0.1", "illisible"} {
-		if c, b := statut(v); c != 200 {
+		if c, b := statut(v); c != 404 {
 			t.Fatalf("sans réglage, %q : %d %s", v, c, b)
 		}
 	}
-	e.srv.versionMin = [3]int{1, 4, 0}
+	e.srv.versionMin = versionMin(maintenance.Version{1, 4, 0})
 	for _, c := range []struct {
 		nom, version string
 		code         int
 	}{
-		{"site, sans en-tête", "-", 200},
-		{"version minimale", "1.4.0", 200},
-		{"correctif plus récent", "1.4.1", 200},
-		{"mineure plus récente", "1.10.0", 200},
-		{"majeure plus récente", "2.0.0", 200},
+		{"site, sans en-tête", "-", 404},
+		{"version minimale", "1.4.0", 404},
+		{"correctif plus récent", "1.4.1", 404},
+		{"mineure plus récente", "1.10.0", 404},
+		{"majeure plus récente", "2.0.0", 404},
 		{"correctif plus ancien", "1.3.9", 403},
 		{"majeure plus ancienne", "0.99.99", 403},
 		{"illisible", "1.4", 403},
@@ -95,6 +62,9 @@ func TestVersionMinApp(t *testing.T) {
 			t.Fatalf("%s %s : %d %s", r.method, r.path, w.Code, w.Body.String())
 		}
 	}
+	// L'état dit quelle version installer.
+	expect(t, e.do(req{method: "GET", path: "/api/status", hdr: map[string]string{"X-Shh-App-Version": "1.3.9"}}), 200,
+		`{"maintenance":null,"services":{"appels":"ferme","compte":"ferme"},"version_min":"1.4.0"}`)
 	// Hors de l'API (page du site) : jamais de refus.
 	if w := e.do(req{method: "GET", path: "/", hdr: map[string]string{"X-Shh-App-Version": "1.3.9"}}); w.Code != 200 {
 		t.Fatal(w.Code)
@@ -105,7 +75,7 @@ func TestVersionMinApp(t *testing.T) {
 // place de connexion ; le site (sans en-tête) et une app à jour entrent.
 func TestVersionMinAppBoites(t *testing.T) {
 	e, _, url := wsBoites(t)
-	e.srv.versionMin = [3]int{1, 4, 0}
+	e.srv.versionMin = versionMin(maintenance.Version{1, 4, 0})
 	_, resp, err := dialBoites(t, url, http.Header{"Origin": {origineEssai}, "X-Shh-App-Version": {"1.3.9"}})
 	if err == nil || resp == nil || resp.StatusCode != 403 {
 		t.Fatal(resp, err)
@@ -125,7 +95,7 @@ func TestVersionMinAppBoites(t *testing.T) {
 // Vérification de la version, seule (sans réglage : une comparaison de tableau).
 func BenchmarkVersionMinApp(b *testing.B) {
 	e := newEnv(b, false, nil)
-	e.srv.versionMin = [3]int{1, 4, 0}
+	e.srv.versionMin = versionMin(maintenance.Version{1, 4, 0})
 	for _, c := range []struct{ nom, version string }{{"a_jour", "1.4.2"}, {"ancienne", "1.3.9"}} {
 		r := httptest.NewRequest("GET", "/api/status", nil)
 		r.Header.Set("X-Shh-App-Version", c.version)
@@ -142,13 +112,13 @@ func BenchmarkVersionMinApp(b *testing.B) {
 func BenchmarkRouteVersionApp(b *testing.B) {
 	for _, c := range []struct {
 		nom, version string
-		min          [3]int
+		min          maintenance.Version
 		code         int
-	}{{"sans_reglage", "1.4.2", [3]int{}, 200}, {"a_jour", "1.4.2", [3]int{1, 4, 0}, 200}, {"refusee", "1.3.9", [3]int{1, 4, 0}, 403}} {
+	}{{"sans_reglage", "1.4.2", maintenance.Version{}, 404}, {"a_jour", "1.4.2", maintenance.Version{1, 4, 0}, 404}, {"refusee", "1.3.9", maintenance.Version{1, 4, 0}, 403}} {
 		b.Run(c.nom, func(b *testing.B) {
 			e := newEnv(b, false, nil)
-			e.srv.versionMin = c.min
-			r := req{method: "GET", path: "/api/status", hdr: map[string]string{"X-Shh-App-Version": c.version}}
+			e.srv.versionMin = versionMin(c.min)
+			r := req{method: "GET", path: "/api/inconnue", hdr: map[string]string{"X-Shh-App-Version": c.version}}
 			b.ReportAllocs()
 			for i := range b.N {
 				r.remote = remoteN(i % 5000)

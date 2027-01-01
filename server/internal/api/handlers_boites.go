@@ -8,6 +8,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/skoow/shhdrop/server/internal/boites"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // WebSocket des boîtes de conversation (plan de l'étape 2 de la messagerie, tâche 7 ; lot de
@@ -111,8 +112,11 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 
 // relais : identifiants du relais d'appel pour un lecteur de boîte (appels gratuits, sans durée
 // comptée ; conception de la messagerie §9). Le serveur apprend qu'un lecteur de cette boîte veut
-// appeler, jamais qui il est ni qui répond.
+// appeler, jamais qui il est ni qui répond. Nil : appels en pause.
 func (a boitesAPI) relais(lecteur []byte) ([]byte, error) {
+	if a.gels.Gele(maintenance.Appels) {
+		return nil, nil
+	}
 	nom, mdp, err := a.turn.identifiants(lecteur, turnTTL)
 	if err != nil {
 		return nil, err

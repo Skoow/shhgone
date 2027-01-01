@@ -177,10 +177,10 @@ func prepareDataDir(dir string) error {
 		switch n := e.Name(); n {
 		case "lost+found": // créé par mkfs à la racine d'un volume ext4 dédié
 			return e.Type().IsDir()
-		case maintenance.GelComptes, maintenance.GelFichiers, maintenance.Ferme, "maintenance":
+		case maintenance.Ferme, maintenance.Message, maintenance.VersionMin, "maintenance":
 			return e.Type().IsRegular()
 		default:
-			return strings.HasPrefix(n, "stats.db") && e.Type().IsRegular()
+			return (strings.HasPrefix(n, "stats.db") || strings.HasPrefix(n, "gel-")) && e.Type().IsRegular()
 		}
 	})
 	if len(es) == 0 {
@@ -224,9 +224,9 @@ func tightenPerms(dataDir string) error { return os.Chmod(dataDir, 0o700) }
 // reglages : ce que l'API sert. cpt : compte, annuaire et messagerie (SHH_COMPTES=1, sinon nil :
 // aucune de leurs routes, ni origine). turn : relais des appels.
 func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
-	r := api.Reglages{Turn: turn, Now: cfg.Now, AppVersionMin: cfg.AppVersionMin,
-		GelComptes: filepath.Join(cfg.DataDir, maintenance.GelComptes), GelFichiers: filepath.Join(cfg.DataDir, maintenance.GelFichiers),
-		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes),
+	r := api.Reglages{Turn: turn, Now: cfg.Now, Gels: maintenance.Gels(cfg.DataDir), VersionMin: versionMin(cfg),
+		Message: maintenance.NouveauMessage(filepath.Join(cfg.DataDir, maintenance.Message), cfg.Now),
+		Apps:    api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes),
 		// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
 		// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
 		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now),
@@ -235,6 +235,11 @@ func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
 		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Passes, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cpt.annuaire, cfg.Fichiers
 	}
 	return r
+}
+
+// versionMin : version minimale de l'app, la plus haute de SHH_APP_VERSION_MIN et du panneau.
+func versionMin(cfg config.Config) *maintenance.Lecture[maintenance.Version] {
+	return maintenance.NouvelleVersionMin(filepath.Join(cfg.DataDir, maintenance.VersionMin), cfg.AppVersionMin, cfg.Now)
 }
 
 // capacityOf : places du serveur (config.Capacity) données à l'API.
@@ -251,8 +256,8 @@ const dirFichiers = "fichiers"
 // fichier creux : le disque doit savoir réserver la place.
 func ouvrirFichiers(cfg config.Config, cpt *comptes, gate *blob.Gate) error {
 	st := &blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate}
-	gel := filepath.Join(cfg.DataDir, maintenance.GelFichiers)
-	if err := cpt.boites.OuvrirFichiers(st, func() bool { return maintenance.Gele(gel) }, cfg.StorageMaxBytes); err != nil {
+	gels := maintenance.Gels(cfg.DataDir)
+	if err := cpt.boites.OuvrirFichiers(st, func() bool { return gels.Gele(maintenance.Fichiers) }, cfg.StorageMaxBytes); err != nil {
 		return err
 	}
 	// Sondes laissées par un arrêt brutal pendant CheckAllocate.

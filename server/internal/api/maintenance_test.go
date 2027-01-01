@@ -87,7 +87,7 @@ func TestGel(t *testing.T) {
 		_, err := f.b.CreerFichier(f.ecr, f.auteur, [16]byte(rnd(16)), 1, 1)
 		return err
 	}
-	geler(t, f.env, maintenance.GelComptes)
+	geler(t, f.env, maintenance.Comptes)
 	statut := func(services string) {
 		t.Helper()
 		if w := f.do(req{method: "GET", path: "/api/status"}); !strings.Contains(w.Body.String(), `"services":`+services) {
@@ -101,7 +101,7 @@ func TestGel(t *testing.T) {
 	if err := fichier(); err != nil {
 		t.Fatal("nouveau fichier pendant le gel des comptes :", err)
 	}
-	geler(t, f.env, maintenance.GelFichiers)
+	geler(t, f.env, maintenance.Fichiers)
 	if err := fichier(); !errors.Is(err, boites.ErrPleine) {
 		t.Fatal("nouveau fichier pendant le gel des fichiers :", err)
 	}
@@ -111,7 +111,7 @@ func TestGel(t *testing.T) {
 	expect(t, f.segFic("GET", f.lecture(t, id, f.lecteurs[0]), 0, nil), 200, "")
 	f.annoncer(t, 5*time.Minute, 10, 10)
 	statut(`{"appels":"maintenance","compte":"maintenance"}`)
-	if err := os.Remove(f.gel(maintenance.GelComptes)); err != nil {
+	if err := os.Remove(f.gel(maintenance.Comptes)); err != nil {
 		t.Fatal(err)
 	}
 	f.srv.maint = nil
@@ -157,6 +157,32 @@ func TestMaintenanceApresRedemarrage(t *testing.T) {
 	}
 }
 
+// GET /api/status : les fonctions en pause, le message à tous et la version minimale ; relus en une seconde.
+func TestEtatAnnonces(t *testing.T) {
+	e := newEnvCompte(t)
+	e.servir(Reglages{Comptes: e.svc})
+	geler(t, e.env, maintenance.Position)
+	geler(t, e.env, maintenance.Messages)
+	if err := maintenance.PoserMessage(filepath.Join(e.dir, maintenance.Message), "Coupure ce soir."); err != nil {
+		t.Fatal(err)
+	}
+	if err := maintenance.PoserVersion(filepath.Join(e.dir, maintenance.VersionMin), "1.4.0"); err != nil {
+		t.Fatal(err)
+	}
+	etat := req{method: "GET", path: "/api/status", hdr: map[string]string{"X-Shh-App-Version": "1.3.9"}}
+	expect(t, e.do(etat), 200, `{"maintenance":null,`+servicesOK+`,"pauses":["messages","position"],"message":"Coupure ce soir.","version_min":"1.4.0"}`)
+	vieille := req{method: "GET", path: "/api/account", hdr: map[string]string{"X-Shh-App-Version": "1.3.9"}}
+	expect(t, e.do(vieille), 403, `{"error":"app_outdated"}`)
+	for _, f := range []string{e.gel(maintenance.Messages), e.gel(maintenance.Position), filepath.Join(e.dir, maintenance.Message), filepath.Join(e.dir, maintenance.VersionMin)} {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.clk.Add(time.Second)
+	expect(t, e.do(etat), 200, `{"maintenance":null,`+servicesOK+`}`)
+	expect(t, e.do(vieille), 401, "")
+}
+
 // Tout fermé (D42-267) : chaque route de l'API répond 503 closed, sauf GET /api/status, qui porte le
 // message ; une app d'une version refusée apprend d'abord la fermeture. Rouvert : tout revient.
 func TestToutFerme(t *testing.T) {
@@ -168,7 +194,7 @@ func TestToutFerme(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.clk.Add(time.Second)
-	f.srv.versionMin = [3]int{9, 0, 0}
+	f.srv.versionMin = versionMin(maintenance.Version{9, 0, 0})
 	for _, r := range []req{
 		{method: "GET", path: "/api/account", hdr: sess(lea.session)},
 		{method: "GET", path: "/api/captcha"},
@@ -181,11 +207,11 @@ func TestToutFerme(t *testing.T) {
 		expect(t, f.do(r), 503, `{"error":"closed"}`)
 	}
 	expect(t, f.do(req{method: "GET", path: "/api/status"}), 200, fmt.Sprintf(
-		`{"maintenance":null,"services":{"appels":"maintenance","compte":"maintenance"},"ferme":{"texte":"Nous revenons vite.","retour":%d}}`, retour))
+		`{"maintenance":null,"services":{"appels":"maintenance","compte":"maintenance"},"ferme":{"texte":"Nous revenons vite.","retour":%d},"version_min":"9.0.0"}`, retour))
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
 	f.clk.Add(time.Second)
-	f.srv.versionMin = [3]int{}
+	f.srv.versionMin = nil
 	expect(t, f.do(req{method: "GET", path: "/api/account", hdr: sess(lea.session)}), 200, "")
 }

@@ -44,7 +44,7 @@ type env struct {
 }
 
 // gel : fichier de gel nom ; absent : rien n'est gelé.
-func (e *env) gel(nom string) string { return filepath.Join(e.dir, nom) }
+func (e *env) gel(fonction string) string { return maintenance.Gels(e.dir).Fichier(fonction) }
 
 func rnd(n int) []byte {
 	b := make([]byte, n)
@@ -92,13 +92,14 @@ func newEnvFull(t testing.TB, behindProxy bool, proxies []netip.Prefix, static h
 	srv := newServer(sig, lim, captcha.New(rnd(32), c.Now), behindProxy, proxies)
 	srv.xfer = x
 	e := &env{srv: srv, sig: sig, clk: c, dir: dir}
-	e.h = newHandler(srv, static, Reglages{Now: c.Now, GelComptes: e.gel(maintenance.GelComptes), GelFichiers: e.gel(maintenance.GelFichiers)})
+	e.h = newHandler(srv, static, Reglages{Now: c.Now, Gels: maintenance.Gels(dir)})
 	return e
 }
 
 // servir : gestionnaire de e pour les services de reg, à l'horloge et au gel de e.
 func (e *env) servir(reg Reglages) {
-	reg.Now, reg.GelComptes, reg.GelFichiers = e.clk.Now, e.gel(maintenance.GelComptes), e.gel(maintenance.GelFichiers)
+	reg.Now, reg.Gels, reg.Message = e.clk.Now, maintenance.Gels(e.dir), maintenance.NouveauMessage(filepath.Join(e.dir, maintenance.Message), e.clk.Now)
+	reg.VersionMin = maintenance.NouvelleVersionMin(filepath.Join(e.dir, maintenance.VersionMin), maintenance.Version{}, e.clk.Now)
 	reg.Porte = maintenance.NouvellePorte(filepath.Join(e.dir, maintenance.Ferme), e.clk.Now)
 	e.h = newHandler(e.srv, htmlStatic(), reg)
 }

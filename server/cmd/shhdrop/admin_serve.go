@@ -85,9 +85,17 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	c := adminui.Config{
 		TokenHash: cfg.AdminTokenHash, Peers: cfg.TrustedProxies, Host: hote, Now: cfg.Now,
 		State:   func() (adminui.State, error) { return adminState(cfg, d) },
-		Geler:   func(f string) error { return freeze(filepath.Join(cfg.DataDir, f)) },
-		Degeler: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },
-		Fermer:  func(f maintenance.Fermeture) error { return fermer(cfg.DataDir, f) },
+		Geler:   func(f string) error { return freeze(maintenance.Gels(cfg.DataDir).Fichier(f)) },
+		Retirer: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },
+		Fermer: func(f maintenance.Fermeture) error {
+			return poser(cfg.DataDir, maintenance.Ferme, func(p string) error { return maintenance.Fermer(p, f, time.Now()) })
+		},
+		Message: func(s string) error {
+			return poser(cfg.DataDir, maintenance.Message, func(p string) error { return maintenance.PoserMessage(p, s) })
+		},
+		Version: func(s string) error {
+			return poser(cfg.DataDir, maintenance.VersionMin, func(p string) error { return maintenance.PoserVersion(p, s) })
+		},
 	}
 	if d.cpt != nil {
 		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Trouver: d.cpt.Ban, Lever: d.cpt.LeverBan,
@@ -140,10 +148,10 @@ func decider(a *annuaire.Service, s *compte.Service, n int64, etat int) error {
 	return a.Decider(n, etat)
 }
 
-// fermer : tout est fermé, app et site (D42-267). Dates à l'epoch, comme un gel.
-func fermer(dir string, f maintenance.Fermeture) error {
-	p := filepath.Join(dir, maintenance.Ferme)
-	if err := maintenance.Fermer(p, f, time.Now()); err != nil {
+// poser écrit le fichier nom du dossier de données. Dates à l'epoch, comme un gel.
+func poser(dir, nom string, ecrire func(fichier string) error) error {
+	p := filepath.Join(dir, nom)
+	if err := ecrire(p); err != nil {
 		return err
 	}
 	sansDate(p)
@@ -169,11 +177,14 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 		depuis = depuis.Truncate(time.Minute)
 	}
 	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers, SignalementsActif: cfg.Signalements,
-		ComptesGeles:  maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelComptes)),
-		FichiersGeles: maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelFichiers)), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
+		Pauses: maintenance.Gels(cfg.DataDir).Pauses(), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.ComptesActif // comme /api/status
-	st.Sante.Ferme = maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.Ferme))
+	st.Sante.Ferme = maintenance.Pose(filepath.Join(cfg.DataDir, maintenance.Ferme))
+	st.Sante.Message = maintenance.NouveauMessage(filepath.Join(cfg.DataDir, maintenance.Message), nil).Etat()
+	if v := versionMin(cfg).Etat(); v != (maintenance.Version{}) {
+		st.Sante.VersionMin = v.String()
+	}
 	st.Sante.Maintenance = "aucune"
 	if d.probes.Maintenance != nil {
 		st.Sante.Maintenance, st.Sante.MaintenanceDebut, st.Sante.MaintenanceFin = d.probes.Maintenance()
