@@ -12,7 +12,7 @@ use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
     Conversation, EntreeSignee, IdentiteCompte, Parle, boite_demandes, invitation_qr, jeton_qr,
-    key_package_compte, key_package_compte_ordinaire, nouvel_id, rejoindre_conversation,
+    key_package_compte, key_package_compte_ordinaire, lire_age, nouvel_id, rejoindre_conversation,
     sceller_lien, verifier_demande, verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -59,6 +59,7 @@ struct EnAttente {
     recue: DemandeRecue,
     /// Welcome de la demande : rejoué sur une copie de l'identité gardée, à la décision.
     parle: Parle,
+    mois: Option<u32>,
     welcome: Vec<u8>,
     conversation: Conversation,
     preuve: Option<[u8; 32]>,
@@ -635,6 +636,9 @@ impl Identite {
             let x = EnAttente {
                 recue,
                 parle: dem.parle.clone(),
+                mois: dem
+                    .age
+                    .and_then(|a| lire_age(&a, &dem.ik, &cle_serveur).ok()),
                 welcome: dem.welcome.clone(),
                 conversation,
                 preuve: dem.preuve_qr,
@@ -797,6 +801,7 @@ impl Identite {
                 depuis: commun.jour,
                 s_conv: Zeroizing::new(*x.conversation.s_conv()),
                 parle: x.parle.clone(),
+                mois: x.mois,
             },
         };
         self.demandes.decision = Some(EnDecision {

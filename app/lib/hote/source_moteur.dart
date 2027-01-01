@@ -240,6 +240,9 @@ class SourceMoteur extends SansMoteur {
   /// Demandes reçues, telles que le moteur les dit.
   var _recues = <Action>[];
 
+  /// Au mois près, signé par le serveur et vérifié par le moteur.
+  static DateTime? _mois(Action x) => DateTime.tryParse('${x['depuis']}-01');
+
   void _range() {
     Personne gens(Action x, {bool aRevoir = false}) => Personne(
       id: x['ik']! as String,
@@ -248,6 +251,7 @@ class SourceMoteur extends SansMoteur {
       verifiee: x['reconnue'] == true,
       jetable: x['jetable'] == true,
       aRevoir: aRevoir || x['a_revoir'] == true,
+      depuis: _mois(x),
       favori: _local.favoris.contains(x['ik']),
     );
     final fils = _liste(_compte['discussions']);
@@ -712,8 +716,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Personne get moi {
     final nom = _compte['pseudo'] as String? ?? _connu?.compte ?? '';
-    final depuis = DateTime.tryParse('${_compte['depuis']}-01');
-    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom, depuis: depuis);
+    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom, depuis: _mois(_compte));
   }
 
   @override

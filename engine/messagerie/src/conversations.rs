@@ -46,9 +46,9 @@ use crate::transport::{
 use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
-    CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error,
+    Age, CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error,
     GesteGroupe, IdentiteCompte, Message, MessageConv, Minuteur, Parle, Recu, Regle, cles_boite,
-    decoder, decoder_conv, effacer_json, encoder, encoder_conv, entrer_groupe, id_groupe,
+    decoder, decoder_conv, effacer_json, encoder, encoder_conv, entrer_groupe, id_groupe, lire_age,
     lire_entree_signee, nouvel_id, revenir,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -178,6 +178,8 @@ pub struct Ouverture {
     pub identite: IdentiteCompte,
     /// Signe « on s'est parlé » à qui nous acceptons ; aucune : compte en cours de suppression.
     pub cle: Option<CleIdentite>,
+    /// Dit à qui nous acceptons.
+    pub age: Option<Age>,
     /// Pseudo du compte, dit dans les groupes.
     pub pseudo: String,
     /// Empreinte du compte, écrite dans chaque enregistrement (`c`).
@@ -221,6 +223,8 @@ pub enum Coffre {
         s_conv: Zeroizing<[u8; 32]>,
         /// Signée par lui, vérifiée : de quoi le signaler.
         parle: Parle,
+        /// De création de son identité, attesté.
+        mois: Option<u32>,
     },
     /// L'autre a fermé la boîte : mention « Tu as été bloqué » à garder pour `ik`, et ce `S_conv`
     /// retiré s'il y est encore.
@@ -823,6 +827,7 @@ pub struct Conversations {
     liens: liens::Liens,
     identite: IdentiteCompte,
     cle: Option<CleIdentite>,
+    age: Option<Age>,
     pseudo: String,
     /// Photo du profil en petit ; `None` : pas encore dite.
     vignette: Option<Option<Vec<u8>>>,
@@ -1088,9 +1093,9 @@ fn id_de(donnees: &[u8]) -> Option<Id> {
     decoder(donnees).ok().map(|e| e.id)
 }
 
-fn parle(donnees: &[u8]) -> Option<Parle> {
+fn parle(donnees: &[u8]) -> Option<(Parle, Option<Age>)> {
     match decoder_conv(donnees).ok()??.message {
-        MessageConv::Parle(p) => Some(p),
+        MessageConv::Parle(p, age) => Some((p, age)),
         _ => None,
     }
 }
@@ -1191,6 +1196,7 @@ impl Conversations {
             liens: liens::Liens::default(),
             identite: o.identite,
             cle: o.cle,
+            age: o.age,
             pseudo: o.pseudo,
             vignette: None,
             compte: o.compte,
@@ -2568,7 +2574,7 @@ impl Conversations {
         let Some(cle) = &self.cle else {
             return Ok(None);
         };
-        let message = MessageConv::Parle(Parle::signer(cle, jour(cx), ik));
+        let message = MessageConv::Parle(Parle::signer(cle, jour(cx), ik), self.age);
         self.envoi_conv(cx, boite, message).map(Some)
     }
 
@@ -2756,7 +2762,7 @@ impl Conversations {
                 }
                 let parle = parle(&donnees);
                 // Sans elle, il ne serait pas signalable : l'acceptation ne compte pas.
-                let accepte = (parle.clone().filter(|_| !g.accepte)).filter(|p| {
+                let accepte = (parle.clone().filter(|_| !g.accepte)).filter(|(p, _)| {
                     let nous = self.cle.as_ref().map(CleIdentite::ik);
                     nous.is_some_and(|nous| p.vaut(&g.ik_autre, &nous, jour(cx)))
                 });
@@ -2768,7 +2774,7 @@ impl Conversations {
                 x.accepte |= accepte.is_some();
                 if self.en_double(&boite, &g).is_some() && est(&donnees, &MessageConv::Fin) {
                     x.quittee_par_lui = true;
-                } else if let Some(parle) = accepte
+                } else if let Some((parle, age)) = accepte
                     && self.en_double(&boite, &x).is_none()
                 {
                     // Acceptation : contact et `S_conv` au coffre avant l'état.
@@ -2780,6 +2786,9 @@ impl Conversations {
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                         parle,
+                        mois: age
+                            .zip(g.annuaire)
+                            .and_then(|(a, cle)| lire_age(&a, &g.ik_autre, &cle).ok()),
                     }));
                 } else if !doublon
                     && g.accepte

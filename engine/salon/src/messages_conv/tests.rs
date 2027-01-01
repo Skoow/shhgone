@@ -103,6 +103,13 @@ fn telephone(n: usize) -> MessageConv {
     MessageConv::Telephone { cle, signature }
 }
 
+fn parle() -> Parle {
+    Parle {
+        jour: 20_819,
+        sig: [0x5A; 64],
+    }
+}
+
 fn entree(n: usize) -> MessageConv {
     let signee = vec![1; n];
     MessageConv::Entree { signee }
@@ -581,15 +588,10 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ("preuve_visage_change", env("preuve_change", preuve(None))),
         ("telephone", env("telephone", telephone(71))),
         ("entree", env("entree", entree(102 + 3))),
+        ("parle", env("parle", MessageConv::Parle(parle(), None))),
         (
-            "parle",
-            env(
-                "parle",
-                MessageConv::Parle(Parle {
-                    jour: 20_819,
-                    sig: [0x5A; 64],
-                }),
-            ),
+            "parle_age",
+            env("parle_age", MessageConv::Parle(parle(), Some([0x6B; 68]))),
         ),
         ("vignette", env("vignette", vignette(Some(jpeg(2_000))))),
         ("vignette_retiree", env("vignette_retiree", vignette(None))),

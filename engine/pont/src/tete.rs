@@ -2590,7 +2590,6 @@ impl Tete {
                 self.membres_voulus.as_ref(),
                 heure.unwrap_or(0),
             );
-            v["compte"]["depuis"] = json!(self.veille.cree);
             v["compte"]["seul"] = json!(self.session_finie);
             v["demandes"] = (self.recues.iter())
                 .map(|d| vues::demande(d, &self.groupes))

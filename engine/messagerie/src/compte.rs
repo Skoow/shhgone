@@ -440,8 +440,6 @@ pub struct Etat {
     pub passkey: bool,
     /// Une demande faite avec la clé de récupération a été refusée ici : en proposer une neuve.
     pub cle_a_changer: bool,
-    /// Mois de la création du compte, « 2026-12 » : pour soi seulement, jamais dit aux contacts.
-    pub cree: Option<String>,
 }
 
 /// [`crate::session::Veille::etat`], puis [`lire_etat`].
@@ -463,10 +461,6 @@ pub fn lire_etat(r: &Reponse) -> Resultat<Etat> {
         demande,
         passkey,
         cle_a_changer: booleen(&o, "cle_a_changer")?,
-        cree: o
-            .get("cree_le")
-            .and_then(Value::as_str)
-            .and_then(|c| Some(c.get(..7)?.to_owned())),
     })
 }
 

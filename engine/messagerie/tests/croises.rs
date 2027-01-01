@@ -1655,12 +1655,19 @@ impl Monde {
         })
     }
 
-    /// La marque « hors contacts » de `j` chez `i`.
-    fn hors(&self, i: usize, j: usize) -> Option<bool> {
+    /// `j` au coffre de `i`.
+    fn au_coffre(&self, i: usize, j: usize) -> Option<&coffres::Contact> {
         let ik = self.ik(j);
         let p = self.tels[self.tel(i)].m.contacts()?.prive()?;
-        let c = p.premiere.contacts.iter().find(|c| *c.ik() == ik)?;
-        Some(c.hors())
+        p.jeu(self.voix[i].id)?
+            .contacts
+            .iter()
+            .find(|c| *c.ik() == ik)
+    }
+
+    /// La marque « hors contacts » de `j` chez `i`.
+    fn hors(&self, i: usize, j: usize) -> Option<bool> {
+        Some(self.au_coffre(i, j)?.hors())
     }
 
     fn relever(&mut self, i: usize) {
@@ -1749,6 +1756,10 @@ impl Monde {
     }
 
     fn creer_identite(&mut self, tel: usize) {
+        self.creer_identite_de(tel, 0);
+    }
+
+    fn creer_identite_de(&mut self, tel: usize, jours: u8) {
         if !self.tels[tel].ouvert {
             return;
         }
@@ -1759,7 +1770,7 @@ impl Monde {
             demande,
             pseudo,
             nom: "Vélo".into(),
-            jours: 0,
+            jours,
             niveau: Niveau::Trouvable,
         };
         self.ev(tel, Evenement::Contacts(e));
@@ -3821,6 +3832,22 @@ impl Monde {
     fn vue_de(&self, v: usize, w: usize) -> Option<Vec<u8>> {
         let d = self.discussions(v).unwrap();
         d.vignette(&self.ik(w)).map(<[u8]>::to_vec)
+    }
+}
+
+/// Chaque identité dit son propre mois, une jetable aucun ; rien de plus ne part pour autant.
+#[test]
+fn age_d_une_identite_ajoutee() {
+    for (jours, dit) in [(0, true), (7, false)] {
+        let mut m = Monde::nouveau(2, 9);
+        m.creer_identite_de(A, jours);
+        m.calmer();
+        m.rattacher();
+        let v = m.voix.len() - 1;
+        m.lier(v, B);
+        let mois = |v: usize, w: usize| m.au_coffre(v, w).unwrap().mois();
+        assert!(mois(v, B).is_some());
+        assert_eq!(mois(B, v), mois(v, B).filter(|_| dit));
     }
 }
 

@@ -18,8 +18,8 @@ use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret, Signal};
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, IdentiteCompte, Motif, Parle, TAILLE_TEXTE_SCELLE,
-    Trousseau, boite_demandes, lire_certificat, lire_invitation_qr, rejoindre_conversation,
-    sceller_demande, verifier_demande, verifier_preuve_qr,
+    Trousseau, boite_demandes, lire_age, lire_certificat, lire_invitation_qr,
+    rejoindre_conversation, sceller_demande, verifier_demande, verifier_preuve_qr,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2909,6 +2909,49 @@ fn demande_sans_preuve_valable_jetee_gardee_au_coffre_des_deux() {
         let c = x.coffre();
         let p = c.premiere.contacts[0].parle().unwrap();
         assert!(p.vaut(&autre.ik(), &x.ik(), JOUR));
+    }
+}
+
+/// Venu dans la demande et dans l'acceptation ; celui qu'une app s'invente n'est pas montré (D42-303).
+#[test]
+fn age_atteste_chez_les_deux() {
+    for cas in 0..5 {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::compte(&mut srv, "bob");
+        let f = a.fiche(&mut srv, "bob");
+        assert_eq!(a.demander(&mut srv, &f, "Salut"), Ok(()));
+        let (mut d, _) = b.ouvrir_depot(&srv, 0);
+        let dit = a.coffre().premiere.age.unwrap();
+        assert_eq!(d.age, Some(dit));
+        let vrai = lire_age(&dit, &a.ik(), srv.cle.verifying_key().as_bytes()).unwrap();
+        d.age = match cas {
+            0 => Some(dit),
+            1 => None,
+            2 => {
+                let mut x = dit;
+                x[3] ^= 1;
+                Some(x)
+            }
+            3 => b.coffre().premiere.age,
+            _ => Some(serveur::age(&SigningKey::from_bytes(&[3; 32]), &a.ik(), 0)),
+        };
+        let fiche = srv.fiches["bob"].clone();
+        let cle = CleDemandes {
+            cle: fiche.cle,
+            jour: fiche.jour_cle as u32,
+            cert: fiche.cert.try_into().unwrap(),
+        };
+        let scellee = sceller_demande(&d, &b.ik(), &cle, &b.boite(), JOUR).unwrap();
+        let n = srv.depots[&b.boite()][0].0;
+        srv.depots
+            .insert(b.boite(), vec![(n, scellee.to_vec(), JOUR)]);
+        let l = b.relever(&mut srv).unwrap();
+        assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+        parler(&mut srv, &mut a, &mut b);
+        let mois = |x: &App| x.coffre().premiere.contacts[0].mois();
+        let attendu = (cas == 0).then_some(vrai);
+        assert_eq!((mois(&b), mois(&a)), (attendu, Some(vrai)), "cas {cas}");
     }
 }
 

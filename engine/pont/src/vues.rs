@@ -21,6 +21,11 @@ use zeroize::Zeroizing;
 pub type Groupe = (FicheGroupe, Option<(Zeroizing<[u8; 16]>, u32, bool)>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
 
+/// « 2027-01 », d'un nombre de mois depuis janvier 1970.
+fn mois(n: u32) -> String {
+    format!("{}-{:02}", 1970 + n / 12, n % 12 + 1)
+}
+
 /// Groupes où `ik` est entré comme nous.
 fn communs(groupes: &Groupes, ik: &Ik) -> Vec<String> {
     let dedans = |f: &FicheGroupe| (f.membres.iter()).any(|m| m.ik == *ik && m.pseudo.is_some());
@@ -46,7 +51,7 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         let b = app.bouclier(None, c.ik());
         json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(),
             "reconnue": matches!(b, Some(Bouclier::Reconnue(_))), "a_revoir": b == Some(&Bouclier::Perdu),
-            "jetable": c.jetable(), "hors": c.hors(),
+            "depuis": c.mois().map(mois), "jetable": c.jetable(), "hors": c.hors(),
             "groupes": c.hors().then(|| communs(groupes, c.ik())), "ouverte": conv.is_some_and(|v| v.en_conversation(c.ik())) })
     });
     let convs = jeu.map_or(&[][..], |j| &j.conversations);
@@ -72,6 +77,7 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         "verrou": verrou.map(|v| json!([v.actif, v.delai])),
         "vu_masque": prive.is_some_and(|p| p.vu_masque),
         "introuvable": jeu.is_some_and(|j| j.niveau == Some(Niveau::Introuvable)),
+        "depuis": jeu.and_then(|j| j.age).and_then(|a| a.first_chunk().map(|m| mois(u32::from_be_bytes(*m)))),
         "ik": conv.map(|c| b64u(c.identite().certificat().ik())),
         "pseudo": app.profil().map(|p| &p.pseudo),
         "contacts": amis.collect::<Vec<_>>(),

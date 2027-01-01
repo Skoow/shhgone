@@ -356,7 +356,6 @@ fn demande_verrouille_une_fois_puis_part_avec_la_reponse_du_serveur() {
     assert_eq!(v.etat(Some(&vue), Some(0)), None);
     // App tuée : la demande est gardée, et le mois du compte, jamais le jour.
     let mut v = Veille::lire(&v.en_octets());
-    assert_eq!(v.cree.as_deref(), Some("2026-12"));
     assert_eq!(v.etat(Some(&vue), Some(0)), None);
     // Panne, bannissement, réponse illisible : la demande reste.
     for (statut, c) in [(503, "{}"), (403, r#"{"error":"banni"}"#), (200, "{}")] {

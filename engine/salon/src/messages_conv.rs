@@ -44,13 +44,14 @@
 //! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
 //!   permises, résultats cachés jusqu'à la fin `f` (ms, 7 jours au plus après l'heure du message).
 //! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote d'avant ; vide : retiré.
-//! - `parle` : `"j":<u32>,"s":<b64u 86>` : demande acceptée, et preuve signée de s'être parlé ([`Parle`]).
+//! - `parle` : `"j":<u32>,"s":<b64u 86>` : demande acceptée, et preuve signée de s'être parlé ([`Parle`]) ; puis
+//!   `"a":<b64u 91>` si l'identité a un âge attesté ([`crate::lire_age`] ; D42-303).
 //! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
 //! par l'app, qu'une app modifiée contourne.
-use crate::demande::{VIGNETTE_MAX, vignette_valide};
+use crate::demande::{Age, VIGNETTE_MAX, vignette_valide};
 use crate::error::{Error, Result};
 use crate::message::{
     Graine, IDS_MAX, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_graine, cle_id, cle_texte,
@@ -300,7 +301,8 @@ pub enum MessageConv {
         choix: Vec<u8>,
     },
     /// Demande acceptée ; l'autre vérifie ([`Parle::vaut`]) avant de la dire acceptée.
-    Parle(Parle),
+    /// Avec l'âge attesté de qui accepte : aucun message de plus.
+    Parle(Parle, Option<Age>),
     /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
     Vignette {
         image: Option<Vec<u8>>,
@@ -406,7 +408,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
         | MessageConv::GroupeAccord { .. }
-        | MessageConv::Parle(_)
+        | MessageConv::Parle(..)
         | MessageConv::Capture(_)
         | MessageConv::Fin
         | MessageConv::Adieu
@@ -622,9 +624,12 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             cle_id(w, "a", acces)?;
             cle_texte(w, "x", nom)?;
         }
-        MessageConv::Parle(p) => {
+        MessageConv::Parle(p, age) => {
             k(w, "parle")?;
             write!(w, ",\"j\":{},\"s\":\"{}\"", p.jour, b64u(&p.sig))?;
+            if let Some(a) = age {
+                write!(w, ",\"a\":\"{}\"", b64u(a))?;
+            }
         }
         MessageConv::Vignette { image } => {
             k(w, "vignette")?;
@@ -819,10 +824,14 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
             groupe: *graine(o, "g")?.as_bytes(),
             nom: texte(o, "x")?,
         },
-        "parle" => MessageConv::Parle(Parle {
-            jour: u32_de(o, "j")?,
-            sig: octets(o, "s")?,
-        }),
+        "parle" => {
+            let p = Parle {
+                jour: u32_de(o, "j")?,
+                sig: octets(o, "s")?,
+            };
+            let age = o.contains_key("a").then(|| octets(o, "a")).transpose()?;
+            MessageConv::Parle(p, age)
+        }
         "groupe_accord" => MessageConv::GroupeAccord {
             groupe: *graine(o, "g")?.as_bytes(),
         },

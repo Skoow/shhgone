@@ -5,6 +5,7 @@
 //! reproductible : pas de vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à
 //! chaque pas (« gardé avant envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait
 //! échouer le test).
+use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use shhdrop_messagerie::conversations::{
     ABANDON_DEMANDE, Action, AuCoffre, Coffre, Conversations, Cx, Depot, Enregistrement, Erreur,
@@ -13,8 +14,8 @@ use shhdrop_messagerie::conversations::{
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
-    CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
-    IdentiteCompte, Message, MessageConv, Minuteur, Parle, Regle, TAILLE_TRAME, boite_de,
+    Age, CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv,
+    Genre, IdentiteCompte, Message, MessageConv, Minuteur, Parle, Regle, TAILLE_TRAME, boite_de,
     cles_boite, creer_conversation, decoder, empreinte_lecteur, encoder, encoder_conv, id_groupe,
     key_package_compte, rejoindre_conversation, taille4,
 };
@@ -305,6 +306,8 @@ struct App {
     coffre: Vec<(Ik, [u8; 32], bool)>,
     /// Contacts écrits au coffre par la messagerie : `IK`, pseudo, vérifié.
     contacts: Vec<(Ik, String, bool)>,
+    /// De chaque contact écrit, dans l'ordre.
+    mois: Vec<Option<u32>>,
     /// Prochaines écritures du coffre ratées.
     coffre_rate: u32,
     jetons: usize,
@@ -373,6 +376,11 @@ fn ik(n: u8) -> Ik {
     CleIdentite::depuis_graine(&[n; 32]).ik()
 }
 
+/// Clé du serveur d'annuaire.
+fn annuaire() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
+}
+
 /// La conversation telle que la garde celui qui l'a créée, une fois acceptée.
 fn gardee(c: &Conversation, maj: u64) -> Conv {
     Conv {
@@ -439,6 +447,7 @@ impl Monde {
             ik_autre: ik(autre),
             coffre: vec![],
             contacts: vec![],
+            mois: vec![],
             coffre_rate: 0,
             jetons: 0,
             depots: VecDeque::new(),
@@ -510,7 +519,7 @@ impl Monde {
             conversation: Box::new(ca),
             qr,
             pseudo,
-            annuaire: None,
+            annuaire: Some(*annuaire().verifying_key().as_bytes()),
         })
     }
 
@@ -578,6 +587,7 @@ impl Monde {
         let o = Ouverture {
             identite: IdentiteCompte::importer(&a.identite).unwrap(),
             cle: Some(CleIdentite::depuis_graine(&[a.graine; 32])),
+            age: None,
             pseudo: "moi".into(),
             compte: COMPTE.into(),
             enregistrements: enregistrements.collect(),
@@ -619,6 +629,7 @@ impl Monde {
             ik_autre: a.ik_autre,
             coffre: a.coffre.clone(),
             contacts: vec![],
+            mois: vec![],
             coffre_rate: 0,
             jetons: 0,
             depots: VecDeque::new(),
@@ -796,7 +807,9 @@ impl Monde {
                             verifie,
                             s_conv,
                             parle,
+                            mois,
                         } => {
+                            app.mois.push(mois);
                             assert!(parle.vaut(&ik, &self::ik(app.graine), u32::MAX));
                             app.coffre.retain(|x| x.0 != ik);
                             app.coffre.push((ik, *s_conv, true));
@@ -1720,6 +1733,7 @@ fn conflit_arrete_la_messagerie() {
 fn autre_compte_refuse_a_l_ouverture() {
     let (m, boite) = Monde::nouveau();
     let o = Ouverture {
+        age: None,
         identite: IdentiteCompte::importer(&m.apps[A].identite).unwrap(),
         cle: None,
         pseudo: "moi".into(),
@@ -2656,7 +2670,7 @@ fn avant_acceptation_rien_que_sa_preuve_signee() {
     let cle = |n| CleIdentite::depuis_graine(&[n; 32]);
     let preuve = |de, pour, jour| {
         let parle = Parle::signer(&cle(de), jour, &ik(pour));
-        conv(MessageConv::Parle(parle))
+        conv(MessageConv::Parle(parle, None))
     };
     let faux = [
         enveloppe("pas un profil"),
@@ -2686,6 +2700,47 @@ fn avant_acceptation_rien_que_sa_preuve_signee() {
     deposer(&mut m, &preuve(2, 1, AUJOURD_HUI));
     assert_eq!(m.disque(A, &boite)["accepte"], true);
     assert_eq!(m.apps[A].contacts.len(), 1);
+}
+
+/// Un âge modifié, pris à un autre ou signé par l'app est ignoré ; l'acceptation vaut tout de même (D42-303).
+#[test]
+fn age_de_qui_accepte_atteste_par_le_serveur() {
+    let age = |cle: &SigningKey, ik: &Ik, mois: u32| -> Age {
+        let mois = mois.to_be_bytes();
+        let sig = cle.sign(&[b"shhgone/v1/age", &ik[..], &mois].concat());
+        [&mois[..], &sig.to_bytes()].concat().try_into().unwrap()
+    };
+    let bon = age(&annuaire(), &ik(2), 684);
+    let mut vieilli = bon;
+    vieilli[3] ^= 1;
+    let maison = SigningKey::from_bytes(&[2; 32]);
+    for (age, vu) in [
+        (Some(bon), Some(684)),
+        (None, None),
+        (Some(vieilli), None),
+        (Some(age(&annuaire(), &ik(3), 12)), None),
+        (Some(age(&maison, &ik(2), 12)), None),
+    ] {
+        let (mut m, boite, mut cb) = Monde::demande(false, "bob");
+        let b = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
+        let cle = CleIdentite::depuis_graine(&[2; 32]);
+        let parle = Parle::signer(&cle, AUJOURD_HUI, &ik(1));
+        let mls = cb
+            .envoyer(&b, &conv(MessageConv::Parle(parle, age)))
+            .unwrap();
+        let e = EnTete4 {
+            volatile: false,
+            minuteur: Minuteur::SeptJours,
+        };
+        let trames = cb.sceller(e, &mls).unwrap();
+        assert_eq!(trames.len(), 1, "l'âge ne se voit pas à la taille");
+        for t in trames {
+            let rang = m.injecter(boite, t);
+            m.pousser(boite, rang, None);
+        }
+        m.vider();
+        assert_eq!(m.apps[A].mois, [vu]);
+    }
 }
 
 /// Écriture du coffre ratée à l'acceptation : rien n'est gardé, la trame reste au serveur et

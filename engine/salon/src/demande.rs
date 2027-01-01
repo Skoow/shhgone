@@ -37,6 +37,7 @@
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
 //!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
 //!   (u16) ‖ message (UTF-8) ‖ vignette du profil s'il y en a une (longueur (u16) ‖ image ; D42-253)
+//!   ‖ âge attesté s'il y en a un ([`lire_age`] ; longueur de la vignette, 0 sans elle, puis 68 (u16) ‖ âge ; D42-303)
 //!   ‖ zéros jusqu'au bout. Une vignette hors des règles (`vignette_valide`) est ignorée, la demande
 //!   reste. Lecture stricte : version, présence 0 ou 1
 //!   (et 32 zéros si 0), longueurs dans le clair, zéros de bourrage, Welcome non vide, message déjà
@@ -173,7 +174,12 @@ pub struct Demande {
     pub preuve_qr: Option<[u8; 32]>,
     /// Photo du profil en petit. L'app la redessine avant de la montrer.
     pub vignette: Option<Vec<u8>>,
+    /// À vérifier ([`lire_age`]).
+    pub age: Option<Age>,
 }
+
+/// Mois de création d'une identité, signé par le serveur ([`lire_age`]).
+pub type Age = [u8; 68];
 
 /// JPEG ou WebP par ses premiers octets, [`VIGNETTE_MAX`] octets au plus ; l'image n'est pas décodée.
 pub fn vignette_valide(v: &[u8]) -> bool {
@@ -637,9 +643,19 @@ pub fn sceller_demande(
         clair.extend_from_slice(&l.to_be_bytes());
         clair.extend_from_slice(c);
     }
-    if let Some(v) = vignette.filter(|v| clair.len() + 2 + v.len() <= TAILLE_CLAIR) {
+    let place = TAILLE_CLAIR - clair.len();
+    let fin = d.age.map_or(0, |a| 2 + a.len());
+    let vignette = vignette.filter(|v| 2 + v.len() + fin <= place);
+    // L'âge suit la vignette, même vide.
+    let age = d.age.as_ref().filter(|_| 2 + fin <= place);
+    if vignette.is_some() || age.is_some() {
+        let v = vignette.unwrap_or_default();
         clair.extend_from_slice(&(v.len() as u16).to_be_bytes());
         clair.extend_from_slice(v);
+    }
+    if let Some(a) = age {
+        clair.extend_from_slice(&(a.len() as u16).to_be_bytes());
+        clair.extend_from_slice(a);
     }
     clair.resize(TAILLE_CLAIR, 0);
     let ct = RustCrypto::default()
@@ -683,7 +699,8 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
     let (entree_signee, reste) = champ(reste)?;
     let (welcome, reste) = champ(reste)?;
     let (message, reste) = champ(reste)?;
-    let (vignette, bourrage) = champ(reste).unwrap_or((&[], reste));
+    let (vignette, reste) = champ(reste).unwrap_or((&[], reste));
+    let (age, bourrage) = champ(reste).unwrap_or((&[], reste));
     let message = core::str::from_utf8(message).ok()?;
     let conforme = message_demande(message).is_ok_and(|m| m == message);
     (version == VERSION && !welcome.is_empty() && conforme && bourrage.iter().all(|&b| b == 0))
@@ -695,6 +712,7 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
             message: message.to_owned(),
             preuve_qr,
             vignette: Some(vignette.to_vec()).filter(|v| vignette_valide(v)),
+            age: age.try_into().ok(),
         })
 }
 
@@ -851,6 +869,7 @@ mod tests {
             message: message.to_owned(),
             preuve_qr: None,
             vignette: None,
+            age: None,
         }
     }
 
@@ -999,16 +1018,37 @@ mod tests {
             entree_signee: entree(&"b".repeat(64), &cle(1).ik(), JOUR, &serveur()),
             preuve_qr: Some([7; 32]),
             vignette: Some(vignette(VIGNETTE_MAX)),
+            age: Some([8; 68]),
             ..demande(&"é".repeat(MESSAGE_DEMANDE_MAX))
         };
         let (o, _) = ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap();
         let champs = [d.entree_signee.len(), d.welcome.len(), d.message.len()];
         let reste = TAILLE_CLAIR - EN_TETE_CLAIR - 2 - champs.iter().sum::<usize>();
         println!("Welcome {}, reste {reste}", d.welcome.len());
-        assert!(o.vignette == d.vignette, "reste {reste}");
+        assert!(o == d, "reste {reste}");
         d.message = "👩‍👩‍👧".repeat(190);
         let (o, _) = ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap();
         assert!(o.vignette.is_none() && o.message == d.message);
+    }
+
+    /// Avec ou sans vignette ; d'une autre longueur, il est ignoré et la demande reste.
+    #[test]
+    fn age_d_une_demande() {
+        for v in [None, Some(vignette(900))] {
+            let d = Demande {
+                vignette: v,
+                age: Some([8; 68]),
+                ..demande("ab")
+            };
+            assert_eq!(ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap().0, d);
+        }
+        let base = demande("ab");
+        let debut = EN_TETE_CLAIR + base.entree_signee.len() + 4_000 + 2;
+        let mut c = clair(&base);
+        c[debut + 2..debut + 4].copy_from_slice(&3u16.to_be_bytes());
+        c[debut + 4..debut + 7].copy_from_slice(&[1, 2, 3]);
+        let blob = sceller_clair(&c, &cd(2).cle, INFO_DEMANDE);
+        assert_eq!(ouvrir(2, &blob).unwrap().0, base);
     }
 
     /// App modifiée : vignette trop grande ou d'un autre format ignorée, la demande reste ; une

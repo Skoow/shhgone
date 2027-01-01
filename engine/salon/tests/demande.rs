@@ -731,6 +731,7 @@ fn demande_de(v: &Value) -> Demande {
         message: String::from_utf8(unhex(s(&v["message_hex"]))).unwrap(),
         preuve_qr: v["preuve_qr"].as_str().map(|_| arr(&v["preuve_qr"])),
         vignette: v["vignette"].as_str().map(unhex),
+        age: None,
     }
 }
 
@@ -746,6 +747,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         message: "Salut, c'est Chloé 👋".into(),
         preuve_qr: None,
         vignette: None,
+        age: None,
     };
     let qr = Demande {
         ik: ik_a,
@@ -755,6 +757,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         message: "vu au café".into(),
         preuve_qr: Some(preuve_qr(&seize("secret/a"), &ik_a)),
         vignette: None,
+        age: None,
     };
     let sans = Demande {
         ik: ik_a,
@@ -764,6 +767,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         message: String::new(),
         preuve_qr: None,
         vignette: None,
+        age: None,
     };
     // Clair rempli à l'octet près : 200 « é » (400 octets), Welcome du reste.
     let message = "é".repeat(200);
@@ -779,6 +783,7 @@ fn demandes() -> Vec<(&'static str, Demande)> {
         message,
         preuve_qr: Some(preuve_qr(&seize("secret/b"), &ik_a)),
         vignette: None,
+        age: None,
     };
     let vignette = Demande {
         vignette: Some([&[0xFF, 0xD8, 0xFF][..], &octets("vignette/a", 3_000)].concat()),

@@ -46,8 +46,6 @@ pub struct Veille {
     demande: Option<Demande>,
     /// Heure du serveur (ms) de sa dernière réponse lue.
     joint: Option<u64>,
-    /// [`crate::compte::Etat::cree`].
-    pub cree: Option<String>,
 }
 
 impl Veille {
@@ -57,13 +55,12 @@ impl Veille {
         Self {
             demande: Demande::lire(&v["demande"]).ok(),
             joint: v["joint"].as_u64(),
-            cree: v["cree"].as_str().map(str::to_owned),
         }
     }
 
     pub fn en_octets(&self) -> Vec<u8> {
         let demande = self.demande.as_ref().map(Demande::json);
-        let v = json!({ "demande": demande, "joint": self.joint, "cree": self.cree });
+        let v = json!({ "demande": demande, "joint": self.joint });
         v.to_string().into_bytes()
     }
 
@@ -94,8 +91,7 @@ impl Veille {
         if let Some(ordre) = refusee(r.statut, r.corps) {
             return Some(ordre);
         }
-        let Etat { demande, cree, .. } = lire_etat(r).ok()?;
-        self.cree = cree;
+        let Etat { demande, .. } = lire_etat(r).ok()?;
         self.joint = heure.or(self.joint);
         let neuve = demande != self.demande && demande.as_ref().is_some_and(|d| !d.accord);
         self.demande = demande;

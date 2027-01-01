@@ -36,7 +36,7 @@ use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_salon::{Parle, SecretAdministrateurs, vignette_valide};
+use shhdrop_salon::{Age, Parle, SecretAdministrateurs, vignette_valide};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -370,12 +370,14 @@ pub struct Contact {
     bouclier: Option<Bouclier>,
     parle: Option<Parle>,
     hors: bool,
+    /// Son identité existe depuis ce mois (depuis janvier 1970), attesté par le serveur.
+    mois: Option<u32>,
     /// Écrits en dernier.
     inconnus: Inconnus,
 }
 
 impl Contact {
-    const CHAMPS: [&str; 10] = [
+    const CHAMPS: [&str; 11] = [
         "ik",
         "pseudo",
         "parle",
@@ -386,6 +388,7 @@ impl Contact {
         "visage",
         "perdu",
         "hors",
+        "mois",
     ];
 
     pub fn nouveau(ik: Ik, pseudo: String, verifie: bool, depuis: u32) -> Self {
@@ -398,6 +401,7 @@ impl Contact {
             bouclier: None,
             parle: None,
             hors: false,
+            mois: None,
             inconnus: Inconnus::default(),
         }
     }
@@ -405,6 +409,14 @@ impl Contact {
     pub fn avec_parle(self, parle: Parle) -> Self {
         let parle = Some(parle);
         Contact { parle, ..self }
+    }
+
+    pub fn avec_mois(self, mois: Option<u32>) -> Self {
+        Contact { mois, ..self }
+    }
+
+    pub fn mois(&self) -> Option<u32> {
+        self.mois
     }
 
     /// Ce qu'il a signé pour nous ; aucune : contact d'avant cette preuve, il ne se signale pas.
@@ -489,6 +501,11 @@ impl Contact {
             bouclier,
             parle,
             hors: o.get("hors").map_or(Some(false), |v| booleen(v))?,
+            mois: champ(&o, "mois", |v| {
+                nombre(v).filter(|m| m.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(m))
+            })
+            .ok()?
+            .map(|m| m as u32),
             inconnus: Inconnus::de(&o, &Self::CHAMPS),
         })
     }
@@ -525,6 +542,10 @@ impl Contact {
         }
         if self.hors {
             j.brut(",\"hors\":true");
+        }
+        if let Some(m) = self.mois {
+            j.brut(",\"mois\":");
+            j.brut(&m.to_string());
         }
         self.inconnus.ecrire(j);
         j.brut("}");
@@ -565,7 +586,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 22] = [
+const CHAMPS: [&str; 23] = [
     "v",
     "pass",
     "cle_verifiee",
@@ -588,10 +609,11 @@ const CHAMPS: [&str; 22] = [
     "identites",
     "interdits",
     "canaux",
+    "age",
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 21] = [
+const CHAMPS_AJOUTEE: [&str; 22] = [
     "id",
     "sorte",
     "fin",
@@ -613,6 +635,7 @@ const CHAMPS_AJOUTEE: [&str; 21] = [
     "scannes",
     "categories",
     "canaux",
+    "age",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -637,6 +660,8 @@ pub struct Jeu {
     /// Lues par [`Prive::categories`] ; absentes : jamais touchées, les deux automatiques.
     pub categories: Option<Vec<Categorie>>,
     pub canaux: Vec<AuCoffre>,
+    /// Attesté par le serveur, vérifié, dit à ses contacts ; une jetable n'en a pas (D42-303).
+    pub age: Option<Age>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -792,6 +817,7 @@ impl Jeu {
             scannes: champ(o, "scannes", iks)?.unwrap_or_default(),
             categories: champ(o, "categories", categories::lire)?,
             canaux: champ(o, "canaux", canaux)?.unwrap_or_default(),
+            age: champ(o, "age", |v| octets(v)?.as_slice().try_into().ok())?,
         })
     }
 
@@ -880,6 +906,10 @@ impl Jeu {
                 }
                 j.brut("}");
             });
+        }
+        if let Some(a) = &self.age {
+            j.brut(",\"age\":");
+            j.hex(a);
         }
     }
 }

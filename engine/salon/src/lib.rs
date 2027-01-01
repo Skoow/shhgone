@@ -47,7 +47,7 @@ pub use conversation::{
     key_package_compte_ordinaire, lire_credential_compte, rejoindre_conversation, revenir,
 };
 pub use demande::{
-    CleDemandes, Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES,
+    Age, CleDemandes, Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES,
     ETIQUETTE_CLE_JETONS, ETIQUETTE_PREUVE_QR, EntreeSignee, GARDE_CLE_JOURS, INFO_DEMANDE,
     InvitationLue, LienNeuf, MESSAGE_DEMANDE_MAX, PREFIXE_QR, PSEUDO_ENTREE_MAX,
     ROTATION_CLE_JOURS, TAILLE_BLOC_LIEN, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, TOLERANCE_JOURS,

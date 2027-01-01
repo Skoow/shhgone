@@ -399,6 +399,7 @@ fn colis_demande_et_identite_sans_panique() {
     let trousseau = Trousseau::nouveau(&[5; 32], 20_000);
     let demande = sceller_demande(
         &Demande {
+            age: None,
             ik: cle.ik(),
             parle: Parle::signer(&cle, 20_000, &cle.ik()),
             preuve_qr: Some([1; 32]),

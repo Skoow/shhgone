@@ -47,6 +47,15 @@ pub fn unhex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(o).collect()
 }
 
+/// Mois du jour `jour`, attesté pour `ik` par `cle`.
+pub fn age(cle: &SigningKey, ik: &[u8], jour: u32) -> [u8; 68] {
+    let d = iso(jour);
+    let n = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap();
+    let mois = ((n(0..4) - 1970) * 12 + n(5..7) - 1).to_be_bytes();
+    let sig = cle.sign(&[b"shhgone/v1/age", ik, &mois].concat());
+    [&mois[..], &sig.to_bytes()].concat().try_into().unwrap()
+}
+
 /// Date `AAAA-MM-JJ` du jour `j` (jours depuis 1970 ; Howard Hinnant, `civil_from_days`).
 pub fn iso(j: u32) -> String {
     let z = i64::from(j) + 719_468;
@@ -141,6 +150,8 @@ pub struct Serveur {
     pub identites_emises: BTreeSet<String>,
     /// Fin des identités ajoutées (secondes ; 0 : fixe), par pseudo.
     pub ajoutees: BTreeMap<String, u64>,
+    /// Jour de la première écriture, par `ik`.
+    nees: BTreeMap<String, u32>,
     /// La prochaine création est faite, sa réponse perdue.
     pub creation_perdue: bool,
     /// Prolongations faites, par pseudo ; réponse de la prochaine perdue.
@@ -240,6 +251,7 @@ impl Serveur {
             fin_menteuse: 0,
             identites_emises: BTreeSet::new(),
             ajoutees: BTreeMap::new(),
+            nees: BTreeMap::new(),
             creation_perdue: false,
             prolongees: BTreeMap::new(),
             prolongation_perdue: false,
@@ -318,7 +330,7 @@ impl Serveur {
                 if let Some(p) = &mut self.premiere {
                     e = p.get_or_insert(e).clone();
                 }
-                json!({ "entree": b64u(&e) })
+                self.attester(json!({ "entree": b64u(&e) }), &j)
             }
             (Methode::Post, "identities") => {
                 assert!(!r.session);
@@ -344,7 +356,7 @@ impl Serveur {
                 if self.ajoutees[&nom] > 0 {
                     v["fin"] = (self.ajoutees[&nom] as i64 + self.fin_menteuse * 86_400).into();
                 }
-                v
+                self.attester(v, e)
             }
             (Methode::Put, "identities") => {
                 assert!(!r.session);
@@ -357,7 +369,8 @@ impl Serveur {
                 if neuve && !self.depenser(&oct("jeton")) {
                     return Some(rendre(403, json!({ "error": "jeton" })));
                 }
-                json!({ "entree": b64u(&self.ecrire(e)) })
+                let v = json!({ "entree": b64u(&self.ecrire(e)) });
+                self.attester(v, e)
             }
             (Methode::Post, "identities/keypackages") => {
                 assert!(!r.session);
@@ -727,6 +740,18 @@ impl Serveur {
     }
 
     /// Fiche écrite (`PUT /entry`, identités ajoutées) ; rend l'entrée signée.
+    /// Ajoute l'âge de l'identité écrite par `j`, sauf jetable.
+    fn attester(&mut self, mut v: Value, j: &Value) -> Value {
+        let ik = j["ik"].as_str().unwrap();
+        let jour = (self.maintenant / JOUR_MS) as u32;
+        let ne = *self.nees.entry(ik.to_owned()).or_insert(jour);
+        let fin = self.ajoutees.get(j["pseudo"].as_str().unwrap());
+        if fin.is_none_or(|fin| *fin == 0) {
+            v["age"] = b64u(&age(&self.cle, &unb64u(ik).unwrap(), ne)).into();
+        }
+        v
+    }
+
     fn ecrire(&mut self, j: &Value) -> Vec<u8> {
         let pseudo = j["pseudo"].as_str().unwrap();
         let oct = |c: &str| unb64u(j[c].as_str().unwrap()).unwrap();

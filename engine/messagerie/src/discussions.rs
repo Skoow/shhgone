@@ -1716,7 +1716,7 @@ impl Discussion {
             MessageConv::Fin
             | MessageConv::Telephone { .. }
             | MessageConv::Entree { .. }
-            | MessageConv::Parle(_) => {}
+            | MessageConv::Parle(..) => {}
             MessageConv::PreuveDemande { nonce } => {
                 let connue = self.fil.par_id.contains_key(&e.id) || self.fil.passes.contains(&e.id);
                 if connue {

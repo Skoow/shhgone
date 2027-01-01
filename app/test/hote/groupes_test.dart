@@ -90,9 +90,9 @@ void main() {
       final fin = un_(c).epingle!.$2;
       expect(fin.isAfter(un_(c).heure.add(Message.dureeEpingle)), isTrue);
       expect(un_(b).epingle!.$2.difference(fin).abs(), lessThan(const Duration(seconds: 2)));
-      // L'âge de mon compte, au mois près ; jamais celui d'un autre.
-      final mois = DateTime.now().toUtc();
-      expect((c.moi.depuis, c.personne(ib)!.depuis), (DateTime(mois.year, mois.month), null));
+      // L'âge d'une identité, au mois près, pour soi et chez un contact.
+      final mois = DateTime.now().toUtc(), ne = DateTime(mois.year, mois.month);
+      expect((c.moi.depuis, c.personne(ib)!.depuis), (ne, ne));
       expect(un_(b).reactions, {
         ib: {'👍'},
         ic: {'👍'},

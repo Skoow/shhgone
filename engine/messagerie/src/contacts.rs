@@ -48,11 +48,12 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Motif,
+    Age, CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Motif,
     PHOTOS_SIGNALEMENT, Parle, TAILLE_TEXTE_SCELLE, Trousseau, boite_demandes, code_securite,
     creer_conversation, effacer_json, graine_identite_neuve, id_groupe, jeton_lien, jeton_qr,
-    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
-    lire_lien, nouvel_id, ouvrir_lien, preuve_qr, sceller_demande, verifier_cle_demandes,
+    key_package_compte, key_package_compte_ordinaire, lire_age, lire_entree_signee,
+    lire_invitation_qr, lire_lien, nouvel_id, ouvrir_lien, preuve_qr, sceller_demande,
+    verifier_cle_demandes,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -169,6 +170,7 @@ enum Ecriture {
     /// d'être créée, à l'heure du serveur.
     Entree {
         entree: Vec<u8>,
+        age: Option<Age>,
         fin: Option<u64>,
         trousseau: Option<(Secret, Secret)>,
     },
@@ -186,6 +188,7 @@ enum Ecriture {
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
         parle: Parle,
+        mois: Option<u32>,
     },
     /// QR neuf affiché.
     Qr(Zeroizing<[u8; 16]>),
@@ -357,10 +360,12 @@ impl Ecriture {
             }
             Ecriture::Entree {
                 entree,
+                age,
                 trousseau,
                 fin,
             } => {
                 j.entree = Some(entree.clone());
+                j.age = *age;
                 if let Some((avant, apres)) = trousseau
                     && j.demandes.as_ref() == Some(avant)
                 {
@@ -385,10 +390,11 @@ impl Ecriture {
                 depuis,
                 s_conv,
                 parle,
+                mois,
             } => {
                 let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
                 let c = c.marquer(*jetable).mettre_hors(*hors);
-                let c = c.avec_parle(parle.clone());
+                let c = c.avec_parle(parle.clone()).avec_mois(*mois);
                 poser_contact(j, c, s_conv);
                 poser_conversation(j, *ik, s_conv);
                 j.scannes.retain(|i| i != ik);
@@ -443,10 +449,11 @@ impl Ecriture {
                         verifie,
                         s_conv,
                         parle,
+                        mois,
                     } => {
                         let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
                         let c = c.marquer(*jetable).mettre_hors(*hors);
-                        let c = c.avec_parle(parle.clone());
+                        let c = c.avec_parle(parle.clone()).avec_mois(*mois);
                         poser_contact(j, c, s_conv);
                         poser_conversation(j, *ik, s_conv);
                         j.bloque_par.retain(|i| i != ik);
@@ -1000,11 +1007,14 @@ enum Etape {
     Jeton(u64),
     Entree(u64),
     /// Clé de l'annuaire attendue, pour vérifier cette entrée, et sa fin.
-    Cle(u64, Vec<u8>, Option<u64>),
+    Cle(u64, Lue),
     /// Écriture de l'enregistrement de l'appareil attendue.
     Appareil,
     Kps(u64),
 }
+
+/// Entrée écrite par le serveur : elle, l'âge de l'identité, et la fin d'une jetable.
+type Lue = (Vec<u8>, Option<Vec<u8>>, Option<u64>);
 
 /// Après une écriture du coffre.
 #[derive(Clone, Copy)]
@@ -2284,6 +2294,7 @@ impl Identite {
         conversations::Ouverture {
             identite,
             cle: ma_cle(commun, self.soi).ok(),
+            age: commun.jeu(self.soi).and_then(|j| j.age),
             pseudo: self.pseudo.clone(),
             compte: self.compte.clone(),
             enregistrements: std::mem::take(&mut self.enregistrements),
@@ -2985,14 +2996,16 @@ impl Identite {
             Etape::Entree(_) => {
                 let lue = annuaire::lire_creation(&r);
                 self.creation_repondue(commun, &lue);
-                lue.map_err(Erreur::Annuaire)
-                    .and_then(|(entree, _, fin)| self.entree_ecrite(commun, cx, entree, fin, out))
+                lue.map_err(Erreur::Annuaire).and_then(|(entree, _, fin)| {
+                    let lue = (entree, annuaire::lire_age(&r), fin);
+                    self.entree_ecrite(commun, cx, lue, out)
+                })
             }
-            Etape::Cle(_, entree, fin) => annuaire::lire_cle_annuaire(&r)
+            Etape::Cle(_, lue) => annuaire::lire_cle_annuaire(&r)
                 .map_err(Erreur::Annuaire)
                 .and_then(|cle| {
                     commun.cle_serveur = Some(cle);
-                    self.entree_ecrite(commun, cx, entree, fin, out)
+                    self.entree_ecrite(commun, cx, lue, out)
                 }),
             Etape::Kps(_) => annuaire::lire_rien(&r).map_err(Erreur::Annuaire).map(|()| {
                 self.ranger(commun, Mutation::KpsPublies, Suite::Inscription, out);
@@ -3008,14 +3021,13 @@ impl Identite {
         &mut self,
         commun: &mut Commun,
         cx: &Cx,
-        entree: Vec<u8>,
-        fin: Option<u64>,
+        (entree, age, fin): Lue,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         let Some(cle_serveur) = commun.cle_serveur else {
             let requete = commun.demander(annuaire::cle_annuaire(), out);
             if let Some(i) = &mut self.inscription {
-                i.etape = Etape::Cle(requete, entree, fin);
+                i.etape = Etape::Cle(requete, (entree, age, fin));
             }
             return Ok(());
         };
@@ -3034,12 +3046,16 @@ impl Identite {
             t.publiee(auj);
             (avant, t.exporter())
         });
-        let gardee = commun.jeu(self.soi).and_then(|c| c.entree.as_ref());
-        if trousseau.is_none() && gardee == Some(&entree) {
+        let age: Option<Age> = age.and_then(|a| a.try_into().ok());
+        let age = age.filter(|a| lire_age(a, &cle.ik(), &cle_serveur).is_ok());
+        let gardee = commun.jeu(self.soi);
+        let pareille = gardee.is_some_and(|c| c.entree.as_ref() == Some(&entree) && c.age == age);
+        if trousseau.is_none() && pareille {
             return self.identite(commun, cx, out);
         }
         let quoi = Ecriture::Entree {
             entree,
+            age,
             fin,
             trousseau,
         };
@@ -3747,6 +3763,7 @@ impl Identite {
             message: e.message.clone(),
             preuve_qr: e.a.secret_qr.as_ref().map(|s| preuve_qr(s, &ik)),
             vignette: commun.vignette(self.soi).cloned(),
+            age: commun.jeu(self.soi).and_then(|j| j.age),
         };
         let cle = CleDemandes {
             cle: f.cle_demandes.clone(),
@@ -3763,7 +3780,7 @@ impl Identite {
             pseudo: e.a.pseudo.clone().unwrap_or_default(),
             jetable: e.a.fiche.jetable,
             hors: e.a.hors,
-            annuaire: commun.cle_serveur.filter(|_| e.a.secret_qr.is_some()),
+            annuaire: commun.cle_serveur,
         };
         self.vers_conversations(commun, cx, creation, out);
         Ok(())
