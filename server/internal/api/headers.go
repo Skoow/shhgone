@@ -15,12 +15,9 @@ import "net/http"
 // web/src/captcha/pow-source.verified.ts) ; new Worker(url) n'a pas de contrôle d'intégrité
 // (spec §28.3). Plus aucun Worker n'est lancé sur un fichier : 'self' retiré, un script injecté
 // ne peut plus lancer un fichier du site comme Worker.
-// connect-src … blob: : Chrome (156) relit lui-même une image blob: qu'il ne sait pas décoder
-// (HEIC) et la CSP bloquait cette relecture. Une adresse blob: ne désigne
-// que des données déjà présentes dans la page : rien ne peut sortir par là.
 var securityHeaders = [][2]string{
 	{"Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; " +
-		"img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src blob:; frame-src 'none'; " +
+		"img-src 'self' blob:; media-src 'none'; connect-src 'self'; worker-src blob:; frame-src 'none'; " +
 		"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html shhdrop"},
 	{"Referrer-Policy", "no-referrer"},
 	{"X-Content-Type-Options", "nosniff"},

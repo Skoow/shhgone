@@ -221,7 +221,7 @@ func auth(tok string) map[string]string { return map[string]string{"Authorizatio
 
 var wantHeaders = map[string]string{
 	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; " +
-		"img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src blob:; frame-src 'none'; " +
+		"img-src 'self' blob:; media-src 'none'; connect-src 'self'; worker-src blob:; frame-src 'none'; " +
 		"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html shhdrop",
 	"Referrer-Policy":              "no-referrer",
 	"X-Content-Type-Options":       "nosniff",

@@ -19,9 +19,9 @@ export const test = base.extend({
 export type CompteApp = Compte & { cle: string };
 const net = (shh: Shh) => ({ origin: shh.server.origin, fetch: globalThis.fetch.bind(globalThis) });
 
-export async function compteDeLApp(shh: Shh, pseudo: string): Promise<CompteApp> {
+export async function compteDeLApp(shh: Shh, pseudo: string, photo: Uint8Array | null = null): Promise<CompteApp> {
   const W: Wasm = (await loadEngine()).wasm;
-  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App", telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 16) + "Z" } });
+  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo, passkey: "App", telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 16) + "Z" } });
   return { ...c, cle: W.cleRecupAffichage(c.r) };
 }
 

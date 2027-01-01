@@ -221,6 +221,31 @@ func TestEchelle(t *testing.T) {
 	}
 }
 
+// Une identité ajoutée n'a aucun lien avec son compte : bloquée, elle perd son lien et son QR, mais le
+// compte garde tous ses jetons. Limite voulue, pas un oubli.
+func TestIdentiteAjouteeBloqueeJetonsDuCompte(t *testing.T) {
+	b := bancSignale(t)
+	x := b.personne(t, "xavier", 40)
+	id, e := b.creer(t, "velo", 0, b.jetonsDe(t, x.h, Identite, 1)[0])
+	b.clk.Add(40 * 24 * time.Hour)
+	id = id.cleDu(b.a.jour())
+	b.foule(t, id, 5, 2, 1)
+	if l := b.limite(t, id); l == nil || l.Niveau != 1 {
+		t.Fatalf("identité ajoutée pas bloquée : %+v", l)
+	}
+	if err := b.a.PoserLien(Boite(e.SBoite), e.SBoite, [32]byte{1}); !errors.As(err, new(ErrBloque)) {
+		t.Fatal("lien posé pendant un blocage", err)
+	}
+	if err := b.a.PoserQR(Boite(e.SBoite), e.SBoite, [32]byte{1}, false); !errors.As(err, new(ErrBloque)) {
+		t.Fatal("QR posé pendant un blocage", err)
+	}
+	for _, so := range []Sorte{Recherche, Demande, Identite, SorteSignalement} {
+		if _, err := b.emettre(t, x.h, so, 1); err != nil {
+			t.Fatal("jeton refusé au compte", so, err)
+		}
+	}
+}
+
 // Une décision : un état connu, sur une ligne qui l'attend, 20 par heure au plus.
 func TestDeciderRefuse(t *testing.T) {
 	b := bancSignale(t)

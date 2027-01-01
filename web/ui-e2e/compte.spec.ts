@@ -367,6 +367,18 @@ test("bouton occupé : rien ne bouge (un double appui ne tombe pas sur le bouton
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+// JPEG de 8 × 8 points.
+const PHOTO = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCEAeon/9k=";
+
+test("photo de profil : montrée en haut et sur Mon compte, sans refus de la CSP", async ({ page, shh }) => {
+  await authentificateur(page);
+  const c = await compteDeLApp(shh, `Lou${randomBytes(3).toString("hex")}`, Buffer.from(PHOTO, "base64"));
+  await ouvrirParCle(page, shh, c.cle);
+  const photos = page.locator('.av img[src^="blob:"]');
+  await expect(photos).toHaveCount(2);
+  for (const p of await photos.all()) await expect(p).toHaveJSProperty("naturalWidth", 8);
+});
+
 test("nom et photo : rien à modifier sur le site, et le serveur refuse à sa session de les écrire", async ({ page, shh }) => {
   await ouvrirCompte(page, shh, "Eva");
   await expect(page.locator("[data-profil] button, [data-profil] input")).toHaveCount(0);
