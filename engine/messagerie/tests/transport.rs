@@ -1185,6 +1185,13 @@ mod scenario {
         });
         b.recoit(cat(&[&[0x87], &ids[2], &[0; 10]]));
         assert_eq!(b.reponse(&ids[2]).unwrap()["erreur"], "reponse_invalide");
+        b.ev(Evenement::LirePoint {
+            membre: None,
+            id: ids[3],
+            ecriture: ECRITURE,
+        });
+        b.recoit(en_refus(&ids[3], 11));
+        assert_eq!(b.reponse(&ids[3]).unwrap()["erreur"], "demandes");
         // Code hors de la table, et création impossible à écrire (plus de 255 lecteurs).
         b.ev(Evenement::LirePoint {
             membre: None,
