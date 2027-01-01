@@ -30,7 +30,8 @@
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
 use crate::annuaire::{
-    self, Fiche, Invitation, Niveau, Reponse as ReponseHttp, Requete, Signalement, Sorte,
+    self, Contestation, Fiche, Invitation, Limite, Niveau, Reponse as ReponseHttp, Requete,
+    Signalement, Sorte,
 };
 use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus,
@@ -532,6 +533,15 @@ pub enum Evenement {
         motif: Motif,
         texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
     },
+    /// Dernier blocage de cette identité après signalements, lu au serveur ; fin : [`Action::Demandee`],
+    /// puis [`Contacts::limite`]. Un à la fois avec `Contester` (`EnCours`).
+    LireLimite { demande: u64 },
+    /// Le conteste, une fois par blocage ; `texte` : déjà scellé pour la clé du propriétaire ; fin :
+    /// [`Action::Demandee`] (409 `deja_contestee`, 404 : rien à contester).
+    Contester {
+        demande: u64,
+        texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
+    },
     /// Photos du profil en petit, toutes ; sans clé : la première identité (D42-253). Avant
     /// l'ouverture des conversations, puis à chaque changement.
     Vignettes(Vignettes),
@@ -715,7 +725,8 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
-    /// Fin d'un [`Evenement::Demander`] ou d'un [`Evenement::Signaler`].
+    /// Fin d'un [`Evenement::Demander`], [`Evenement::Signaler`], [`Evenement::LireLimite`] ou
+    /// [`Evenement::Contester`].
     Demandee {
         demande: u64,
         resultat: Result<(), Erreur>,
@@ -948,6 +959,9 @@ struct Identite {
     demandes: demandes::Etat,
     /// Écritures du coffre demandées par les conversations : numéro ici, numéro chez elles.
     ecritures_conv: Vec<(u64, u64)>,
+    limite: Option<Limite>,
+    /// Lecture ou contestation du blocage : requête, demande, contestation.
+    sur_limite: Option<(u64, u64, bool)>,
 }
 
 /// Début de pseudo que le serveur accepte : 3 à 24 caractères permis, en minuscules.
@@ -1000,6 +1014,12 @@ impl Contacts {
     pub fn conversations_de(&self, id: IdIdentite) -> Option<&Conversations> {
         let x = self.ajoutees.iter().find(|x| x.soi == Some(id));
         x?.conversations.as_ref()
+    }
+
+    /// Blocage d'une identité, tel que lu en dernier par [`Evenement::LireLimite`] ; rien : aucun, ou pas lu.
+    pub fn limite(&self, id: Option<IdIdentite>) -> Option<&Limite> {
+        let l = std::iter::once(&self.premiere).chain(&self.ajoutees);
+        l.into_iter().find(|x| x.soi == id)?.limite.as_ref()
     }
 
     /// Identité ajoutée que l'app a donnée à ouvrir, conversations pas encore ouvertes ; une panne
@@ -1804,6 +1824,8 @@ impl Identite {
             envoi: None,
             demandes: demandes::Etat::default(),
             ecritures_conv: Vec::new(),
+            limite: None,
+            sur_limite: None,
         }
     }
 
@@ -1864,6 +1886,10 @@ impl Identite {
                     texte,
                 };
                 self.file(commun, cx, demande, tache, out);
+            }
+            Evenement::LireLimite { demande } => self.sur_limite(commun, demande, None, out),
+            Evenement::Contester { demande, texte } => {
+                self.sur_limite(commun, demande, Some(&texte), out)
             }
             Evenement::ChercherQr { demande, texte } => {
                 self.invitation(commun, cx, demande, lire_invitation_qr(&texte), false, out)
@@ -2007,6 +2033,64 @@ impl Identite {
         self.rater(Erreur::Ferme, out);
         self.fermer_recherches(commun, cx, out);
         self.fermer_demandes(out);
+        if let Some((_, demande, _)) = self.sur_limite.take() {
+            let resultat = Err(Erreur::Ferme);
+            out.push(Action::Demandee { demande, resultat });
+        }
+    }
+
+    /// Lit le blocage de cette identité, ou le conteste par `texte`.
+    fn sur_limite(
+        &mut self,
+        commun: &mut Commun,
+        demande: u64,
+        texte: Option<&[u8; TAILLE_TEXTE_SCELLE]>,
+        out: &mut Vec<Action>,
+    ) {
+        let cle = match () {
+            () if self.ferme => Err(Erreur::Ferme),
+            () if self.sur_limite.is_some() => Err(Erreur::EnCours),
+            () => ma_cle(commun, self.soi),
+        };
+        match cle {
+            Ok(cle) => {
+                let quoi = match texte {
+                    None => annuaire::limite(&cle, commun.jour),
+                    Some(t) => annuaire::contester(&cle, commun.jour, t),
+                };
+                let n = commun.demander(quoi, out);
+                self.sur_limite = Some((n, demande, texte.is_some()));
+            }
+            Err(e) => {
+                let resultat = Err(e);
+                out.push(Action::Demandee { demande, resultat });
+            }
+        }
+    }
+
+    fn limite_repondue(
+        &mut self,
+        cx: &Cx,
+        n: u64,
+        r: Option<&Recue>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some((_, demande, conteste)) = self.sur_limite.take_if(|x| x.0 == n) else {
+            return false;
+        };
+        let lue = match r.map(|r| r.http(cx)) {
+            None => Err(Erreur::Reseau),
+            Some(r) if conteste => annuaire::lire_rien(&r).map_err(Erreur::Annuaire),
+            Some(r) => annuaire::lire_limite(&r)
+                .map(|l| self.limite = l)
+                .map_err(Erreur::Annuaire),
+        };
+        if let (true, Ok(()), Some(l)) = (conteste, &lue, &mut self.limite) {
+            l.contestation = Contestation::Attend;
+        }
+        let resultat = lue;
+        out.push(Action::Demandee { demande, resultat });
+        true
     }
 
     fn vers_conversations(
@@ -2476,6 +2560,7 @@ impl Identite {
             if self.qr_pose(commun, cx, requete, r.as_ref(), out)
                 || self.lien_pose(commun, cx, requete, r.as_ref(), out)
                 || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
+                || self.limite_repondue(cx, requete, r.as_ref(), out)
             {
                 return;
             }

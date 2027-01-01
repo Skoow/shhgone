@@ -3,7 +3,10 @@
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use shhdrop_salon::{CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_signalement};
+use shhdrop_salon::{
+    CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
+    signer_signalement,
+};
 
 const FICHIER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -31,6 +34,8 @@ fn attendu() -> Value {
     let texte = [0xA5; TAILLE_TEXTE_SCELLE];
     let h = Sha256::digest(texte);
     let signale = [&b"shhgone/v1/signalement"[..], &jour, &ikx, &iky, &[2], &h].concat();
+    let limite = [&b"shhgone/v1/limite"[..], &jour, &ikx].concat();
+    let conteste = [&b"shhgone/v1/contestation"[..], &jour, &ikx, &h].concat();
     json!({
         "graine_x": hex(&[1; 32]),
         "graine_y": hex(&[2; 32]),
@@ -44,6 +49,10 @@ fn attendu() -> Value {
         "taille_texte": TAILLE_TEXTE_SCELLE,
         "enonce_signalement": hex(&signale),
         "signalement": hex(&y.sign(&signale).to_bytes()),
+        "enonce_limite": hex(&limite),
+        "limite": hex(&x.sign(&limite).to_bytes()),
+        "enonce_contestation": hex(&conteste),
+        "contestation": hex(&x.sign(&conteste).to_bytes()),
     })
 }
 
@@ -63,6 +72,19 @@ fn vecteurs_signalement() {
     let texte = [0xA5; TAILLE_TEXTE_SCELLE];
     let s = signer_signalement(&y, JOUR, &x.ik(), Motif::Arnaque, &texte);
     assert_eq!(v["signalement"], hex(&s));
+    assert_eq!(v["limite"], hex(&signer_limite(&x, JOUR)));
+    let c = signer_contestation(&x, JOUR, &texte);
+    assert_eq!(v["contestation"], hex(&c));
+}
+
+#[test]
+fn motif_lu_strictement() {
+    let l: Vec<_> = (0..9).filter_map(Motif::lire).collect();
+    assert_eq!(
+        l.iter().map(|m| *m as u8).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5, 6]
+    );
+    assert_eq!(Motif::lire(257), None);
 }
 
 #[test]

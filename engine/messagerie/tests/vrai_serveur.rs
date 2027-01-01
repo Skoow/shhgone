@@ -25,7 +25,7 @@ use serveur::{Aiguille, ENTETES, Fouille, Serveur, hex};
 use shhdrop_core::compte::pseudo_canon;
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::hkdf;
-use shhdrop_messagerie::annuaire::Niveau;
+use shhdrop_messagerie::annuaire::{Contestation, EtatLimite, Niveau};
 use shhdrop_messagerie::app::Evenement;
 use shhdrop_messagerie::appels::{self, Etat, Lien, Qui, Vue};
 use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
@@ -967,13 +967,15 @@ fn signalements_fermes(m: &mut Monde, a: Voix, b: Voix) {
     assert_eq!(m.signaler(a, b), Err("SansJeton".into()));
     let cles = m.srv.requete("GET", "/api/directory/token-keys", &[], None);
     assert!(!String::from_utf8_lossy(&cles.unwrap().corps).contains("signalement"));
-    let poster = |route| {
+    let poster = |route: &str| {
         let r = m
             .srv
             .requete("POST", route, &[], Some(("application/json", b"{}")));
         r.map(|r| (r.statut, r.corps)).unwrap()
     };
-    assert_eq!(poster("/api/reports"), poster("/api/inconnue"));
+    for route in ["reports", "limited/read", "limited/contest"] {
+        assert_eq!(poster(&format!("/api/{route}")), poster("/api/inconnue"));
+    }
 }
 
 /// Les routes ne sont ouvertes que pour cet essai.
@@ -1021,6 +1023,87 @@ fn signalement_face_au_serveur() {
     }
     assert_eq!(refaite("motif", 2.into()), (403, "jeton".into()), "rejouée");
     assert_eq!(m.srv.sql("comptes.db", n), [[3]]);
+}
+
+/// Identité bloquée : son blocage lu, contesté une fois ; personne d'autre ne le lit ni ne le conteste.
+#[test]
+fn blocage_face_au_serveur() {
+    let Some(mut m) = Monde::lancer_avec(true) else {
+        return;
+    };
+    let [a, b, _] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    let fait = |m: &mut Monde, v: Voix, texte: Option<u8>| {
+        let e = |demande| {
+            de(
+                v.soi,
+                match texte {
+                    None => C::LireLimite { demande },
+                    Some(o) => C::Contester {
+                        demande,
+                        texte: Box::new([o; TAILLE_TEXTE_SCELLE]),
+                    },
+                },
+            )
+        };
+        let Rendu::Fait(r) = m.demande(v.tel, "blocage", e) else {
+            unreachable!()
+        };
+        r
+    };
+    let lue = |m: &Monde, v: Voix| m.tels[v.tel].m.contacts().unwrap().limite(v.soi).cloned();
+    assert_eq!(fait(&mut m, a, None), Ok(()));
+    assert_eq!(lue(&m, a), None);
+    let rien = fait(&mut m, a, Some(1)).unwrap_err();
+    assert!(rien.contains("404"), "{rien}");
+
+    let jour = m.heure(a) / 86_400_000 * 86_400;
+    let fin = jour + 3 * 86_400;
+    let ik = hex(&a.ik);
+    m.srv.sql_ecrire(
+        "comptes.db",
+        &format!(
+            "INSERT INTO blocages(n, id, rang, niveau, motif, debut_jour, fin, etat)
+             SELECT 7, id, 1, 2, 3, {jour}, {fin}, 0 FROM annuaire WHERE ik=x'{ik}'"
+        ),
+    );
+    assert_eq!(fait(&mut m, a, None), Ok(()));
+    let l = lue(&m, a).unwrap();
+    assert_eq!(
+        (l.niveau, l.motif, l.debut, l.fin),
+        (2, Motif::FauxNom, jour, fin)
+    );
+    assert_eq!(
+        (l.etat, l.contestation),
+        (EtatLimite::EnCours, Contestation::Aucune)
+    );
+    assert_eq!(fait(&mut m, a, Some(0xB7)), Ok(()));
+    let deja = fait(&mut m, a, Some(0xB8)).unwrap_err();
+    assert!(deja.contains("deja_contestee"), "{deja}");
+    assert_eq!(fait(&mut m, a, None), Ok(()));
+    assert_eq!(lue(&m, a).unwrap().contestation, Contestation::Attend);
+    let gardes = m.srv.sql(
+        "comptes.db",
+        "SELECT hex(substr(texte, 1, 2)) FROM contestations",
+    );
+    assert_eq!(gardes, [["B7B7"]]);
+    assert_eq!(fait(&mut m, b, None), Ok(()));
+    assert_eq!(lue(&m, b), None);
+
+    // App modifiée : la demande de `a` au nom de `b`, ou un texte changé après signature.
+    let corps = |chemin: &str| -> Value {
+        let http = m.srv.http.borrow();
+        let e = http.iter().rfind(|e| e.chemin == chemin).unwrap();
+        assert!(!e.session);
+        serde_json::from_slice(e.corps()).unwrap()
+    };
+    let (mut lire, mut texte) = (corps("/api/limited/read"), corps("/api/limited/contest"));
+    lire["ik"] = b64u(&a.ik).into();
+    texte["texte"] = b64u(&[1; TAILLE_TEXTE_SCELLE]).into();
+    for (chemin, c) in [("/api/limited/read", lire), ("/api/limited/contest", texte)] {
+        let c = serde_json::to_vec(&c).unwrap();
+        let r = (m.srv).requete("POST", chemin, &[], Some(("application/json", &c)));
+        assert_eq!(r.unwrap().statut, 403, "{chemin}");
+    }
 }
 
 fn groupe_ferme_au_membre_retire(m: &mut Monde, a: Voix, b: Voix) -> Voix {

@@ -630,6 +630,18 @@ print(json.dumps([[v(x) for x in l] for l in b.execute(sys.argv[2])]))
         serde_json::from_str(&python(LIRE, &[base.as_os_str(), requete.as_ref()])).unwrap()
     }
 
+    /// Écriture dans une base du serveur en marche : ce qu'il faudrait des jours pour provoquer.
+    pub fn sql_ecrire(&self, base: &str, requete: &str) {
+        const ECRIRE: &str = "
+import sqlite3, sys
+b = sqlite3.connect(sys.argv[1], timeout=10)
+assert b.execute(sys.argv[2]).rowcount == 1
+b.commit()
+";
+        let base = self.donnees.join(base);
+        python(ECRIRE, &[base.as_os_str(), requete.as_ref()]);
+    }
+
     /// Lignes de toutes les bases : table, textes et octets bout à bout, nombres.
     pub fn lignes(&self) -> Vec<(String, Vec<u8>, String)> {
         const LIRE: &str = "

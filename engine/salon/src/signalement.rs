@@ -7,13 +7,17 @@
 //!   elle, personne ne peut signaler X. Y peut la montrer : elle dit que X lui a parlé, jamais ce qu'il a dit.
 //! - **Signalement** de X par Y : « shhgone/v1/signalement » ‖ jour ‖ `ik` X ‖ `ik` Y ‖ motif (u8) ‖
 //!   SHA-256(texte scellé).
+//! - **Lire son propre blocage** : « shhgone/v1/limite » ‖ jour ‖ `ik`. **Le contester** :
+//!   « shhgone/v1/contestation » ‖ jour ‖ `ik` ‖ SHA-256(texte scellé).
 use crate::identite::CleIdentite;
 use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use shhdrop_core::kdf::sha256;
 
 pub const ETIQUETTE_PARLE: &[u8] = b"shhgone/v1/parle";
 pub const ETIQUETTE_SIGNALEMENT: &[u8] = b"shhgone/v1/signalement";
-/// Texte scellé d'un signalement, toujours de cette taille.
+pub const ETIQUETTE_LIMITE: &[u8] = b"shhgone/v1/limite";
+pub const ETIQUETTE_CONTESTATION: &[u8] = b"shhgone/v1/contestation";
+/// Texte scellé d'un signalement ou d'une contestation, toujours de cette taille.
 pub const TAILLE_TEXTE_SCELLE: usize = 16_384;
 /// Jour ‖ signature.
 pub const TAILLE_PARLE: usize = 68;
@@ -27,6 +31,14 @@ pub enum Motif {
     Sexuel,
     Enfant,
     Autre,
+}
+
+impl Motif {
+    pub fn lire(n: u64) -> Option<Self> {
+        use Motif::*;
+        let l = [Harcelement, Arnaque, FauxNom, Sexuel, Enfant, Autre];
+        l.into_iter().find(|m| *m as u64 == n)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,4 +101,17 @@ pub fn signer_signalement(
         &sha256(texte),
     ];
     cle.signataire().sign(&m.concat()).to_bytes()
+}
+
+/// Signature qui prouve que `cle` demande son propre blocage.
+pub fn signer_limite(cle: &CleIdentite, jour: u32) -> [u8; 64] {
+    let m = [ETIQUETTE_LIMITE, &jour.to_be_bytes(), &cle.ik()].concat();
+    cle.signataire().sign(&m).to_bytes()
+}
+
+/// Signature de la contestation `texte`, déjà scellé, de son propre blocage.
+pub fn signer_contestation(cle: &CleIdentite, jour: u32, texte: &[u8]) -> [u8; 64] {
+    let (jour, ik) = (jour.to_be_bytes(), cle.ik());
+    let m = [ETIQUETTE_CONTESTATION, &jour, &ik, &sha256(texte)].concat();
+    cle.signataire().sign(&m).to_bytes()
 }

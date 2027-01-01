@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
-use shhdrop_messagerie::annuaire::{self, Corps, Niveau};
+use shhdrop_messagerie::annuaire::{self, Contestation, Corps, EtatLimite, Limite, Niveau};
 use shhdrop_messagerie::coffres::{
     self, Bloque, Bouclier, Conversation, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
 };
@@ -6285,4 +6285,105 @@ fn signaler_au_nom_d_une_identite_ajoutee() {
     let auteur = unb64u(srv.signales[0]["auteur"].as_str().unwrap()).unwrap();
     assert!(auteur != a.ik());
     assert_eq!(auteur, srv.fiches["vente_velo"].ik);
+}
+
+fn finie(srv: &mut Serveur, x: &mut App, pour: Option<Id>, e: Evenement) -> Result<(), Erreur> {
+    let actions = x.envoyer(match pour {
+        None => e,
+        Some(id) => de(id, e),
+    });
+    x.derouler(srv, actions);
+    x.demandees.remove(&x.demande).expect("sans fin")
+}
+
+fn lire_limite(srv: &mut Serveur, x: &mut App, pour: Option<Id>) -> Result<(), Erreur> {
+    x.demande += 1;
+    let demande = x.demande;
+    finie(srv, x, pour, Evenement::LireLimite { demande })
+}
+
+fn contester(srv: &mut Serveur, x: &mut App, pour: Option<Id>) -> Result<(), Erreur> {
+    x.demande += 1;
+    let demande = x.demande;
+    let texte = Box::new([0xA5; TAILLE_TEXTE_SCELLE]);
+    finie(srv, x, pour, Evenement::Contester { demande, texte })
+}
+
+#[test]
+fn blocage_lu_puis_conteste_une_fois() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let ferme = Err(refus(404, "not_found"));
+    assert_eq!(lire_limite(&mut srv, &mut a, None), ferme);
+    assert_eq!(contester(&mut srv, &mut a, None), ferme);
+
+    srv.signalements = true;
+    assert_eq!(lire_limite(&mut srv, &mut a, None), Ok(()));
+    assert_eq!(a.m.limite(None), None);
+    assert_eq!(contester(&mut srv, &mut a, None), ferme, "rien à contester");
+
+    srv.blocage = json!({
+        "niveau": 1, "motif": 2, "debut": 1_765_756_800, "fin": 1_765_843_200,
+        "etat": "en_cours", "contestation": "",
+    });
+    assert_eq!(lire_limite(&mut srv, &mut a, None), Ok(()));
+    let mut attendue = Limite {
+        niveau: 1,
+        motif: Motif::Arnaque,
+        debut: 1_765_756_800,
+        fin: 1_765_843_200,
+        etat: EtatLimite::EnCours,
+        contestation: Contestation::Aucune,
+    };
+    assert_eq!(a.m.limite(None), Some(&attendue));
+    assert_eq!(contester(&mut srv, &mut a, None), Ok(()));
+    attendue.contestation = Contestation::Attend;
+    assert_eq!(a.m.limite(None), Some(&attendue));
+    let deja = Err(refus(409, "deja_contestee"));
+    assert_eq!(contester(&mut srv, &mut a, None), deja);
+    assert_eq!(srv.contestees.len(), 1);
+
+    // Levé : il n'en reste rien ici.
+    srv.blocage = json!({});
+    assert_eq!(lire_limite(&mut srv, &mut a, None), Ok(()));
+    assert_eq!(a.m.limite(None), None);
+    // Réponse tordue : refusée, rien d'inventé.
+    srv.blocage = json!({
+        "niveau": 9, "motif": 2, "debut": 0, "fin": 0, "etat": "en_cours", "contestation": "",
+    });
+    let r = lire_limite(&mut srv, &mut a, None);
+    assert_eq!(r, Err(Erreur::Annuaire(annuaire::Erreur::ReponseInvalide)));
+    assert_eq!(a.m.limite(None), None);
+}
+
+/// Une identité ajoutée : sa clé, sans session, et rien ne passe à la première.
+#[test]
+fn blocage_d_une_identite_ajoutee_reste_le_sien() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "vente_velo", 0).unwrap();
+    srv.blocage = json!({
+        "niveau": 4, "motif": 5, "debut": 0, "fin": 3600, "etat": "a_decider", "contestation": "",
+    });
+    assert_eq!(lire_limite(&mut srv, &mut a, Some(id)), Ok(()));
+    assert!(a.m.limite(Some(id)).is_some() && a.m.limite(None).is_none());
+    assert_eq!(contester(&mut srv, &mut a, Some(id)), Ok(()));
+    let ik = unb64u(srv.contestees[0]["ik"].as_str().unwrap()).unwrap();
+    assert_eq!(ik, srv.fiches["vente_velo"].ik);
+}
+
+/// Deux à la fois : la seconde attend son tour ; fermée en route : elle a sa fin.
+#[test]
+fn blocage_un_a_la_fois_et_ferme_en_route() {
+    let mut srv = Serveur::nouveau();
+    srv.signalements = true;
+    let mut a = App::compte(&mut srv, "alice");
+    a.envoyer(Evenement::LireLimite { demande: 901 });
+    let actions = a.envoyer(Evenement::LireLimite { demande: 902 });
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.demandees.remove(&902), Some(Err(Erreur::EnCours)));
+    let actions = a.envoyer(Evenement::Fermer);
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.demandees.remove(&901), Some(Err(Erreur::Ferme)));
 }

@@ -3,10 +3,11 @@
 #![allow(dead_code)]
 pub mod fichiers;
 use blind_rsa_signatures::{BlindMessage, SecretKeySha384PSSDeterministic as Sk};
-use ed25519_dalek::{Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
+use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{Corps, Methode, Requete};
 use shhdrop_messagerie::contacts::Recue;
 use shhdrop_salon::{boite_de, boite_demandes, empreinte_lecteur, taille4};
@@ -117,6 +118,9 @@ pub struct Serveur {
     /// Il reçoit les signalements (fermés par défaut) ; ceux reçus, et les jetons « signalement » donnés.
     pub signalements: bool,
     pub signales: Vec<Value>,
+    /// Ce que rend la lecture d'un blocage ; contestations reçues.
+    pub blocage: Value,
+    pub contestees: Vec<Value>,
     pub jetons_signalement: usize,
     /// Identités bloquées après signalements : 403 `limited` à un lot qui porte « demande » ou « identité ».
     pub limite: bool,
@@ -214,6 +218,8 @@ impl Serveur {
             identite_unique: false,
             signalements: false,
             signales: Vec::new(),
+            blocage: json!({}),
+            contestees: Vec::new(),
             jetons_signalement: 0,
             limite: false,
             jetons_refuses: Vec::new(),
@@ -456,6 +462,25 @@ impl Serveur {
                     return Some(rendre(403, json!({ "error": "jeton" })));
                 }
                 self.signales.push(j.clone());
+                json!({})
+            }
+            (Methode::Post, "limited/read" | "limited/contest") if !self.signalements => {
+                return Some(rendre(404, json!({ "error": "not_found" })));
+            }
+            (Methode::Post, "limited/read") => {
+                assert!(!r.session);
+                signe(&j, "shhgone/v1/limite", &[]);
+                self.blocage.clone()
+            }
+            (Methode::Post, "limited/contest") => {
+                assert!(!r.session);
+                signe(&j, "shhgone/v1/contestation", &sha256(&oct("texte")));
+                match self.blocage["contestation"].as_str() {
+                    None => return Some(rendre(404, json!({ "error": "not_found" }))),
+                    Some("") => self.blocage["contestation"] = "attend".into(),
+                    _ => return Some(rendre(409, json!({ "error": "deja_contestee" }))),
+                }
+                self.contestees.push(j.clone());
                 json!({})
             }
             (Methode::Post, "directory/window") => {
@@ -1015,4 +1040,14 @@ fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
         m = reste;
     }
     l
+}
+
+/// Énoncé signé par l'`ik` du corps `j`.
+fn signe(j: &Value, etiquette: &str, fin: &[u8]) {
+    let oct = |k: &str| unb64u(j[k].as_str().unwrap()).unwrap();
+    let jour = j["jour"].as_u64().unwrap() as u32;
+    let m = [etiquette.as_bytes(), &jour.to_be_bytes(), &oct("ik"), fin].concat();
+    let cle = VerifyingKey::from_bytes(&oct("ik").try_into().unwrap()).unwrap();
+    let sig = Signature::from_slice(&oct("sig")).unwrap();
+    cle.verify_strict(&m, &sig).unwrap();
 }

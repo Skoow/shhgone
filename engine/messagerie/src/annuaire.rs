@@ -16,7 +16,10 @@
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_salon::{CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_signalement};
+use shhdrop_salon::{
+    CleIdentite, Motif, Parle, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
+    signer_signalement,
+};
 use zeroize::Zeroizing;
 
 /// Dépôts rendus au plus par relevé (`annuaire.LotDemandes`) ; lot plein : relever après son
@@ -301,6 +304,26 @@ pub fn signaler(s: &Signalement, cle: &CleIdentite, jour: u32, jeton: &[u8]) -> 
     requete(Methode::Post, "reports".into(), false, Some(corps))
 }
 
+/// Le dernier blocage de l'identité de `cle`, qui le prouve ; [`lire_limite`].
+pub fn limite(cle: &CleIdentite, jour: u32) -> Requete {
+    let sig = signer_limite(cle, jour);
+    let corps = json!({ "ik": b64u(&cle.ik()), "jour": jour, "sig": b64u(&sig) });
+    requete(Methode::Post, "limited/read".into(), false, Some(corps))
+}
+
+/// Conteste ce blocage, une fois (409 `deja_contestee`) ; [`lire_rien`]. `texte` : scellé vers la clé
+/// du propriétaire.
+pub fn contester(cle: &CleIdentite, jour: u32, texte: &[u8; TAILLE_TEXTE_SCELLE]) -> Requete {
+    let sig = signer_contestation(cle, jour, texte);
+    let corps = json!({
+        "ik": b64u(&cle.ik()),
+        "jour": jour,
+        "texte": b64u(texte),
+        "sig": b64u(&sig),
+    });
+    requete(Methode::Post, "limited/contest".into(), false, Some(corps))
+}
+
 /// Fenêtre de recherche (jeton de recherche) : 2 min de suggestions et de recherches ;
 /// [`lire_fenetre`].
 pub fn ouvrir_fenetre(jeton: &[u8]) -> Requete {
@@ -458,6 +481,69 @@ pub fn lire_creation(r: &Reponse) -> Resultat<(Vec<u8>, u32, Option<u64>)> {
 /// Réponse sans contenu utile : un objet JSON tout de même.
 pub fn lire_rien(r: &Reponse) -> Resultat<()> {
     objet(r).map(|_| ())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EtatLimite {
+    EnCours,
+    /// Le propriétaire doit décider.
+    ADecider,
+    Leve,
+    Garde,
+    Banni,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Contestation {
+    Aucune,
+    Attend,
+    Repondue,
+}
+
+/// Dernier blocage d'une de nos identités, après signalements. Jamais qui l'a signalée, ni combien.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Limite {
+    /// Place dans l'échelle, 1 à 4.
+    pub niveau: u8,
+    pub motif: Motif,
+    /// Secondes depuis 1970.
+    pub debut: u64,
+    pub fin: u64,
+    pub etat: EtatLimite,
+    pub contestation: Contestation,
+}
+
+/// Rien : aucun blocage.
+pub fn lire_limite(r: &Reponse) -> Resultat<Option<Limite>> {
+    let o = objet(r)?;
+    if o.is_empty() {
+        return Ok(None);
+    }
+    let n = |k| entier(o.get(k));
+    let mot = |k| o.get(k).and_then(Value::as_str);
+    let niveau = u8::try_from(n("niveau")?)
+        .ok()
+        .filter(|n| (1..=4).contains(n));
+    Ok(Some(Limite {
+        niveau: niveau.ok_or(INVALIDE)?,
+        motif: Motif::lire(n("motif")?).ok_or(INVALIDE)?,
+        debut: n("debut")?,
+        fin: n("fin")?,
+        etat: match mot("etat") {
+            Some("en_cours") => EtatLimite::EnCours,
+            Some("a_decider") => EtatLimite::ADecider,
+            Some("leve") => EtatLimite::Leve,
+            Some("garde") => EtatLimite::Garde,
+            Some("banni") => EtatLimite::Banni,
+            _ => return Err(INVALIDE),
+        },
+        contestation: match mot("contestation") {
+            Some("") => Contestation::Aucune,
+            Some("attend") => Contestation::Attend,
+            Some("repondue") => Contestation::Repondue,
+            _ => return Err(INVALIDE),
+        },
+    }))
 }
 
 /// Jours depuis 1970 d'une date `AAAA-MM-JJ` du calendrier grégorien (Howard Hinnant,

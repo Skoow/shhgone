@@ -51,6 +51,11 @@ Vecteurs communs au moteur et au serveur : `engine/vectors/signalement-v1.json`.
 Essai face au vrai serveur : `signalement_face_au_serveur` (`engine/messagerie/tests/vrai_serveur.rs`), routes ouvertes pour lui seul ; l'essai
 principal vérifie qu'elles sont fermées par défaut.
 
+**Son propre blocage** : `LireLimite` et `Contester`, pour chaque identité, prouvés par sa clé, sans session. Le serveur garde une seule contestation
+par blocage ; la clé d'une autre identité ne lit ni ne conteste rien. L'app lit quand une demande est refusée (403 `limited`) et à l'ouverture de
+la page qui le montre : le moteur ne lit jamais seul. Le texte contesté doit être scellé comme celui d'un signalement (§9). Essai :
+`blocage_face_au_serveur`.
+
 ## 2. Ce qui compte
 
 Un signalement compte si : l'attestation est bonne ; `ik Y` est la **première identité** d'un compte de 30 jours ou plus ; c'est le premier de ce couple ;
@@ -121,7 +126,7 @@ lire son blocage 0,2 ms, contester 1,4 ms, machine chargée par d'autres essais.
 
 ## 8. Reste à faire avant d'ouvrir
 
-- App : écrans. Moteur : scellement des textes ; lire et contester son blocage (`/api/limited/…`).
+- App : écrans. Moteur : scellement des textes.
 - Clé du propriétaire et lecture des textes : proposition au §9, à valider.
 - Photos, réponse écrite à la personne, réponse à qui signale.
 - « Ne plus écrire ni appeler » au deuxième blocage (§3).

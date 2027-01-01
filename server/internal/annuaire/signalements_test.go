@@ -86,6 +86,10 @@ func TestVecteursSignalement(t *testing.T) {
 		Motif      uint8  `json:"motif"`
 		OctetTexte string `json:"octet_texte"`
 		Taille     int    `json:"taille_texte"`
+		EnonceL    string `json:"enonce_limite"`
+		Limite     string `json:"limite"`
+		EnonceC    string `json:"enonce_contestation"`
+		Conteste   string `json:"contestation"`
 	}
 	if err := json.Unmarshal(o, &v); err != nil {
 		t.Fatal(err)
@@ -103,6 +107,12 @@ func TestVecteursSignalement(t *testing.T) {
 	}
 	if e := r.enonce(); !bytes.Equal(e, unhex(t, v.Enonce)) || !signe(r.Auteur[:], e, r.Sig[:]) {
 		t.Error("signalement du moteur refusé")
+	}
+	if e := enonceLimite(r.Vise, r.Jour); !bytes.Equal(e, unhex(t, v.EnonceL)) || !signe(r.Vise[:], e, unhex(t, v.Limite)) {
+		t.Error("lecture du blocage par le moteur refusée")
+	}
+	if e := enonceContestation(r.Vise, r.Jour, r.Texte); !bytes.Equal(e, unhex(t, v.EnonceC)) || !signe(r.Vise[:], e, unhex(t, v.Conteste)) {
+		t.Error("contestation du moteur refusée")
 	}
 }
 
