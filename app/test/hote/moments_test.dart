@@ -130,7 +130,6 @@ void main() {
     final film = {'sorte': 'video', 'chemin': videoSituee.absolute.path, 'taille': videoSituee.lengthSync()};
     await expectLater(a.auMoteur('publier_moment', film), refus('traces'));
     expect(await liste(a, 'mes_moments'), isEmpty);
-    await expectLater(a.auMoteur('reprendre_moment'), refus('absent'));
 
     const repere = 'contenu-repere-du-moment-';
     final photo = jpeg(utf8.encode(repere * 40000)), video = mp4(utf8.encode(repere * 200000));
@@ -149,9 +148,13 @@ void main() {
 
     // La réponse du dernier envoi se perd : repris, il n'est publié qu'une fois.
     srv.avale = ('/api/moments/segments', 1);
-    await expectLater(a.auMoteur('publier_moment', {'sorte': 'photo'}, photo), refus('reseau'));
+    final garde = await a.auMoteur('publier_moment', {'sorte': 'photo'}, photo), q = garde['m']! as String;
+    expect(garde['attend'], isTrue);
     srv.avale = null;
-    final q = await publie(a.auMoteur('reprendre_moment'));
+    a.reseauRevenu();
+    while (!(await liste(a, 'mes_moments')).any((x) => x['m'] == q)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     expect({for (final x in await liste(a, 'mes_moments')) x['m']}, {p, v, q});
 
     // Signalé, contesté, supprimé.
@@ -224,10 +227,10 @@ void main() {
 
     // La réponse du dernier envoi se perd : repris, il n'est publié qu'une fois.
     srv.avale = ('/api/moments/segments', 1);
-    expect(await partage(brute), Publication.coupee);
+    expect(await partage(brute), Publication.gardee);
     srv.avale = null;
-    expect(await a.reprendsMoment(), Publication.faite);
-    expect(await a.reprendsMoment(), Publication.refusee);
+    a.reseauRevenu();
+    await Future<void>.delayed(const Duration(seconds: 2));
     await attend(() => a.mesMoments.length == 2, 'les miens');
 
     b.chercheMoments(ia);

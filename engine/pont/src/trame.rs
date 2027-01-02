@@ -45,12 +45,31 @@ impl Recu {
         reste.is_empty().then_some(Self { champs, morceaux })
     }
 
+    /// Une demande sans autre champ que son nom.
+    pub fn vide(quoi: &str) -> Self {
+        let champs = [("e".to_owned(), quoi.into())].into_iter().collect();
+        Self {
+            champs,
+            morceaux: Vec::new(),
+        }
+    }
+
     pub fn mot(&self, k: &str) -> Option<&str> {
         self.champs.get(k)?.as_str()
     }
 
     pub fn poser(&mut self, k: &str, v: String) {
         self.champs.insert(k.to_owned(), Value::String(v));
+    }
+
+    pub fn poser_entier(&mut self, k: &str, v: u64) {
+        self.champs.insert(k.to_owned(), v.into());
+    }
+
+    /// Le message entier, relisible par [`Self::lire`].
+    pub fn en_octets(&self) -> Secret {
+        let json = serde_json::to_vec(&self.champs).unwrap_or_default();
+        en_blocs(&Zeroizing::new(json), &self.morceaux)
     }
 
     pub fn entier(&self, k: &str) -> Option<u64> {
@@ -111,18 +130,18 @@ impl Sortie {
         let mut actions = Value::Array(self.actions);
         let json = Zeroizing::new(actions.to_string());
         effacer_json(&mut actions);
-        let taille: usize = self.morceaux.iter().map(|m| 4 + m.len()).sum();
-        let mut o = Zeroizing::new(Vec::with_capacity(4 + json.len() + taille));
-        let blocs = [json.as_bytes()];
-        for b in blocs
-            .into_iter()
-            .chain(self.morceaux.iter().map(|m| &m[..]))
-        {
-            o.extend_from_slice(&(b.len() as u32).to_le_bytes());
-            o.extend_from_slice(b);
-        }
-        o
+        en_blocs(json.as_bytes(), &self.morceaux)
     }
+}
+
+fn en_blocs(json: &[u8], morceaux: &[Secret]) -> Secret {
+    let taille: usize = morceaux.iter().map(|m| 4 + m.len()).sum();
+    let mut o = Zeroizing::new(Vec::with_capacity(4 + json.len() + taille));
+    for b in [json].into_iter().chain(morceaux.iter().map(|m| &m[..])) {
+        o.extend_from_slice(&(b.len() as u32).to_le_bytes());
+        o.extend_from_slice(b);
+    }
+    o
 }
 
 #[cfg(test)]

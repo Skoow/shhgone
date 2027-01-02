@@ -19,7 +19,7 @@ use shhdrop_core::fichier;
 use shhdrop_core::format::{segment_count, segment_size};
 use shhdrop_salon::{
     EmpreinteMoment, FichierMoment, GesteMoment, MomentSigne, Motif, SorteMoment,
-    TAILLE_TEXTE_SCELLE, graine_moment, nouvel_id,
+    TAILLE_TEXTE_SCELLE, graine_moment,
 };
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -32,8 +32,10 @@ const DUREE_MAX: u64 = 17;
 
 pub enum Evenement {
     /// Publie la photo (JPEG) ou la vidéo (MP4) de `taille` octets, redessinée par l'app ; sinon [`Erreur::Traces`]. Une à la fois (`EnCours`) ; celle qui attend d'être reprise est abandonnée. Fin : [`Action::Publie`].
+    /// `m` : tiré par l'app ; le même après un arrêt, le Moment n'est publié qu'une fois.
     Publier {
         demande: u64,
+        m: IdMoment,
         sorte: SorteMoment,
         taille: u64,
     },
@@ -272,10 +274,11 @@ impl Identite {
         match e {
             Evenement::Publier {
                 demande,
+                m,
                 sorte,
                 taille,
             } => {
-                if let Err(e) = self.publier_moment(commun, demande, sorte, taille, out) {
+                if let Err(e) = self.publier_moment(commun, demande, m, (sorte, taille), out) {
                     let resultat = Err(e);
                     dire(Action::Publie { demande, resultat }, out);
                 }
@@ -326,8 +329,8 @@ impl Identite {
         &mut self,
         commun: &mut Commun,
         demande: u64,
-        sorte: SorteMoment,
-        taille: u64,
+        m: IdMoment,
+        (sorte, taille): (SorteMoment, u64),
         out: &mut Vec<super::Action>,
     ) -> Result<(), Erreur> {
         if self.ferme {
@@ -337,7 +340,6 @@ impl Identite {
             return Err(Erreur::EnCours);
         }
         let ik = ma_cle(commun, self.soi)?.ik();
-        let m = nouvel_id().map_err(Erreur::Moteur)?;
         let fichier = FichierMoment::nouveau(&ik, &m, sorte, taille).map_err(Erreur::Moteur)?;
         self.moments.publication = Some(Publication {
             demande,

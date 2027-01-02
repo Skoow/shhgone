@@ -405,7 +405,7 @@ Future<void> attend(bool Function() f, String quoi, [int secondes = 40]) async {
   }
 }
 
-final _hotes = Expando<Hote>();
+final _hotes = Expando<Hote>(), _vues = Expando<List<Action>>();
 
 /// L'app sur ce moteur ; l'essai peut aussi lui parler sans elle.
 Future<SourceMoteur> ouvreEssai({
@@ -418,6 +418,7 @@ Future<SourceMoteur> ouvreEssai({
   bool essais = false,
 }) async {
   late final Hote h;
+  final vues = <Action>[];
   final s = await SourceMoteur.ouvre(
     site: site,
     plateforme: plateforme,
@@ -430,19 +431,34 @@ Future<SourceMoteur> ouvreEssai({
         h = await Hote.lance(
           site: site,
           plateforme: plateforme,
-          vue: vue,
+          vue: (a) {
+            if (a['a'] == 'vue') {
+              vues
+                ..clear()
+                ..add(a);
+            }
+            vue(a);
+          },
           telecharge: telecharge,
           lis: lis,
           bibliotheque: bibliotheque,
         ),
   );
   _hotes[s] = h;
+  _vues[s] = vues;
   return s;
 }
 
 extension SansEcran on SourceMoteur {
   /// Sans attendre le prochain passage.
   void releve() => auMoteur('relever').ignore();
+
+  /// Un canal, que l'app ne montre pas encore.
+  Action? canal(String ik) => [
+    for (final c in (_vues[this]!.single['compte'] as Action?)?['canaux'] as List? ?? const [])
+      if ((c as Action)['ik'] == ik) c,
+  ].firstOrNull;
+  void reseauRevenu() => _hotes[this]!.dis('reseau');
 
   Future<Action> auMoteur(String quoi, [Action champs = const {}, Uint8List? o]) =>
       _hotes[this]!.demande(quoi, champs, o);

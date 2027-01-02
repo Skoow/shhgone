@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 mod appels;
+mod attente;
 mod cachees;
 mod coffret;
 mod depart;

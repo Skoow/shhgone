@@ -507,8 +507,7 @@ class _PartageState extends State<_Partage> {
     public: _s.sait(Fonction.momentsPublics) && (!_s.sait(Fonction.moments) || _s.reglages.rang(Choix.moments) == 1),
   );
 
-  /// Coupée, la publication se reprend ; changer qui le voit la recommence.
-  var _part = false, _coupee = false;
+  var _part = false;
 
   @override
   void dispose() {
@@ -519,30 +518,25 @@ class _PartageState extends State<_Partage> {
   Future<void> _partage() async {
     final nav = Navigator.of(context);
     setState(() => _part = true);
-    final r = await (_coupee
-        ? _s.reprendsMoment()
-        : _s.partageMoment(
-            widget.p,
-            legende: _legende.text.trim(),
-            instant: widget.instant,
-            modifie: widget.modifie,
-            pour: _pour.pour,
-            public: _pour.public,
-          ));
+    final r = await _s.partageMoment(
+      widget.p,
+      legende: _legende.text.trim(),
+      instant: widget.instant,
+      modifie: widget.modifie,
+      pour: _pour.pour,
+      public: _pour.public,
+    );
     if (!mounted) return;
-    setState(() {
-      _part = false;
-      _coupee = r == Publication.coupee;
-    });
+    setState(() => _part = false);
     final (texte, icone) = switch (r) {
       Publication.faite => ('Partagé pour ${rebours(_s.vieMoment)}\u202F: ${_qui(_pour)}', 'check'),
-      Publication.coupee => ('Réseau coupé, Moment à reprendre', 'wifi-slash'),
+      Publication.gardee => ('Gardé, part au retour du réseau', 'clock'),
       Publication.limite => ('${Moment.parJour} Moments par jour au plus', 'info'),
       Publication.plein => ('Plus de place, Moment non publié', 'x-circle'),
       Publication.refusee => ('Moment non publié, à refaire', 'x-circle'),
     };
     dit(context, texte, icone: icone);
-    if (r == Publication.faite) nav.pop();
+    if (r == Publication.faite || r == Publication.gardee) nav.pop();
   }
 
   @override
@@ -577,19 +571,11 @@ class _PartageState extends State<_Partage> {
         Text('Visible par', style: style(15.5, 600, Th.of(context).encre)),
         const SizedBox(height: 10),
       ],
-      _Pour(
-        _pour,
-        (v) => setState(() {
-          _pour = v;
-          _coupee = false;
-        }),
-      ),
+      _Pour(_pour, (v) => setState(() => _pour = v)),
       const SizedBox(height: 18),
       Gros(
         _part
             ? 'Publication…'
-            : _coupee
-            ? 'Reprendre'
             : _pour.public
             ? 'Publier pour tout le monde'
             : 'Partager',

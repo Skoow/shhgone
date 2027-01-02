@@ -14,6 +14,7 @@ const OUVERTS_MAX: usize = 3;
 pub(super) struct Moments {
     /// Celui qui se publie ; gardé aussi tant qu'il attend le réseau.
     joint: Option<Joint>,
+    publie: Option<IdMoment>,
     en_vol: bool,
     /// Listés depuis l'ouverture de l'app, avec leur droit de lecture.
     vus: BTreeMap<(Ik, IdMoment), MomentVu>,
@@ -62,23 +63,23 @@ impl Tete {
                 };
                 let (joint, taille) = Joint::lire(r, o)?;
                 let x = &mut self.ici.moments;
+                // Une publication à la fois : celle-ci attend son tour, gardée.
                 if x.en_vol {
-                    return Some(Err("deja"));
+                    return Some(Err("reseau"));
                 }
-                (x.joint, x.en_vol) = (Some(joint), true);
+                let m = m()?;
+                x.en_vol = true;
+                // Coupée depuis l'ouverture de l'app, elle reprend où elle en était.
+                if x.joint.is_some() && x.publie == Some(m) {
+                    return Some(Ok(M::Reprendre { demande }));
+                }
+                (x.joint, x.publie) = (Some(joint), Some(m));
                 M::Publier {
                     demande,
+                    m,
                     sorte,
                     taille,
                 }
-            }
-            "reprendre_moment" => {
-                let x = &mut self.ici.moments;
-                if x.en_vol || x.joint.is_none() {
-                    return Some(Err("absent"));
-                }
-                x.en_vol = true;
-                M::Reprendre { demande }
             }
             "moments" => M::Lister {
                 demande,

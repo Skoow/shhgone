@@ -1,7 +1,7 @@
 //! Moments publics, contre le vrai serveur : publier, regarder, signaler, contester, et un serveur menteur.
 use super::*;
 use shhdrop_messagerie::contacts::moments::{self, EtatMoment, IdMoment, MomentVu};
-use shhdrop_salon::SorteMoment;
+use shhdrop_salon::{SorteMoment, nouvel_id};
 
 type M = moments::Evenement;
 
@@ -20,8 +20,10 @@ impl Monde {
     fn publier(&mut self, v: Voix, octets: &[u8], sorte: SorteMoment) -> Result<IdMoment, String> {
         self.tels[v.tel].moment = octets.to_vec();
         let taille = octets.len() as u64;
+        let m = nouvel_id().unwrap();
         self.publie(v, |demande| M::Publier {
             demande,
+            m,
             sorte,
             taille,
         })

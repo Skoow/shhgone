@@ -97,7 +97,7 @@ enum Fonction {
 }
 
 /// [tardive] : fait après avoir été dit raté. [enAppel] : refusé tant qu'un appel est en cours.
-enum Suite { attente, faite, ratee, tardive, enAppel }
+enum Suite { attente, faite, ratee, tardive, enAppel, gardee, refusee }
 
 /// [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
 typedef Bannissement = ({String motif, DateTime? fin});
@@ -407,9 +407,6 @@ abstract class Source extends ChangeNotifier {
     List<String> pour = const [],
     bool public = false,
   });
-
-  /// Après [Publication.coupee] seulement, sans rien renvoyer de ce qui est déjà arrivé.
-  Future<Publication> reprendsMoment() async => Publication.refusee;
 
   /// Relit les Moments publics de cette personne, ou les miens ; [momentsPublics] ou [mesMoments] suit.
   void chercheMoments(String personne) {}

@@ -318,7 +318,7 @@ fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
         let autres = p.contacts().len();
         let ami = json!({ "ik": b64u(&AMI) });
         p.demander(1, "bloquer", ami.clone());
-        assert_eq!(p.fins[&1]["ok"], json!({}));
+        assert_eq!(p.fins[&1]["ok"]["attend"], true);
         for _ in 0..2 {
             assert!(!p.contacts().contains(&ami["ik"].as_str().unwrap()));
             let b = &p.vue["compte"]["bloques"];
@@ -340,6 +340,101 @@ fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
 }
 
 /// Une réponse à l'ancienne tête ne vaut rien pour la neuve.
+/// Gestes gardés sur le disque de ce poste.
+fn gardes(p: &Poste) -> Vec<String> {
+    let c = Coffret::nouveau(&CONTENU);
+    let l = p.disque.iter().filter_map(|(k, o)| Some(c.ouvrir(k, o)?.0));
+    l.filter(|nom| nom.contains("g/")).collect()
+}
+
+#[test]
+fn hors_reseau_un_geste_se_garde_et_survit_a_un_arret() {
+    for (cas, serveur) in [
+        ("rien", (|_| None) as fn(&str) -> Reponse),
+        ("les coffres", coffres_seuls),
+    ] {
+        for (quoi, v) in demandes() {
+            let garde = [
+                "ajouter",
+                "ajouter_lien",
+                "accepter",
+                "ajouter_contact",
+                "refuser",
+                "bloquer_demande",
+                "bloquer",
+                "debloquer",
+                "introuvable",
+                "verrou",
+                "masquer_vu",
+                "fermer_canal",
+                "inviter",
+                "retirer",
+                "nommer",
+                "renommer_groupe",
+                "minuteur_groupe",
+                "membres_invitent",
+                "accord_groupe",
+                "repondre_groupe",
+                "quitter",
+                "ajouter_membre",
+                "lien_canal",
+            ];
+            if !garde.contains(&quoi) {
+                continue;
+            }
+            let mut p = Poste::demarrer(disque(), serveur);
+            p.demander(1, quoi, v);
+            p.attendre(10_000);
+            let refuse = quoi == "inviter" && p.fins[&1]["erreur"] == "absent";
+            if refuse
+                || cas == "les coffres" && p.fins[&1]["ok"] != json!({ "attend": true, "m": null })
+            {
+                // Le coffre a répondu, ou personne à inviter : plus rien n'attend.
+                assert_eq!(gardes(&p), [""; 0], "{cas}, {quoi}");
+                continue;
+            }
+            assert_eq!(
+                p.fins[&1]["ok"]["attend"], true,
+                "{cas}, {quoi} : {}",
+                p.fins[&1]
+            );
+            p = Poste::demarrer(p.disque, serveur);
+            assert_eq!(gardes(&p).len(), 1, "{cas}, {quoi}");
+        }
+    }
+}
+
+#[test]
+fn hors_reseau_un_reglage_vaut_ici_et_se_deconnecter_efface_tout() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.demander(1, "verrou", json!({ "oui": true, "delai": 3_600_000 }));
+    p.demander(2, "masquer_vu", json!({ "oui": true }));
+    p.demander(3, "verrou", json!({ "oui": true, "delai": 0 }));
+    for _ in 0..2 {
+        assert_eq!(p.vue["compte"]["verrou"], json!([true, 0]));
+        assert_eq!(p.vue["compte"]["vu_masque"], true);
+        assert_eq!(gardes(&p).len(), 2, "le dernier réglage vaut seul");
+        p = Poste::demarrer(p.disque, |_| None);
+    }
+    p.demander(4, "deconnecter", json!({}));
+    assert_eq!(gardes(&p), [""; 0]);
+}
+
+#[test]
+fn hors_reseau_la_suppression_du_compte_attend_la_passkey() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.demander(1, "supprimer", json!({}));
+    assert_eq!(p.fins[&1]["ok"]["attend"], true);
+    assert_eq!(gardes(&p).len(), 1);
+    p = Poste::demarrer(p.disque, |_| None);
+    assert_eq!(
+        p.vue["porte"], "ouverte",
+        "rien ne s'efface avant le serveur"
+    );
+    p.demander(2, "garder_compte", json!({}));
+    assert_eq!(gardes(&p), [""; 0]);
+}
+
 #[test]
 fn numeros_jamais_repris_par_une_tete_neuve() {
     let avant = Poste::demarrer(disque(), coffres_seuls);

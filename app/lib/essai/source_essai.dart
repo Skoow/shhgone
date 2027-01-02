@@ -2051,11 +2051,6 @@ class SourceEssai extends Source {
     bool public = false,
   }) async {
     if (refuse) return Publication.refusee;
-    if (_coupe) {
-      _aReprendre = () =>
-          partageMoment(p, legende: legende, instant: instant, modifie: modifie, pour: pour, public: public);
-      return Publication.coupee;
-    }
     final n = maintenant,
         vu = {
           for (final k in _categories)
@@ -2081,12 +2076,8 @@ class SourceEssai extends Source {
       ),
     ];
     notifyListeners();
-    return Publication.faite;
+    return _coupe ? Publication.gardee : Publication.faite;
   }
-
-  Future<Publication> Function()? _aReprendre;
-  @override
-  Future<Publication> reprendsMoment() => _aReprendre!();
 
   late final _publics = {
     _zoe.id: [

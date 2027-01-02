@@ -3,6 +3,7 @@
 //! Un événement entre ([`Tete::traiter`]), les actions sortent, à faire dans l'ordre. Ce qui suit un
 //! rangement attend sa réponse : le moteur ne la reçoit qu'une fois les octets sur le disque.
 use crate::appels::{self, Appels};
+use crate::attente::{self, Accueil, Attente as Gestes};
 use crate::cachees::{self, Cachees};
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::depart::{self, CONNEXIONS, DEPART, Depart, Pas};
@@ -21,8 +22,8 @@ use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture, S
 use shhdrop_messagerie::appels as appels_moteur;
 use shhdrop_messagerie::canaux::{Evenement as K, Geste};
 use shhdrop_messagerie::coffres::{
-    self, Coffre, Echec, Ecrit, IdIdentite, Lu, NomLien, Sorte, Telephone, Verrou, clair, decouper,
-    donnees_authentifiees, json_du_clair, mois_de,
+    self, Coffre, Echec, Ecrit, ErreurEcriture, IdIdentite, Lu, NomLien, Sorte, Telephone, Verrou,
+    clair, decouper, donnees_authentifiees, json_du_clair, mois_de,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::contrats::Micro;
@@ -136,6 +137,7 @@ enum Pour {
     Code(u64, Zeroizing<String>),
     /// Geste gardé ici, à dire une fois sur le disque.
     Dit(u64),
+    Geste(u64),
     /// Rangement que personne n'attend.
     Rien,
 }
@@ -156,8 +158,6 @@ enum Demande {
     Joindre(u64, Ik, Id),
     /// Lien de groupe en création : le nom à lui donner, ses jours.
     Lier(u64, String, u16),
-    /// Blocage gardé sans réseau, enfin fait.
-    Bloquer(Ik),
     /// Ouverture d'une identité ajoutée.
     Identite(IdIdentite),
     /// Identité remise en ligne, ou non : elle s'ouvre aussitôt.
@@ -166,6 +166,24 @@ enum Demande {
     Nouvelle(u64),
     /// Rien à en dire.
     Muette,
+}
+
+impl Demande {
+    /// La demande de l'écran qu'elle sert.
+    fn ecran(&self) -> Option<u64> {
+        match self {
+            Demande::Ecran(n)
+            | Demande::Moment(n)
+            | Demande::Publier(n)
+            | Demande::Ajouter(n, ..)
+            | Demande::Creer(n, _)
+            | Demande::Joindre(n, ..)
+            | Demande::Nouvelle(n)
+            | Demande::EnLigne(n)
+            | Demande::Lier(n, ..) => Some(*n),
+            _ => None,
+        }
+    }
 }
 
 /// Fin d'une cérémonie.
@@ -222,8 +240,7 @@ struct Tenue {
     /// Brouillons, favoris, catégories : l'écran les lit, pas la tête.
     local: Option<Secret>,
     cachees: Cachees,
-    /// Bloqués sans réseau, avec leur nom : déjà cachés, à fermer dès les conversations ouvertes.
-    a_bloquer: BTreeMap<Ik, String>,
+    gestes: Gestes,
     a_montrer: BTreeSet<Ik>,
     /// Fiches des groupes où nous sommes, relues seulement quand elles changent.
     groupes: Groupes,
@@ -240,12 +257,7 @@ impl Tenue {
         match nom {
             "local" => self.local = Some(o),
             "cachees" => self.cachees = Cachees::lire(&o).unwrap_or_default(),
-            "a_bloquer" => {
-                let l = serde_json::from_slice::<Vec<(String, String)>>(&o).unwrap_or_default();
-                let l = l.into_iter();
-                let l = l.filter_map(|(ik, x)| Some((octets(Some(&ik))?, x)));
-                self.a_bloquer = l.collect();
-            }
+            _ if nom.starts_with("g/") => self.gestes.relire(nom, o),
             _ if nom.starts_with("f/") => {
                 self.noms.insert(nom.to_owned());
             }
@@ -323,6 +335,8 @@ pub struct Tete {
     essais: u64,
     a_relever: Option<u64>,
     a_verifier: Option<u64>,
+    /// Un geste tenté depuis trop longtemps se dit gardé.
+    a_dire: Option<u64>,
 
     ecart_dit: u64,
     montre: [u8; 32],
@@ -432,6 +446,7 @@ fn rep_http(r: Option<Recue>) -> RepFichier {
 fn mot_contact(e: &contacts::Erreur) -> Mot {
     use contacts::Erreur as E;
     match e {
+        E::Coffre(ErreurEcriture::Refusee) => "refuse",
         E::Reseau | E::Coffre(_) => "reseau",
         E::Annuaire(e) => porte::mot(e),
         E::Rangement => "stockage",
@@ -524,6 +539,7 @@ impl Tete {
             essais: 0,
             a_relever: None,
             a_verifier: None,
+            a_dire: None,
             ecart_dit: 0,
             montre: [0; 32],
             porte: "",
@@ -618,6 +634,7 @@ impl Tete {
             self.a_ouvrir,
             self.a_relever,
             self.a_verifier,
+            self.a_dire,
             self.depart.as_ref().and_then(|d| d.reveil),
             self.vue_due.then_some(self.vue_a),
             p.reveil(),
@@ -858,7 +875,6 @@ impl Tete {
         match self.demandes.remove(&demande) {
             Some(Demande::Identite(id)) if r.is_ok() => self.chez(Some(id), |x| {
                 x.ici.renouvelee = true;
-                x.bloquer_gardes();
                 x.relever();
             }),
             Some(Demande::Nouvelle(n)) => {
@@ -880,15 +896,6 @@ impl Tete {
     }
 
     /// Les bloqués sans réseau, enfin dits au serveur.
-    fn bloquer_gardes(&mut self) {
-        for (ik, nom) in self.ici.a_bloquer.clone() {
-            let demande = self.lien.prendre().numero();
-            self.demandes.insert(demande, Demande::Bloquer(ik));
-            let e = C::Conversations(V::Bloquer { demande, ik, nom });
-            self.pousser(Evenement::Contacts(e));
-        }
-    }
-
     /// Nom d'un enregistrement de cette identité.
     fn nom(&self, x: &str) -> String {
         depart::prefixe(self.soi) + x
@@ -1066,6 +1073,11 @@ impl Tete {
             // Un départ à la fois.
             "supprimer" if self.depart.is_some() => return Some(Err("deja")),
             "supprimer" => Box::pin(async move { Fini::Supprime(n, porte::supprimer(l).await) }),
+            "garder_compte" => {
+                self.oublier_suppression();
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
             "code_telephone" => Box::pin(async move { Fini::CodeDonne(n, porte::code(l).await) }),
             "deconnecter" => {
                 self.partir(Some(n), false);
@@ -1081,12 +1093,140 @@ impl Tete {
                 if soi.is_some_and(|id| !self.identites().contains(&id)) {
                     return Some(Err("absent"));
                 }
-                return self.chez(soi, |x| x.demander_au_moteur(n, &quoi, r));
+                let soi = soi.filter(|_| !attente::commun(&quoi));
+                self.chez(soi, |x| x.demander_garde(n, &quoi, r));
+                return Some(Ok(()));
             }
         };
         self.occupe = true;
         self.lancer(flot);
         Some(Ok(()))
+    }
+
+    /// Un geste qui se garde est sur le disque avant d'être tenté ; les autres vont droit au moteur.
+    fn demander_garde(&mut self, n: u64, quoi: &str, r: &mut Recu) {
+        let vu = self.app.is_some() && !self.verrouille;
+        if vu && Gestes::garde(quoi, r) {
+            if quoi == "bloquer" {
+                // Sans réseau, seuls les noms gardés avec les discussions sont connus.
+                let Some(ik) = octets(r.mot("ik")) else {
+                    return self.rater(n, "interne");
+                };
+                let garde = self.app.as_ref().and_then(|a| a.nom_garde(&ik));
+                let nom = self.pseudo(&ik).or(garde.map(str::to_owned));
+                if nom.is_none() && self.conversations().is_none() {
+                    return self.rater(n, "absent");
+                }
+                r.poser("nom", nom.unwrap_or_default());
+            }
+            if quoi == "publier_moment" {
+                let Ok(m) = cles::tirer::<16>(&hasard()) else {
+                    return self.rater(n, "interne");
+                };
+                r.poser("m", b64u(&*m));
+            }
+            let quand = self.heure().or(self.date_ms).unwrap_or(0);
+            let (accueil, ecrits) = self.ici.gestes.accueillir(quoi, r, quand);
+            let pour = match accueil {
+                Accueil::Libre(cle) | Accueil::Derriere(cle) => Pour::Geste(cle),
+                Accueil::Annule => Pour::Dit(n),
+                Accueil::Plein => Pour::Rien,
+            };
+            if !ecrits.is_empty() {
+                self.garder(ecrits, pour);
+            }
+            match accueil {
+                Accueil::Libre(cle) => return self.tenter(n, cle, quoi, r, true),
+                Accueil::Derriere(cle) => {
+                    let v = self.ici.gestes.attend(cle);
+                    return self.reussir(n, v);
+                }
+                Accueil::Annule => return,
+                Accueil::Plein => return self.rater(n, "limite"),
+            }
+        }
+        self.executer(n, quoi, r);
+    }
+
+    fn executer(&mut self, n: u64, quoi: &str, r: &mut Recu) {
+        match self.demander_au_moteur(n, quoi, r) {
+            Some(Ok(())) => {}
+            Some(Err(e)) => self.rater(n, e),
+            None => self.rater(n, "interne"),
+        }
+    }
+
+    fn tenter(&mut self, n: u64, cle: u64, quoi: &str, r: &mut Recu, ecran: bool) {
+        let fin = self.ici.gestes.partir(n, cle, ecran, self.t());
+        self.a_dire = [self.a_dire, fin].into_iter().flatten().min();
+        self.executer(n, quoi, r);
+    }
+
+    /// Le serveur répond : les gestes gardés repartent, un à la fois, dans l'ordre.
+    fn rejouer(&mut self) {
+        if !self.ouverte || self.verrouille || self.conversations().is_none() {
+            return;
+        }
+        let Some(h) = self.heure() else { return };
+        let Some((cle, message)) = self.ici.gestes.prochain(h) else {
+            return;
+        };
+        let lu = message.and_then(|m| Recu::lire(m));
+        let Some((quoi, mut r)) = lu.and_then(|r| Some((r.mot("e")?.to_owned(), r))) else {
+            self.oter_geste(cle, "expire");
+            return self.rejouer();
+        };
+        let n = self.lien.prendre().numero();
+        self.tenter(n, cle, &quoi, &mut r, false);
+    }
+
+    fn oter_geste(&mut self, cle: u64, erreur: Mot) {
+        if let Some((quoi, nom)) = self.ici.gestes.oter(cle) {
+            self.garder(vec![(nom, None)], Pour::Rien);
+            if Gestes::se_dit(&quoi, erreur) {
+                self.dire(json!({ "a": "refuse", "quoi": quoi, "erreur": erreur }));
+            }
+        }
+    }
+
+    fn oublier_suppression(&mut self) {
+        if let Some(nom) = self.ici.gestes.oter_quoi("supprimer") {
+            self.garder(vec![(nom, None)], Pour::Rien);
+        }
+    }
+
+    /// Fin d'un geste gardé ; rend ce que l'écran doit en savoir, rien s'il n'attend plus.
+    fn geste_fini(&mut self, n: u64, r: Result<(), Mot>) -> Option<Result<Option<Value>, Mot>> {
+        let Some(v) = self.ici.gestes.arriver(n) else {
+            return Some(r.map(|()| None));
+        };
+        let dit = match r {
+            Err("reseau") => {
+                self.ici.gestes.arret = true;
+                let dit = self.ici.gestes.attend(v.cle);
+                // Le disque n'en a pas voulu : rien ne l'attend.
+                if dit.is_null() {
+                    Err("reseau")
+                } else {
+                    Ok(Some(dit))
+                }
+            }
+            Err(e) if !v.ecran => {
+                self.oter_geste(v.cle, e);
+                Err(e)
+            }
+            r => {
+                if let Some((_, nom)) = self.ici.gestes.oter(v.cle) {
+                    self.garder(vec![(nom, None)], Pour::Rien);
+                }
+                r.map(|()| None)
+            }
+        };
+        if !v.ecran {
+            self.rejouer();
+            return None;
+        }
+        Some(dit)
     }
 
     fn demander_au_moteur(&mut self, n: u64, quoi: &str, r: &mut Recu) -> Option<Result<(), Mot>> {
@@ -1169,24 +1309,12 @@ impl Tete {
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
             }
-            "bloquer" if self.conversations().is_none() => {
-                let ik = octets(r.mot("ik"))?;
-                // Sans réseau, seuls les noms gardés avec les discussions sont connus.
-                let garde = self.app.as_ref().and_then(|a| a.nom_garde(&ik));
-                let Some(nom) = self.pseudo(&ik).or(garde.map(str::to_owned)) else {
-                    return Some(Err("absent"));
-                };
-                self.ici.a_bloquer.insert(ik, nom);
-                self.garder_blocages(Pour::Dit(n));
-                return Some(Ok(()));
-            }
-            "debloquer" if self.ici.a_bloquer.remove(&octets(r.mot("ik"))?).is_some() => {
-                self.garder_blocages(Pour::Dit(n));
-                return Some(Ok(()));
-            }
             "joindre" => return self.joindre(n, r),
+            // « refuser » dit aussi non à une demande de contact, désignée par son dépôt.
             "appeler" | "decrocher" | "refuser" | "raccrocher" | "micro" | "camera"
-            | "enregistrer" | "accorder" => {
+            | "enregistrer" | "accorder"
+                if quoi != "refuser" || r.entier("depot").is_none() =>
+            {
                 return self.appeler(n, quoi, r);
             }
             "renvoyer_gros" => return self.renvoyer_gros(n, r),
@@ -1341,7 +1469,7 @@ impl Tete {
                 n: depot()?,
             }),
             "bloquer" => {
-                let (ik, nom) = (ik()?, self.pseudo(&ik()?).unwrap_or_default());
+                let (ik, nom) = (ik()?, r.mot("nom").unwrap_or_default().to_owned());
                 contact(C::Conversations(V::Bloquer { demande, ik, nom }))
             }
             "debloquer" => contact(C::Debloquer { demande, ik: ik()? }),
@@ -1634,10 +1762,10 @@ impl Tete {
                 ik: ik()?,
                 id: id(),
             }),
-            "publier_moment" | "reprendre_moment" | "moments" | "ouvrir_moment" | "mes_moments"
-            | "supprimer_moment" | "contester_moment" | "signaler_moment" => {
+            "publier_moment" | "moments" | "ouvrir_moment" | "mes_moments" | "supprimer_moment"
+            | "contester_moment" | "signaler_moment" => {
                 suite = match quoi {
-                    "publier_moment" | "reprendre_moment" => Demande::Publier(n),
+                    "publier_moment" => Demande::Publier(n),
                     _ => Demande::Moment(n),
                 };
                 match self.geste_moment(demande, quoi, r, joint)? {
@@ -1929,6 +2057,9 @@ impl Tete {
     }
 
     fn reussir(&mut self, n: u64, r: Value) {
+        if self.geste_fini(n, Ok(())).is_none() {
+            return;
+        }
         self.fins.push(json!({ "a": "fin", "n": n, "ok": r }));
     }
 
@@ -1939,7 +2070,12 @@ impl Tete {
     }
 
     fn rater(&mut self, n: u64, e: Mot) {
-        self.fins.push(json!({ "a": "fin", "n": n, "erreur": e }));
+        let fin = match self.geste_fini(n, Err(e)) {
+            None => return,
+            Some(Ok(v)) => json!({ "a": "fin", "n": n, "ok": v }),
+            Some(Err(e)) => json!({ "a": "fin", "n": n, "erreur": e }),
+        };
+        self.fins.push(fin);
     }
 
     fn rendre<T>(&mut self, n: u64, r: Result<T, Mot>, v: impl FnOnce(T) -> Value) {
@@ -2052,6 +2188,19 @@ impl Tete {
                 self.rendre(n, r, |(code, fin)| json!({ "code": code, "fin": fin }));
             }
             Fini::Supprime(n, Ok(())) => self.supprimer(Some(n)),
+            // Le serveur veut une passkey récente : elle se redemande à son retour.
+            Fini::Supprime(n, Err("reseau")) if self.app.is_some() && !self.verrouille => {
+                self.a_verifier = Some(self.t());
+                let mut r = Recu::vide("supprimer");
+                let quand = self.heure().or(self.date_ms).unwrap_or(0);
+                let (accueil, l) = self.ici.gestes.accueillir("supprimer", &mut r, quand);
+                let (Accueil::Libre(cle) | Accueil::Derriere(cle)) = accueil else {
+                    return self.rater(n, "reseau");
+                };
+                self.garder(l, Pour::Geste(cle));
+                let v = self.ici.gestes.attend(cle);
+                self.reussir(n, v);
+            }
             Fini::Supprime(n, Err(e)) => {
                 // La réponse a pu se perdre : l'état du compte le dira.
                 self.a_verifier = self.compte.as_ref().map(|_| self.t());
@@ -2445,7 +2594,13 @@ impl Tete {
         }
         vider.extend(self.etiquette().filter(|_| effacer));
         let contenu = self.k_contenu.as_ref().map(|k| Coffret::nouveau(k));
-        ecrits.extend(contenu.map(|c| (c.range("jetons"), None)));
+        if let Some(c) = contenu {
+            ecrits.push((c.range("jetons"), None));
+            self.a_chacune(|x| {
+                let l = x.ici.gestes.noms().map(|g| (c.range(&x.nom(&g)), None));
+                ecrits.extend(l.collect::<Vec<_>>());
+            });
+        }
         self.oublier_puces();
         self.lacher();
         self.oublier_compte();
@@ -2482,20 +2637,22 @@ impl Tete {
         if self.app.is_some() {
             self.donner(Evenement::Fermer);
         }
+        self.a_chacune(|x| {
+            for (n, v) in x.ici.gestes.lacher() {
+                let r = x.ici.gestes.attend(v.cle);
+                if v.ecran {
+                    x.fins.push(json!({ "a": "fin", "n": n, "ok": r }));
+                }
+                x.demandes.retain(|_, d| d.ecran() != Some(n));
+            }
+        });
         self.app = None;
         self.ouverte = false;
         self.file.clear();
         self.retenus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
-            if let Demande::Ecran(n)
-            | Demande::Ajouter(n, ..)
-            | Demande::Creer(n, _)
-            | Demande::Joindre(n, ..)
-            | Demande::Nouvelle(n)
-            | Demande::EnLigne(n)
-            | Demande::Lier(n, ..) = d
-            {
+            if let Some(n) = d.ecran() {
                 self.rater(n, "absent");
             }
         }
@@ -2511,6 +2668,7 @@ impl Tete {
         self.autres.clear();
         self.appels = Appels::default();
         (self.reveil_app, self.a_ouvrir, self.a_relever) = (None, None, None);
+        self.a_dire = None;
     }
 
     // ------------------------------------------------------------ rangement
@@ -2546,13 +2704,6 @@ impl Tete {
     fn garder_cachees(&mut self, pour: Pour) {
         let o = Zeroizing::new(self.ici.cachees.en_octets());
         self.garder(vec![("cachees".to_owned(), Some(o))], pour);
-    }
-
-    fn garder_blocages(&mut self, pour: Pour) {
-        let l = self.ici.a_bloquer.iter().map(|(ik, x)| (b64u(ik), x));
-        let l: Vec<_> = l.collect();
-        let o = (!l.is_empty()).then(|| Zeroizing::new(json!(l).to_string().into_bytes()));
-        self.garder(vec![("a_bloquer".to_owned(), o)], pour);
     }
 
     /// Sous la clé lisible compte fermé.
@@ -2633,10 +2784,10 @@ impl Tete {
         }
         let [profil, prive] = copies;
         self.reglages = simples.remove("reglages");
-        for x in ["local", "a_bloquer", "cachees"] {
-            if let Some(o) = simples.remove(x) {
-                self.ici.relire(x, o);
-            }
+        for (x, o) in simples.extract_if(.., |x, _| {
+            x == "local" || x == "cachees" || x.starts_with("g/")
+        }) {
+            self.ici.relire(&x, o);
         }
         self.app = Some(App::nouvelle(Ouverture {
             profil: Coffre::ouvrir(profil.0, profil.1),
@@ -2721,6 +2872,8 @@ impl Tete {
                     x.pousser(Evenement::Contacts(C::Relever { demande }));
                 }
             });
+        } else if du(&mut self.a_dire) {
+            self.patienter(t);
         } else if du(&mut self.a_verifier) {
             self.verifier();
         } else if let Some(d) = self.depart.as_mut()
@@ -2731,6 +2884,22 @@ impl Tete {
             return false;
         }
         true
+    }
+
+    /// Un geste tarde : l'écran apprend qu'il est gardé, et les suivants ne l'attendent plus.
+    fn patienter(&mut self, t: u64) {
+        self.a_chacune(|x| {
+            let moteur = x.conversations().is_some();
+            let (dits, ecrits, suite) = x.ici.gestes.patienter(t, moteur);
+            for (n, v) in dits {
+                x.fins.push(json!({ "a": "fin", "n": n, "ok": v }));
+            }
+            if !ecrits.is_empty() {
+                x.garder(ecrits, Pour::Rien);
+            }
+            x.a_dire = [x.a_dire, suite].into_iter().flatten().min();
+            x.rejouer();
+        });
     }
 
     fn donner(&mut self, e: Evenement) {
@@ -2770,7 +2939,11 @@ impl Tete {
             Action::Reveiller { a } => self.reveil_app = Some(a),
             Action::Profil(K::Fait { demande, resultat }) => {
                 self.profil_lu();
-                self.rendu(demande, resultat.map_err(|_| "refuse"));
+                let mot = |e| match e {
+                    ErreurEcriture::Refusee | ErreurEcriture::Forme(_) => "refuse",
+                    _ => "reseau",
+                };
+                self.rendu(demande, resultat.map_err(mot));
             }
             Action::Profil(a) => self.coffre(Sorte::Profil, a),
             Action::Contacts(contacts::Action::De { id, action }) => {
@@ -2806,7 +2979,6 @@ impl Tete {
         let t = self.t();
         match r {
             Ok(()) => {
-                self.bloquer_gardes();
                 self.rendre_retenus();
                 self.ouvrir_identites();
                 self.ouverte = true;
@@ -2865,10 +3037,6 @@ impl Tete {
                     self.balayer();
                 }
                 self.rendre(n, r, |()| json!({}));
-            }
-            Some(Demande::Bloquer(ik)) if matches!(r, Ok(()) | Err("absent")) => {
-                self.ici.a_bloquer.remove(&ik);
-                self.garder_blocages(Pour::Rien);
             }
             _ => {}
         }
@@ -2985,6 +3153,13 @@ impl Tete {
             Q::Relevees { demande, resultat } => {
                 let d = self.demandes.remove(&demande);
                 let r = resultat.map(|l| self.ici.recues = l);
+                if r.is_ok() {
+                    self.ici.gestes.arret = false;
+                    if self.soi.is_none() && self.ici.gestes.a_supprimer() && !self.verrouille {
+                        self.dire(json!({ "a": "confirmer_suppression" }));
+                    }
+                    self.rejouer();
+                }
                 if let Some(Demande::Ecran(n)) = d {
                     self.rendre(n, r.map_err(|e| mot_contact(&e)), |()| json!({}));
                 }
@@ -3294,6 +3469,11 @@ impl Tete {
         }
         let e = match pour {
             Pour::Rien => return,
+            Pour::Geste(_) if ok => return,
+            Pour::Geste(cle) => {
+                self.ici.gestes.oter(cle);
+                return;
+            }
             Pour::Dit(n) if ok => return self.reussir(n, json!({})),
             Pour::Dit(n) => return self.rater(n, "stockage"),
             Pour::Code(n, code) => {
@@ -3472,8 +3652,17 @@ impl Tete {
             );
             v["compte"]["seul"] = json!(self.absent);
             v["compte"]["session_finie"] = json!(self.session_finie);
-            vues::bloquer(&mut v["compte"], &self.ici.a_bloquer, heure.unwrap_or(0));
+            let l = self.ici.gestes.bloques();
+            vues::bloquer(&mut v["compte"], &l, heure.unwrap_or(0));
+            let communs = self.autres.get(&None).map(|x| &x.gestes);
+            for g in communs.into_iter().chain([&self.ici.gestes]) {
+                for (cle, x) in g.reglages() {
+                    v["compte"][cle] = x;
+                }
+            }
+            let tranchees = self.ici.gestes.tranchees();
             v["demandes"] = (self.ici.recues.iter())
+                .filter(|d| !tranchees.contains(&d.n))
                 .map(|d| vues::demande(d, &self.ici.groupes))
                 .collect();
             // Seul l'écran le lit.

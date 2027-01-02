@@ -925,8 +925,8 @@ enum EtatMoment { visible, masque, retire }
 
 enum Contestation { aucune, attend, repondue }
 
-/// Ce que donne une publication ; [coupee] : le réseau a manqué, elle se reprend où elle en était.
-enum Publication { faite, coupee, limite, plein, refusee }
+/// Ce que donne une publication ; [gardee] : le réseau a manqué, elle part à son retour.
+enum Publication { faite, gardee, limite, plein, refusee }
 
 /// Une photo à l'écran quelques secondes, effacée partout à sa fin. Privée : tous mes contacts, ou une catégorie.
 class Moment {
@@ -1018,7 +1018,7 @@ enum Porte { bienvenue, verrouillee, ouverte }
 enum Connexion { ouverte, code, refusee, horsLigne }
 
 /// Ce que devient une demande à quelqu'un trouvé par son nom ou son lien.
-enum Ajout { partie, deja, absent, refusee, pleine, tropDeDemandes, horsLigne }
+enum Ajout { partie, deja, absent, refusee, pleine, tropDeDemandes, horsLigne, gardee }
 
 /// Un lien d'entrée d'un groupe ; [unique] : pour une personne, il meurt une fois utilisé. [nom] : pour moi seul, vide
 /// si un autre administrateur l'a créé.

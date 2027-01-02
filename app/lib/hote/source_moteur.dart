@@ -222,6 +222,11 @@ class SourceMoteur extends SansMoteur {
         return;
       case 'reseau':
         horsReseau = a['oui'] == false;
+      case 'refuse':
+        _dis(Suite.refusee);
+      case 'confirmer_suppression':
+        unawaited(_confirmeSuppression());
+        return;
       case 'heure':
         _ecart = a['ecart']! as int;
       case 'media':
@@ -810,7 +815,7 @@ class SourceMoteur extends SansMoteur {
 
   /// Attendent un geste de la personne, ou durent autant que le fichier ou l'historique.
   static const _sansDelai = {
-    'prouver', 'supprimer', 'joindre', 'nettoyer', 'publier_moment', 'reprendre_moment', 'ouvrir_moment', //
+    'prouver', 'supprimer', 'joindre', 'nettoyer', 'publier_moment', 'ouvrir_moment', //
   };
 
   /// À l'identité montrée, sauf si [champs] en nomme une : un geste commencé sous l'une ne finit pas sous une autre.
@@ -851,12 +856,16 @@ class SourceMoteur extends SansMoteur {
   /// Ne lève rien ; qui appelle dit l'échec.
   Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) async {
     try {
-      await _demande(quoi, champs, octets, tard);
+      final r = await _demande(quoi, champs, octets, tard);
+      if (r['attend'] == true) _dis(Suite.gardee);
       return true;
     } on Refus {
       return false;
     }
   }
+
+  Suite? _dite;
+  void _dis(Suite x) => suite?.call(_dite = x);
 
   /// Un geste dont l'écran dit l'échec : ce qui tarde se dit en haut, jusqu'à la réponse.
   Future<bool> _attends(String quoi, [Action champs = const {}, Uint8List? octets]) =>
@@ -866,11 +875,11 @@ class SourceMoteur extends SansMoteur {
     var tarde = false;
     final t = Timer(const Duration(seconds: 1), () {
       tarde = true;
-      suite?.call(Suite.attente);
+      _dis(Suite.attente);
     });
     final fait = await geste;
     t.cancel();
-    if (tarde && fait) suite?.call(Suite.faite);
+    if (tarde && fait && _dite == Suite.attente) _dis(Suite.faite);
     return fait;
   }
 
@@ -1184,8 +1193,10 @@ class SourceMoteur extends SansMoteur {
   Future<Ajout> ajoute(String texte) async {
     final lien = codeDeLien(texte);
     try {
-      await (lien == null ? _demande('ajouter', {'pseudo': texte}) : _demande('ajouter_lien', {'texte': lien}));
-      return Ajout.partie;
+      final r = await (lien == null
+          ? _demande('ajouter', {'pseudo': texte})
+          : _demande('ajouter_lien', {'texte': lien}));
+      return r['attend'] == true ? Ajout.gardee : Ajout.partie;
     } on Refus catch (e) {
       return _refus(e);
     }
@@ -1962,12 +1973,9 @@ class SourceMoteur extends SansMoteur {
     return o == null ? Publication.refusee : _publie('publier_moment', {'soi': soi, 'sorte': _enPublication!.sorte}, o);
   }
 
-  @override
-  Future<Publication> reprendsMoment() => _publie('reprendre_moment', {'soi': _soi});
-
   Future<Publication> _publie(String quoi, Action champs, [Uint8List? o]) async {
     try {
-      final m = (await _demande(quoi, champs, o))['m']! as String;
+      final r = await _demande(quoi, champs, o), m = r['m']! as String;
       if (_soi == champs['soi'] && _porte == Porte.ouverte) {
         final fin = maintenant.add(vieMoment).millisecondsSinceEpoch;
         (_moments[moi.id] ??= []).add(
@@ -1977,10 +1985,9 @@ class SourceMoteur extends SansMoteur {
         unawaited(_relisMoments(moi.id));
       }
       _enPublication = null;
-      return Publication.faite;
+      return r['attend'] == true ? Publication.gardee : Publication.faite;
     } on Refus catch (r) {
       return switch (r.mot) {
-        'reseau' => Publication.coupee,
         'limite' => Publication.limite,
         'plein' => Publication.plein,
         _ => Publication.refusee,
@@ -2460,8 +2467,24 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> supprimeCompte() async {
     final fait = await _fais('supprimer');
-    if (fait) _medias.oublie().ignore();
+    if (fait && _porte != Porte.ouverte) _medias.oublie().ignore();
     return fait;
+  }
+
+  var _confirme = false;
+
+  /// Demandée sans réseau : il est revenu, et le serveur veut une passkey récente. La refuser garde le compte.
+  Future<void> _confirmeSuppression() async {
+    if (_confirme) return;
+    _confirme = true;
+    try {
+      await _demande('prouver');
+      await supprimeCompte();
+    } on Refus catch (e) {
+      if (e.mot == 'abandon') await _fais('garder_compte');
+    } finally {
+      _confirme = false;
+    }
   }
 
   @override

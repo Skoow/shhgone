@@ -25,7 +25,7 @@ void main() {
     expect(find.text('Moment supprimé partout'), findsOne);
   });
 
-  testWidgets('refusé, un Moment reste là et se dit ; coupé, il se reprend', (t) async {
+  testWidgets('refusé, un Moment reste là et se dit ; coupé, il est gardé', (t) async {
     final s = await ouvre(t);
     await ecrans['mompartage']!(t);
     s.refuse = true;
@@ -36,13 +36,8 @@ void main() {
       ..refuse = false
       ..coupeReseau(true);
     await touche(t, 'Publier pour tout le monde');
-    expect(find.text('Réseau coupé, Moment à reprendre'), findsOne);
-    await touche(t, 'Reprendre');
-    expect(s.mesMoments, isEmpty);
-    s.coupeReseau(false);
-    await touche(t, 'Reprendre');
+    expect(find.text('Gardé, part au retour du réseau'), findsOne);
     expect(s.mesMoments, hasLength(1));
-    expect(find.text('Reprendre'), findsNothing);
   });
 
   testWidgets('signalé, le Moment d’un autre ne se montre plus ; trois par jour', (t) async {

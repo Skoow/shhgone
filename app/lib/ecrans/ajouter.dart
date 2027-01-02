@@ -56,10 +56,12 @@ class _AjouteState extends State<_Ajoute> {
       Ajout.absent => (lien ? 'Ce lien a déjà servi ou expiré' : 'Aucun compte à ce nom', 'x'),
       Ajout.pleine || Ajout.tropDeDemandes => ("Trop de demandes pour aujourd'hui", 'x'),
       Ajout.refusee => (lien ? 'Lien incorrect' : 'Demande refusée', 'x'),
+      Ajout.gardee => ('Gardé, part au retour du réseau', 'clock'),
       Ajout.horsLigne => ('Pas de réseau', 'x'),
     };
-    if (r == Ajout.partie) Navigator.of(context).pop();
-    dit(r == Ajout.partie ? widget.dessous : context, mot, icone: icone);
+    final partie = r == Ajout.partie || r == Ajout.gardee;
+    if (partie) Navigator.of(context).pop();
+    dit(partie ? widget.dessous : context, mot, icone: icone);
   }
 
   void _puis(void Function(BuildContext) f) {

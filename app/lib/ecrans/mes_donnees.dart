@@ -17,9 +17,18 @@ class EcranDonnees extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context);
-    Future<void> confirme(String titre, String texte, String oui, String rate, Future<bool> Function() fait) async {
+
+    /// [garde] : sans réseau, le geste attend son retour et redemande alors la passkey.
+    Future<void> confirme(
+      String titre,
+      String texte,
+      String oui,
+      String rate,
+      Future<bool> Function() fait, {
+      bool garde = false,
+    }) async {
       final nav = Navigator.of(context);
-      if (!await sur(context, titre, texte, oui) || !await s.prouve()) return;
+      if (!await sur(context, titre, texte, oui) || !(garde && s.horsReseau) && !await s.prouve()) return;
       nav.popUntil((r) => r.isFirst);
       if (!await fait() && nav.mounted) dit(nav.context, rate, icone: 'x-circle');
     }
@@ -66,6 +75,7 @@ class EcranDonnees extends StatelessWidget {
               'Supprimer',
               'Compte non supprimé, à refaire',
               s.supprimeCompte,
+              garde: true,
             ),
           ),
         ]),
