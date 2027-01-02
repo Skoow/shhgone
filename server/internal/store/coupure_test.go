@@ -73,12 +73,15 @@ func TestCoupure(t *testing.T) {
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
-		time.AfterFunc(time.Duration(300+37*tour)*time.Millisecond, func() { c.Process.Kill() })
 		annonces := map[int]bool{}
 		for s := bufio.NewScanner(sortie); s.Scan(); {
 			var n int
 			if k, _ := fmt.Sscan(s.Text(), &n); k == 1 {
 				annonces[n] = true
+				// Compté depuis la dixième écriture : une machine lente met plus longtemps à démarrer.
+				if len(annonces) == 10 {
+					time.AfterFunc(time.Duration(50+37*tour)*time.Millisecond, func() { c.Process.Kill() })
+				}
 			}
 		}
 		c.Wait()
