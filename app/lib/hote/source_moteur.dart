@@ -107,6 +107,7 @@ class SourceMoteur extends SansMoteur {
         s.pauseVocal(true);
         s._voile(true);
         s._sursis.presse();
+        s._garde();
         s._hote.dis('arriere');
       },
       onShow: () {
@@ -770,14 +771,32 @@ class SourceMoteur extends SansMoteur {
   /// Lève [Refus], aussi quand le moteur ne répond pas. [tard] : fait quand même, après ce délai.
   Future<Action> _demande(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) {
     final r = _envoie(quoi, champs, octets);
-    if (_sansDelai.contains(quoi)) return r;
-    return r.timeout(
-      _patience,
-      onTimeout: () {
-        if (tard != null) r.then((_) => tard(), onError: (_) {});
-        throw const Refus('reseau');
-      },
-    );
+    return _sansDelai.contains(quoi) ? r : _patiente(r, tard);
+  }
+
+  Future<Action> _patiente(Future<Action> r, VoidCallback? tard) => r.timeout(
+    _patience,
+    onTimeout: () {
+      if (tard != null) r.then((_) => tard(), onError: (_) {});
+      throw const Refus('reseau');
+    },
+  );
+
+  /// Textes rendus à la personne avant que le moteur ait répondu.
+  final _sansReponse = <(String, Object?, String), Future<Action>>{};
+
+  /// Renvoyé tel quel avant la première réponse, un texte est le même message : il attend cette réponse, et ne part qu'une
+  /// fois. Un vrai doublon, envoyé sans qu'il ait été rendu, part bien deux fois.
+  Future<bool> _uneFois(String quoi, Action champs, String texte, VoidCallback tard) async {
+    final cle = (_soi, champs['ik'], texte), r = _sansReponse[cle] ?? _envoie(quoi, champs);
+    try {
+      await _patiente(r, tard);
+      return true;
+    } on Refus {
+      _sansReponse[cle] = r;
+      r.whenComplete(() => _sansReponse.remove(cle)).ignore();
+      return false;
+    }
   }
 
   /// Ne lève rien ; qui appelle dit l'échec.
@@ -791,13 +810,16 @@ class SourceMoteur extends SansMoteur {
   }
 
   /// Un geste dont l'écran dit l'échec : ce qui tarde se dit en haut, jusqu'à la réponse.
-  Future<bool> _attends(String quoi, [Action champs = const {}]) async {
+  Future<bool> _attends(String quoi, [Action champs = const {}]) =>
+      _montre(_fais(quoi, champs, null, () => suite?.call(Suite.tardive)));
+
+  Future<bool> _montre(Future<bool> geste) async {
     var tarde = false;
     final t = Timer(const Duration(seconds: 1), () {
       tarde = true;
       suite?.call(Suite.attente);
     });
-    final fait = await _fais(quoi, champs, null, () => suite?.call(Suite.tardive));
+    final fait = await geste;
     t.cancel();
     if (tarde && fait) suite?.call(Suite.faite);
     return fait;
@@ -1019,29 +1041,34 @@ class SourceMoteur extends SansMoteur {
 
   /// '' : la première.
   String _identite(String compte) => _ajoutee((x) => x['pseudo'] == compte)?['id'] as String? ?? '';
-  void _sur(String compte, String quoi, [Action champs = const {}]) {
+  Future<bool> _sur(String compte, String quoi, [Action champs = const {}]) async {
     final id = _identite(compte);
-    if (id != '') _agis(quoi, {...champs, 'identite': id});
+    return id != '' && await _agis(quoi, {...champs, 'identite': id});
   }
 
   @override
-  void choisisIdentite(String compte) {
+  Future<void> choisisIdentite(String compte) async {
     final id = _identite(compte);
-    if (id != _soi) _agis('choisir_identite', {'identite': id == '' ? null : id});
+    if (id == _soi) return;
+    try {
+      await _demande('choisir_identite', {'identite': id == '' ? null : id});
+    } on Refus catch (r) {
+      suite?.call(r.mot == 'occupe' ? Suite.enAppel : Suite.ratee);
+    }
   }
 
   @override
   bool peutCreer({required bool jetable}) =>
       sait(Fonction.identites) && _ajoutee((x) => (x['fin'] != null) == jetable) == null;
   @override
-  void creeIdentite(String nom, {Duration? vie}) =>
+  Future<bool> creeIdentite(String nom, {Duration? vie}) =>
       _agis('creer_identite', {'nom': nom, 'jours': vie == null ? 0 : Identite.semaine.inDays});
   @override
   void prolongeIdentite(String compte) => _sur(compte, 'prolonger_identite');
   @override
   void supprimeIdentite(String compte) => _sur(compte, 'supprimer_identite');
   @override
-  void metsHorsLigne(String compte, bool oui) => _sur(compte, 'hors_ligne', {'oui': oui});
+  Future<bool> metsHorsLigne(String compte, bool oui) => _sur(compte, 'hors_ligne', {'oui': oui});
   @override
   void silence(DateTime? jusqua) {
     _communs.silence = jusqua?.millisecondsSinceEpoch;
@@ -1465,6 +1492,19 @@ class SourceMoteur extends SansMoteur {
   @override
   void epingleDiscussion(String discussion, bool oui) => _agis('epingler_fil', {'ik': discussion, 'oui': oui});
 
+  /// Le texte refusé, avant ce qui s'écrit depuis.
+  void _rends(String discussion, String texte) {
+    final depuis = brouillon(discussion);
+    gardeBrouillon(discussion, depuis.isEmpty ? texte : '$texte\n$depuis');
+  }
+
+  /// Parti quand même : le texte rendu s'enlève, sauf s'il a changé.
+  void _reprends(String discussion, String texte) {
+    final b = brouillon(discussion);
+    if (b == texte) gardeBrouillon(discussion, '');
+    if (b.startsWith('$texte\n')) gardeBrouillon(discussion, b.substring(texte.length + 1));
+  }
+
   /// Refusé, le texte revient dans la zone de saisie : rien ne se perd sans se voir.
   @override
   Future<void> ecris(String discussion, Contenu c, {String? repond}) async {
@@ -1487,11 +1527,10 @@ class SourceMoteur extends SansMoteur {
     final debut = this.discussion(discussion)?.debut;
     if (debut != null && !await _commence(discussion, debut, c.texte)) return;
     final m = {'soi': soi, 'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
-    // Parti quand même : le texte rendu s'enlève, sauf s'il a changé.
-    void parti() => _soi == soi && brouillon(discussion) == c.texte ? gardeBrouillon(discussion, '') : null;
-    if (!await _fais('ecrire', m, null, parti) && _soi == soi && brouillon(discussion).isEmpty) {
-      gardeBrouillon(discussion, c.texte);
-    }
+    void parti() => _soi == soi ? _reprends(discussion, c.texte) : null;
+    if (await _montre(_uneFois('ecrire', m, c.texte, parti))) return;
+    if (_soi == soi) _rends(discussion, c.texte);
+    suite?.call(Suite.ratee);
   }
 
   /// Répondre ouvre la discussion, et la réponse part aussitôt. Écrire d'abord envoie une demande : rien d'autre ne part
@@ -1509,7 +1548,7 @@ class SourceMoteur extends SansMoteur {
         }
         return true;
       }
-      if (ici()) gardeBrouillon(ik, texte);
+      if (ici()) _rends(ik, texte);
       return false;
     }
     void pose(EtatEnvoi e) {
@@ -1534,7 +1573,7 @@ class SourceMoteur extends SansMoteur {
       'message': texte.trim().replaceAll(RegExp(r'[\x00-\x1F]+'), ' '),
       'hors': true,
     };
-    await _fais('ajouter_membre', m, null, partie) ? partie() : pose(EtatEnvoi.echec);
+    await _uneFois('ajouter_membre', m, texte, partie) ? partie() : pose(EtatEnvoi.echec);
     return false;
   }
 

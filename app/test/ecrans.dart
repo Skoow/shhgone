@@ -515,6 +515,19 @@ final Map<String, Chemin> ecrans = {
     await ecrans['identites']!(t);
     await touche(t, 'Nouvelle jetable');
   },
+  'idechue': (t) async {
+    source(t)
+      ..supprimeIdentite('velo_7k2')
+      ..creeIdentite('Vente de la maison de campagne 2', vie: Identite.semaine)
+      ..avance(const Duration(days: 8));
+    await pose(t);
+    await ecrans['identites']!(t);
+  },
+  'idappel': (t) async {
+    await ecrans['reduitd']!(t);
+    await ecrans['identites']!(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^Hugo Martin')).hitTestable());
+  },
   'notes': (t) => touche(t, 'Mes notes, pour moi seul'),
   'notesfiche': (t) async {
     await ecrans['notes']!(t);

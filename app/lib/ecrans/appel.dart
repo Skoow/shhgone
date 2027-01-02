@@ -50,6 +50,7 @@ class _DirectState extends State<Direct> {
       Suite.faite => ('Fait', 'check'),
       Suite.tardive => ('Fait, avec du retard', 'check'),
       Suite.ratee => ('Non fait, à refaire', 'x-circle'),
+      Suite.enAppel => ("Impossible pendant l'appel", 'phone'),
     };
     dit(widget.nav.currentContext!, texte, icone: icone, reste: x == Suite.attente);
   }

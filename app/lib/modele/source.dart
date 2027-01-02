@@ -80,8 +80,8 @@ enum Fonction {
   volume,
 }
 
-/// [tardive] : fait après avoir été dit raté.
-enum Suite { attente, faite, ratee, tardive }
+/// [tardive] : fait après avoir été dit raté. [enAppel] : refusé tant qu'un appel est en cours.
+enum Suite { attente, faite, ratee, tardive, enAppel }
 
 /// [numero] : à donner pour contester ; [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
 typedef Bannissement = ({String numero, String motif, DateTime? fin});
@@ -573,12 +573,13 @@ abstract class Source extends ChangeNotifier {
   bool peutCreer({required bool jetable}) => false;
 
   /// [vie] : jetable, s'efface à la fin. La nouvelle identité devient celle qu'on utilise.
-  void creeIdentite(String nom, {Duration? vie}) {}
+  /// Faux : refusé, et déjà dit.
+  Future<bool> creeIdentite(String nom, {Duration? vie}) async => false;
 
   /// Sept jours de plus, [Identite.prolongations] fois au plus : le serveur compte.
   void prolongeIdentite(String compte) {}
   void supprimeIdentite(String compte) {}
-  void metsHorsLigne(String compte, bool oui) {}
+  Future<bool> metsHorsLigne(String compte, bool oui) async => false;
 
   /// « Ne pas déranger », sur la première. Rien : arrêter.
   void silence(DateTime? jusqua) {}

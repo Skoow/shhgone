@@ -164,6 +164,80 @@ void main() {
     await a.ferme();
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('session finie : tout se lit hors réseau, et se reconnecter ne perd rien', skip: sauf, () async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
+    addTearDown(telA.eteins);
+    addTearDown(telB.eteins);
+    Future<SourceMoteur> ouvre(TelephoneEssai t) => ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont);
+    var a = await ouvre(telA);
+    final b = await ouvre(telB);
+    addTearDown(() => a.ferme());
+    addTearDown(b.ferme);
+    for (final (s, nom) in [(a, 'alice_g'), (b, 'bruno_g')]) {
+      expect(await s.compteLibre(nom), isTrue);
+      await s.creeCompte(nom);
+      await s.clefGardee();
+      await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom, 'compte $nom');
+    }
+    await amis(a, b);
+    final ia = a.moi.id, ib = b.moi.id;
+    List<String> lus(SourceMoteur s, String ik) => [
+      for (final m in s.messages(ik))
+        if (m.contenu case Texte(:final texte)) texte,
+    ];
+    await a.ecris(ib, const Texte('un'));
+    await attend(() => b.discussions.isNotEmpty && lus(b, ia).length == 1, 'chez B');
+    await b.ecris(ia, const Texte('deux'));
+    await a.ecris(Discussion.idNotes, const Texte('Code du garage'));
+    await attend(() => lus(a, ib).length == 2 && lus(a, Discussion.idNotes).length == 1, 'chez A');
+    a.gardeBrouillon(ib, 'pas fini');
+    Future<void> garde(String quand) => attend(
+      () =>
+          '${(lus(a, ib), lus(a, Discussion.idNotes), a.brouillon(ib), a.discussions.length)}' ==
+          '([un, deux], [Code du garage], pas fini, 1)',
+      quand,
+    );
+    await a.prouve();
+
+    await srv.finisSessions();
+    for (final e in const <AppLifecycleState>[.inactive, .hidden, .inactive, .resumed]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(e);
+    }
+    await attend(() => a.porte == Porte.verrouillee, 'la session ne vaut plus rien');
+    await srv.tue();
+    for (final relance in [false, true]) {
+      if (relance) {
+        await a.ferme();
+        a = await ouvre(telA);
+      }
+      expect(await a.entre(), Connexion.ouverte);
+      await attend(() => a.porte == Porte.ouverte && lus(a, ib).length == 2, 'ouverte hors réseau');
+      expect((a.sessionFinie, a.sansCompte), (true, false));
+      await garde('hors réseau, relancée : $relance');
+    }
+
+    await srv.relance();
+    for (final x in [a, b]) {
+      // La première preuve anti-robot venait d'avant l'arrêt du serveur.
+      for (var n = 0; n < 5 && await x.entre() != Connexion.ouverte; n++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    await attend(() => a.porte == Porte.ouverte && !a.sessionFinie && lus(a, ib).length == 2, 'reconnectée');
+    await garde('reconnectée');
+    await attend(() => a.contacts.length == 1, 'ses contacts');
+
+    // La conversation reprend dans les deux sens.
+    await attend(() => b.porte == Porte.ouverte && !b.sessionFinie, 'B aussi');
+    await a.ecris(ib, const Texte('trois'));
+    await attend(() => lus(b, ia).contains('trois'), 'chez B, après');
+    await b.ecris(ia, const Texte('quatre'));
+    await attend(() => lus(a, ib).contains('quatre'), 'chez A, après');
+    expect(lus(a, ib), ['un', 'deux', 'trois', 'quatre']);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('passé par un autre téléphone entre-temps', skip: sauf, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);

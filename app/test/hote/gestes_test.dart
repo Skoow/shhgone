@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart' show Navigator, NavigatorState, Offset;
+import 'package:flutter/widgets.dart' show EditableText, Navigator, NavigatorState, Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/app.dart';
 import 'package:shhgone/hote/hote.dart';
@@ -195,6 +195,70 @@ void main() {
     expect(await s.compteLibre('marie'), isNull);
     expect(await s.creeCompte('marie'), isNull);
     expect(await s.entre(), Connexion.horsLigne);
+  });
+
+  testWidgets('un texte renvoyé avant la première réponse ne part pas deux fois', (t) async {
+    final (s, h) = await _ouvre(t);
+    await touche(t, find.textContaining('paul', findRichText: true).first);
+    final champ = find.byType(EditableText).last;
+    String tape() => t.widget<EditableText>(champ).controller.text;
+    Iterable<Object> partis() => h.demandes.where((d) => d.$1 == 'ecrire');
+    Future<void> envoie() async {
+      await touche(t, 'Envoyer');
+      expect(tape(), isEmpty);
+    }
+
+    h.muettes.add('ecrire');
+    await t.enterText(champ, 'À ce soir');
+    await pose(t);
+    await envoie();
+    await t.pump(const Duration(seconds: 61));
+    await pose(t);
+    expect(tape(), 'À ce soir', reason: 'rien ne se perd');
+    await envoie();
+    expect(partis(), hasLength(1), reason: 'le même texte attend la première réponse');
+    await t.pump(const Duration(seconds: 61));
+    await pose(t);
+    expect(tape(), 'À ce soir');
+    await envoie();
+    h.attendues['ecrire']!.complete(const {});
+    await pose(t);
+    expect((partis().length, tape(), s.brouillon('p')), (1, '', ''));
+
+    // Une fois répondu, le même texte est un nouveau message.
+    h.muettes.clear();
+    await t.enterText(champ, 'À ce soir');
+    await pose(t);
+    await envoie();
+    expect(partis(), hasLength(2));
+
+    // La première refusée : le texte revient, et repart vraiment.
+    h.muettes.add('ecrire');
+    await t.enterText(champ, 'Bien reçu');
+    await pose(t);
+    await envoie();
+    await t.pump(const Duration(seconds: 61));
+    await pose(t);
+    await envoie();
+    h.attendues['ecrire']!.completeError(const Refus('reseau'));
+    await pose(t);
+    expect((partis().length, tape()), (3, 'Bien reçu'));
+    h.muettes.clear();
+    await envoie();
+    expect((partis().length, tape()), (4, ''));
+
+    // Autre chose s'est écrit entre-temps : rien ne se perd, ni ne reste une fois parti.
+    h.muettes.add('ecrire');
+    await t.enterText(champ, 'Un');
+    await pose(t);
+    await envoie();
+    await t.enterText(champ, 'Deux');
+    await t.pump(const Duration(seconds: 61));
+    await pose(t);
+    expect(tape(), 'Un\nDeux');
+    h.attendues['ecrire']!.complete(const {});
+    await pose(t);
+    expect(tape(), 'Deux');
   });
 
   testWidgets("« Bloquer » ne se dit fait qu'une fois fait, même si le moteur ne répond jamais", (t) async {

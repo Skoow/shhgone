@@ -108,6 +108,19 @@ class Serveur {
     return RegExp(r'B-[0-9A-Z-]{15}').firstMatch(dit)![0]!;
   }
 
+  /// Toutes les sessions sont échues ; les comptes restent.
+  Future<void> finisSessions() async {
+    await tue();
+    for (final f in donnees.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.db'))) {
+      final r = await Process.run('sqlite3', [f.path, 'DELETE FROM sessions; SELECT changes();']);
+      if (r.exitCode == 0) _finies += int.parse('${r.stdout}'.trim());
+    }
+    if (_finies == 0) throw StateError('aucune session trouvée');
+    await relance();
+  }
+
+  var _finies = 0;
+
   /// Arrêt brutal.
   Future<void> tue() async {
     _proc.kill(ProcessSignal.sigkill);

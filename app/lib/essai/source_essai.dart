@@ -455,7 +455,14 @@ class SourceEssai extends Source {
   }
 
   @override
-  void choisisIdentite(String compte) {
+  void choisisIdentite(String compte) => _direct != null ? suite?.call(Suite.enAppel) : _choisis(compte);
+
+  bool _refuseDit() {
+    if (refuse) suite?.call(Suite.ratee);
+    return refuse;
+  }
+
+  void _choisis(String compte) {
     _identites[_active] = _identites[_active].avec(
       personne: Personne(
         id: _moi.compte,
@@ -486,7 +493,8 @@ class SourceEssai extends Source {
   bool peutCreer({required bool jetable}) =>
       _identites.where((i) => (i.fin != null) == jetable).length < (jetable ? 1 : 2);
   @override
-  void creeIdentite(String nom, {Duration? vie}) {
+  Future<bool> creeIdentite(String nom, {Duration? vie}) async {
+    if (_refuseDit()) return false;
     final compte = '${vie == null ? '' : 'j-'}${_suite++}k7x';
     _identites = [
       ..._identites,
@@ -499,17 +507,20 @@ class SourceEssai extends Source {
       ),
     ];
     _dAilleurs[compte] = {};
-    choisisIdentite(compte);
+    _choisis(compte);
+    return true;
   }
 
   @override
-  void prolongeIdentite(String compte) =>
-      _changeIdentite(compte, (i) => i.prolongee < Identite.prolongations ? i.prolonge() : i);
+  void prolongeIdentite(String compte) {
+    if (!_refuseDit()) _changeIdentite(compte, (i) => i.prolongee < Identite.prolongations ? i.prolonge() : i);
+  }
 
   @override
   void supprimeIdentite(String compte) {
+    if (_refuseDit()) return;
     final ici = _rang(compte) == _active, n = _rang(compte);
-    if (ici) choisisIdentite(_identites.first.personne.compte);
+    if (ici) _choisis(_identites.first.personne.compte);
     final garde = _identites[_active];
     _identites = [..._identites]..removeAt(n);
     _active = _identites.indexOf(garde);
@@ -517,7 +528,12 @@ class SourceEssai extends Source {
   }
 
   @override
-  void metsHorsLigne(String compte, bool oui) => _changeIdentite(compte, (i) => i.avec(horsLigne: oui));
+  Future<bool> metsHorsLigne(String compte, bool oui) async {
+    if (_refuseDit()) return false;
+    _changeIdentite(compte, (i) => i.avec(horsLigne: oui));
+    return true;
+  }
+
   @override
   void silence(DateTime? jusqua) {
     _identites[0] = _identites[0].avec(silence: () => jusqua);

@@ -87,8 +87,8 @@ class _IdentitesState extends State<_Identites> {
                 'wifi-slash',
                 'Hors ligne',
                 gris,
-                () {
-                  s.metsHorsLigne(compte, true);
+                () async {
+                  if (!await s.metsHorsLigne(compte, true) || !mounted) return;
                   dit(context, 'Messages conservés 7 jours, puis supprimés', icone: 'wifi-slash');
                 },
               ),
@@ -119,7 +119,9 @@ class _IdentitesState extends State<_Identites> {
                   s.choisisIdentite(i.personne.compte);
                 },
                 onCouleur: () => setState(() => _colore = _colore == i.personne.compte ? null : i.personne.compte),
-                onProlonge: i.prolongee < Identite.prolongations ? () => s.prolongeIdentite(i.personne.compte) : null,
+                onProlonge: i.prolongee < Identite.prolongations && (i.fin?.isAfter(s.maintenant) ?? false)
+                    ? () => s.prolongeIdentite(i.personne.compte)
+                    : null,
               ),
             ),
           ),
@@ -253,7 +255,7 @@ class _Carte extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   p.nom,
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: style(16.5, 600, c.encre).copyWith(height: 1.3),
                                 ),
@@ -347,7 +349,9 @@ class _Carte extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Encore ${rebours(fin)}${onProlonge == null ? ', puis supprimée' : ''}',
+                  fin <= Duration.zero
+                      ? 'Terminée, bientôt supprimée'
+                      : 'Encore ${rebours(fin)}${onProlonge == null ? ', puis supprimée' : ''}',
                   style: style(14, 500, c.gris),
                 ),
               ),
@@ -583,6 +587,7 @@ class _Nouvelle extends StatefulWidget {
 
 class _NouvelleState extends State<_Nouvelle> {
   final _nom = TextEditingController();
+  var _attend = false;
 
   @override
   void dispose() {
@@ -590,8 +595,16 @@ class _NouvelleState extends State<_Nouvelle> {
     super.dispose();
   }
 
+  Future<void> _cree(String nom) async {
+    setState(() => _attend = true);
+    final faite = await Donnees.lis(context).creeIdentite(nom, vie: widget.jetable ? Identite.semaine : null);
+    if (!mounted) return;
+    faite ? Navigator.of(context).pop() : setState(() => _attend = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final libre = Donnees.of(context).peutCreer(jetable: widget.jetable);
     final nom = _nom.text.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -613,15 +626,7 @@ class _NouvelleState extends State<_Nouvelle> {
             ]),
           ),
         const SizedBox(height: 18),
-        Gros(
-          'Créer',
-          onTap: nom.isEmpty
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  Donnees.lis(context).creeIdentite(nom, vie: widget.jetable ? Identite.semaine : null);
-                },
-        ),
+        Gros('Créer', onTap: nom.isEmpty || _attend || !libre ? null : () => _cree(nom)),
       ],
     );
   }

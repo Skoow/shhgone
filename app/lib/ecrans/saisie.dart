@@ -58,11 +58,14 @@ class _SaisieState extends State<Saisie> {
   @override
   void didUpdateWidget(Saisie o) {
     super.didUpdateWidget(o);
-    if (o.edite?.id == widget.edite?.id) return;
-    _texte.text = switch (widget.edite?.contenu) {
-      Texte(:final texte) => texte,
-      _ => _s.brouillon(widget.d.id),
-    };
+    if (widget.edite case final e?) {
+      if (e.id == o.edite?.id) return;
+      if (e.contenu case Texte(:final texte)) _texte.text = texte;
+      return;
+    }
+    // Aussi quand la source rend un texte refusé, ou reprend celui qui est parti quand même.
+    final garde = _s.brouillon(widget.d.id);
+    if (garde != _texte.text) _texte.text = garde;
   }
 
   @override
