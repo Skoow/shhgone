@@ -1704,10 +1704,14 @@ class SourceEssai extends Source {
     });
   }
 
+  /// Ce que rend le sélecteur du système.
+  var aChoisir = const Document('Programme.pdf', 820000, ref: 'programme');
   @override
-  Future<Document?> choisisDocument() async => const Document('Programme.pdf', 820000, ref: 'programme');
+  Future<Document?> choisisDocument() async => aChoisir;
   @override
-  Future<List<Uint8List>> pages(Document d) async => [await feuillet(d.nom.split('.').first)];
+  Future<List<Uint8List>> pages(Document d) async => [
+    d.situe == Situe.photo ? paysage : await feuillet(d.nom.split('.').first),
+  ];
   @override
   Future<List<Uint8List>> ouvreDocument(String discussion, String message) async {
     final d = _fils[discussion]!.firstWhere((m) => m.id == message).contenu as Document;

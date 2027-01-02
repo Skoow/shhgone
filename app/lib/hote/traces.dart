@@ -1,6 +1,9 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+
+import '../modele/modele.dart' show Situe;
 
 /// Ôte d'une photo ou d'une vidéo ce qu'elle dit d'elle-même : lieu, appareil, date, aperçu. L'image et le son ne
 /// changent pas, et gardent leur sens. Le moteur vérifie ensuite (`engine/messagerie/src/traces.rs`).
@@ -57,15 +60,21 @@ Uint8List photoSobre(Uint8List o) {
 /// Le sens de l'image, de 1 à 8 ; rien s'il ne se lit pas.
 int? _sens(ByteData t) {
   try {
-    final e = t.getUint16(0) == 0x4949 ? Endian.little : Endian.big, table = t.getUint32(4, e);
-    for (var k = 0; k < t.getUint16(table, e); k++) {
-      final a = table + 2 + 12 * k;
-      if (t.getUint16(a, e) != 0x112) continue;
-      final s = t.getUint16(a + 8, e);
-      return s >= 1 && s <= 8 ? s : null;
-    }
+    final e = _ordre(t), c = _champ(t, e, t.getUint32(4, e), 0x112), s = c == null ? 0 : t.getUint16(c, e);
+    return s >= 1 && s <= 8 ? s : null;
   } on RangeError {
     // Abîmé : l'image se montre telle quelle.
+    return null;
+  }
+}
+
+Endian _ordre(ByteData t) => t.getUint16(0) == 0x4949 ? Endian.little : Endian.big;
+
+/// Où est la valeur de l'étiquette [quoi] dans cette [table].
+int? _champ(ByteData t, Endian e, int table, int quoi) {
+  for (var k = 0; k < t.getUint16(table, e); k++) {
+    final a = table + 2 + 12 * k;
+    if (t.getUint16(a, e) == quoi) return a + 8;
   }
   return null;
 }
@@ -86,79 +95,172 @@ const _permises = {
   },
 };
 
-/// Remplace dans la vidéo [f], une copie à nous, ce qui ne sert ni à l'image ni au son par des zéros de même taille :
-/// rien ne se déplace. Lève [FormatException] si sa table ne se lit pas.
-void videoSobre(File f) {
-  final r = f.openSync(mode: FileMode.append);
+/// Lit [n] octets d'un fichier, depuis [de].
+typedef Lit = Future<Uint8List> Function(int de, int n);
+
+/// Ce que dit le fichier s'il porte un lieu ; rien pour un autre genre de fichier, ou s'il ne se lit pas.
+Future<Situe?> situe(Lit lis, int taille) async {
   try {
-    final taille = r.lengthSync();
-    var i = 0, table = false;
-    while (i < taille) {
-      final b = _boite((a, n) => _lis(r, a, n), i, taille);
+    final tete = await lis(0, min(12, taille)), d = ByteData.sublistView(tete);
+    final sorte = latin1.decode(tete.sublist(4, 8)), marque = latin1.decode(tete.sublist(8));
+    final heif = sorte == 'ftyp' && const {'heic', 'heix', 'heim', 'heis', 'mif1', 'msf1', 'avif'}.contains(marque);
+    final image =
+        heif ||
+        estJpeg(tete) ||
+        const {0x89504e47, 0x4d4d002a, 0x49492a00}.contains(d.getUint32(0)) ||
+        d.getUint32(0) == 0x52494646 && marque == 'WEBP';
+    if (image) {
+      final o = await lis(0, min(taille, 128 << 20));
+      return await Isolate.run(() => _photoSituee(o)) ? Situe.photo : null;
+    }
+    if (!const {'ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'}.contains(sorte)) return null;
+    await for (final b in _boites(lis, taille)) {
+      if (b.nom == 'moov') return _filmSitue(await _table(lis, b)) ? Situe.film : null;
+    }
+  } on FormatException {
+    // Pas un film.
+  } on RangeError {
+    // Trop court.
+  }
+  return null;
+}
+
+/// Un Exif, où qu'il soit dans le fichier, ou le texte qui le double.
+bool _photoSituee(Uint8List o) {
+  for (var i = 0; i + 8 <= o.length; i++) {
+    final a = o[i];
+    if ((a == 0x4d && o[i + 1] == a && o[i + 2] == 0 && o[i + 3] == 0x2a ||
+            a == 0x49 && o[i + 1] == a && o[i + 2] == 0x2a && o[i + 3] == 0) &&
+        _gps(ByteData.sublistView(o, i))) {
+      return true;
+    }
+    if (a == 0x47 && _est(o, i, 'GPSLatitude')) return true;
+  }
+  return false;
+}
+
+/// Une latitude ou une longitude ; toutes deux nulles, l'appareil ne savait pas où il était.
+bool _gps(ByteData t) {
+  try {
+    final e = _ordre(t), la = _champ(t, e, t.getUint32(4, e), 0x8825);
+    if (la == null) return false;
+    for (final quoi in const [2, 4]) {
+      final c = _champ(t, e, t.getUint32(la, e), quoi);
+      if (c == null) continue;
+      for (var k = 0; k < 3; k++) {
+        if (t.getUint32(t.getUint32(c, e) + 8 * k, e) != 0) return true;
+      }
+    }
+  } on RangeError {
+    // Pas un Exif.
+  }
+  return false;
+}
+
+bool _filmSitue(Uint8List o) {
+  for (var i = 0; i < o.length; i++) {
+    if (switch (o[i]) {
+      0xa9 => _est(o, i, '\u00A9xyz'),
+      0x6c => _est(o, i, 'loci') || _est(o, i, 'location.ISO6709'),
+      0x67 => _est(o, i, 'gpmd'),
+      0x63 => _est(o, i, 'camm'),
+      _ => false,
+    }) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool _est(Uint8List o, int i, String s) {
+  if (i + s.length > o.length) return false;
+  for (var k = 0; k < s.length; k++) {
+    if (o[i + k] != s.codeUnitAt(k)) return false;
+  }
+  return true;
+}
+
+/// Une vidéo lue sans son lieu ni son appareil : ce qui ne sert ni à l'image ni au son y devient des zéros, de même
+/// taille. Rien n'est copié, rien ne se déplace.
+class FilmSobre {
+  FilmSobre._(this._mis);
+
+  /// Lève [FormatException] si sa table ne se lit pas.
+  static Future<FilmSobre> de(Lit lis, int taille) async {
+    final mis = <(int, int, Uint8List?)>[];
+    var table = false;
+    await for (final b in _boites(lis, taille)) {
       if (b.nom == 'moov') {
-        if (b.fin - i > 64 << 20) throw const FormatException('mp4');
-        final o = _lis(r, i, b.fin - i);
+        final o = Uint8List.fromList(await _table(lis, b));
         for (final (de, n) in _nettoie(o)) {
           if (de + n > taille) throw const FormatException('mp4');
-          _vide(r, de, n);
+          mis.add((de, de + n, null));
         }
-        r
-          ..setPositionSync(i)
-          ..writeFromSync(o);
+        mis.add((b.debut, b.fin, o));
         table = true;
       } else if (b.nom != 'ftyp' && b.nom != 'mdat') {
-        r
-          ..setPositionSync(i + 4)
-          ..writeFromSync('free'.codeUnits);
-        _vide(r, b.corps, b.fin - b.corps);
+        mis
+          ..add((b.debut + 4, b.debut + 8, ascii.encode('free')))
+          ..add((b.corps, b.fin, null));
       }
-      i = b.fin;
     }
     if (!table) throw const FormatException('mp4');
-  } on RangeError {
-    throw const FormatException('mp4');
-  } finally {
-    r.closeSync();
+    return FilmSobre._(mis);
+  }
+
+  final List<(int, int, Uint8List?)> _mis;
+
+  /// Les octets [o] du fichier, lus depuis [de].
+  Uint8List passe(int de, Uint8List o) {
+    final r = Uint8List.fromList(o);
+    for (final (debut, fin, par) in _mis) {
+      final a = max(debut, de), b = min(fin, de + r.length);
+      if (a >= b) continue;
+      par == null ? r.fillRange(a - de, b - de, 0) : r.setRange(a - de, b - de, par, a - debut);
+    }
+    return r;
   }
 }
 
 typedef _Boite = ({String nom, int debut, int corps, int fin});
 
-_Boite _boite(Uint8List Function(int, int) lis, int i, int fin) {
-  if (i + 8 > fin) throw const FormatException('mp4');
-  final t = ByteData.sublistView(lis(i, 8));
+Stream<_Boite> _boites(Lit lis, int taille) async* {
+  for (var i = 0; i < taille;) {
+    final b = _boite(await lis(i, min(16, taille - i)), i, taille);
+    yield b;
+    i = b.fin;
+  }
+}
+
+Future<Uint8List> _table(Lit lis, _Boite b) async {
+  final n = b.fin - b.debut;
+  if (n > 64 << 20) throw const FormatException('mp4');
+  final o = await lis(b.debut, n);
+  return o.length == n ? o : throw const FormatException('mp4');
+}
+
+/// La boîte placée en [i], qui commence par [o], dans un tout qui s'arrête à [fin].
+_Boite _boite(Uint8List o, int i, int fin) {
+  if (o.length < 8) throw const FormatException('mp4');
+  final t = ByteData.sublistView(o);
   var corps = i + 8, n = t.getUint32(0);
   if (n == 1) {
-    if (i + 16 > fin) throw const FormatException('mp4');
-    n = ByteData.sublistView(lis(i + 8, 8)).getUint64(0);
+    if (o.length < 16) throw const FormatException('mp4');
+    n = t.getUint64(8);
     corps = i + 16;
   }
   if (n == 0) n = fin - i;
   if (n < corps - i || n > fin - i) throw const FormatException('mp4');
-  return (nom: String.fromCharCodes(lis(i + 4, 4)), debut: i, corps: corps, fin: i + n);
-}
-
-Uint8List _lis(RandomAccessFile r, int de, int n) {
-  r.setPositionSync(de);
-  return r.readSync(n);
-}
-
-void _vide(RandomAccessFile r, int de, int n) {
-  r.setPositionSync(de);
-  final zeros = Uint8List(min(n, 1 << 16));
-  for (; n > 0; n -= zeros.length) {
-    r.writeFromSync(zeros, 0, min(n, zeros.length));
-  }
+  return (nom: latin1.decode(Uint8List.sublistView(o, 4, 8)), debut: i, corps: corps, fin: i + n);
 }
 
 /// Vide dans [o], une boîte `moov` entière, tout ce qui n'est pas permis ; rend les endroits du fichier, et leur taille, où
 /// une piste de données gardait les siennes.
 List<(int, int)> _nettoie(Uint8List o) {
   final ailleurs = <(int, int)>[];
-  Uint8List lis(int a, int n) => Uint8List.sublistView(o, a, a + n);
   Iterable<_Boite> dans(_Boite b) sync* {
     for (var i = b.corps; i < b.fin;) {
-      final x = _boite(lis, i, b.fin);
+      final x = _boite(Uint8List.sublistView(o, i, b.fin), i, b.fin);
       yield x;
       i = x.fin;
     }
@@ -195,7 +297,7 @@ List<(int, int)> _nettoie(Uint8List o) {
     }
   }
 
-  visite(_boite(lis, 0, o.length));
+  visite(_boite(o, 0, o.length));
   return ailleurs;
 }
 

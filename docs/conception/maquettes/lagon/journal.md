@@ -337,3 +337,6 @@ Choix faits sur la maquette, entrée par entrée ; en cas d'écart, la plus réc
   qui il vient ; notes (`listes.js`) : textes et vocaux, « Garder en haut », liste à cocher, recherche dans l'en-tête. Gros fichier : 2 Go, groupe de 10 au plus ; tant qu'un
   fichier attend, l'envoi suivant le dit (dans Max : « Renvoyer », puis envoyer un document). L'espace en ligne n'est plus dans les offres. Enregistrer un appel
   demande d'abord l'accord (Lina accepte, Papa refuse, Max demande). Demande d'entrée : `index.html#g.Club photo`, et `#p.Club photo` pour « Trop de demandes ».
+- 2 janvier 2027 : une photo ou une vidéo choisie comme document, qui dit où elle a été prise, le dit dans la feuille d'envoi (`ecrans.js`, `envoiedoc` ; dans Lina, Joindre,
+  Document) : « Envoyer sans le lieu », puis « Envoyer tel quel ». Sans lieu dedans, et pour tout autre fichier, la feuille ne change pas. Moment écrit : le texte garde une
+  marge de chaque côté, même sur l'écran le plus étroit (`retouche.js`).

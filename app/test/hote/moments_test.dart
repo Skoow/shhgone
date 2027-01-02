@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show decodeImageFromList;
 import 'package:shhgone/hote/medias.dart';
@@ -264,6 +265,49 @@ void main() {
       expect(film, hasLength(videoSituee.lengthSync()));
       expect(contient(videoSituee.readAsBytesSync(), ascii.encode('+48')), isTrue);
       expect(contient(film, ascii.encode('+48')), isFalse);
+
+      // Choisies comme documents : sans le lieu si la personne le demande, sinon telles quelles.
+      Future<void> document(File f, Document Function(Document) choix, String nom, Matcher recu) async {
+        ma.choisi = f;
+        final x = (await a.choisisDocument())!, n = b.messages(ia).length;
+        await a.ecris(ib, choix(x));
+        await attend(() => b.messages(ia).length > n && b.messages(ia).last.contenu is Document, nom);
+        mb.dossier.clear();
+        b.telecharge(ia, b.messages(ia).last.id);
+        await attend(() => mb.dossier[nom] != null && mb.ouverts.isEmpty, '$nom écrit');
+        expect(mb.dossier[nom], recu);
+      }
+
+      final brutVideo = videoSituee.readAsBytesSync();
+      Document sans(Document x) {
+        expect(x.situe, isNotNull);
+        return x.avec(sansLieu: true);
+      }
+
+      await document(photoSituee, sans, 'essai.jpg', equals(photoSobre(brute)));
+      await document(photoSituee, (x) => x, 'essai.jpg', equals(brute));
+      await document(videoSituee, sans, 'video-lieu.mp4', equals(film));
+      await document(videoSituee, (x) => x, 'video-lieu.mp4', equals(brutVideo));
+
+      // Un gros film se lit à sa place pendant tout l'envoi, sans ce qui suit l'image et le son.
+      final ajout = ByteData(53 << 20)
+        ..setUint32(0, 53 << 20)
+        ..setUint32(4, 0x75756964);
+      final suite = ajout.buffer.asUint8List()..setAll(8, ascii.encode('appareil'));
+      final gros = File('${Directory.systemTemp.createTempSync('shh-gros-').path}/Long.mp4')
+        ..writeAsBytesSync([...brutVideo, ...suite]);
+      addTearDown(() => gros.parent.deleteSync(recursive: true));
+      await document(
+        gros,
+        sans,
+        'Long.mp4',
+        predicate<Uint8List>(
+          (o) =>
+              o.length == gros.lengthSync() &&
+              listEquals(Uint8List.sublistView(o, 0, film.length), film) &&
+              !contient(o, ascii.encode('appareil')),
+        ),
+      );
 
       // Photo du groupe.
       final g = (await a.creeGroupe('Lac', {ib}))!;

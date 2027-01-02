@@ -302,6 +302,9 @@ enum EtatFichier {
   plein,
 }
 
+/// Fichier choisi sur le téléphone, qui dit où il a été pris.
+enum Situe { photo, film }
+
 class Document extends Contenu {
   const Document(
     this.nom,
@@ -312,6 +315,8 @@ class Document extends Contenu {
     this.vueUnique = false,
     this.dossier = '',
     this.fin,
+    this.situe,
+    this.sansLieu = false,
   });
   final String nom;
   final int octets;
@@ -323,6 +328,10 @@ class Document extends Contenu {
   final String ref;
   final EtatFichier etat;
 
+  /// Rien : aucun lieu trouvé, ou un autre genre de fichier, où l'app ne cherche pas.
+  final Situe? situe;
+  final bool sansLieu;
+
   /// Part déjà reçue, de 0 à 1.
   final double part;
   final bool vueUnique;
@@ -330,7 +339,7 @@ class Document extends Contenu {
   /// Où il est écrit sur le téléphone ; vide : nulle part, il s'ouvre dans l'app.
   final String dossier;
 
-  Document avec({EtatFichier? etat, double? part, bool? vueUnique, DateTime? fin}) => Document(
+  Document avec({EtatFichier? etat, double? part, bool? vueUnique, DateTime? fin, bool? sansLieu}) => Document(
     nom,
     octets,
     ref: ref,
@@ -339,6 +348,8 @@ class Document extends Contenu {
     vueUnique: vueUnique ?? this.vueUnique,
     dossier: dossier,
     fin: fin ?? this.fin,
+    situe: situe,
+    sansLieu: sansLieu ?? this.sansLieu,
   );
 }
 

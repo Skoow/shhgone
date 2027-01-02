@@ -17,6 +17,18 @@ void main() {
     expect((d.nom, d.vueUnique), ('Programme.pdf', true));
   });
 
+  testWidgets('une photo choisie comme document demande si son lieu part avec elle', (t) async {
+    final s = await ouvre(t);
+    await ecrans['envoielieu']!(t);
+    expect(find.text('Cette photo dit où elle a été prise'), findsOne);
+    await touche(t, 'Envoyer sans le lieu');
+    expect((s.messages('max').last.contenu as Document).sansLieu, isTrue);
+    await touche(t, 'Joindre');
+    await touche(t, 'Document');
+    await touche(t, 'Envoyer tel quel');
+    expect((s.messages('max').last.contenu as Document).sansLieu, isFalse);
+  });
+
   testWidgets("un téléchargement s'arrête, puis va au bout", (t) async {
     final s = await ouvre(t);
     Document devis() => s.messages('max').map((m) => m.contenu).whereType<Document>().first;

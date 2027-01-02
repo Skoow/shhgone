@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -87,4 +89,47 @@ void main() {
     expect(find.text('Contestation envoyée'), findsWidgets);
     expect(find.text('Contester'), findsNothing);
   });
+
+  for (final (texte, glisse) in [
+    ('On se retrouve dimanche au lac', Offset.zero),
+    ('Anticonstitutionnellement', const Offset(-300, 0)),
+    (
+      'Un texte aussi long que le permet un Moment écrit, qui revient souvent à la ligne, bord à.',
+      const Offset(300, 0),
+    ),
+  ]) {
+    testWidgets('« $texte » garde 20 points de marge, du plus large au plus étroit', (t) async {
+      final s = await ouvre(t);
+      await ecrans['momtexte']!(t);
+      await touche(t, 'Sans bande');
+      await t.enterText(find.byType(EditableText), texte);
+      await pose(t);
+      if (glisse != Offset.zero) await t.dragFrom(t.getCenter(find.bySemanticsLabel('Image')), glisse);
+      await touche(t, 'OK');
+      await calcule(t);
+      await touche(t, find.text('Partager').last);
+      await pose(t);
+      final image = s.mesMoments.first.image!;
+      final r = await t.runAsync(() async {
+        final i = await decodeImageFromList(image), o = (await i.toByteData())!;
+        var r = Rect.fromLTRB(i.width.toDouble(), i.height.toDouble(), 0, 0);
+        for (var y = 0; y < i.height; y += 3) {
+          for (var x = 0; x < i.width; x++) {
+            if (o.getUint32(4 * (y * i.width + x)) == 0xffffffff) {
+              r = Rect.fromLTRB(min(r.left, x + .0), min(r.top, y + .0), max(r.right, x + 1), max(r.bottom, y + .0));
+            }
+          }
+        }
+        return r;
+      });
+      for (final e in const [Size(320, 640), Size(360, 840), Size(390, 844), Size(430, 932)]) {
+        // L'image, de 1 080 sur 1 920, remplit l'écran : ses bords sont rognés.
+        final k = max(e.width / 1080, e.height / 1920), bord = (1080 * k - e.width) / 2;
+        expect(r!.left * k - bord, greaterThanOrEqualTo(20), reason: '$texte $e');
+        expect((1080 - r.right) * k - bord, greaterThanOrEqualTo(20), reason: '$texte $e');
+      }
+      // Une vignette carrée le montre entier.
+      expect(r!.height, lessThan(1080));
+    });
+  }
 }

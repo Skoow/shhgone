@@ -201,36 +201,61 @@ class _EcranRetoucheState extends State<EcranRetouche> {
               ..strokeWidth = e.width * .009 * k,
           );
         case _Ecrit():
-          _ecris(z, g, la(g.ou), e.width * k, vue, t);
+          z
+            ..save()
+            ..translate(-vue.left * e.width * k, -vue.top * e.height * k);
+          _ecris(z, g, k);
+          z.restore();
       }
     }
     z.restore();
   }
 
-  void _ecris(Canvas z, _Ecrit g, Offset centre, double large, Rect vue, Size t) {
-    if (g.texte.isEmpty) return;
-    final q = large * g.taille, pleine = g.bande == 1;
-    final p = TextPainter(
-      text: TextSpan(
-        text: g.texte,
-        style: TextStyle(
-          fontFamily: _polices[g.police],
-          fontSize: q,
-          height: 1.28,
-          leadingDistribution: TextLeadingDistribution.even,
-          fontVariations: const [FontVariation.weight(700)],
-          color: pleine ? (_clair(g.encre) ? _encres[1].$1 : _blanc) : g.encre,
-          shadows: g.bande > 0
-              ? null
-              : [Shadow(color: Color(_clair(g.encre) ? 0x88000000 : 0x99FFFFFF), blurRadius: q * .16)],
-        ),
+  /// Place d'un texte, bandes comprises. Un Moment écrit remplit tout l'écran, dont les bords le rognent : cette largeur
+  /// laisse 20 points de marge même au plus étroit, et cette hauteur tient dans la vignette la plus basse.
+  Size get _place => Size(_entiere.width * (_ecrite ? .67 : .9), _entiere.height * (_ecrite ? .4 : .9));
+
+  TextPainter _mots(_Ecrit g, double q) => TextPainter(
+    text: TextSpan(
+      text: g.texte,
+      style: TextStyle(
+        fontFamily: _polices[g.police],
+        fontSize: q,
+        height: 1.28,
+        leadingDistribution: TextLeadingDistribution.even,
+        fontVariations: const [FontVariation.weight(700)],
+        color: g.bande == 1 ? (_clair(g.encre) ? _encres[1].$1 : _blanc) : g.encre,
+        shadows: g.bande > 0
+            ? null
+            : [Shadow(color: Color(_clair(g.encre) ? 0x88000000 : 0x99FFFFFF), blurRadius: q * .16)],
       ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: large * .84);
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: max(0, _place.width - q * .68));
+
+  /// Mis en page en points de l'image, puis à l'échelle : les lignes sont les mêmes à l'écran et une fois fini.
+  void _ecris(Canvas z, _Ecrit g, double k) {
+    if (g.texte.isEmpty) return;
+    final e = _entiere, place = _place;
+    var centre = Offset(g.ou.dx * e.width, g.ou.dy * e.height);
+    var q = e.width * g.taille, p = _mots(g, q);
+    // Un mot trop long, ou trop de lignes : le texte se réduit.
+    while (q > 12 && (p.minIntrinsicWidth + q * .68 > place.width || p.height + q * .1 > place.height)) {
+      p.dispose();
+      p = _mots(g, q *= .94);
+    }
+    final large = p.width + q * .68;
+    if (_ecrite) {
+      final bord = (e.width - place.width) / 2 + large / 2;
+      centre = Offset(centre.dx.clamp(bord, e.width - bord), centre.dy);
+    }
     final coin = centre - Offset(p.width / 2, p.height / 2);
+    z
+      ..save()
+      ..scale(k);
     if (g.bande > 0) {
-      final fond = Paint()..color = pleine ? g.encre : const Color(0x8C0B0C0F);
+      final fond = Paint()..color = g.bande == 1 ? g.encre : const Color(0x8C0B0C0F);
       // Une seule forme : deux bandes légères qui se touchent ne foncent pas.
       var forme = Path();
       for (final l in p.computeLineMetrics()) {
@@ -243,13 +268,9 @@ class _EcranRetoucheState extends State<EcranRetouche> {
       z.drawPath(forme.shift(coin), fond);
     }
     p.paint(z, coin);
+    z.restore();
     final boite = (coin & p.size).inflate(q * .3);
-    g.zone = Rect.fromLTRB(
-      vue.left + boite.left / t.width * vue.width,
-      vue.top + boite.top / t.height * vue.height,
-      vue.left + boite.right / t.width * vue.width,
-      vue.top + boite.bottom / t.height * vue.height,
-    );
+    g.zone = Rect.fromLTRB(boite.left / e.width, boite.top / e.height, boite.right / e.width, boite.bottom / e.height);
     p.dispose();
   }
 
@@ -345,13 +366,7 @@ class _EcranRetoucheState extends State<EcranRetouche> {
   void _tape(String t) => setState(() {
     var g = _actif;
     if (g == null) {
-      g = _Ecrit(
-        Offset(_cadre.center.dx, _cadre.top + _cadre.height * (_ecrite ? .42 : .5)),
-        _encre,
-        _police,
-        _bande,
-        _taille,
-      );
+      g = _Ecrit(_cadre.center, _encre, _police, _bande, _taille);
       _actif = g;
       _gestes.add(g);
     }

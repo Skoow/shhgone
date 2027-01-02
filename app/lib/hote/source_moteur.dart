@@ -21,6 +21,7 @@ import 'medias.dart';
 import 'moteur.dart' show Action, horloge;
 import 'plateforme.dart';
 import 'sans_moteur.dart';
+import 'pieces.dart';
 import 'traces.dart';
 
 /// Vient d'un autre téléphone : une image illisible, ou si grande qu'elle épuiserait la mémoire une fois
@@ -107,7 +108,7 @@ class SourceMoteur extends SansMoteur {
       bibliotheque: bibliotheque,
       vue: s._recois,
       telecharge: s._recoisGros,
-      lis: medias.lis,
+      lis: s._lisChoisi,
     );
     s._media?.entend = s._dit;
     await s._prete.future;
@@ -1636,46 +1637,95 @@ class SourceMoteur extends SansMoteur {
     required int taille,
     required String sorte,
     Duration? duree,
-  }) => _sansTrace(
-    chemin,
-    sorte,
-    (chemin) => _fais('joindre', {
+  }) async {
+    final sobre = sorte == 'video' && !chemin.startsWith(_sobreA) ? '$_sobreA$chemin' : chemin;
+    try {
+      if (sobre.startsWith(_sobreA)) await _film(sobre, taille);
+    } on FormatException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+    return _fais('joindre', {
       'ik': discussion,
-      'chemin': chemin,
+      'chemin': sobre,
       'nom': nom,
       'mime': mime,
       'taille': taille,
       'sorte': sorte,
       'duree': ?duree?.inMilliseconds,
       'minuteur': _minuteur(discussion),
-    }),
-  );
+    });
+  }
 
-  /// Une vidéo part d'une copie sans lieu ni appareil, effacée ensuite ; le reste, tel quel.
-  Future<bool> _sansTrace(String chemin, String sorte, Future<bool> Function(String) part) async {
-    if (sorte != 'video') return part(chemin);
-    final d = await Directory.systemTemp.createTemp('film');
+  /// Devant le chemin d'une vidéo : elle se lit sans lieu ni appareil, même reprise après un redémarrage.
+  static const _sobreA = 'sobre:';
+  final _films = <String, ({int taille, int date, FilmSobre film})>{};
+
+  Future<({Uint8List octets, int taille, int date})> _lisChoisi(String ref, int de, int n) async {
+    if (!ref.startsWith(_sobreA)) return _lisBrut(ref, de, n);
+    final l = await _lisBrut(ref.substring(_sobreA.length), de, n);
+    if (n == 0) return l;
+    final vu = _films[ref];
+    final film = vu != null && vu.taille == l.taille && vu.date == l.date ? vu.film : await _film(ref, l.taille);
+    return (octets: film.passe(de, l.octets), taille: l.taille, date: l.date);
+  }
+
+  Future<({Uint8List octets, int taille, int date})> _lisBrut(String ref, int de, int n) async => ref.startsWith('/')
+      ? Pieces.original(ref, de, de + n) ?? (throw PlatformException(code: 'refus'))
+      : await _medias.lis(ref, de, n);
+
+  Future<FilmSobre> _film(String ref, int taille) async {
+    final brut = ref.substring(_sobreA.length), date = (await _lisBrut(brut, 0, 0)).date;
+    final film = await FilmSobre.de((de, n) async => (await _lisBrut(brut, de, n)).octets, taille);
+    _films[ref] = (taille: taille, date: date, film: film);
+    return film;
+  }
+
+  @override
+  Future<List<Uint8List>> pages(Document d) async {
+    if (d.situe != Situe.photo) return const [];
     try {
-      final f = await File(chemin).copy('${d.path}/film');
-      await Isolate.run(() => videoSobre(f));
-      return await part(f.path);
-    } on FormatException {
+      return [await _medias.redessine((await _medias.lis(d.ref, 0, d.octets)).octets)];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> _ecrisFichier(String discussion, Document d) async {
+    Future<bool> part(String chemin, String nom, int taille) =>
+        envoieFichier(discussion, chemin, nom: nom, mime: 'application/octet-stream', taille: taille, sorte: 'fichier');
+    if (!d.sansLieu) return part(d.ref, d.nom, d.octets);
+    if (d.situe == Situe.film) return part('$_sobreA${d.ref}', d.nom, d.octets);
+    final dossier = await Directory.systemTemp.createTemp('photo');
+    try {
+      final (o, nom) = await _sansLieu(d);
+      // Plus gros, le moteur le lirait encore une fois cette copie effacée.
+      if (o.length > _petitMax) return false;
+      final f = await File('${dossier.path}/photo').writeAsBytes(o);
+      return await part(f.path, nom, o.length);
+    } on PlatformException {
       return false;
     } on FileSystemException {
       return false;
     } finally {
-      await d.delete(recursive: true);
+      await dossier.delete(recursive: true);
     }
   }
 
-  Future<bool> _ecrisFichier(String discussion, Document d) => envoieFichier(
-    discussion,
-    d.ref,
-    nom: d.nom,
-    mime: 'application/octet-stream',
-    taille: d.octets,
-    sorte: 'fichier',
-  );
+  /// `PETIT_MAX` du moteur : au-delà, un fichier se lit à sa place.
+  static const _petitMax = 799 * 65536;
+
+  /// Un JPEG garde ses points ; un autre format est redessiné en JPEG.
+  Future<(Uint8List, String)> _sansLieu(Document d) async {
+    final o = (await _medias.lis(d.ref, 0, d.octets)).octets;
+    try {
+      return (await Isolate.run(() => photoSobre(o)), d.nom);
+    } on FormatException {
+      final point = d.nom.lastIndexOf('.');
+      return (await _medias.redessine(o, cote: 4096), '${point < 1 ? d.nom : d.nom.substring(0, point)}.jpg');
+    }
+  }
 
   /// Comme pour la photo, la porte a pu se fermer pendant le choix.
   @override
@@ -1685,7 +1735,8 @@ class SourceMoteur extends SansMoteur {
       final d = await _medias.document();
       if (d == null) return null;
       await _ouverte();
-      return moi.compte == compte ? Document(d.nom, d.taille, ref: d.ref) : null;
+      final lieu = await situe((de, n) async => (await _medias.lis(d.ref, de, n)).octets, d.taille);
+      return moi.compte == compte ? Document(d.nom, d.taille, ref: d.ref, situe: lieu) : null;
     } on PlatformException {
       return null;
     }
@@ -2342,6 +2393,7 @@ class SourceMoteur extends SansMoteur {
   @override
   void deconnecte() {
     _garde();
+    _films.clear();
     _medias.oublie().ignore();
     _agis('deconnecter');
   }

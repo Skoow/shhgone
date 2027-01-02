@@ -23,22 +23,31 @@ const _blanc = Color(0xFFFFFFFF);
 Future<void> envoieDocument(BuildContext context, Discussion d) async {
   final s = Donnees.lis(context), x = await s.choisisDocument();
   if (x == null || !context.mounted || _tropGros(context, x)) return;
-  final pages = s.pages(x);
-  await feuille<void>(
+  final parti = await _relis(context, x);
+  if (parti != null) s.ecris(d.id, parti);
+}
+
+/// Le document tel qu'il part, une fois montré ; une photo ou une vidéo qui dit où elle a été prise demande d'abord
+/// si son lieu part avec elle. Rien : abandon.
+Future<Document?> _relis(BuildContext context, Document x) {
+  final s = Donnees.lis(context), pages = s.pages(x);
+  return feuille<Document>(
     context,
-    titre: 'Envoyer un document',
-    info: const [
-      ('file', '2 Go au plus,', 'à deux ou dans un groupe de 10'),
-      ('users', 'Groupe plus grand\u202F:', '50 Mo au plus'),
-      ('hourglass-medium', 'Un gros fichier', 'attend 6 heures, un seul à la fois'),
-    ],
+    titre: switch (x.situe) {
+      null => 'Envoyer un document',
+      Situe.photo => 'Cette photo dit où elle a été prise',
+      Situe.film => 'Cette vidéo dit où elle a été prise',
+    },
+    info: x.situe != null
+        ? null
+        : const [
+            ('file', '2 Go au plus,', 'à deux ou dans un groupe de 10'),
+            ('users', 'Groupe plus grand\u202F:', '50 Mo au plus'),
+            ('hourglass-medium', 'Un gros fichier', 'attend 6 heures, un seul à la fois'),
+          ],
     contenu: (f) {
       final c = Th.of(f);
-      void part(bool une) {
-        Navigator.of(f).pop();
-        s.ecris(d.id, x.avec(vueUnique: une));
-      }
-
+      void part(Document x) => Navigator.of(f).pop(x);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
@@ -56,7 +65,17 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
                     builder: (_, r) => r.data?.firstOrNull == null
                         ? SizedBox(
                             height: 90,
-                            child: Center(child: Duo('file-pdf', taille: 58, couleur: c.action)),
+                            child: Center(
+                              child: Duo(
+                                switch (x.situe) {
+                                  null => 'file-pdf',
+                                  Situe.photo => 'image',
+                                  Situe.film => 'video-camera',
+                                },
+                                taille: 58,
+                                couleur: c.action,
+                              ),
+                            ),
                           )
                         : DecoratedBox(
                             decoration: const BoxDecoration(
@@ -81,7 +100,15 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
               ),
             ),
           ),
-          Envois(onUneFois: s.sait(Fonction.vueUnique) ? () => part(true) : null, onEnvoie: () => part(false)),
+          if (x.situe == null)
+            Envois(
+              onUneFois: s.sait(Fonction.vueUnique) ? () => part(x.avec(vueUnique: true)) : null,
+              onEnvoie: () => part(x),
+            )
+          else ...[
+            Gros('Envoyer sans le lieu', onTap: () => part(x.avec(sansLieu: true))),
+            Gros('Envoyer tel quel', genre: Genre.doux, onTap: () => part(x)),
+          ],
         ],
       );
     },
@@ -122,8 +149,11 @@ Future<void> renvoieGros(BuildContext context, String discussion, String message
 }
 
 Future<void> choisisGros(BuildContext context, String discussion, String message) async {
-  final s = Donnees.lis(context), x = await s.choisisDocument();
+  final s = Donnees.lis(context);
+  var x = await s.choisisDocument();
   if (x == null || !context.mounted || _tropGros(context, x)) return;
+  if (x.situe != null) x = await _relis(context, x);
+  if (x == null) return;
   final parti = await s.renvoieFichier(discussion, message, choisi: x);
   if (!parti && context.mounted) dit(context, 'Pas envoyé', icone: 'x');
 }

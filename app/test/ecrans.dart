@@ -250,6 +250,10 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Joindre');
     await touche(t, 'Document');
   },
+  'envoielieu': (t) async {
+    source(t).aChoisir = const Document('IMG_2041.jpg', 3200000, ref: 'photo', situe: Situe.photo);
+    await ecrans['envoiedoc']!(t);
+  },
   'document': (t) async {
     await ecrans['envoiedoc']!(t);
     await touche(t, 'Ouvrir Programme.pdf');

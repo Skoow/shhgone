@@ -45,8 +45,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   - **Motifs** : la maquette en a six, dont « Violence ou menaces » et « Photo de moi sans mon accord », que le serveur ne connaît pas ; l'app montre les quatre autres.
   - **Contester** : la clé publique du propriétaire n'est pas encore dans l'app, comme pour tout signalement.
   Dépend du téléphone : appareil photo et vidéos, aucun code natif encore. D'ici là, un Moment s'écrit ou se dessine ; une vidéo reçue ne se montre pas.
-- **Moyen, photo choisie comme fichier** : elle part avec son lieu, son appareil et sa date ; rien ne le dit à la personne. Proposé : si le moteur y voit un lieu, l'app demande « Envoyer sans
-  le lieu » (la photo, redessinée) ou « Envoyer tel quel ».
+- **Photo ou vidéo choisie comme document** : si elle dit où elle a été prise, l'app demande « Envoyer sans le lieu » ou « Envoyer tel quel » (fait). Pour un autre fichier (PDF, Word), l'app ne cherche pas et
+  ne promet rien. À vérifier sur de vrais téléphones : un HEIC d'iPhone, et Android, qui peut retirer le lieu lui-même avant de donner le fichier.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
 - **Deux offres** (D42-280) : Confort 3,50 €, Premium 5,50 € ; contenu de Premium montré au propriétaire, à valider.
 - **Neuvième série de retours** (D42-280) : maquette, puis moteur (membres hors contacts, lien et invitations de groupe, jetable prolongée, thème à deux), puis app.
