@@ -43,9 +43,9 @@ Object.assign(ACT, {
       [[ve ? "lock-simple-open" : "lock-simple", ve ? "Sans verrou" : "Verrouiller", "verrou1"], cachee ? ["eye", "Montrer", "decache"] : ["eye-slash", "Cacher", "cache"], g ? ["sign-out", "Quitter", "quitterdisc", 1] : ["trash", "Supprimer", "supdisc", 1]], { d: `data-k="${k}"` }); x.disc = k;
   },
   nettdisc(x, b) { x.qui = b.dataset.k; ACT.nettoyer(x); },
-  epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },
+  epingledisc(x, b) { const k = b.dataset.k; navigator.vibrate?.(8); epingles.delete(k) || epingles.add(k); relit(x); },
   silence(x, b) { x.muet[b.dataset.k] = !x.muet[b.dataset.k]; relit(x); },
-  archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
+  archive(x, b) { const k = b.dataset.k, on = !archives.has(k); navigator.vibrate?.(8); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
   remettre(x, b) { archives.delete(b.dataset.k); retireBarre(x, b.closest(".finb")); x.dit("De retour dans la liste", 0, 0, "check"); },
   supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); relit(x); },
   supdisc(x, b) { x.qui = b.dataset.k; ACT.nettoyer(x, 0, 1); },

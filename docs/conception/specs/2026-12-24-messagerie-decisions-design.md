@@ -2221,3 +2221,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-326** (2 janvier 2027), maquette faite : haut réduit, les gestes ont leur propre fond ; identité ouverte cerclée et teintée de sa couleur, coche blanche sur
   rond plein ; temps d'une jetable à côté de son nom, à toucher ; un seul trait de temps, toujours de la même longueur, qui se vide deux fois moins vite une fois
   prolongé (remplace les deux traits) ; favoris plus larges, même hauteur.
+- **D42-327** (2 janvier 2027), maquette faite : la recherche s'élargit jusqu'à la photo du compte, sans la couvrir, dans un seul mouvement. Haut réduit : filtres sans
+  pastille de fond, nombres en points, capsule des gestes blanche comme en haut de page. De nuit, coche de couleur sur rond blanc. Nombre de contacts au-dessus
+  de la liste. Titre et favoris suivent la largeur de l'écran (essayé de 320 à 480). Petite vibration en épinglant, en archivant et en ajoutant 7 jours.
+  Pas de filtre « Non lus ». Haut tout blanc : essai à comparer (`data-haut="blanc"`), à garder ou à retirer selon le choix.
