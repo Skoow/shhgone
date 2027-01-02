@@ -38,7 +38,12 @@ void main() {
   test('un film a ses deux pistes, sa durée, et rien de ce que le moteur refuse', () async {
     final m = _film();
     expect((m.vide, m.muet, m.duree), (false, false, const Duration(milliseconds: 160)));
-    final o = m.finis();
+    final o = m.finis(), t = ByteData.sublistView(o);
+    for (final x in ['mvhd', 'tkhd', 'mdhd']) {
+      for (final i in RegExp(x).allMatches(latin1.decode(o))) {
+        expect((t.getUint32(i.end + 4), t.getUint32(i.end + 8)), (0, 0), reason: 'date dans $x');
+      }
+    }
     Future<Uint8List> lis(int de, int n) async => Uint8List.sublistView(o, de, de + n);
     expect(await situe(lis, o.length), isNull);
     expect((await FilmSobre.de(lis, o.length)).passe(0, o), o, reason: 'rien à ôter');

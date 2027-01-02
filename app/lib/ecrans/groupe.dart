@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
+import '../commun/copie.dart' as presse;
 import '../commun/demande.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -714,7 +714,7 @@ class _UnLienState extends State<_UnLien> {
       ),
     );
     void copie() {
-      Clipboard.setData(ClipboardData(text: url));
+      presse.copie(url);
       dit(context, 'Lien copié', icone: 'copy');
     }
 
@@ -806,7 +806,7 @@ class CaseLien extends StatelessWidget {
             onTap: lien == null
                 ? null
                 : () {
-                    Clipboard.setData(ClipboardData(text: 'https://$lien'));
+                    presse.copie('https://$lien');
                     dit(context, 'Lien copié', icone: 'copy');
                   },
             child: Padding(

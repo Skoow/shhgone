@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
@@ -18,6 +19,7 @@ import 'film_essai.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await _premier(const PlateformeNative());
     await _natif(const PlateformeNative());
     await _photo(const MediasNatifs());
     await _vocal(const MediasNatifs());
@@ -26,6 +28,7 @@ Future<void> main() async {
     await _camera();
     if (Platform.isAndroid) await _passkey(const PlateformeNative());
     if (Platform.isAndroid) await _tuee(const MediasNatifs());
+    await _disque(const PlateformeNative());
     await app.main();
     await _attend('Créer un compte');
     _dit('premier écran');
@@ -42,12 +45,53 @@ void _dit(String x) {
   _journal.writeAsStringSync('ESSAI : $x\n', mode: FileMode.append);
 }
 
+/// L'app vient d'être installée, ou l'a déjà été : rien de la fois d'avant ne reste dans le trousseau.
+Future<void> _premier(Plateforme p) async {
+  var t = await p.telephone();
+  _journal = File('${Directory(t.dossier).parent.path}/essai')..writeAsStringSync('');
+  _verifie(await p.lis('contenu') == null, 'trousseau vide');
+  _dit('puce ${base64Url.encode(await p.puce())}');
+  if (!Platform.isIOS) return;
+  await p.garde('contenu', Uint8List(32));
+  final k = await p.puce();
+  Directory(t.dossier).deleteSync(recursive: true);
+  t = await p.telephone();
+  _verifie(await p.lis('contenu') == null && !_memes(await p.puce(), k), 'trousseau vidé avec le dossier');
+}
+
+/// Ce qui ne doit se lire dans aucun fichier : un morceau de chaque clé, photo, vocal et film de l'essai.
+final _secrets = <String, Uint8List>{};
+void _secret(String nom, Uint8List o) => _secrets[nom] = Uint8List.sublistView(o, o.length ~/ 2, o.length ~/ 2 + 24);
+
+Future<void> _disque(Plateforme p) async {
+  final support = Directory((await p.telephone()).dossier).parent,
+      app = Platform.isIOS ? support.parent.parent : support.parent,
+      l = app.listSync(recursive: true, followLinks: false).whereType<File>().toList();
+  for (final f in l) {
+    // Le code de l'app de mise au point porte lui-même le film d'essai.
+    if (f.path.endsWith('kernel_blob.bin') || f.path.endsWith('.dill')) continue;
+    final Uint8List o;
+    try {
+      o = f.readAsBytesSync();
+    } on FileSystemException {
+      _dit('illisible ${f.path.substring(app.path.length)}');
+      continue;
+    }
+    _dit('fichier ${f.path.substring(app.path.length)}, ${o.length} octets');
+    final texte = latin1.decode(o);
+    for (final MapEntry(key: nom, :value) in _secrets.entries) {
+      if (texte.contains(latin1.decode(value))) throw StateError('$nom lisible dans ${f.path}');
+    }
+  }
+  _dit('disque : ${l.length} fichiers, rien de ${_secrets.keys.join(', ')}');
+}
+
 Future<void> _natif(Plateforme p) async {
   final t = await p.telephone();
-  _journal = File('${Directory(t.dossier).parent.path}/essai')..writeAsStringSync('');
   _dit('${t.marque} ${t.modele}, ${t.systeme}, app ${t.app}, démarrage ${t.demarrage == null ? 'inconnu' : 'connu'}');
 
-  final cle = Uint8List.fromList(List.generate(32, (i) => i));
+  final cle = Uint8List.fromList(List.generate(32, (i) => i * 37 + 11));
+  _secret('clé', cle);
   await p.garde('veille', cle);
   _verifie(_memes(await p.lis('veille'), cle), 'clé relue');
   await p.garde('veille', Uint8List(32));
@@ -77,6 +121,7 @@ Future<void> _natif(Plateforme p) async {
 /// `outils/essai.jpg`, choisie dans le sélecteur du système : couchée, avec lieu et appareil.
 Future<void> _photo(Medias m) async {
   final o = (await m.photo())!, texte = String.fromCharCodes(o);
+  _secret('photo choisie', o);
   _verifie(o[0] == 0xff && o[1] == 0xd8, 'photo choisie, ${o.length} octets');
   _verifie(!texte.contains('ESSAI') && !texte.contains('2027'), 'ni appareil ni date');
   // Ce que le moteur juge avant l'envoi (`engine/messagerie/src/traces.rs`).
@@ -106,6 +151,7 @@ Future<void> _vocal(Medias m) async {
     final o = await m.finis();
     // Un silence tient en peu : une trame toutes les 43 ms, d'une dizaine d'octets.
     _verifie(o.length > 200 && o[0] == 0xff && o[1] & 0xf6 == 0xf0, 'vocal, ${o.length} octets');
+    _secret('vocal', o);
     l.addAll(o);
   }
   _verifie(await m.niveau() == null && (await m.finis()).isEmpty, 'micro fermé');
@@ -137,6 +183,7 @@ Future<void> _lecteur(Uint8List film, int dure) async {
   _verifie(image.height > image.width, 'première image debout, comme le film');
   final l = (await LecteurNatif.ouvre(film))!;
   _verifie((l.duree.inMilliseconds - dure).abs() < 400, 'film ouvert, ${l.duree.inMilliseconds} ms');
+  _secret('film', film);
   runApp(Directionality(textDirection: TextDirection.ltr, child: l.vue));
   l.joue(true);
   await _jusqua(() => l.part.value > 0, 'il avance');
@@ -166,6 +213,7 @@ Future<void> _camera() async {
       _memes(photoSobre(o), o),
       'photo de $ou, ${i.width} x ${i.height} : ni lieu, ni appareil, ni date, ni réglages',
     );
+    _secret('photo prise', o);
     final v = _taille();
     _verifie(i.height > i.width == v.height > v.width, 'photo tournée comme la visée, $v');
     c.retourne();
@@ -174,6 +222,7 @@ Future<void> _camera() async {
   _verifie(await c.filme(), 'ça tourne');
   await Future<void>.delayed(const Duration(seconds: 4));
   final f = (await c.arrete())!;
+  _secret('film pris', f.video!);
   _dit('film de ${f.film!.inMilliseconds} ms, ${f.video!.length} octets, ${f.muet ? 'sans son' : 'avec son'}');
   _verifie((f.film!.inMilliseconds - 4000).abs() < 1500, 'durée du film');
   Future<Uint8List> lis(int de, int n) async => Uint8List.sublistView(f.video!, de, de + n);

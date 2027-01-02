@@ -10,6 +10,7 @@ import '../commun/donnees.dart';
 import '../commun/feuille.dart';
 import '../commun/temps.dart';
 import '../modele/modele.dart';
+import '../modele/reglages.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
@@ -27,27 +28,23 @@ Future<void> envoieDocument(BuildContext context, Discussion d) async {
   if (parti != null) s.ecris(d.id, parti);
 }
 
-/// Le document tel qu'il part, une fois montré ; une photo ou une vidéo qui dit où elle a été prise demande d'abord
-/// si son lieu part avec elle. Rien : abandon.
+/// Une photo ou une vidéo part avec son lieu, ou sans, selon le réglage.
+Document _lieu(Source s, Document x) => x.situe == null ? x : x.avec(sansLieu: s.reglages.rang(Choix.lieu) == 1);
+
+/// Le document tel qu'il part, une fois montré. Rien : abandon.
 Future<Document?> _relis(BuildContext context, Document x) {
   final s = Donnees.lis(context), pages = s.pages(x);
   return feuille<Document>(
     context,
-    titre: switch (x.situe) {
-      null => 'Envoyer un document',
-      Situe.photo => 'Cette photo dit où elle a été prise',
-      Situe.film => 'Cette vidéo dit où elle a été prise',
-    },
-    info: x.situe != null
-        ? null
-        : const [
-            ('file', '2 Go au plus,', 'à deux ou dans un groupe de 10'),
-            ('users', 'Groupe plus grand\u202F:', '50 Mo au plus'),
-            ('hourglass-medium', 'Un gros fichier', 'attend 6 heures, un seul à la fois'),
-          ],
+    titre: 'Envoyer un document',
+    info: const [
+      ('file', '2 Go au plus,', 'à deux ou dans un groupe de 10'),
+      ('users', 'Groupe plus grand\u202F:', '50 Mo au plus'),
+      ('hourglass-medium', 'Un gros fichier', 'attend 6 heures, un seul à la fois'),
+    ],
     contenu: (f) {
       final c = Th.of(f);
-      void part(Document x) => Navigator.of(f).pop(x);
+      void part(Document x) => Navigator.of(f).pop(_lieu(s, x));
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
@@ -100,15 +97,10 @@ Future<Document?> _relis(BuildContext context, Document x) {
               ),
             ),
           ),
-          if (x.situe == null)
-            Envois(
-              onUneFois: s.sait(Fonction.vueUnique) ? () => part(x.avec(vueUnique: true)) : null,
-              onEnvoie: () => part(x),
-            )
-          else ...[
-            Gros('Envoyer sans le lieu', onTap: () => part(x.avec(sansLieu: true))),
-            Gros('Envoyer tel quel', genre: Genre.doux, onTap: () => part(x)),
-          ],
+          Envois(
+            onUneFois: s.sait(Fonction.vueUnique) ? () => part(x.avec(vueUnique: true)) : null,
+            onEnvoie: () => part(x),
+          ),
         ],
       );
     },
@@ -150,11 +142,9 @@ Future<void> renvoieGros(BuildContext context, String discussion, String message
 
 Future<void> choisisGros(BuildContext context, String discussion, String message) async {
   final s = Donnees.lis(context);
-  var x = await s.choisisDocument();
+  final x = await s.choisisDocument();
   if (x == null || !context.mounted || _tropGros(context, x)) return;
-  if (x.situe != null) x = await _relis(context, x);
-  if (x == null) return;
-  final parti = await s.renvoieFichier(discussion, message, choisi: x);
+  final parti = await s.renvoieFichier(discussion, message, choisi: _lieu(s, x));
   if (!parti && context.mounted) dit(context, 'Pas envoyé', icone: 'x');
 }
 

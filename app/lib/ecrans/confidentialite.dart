@@ -41,6 +41,7 @@ class EcranConfidentialite extends StatelessWidget {
           if (s.sait(Fonction.presence)) ...const [LigneCle(Cle.enLigne), LigneCle(Cle.saisie)],
           const LigneCle(Cle.vu),
         ]),
+        if (s.sait(Fonction.documents)) const Groupe(titre: 'Documents', [LigneChoix(Choix.lieu)]),
         Groupe(titre: 'Liens et appels', [
           if (s.sait(Fonction.liens)) const LigneCle(Cle.apercu),
           if (s.sait(Fonction.appels)) const LigneCle(Cle.ip),

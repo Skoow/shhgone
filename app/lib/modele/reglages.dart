@@ -225,6 +225,16 @@ enum Choix {
       ('tray', 'Tout est là', "ensuite, rien n'est perdu"),
     ],
   ),
+  lieu(
+    'map-pin',
+    'Lieu des documents',
+    ['Envoyer tel quel', 'Envoyer sans le lieu'],
+    0,
+    info: [
+      ('file', 'Photo ou vidéo', 'choisie comme document'),
+      ('image', 'Prise ou jointe autrement :', 'toujours sans le lieu'),
+    ],
+  ),
   delai('clock-countdown', 'Verrouillage automatique', [
     'Immédiat',
     'Après 15 min',

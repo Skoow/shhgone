@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/reglages.dart';
 
 import 'ecrans.dart';
 import 'outils.dart';
@@ -17,16 +18,19 @@ void main() {
     expect((d.nom, d.vueUnique), ('Programme.pdf', true));
   });
 
-  testWidgets('une photo choisie comme document demande si son lieu part avec elle', (t) async {
+  testWidgets('une photo choisie comme document part avec ou sans son lieu, selon le réglage', (t) async {
     final s = await ouvre(t);
     await ecrans['envoielieu']!(t);
-    expect(find.text('Cette photo dit où elle a été prise'), findsOne);
-    await touche(t, 'Envoyer sans le lieu');
-    expect((s.messages('max').last.contenu as Document).sansLieu, isTrue);
-    await touche(t, 'Joindre');
-    await touche(t, 'Document');
-    await touche(t, 'Envoyer tel quel');
+    await touche(t, 'Envoyer');
     expect((s.messages('max').last.contenu as Document).sansLieu, isFalse);
+    s.regle(s.reglages.choisit(Choix.lieu, 1));
+    for (final x in ['Envoyer', 'Envoyer, à voir une seule fois']) {
+      await touche(t, 'Joindre');
+      await touche(t, 'Document');
+      await touche(t, x);
+      final d = s.messages('max').last.contenu as Document;
+      expect((d.sansLieu, d.vueUnique), (true, x != 'Envoyer'));
+    }
   });
 
   testWidgets("un téléchargement s'arrête, puis va au bout", (t) async {

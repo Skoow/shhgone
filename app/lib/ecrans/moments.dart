@@ -1298,16 +1298,18 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
             ],
           ),
         MomentsPublics(p),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         if (Donnees.of(f).sait(Fonction.signalement))
-          Geste(
-            'Signaler',
-            danger: true,
-            onTap: () {
-              Navigator.of(f).pop();
-              signale(context, p);
-            },
-          ),
+          Trio(danger: true, [
+            (
+              'flag',
+              'Signaler',
+              () {
+                Navigator.of(f).pop();
+                signale(context, p);
+              },
+            ),
+          ]),
       ],
     );
   },

@@ -146,7 +146,7 @@ final class Medias: NSObject {
 
   // MARK: vocal
 
-  private var micro: AVAudioRecorder?
+  private var micro: (AVAudioRecorder, FileHandle)?
   private var lecteur: AVAudioPlayer?
   private var son: AVAudioSession { .sharedInstance() }
 
@@ -162,29 +162,31 @@ final class Medias: NSObject {
         AVAudioFileTypeKey: kAudioFileAAC_ADTSType, AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24000,
         AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000,
       ])
-    micro = m
     m.isMeteringEnabled = true
+    defer { try? FileManager.default.removeItem(at: m.url) }
     guard m.prepareToRecord() else { throw Refus() }
     try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: m.url.path)
+    // Effacé du disque avant le premier son : seul ce descripteur y mène encore.
+    micro = (m, try FileHandle(forReadingFrom: m.url))
     guard m.record() else { throw Refus() }
     return true
   }
 
   private func niveau() -> Double? {
-    guard let m = micro, m.isRecording else { return nil }
+    guard let (m, _) = micro, m.isRecording else { return nil }
     m.updateMeters()
     return pow(10, Double(m.peakPower(forChannel: 0)) / 20)
   }
 
   private func finis() throws -> Data {
-    guard let m = micro else { return Data() }
+    guard let (m, f) = micro else { return Data() }
     micro = nil
     m.stop()
     defer {
-      m.deleteRecording()
+      try? f.close()
       try? son.setActive(false, options: .notifyOthersOnDeactivation)
     }
-    return try Data(contentsOf: m.url)
+    return try f.readToEnd() ?? Data()
   }
 
   private func joue(_ o: Data, _ de: TimeInterval, _ vitesse: Float) throws {

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/gardes.dart';
@@ -60,7 +64,24 @@ void main() {
       return l;
     }
 
+    final cles = [for (final c in telA.trousseau.values) Uint8List.fromList(c)];
+
+    /// App installée puis déconnectée : ni nom, ni texte, ni clé ne se lit.
+    void illisible() {
+      final tout = Uint8List.fromList([
+        for (final f in telA.dossier.listSync(recursive: true))
+          if (f is File) ...f.readAsBytesSync(),
+      ]);
+      final mots = ['alice_d', 'bruno_d', 'avant un', 'avant deux', 'pas fini', 'Code du garage', cle];
+      for (final x in [for (final m in mots) ...aiguilles(m), ...cles]) {
+        expect(contient(tout, x), isFalse, reason: 'lisible : ${utf8.decode(x, allowMalformed: true)}');
+      }
+    }
+
+    expect(cles, isNotEmpty);
+    illisible();
     await sort(a, telA);
+    illisible();
     expect([a.discussions, a.contacts, a.messages(ib)], everyElement(isEmpty));
     expect(a.connu, isNull);
     expect(surDisque(telA.dossier).length, greaterThan(1000), reason: 'tout est encore là');

@@ -62,6 +62,13 @@ final class Plateforme: NSObject {
     var d = try FileManager.default
       .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
       .appendingPathComponent("moteur", isDirectory: true)
+    // Le trousseau survit à l'app supprimée : sans dossier, rien de ce qu'il garde n'est à cette installation.
+    if !FileManager.default.fileExists(atPath: d.path) {
+      for quoi in [kSecClassGenericPassword, kSecClassKey] {
+        let e = SecItemDelete([kSecClass: quoi] as CFDictionary)
+        guard e == errSecSuccess || e == errSecItemNotFound else { throw Refus() }
+      }
+    }
     try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
     var hors = URLResourceValues()
     hors.isExcludedFromBackup = true

@@ -15,4 +15,18 @@ d=$(xcrun simctl get_app_container "$1" com.shhgone.app data)
 cat "$d/Library/Application Support/essai"
 find "$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Containers" -name 'Essai*.pdf' -exec shasum -a 256 {} + || true
 grep -q 'ESSAI : premier écran' "$d/Library/Application Support/essai"
-exit "$ok"
+[ "$ok" = 0 ] || exit "$ok"
+# Supprimée puis remise, l'app ne retrouve rien de ce que le trousseau gardait.
+puce() { grep -m1 'ESSAI : puce ' "$d/Library/Application Support/essai" 2>/dev/null || true; }
+avant=$(puce)
+xcrun simctl uninstall "$1" com.shhgone.app
+xcrun simctl install "$1" build/ios/iphonesimulator/Runner.app
+xcrun simctl launch "$1" com.shhgone.app
+d=$(xcrun simctl get_app_container "$1" com.shhgone.app data)
+for ((i = 0; i < 60; i++)); do
+	[ -z "$(puce)" ] || break
+	sleep 1
+done
+apres=$(puce)
+echo "réinstallée : $(head -2 "$d/Library/Application Support/essai")"
+[ -n "$avant" ] && [ -n "$apres" ] && [ "$avant" != "$apres" ]
