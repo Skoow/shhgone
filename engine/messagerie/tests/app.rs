@@ -268,6 +268,7 @@ impl Tel {
             fils: self.fils,
             ecarts: self.ecarts,
             declare: self.declare,
+            ajouts: self.ajouts,
             ..Self::neuf(self.numero, self.pseudo)
         }
     }
@@ -2264,7 +2265,7 @@ impl Monde {
 }
 
 /// Le même contact sous deux identités : deux discussions séparées ; hors ligne, celle de
-/// l'identité se ferme et revient ; supprimée, elle s'efface ici, finit chez l'autre, et l'autre discussion reste.
+/// l'identité se lit encore, sans rien recevoir ; supprimée, elle s'efface ici, finit chez l'autre, et l'autre discussion reste.
 #[test]
 fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
     let (mut m, id, velo) = Monde::velo();
@@ -2288,8 +2289,15 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
 
     let hors = |oui| move |demande| contacts::Evenement::HorsLigne { demande, id, oui };
     assert_eq!(m.fin(A, hors(true)), Ok(()));
-    assert!(m.tels[A].m.discussions_de(id).is_none() && !m.tels[A].ajouts[&id].fils.is_empty());
     m.texte(velo, "Tu es là ?");
+    let avant = ["Toujours à vendre ?", "Oui"];
+    assert_eq!(m.textes_de(id), avant);
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let ouvrir = m.rouvrir(id);
+    assert_eq!(m.identite(A, ouvrir), Ok(id));
+    assert_eq!(m.textes_de(id), avant, "relancée hors ligne");
     assert_eq!(m.fin(A, hors(false)), Ok(()));
     let ouvrir = m.rouvrir(id);
     assert_eq!(m.identite(A, ouvrir), Ok(id));

@@ -1227,13 +1227,6 @@ impl Contacts {
         l.into_iter().find(|x| x.soi == id)?.limite.as_ref()
     }
 
-    /// Identité ajoutée que l'app a donnée à ouvrir, conversations pas encore ouvertes ; une panne
-    /// de réseau n'y change rien.
-    pub(crate) fn en_ouverture(&self, id: IdIdentite) -> bool {
-        let attend = |x: &Identite| x.soi == Some(id) && x.conversations.is_none();
-        self.ajoutees.iter().any(attend) && !self.en_depart(id)
-    }
-
     /// Code de sécurité avec un contact (60 chiffres), le même des deux côtés.
     pub fn code_securite(&self, ik: &Ik) -> Result<String, Erreur> {
         let nous = mon_ik(&self.commun, None)?;

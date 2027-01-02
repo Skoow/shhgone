@@ -18,9 +18,9 @@
 //!   qui ne voit que des lignes et des gestes. Une discussion dont la conversation n'existe plus
 //!   est effacée (D42-143, D42-150) ; perdue (panne), elle reste lisible.
 //! - **Identités ajoutées** : chacune a ses conversations et ses discussions, ouvertes par
-//!   [`Evenement::OuvrirIdentite`] ou à la création, lâchées dès qu'elle se ferme (hors ligne,
-//!   finie, supprimée). Un seul appel à la fois pour toutes ([`Qui`]). La photo d'une identité
-//!   partie quitte le coffre de profil ; si cette écriture rate, elle y reste.
+//!   [`Evenement::OuvrirIdentite`] ou à la création, lâchées dès qu'elle quitte le coffre
+//!   (finie, supprimée) ; hors ligne, elles se lisent encore. Un seul appel à la fois pour toutes
+//!   ([`Qui`]). La photo d'une identité partie quitte le coffre de profil ; si cette écriture rate, elle y reste.
 //! - **Garde-fous** ([`crate::contrats`]) : l'app dit ce que le téléphone fait vraiment
 //!   ([`Evenement::Constat`]) ; un écart est coupé tout de suite, puis de force. Les écarts qui durent
 //!   sont gardés sur l'appareil ([`Action::Ecarts`]), jamais envoyés.
@@ -609,11 +609,16 @@ impl App {
                 enregistrements,
                 discussions,
             } => {
+                let ouvert = self.appels.is_some();
+                let neuve = !self.discussions.contains_key(&Some(id));
+                let lire = neuve && cx.maintenant > 0 && (!ouvert || self.encore_la(id));
+                if lire {
+                    self.gardees.insert(Some(id), discussions);
+                    self.ouvrir_discussions(cx, Some(id), None, &mut out);
+                }
                 // Pas avant le compte : ses messages n'auraient pas de discussion où arriver.
-                if self.appels.is_none() {
-                    if cx.maintenant > 0 && !self.discussions.contains_key(&Some(id)) {
-                        self.gardees.insert(Some(id), discussions);
-                        self.ouvrir_discussions(cx, Some(id), None, &mut out);
+                if !ouvert {
+                    if lire {
                         self.copies.insert(id, enregistrements);
                         self.purger(cx, &mut out);
                         self.garder(cx, false, &mut out);
@@ -625,7 +630,6 @@ impl App {
                     return out;
                 }
                 self.copies.remove(&id);
-                self.gardees.insert(Some(id), discussions);
                 let e = C::OuvrirIdentite {
                     demande,
                     id,
@@ -928,12 +932,18 @@ impl App {
         }
     }
 
+    fn encore_la(&self, id: IdIdentite) -> bool {
+        let p = self.contacts.as_ref().and_then(Contacts::prive);
+        p.is_some_and(|p| p.ajoutee(id).is_some())
+    }
+
     /// Identité ajoutée ouverte par les contacts : ses discussions et ses appels suivent.
     fn identite_ouverte(&mut self, cx: &Cx, id: IdIdentite, out: &mut Vec<Action>) {
         let m = self.contacts.as_ref().and_then(|c| c.conversations_de(id));
         let ik = m.map(|m| *m.identite().certificat().ik());
-        if let (Some(ik), Some(a), None) = (ik, &mut self.appels, self.discussions.get(&Some(id))) {
-            a.ajouter(id, ik);
+        if let (Some(ik), Some(a)) = (ik, &mut self.appels)
+            && a.ajouter(id, ik)
+        {
             self.ouvrir_discussions(cx, Some(id), Some(ik), out);
         }
     }
@@ -1418,19 +1428,19 @@ impl App {
             .copied()
             .collect();
         for id in fermees {
+            if let Some(a) = &mut self.appels {
+                a.retirer(id);
+            }
+            // Hors ligne, ou pas encore rouverte : ses messages se lisent, et s'effacent à leur heure.
+            if self.encore_la(id) {
+                continue;
+            }
             let d = self.discussions.remove(&Some(id));
             let l = d.map_or(Vec::new(), Discussions::fermer).into_iter();
             out.extend(l.map(|action| Action::DiscussionsDe { id, action }));
             self.reveils_conv.remove(&Some(id));
             self.reveils_fil.remove(&Some(id));
-            if let Some(a) = &mut self.appels {
-                a.retirer(id);
-            }
         }
-        // Finie, refusée ou déjà ouverte : ses messages ne restent pas ici.
-        let contacts = self.contacts.as_ref();
-        let attendue = |id| contacts.is_some_and(|c| c.en_ouverture(id));
-        self.gardees.retain(|soi, _| soi.is_none_or(attendue));
         let boites: Vec<(Soi, Ik, bool)> = (self.discussions.iter())
             .flat_map(|(soi, d)| d.attentes().map(|(ik, a_jour)| (*soi, ik, a_jour)))
             .filter_map(|(soi, ik, avant)| {

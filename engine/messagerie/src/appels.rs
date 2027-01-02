@@ -1705,9 +1705,9 @@ impl Appels {
         }
     }
 
-    /// Identité ajoutée ouverte, de clé `nous`.
-    pub fn ajouter(&mut self, id: IdIdentite, nous: Ik) {
-        self.nous.insert(Some(id), nous);
+    /// Identité ajoutée ouverte, de clé `nous` ; faux : elle l'était déjà.
+    pub fn ajouter(&mut self, id: IdIdentite, nous: Ik) -> bool {
+        self.nous.insert(Some(id), nous).is_none()
     }
 
     /// Identité ajoutée fermée ; ses appels sont oubliés à part ([`Evenement::Oublier`]).

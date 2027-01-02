@@ -234,7 +234,8 @@ il efface ce que la personne partie a écrit et garde le sien, alors que `fin` e
   messages attendent au serveur **7 jours au plus**, puis sont perdus ; la discussion revient par le point de reprise. L'écran le
   dit au moment du réglage. L'expéditeur voit un message non lu, rien d'autre.
 - Codé dans le moteur le 27 décembre : `HorsLigne` ferme l'identité, ici comme sur un autre appareil ; ouverte hors ligne, elle
-  renouvelle sa clé puis se referme, sans connexion. Sert aussi à l'abonnement arrêté (D42-181).
+  renouvelle sa clé puis se referme, sans connexion. Ses messages gardés se lisent encore et s'effacent à leur heure.
+  Sert aussi à l'abonnement arrêté (D42-181).
 - **Ne pas déranger** (première identité) : une heure de fin dans l'enregistrement de l'appareil (« jusqu'à l'arrêt » : sans fin).
   Rien au serveur. Les messages arrivent ; l'app ne fait ni bruit ni notification, sauf appel à l'aide, Famille et sécurité du
   compte.
