@@ -409,6 +409,22 @@ mod tests {
         }
     }
 
+    /// Début de ce que l'iPhone rend d'une photo redessinée (`app/outils/demarre.dart`).
+    const IPHONE: &str = "ffd8ffe000104a46494600010100004800480000ffe1008c4578696600004d4d002a00000008000501120003\
+0000000100010000011a0005000000010000004a011b00050000000100000052012800030000000100020000\
+87690004000000010000005a00000000000000480000000100000048000000010003a0010003000000010001\
+0000a00200040000000100000400a0030004000000010000080000000000ffed003850686f746f73686f7020\
+332e30003842494d04040000000000003842494d0425000000000010d41d8cd98f00b204e9800998ecf8427e";
+
+    #[test]
+    fn photo_redessinee_par_l_iphone() {
+        let mut o: Vec<u8> = (0..IPHONE.len() / 2)
+            .map(|i| u8::from_str_radix(&IPHONE[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        o.extend(&jpeg(&[])[2..]);
+        assert!(sobre(false, &o));
+    }
+
     #[test]
     fn webp() {
         let riff = |l: &[(&[u8; 4], &[u8])]| {
