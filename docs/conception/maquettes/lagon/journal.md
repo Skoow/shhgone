@@ -340,3 +340,8 @@ Choix faits sur la maquette, entrée par entrée ; en cas d'écart, la plus réc
 - 2 janvier 2027 : une photo ou une vidéo choisie comme document, qui dit où elle a été prise, le dit dans la feuille d'envoi (`ecrans.js`, `envoiedoc` ; dans Lina, Joindre,
   Document) : « Envoyer sans le lieu », puis « Envoyer tel quel ». Sans lieu dedans, et pour tout autre fichier, la feuille ne change pas. Moment écrit : le texte garde une
   marge de chaque côté, même sur l'écran le plus étroit (`retouche.js`).
+
+2 janvier 2027 (D42-309 à D42-319) : quatre onglets (Appels, Carte, Moments, Discussions) sous un en-tête commun ;
+contacts et demandes dans le « + » ; les Moments se parcourent vers le haut, se ferment de côté, vont deux fois plus vite
+tenus ; fiche, Paramètres et Aide en cartes ; photos groupées, accès du téléphone, image noire d'une capture (`pages.js`,
+`envois.js`). Le signe d'âge et la barre au logo des pages sont retirés.

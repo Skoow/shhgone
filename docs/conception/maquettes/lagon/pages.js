@@ -35,11 +35,9 @@ Object.assign(ACT, {
   muetf(x, b) { const m = (x.muet[x.qui] = !x.muet[x.qui]); b.setAttribute("aria-checked", m); $("i", b).innerHTML = ic(m ? "bell-slash" : "bell"); },
   momentsoui(x) { momentsOn = !momentsOn; poseOnglets(); relit(x); },
   dureem(x) { x.feuille(`<h2>Suppression des messages</h2>${choixDuree(x)}${dits([["eye", "Après lecture,", "le contour de l'heure montre le temps qui reste"], ["clock", "Jamais ouvert :", "effacé au bout de 7 jours"]], "")}`); },
-  // Un blocage contesté arrive avec son numéro.
-  contacter(x, b) {
-    const dossier = typeof b === "string" ? b : "";
+  contacter(x) {
     if (contactParti) return x.feuille(`<h2>Nous contacter</h2><div class="dessinf">${duo2("hourglass-medium")}<p><b>Message envoyé</b>Réponse dans l'app, sous 2 semaines à 1 mois.</p></div>${gros("OK", "ferme")}`);
-    x.feuille(`<h2>Nous contacter</h2>${dossier ? `<p class="dossierc">${ic("prohibit")}${dossier}</p>` : `<div class="rang motifsc" role="radiogroup" aria-label="Motif">${MOTIFSC.map((m, i) => `<button role="radio" aria-checked="${!i}" data-a="motifc">${m}</button>`).join("")}</div>`}<textarea class="motlibre" data-s="contacttexte" maxlength="1000" placeholder="Que se passe-t-il ?" aria-label="Message"></textarea>${gr(`<button data-a="capturec">${ic("image")}<span>Joindre une capture</span>${ic("plus")}</button>`, inter("file", `Joindre le journal<small>Ni message, ni contact, ni nom</small>`, "journalc", true))}<button class="gros" data-a="contactok" disabled>Envoyer</button>`);
+    x.feuille(`<h2>Nous contacter</h2><div class="rang motifsc" role="radiogroup" aria-label="Motif">${MOTIFSC.map((m, i) => `<button role="radio" aria-checked="${!i}" data-a="motifc">${m}</button>`).join("")}</div><textarea class="motlibre" data-s="contacttexte" maxlength="1000" placeholder="Que se passe-t-il ?" aria-label="Message"></textarea>${gr(`<button data-a="capturec">${ic("image")}<span>Joindre une capture</span>${ic("plus")}</button>`, inter("file", `Joindre le journal<small>Ni message, ni contact, ni nom</small>`, "journalc", true))}<button class="gros" data-a="contactok" disabled>Envoyer</button>`);
   },
   motifc(x, b) { x.coche(b); },
   capturec(x, b) { b.classList.toggle("jointe"); $("span", b).textContent = b.matches(".jointe") ? "Capture jointe" : "Joindre une capture"; $(".ic:last-child", b).outerHTML = ic(b.matches(".jointe") ? "check" : "plus"); },

@@ -327,6 +327,15 @@ développement seulement : regarder avant d'effacer.
 - **D42-314** (2 janvier 2027), sauvegarde. Sauvegarde locale chiffrée, au choix à la place de celle du serveur. Liste proposée au propriétaire.
 - **D42-315** (2 janvier 2027), Moments et envois. Nombre de vues pour l'auteur ; une capture dans « Contester » ; documents envoyés tels quels par défaut, sans leur lieu si
   le réglage le dit, plus de question à l'envoi ; autorisations du téléphone demandées à la création du compte et revérifiées à chaque ouverture.
+- **D42-316** (2 janvier 2027), signe d'âge et d'activité abandonné (« Oublie l'idée »), retiré de la maquette ; à retirer
+  de l'app (`age.dart`). L'âge donné par le serveur reste en attente de réponse.
+- **D42-317** (2 janvier 2027), « Tous » devient un rond ; icône des catégories recentrée dans une zone plus petite ; nombre
+  sur le coin ou point : à choisir sur image.
+- **D42-318** (2 janvier 2027), dépôt par connexion laissé à 768 Mio : une adresse mobile est partagée par beaucoup de
+  personnes. « Photo de moi sans mon accord » : jamais masquée pour tous au premier signalement, le propriétaire décide.
+- **D42-319** (2 janvier 2027), maquette : compte en haut à gauche avec son menu, contacts dans le « + », fiche et Paramètres en
+  cartes aux icônes sans couleur, Aide avec journal de débogage, accès du téléphone à la création et à l'ouverture,
+  plusieurs photos en un message, appel vidéo à six images et vignettes, compte bloqué sans recours dans l'app.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
