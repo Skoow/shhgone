@@ -1,0 +1,321 @@
+//! Une tête face à un hôte simulé : disque en mémoire, serveur joué par l'essai.
+use super::*;
+
+const VEILLE_: [u8; 32] = [1; 32];
+const CONTENU: [u8; 32] = [2; 32];
+const COMPTE_: [u8; 32] = [3; 32];
+const H: [u8; 16] = [4; 16];
+const AMI: Ik = [7; 32];
+
+type Reponse = Option<(u16, Value)>;
+
+struct Poste {
+    tete: Tete,
+    disque: BTreeMap<String, Vec<u8>>,
+    /// Répond à une requête, selon son chemin ; rien : pas de réseau.
+    serveur: Box<dyn Fn(&str) -> Reponse>,
+    demandees: Vec<String>,
+    t: u64,
+    reveil: Option<u64>,
+    vue: Value,
+    vues: usize,
+    fins: BTreeMap<u64, Value>,
+}
+
+fn recu(v: &Value, o: &[Vec<u8>]) -> Recu {
+    let json = v.to_string().into_bytes();
+    let l = [&json].into_iter().chain(o);
+    let l = l.flat_map(|b| [&(b.len() as u32).to_le_bytes()[..], b].concat());
+    Recu::lire(&l.collect::<Vec<u8>>()).unwrap()
+}
+
+fn lire(mut o: &[u8]) -> (Vec<Value>, Vec<Vec<u8>>) {
+    let mut l = Vec::new();
+    while let Some((n, r)) = o.split_first_chunk() {
+        let (b, r) = r.split_at(u32::from_le_bytes(*n) as usize);
+        l.push(b.to_vec());
+        o = r;
+    }
+    (serde_json::from_slice(&l[0]).unwrap(), l.split_off(1))
+}
+
+const AMIS: [Ik; 2] = [AMI, [6; 32]];
+
+/// Ce qu'un téléphone garde d'un compte déjà ouvert, avec l'heure et les noms de ses amis.
+fn disque() -> BTreeMap<String, Vec<u8>> {
+    let (veille, contenu) = (Coffret::nouveau(&VEILLE_), Coffret::nouveau(&CONTENU));
+    let scelle =
+        sceller_contenu(&hasard(), &COMPTE_, &H, &CONTENU).unwrap_or_else(|_| panic!("sceau"));
+    let compte = Compte {
+        h: H,
+        pseudo: "alice".to_owned(),
+        contenu: scelle,
+        passkey: None,
+        verrou: Verrou {
+            actif: false,
+            ..Verrou::DEFAUT
+        },
+    };
+    let session = Zeroizing::new("jeton".to_owned());
+    let ancre = json!({ "c": b64u(&H), "demarrage": "d", "ecart": 1_798_800_000_000_u64, "t": 1, "exacte": true });
+    let noms = AMIS.map(|ik| json!([b64u(&ik), "bruno"]));
+    let hors_ligne = json!({ "c": b64u(&H), "noms": noms, "vu_masque": false });
+    let mut l = BTreeMap::from([(contenu.etiquette.clone(), scelle.to_vec())]);
+    let l_ = [
+        (&veille, COMPTE, compte.en_octets(Some(&session)).to_vec()),
+        (&veille, ANCRE, ancre.to_string().into_bytes()),
+        (&contenu, "cle", COMPTE_.to_vec()),
+        (&contenu, "hors_ligne", hors_ligne.to_string().into_bytes()),
+    ];
+    for (c, nom, o) in l_ {
+        l.insert(c.range(nom), c.sceller(nom, &o).unwrap().to_vec());
+    }
+    l
+}
+
+/// Le serveur ne rend que les coffres : les contacts s'ouvrent, pas les conversations.
+fn coffres_seuls(chemin: &str) -> Reponse {
+    let mut prive = coffres::Prive::default();
+    let ami = |ik| coffres::Contact::nouveau(ik, "bruno".to_owned(), false, 20_000);
+    prive.premiere.contacts = AMIS.map(ami).into();
+    let profil = coffres::Profil::nouveau("alice".to_owned(), coffres::Langue::Fr);
+    let (s, json) = match chemin.rsplit_once('/')? {
+        ("/api/account/vault", "profile") => (Sorte::Profil, profil.en_json()),
+        ("/api/account/vault", "private") => (Sorte::Prive, prive.en_json()),
+        _ => return None,
+    };
+    let blob = sceller_coffre(s, &Zeroizing::new(COMPTE_), &H, 1, &json.unwrap()).unwrap();
+    Some((200, json!({ "gen": 1, "blob": b64u(&blob) })))
+}
+
+impl Poste {
+    fn demarrer(
+        disque: BTreeMap<String, Vec<u8>>,
+        serveur: impl Fn(&str) -> Reponse + 'static,
+    ) -> Self {
+        let v = json!({ "e": "demarrer", "t": 5, "hote": "localhost", "demarrage": "d", "puce": 0,
+            "veille": 1, "contenu": 2 });
+        let mut r = recu(&v, &[vec![4; 65], VEILLE_.to_vec(), CONTENU.to_vec()]);
+        let gardes = disque
+            .iter()
+            .map(|(k, o)| (k.clone(), Zeroizing::new(o.clone())));
+        let mut tete = Tete::demarrer(&mut r, gardes.collect()).unwrap();
+        let o = tete.suite();
+        let mut p = Self {
+            tete,
+            disque,
+            serveur: Box::new(serveur),
+            demandees: Vec::new(),
+            t: 5,
+            reveil: None,
+            vue: Value::Null,
+            vues: 0,
+            fins: BTreeMap::new(),
+        };
+        p.faire(&o);
+        p
+    }
+
+    fn dire(&mut self, mut v: Value, o: &[Vec<u8>]) {
+        v["t"] = json!(self.t);
+        let o = self.tete.traiter(recu(&v, o)).expect("événement refusé");
+        self.faire(&o);
+    }
+
+    fn demander(&mut self, n: u64, quoi: &str, mut v: Value) {
+        (v["e"], v["n"]) = (json!(quoi), json!(n));
+        self.dire(v, &[b"octets".to_vec()]);
+    }
+
+    /// Toutes les actions d'un coup, puis les réponses de l'hôte, chacune à son tour.
+    fn faire(&mut self, o: &[u8]) {
+        let mut reponses = Vec::new();
+        let (actions, morceaux) = lire(o);
+        for a in actions {
+            let n = &a["n"];
+            match a["a"].as_str().unwrap() {
+                "ranger" => {
+                    for e in a["vider"].as_array().unwrap() {
+                        let e = e.as_str().unwrap();
+                        self.disque.retain(|nom, _| !de_l_etiquette(nom, e));
+                    }
+                    for x in a["l"].as_array().unwrap() {
+                        let nom = x[0].as_str().unwrap().to_owned();
+                        match x[1].as_u64() {
+                            Some(i) => self.disque.insert(nom, morceaux[i as usize].clone()),
+                            None => self.disque.remove(&nom),
+                        };
+                    }
+                    reponses.push((json!({ "e": "range", "n": n, "ok": true }), vec![]));
+                }
+                "trousseau" => reponses.push((json!({ "e": "range", "n": n, "ok": true }), vec![])),
+                "http" => {
+                    let chemin = a["chemin"].as_str().unwrap();
+                    self.demandees.push(chemin.to_owned());
+                    match (self.serveur)(chemin) {
+                        Some((statut, v)) => {
+                            let corps = v.to_string().into_bytes();
+                            let e = json!({ "e": "http", "n": n, "statut": statut, "o": 0 });
+                            reponses.push((e, vec![corps]));
+                        }
+                        None => reponses.push((json!({ "e": "http", "n": n }), vec![])),
+                    }
+                }
+                "ws_ouvrir" => reponses.push((
+                    json!({ "e": "ws_ferme", "c": a["c"], "code": 1006 }),
+                    vec![],
+                )),
+                "reveil" => self.reveil = a["t"].as_u64(),
+                "vue" => {
+                    self.vue = a;
+                    self.vues += 1;
+                }
+                "fin" => {
+                    let n = n.as_u64().unwrap();
+                    assert!(self.fins.insert(n, a).is_none(), "deux réponses à {n}");
+                }
+                _ => {}
+            }
+        }
+        for (v, o) in reponses {
+            self.dire(v, &o);
+        }
+    }
+
+    /// Jusqu'à l'heure `t`, chaque réveil à son tour.
+    fn attendre(&mut self, t: u64) {
+        while let Some(a) = self.reveil.filter(|a| *a <= t) {
+            self.t = self.t.max(a);
+            self.reveil = None;
+            self.dire(json!({ "e": "heure" }), &[]);
+        }
+        self.t = t;
+    }
+
+    fn contacts(&self) -> Vec<&str> {
+        let l = self.vue["compte"]["contacts"].as_array().unwrap();
+        l.iter().map(|c| c["ik"].as_str().unwrap()).collect()
+    }
+}
+
+/// Chaque demande au moteur, avec de quoi être comprise.
+fn demandes() -> Vec<(&'static str, Value)> {
+    let (ik, id, lien) = (b64u(&AMI), b64u(&[8; 16]), b64u(&[9; 16]));
+    let x = json!({ "ik": ik, "id": id, "qui": ik, "groupe": ik, "lien": lien, "texte": "Un nom", "message": "",
+        "pseudo": "bruno", "depot": 1, "oui": true, "couper": false, "minuteur": 3, "delai": 900_000,
+        "jours": 7, "unique": true, "ids": [ik], "reponses": ["a", "b"], "plusieurs": false,
+        "cache": false, "duree": 3_600_000, "choix": [0], "coches": [true], "rang": 0 });
+    let l = [
+        "ajouter",
+        "ajouter_lien",
+        "qr",
+        "lien",
+        "etat_lien",
+        "relever",
+        "accepter",
+        "repondre_demande",
+        "ajouter_contact",
+        "refuser",
+        "bloquer_demande",
+        "bloquer",
+        "debloquer",
+        "reconnaitre",
+        "introuvable",
+        "verrou",
+        "masquer_vu",
+        "creer_groupe",
+        "creer_groupe",
+        "creer_canal",
+        "ouvrir_canal",
+        "entrer_canal",
+        "lien_canal",
+        "membres_canal",
+        "fermer_canal",
+        "inviter",
+        "retirer",
+        "nommer",
+        "renommer_groupe",
+        "minuteur_groupe",
+        "photo_groupe",
+        "membres_invitent",
+        "accord_groupe",
+        "lien_groupe",
+        "couper_groupe",
+        "nommer_lien",
+        "repondre_groupe",
+        "ouvrir_groupe",
+        "demander_groupe",
+        "admettre",
+        "accepter_invitation",
+        "quitter",
+        "ajouter_membre",
+        "sonder",
+        "voter",
+        "ecrire",
+        "modifier",
+        "effacer",
+        "telecharger",
+        "reagir",
+        "epingler",
+        "garder_en_haut",
+        "lister",
+        "cocher",
+        "epingler_fil",
+        "nettoyer",
+        "renvoyer",
+        "lus",
+        "appeler",
+        "raccrocher",
+        "regarder",
+        "piece",
+    ];
+    l.map(|q| (q, x.clone())).into()
+}
+
+#[test]
+fn hors_reseau_chaque_demande_a_une_reponse() {
+    for (cas, serveur) in [
+        ("rien", (|_| None) as fn(&str) -> Reponse),
+        ("les coffres", coffres_seuls),
+    ] {
+        let mut p = Poste::demarrer(disque(), serveur);
+        for (i, (quoi, v)) in demandes().into_iter().enumerate() {
+            p.demander(100 + i as u64, quoi, v);
+        }
+        for i in 1..=3 {
+            p.attendre(i * 120_000);
+        }
+        let l = demandes().into_iter().enumerate();
+        let muettes = l.filter(|(i, _)| !p.fins.contains_key(&(100 + *i as u64)));
+        let muettes: Vec<_> = muettes.map(|(_, (quoi, _))| quoi).collect();
+        assert!(muettes.is_empty(), "répond : {cas}, muettes : {muettes:?}");
+    }
+}
+
+#[test]
+fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
+    for serveur in [(|_| None) as fn(&str) -> Reponse, coffres_seuls] {
+        let mut p = Poste::demarrer(disque(), serveur);
+        let autres = p.contacts().len();
+        let ami = json!({ "ik": b64u(&AMI) });
+        p.demander(1, "bloquer", ami.clone());
+        assert_eq!(p.fins[&1]["ok"], json!({}));
+        for _ in 0..2 {
+            assert!(!p.contacts().contains(&ami["ik"].as_str().unwrap()));
+            let b = &p.vue["compte"]["bloques"];
+            assert_eq!(
+                (&b[0]["ik"], &b[0]["pseudo"]),
+                (&ami["ik"], &json!("bruno"))
+            );
+            p = Poste::demarrer(p.disque, serveur);
+        }
+        p.demander(2, "debloquer", ami);
+        assert_eq!(p.fins[&2]["ok"], json!({}));
+        assert_eq!(
+            (p.contacts().len(), &p.vue["compte"]["bloques"]),
+            (autres, &json!([]))
+        );
+        p.demander(3, "bloquer", json!({ "ik": b64u(&[5; 32]) }));
+        assert_eq!(p.fins[&3]["erreur"], "absent");
+    }
+}

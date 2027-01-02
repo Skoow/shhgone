@@ -17,6 +17,8 @@ use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_salon::{FicheGroupe, SortePiece, id_groupe};
 use std::collections::{BTreeMap, BTreeSet};
 
+const JOUR: u64 = 86_400_000;
+
 /// La fiche, et les liens aux administrateurs.
 pub type Groupe = (FicheGroupe, Vec<LienVu>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
@@ -91,6 +93,21 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         "entrees": entrees.collect::<Vec<_>>(),
         "statut": conv.map(|c| format!("{:?}", c.statut()).to_lowercase()),
     })
+}
+
+/// Bloqués sans réseau : à l'écran comme s'ils l'étaient déjà.
+pub fn bloquer(compte: &mut Value, l: &BTreeMap<Ik, String>, maintenant: u64) {
+    let autre = |v: &Value| !l.keys().any(|ik| v["ik"] == b64u(ik));
+    for x in ["contacts", "discussions", "bloques"] {
+        if let Some(x) = compte[x].as_array_mut() {
+            x.retain(autre);
+        }
+    }
+    if let Some(x) = compte["bloques"].as_array_mut() {
+        let jour = maintenant / JOUR;
+        let l = l.iter();
+        x.extend(l.map(|(ik, x)| json!({ "ik": b64u(ik), "pseudo": x, "jour": jour })));
+    }
 }
 
 pub fn invitation(l: &Ligne) -> Option<&Invite> {

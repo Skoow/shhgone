@@ -126,6 +126,8 @@ enum Pour {
     SegmentHttp(u64),
     /// Code des discussions cachées, compté avant d'être essayé.
     Code(u64, Zeroizing<String>),
+    /// Geste gardé ici, à dire une fois sur le disque.
+    Dit(u64),
     /// Rangement que personne n'attend.
     Rien,
 }
@@ -143,6 +145,8 @@ enum Demande {
     Joindre(u64, Ik, Id),
     /// Lien de groupe en création : le nom à lui donner, ses jours.
     Lier(u64, String, u16),
+    /// Blocage gardé sans réseau, enfin fait.
+    Bloquer(Ik),
     /// Rien à en dire.
     Muette,
 }
@@ -215,7 +219,7 @@ pub struct Tete {
     demandes: BTreeMap<u64, Demande>,
     file: VecDeque<Evenement>,
     /// Demandes qui veulent une ouverture finie.
-    retenus: VecDeque<Evenement>,
+    retenus: VecDeque<(u64, Evenement)>,
     versions: BTreeMap<Id, u64>,
     /// Lignes de discussion gardées, pour effacer toutes celles d'une personne.
     noms: BTreeSet<String>,
@@ -229,6 +233,8 @@ pub struct Tete {
     fins: Vec<Value>,
     local: Option<Secret>,
     cachees: Cachees,
+    /// Bloqués sans réseau, avec leur nom : déjà cachés, à fermer dès les conversations ouvertes.
+    a_bloquer: BTreeMap<Ik, String>,
     appels: Appels,
 
     reveil_app: Option<u64>,
@@ -391,6 +397,7 @@ impl Tete {
             fins: Vec::new(),
             local: None,
             cachees: Cachees::default(),
+            a_bloquer: BTreeMap::new(),
             appels: Appels::default(),
             reveil_app: None,
             a_ouvrir: None,
@@ -738,6 +745,21 @@ impl Tete {
             "recacher" => {
                 self.cachees.montrees = false;
                 self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
+            "bloquer" if self.conversations().is_none() => {
+                let ik = octets(r.mot("ik"))?;
+                // Sans réseau, seuls les noms gardés avec les discussions sont connus.
+                let garde = self.app.as_ref().and_then(|a| a.nom_garde(&ik));
+                let Some(nom) = self.pseudo(&ik).or(garde.map(str::to_owned)) else {
+                    return Some(Err("absent"));
+                };
+                self.a_bloquer.insert(ik, nom);
+                self.garder_blocages(Pour::Dit(n));
+                return Some(Ok(()));
+            }
+            "debloquer" if self.a_bloquer.remove(&octets(r.mot("ik"))?).is_some() => {
+                self.garder_blocages(Pour::Dit(n));
                 return Some(Ok(()));
             }
             "joindre" => return self.joindre(n, r),
@@ -1163,14 +1185,41 @@ impl Tete {
         };
         let e = e?;
         self.demandes.insert(demande, suite);
-        if self.ouverte || matches!(e, Evenement::Discussions(_)) {
-            self.file.push_back(e);
+        let d = self.demandes.values();
+        let s_ouvre = self.a_ouvrir.is_some() || { d }.any(|d| matches!(d, Demande::Ouvrir));
+        if self.ouverte || !s_ouvre || matches!(e, Evenement::Discussions(_)) {
+            self.confier(demande, e);
         } else {
             // L'ouverture finit d'abord, réussie ou non : elle se refait sans attendre son heure.
-            self.retenus.push_back(e);
+            self.retenus.push_back((demande, e));
             self.a_ouvrir = self.a_ouvrir.map(|_| self.t());
         }
         Some(Ok(()))
+    }
+
+    /// Au moteur, s'il a de quoi répondre : sans réseau, ni les contacts ni les conversations ne sont toujours ouverts.
+    fn confier(&mut self, demande: u64, e: Evenement) {
+        let app = self.app.as_ref();
+        let contacts = app.and_then(App::contacts);
+        let peut = match &e {
+            Evenement::Contacts(C::Conversations(_)) | Evenement::Appels(_) => {
+                self.conversations().is_some()
+            }
+            Evenement::Contacts(_) => contacts.is_some(),
+            Evenement::Discussions(_) => app.and_then(App::discussions).is_some(),
+            _ => true,
+        };
+        if peut {
+            self.file.push_back(e);
+        } else {
+            self.rendu(demande, Err("reseau"));
+        }
+    }
+
+    fn rendre_retenus(&mut self) {
+        for (demande, e) in std::mem::take(&mut self.retenus) {
+            self.confier(demande, e);
+        }
     }
 
     /// Appeler demande que l'autre soit un contact ajouté ici ; lui vérifie de son côté que nous le sommes.
@@ -1189,7 +1238,7 @@ impl Tete {
         } else {
             self.reussir(n, json!({}));
         }
-        self.file.push_back(Evenement::Appels(e));
+        self.confier(demande, Evenement::Appels(e));
         Some(Ok(()))
     }
 
@@ -1296,12 +1345,13 @@ impl Tete {
         let demande = self.lien.prendre().numero();
         self.demandes
             .insert(demande, Demande::Joindre(n, ik, piece));
-        self.file.push_back(Evenement::Discussions(D::Envoyer {
+        let e = D::Envoyer {
             demande,
             ik,
             quoi,
             minuteur,
-        }));
+        };
+        self.confier(demande, Evenement::Discussions(e));
     }
 
     /// Octets d'une pièce entière sur ce téléphone.
@@ -1366,24 +1416,27 @@ impl Tete {
         self.dire(json!({ "a": "pieces_garder", "pour": pour, "l": l }));
     }
 
+    fn conversations(&self) -> Option<&conversations::Conversations> {
+        self.app.as_ref()?.contacts()?.conversations()
+    }
+
     fn nos_groupes(&self) -> BTreeSet<Ik> {
-        let c = self.app.as_ref().and_then(App::contacts);
-        let c = c.and_then(|c| c.conversations());
-        c.map_or(BTreeSet::new(), |c| c.groupes().copied().collect())
+        self.conversations()
+            .map_or(BTreeSet::new(), |c| c.groupes().copied().collect())
     }
 
     /// Groupes et canaux.
     fn nos_lieux(&self) -> BTreeSet<Ik> {
-        let c = self.app.as_ref().and_then(App::contacts);
-        let c = c.and_then(|c| c.conversations());
-        let canaux = c.into_iter().flat_map(|c| c.canaux().canaux());
+        let canaux = self
+            .conversations()
+            .into_iter()
+            .flat_map(|c| c.canaux().canaux());
         canaux.copied().chain(self.nos_groupes()).collect()
     }
 
     /// Contact avec qui nous avons une discussion.
     fn joignable(&self, ik: &Ik) -> bool {
-        let c = self.app.as_ref().and_then(App::contacts);
-        let c = c.and_then(|c| c.conversations());
+        let c = self.conversations();
         self.pseudo(ik).is_some() && c.is_some_and(|c| c.en_conversation(ik))
     }
 
@@ -1529,7 +1582,7 @@ impl Tete {
                     preuve,
                 };
                 let e = Evenement::Contacts(C::Conversations(V::Lien(e)));
-                self.file.push_back(e);
+                self.confier(demande, e);
             }
             Fini::Ouverte(n, o) => match o {
                 Some(o) => self.rendre_octets(n, o),
@@ -1941,6 +1994,7 @@ impl Tete {
         self.recues.clear();
         self.local = None;
         self.cachees = Cachees::default();
+        self.a_bloquer.clear();
         self.appels = Appels::default();
         self.a_montrer.clear();
         self.en_route.clear();
@@ -1971,6 +2025,13 @@ impl Tete {
     fn garder_cachees(&mut self, pour: Pour) {
         let o = Zeroizing::new(self.cachees.en_octets());
         self.garder(vec![("cachees".to_owned(), Some(o))], pour);
+    }
+
+    fn garder_blocages(&mut self, pour: Pour) {
+        let l = self.a_bloquer.iter().map(|(ik, x)| (b64u(ik), x));
+        let l: Vec<_> = l.collect();
+        let o = (!l.is_empty()).then(|| Zeroizing::new(json!(l).to_string().into_bytes()));
+        self.garder(vec![("a_bloquer".to_owned(), o)], pour);
     }
 
     /// Sous la clé lisible compte fermé.
@@ -2053,6 +2114,12 @@ impl Tete {
         }
         let [profil, prive] = copies;
         self.local = simples.remove("local");
+        let l = simples.remove("a_bloquer");
+        let l = l.and_then(|o| serde_json::from_slice::<Vec<(String, String)>>(&o).ok());
+        let l = l.into_iter().flatten();
+        self.a_bloquer = l
+            .filter_map(|(ik, x)| Some((octets(Some(&ik))?, x)))
+            .collect();
         let cachees = simples.remove("cachees");
         self.cachees = cachees.and_then(|o| Cachees::lire(&o)).unwrap_or_default();
         self.app = Some(App::nouvelle(Ouverture {
@@ -2189,7 +2256,13 @@ impl Tete {
         let t = self.t();
         match r {
             Ok(()) => {
-                self.file.append(&mut self.retenus);
+                for (ik, nom) in self.a_bloquer.clone() {
+                    let demande = self.lien.prendre().numero();
+                    self.demandes.insert(demande, Demande::Bloquer(ik));
+                    let e = C::Conversations(V::Bloquer { demande, ik, nom });
+                    self.file.push_back(Evenement::Contacts(e));
+                }
+                self.rendre_retenus();
                 self.ouverte = true;
                 self.balayer();
                 self.essais = 0;
@@ -2199,7 +2272,7 @@ impl Tete {
             }
             Err(app::Erreur::Ferme | app::Erreur::EnCours) => {}
             Err(_) => {
-                self.file.append(&mut self.retenus);
+                self.rendre_retenus();
                 self.essais += 1;
                 let attente = (REFAIRE * self.essais).min(REFAIRE_MAX);
                 // Sans heure : la première réponse du serveur la donne.
@@ -2224,7 +2297,7 @@ impl Tete {
 
     fn rendu(&mut self, demande: u64, r: Result<(), Mot>) {
         match self.demandes.remove(&demande) {
-            Some(Demande::Ecran(n) | Demande::Ajouter(n, ..)) => {
+            Some(Demande::Ecran(n) | Demande::Ajouter(n, ..) | Demande::Lier(n, ..)) => {
                 self.rendre(n, r, |()| json!({}));
             }
             Some(Demande::Creer(n, avant)) => {
@@ -2238,6 +2311,10 @@ impl Tete {
                     self.balayer();
                 }
                 self.rendre(n, r, |()| json!({}));
+            }
+            Some(Demande::Bloquer(ik)) if matches!(r, Ok(()) | Err("absent")) => {
+                self.a_bloquer.remove(&ik);
+                self.garder_blocages(Pour::Rien);
             }
             _ => {}
         }
@@ -2642,6 +2719,8 @@ impl Tete {
         }
         let e = match pour {
             Pour::Rien => return,
+            Pour::Dit(n) if ok => return self.reussir(n, json!({})),
+            Pour::Dit(n) => return self.rater(n, "stockage"),
             Pour::Code(n, code) => {
                 if ok && self.cachees.essayer(&code) {
                     self.garder_cachees(Pour::Rien);
@@ -2793,6 +2872,7 @@ impl Tete {
                 heure.unwrap_or(0),
             );
             v["compte"]["seul"] = json!(self.session_finie);
+            vues::bloquer(&mut v["compte"], &self.a_bloquer, heure.unwrap_or(0));
             v["demandes"] = (self.recues.iter())
                 .map(|d| vues::demande(d, &self.groupes))
                 .collect();
@@ -2843,3 +2923,6 @@ impl Tete {
         }
     }
 }
+
+#[cfg(test)]
+mod essais;

@@ -195,6 +195,9 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
   compte s'ouvre. Le nouveau compte garde alors la même clé `veille`, seule à lire l'enregistrement `depart`. Une app modifiée peut ne rien
   effacer chez les autres : elle ne fait que garder ce que la personne a écrit, jamais effacer ce qu'un autre a écrit. Limites : un contact qui nous a
   bloqués ou que nous avons bloqué garde les messages jusqu'à leur heure ; clé du contenu oubliée (24 h sans réseau, D42-251), rien ne part.
+- App ouverte sans réseau : une demande qui a besoin du serveur est refusée « reseau », jamais laissée sans réponse. Bloquer vaut tout de
+  suite : gardé sur l'appareil (`a_bloquer`), caché à l'écran, puis envoyé au serveur avant toute autre demande à l'ouverture suivante des
+  conversations. Limite : tant que le réseau n'est pas revenu, la boîte reste ouverte sur le serveur, et un autre téléphone n'en sait rien.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.
 - Clé de récupération : copiée ou notée, un groupe tiré au hasard se retape avant d'entrer (D42-280).
