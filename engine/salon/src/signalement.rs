@@ -51,12 +51,24 @@ pub enum Motif {
     Sexuel,
     Enfant,
     Autre,
+    /// Et le suivant : pour un Moment public seulement.
+    Violence,
+    SansAccord,
 }
 
 impl Motif {
     pub fn lire(n: u64) -> Option<Self> {
         use Motif::*;
-        let l = [Harcelement, Arnaque, FauxNom, Sexuel, Enfant, Autre];
+        let l = [
+            Harcelement,
+            Arnaque,
+            FauxNom,
+            Sexuel,
+            Enfant,
+            Autre,
+            Violence,
+            SansAccord,
+        ];
         l.into_iter().find(|m| *m as u64 == n)
     }
 }

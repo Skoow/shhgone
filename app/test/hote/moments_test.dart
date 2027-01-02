@@ -102,6 +102,9 @@ void main() {
 
     // Signalé, contesté, supprimé.
     await b.auMoteur('signaler_moment', {'m': p, 'motif': 5});
+    await b.auMoteur('signaler_moment', {'m': v, 'motif': 7});
+    await b.auMoteur('signaler_moment', {'m': q, 'motif': 8});
+    await expectLater(b.auMoteur('signaler_moment', {'m': q, 'motif': 9}), refus('interne'));
     expect([
       for (final x in await liste(b, 'moments', {'ik': ia})) x['m'],
     ], isNot(contains(p)));

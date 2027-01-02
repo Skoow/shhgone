@@ -563,7 +563,7 @@ func TestSignalerMomentRefus(t *testing.T) {
 	b := bancM(t)
 	x, y := b.personne(t, "lea", 40).id, b.personne(t, "tim", 40).id
 	m, _ := b.publier(t, x, MomentPhoto, 1)
-	for _, motif := range []uint8{0, 7} {
+	for _, motif := range []uint8{0, 9, 255} {
 		if err := b.signalerMoment(t, m.M, y, motif); !errors.Is(err, ErrRequete) {
 			t.Error(motif, err)
 		}
@@ -581,6 +581,44 @@ func TestSignalerMomentRefus(t *testing.T) {
 	for nom, j := range map[string][]byte{"rejoué": j, "d'une autre sorte": b.jetonsDe(t, b.compte(t, "qddd"), Recherche, 1)[0]} {
 		if err := b.a.SignalerMoment(r, j); !errors.Is(err, ErrJeton) {
 			t.Error("jeton", nom, err)
+		}
+	}
+}
+
+// Motifs propres aux Moments : au seuil, comme les autres, et sans dossier. « Retirer et bloquer » donne à la personne
+// le plus proche des motifs d'un blocage. Ils ne visent
+// pas une personne.
+func TestMotifsDesMoments(t *testing.T) {
+	b := bancM(t)
+	y := b.personne(t, "zoe", 40).id
+	for _, c := range [][2]int{{7, 1}, {8, 6}} {
+		x := b.personne(t, fmt.Sprintf("auteur%d", c[0]), 40).id
+		m, _ := b.publier(t, x, MomentPhoto, 1)
+		b.masquer(t, m.M, seuilMoment-1)
+		if len(b.vus(t, x)) != 1 {
+			t.Fatal("masqué à neuf")
+		}
+		if err := b.signalerMoment(t, m.M, y, uint8(c[0])); err != nil {
+			t.Fatal(err)
+		}
+		if e := b.mien(t, x, m.M); e == nil || e.Etat != MomentMasque || e.Motif != c[0] || len(b.dossiers(t)) != 0 {
+			t.Fatalf("%+v %+v", e, b.dossiers(t))
+		}
+		if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle())); err != nil {
+			t.Fatal(err)
+		}
+		if l := b.dossiers(t); len(l) != 1 || l[0].Motif != c[0] || len(l[0].Motifs) != 2 {
+			t.Fatalf("%+v", l)
+		}
+		if err := b.a.DeciderMoment(m.M, RetirerBloquerMoment); err != nil {
+			t.Fatal(err)
+		}
+		if l := b.limite(t, x); l == nil || l.Motif != c[1] {
+			t.Fatalf("%+v", l)
+		}
+		r := b.signalement(x, y, uint8(c[0]))
+		if b.a.valide(&r) {
+			t.Fatal("une personne signalée pour le motif d'un Moment")
 		}
 	}
 }

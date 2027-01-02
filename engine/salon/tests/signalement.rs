@@ -79,10 +79,10 @@ fn vecteurs_signalement() {
 
 #[test]
 fn motif_lu_strictement() {
-    let l: Vec<_> = (0..9).filter_map(Motif::lire).collect();
+    let l: Vec<_> = (0..12).filter_map(Motif::lire).collect();
     assert_eq!(
         l.iter().map(|m| *m as u8).collect::<Vec<_>>(),
-        [1, 2, 3, 4, 5, 6]
+        [1, 2, 3, 4, 5, 6, 7, 8]
     );
     assert_eq!(Motif::lire(257), None);
 }

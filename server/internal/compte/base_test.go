@@ -603,12 +603,16 @@ func TestBaseDeChaqueVersion(t *testing.T) {
 		insIdentite(t, db, [16]byte{1}, bytes.Repeat([]byte{2}, 32), 1, jour)
 		if _, err := db.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, ajoutee_mois) SELECT x'01', h, x'01', -7, 0, ? FROM comptes;
 			INSERT INTO enveloppes VALUES(x'01', 0, zeroblob(60));
-			INSERT INTO appareils(h, e, coupe, ajoute_mois, cred) SELECT h, zeroblob(32), 0, ?1, x'01' FROM comptes`, mois); err != nil {
+			INSERT INTO appareils(h, e, coupe, ajoute_mois, cred) SELECT h, zeroblob(32), 0, ?1, x'01' FROM comptes;
+			INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, etat, motif)
+				SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 1, 1, 6 FROM comptes;
+			INSERT INTO signalements_moments SELECT zeroblob(32), m, 6, 1 FROM moments`, mois); err != nil {
 			t.Fatal(v, err)
 		}
 		const compter = `SELECT count(*) FROM comptes UNION ALL SELECT count(*) FROM passkeys UNION ALL SELECT count(*) FROM enveloppes
 			UNION ALL SELECT count(*) FROM appareils UNION ALL SELECT count(*) FROM annuaire UNION ALL SELECT count(*) FROM kp
-			UNION ALL SELECT count(*) FROM annuaire_liens UNION ALL SELECT count(*) FROM demandes`
+			UNION ALL SELECT count(*) FROM annuaire_liens UNION ALL SELECT count(*) FROM demandes
+			UNION ALL SELECT sum(motif) FROM moments UNION ALL SELECT count(*) FROM signalements_moments JOIN moments USING(m)`
 		avant := lignes(t, db, compter)
 		db.Close()
 		if db, err = OuvrirBase(p); err != nil {

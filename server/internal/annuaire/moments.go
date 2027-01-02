@@ -386,7 +386,7 @@ type SignalementMoment struct {
 func (s *Service) SignalerMoment(r SignalementMoment, jeton []byte) error {
 	e := binary.BigEndian.AppendUint32([]byte(EtiquetteMomentSignalement), r.Jour)
 	e = append(append(append(e, r.Auteur[:]...), r.M[:]...), r.Motif)
-	if r.Motif < 1 || r.Motif > motifs || !cleRecente(r.Jour, s.jour(), 0) || !signe(r.Auteur[:], e, r.Sig[:]) {
+	if r.Motif < 1 || r.Motif > motifsMoment || !cleRecente(r.Jour, s.jour(), 0) || !signe(r.Auteur[:], e, r.Sig[:]) {
 		return ErrRequete
 	}
 	if err := s.jetons.verifier(SorteSignalement, jeton); err != nil {
@@ -694,6 +694,13 @@ func (s *Service) DeciderMoment(m [16]byte, d DecisionMoment) error {
 		if _, err := tx.Exec(`UPDATE moments SET etat=?, dossier=0, conteste=iif(conteste=1, 2, conteste), decide_jour=?, texte=NULL WHERE m=?`,
 			etat, int64(s.jour())*jourS, m[:]); err != nil || d != RetirerBloquerMoment {
 			return err
+		}
+		// Les motifs d'un blocage s'arrêtent à motifs : « Harcèlement ou menaces », ou « Autre ».
+		switch motif {
+		case 7:
+			motif = 1
+		case 8:
+			motif = 6
 		}
 		return s.bloquerMotifTx(tx, [16]byte(id), motif)
 	})

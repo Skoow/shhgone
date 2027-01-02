@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/skoow/shhdrop/server/internal/store"
 )
@@ -363,8 +364,8 @@ func coffreCheck(col string) string {
 
 // VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
 // numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
-// 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo.
-const VersionBase = 28
+// 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo ; 29 : motifs 7 et 8 d'un Moment.
+const VersionBase = 29
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -389,12 +390,26 @@ ALTER TABLE sessions DROP COLUMN persistante`
 const schemaPseudo = `ALTER TABLE comptes DROP COLUMN pseudo_jour2;
 ALTER TABLE comptes DROP COLUMN pseudo_jour3`
 
+// schemaMotifs : motifs 7 et 8 d'un Moment ; SQLite ne sait pas changer un CHECK en place. La table fille suit la sienne
+// quand elle change de nom, et s'efface avant elle.
+var schemaMotifs = `DROP INDEX moments_id;
+DROP INDEX moments_fin;
+DROP INDEX moments_dossiers;
+DROP INDEX signalements_moments_m;
+ALTER TABLE moments RENAME TO moments_avant;
+ALTER TABLE signalements_moments RENAME TO signalements_avant;
+` + strings.NewReplacer("motif BETWEEN 0 AND 6", "motif BETWEEN 0 AND 8", "motif BETWEEN 1 AND 6", "motif BETWEEN 1 AND 8").Replace(ddlMoments) + `;
+INSERT INTO moments SELECT * FROM moments_avant;
+INSERT INTO signalements_moments SELECT * FROM signalements_avant;
+DROP TABLE signalements_avant;
+DROP TABLE moments_avant`
+
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // schemas : schéma de départ (version 24), puis une étape par version.
-var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo}
+var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs}
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {

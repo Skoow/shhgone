@@ -735,7 +735,9 @@ $('bannir').addEventListener('submit', (ev) => { ev.preventDefault(); $('bannir-
 
 // ----- Signalements et blocages (D42-208) -----
 
-const MOTIFS = ['Harcèlement ou menaces', 'Arnaque', 'Se fait passer pour quelqu’un', 'Contenu sexuel non voulu', 'Danger pour un enfant', 'Autre'];
+const MOTIFS = ['Harcèlement ou menaces', 'Arnaque', 'Se fait passer pour quelqu’un', 'Contenu sexuel non voulu', 'Danger pour un enfant', 'Autre',
+  // D'un Moment public seulement.
+  'Violence ou menaces', 'Photo de moi sans mon accord'];
 const DUREES = ['', '24 heures', '3 jours', '7 jours', '30 jours'];
 const VUES = { contestent: 'contestent', decider: 'a_decider', cours: 'en_cours' };
 const ETAT_LEVE = 2, ETAT_GARDE = 3;

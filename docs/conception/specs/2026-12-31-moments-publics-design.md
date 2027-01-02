@@ -49,6 +49,8 @@ se fait sans session : il faudra donc un droit anonyme qui dise l'offre sans dir
 
 - **Masqué à 10 comptes différents** de 30 jours au moins, sans dossier. Un compte ne compte qu'une fois ; une identité ajoutée ne compte pas, faute de savoir à qui elle
   appartient.
+- Six motifs : contenu sexuel (4), violence ou menaces (7), haine ou harcèlement (1), danger pour un enfant (5), photo de moi sans mon accord (8), autre (6). Les
+  numéros 1 à 6 sont ceux des personnes ; 7 et 8 n'existent que pour un Moment. Un blocage décidé après l'un d'eux porte « Harcèlement ou menaces » ou « Autre ».
 - **« Danger pour un enfant »** : masqué et dossier au premier signalement, quel que soit le compte.
 - Même réponse si c'est déjà fait, ou si le Moment n'est plus là. L'auteur ne sait ni qui, ni combien.
 
@@ -101,6 +103,8 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 - *Moyenne* : **un seul compte, même neuf, masque trois Moments par jour** avec « danger pour un enfant », et ouvre autant de dossiers. C'est la règle voulue ; « Laisser en ligne » les
   rend, et ils ne se masquent plus seuls.
+- *Moyenne* : **« Photo de moi sans mon accord » attend dix comptes et n'ouvre aucun dossier**, comme tout motif sauf « danger pour un enfant ». La personne sur la photo est
+  souvent seule à signaler : la photo reste visible. Proposé : un dossier au premier signalement, sans masquer.
 - *Moyenne* : dix comptes de 30 jours masquent un Moment le jour même. L'auteur conteste, le propriétaire tranche.
 - *Moyenne* : 10 photos et 10 vidéos font 550 Mio par jour et par identité ; quelques centaines de comptes très actifs rempliraient la place des Moments. À revoir avant l'ouverture.
 - Les Moments comptent dans l'espace de 5 Go, avec les fichiers, par des jetons anonymes (`2027-01-01-gros-fichiers-et-espace-design.md` §3).
@@ -162,7 +166,7 @@ rien ne parte. C'est une **liste fermée** : toute partie du fichier qui ne sert
 | `reprendre_moment` | rien ; après « reseau » seulement | `m` |
 | `moments` | `ik` | `l` : `m`, `sorte`, `fin` (ms) |
 | `ouvrir_moment` | `ik`, `m`, listé depuis l'ouverture de l'app ; trois à la fois | octets, une fois vérifiés |
-| `mes_moments` | rien | `l` : `m`, `etat` (`visible`, `masque`, `retire`), `motif` (1 à 6), `contestation` (`aucune`, `attend`, `repondue`), `fin` |
+| `mes_moments` | rien | `l` : `m`, `etat` (`visible`, `masque`, `retire`), `motif` (1 à 8), `contestation` (`aucune`, `attend`, `repondue`), `fin` |
 | `supprimer_moment` | `m` | rien |
 | `signaler_moment` | `m`, `motif` | rien |
 | `contester_moment` | `m`, `texte` ; octets : clé publique du propriétaire | rien |

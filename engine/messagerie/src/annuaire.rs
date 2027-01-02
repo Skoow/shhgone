@@ -664,7 +664,9 @@ pub fn lire_limite(r: &Reponse) -> Resultat<Option<Limite>> {
         .filter(|n| (1..=4).contains(n));
     Ok(Some(Limite {
         niveau: niveau.ok_or(INVALIDE)?,
-        motif: Motif::lire(n("motif")?).ok_or(INVALIDE)?,
+        motif: Motif::lire(n("motif")?)
+            .filter(|m| *m as u8 <= Motif::Autre as u8)
+            .ok_or(INVALIDE)?,
         debut: n("debut")?,
         fin: n("fin")?,
         etat: match mot("etat") {

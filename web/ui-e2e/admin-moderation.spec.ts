@@ -259,7 +259,7 @@ test("Moments signalés : l'image seulement si on la demande, trois décisions",
   await srv.dispose();
   await demarrer({ SHH_MOMENTS_PUBLICS: "1" });
   const danger = moment("martin_l", { motif: 5 });
-  const retire = moment("ines_b", { video: true, motif: 1, etat: 3, conteste: 1 });
+  const retire = moment("ines_b", { video: true, motif: 8, etat: 3, conteste: 1 });
   const parti = moment("leo_b", { motif: 5, fin: 0 });
   await ouvrir(page, "accueil");
   await expect(page.locator("#feux")).toContainText("3 Moments à juger");
@@ -268,7 +268,7 @@ test("Moments signalés : l'image seulement si on la demande, trois décisions",
   await expect(l).toHaveCount(3);
   await expect(page.locator("#moments-liste").locator("img, video, canvas")).toHaveCount(0);
   await expect(ligne("martin_l")).toContainText("Photo masquée · Danger pour un enfant (1)");
-  await expect(ligne("ines_b")).toContainText("Vidéo retirée · Harcèlement ou menaces (1)");
+  await expect(ligne("ines_b")).toContainText("Vidéo retirée · Photo de moi sans mon accord (1)");
   await expect(ligne("ines_b")).toContainText("Conteste");
   await expect(ligne("leo_b")).toContainText("supprimée par l’auteur");
   const d = page.locator("#lecture");
