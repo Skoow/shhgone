@@ -98,7 +98,7 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         sorties.keys.toList().forEach { runCatching { fermer(it, garde = false) } }
     }
 
-    private fun avec(permission: String, suite: (Boolean) -> Unit) {
+    fun avec(permission: String, suite: (Boolean) -> Unit) {
         if (activite.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return suite(true)
         if (accord != null) return suite(false)
         accord = suite
@@ -141,49 +141,6 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
             require(uri.scheme == ContentResolver.SCHEME_CONTENT)
             redessiner(resolveur.openInputStream(uri)!!.use { it.readBytes() }, COTE)
         }
-    }
-
-    private fun redessiner(o: ByteArray, cote: Int): ByteArray {
-        val image = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(o))) { d, i, _ ->
-                val (l, h) = i.size.width to i.size.height
-                val e = echelle(l, h, cote)
-                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                d.setTargetSize(max(1, (l * e).toInt()), max(1, (h * e).toInt()))
-            }
-        } else {
-            lireAncien(o, cote)
-        }
-        val b = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-        Canvas(b).apply {
-            drawColor(Color.WHITE)
-            drawBitmap(image, 0f, 0f, null)
-        }
-        return ByteArrayOutputStream().also { check(b.compress(Bitmap.CompressFormat.JPEG, 85, it)) }.toByteArray()
-    }
-
-    private fun echelle(l: Int, h: Int, cote: Int) = min(1f, cote / max(l, h).toFloat())
-
-    /** Avant Android 9, l'image se réduit et se redresse à la main. */
-    private fun lireAncien(octets: ByteArray, cote: Int): Bitmap {
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        fun lis() = BitmapFactory.decodeByteArray(octets, 0, octets.size, o)
-        lis()
-        o.inSampleSize = max(1, max(o.outWidth, o.outHeight) / cote)
-        o.inJustDecodeBounds = false
-        val b = lis()!!
-        val sens = ExifInterface(octets.inputStream())
-            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        val m = Matrix().apply {
-            echelle(b.width, b.height, cote).let { setScale(it, it) }
-            postRotate(when (sens) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            })
-        }
-        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
     }
 
     // --- fichier à envoyer : le sélecteur du système ne donne que celui qui est choisi, sans permission ; lu où il est.
@@ -286,17 +243,6 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
                 it.readFully(o)
             }
         }
-    }
-
-    private class Memoire(private val o: ByteArray) : MediaDataSource() {
-        override fun getSize() = o.size.toLong()
-        override fun readAt(de: Long, vers: ByteArray, a: Int, n: Int): Int {
-            if (de >= o.size) return -1
-            val k = min(n, o.size - de.toInt())
-            o.copyInto(vers, a, de.toInt(), de.toInt() + k)
-            return k
-        }
-        override fun close() = Unit
     }
 
     @Suppress("DEPRECATION")
@@ -418,4 +364,60 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         const val DOSSIER = "Téléchargements"
         val ANCIEN = Regex("shhgone-?\\d+\\.part")
     }
+}
+
+/** En JPEG, [cote] points au plus : ni lieu, ni date, ni appareil. */
+internal fun redessiner(o: ByteArray, cote: Int): ByteArray {
+    val image = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(o))) { d, i, _ ->
+            val (l, h) = i.size.width to i.size.height
+            val e = echelle(l, h, cote)
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            d.setTargetSize(max(1, (l * e).toInt()), max(1, (h * e).toInt()))
+        }
+    } else {
+        lireAncien(o, cote)
+    }
+    val b = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+    Canvas(b).apply {
+        drawColor(Color.WHITE)
+        drawBitmap(image, 0f, 0f, null)
+    }
+    return ByteArrayOutputStream().also { check(b.compress(Bitmap.CompressFormat.JPEG, 85, it)) }.toByteArray()
+}
+
+private fun echelle(l: Int, h: Int, cote: Int) = min(1f, cote / max(l, h).toFloat())
+
+/** Avant Android 9, l'image se réduit et se redresse à la main. */
+private fun lireAncien(octets: ByteArray, cote: Int): Bitmap {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    fun lis() = BitmapFactory.decodeByteArray(octets, 0, octets.size, o)
+    lis()
+    o.inSampleSize = max(1, max(o.outWidth, o.outHeight) / cote)
+    o.inJustDecodeBounds = false
+    val b = lis()!!
+    val sens = ExifInterface(octets.inputStream())
+        .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    val m = Matrix().apply {
+        echelle(b.width, b.height, cote).let { setScale(it, it) }
+        postRotate(when (sens) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        })
+    }
+    return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+}
+
+/** Un son ou une vidéo sans fichier. */
+internal class Memoire(private val o: ByteArray) : MediaDataSource() {
+    override fun getSize() = o.size.toLong()
+    override fun readAt(de: Long, vers: ByteArray, a: Int, n: Int): Int {
+        if (de >= o.size) return -1
+        val k = min(n, o.size - de.toInt())
+        o.copyInto(vers, a, de.toInt(), de.toInt() + k)
+        return k
+    }
+    override fun close() = Unit
 }

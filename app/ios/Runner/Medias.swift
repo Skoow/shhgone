@@ -79,7 +79,8 @@ final class Medias: NSObject {
     }
   }
 
-  private func redessine(_ o: Data, _ cote: Int) throws -> Data {
+  /// En JPEG, [cote] points au plus : ni lieu, ni date, ni appareil.
+  func redessine(_ o: Data, _ cote: Int) throws -> Data {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceThumbnailMaxPixelSize: cote,
@@ -344,7 +345,7 @@ private func horsSauvegarde(_ u: URL) throws {
 }
 
 extension Optional {
-  fileprivate func exige() throws -> Wrapped {
+  func exige() throws -> Wrapped {
     guard let self else { throw Refus() }
     return self
   }

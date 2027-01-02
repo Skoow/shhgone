@@ -1,6 +1,6 @@
 import XCTest
 
-/// Répond au système à la place de la personne pendant `outils/demarre.dart` : la photo d'essai, le micro, le dossier.
+/// Répond au système à la place de la personne pendant `outils/demarre.dart` : la photo d'essai, le micro, le dossier, la caméra.
 final class Essai: XCTestCase {
   private let app = XCUIApplication(bundleIdentifier: "com.shhgone.app")
 
@@ -16,6 +16,8 @@ final class Essai: XCTestCase {
     touche(app.buttons["Open"].firstMatch, app)
     sleep(5)
     if app.buttons["Open"].exists { XCTFail("dossier pas ouvert ;" + vu(app)) }
+    // La caméra, demandée même là où il n'y en a pas.
+    touche(systeme.alerts.buttons["Allow"], systeme)
     XCTAssert(app.buttons["Créer un compte"].waitForExistence(timeout: 60))
     selecteur()
   }

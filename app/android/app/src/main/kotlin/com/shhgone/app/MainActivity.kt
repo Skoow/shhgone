@@ -10,6 +10,8 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private lateinit var medias: Medias
+    private lateinit var camera: Camera
+    private lateinit var lecteur: Lecteur
 
     override fun onCreate(etat: Bundle?) {
         // Jamais de vignette dans les apps récentes. Avant Android 13, l'empêcher refuse aussi toute capture ; depuis, seul
@@ -42,6 +44,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/systeme").setMethodCallHandler { appel, rend ->
             when (appel.method) {
                 "partage" -> partage(this, appel.arguments as String)
+                "reglages" -> reglages(this)
                 "signal" -> signal(appel.arguments as ByteArray)
                 else -> return@setMethodCallHandler rend.notImplemented()
             }
@@ -49,6 +52,11 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/plateforme").setMethodCallHandler(Plateforme(this))
         MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/medias").setMethodCallHandler(medias)
+        val vue = MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/camera")
+        camera = Camera(this, medias, moteur.renderer, vue)
+        vue.setMethodCallHandler(camera)
+        lecteur = Lecteur(this, moteur.renderer)
+        MethodChannel(moteur.dartExecutor.binaryMessenger, "shhgone/lecteur").setMethodCallHandler(lecteur)
     }
 
     @Deprecated("Android")
@@ -63,7 +71,15 @@ class MainActivity : FlutterActivity() {
         medias.reponse(code, accords)
     }
 
+    override fun onStop() {
+        camera.dors()
+        lecteur.dors()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        camera.quitte()
+        lecteur.quitte()
         medias.quitte()
         super.onDestroy()
     }

@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let plateforme = Plateforme()
   private let medias = Medias()
+  private var camera: Camera?
+  private var lecteur: Lecteur?
   /// Gardé le temps de jouer.
   private var signal: AVAudioPlayer?
   /// La clé ou un code est à l'écran.
@@ -33,6 +35,12 @@ import UniformTypeIdentifiers
       .setMethodCallHandler(plateforme.traite)
     FlutterMethodChannel(name: "shhgone/medias", binaryMessenger: prise.messenger())
       .setMethodCallHandler(medias.traite)
+    camera = Camera(
+      medias, prise.textures(), FlutterMethodChannel(name: "shhgone/camera", binaryMessenger: prise.messenger()))
+    let lecteur = Lecteur(prise.textures())
+    self.lecteur = lecteur
+    FlutterMethodChannel(name: "shhgone/lecteur", binaryMessenger: prise.messenger())
+      .setMethodCallHandler(lecteur.traite)
     FlutterMethodChannel(name: "shhgone/abri", binaryMessenger: prise.messenger()).setMethodCallHandler {
       [weak self] appel, rend in
       self?.abri = appel.arguments as? Bool ?? false
@@ -42,6 +50,8 @@ import UniformTypeIdentifiers
       [weak self] appel, rend in
       switch appel.method {
       case "partage": Self.partage(appel.arguments as? String ?? "")
+      // Les permissions s'y redonnent.
+      case "reglages": URL(string: UIApplication.openSettingsURLString).map { UIApplication.shared.open($0) }
       case "signal":
         // La session de son reste celle de l'appel.
         self?.signal = (appel.arguments as? FlutterStandardTypedData).flatMap { try? AVAudioPlayer(data: $0.data) }

@@ -32,8 +32,10 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Pour prendre une photo ou filmer une vidéo, seulement quand vous ouvrez l'appareil photo.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pour enregistrer un vocal, seulement pendant que vous parlez.</string>
+	<string>Pour enregistrer un vocal ou le son d'une vidéo, seulement pendant que vous enregistrez.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
