@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:flutter/services.dart';
@@ -62,7 +63,8 @@ Future<void> _premier(Plateforme p) async {
 
 /// Ce qui ne doit se lire dans aucun fichier : un morceau de chaque clé, photo, vocal et film de l'essai.
 final _secrets = <String, Uint8List>{};
-void _secret(String nom, Uint8List o) => _secrets[nom] = Uint8List.sublistView(o, o.length ~/ 2, o.length ~/ 2 + 24);
+void _secret(String nom, Uint8List o) =>
+    _secrets[nom] = Uint8List.sublistView(o, o.length ~/ 2, min(o.length, o.length ~/ 2 + 24));
 
 Future<void> _disque(Plateforme p) async {
   final support = Directory((await p.telephone()).dossier).parent,
