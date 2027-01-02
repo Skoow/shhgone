@@ -8,6 +8,7 @@ import 'package:shhgone/hote/camera.dart';
 import 'package:shhgone/hote/lecteur.dart';
 import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/plateforme.dart';
+import 'package:shhgone/hote/traces.dart';
 import 'package:shhgone/main.dart' as app;
 
 import 'film_essai.dart';
@@ -161,7 +162,10 @@ Future<void> _camera() async {
   await Future<void>.delayed(const Duration(seconds: 1));
   for (final ou in ['dos', 'devant']) {
     final o = (await c.photo())!.image!, i = await decodeImageFromList(o);
-    _verifie(!String.fromCharCodes(o.take(2000)).contains('Exif'), 'photo de $ou, ${i.width} x ${i.height}, sans Exif');
+    _verifie(
+      _memes(photoSobre(o), o),
+      'photo de $ou, ${i.width} x ${i.height} : ni lieu, ni appareil, ni date, ni réglages',
+    );
     final v = _taille();
     _verifie(i.height > i.width == v.height > v.width, 'photo tournée comme la visée, $v');
     c.retourne();
@@ -172,6 +176,9 @@ Future<void> _camera() async {
   final f = (await c.arrete())!;
   _dit('film de ${f.film!.inMilliseconds} ms, ${f.video!.length} octets, ${f.muet ? 'sans son' : 'avec son'}');
   _verifie((f.film!.inMilliseconds - 4000).abs() < 1500, 'durée du film');
+  Future<Uint8List> lis(int de, int n) async => Uint8List.sublistView(f.video!, de, de + n);
+  final sobre = await FilmSobre.de(lis, f.video!.length);
+  _verifie(_memes(sobre.passe(0, f.video!), f.video!), 'film : ni lieu, ni appareil, ni date');
   // Éteinte pendant la veille, puis rallumée.
   c.veille(true);
   await Future<void>.delayed(const Duration(seconds: 1));

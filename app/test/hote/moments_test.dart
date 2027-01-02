@@ -70,7 +70,7 @@ void main() {
     skip: sauf,
     timeout: const Timeout(Duration(minutes: 3)),
     () async {
-      final (_, a, b) = await deux();
+      final (_, a, b) = await deux([MediasEssai(), MediasEssai()]);
       final ia = a.moi.id, ib = b.moi.id, ouverts = <Uint8List>[];
       final premiere = jpeg(const [1]);
       TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(

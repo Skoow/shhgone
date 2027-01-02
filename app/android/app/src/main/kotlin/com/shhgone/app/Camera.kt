@@ -261,14 +261,15 @@ class Camera(
                 }
             }, systeme)
             val q = demande(CameraDevice.TEMPLATE_STILL_CAPTURE, jpeg.surface)
-            q.set(CaptureRequest.JPEG_ORIENTATION, droit())
+            // Tournée par nous : des caméras oublient de le faire.
+            q.set(CaptureRequest.JPEG_ORIENTATION, 0)
             session!!.capture(q.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureFailed(s: CameraCaptureSession, r: CaptureRequest, e: CaptureFailure) {
                     f.completeExceptionally(IOException())
                 }
             }, systeme)
         }
-        return redessiner(o, COTE)
+        return redessiner(o, COTE, droit())
     }
 
     private fun filmer(debit: Int, son: Boolean) {

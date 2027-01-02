@@ -366,8 +366,8 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     }
 }
 
-/** En JPEG, [cote] points au plus : ni lieu, ni date, ni appareil. */
-internal fun redessiner(o: ByteArray, cote: Int): ByteArray {
+/** En JPEG, [cote] points au plus, tournée de [droit] degrés : ni lieu, ni date, ni appareil. */
+internal fun redessiner(o: ByteArray, cote: Int, droit: Int = 0): ByteArray {
     val image = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(o))) { d, i, _ ->
             val (l, h) = i.size.width to i.size.height
@@ -378,9 +378,13 @@ internal fun redessiner(o: ByteArray, cote: Int): ByteArray {
     } else {
         lireAncien(o, cote)
     }
-    val b = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+    val (l, h) = if (droit % 180 == 0) image.width to image.height else image.height to image.width
+    val b = Bitmap.createBitmap(l, h, Bitmap.Config.ARGB_8888)
     Canvas(b).apply {
         drawColor(Color.WHITE)
+        translate(l / 2f, h / 2f)
+        rotate(droit.toFloat())
+        translate(-image.width / 2f, -image.height / 2f)
         drawBitmap(image, 0f, 0f, null)
     }
     return ByteArrayOutputStream().also { check(b.compress(Bitmap.CompressFormat.JPEG, 85, it)) }.toByteArray()
