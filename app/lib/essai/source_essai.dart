@@ -42,6 +42,10 @@ class SourceEssai extends Source {
 
   @override
   var clesPerdues = false;
+  @override
+  var sansCompte = false;
+  @override
+  Bannissement? banni;
 
   /// La réponse au changement de clé se perd.
   var perdue = false;
@@ -1267,7 +1271,11 @@ class SourceEssai extends Source {
   @override
   Future<({String cle, bool confirmee})?> changeClef() async => refuse ? null : (cle: _clef, confirmee: !perdue);
   @override
-  Future<String> codeTelephone() async => _fixe != null ? '79136865' : '${10000000 + _hasard.nextInt(89999999)}';
+  Future<String> codeTelephone() async => refuse
+      ? ''
+      : _fixe != null
+      ? '79136865'
+      : '${10000000 + _hasard.nextInt(89999999)}';
   final _hasard = Random();
   @override
   void renomme(String nom) {
@@ -1519,8 +1527,10 @@ class SourceEssai extends Source {
   Future<Photo?> choisisPhoto() async => Photo(paysage);
 
   /// Sans caméra : toujours le même paysage.
+  /// Le temps que met la caméra à commencer.
+  Future<void>? cameraPrete;
   @override
-  Future<Camera?> ouvreCamera() async => refuse ? null : _CameraEssai();
+  Future<Camera?> ouvreCamera() async => refuse ? null : _CameraEssai(cameraPrete);
 
   final _prise = ValueNotifier<Prise?>(null);
   Prise? _jetee;
@@ -2194,6 +2204,8 @@ class SourceEssai extends Source {
 }
 
 class _CameraEssai implements Camera {
+  _CameraEssai(this.prete);
+  final Future<void>? prete;
   final _temps = Stopwatch(), _face = ValueNotifier(false);
   @override
   Widget get vue => ValueListenableBuilder(
@@ -2209,6 +2221,7 @@ class _CameraEssai implements Camera {
   Future<Photo?> photo() async => Photo(paysage);
   @override
   Future<bool> filme() async {
+    await prete;
     _temps.start();
     return true;
   }

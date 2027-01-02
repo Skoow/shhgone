@@ -155,6 +155,9 @@ void main() {
     await ecrans['signalenvoye']!(t);
     expect(find.text('Pour un enfant\u202f: le 119'), findsOne);
     await touche(t, "J'ai compris");
+    // Le mot du blocage couvre l'en-tête le temps de se lire.
+    await t.pump(const Duration(seconds: 3));
+    await pose(t);
     s
       ..signaleAvec('a', '', '', const [])
       ..signaleAvec('b', '', '', const []);

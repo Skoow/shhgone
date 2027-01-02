@@ -1,7 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../commun/annonce.dart';
+import '../commun/compte_fini.dart';
 import '../commun/demande.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
@@ -79,10 +78,9 @@ class EcranAPropos extends StatelessWidget {
           Ligne(
             'chat-text',
             'Nous écrire',
-            valeur: 'contact@shhgone.com',
+            valeur: adresseContact,
             onTap: () {
-              Clipboard.setData(const ClipboardData(text: 'contact@shhgone.com'));
-              dit(context, 'Adresse copiée', icone: 'copy');
+              copieMot(context, adresseContact, 'Adresse copiée');
             },
           ),
         ]),

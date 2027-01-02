@@ -37,7 +37,10 @@ const _blanc = Color(0xFFFFFFFF);
 
 /// Un message : son contenu, son pied (heure, coches, temps restant), ses réactions, son épingle.
 class Bulle extends StatelessWidget {
-  const Bulle(this.m, {super.key, required this.d, this.actif = true});
+  const Bulle(this.m, {super.key, required this.d, this.actif = true, this.onTap, this.onLongPress});
+
+  /// Les gestes de la bulle, redits au lecteur d'écran avec son auteur.
+  final VoidCallback? onTap, onLongPress;
   final Message m;
   final Discussion d;
 
@@ -205,14 +208,19 @@ class Bulle extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Transform.translate(
-                      offset: const Offset(-14, 0),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 9),
-                        child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomLeft,
+                        child: Transform.translate(
+                          offset: const Offset(-14, 0),
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 9),
+                            child: _Reactions(m, fond: fond, onTap: memeReaction, onTous: qui),
+                          ),
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     Transform.translate(
                       offset: const Offset(7, 0),
                       child: Padding(padding: const EdgeInsets.only(bottom: 5), child: pied),
@@ -238,6 +246,8 @@ class Bulle extends StatelessWidget {
     }
     return Semantics(
       container: true,
+      onTap: onTap,
+      onLongPress: onLongPress,
       label: '${moi ? 'Vous' : (s.personne(m.de)?.nom ?? '')}${epingle ? ', épinglé' : ''}',
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: epingle ? 112 : 0),

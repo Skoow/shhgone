@@ -27,7 +27,7 @@ void main() {
     await ecrans['bloquer']!(t);
     s.refuse = true;
     await touche(t, find.text('Bloquer').last);
-    expect(find.textContaining('blocage raté'), findsOne);
+    expect(find.textContaining("n'est pas bloqué, à refaire"), findsOne);
     expect(s.discussion('lina'), isNotNull);
   });
 

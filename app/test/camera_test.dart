@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -28,6 +30,26 @@ void main() {
     expect(s.messages('lina'), hasLength(n), reason: 'rien ne part sans Envoyer');
     await touche(t, 'Envoyer');
     expect((s.messages('lina').last.contenu as Photo).film, isNotNull);
+  });
+
+  testWidgets("l'app quittée pendant que la caméra commence : rien ne se filme derrière un autre écran", (t) async {
+    final s = await ouvre(t), prete = Completer<void>();
+    s.cameraPrete = prete.future;
+    await ecrans['filme']!(t);
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    prete.complete();
+    await t.pump();
+    await t.pump();
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await pose(t);
+    expect(find.bySemanticsLabel('Arrêter'), findsNothing);
+    expect(find.bySemanticsLabel('Ouvrir la vidéo'), findsOne);
   });
 
   testWidgets('le retardateur compte, puis prend ; un toucher pendant le compte annule', (t) async {

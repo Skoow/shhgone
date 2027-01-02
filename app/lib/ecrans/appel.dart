@@ -42,11 +42,28 @@ class _DirectState extends State<Direct> {
   Route<void>? _page;
   var _enCours = false, _ouverte = true;
   EtatDirect? _etat;
+  Source? _s;
+
+  void _dit(Suite x) {
+    final (texte, icone) = switch (x) {
+      Suite.attente => ('En cours…', 'clock'),
+      Suite.faite => ('Fait', 'check'),
+      Suite.ratee => ('Non fait, à refaire', 'x-circle'),
+    };
+    dit(widget.nav.currentContext!, texte, icone: icone, reste: x == Suite.attente);
+  }
+
+  @override
+  void dispose() {
+    _s?.suite = null;
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final s = Donnees.of(context), oui = s.appel != null, ouverte = s.porte == Porte.ouverte;
+    final s = _s = Donnees.of(context)..suite = _dit;
+    final oui = s.appel != null, ouverte = s.porte == Porte.ouverte;
     if (_ouverte && !ouverte) _apres(_vide);
     if (oui && !_enCours) _apres(_montre);
     if (!oui && _enCours) _apres(_ferme);

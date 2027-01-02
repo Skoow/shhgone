@@ -605,7 +605,14 @@ Future<void> bloque(BuildContext context, Personne p) async {
   if (nav.mounted) await bloqueDit(nav.context, s, p);
 }
 
-/// Bloque, et prévient si le serveur ne l'a pas fait.
+/// Ne dit « bloqué » qu'une fois le serveur d'accord.
 Future<void> bloqueDit(BuildContext context, Source s, Personne p) async {
-  if (!await s.bloque(p.id) && context.mounted) dit(context, '${p.nom} : blocage raté, à refaire', icone: 'x-circle');
+  dit(context, 'Blocage de ${p.nom}…', icone: 'clock', reste: true);
+  final fait = await s.bloque(p.id);
+  if (!context.mounted) return;
+  dit(
+    context,
+    fait ? '${p.nom} ne peut plus écrire' : "${p.nom} n'est pas bloqué, à refaire",
+    icone: fait ? 'prohibit' : 'x-circle',
+  );
 }

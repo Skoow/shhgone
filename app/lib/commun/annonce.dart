@@ -9,8 +9,9 @@ import 'composants.dart';
 
 OverlayEntry? _ici;
 
-/// Un mot en haut de l'écran, qui repart seul. [annule] : un bouton pour revenir en arrière.
-void dit(BuildContext context, String texte, {required String icone, VoidCallback? annule}) {
+/// Un mot en haut de l'écran, qui repart seul. [annule] : un bouton pour revenir en arrière. [reste] : jusqu'au
+/// mot suivant, pour un geste en attente.
+void dit(BuildContext context, String texte, {required String icone, VoidCallback? annule, bool reste = false}) {
   final th = context.getInheritedWidgetOfExactType<Th>()!, m = MediaQuery.of(context);
   _ici?.remove();
   late final OverlayEntry e;
@@ -24,7 +25,7 @@ void dit(BuildContext context, String texte, {required String icone, VoidCallbac
     builder: (_) => Th(
       c: th.c,
       police: th.police,
-      child: _Annonce(texte, icone: icone, annule: annule, haut: m.padding.top, fini: ote),
+      child: _Annonce(texte, icone: icone, annule: annule, reste: reste, haut: m.padding.top, fini: ote),
     ),
   );
   (Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context).overlay!).insert(e);
@@ -32,9 +33,17 @@ void dit(BuildContext context, String texte, {required String icone, VoidCallbac
 }
 
 class _Annonce extends StatefulWidget {
-  const _Annonce(this.texte, {required this.icone, required this.annule, required this.haut, required this.fini});
+  const _Annonce(
+    this.texte, {
+    required this.icone,
+    required this.annule,
+    required this.reste,
+    required this.haut,
+    required this.fini,
+  });
   final String texte, icone;
   final double haut;
+  final bool reste;
   final VoidCallback? annule;
   final VoidCallback fini;
 
@@ -44,18 +53,18 @@ class _Annonce extends StatefulWidget {
 
 class _AnnonceState extends State<_Annonce> with SingleTickerProviderStateMixin {
   late final _la = AnimationController(vsync: this, duration: t3)..forward();
-  late final Timer _temps;
+  Timer? _temps;
 
   @override
   void initState() {
     super.initState();
-    _temps = Timer(Duration(seconds: widget.annule == null ? 3 : 5), _part);
+    if (!widget.reste) _temps = Timer(Duration(seconds: widget.annule == null ? 3 : 5), _part);
   }
 
   @override
   void dispose() {
     if (_ici?.mounted == false) _ici = null;
-    _temps.cancel();
+    _temps?.cancel();
     _la.dispose();
     super.dispose();
   }

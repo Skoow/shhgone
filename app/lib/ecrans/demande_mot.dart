@@ -36,6 +36,7 @@ class _Demande extends StatefulWidget {
 class _DemandeState extends State<_Demande> {
   static const _max = 200;
   final _mot = TextEditingController();
+  var _attend = false;
 
   @override
   void dispose() {
@@ -44,9 +45,11 @@ class _DemandeState extends State<_Demande> {
   }
 
   Future<void> _envoie() async {
+    setState(() => _attend = true);
     final nav = Navigator.of(context), p = widget.p;
     final parti = await Donnees.lis(context).ecrisDemande(p, _mot.text.trim());
     if (!mounted) return;
+    setState(() => _attend = false);
     if (!parti) return dit(context, 'Demande non envoyée', icone: 'x-circle');
     dit(context, 'Demande envoyée à ${p.nom}', icone: 'demande');
     nav.pop();
@@ -104,7 +107,7 @@ class _DemandeState extends State<_Demande> {
           ),
         ),
         const SizedBox(height: 18),
-        Gros('Envoyer la demande', onTap: _envoie),
+        Gros('Envoyer la demande', onTap: _attend ? null : _envoie),
       ],
     );
   }

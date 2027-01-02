@@ -615,7 +615,8 @@ void main() {
     await touche(t, 'Fermer');
     await touche(t, find.bySemanticsLabel(RegExp('^Amis,')));
     expect(find.text('Papa').hitTestable(), findsNothing);
-    await tiens(t, 'Amis');
+    await t.longPress(find.bySemanticsLabel(RegExp('^Amis,')));
+    await pose(t);
     await touche(t, find.text('Supprimer'));
     expect(find.text('Papa').hitTestable(), findsOne);
     await t.pump(const Duration(seconds: 6));

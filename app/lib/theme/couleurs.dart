@@ -269,7 +269,6 @@ class Couleurs {
   /// Ce qui se détache sur de la glace, sans en être.
   Color get creuxGlace => encre.withValues(alpha: nuit ? .11 : .07);
   Color get bouclier => const Color(0xFF1557C0);
-  Color get bouclierPerdu => const Color(0xFFCF2F4B);
   Color get systeme => _jn(0xFFF2B705, 0xFFF7C62F);
   Color get surSysteme => _jn(0xFF2A1E00, 0xFF1E1600);
   Color get manque => const Color(0xFFD42C47);

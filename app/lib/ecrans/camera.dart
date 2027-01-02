@@ -66,7 +66,7 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
     duration: widget.max,
     animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener((e) => e == AnimationStatus.completed ? _arrete() : null);
-  var _mode = _Mode.photo, _lampe = false, _eclair = false, _occupe = false;
+  var _mode = _Mode.photo, _lampe = false, _eclair = false, _occupe = false, _derriere = false;
   var _retard = 0, _reste = 0;
   Timer? _compte;
 
@@ -90,7 +90,8 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
   /// La caméra ne filme pas derrière un autre écran.
   @override
   void didChangeAppLifecycleState(AppLifecycleState e) {
-    if (e != AppLifecycleState.paused) return;
+    _derriere = e == AppLifecycleState.paused;
+    if (!_derriere) return;
     _annule();
     if (_filme) _arrete();
   }
@@ -127,6 +128,7 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
       if (!mounted) return;
       if (oui) _film.forward(from: 0);
       setState(() => _occupe = false);
+      if (oui && _derriere) return _arrete();
       return oui ? null : _rate();
     }
     setState(() => _eclair = true);

@@ -648,16 +648,19 @@ class _ConversationState extends State<_Conversation> {
                                       opacity: _edite == null || _edite!.id == x.id ? 1 : .22,
                                       child: ConstrainedBox(
                                         constraints: BoxConstraints(maxWidth: (m.size.width - 24) * .78),
-                                        child: Semantics(
-                                          onLongPress: parti ? null : () => _menu(x, d),
+                                        child: GestureDetector(
+                                          excludeFromSemantics: true,
                                           onTap: d.notes && !parti ? () => _menu(x, d) : null,
-                                          child: GestureDetector(
-                                            excludeFromSemantics: true,
-                                            onTap: d.notes && !parti ? () => _menu(x, d) : null,
-                                            onLongPress: parti ? null : () => _menu(x, d),
-                                            child: KeyedSubtree(
-                                              key: _cles[x.id] ??= GlobalKey(),
-                                              child: RepaintBoundary(child: Bulle(x, d: d)),
+                                          onLongPress: parti ? null : () => _menu(x, d),
+                                          child: KeyedSubtree(
+                                            key: _cles[x.id] ??= GlobalKey(),
+                                            child: RepaintBoundary(
+                                              child: Bulle(
+                                                x,
+                                                d: d,
+                                                onTap: d.notes && !parti ? () => _menu(x, d) : null,
+                                                onLongPress: parti ? null : () => _menu(x, d),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -1167,7 +1170,12 @@ class _MonteNonLus extends StatelessWidget {
               spacing: 7,
               children: [
                 Ic('arrow-up', taille: 17, couleur: c.action),
-                Text('$n message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}', style: style(14.5, 600, c.action)),
+                Flexible(
+                  child: Text(
+                    '$n message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}',
+                    style: style(14.5, 600, c.action),
+                  ),
+                ),
               ],
             ),
           ),

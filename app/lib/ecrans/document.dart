@@ -252,7 +252,9 @@ class _CarteDocumentState extends State<CarteDocument> {
                     spacing: 8,
                     children: [
                       if (icone != null) Ic(icone, taille: 18, couleur: fond),
-                      Text(t, style: style(15, 600, fond)),
+                      Flexible(
+                        child: Text(t, textAlign: TextAlign.center, style: style(15, 600, fond)),
+                      ),
                     ],
                   ),
                 ),

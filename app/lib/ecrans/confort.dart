@@ -50,7 +50,6 @@ class PastilleConfort extends StatelessWidget {
 }
 
 /// « 25 janvier ».
-String _leJour(DateTime d) => '${d.day} ${mois(d)}';
 
 Future<void> _demande(BuildContext context, Future<bool> Function() f, {String? fait}) async {
   final oui = await f();
@@ -411,7 +410,7 @@ class _MonOffre extends StatelessWidget {
               children: [
                 Text(a.offre.nom, style: style(22, 660, _blanc, -.44)),
                 Text(
-                  '${a.finit ? 'Fin le' : 'Renouvelé le'} ${_leJour(a.fin)}',
+                  '${a.finit ? 'Fin le' : 'Renouvelé le'} ${leJour(a.fin)}',
                   style: style(15, 400, const Color(0xE0FFFFFF)),
                 ),
                 if (reprendre != null && dessous) Padding(padding: const EdgeInsets.only(top: 10), child: reprendre),
@@ -653,7 +652,7 @@ class _Gestion extends StatelessWidget {
         Ligne(
           'arrows-clockwise',
           'Garder ${o.nom}',
-          valeur: '${x.nom} commence le ${_leJour(a.fin)}',
+          valeur: '${x.nom} commence le ${leJour(a.fin)}',
           onTap: () => _demande(context, Donnees.lis(context).reprendsOffre, fait: '${o.nom} est gardé'),
         )
       else
@@ -664,7 +663,7 @@ class _Gestion extends StatelessWidget {
         onTap: () => feuille<void>(context, titre: 'Comparer les offres', contenu: (_) => const _Comparer()),
       ),
       if (a.arrete)
-        Ligne('calendar-dots', 'Après le ${_leJour(a.fin)}', onTap: () => _apresFin(context, a))
+        Ligne('calendar-dots', 'Après le ${leJour(a.fin)}', onTap: () => _apresFin(context, a))
       else
         Ligne('x-circle', 'Arrêter ${o.nom}', onTap: () => _arrete(context, a)),
     ]);
@@ -686,7 +685,7 @@ Future<void> _change(BuildContext context, Abonnement a, Offre o) {
           if (!baisse) Ligne(sablier, 'Moments visibles ${o.joursMoment} jours'),
         ]),
         if (baisse)
-          Groupe(titre: 'Retiré le ${_leJour(a.fin)}', marge: 0, [
+          Groupe(titre: 'Retiré le ${leJour(a.fin)}', marge: 0, [
             for (final (i, t) in _avantages(a.offre)) Ligne(i, t, tenue: true),
             Ligne(sablier, 'Moments : ${o.joursMoment} jours au lieu de ${a.offre.joursMoment}', tenue: true),
           ]),
@@ -728,7 +727,7 @@ class _Apres extends StatelessWidget {
             Flexible(
               child: Semantics(
                 header: true,
-                child: Text('Après le ${_leJour(a.fin)}', style: style(21, 650, c.encre, -.4)),
+                child: Text('Après le ${leJour(a.fin)}', style: style(21, 650, c.encre, -.4)),
               ),
             ),
           ],

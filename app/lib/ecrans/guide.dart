@@ -57,78 +57,86 @@ class _EcranGuideState extends State<EcranGuide> with SingleTickerProviderStateM
       onPopInvokedWithResult: (fait, _) => fait ? null : setState(() => _pas--),
       child: ColoredBox(
         color: c.fond,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(26, margeHaut(context) + 4, 26, max(34, margeBas(context) + 14)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Touche(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
-                    child: Text('Passer', style: style(16, 600, c.gris)),
+        // Déjà grand : au-delà, le texte pousserait le bouton hors de l'écran.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.5,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(26, margeHaut(context) + 4, 26, max(34, margeBas(context) + 14)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Touche(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+                      child: Text('Passer', style: style(16, 600, c.gris)),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: AnimatedBuilder(
-                        animation: _temps,
-                        builder: (_, _) {
-                          final t = _temps.value * 11.2;
-                          return switch (_pas) {
-                            0 => _Fil(t),
-                            1 => _Contour((t % 5.6) / 5),
-                            _ => const _Reste(),
-                          };
-                        },
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: AnimatedBuilder(
+                          animation: _temps,
+                          builder: (_, _) {
+                            final t = _temps.value * 11.2;
+                            return switch (_pas) {
+                              0 => _Fil(t),
+                              1 => _Contour((t % 5.6) / 5),
+                              _ => const _Reste(),
+                            };
+                          },
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Semantics(
-                header: true,
-                child: Text(
-                  titre,
-                  textAlign: TextAlign.center,
-                  style: style(30, 700, c.encre, -.6).copyWith(height: 1.15),
+                const SizedBox(height: 10),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    titre,
+                    textAlign: TextAlign.center,
+                    style: style(30, 700, c.encre, -.6).copyWith(height: 1.15),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 290, minHeight: 66),
-                  child: Text(texte, textAlign: TextAlign.center, style: style(16, 400, c.gris).copyWith(height: 1.4)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 7,
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    AnimatedContainer(
-                      duration: t3,
-                      curve: vite,
-                      width: i == _pas ? 22 : 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: i == _pas ? c.action : c.trait,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+                const SizedBox(height: 10),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 290, minHeight: 66),
+                    child: Text(
+                      texte,
+                      textAlign: TextAlign.center,
+                      style: style(16, 400, c.gris).copyWith(height: 1.4),
                     ),
-                ],
-              ),
-              const SizedBox(height: 40),
-              Gros(_pas < 2 ? 'Continuer' : "C'est parti", onTap: _suite),
-            ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 7,
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      AnimatedContainer(
+                        duration: t3,
+                        curve: vite,
+                        width: i == _pas ? 22 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: i == _pas ? c.action : c.trait,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 40),
+                Gros(_pas < 2 ? 'Continuer' : "C'est parti", onTap: _suite),
+              ],
+            ),
           ),
         ),
       ),

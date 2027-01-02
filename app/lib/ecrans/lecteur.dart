@@ -251,14 +251,25 @@ class _PisteEnregistrementState extends State<PisteEnregistrement> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      if (w.ouvert) ...[
-                        Text(
-                          chrono(_place),
-                          style: style(13, 650, c.action).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                      MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.5,
+                        child: Row(
+                          children: [
+                            if (w.ouvert) ...[
+                              Text(
+                                chrono(_place),
+                                style: style(
+                                  13,
+                                  650,
+                                  c.action,
+                                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                              ),
+                              Text(' / ', style: petit),
+                            ],
+                            Text(chrono(_total), style: petit),
+                          ],
                         ),
-                        Text(' / ', style: petit),
-                      ],
-                      Text(chrono(_total), style: petit),
+                      ),
                     ],
                   ),
                 ],

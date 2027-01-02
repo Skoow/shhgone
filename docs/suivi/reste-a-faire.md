@@ -30,6 +30,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
   donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, faits) ferment cet accès sans cela : à trancher si on veut plus.
 - **À trancher** : téléphone d'un compte effacé par la passe quotidienne (13 mois sans ouvrir, ou banni) : il propose de se reconnecter et garde ce qu'il a, au lieu de s'effacer.
+- **Compte banni** : écran fait dans l'app (`app/lib/commun/compte_fini.dart` : motif, numéro copiable, date, adresse), à brancher quand le pont donne ces trois valeurs. `compte.seul` ne distingue pas un compte effacé d'une session finie ouverte sans réseau : au pont de le dire.
 - Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
 - Faible : conception du compte §6.4, un code faux y donne 403 `identifiants` ; le serveur répond `code`.
 - Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).

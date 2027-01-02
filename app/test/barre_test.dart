@@ -128,10 +128,24 @@ void main() {
     await pose(t);
     expect(find.byType(Efface), findsNothing);
     expect(find.text('Le mien'), findsOne);
-    s.avance(const Duration(hours: 26));
+    s.avance(s.vieMoment);
     await t.pump(const Duration(seconds: 1));
     await pose(t);
+    await pose(t);
     expect(find.text('Le mien'), findsNothing);
+  });
+
+  testWidgets("un Moment qui finit pendant qu'on le regarde laisse la place au suivant, ou ferme la page", (t) async {
+    final s = await ouvre(t);
+    await onglet(t, 'Contacts');
+    final m = s.moments.first.$2;
+    await touche(t, find.bySemanticsLabel(RegExp('^Moment de')).first);
+    expect(find.bySemanticsLabel(RegExp('^Moment 1 sur')), findsOne);
+    final reste = m.first.fin.difference(s.maintenant);
+    s.avance(reste + const Duration(days: 30));
+    await t.pump(reste);
+    await pose(t);
+    expect(find.bySemanticsLabel(RegExp(r'^Moment \d sur')), findsNothing);
   });
 
   testWidgets('aucun nombre ne se pose sur une icône', (t) async {

@@ -494,9 +494,13 @@ class _Telephone extends StatefulWidget {
 }
 
 class _TelephoneState extends State<_Telephone> {
-  static const _vie = 120;
+  /// En secondes : la vie d'un code, et l'attente avant d'en redemander un quand le réseau manque.
+  static const _vie = 120, _encore = 5;
   late final Timer _tic;
-  var _code = '', _reste = _vie;
+  var _reste = _vie;
+
+  /// Rien : en route ; vide : pas de réseau.
+  String? _code;
 
   @override
   void initState() {
@@ -517,12 +521,16 @@ class _TelephoneState extends State<_Telephone> {
   Future<void> _neuf() async {
     _reste = _vie;
     final code = await Donnees.lis(context).codeTelephone();
-    if (mounted) setState(() => _code = code);
+    if (!mounted) return;
+    setState(() {
+      _code = code;
+      if (code.isEmpty) _reste = _encore;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context);
+    final c = Th.of(context), rate = _code == '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -550,14 +558,14 @@ class _TelephoneState extends State<_Telephone> {
         ),
         const SizedBox(height: 18),
         Semantics(
-          label: _code.split('').join(' '),
+          label: _code?.split('').join(' '),
           excludeSemantics: true,
           child: SizedBox(
             height: 48,
             child: FittedBox(
               child: Row(
                 children: [
-                  for (final (i, n) in _code.characters.indexed)
+                  for (final (i, n) in (_code ?? '').characters.indexed)
                     Container(
                       width: 34,
                       height: 48,
@@ -582,9 +590,12 @@ class _TelephoneState extends State<_Telephone> {
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: 9,
           children: [
-            CustomPaint(size: const Size.square(18), painter: _Cadran(_reste / _vie, c.action, c.trait)),
+            if (rate)
+              Ic('wifi-slash', taille: 18, couleur: c.gris)
+            else
+              CustomPaint(size: const Size.square(18), painter: _Cadran(_reste / _vie, c.action, c.trait)),
             Text(
-              'Encore ${chrono(Duration(seconds: _reste))}',
+              rate ? 'Pas de réseau' : 'Encore ${chrono(Duration(seconds: _reste))}',
               style: style(15, 400, c.gris).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ],

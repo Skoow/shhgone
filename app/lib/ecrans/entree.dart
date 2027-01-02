@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/compte_fini.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
@@ -119,6 +120,9 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
       _attend = false;
       _reconnu = r == Connexion.ouverte;
     });
+    if (r == Connexion.refusee) {
+      if (Donnees.lis(context).banni case final b?) return montreBanni(context, b);
+    }
     if (r == Connexion.code) return tapeCode(context);
     if (r == Connexion.horsLigne) dit(context, 'Pas de réseau', icone: 'x');
   }
@@ -221,10 +225,14 @@ class _EcranEntreeState extends State<EcranEntree> with SingleTickerProviderStat
                 duration: t3,
                 curve: vite,
                 alignment: Alignment.topCenter,
-                child: Column(
+                // Déjà grand : au-delà, le texte pousserait les boutons hors de l'écran.
+                child: MediaQuery.withClampedTextScaling(
                   key: ValueKey(_ici),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: _panneau(t, serre, connu, bon),
+                  maxScaleFactor: 1.5,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _panneau(t, serre, connu, bon),
+                  ),
                 ),
               ),
             ),

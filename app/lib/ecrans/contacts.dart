@@ -95,7 +95,7 @@ class _EcranContactsState extends State<EcranContacts> {
         if (favoris.isNotEmpty) ...[
           const Titre('Favoris', marge: EdgeInsets.fromLTRB(24, 10, 24, 6)),
           SizedBox(
-            height: 96,
+            height: 77 + MediaQuery.textScalerOf(context).scale(19),
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 14),

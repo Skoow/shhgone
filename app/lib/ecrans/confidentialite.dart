@@ -59,9 +59,8 @@ class EcranConfidentialite extends StatelessWidget {
 }
 
 Future<void> _arrete(BuildContext context, Personne p) async {
-  final s = Donnees.lis(context);
   if (!await montreMa(context, p, false) || !context.mounted) return;
-  dit(context, '${p.nom} ne voit plus ma position', icone: 'map-pin', annule: () => s.partage(p.id, true));
+  dit(context, '${p.nom} ne voit plus ma position', icone: 'map-pin', annule: () => montreMa(context, p, true));
 }
 
 /// Chaque partage de ma position, permanent ou pour un temps, s'arrête ici.

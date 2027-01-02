@@ -414,7 +414,7 @@ class _Onglet extends StatelessWidget {
             if (nombre > 0)
               Positioned(
                 left: 26,
-                top: -1.5,
+                top: -1,
                 child: Nombre(
                   nombre,
                   fond: o == Onglet.appels ? c.manque : null,

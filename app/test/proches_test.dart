@@ -433,7 +433,7 @@ void main() {
       await touche(t, 'Discussions');
       expect(s.demandes, isNotEmpty);
       final poignee = t.getRect(find.byWidgetPredicate((w) => w is Container && w.constraints?.maxWidth == 38));
-      final bas = find.byWidgetPredicate((w) => w is Nombre && w.haut == 19);
+      final bas = find.byWidgetPredicate((w) => w is Nombre && w.haut == 17);
       expect(bas, findsWidgets);
       for (final n in bas.evaluate()) {
         final r = t.getRect(find.byWidget(n.widget));

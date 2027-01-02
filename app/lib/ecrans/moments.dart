@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -515,6 +516,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
   late var _i = widget.de == null ? _s.mesMoments.length - 1 : 0;
   DateTime? _pose;
   Moment? _vu;
+  Timer? _fini;
 
   List<Moment> get _l => widget.de == null ? _s.mesMoments : widget.moments;
 
@@ -527,6 +529,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _fini?.cancel();
     _temps.dispose();
     _champ.dispose();
     _foyer.dispose();
@@ -535,12 +538,20 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
 
   /// Un lecteur d'écran avance à son rythme.
   void _marche() {
-    if (mounted && !MediaQuery.accessibleNavigationOf(context)) _temps.forward();
+    if (!mounted) return;
+    // Fini pendant qu'on y répondait.
+    if (_vu case final m? when !m.fin.isAfter(_s.maintenant)) return _va(_i + 1);
+    if (!MediaQuery.accessibleNavigationOf(context)) _temps.forward();
   }
 
   void _montre() {
     final m = _l[_i], p = widget.de;
     if (p != null) _s.momentRegarde(p.id, m.id);
+    _fini?.cancel();
+    _fini = Timer(m.fin.difference(_s.maintenant), () {
+      // Une réponse ou une feuille en cours se finit d'abord.
+      if (!_foyer.hasFocus && ModalRoute.isCurrentOf(context) == true) _va(_i + 1);
+    });
     _temps
       ..duration = m.ecran
       ..value = 0;
@@ -548,8 +559,13 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
   }
 
   void _va(int i) {
-    if (i >= _l.length) return Navigator.of(context).pop();
-    setState(() => _i = i < 0 ? 0 : i);
+    final l = _l, n = _s.maintenant;
+    i = max(i, 0);
+    while (i < l.length && !l[i].fin.isAfter(n)) {
+      i++;
+    }
+    if (i >= l.length) return Navigator.of(context).pop();
+    setState(() => _i = i);
     _montre();
   }
 

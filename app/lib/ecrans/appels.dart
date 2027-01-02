@@ -114,6 +114,7 @@ class _EcranAppelsState extends State<EcranAppels> {
             Titre(jour(a.heure, n), marge: EdgeInsets.fromLTRB(24, i == 0 ? 10 : 7, 24, 8)),
           if (choisit)
             _ACocher(
+              nom: '${s.discussion(a.avec)!.nom}, ${motAppel(a)}, ${hm(a.heure)}',
               coche: _choisis.contains(a.id),
               onTap: () => setState(() => _choisis.remove(a.id) || _choisis.add(a.id)),
               child: _LigneAppel(a, d: s.discussion(a.avec)!, coche: _choisis.contains(a.id)),
@@ -148,13 +149,15 @@ class _EcranAppelsState extends State<EcranAppels> {
 
 /// Un appel à cocher : toute la ligne se touche, et rien dedans ne répond, pour ne rappeler personne.
 class _ACocher extends StatelessWidget {
-  const _ACocher({required this.coche, required this.onTap, required this.child});
+  const _ACocher({required this.nom, required this.coche, required this.onTap, required this.child});
+  final String nom;
   final bool coche;
   final VoidCallback onTap;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Touche(
+    nom: nom,
     coche: coche,
     retrait: 1,
     onTap: onTap,

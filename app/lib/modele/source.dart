@@ -80,6 +80,11 @@ enum Fonction {
   volume,
 }
 
+enum Suite { attente, faite, ratee }
+
+/// [numero] : à donner pour contester ; [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
+typedef Bannissement = ({String numero, String motif, DateTime? fin});
+
 /// Tout ce que les écrans lisent et demandent. Le moteur le fournit ; `essai/` le joue en mémoire.
 /// Les écrans n'écrivent rien eux-mêmes : ils demandent, puis relisent quand la source prévient.
 abstract class Source extends ChangeNotifier {
@@ -89,6 +94,15 @@ abstract class Source extends ChangeNotifier {
 
   /// Le serveur ne répond plus.
   bool get horsReseau => false;
+
+  /// Le serveur ne connaît plus ce compte : rien ne part ni n'arrive.
+  bool get sansCompte => false;
+
+  /// Rien : pas banni.
+  Bannissement? get banni => null;
+
+  /// Appelé pour un geste sans écran à lui : s'il tarde, puis quand il est fait ou raté.
+  void Function(Suite)? suite;
 
   /// L'heure du serveur, seule qui compte.
   DateTime get maintenant;

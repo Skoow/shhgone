@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart' hide Action;
 import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
-import '../modele/source.dart' show Fonction, Piece;
+import '../modele/source.dart' show Fonction, Piece, Suite;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'appels.dart';
@@ -36,6 +36,15 @@ Future<bool> montrable(Uint8List photo, {bool vignette = false}) async {
     b.dispose();
   }
 }
+
+typedef Lance = Future<Hote> Function({
+  required Uri site,
+  required Plateforme plateforme,
+  required void Function(Action) vue,
+  Future<void> Function(Action, Uint8List)? telecharge,
+  Lecture? lis,
+  String? bibliotheque,
+});
 
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
@@ -79,9 +88,10 @@ class SourceMoteur extends SansMoteur {
     Medias medias = const MediasNatifs(),
     MediaAppel? appels,
     bool essais = false,
+    @visibleForTesting Lance? lance,
   }) async {
     final s = SourceMoteur._(site, medias, essais, essais ? appels : null);
-    s._hote = await Hote.lance(
+    s._hote = await (lance ?? Hote.lance)(
       site: site,
       plateforme: plateforme,
       bibliotheque: bibliotheque,
@@ -109,6 +119,8 @@ class SourceMoteur extends SansMoteur {
 
   @override
   var horsReseau = false;
+  @override
+  bool get sansCompte => _compte['seul'] == true;
 
   var _voilee = false, _retours = 0;
   @override
@@ -230,6 +242,9 @@ class SourceMoteur extends SansMoteur {
       _sursis.vide();
       _local = Local();
       _gens = {};
+      _recues = [];
+      _groupes = {};
+      _remontent.clear();
       _demandes = {};
       _discussions = [];
       _lignes.clear();
@@ -692,14 +707,45 @@ class SourceMoteur extends SansMoteur {
     );
   }
 
-  /// Une demande dont l'échec ne se dit pas à l'écran.
+  static const _patience = Duration(minutes: 1);
+
+  /// Attendent un geste de la personne, ou durent autant que le fichier ou l'historique.
+  static const _sansDelai = {'prouver', 'supprimer', 'joindre', 'nettoyer'};
+
+  /// Lève [Refus], aussi quand le moteur ne répond pas.
+  Future<Action> _demande(String quoi, [Action champs = const {}, Uint8List? octets]) {
+    final r = _hote.demande(quoi, champs, octets);
+    return _sansDelai.contains(quoi) ? r : r.timeout(_patience, onTimeout: () => throw const Refus('reseau'));
+  }
+
+  /// Ne lève rien ; qui appelle dit l'échec.
   Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets]) async {
     try {
-      await _hote.demande(quoi, champs, octets);
+      await _demande(quoi, champs, octets);
       return true;
     } on Refus {
       return false;
     }
+  }
+
+  /// Un geste dont l'écran dit l'échec : ce qui tarde se dit en haut, jusqu'à la réponse.
+  Future<bool> _attends(String quoi, [Action champs = const {}]) async {
+    var tarde = false;
+    final t = Timer(const Duration(seconds: 1), () {
+      tarde = true;
+      suite?.call(Suite.attente);
+    });
+    final fait = await _fais(quoi, champs);
+    t.cancel();
+    if (tarde && fait) suite?.call(Suite.faite);
+    return fait;
+  }
+
+  /// Un geste sans écran à lui : son échec se dit aussi en haut.
+  Future<bool> _agis(String quoi, [Action champs = const {}]) async {
+    final fait = await _attends(quoi, champs);
+    if (!fait) suite?.call(Suite.ratee);
+    return fait;
   }
 
   // ------------------------------------------------------------ cet appareil
@@ -731,8 +777,8 @@ class SourceMoteur extends SansMoteur {
     final note = r.ou == Discussion.idNotes, lien = note ? null : codeDeGroupe(r.quoi);
     try {
       await (note
-          ? _hote.demande('effacer', {'ik': r.ou, 'id': r.quoi, 'oui': false})
-          : _hote.demande('couper_groupe', {'ik': r.ou, 'lien': lien}));
+          ? _demande('effacer', {'ik': r.ou, 'id': r.quoi, 'oui': false})
+          : _demande('couper_groupe', {'ik': r.ou, 'lien': lien}));
       if (lien != null) await _lienParti(r.ou, lien);
       return true;
     } on Refus catch (e) {
@@ -786,11 +832,11 @@ class SourceMoteur extends SansMoteur {
     _local.reglages = r;
     if (delai != avant.rang(Choix.delai)) {
       final actif = delai < _delais.length;
-      _fais('verrou', {'oui': actif, 'delai': actif ? _delais[delai] : _delais[1]});
+      _agis('verrou', {'oui': actif, 'delai': actif ? _delais[delai] : _delais[1]});
     }
-    if (r.actif(Cle.vu) != avant.actif(Cle.vu)) _fais('masquer_vu', {'oui': !r.actif(Cle.vu)});
+    if (r.actif(Cle.vu) != avant.actif(Cle.vu)) _agis('masquer_vu', {'oui': !r.actif(Cle.vu)});
     if (r.rang(Choix.demandes) != avant.rang(Choix.demandes)) {
-      _fais('introuvable', {'oui': r.rang(Choix.demandes) == 1});
+      _agis('introuvable', {'oui': r.rang(Choix.demandes) == 1});
     }
     _note();
   }
@@ -866,14 +912,14 @@ class SourceMoteur extends SansMoteur {
   void releve() => _fais('relever');
   @override
   void repondsDemande(Demande d, {required bool accepte}) => d.groupe == null
-      ? _fais(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]})
+      ? _agis(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]})
       : _repondsLigne(_invitations[d], accepte ? 'accepter_invitation' : null);
 
   /// Refuser ne se dit à personne : la ligne s'efface d'ici.
   void _repondsLigne((String, String)? ligne, String? oui) {
     if (ligne == null) return;
     final (ik, id) = ligne;
-    oui == null ? efface(ik, id, partout: false) : _fais(oui, {'ik': ik, 'id': id});
+    oui == null ? efface(ik, id, partout: false) : _agis(oui, {'ik': ik, 'id': id});
   }
 
   @override
@@ -900,17 +946,15 @@ class SourceMoteur extends SansMoteur {
   /// « Ajouter » ne change que ce téléphone : pour s'appeler, chacun doit avoir ajouté l'autre.
   @override
   Future<bool> adopte(String id) => switch (_ecrivent[id]) {
-    final n? => _fais('accepter', {'depot': n}),
-    _ => _fais('ajouter_contact', {'ik': id}),
+    final n? => _attends('accepter', {'depot': n}),
+    _ => _attends('ajouter_contact', {'ik': id}),
   };
 
   @override
   Future<Ajout> ajoute(String texte) async {
     final lien = codeDeLien(texte);
     try {
-      await (lien == null
-          ? _hote.demande('ajouter', {'pseudo': texte})
-          : _hote.demande('ajouter_lien', {'texte': lien}));
+      await (lien == null ? _demande('ajouter', {'pseudo': texte}) : _demande('ajouter_lien', {'texte': lien}));
       return Ajout.partie;
     } on Refus catch (e) {
       return _refus(e);
@@ -936,7 +980,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> verifie(String id) => _fais('reconnaitre', {'ik': id});
   @override
-  void debloque(String id) => _fais('debloquer', {'ik': id});
+  void debloque(String id) => _agis('debloquer', {'ik': id});
   @override
   List<(Personne, DateTime)> get bloques => [
     for (final b in _liste(_compte['bloques'] ?? const []))
@@ -977,12 +1021,12 @@ class SourceMoteur extends SansMoteur {
   @override
   void appelle(String discussion, {bool video = false}) {
     _carnet.enVideo = video;
-    _fais('appeler', _avec(discussion, video));
+    _agis('appeler', _avec(discussion, video));
   }
 
   @override
   void decroche() {
-    if (_carnet.vif case final v? when v.sonne) _fais('decrocher', _avec(v.ik, v.video));
+    if (_carnet.vif case final v? when v.sonne) _agis('decrocher', _avec(v.ik, v.video));
   }
 
   @override
@@ -1006,21 +1050,21 @@ class SourceMoteur extends SansMoteur {
 
   @override
   void coupeMicro(bool oui) {
-    if (_carnet.vif case final v?) _fais('micro', {'ik': v.ik, 'oui': !oui});
+    if (_carnet.vif case final v?) _agis('micro', {'ik': v.ik, 'oui': !oui});
   }
 
   @override
   void camera(bool oui) {
-    if (_carnet.vif case final v?) _fais('camera', {'ik': v.ik, 'oui': oui});
+    if (_carnet.vif case final v?) _agis('camera', {'ik': v.ik, 'oui': oui});
   }
 
   @override
   void enregistreAppel(bool oui) {
-    if (_carnet.vif case final v?) _fais('enregistrer', {'ik': v.ik, 'oui': oui});
+    if (_carnet.vif case final v?) _agis('enregistrer', {'ik': v.ik, 'oui': oui});
   }
 
   void _accorde(bool oui) {
-    if (_carnet.vif case final v?) _fais('accorder', {'ik': v.ik, 'oui': oui});
+    if (_carnet.vif case final v?) _agis('accorder', {'ik': v.ik, 'oui': oui});
   }
 
   @override
@@ -1049,8 +1093,8 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) async {
     try {
-      final ik = (await _hote.demande('creer_groupe', {'texte': nom}))['ik']! as String;
-      await _fais('inviter', {
+      final ik = (await _demande('creer_groupe', {'texte': nom}))['ik']! as String;
+      await _agis('inviter', {
         'ik': ik,
         'ids': [...membres],
       });
@@ -1061,19 +1105,19 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  void invite(String groupe, Set<String> personnes) => _fais('inviter', {
+  void invite(String groupe, Set<String> personnes) => _agis('inviter', {
     'ik': groupe,
     'ids': [...personnes],
   });
   @override
   void repondsEntree(String groupe, Demande d, {required bool accepte}) => switch (_arrivees[d]) {
-    (final ik, final qui) => _fais('repondre_groupe', {'ik': ik, 'qui': qui, 'oui': accepte}),
+    (final ik, final qui) => _agis('repondre_groupe', {'ik': ik, 'qui': qui, 'oui': accepte}),
     _ => _repondsLigne(_candidats[d], accepte ? 'admettre' : null),
   };
   @override
   void regleGroupe(String groupe, {bool? membresInvitent, bool? accord}) {
-    if (membresInvitent != null) _fais('membres_invitent', {'ik': groupe, 'oui': membresInvitent});
-    if (accord != null) _fais('accord_groupe', {'ik': groupe, 'oui': accord});
+    if (membresInvitent != null) _agis('membres_invitent', {'ik': groupe, 'oui': membresInvitent});
+    if (accord != null) _agis('accord_groupe', {'ik': groupe, 'oui': accord});
   }
 
   @override
@@ -1090,12 +1134,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<LienGroupe?> creeLien(String groupe, Duration duree, {bool unique = false, String nom = ''}) async {
     try {
-      final r = await _hote.demande('lien_groupe', {
-        'ik': groupe,
-        'jours': duree.inDays,
-        'unique': unique,
-        'texte': nom,
-      });
+      final r = await _demande('lien_groupe', {'ik': groupe, 'jours': duree.inDays, 'unique': unique, 'texte': nom});
       return (lien: '${_site.authority}/g#${r['lien']}', nom: nom, fin: maintenant.add(duree), unique: unique);
     } on Refus {
       return null;
@@ -1104,12 +1143,12 @@ class SourceMoteur extends SansMoteur {
 
   @override
   Future<bool> nommeLien(String groupe, String lien, String nom) =>
-      _fais('nommer_lien', {'ik': groupe, 'lien': codeDeGroupe(lien), 'texte': nom});
+      _agis('nommer_lien', {'ik': groupe, 'lien': codeDeGroupe(lien), 'texte': nom});
 
   @override
   Future<({String id, String nom, Ajout? refus})> ouvreGroupe(String code) async {
     try {
-      final r = await _hote.demande('ouvrir_groupe', {'lien': code});
+      final r = await _demande('ouvrir_groupe', {'lien': code});
       return (id: r['ik']! as String, nom: r['nom']! as String, refus: null);
     } on Refus catch (e) {
       return (id: '', nom: '', refus: _refus(e));
@@ -1119,7 +1158,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<Ajout> demandeGroupe(String code) async {
     try {
-      await _hote.demande('demander_groupe', {'lien': code});
+      await _demande('demander_groupe', {'lien': code});
       return Ajout.partie;
     } on Refus catch (e) {
       return _refus(e);
@@ -1131,17 +1170,17 @@ class SourceMoteur extends SansMoteur {
     for (final e in _liste(_compte['entrees'] ?? const [])) (id: e['ik']! as String, nom: e['nom']! as String),
   ];
   @override
-  void renommeGroupe(String groupe, String nom) => _fais('renommer_groupe', {'ik': groupe, 'texte': nom});
+  void renommeGroupe(String groupe, String nom) => _agis('renommer_groupe', {'ik': groupe, 'texte': nom});
   @override
   void proposeDuree(String groupe, Duration d) =>
-      _fais('minuteur_groupe', {'ik': groupe, 'minuteur': _durees.entries.firstWhere((e) => e.value == d).key});
+      _agis('minuteur_groupe', {'ik': groupe, 'minuteur': _durees.entries.firstWhere((e) => e.value == d).key});
   @override
   void administre(String groupe, String personne, bool oui) =>
-      _fais('nommer', {'ik': groupe, 'qui': personne, 'oui': oui});
+      _agis('nommer', {'ik': groupe, 'qui': personne, 'oui': oui});
   @override
-  void retire(String groupe, String personne) => _fais('retirer', {'ik': groupe, 'qui': personne});
+  void retire(String groupe, String personne) => _agis('retirer', {'ik': groupe, 'qui': personne});
   @override
-  void quitte(String groupe) => _fais('quitter', {'ik': groupe});
+  void quitte(String groupe) => _agis('quitter', {'ik': groupe});
 
   /// JPEG ou WebP de 7 500 octets au plus ; rien : retirée.
   Future<bool> changePhotoGroupe(String groupe, Uint8List? photo) => _fais('photo_groupe', {'ik': groupe}, photo);
@@ -1157,7 +1196,7 @@ class SourceMoteur extends SansMoteur {
     final retire = miens.remove(reponse);
     if (s['plusieurs'] != true) miens.clear();
     if (!retire) miens.add(reponse);
-    _fais('voter', {
+    _agis('voter', {
       'ik': discussion,
       'id': message,
       'choix': [...miens],
@@ -1179,9 +1218,9 @@ class SourceMoteur extends SansMoteur {
   @override
   int get codeSecret => _cachees['code'] as int? ?? 0;
   @override
-  Future<bool> poseCodeSecret(String code) => _fais('code_cachees', {'code': code});
+  Future<bool> poseCodeSecret(String code) => _attends('code_cachees', {'code': code});
   @override
-  void cacheDiscussion(String discussion, bool oui) => _fais('cacher', {'ik': discussion, 'oui': oui});
+  void cacheDiscussion(String discussion, bool oui) => _agis('cacher', {'ik': discussion, 'oui': oui});
   @override
   List<Discussion> get cachees => [
     if (_cachees['montrees'] == true)
@@ -1272,13 +1311,13 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  void epingleDiscussion(String discussion, bool oui) => _fais('epingler_fil', {'ik': discussion, 'oui': oui});
+  void epingleDiscussion(String discussion, bool oui) => _agis('epingler_fil', {'ik': discussion, 'oui': oui});
 
   /// Refusé, le texte revient dans la zone de saisie : rien ne se perd sans se voir.
   @override
   Future<void> ecris(String discussion, Contenu c, {String? repond}) async {
     if (c is Sondage) {
-      await _fais('sonder', {
+      await _agis('sonder', {
         'ik': discussion,
         'texte': c.question,
         'reponses': [for (final r in c.reponses) r.texte],
@@ -1662,7 +1701,7 @@ class SourceMoteur extends SansMoteur {
       return parti;
     }
     try {
-      await _hote.demande('renvoyer_gros', {'ik': discussion, 'id': message});
+      await _demande('renvoyer_gros', {'ik': discussion, 'id': message});
       return true;
     } on Refus catch (e) {
       return e.mot != 'introuvable';
@@ -1678,7 +1717,7 @@ class SourceMoteur extends SansMoteur {
   bool modifie(String discussion, String message, String texte) {
     final l = _ligne(discussion, message);
     if (l == null || l['etat'] == 'vu' || l['etat'] == 'echec') return false;
-    _fais('modifier', {'ik': discussion, 'id': message, 'texte': texte});
+    _agis('modifier', {'ik': discussion, 'id': message, 'texte': texte});
     return true;
   }
 
@@ -1689,23 +1728,23 @@ class SourceMoteur extends SansMoteur {
         ? [for (final x in _lignes[discussion]!.values.where(_nonVu)) x['id']]
         : [message];
     for (final id in ids) {
-      _fais('effacer', {'ik': discussion, 'id': id, 'oui': partout});
+      _agis('effacer', {'ik': discussion, 'id': id, 'oui': partout});
     }
   }
 
   @override
   void reagis(String discussion, String message, String emoji) =>
-      _fais('reagir', {'ik': discussion, 'id': message, 'texte': emoji});
+      _agis('reagir', {'ik': discussion, 'id': message, 'texte': emoji});
 
   @override
   void epingle(String discussion, String message, bool oui) =>
-      _fais('epingler', {'ik': discussion, 'id': message, 'oui': oui});
+      _agis('epingler', {'ik': discussion, 'id': message, 'oui': oui});
 
   @override
-  void gardeNote(String note, bool oui) => _fais('garder_en_haut', {'ik': Discussion.idNotes, 'id': note, 'oui': oui});
+  void gardeNote(String note, bool oui) => _agis('garder_en_haut', {'ik': Discussion.idNotes, 'id': note, 'oui': oui});
 
   @override
-  void poseListe(String titre, List<(String, bool)> lignes, {String? note}) => _fais('lister', {
+  void poseListe(String titre, List<(String, bool)> lignes, {String? note}) => _agis('lister', {
     'id': ?note,
     'texte': [titre, for (final (l, _) in lignes) l].join('\n'),
     'coches': [for (final (_, c) in lignes) c],
@@ -1713,7 +1752,7 @@ class SourceMoteur extends SansMoteur {
 
   @override
   void cocheNote(String note, int rang, bool oui) =>
-      _fais('cocher', {'ik': Discussion.idNotes, 'id': note, 'rang': rang, 'oui': oui});
+      _agis('cocher', {'ik': Discussion.idNotes, 'id': note, 'rang': rang, 'oui': oui});
 
   // ------------------------------------------------------------ porte et compte
 
@@ -1729,7 +1768,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool?> compteLibre(String compte) async {
     try {
-      return (await _hote.demande('libre', {'pseudo': compte}))['libre']! as bool;
+      return (await _demande('libre', {'pseudo': compte}))['libre']! as bool;
     } on Refus {
       return null;
     }
@@ -1793,7 +1832,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<String> codeTelephone() async {
     try {
-      return (await _hote.demande('code_telephone'))['code']! as String;
+      return (await _demande('code_telephone'))['code']! as String;
     } on Refus {
       return '';
     }
@@ -1801,7 +1840,7 @@ class SourceMoteur extends SansMoteur {
 
   Future<String?> _texte(String quoi) async {
     try {
-      return (await _hote.demande(quoi))['texte']! as String;
+      return (await _demande(quoi))['texte']! as String;
     } on Refus {
       return null;
     }
@@ -1826,7 +1865,7 @@ class SourceMoteur extends SansMoteur {
 
   Future<bool> _etatLien(bool couper) async {
     try {
-      final fin = (await _hote.demande('etat_lien', {'couper': couper}))['fin'] as int?;
+      final fin = (await _demande('etat_lien', {'couper': couper}))['fin'] as int?;
       _lienFin = fin == null ? null : _date(fin);
       notifyListeners();
       return true;
@@ -1866,6 +1905,6 @@ class SourceMoteur extends SansMoteur {
   void deconnecte() {
     _garde();
     _medias.oublie().ignore();
-    _fais('deconnecter');
+    _agis('deconnecter');
   }
 }

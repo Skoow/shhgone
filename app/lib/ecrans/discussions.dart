@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/compte_fini.dart';
 import '../commun/annonce.dart';
 import '../commun/barre.dart';
 import '../commun/categorie.dart';
@@ -135,10 +136,11 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
         Column(
           children: [
             const HorsReseau(),
+            const CompteFini(),
             BarreCategories(
               categories: cats,
               choisie: _rang,
-              nonLus: (i) => s.discussions.where(cats[i].contient).fold(0, (n, d) => n + d.nonLus),
+              nonLus: [for (final k in cats) s.discussions.where(k.contient).fold(0, (n, d) => n + d.nonLus)],
               onChoix: (i) => setState(() => _rang = i),
             ),
           ],
@@ -248,7 +250,9 @@ class BarreCategories extends StatelessWidget {
   });
   final List<Categorie> categories;
   final int choisie;
-  final int Function(int) nonLus;
+
+  /// Par catégorie.
+  final List<int> nonLus;
   final ValueChanged<int> onChoix;
 
   @override
@@ -264,7 +268,7 @@ class BarreCategories extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
           )..layout()).width;
           final petit = b.maxWidth < 320;
-          final nombres = [for (var i = 0; i < l.length; i++) i + 1 != choisie && nonLus(i) > 0].where((x) => x).length;
+          final nombres = [for (var i = 0; i < l.length; i++) i + 1 != choisie && nonLus[i] > 0].where((x) => x).length;
           final pris = large('Tous') + 39 + l.length * (40 + 6) + 25 * nombres + 10;
           final serre = pris + (choisie == 0 ? 0 : large(l[choisie - 1].nom) + 19) > b.maxWidth;
           Widget puce(int i) => _Puce(
@@ -272,7 +276,7 @@ class BarreCategories extends StatelessWidget {
             choisie: i == choisie,
             serre: serre,
             petit: petit,
-            nonLus: i == 0 ? 0 : nonLus(i - 1),
+            nonLus: i == 0 ? 0 : nonLus[i - 1],
             onTap: () async {
               if (i > 0 || choisie > 0) return onChoix(i);
               final k = await choisisCategorie(context);
@@ -294,11 +298,11 @@ class BarreCategories extends StatelessWidget {
                           Flexible(
                             flex: i == choisie
                                 ? 6
-                                : nonLus(i - 1) > 0
+                                : nonLus[i - 1] > 0
                                 ? 8
                                 : 5,
                             child: ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: i != choisie && nonLus(i - 1) > 0 ? 64 : 48),
+                              constraints: BoxConstraints(maxWidth: i != choisie && nonLus[i - 1] > 0 ? 64 : 48),
                               child: puce(i),
                             ),
                           )
@@ -392,7 +396,7 @@ class _Puce extends StatelessWidget {
                   ),
                 if (compte)
                   Padding(
-                    padding: EdgeInsets.only(left: serre ? 3 : 5),
+                    padding: EdgeInsets.only(left: serre ? (petit ? 1 : 3) : 5),
                     child: Nombre(nonLus, fond: ton, encre: sur),
                   ),
                 if (tous)
