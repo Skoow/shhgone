@@ -503,8 +503,8 @@ confirmer($('ferme-bouton'), () => {
 $('fermer').addEventListener('submit', (ev) => { ev.preventDefault(); $('ferme-bouton').click(); });
 
 // ---------------------------------------------------------------------------------------
-// Bannissements et comptes. La page ne reçoit jamais d'adresse ni de pseudo : seulement des nombres et des
-// identifiants de bannissement « B-… ».
+// Bannissements et comptes : des nombres et des identifiants de bannissement « B-… », jamais d'adresse. Un nom
+// n'arrive que s'il est public (contenu signalé) ou cherché par le propriétaire.
 
 const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel non consenti', 'Violence ou menaces',
   'Haine ou discrimination', 'Harcèlement', 'Piratage ou logiciel malveillant', 'Arnaque',

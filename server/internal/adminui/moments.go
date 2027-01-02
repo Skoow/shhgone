@@ -5,9 +5,12 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 )
+
+const envoiInactif = 30 * time.Second // rien pris par le navigateur depuis : réponse coupée
 
 // Moments : crochets des Moments publics signalés (D42-292). Le panneau ne montre jamais l'image : Fichier la rend encore chiffrée,
 // pour le programme du propriétaire.
@@ -86,7 +89,18 @@ func (a *admin) momentFichier(w http.ResponseWriter, r *http.Request) {
 func octets(w http.ResponseWriter, r io.Reader, taille int64) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.FormatInt(taille, 10))
-	if _, err := io.Copy(w, r); err != nil {
+	if _, err := io.Copy(envoiSuivi{w, http.NewResponseController(w)}, r); err != nil {
 		panic(http.ErrAbortHandler) // réponse tronquée : connexion coupée
 	}
+}
+
+// envoiSuivi repousse l'échéance d'écriture à chaque morceau : une connexion lente reçoit tout, une connexion arrêtée est coupée.
+type envoiSuivi struct {
+	w  io.Writer
+	rc *http.ResponseController
+}
+
+func (e envoiSuivi) Write(p []byte) (int, error) {
+	e.rc.SetWriteDeadline(time.Now().Add(envoiInactif))
+	return e.w.Write(p)
 }

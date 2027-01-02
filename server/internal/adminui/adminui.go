@@ -191,7 +191,7 @@ func New(c Config) http.Handler {
 	return &admin{c: c}
 }
 
-// Server : serveur HTTP de la page, délais courts (allongés par recue.go seulement), en-têtes
+// Server : serveur HTTP de la page, délais courts (allongés par recue.go et octets seulement), en-têtes
 // plafonnés, messages internes de net/http jetés (ils peuvent contenir l'adresse du pair).
 func Server(h http.Handler) *http.Server {
 	return &http.Server{
