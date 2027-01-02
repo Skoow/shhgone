@@ -5,7 +5,7 @@
 //! l'app ; à la fin, la note est effacée.
 use super::commun::Commun;
 use super::{Action, Ecriture, Recue};
-use crate::adieux::{ATTENTE_MAX, ATTENTE_MIN, Adieux, champ};
+use crate::adieux::{ATTENTE_MIN, Adieux, apres_echec, champ};
 use crate::annuaire;
 use crate::coffres::IdIdentite;
 use crate::conversations::{self, Adieu, Cx};
@@ -132,8 +132,7 @@ impl Depart {
     fn fait(&mut self, commun: &mut Commun, cx: &Cx, ok: bool, out: &mut Vec<Action>) {
         self.en_cours = None;
         if !ok {
-            let a = cx.t + self.attente;
-            self.attente = (self.attente * 2).min(ATTENTE_MAX);
+            let a = apres_echec(cx, &mut self.attente);
             self.reprise = Some(a);
             return out.push(Action::Reveiller { a });
         }

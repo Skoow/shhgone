@@ -10,8 +10,15 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::boite_de;
 use std::collections::VecDeque;
 
-pub(crate) const ATTENTE_MIN: u64 = 60_000;
-pub(crate) const ATTENTE_MAX: u64 = 3_600_000;
+pub(crate) const ATTENTE_MIN: u64 = 5_000;
+const ATTENTE_MAX: u64 = 3_600_000;
+
+/// Heure du nouvel essai, un quart de l'attente de plus au hasard : tous les téléphones ne reviennent pas ensemble. L'attente double.
+pub(crate) fn apres_echec(cx: &Cx, attente: &mut u64) -> u64 {
+    let a = cx.t + *attente + *attente * u64::from(cx.alea) / (4 << 16);
+    *attente = (*attente * 2).min(ATTENTE_MAX);
+    a
+}
 
 pub(crate) struct Adieux {
     l: VecDeque<Adieu>,
@@ -197,13 +204,47 @@ impl Adieux {
             e => e.is_some(),
         };
         if refait {
-            let a = cx.t + self.attente;
-            self.attente = (self.attente * 2).min(ATTENTE_MAX);
+            let a = apres_echec(cx, &mut self.attente);
             self.reprise = Some(a);
             return out.push(Action::Reveiller { a });
         }
         self.l.pop_front();
         self.attente = ATTENTE_MIN;
         self.avancer(cx, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Jamais deux essais à moins de 5 s, et de plus en plus loin : une heure au plus, au hasard près.
+    #[test]
+    fn essais_de_plus_en_plus_espaces() {
+        for alea in [0, u16::MAX] {
+            let mut x = Adieux::nouveau(vec![Adieu {
+                id: [1; 16],
+                ecriture: [2; 32],
+                membre: None,
+                quoi: DernierMot::Fermer,
+            }]);
+            let mut cx = Cx {
+                t: 0,
+                maintenant: 0,
+                alea,
+            };
+            let mut ecarts = Vec::new();
+            for _ in 0..14 {
+                x.en_vol = true;
+                x.fait(&cx, Some(Erreur::Reseau), &mut Vec::new());
+                let a = x.reprise.unwrap();
+                ecarts.push(a - cx.t);
+                cx.t = a;
+            }
+            assert!((5_000..6_250).contains(&ecarts[0]), "{ecarts:?}");
+            assert!(ecarts.windows(2).all(|l| l[0] <= l[1]), "{ecarts:?}");
+            let fin = ecarts[13];
+            assert!((ATTENTE_MAX..ATTENTE_MAX * 5 / 4).contains(&fin), "{fin}");
+        }
     }
 }

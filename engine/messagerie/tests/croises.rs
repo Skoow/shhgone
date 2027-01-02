@@ -4588,6 +4588,25 @@ fn compte_supprime_a_chaque_pas() {
     }
 }
 
+/// Connexion coupée une fois pendant la suppression, sans que le téléphone le dise : effacé chez l'autre en quelques
+/// secondes, tant que l'app est encore là.
+#[test]
+fn compte_supprime_coupure_breve() {
+    for pas in 0..30 {
+        let mut m = Monde::contacts_faits(2, 23);
+        ecrits(&mut m);
+        m.supprimer_compte(A);
+        for _ in 0..pas {
+            m.pas();
+        }
+        m.couper(A);
+        m.tels[A].reseau = true;
+        m.calmer();
+        m.avancer(20_000);
+        m.verifier_parti(A, &format!("pas {pas}"));
+    }
+}
+
 /// Contact éteint au moment du départ : effacé à son retour, même deux changements de clés plus loin
 /// pour celui qui part ; un tiers n'y perd rien.
 #[test]
