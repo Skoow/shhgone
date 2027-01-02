@@ -22,7 +22,7 @@ final class Essai: XCTestCase {
     selecteur()
   }
 
-  /// Dans le sélecteur d'apps, l'app est une carte unie : rien de son contenu.
+  /// Dans le sélecteur d'apps, l'app est notre logo sur fond noir : rien de son contenu.
   private func selecteur() {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999)).press(
       forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
@@ -33,12 +33,12 @@ final class Essai: XCTestCase {
     let z = CGContext(
       data: &o, width: 3, height: 3, bitsPerComponent: 8, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    // Le milieu de la carte, là où l'app a son logo et ses boutons.
+    // Le bas de la carte, là où l'app a ses boutons.
     let (l, h) = (Double(i.width), Double(i.height))
-    z.draw(i.cropping(to: CGRect(x: l * 0.35, y: h * 0.3, width: l * 0.3, height: h * 0.3))!, in: CGRect(x: 0, y: 0, width: 3, height: 3))
+    z.draw(i.cropping(to: CGRect(x: l * 0.35, y: h * 0.58, width: l * 0.3, height: h * 0.1))!, in: CGRect(x: 0, y: 0, width: 3, height: 3))
     print("ESSAI : sélecteur, \(o)")
     for p in stride(from: 0, to: 36, by: 4) {
-      for (x, voulu) in zip(o[p..<p + 3], [15, 28, 68]) where abs(Int(x) - voulu) > 12 {
+      for (x, voulu) in zip(o[p..<p + 3], [0, 0, 0]) where abs(Int(x) - voulu) > 12 {
         return XCTFail("sélecteur : \(o)")
       }
     }

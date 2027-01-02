@@ -1077,6 +1077,15 @@ final Map<String, Chemin> ecrans = {
     await vers(t, find.bySemanticsLabel('Danger pour un enfant'));
     await vers(t, find.bySemanticsLabel('Signaler'));
   },
+  'autorise': (t) async {
+    source(t).accords[Acces.camera] = Accord.encore;
+    await ecrans['appareil']!(t);
+  },
+  'autorisereglages': (t) async {
+    source(t).accords[Acces.micro] = Accord.reglages;
+    await discussion(t, 'Max');
+    await touche(t, 'Message vocal');
+  },
   'appareil': (t) async {
     await discussion(t, 'Lina');
     await touche(t, 'Appareil photo');

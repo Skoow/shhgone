@@ -64,6 +64,17 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
                 lire(appel.argument("ref")!!, appel.argument<Number>("de")!!.toLong(), appel.argument("n")!!)
             }
             "oublie" -> activite.hors(fil, rend) { oublier() }
+            "accorde" -> {
+                val quoi = if (appel.argument<String>("quoi") == "camera") Manifest.permission.CAMERA else Manifest.permission.RECORD_AUDIO
+                // Après un refus définitif, le système répond non sans rien montrer, et ne veut plus d'explication.
+                if (appel.argument<Boolean>("demande") == true) {
+                    avec(quoi) { oui ->
+                        rend.success(if (oui) "oui" else if (activite.shouldShowRequestPermissionRationale(quoi)) "encore" else "reglages")
+                    }
+                } else {
+                    rend.success(if (permis(quoi)) "oui" else "encore")
+                }
+            }
             "enregistre" -> avec(Manifest.permission.RECORD_AUDIO) { oui ->
                 if (oui) activite.hors(fil, rend) { enregistrer() } else rend.success(false)
             }
@@ -98,8 +109,10 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         sorties.keys.toList().forEach { runCatching { fermer(it, garde = false) } }
     }
 
+    private fun permis(permission: String) = activite.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     fun avec(permission: String, suite: (Boolean) -> Unit) {
-        if (activite.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return suite(true)
+        if (permis(permission)) return suite(true)
         if (accord != null) return suite(false)
         accord = suite
         activite.requestPermissions(arrayOf(permission), ACCORD)

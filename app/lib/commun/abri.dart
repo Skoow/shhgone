@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Ce qui ne doit ni se capturer ni passer par un autre clavier : la clé, les codes, ce qui ne se voit qu'une fois.
-/// Android y refuse les captures ; l'iPhone, les claviers venus d'ailleurs (il ne sait pas refuser une capture).
+/// Android y refuse les captures ; sur iPhone elles ne montrent que notre logo, et les claviers venus d'ailleurs se ferment.
 class Abri extends StatefulWidget {
   const Abri({super.key, required this.child});
   final Widget child;

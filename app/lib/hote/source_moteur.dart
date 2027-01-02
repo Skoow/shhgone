@@ -13,7 +13,7 @@ import '../commun/qr.dart';
 import '../modele/camera.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
-import '../modele/source.dart' show Bannissement, Fonction, Suite;
+import '../modele/source.dart' show Accord, Acces, Bannissement, Fonction, Suite;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'appels.dart';
@@ -1810,7 +1810,7 @@ class SourceMoteur extends SansMoteur {
   }
 
   @override
-  Future<bool> permetCamera() => CameraNative.permet();
+  Future<Accord> accorde(Acces a, {bool demande = true}) => _medias.accorde(a, demande: demande);
 
   @override
   Future<Camera?> ouvreCamera(Duration max) {

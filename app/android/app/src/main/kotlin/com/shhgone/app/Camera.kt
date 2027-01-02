@@ -70,7 +70,6 @@ class Camera(
 
     override fun onMethodCall(appel: MethodCall, rend: MethodChannel.Result) {
         when (appel.method) {
-            "permet" -> medias.avec(Manifest.permission.CAMERA, rend::success)
             "ouvre" -> {
                 fermer()
                 vue = textures.createSurfaceProducer()

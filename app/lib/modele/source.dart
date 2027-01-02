@@ -102,6 +102,12 @@ enum Suite { attente, faite, ratee, tardive, enAppel }
 /// [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
 typedef Bannissement = ({String motif, DateTime? fin});
 
+/// Ce que le téléphone ne donne qu'avec l'accord de la personne.
+enum Acces { camera, micro }
+
+/// Refusé : le système peut le redemander, [encore], ou seuls ses [reglages] le redonnent.
+enum Accord { oui, encore, reglages }
+
 /// Tout ce que les écrans lisent et demandent. Le moteur le fournit ; `essai/` le joue en mémoire.
 /// Les écrans n'écrivent rien eux-mêmes : ils demandent, puis relisent quand la source prévient.
 abstract class Source extends ChangeNotifier {
@@ -184,7 +190,8 @@ abstract class Source extends ChangeNotifier {
   Future<Photo?> choisisPhoto() async => null;
 
   /// Faux : la personne n'a pas permis la caméra.
-  Future<bool> permetCamera() async => true;
+  /// Demande cet accès au système s'il le peut encore ; sans [demande], le lit seulement.
+  Future<Accord> accorde(Acces a, {bool demande = true}) async => Accord.oui;
 
   /// Rien : aucune caméra ne répond. [max] : durée de la plus longue vidéo.
   Future<Camera?> ouvreCamera(Duration max) async => null;

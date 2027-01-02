@@ -4,10 +4,10 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../commun/annonce.dart';
+import '../commun/autorisation.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
-import '../commun/systeme.dart';
 import '../commun/temps.dart';
 import '../modele/camera.dart';
 import '../modele/modele.dart';
@@ -27,12 +27,7 @@ Future<({Photo? photo})?> ouvreCamera(
   VoidCallback? galerie,
 }) async {
   final s = Donnees.lis(context);
-  if (!await s.permetCamera()) {
-    if (context.mounted) {
-      dit(context, 'Caméra non permise', icone: 'camera', bouton: 'Réglages', annule: reglagesTelephone);
-    }
-    return null;
-  }
+  if (!await autorise(context, Acces.camera)) return null;
   final camera = await s.ouvreCamera(max);
   if (!context.mounted) {
     camera?.ferme();

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shhgone/app.dart';
 import 'package:shhgone/commun/barre_systeme.dart';
@@ -43,6 +44,11 @@ Future<void> main() async {
       dit('MESURE ${systeme ? 'système' : 'la nôtre'} : ${await _mesure()}');
     }
     await capture('notre-jour');
+    BarreSysteme.la.value = true;
+    for (final ferme in [true, false]) {
+      await const MethodChannel('shhgone/abri').invokeMethod<void>('abri', ferme);
+      await capture('abri-${ferme ? 'ferme' : 'rouvert'}');
+    }
     dit('FINI');
   } catch (e, pile) {
     dit('RATÉ $e\n$pile');

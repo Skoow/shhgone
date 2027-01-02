@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart' show Matcher, fail, isA, throwsA
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/source.dart' show Acces, Accord;
 
 /// Où sont les programmes de l'essai (`make test-hotes`) ; rien : l'essai est sauté.
 final String? serveurBinaire = Platform.environment['SHH_SERVEUR'];
@@ -359,6 +360,8 @@ class MediasEssai implements Medias {
   Future<void> oublie() async => perdu = true;
 
   var micro = false;
+  @override
+  Future<Accord> accorde(Acces a, {required bool demande}) async => permis ? Accord.oui : Accord.reglages;
   @override
   Future<bool> enregistre() async => micro = permis;
   @override

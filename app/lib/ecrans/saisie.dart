@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/champ.dart';
 import '../commun/annonce.dart';
+import '../commun/autorisation.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
-import '../commun/systeme.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -98,8 +98,9 @@ class _SaisieState extends State<Saisie> {
   Future<void> _parle() async {
     widget.foyer.unfocus();
     setState(() => _emojis = false);
+    if (!await autorise(context, Acces.micro) || !mounted) return;
     if (await _s.prendsVocal(widget.d.id) || !mounted) return;
-    dit(context, 'Micro non permis', icone: 'microphone', bouton: 'Réglages', annule: reglagesTelephone);
+    dit(context, 'Micro indisponible', icone: 'microphone');
   }
 
   void _ajoute(String e) {

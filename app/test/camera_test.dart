@@ -81,26 +81,48 @@ void main() {
     expect(find.bySemanticsLabel('Prendre la photo'), findsOne);
   });
 
-  testWidgets('sans Moments branchés, la barre ne se tire pas ; sans permission, rien ne s’ouvre', (t) async {
+  testWidgets('sans Moments branchés, la barre ne se tire pas', (t) async {
     await ouvre(t, branchees: {...Fonction.values}..removeAll(const [Fonction.moments, Fonction.momentsPublics]));
     await t.drag(find.text('Contacts'), const Offset(0, -130));
     await pose(t);
     expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
-    await t.pumpWidget(const SizedBox());
+  });
 
+  testWidgets('un accès refusé se redonne au moment du geste, qui continue seul', (t) async {
     final s = await ouvre(t);
-    s.refuse = true;
+    s.accords[Acces.camera] = Accord.encore;
     await ecrans['appareil']!(t);
-    expect(find.text('Caméra non permise'), findsOne);
+    expect(find.text('Appareil photo non autorisé'), findsOne);
+    // Refusé encore : il ne reste que les réglages du téléphone.
+    s.accords[Acces.camera] = Accord.reglages;
+    await touche(t, find.text('Autoriser'));
+    expect(s.demandesAcces, [Acces.camera, Acces.camera]);
     final demandes = <String>[];
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (a) async {
       demandes.add(a.method);
       return null;
     });
-    await touche(t, find.text('Réglages'));
+    await touche(t, find.text('Ouvrir les réglages'));
     expect(demandes, ['reglages']);
-    expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
-    await t.pump(const Duration(seconds: 6));
+    Future<void> revient() async {
+      for (final x in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(x);
+      }
+      await pose(t);
+    }
+
+    await revient();
+    expect(find.text('Ouvrir les réglages'), findsOne);
+    expect(s.demandesAcces.length, 2, reason: 'au retour, rien ne se redemande');
+    s.accords.clear();
+    await revient();
+    expect(find.text('Ouvrir les réglages'), findsNothing);
+    expect(find.bySemanticsLabel('Prendre la photo'), findsOne);
   });
 
   testWidgets('la caméra se coupe hors de l’app et derrière la porte, et se rallume une fois la porte ouverte', (

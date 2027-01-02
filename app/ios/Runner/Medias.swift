@@ -27,6 +27,13 @@ final class Medias: NSObject {
       guard let ref = a["ref"] as? String, let de = a["de"] as? Int, let n = a["n"] as? Int else { return rend(nil) }
       hors(lecture, rend) { try self.lis(ref, UInt64(de), n) }
     case "oublie": rend(nil)
+    case "accorde":
+      let m: AVMediaType = a["quoi"] as? String == "camera" ? .video : .audio
+      let etat = AVCaptureDevice.authorizationStatus(for: m)
+      guard etat == .notDetermined, a["demande"] as? Bool == true else {
+        return rend(etat == .authorized ? "oui" : etat == .notDetermined ? "encore" : "reglages")
+      }
+      AVCaptureDevice.requestAccess(for: m) { oui in DispatchQueue.main.async { rend(oui ? "oui" : "reglages") } }
     case "enregistre":
       AVAudioSession.sharedInstance().requestRecordPermission { oui in
         oui ? hors(self.fil, rend) { try self.enregistre() } : DispatchQueue.main.async { rend(false) }

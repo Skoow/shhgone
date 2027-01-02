@@ -11,6 +11,7 @@ import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/traces.dart';
 import 'package:shhgone/main.dart' as app;
+import 'package:shhgone/modele/source.dart';
 
 import 'film_essai.dart';
 
@@ -199,7 +200,10 @@ Future<void> _lecteur(Uint8List film, int dure) async {
 }
 
 Future<void> _camera() async {
-  _verifie(await CameraNative.permet(), 'caméra permise');
+  const m = MediasNatifs();
+  _verifie(await m.accorde(Acces.camera, demande: false) == Accord.encore, 'caméra pas encore permise');
+  _verifie(await m.accorde(Acces.camera, demande: true) == Accord.oui, 'caméra permise');
+  _verifie(await m.accorde(Acces.camera, demande: false) == Accord.oui, 'elle le reste');
   final c = await CameraNative.ouvre(const Duration(minutes: 3));
   if (c == null) return _dit('aucune caméra');
   Widget vue() => Directionality(textDirection: TextDirection.ltr, child: c.vue);

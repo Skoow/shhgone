@@ -36,7 +36,6 @@ final class Camera: NSObject {
 
   private func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
     switch appel.method {
-    case "permet": AVCaptureDevice.requestAccess(for: .video) { oui in DispatchQueue.main.async { rend(oui) } }
     case "ouvre":
       ferme()
       let e = Ecran()

@@ -1562,8 +1562,15 @@ class SourceEssai extends Source {
 
   /// La caméra ne répond pas.
   var sansCamera = false, sansMicro = false;
+
+  /// Ce que le système refuse, et ce qui lui a été demandé.
+  final accords = <Acces, Accord>{};
+  final demandesAcces = <Acces>[];
   @override
-  Future<bool> permetCamera() async => !refuse;
+  Future<Accord> accorde(Acces a, {bool demande = true}) async {
+    if (demande) demandesAcces.add(a);
+    return accords[a] ?? Accord.oui;
+  }
 
   /// Sans caméra : toujours le même paysage.
   @override

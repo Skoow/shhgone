@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../modele/source.dart' show Accord, Acces;
+
 /// Photos, vocaux et documents, par le code natif (`Medias.kt`, `Medias.swift`). Un refus du système lève
 /// une [PlatformException].
 abstract interface class Medias {
@@ -18,6 +20,8 @@ abstract interface class Medias {
 
   /// Plus aucun fichier choisi ne se relit.
   Future<void> oublie();
+
+  Future<Accord> accorde(Acces a, {required bool demande});
 
   /// Ouvre le micro ; faux : la personne ne l'a pas permis.
   Future<bool> enregistre();
@@ -63,6 +67,9 @@ class MediasNatifs implements Medias {
 
   @override
   Future<void> oublie() => _canal.invokeMethod('oublie');
+  @override
+  Future<Accord> accorde(Acces a, {required bool demande}) async =>
+      Accord.values.byName((await _canal.invokeMethod<String>('accorde', {'quoi': a.name, 'demande': demande}))!);
   @override
   Future<bool> enregistre() async => (await _canal.invokeMethod<bool>('enregistre'))!;
   @override

@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
   private var signal: AVAudioPlayer?
   /// La clé ou un code est à l'écran.
   private var abri = false
+  private let couche = Abri()
 
   override func application(
     _ application: UIApplication,
@@ -44,7 +45,9 @@ import UniformTypeIdentifiers
       .setMethodCallHandler(lecteur.traite)
     FlutterMethodChannel(name: "shhgone/abri", binaryMessenger: prise.messenger()).setMethodCallHandler {
       [weak self] appel, rend in
-      self?.abri = appel.arguments as? Bool ?? false
+      let oui = appel.arguments as? Bool ?? false
+      self?.abri = oui
+      if let vue = Self.page?.view { oui ? self?.couche.ferme(vue) : self?.couche.ouvre(vue) }
       rend(nil)
     }
     FlutterMethodChannel(name: "shhgone/systeme", binaryMessenger: prise.messenger()).setMethodCallHandler {
@@ -83,9 +86,12 @@ import UniformTypeIdentifiers
     }
   }
 
+  private static var page: UIViewController? {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+  }
+
   private static func partage(_ texte: String) {
-    let fenetres = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-    guard let page = fenetres.first?.rootViewController else { return }
+    guard let page else { return }
     let choix = UIActivityViewController(activityItems: [texte], applicationActivities: nil)
     choix.popoverPresentationController?.sourceView = page.view
     page.present(choix, animated: true)

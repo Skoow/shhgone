@@ -18,8 +18,6 @@ class CameraNative implements Camera {
   /// Une vidéo de la plus longue durée tient dans ce que le pont prend d'un coup (32 Mio), son et table compris.
   static const _octetsMax = 29 << 20;
 
-  static Future<bool> permet() async => (await _canal.invokeMethod<bool>('permet'))!;
-
   /// Rien : aucune caméra ne répond. [max] : durée de la plus longue vidéo.
   static Future<CameraNative?> ouvre(Duration max) async {
     final c = CameraNative._(min(4000000, _octetsMax * 8 ~/ max.inSeconds - 70000));
