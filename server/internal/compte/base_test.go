@@ -3,9 +3,11 @@ package compte
 import (
 	"bytes"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -578,5 +580,49 @@ func TestIdentitesContraintes(t *testing.T) {
 	}
 	if n := lignes(t, db, `SELECT count(*) || ' ' || count(h) FROM annuaire`)[0]; n != "2 0" {
 		t.Error("après l'effacement du compte :", n)
+	}
+}
+
+// Chaque ancienne version monte jusqu'à celle d'aujourd'hui avec ses lignes, et finit au même schéma qu'une base neuve.
+func TestBaseDeChaqueVersion(t *testing.T) {
+	const schema = `SELECT type || name || coalesce(sql, '') FROM sqlite_schema ORDER BY 1`
+	neuve, _ := ouvrir(t)
+	attendu := lignes(t, neuve, schema)
+	for k := 1; k < len(schemas); k++ {
+		v := VersionBase - len(schemas) + k
+		p := filepath.Join(t.TempDir(), "comptes.db")
+		db, err := store.Ouvrir(p, v, schemas[:k]...)
+		if err != nil {
+			t.Fatal(v, err)
+		}
+		if err := insCompte(db, h1, "", ""); err != nil {
+			t.Fatal(v, err)
+		}
+		h, _ := hex.DecodeString(h1)
+		insIdentite(t, db, [16]byte(h), nil, 0, 0)
+		insIdentite(t, db, [16]byte{1}, bytes.Repeat([]byte{2}, 32), 1, jour)
+		if _, err := db.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, ajoutee_mois) SELECT x'01', h, x'01', -7, 0, ? FROM comptes;
+			INSERT INTO enveloppes VALUES(x'01', 0, zeroblob(60));
+			INSERT INTO appareils(h, e, coupe, ajoute_mois, cred) SELECT h, zeroblob(32), 0, ?1, x'01' FROM comptes`, mois); err != nil {
+			t.Fatal(v, err)
+		}
+		const compter = `SELECT count(*) FROM comptes UNION ALL SELECT count(*) FROM passkeys UNION ALL SELECT count(*) FROM enveloppes
+			UNION ALL SELECT count(*) FROM appareils UNION ALL SELECT count(*) FROM annuaire UNION ALL SELECT count(*) FROM kp
+			UNION ALL SELECT count(*) FROM annuaire_liens UNION ALL SELECT count(*) FROM demandes`
+		avant := lignes(t, db, compter)
+		db.Close()
+		if db, err = OuvrirBase(p); err != nil {
+			t.Fatal(v, err)
+		}
+		if n := lignes(t, db, compter); !slices.Equal(n, avant) {
+			t.Errorf("version %d : %v lignes, %v avant", v, n, avant)
+		}
+		if l := lignes(t, db, schema); !slices.Equal(l, attendu) {
+			t.Errorf("version %d : schéma différent d'une base neuve", v)
+		}
+		if l := lignes(t, db, `SELECT * FROM pragma_integrity_check UNION ALL SELECT "table" FROM pragma_foreign_key_check`); !slices.Equal(l, []string{"ok"}) {
+			t.Errorf("version %d : %v", v, l)
+		}
+		db.Close()
 	}
 }

@@ -160,9 +160,13 @@ const VersionBase = 12
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
+// schemas : schéma de départ (version 4), puis une étape par version.
+var schemas = []string{schemaBoites + schemaFichiers + schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux,
+	schemaLienGroupe, schemaPlaces, schemaRendus, schemaPlacesMoments, schemaLiensPoses}
+
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux, schemaLienGroupe, schemaPlaces, schemaRendus, schemaPlacesMoments, schemaLiensPoses)
+	db, err := store.Ouvrir(chemin, VersionBase, schemas...)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

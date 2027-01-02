@@ -393,9 +393,12 @@ ALTER TABLE comptes DROP COLUMN pseudo_jour3`
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
+// schemas : schéma de départ (version 24), puis une étape par version.
+var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo}
+
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo)
+	db, err := store.Ouvrir(chemin, VersionBase, schemas...)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

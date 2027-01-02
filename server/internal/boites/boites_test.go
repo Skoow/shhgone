@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1708,5 +1709,62 @@ func TestDeposerEnRetirant(t *testing.T) {
 	}
 	if _, err := b.s.deposer(Acces{Ecriture: alea32()}, [16]byte{6}, trames(1), &r); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
+	}
+}
+
+// Chaque ancienne version monte jusqu'à celle d'aujourd'hui avec ses lignes, et finit au même schéma qu'une base neuve.
+func TestBaseDeChaqueVersion(t *testing.T) {
+	const schema = `SELECT group_concat(x, char(10)) FROM (SELECT type || name || coalesce(sql, '') AS x FROM sqlite_schema ORDER BY 1)`
+	lire := func(db *sql.DB, q string) (s string) {
+		t.Helper()
+		if err := db.QueryRow(q).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	neuve, err := OuvrirBase(filepath.Join(t.TempDir(), "messagerie.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer neuve.Close()
+	attendu := lire(neuve, schema)
+	for k := 1; k < len(schemas); k++ {
+		v := VersionBase - len(schemas) + k
+		p := filepath.Join(t.TempDir(), "messagerie.db")
+		db, err := store.Ouvrir(p, v, schemas[:k]...)
+		if err != nil {
+			t.Fatal(v, err)
+		}
+		q := `INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque) VALUES(zeroblob(16), zeroblob(32), 1, 1, 1, 0, 7);
+			INSERT INTO lecteurs(boite, l, curseur) VALUES(zeroblob(16), zeroblob(32), 0);
+			INSERT INTO trames(boite, rang, jour, trame) VALUES(zeroblob(16), 1, 1, zeroblob(512));
+			INSERT INTO morceaux_point(boite, epoque, i, point) VALUES(zeroblob(16), 7, 0, zeroblob(65536));`
+		lien := 0
+		if v >= 8 && v < 12 {
+			lien = 1
+			q += `INSERT INTO liens_groupe(boite, lien, fin, seul, accueil) VALUES(zeroblob(16), zeroblob(32), 9, 1, x'01')`
+		}
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(v, err)
+		}
+		id := lire(db, `SELECT hex(id) FROM base`)
+		db.Close()
+		if db, err = OuvrirBase(p); err != nil {
+			t.Fatal(v, err)
+		}
+		if n := lire(db, `SELECT (SELECT count(*) FROM trames JOIN lecteurs USING(boite) JOIN morceaux_point USING(boite) JOIN boites USING(boite))
+			|| '/' || (SELECT count(*) FROM liens_poses WHERE fin=9 AND seul=1 AND accueil=x'01')`); n != "1/"+strconv.Itoa(lien) {
+			t.Errorf("version %d : %s", v, n)
+		}
+		if lire(db, `SELECT hex(id) FROM base`) != id {
+			t.Errorf("version %d : identifiant de la base changé", v)
+		}
+		if lire(db, schema) != attendu {
+			t.Errorf("version %d : schéma différent d'une base neuve", v)
+		}
+		if s := lire(db, `SELECT (SELECT * FROM pragma_integrity_check) || (SELECT count(*) FROM pragma_foreign_key_check)`); s != "ok0" {
+			t.Errorf("version %d : %s", v, s)
+		}
+		db.Close()
 	}
 }
