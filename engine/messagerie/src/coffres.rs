@@ -91,6 +91,8 @@ pub enum Erreur {
     Vignette,
     /// Photo de plus de [`PHOTO_MAX`] octets ([`PHOTO_AJOUTEE_MAX`] pour une identité ajoutée).
     PhotoTropGrande,
+    /// Photo ou vignette qui dit d'où elle vient ([`crate::traces`]).
+    Traces,
 }
 
 use Erreur::{Illisible, Invalide};

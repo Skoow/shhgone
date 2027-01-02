@@ -2,7 +2,7 @@
 //! signaler, et les gestes de l'auteur. Sans session : tout est signé par l'identité, ou demandé contre un jeton anonyme.
 //!
 //! **Publier.** Le fichier est lu deux fois : scellé pour son empreinte, que l'auteur signe, puis scellé à l'identique pour
-//! partir. Réseau coupé : [`Evenement::Reprendre`]. L'app arrêtée, c'est à refaire ; le serveur efface ce qui était reçu.
+//! partir. Celui qui dit un lieu ou un appareil est refusé dès la première ([`Traces`]). Réseau coupé : [`Evenement::Reprendre`]. L'app arrêtée, c'est à refaire ; le serveur efface ce qui était reçu.
 //!
 //! **Regarder.** Dernier segment d'abord (taille et clé), puis les autres dans l'ordre. L'empreinte n'est connue
 //! qu'à la fin : rien ne se montre avant [`Action::Ouvert`].
@@ -13,6 +13,7 @@ use crate::conversations::{self, Cx, Evenement as C};
 use crate::fichiers::{Quoi, Reponse};
 use crate::garde::Secret;
 use crate::regles::Ik;
+use crate::traces::Traces;
 use crate::transport::SurFichier;
 use shhdrop_core::fichier;
 use shhdrop_core::format::{segment_count, segment_size};
@@ -30,8 +31,7 @@ pub type IdMoment = [u8; 16];
 const DUREE_MAX: u64 = 17;
 
 pub enum Evenement {
-    /// Publie la photo ou la vidéo de `taille` octets, redessinée par l'app : ni lieu, ni appareil dans ses
-    /// métadonnées. Une à la fois (`EnCours`) ; celle qui attend d'être reprise est abandonnée. Fin : [`Action::Publie`].
+    /// Publie la photo (JPEG) ou la vidéo (MP4) de `taille` octets, redessinée par l'app ; sinon [`Erreur::Traces`]. Une à la fois (`EnCours`) ; celle qui attend d'être reprise est abandonnée. Fin : [`Action::Publie`].
     Publier {
         demande: u64,
         sorte: SorteMoment,
@@ -124,7 +124,7 @@ pub struct MonMoment {
 
 enum Etape {
     /// Premier passage, segment demandé à l'app.
-    Empreinte(u32, EmpreinteMoment),
+    Empreinte(u32, EmpreinteMoment, Traces),
     /// Place demandée au serveur, sous le numéro `numero` chez les jetons d'espace.
     Place {
         numero: u64,
@@ -344,7 +344,11 @@ impl Identite {
             m,
             fichier,
             signe: None,
-            etape: Etape::Empreinte(0, EmpreinteMoment::default()),
+            etape: Etape::Empreinte(
+                0,
+                EmpreinteMoment::default(),
+                Traces::nouveau(sorte == SorteMoment::Video),
+            ),
             arretee: false,
         });
         self.segments_moment(commun, None, out);
@@ -389,7 +393,7 @@ impl Identite {
     ) {
         while let Some(p) = &mut self.moments.publication {
             let demande = p.demande;
-            let (Etape::Empreinte(n, _) | Etape::Envoi { n, .. }) = p.etape else {
+            let (Etape::Empreinte(n, ..) | Etape::Envoi { n, .. }) = p.etape else {
                 return;
             };
             let (de, a) = p.fichier.plage(n);
@@ -406,11 +410,17 @@ impl Identite {
                 Err(e) => return self.publie(Err(Erreur::Moteur(e)), out),
             };
             match &mut p.etape {
-                Etape::Empreinte(n, e) => {
+                Etape::Empreinte(n, e, traces) => {
+                    if traces.lire(&lu).is_err() {
+                        return self.publie(Err(Erreur::Traces), out);
+                    }
                     e.ajouter(&octets);
                     *n += 1;
                     if *n < p.fichier.segments() {
                         continue;
+                    }
+                    if traces.finir().is_err() {
+                        return self.publie(Err(Erreur::Traces), out);
                     }
                     let empreinte = std::mem::take(e).finir();
                     match ma_cle(commun, self.soi) {

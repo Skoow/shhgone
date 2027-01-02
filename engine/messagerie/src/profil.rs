@@ -9,6 +9,7 @@
 use crate::coffres::{
     self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Telephone, Theme, Verrou,
 };
+use crate::traces::photo_sobre;
 
 /// Une photo et sa vignette ([`Profil::vignette`](coffres::Profil::vignette)), réduites par l'app :
 /// JPEG ou WebP de 128 points de côté, qualité 90, moindre seulement au-delà de
@@ -91,6 +92,17 @@ impl CoffreProfil {
 
     pub fn traiter(&mut self, e: Evenement) -> Vec<Action> {
         use coffres::Evenement as C;
+        if let Evenement::Changer {
+            demande,
+            quoi: Changement::Photo(Some(x)) | Changement::PhotoAjoutee(_, Some(x)),
+        } = &e
+            && !(photo_sobre(&x.photo) && photo_sobre(&x.vignette))
+        {
+            return vec![Action::Fait {
+                demande: *demande,
+                resultat: Err(coffres::ErreurEcriture::Forme(coffres::Erreur::Traces)),
+            }];
+        }
         self.0.traiter(match e {
             Evenement::Relire { demande } => C::Relire { demande },
             Evenement::Changer { demande, quoi } => C::Ecrire {

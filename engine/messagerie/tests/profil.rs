@@ -16,7 +16,13 @@ struct Serveur {
     coupe: Option<Echec>,
 }
 
-const VIGNETTE: &[u8] = &[0xFF, 0xD8, 0xFF];
+const VIGNETTE: &[u8] = &[0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1, 1, 1, 1, 0xFF, 0xD9];
+
+/// JPEG de `taille` octets.
+fn jpeg(taille: usize) -> Vec<u8> {
+    let corps = vec![7; taille - 8];
+    [&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2][..], &corps, &[0xFF, 0xD9]].concat()
+}
 
 fn avec_vignette(photo: Vec<u8>) -> Photo {
     let vignette = VIGNETTE.to_vec();
@@ -177,7 +183,7 @@ fn photo_langue_theme_verrou_chacun_son_champ_le_reste_est_garde() {
     let mut srv = Serveur::nouveau();
     let mut a = Appareil::lu(&mut srv);
     assert_eq!(a.m.valeur(), Some(&profil()));
-    let photo = vec![7; PHOTO_MAX];
+    let photo = jpeg(PHOTO_MAX);
     assert_eq!(
         a.changer(
             &mut srv,
@@ -249,12 +255,33 @@ fn photo_trop_grande_refusee_rien_n_est_envoye() {
     let mut srv = Serveur::nouveau();
     let mut a = Appareil::lu(&mut srv);
     srv.journal.clear();
-    let photo = Some(avec_vignette(vec![0; PHOTO_MAX + 1]));
+    let photo = Some(avec_vignette(jpeg(PHOTO_MAX + 1)));
     let trop = Err(Erreur::Forme(Forme::PhotoTropGrande));
     assert_eq!(a.changer(&mut srv, Changement::Photo(photo)), trop);
     assert!(srv.journal.is_empty());
     assert_eq!((a.m.valeur(), srv.profil()), (Some(&profil()), profil()));
     assert_eq!(a.changer(&mut srv, Changement::Langue(Langue::En)), Ok(()));
+}
+
+/// Photo prise par un téléphone, avec son lieu : refusée, pour soi comme pour une identité ajoutée.
+#[test]
+fn photo_qui_porte_un_lieu_refusee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = Appareil::lu(&mut srv);
+    srv.journal.clear();
+    let brute = include_bytes!("../../../app/outils/essai.jpg").to_vec();
+    let refus = Err(Erreur::Forme(Forme::Traces));
+    for quoi in [
+        Changement::Photo(Some(avec_vignette(brute.clone()))),
+        Changement::PhotoAjoutee([1; 8], Some(avec_vignette(brute.clone()))),
+        Changement::Photo(Some(Photo {
+            photo: jpeg(100),
+            vignette: brute,
+        })),
+    ] {
+        assert_eq!(a.changer(&mut srv, quoi), refus);
+    }
+    assert!(srv.journal.is_empty());
 }
 
 /// Avant la première lecture, rien ne s'écrit ; hors ligne ou session expirée : dit à l'app,

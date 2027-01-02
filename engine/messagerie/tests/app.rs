@@ -2310,8 +2310,8 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
         quoi: profil::Changement::PhotoAjoutee(
             id,
             Some(profil::Photo {
-                photo: vec![1; 10],
-                vignette: vec![0xFF, 0xD8, 0xFF],
+                photo: vec![0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1, 1, 1, 1, 0xFF, 0xD9],
+                vignette: vec![0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1, 1, 1, 1, 0xFF, 0xD9],
             }),
         ),
     };

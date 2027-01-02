@@ -3799,18 +3799,17 @@ fn bloquer_debloquer_redemander_avec_une_panne_a_chaque_pas() {
     assert!(rates.is_empty(), "{rates:#?}");
 }
 
-/// JPEG par ses premiers octets, de `taille` octets.
+/// JPEG de `taille` octets.
 fn vignette(n: u8, taille: usize) -> Vec<u8> {
-    let mut v = vec![n; taille];
-    v[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
-    v
+    let corps = vec![n; taille - 8];
+    [&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2][..], &corps, &[0xFF, 0xD9]].concat()
 }
 
 impl Monde {
     /// Photo de l'identité `v` changée, ou retirée.
     fn changer_photo(&mut self, v: usize, vignette: Option<Vec<u8>>) {
         let photo = vignette.map(|vignette| profil::Photo {
-            photo: vec![1],
+            photo: vignette.clone(),
             vignette,
         });
         let quoi = match self.voix[v].id {

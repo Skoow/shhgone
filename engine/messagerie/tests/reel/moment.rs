@@ -69,9 +69,31 @@ impl Monde {
     }
 }
 
-fn image(graine: u8, taille: u64) -> Vec<u8> {
+/// Entre un début et une fin que le moteur accepte, des octets au hasard.
+fn fichier(graine: u8, taille: u64, debut: &[u8], fin: &[u8]) -> Vec<u8> {
     let bloc: Zeroizing<[u8; 32]> = hkdf(&[graine], "essai");
-    bloc.iter().copied().cycle().take(taille as usize).collect()
+    let corps = bloc.iter().map(|x| x & 0x7F).cycle();
+    let n = taille as usize - debut.len() - fin.len();
+    debut
+        .iter()
+        .copied()
+        .chain(corps.take(n))
+        .chain(fin.iter().copied())
+        .collect()
+}
+
+fn image(graine: u8, taille: u64) -> Vec<u8> {
+    fichier(
+        graine,
+        taille,
+        &[0xFF, 0xD8, 0xFF, 0xDA, 0, 2],
+        &[0xFF, 0xD9],
+    )
+}
+
+fn film(graine: u8, taille: u64) -> Vec<u8> {
+    let debut = b"\0\0\0\x08ftyp\0\0\0\x08moov\0\0\0\0mdat";
+    fichier(graine, taille, debut, &[])
 }
 
 #[test]
@@ -80,7 +102,7 @@ fn moments_publics() {
         return;
     };
     let [a, b] = [0, 1].map(|i| m.inscrire(PSEUDOS[i], &Prive::default()));
-    let (photo, video) = (image(1, PHOTO), image(2, 9_000_000));
+    let (photo, video) = (image(1, PHOTO), film(2, 9_000_000));
 
     let p = m.publier(a, &photo, SorteMoment::Photo).unwrap();
     let v = m.publier(a, &video, SorteMoment::Video).unwrap();
@@ -93,7 +115,7 @@ fn moments_publics() {
     }
     m.etape("regardés");
     for o in [&photo, &video] {
-        let l = [Aiguille::octets("clair", &o[..32])];
+        let l = [Aiguille::octets("clair", &o[1_000..1_032])];
         assert!(m.srv.fouiller(&l).is_empty());
     }
 
@@ -199,6 +221,25 @@ fn moment_coupe_puis_repris() {
 
     let r = m.publier(a, &[], SorteMoment::Photo);
     assert!(r.unwrap_err().contains("TropGrand"));
+}
+
+/// Une photo et une vidéo qui disent où et avec quoi elles ont été prises : rien ne part.
+#[test]
+fn moment_qui_porte_un_lieu() {
+    let Some(mut m) = Monde::lancer_avec(true) else {
+        return;
+    };
+    let a = m.inscrire(PSEUDOS[0], &Prive::default());
+    let refus = Err("Traces".to_owned());
+    let (photo, video) = (
+        include_bytes!("../../../../app/outils/essai.jpg"),
+        include_bytes!("../video-lieu.mp4"),
+    );
+    assert_eq!(m.publier(a, photo, SorteMoment::Photo), refus);
+    assert_eq!(m.publier(a, video, SorteMoment::Video), refus);
+    assert_eq!(m.publier(a, &image(1, 999), SorteMoment::Video), refus);
+    assert!(m.miens(a).is_empty());
+    assert!(m.publier(a, &image(1, 999), SorteMoment::Photo).is_ok());
 }
 
 /// Publié par une identité ajoutée, sans session ni lien avec la première.

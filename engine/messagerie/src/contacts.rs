@@ -131,6 +131,8 @@ pub enum Erreur {
     SansJeton,
     /// Ni contact ni demande reçue de lui : rien ne prouve qu'il nous a parlé, il ne se signale pas.
     JamaisParle,
+    /// Photo ou vidéo à publier qui dit d'où elle vient, ou illisible ([`crate::traces`]).
+    Traces,
     Ferme,
 }
 

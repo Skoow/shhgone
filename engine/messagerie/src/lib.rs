@@ -29,6 +29,7 @@ mod regles;
 mod relais;
 pub mod session;
 pub mod suppression;
+pub mod traces;
 mod transport;
 
 /// Aléa du système.
