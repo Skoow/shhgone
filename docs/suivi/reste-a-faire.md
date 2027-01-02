@@ -145,6 +145,8 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   (`permisExige`, `server/internal/annuaire/permis.go`). Reste le moteur (§4 de la conception), puis retirer ce passage avant d'ouvrir les identités ajoutées.
 - Moyen, **compte banni ou disparu** (`docs/conception/specs/2027-01-02-compte-banni-disparu-design.md`) : « Ce compte n'existe plus » ne doit plus venir que de 401 `disparu`
   (moteur) ; le serveur retire ensuite numéro et coffre de la réponse à l'app. Au propriétaire : le lien « Conditions » sur la page du banni (§4).
+- Moyen, à trancher, **plafond des messages par adresse** (`docs/conception/etudes/2027-01-02-plafond-des-messages-par-adresse.md`) : une app modifiée bloque en 20 minutes
+  tous ceux de son IPv4. Proposition : dernier tiers réservé aux petits envois, 6 lots de laissez-passer par heure, refus comptés. Le plafond de 768 Mio ne bouge pas.
 - Moyen, **« Nous contacter » et captures** (`docs/conception/specs/2027-01-02-nous-contacter-design.md`) : serveur et panneau faits, avec la capture d'une contestation
   de Moment et le nombre de vues. Reste le moteur (vecteurs `engine/vectors/dossier-v1.json`, journal fait d'une liste de codes), puis les écrans. Au juriste : le registre
   des traitements et la politique de confidentialité ne disent encore rien de ces messages.
