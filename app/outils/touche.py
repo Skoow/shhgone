@@ -7,6 +7,8 @@ import time
 import xml.etree.ElementTree as E
 
 QUOI = re.compile(r"(Photo taken on .*|essai\.jpg|While using the app|Allow)", re.I)
+# L'émulateur trop lent, jamais l'app : elle bloquée, l'essai doit échouer.
+LENT = "System UI isn't responding"
 vus = set()
 # Ce qui vient d'être touché ne l'est pas deux fois de suite : l'écran lu peut déjà avoir changé, et le doigt tomberait sur « Don't allow ».
 REPOS = 15
@@ -25,7 +27,7 @@ while True:
         vus.add(str(ecran))
         print("à l'écran :", ecran, flush=True)
     for nom, b in noms:
-        if QUOI.fullmatch(nom) and time.monotonic() - touches.get((nom, b), -REPOS) >= REPOS:
+        if (QUOI.fullmatch(nom) or nom == "Wait" and LENT in ecran) and time.monotonic() - touches.get((nom, b), -REPOS) >= REPOS:
             touches[nom, b] = time.monotonic()
             g, h, d, k = map(int, re.findall(r"\d+", b))
             print("touche", nom, b, flush=True)
