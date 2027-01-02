@@ -304,8 +304,8 @@ développement seulement : regarder avant d'effacer.
   serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore.
 - **D42-308** (1er janvier 2027) : pour le son des appels, libwebrtc compilée par webrtc-sdk, appelée par notre Kotlin et notre Swift, sans greffon Flutter. Revue faite,
   **pas installée** (`docs/conception/revues/2027-01-01-revue-webrtc.md`) : basée sur Chromium 150, elle ne semble pas reprendre des failles de WebRTC corrigées dans Chrome depuis.
-  À trancher : s'en servir pour coder sans ouvrir les appels (recommandé), la compiler nous-mêmes, ou attendre.
-  Remplacé comme piste par le moteur de Signal, à étudier (D42-309).
+  RingRTC de Signal comparé le 2 janvier (`docs/conception/revues/2027-01-02-revue-ringrtc.md`) : écarté, sa licence AGPL ferme l'App Store.
+  À valider : webrtc-sdk pour coder, appels fermés ; libwebrtc de Google compilée par nous avant d'ouvrir.
 - **D42-309** (2 janvier 2027), pages et navigation. Plus d'onglet Contacts : ils sont dans le « + » de Discussions et celui d'Appels, avec les demandes et le QR code.
   Identité et réglages sortent de la barre du bas ; un onglet Moments, désactivable dans les réglages : créer, voir ceux de ses contacts, passer au
   suivant vers le haut, accélérer en restant appuyé, fermer sur le côté. Sur iPhone, la barre et les éléments flottants sont ceux d'Apple, pas une
