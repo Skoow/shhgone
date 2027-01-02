@@ -14,7 +14,7 @@ void main() {
     Future<SourceMoteur> ouvre() async {
       final tel = await TelephoneEssai.allume(srv);
       addTearDown(tel.eteins);
-      final s = await SourceMoteur.ouvre(site: srv.site, plateforme: tel, bibliotheque: pont);
+      final s = await ouvreEssai(site: srv.site, plateforme: tel, bibliotheque: pont);
       addTearDown(s.ferme);
       return s;
     }

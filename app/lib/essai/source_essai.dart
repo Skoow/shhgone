@@ -45,6 +45,8 @@ class SourceEssai extends Source {
   @override
   var sansCompte = false;
   @override
+  var sessionFinie = false;
+  @override
   Bannissement? banni;
 
   /// La réponse au changement de clé se perd.
@@ -1258,13 +1260,16 @@ class SourceEssai extends Source {
   void clefGardee() => _va(Porte.ouverte);
   @override
   Future<Connexion> entre({bool autre = false}) async {
+    if (refuse) return Connexion.horsLigne;
     if (banni != null) return Connexion.refusee;
+    sessionFinie = false;
     _va(Porte.ouverte);
     return Connexion.ouverte;
   }
 
   @override
-  Future<Connexion> entreAvecClef(String clef) async => clef == _clef ? Connexion.code : Connexion.refusee;
+  Future<Connexion> entreAvecClef(String clef) async =>
+      clef == _clef && banni == null ? Connexion.code : Connexion.refusee;
   @override
   Future<Connexion> entreAvecCode(String code) async => code == '79136865' ? entre() : Connexion.code;
   @override

@@ -131,6 +131,17 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
     await touche(t, find.text("Ce compte n'existe plus"));
   },
+  for (final o in const ['Contacts', 'Appels', 'Carte'])
+    'sansreseau${o.toLowerCase()}': (t) async {
+      source(t).coupeReseau(true);
+      await onglet(t, o);
+    },
+  'sessionfinie': (t) async {
+    source(t)
+      ..sessionFinie = true
+      ..coupeReseau(false);
+    await pose(t);
+  },
   'banni': (t) async {
     source(t)
       ..banni = (numero: 'B-7KQ2-M9XA-00001', motif: 'Arnaque', fin: DateTime(2027, 1, 3))

@@ -84,6 +84,35 @@ void main() {
     expect(find.textContaining('B-7K2M', findRichText: true), findsOne);
   });
 
+  testWidgets('un compte banni le lit aussi par la clé de récupération', (t) async {
+    final s = await ouvre(t);
+    await ecrans['avecle']!(t);
+    s.banni = (numero: 'B-7K2M', motif: 'Arnaque', fin: null);
+    await t.enterText(find.byType(EditableText).first, 'aaaa-bbbb-cccc-dddd-eeee-ffff-gggg-hhhh');
+    await pose(t);
+    await touche(t, find.text('Continuer').hitTestable());
+    expect(find.textContaining('B-7K2M', findRichText: true), findsOne);
+  });
+
+  testWidgets('une session finie le dit une fois le réseau là, et se rouvre', (t) async {
+    final s = await ouvre(t);
+    const ligne = 'Session finie : se reconnecter';
+    s.sessionFinie = true;
+    s.coupeReseau(true);
+    await pose(t);
+    expect(find.text(ligne), findsNothing);
+    s.coupeReseau(false);
+    await pose(t);
+    s.refuse = true;
+    await touche(t, find.text(ligne));
+    expect(find.text('Pas de réseau'), findsOne);
+    s.refuse = false;
+    await t.pump(const Duration(seconds: 4));
+    await pose(t);
+    await touche(t, find.text(ligne));
+    expect(find.text(ligne), findsNothing);
+  });
+
   testWidgets('une création refusée se dit et se refait', (t) async {
     final s = await ouvre(t);
     await ecrans['valider']!(t);

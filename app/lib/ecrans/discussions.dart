@@ -15,6 +15,7 @@ import '../theme/icones.dart';
 import '../theme/oklch.dart';
 import 'barre_choix.dart';
 import 'categories.dart';
+import 'clef.dart';
 import 'conversation.dart';
 import 'effacer.dart';
 import 'ligne_discussion.dart';
@@ -135,7 +136,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
         choisit,
         Column(
           children: [
-            const CompteFini(),
+            CompteFini(reconnecte: () => _reconnecte(context)),
             BarreCategories(
               categories: cats,
               choisie: _rang,
@@ -234,6 +235,21 @@ class _Cachees extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+Future<void> _reconnecte(BuildContext context) async {
+  final s = Donnees.lis(context), r = await s.entre();
+  if (!context.mounted) return;
+  switch (r) {
+    case Connexion.code:
+      await tapeCode(context);
+    case Connexion.horsLigne:
+      dit(context, 'Pas de réseau', icone: 'x');
+    case Connexion.refusee:
+      if (s.banni case final b?) return montreBanni(context, b);
+      dit(context, 'Session non rouverte, à refaire', icone: 'x-circle');
+    case Connexion.ouverte:
   }
 }
 

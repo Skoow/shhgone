@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../commun/abri.dart';
 import '../commun/annonce.dart';
 import '../commun/champ.dart';
+import '../commun/compte_fini.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
 import '../commun/demande.dart';
@@ -372,6 +373,10 @@ class _SaisieState extends State<_Saisie> {
     final nav = Navigator.of(context), r = await Donnees.lis(context).entreAvecClef(_l.map((x) => x.text).join('-'));
     if (!mounted) return;
     if (r == Connexion.ouverte || r == Connexion.code) return nav.pop(r == Connexion.code);
+    if (Donnees.lis(context).banni case final b? when r == Connexion.refusee) {
+      nav.pop();
+      return montreBanni(nav.context, b);
+    }
     setState(() => _erreur = r == Connexion.horsLigne ? 'Pas de réseau' : "Cette clé n'ouvre aucun compte");
   }
 

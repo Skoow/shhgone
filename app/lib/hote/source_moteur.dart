@@ -121,6 +121,8 @@ class SourceMoteur extends SansMoteur {
   var horsReseau = false;
   @override
   bool get sansCompte => _compte['seul'] == true;
+  @override
+  bool get sessionFinie => _compte['session_finie'] == true;
 
   var _voilee = false, _retours = 0;
   @override

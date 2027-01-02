@@ -99,6 +99,9 @@ abstract class Source extends ChangeNotifier {
   /// Le serveur ne connaît plus ce compte : rien ne part ni n'arrive.
   bool get sansCompte => false;
 
+  /// Le compte existe peut-être encore, mais ce téléphone doit se reconnecter.
+  bool get sessionFinie => false;
+
   /// Rien : pas banni.
   Bannissement? get banni => null;
 

@@ -18,19 +18,25 @@ void copieMot(BuildContext context, String mot, String fait) {
   dit(context, fait, icone: 'copy');
 }
 
-/// Compte effacé du serveur ou banni : les discussions se lisent encore, rien ne part.
+/// Compte effacé du serveur, banni, ou session finie : les discussions se lisent encore, rien ne part.
 class CompteFini extends StatelessWidget {
-  const CompteFini({super.key});
+  const CompteFini({super.key, required this.reconnecte});
+  final VoidCallback reconnecte;
 
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), b = s.banni;
-    // Sans réseau, rien ne dit que le compte n'existe plus.
-    if (s.horsReseau || !s.sansCompte && b == null) return const SizedBox();
+    final (mot, fait) = b != null
+        ? ('Compte banni', () => montreBanni(context, b))
+        : s.sansCompte
+        ? ("Ce compte n'existe plus", () => _recree(context))
+        : ('Session finie : se reconnecter', reconnecte);
+    // Sans réseau, rien de tout cela ne se sait ni ne se répare.
+    if (s.horsReseau || !s.sansCompte && !s.sessionFinie && b == null) return const SizedBox();
     return Semantics(
       liveRegion: true,
       child: Touche(
-        onTap: () => b == null ? _recree(context) : montreBanni(context, b),
+        onTap: fait,
         retrait: .985,
         child: Container(
           margin: const EdgeInsets.fromLTRB(18, 10, 18, 2),
@@ -40,12 +46,7 @@ class CompteFini extends StatelessWidget {
             spacing: 9,
             children: [
               Ic('warning-circle', taille: 19, couleur: c.danger),
-              Expanded(
-                child: Text(
-                  b == null ? "Ce compte n'existe plus" : 'Compte banni',
-                  style: style(14.5, 600, c.encre).copyWith(height: 1.25),
-                ),
-              ),
+              Expanded(child: Text(mot, style: style(14.5, 600, c.encre).copyWith(height: 1.25))),
               Ic('caret-right', taille: 17, couleur: c.gris),
             ],
           ),
