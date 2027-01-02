@@ -440,7 +440,7 @@ func TestGestesDUnAutre(t *testing.T) {
 		t.Error("liste d'un autre")
 	}
 	b.masquer(t, m.M, seuilMoment)
-	if err := b.a.ContesterMoment(b.geste(y, 2, m.M, texteScelle())); !errors.Is(err, ErrSansEntree) {
+	if _, err := b.a.ContesterMoment(b.geste(y, 2, m.M, texteScelle()), false); !errors.Is(err, ErrSansEntree) {
 		t.Error("contesté par un autre", err)
 	}
 }
@@ -474,13 +474,13 @@ func TestMasquer(t *testing.T) {
 		t.Fatal(x, err)
 	}
 	// Contesté : un dossier, une seule fois.
-	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, []byte("court"))); !errors.Is(err, ErrRequete) {
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, []byte("court")), false); !errors.Is(err, ErrRequete) {
 		t.Fatal(err)
 	}
-	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle())); err != nil {
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle()), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle())); !errors.Is(err, ErrDejaContestee) {
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle()), false); !errors.Is(err, ErrDejaContestee) {
 		t.Fatal(err)
 	}
 	if l := b.dossiers(t); len(l) != 1 || l[0].Nom != "lea" || l[0].Conteste != Contestee || len(l[0].Motifs) != 1 || l[0].Motifs[0] != (ParMotif{1, 12, 10}) {
@@ -604,7 +604,7 @@ func TestMotifsDesMoments(t *testing.T) {
 		if e := b.mien(t, x, m.M); e == nil || e.Etat != MomentMasque || e.Motif != c[0] || len(b.dossiers(t)) != 0 {
 			t.Fatalf("%+v %+v", e, b.dossiers(t))
 		}
-		if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle())); err != nil {
+		if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle()), false); err != nil {
 			t.Fatal(err)
 		}
 		if l := b.dossiers(t); len(l) != 1 || l[0].Motif != c[0] || len(l[0].Motifs) != 2 {
@@ -652,7 +652,7 @@ func TestRetirerMoment(t *testing.T) {
 	if err := b.a.PurgerMoments(); err != nil || !b.present(t, m.M) {
 		t.Fatal("effacé trop tôt", err)
 	}
-	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle())); err != nil || len(b.dossiers(t)) != 1 {
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle()), false); err != nil || len(b.dossiers(t)) != 1 {
 		t.Fatal(err)
 	}
 	b.clk.Add(20 * 24 * time.Hour)
@@ -821,7 +821,7 @@ func TestFichierMoment(t *testing.T) {
 		t.Fatal("lu par le programme du propriétaire", err)
 	}
 	texte := texteScelle()
-	if err := b.a.ContesterMoment(b.geste(x, 2, m.M, texte)); err != nil {
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texte), false); err != nil {
 		t.Fatal(err)
 	}
 	g, err := b.a.FichierMoment(m.M)

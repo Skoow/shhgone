@@ -65,13 +65,14 @@ func (a annuaireAPI) signaler(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	var rep struct {
+	a.rendreEnvoi(w, p)
+}
+
+// rendreEnvoi : {}, ou { envoi } si des photos de numéro p sont attendues.
+func (a annuaireAPI) rendreEnvoi(w http.ResponseWriter, p [16]byte) {
+	writeJSON(w, http.StatusOK, struct {
 		Envoi string `json:"envoi,omitempty"`
-	}
-	if p != [16]byte{} {
-		rep.Envoi = a.sig.Issue(token.PhotoEnvoi, string(p[:]), a.now().Add(fichierTTL))
-	}
-	writeJSON(w, http.StatusOK, rep)
+	}{a.jetonPhoto(p)})
 }
 
 func (a annuaireAPI) envoyerPhoto(w http.ResponseWriter, r *http.Request) {

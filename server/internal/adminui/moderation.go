@@ -22,6 +22,7 @@ type Moderation struct {
 	Photo func(p [16]byte, n int) (io.ReadCloser, int64, error)
 	// DuBan : les signalements du compte de ce numéro « B-… » ; nil : aucun, ou compte déjà effacé.
 	DuBan func(id string) (*annuaire.Personne, error)
+	Dossiers
 }
 
 // limites : { vue, pseudo? } → { gens, total } ; pseudo : nom exact, avec la vue « nom » seulement, effacé comme dans bannir.

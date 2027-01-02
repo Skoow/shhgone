@@ -145,6 +145,9 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   (`permisExige`, `server/internal/annuaire/permis.go`). Reste le moteur (§4 de la conception), puis retirer ce passage avant d'ouvrir les identités ajoutées.
 - Moyen, **compte banni ou disparu** (`docs/conception/specs/2027-01-02-compte-banni-disparu-design.md`) : « Ce compte n'existe plus » ne doit plus venir que de 401 `disparu`
   (moteur) ; le serveur retire ensuite numéro et coffre de la réponse à l'app. Au propriétaire : le lien « Conditions » sur la page du banni (§4).
+- Moyen, **« Nous contacter » et captures** (`docs/conception/specs/2027-01-02-nous-contacter-design.md`) : serveur et panneau faits, avec la capture d'une contestation
+  de Moment et le nombre de vues. Reste le moteur (vecteurs `engine/vectors/dossier-v1.json`, journal fait d'une liste de codes), puis les écrans. Au juriste : le registre
+  des traitements et la politique de confidentialité ne disent encore rien de ces messages.
 - Faible : pages d'un document (PDF) à rendre par le téléphone.
 - Dans la maquette, pas dans l'app : se réécouter avant d'envoyer un vocal, tenir le micro et glisser, ouvrir une photo ou un vocal reçu à vue unique (attendent la lecture
   du son et des photos par l'hôte) ; proposition « On dirait un code » au-dessus de la saisie ; photo protégée avant l'envoi.
@@ -313,7 +316,7 @@ développement seulement : regarder avant d'effacer.
 - **D42-309** (2 janvier 2027), pages et navigation. Plus d'onglet Contacts : ils sont dans le « + » de Discussions et celui d'Appels, avec les demandes et le QR code.
   Identité et réglages sortent de la barre du bas ; un onglet Moments, désactivable dans les réglages : créer, voir ceux de ses contacts, passer au
   suivant vers le haut, accélérer en restant appuyé, fermer sur le côté. Sur iPhone, la barre et les éléments flottants sont ceux d'Apple, pas une
-  imitation. Recherche repliée derrière une loupe. Choix attendus : haut des pages, bouton « Tous », nombre des catégories, signe unique d'ancienneté et d'activité.
+  imitation. Recherche repliée derrière une loupe. Choix attendus : haut des pages, bouton « Tous », nombre des catégories.
 - **D42-310** (2 janvier 2027), appels. Moteur de Signal à étudier avant webrtc-sdk. Un contact caché ne sonne que si les cachés sont montrés ; sinon l'appelant
   entend une indisponibilité, et l'appel apparaît comme manqué une fois le code tapé. Disposition des appels vidéo à plusieurs : modèle attendu du propriétaire.
 - **D42-311** (2 janvier 2027), hors réseau. Tout ce qui est fait sans réseau est gardé chiffré sur l'appareil et part au retour du réseau, même après la

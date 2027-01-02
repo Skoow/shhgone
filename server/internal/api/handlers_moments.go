@@ -115,21 +115,22 @@ func (a annuaireAPI) listerMoments(w http.ResponseWriter, r *http.Request) {
 	}{out})
 }
 
-// gesteMoment : { ik, m, jour, texte, sig } ; champs absents : vides, refusés par le service s'ils manquent.
-func (a annuaireAPI) gesteMoment(w http.ResponseWriter, r *http.Request) (g annuaire.GesteMoment, ok bool) {
+// gesteMoment : { ik, m, jour, texte, sig, capture } ; champs absents : vides, refusés par le service s'ils manquent.
+func (a annuaireAPI) gesteMoment(w http.ResponseWriter, r *http.Request) (g annuaire.GesteMoment, capture, ok bool) {
 	if !a.limiteConnexion(w, r) {
-		return g, false
+		return g, false, false
 	}
 	var b struct {
-		IK    string `json:"ik"`
-		M     string `json:"m"`
-		Jour  uint32 `json:"jour"`
-		Texte string `json:"texte"`
-		Sig   string `json:"sig"`
+		IK      string `json:"ik"`
+		M       string `json:"m"`
+		Jour    uint32 `json:"jour"`
+		Texte   string `json:"texte"`
+		Sig     string `json:"sig"`
+		Capture bool   `json:"capture"`
 	}
 	if err := a.lireGros(w, r, &b, maxTexteJSON); err != nil {
 		failAnnuaire(w, err)
-		return g, false
+		return g, false, false
 	}
 	ik, err1 := secret(b.IK, 32)
 	sig, err2 := secret(b.Sig, 64)
@@ -147,15 +148,15 @@ func (a annuaireAPI) gesteMoment(w http.ResponseWriter, r *http.Request) (g annu
 	}
 	if err != nil {
 		failAnnuaire(w, errBadRequest)
-		return g, false
+		return g, false, false
 	}
 	g.IK, g.Jour, g.Sig = [32]byte(ik), b.Jour, [64]byte(sig)
-	return g, true
+	return g, b.Capture, true
 }
 
-// mesMoments : → { moments } de l'auteur ; motif : 0 tant que le Moment est servi.
+// mesMoments : → { moments } de l'auteur ; vues : ouvertures, pas personnes ; motif : 0 tant que le Moment est servi.
 func (a annuaireAPI) mesMoments(w http.ResponseWriter, r *http.Request) {
-	g, ok := a.gesteMoment(w, r)
+	g, _, ok := a.gesteMoment(w, r)
 	if !ok {
 		return
 	}
@@ -170,11 +171,12 @@ func (a annuaireAPI) mesMoments(w http.ResponseWriter, r *http.Request) {
 		Motif        int    `json:"motif"`
 		Contestation string `json:"contestation"`
 		Fin          int64  `json:"fin"`
+		Vues         int64  `json:"vues"`
 	}
 	out := make([]moment, len(l))
 	for i, x := range l {
 		out[i] = moment{b64.EncodeToString(x.M[:]), [...]string{"visible", "masque", "visible", "retire"}[x.Etat], x.Motif,
-			[...]string{"", "attend", "repondue"}[x.Contestation], x.Fin * 3600}
+			[...]string{"", "attend", "repondue"}[x.Contestation], x.Fin * 3600, x.Vues}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Moments []moment `json:"moments"`
@@ -182,23 +184,29 @@ func (a annuaireAPI) mesMoments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a annuaireAPI) supprimerMoment(w http.ResponseWriter, r *http.Request) {
-	a.faireMoment(w, r, a.a.SupprimerMoment)
-}
-
-func (a annuaireAPI) contesterMoment(w http.ResponseWriter, r *http.Request) {
-	a.faireMoment(w, r, a.a.ContesterMoment)
-}
-
-func (a annuaireAPI) faireMoment(w http.ResponseWriter, r *http.Request, f func(annuaire.GesteMoment) error) {
-	g, ok := a.gesteMoment(w, r)
+	g, _, ok := a.gesteMoment(w, r)
 	if !ok {
 		return
 	}
-	if err := f(g); err != nil {
+	if err := a.a.SupprimerMoment(g); err != nil {
 		failAnnuaire(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// contesterMoment : → {}, ou { envoi } : jeton de la capture annoncée, par PUT /api/reports/photos/0.
+func (a annuaireAPI) contesterMoment(w http.ResponseWriter, r *http.Request) {
+	g, capture, ok := a.gesteMoment(w, r)
+	if !ok {
+		return
+	}
+	p, err := a.a.ContesterMoment(g, capture)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	a.rendreEnvoi(w, p)
 }
 
 // signalerMoment : { jeton, m, auteur, jour, motif, sig } → {} ; déjà signalé, ou plus servi : même réponse, jeton dépensé.

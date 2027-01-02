@@ -36,6 +36,7 @@ comment le lire.
 | `canal-v1.json` | canal ; `salon/src/canal.rs` | `SHH_GEN_CANAL=1 cargo test -p shhdrop-salon --test canal` | serveur |
 | `signalement-v1.json` | preuve « on s'est parlé », signalement, contestation ; `salon/src/signalement.rs` | `SHH_GEN_SIGNALEMENT=1 cargo test -p shhdrop-salon --test signalement` | serveur |
 | `texte-scelle-v1.json` | texte et photo scellés pour l'exploitant ; `salon/src/signalement.rs` | `SHH_GEN_TEXTE=1 cargo test -p shhdrop-salon --test texte_scelle` | serveur, `shhlire` |
+| `dossier-v1.json` | message « Nous contacter » et sa réponse ; `server/internal/lecture/dossier.go` | `go test ./internal/lecture -run TestVecteursDossier -ecrire` | serveur, `shhlire` |
 | `trajet-v1.json` | points, étapes et purge d'un trajet ; `salon/src/trajet.rs` | `SHH_GEN_TRAJET=1 cargo test -p shhdrop-salon --test trajet` | |
 | `client-transport-v1.json` | suites d'événements et d'actions du transport ; `messagerie/src/transport.rs` | `SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport` | |
 | `etat-messagerie-v1.json` | état gardé sur l'appareil ; `messagerie/src/garde.rs` | `SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat` | |

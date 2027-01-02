@@ -289,7 +289,7 @@ function fermer(message) {
   copie = null; actionsPossibles = false; points = [];
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   oublierVersions();
-  bannisVus = ''; gensVus = ''; momentsVus = ''; canauxVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
+  bannisVus = ''; gensVus = ''; momentsVus = ''; canauxVus = ''; dossiersVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
@@ -403,6 +403,7 @@ async function suivre(s) {
     suivreGens();
     suivreMoments();
     suivreCanaux();
+    suivreDossiers();
     if (tour % 10 === 0) {
       chargerEntretien();
       if (!versionsLues) chargerVersions();
@@ -805,7 +806,7 @@ const avantDe = (g) => g.avant.map((a) => el('p', jourFr(a.debut) + ' : ' + MOTI
 
 // ----- Lecture : textes, photos et Moments s'ouvrent dans le programme, sur cet ordinateur (D42-289, D42-291) -----
 
-// boutonLire : quoi : { n } une personne, { m } un Moment, { b } un canal. La clé est demandée à chaque fois, et rien ne reste une fois fermé.
+// boutonLire : quoi : { n } une personne, { m } un Moment, { b } un canal, { d } un dossier. La clé est demandée à chaque fois, et rien ne reste une fois fermé.
 function boutonLire(nom, titre, quoi) {
   const b = el('button', nom, 'discret serveur');
   b.type = 'button';
@@ -825,6 +826,7 @@ function boutonLire(nom, titre, quoi) {
 async function lire() {
   const d = $('lecture'), q = d.quoi, res = $('lecture-resultat'), corps = { ...q, cle: $('lecture-cle').value, ancienne: $('lecture-ancienne').value };
   $('lecture-etat').textContent = 'Ouverture…';
+  $('lecture-repondre').hidden = true;
   const r = await envoyer('POST', '/lire', corps);
   if (!r || !d.open || d.quoi !== q) return;
   const x = r.json;
@@ -838,7 +840,9 @@ async function lire() {
   $('lecture-vieille').hidden = !(fermes && corps.cle);
   if ($('lecture-cles').hidden) $('lecture-cles').reset();
   res.replaceChildren(...(q.m ? [x.vu ? boutonVoir(x.vu, x.video) : el('p', 'Image illisible : envoyée par une app modifiée.', 'meta')] : []),
-    ...textes.map((t) => texteOuvert(t, !!q.m, !!corps.cle)));
+    ...textes.map((t) => (q.d ? messageOuvert : texteOuvert)(t, !!q.m, !!corps.cle)));
+  const fin = textes[textes.length - 1];
+  $('lecture-repondre').hidden = !(q.d && fin && !fin.nous && !fin.illisible && q.attend);
 }
 
 function texteOuvert(t, moment, cle) {
@@ -849,6 +853,22 @@ function texteOuvert(t, moment, cle) {
   if (t.illisible) li.append(el('p', cle ? 'Scellé pour une autre clé, ou envoyé par une app modifiée.' : 'La clé de lecture est à taper.', 'meta'));
   else li.append(el('p', t.texte || 'Aucun texte.', t.texte ? 'dit' : 'meta'));
   for (const p of t.photos || []) li.append(p ? boutonVoir(p, false) : el('p', 'Photo jamais arrivée.', 'meta'));
+  return li;
+}
+
+function messageOuvert(t, _, cle) {
+  const li = el('article', undefined, 'texte-lu');
+  li.append(el('p', (t.nous ? 'Notre réponse' : MOTIFS_DOSSIER[t.motif - 1] || 'Message') + ' · ' + jourFr(t.jour * 86400), 'tete'));
+  if (t.illisible) { li.append(el('p', cle ? 'Scellé pour une autre clé, ou envoyé par une app modifiée.' : 'La clé de lecture est à taper.', 'meta')); return li; }
+  if (!t.nous) li.append(el('p', t.nom ? 'Compte déclaré : ' + t.nom : 'Sans nom de compte.', 'meta'));
+  li.append(el('p', t.texte, 'dit'));
+  for (const p of t.photos || []) li.append(p ? boutonVoir(p, false) : el('p', 'Capture jamais arrivée.', 'meta'));
+  if (t.refuse) li.append(el('p', 'Journal refusé : il porte autre chose que la liste permise (app modifiée).', 'erreur'));
+  if (t.journal) {
+    const j = t.journal;
+    li.append(el('p', 'App ' + j.app + ' · ' + (j.systeme === 'ios' ? 'iOS ' : 'Android ') + j.version + ' · ' + j.modele, 'meta'),
+      el('p', j.lignes.map((l) => heureFr(l.t) + '  ' + l.c + '  ' + l.e).join('\n') || 'Journal sans erreur.', 'dit'));
+  }
   return li;
 }
 
@@ -867,6 +887,20 @@ function boutonVoir(adresse, video) {
 }
 
 $('lecture-cles').addEventListener('submit', (ev) => { ev.preventDefault(); lire(); });
+$('lecture-repondre').addEventListener('submit', (ev) => ev.preventDefault());
+confirmer($('lecture-envoyer'), () => {
+  const d = $('lecture'), q = d.quoi, texte = $('lecture-reponse').value.trim();
+  if (!texte) { $('lecture-reponse').focus(); return null; }
+  return ['envoyer cette réponse', async () => {
+    const r = await envoyer('POST', '/repondre', { d: q.d, texte, fermer: $('lecture-clore').checked });
+    if (!r || d.quoi !== q) return;
+    if (!r.ok || !r.json) { $('lecture-etat').textContent = r.statut === 400 ? 'Trop longue, ou dossier à relire avant de répondre.' : PAS_SUR; return; }
+    d.close();
+    dossiersVus = '';
+    reveiller();
+  }];
+});
+
 $('lecture-fermer').addEventListener('click', () => $('lecture').close());
 $('lecture').addEventListener('close', () => {
   $('lecture-cles').reset();
@@ -874,6 +908,8 @@ $('lecture').addEventListener('close', () => {
   $('lecture-vieille').hidden = true;
   $('lecture-etat').textContent = '';
   $('lecture-resultat').replaceChildren();
+  $('lecture-repondre').reset();
+  $('lecture-repondre').hidden = true;
   $('lecture').quoi = null;
 });
 
@@ -991,6 +1027,61 @@ function ligneMoment(m) {
   bouton(retire ? 'Maintenir le retrait' : 'Retirer', 'retirer', retire ? 'maintenir le retrait' : 'retirer ce Moment', retire ? 'Retrait maintenu.' : 'Moment retiré.');
   bouton('Retirer et bloquer', 'bloquer', 'retirer ce Moment et bloquer son auteur', 'Moment retiré, auteur bloqué selon l’échelle.');
   boutons.append(boutonLire('Ouvrir', 'Moment de ' + qui, { m: m.m }));
+  li.append(texte, boutons, resultat);
+  return li;
+}
+
+// ----- « Nous contacter » -----
+
+const MOTIFS_DOSSIER = ['Un problème dans l’app', 'Mon compte', 'Mon abonnement', 'Mes données', 'Une idée', 'Autre'];
+let dossiersVus = '', listesDossiers = 0;
+
+function suivreDossiers() {
+  const { r, p } = ici(), m = dernierEtat && dernierEtat.moderation;
+  if (r !== 'moderation' || p !== 'dossiers' || !m) return;
+  const cle = m.dossiers + ' ' + Math.floor(heureServeur() / 60);
+  if (cle === dossiersVus || document.querySelector('#dossiers-liste .arme')) return;
+  dossiersVus = cle;
+  chargerDossiers();
+}
+
+async function chargerDossiers() {
+  const n = ++listesDossiers, r = await envoyer('POST', '/api/support', {});
+  if (!r || n !== listesDossiers) return;
+  const box = $('dossiers-liste'), etat = $('dossiers-etat');
+  if (!r.ok || !r.json) {
+    etat.textContent = 'Lecture impossible, nouvel essai en cours.';
+    setTimeout(() => { dossiersVus = ''; }, 2000);
+    return;
+  }
+  const { dossiers, total } = r.json;
+  etat.textContent = total ? pluriel(total, 'message attend', 'messages attendent') + ' une réponse.' : 'Aucun message n’attend de réponse.';
+  const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
+  box.replaceChildren(...dossiers.map((d) => la.get(JSON.stringify(d)) || ligneDossier(d)));
+  if (box.contains(focus)) focus.focus({ preventScroll: true });
+  majBoutons();
+}
+
+function ligneDossier(d) {
+  const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete'), boutons = el('div', undefined, 'choix'), resultat = el('p', '', 'resultat');
+  li.cle = JSON.stringify(d);
+  resultat.setAttribute('role', 'status');
+  tete.append(el('span', d.numero));
+  if (d.etat === 0) tete.append(pastille('attention', 'Attend une réponse'));
+  texte.append(tete, el('p', ['Écrit le ', 'Répondu le ', 'Fermé le '][d.etat] + jourFr(d.jour), 'meta'));
+  boutons.append(boutonLire(d.etat === 0 ? 'Lire et répondre' : 'Lire', 'Dossier ' + d.numero, { d: d.numero, attend: d.etat === 0 }));
+  if (d.etat !== 2) {
+    const b = el('button', 'Fermer', 'discret serveur');
+    b.type = 'button';
+    confirmer(b, () => ['fermer ce dossier sans rien écrire', async () => {
+      const r = await envoyer('POST', '/api/support/close', { d: d.numero });
+      if (!r) return;
+      if (!r.ok || !r.json) { resultat.textContent = messageErreur(r); return; }
+      dossiersVus = '';
+      reveiller();
+    }]);
+    boutons.append(b);
+  }
   li.append(texte, boutons, resultat);
   return li;
 }
@@ -1291,6 +1382,7 @@ function feuxModeration(e) {
   if (!m) return [feu('Signalements', 'inconnu', 'Base illisible', '#moderation/decider')];
   return [
     m.canaux > 0 && compter(m.canaux, 'Modération', 'grave', pluriel(m.canaux, 'canal suspendu', 'canaux suspendus'), '#moderation/canaux'),
+    m.dossiers > 0 && compter(m.dossiers, 'Modération', 'attention', pluriel(m.dossiers, 'message attend', 'messages attendent') + ' une réponse', '#moderation/dossiers'),
     m.contestent > 0 && compter(m.contestent, 'Modération', 'attention', m.contestent === 1 ? '1 personne conteste son blocage' : nombre.format(m.contestent) + ' personnes contestent leur blocage', '#moderation/contestent'),
     m.a_decider > 0 && compter(m.a_decider, 'Modération', 'grave', pluriel(m.a_decider, 'personne', 'personnes') + ' à juger', '#moderation/decider'),
     m.moments > 0 && compter(m.moments, 'Modération', 'grave', pluriel(m.moments, 'Moment', 'Moments') + ' à juger', '#moderation/moments'),
@@ -2070,6 +2162,8 @@ const PAGES = {
     { id: 'moments', nom: 'Moments', icone: 'faute', g: 'Signalements', si: () => momentsActifs,
       sous: (e) => (!e.moderation ? 'Base illisible' : e.moderation.moments ? pluriel(e.moderation.moments, 'Moment', 'Moments') + ' à juger' : 'Aucun') },
     { id: 'nom', nom: 'Chercher un nom', icone: 'compteur', g: 'Signalements', si: () => signalementsActifs, sous: () => 'Signalé, bloqué ou en attente' },
+    { id: 'dossiers', nom: 'Nous contacter', icone: 'copie', g: 'Messages', si: () => signalementsActifs,
+      sous: (e) => (!e.moderation ? 'Base illisible' : e.moderation.dossiers ? pluriel(e.moderation.dossiers, 'message attend', 'messages attendent') : 'Aucun') },
     { id: 'bannir', nom: 'Bannir un compte', icone: 'moderation', g: 'Bannissements', sous: () => 'Bloqué tout de suite, effacé dans 7 jours' },
     { id: 'bannis', nom: 'Comptes bannis', icone: 'compteur', g: 'Bannissements', sous: (e) => (!e.comptes ? 'Base illisible' : e.comptes.bannis ? nombre.format(e.comptes.bannis) : 'Personne') },
   ],
@@ -2247,7 +2341,7 @@ addEventListener('hashchange', () => {
   if (lien) { ouvrir(lien); return; }
   montrerVue();
   for (const li of document.querySelectorAll('.gens > li')) if (li.decidee) li.remove();
-  gensVus = ''; momentsVus = ''; canauxVus = '';
+  gensVus = ''; momentsVus = ''; canauxVus = ''; dossiersVus = '';
   majPoints();
   const { r, p, choisie } = ici(), h = choisie ? $('t-' + r + '-' + p) : $('s-' + r).querySelector('h2');
   if (choisie) $('p-' + r + '-' + p).querySelector('.lecture').scrollTop = 0;

@@ -323,6 +323,9 @@ CREATE INDEX signalements_moments_m ON signalements_moments(m)`
 // TailleTexte : texte scellé d'un signalement ou d'une contestation, toujours cette taille.
 const TailleTexte = 16384
 
+// TailleReponse : réponse scellée d'un dossier (lecture.TailleReponse).
+const TailleReponse = 8192
+
 // KeyPackages de l'annuaire : au plus KPMax par compte ; un KeyPackage MLS de la suite 0x0011 fait 2 780 octets (au
 // moins les deux clés X-Wing de 1 216 octets) et au plus 4 Kio. Le serveur ne lit pas MLS : seulement ces bornes.
 const (
@@ -365,8 +368,8 @@ func coffreCheck(col string) string {
 // VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
 // numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
 // 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo ; 29 : motifs 7 et 8 d'un Moment ;
-// 30 : permis d'identité.
-const VersionBase = 31
+// 30 : permis d'identité ; 31 : compte effacé faute d'usage ; 32 : dossiers « Nous contacter », captures, vues d'un Moment.
+const VersionBase = 32
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -413,6 +416,34 @@ INSERT INTO a_effacer_neuve SELECT * FROM a_effacer;
 DROP TABLE a_effacer;
 ALTER TABLE a_effacer_neuve RENAME TO a_effacer`
 
+// schemaDossiers (conception docs/conception/specs/2027-01-02-nous-contacter-design.md). dossiers : jour du dernier mouvement ;
+// etat : annuaire.DossierAttend et suivants. messages_dossier : copie : notre réponse, scellée pour nous ; absente : la
+// personne écrit. captures : une par message ou par Moment contesté. moments.vues : lectures, jamais de qui.
+var schemaDossiers = `CREATE TABLE dossiers(
+  h BLOB PRIMARY KEY CHECK(` + blobN("h", 16) + `) REFERENCES comptes(h) ON DELETE CASCADE,
+  numero BLOB NOT NULL CHECK(` + blobN("numero", 5) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  etat INTEGER NOT NULL DEFAULT 0 CHECK(etat BETWEEN 0 AND 2)) WITHOUT ROWID;
+CREATE UNIQUE INDEX dossiers_numero ON dossiers(numero);
+CREATE INDEX dossiers_etat ON dossiers(etat, jour);
+CREATE TABLE messages_dossier(
+  n INTEGER PRIMARY KEY,
+  h BLOB NOT NULL REFERENCES dossiers(h) ON DELETE CASCADE,
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  scelle BLOB NOT NULL CHECK(typeof(scelle)='blob' AND length(scelle)=iif(copie IS NULL, ` + fmt.Sprint(TailleTexte) + `, ` + fmt.Sprint(TailleReponse) + `)),
+  copie BLOB CHECK(copie IS NULL OR (` + blobN("copie", TailleReponse) + `)));
+CREATE INDEX messages_dossier_h ON messages_dossier(h);
+CREATE TABLE captures(
+  p BLOB PRIMARY KEY CHECK(` + blobN("p", 16) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  recue INTEGER NOT NULL DEFAULT 0 CHECK(recue IN (0,1)),
+  message INTEGER REFERENCES messages_dossier(n) ON DELETE CASCADE,
+  moment BLOB REFERENCES moments(m) ON DELETE CASCADE,
+  CHECK((message IS NULL) <> (moment IS NULL))) WITHOUT ROWID;
+CREATE UNIQUE INDEX captures_message ON captures(message) WHERE message IS NOT NULL;
+CREATE UNIQUE INDEX captures_moment ON captures(moment) WHERE moment IS NOT NULL;
+ALTER TABLE moments ADD COLUMN vues INTEGER NOT NULL DEFAULT 0 CHECK(typeof(vues)='integer' AND vues >= 0)`
+
 // JoursExercice : durée d'un exercice des permis d'identité, compté en jours UTC depuis 1970 (annuaire/permis.go).
 const JoursExercice = 28
 
@@ -452,7 +483,7 @@ var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shh
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // schemas : schéma de départ (version 24), puis une étape par version.
-var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs, schemaPermis, schemaDisparu}
+var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs, schemaPermis, schemaDisparu, schemaDossiers}
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {

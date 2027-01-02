@@ -156,7 +156,7 @@ func (s *Service) Signaler(r Signalement, jeton []byte) (envoi [16]byte, err err
 	if r.Photos > 0 {
 		s.pho.mu.Lock()
 		defer s.pho.mu.Unlock()
-		if envoi, err = s.numeroPhotos(r.Photos); err != nil {
+		if envoi, err = s.numeroPhotos(r.Photos, s.pho.max); err != nil {
 			return envoi, err
 		}
 		if envoi != [16]byte{} {
@@ -756,13 +756,15 @@ type Moderation struct {
 	Moments *int `json:"moments,omitempty"`
 	// Canaux : canaux suspendus, auteur introuvable ; nil : fermés.
 	Canaux *int `json:"canaux,omitempty"`
+	// Dossiers : messages « Nous contacter » sans réponse.
+	Dossiers int `json:"dossiers"`
 }
 
 // LireModeration : comptés dans la base.
 func (s *Service) LireModeration() (m Moderation, err error) {
 	err = s.lecture.QueryRow(`SELECT count(*) FILTER (WHERE `+VueContestent.condition()+`), count(*) FILTER (WHERE `+VueADecider.condition()+`),
-		count(*) FILTER (WHERE `+VueEnCours.condition()+`)
-		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours)
+		count(*) FILTER (WHERE `+VueEnCours.condition()+`), (SELECT count(*) FROM dossiers WHERE etat=0)
+		FROM blocages WHERE (etat=1 OR conteste=1 OR fin>?1)`+nonBanni, s.now().Unix()).Scan(&m.Contestent, &m.ADecider, &m.EnCours, &m.Dossiers)
 	if err == nil && s.MomentsOuverts() {
 		m.Moments = new(int)
 		err = s.lecture.QueryRow(`SELECT count(*) FROM moments WHERE dossier=1`).Scan(m.Moments)

@@ -1058,7 +1058,7 @@ fn jetable_prolongee_face_au_serveur() {
         unreachable!()
     };
     let lire = |m: &Monde| {
-        let q = "SELECT fin_jour, prolongee FROM annuaire WHERE jetable=1";
+        let q = "SELECT efface_jour, prolongee FROM annuaire WHERE jetable=1";
         let l = m.srv.sql("comptes.db", q)[0].clone();
         (l[0].as_u64().unwrap(), l[1].as_u64().unwrap())
     };

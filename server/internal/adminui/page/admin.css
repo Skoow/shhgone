@@ -58,6 +58,8 @@ code { background: var(--surface-3); padding: .0625rem .375rem; border-radius: 4
 }
 .lecture-boite::backdrop { background: rgb(0 0 0 / .6); }
 .lecture-boite form { display: grid; gap: .5rem; margin-top: 1rem; }
+.lecture-boite .case { display: flex; align-items: center; gap: .5rem; }
+.lecture-boite .case input { width: auto; min-height: 1.5rem; }
 .lecture-boite form[hidden] { display: none; }
 .texte-lu { padding: .875rem 0; border-bottom: 1px solid var(--hair); }
 .texte-lu .dit { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -402,11 +404,12 @@ dl { margin: 0; }
 
 /* ----- Formulaires et boutons ----- */
 label { display: block; font-size: .875rem; color: var(--text-2); margin: .5rem 0 .375rem; }
-input, select {
+input, select, textarea {
   width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border-radius: var(--r-md); border: 1px solid var(--line);
   background: var(--bg); color: var(--text); font: inherit;
 }
-input:hover, select:hover { border-color: var(--line-strong); }
+textarea { resize: vertical; }
+:is(input, select, textarea):hover { border-color: var(--line-strong); }
 button, .bouton {
   font: inherit; font-weight: 600; padding: .5rem 1.25rem; border-radius: 999px; border: 0;
   cursor: pointer; min-height: 2.75rem; color: var(--text); background: var(--surface-3);

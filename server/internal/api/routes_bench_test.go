@@ -317,6 +317,7 @@ func BenchmarkRoutesAnnuaire(b *testing.B) {
 	w := e.do(req{method: "POST", path: "/api/identities/permits", hdr: sess(y.session), body: mustJSON(permis)})
 	expect(b, w, 200, "")
 	jetable := finir(jsonOf(b, w))["jetable"]
+	texteDossier := enc.EncodeToString(rnd(16384))
 	mesurerRoutes(b, e, []cas{
 		{"permits-keys", lire("/api/identities/permits/keys")},
 		{"permits", func(_ *testing.B, i int) req {
@@ -334,6 +335,13 @@ func BenchmarkRoutesAnnuaire(b *testing.B) {
 			sql(b, `DELETE FROM permis_rendus`)
 			sql(b, `INSERT INTO permis_rendus(boite, exercice, jetable) SELECT boite, ?, 1 FROM annuaire WHERE h IS NULL`, ex)
 			return poste(i, "/api/identities/refund", map[string]any{"s_boite": ecriture["s_boite"], "exercice": ex, "demande": permis["jetable"]})
+		}},
+		{"support-read", lire("/api/support")},
+		{"support", func(b *testing.B, i int) req {
+			sql(b, `DELETE FROM dossiers`)
+			r := poste(i, "/api/support", map[string]any{"texte": texteDossier, "capture": false})
+			r.hdr = sess(y.session)
+			return r
 		}},
 		{"key", lire("/api/directory/key")},
 		{"token-keys", lire("/api/directory/token-keys")},

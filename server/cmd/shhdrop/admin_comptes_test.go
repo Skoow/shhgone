@@ -263,7 +263,7 @@ func TestTableauDeBordMoments(t *testing.T) {
 	if code, c := f.req(t, "POST", "/api/moments", `{}`); code != 200 || c != `{"moments":[],"total":0}` {
 		t.Fatal(code, c)
 	}
-	if _, c := f.req(t, "GET", "/api/state", ""); !strings.Contains(c, `"en_cours":0,"moments":0}`) {
+	if _, c := f.req(t, "GET", "/api/state", ""); !strings.Contains(c, `"en_cours":0,"moments":0,"dossiers":0}`) {
 		t.Fatal(c)
 	}
 }

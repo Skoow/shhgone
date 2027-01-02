@@ -56,7 +56,7 @@ func TestSchemaComptes(t *testing.T) {
 	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_efface,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_boite,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:annuaire_liens,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%'
-		AND tbl_name NOT IN ('blocages', 'contestations', 'signalements', 'moments', 'signalements_moments') AND type<>'trigger' ORDER BY 1`), ","); got != wantMaster {
+		AND tbl_name NOT IN ('blocages', 'contestations', 'signalements', 'moments', 'signalements_moments', 'dossiers', 'messages_dossier', 'captures') AND type<>'trigger' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name LIKE 'annuaire%' OR name LIKE 'kp%' OR name LIKE 'demandes%' ORDER BY 1`), ","); got != wantAnnuaire {
@@ -67,6 +67,11 @@ func TestSchemaComptes(t *testing.T) {
 		"signalements,signalements_auteur,signalements_blocage,signalements_id,signalements_jour,signalements_photos,sqlite_autoindex_signalements_1"
 	if got := strings.Join(lignes(t, db, `SELECT name FROM sqlite_master WHERE tbl_name IN ('blocages', 'contestations', 'signalements') OR type='trigger' ORDER BY 1`), ","); got != wantBlocages {
 		t.Fatalf("sqlite_master (blocages) = %s\nattendu %s", got, wantBlocages)
+	}
+	// « Nous contacter » : annuaire.TestDossiersSansSecret.
+	const wantDossiers = "captures,captures_message,captures_moment,dossiers,dossiers_etat,dossiers_numero,messages_dossier,messages_dossier_h"
+	if got := strings.Join(lignes(t, db, `SELECT name FROM sqlite_master WHERE tbl_name IN ('dossiers', 'messages_dossier', 'captures') ORDER BY 1`), ","); got != wantDossiers {
+		t.Fatalf("sqlite_master (dossiers) = %s\nattendu %s", got, wantDossiers)
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +

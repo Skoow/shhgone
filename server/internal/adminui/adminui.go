@@ -180,6 +180,10 @@ func (f *frein) passer(ctx context.Context, juste bool) bool {
 //	POST /api/channels              {} : canaux suspendus, auteur introuvable (canaux.go)
 //	POST /api/channels/texts        { b } : ses signalements, encore scellés
 //	POST /api/channels/action       { b, action: "rouvrir" ou "fermer" }
+//	POST /api/support               {} : « Nous contacter » (dossiers.go)
+//	POST /api/support/texts         { d } : ses messages, encore scellés
+//	POST /api/support/reply         réponse scellée
+//	POST /api/support/close         { d }
 //	POST /api/limited/action        { n, action: "lever", "garder" ou "bannir" }
 //
 // Tout exige « Authorization: Bearer <session> » ; POST /api/session, le lien à la place. Jeton absent, faux, de mauvaise
@@ -347,7 +351,8 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			a.bannir(w, r)
 		}
-	case "POST /api/limited", "POST /api/limited/action", "POST /api/limited/texts", "POST /api/limited/photo":
+	case "POST /api/limited", "POST /api/limited/action", "POST /api/limited/texts", "POST /api/limited/photo",
+		"POST /api/support", "POST /api/support/texts", "POST /api/support/reply", "POST /api/support/close":
 		switch {
 		case a.c.Moderation == nil:
 			refuse(w)
@@ -357,6 +362,14 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.textes(w, r)
 		case r.URL.Path == "/api/limited/photo":
 			a.photo(w, r)
+		case r.URL.Path == "/api/support":
+			a.dossiers(w, r)
+		case r.URL.Path == "/api/support/texts":
+			a.dossierTextes(w, r)
+		case r.URL.Path == "/api/support/reply":
+			a.dossierRepondre(w, r)
+		case r.URL.Path == "/api/support/close":
+			a.dossierFermer(w, r)
 		default:
 			a.limitesAction(w, r)
 		}

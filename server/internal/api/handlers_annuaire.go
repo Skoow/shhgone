@@ -69,6 +69,8 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 		mux.HandleFunc("PUT /api/reports/photos/{n}", a.envoyerPhoto)
 		mux.HandleFunc("/api/reports/photos/{n}", methodNotAllowed)
 		mux.HandleFunc("POST /api/limited/read", a.lireLimite)
+		mux.HandleFunc("GET /api/support", a.lireDossier)
+		mux.HandleFunc("POST /api/support", a.ecrireDossier)
 		mux.HandleFunc("POST /api/limited/contest", a.contester)
 	}
 	if a.a.MomentsOuverts() {
@@ -103,6 +105,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusTooManyRequests, "signalements")
 	case errors.Is(err, annuaire.ErrMomentsPleins):
 		writeErr(w, http.StatusConflict, "full")
+	case errors.Is(err, annuaire.ErrAttend):
+		writeErr(w, http.StatusConflict, "attend")
 	case errors.Is(err, annuaire.ErrDejaContestee):
 		writeErr(w, http.StatusConflict, "deja_contestee")
 	case errors.Is(err, compte.ErrPseudoAutre):

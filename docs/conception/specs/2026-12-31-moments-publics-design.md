@@ -67,7 +67,7 @@ effet, puisqu'un Moment public peut être ouvert par tous.
 
 ## 5. L'auteur
 
-Trois gestes signés, sans session : `POST /api/moments/mine` (état, motif d'un Moment masqué ou retiré, fin), `/delete`, `/contest` (une fois, tant que le Moment est masqué ou
+Trois gestes signés, sans session : `POST /api/moments/mine` (état, motif d'un Moment masqué ou retiré, fin, nombre de vues), `/delete`, `/contest` (une fois, tant que le Moment est masqué ou
 retiré).
 
 ## 6. Le propriétaire
@@ -81,6 +81,10 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 - À la fin, à la suppression, au bannissement : la ligne d'abord (plus rien n'est servi, les lectures en cours sont coupées), puis le fichier, au plus tard à la minute.
 - Envoi jamais fini : 2 heures.
 - **Dossier ouvert** : gardé jusqu'à la décision, même après la fin ou une suppression par l'auteur, sans être servi. **Retiré** : gardé 30 jours, le temps de contester.
+- **Vues** : des ouvertures, pas des personnes ; une par droit de lecture servi. Compté en mémoire, ajouté chaque minute au Moment, effacé avec lui ; ni qui, ni quand.
+  Montré à l'auteur seul. Revoir le même Moment compte une fois de plus : l'app garde ce qu'elle a lu. Une app modifiée peut gonfler le nombre, dans la limite de ses recherches.
+  Sur un Moment ouvert par une seule personne, l'auteur peut deviner qui.
+- **Capture d'une contestation** : une, `capture: true` dans `/contest`, envoyée comme une photo de signalement, ses clés dans le texte scellé ; effacée avec la décision.
   Compte supprimé : tout part. *À valider avec l'avocat*, comme la transmission aux autorités.
 - Un quart de `SHH_STORAGE_MAX` au plus, compté à part : des Moments n'empêchent jamais un message ou un fichier de partir par ce plafond.
 

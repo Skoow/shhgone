@@ -206,8 +206,8 @@ sauver() {
 
 	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
 	# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
-	# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
-	retirer_tables annuaire_cles demandes attentes signalements contestations moments signalements_moments permis_rendus
+	# demandés depuis le site, signalements, contestations, captures, messages « Nous contacter » et Moments publics. Les blocages restent.
+	retirer_tables annuaire_cles demandes attentes signalements contestations moments signalements_moments permis_rendus dossiers messages_dossier captures
 
 	# 3. Chiffrement, puis effacement du clair.
 	age -r "$dest" -o "$chiffre" "$clair" || die "chiffrement par age impossible"

@@ -144,6 +144,9 @@ func (s *Service) Purger() error {
 	if err := s.purgerBlocages(); err != nil {
 		return err
 	}
+	if err := s.purgerDossiers(); err != nil {
+		return err
+	}
 	for n := int64(purgeLot); n == purgeLot; {
 		r, err := j.db.Exec(sqlDepensesEchues, veille, purgeLot)
 		if err != nil {

@@ -102,6 +102,11 @@ type texteLu struct {
 	Ecart     bool     `json:"ecart"`           // écrit pour une autre identité ou un autre motif
 	Canal     bool     `json:"canal,omitempty"` // publication d'un canal : l'app ne sait pas de qui
 	Photos    []string `json:"photos"`          // adresses ; vide : jamais arrivée
+	// D'un dossier « Nous contacter » : Nous : notre réponse ; Nom : déclaré par l'app ; Refuse : journal hors de la liste fermée.
+	Nous    bool             `json:"nous,omitempty"`
+	Nom     string           `json:"nom,omitempty"`
+	Journal *lecture.Journal `json:"journal,omitempty"`
+	Refuse  bool             `json:"refuse,omitempty"`
 }
 
 type lectureFaite struct {
@@ -112,13 +117,14 @@ type lectureFaite struct {
 	Video bool   `json:"video,omitempty"`
 }
 
-// lire : { n, cle, ancienne? } les textes d'une personne, { b, cle, ancienne? } ceux d'un canal suspendu, { m, cle? } un Moment signalé et sa contestation. Tout s'ouvre ici ; les
+// lire : { n, cle, ancienne? } les textes d'une personne, { b, cle, ancienne? } ceux d'un canal suspendu, { m, cle? } un Moment signalé et sa contestation, { d, cle, ancienne? } un dossier. Tout s'ouvre ici ; les
 // clés, tapées dans la page, s'arrêtent à ce programme.
 func (p *panneau) lire(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		N        int64  `json:"n"`
 		M        string `json:"m"`
 		B        string `json:"b"`
+		D        string `json:"d"`
 		Cle      string `json:"cle"`
 		Ancienne string `json:"ancienne"`
 	}
@@ -144,6 +150,8 @@ func (p *panneau) lire(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case q.M != "":
 		faite, vus, err = p.lireMoment(r, q.M, cles)
+	case q.D != "":
+		faite, vus, err = p.lireDossier(r, q.D, cles)
 	case q.B != "":
 		corps, _ := json.Marshal(map[string]string{"b": q.B})
 		faite, vus, err = p.lireTextes(r, "/api/channels/texts", corps, cles)
@@ -198,18 +206,23 @@ func (p *panneau) lireTextes(r *http.Request, chemin string, corps []byte, cles 
 				lu.Photos = append(lu.Photos, "")
 				continue
 			}
-			corps := fmt.Appendf(nil, `{"p":"%s","n":%d}`, base64.RawURLEncoding.EncodeToString(t.Photos), i)
-			lu.Photos = append(lu.Photos, ajouter(vus, media{lire: func(ctx context.Context, jeton string) ([]byte, error) {
-				b, err := p.octets(ctx, jeton, "/api/limited/photo", corps, 2<<20)
-				if err != nil {
-					return nil, err
-				}
-				return photo.Ouvrir(b)
-			}}))
+			lu.Photos = append(lu.Photos, p.photo(vus, photo, t.Photos, i))
 		}
 		f.Textes = append(f.Textes, lu)
 	}
 	return f, vus, nil
+}
+
+// photo : adresse de la photo n du numéro donné, arrivée au serveur.
+func (p *panneau) photo(vus map[string]media, photo lecture.Photo, numero []byte, n int) string {
+	corps := fmt.Appendf(nil, `{"p":"%s","n":%d}`, base64.RawURLEncoding.EncodeToString(numero), n)
+	return ajouter(vus, media{lire: func(ctx context.Context, jeton string) ([]byte, error) {
+		b, err := p.octets(ctx, jeton, "/api/limited/photo", corps, 2<<20)
+		if err != nil {
+			return nil, err
+		}
+		return photo.Ouvrir(b)
+	}})
 }
 
 func (p *panneau) lireMoment(r *http.Request, m string, cles []lecture.Cle) (f lectureFaite, vus map[string]media, err error) {
@@ -222,11 +235,19 @@ func (p *panneau) lireMoment(r *http.Request, m string, cles []lecture.Cle) (f l
 	if err != nil || base64.RawURLEncoding.EncodeToString(x.M[:]) != m {
 		return f, nil, lecture.ErrIllisible
 	}
+	vus = map[string]media{}
 	if len(x.Contestation) > 0 {
 		c, err := ouvrir(lecture.Texte{Scelle: x.Contestation}, cles)
 		f.Textes = []texteLu{{Jour: c.Jour, Texte: propre(c.Texte), Illisible: err != nil, Ecart: err == nil && (c.Motif != 0 || c.IK != x.IK)}}
+		for _, photo := range c.Photos {
+			adresse := ""
+			if x.Recue {
+				adresse = p.photo(vus, photo, x.Capture, 0)
+			}
+			f.Textes[0].Photos = append(f.Textes[0].Photos, adresse)
+		}
 	}
-	vus, f.Video = map[string]media{}, x.Video
+	f.Video = x.Video
 	if clair, err := x.Ouvrir(); err == nil {
 		f.Vu = ajouter(vus, media{video: x.Video, lire: func(context.Context, string) ([]byte, error) { return clair, nil }})
 	}

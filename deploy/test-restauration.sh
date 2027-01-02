@@ -258,6 +258,9 @@ INSERT INTO contestations(n, texte) VALUES(1, x'$signale');
 INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(32), h, 86400, 1, 1, x'$signale' FROM comptes LIMIT 1;
 INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, dossier, texte) SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 9999999, 1, x'$signale' FROM comptes LIMIT 1;
 INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(zeroblob(32), zeroblob(16), 5, 1);
+INSERT INTO dossiers(h, numero, jour) SELECT h, zeroblob(5), 86400 FROM comptes LIMIT 1;
+INSERT INTO messages_dossier(n, h, jour, scelle) SELECT 1, h, 86400, x'$signale' FROM comptes LIMIT 1;
+INSERT INTO captures(p, jour, message) VALUES(zeroblob(16), 86400, 1);
 INSERT INTO permis_rendus(boite, exercice, jetable) VALUES(zeroblob(16), 1, 1);
 UPDATE comptes SET permis=1, permis_demandes=zeroblob(32);
 FIN
@@ -300,6 +303,8 @@ check "comptes : la copie n'a ni signalement ni contestation, et garde les bloca
 	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM signalements), (SELECT count(*) FROM contestations), (SELECT count(*) FROM blocages);')" = "0|0|1"
 check "comptes : la copie n'a aucun permis d'identité" \
 	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM permis_rendus) + (SELECT count(*) FROM comptes WHERE permis<>0 OR permis_demandes IS NOT NULL);')" = 0
+check "comptes : la copie n'a aucun message « Nous contacter »" \
+	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM dossiers) + (SELECT count(*) FROM messages_dossier) + (SELECT count(*) FROM captures);')" = 0
 check "comptes : la copie n'a aucun Moment public" \
 	test "$(sqlite3 "$work/cclair.db" 'SELECT (SELECT count(*) FROM moments) + (SELECT count(*) FROM signalements_moments);')" = 0
 refuse "comptes : aucun octet d'un texte de signalement dans la copie déchiffrée" grep -qaF -- "$(printf '\310%.0s' $(seq 1 64))" "$work/cclair.db"

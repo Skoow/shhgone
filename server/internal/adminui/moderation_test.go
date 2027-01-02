@@ -1,6 +1,7 @@
 package adminui
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
@@ -15,7 +16,7 @@ import (
 func TestModeration(t *testing.T) {
 	b := nouveauBancComptes(true)
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
-	for _, p := range []string{"/api/limited", "/api/limited/action", "/api/limited/texts", "/api/limited/photo"} {
+	for _, p := range []string{"/api/limited", "/api/limited/action", "/api/limited/texts", "/api/limited/photo", "/api/support", "/api/support/texts", "/api/support/reply", "/api/support/close"} {
 		if w := b.faire(req{method: "POST", path: p, corps: `{}`, hdr: [][2]string{bon()}}); w.Code != ref.Code || w.Body.String() != ref.Body.String() {
 			t.Error(p, "ouverte sans signalements", w.Code)
 		}
@@ -42,6 +43,20 @@ func TestModeration(t *testing.T) {
 			}
 			return &annuaire.Personne{N: 9}, refus
 		},
+		Dossiers: Dossiers{
+			File: func() ([]annuaire.DossierVu, int, error) {
+				return []annuaire.DossierVu{{Numero: "D-0000-0001", Jour: 86400}}, 1, refus
+			},
+			Lire: func(n [5]byte) (lecture.Correspondance, error) {
+				vus = append(vus, fmt.Sprint("lu", n[4]))
+				return lecture.Correspondance{Version: 1}, refus
+			},
+			Repondre: func(n [5]byte, s, c []byte, fermer bool) error {
+				vus = append(vus, fmt.Sprint("rep", n[4], s[0], c[0], fermer))
+				return refus
+			},
+			Fermer: func(n [5]byte) error { vus = append(vus, fmt.Sprint("fin", n[4])); return refus },
+		},
 	}, Comptes: &Comptes{
 		Agregats: func() (compte.AgregatsComptes, error) { return compte.AgregatsComptes{}, nil },
 		Liste:    func(int) ([]compte.BanVue, int, error) { return []compte.BanVue{}, 0, nil },
@@ -51,6 +66,7 @@ func TestModeration(t *testing.T) {
 	if w := b.faire(req{method: "POST", path: "/api/limited", corps: `{"vue":"contestent"}`}); w.Code != ref.Code || len(vus) != 0 {
 		t.Fatal("sans jeton", w.Code)
 	}
+	envoi := lecture.EcrireEnvoi([5]byte{4: 3}, bytes.Repeat([]byte{7}, lecture.TailleReponse), bytes.Repeat([]byte{8}, lecture.TailleReponse), true)
 	for _, x := range []struct {
 		path, corps, voulu string
 		code               int
@@ -68,6 +84,15 @@ func TestModeration(t *testing.T) {
 		{"/api/limited/texts", `{"n":"7"}`, `{"error":"bad_request"}`, 400},
 		{"/api/limited/photo", `{"p":"AAAAAAAAAAAAAAAAAAAABQ","n":2}`, `chiffre`, 200},
 		{"/api/limited/photo", `{"p":"AAAA","n":2}`, `{"error":"bad_request"}`, 400},
+		{"/api/support", `{}`, `{"dossiers":[{"numero":"D-0000-0001","etat":0,"jour":86400}],"total":1}`, 200},
+		{"/api/support", `{"page":1}`, `{"error":"bad_request"}`, 400},
+		{"/api/support/texts", `{"d":"D-0000-0001"}`, `{"version":1,"messages":null}`, 200},
+		{"/api/support/texts", `{"d":"../x"}`, `{"error":"bad_request"}`, 400},
+		{"/api/support/close", `{"d":"D-0000-0002"}`, `{"ok":true}`, 200},
+		{"/api/support/close", `{"d":2}`, `{"error":"bad_request"}`, 400},
+		{"/api/support/reply", string(envoi), `{"ok":true}`, 200},
+		{"/api/support/reply", string(envoi) + "x", `{"error":"bad_request"}`, 400},
+		{"/api/support/reply", string(envoi[1:]), `{"error":"bad_request"}`, 400},
 		{"/api/banned", `{"id":"B-2"}`, `{"bannis":[{"id":"B-2","debut":"","motif":0}],"total":1,"page":0,"par_page":50,"dossier":{"n":9,`, 200},
 		{"/api/banned", `{"id":"B-1"}`, `{"bannis":[{"id":"B-1","debut":"","motif":0}],"total":1,"page":0,"par_page":50}`, 200},
 		{"/api/banned", `{"page":0}`, `{"bannis":[],"total":0,"page":0,"par_page":50}`, 200},
@@ -76,14 +101,14 @@ func TestModeration(t *testing.T) {
 			t.Errorf("%s %s : %d %s", x.path, x.corps, code, corps)
 		}
 	}
-	if got := strings.Join(vus, ","); got != fmt.Sprintf("contestent,nomlea,7 %d,7 %d,7 %d,5 2", annuaire.Leve, annuaire.Garde, annuaire.Banni) {
+	if got := strings.Join(vus, ","); got != fmt.Sprintf("contestent,nomlea,7 %d,7 %d,7 %d,5 2,lu1,fin2,rep3 7 8 true", annuaire.Leve, annuaire.Garde, annuaire.Banni) {
 		t.Fatal(got)
 	}
 	refus = compte.ErrEtape
 	if code, corps := b.post("/api/limited/action", `{"n":7,"action":"lever"}`); code != 200 || corps != `{"introuvable":true}` {
 		t.Fatal(code, corps)
 	}
-	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"moderation":{"contestent":2,"a_decider":1,"en_cours":0}`) {
+	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"moderation":{"contestent":2,"a_decider":1,"en_cours":0,"dossiers":0}`) {
 		t.Fatal(code, corps)
 	}
 }

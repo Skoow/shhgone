@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/adminui/page"
@@ -42,6 +43,7 @@ var routes = []string{
 	"POST /api/entretien/action", "POST /api/restauration", "POST /api/pause", "POST /api/message", "POST /api/version",
 	"POST /api/close", "POST /api/open", "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "POST /api/limited",
 	"POST /api/limited/action", "POST /api/moments", "POST /api/moments/action", "POST /api/channels", "POST /api/channels/action",
+	"POST /api/support", "POST /api/support/close",
 }
 
 var formeSecret = regexp.MustCompile(`^[\w-]{43}$`)
@@ -52,6 +54,7 @@ type panneau struct {
 	hote    string // 127.0.0.1:port, seul nom servi
 	distant http.RoundTripper
 	ouvert  ouvert // dernière lecture
+	vers    atomic.Pointer[vers]
 }
 
 func nouveauPanneau(port int, relier func(context.Context) (net.Conn, error)) *panneau {
@@ -161,10 +164,13 @@ func (p *panneau) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.entrer(w, r)
 	case route == "POST /sortir":
 		p.ouvert.fermer()
+		p.vers.Store(nil)
 		http.SetCookie(w, cookie("", -1))
 		p.relayer(w, r, "/api/session/fin")
 	case route == "POST /lire":
 		p.lire(w, r)
+	case route == "POST /repondre":
+		p.repondre(w, r)
 	case strings.HasPrefix(route, "GET /vu/"):
 		p.ouvert.servir(w, r)
 	case slices.Contains(routes, route):

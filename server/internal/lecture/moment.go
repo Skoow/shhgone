@@ -18,6 +18,8 @@ type Moment struct {
 	M            [16]byte
 	Video        bool
 	Contestation []byte // scellée ; vide : aucune
+	Capture      []byte // numéro de sa capture
+	Recue        bool   // elle est arrivée
 	octets       []byte
 }
 
@@ -40,6 +42,12 @@ func LireMoment(o []byte) (Moment, error) {
 		return Moment{}, ErrIllisible
 	}
 	m.Contestation, m.octets = reste[:n], reste[n:]
+	if n > 0 {
+		if len(m.octets) < 17 {
+			return Moment{}, ErrIllisible
+		}
+		m.Capture, m.Recue, m.octets = m.octets[:16], m.octets[16] == 1, m.octets[17:]
+	}
 	if h := sha256.Sum256(m.octets); !bytes.Equal(h[:], signe[enonce-32:]) {
 		return Moment{}, ErrIllisible
 	}

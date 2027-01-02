@@ -83,6 +83,7 @@ type moments struct {
 	flux    segments.Streams
 	mu      sync.Mutex
 	lus     map[[32]byte]int64 // octets servis par droit de lecture (segments.ReadBudget)
+	vues    map[[16]byte]int64 // lectures pas encore écrites : au ménage, sans l'heure de chacune
 }
 
 func nomMoment(m []byte) string { return base64.RawURLEncoding.EncodeToString(m) }
@@ -90,7 +91,7 @@ func nomMoment(m []byte) string { return base64.RawURLEncoding.EncodeToString(m)
 // OuvrirMoments : Moments publics dans st, max octets au plus ; gele : publications suspendues. À appeler avant de
 // servir, même fermés (Config.Moments), pour effacer ceux déjà gardés.
 func (s *Service) OuvrirMoments(st *blob.Store, max int64, gele func() bool) error {
-	s.mom.st, s.mom.max, s.mom.gele, s.mom.lus = st, max, gele, map[[32]byte]int64{}
+	s.mom.st, s.mom.max, s.mom.gele, s.mom.lus, s.mom.vues = st, max, gele, map[[32]byte]int64{}, map[[16]byte]int64{}
 	return s.PurgerMoments()
 }
 
@@ -354,6 +355,9 @@ func (s *Service) LireMoment(ctx context.Context, d [32]byte, n int) (_ *segment
 	s.mom.mu.Lock()
 	trop := s.mom.lus[d]+taille > segments.ReadBudget(morceaux)
 	if !trop {
+		if s.mom.lus[d] == 0 {
+			s.mom.vues[[16]byte(d[:16])]++
+		}
 		s.mom.lus[d] += taille
 	}
 	s.mom.mu.Unlock()
@@ -453,11 +457,13 @@ func (s *Service) gesteSigne(g *GesteMoment, geste byte) bool {
 }
 
 // MonMoment : ce que l'auteur lit d'un des siens ; jamais qui l'a signalé, ni combien. Motif : 0 tant qu'il est servi.
+// Vues : ouvertures, pas personnes ; jamais de qui.
 type MonMoment struct {
 	M            [16]byte
 	Etat, Motif  int
 	Contestation int
 	Fin          int64
+	Vues         int64
 }
 
 // MesMoments : ceux de l'auteur, prouvés par g. Refus : ErrPreuve.
@@ -469,7 +475,7 @@ func (s *Service) MesMoments(g GesteMoment) ([]MonMoment, error) {
 	err := lignes(s.lecture, func(r *sql.Rows) error {
 		var x MonMoment
 		var m []byte
-		if err := r.Scan(&m, &x.Etat, &x.Motif, &x.Contestation, &x.Fin); err != nil {
+		if err := r.Scan(&m, &x.Etat, &x.Motif, &x.Contestation, &x.Fin, &x.Vues); err != nil {
 			return err
 		}
 		if x.M = [16]byte(m); x.Etat == MomentVisible || x.Etat == MomentLaisse {
@@ -477,7 +483,12 @@ func (s *Service) MesMoments(g GesteMoment) ([]MonMoment, error) {
 		}
 		l = append(l, x)
 		return nil
-	}, `SELECT m, etat, motif, conteste, fin FROM moments WHERE id=(SELECT id FROM annuaire WHERE ik=?) AND masque IS NULL AND fin>0 ORDER BY fin, m`, g.IK[:])
+	}, `SELECT m, etat, motif, conteste, fin, vues FROM moments WHERE id=(SELECT id FROM annuaire WHERE ik=?) AND masque IS NULL AND fin>0 ORDER BY fin, m`, g.IK[:])
+	s.mom.mu.Lock()
+	defer s.mom.mu.Unlock()
+	for i := range l {
+		l[i].Vues += s.mom.vues[l[i].M]
+	}
 	return l, err
 }
 
@@ -504,16 +515,17 @@ func (s *Service) SupprimerMoment(g GesteMoment) error {
 	return s.oublierMoment(g.M)
 }
 
-// ContesterMoment : une fois, un Moment masqué ou retiré ; il attend alors une décision. Refus : ErrPreuve ; ErrRequete
+// ContesterMoment : une fois, un Moment masqué ou retiré ; il attend alors une décision. envoi : numéro de la capture à
+// envoyer ; zéro : pas voulue, ou plus de place. Refus : ErrPreuve ; ErrRequete
 // (taille) ; ErrSansEntree ; ErrDejaContestee.
-func (s *Service) ContesterMoment(g GesteMoment) error {
+func (s *Service) ContesterMoment(g GesteMoment, capture bool) (envoi [16]byte, err error) {
 	if len(g.Texte) != compte.TailleTexte {
-		return ErrRequete
+		return envoi, ErrRequete
 	}
 	if !s.gesteSigne(&g, gesteContester) {
-		return ErrPreuve
+		return envoi, ErrPreuve
 	}
-	return s.tx(func(tx *sql.Tx) error {
+	return s.avecCapture(capture, func(tx *sql.Tx, p [16]byte) error {
 		var conteste int
 		err := tx.QueryRow(`SELECT conteste FROM moments WHERE m=? AND id=(SELECT id FROM annuaire WHERE ik=?) AND etat IN (1, 3) AND fin>0`,
 			g.M[:], g.IK[:]).Scan(&conteste)
@@ -526,7 +538,10 @@ func (s *Service) ContesterMoment(g GesteMoment) error {
 		if conteste != PasContestee {
 			return ErrDejaContestee
 		}
-		_, err = tx.Exec(`UPDATE moments SET conteste=1, dossier=1, texte=? WHERE m=?`, g.Texte, g.M[:])
+		if _, err = tx.Exec(`UPDATE moments SET conteste=1, dossier=1, texte=? WHERE m=?`, g.Texte, g.M[:]); err != nil || p == [16]byte{} {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO captures(p, jour, moment) VALUES(?,?,?)`, p[:], int64(s.jour())*jourS, g.M[:])
 		return err
 	})
 }
@@ -553,11 +568,42 @@ func (s *Service) oublierMoment(m [16]byte) error {
 	return nil
 }
 
+// ecrireVues : lectures comptées depuis le dernier passage ; celles d'une écriture manquée restent pour le suivant.
+func (s *Service) ecrireVues() error {
+	s.mom.mu.Lock()
+	vues := maps.Clone(s.mom.vues)
+	s.mom.mu.Unlock()
+	if len(vues) == 0 {
+		return nil
+	}
+	if err := s.tx(func(tx *sql.Tx) error {
+		for m, n := range vues {
+			if _, err := tx.Exec(`UPDATE moments SET vues=vues+? WHERE m=?`, n, m[:]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	s.mom.mu.Lock()
+	defer s.mom.mu.Unlock()
+	for m, n := range vues {
+		if s.mom.vues[m] -= n; s.mom.vues[m] == 0 {
+			delete(s.mom.vues, m)
+		}
+	}
+	return nil
+}
+
 // PurgerMoments (chaque minute) : Moments périmés, fichiers sans ligne (identité ou compte supprimé compris), lignes
 // sans fichier, places libérées.
 func (s *Service) PurgerMoments() error {
 	s.mom.placeMu.Lock()
 	defer s.mom.placeMu.Unlock()
+	if err := s.ecrireVues(); err != nil {
+		return err
+	}
 	heure, jour := s.perime()
 	if _, err := s.db.Exec(`DELETE FROM moments WHERE `+sqlPerime, heure, jour); err != nil {
 		return err
@@ -565,7 +611,10 @@ func (s *Service) PurgerMoments() error {
 	connus, err := s.rapprocher(s.mom.st, func(nom string) {
 		s.mom.flux.Revoke(nom)
 		_ = s.mom.st.Delete(nom)
-	}, `SELECT m FROM moments`, `DELETE FROM moments WHERE m=?`)
+	}, `SELECT m FROM moments`, func(m []byte) error {
+		_, err := s.db.Exec(`DELETE FROM moments WHERE m=?`, m)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -638,7 +687,8 @@ func (s *Service) MomentsADecider() (l []MomentSignale, total int, err error) {
 }
 
 // FichierMoment : le Moment m du dossier, pour le programme du propriétaire : énoncé, signature de l'auteur,
-// contestation scellée (longueur sur 4 octets, 0 : aucune), octets encore chiffrés. À fermer. Refus : compte.ErrEtape
+// contestation scellée (longueur sur 4 octets, 0 : aucune ; sinon suivie de sa capture : numéro, zéro : aucune, et 1 si
+// elle est arrivée), octets encore chiffrés. À fermer. Refus : compte.ErrEtape
 // (pas un dossier).
 func (s *Service) FichierMoment(m [16]byte) (*DossierMoment, error) {
 	x := Moment{M: m}
@@ -652,12 +702,22 @@ func (s *Service) FichierMoment(m [16]byte) (*DossierMoment, error) {
 		return nil, err
 	}
 	x.IK, x.Empreinte = [32]byte(ik), [32]byte(e)
+	var capture [17]byte
+	var p []byte
+	err = s.lecture.QueryRow(`SELECT p, recue FROM captures WHERE moment=?`, m[:]).Scan(&p, &capture[16])
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	copy(capture[:], p)
 	taille := segments.TotalSize(x.Morceaux)
 	sec, err := s.mom.st.Open(nomMoment(m[:]), 0, taille)
 	if err != nil {
 		return nil, err
 	}
 	tete := append(binary.BigEndian.AppendUint32(append(x.enonce(), sig...), uint32(len(texte))), texte...)
+	if len(texte) > 0 {
+		tete = append(tete, capture[:]...)
+	}
 	return &DossierMoment{io.MultiReader(bytes.NewReader(tete), sec), sec, int64(len(tete)) + taille}, nil
 }
 
@@ -692,7 +752,10 @@ func (s *Service) DeciderMoment(m [16]byte, d DecisionMoment) error {
 			etat = MomentLaisse
 		}
 		if _, err := tx.Exec(`UPDATE moments SET etat=?, dossier=0, conteste=iif(conteste=1, 2, conteste), decide_jour=?, texte=NULL WHERE m=?`,
-			etat, int64(s.jour())*jourS, m[:]); err != nil || d != RetirerBloquerMoment {
+			etat, int64(s.jour())*jourS, m[:]); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM captures WHERE moment=?`, m[:]); err != nil || d != RetirerBloquerMoment {
 			return err
 		}
 		// Les motifs d'un blocage s'arrêtent à motifs : « Harcèlement ou menaces », ou « Autre ».

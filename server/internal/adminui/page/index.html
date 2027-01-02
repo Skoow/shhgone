@@ -60,6 +60,12 @@
   </form>
   <p class="resultat" id="lecture-etat" role="status"></p>
   <div id="lecture-resultat"></div>
+  <form id="lecture-repondre" autocomplete="off" hidden>
+    <label for="lecture-reponse">Réponse</label>
+    <textarea id="lecture-reponse" rows="6" maxlength="5000"></textarea>
+    <label class="case"><input type="checkbox" id="lecture-clore"> Fermer le dossier avec cette réponse</label>
+    <button class="agir serveur" type="button" id="lecture-envoyer">Envoyer</button>
+  </form>
   <button class="discret" type="button" id="lecture-fermer">Fermer et oublier</button>
 </dialog>
 
@@ -150,6 +156,17 @@
               <p>Une publication signalée porte, scellée, l’identité de son auteur. Ici, elle est fausse ou son compte n’existe plus : le canal ne publie plus tant que vous n’avez pas tranché.</p>
               <p>Un administrateur peut le faire exprès, et faire suspendre son propre canal sans être nommé.</p>
               <p>Fermer est définitif, et efface aussi ces textes : les lire avant.</p>
+            </div>
+          </div>
+        </article>
+        <article class="page" id="p-moderation-dossiers" hidden>
+          <div class="lecture">
+            <p class="note" id="dossiers-etat" role="status"></p>
+            <ul class="liste gens" id="dossiers-liste"></ul>
+            <div class="bulle-info" id="i-moderation-dossiers" popover>
+              <p>Écrits depuis « Nous contacter », dans l’app. La personne ne peut pas en envoyer un autre avant votre réponse.</p>
+              <p>Le nom de compte est celui que l’app déclare : rien ne le prouve. Ne jamais agir sur un compte d’après ce seul nom.</p>
+              <p>Effacé 90 jours après votre réponse ou la fermeture, 180 jours sans réponse. Il n’est dans aucune sauvegarde.</p>
             </div>
           </div>
         </article>

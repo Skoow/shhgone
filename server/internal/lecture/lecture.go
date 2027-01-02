@@ -118,7 +118,7 @@ func (c Cle) Ouvrir(t Texte) (Clair, error) {
 		return Clair{}, ErrIllisible
 	}
 	photos, ok := lirePhotos(o[n:])
-	if !ok || t.Motif == 0 && photos != nil {
+	if !ok || t.Motif == 0 && len(photos) > 1 {
 		return Clair{}, ErrIllisible
 	}
 	return Clair{[32]byte(o[1:33]), o[33], binary.BigEndian.Uint32(o[34:]), string(o[enTete:n]), photos}, nil

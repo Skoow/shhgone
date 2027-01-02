@@ -178,7 +178,7 @@ func TestMomentDeBoutEnBout(t *testing.T) {
 	expect(t, e.do(sante), 200, `{"ok":true,"refus_debit":0,"refus_capacite":0,"moderation":1}`)
 
 	d := jsonOf(t, e.poster("/api/moments/mine", x.corpsGeste(0, nil, nil)))["moments"].([]any)
-	if z := d[0].(map[string]any); len(d) != 1 || len(z) != 5 || z["etat"] != "masque" || z["motif"] != 5.0 || z["contestation"] != "" {
+	if z := d[0].(map[string]any); len(d) != 1 || len(z) != 6 || z["vues"] != 1.0 || z["etat"] != "masque" || z["motif"] != 5.0 || z["contestation"] != "" {
 		t.Fatal(d)
 	}
 	expect(t, e.poster("/api/moments/mine", y.corpsGeste(1, nil, nil)), 403, `{"error":"preuve"}`)
