@@ -12,6 +12,29 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
 
+  /// Deux comptes ouverts, prêts à s'appeler.
+  Future<({SourceMoteur a, SourceMoteur b, TelephoneEssai telA, List<MediaEssai> medias})> duo() async {
+    final srv = await Serveur.lance();
+    addTearDown(srv.ferme);
+    final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
+    addTearDown(telA.eteins);
+    addTearDown(telB.eteins);
+    final medias = [MediaEssai('203.0.113.1'), MediaEssai('203.0.113.2')];
+    final [a, b] = [
+      for (final (i, t) in [telA, telB].indexed)
+        await ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont, appels: medias[i], essais: true),
+    ];
+    addTearDown(a.ferme);
+    addTearDown(b.ferme);
+    for (final (s, nom) in [(a, 'alice_j'), (b, 'bruno_j')]) {
+      expect(await s.compteLibre(nom), isTrue);
+      await s.creeCompte(nom);
+      await s.clefGardee();
+      await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom && s.moi.id != 'moi', 'compte $nom');
+    }
+    return (a: a, b: b, telA: telA, medias: medias);
+  }
+
   test('créer, changer, hors ligne, relancer, supprimer', skip: sauf, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);
@@ -127,24 +150,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 4)));
 
   test("appel d'une identité qui n'est pas montrée, puis compte supprimé", skip: sauf, () async {
-    final srv = await Serveur.lance();
-    addTearDown(srv.ferme);
-    final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
-    addTearDown(telA.eteins);
-    addTearDown(telB.eteins);
-    final medias = [MediaEssai('203.0.113.1'), MediaEssai('203.0.113.2')];
-    final [a, b] = [
-      for (final (i, t) in [telA, telB].indexed)
-        await ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont, appels: medias[i], essais: true),
-    ];
-    addTearDown(a.ferme);
-    addTearDown(b.ferme);
-    for (final (s, nom) in [(a, 'alice_j'), (b, 'bruno_j')]) {
-      expect(await s.compteLibre(nom), isTrue);
-      await s.creeCompte(nom);
-      await s.clefGardee();
-      await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom && s.moi.id != 'moi', 'compte $nom');
-    }
+    final (:a, :b, :telA, :medias) = await duo();
     final ib = b.moi.id, ia = a.moi.id;
     a.creeIdentite('Travail');
     await attend(() => a.moi.nom == 'Travail' && a.moi.id != 'moi', 'identité créée');
@@ -183,5 +189,23 @@ void main() {
     expect(await a.supprimeCompte(), isTrue);
     await attend(() => !chezB('de travail'), "message de l'identité effacé chez B");
     await attend(() => telA.trousseau.isEmpty && telA.puces == 1, 'rien ne reste ici');
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test("identité créée pendant un appel : l'écran de l'appel reste", skip: sauf, () async {
+    final (:a, :b, telA: _, medias: _) = await duo();
+    final ib = b.moi.id, ia = a.moi.id;
+    await amis(a, b);
+    a.appelle(ib);
+    await attend(() => b.appel?.etat == EtatDirect.entrant, 'sonne');
+    b.decroche();
+    await attend(() => [a, b].every((s) => s.appel?.etat == EtatDirect.enCours), 'décroché');
+    a.creeIdentite('Travail');
+    await attend(() => a.identites.length == 2, 'créée');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect((a.moi.id, a.appel?.etat), (ia, EtatDirect.enCours));
+    a.raccroche();
+    await attend(() => a.appel == null, 'raccroché');
+    a.choisisIdentite(a.identites[1].personne.compte);
+    await attend(() => a.moi.nom == 'Travail', 'montrée');
   }, timeout: const Timeout(Duration(minutes: 4)));
 }
