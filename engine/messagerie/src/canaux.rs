@@ -411,12 +411,6 @@ impl Canaux {
         self.trouver(ik)?.totaux.1.iter().find(|t| t.cible == *id)
     }
 
-    /// Ma réponse à la publication `id`.
-    pub fn ma_reponse(&self, ik: &Ik, id: &Id) -> Option<&Reponse> {
-        let l = &self.trouver(ik)?.mes;
-        l.iter().map(|x| &x.0).find(|r| r.cible == *id)
-    }
-
     /// Publication `id` pas encore déposée.
     pub(crate) fn attend(&self, id: &Id) -> bool {
         let mut l = self.l.values().flat_map(|e| &e.sorties);

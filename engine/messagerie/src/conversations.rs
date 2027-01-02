@@ -2546,15 +2546,20 @@ impl Conversations {
         Ok(Some((self.garder(boite, g, x)?, pas)))
     }
 
-    /// L'autre n'a pas notre photo d'aujourd'hui.
-    fn vignette_due(&self, boite: &IdBoite, g: &Conv) -> bool {
-        let ouverte = g.accepte
+    fn empreinte_vignette(&self) -> Option<[u8; 32]> {
+        self.vignette.as_ref()?.as_deref().map(sha256)
+    }
+
+    /// L'autre n'a pas notre photo d'aujourd'hui, d'empreinte `e`.
+    fn vignette_due(&self, boite: &IdBoite, g: &Conv, e: Option<[u8; 32]>) -> bool {
+        let ouverte = self.vignette.is_some()
+            && g.vignette != e
+            && g.accepte
             && g.groupe.is_none()
             && !g.perdue
             && !g.profil
             && self.en_double(boite, g).is_none();
-        let due = |v: &Option<Vec<u8>>| v.as_deref().map(sha256) != g.vignette;
-        ouverte && !self.bloquees.contains(boite) && self.vignette.as_ref().is_some_and(due)
+        ouverte && !self.bloquees.contains(boite)
     }
 
     fn montrer_photo(
@@ -2564,11 +2569,12 @@ impl Conversations {
         g: &Conv,
     ) -> Result<Option<(Conv, VecDeque<Pas>)>, Erreur> {
         let image = self.vignette.clone().flatten();
-        if !self.vignette_due(&boite, g) {
+        let e = self.empreinte_vignette();
+        if !self.vignette_due(&boite, g, e) {
             return Ok(None);
         }
         let mut x = g.clone();
-        x.vignette = image.as_deref().map(sha256);
+        x.vignette = e;
         let envoi = self.envoi_conv(cx, boite, MessageConv::Vignette { image })?;
         let pas = [Pas::Deposer(envoi.id)].into();
         x.envois.push(envoi);
@@ -2577,8 +2583,9 @@ impl Conversations {
     }
 
     fn montrer_photo_a_tous(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let e = self.empreinte_vignette();
         let dues = self.garde.convs.iter();
-        let dues = dues.filter(|(b, g)| self.vignette_due(b, g));
+        let dues = dues.filter(|(b, g)| self.vignette_due(b, g, e));
         for boite in dues.map(|(b, _)| *b).collect::<Vec<_>>() {
             let deja = |f: &VecDeque<Op>| f.iter().any(|o| matches!(o.sorte, Sorte::Vignette));
             if !self.files.get(&boite).is_some_and(deja) {
