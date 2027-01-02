@@ -63,7 +63,7 @@ pub use effacement::{Etat, delai_ms, etat};
 pub use error::{Error, Result};
 pub use groupe::{cle_publique_role, code_verification, extensions_nom, extensions_v4};
 pub use groupe_conv::{
-    FicheGroupe, GesteGroupe, LIENS_MAX, LienPose, MEMBRES_MAX, Membre, creer_groupe,
+    FicheGroupe, GesteGroupe, LIENS_MAX, LienPose, MEMBRES_MAX, Membre, creer_groupe, d_un_commit,
     entrer_groupe, id_groupe,
 };
 pub use identite::{

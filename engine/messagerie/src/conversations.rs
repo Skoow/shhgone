@@ -503,6 +503,11 @@ pub enum Action {
     Rentre {
         ik: Ik,
     },
+    /// Revenus dans un groupe qui avançait sans nous : des messages, de nous ou des autres, se sont
+    /// peut-être perdus.
+    Manque {
+        ik: Ik,
+    },
     /// Effacer l'enregistrement de `boite`, puis répondre [`Evenement::Range`].
     Effacer {
         ecriture: u64,
@@ -653,6 +658,8 @@ enum Sorte {
     Relire,
     AJour,
     Trou,
+    /// Le serveur a déjà le point d'un autre pour notre époque : peut-être une autre copie du groupe.
+    Verifier,
     /// Conversation acceptée sans état lisible ici.
     Retour(Ik),
     Purger,
@@ -702,6 +709,8 @@ enum Pas {
     Fiche,
     /// Dire [`Action::Rentre`] : la conversation reprise est rangée.
     Rentre,
+    /// Dire [`Action::Manque`].
+    Manque,
     /// Premier échec du retour gardé : borne jugée, puis attente.
     Retour,
     /// Conversation perdue : libérée, point et transport arrêtés.
@@ -766,6 +775,7 @@ enum Lance {
         ik: Ik,
         apres: Option<u64>,
         curseur: Option<u64>,
+        doute: Option<u64>,
     },
 }
 
@@ -793,6 +803,9 @@ struct Retour {
     /// Époque d'un point de groupe illisible : un administrateur peut le remplacer par une plus basse.
     illisible: Option<u64>,
     curseur: Option<u64>,
+    /// Nous sommes peut-être dans une copie à part du groupe : seul un point d'une autre copie, de cette époque au plus,
+    /// nous fait revenir.
+    doute: Option<u64>,
     fin: Fin,
     attente: u64,
     /// De suite ; pour un groupe, aussi les points qui ne nous admettent pas.
@@ -855,6 +868,8 @@ pub struct Conversations {
     suspendues: BTreeSet<IdBoite>,
     /// Boîtes rattrapées depuis l'ouverture : ce qui suit arrive en direct.
     rattrapees: BTreeSet<IdBoite>,
+    /// Époque où le point a confirmé notre copie du groupe : ce qui reste illisible est abîmé.
+    confirmees: BTreeMap<IdBoite, u64>,
     coffre: BTreeMap<Ik, Zeroizing<[u8; 32]>>,
     contacts: BTreeSet<Ik>,
     /// Demandes faites, et demandes abandonnées, depuis l'ouverture.
@@ -1221,6 +1236,7 @@ impl Conversations {
             refusees: BTreeSet::new(),
             suspendues: BTreeSet::new(),
             rattrapees: BTreeSet::new(),
+            confirmees: BTreeMap::new(),
             contacts: o
                 .coffre
                 .iter()
@@ -1962,6 +1978,14 @@ impl Conversations {
                 }
                 return self.fait(cx, etape, Issue::Ok, out);
             }
+            // Groupe déjà quitté au coffre, app tuée avant de l'effacer d'ici.
+            Etape::Refus
+                if self.est_groupe(&boite)
+                    && !(self.coffre).contains_key(&self.garde.convs[&boite].ik_autre) =>
+            {
+                self.terminer(cx, boite, Par::Purge, out);
+                return self.fait(cx, etape, Issue::Ok, out);
+            }
             // Retirés, ou entrés pendant qu'une liste partait sans nous : le point le dit.
             Etape::Refus if self.est_groupe(&boite) => {
                 Sorte::Retour(self.garde.convs[&boite].ik_autre)
@@ -2205,9 +2229,12 @@ impl Conversations {
                         None => self.ranger(cx, boite, out),
                     }
                 }
-                Ok(Lance::Retour { ik, apres, curseur }) => {
-                    self.retour(cx, boite, ik, apres, curseur, op.fin, out)
-                }
+                Ok(Lance::Retour {
+                    ik,
+                    apres,
+                    curseur,
+                    doute,
+                }) => self.retour(cx, boite, ik, apres, curseur, doute, op.fin, out),
                 Ok(Lance::Rien) => self.finir(cx, op.fin, None, out),
                 Err(e) => {
                     self.echouer(cx, boite, op.fin, purge, e, out);
@@ -2250,6 +2277,7 @@ impl Conversations {
             ik,
             apres: None,
             curseur: None,
+            doute: None,
         };
         match sorte {
             Sorte::Garder(g, pas) => return Ok(ranger(*g, pas)),
@@ -2333,6 +2361,7 @@ impl Conversations {
                     ik: g.ik_autre,
                     apres: epoque.and_then(|e| e.checked_sub(2)),
                     curseur: None,
+                    doute: None,
                 });
             }
             _ => {}
@@ -2447,6 +2476,15 @@ impl Conversations {
                     Pas::Appel(Box::new(e.message), tard)
                 });
                 Ok(ranger(x, pas.into_iter().collect()))
+            }
+            Sorte::Verifier if g.retenus.is_none() => {
+                let epoque = self.conv(boite)?.epoque();
+                Ok(Lance::Retour {
+                    ik: g.ik_autre,
+                    apres: epoque.checked_sub(1),
+                    curseur: Some(g.curseur),
+                    doute: Some(epoque),
+                })
             }
             Sorte::AJour => self.a_jour(cx, boite, g),
             Sorte::Dedoubler => self.dedoubler(cx, boite, g),
@@ -2741,6 +2779,7 @@ impl Conversations {
             ik: g.ik_autre,
             apres,
             curseur: Some(rang),
+            doute: None,
         };
         if !self.charger(&boite) {
             return Ok(if g.accepte { retour(None) } else { seul(g) });
@@ -2755,6 +2794,14 @@ impl Conversations {
                     // Un Commit de l'autre est passé avant notre retour : point d'une époque
                     // plus haute.
                     Error::EntreePerdue if g.accepte => Ok(retour(ep.checked_sub(1))),
+                    Error::AutreCopie if g.accepte && self.confirmees.get(&boite) != Some(&ep) => {
+                        Ok(Lance::Retour {
+                            ik: g.ik_autre,
+                            apres: ep.checked_sub(1),
+                            curseur: Some(rang),
+                            doute: Some(u64::MAX),
+                        })
+                    }
                     // Commit manqué (trame d'une époque à venir).
                     Error::EpoquePerdue if g.accepte => Ok(retour(Some(ep))),
                     // Un autre appareil du compte est revenu par le point : relu au rattrapage
@@ -3411,6 +3458,10 @@ impl Conversations {
                     out.push(Action::Rentre { ik: g.ik_autre });
                     Ok(None)
                 }
+                Pas::Manque => {
+                    out.push(Action::Manque { ik: g.ik_autre });
+                    Ok(None)
+                }
                 Pas::Terminee => {
                     out.push(Action::Terminee { ik: g.ik_autre });
                     Ok(None)
@@ -3574,6 +3625,8 @@ impl Conversations {
                 let cles = (g.ecriture, g.membre());
                 return self.poser_morceau(cx, boite, attente, cles, suite, out);
             }
+            let douteux =
+                self.est_groupe(&boite) && resultat == Err(transport::Erreur::Refus(Code::Perime));
             match self.points.get_mut(&boite) {
                 Some(p) if resultat.is_err_and(passagere) => p.1 = Pose::Sommeil(cx.t + p.0),
                 _ => {
@@ -3581,6 +3634,9 @@ impl Conversations {
                     if let Some(g) = self.garde.convs.get_mut(&boite) {
                         g.point_du = false;
                         self.ajouter(cx, boite, Sorte::Regarder, Fin::Rien, out);
+                        if douteux {
+                            self.ajouter(cx, boite, Sorte::Verifier, Fin::Rien, out);
+                        }
                         self.envoyer_reponses(cx, boite, out);
                     }
                 }
@@ -3663,6 +3719,7 @@ impl Conversations {
         ik: Ik,
         apres: Option<u64>,
         curseur: Option<u64>,
+        doute: Option<u64>,
         fin: Fin,
         out: &mut Vec<Action>,
     ) {
@@ -3694,6 +3751,7 @@ impl Conversations {
             apres,
             illisible: None,
             curseur,
+            doute,
             fin,
             attente: ATTENTE_MIN,
             inconnues: 0,
@@ -3752,21 +3810,12 @@ impl Conversations {
             Phase::Lu(Ok(Resultat::PointInconnu)) if ailleurs => {}
             Phase::Lu(Ok(Resultat::PointInconnu)) => r.inconnues += 1,
             Phase::Lu(Ok(Resultat::Point { epoque, point })) if r.membre.is_some() => {
-                let menti = r.apres.is_some_and(|a| epoque <= a) || r.illisible == Some(epoque);
-                // Trame d'une époque que personne n'a atteinte (membre malveillant), ou point de son Commit
-                // pas encore posé : passée, sans quitter le groupe.
+                let mut passe = r.apres.is_some_and(|a| epoque <= a)
+                    || r.illisible == Some(epoque)
+                    || r.doute.is_some_and(|max| epoque > max);
                 let g = self.garde.convs.get(&boite);
-                let ici = |g: &&Conv| !g.mls.is_empty() && g.retenus.is_none();
-                if let (true, Some(rang), Some(g)) = (menti, r.curseur, g.filter(ici)) {
-                    let x = Conv {
-                        curseur: rang,
-                        ..g.clone()
-                    };
-                    let fin = std::mem::replace(&mut r.fin, Fin::Rien);
-                    self.retours.remove(&boite);
-                    return self.ecrire(cx, boite, fin, x, VecDeque::new(), out);
-                }
-                if !menti {
+                let ici = g.filter(|g| !g.mls.is_empty() && g.retenus.is_none());
+                if !passe {
                     let mut e = r.morceaux.iter().map(|p| protocole::epoque_point(p));
                     if e.any(|e| e != Some(epoque)) {
                         // Remplacé pendant la lecture.
@@ -3778,15 +3827,42 @@ impl Conversations {
                         return self.lire_point(cx, boite, out);
                     }
                     let point = std::mem::take(&mut r.morceaux);
-                    match entrer_groupe(&self.identite, &self.pseudo, &r.s_conv, &point) {
-                        Ok((c, commit)) => return self.revenu(cx, boite, c, &commit, out),
-                        // Retirés, ou le point qui nous admet n'est pas encore là.
-                        Err(Error::NonMembre) => r.inconnues += 1,
-                        Err(Error::PointInvalide | Error::SuiteRefusee) => {
-                            r.illisible = Some(epoque);
-                        }
-                        Err(e) => return self.rater_retour(cx, boite, Erreur::Moteur(e), out),
+                    let notre = ici.filter(|_| r.doute.is_some()).is_some_and(|g| {
+                        let c = Conversation::importer(&g.mls);
+                        c.and_then(|c| c.meme_copie(&point)) == Ok(true)
+                    });
+                    if notre {
+                        self.confirmees.insert(boite, epoque);
                     }
+                    passe = notre;
+                    if !notre {
+                        match entrer_groupe(&self.identite, &self.pseudo, &r.s_conv, &point) {
+                            Ok((c, commit)) => return self.revenu(cx, boite, c, &commit, out),
+                            // Point peut-être faux : il ne nous fait pas quitter le groupe.
+                            Err(Error::NonMembre | Error::PointInvalide | Error::SuiteRefusee)
+                                if r.doute.is_some() =>
+                            {
+                                passe = true;
+                            }
+                            // Retirés, ou le point qui nous admet n'est pas encore là.
+                            Err(Error::NonMembre) => r.inconnues += 1,
+                            Err(Error::PointInvalide | Error::SuiteRefusee) => {
+                                r.illisible = Some(epoque);
+                            }
+                            Err(e) => return self.rater_retour(cx, boite, Erreur::Moteur(e), out),
+                        }
+                    }
+                }
+                // Trame d'une époque que personne n'a atteinte (membre malveillant), point de son Commit pas encore
+                // posé, ou notre copie est la bonne : passée, sans quitter le groupe.
+                if let (true, Some(rang), Some(g)) = (passe, r.curseur, ici) {
+                    let x = Conv {
+                        curseur: rang,
+                        ..g.clone()
+                    };
+                    let fin = std::mem::replace(&mut r.fin, Fin::Rien);
+                    self.retours.remove(&boite);
+                    return self.ecrire(cx, boite, fin, x, VecDeque::new(), out);
                 }
             }
             Phase::Lu(Ok(Resultat::Point { epoque, point })) => {
@@ -3917,10 +3993,10 @@ impl Conversations {
         let g = self.garde.convs.get(&boite).cloned();
         let g = g.unwrap_or_else(|| r.neuve(cx, boite));
         // L'autre avait changé d'époque sans nous : nos derniers messages remis lui étaient illisibles.
-        // Un groupe lit encore plusieurs époques passées : rien à redire.
+        // Un groupe lit encore plusieurs époques passées : rien à redire, sauf ce qui est resté dans une copie à part.
         let remis = |e: &&Envoi| {
             let garde = g.envois.iter().any(|v| v.id == e.id);
-            r.curseur.is_some() && r.membre.is_none() && !garde
+            r.curseur.is_some() && (r.membre.is_none() || r.doute.is_some()) && !garde
         };
         let l = g.recents.iter().filter(remis).chain(&g.envois);
         let attente: Vec<Envoi> = l.chain(g.retenus.iter().flatten()).cloned().collect();
@@ -3933,7 +4009,12 @@ impl Conversations {
         }
         let externe = self.sceller(cx, boite, commit)?;
         let c = self.conv(boite)?;
-        let groupe = g.groupe.clone().map(|y| Groupe { en_vol: 0, ..y });
+        let avancait = !g.mls.is_empty() && g.retenus.is_none();
+        let groupe = g.groupe.clone().map(|y| Groupe {
+            en_vol: 0,
+            manque: y.manque || avancait,
+            ..y
+        });
         let mut x = Conv {
             groupe,
             lecture: r

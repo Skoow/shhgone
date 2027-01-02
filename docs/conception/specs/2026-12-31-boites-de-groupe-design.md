@@ -80,7 +80,10 @@ Plus de code, plus de cas rares, moins de protection.
 - un administrateur en place peut fermer la boîte ou bloquer sa liste (époque énorme) : il pouvait déjà détruire le groupe ;
 - un membre en place peut encore poser un faux point (D42-279) : qui entre ou revient attend, ou, si le point est bien imité, croit l'état
   inventé, jusqu'à se croire retiré. Cela dure jusqu'au prochain Commit d'un administrateur : un geste, ou sa clé, renouvelée une fois par
-  jour quand il a écrit. Qui est déjà dans le groupe ne voit rien. Le serveur ne peut pas juger un point scellé ; refuser ceux des membres
+  jour quand il a écrit. Qui est déjà dans le groupe ne relit le point que s'il reçoit des trames qu'il ne sait pas lire : un faux point seul
+  ne l'atteint pas, un faux point bien imité et de telles trames peuvent le faire revenir dans l'état inventé ou, si elles se disent d'une époque à venir,
+  se croire retiré ;
+  un administrateur remplace ce point au Commit suivant. Le serveur ne peut pas juger un point scellé ; refuser ceux des membres
   bloquerait les retours tant qu'aucun administrateur n'est en ligne ;
 - un administrateur en place peut faire de même contre les autres administrateurs, jusqu'à ce qu'ils lui retirent son rôle ;
 - un sondage compte un vote d'après l'heure que dit le votant, pour ne pas perdre celui d'un téléphone éteint à la fin : une app modifiée
@@ -101,8 +104,15 @@ Plus de code, plus de cas rares, moins de protection.
 - **Dernier administrateur qui part** : il attend que le serveur connaisse son remplaçant.
 - **Deux retraits en même temps** : la boîte ordonne les Commits, le second est refait à l'époque suivante. Sa liste contient les deux
   retraits ; si l'autre arrive après, son époque est dépassée.
-- **Entrée pendant un retrait** : une liste partie avant l'entrée peut écarter le nouveau membre ; elle porte encore son
-  invitation, qu'il échange de nouveau.
+- **Entrée pendant un retrait** : une liste partie avant l'entrée porte encore l'invitation du nouveau membre. Le serveur retient le
+  jeton d'accès que chacun a échangé contre sa place : il lui garde cette place, avec le rôle que dit la liste. Une liste sans ce jeton
+  l'écarte et l'oublie.
+- **Copie à part** : un téléphone entre par un point dépassé, quand l'auteur du dernier Commit s'éteint avant de poser le sien. Les
+  trames de son époque lui sont illisibles, comme les siennes aux autres. Chacun relit alors le point : égal à sa copie, il reste ;
+  différent, il rentre par lui, redit ses derniers messages, et la discussion dit « Des messages se sont peut-être perdus ».
+- **Gestes combinés** : un seul Commit ne peut pas inviter puis nommer la même personne, ni la retirer puis la réinviter ; l'app en fait deux.
+- **Départ dit pendant que le seul administrateur est dans une copie à part, ou n'a plus son ancien téléphone** : il ne le lit pas, et le
+  membre parti reste dans sa liste jusqu'à ce qu'il le retire. Un autre membre ne peut pas le redire : il pourrait mentir.
 - **Base du serveur perdue** : un administrateur recrée la boîte avec la liste ; les autres attendent.
 
 - **Dernier administrateur dont le compte est supprimé** : la nomination de son remplaçant, la liste et le départ sont scellés

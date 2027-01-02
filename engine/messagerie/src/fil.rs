@@ -153,6 +153,9 @@ pub enum Corps {
     /// L'autre est revenu dans la discussion, peut-être depuis un autre téléphone (D42-209) :
     /// écrite par ma propre app, bouclier ou non.
     Retour,
+    /// Revenu dans un groupe qui avançait sans moi : des messages, de moi ou des autres, se sont
+    /// peut-être perdus.
+    Manque,
     /// `nom` : celui du groupe ; d'un candidat, son pseudo.
     Invitation {
         nom: Texte,
@@ -298,7 +301,7 @@ impl Corps {
     pub fn systeme(&self) -> bool {
         matches!(
             self,
-            Corps::Enregistree { .. } | Corps::Capture { .. } | Corps::Retour
+            Corps::Enregistree { .. } | Corps::Capture { .. } | Corps::Retour | Corps::Manque
         )
     }
 }
@@ -559,6 +562,7 @@ impl Ligne {
                 }
             },
             Corps::Retour => json!({ "k": "retour" }),
+            Corps::Manque => json!({ "k": "manque" }),
             Corps::Invitation { nom, quoi } => quoi.en_json(nom),
             Corps::Sondage(s) => s.en_json(),
             Corps::Vide => json!({ "k": "vide" }),
@@ -708,6 +712,7 @@ impl Ligne {
                 fois: c.get("n")?.as_u64()?.try_into().ok()?,
             },
             "retour" => Corps::Retour,
+            "manque" => Corps::Manque,
             "invitation" => Corps::Invitation {
                 nom: texte(c.get("x")?)?,
                 quoi: Invite::de_json(c)?,

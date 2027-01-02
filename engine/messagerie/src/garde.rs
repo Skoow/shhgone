@@ -88,8 +88,8 @@ pub struct Groupe {
     pub depart: Depart,
     /// Liste des membres à dire au serveur : notre Commit l'a changée.
     pub lecteurs_dus: bool,
-    /// Jeton d'accès reçu avec l'invitation, à échanger contre le nôtre ; gardé : une liste partie avant
-    /// notre entrée le remet en place.
+    /// Jeton d'accès reçu avec l'invitation, à échanger contre le nôtre ; gardé : invités de nouveau, il
+    /// ressert.
     pub acces: Option<Jeton>,
     /// Comptes que nous avons proposés sans administrer, jusqu'à leur invitation.
     pub proposes: Vec<[u8; 32]>,
@@ -97,6 +97,8 @@ pub struct Groupe {
     pub lien_du: bool,
     /// Réponses aux demandes acceptées, sous leur ligne, jusqu'à ce que le serveur les ait prises.
     pub reponses: Vec<(Jeton, Vec<u8>)>,
+    /// Nous revenons dans un groupe qui avançait sans nous : à dire une fois rentrés.
+    pub manque: bool,
 }
 
 impl Groupe {
@@ -133,6 +135,9 @@ impl Groupe {
         }
         if !self.proposes.is_empty() {
             j["proposes"] = self.proposes.iter().map(|ik| b64u(ik)).collect();
+        }
+        if self.manque {
+            j["manque"] = true.into();
         }
         if self.lien_du {
             j["lien_du"] = true.into();
@@ -190,6 +195,7 @@ impl Groupe {
                 .get("proposes")
                 .map_or(Some(Vec::new()), |l| liste(l, tab))?,
             lien_du: j.get("lien_du").map_or(Some(false), Value::as_bool)?,
+            manque: j.get("manque").map_or(Some(false), Value::as_bool)?,
             reponses: j.get("reponses").map_or(Some(Vec::new()), |l| {
                 liste(l, |v| Some((tab(v.get(0)?)?, octets(v.get(1)?)?)))
             })?,

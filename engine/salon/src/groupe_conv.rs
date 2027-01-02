@@ -392,6 +392,24 @@ fn coherent(c: &Contexte, feuilles: &[Ik]) -> bool {
         && (c.admis.iter()).all(|x| x.2.is_some() || l.contains(&x.0))
 }
 
+/// Nombre des premiers `gestes` qu'un seul Commit peut porter : un nouveau venu y entre sans rôle, et qui est retiré n'y
+/// revient pas ([`suit`]).
+pub fn d_un_commit(gestes: &[GesteGroupe]) -> usize {
+    use GesteGroupe::{Admettre, Inviter, Nommer, Retirer};
+    let attend = |(n, g): (usize, &GesteGroupe)| {
+        let mut avant = gestes[..n].iter();
+        match g {
+            Nommer { ik, .. } => {
+                avant.any(|x| matches!(x, Inviter(i) | Admettre { ik: i, .. } if i == ik))
+            }
+            Inviter(ik) | Admettre { ik, .. } => avant.any(|x| *x == Retirer(*ik)),
+            _ => false,
+        }
+    };
+    let mut l = gestes.iter().enumerate();
+    l.position(attend).unwrap_or(gestes.len())
+}
+
 /// Ordre d'admission gardé, nouveaux venus à la fin et sans rôle : l'ancienneté ne se falsifie pas. Une
 /// invitation neuve est au nom de l'`auteur` : elle ne lui survivra pas.
 fn suit(avant: &Contexte, apres: &Contexte, auteur: Option<&Ik>) -> bool {
@@ -532,6 +550,15 @@ pub fn entrer_groupe(
 }
 
 impl Conversation {
+    /// Ce point est celui de notre copie du groupe : même époque, même arbre (chaque Commit y change une feuille).
+    pub fn meme_copie(&self, point: &[Vec<u8>]) -> Result<bool> {
+        let (epoque, gi) = ouvrir_point_groupe(self.cles(), point)?;
+        let vgi = lire_group_info(&gi).ok_or(Error::PointInvalide)?;
+        let arbre = vgi.extensions().ratchet_tree().map(|r| r.ratchet_tree());
+        let notre = self.groupe.export_ratchet_tree();
+        Ok(epoque == self.epoque() && arbre == Some(&notre.into()))
+    }
+
     fn contexte(&self) -> Result<Contexte> {
         Contexte::lire(self.groupe.extensions()).ok_or(Error::MlsInterne)
     }
@@ -633,7 +660,7 @@ impl Conversation {
         Ok(*lire_credential_compte(f.credential(), f.signature_key().as_slice())?.ik())
     }
 
-    /// Commit qui fait `gestes` d'un coup, en attente de son écho comme
+    /// Commit qui fait `gestes` d'un coup ([`d_un_commit`]), en attente de son écho comme
     /// [`Conversation::mettre_a_jour`] ; `None` : ils sont déjà faits. `CommitRefuse` : nous ne
     /// sommes pas administrateur, plus de 200 comptes, nom ou minuteur refusé, ou le groupe
     /// n'aurait plus d'administrateur présent ; `CommitEnCours` : à refaire après l'écho attendu.
@@ -668,6 +695,7 @@ impl Conversation {
         if !avant.administre(nous)
             || !restent.contains(nous)
             || Contexte::lire(&e).is_none()
+            || !suit(&avant, &apres, Some(nous))
             || !coherent(&apres, &restent)
         {
             return Err(Error::CommitRefuse);

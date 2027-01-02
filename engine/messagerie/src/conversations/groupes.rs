@@ -1,6 +1,8 @@
 //! Groupes à administrateurs (README, « Groupes » ; règles d'un Commit : `groupe_conv.rs` d'`engine/salon`).
 use super::*;
-use shhdrop_salon::{FicheGroupe, Graine, MEMBRES_MAX, creer_groupe, empreinte_lecteur};
+use shhdrop_salon::{
+    FicheGroupe, Graine, MEMBRES_MAX, creer_groupe, d_un_commit, empreinte_lecteur,
+};
 
 /// Notre clé d'un groupe est renouvelée une fois par jour, pas chaque heure : 200 membres le font.
 pub(super) fn periode(g: &Conv) -> u64 {
@@ -313,17 +315,23 @@ impl Conversations {
         y.gestes.extend_from_slice(neufs);
         let c = self.convs.get_mut(&boite);
         let c = c.ok_or(Erreur::ConversationInconnue)?;
-        match c.gerer(&self.identite, &y.gestes) {
-            Err(Error::CommitEnCours) if neufs.is_empty() => return Ok(None),
-            Err(Error::CommitEnCours) => {}
-            Err(Error::CommitRefuse) if neufs.is_empty() => y.gestes.clear(),
-            Err(e) => return Err(Erreur::Moteur(e)),
-            Ok(None) if y.gestes.is_empty() => return Ok(None),
-            Ok(None) => y.gestes.clear(),
-            Ok(Some(commit)) => {
-                y.en_vol = y.gestes.len();
-                return self.commettre(cx, boite, g, x, &commit).map(Some);
+        if y.gestes.is_empty() {
+            return Ok(None);
+        }
+        while !y.gestes.is_empty() {
+            let n = d_un_commit(&y.gestes);
+            match c.gerer(&self.identite, &y.gestes[..n]) {
+                Err(Error::CommitEnCours) if neufs.is_empty() => return Ok(None),
+                Err(Error::CommitEnCours) => break,
+                Err(Error::CommitRefuse) if neufs.is_empty() => {}
+                Err(e) => return Err(Erreur::Moteur(e)),
+                Ok(None) => {}
+                Ok(Some(commit)) => {
+                    y.en_vol = n;
+                    return self.commettre(cx, boite, g, x, &commit).map(Some);
+                }
             }
+            y.gestes.drain(..n);
         }
         Ok(Some((x, VecDeque::new())))
     }
@@ -340,6 +348,7 @@ impl Conversations {
         if let Some(y) = &mut x.groupe {
             if de_nous {
                 x.retenus = None;
+                pas.extend(std::mem::take(&mut y.manque).then_some(Pas::Manque));
                 use GesteGroupe::{Admettre, CouperLien, Inviter, Lien, Nommer, Renommer, Retirer};
                 let c = self.convs.get(&x.boite);
                 let a_un_lien = c.is_some_and(|c| c.a_un_lien(self.nous()));

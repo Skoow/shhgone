@@ -21,6 +21,8 @@ use zeroize::Zeroizing;
 
 #[path = "conversations/groupes.rs"]
 mod groupes;
+#[path = "conversations/hasard.rs"]
+mod hasard;
 #[path = "conversations/liens.rs"]
 mod liens;
 
@@ -60,6 +62,8 @@ struct Boite {
     en_cours: (u64, BTreeMap<u8, Vec<u8>>),
     /// `point` posé par un administrateur d'un groupe ; ceux d'un membre ne l'emportent que par leur époque.
     fort: bool,
+    /// Place prise → jeton d'accès échangé.
+    entres: BTreeMap<[u8; 32], [u8; 32]>,
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Id, u64>,
     fermee: bool,
@@ -123,6 +127,8 @@ struct Serveur {
     perdre_accuses: bool,
     /// Trames lues par tous gardées quand même.
     garder_lues: bool,
+    /// Un nouveau membre de groupe lit depuis le dernier rang : il peut manquer un Commit.
+    depuis_la_fin: bool,
     /// Boîtes créées contre un jeton.
     creees: usize,
     volatiles: usize,
@@ -210,15 +216,21 @@ impl Serveur {
                 let l = m[58..].as_chunks::<33>().0;
                 let l = &l[..usize::from(m[57])];
                 let avant = std::mem::take(&mut x.lecteurs);
-                let rang = avant[&empreinte_lecteur(&membre.unwrap())].max(x.trou);
+                let rang = match self.depuis_la_fin {
+                    true => x.rang,
+                    false => avant[&empreinte_lecteur(&membre.unwrap())].max(x.trou),
+                };
                 for e in l {
                     let j: [u8; 32] = e[..32].try_into().unwrap();
+                    let place = x.entres.iter().find(|(_, acces)| **acces == j);
+                    let j = place.map_or(j, |(l, _)| *l);
                     let curseur = avant.get(&j).copied().unwrap_or(rang);
                     x.lecteurs.insert(j, curseur);
                     if e[32] == 1 {
                         x.administrateurs.insert(j);
                     }
                 }
+                x.entres.retain(|l, _| x.lecteurs.contains_key(l));
                 x.fort &= avant_eux.is_subset(&x.administrateurs);
                 self.effacer_lus(&boite);
                 self.ecarter(&boite);
@@ -229,6 +241,7 @@ impl Serveur {
                 let l: [u8; 32] = m[49..81].try_into().unwrap();
                 let curseur = x.lecteurs.remove(&avant).unwrap_or(x.rang);
                 x.lecteurs.entry(l).or_insert(curseur);
+                x.entres.insert(l, avant);
                 self.liens.demandes.remove(&avant);
                 if x.administrateurs.remove(&avant) {
                     x.administrateurs.insert(l);
@@ -329,6 +342,7 @@ struct App {
     remises_refusees: u32,
     revenus: u32,
     rentres: u32,
+    manques: u32,
     /// Page tuée au n-ième rangement à venir, avant qu'il soit écrit.
     tuer_au_rangement: Option<usize>,
     p4: Part4,
@@ -366,6 +380,8 @@ struct Monde {
     demande: u64,
     /// La réserve de jetons est vide.
     sans_jeton: bool,
+    /// Les événements attendent dans `file` : l'essai choisit qui avance.
+    melange: bool,
 }
 
 fn identite(n: u8) -> IdentiteCompte {
@@ -466,6 +482,7 @@ impl Monde {
             remises_refusees: 0,
             revenus: 0,
             rentres: 0,
+            manques: 0,
             tuer_au_rangement: None,
             p4: Part4::default(),
         };
@@ -476,6 +493,7 @@ impl Monde {
             file: VecDeque::new(),
             demande: 0,
             sans_jeton: false,
+            melange: false,
         };
         (m, ca, cb)
     }
@@ -648,6 +666,7 @@ impl Monde {
             remises_refusees: 0,
             revenus: 0,
             rentres: 0,
+            manques: 0,
             tuer_au_rangement: None,
             p4: Part4::default(),
         };
@@ -685,14 +704,20 @@ impl Monde {
     }
 
     fn vider(&mut self) {
-        while let Some((i, e)) = self.file.pop_front() {
-            let cx = self.cx();
-            let Some(m) = self.apps[i].m.as_mut() else {
-                continue;
-            };
-            let actions = m.traiter(&cx, e);
-            self.agir(i, actions);
+        while !self.melange
+            && let Some((i, e)) = self.file.pop_front()
+        {
+            self.traiter(i, e);
         }
+    }
+
+    fn traiter(&mut self, i: usize, e: Evenement) {
+        let cx = self.cx();
+        let Some(m) = self.apps[i].m.as_mut() else {
+            return;
+        };
+        let actions = m.traiter(&cx, e);
+        self.agir(i, actions);
     }
 
     fn agir(&mut self, i: usize, actions: Vec<Action>) {
@@ -774,6 +799,7 @@ impl Monde {
                     self.file.push_back((i, Evenement::Remis { remise, ok }));
                 }
                 Action::Rentre { .. } => self.apps[i].rentres += 1,
+                Action::Manque { .. } => self.apps[i].manques += 1,
                 Action::Reponse { demande, resultat } => {
                     self.apps[i].reponses.insert(demande, resultat);
                 }

@@ -2434,6 +2434,18 @@ fn revenu(puce: Option<u8>) -> Monde {
     m
 }
 
+/// Messages d'un groupe peut-être perdus : une ligne le dit, une seule de suite, gardée après une relance.
+#[test]
+fn messages_perdus_dits_dans_la_discussion() {
+    let mut m = Monde::nouveau();
+    let ik = ik(B);
+    m.ev(A, Evenement::Manque { ik });
+    m.ev(A, Evenement::Manque { ik });
+    m.relancer(A);
+    let l = m.tels[A].m.fil(&ik);
+    assert_eq!(l.filter(|l| l.corps == Corps::Manque).count(), 1);
+}
+
 /// Retour d'un contact, reconnu ou non : une ligne le dit, une seule de suite, gardée après une
 /// relance ; mon propre retour n'en écrit pas.
 #[test]

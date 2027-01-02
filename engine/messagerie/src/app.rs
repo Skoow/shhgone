@@ -1163,6 +1163,9 @@ impl App {
                     },
                 }));
             }
+            C::Conversations(V::Manque { ik }) => {
+                self.aux_discussions(cx, soi, discussions::Evenement::Manque { ik }, out)
+            }
             C::Conversations(V::Rentre { ik }) => {
                 self.membres(cx, soi, ik, out);
                 let reconnu = self.telephone_reconnu(soi, &ik).is_some();
@@ -1307,6 +1310,7 @@ impl App {
                 | D::Membres { .. }
                 | D::Canal { .. }
                 | D::Rentre { .. }
+                | D::Manque { .. }
                 | D::Boite { .. }
                 | D::Deverrouillee
         );

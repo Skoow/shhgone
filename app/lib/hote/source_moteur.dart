@@ -714,6 +714,8 @@ class SourceMoteur extends SansMoteur {
       'protege' => const Avis('lock-simple', 'Message protégé'),
       'question' || 'preuve' => const Avis('shield-check', "Vérification d'identité"),
       'capture' => const Avis('camera', "Capture d'écran"),
+      'retour' => const Avis('info', 'De retour, peut-être depuis un autre téléphone'),
+      'manque' => const Avis('info', 'Des messages se sont peut-être perdus'),
       _ => const Avis('info', "Message d'une version plus récente"),
     };
   }

@@ -830,7 +830,12 @@ impl Conversation {
             // Message de l'époque passée illisible (époque quittée par notre retour, jamais
             // eue ; clés déjà effacées) : trop ancien, comme ceux de plus d'une époque de retard.
             Err(_) if epoque < courante => return Ok(Recu::Ignore),
-            Err(e) => return Err(erreur_reception(e)),
+            Err(e) => {
+                return Err(match (erreur_reception(e), &self.avec) {
+                    (Error::MlsInvalide, Avec::Groupe) if epoque == courante => Error::AutreCopie,
+                    (e, _) => e,
+                });
+            }
         };
         let externe = matches!(traite.sender(), Sender::NewMemberCommit);
         let auteur = match traite.sender() {

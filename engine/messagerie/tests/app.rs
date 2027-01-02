@@ -550,7 +550,9 @@ impl Tel {
                 E::Range { ecriture, issue }
             }
             V::Message { .. } => panic!("message rendu à l'app"),
-            V::Revenu { .. } | V::Rentre { .. } => panic!("retour rendu à l'app"),
+            V::Revenu { .. } | V::Rentre { .. } | V::Manque { .. } => {
+                panic!("retour rendu à l'app")
+            }
             V::Reponse { demande, resultat } => {
                 assert!(demande < 1 << 62, "numéro de la machine rendu à l'app");
                 self.convs.insert(demande, resultat.map(|_| ()));

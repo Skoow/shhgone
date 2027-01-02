@@ -10,20 +10,25 @@ impl Monde {
     pub(super) fn etoile(n: usize) -> Self {
         let (mut m, _) = Self::nouveau();
         for i in 2..n {
-            m.ajouter_ami(i);
+            m.ajouter_ami(i, |_| true);
         }
         m
     }
 
-    /// Un appareil de plus, numéro `i`, identité `i + 1`, lié à A.
-    fn ajouter_ami(&mut self, i: usize) {
+    /// Un appareil de plus, numéro `i`, identité `i + 1`, lié à A par une boîte qui convient.
+    pub(super) fn ajouter_ami(&mut self, i: usize, convient: impl Fn(&IdBoite) -> bool) {
         assert_eq!(self.ajouter_app(B), i);
         let n = i as u8 + 1;
         let id = identite(n);
         self.apps[i].graine = n;
         let kp = key_package_compte(&id).unwrap();
         let a = IdentiteCompte::importer(&self.apps[A].identite).unwrap();
-        let (ca, w) = creer_conversation(&a, &kp, &ik(n)).unwrap();
+        let (ca, w) = loop {
+            let (c, w) = creer_conversation(&a, &kp, &ik(n)).unwrap();
+            if convient(c.cles().boite()) {
+                break (c, w);
+            }
+        };
         let c = rejoindre_conversation(&id, &w, &ik(1)).unwrap();
         self.apps[i].identite = id.exporter().unwrap().to_vec();
         self.apps[i].coffre.clear();
@@ -55,16 +60,20 @@ impl Monde {
         g: Ik,
         gestes: Vec<GesteGroupe>,
     ) -> Result<Option<Id>, Erreur> {
-        let d = self.ev(i, |demande| Evenement::Gerer {
-            demande,
-            ik: g,
-            gestes,
-        });
+        let d = self.demander_gestes(i, g, gestes);
         self.apps[i].reponses[&d]
     }
 
+    pub(super) fn demander_gestes(&mut self, i: usize, g: Ik, gestes: Vec<GesteGroupe>) -> u64 {
+        self.ev(i, |demande| Evenement::Gerer {
+            demande,
+            ik: g,
+            gestes,
+        })
+    }
+
     /// `S_conv`, jeton d'accès et nom de la dernière invitation reçue par `i`.
-    fn invitation(&self, i: usize) -> Option<([u8; 32], [u8; 32], String)> {
+    pub(super) fn invitation(&self, i: usize) -> Option<([u8; 32], [u8; 32], String)> {
         self.apps[i]
             .recus
             .iter()
@@ -77,13 +86,17 @@ impl Monde {
             })
     }
 
-    fn entrer(&mut self, i: usize) {
+    pub(super) fn accepter_invitation(&mut self, i: usize) -> u64 {
         let (s, acces, _) = self.invitation(i).unwrap();
-        let d = self.ev(i, |demande| Evenement::EntrerGroupe {
+        self.ev(i, |demande| Evenement::EntrerGroupe {
             demande,
             acces,
             s_conv: Zeroizing::new(s),
-        });
+        })
+    }
+
+    fn entrer(&mut self, i: usize) {
+        let d = self.accepter_invitation(i);
         assert_eq!(self.apps[i].reponses[&d], Ok(None));
     }
 
@@ -103,25 +116,29 @@ impl Monde {
         (m, g, boite)
     }
 
-    fn ecrire_a(&mut self, i: usize, g: Ik, texte: &str) -> Result<Option<Id>, Erreur> {
+    pub(super) fn demander_d_ecrire(&mut self, i: usize, g: Ik, texte: &str) -> u64 {
         let donnees = encoder(&Enveloppe {
             id: shhdrop_salon::nouvel_id().unwrap(),
             heure_ms: T0 + self.t,
             regle: Regle::Desactive,
             message: Message::Texte { x: texte.into() },
         });
-        let d = self.ev(i, |demande| Evenement::Ecrire {
+        self.ev(i, |demande| Evenement::Ecrire {
             demande,
             ik: g,
             donnees: donnees.unwrap(),
             minuteur: 5,
             retire: None,
-        });
+        })
+    }
+
+    fn ecrire_a(&mut self, i: usize, g: Ik, texte: &str) -> Result<Option<Id>, Erreur> {
+        let d = self.demander_d_ecrire(i, g, texte);
         self.apps[i].reponses[&d]
     }
 
     /// Auteurs du texte `texte` reçu par `i` dans `g`.
-    fn lu(&self, i: usize, g: Ik, texte: &str) -> Vec<Ik> {
+    pub(super) fn lu(&self, i: usize, g: Ik, texte: &str) -> Vec<Ik> {
         let a = &self.apps[i];
         let l = a.recus.iter().zip(&a.p4.auteurs);
         l.filter(|((d, _), (k, _))| {
@@ -140,7 +157,7 @@ impl Monde {
         }
     }
 
-    fn fiche(&self, i: usize, g: Ik) -> FicheGroupe {
+    pub(super) fn fiche(&self, i: usize, g: Ik) -> FicheGroupe {
         self.moteur(i).fiche(&g).unwrap()
     }
 
@@ -495,9 +512,76 @@ fn deux_entrees_en_meme_temps() {
     m.dire_a(B, g, &[A, C], "tous là");
 }
 
-/// C change les clés entre l'admission de B et la liste de A, qui ne le sait pas encore et pose un point déjà dépassé.
+/// Gestes faits hors ligne qui ne tiennent pas dans un seul Commit : nommer qui l'on vient d'inviter, réinviter qui l'on
+/// vient de retirer. Ils se suivent, et tous les membres les acceptent.
 #[test]
-fn cles_changees_avant_la_liste() {
+fn gestes_qui_se_suivent() {
+    for (premier, second) in [
+        (
+            GesteGroupe::Inviter(ik(4)),
+            GesteGroupe::Nommer {
+                ik: ik(4),
+                administrateur: true,
+            },
+        ),
+        (GesteGroupe::Retirer(ik(3)), GesteGroupe::Inviter(ik(3))),
+    ] {
+        let (mut m, g, _) = Monde::trio();
+        m.ajouter_ami(3, |_| true);
+        let chef = GesteGroupe::Nommer {
+            ik: ik(2),
+            administrateur: true,
+        };
+        m.gerer(A, g, vec![chef]).unwrap();
+        let i = if premier == GesteGroupe::Retirer(ik(3)) {
+            C
+        } else {
+            3
+        };
+        m.hors_ligne(A);
+        m.demander_gestes(A, g, vec![premier]);
+        m.demander_gestes(A, g, vec![second]);
+        // Un Commit passé avant les défait : ils sont refaits ensemble.
+        m.gerer(B, g, vec![GesteGroupe::Renommer("Été".into())])
+            .unwrap();
+        m.en_ligne(A);
+        assert_eq!(m.membres(A, g).last(), Some(&(i, i == 3, false)));
+        assert_eq!(m.membres(B, g), m.membres(A, g));
+        m.entrer(i);
+        m.dire_a(i, g, &[A, B], "entré");
+    }
+}
+
+/// Une liste partie avant l'entrée de B arrive après : le serveur lui garde la place prise avec son invitation, et son
+/// message passe.
+#[test]
+fn liste_partie_avant_l_entree() {
+    let mut m = Monde::etoile(4);
+    let (g, boite) = m.creer_groupe("Vacances");
+    m.inviter_et_entrer(g, &[C]);
+    let chef = GesteGroupe::Nommer {
+        ik: ik(3),
+        administrateur: true,
+    };
+    m.gerer(A, g, vec![chef, GesteGroupe::Inviter(ik(2))])
+        .unwrap();
+    m.retenir(LISTER, Retenue::Attente);
+    m.gerer(A, g, vec![GesteGroupe::Inviter(ik(4))]).unwrap();
+    m.gerer(C, g, vec![GesteGroupe::Renommer("Été".into())])
+        .unwrap();
+    m.entrer(B);
+    m.dire_a(B, g, &[A, C], "entré");
+    let (_, _, liste) = m.serveur.en_attente.remove(0);
+    m.serveur.repondre(&liste);
+    m.ecrire_a(B, g, "me voilà").unwrap();
+    m.lacher(LISTER);
+    m.avancer(MINUTE);
+    assert_eq!(m.lu(A, g, "me voilà"), [ik(2)]);
+    assert_eq!(m.disque(B, &boite)["refuses"], json!([]));
+}
+
+/// B entre avec la liste de A, qui ne sait pas encore que C vient de changer les clés et pose un point déjà dépassé.
+fn cles_changees_avant_la_liste(depuis_la_fin: bool) -> (Monde, Ik) {
     let mut m = Monde::etoile(3);
     let (g, _) = m.creer_groupe("Vacances");
     m.inviter_et_entrer(g, &[C]);
@@ -506,6 +590,7 @@ fn cles_changees_avant_la_liste() {
         administrateur: true,
     };
     m.gerer(A, g, vec![nommer]).unwrap();
+    m.serveur.depuis_la_fin = depuis_la_fin;
     m.retenir(LISTER, Retenue::Attente);
     m.gerer(A, g, vec![GesteGroupe::Inviter(ik(2))]).unwrap();
     m.serveur.retenir = true;
@@ -513,12 +598,40 @@ fn cles_changees_avant_la_liste() {
         .unwrap();
     m.lacher(LISTER);
     m.entrer(B);
-    m.liberer();
-    m.avancer(MINUTE);
+    (m, g)
+}
+
+fn ensemble(m: &mut Monde, g: Ik) {
     for i in [A, B, C] {
         assert_eq!((m.membres(i, g).len(), &*m.fiche(i, g).nom), (3, "Été"));
     }
     m.dire_a(B, g, &[A, C], "tous là");
+}
+
+#[test]
+fn entre_malgre_un_changement_de_cles() {
+    let (mut m, g) = cles_changees_avant_la_liste(false);
+    m.liberer();
+    m.avancer(MINUTE);
+    ensemble(&mut m, g);
+}
+
+/// B a manqué un Commit et se croit dans le groupe : ce qu'il ne lit pas le lui apprend, il revient et redit.
+#[test]
+fn copie_a_part_reparee() {
+    let (mut m, g) = cles_changees_avant_la_liste(true);
+    m.ecrire_a(B, g, "seul").unwrap();
+    m.liberer();
+    m.avancer(MINUTE);
+    m.ecrire_a(C, g, "ici").unwrap();
+    m.ecrire_a(A, g, "là").unwrap();
+    m.avancer(MINUTE);
+    ensemble(&mut m, g);
+    // Des messages ont pu se perdre entre-temps : il le dit.
+    assert_eq!([A, B, C].map(|i| m.apps[i].manques), [0, 1, 0]);
+    for i in [A, C] {
+        assert_eq!(m.lu(i, g, "seul"), [ik(2)]);
+    }
 }
 
 /// Geste fait hors ligne, app fermée avant l'accusé.
@@ -696,7 +809,7 @@ fn seul_un_administrateur_dit_la_liste() {
 #[test]
 fn invitations_d_un_administrateur_retire() {
     let (mut m, g, boite) = Monde::trio();
-    m.ajouter_ami(3);
+    m.ajouter_ami(3, |_| true);
     let nommer = |i: usize| GesteGroupe::Nommer {
         ik: ik(i as u8 + 1),
         administrateur: true,
@@ -745,7 +858,7 @@ fn listes_a_l_envers() {
         ik: ik(2),
         administrateur: true,
     };
-    m.ajouter_ami(3);
+    m.ajouter_ami(3, |_| true);
     m.gerer(A, g, vec![nommer, GesteGroupe::Inviter(ik(4))])
         .unwrap();
     m.entrer(3);
@@ -839,7 +952,7 @@ fn point_en_morceaux() {
     m.inviter_et_entrer(g, &[B]);
     let mut n = 2;
     while m.serveur.boites[&boite].suite.is_empty() {
-        m.ajouter_ami(n);
+        m.ajouter_ami(n, |_| true);
         // Dépôts espacés par le transport.
         m.avancer(5_000);
         m.inviter_et_entrer(g, &[n]);
@@ -985,6 +1098,33 @@ fn trame_d_une_epoque_inventee() {
     m.dire_a(A, g, &[C], "toujours là");
     m.dire_a(C, g, &[A], "oui");
     assert!(m.apps[C].p4.terminees.is_empty());
+}
+
+/// App modifiée : trames illisibles à l'époque du groupe. Chacun relit le point une fois, se sait dans la bonne copie et
+/// n'en sort pas.
+#[test]
+fn trames_illisibles_sans_effet() {
+    let (mut m, g, boite) = Monde::trio();
+    let id = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
+    let c = Conv::de_json(&m.disque(B, &boite)).unwrap();
+    let mut conv = Conversation::importer(&c.mls).unwrap();
+    let mut mls = conv.envoyer(&id, &enveloppe("illisible")).unwrap();
+    *mls.last_mut().unwrap() ^= 1;
+    let en_tete = EnTete4 {
+        volatile: false,
+        minuteur: Minuteur::SeptJours,
+    };
+    m.tuer(B);
+    let (commits, lectures) = (m.serveur.boites[&boite].rang, m.vues(LIRE_POINT));
+    for _ in 0..20 {
+        for t in conv.sceller(en_tete, &mls).unwrap() {
+            m.injecter(boite, t.to_vec());
+        }
+    }
+    assert_eq!(m.serveur.boites[&boite].rang, commits + 20);
+    assert_eq!(m.vues(LIRE_POINT), lectures + 2);
+    assert_eq!([A, C].map(|i| m.apps[i].manques), [0, 0]);
+    m.dire_a(A, g, &[C], "toujours là");
 }
 
 /// App modifiée : elle dit cent fois qu'elle part. Un seul retrait est gardé, dans l'état de l'administrateur.

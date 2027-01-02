@@ -311,6 +311,8 @@ pub enum Evenement {
     },
     /// Je suis revenu moi-même dans la discussion : son retour a pu m'échapper.
     Rentre { ik: Ik, reconnu: bool },
+    /// Des messages de ce groupe se sont peut-être perdus.
+    Manque { ik: Ik },
     /// Photo d'une demande qui vient d'être acceptée.
     Vignette { ik: Ik, vignette: Vec<u8> },
     /// Toutes les boîtes de `ik` sont relues jusqu'au bout, ou ne le sont plus : dit pour chaque
@@ -1428,6 +1430,16 @@ impl Discussion {
         }
     }
 
+    /// Ligne de mon app, sauf si la dernière le dit déjà.
+    fn dire(&mut self, cx: &Cx, corps: Corps) {
+        let derniere = self.fil.lignes.values().next_back();
+        if derniere.is_none_or(|l| l.corps != corps)
+            && let Ok(id) = neuf()
+        {
+            self.arrivee(cx, id, cx.maintenant, corps, SEPT_JOURS);
+        }
+    }
+
     fn arrivee(&mut self, cx: &Cx, id: Id, heure: u64, corps: Corps, minuteur: u8) {
         if self.fil.par_id.contains_key(&id) || self.fil.passes.contains(&id) {
             return;
@@ -2296,13 +2308,13 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
                 d.a_prouver(reconnu, true);
-                let derniere = d.fil.lignes.values().next_back();
-                if derniere.is_none_or(|l| l.corps != Corps::Retour)
-                    && let Ok(id) = neuf()
-                {
-                    d.arrivee(cx, id, cx.maintenant, Corps::Retour, SEPT_JOURS);
-                }
+                d.dire(cx, Corps::Retour);
                 d.apres.extend(remise.map(Apres::Remis));
+            }
+            Evenement::Manque { ik } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.echoir(cx);
+                d.dire(cx, Corps::Manque);
             }
             Evenement::Rentre { ik, reconnu } => {
                 let d = self.discussions.entry(ik).or_default();
@@ -3252,6 +3264,7 @@ impl Discussions {
                 | Corps::Capture { .. }
                 | Corps::Invitation { .. }
                 | Corps::Retour
+                | Corps::Manque
                 | Corps::Vide => return false,
             };
             l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)

@@ -508,6 +508,7 @@ fn ligne(
     let en_canal = conv.map(Conversations::canaux).filter(|c| c.avec(ik));
     let (vu, fin) = match presents {
         // Aucun accusé : la durée part de la publication.
+        Corps::Manque => ("manque", "", None),
         None if en_canal.is_some() => (None, l.vu),
         Some(n) => {
             let vu =
