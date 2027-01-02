@@ -226,8 +226,8 @@ impl Serveur {
             PLACE => {
                 let avant = empreinte_lecteur(&membre.unwrap());
                 let l: [u8; 32] = m[49..81].try_into().unwrap();
-                x.lecteurs.remove(&avant);
-                x.lecteurs.insert(l, x.rang);
+                let curseur = x.lecteurs.remove(&avant).unwrap_or(x.rang);
+                x.lecteurs.entry(l).or_insert(curseur);
                 self.liens.demandes.remove(&avant);
                 if x.administrateurs.remove(&avant) {
                     x.administrateurs.insert(l);

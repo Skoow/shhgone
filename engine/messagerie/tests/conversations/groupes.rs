@@ -471,6 +471,30 @@ fn deux_gestes_en_meme_temps() {
     m.dire_a(B, g, &[A], "à deux");
 }
 
+/// B prend sa place alors que l'entrée de C est déjà dans la boîte, sans que le point la dise encore : il la lit, et
+/// refait la sienne.
+#[test]
+fn deux_entrees_en_meme_temps() {
+    let mut m = Monde::etoile(3);
+    let (g, _) = m.creer_groupe("Vacances");
+    let inviter = [2, 3].map(|n| GesteGroupe::Inviter(ik(n)));
+    m.gerer(A, g, inviter.into()).unwrap();
+    m.retenir(POSER_POINT, Retenue::Attente);
+    m.entrer(C);
+    let (s, acces, _) = m.invitation(B).unwrap();
+    m.ev(B, |demande| Evenement::EntrerGroupe {
+        demande,
+        acces,
+        s_conv: Zeroizing::new(s),
+    });
+    m.lacher(POSER_POINT);
+    m.avancer(MINUTE);
+    for i in [A, B, C] {
+        assert_eq!(m.membres(i, g).len(), 3, "vus par {i}");
+    }
+    m.dire_a(B, g, &[A, C], "tous là");
+}
+
 /// Geste fait hors ligne, app fermée avant l'accusé.
 #[test]
 fn geste_garde() {

@@ -406,8 +406,9 @@ func affaiblir(tx *store.Tx, x etat, roles map[[32]byte]bool) (int64, error) {
 	return n, err
 }
 
-// PrendrePlace : l'invité au jeton d'accès a.Membre met à la place l'empreinte l du sien, depuis le
-// dernier rang ; le jeton d'accès ne vaut plus rien. Des fichiers de l'ancienne empreinte (aucun pour un
+// PrendrePlace : l'invité au jeton d'accès a.Membre met à la place l'empreinte l du sien, depuis
+// l'invitation : une entrée concurrente, déjà rangée, lui dit que le point lu est dépassé. Ce que l'âge a effacé est passé,
+// sans trou pour lui. Le jeton d'accès ne vaut plus rien. Des fichiers de l'ancienne empreinte (aucun pour un
 // invité) sont effacés : changer d'empreinte ne rend pas de place. Refus : ErrBoite, ErrFermee.
 func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 	if a.Membre == nil {
@@ -423,7 +424,9 @@ func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 			return err
 		}
 		id = x.id
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur, administre) VALUES(?,?,?,?)`, id[:], l[:], x.rang, x.administre); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur, administre)
+			SELECT boite, ?, max(l.curseur, b.trou), l.administre FROM lecteurs l JOIN boites b USING(boite) WHERE boite=? AND l.l=?`,
+			l[:], id[:], avant[:]); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l=?`, id[:], avant[:]); err != nil {

@@ -129,5 +129,7 @@ Plus de code, plus de cas rares, moins de protection.
   répond « inconnue » ; avec lui, une boîte à deux aussi.
 - `0x10` liste d'un groupe : `id ‖ ecriture 32 ‖ époque u64 ‖ n u8 ‖ n × (empreinte 32 ‖ administrateur u8) ‖ longueur u16 ‖ jeton
   « demande »`. Boîte absente : créée contre le jeton. Présente : par un de ses administrateurs. Au moins un administrateur.
-- `0x11` prendre sa place : `id ‖ ecriture 32 ‖ empreinte 32`, au nom du jeton d'accès. Réponses de `0x10` et `0x11` : la boîte, comme `0x05`.
+- `0x11` prendre sa place : `id ‖ ecriture 32 ‖ empreinte 32`, au nom du jeton d'accès. L'invité lit la boîte
+  depuis son invitation, pas depuis son arrivée : deux personnes entrées presque ensemble verraient sinon chacune un groupe sans l'autre.
+  Les messages d'avant son entrée lui restent illisibles. Réponses de `0x10` et `0x11` : la boîte, comme `0x05`.
 - `0x05` et `0x09` sur une boîte de groupe : le premier refusé, le second à un administrateur.

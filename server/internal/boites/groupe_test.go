@@ -168,7 +168,9 @@ func TestGroupeDeuxRetraits(t *testing.T) {
 	}
 }
 
-// L'invité échange le jeton d'accès contre le sien ; celui qui l'a invité ne peut plus s'en servir.
+// L'invité échange le jeton d'accès contre le sien ; celui qui l'a invité ne peut plus s'en servir. Il lit tout depuis
+// l'invitation : une entrée arrivée avant la sienne lui dit que le point qu'il a lu est dépassé. Ce que l'âge a effacé
+// n'est pas un trou pour lui.
 func TestGroupePrendreSaPlace(t *testing.T) {
 	g := nouveauGroupe(t)
 	acces, sien := alea32(), alea32()
@@ -181,8 +183,8 @@ func TestGroupePrendreSaPlace(t *testing.T) {
 	if err := g.b.s.PrendrePlace(g.au(acces), lecteur(sien)); err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _, _, err := g.b.s.abonner(g.id, sien); err != nil || c != 3 {
-		t.Fatal("place du dernier rang :", c, err)
+	if c, _, _, _, err := g.b.s.abonner(g.id, sien); err != nil || c != 0 {
+		t.Fatal("place de l'invitation :", c, err)
 	}
 	if err := g.b.s.PrendrePlace(g.au(acces), lecteur(alea32())); !errors.Is(err, ErrBoite) {
 		t.Fatal("jeton d'accès encore bon :", err)
@@ -192,6 +194,22 @@ func TestGroupePrendreSaPlace(t *testing.T) {
 	}
 	if n := g.b.compter(t, `SELECT sum(administre)*10 + count(*) FROM lecteurs`); n != 12 {
 		t.Fatal(n)
+	}
+	acces, sien = alea32(), alea32()
+	if err := g.lister(g.chef, 4, inscrit(g.chef, true), inscrit(acces, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.b.s.tx(func(tx *store.Tx) error {
+		_, err := tx.Exec(`UPDATE boites SET rang=9, trou=7`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.b.s.PrendrePlace(g.au(acces), lecteur(sien)); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, _, _, err := g.b.s.abonner(g.id, sien); err != nil || c != 7 {
+		t.Fatal("place après l'effacement par l'âge :", c, err)
 	}
 }
 
