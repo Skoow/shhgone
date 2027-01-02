@@ -563,4 +563,16 @@ mod tests {
         }
         assert_ne!(v["id"], avant);
     }
+
+    #[test]
+    fn bloque_sans_reseau_ne_se_voit_plus_que_parmi_les_bloques() {
+        let (a, b) = ([1; 32], [2; 32]);
+        let l = |x: &[Ik]| -> Value { x.iter().map(|ik| json!({ "ik": b64u(ik) })).collect() };
+        let mut v = json!({ "contacts": l(&[a, b]), "discussions": l(&[b]), "bloques": l(&[a]) });
+        let bloque = BTreeMap::from([(a, "bruno".to_owned())]);
+        bloquer(&mut v, &bloque, 3 * JOUR + 5);
+        assert_eq!((&v["contacts"], &v["discussions"]), (&l(&[b]), &l(&[b])));
+        let voulu = json!([{ "ik": b64u(&a), "pseudo": "bruno", "jour": 3 }]);
+        assert_eq!(v["bloques"], voulu);
+    }
 }
