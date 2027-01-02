@@ -66,6 +66,11 @@ impl Partage {
 
     /// Requête du moteur, telle quelle : un essai.
     pub fn http(&mut self, q: &Requete) -> u64 {
+        let session = self.session.clone();
+        self.http_avec(q, session.as_ref())
+    }
+
+    pub fn http_avec(&mut self, q: &Requete, session: Option<&Zeroizing<String>>) -> u64 {
         let n = self.numero();
         let methode = match q.methode {
             Methode::Get => "GET",
@@ -73,7 +78,7 @@ impl Partage {
             Methode::Put => "PUT",
         };
         let mut entetes = serde_json::Map::new();
-        if let Some(s) = self.session.as_ref().filter(|_| q.session) {
+        if let Some(s) = session.filter(|_| q.session) {
             entetes.insert("X-Shh-Session".to_owned(), json!(**s));
         }
         if let Some(j) = &q.jeton {
@@ -244,11 +249,6 @@ impl Lien {
             n
         };
         self.range(action).await
-    }
-
-    pub async fn oublier_cles(&self) {
-        self.trousseau("contenu", None).await;
-        self.trousseau("veille", None).await;
     }
 
     /// Octets `[de, a)` du fichier choisi par la personne.

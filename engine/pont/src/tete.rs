@@ -5,6 +5,7 @@
 use crate::appels::{self, Appels};
 use crate::cachees::{self, Cachees};
 use crate::coffret::{Cle, Coffret, tirer};
+use crate::depart::{self, CONNEXIONS, DEPART, Depart, Pas};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
 use crate::pieces::{Joint, Piece};
 use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage};
@@ -25,8 +26,8 @@ use shhdrop_messagerie::coffres::{
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
 use shhdrop_messagerie::contrats::Micro;
+use shhdrop_messagerie::conversations;
 use shhdrop_messagerie::conversations::liens::Evenement as L;
-use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{
     self, Acte, Corps, Invite, NOTES, Neuf, PETIT_MAX, Rangement, TAILLE_MAX,
 };
@@ -34,7 +35,7 @@ use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transf
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
-use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil};
+use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil, suppression};
 use shhdrop_salon::{GesteGroupe, Minuteur, SortePiece, lire_lien, nettoyer_nom_salon};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -197,6 +198,8 @@ pub struct Tete {
     veille: Veille,
     /// Le serveur a déjà répondu à ce compte sur ce téléphone.
     joint: bool,
+    /// Compte supprimé, dont les derniers messages partent encore.
+    depart: Option<Depart>,
     ancre: Option<Secret>,
     session_finie: bool,
     verrouille: bool,
@@ -245,6 +248,13 @@ pub struct Tete {
     /// Discussions que l'écran regarde.
     regardes: BTreeMap<Ik, vues::Fenetre>,
     reveil: Option<u64>,
+}
+
+/// Ce que le compte ouvert garde sous la clé `veille`, à effacer.
+pub fn du_compte(c: &Coffret) -> impl Iterator<Item = (String, Option<Secret>)> + use<'_> {
+    [COMPTE, ANCRE, VEILLE]
+        .map(|x| (c.range(x), None))
+        .into_iter()
 }
 
 fn rang(s: Sorte) -> usize {
@@ -359,6 +369,7 @@ impl Tete {
             k_compte: None,
             veille: Veille::default(),
             joint: false,
+            depart: None,
             ancre: None,
             session_finie: false,
             verrouille: false,
@@ -411,16 +422,13 @@ impl Tete {
         };
         let compte = lire(COMPTE).and_then(|o| Compte::lire(&o));
         let (veille, ancre) = (lire(VEILLE), lire(ANCRE));
+        if let Some((o, k)) = lire(DEPART).zip(self.k_veille.clone()) {
+            let hote = self.reglage.hote.clone();
+            self.depart = Some(Depart::reprendre(&self.lien, k, hote, &o));
+        }
         let Some((compte, session)) = compte else {
-            if self.k_veille.is_some() || self.k_contenu.is_some() {
-                // « Se déconnecter » coupé au milieu.
-                (self.k_veille, self.k_contenu) = (None, None);
-                let l = self.lien.clone();
-                self.flots.push(Box::pin(async move {
-                    l.oublier_cles().await;
-                    Fini::Rien
-                }));
-            }
+            // « Se déconnecter » coupé au milieu.
+            self.oublier_cles();
             self.chercher_preuve();
             return;
         };
@@ -450,6 +458,9 @@ impl Tete {
         if r.mot("ik") == Some("notes") {
             r.poser("ik", b64u(&NOTES));
         }
+        if let Some((d, date)) = self.depart.as_mut().zip(self.date_ms) {
+            d.dater(&self.lien, date);
+        }
         self.recevoir(&mut r)?;
         Some(self.suite())
     }
@@ -476,6 +487,7 @@ impl Tete {
             self.a_ouvrir,
             self.a_relever,
             self.a_verifier,
+            self.depart.as_ref().and_then(|d| d.reveil),
             p.reveil(),
         ];
         let reveil = l.into_iter().flatten().min();
@@ -511,17 +523,16 @@ impl Tete {
             }
             "range" => self.repondre(r.entier("n")?, Rep::Range(r.vrai("ok")?)),
             "ws_ouvert" => {
-                let connexion = r.entier("c")?;
-                self.conversation(V::Ouverte { connexion });
+                self.connexion(r.entier("c")?, |connexion| V::Ouverte { connexion });
             }
             "ws" => {
-                let (connexion, octets) = (r.entier("c")?, r.octets("o")?.to_vec());
-                self.conversation(V::Recu { connexion, octets });
+                let (c, octets) = (r.entier("c")?, r.octets("o")?.to_vec());
+                self.connexion(c, |connexion| V::Recu { connexion, octets });
             }
             "ws_ferme" => {
                 let code = r.entier("code").and_then(|c| u16::try_from(c).ok());
-                let (connexion, code) = (r.entier("c")?, code.unwrap_or(1006));
-                self.conversation(V::Fermee { connexion, code });
+                let (c, code) = (r.entier("c")?, code.unwrap_or(1006));
+                self.connexion(c, |connexion| V::Fermee { connexion, code });
             }
             "media" => {
                 let e = appels::media(r)?;
@@ -529,6 +540,9 @@ impl Tete {
             }
             "reseau" => {
                 self.maintenant();
+                if let Some(d) = &mut self.depart {
+                    d.evenement(&self.lien, suppression::Evenement::ReseauRevenu);
+                }
                 self.file.push_back(Evenement::ReseauRevenu);
             }
             "avant" => {
@@ -653,6 +667,8 @@ impl Tete {
                 let h = c.h;
                 Box::pin(async move { Fini::Cle(n, porte::nouvelle_cle(l, h, k).await) })
             }
+            // Un départ à la fois.
+            "supprimer" if self.depart.is_some() => return Some(Err("deja")),
             "supprimer" => Box::pin(async move { Fini::Supprime(n, porte::supprimer(l).await) }),
             "code_telephone" => Box::pin(async move { Fini::CodeDonne(n, porte::code(l).await) }),
             "deconnecter" => {
@@ -1481,9 +1497,12 @@ impl Tete {
             Fini::CodeDonne(n, r) => {
                 self.rendre(n, r, |(code, fin)| json!({ "code": code, "fin": fin }));
             }
-            // Le compte n'existe plus : ce téléphone ne garde rien.
-            Fini::Supprime(n, Ok(())) => self.partir(Some(n), true),
-            Fini::Supprime(n, Err(e)) => self.rater(n, e),
+            Fini::Supprime(n, Ok(())) => self.supprimer(Some(n)),
+            Fini::Supprime(n, Err(e)) => {
+                // La réponse a pu se perdre : l'état du compte le dira.
+                self.a_verifier = self.compte.as_ref().map(|_| self.t());
+                self.rater(n, e);
+            }
             Fini::Etat(r) => self.etat(r.as_ref()),
             Fini::Retrouve(n, _, _, false) => self.rater(n, "introuvable"),
             Fini::Retrouve(n, ik, id, true) => {
@@ -1559,11 +1578,8 @@ impl Tete {
         });
         let autre = gardees.is_none().then(|| {
             let mut l = self.sans_enveloppe();
-            l.extend(
-                self.k_veille
-                    .as_ref()
-                    .map(|k| Coffret::nouveau(k).etiquette),
-            );
+            let veille = self.k_veille.as_ref().filter(|_| self.depart.is_none());
+            l.extend(veille.map(|k| Coffret::nouveau(k).etiquette));
             if e.remplace {
                 l.extend(laisse.as_ref().map(|x| x.0.clone()));
                 l.extend(
@@ -1574,7 +1590,10 @@ impl Tete {
             l
         });
         let neuves = || {
-            let v = tirer().ok()?;
+            let v = match self.k_veille.clone().filter(|_| self.depart.is_some()) {
+                Some(v) => v,
+                None => tirer().ok()?,
+            };
             let laisse = laisse.filter(|_| !e.remplace).map(|(_, k, env)| (k, env));
             let (k, env) = laisse.or_else(|| {
                 let k = tirer().ok()?;
@@ -1769,7 +1788,8 @@ impl Tete {
                     Fini::Rien
                 }));
             }
-            Ordre::Effacer | Ordre::Supprimer => self.partir(None, true),
+            Ordre::Effacer => self.partir(None, true),
+            Ordre::Supprimer => self.supprimer(None),
         }
     }
 
@@ -1788,40 +1808,110 @@ impl Tete {
         let noms = || self.gardes.iter().map(|g| &*g.0);
         let la: BTreeSet<&str> = noms().filter(|n| !n.contains('.')).collect();
         let l: BTreeSet<&str> = noms().filter_map(|n| n.split('.').next()).collect();
-        l.difference(&la).map(|&x| x.to_owned()).collect()
+        let garde = self.depart.as_ref().and(self.k_veille.as_ref());
+        let garde = garde.map(|k| Coffret::nouveau(k).etiquette);
+        let l = l.difference(&la).map(|&x| x.to_owned());
+        l.filter(|x| Some(x) != garde.as_ref()).collect()
+    }
+
+    /// Le compte n'existe plus (D42-236) : plus rien à l'écran tout de suite, sur le disque une fois ses derniers
+    /// messages scellés. Un autre départ en cours finit d'abord ; l'état du compte redira l'ordre.
+    fn supprimer(&mut self, n: Option<u64>) {
+        let (Some(veille), Some(c), None) = (&self.k_veille, &self.compte, &self.depart) else {
+            return self.verrouiller();
+        };
+        let (veille, compte) = (veille.clone(), b64u(&c.h));
+        let heure = self.heure().or(self.date_ms).unwrap_or(0);
+        self.lacher();
+        let cles = (veille, self.k_contenu.take());
+        let hote = self.reglage.hote.clone();
+        self.depart = Some(Depart::nouveau(&self.lien, cles, compte, hote, heure, n));
+        self.oublier_compte();
+        self.occupe = true;
+    }
+
+    fn suivre_depart(&mut self, p: Pas) {
+        match p {
+            Pas::Rien => {}
+            Pas::Parti(n) => {
+                self.occupe = false;
+                if let Some(k) = &self.k_veille {
+                    let c = Coffret::nouveau(k).etiquette;
+                    self.gardes.retain(|(nom, _)| !de_l_etiquette(nom, &c));
+                }
+                let l = self.lien.clone();
+                self.flots.push(Box::pin(async move {
+                    l.trousseau("contenu", None).await;
+                    Fini::Partie(n)
+                }));
+            }
+            Pas::Fini => {
+                self.depart = None;
+                if self.compte.is_none() && !self.occupe {
+                    self.oublier_cles();
+                }
+            }
+        }
+    }
+
+    /// Aucun compte ici : ses clés non plus, sauf celle d'un départ en cours.
+    fn oublier_cles(&mut self) {
+        let garde = self.depart.is_some();
+        if (self.k_veille.is_none() || garde) && self.k_contenu.is_none() {
+            return;
+        }
+        self.k_contenu = None;
+        self.k_veille.take_if(|_| !garde);
+        let l = self.lien.clone();
+        self.flots.push(Box::pin(async move {
+            l.trousseau("contenu", None).await;
+            if !garde {
+                l.trousseau("veille", None).await;
+            }
+            Fini::Rien
+        }));
     }
 
     /// Ce téléphone quitte le compte. `effacer` : rien n'en reste ; sinon son contenu attend, scellé, qu'il revienne
     /// (D42-161).
     fn partir(&mut self, n: Option<u64>, effacer: bool) {
-        let mut vider: Vec<_> = self
-            .k_veille
-            .iter()
-            .map(|k| Coffret::nouveau(k).etiquette)
-            .collect();
+        let veille = self.k_veille.as_ref().map(|k| Coffret::nouveau(k));
+        let garde = self.depart.is_some();
+        let (mut vider, mut ecrits) = (Vec::new(), Vec::new());
+        match veille {
+            Some(c) if garde => ecrits.extend(du_compte(&c)),
+            c => vider.extend(c.map(|c| c.etiquette)),
+        }
         vider.extend(self.etiquette().filter(|_| effacer));
-        let jetons = self
-            .k_contenu
-            .as_ref()
-            .map(|k| (Coffret::nouveau(k).range("jetons"), None));
+        let contenu = self.k_contenu.as_ref().map(|k| Coffret::nouveau(k));
+        ecrits.extend(contenu.map(|c| (c.range("jetons"), None)));
         self.lacher();
-        self.compte = None;
-        (self.k_veille, self.k_contenu, self.k_compte) = (None, None, None);
-        (self.veille, self.joint, self.ancre) = (Veille::default(), false, None);
-        (self.verrouille, self.session_finie) = (false, false);
-        self.gardes.clear();
-        self.a_verifier = None;
+        self.oublier_compte();
+        self.k_veille.take_if(|_| !garde);
         let l = self.lien.clone();
         self.flots.push(Box::pin(async move {
-            l.ranger(&vider, jetons.into_iter().collect()).await;
+            l.ranger(&vider, ecrits).await;
             l.prendre().sortie.dire(json!({ "a": "relire" }));
-            l.oublier_cles().await;
+            l.trousseau("contenu", None).await;
+            if !garde {
+                l.trousseau("veille", None).await;
+            }
             if l.prendre().session.is_some() {
                 l.http(compte::deconnecter()).await;
             }
             l.prendre().session = None;
             Fini::Partie(n)
         }));
+    }
+
+    /// Plus de compte ouvert dans la tête ; la clé `veille` reste à l'appelant.
+    fn oublier_compte(&mut self) {
+        self.compte = None;
+        (self.k_contenu, self.k_compte) = (None, None);
+        (self.veille, self.joint, self.ancre) = (Veille::default(), false, None);
+        (self.verrouille, self.session_finie) = (false, false);
+        self.gardes.clear();
+        self.a_verifier = None;
     }
 
     /// Ferme la machine du moteur ; rien de gardé ne change.
@@ -1926,18 +2016,12 @@ impl Tete {
             };
             let l: Vec<&str> = nom.split('/').collect();
             match l[..] {
-                ["b", boite] => {
-                    let Some((boite, (v, reste))) = octets(Some(boite)).zip(o.split_first_chunk())
-                    else {
+                ["b", _] => {
+                    let Some(x) = depart::boite(&nom, &o) else {
                         continue;
                     };
-                    let version = u64::from_be_bytes(*v);
-                    self.versions.insert(boite, version);
-                    enregistrements.push(Enregistrement {
-                        boite,
-                        version,
-                        octets: Zeroizing::new(reste.to_vec()),
-                    });
+                    self.versions.insert(x.boite, x.version);
+                    enregistrements.push(x);
                 }
                 ["f", ik, cle] => {
                     let Some(ik) = octets(Some(ik)) else { continue };
@@ -1999,6 +2083,15 @@ impl Tete {
             .push_back(Evenement::Contacts(C::Conversations(e)));
     }
 
+    /// Événement de la connexion `c`, rendu à qui l'a ouverte.
+    fn connexion(&mut self, c: u64, e: impl FnOnce(u64) -> V) {
+        match (c.checked_sub(CONNEXIONS), &mut self.depart) {
+            (None, _) => self.conversation(e(c)),
+            (Some(c), Some(d)) => d.conversation(&self.lien, e(c)),
+            (Some(_), None) => {}
+        }
+    }
+
     fn muette(&mut self) -> u64 {
         let n = self.lien.prendre().numero();
         self.demandes.insert(n, Demande::Muette);
@@ -2023,6 +2116,10 @@ impl Tete {
                 .push_back(Evenement::Contacts(C::Relever { demande }));
         } else if du(&mut self.a_verifier) {
             self.verifier();
+        } else if let Some(d) = self.depart.as_mut()
+            && du(&mut d.reveil)
+        {
+            d.evenement(&self.lien, suppression::Evenement::Heure);
         } else {
             return false;
         }
@@ -2513,6 +2610,10 @@ impl Tete {
     }
 
     fn repondre(&mut self, n: u64, r: Rep) {
+        if let Some(d) = self.depart.as_mut().filter(|d| d.attend(n)) {
+            let p = d.repondre(&self.lien, n, r, &self.gardes);
+            return self.suivre_depart(p);
+        }
         let rendu = self.lien.prendre().repondre(n, r);
         if let Err(r) = rendu
             && let Some(pour) = self.attendus.remove(&n)

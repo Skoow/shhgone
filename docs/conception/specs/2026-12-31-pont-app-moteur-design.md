@@ -190,7 +190,11 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
   ou le lien existe, compte les recherches (jetons) et use le lien ; une app modifiée n'y gagne rien.
 - Message pas parti : refusé par le serveur (ou avant lui), il porte un point d'exclamation et se renvoie. Tant qu'il peut encore partir
   seul (réseau, boîte pleine, conversation à reprendre), c'est l'horloge, sans renvoi : il arriverait deux fois.
-- Ordre « Supprimer » du serveur (suppression demandée ailleurs) : traité comme un effacement du téléphone.
+- Compte supprimé, ici ou ailleurs (D42-236) : plus rien à l'écran tout de suite ; ses derniers messages sont scellés (10 s au plus), tout ce
+  que le téléphone gardait est effacé d'un bloc, puis ils partent, 7 jours au plus, aussi après un arrêt de l'app et pendant qu'un autre
+  compte s'ouvre. Le nouveau compte garde alors la même clé `veille`, seule à lire l'enregistrement `depart`. Une app modifiée peut ne rien
+  effacer chez les autres : elle ne fait que garder ce que la personne a écrit, jamais effacer ce qu'un autre a écrit. Limites : un contact qui nous a
+  bloqués ou que nous avons bloqué garde les messages jusqu'à leur heure ; clé du contenu oubliée (24 h sans réseau, D42-251), rien ne part.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.
 - Clé de récupération : copiée ou notée, un groupe tiré au hasard se retape avant d'entrer (D42-280).

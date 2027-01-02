@@ -6,6 +6,7 @@
 mod appels;
 mod cachees;
 mod coffret;
+mod depart;
 mod ffi;
 mod flux;
 mod pieces;
