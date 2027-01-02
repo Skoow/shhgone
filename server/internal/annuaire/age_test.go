@@ -67,6 +67,7 @@ func TestAge(t *testing.T) {
 	ecrire(x)
 	attendu("compte", x.ik, debut)
 	b.clk.Add(62 * 24 * time.Hour)
+	b.payees(t)
 	tard := moisDe(b.clk.Now())
 	neuve := nouvelleIdentite().cleDu(b.a.jour())
 	// Réécrite avec une clé de demandes neuve : même âge.

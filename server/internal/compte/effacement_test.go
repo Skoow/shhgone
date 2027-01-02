@@ -241,7 +241,7 @@ func TestPseudoLibereGarde(t *testing.T) {
 	}
 }
 
-// Identité ajoutée échue : effacée à fin_jour, jamais avant, avec ses KeyPackages et ses demandes ; notée dans la
+// Identité ajoutée échue : effacée à efface_jour, jamais avant, avec ses KeyPackages et ses demandes ; notée dans la
 // file ; son pseudo pris tant qu'elle est là (inscription, changement de pseudo, quelle que soit la casse), puis
 // gardé 30 jours.
 func TestIdentiteEchue(t *testing.T) {
@@ -259,6 +259,7 @@ func TestIdentiteEchue(t *testing.T) {
 	fin := jourDe(b.clk.Now()) + 7*jourS
 	insIdentite(t, b.db, id, px("velo"), 1, fin)
 	insIdentite(t, b.db, autre, px("lou"), 0, fin+jourS)
+	b.db.Exec(`UPDATE annuaire SET efface_jour=fin_jour`)
 	pris := func(quand string) {
 		t.Helper()
 		for _, p := range []string{"velo", "Velo"} {

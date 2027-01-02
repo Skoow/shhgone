@@ -52,6 +52,10 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/identities/keypackages", a.keyPackagesIdentite)
 	mux.HandleFunc("POST /api/identities/extend", a.prolongerIdentite)
 	mux.HandleFunc("POST /api/identities/delete", a.supprimerIdentite)
+	mux.HandleFunc("GET /api/identities/permits/keys", a.clesPermis)
+	mux.HandleFunc("POST /api/identities/permits", a.permis)
+	mux.HandleFunc("POST /api/identities/renew", a.payerPermis)
+	mux.HandleFunc("POST /api/identities/refund", a.rendrePermis)
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
 	mux.HandleFunc("POST /api/requests/{boite}/qr", a.poserQR)
 	mux.HandleFunc("POST /api/requests/{boite}/link", a.poserLien)
@@ -104,6 +108,10 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 	case errors.Is(err, compte.ErrPseudoAutre):
 		// Le pseudo envoyé n'est pas (ou plus) celui du compte : l'appareil relit son pseudo.
 		writeErr(w, http.StatusConflict, "pseudo")
+	case errors.Is(err, annuaire.ErrEndormie):
+		writeErr(w, http.StatusConflict, "endormie")
+	case errors.Is(err, annuaire.ErrPermisPris):
+		writeErr(w, http.StatusConflict, "permis_pris")
 	case errors.Is(err, annuaire.ErrBoitePrise):
 		writeErr(w, http.StatusConflict, "boite_prise")
 	case errors.Is(err, annuaire.ErrClePrise):

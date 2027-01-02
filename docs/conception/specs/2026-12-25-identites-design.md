@@ -63,7 +63,7 @@ blocage par le serveur ; depuis D42-156, il ne sert plus à rien.
 | Forme | Le disque du serveur dit | Le serveur en marche peut savoir | Coût |
 |---|---|---|---|
 | A. Sous le compte | le lien, le nombre, les fins | tout | le plus faible |
-| **B. Détachée** (retenue, Q1) | qu'une identité ajoutée existe et sa fin ; **ni son compte, ni ses sœurs** | le lien par IP et heure, sans preuve | un jeton anonyme, 4 routes, une colonne de fin |
+| **B. Détachée** (retenue, Q1) | qu'une identité ajoutée existe et sa fin ; **ni son compte, ni ses sœurs** | le lien par IP et heure, sans preuve | des jetons anonymes, 8 routes, trois colonnes |
 
 ### 4.2 Créer : un jeton anonyme « identité »
 Troisième sorte de jeton anonyme (`Identite = 3`, même bibliothèque, mêmes clés par jour que `recherche` et `demande`), **un par
@@ -76,8 +76,8 @@ existante). Le serveur n'écrit nulle part qu'un compte en a pris.
 - C'est ce jeton qui fait respecter « une création de jetable par jour » (D42-140). Supprimer avant la fin ne rend pas le jeton du
   jour, et ne bloque pas le lendemain.
 - Il vaut pour toute identité ajoutée, fixe ou jetable (Q3).
-- Le plafond « 2 fixes et 1 jetable » (D42-181) est tenu **par l'app**, à la création ; le coffre en accepte encore deux à la lecture. Une app modifiée va jusqu'à une création par jour. Le serveur ne
-  peut pas compter ce qu'il ne relie pas ; créer des comptes en série est déjà plus rentable (MSG §6).
+- Le plafond « 2 fixes et 1 jetable » (D42-181) est tenu par l'app à la création, et **par le serveur** avec les permis d'identité, qui
+  ne relient rien : `2027-01-02-permis-identites-design.md`. Le coffre accepte encore deux jetables à la lecture.
 
 ### 4.3 Routes, toutes sans session
 La preuve de propriété est `s_boite`, déjà présenté à chaque relève de demandes ; le serveur n'en garde que la boîte. La boîte se
@@ -316,8 +316,8 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 - **Le serveur en marche peut deviner** quelles identités vont ensemble, par l'adresse IP et l'heure. Un VPN différent par
   identité n'est pas proposé. Ce qui est garanti : ce n'est pas écrit.
 - **Modération** : bannir une identité ajoutée n'atteint pas le compte, et bannir le compte ne fait pas disparaître tout de suite
-  ses identités (31 jours au plus dans la recherche ; leurs discussions en cours continuent, comme celles d'un compte banni
-  aujourd'hui, puisque les boîtes sont anonymes). L'app officielle les efface quand elle apprend « banni ».
+  ses identités de la recherche (35 jours au plus : `2027-01-02-permis-identites-design.md` §6) ; leurs discussions s'arrêtent en une heure,
+  faute de laissez-passer. L'app officielle les efface quand elle apprend « banni ».
 - **Blocage** : §5.3.
 - **Fin** : un téléphone éteint n'efface qu'à son retour ; le serveur peut garder une jetable jusqu'à 24 h après sa fin ; un
   contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette. De même pour une demande pas encore

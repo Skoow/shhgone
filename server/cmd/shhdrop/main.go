@@ -613,7 +613,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 				passes := cpt.annuaire.TirerPasses(ctx)
 				_, err := cpt.annuaire.Cles(ctx)
 				_, errEspace := cpt.annuaire.ClesEspace(ctx)
-				return errors.Join(passes, err, errEspace, cpt.annuaire.Purger())
+				return errors.Join(passes, err, errEspace, cpt.annuaire.TirerPermis(ctx), cpt.annuaire.Purger())
 			}, time.Hour)
 		})
 		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).

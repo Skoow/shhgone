@@ -146,7 +146,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // à NULL dans la même transaction.
 // annuaire : id ; h (compte) de la première identité (id = h), NULL pour une identité ajoutée : rien n'écrit à quel
 // compte elle appartient ni quelles sont ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des lignes ne dit pas
-// l'ordre des créations) ; elle seule a p_exact (comme comptes), jetable et fin_jour (effacée ce jour-là : Effacer) ;
+// l'ordre des créations) ; elle seule a p_exact (comme comptes), jetable et fin_jour (voir schemaPermis) ;
 // cle_recherche (empreinte à clé du pseudo en minuscules ; NULL : introuvable par la recherche, ou pseudo changé
 // depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes (clé publique X-Wing,
 // 1 216), jour_cle (jour de création annoncé par l'appareil) et cert_cle (signature par ik du jour et de la clé, 64),
@@ -364,8 +364,9 @@ func coffreCheck(col string) string {
 
 // VersionBase : PRAGMA user_version de comptes.db. Toute nouvelle version ajoute son étape à OuvrirBase et monte ce
 // numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
-// 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo ; 29 : motifs 7 et 8 d'un Moment.
-const VersionBase = 29
+// 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo ; 29 : motifs 7 et 8 d'un Moment ;
+// 30 : permis d'identité.
+const VersionBase = 30
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -404,12 +405,46 @@ INSERT INTO signalements_moments SELECT * FROM signalements_avant;
 DROP TABLE signalements_avant;
 DROP TABLE moments_avant`
 
+// JoursExercice : durée d'un exercice des permis d'identité, compté en jours UTC depuis 1970 (annuaire/permis.go).
+const JoursExercice = 28
+
+// schemaPermis (conception docs/conception/specs/2027-01-02-permis-identites-design.md).
+// annuaire : exercice (dernier payé), efface_jour (la ligne est effacée) ; fin_jour (elle est refusée) : le premier des
+// deux, exercice payé ou vie finie. Les identités déjà là ont l'exercice en cours.
+// comptes : permis (dernier exercice demandé), permis_demandes et permis_avant (empreintes des demandes en blanc de cet
+// exercice et du précédent). permis_rendus : permis d'une identité partie, rendus à qui tient sa boîte ; demande :
+// empreinte de celle qui a été signée.
+var schemaPermis = `ALTER TABLE annuaire ADD COLUMN exercice INTEGER NOT NULL DEFAULT 0 CHECK(typeof(exercice)='integer' AND exercice >= 0);
+ALTER TABLE annuaire ADD COLUMN efface_jour INTEGER CHECK(efface_jour IS NULL OR (` + jourCheck("efface_jour") + `));
+UPDATE annuaire SET efface_jour=fin_jour, exercice=unixepoch() / ` + fmt.Sprint(JoursExercice*jourS) + ` WHERE h IS NULL;
+UPDATE annuaire SET fin_jour=min(efface_jour, (exercice + 1) * ` + fmt.Sprint(JoursExercice*jourS) + `) WHERE h IS NULL;
+CREATE INDEX annuaire_efface ON annuaire(efface_jour) WHERE efface_jour IS NOT NULL;
+DROP INDEX annuaire_fin;
+CREATE INDEX annuaire_fin ON annuaire(fin_jour) WHERE fin_jour IS NOT NULL AND canon IS NOT NULL;
+ALTER TABLE comptes ADD COLUMN permis INTEGER NOT NULL DEFAULT 0 CHECK(typeof(permis)='integer' AND permis >= 0);
+ALTER TABLE comptes ADD COLUMN permis_demandes BLOB CHECK(permis_demandes IS NULL OR (` + blobN("permis_demandes", 32) + `));
+ALTER TABLE comptes ADD COLUMN permis_avant BLOB CHECK(permis_avant IS NULL OR (` + blobN("permis_avant", 32) + `));
+CREATE TABLE permis_rendus(
+  boite BLOB NOT NULL CHECK(` + blobN("boite", 16) + `),
+  exercice INTEGER NOT NULL CHECK(typeof(exercice)='integer' AND exercice >= 0),
+  jetable INTEGER NOT NULL CHECK(jetable IN (0,1)),
+  demande BLOB CHECK(demande IS NULL OR (` + blobN("demande", 32) + `)),
+  PRIMARY KEY(boite, exercice)) WITHOUT ROWID;
+CREATE TABLE cles_neuves(
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % iif(sorte=4, 1800, 86400) = 0),
+  sorte INTEGER NOT NULL CHECK(sorte BETWEEN 1 AND 8),
+  sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
+  PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
+INSERT INTO cles_neuves SELECT * FROM annuaire_cles;
+DROP TABLE annuaire_cles;
+ALTER TABLE cles_neuves RENAME TO annuaire_cles`
+
 // ErrBaseVersion : comptes.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shhgone : refus d'ouvrir " +
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // schemas : schéma de départ (version 24), puis une étape par version.
-var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs}
+var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs, schemaPermis}
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {

@@ -21,6 +21,7 @@ func TestIdentitePerimeeNonSuggeree(t *testing.T) {
 	}
 	passe := func(jours int) {
 		b.clk.Add(time.Duration(jours) * 24 * time.Hour)
+		b.payees(t)
 		if _, err := b.c.Effacer(b.clk.Now()); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +44,7 @@ func TestIdentitePerimeeNonSuggeree(t *testing.T) {
 // Le tiret est refusé à tout nouveau pseudo (D42-159), identités ajoutées comprises.
 func TestIdentiteSansTiret(t *testing.T) {
 	b := nouveauBanc(t)
-	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("ve-lo", Trouvable), 7, b.jetonIdentite(t, "lea")); !errors.Is(err, compte.ErrRequete) {
+	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("ve-lo", Trouvable), 7, b.jetonIdentite(t, "lea"), nil); !errors.Is(err, compte.ErrRequete) {
 		t.Fatalf("« ve-lo » : %v", err)
 	}
 }

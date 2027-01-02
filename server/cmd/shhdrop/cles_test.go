@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
 // Clés des jetons tirées dès le démarrage, écoute déjà ouverte : la première requête les trouve prêtes.
@@ -56,7 +57,11 @@ func TestClesJetonsAuDemarrage(t *testing.T) {
 	d := arreter()
 	t.Log("arrêt aussitôt :", d, "; clés :", tirees())
 	addr, arreter := demarrer()
-	const toutes = 3*(annuaire.JoursAvance+1) + 4 // et les laissez-passer des deux heures qui viennent
+	// Laissez-passer des deux heures qui viennent ; permis de l'exercice en cours, et du suivant à son approche.
+	toutes := 3*(annuaire.JoursAvance+1) + 4 + 2
+	if compte.Exercice(time.Now().AddDate(0, 0, 7)) != compte.Exercice(time.Now()) {
+		toutes += 2
+	}
 	debut := time.Now()
 	for tirees() < toutes {
 		if time.Since(debut) > time.Minute {

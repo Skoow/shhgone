@@ -86,13 +86,23 @@ const effacerLot = 50
 const sqlClesPerimees = `UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE id IN
 	(SELECT id FROM annuaire WHERE jour_cle<? AND canon IS NOT NULL LIMIT ?)`
 
+// SQLRendrePermis : les permis encore valables des identités choisies par la sous-requête, à rendre à qui tient leur
+// boîte (annuaire.RendrePermis). Une identité bloquée n'en rend aucun : la supprimer n'efface pas le blocage. ?1 :
+// exercice en cours ; ?2 : maintenant.
+const SQLRendrePermis = `INSERT OR IGNORE INTO permis_rendus(boite, exercice, jetable)
+	SELECT a.boite, x.e, a.jetable FROM annuaire a JOIN (SELECT ?1 AS e UNION ALL SELECT ?1 + 1) x ON x.e <= a.exercice
+	WHERE NOT EXISTS (SELECT 1 FROM blocages b WHERE b.id=a.id AND b.niveau>0 AND b.etat NOT IN (2, 4) AND b.fin>?2) AND a.id IN `
+
+// Exercice : celui de l'instant t.
+func Exercice(t time.Time) int64 { return t.Unix() / (JoursExercice * jourS) }
+
 // crochetEffacer : tests seulement (après chaque transaction d'Effacer) ; nil en production.
 var crochetEffacer func()
 
 // Effacer : passe quotidienne (janitor), par lots : comptes sans usage depuis 13 mois ou bloqués par un bannissement
 // depuis BlocageJours jours pleins (leurs passkeys et sessions partent par cascade ; notés dans la file des comptes
 // effacés ; le pseudo d'un inactif est gardé PseudoGardeJours jours), identités ajoutées échues (avec KeyPackages et
-// demandes ; notées, pseudo gardé de même), pseudos libérés et sessions échus, demandes de contact de plus de
+// demandes ; notées, pseudo gardé de même, permis à rendre), pseudos libérés et sessions échus, demandes de contact de plus de
 // DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
 func (s *Service) Effacer(now time.Time) (int, error) {
 	defer s.vider()
@@ -100,24 +110,29 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	j := jourDe(now)
 	const (
 		inactifs = ` FROM comptes WHERE vu_mois<=? ORDER BY vu_mois, rowid LIMIT ?`
-		echues   = ` FROM annuaire WHERE fin_jour<=? ORDER BY fin_jour, id LIMIT ?`
+		echues   = ` FROM annuaire WHERE efface_jour<=? ORDER BY efface_jour, id LIMIT ?`
 	)
 	comptes := 0
 	for _, l := range []struct {
 		// garder : pseudos des lignes effacées ; vide : aucun.
 		garder, effacer string
 		avant           int64
-		compte          bool
+		compte, permis  bool
 	}{
-		{`SELECT p_exact, ?` + inactifs, `DELETE FROM comptes WHERE rowid IN (SELECT rowid` + inactifs + `) RETURNING h`, seuil, true},
-		{"", `DELETE FROM comptes WHERE h IN (SELECT h FROM bannis WHERE ` + finBlocage + ` LIMIT ?) RETURNING h`, jourDebutEchu(now), true},
-		{`SELECT p_exact, ?` + echues, `DELETE FROM annuaire WHERE id IN (SELECT id` + echues + `) RETURNING id`, j, false},
+		{`SELECT p_exact, ?` + inactifs, `DELETE FROM comptes WHERE rowid IN (SELECT rowid` + inactifs + `) RETURNING h`, seuil, true, false},
+		{"", `DELETE FROM comptes WHERE h IN (SELECT h FROM bannis WHERE ` + finBlocage + ` LIMIT ?) RETURNING h`, jourDebutEchu(now), true, false},
+		{`SELECT p_exact, ?` + echues, `DELETE FROM annuaire WHERE id IN (SELECT id` + echues + `) RETURNING id`, j, false, true},
 	} {
 		for n := effacerLot; n == effacerLot; {
 			var hs [][16]byte
 			err := s.tx(func(tx *sql.Tx) error {
 				if l.garder != "" {
 					if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) `+l.garder, finGarde(now), l.avant, effacerLot); err != nil {
+						return err
+					}
+				}
+				if l.permis {
+					if _, err := tx.Exec(SQLRendrePermis+`(SELECT id`+echues+`)`, Exercice(now), now.Unix(), l.avant, effacerLot); err != nil {
 						return err
 					}
 				}
@@ -146,6 +161,9 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	}{
 		// Clé de demandes périmée : introuvable, donc plus suggérée ni en clair ; l'app qui revient republie tout.
 		{sqlClesPerimees, j - clePerimeeJours*jourS},
+		// Identité endormie : plus suggérée ; l'app qui la réveille réécrit son entrée.
+		{`UPDATE annuaire SET pseudo_affiche=NULL, canon=NULL WHERE id IN (SELECT id FROM annuaire WHERE fin_jour<=? AND canon IS NOT NULL LIMIT ?)`, j},
+		{`DELETE FROM permis_rendus WHERE (boite, exercice) IN (SELECT boite, exercice FROM permis_rendus WHERE exercice<? LIMIT ?)`, Exercice(now)},
 		{`DELETE FROM sessions WHERE t_v IN (SELECT t_v FROM sessions WHERE expire_jour<=? LIMIT ?)`, now.Unix()},
 		{`DELETE FROM demandes WHERE (boite, jour, n) IN (SELECT boite, jour, n FROM demandes WHERE jour<=? LIMIT ?)`, j - DemandesJours*jourS},
 		{`DELETE FROM pseudos_liberes WHERE p_exact IN (SELECT p_exact FROM pseudos_liberes WHERE fin_jour<=? LIMIT ?)`, j},

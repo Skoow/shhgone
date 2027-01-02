@@ -41,6 +41,9 @@ const (
 	EcrituresCoffreParHeure = 600
 	// PassesParHeure : lots de laissez-passer des boîtes par heure et par compte ; l'app en demande 2.
 	PassesParHeure = 24
+	// PermisParHeure : lots de permis d'identité par heure et par compte ; l'app en demande un par exercice manqué (17
+	// au plus).
+	PermisParHeure = 40
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
 	PseudoVerifierParHeure = 300
 	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte et par jour de Paris :
@@ -229,6 +232,14 @@ func (l *Limiter) AllowPasses(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.coffreCpt, l.cleLocked("passe", h[:]), PassesParHeure)
+}
+
+// AllowPermis : un lot de permis d'identité du compte h, compté à l'appel ; refus : HeureRetry.
+func (l *Limiter) AllowPermis(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.coffreCpt, l.cleLocked("permis", h[:]), PermisParHeure)
 }
 
 // AllowJetonsAnnuaire : nr jetons de recherche, nd de demande, ni d'identité et ns de signalement émis pour le compte

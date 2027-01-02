@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 )
 
@@ -311,7 +312,29 @@ func BenchmarkRoutesAnnuaire(b *testing.B) {
 		sql(b, `DELETE FROM annuaire_depenses`)
 		return map[string]any{"fenetre": reponse(b, "/api/directory/window", jeton)["fenetre"], "ik": enc.EncodeToString(x.ik())}
 	}
+	ex := compte.Exercice(e.clk.Now())
+	permis, finir := e.demandePermis(b, ex)
+	w := e.do(req{method: "POST", path: "/api/identities/permits", hdr: sess(y.session), body: mustJSON(permis)})
+	expect(b, w, 200, "")
+	jetable := finir(jsonOf(b, w))["jetable"]
 	mesurerRoutes(b, e, []cas{
+		{"permits-keys", lire("/api/identities/permits/keys")},
+		{"permits", func(_ *testing.B, i int) req {
+			e.clk.Add(2 * time.Minute)
+			r := poste(i, "/api/identities/permits", permis)
+			r.hdr = sess(y.session)
+			return r
+		}},
+		{"renew", func(b *testing.B, i int) req {
+			sql(b, `DELETE FROM annuaire_depenses`)
+			sql(b, `UPDATE annuaire SET exercice=exercice-1 WHERE h IS NULL`)
+			return poste(i, "/api/identities/renew", map[string]any{"s_boite": ecriture["s_boite"], "exercice": ex, "permis": jetable})
+		}},
+		{"refund", func(b *testing.B, i int) req {
+			sql(b, `DELETE FROM permis_rendus`)
+			sql(b, `INSERT INTO permis_rendus(boite, exercice, jetable) SELECT boite, ?, 1 FROM annuaire WHERE h IS NULL`, ex)
+			return poste(i, "/api/identities/refund", map[string]any{"s_boite": ecriture["s_boite"], "exercice": ex, "demande": permis["jetable"]})
+		}},
 		{"key", lire("/api/directory/key")},
 		{"token-keys", lire("/api/directory/token-keys")},
 		{"identities-keypackages", func(_ *testing.B, i int) req {

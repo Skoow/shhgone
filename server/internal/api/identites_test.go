@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
@@ -115,11 +116,13 @@ func TestIdentitesSansSession(t *testing.T) {
 		{method: "POST", path: "/api/identities/keypackages", body: mustJSON(map[string]any{"s_boite": sb, "kps": []string{enc.EncodeToString(rnd(2780))}, "dernier_recours": 0})},
 		{method: "POST", path: "/api/identities/delete", body: mustJSON(map[string]any{"s_boite": sb})},
 		{method: "POST", path: "/api/identities/extend", body: mustJSON(map[string]any{"s_boite": sb, "fois": 1})},
+		{method: "POST", path: "/api/identities/renew", body: mustJSON(map[string]any{"s_boite": sb, "exercice": compte.Exercice(e.clk.Now()), "permis": ""})},
+		{method: "POST", path: "/api/identities/refund", body: mustJSON(map[string]any{"s_boite": sb, "exercice": compte.Exercice(e.clk.Now()), "demande": ""})},
 	} {
 		sans := e.do(r)
 		r.hdr = map[string]string{"X-Shh-Session": s}
 		avec := e.do(r)
-		if sans.Code != []int{403, 404, 404, 200, 404}[i] || sans.Code != avec.Code || sans.Body.String() != avec.Body.String() {
+		if sans.Code != []int{403, 404, 404, 200, 404, 404, 404}[i] || sans.Code != avec.Code || sans.Body.String() != avec.Body.String() {
 			t.Errorf("%s %s : %d %q sans session, %d %q avec", r.method, r.path, sans.Code, sans.Body.String(), avec.Code, avec.Body.String())
 		}
 	}

@@ -139,7 +139,7 @@ func (s *Service) PublierMoment(m Moment, geste [64]byte, jetons ...[]byte) erro
 	existe := false
 	err = s.tx(func(tx *sql.Tx) error {
 		var id []byte
-		err := tx.QueryRow(`SELECT id FROM annuaire WHERE ik=? AND cle_recherche IS NOT NULL AND coalesce(jetable, 0)=0`, m.IK[:]).Scan(&id)
+		err := tx.QueryRow(`SELECT id FROM annuaire WHERE ik=? AND cle_recherche IS NOT NULL AND coalesce(jetable, 0)=0 AND (fin_jour IS NULL OR fin_jour > ?2)`, m.IK[:], int64(s.jour())*jourS).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrSansEntree
 		}

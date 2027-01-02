@@ -32,7 +32,7 @@ const (
 	// Identite : création d'une identité ajoutée (CreerIdentite).
 	Identite Sorte = 3
 	// SorteSignalement : signaler une personne (Signaler), seulement si les signalements sont ouverts. 4 :
-	// laissez-passer ; 6 : espace (espace.go).
+	// laissez-passer ; 6 : espace (espace.go) ; 7 et 8 : permis d'identité (permis.go).
 	SorteSignalement Sorte = 5
 )
 
@@ -87,10 +87,10 @@ type jetons struct {
 	emetteur string
 	signe    Signataire
 	file     *privacypass.File
-	// Files des laissez-passer et de l'espace : un compte demande ses jetons de chaque sorte en même temps.
-	passes, espace *privacypass.File
-	mu             sync.Mutex
-	cache          []cleJeton // de la veille à J+JoursAvance, absentes comprises
+	// Files des laissez-passer, de l'espace et des permis : un compte demande ses jetons de chaque sorte en même temps.
+	passes, espace, permis *privacypass.File
+	mu                     sync.Mutex
+	cache                  []cleJeton // de la veille à J+JoursAvance, absentes comprises
 }
 
 // cle : clé (jour, ou début de la demi-heure pour un laissez-passer ; sorte), lue ou tirée (creer) ; SK nil si absente et
@@ -130,12 +130,12 @@ const purgeLot = 1000
 const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
 
 // Purger (janitor.Cles, à chaque passage) : liens d'invitation et blocages échus, clés et jetons dépensés d'avant la
-// veille, qui ne servent plus (espace : sept jours).
+// veille, qui ne servent plus (espace : sept jours ; permis : exercicesGardes).
 func (s *Service) Purger() error {
 	j := s.jetons
 	veille := paris.Etiquette(j.now()) - jourS
-	espace := premierEspace(veille + jourS)
-	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < iif(sorte=6, ?, ?)`, espace, veille); err != nil {
+	espace, permis := premierEspace(veille+jourS), debutExercice(s.exercice()-exercicesGardes)
+	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < iif(sorte>=7, ?, iif(sorte=6, ?, ?))`, permis, espace, veille); err != nil {
 		return err
 	}
 	if _, err := j.db.Exec(sqlLiensEchus, j.now().Unix()); err != nil {
@@ -155,7 +155,15 @@ func (s *Service) Purger() error {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.cache = slices.DeleteFunc(j.cache, func(c cleJeton) bool { return c.jour < veille && (c.sorte != sorteEspace || c.jour < espace) })
+	j.cache = slices.DeleteFunc(j.cache, func(c cleJeton) bool {
+		switch {
+		case c.sorte >= sortePermisFixe:
+			return c.jour < permis
+		case c.sorte == sorteEspace:
+			return c.jour < espace
+		}
+		return c.jour < veille
+	})
 	return nil
 }
 

@@ -27,7 +27,7 @@ func TestEntreeRecopieeRefusee(t *testing.T) {
 		if _, err := b.a.EcrireEntree(b.courante(voleur), copie(e, "voleur")); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s, par un compte : %v", quand, err)
 		}
-		if _, _, err := b.a.CreerIdentite(copie(e, "voleuse"), 7, b.jetonIdentite(t, "emet"+pseudoN(n))); !errors.Is(err, ErrRequete) {
+		if _, _, err := b.a.CreerIdentite(copie(e, "voleuse"), 7, b.jetonIdentite(t, "emet"+pseudoN(n)), nil); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s, par une identité ajoutée : %v", quand, err)
 		}
 		n++
@@ -63,10 +63,10 @@ func TestUneCleUneEntree(t *testing.T) {
 		t.Fatal("deux comptes, une clé :", err)
 	}
 	j := b.jetonIdentite(t, "emettrice")
-	if _, _, err := b.a.CreerIdentite(id.ecriture("troisieme", Trouvable), 7, j); !errors.Is(err, ErrClePrise) {
+	if _, _, err := b.a.CreerIdentite(id.ecriture("troisieme", Trouvable), 7, j, nil); !errors.Is(err, ErrClePrise) {
 		t.Fatal("un compte et une identité ajoutée, une clé :", err)
 	}
-	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("troisieme", Trouvable), 7, j); err != nil {
+	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("troisieme", Trouvable), 7, j, nil); err != nil {
 		t.Fatal("jeton dépensé par le refus :", err)
 	}
 	neuve := id.cleDu(jourBanc+1).ecriture("lea", Trouvable)

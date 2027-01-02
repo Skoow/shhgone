@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/store"
 )
@@ -50,9 +51,9 @@ func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_cred,index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
-		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
+		"table:comptes,table:enveloppes,table:passkeys,table:permis_rendus,table:pseudos_liberes,table:sessions"
 	// Annuaire : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_boite,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_depenses_jour,index:annuaire_efface,index:annuaire_fin,index:annuaire_h,index:annuaire_ik,index:annuaire_jour_cle,index:annuaire_liens_boite,index:annuaire_liens_fin,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:annuaire_liens,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%'
 		AND tbl_name NOT IN ('blocages', 'contestations', 'signalements', 'moments', 'signalements_moments') AND type<>'trigger' ORDER BY 1`), ","); got != wantMaster {
@@ -69,7 +70,7 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +
-			"gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER,blob_profil:BLOB,blob_prive:BLOB",
+			"gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER,blob_profil:BLOB,blob_prive:BLOB,permis:INTEGER,permis_demandes:BLOB,permis_avant:BLOB",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,seule:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER," +
@@ -83,7 +84,7 @@ func TestSchemaComptes(t *testing.T) {
 		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER,cred:BLOB",
 		"a_effacer": "t_v:BLOB,supprime:INTEGER,lots:INTEGER",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
-			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER,mois:INTEGER",
+			"pseudo_affiche:TEXT,canon:TEXT,prolongee:INTEGER,mois:INTEGER,exercice:INTEGER,efface_jour:INTEGER",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 		"kp_pris":           "id:BLOB,e:BLOB",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
@@ -623,6 +624,10 @@ func TestBaseDeChaqueVersion(t *testing.T) {
 		}
 		if l := lignes(t, db, schema); !slices.Equal(l, attendu) {
 			t.Errorf("version %d : schéma différent d'une base neuve", v)
+		}
+		if n := lignes(t, db, `SELECT count(*) FROM annuaire WHERE h IS NULL AND efface_jour=? AND fin_jour=efface_jour AND exercice BETWEEN ? AND ?`,
+			jour, Exercice(time.Now())-1, Exercice(time.Now()))[0]; n != "1" {
+			t.Errorf("version %d : identité ajoutée sans l'exercice en cours", v)
 		}
 		if l := lignes(t, db, `SELECT * FROM pragma_integrity_check UNION ALL SELECT "table" FROM pragma_foreign_key_check`); !slices.Equal(l, []string{"ok"}) {
 			t.Errorf("version %d : %v", v, l)

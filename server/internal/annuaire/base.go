@@ -59,19 +59,20 @@ func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
 		l.id[:], l.id[:], l.ik[:]); err != nil {
 		return false, err
 	}
-	var h, px, jetable, fin any
+	var h, px, jetable, fin, efface any
+	var exercice int64
 	if a := l.ajoutee; a == nil {
 		h = l.id[:]
 	} else {
-		px, jetable, fin = a.px, a.jetable, a.fin
+		px, jetable, fin, efface, exercice = a.px, a.jetable, a.fin(), a.efface, a.exercice
 	}
-	_, err = tx.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, cle_recherche, ik, cle_demandes, cert_cle, boite,
-		jour_cle, pseudo_affiche, canon, mois) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err = tx.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, efface_jour, exercice, cle_recherche, ik, cle_demandes, cert_cle, boite,
+		jour_cle, pseudo_affiche, canon, mois) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET cle_recherche=excluded.cle_recherche, ik=excluded.ik,
 		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour_cle=excluded.jour_cle,
-		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon, fin_jour=excluded.fin_jour,
+		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon, fin_jour=excluded.fin_jour, efface_jour=excluded.efface_jour,
 		mois=iif(annuaire.ik=excluded.ik AND mois>0, mois, excluded.mois)`,
-		l.id[:], h, px, jetable, fin, l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon), l.mois)
+		l.id[:], h, px, jetable, fin, efface, exercice, l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon), l.mois)
 	return oublie, err
 }
 

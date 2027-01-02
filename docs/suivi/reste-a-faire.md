@@ -141,6 +141,8 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
 - Moyen, **identités ajoutées** : branchées jusqu'au vrai serveur, fermées au public (`Fonction.identites`). Avant de les ouvrir : essai sur un iPhone et un Android (clé de
   puce par identité) ; choisir ou changer le nom de compte tiré au hasard, si le propriétaire le veut ; « Ne pas déranger » est gardé et affiché, mais ne fait taire
   aucune sonnerie.
+- Moyen, **permis d'identité** (`docs/conception/specs/2027-01-02-permis-identites-design.md`) : le serveur est prêt et accepte encore une création sans permis
+  (`permisExige`, `server/internal/annuaire/permis.go`). Reste le moteur (§4 de la conception), puis retirer ce passage avant d'ouvrir les identités ajoutées.
 - Faible : pages d'un document (PDF) à rendre par le téléphone.
 - Dans la maquette, pas dans l'app : se réécouter avant d'envoyer un vocal, tenir le micro et glisser, ouvrir une photo ou un vocal reçu à vue unique (attendent la lecture
   du son et des photos par l'hôte) ; proposition « On dirait un code » au-dessus de la saisie ; photo protégée avant l'envoi.

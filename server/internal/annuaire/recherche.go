@@ -146,14 +146,14 @@ func (s *Service) donnerCle(jeton []byte, cr any, invite func(*sql.Tx) ([]byte, 
 
 const (
 	// sqlSuggestionEgale : le compte « trouvable » dont le pseudo, en minuscules, est le début tapé.
-	// Une identité échue (fin_jour), pas encore effacée, n'est plus suggérée.
+	// Une identité échue ou endormie (fin_jour), pas encore effacée, n'est plus suggérée.
 	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ? AND (fin_jour IS NULL OR fin_jour > ?)`
 	// sqlSuggestions : les autres, lus dans l'ordre de l'index annuaire_suggestions (3 premiers
 	// caractères, longueur, minuscules), qu'il couvre : sans tri, la lecture
 	// s'arrête au LIMIT. Moins de réponses que LIMIT : tous les pseudos aux mêmes 3 premiers caractères
 	// sont lus (≈ 10 ms pour 200 000).
 	sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE substr(canon, 1, 3) = ? AND canon > ? AND canon < ?
-	AND id NOT IN (SELECT id FROM annuaire WHERE fin_jour <= ?)
+	AND id NOT IN (SELECT id FROM annuaire WHERE fin_jour <= ? AND canon IS NOT NULL)
 	ORDER BY length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
 )
 

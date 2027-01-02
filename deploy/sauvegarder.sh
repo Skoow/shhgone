@@ -144,14 +144,18 @@ effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-
 # retirer_tables <table…> : vide ces tables de la copie, sans page libre qui garde leurs octets
 # (secure_delete, VACUUM), et le vérifie. Tables absentes d'une base ancienne : sautées.
 retirer_tables() {
-	local t n q=
+	local t n q="" maj=""
 	for t in "$@"; do
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
 			q+="DELETE FROM $t; "
 		fi
 	done
 	[ -n "$q" ] || return 0
-	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; $q VACUUM;" >/dev/null ||
+	# Permis d'identité signés : sans leur clé, retirée aussi, ils ne valent plus rien ; la base rétablie en signe d'autres.
+	if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM pragma_table_info('comptes') WHERE name='permis';")" = 1 ]; then
+		maj="UPDATE comptes SET permis=0, permis_demandes=NULL, permis_avant=NULL;"
+	fi
+	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; $maj $q VACUUM;" >/dev/null ||
 		die "retrait des tables de la copie impossible : rien n'est envoyé"
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "${q//DELETE/SELECT count(*)}" | sort -u) || n=
 	[ "$n" = 0 ] || die "lignes à retirer encore dans la copie : rien n'est envoyé"
@@ -203,7 +207,7 @@ sauver() {
 	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
 	# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
 	# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
-	retirer_tables annuaire_cles demandes attentes signalements contestations moments signalements_moments
+	retirer_tables annuaire_cles demandes attentes signalements contestations moments signalements_moments permis_rendus
 
 	# 3. Chiffrement, puis effacement du clair.
 	age -r "$dest" -o "$chiffre" "$clair" || die "chiffrement par age impossible"
