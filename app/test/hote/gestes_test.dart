@@ -8,6 +8,7 @@ import 'package:shhgone/hote/hote.dart';
 import 'package:shhgone/hote/moteur.dart' show Action;
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/source_moteur.dart';
+import 'package:shhgone/modele/modele.dart' show Connexion;
 import 'package:shhgone/modele/source.dart';
 
 import '../ecrans.dart';
@@ -21,13 +22,13 @@ class _Faux implements Hote {
 
   /// Les demandes laissées sans réponse.
   final muettes = <String>{};
-  final refusees = <String>{};
+  var toutRefuse = false;
 
   @override
   Future<Action> demande(String quoi, [Action champs = const {}, Uint8List? octets]) {
     demandes.add((quoi, champs));
     if (muettes.contains(quoi)) return (attendues[quoi] = Completer()).future;
-    return refusees.contains(quoi) ? Future.error(const Refus('reseau')) : Future.value(const {});
+    return toutRefuse ? Future.error(const Refus('reseau')) : Future.value(const {});
   }
 
   @override
@@ -133,6 +134,54 @@ void main() {
     await pose(t);
   });
 
+  testWidgets('dit raté, puis fait par le moteur : cela se dit aussi', (t) async {
+    final (s, h) = await _ouvre(t);
+    h.muettes.add('quitter');
+    s.quitte('g');
+    await t.pump(const Duration(seconds: 61));
+    await pose(t);
+    expect(find.text('Non fait, à refaire'), findsOne);
+    h.attendues['quitter']!.complete(const {});
+    await pose(t);
+    expect(find.text('Non fait, à refaire'), findsNothing);
+    expect(find.text('Fait, avec du retard'), findsOne);
+    await t.pump(const Duration(seconds: 4));
+    await pose(t);
+  });
+
+  testWidgets('sans réseau, chaque geste sans écran à lui dit qu’il est raté', (t) async {
+    final (s, h) = await _ouvre(t);
+    final dits = <Suite>[];
+    s.suite = dits.add;
+    h.toutRefuse = true;
+    final d = s.demandes.single;
+    for (final (nom, f) in <(String, void Function())>[
+      ('accepter', () => s.repondsDemande(d, accepte: true)),
+      ('refuser', () => s.repondsDemande(d, accepte: false)),
+      ('débloquer', () => s.debloque('p')),
+      ('appeler', () => s.appelle('p')),
+      ('inviter', () => s.invite('g', const {'p'})),
+      ('renommer', () => s.renommeGroupe('g', 'Autre')),
+      ('durée', () => s.proposeDuree('g', const Duration(days: 1))),
+      ('administrer', () => s.administre('g', 'p', true)),
+      ('retirer', () => s.retire('g', 'p')),
+      ('quitter', () => s.quitte('g')),
+      ('cacher', () => s.cacheDiscussion('p', true)),
+      ('épingler', () => s.epingleDiscussion('p', true)),
+      ('se déconnecter', s.deconnecte),
+    ]) {
+      dits.clear();
+      f();
+      await t.pump(const Duration(milliseconds: 10));
+      expect(dits, [Suite.ratee], reason: nom);
+    }
+    expect(await s.bloque('p'), isFalse);
+    expect(await s.demande(s.contacts.single), isFalse);
+    expect(await s.compteLibre('marie'), isNull);
+    expect(await s.creeCompte('marie'), isNull);
+    expect(await s.entre(), Connexion.horsLigne);
+  });
+
   testWidgets("« Bloquer » ne se dit fait qu'une fois fait, même si le moteur ne répond jamais", (t) async {
     final (_, h) = await _ouvre(t);
     Future<void> bloque() async {
@@ -150,7 +199,11 @@ void main() {
     expect(find.text('paul ne peut plus écrire'), findsNothing);
     await t.pump(const Duration(minutes: 1));
     await pose(t);
-    expect(find.text("paul n'est pas bloqué, à refaire"), findsOne);
+    expect(find.text('Blocage de paul non confirmé, à refaire'), findsOne);
+    h.attendues['bloquer']!.complete(const {});
+    await pose(t);
+    expect(find.text('Blocage de paul non confirmé, à refaire'), findsNothing);
+    expect(find.text('paul ne peut plus écrire'), findsOne);
     await t.pump(const Duration(seconds: 4));
     await pose(t);
 

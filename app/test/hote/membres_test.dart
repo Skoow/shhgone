@@ -26,7 +26,7 @@ void main() {
         addTearDown(t.eteins);
       }
       Future<SourceMoteur> ouvre(int i) =>
-          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: true);
+          ouvreEssai(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: true);
       var [a, b, c, d] = [for (var i = 0; i < 4; i++) await ouvre(i)];
       addTearDown(() => [a, b, c, d].map((s) => s.ferme()).wait);
       for (final (s, nom) in [(a, 'alice_m'), (b, 'bruno_m'), (c, 'chloe_m'), (d, 'david_m')]) {

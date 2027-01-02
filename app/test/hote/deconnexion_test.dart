@@ -17,8 +17,7 @@ void main() {
     final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
     addTearDown(telA.eteins);
     addTearDown(telB.eteins);
-    Future<SourceMoteur> ouvre(TelephoneEssai t) =>
-        SourceMoteur.ouvre(site: srv.site, plateforme: t, bibliotheque: pont);
+    Future<SourceMoteur> ouvre(TelephoneEssai t) => ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont);
     var a = await ouvre(telA);
     final b = await ouvre(telB);
     addTearDown(b.ferme);
@@ -116,7 +115,7 @@ void main() {
     addTearDown(srv.ferme);
     final tel = await TelephoneEssai.allume(srv);
     addTearDown(tel.eteins);
-    Future<SourceMoteur> ouvre() => SourceMoteur.ouvre(site: srv.site, plateforme: tel, bibliotheque: pont);
+    Future<SourceMoteur> ouvre() => ouvreEssai(site: srv.site, plateforme: tel, bibliotheque: pont);
     var a = await ouvre();
     expect(await a.compteLibre('alice_f'), isTrue);
     await a.creeCompte('alice_f');
@@ -172,8 +171,7 @@ void main() {
     for (final t in tels) {
       addTearDown(t.eteins);
     }
-    Future<SourceMoteur> ouvre(TelephoneEssai t) =>
-        SourceMoteur.ouvre(site: srv.site, plateforme: t, bibliotheque: pont);
+    Future<SourceMoteur> ouvre(TelephoneEssai t) => ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont);
     var [a, b, c] = [for (final t in tels) await ouvre(t)];
     addTearDown(b.ferme);
     String? cle;

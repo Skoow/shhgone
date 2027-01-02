@@ -80,7 +80,8 @@ enum Fonction {
   volume,
 }
 
-enum Suite { attente, faite, ratee }
+/// [tardive] : fait après avoir été dit raté.
+enum Suite { attente, faite, ratee, tardive }
 
 /// [numero] : à donner pour contester ; [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
 typedef Bannissement = ({String numero, String motif, DateTime? fin});
@@ -252,7 +253,8 @@ abstract class Source extends ChangeNotifier {
   // --- personnes
 
   /// Bloquer efface la discussion des deux côtés et vaut pour toutes les identités de la personne.
-  Future<bool> bloque(String id);
+  /// Faux : refusé, ou pas de réponse à temps. [tard] : bloqué quand même, après coup.
+  Future<bool> bloque(String id, {void Function()? tard});
   void debloque(String id);
   List<(Personne, DateTime)> get bloques;
   void signale(String id, String motif, String texte);

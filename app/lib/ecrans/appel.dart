@@ -48,6 +48,7 @@ class _DirectState extends State<Direct> {
     final (texte, icone) = switch (x) {
       Suite.attente => ('En cours…', 'clock'),
       Suite.faite => ('Fait', 'check'),
+      Suite.tardive => ('Fait, avec du retard', 'check'),
       Suite.ratee => ('Non fait, à refaire', 'x-circle'),
     };
     dit(widget.nav.currentContext!, texte, icone: icone, reste: x == Suite.attente);

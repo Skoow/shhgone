@@ -115,7 +115,7 @@ class PageTitre extends StatelessWidget {
                     ],
                   ),
                 ),
-              if (barre case final b?) BarreLogo(child: b),
+              if (barre case final b?) ...[BarreLogo(child: b), const HorsReseau()],
               ?sous,
               Expanded(
                 child: Fondu(

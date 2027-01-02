@@ -737,16 +737,23 @@ class SourceMoteur extends SansMoteur {
   /// Attendent un geste de la personne, ou durent autant que le fichier ou l'historique.
   static const _sansDelai = {'prouver', 'supprimer', 'joindre', 'nettoyer'};
 
-  /// Lève [Refus], aussi quand le moteur ne répond pas.
-  Future<Action> _demande(String quoi, [Action champs = const {}, Uint8List? octets]) {
+  /// Lève [Refus], aussi quand le moteur ne répond pas. [tard] : fait quand même, après ce délai.
+  Future<Action> _demande(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) {
     final r = _hote.demande(quoi, champs, octets);
-    return _sansDelai.contains(quoi) ? r : r.timeout(_patience, onTimeout: () => throw const Refus('reseau'));
+    if (_sansDelai.contains(quoi)) return r;
+    return r.timeout(
+      _patience,
+      onTimeout: () {
+        if (tard != null) r.then((_) => tard(), onError: (_) {});
+        throw const Refus('reseau');
+      },
+    );
   }
 
   /// Ne lève rien ; qui appelle dit l'échec.
-  Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets]) async {
+  Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) async {
     try {
-      await _demande(quoi, champs, octets);
+      await _demande(quoi, champs, octets, tard);
       return true;
     } on Refus {
       return false;
@@ -760,7 +767,7 @@ class SourceMoteur extends SansMoteur {
       tarde = true;
       suite?.call(Suite.attente);
     });
-    final fait = await _fais(quoi, champs);
+    final fait = await _fais(quoi, champs, null, () => suite?.call(Suite.tardive));
     t.cancel();
     if (tarde && fait) suite?.call(Suite.faite);
     return fait;
@@ -933,8 +940,6 @@ class SourceMoteur extends SansMoteur {
   @override
   List<Demande> get demandes => [..._demandes.keys, ..._invitations.keys];
 
-  /// Cherche les demandes arrivées ; se fait aussi seul, chaque minute.
-  void releve() => _fais('relever');
   @override
   void repondsDemande(Demande d, {required bool accepte}) => d.groupe == null
       ? _agis(accepte ? 'accepter' : 'refuser', {'depot': ?_demandes[d]})
@@ -998,9 +1003,9 @@ class SourceMoteur extends SansMoteur {
   @override
   bool demandee(String id) => _demandees.contains(id) || ((_compte['attendues'] as List?)?.contains(id) ?? false);
   @override
-  Future<bool> bloque(String id) => switch (_ecrivent[id]) {
-    final n? => _fais('bloquer_demande', {'depot': n}),
-    _ => _fais('bloquer', {'ik': id}),
+  Future<bool> bloque(String id, {VoidCallback? tard}) => switch (_ecrivent[id]) {
+    final n? => _fais('bloquer_demande', {'depot': n}, null, tard),
+    _ => _fais('bloquer', {'ik': id}, null, tard),
   };
   @override
   Future<bool> verifie(String id) => _fais('reconnaitre', {'ik': id});
@@ -1207,9 +1212,6 @@ class SourceMoteur extends SansMoteur {
   @override
   void quitte(String groupe) => _agis('quitter', {'ik': groupe});
 
-  /// JPEG ou WebP de 7 500 octets au plus ; rien : retirée.
-  Future<bool> changePhotoGroupe(String groupe, Uint8List? photo) => _fais('photo_groupe', {'ik': groupe}, photo);
-
   @override
   void vote(String discussion, String message, int reponse) {
     final s = _ligne(discussion, message)?['sondage'] as Action?;
@@ -1359,7 +1361,9 @@ class SourceMoteur extends SansMoteur {
     final debut = this.discussion(discussion)?.debut;
     if (debut != null && !await _commence(discussion, debut, c.texte)) return;
     final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
-    if (!await _fais('ecrire', m) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
+    // Parti quand même : le texte rendu s'enlève, sauf s'il a changé.
+    void parti() => brouillon(discussion) == c.texte ? gardeBrouillon(discussion, '') : null;
+    if (!await _fais('ecrire', m, null, parti) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
   }
 
   /// Répondre ouvre la discussion, et la réponse part aussitôt. Écrire d'abord envoie une demande : rien d'autre ne part
@@ -1386,18 +1390,22 @@ class SourceMoteur extends SansMoteur {
 
     _local.premiers.remove(ik);
     pose(EtatEnvoi.attente);
-    final partie = await _fais('ajouter_membre', {
+    void partie() {
+      if (_porte == Porte.ouverte) {
+        _local.premiers
+          ..removeWhere((x, p) => !p.ouvert && !demandee(x))
+          ..[ik] = _aGarderDe(_premiers[ik] ?? _premier(moi.id, texte, EtatEnvoi.envoye));
+      }
+      pose(EtatEnvoi.envoye);
+    }
+
+    final m = {
       'groupe': _commun(ik),
       'ik': ik,
       'message': texte.trim().replaceAll(RegExp(r'[\x00-\x1F]+'), ' '),
       'hors': true,
-    });
-    if (partie && _porte == Porte.ouverte) {
-      _local.premiers
-        ..removeWhere((x, p) => !p.ouvert && !demandee(x))
-        ..[ik] = _aGarderDe(_premiers[ik]!);
-    }
-    pose(partie ? EtatEnvoi.envoye : EtatEnvoi.echec);
+    };
+    await _fais('ajouter_membre', m, null, partie) ? partie() : pose(EtatEnvoi.echec);
     return false;
   }
 

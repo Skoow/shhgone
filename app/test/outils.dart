@@ -31,6 +31,7 @@ Future<SourceEssai> ouvre(
   double texte = 1,
   double densite = 1,
   Set<Fonction>? branchees,
+  SourceEssai? source,
 }) async {
   final v = t.view, p = t.platformDispatcher;
   v
@@ -43,7 +44,7 @@ Future<SourceEssai> ouvre(
     v.reset();
     p.clearAllTestValues();
   });
-  final s = SourceEssai(heure: heure, branchees: branchees);
+  final s = source ?? SourceEssai(heure: heure, branchees: branchees);
   await t.pumpWidget(
     RepaintBoundary(
       key: _cadre,

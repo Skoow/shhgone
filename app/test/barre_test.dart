@@ -45,7 +45,13 @@ void main() {
     s.coupeReseau(true);
     await pose(t);
     expect(find.bySemanticsLabel('Shhgone, hors réseau'), findsOne);
-    expect(find.text('Pas de réseau'), findsOne);
+    for (final o in const ['Contacts', 'Appels', 'Carte', 'Discussions']) {
+      await onglet(t, o);
+      expect(find.text('Pas de réseau').hitTestable(), findsOne, reason: o);
+    }
+    s.rangeCercles(const []);
+    await onglet(t, 'Carte');
+    expect(find.text('Pas de réseau').hitTestable(), findsOne);
     s.coupeReseau(false);
     await pose(t);
     expect(find.text('Pas de réseau'), findsNothing);

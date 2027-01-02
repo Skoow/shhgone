@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:shhgone/hote/gardes.dart';
+import 'package:shhgone/hote/appels.dart' show MediaAppel;
+import 'package:shhgone/hote/hote.dart';
 import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/pieces.dart';
 import 'package:flutter_test/flutter_test.dart' show fail;
@@ -347,6 +349,53 @@ Future<void> attend(bool Function() f, String quoi, [int secondes = 40]) async {
   while (!f()) {
     if (DateTime.now().isAfter(fin)) fail('attente vaine : $quoi');
     await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
+final _hotes = Expando<Hote>();
+
+/// L'app sur ce moteur ; l'essai peut aussi lui parler sans elle.
+Future<SourceMoteur> ouvreEssai({
+  required Uri site,
+  required Plateforme plateforme,
+  String? bibliotheque,
+  Medias medias = const MediasNatifs(),
+  MediaAppel? appels,
+  bool essais = false,
+}) async {
+  late final Hote h;
+  final s = await SourceMoteur.ouvre(
+    site: site,
+    plateforme: plateforme,
+    bibliotheque: bibliotheque,
+    medias: medias,
+    appels: appels,
+    essais: essais,
+    lance: ({required site, required plateforme, required vue, telecharge, lis, bibliotheque}) async =>
+        h = await Hote.lance(
+          site: site,
+          plateforme: plateforme,
+          vue: vue,
+          telecharge: telecharge,
+          lis: lis,
+          bibliotheque: bibliotheque,
+        ),
+  );
+  _hotes[s] = h;
+  return s;
+}
+
+extension SansEcran on SourceMoteur {
+  /// Sans attendre le prochain passage.
+  void releve() => _hotes[this]!.demande('relever').ignore();
+
+  Future<bool> changePhotoGroupe(String groupe, Uint8List photo) async {
+    try {
+      await _hotes[this]!.demande('photo_groupe', {'ik': groupe}, photo);
+      return true;
+    } on Refus {
+      return false;
+    }
   }
 }
 

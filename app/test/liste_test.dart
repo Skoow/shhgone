@@ -179,6 +179,24 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('la catégorie choisie garde son nom et se voit entière', (t) async {
+    for (final taille in [etroit, petit, moyen]) {
+      for (final texte in [1.0, 1.5]) {
+        final s = await ouvre(t, taille: taille, texte: texte);
+        for (final k in s.categories) {
+          final puce = find.bySemanticsLabel(RegExp('^${k.nom}'));
+          await t.ensureVisible(puce.first);
+          await pose(t);
+          await touche(t, puce);
+          await pose(t);
+          final r = t.getRect(find.text(k.nom).hitTestable().first);
+          expect(r.left, greaterThan(0), reason: '${k.nom} $taille');
+          expect(r.right, lessThan(taille.width), reason: '${k.nom} $taille');
+        }
+      }
+    }
+  });
+
   testWidgets('six catégories tiennent sur un petit écran, sans couleur en double', (t) async {
     final s = await ouvre(t, taille: etroit);
     s.rangeCategories([
@@ -187,11 +205,13 @@ void main() {
     ]);
     await pose(t);
     expect(s.categories, hasLength(6));
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Un nom assez long')));
+    await pose(t);
     await touche(t, find.bySemanticsLabel(RegExp('^Un nom assez long')));
-    expect(find.text('Un nom assez long'), findsNothing);
-    for (final k in s.categories) {
-      expect(t.getRect(find.bySemanticsLabel(RegExp('^${k.nom}'))).right, lessThanOrEqualTo(320));
-    }
+    await pose(t);
+    expect(find.text('Un nom assez long').hitTestable(), findsOne);
+    await t.ensureVisible(find.bySemanticsLabel('Tous'));
+    await pose(t);
     await touche(t, 'Tous');
     await touche(t, 'Tous. Toucher pour gérer les catégories');
     await touche(t, find.text('Modifier'));

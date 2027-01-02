@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -29,10 +30,13 @@ class _ChangeCompteState extends State<ChangeCompte> {
     final oui = await _s.changeCompte(_texte.text);
     if (!mounted) return;
     if (oui) return Navigator.of(context).pop();
+    final libre = await _s.compteLibre(_texte.text);
+    if (!mounted) return;
     setState(() {
-      _refuse = true;
+      _refuse = libre == false;
       _attend = false;
     });
+    if (!_refuse) dit(context, libre == null ? 'Pas de réseau' : 'Nom non changé, à refaire', icone: 'x');
   }
 
   @override

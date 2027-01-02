@@ -607,12 +607,17 @@ Future<void> bloque(BuildContext context, Personne p) async {
 
 /// Ne dit « bloqué » qu'une fois le serveur d'accord.
 Future<void> bloqueDit(BuildContext context, Source s, Personne p) async {
+  // La réponse tardive se dit encore, d'où qu'on ait bloqué.
+  context = Navigator.of(context).context;
   dit(context, 'Blocage de ${p.nom}…', icone: 'clock', reste: true);
-  final fait = await s.bloque(p.id);
-  if (!context.mounted) return;
-  dit(
-    context,
-    fait ? '${p.nom} ne peut plus écrire' : "${p.nom} n'est pas bloqué, à refaire",
-    icone: fait ? 'prohibit' : 'x-circle',
-  );
+  void dis(bool fait) {
+    if (!context.mounted) return;
+    dit(
+      context,
+      fait ? '${p.nom} ne peut plus écrire' : 'Blocage de ${p.nom} non confirmé, à refaire',
+      icone: fait ? 'prohibit' : 'x-circle',
+    );
+  }
+
+  dis(await s.bloque(p.id, tard: () => dis(true)));
 }

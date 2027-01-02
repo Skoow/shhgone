@@ -29,7 +29,7 @@ void main() {
         addTearDown(t.eteins);
       }
       Future<SourceMoteur> ouvre(int i, {bool groupes = true}) =>
-          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: groupes);
+          ouvreEssai(site: srv.site, plateforme: tels[i], bibliotheque: pont, essais: groupes);
       final [a, b, c] = [for (var i = 0; i < 3; i++) await ouvre(i)];
       for (final (s, nom) in [(a, 'alice_g'), (b, 'bruno_g'), (c, 'chloe_g')]) {
         expect(await s.compteLibre(nom), isTrue);

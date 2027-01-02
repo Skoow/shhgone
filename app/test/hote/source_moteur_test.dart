@@ -90,7 +90,7 @@ void main() {
     final srv = await vrai(Serveur.lance);
     final telA = await vrai(() => TelephoneEssai.allume(srv)), telB = await vrai(() => TelephoneEssai.allume(srv));
     Future<SourceMoteur> ouvre(TelephoneEssai x) =>
-        vrai(() => SourceMoteur.ouvre(site: srv.site, plateforme: x, bibliotheque: pont, essais: true));
+        vrai(() => ouvreEssai(site: srv.site, plateforme: x, bibliotheque: pont, essais: true));
     var a = await ouvre(telA);
     final b = await ouvre(telB);
 

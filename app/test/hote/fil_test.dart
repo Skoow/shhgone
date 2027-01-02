@@ -15,8 +15,7 @@ void main() {
     final telA = await TelephoneEssai.allume(srv), telB = await TelephoneEssai.allume(srv);
     addTearDown(telA.eteins);
     addTearDown(telB.eteins);
-    Future<SourceMoteur> ouvre(TelephoneEssai t) =>
-        SourceMoteur.ouvre(site: srv.site, plateforme: t, bibliotheque: pont);
+    Future<SourceMoteur> ouvre(TelephoneEssai t) => ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont);
     var a = await ouvre(telA);
     final b = await ouvre(telB);
     addTearDown(b.ferme);

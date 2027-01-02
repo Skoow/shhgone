@@ -18,7 +18,7 @@ void main() {
     addTearDown(srv.ferme);
     final tel = await TelephoneEssai.allume(srv);
     addTearDown(tel.eteins);
-    Future<SourceMoteur> ouvre() => SourceMoteur.ouvre(site: srv.site, plateforme: tel, bibliotheque: pont);
+    Future<SourceMoteur> ouvre() => ouvreEssai(site: srv.site, plateforme: tel, bibliotheque: pont);
 
     var a = await ouvre();
     expect(a.clesPerdues, isFalse);

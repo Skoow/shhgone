@@ -27,13 +27,8 @@ void main() {
         for (final t in tels) {
           addTearDown(t.eteins);
         }
-        Future<SourceMoteur> ouvre(int i) => SourceMoteur.ouvre(
-          site: srv.site,
-          plateforme: tels[i],
-          bibliotheque: pont,
-          appels: medias[i],
-          essais: true,
-        );
+        Future<SourceMoteur> ouvre(int i) =>
+            ouvreEssai(site: srv.site, plateforme: tels[i], bibliotheque: pont, appels: medias[i], essais: true);
         final l = [for (var i = 0; i < 3; i++) await ouvre(i)];
         for (final (i, s) in l.indexed) {
           addTearDown(() => l[i] == s ? s.ferme() : null);
@@ -182,7 +177,7 @@ void main() {
     final l = <SourceMoteur>[];
     for (final (i, t) in tels.indexed) {
       addTearDown(t.eteins);
-      final s = await SourceMoteur.ouvre(
+      final s = await ouvreEssai(
         site: srv.site,
         plateforme: t,
         bibliotheque: pont,

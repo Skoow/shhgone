@@ -862,7 +862,9 @@ class _VocalState extends State<_Vocal> {
 
   Future<void> _joue() async {
     _enCours.value = this;
-    if (!await _s.joueVocal(widget.v, _place, _vitesse) || !mounted || _enCours.value != this) return;
+    final lu = await _s.joueVocal(widget.v, _place, _vitesse);
+    if (!mounted || _enCours.value != this) return;
+    if (!lu) return dit(context, 'Vocal non lu, à refaire', icone: 'x-circle');
     _arrete();
     _temps = Timer.periodic(_pas, (_) => _va(_place + _pas * _vitesse));
     setState(() {});

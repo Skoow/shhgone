@@ -1049,7 +1049,7 @@ class SourceEssai extends Source {
     for (final MapEntry(:key, :value) in _bloques.entries) (_personnes[key]!, value),
   ];
   @override
-  Future<bool> bloque(String id) async {
+  Future<bool> bloque(String id, {void Function()? tard}) async {
     if (refuse) return false;
     _bloques[id] = maintenant;
     _discussions.remove(id);
@@ -1258,6 +1258,7 @@ class SourceEssai extends Source {
   void clefGardee() => _va(Porte.ouverte);
   @override
   Future<Connexion> entre({bool autre = false}) async {
+    if (banni != null) return Connexion.refusee;
     _va(Porte.ouverte);
     return Connexion.ouverte;
   }
@@ -1345,7 +1346,7 @@ class SourceEssai extends Source {
 
   @override
   Future<bool> changeCompte(String compte) async {
-    if (_personnes.values.any((p) => p.compte.toLowerCase() == compte.toLowerCase())) return false;
+    if (await compteLibre(compte) != true) return false;
     _personnes[moi.id] = _moi = _moi.avec(compte: compte);
     notifyListeners();
     return true;

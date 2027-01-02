@@ -18,7 +18,7 @@ void main() {
       for (final t in tels) {
         addTearDown(t.eteins);
       }
-      Future<SourceMoteur> ouvre(int i) => SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], bibliotheque: pont);
+      Future<SourceMoteur> ouvre(int i) => ouvreEssai(site: srv.site, plateforme: tels[i], bibliotheque: pont);
       var a = await ouvre(0);
       final b = await ouvre(1);
       addTearDown(b.ferme);

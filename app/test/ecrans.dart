@@ -79,6 +79,10 @@ final Map<String, Chemin> ecrans = {
     await pose(t);
   },
   'discussions': (_) async {},
+  'catchoisie': (t) async {
+    final s = source(t);
+    await touche(t, find.bySemanticsLabel(RegExp('^${s.categories.last.nom}')));
+  },
   'categories': (t) => touche(t, 'Tous. Toucher pour gérer les catégories'),
   'demandes': (t) async {
     await onglet(t, 'Contacts');

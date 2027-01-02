@@ -30,7 +30,7 @@ void main() {
       }
       final ma = MediasEssai(), mb = MediasEssai();
       Future<SourceMoteur> ouvre(int i, MediasEssai m) =>
-          SourceMoteur.ouvre(site: srv.site, plateforme: tels[i], medias: m, bibliotheque: pont, essais: true);
+          ouvreEssai(site: srv.site, plateforme: tels[i], medias: m, bibliotheque: pont, essais: true);
       final a = await ouvre(0, ma), b = await ouvre(1, mb);
       for (final (s, nom) in [(a, 'alice_m'), (b, 'bruno_m')]) {
         expect(await s.compteLibre(nom), isTrue);
@@ -237,7 +237,7 @@ void main() {
     addTearDown(srv.ferme);
     final tel = await TelephoneEssai.allume(srv);
     addTearDown(tel.eteins);
-    final s = await SourceMoteur.ouvre(site: srv.site, plateforme: tel, medias: MediasEssai(), bibliotheque: pont);
+    final s = await ouvreEssai(site: srv.site, plateforme: tel, medias: MediasEssai(), bibliotheque: pont);
     expect([Fonction.photos, Fonction.vocaux, Fonction.documents].any(s.sait), isFalse);
     await s.ferme();
   });
