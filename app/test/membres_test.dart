@@ -80,7 +80,7 @@ void main() {
     expect(find.text('Demander à entrer'), findsNothing);
     await t.tapAt(const Offset(180, 20));
     await pose(t);
-    await touche(t, find.bySemanticsLabel(RegExp('^Demandes de contact')));
+    await touche(t, find.text('3 demandes'));
     expect(find.text('Voisins du 12'), findsOne);
   });
 
@@ -94,9 +94,7 @@ void main() {
 
   testWidgets('un lien qui ne mène plus nulle part se dit, sans bouton mort', (t) async {
     await ouvre(t);
-    await onglet(t, 'Contacts');
-    await t.enterText(find.byType(EditableText).first, 'shhgone.com/g#${'A' * 22}');
-    await pose(t);
+    await ajouter(t, 'shhgone.com/g#${'A' * 22}');
     await touche(t, 'Ouvrir ce groupe');
     expect(find.text('Ce lien ne marche plus'), findsOne);
     expect(find.text('Demander à entrer'), findsNothing);

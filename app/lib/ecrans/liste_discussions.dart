@@ -171,8 +171,6 @@ class _EcranArchiveesState extends State<EcranArchivees> {
     final l = Donnees.of(context).archivees, c = Th.of(context);
     return PageTitre(
       titre: 'Archivées',
-      retour: true,
-      onglets: false,
       enfants: l.isNotEmpty
           ? [
               _Rangees(l.length),

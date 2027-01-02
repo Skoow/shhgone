@@ -67,10 +67,11 @@ void main() {
     await reglage(t, 'Se déconnecter');
     await touche(t, find.text('Annuler').last);
     expect(s.porte, Porte.ouverte);
+    await accueil(t);
     await reglage(t, 'Se déconnecter');
     await touche(t, find.text('Se déconnecter').last);
     expect(s.porte, isNot(Porte.ouverte));
-    expect(find.text('Réglages').hitTestable(), findsNothing);
+    expect(find.text('Paramètres').hitTestable(), findsNothing);
     expect(find.text('Se connecter'), findsOne);
   });
 
@@ -110,7 +111,7 @@ void main() {
       expect(find.text(banni ? 'Compte banni' : "Ce compte n'existe plus"), findsOne);
       expect(camera.fermee, true);
       // Ni derrière, ni pour le lecteur d'écran.
-      for (final x in ['Lina', 'Vers 20 h', 'Discussions', 'Réglages', 'Contester', '@shhgone.com']) {
+      for (final x in ['Lina', 'Vers 20 h', 'Discussions', 'Paramètres', 'Contester', '@shhgone.com']) {
         expect(find.textContaining(x, findRichText: true, skipOffstage: false), findsNothing, reason: x);
       }
       s.arriveMessage('lina', const Texte('Encore là'));

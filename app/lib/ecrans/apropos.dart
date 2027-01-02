@@ -14,8 +14,6 @@ class EcranAPropos extends StatelessWidget {
         feuille<void>(context, titre: titre, contenu: (_) => Definitions(l));
     return PageTitre(
       titre: 'À propos',
-      retour: true,
-      onglets: false,
       enfants: [
         const SizedBox(height: 11),
         const Groupe([Ligne('device-mobile', 'Version', nombre: '1.0')]),

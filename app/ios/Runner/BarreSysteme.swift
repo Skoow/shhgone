@@ -24,13 +24,10 @@ final class BarreSysteme: NSObject, FlutterPlatformView, UITabBarDelegate, UIGes
     super.init()
     barre.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     barre.delegate = self
-    let tient = UILongPressGestureRecognizer(target: self, action: #selector(tenue(_:)))
     let tire = UIPanGestureRecognizer(target: self, action: #selector(tiree(_:)))
-    for g in [tient, tire] {
-      g.delegate = self
-      g.cancelsTouchesInView = false
-      barre.addGestureRecognizer(g)
-    }
+    tire.delegate = self
+    tire.cancelsTouchesInView = false
+    barre.addGestureRecognizer(tire)
     montre(x)
     canal.setMethodCallHandler { [weak self] appel, rend in
       self?.montre(appel.arguments)
@@ -73,13 +70,6 @@ final class BarreSysteme: NSObject, FlutterPlatformView, UITabBarDelegate, UIGes
 
   func tabBar(_: UITabBar, didSelect i: UITabBarItem) {
     if let rang = barre.items?.firstIndex(of: i) { canal.invokeMethod("va", arguments: rang) }
-  }
-
-  /// Les onglets se partagent la barre à parts égales.
-  @objc private func tenue(_ g: UIGestureRecognizer) {
-    guard g.state == .began, let n = barre.items?.count, n > 0 else { return }
-    let rang = Int(g.location(in: barre).x / barre.bounds.width * CGFloat(n))
-    canal.invokeMethod("tient", arguments: min(max(rang, 0), n - 1))
   }
 
   @objc private func tiree(_ g: UIPanGestureRecognizer) {

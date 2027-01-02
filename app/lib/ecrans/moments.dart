@@ -30,6 +30,7 @@ import 'conversation.dart';
 import 'demande_mot.dart';
 import 'fiche.dart';
 import 'moments_publics.dart';
+import 'mon_compte.dart';
 import 'relecture.dart';
 import 'retouche.dart';
 import 'signalement.dart';
@@ -41,13 +42,14 @@ const _tous = 'Mes contacts';
 /// Privés ou publics, il y en a dans cette version.
 bool momentsOuverts(Source s) => s.sait(Fonction.moments) || s.sait(Fonction.momentsPublics);
 
-class RangeeMoments extends StatefulWidget {
-  const RangeeMoments({super.key});
+/// Le mien, puis ceux de mes contacts : à voir d'abord, déjà vus ensuite.
+class EcranMoments extends StatefulWidget {
+  const EcranMoments({super.key});
   @override
-  State<RangeeMoments> createState() => _RangeeMomentsState();
+  State<EcranMoments> createState() => _EcranMomentsState();
 }
 
-class _RangeeMomentsState extends State<RangeeMoments> {
+class _EcranMomentsState extends State<EcranMoments> {
   /// Les vignettes à l'écran : celles de la source, et celles qui finissent de s'effacer.
   var _vues = <_Vignette>[];
   final _partis = <String>{};
@@ -68,16 +70,17 @@ class _RangeeMomentsState extends State<RangeeMoments> {
     Moment? dernier(List<Moment> l) => l.where((m) => m.fin.isAfter(n)).lastOrNull;
     final l = [
       if (dernier(s.mesMoments) case final m?) _Vignette('', m, onTap: () => _ouvre(context, (_) => const _Vue(null))),
-      for (final (p, tous) in s.moments)
-        if (!s.cachee(p.id))
-          if (dernier(tous) case final m?)
-            _Vignette(
-              p.id,
-              m,
-              nom: p.nom,
-              vu: s.momentsVus(p.id),
-              onTap: () => _ouvre(context, (_) => _Vue(p, moments: tous)),
-            ),
+      for (final vu in const [false, true])
+        for (final (p, tous) in s.moments)
+          if (s.momentsVus(p.id) == vu && !s.cachee(p.id))
+            if (dernier(tous) case final m?)
+              _Vignette(
+                p.id,
+                m,
+                nom: p.nom,
+                vu: vu,
+                onTap: () => _ouvre(context, (_) => _Vue(p, moments: tous)),
+              ),
     ];
     final ici = {for (final v in l) v.de};
     _partis.removeAll(ici);
@@ -91,60 +94,70 @@ class _RangeeMomentsState extends State<RangeeMoments> {
 
   @override
   Widget build(BuildContext context) {
-    final s = Donnees.of(context), c = Th.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Titre('Moments', marge: EdgeInsets.fromLTRB(24, 9, 24, 0)),
-        SizedBox(
-          height: 140,
-          child: Seconde((n) {
-            _relit(s, n);
-            return ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              children: [
-                Touche(
-                  nom: 'Ajouter un Moment',
-                  onTap: () => nouveauMoment(context),
-                  child: Container(
-                    width: 84,
-                    height: 124,
-                    margin: const EdgeInsets.fromLTRB(5, 5, 15, 11),
-                    decoration: BoxDecoration(color: c.creux, borderRadius: BorderRadius.circular(20)),
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          left: 21,
-                          top: 34,
-                          child: Container(
-                            width: 42,
-                            height: 42,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
-                            child: Ic('plus', taille: 22, couleur: c.sur),
-                          ),
-                        ),
-                        _Bas('Ajouter', c.encre),
-                      ],
-                    ),
-                  ),
+    final s = Donnees.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    return PageOnglet(
+      titre: 'Moments',
+      onCompte: () => monCompte(context),
+      enfants: [
+        Seconde((n) {
+          _relit(s, n);
+          return GridView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisExtent: etroit ? 190 : 230,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+            ),
+            children: [
+              const _Creer(),
+              for (final v in _vues)
+                _SenVa(
+                  key: ValueKey(v.de),
+                  parti: _partis.contains(v.de),
+                  fini: () => setState(() {
+                    _partis.remove(v.de);
+                    _vues = [..._vues.where((x) => x.de != v.de)];
+                  }),
+                  child: v,
                 ),
-                for (final v in _vues)
-                  _SenVa(
-                    key: ValueKey(v.de),
-                    parti: _partis.contains(v.de),
-                    fini: () => setState(() {
-                      _partis.remove(v.de);
-                      _vues = [..._vues.where((x) => x.de != v.de)];
-                    }),
-                    child: v,
-                  ),
-              ],
-            );
-          }),
-        ),
+            ],
+          );
+        }),
       ],
+    );
+  }
+}
+
+class _Creer extends StatelessWidget {
+  const _Creer();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Touche(
+      nom: 'Créer un Moment',
+      onTap: () => nouveauMoment(context),
+      child: Container(
+        margin: const EdgeInsets.all(5),
+        decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 10,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
+              child: Ic('camera', taille: 28, couleur: c.sur),
+            ),
+            Text('Créer', style: style(16, 600, c.encre)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -189,21 +202,19 @@ class _SenVaState extends State<_SenVa> with SingleTickerProviderStateMixin {
 }
 
 class _Bas extends StatelessWidget {
-  const _Bas(this.nom, this.couleur, {this.reste});
-  final String nom;
-  final String? reste;
-  final Color couleur;
+  const _Bas(this.nom, this.reste);
+  final String nom, reste;
 
   @override
   Widget build(BuildContext context) => Positioned(
-    left: 6,
-    right: 6,
-    bottom: 9,
+    left: 13,
+    right: 13,
+    bottom: 11,
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(13.5, 600, couleur).copyWith(height: 1.2)),
-        if (reste != null)
-          Text(reste!, maxLines: 1, style: style(12, 550, couleur.withValues(alpha: .85)).copyWith(height: 1.2)),
+        Text(nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style(16, 600, _blanc).copyWith(height: 1.3)),
+        Text(reste, maxLines: 1, style: style(13, 550, const Color(0xD9FFFFFF)).copyWith(height: 1.3)),
       ],
     ),
   );
@@ -232,32 +243,28 @@ class _Vignette extends StatelessWidget {
         'encore ${rebours(reste)}',
       ].join(', '),
       onTap: onTap,
-      child: Container(
-        width: 94,
-        margin: const EdgeInsets.only(right: 10, bottom: 6),
-        child: CustomPaint(
-          painter: ContourTemps(1, c.encre.withValues(alpha: .09), trait: 3, rayon: 23.5, change: false),
-          foregroundPainter: ContourTemps(part, c.action, trait: 3, rayon: 23.5, opacite: vu ? .5 : 1),
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ImageMoment(m, hauteur: 400),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment(0, -.1),
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x00000000), Color(0xAA000000)],
-                      ),
+      child: CustomPaint(
+        painter: vu ? null : ContourTemps(1, c.encre.withValues(alpha: .09), trait: 3, rayon: 27.5, change: false),
+        foregroundPainter: vu ? null : ContourTemps(part, c.action, trait: 3, rayon: 27.5),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ImageMoment(m, hauteur: 700),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment(0, -.1),
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Color(0xAA000000)],
                     ),
                   ),
-                  _Bas(nom ?? 'Le mien', _blanc, reste: _cache(m) ?? rebours(reste)),
-                ],
-              ),
+                ),
+                _Bas(nom ?? 'Le mien', _cache(m) ?? rebours(reste)),
+              ],
             ),
           ),
         ),

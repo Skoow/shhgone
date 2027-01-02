@@ -251,6 +251,51 @@ class Reponses extends StatelessWidget {
   }
 }
 
+/// Des gestes côte à côte : une icône sur sa pastille, le mot dessous.
+class Ronds extends StatelessWidget {
+  const Ronds(this.l, {super.key, this.fond});
+  final List<(String, String, VoidCallback?)> l;
+  final Color? fond;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Row(
+      spacing: 8,
+      children: [
+        for (final (icone, texte, onTap) in l)
+          Expanded(
+            child: Opacity(
+              opacity: onTap == null ? .45 : 1,
+              child: Touche(
+                nom: texte,
+                onTap: onTap,
+                child: Column(
+                  spacing: 6,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: fond ?? c.carte, borderRadius: BorderRadius.circular(24)),
+                      child: Ic(icone, couleur: c.encre),
+                    ),
+                    Text(
+                      texte,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style(13, 550, c.encre).copyWith(height: 1.35),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Un compteur ne dépasse jamais deux chiffres.
 class Nombre extends StatelessWidget {
   const Nombre(this.n, {super.key, this.fond, this.encre, this.haut = 18, this.large, this.corps = 11});
@@ -279,10 +324,21 @@ class Nombre extends StatelessWidget {
   }
 }
 
-/// Dans la barre du logo : choisi, sa couleur pleine ; sinon le mot seul, sur la glace de la barre.
+/// Un filtre sous l'en-tête : choisi, sa couleur pleine ; sinon le mot sur sa glace.
 class Filtre extends StatelessWidget {
-  const Filtre(this.texte, {super.key, required this.choisi, required this.onTap, this.nombre = 0, this.fondNombre});
+  const Filtre(
+    this.texte, {
+    super.key,
+    required this.choisi,
+    required this.onTap,
+    this.nombre = 0,
+    this.fondNombre,
+    this.icone,
+  });
+
+  /// Avec une [icone], il ne se dit qu'au lecteur d'écran.
   final String texte;
+  final String? icone;
   final bool choisi;
   final VoidCallback onTap;
   final int nombre;
@@ -290,27 +346,32 @@ class Filtre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350, encre = choisi ? c.sur : c.encre;
+    final corps = Container(
+      constraints: const BoxConstraints(minHeight: 36, minWidth: 48),
+      padding: EdgeInsets.symmetric(horizontal: etroit ? 11 : 15, vertical: 4),
+      decoration: choisi ? BoxDecoration(color: c.action, borderRadius: BorderRadius.circular(18)) : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 6,
+        children: [
+          if (icone case final i?)
+            Ic(i, taille: 18, couleur: encre)
+          else
+            Text(texte, style: style(etroit ? 13.5 : 14.5, 600, encre)),
+          if (nombre > 0 && !choisi)
+            Nombre(nombre, fond: fondNombre, encre: fondNombre == null ? null : const Color(0xFFFFFFFF), haut: 17),
+        ],
+      ),
+    );
     return Touche(
+      nom: icone == null ? null : texte,
       onTap: onTap,
       choisi: choisi,
-      child: AnimatedContainer(
-        duration: t2,
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: EdgeInsets.symmetric(horizontal: etroit ? 9 : 13),
-        decoration: BoxDecoration(
-          color: c.action.withValues(alpha: choisi ? 1 : 0),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 5,
-          children: [
-            Text(texte, style: style(etroit ? 13.5 : 14.5, 600, choisi ? c.sur : c.encre)),
-            if (nombre > 0 && !choisi)
-              Nombre(nombre, fond: fondNombre, encre: fondNombre == null ? null : const Color(0xFFFFFFFF)),
-          ],
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: choisi ? corps : Verre(rayon: 18, glace: Glace.vitre, lisse: true, child: corps),
       ),
     );
   }

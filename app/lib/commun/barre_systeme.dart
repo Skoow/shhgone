@@ -6,22 +6,15 @@ import 'package:flutter/widgets.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 
-/// Un onglet, pour la barre du système.
-typedef OngletSysteme = ({String nom, String dit, String icone, String plein, int nombre, bool alerte});
+/// Un onglet, pour la barre du système ; un [nombre] vide : un point.
+typedef OngletSysteme = ({String nom, String dit, String icone, String plein, String? nombre, bool alerte});
 
 /// La barre d'onglets d'Apple, en verre du système : iOS 26 et plus (`BarreSysteme.swift`).
 class BarreSysteme extends StatefulWidget {
-  const BarreSysteme(
-    this.onglets, {
-    super.key,
-    required this.ici,
-    required this.onVa,
-    required this.onTient,
-    this.onHisse,
-  });
+  const BarreSysteme(this.onglets, {super.key, required this.ici, required this.onVa, this.onHisse});
   final List<OngletSysteme> onglets;
   final int ici;
-  final ValueChanged<int> onVa, onTient;
+  final ValueChanged<int> onVa;
 
   /// La barre tirée vers le haut ; rien : elle ne se tire pas.
   final VoidCallback? onHisse;
@@ -71,7 +64,7 @@ class _BarreSystemeState extends State<BarreSysteme> {
             'dit': o.dit,
             'image': _images[o.icone],
             'plein': _images[o.plein],
-            'nombre': o.nombre > 0 ? '${o.nombre.clamp(0, 99)}' : null,
+            'nombre': o.nombre,
             'pastille': (o.alerte ? c.manque : c.action).toARGB32(),
             'encre': (o.alerte ? const Color(0xFFFFFFFF) : c.sur).toARGB32(),
           },
@@ -91,8 +84,6 @@ class _BarreSystemeState extends State<BarreSysteme> {
     switch (a.method) {
       case 'va':
         widget.onVa(a.arguments as int);
-      case 'tient':
-        widget.onTient(a.arguments as int);
       case 'hisse':
         widget.onHisse?.call();
     }

@@ -30,8 +30,7 @@ class EcranReglages extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), r = s.reglages, moi = s.moi;
     void vers(Widget p) => va<void>(context, (_) => p);
     return PageTitre(
-      titre: 'Réglages',
-      muet: true,
+      titre: 'Paramètres',
       enfants: [
         Groupe([
           Touche(

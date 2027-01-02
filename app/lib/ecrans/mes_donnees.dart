@@ -26,8 +26,6 @@ class EcranDonnees extends StatelessWidget {
 
     return PageTitre(
       titre: 'Mes données',
-      retour: true,
-      onglets: false,
       enfants: [
         Groupe(titre: 'Mon compte', [
           if (s.sait(Fonction.changeCompte))

@@ -16,6 +16,7 @@ void main() {
     await touche(t, find.bySemanticsLabel(RegExp('^Hugo Martin')).hitTestable());
     expect(s.moi.compte, 'h_martin');
     expect(s.discussions.map((d) => d.id).toSet(), {'max', 'club'});
+    await accueil(t);
     await ecrans['identites']!(t);
     await touche(t, find.bySemanticsLabel(RegExp('^Hugo, ')).hitTestable());
     expect((s.moi.compte, s.discussion('lina') != null), ('hugom', true));
@@ -52,6 +53,7 @@ void main() {
     await pose(t);
     await touche(t, 'Créer');
     expect((s.moi.nom, s.moi.jetable, id(s, 'Soirée').vie), ('Soirée', true, const Duration(days: 7)));
+    await accueil(t);
     expect(find.text('Aucune discussion'), findsOne);
   });
 

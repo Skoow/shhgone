@@ -36,11 +36,11 @@ void main() {
       await t.pump();
     }
     expect(find.byType(UiKitView), findsOne);
-    expect(find.bySemanticsLabel('Discussions').hitTestable(), findsNothing, reason: 'la nôtre n’est plus là');
+    expect(find.bySemanticsLabel('Carte').hitTestable(), findsNothing, reason: 'la nôtre n’est plus là');
     List<Object?> onglets(String k) => [for (final o in dits.last['onglets']! as List) (o as _Dit)[k]];
-    expect(onglets('nom'), ['Appels', 'Carte', 'Contacts', 'Discussions', 'Réglages']);
+    expect(onglets('nom'), ['Appels', 'Moments', 'Carte', 'Discussions']);
     expect(onglets('dit').first, 'Appels, 1 manqué');
-    expect(onglets('nombre').first, '1');
+    expect(onglets('nombre').take(3), ['1', '', null]);
     expect(dits.last['ici'], 3);
 
     Future<void> geste(String quoi, [int? n]) async {
@@ -52,7 +52,7 @@ void main() {
     await geste('va', 0);
     expect(find.text('Enregistrés').hitTestable(), findsOne);
     expect(dits.last['ici'], 0);
-    await geste('tient', 3);
+    await choisis(t);
     expect(find.byType(UiKitView), findsNothing, reason: 'le choix multiple prend la place');
     await touche(t, 'Terminer');
     await geste('hisse');

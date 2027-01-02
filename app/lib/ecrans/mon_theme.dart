@@ -209,9 +209,7 @@ class _EcranMonThemeState extends State<EcranMonTheme> {
                 Expanded(
                   child: PageTitre(
                     titre: widget.modifie ? 'Modifier' : 'Nouveau thème',
-                    retour: true,
                     onRetour: _retour,
-                    onglets: false,
                     droite: Rond('dice-five', nom: 'Au hasard', onTap: _hasard),
                     sous: fixe ? Column(children: [const ApercuTheme(), _barre(c)]) : null,
                     enfants: [

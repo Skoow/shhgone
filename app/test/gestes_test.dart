@@ -24,19 +24,18 @@ void main() {
     await onglet(t, 'Appels');
     expect(find.text('Enregistrés').hitTestable(), findsOne);
     expect(s.appels.where((a) => a.neuf), hasLength(1));
-    await onglet(t, 'Contacts');
-    expect(find.text('@papa_h').hitTestable(), findsOne);
+    await onglet(t, 'Moments');
+    expect(find.text('Créer').hitTestable(), findsOne);
     expect(s.appels.where((a) => a.neuf), isEmpty);
     expect(find.bySemanticsLabel('Appels, 1 manqué'), findsNothing);
   });
 
   testWidgets('chercher, sans accent ni majuscule', (t) async {
     await ouvre(t);
-    await t.enterText(find.byType(EditableText).first, 'noe');
-    await pose(t);
+    await cherche(t, 'noe');
     expect(find.text('Noé'), findsOne);
     expect(find.text('Max'), findsNothing);
-    await touche(t, 'Effacer la recherche');
+    await touche(t, 'Fermer la recherche');
     expect(find.text('Max'), findsOne);
   });
 
@@ -221,7 +220,7 @@ void main() {
 
   testWidgets('le thème ne suit plus le téléphone une fois choisi', (t) async {
     final s = await ouvre(t, nuit: true);
-    await onglet(t, 'Réglages');
+    await parametres(t);
     await touche(t, find.text('Thème automatique'));
     expect(s.reglages.jour, Jour.nuit);
     await touche(t, find.text('Thème nuit'));
@@ -461,7 +460,7 @@ void main() {
     await touche(t, 'Terminé');
     await touche(t, find.text('Supprimer'));
     expect(s.mesMoments, isEmpty);
-    expect(find.text('Contacts').hitTestable(), findsWidgets);
+    expect(find.text('Créer').hitTestable(), findsOne);
   });
 
   testWidgets('vu par : tirer vers la gauche écrit, vers la droite ajoute', (t) async {

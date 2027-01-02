@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commun/avatar.dart';
 import '../commun/barre.dart';
+import '../commun/champ.dart' show nu;
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/feuille.dart';
@@ -16,14 +17,15 @@ import 'barre_choix.dart';
 import 'effacer.dart';
 import 'historique.dart';
 import 'lecteur.dart';
+import 'mon_compte.dart';
 import 'nouveau.dart';
 
 class EcranAppels extends StatefulWidget {
-  const EcranAppels({super.key, this.choisit = false, required this.onFini});
+  const EcranAppels({super.key, this.choisit = false, required this.onChoisit, required this.onFini});
 
   /// Plusieurs appels se choisissent, pour les supprimer ensemble.
   final bool choisit;
-  final VoidCallback onFini;
+  final VoidCallback onChoisit, onFini;
 
   @override
   State<EcranAppels> createState() => _EcranAppelsState();
@@ -33,6 +35,7 @@ enum _Tri { tous, manques, enregistres }
 
 class _EcranAppelsState extends State<EcranAppels> {
   var _tri = _Tri.tous;
+  final _cherche = TextEditingController();
   String? _lu;
   final _choisis = <String>{};
 
@@ -40,6 +43,12 @@ class _EcranAppelsState extends State<EcranAppels> {
   void didUpdateWidget(EcranAppels o) {
     super.didUpdateWidget(o);
     if (widget.choisit != o.choisit) _choisis.clear();
+  }
+
+  @override
+  void dispose() {
+    _cherche.dispose();
+    super.dispose();
   }
 
   Widget _barre(List<Appel> liste) {
@@ -68,46 +77,46 @@ class _EcranAppelsState extends State<EcranAppels> {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), n = s.maintenant;
-    final appels = s.appels.where((a) => !s.cachee(a.avec));
+    final appels = s.appels.where((a) => !s.cachee(a.avec)), mot = nu(_cherche.text.trim());
     final l = [
       for (final a in appels)
         if (switch (_tri) {
-          _Tri.tous => true,
-          _Tri.manques => a.sens == SensAppel.manque,
-          _Tri.enregistres => a.enregistrement != null,
-        })
+              _Tri.tous => true,
+              _Tri.manques => a.sens == SensAppel.manque,
+              _Tri.enregistres => a.enregistrement != null,
+            } &&
+            nu(s.discussion(a.avec)!.nom).contains(mot))
           a,
     ];
     void trie(_Tri t) => setState(() => _tri = t);
     final choisit = widget.choisit;
-    final page = PageTitre(
+    final page = PageOnglet(
       titre: 'Appels',
-      barre: Endormi(
-        choisit,
-        FiltresBarre([
-          Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
-          Filtre(
-            'Manqués',
-            choisi: _tri == _Tri.manques,
-            nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
-            fondNombre: const Color(0xFFCF2F4B),
-            onTap: () => trie(_Tri.manques),
-          ),
-          Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
-        ]),
-      ),
-      plus: choisit
-          ? null
-          : Plus(
-              'phone-plus',
-              nom: 'Nouvel appel',
-              onTap: () => choisisContact(context, 'Nouvel appel', (p) => appelle(context, p.id)),
-            ),
+      endormi: choisit,
+      onCompte: () =>
+          monCompte(context, choisir: appels.isNotEmpty ? ('Sélectionner des appels', widget.onChoisit) : null),
+      cherche: appels.isEmpty ? null : (texte: _cherche, onChanged: (_) => setState(() {}), onValide: null),
+      filtres: FiltresBarre([
+        Filtre('Tous', choisi: _tri == _Tri.tous, onTap: () => trie(_Tri.tous)),
+        Filtre(
+          'Manqués',
+          choisi: _tri == _Tri.manques,
+          nombre: appels.where((a) => a.neuf && a.sens == SensAppel.manque).length,
+          fondNombre: const Color(0xFFCF2F4B),
+          onTap: () => trie(_Tri.manques),
+        ),
+        Filtre('Enregistrés', choisi: _tri == _Tri.enregistres, onTap: () => trie(_Tri.enregistres)),
+      ]),
+      plus: choisit ? null : Plus('phone-plus', nom: 'Nouvel appel', onTap: () => nouvelAppel(context)),
       enfants: [
         if (l.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
-            child: Text('Aucun appel.', textAlign: TextAlign.center, style: style(16, 400, c.gris)),
+            child: Text(
+              mot.isEmpty ? 'Aucun appel' : 'Aucun résultat',
+              textAlign: TextAlign.center,
+              style: style(16, 400, c.gris),
+            ),
           ),
         for (final (i, a) in l.indexed) ...[
           if (i == 0 || jour(a.heure, n) != jour(l[i - 1].heure, n))

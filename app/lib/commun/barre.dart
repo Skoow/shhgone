@@ -1,164 +1,304 @@
-import 'dart:math';
-
 import 'package:flutter/widgets.dart';
 
+import '../modele/modele.dart';
+import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
+import 'avatar.dart';
+import 'champ.dart';
 import 'composants.dart';
 import 'donnees.dart';
 
-const _vert = Color(0xFF1FAF73), _rouge = Color(0xFFE5484D);
+/// Les autres identités où des messages attendent.
+List<Identite> nonLusAilleurs(Source s) => [
+  for (final i in s.identites)
+    if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
+];
 
-/// La barre de verre en tête des quatre pages : le logo, un trait fin, puis la recherche ou les filtres.
-class BarreLogo extends StatelessWidget {
-  const BarreLogo({super.key, required this.child});
+/// Le fond de la zone du haut, qui la détache de ce qui défile.
+class ZoneHaut extends StatelessWidget {
+  const ZoneHaut({super.key, required this.child});
   final Widget child;
-
-  static const haut = 52.0;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), etroit = MediaQuery.sizeOf(context).width <= 350;
+    final c = Th.of(context), pleine = MediaQuery.highContrastOf(context);
+    final (de, a) = c.zone;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: pleine ? c.carte : null,
+        gradient: pleine
+            ? null
+            : LinearGradient(begin: const Alignment(-.5, -1), end: const Alignment(.5, 1), colors: [de, a]),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+        boxShadow: c.nuit
+            ? null
+            : [
+                BoxShadow(
+                  color: c.action.withValues(alpha: .25),
+                  blurRadius: 22,
+                  spreadRadius: -12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      child: Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
+    );
+  }
+}
+
+/// La recherche d'un onglet.
+typedef Cherche = ({TextEditingController texte, ValueChanged<String> onChanged, ValueChanged<String>? onValide});
+
+/// Le compte à gauche, le titre, et les gestes dans une capsule. La loupe s'ouvre sur toute la ligne.
+class EnTeteOnglet extends StatefulWidget {
+  const EnTeteOnglet(this.titre, {super.key, required this.onCompte, this.cherche, this.gestes = const []});
+  final String titre;
+  final VoidCallback onCompte;
+  final Cherche? cherche;
+  final List<BoutonBarre> gestes;
+
+  @override
+  State<EnTeteOnglet> createState() => _EnTeteOngletState();
+}
+
+class _EnTeteOngletState extends State<EnTeteOnglet> {
+  static const _haut = 46.0;
+  final _foyer = FocusNode();
+  var _ouverte = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _foyer.addListener(_quitte);
+    widget.cherche?.texte.addListener(_quitte);
+  }
+
+  @override
+  void dispose() {
+    widget.cherche?.texte.removeListener(_quitte);
+    _foyer.dispose();
+    super.dispose();
+  }
+
+  /// Vide et sans clavier, la recherche se referme.
+  void _quitte() {
+    final oui = _foyer.hasFocus || (widget.cherche?.texte.text.isNotEmpty ?? false);
+    if (oui != _ouverte) setState(() => _ouverte = oui);
+  }
+
+  void _ouvre() {
+    setState(() => _ouverte = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _foyer.requestFocus() : null);
+  }
+
+  void _ferme() {
+    final k = widget.cherche!;
+    k.texte.clear();
+    k.onChanged('');
+    _foyer.unfocus();
+    setState(() => _ouverte = false);
+  }
+
+  Widget _champ(Cherche k) => Row(
+    children: [
+      const SizedBox(width: 12),
+      Ic('magnifying-glass', taille: 22, couleur: Th.of(context).encre),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Champ(
+          texte: k.texte,
+          foyer: _foyer,
+          indice: 'Rechercher',
+          onChanged: k.onChanged,
+          onValide: k.onValide,
+          suggestions: false,
+        ),
+      ),
+      BoutonBarre('x', nom: 'Fermer la recherche', onTap: _ferme),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), w = widget, k = w.cherche;
+    final n = w.gestes.length + (k == null ? 0 : 1);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Verre(
-        rayon: haut / 2,
-        glace: Glace.vitre,
-        lisse: true,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: haut),
-          padding: const EdgeInsets.all(4),
-          child: Row(
-            children: [
-              _LogoReseau(large: etroit ? 37 : 45),
-              Container(
-                width: 1,
-                height: 24,
-                margin: EdgeInsets.only(right: etroit ? 3 : 5),
-                color: c.encre.withValues(alpha: .15),
+      child: LayoutBuilder(
+        builder: (context, b) {
+          final petit = n * BoutonBarre.large(context) + 6;
+          return TweenAnimationBuilder(
+            tween: Tween(end: _ouverte ? 1.0 : 0.0),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : t3,
+            curve: vite,
+            builder: (context, p, _) => SizedBox(
+              height: _haut,
+              child: Stack(
+                children: [
+                  if (p < 1)
+                    Positioned.fill(
+                      right: n == 0 ? 0 : petit + 11,
+                      child: Opacity(
+                        opacity: 1 - p,
+                        child: Row(
+                          spacing: 11,
+                          children: [
+                            _Compte(onTap: w.onCompte),
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(w.titre, style: style(27, 700, c.encre, -.54).copyWith(height: 1.2)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (n > 0)
+                    Positioned(
+                      key: const ValueKey('gestes'),
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: petit + (b.maxWidth - petit) * p,
+                      child: Verre(
+                        rayon: _haut / 2,
+                        glace: Glace.vitre,
+                        lisse: true,
+                        child: _ouverte && k != null
+                            ? _champ(k)
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (k != null) BoutonBarre('magnifying-glass', nom: 'Rechercher', onTap: _ouvre),
+                                  ...w.gestes,
+                                ],
+                              ),
+                      ),
+                    ),
+                ],
               ),
-              Expanded(child: child),
-            ],
-          ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Ma photo, cerclée de la couleur de l'identité, et les non lus des autres.
+class _Compte extends StatelessWidget {
+  const _Compte({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), n = nonLusAilleurs(s).fold(0, (n, i) => n + i.nonLus);
+    return Touche(
+      nom: 'Mon compte${n > 0 ? ', $n non lu${n > 1 ? 's' : ''} sur les autres identités' : ''}',
+      onTap: onTap,
+      retrait: .92,
+      child: SizedBox(
+        height: 46,
+        child: Center(
+          child: PhotoIdentite(s.identites.firstWhere((i) => i.personne.id == s.moi.id), taille: 38, nombre: n),
         ),
       ),
     );
   }
 }
 
-/// Son point : vert en ligne, rouge hors réseau. Quand le réseau revient, il se redessine une fois.
-class _LogoReseau extends StatefulWidget {
-  const _LogoReseau({required this.large});
-  final double large;
-  @override
-  State<_LogoReseau> createState() => _LogoReseauState();
-}
-
-class _LogoReseauState extends State<_LogoReseau> with SingleTickerProviderStateMixin {
-  late final _revient = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300), value: 1);
-  static const _trait = Interval(0, .77, curve: vite), _point = Interval(.62, 1, curve: vite);
-  var _coupe = false;
+/// La photo d'une identité dans l'anneau de sa couleur ; son nombre sur le coin.
+class PhotoIdentite extends StatelessWidget {
+  const PhotoIdentite(this.i, {super.key, required this.taille, this.nombre = 0, this.fond});
+  final Identite i;
+  final double taille;
+  final int nombre;
+  final Color? fond;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final coupe = Donnees.of(context).horsReseau;
-    if (coupe) _revient.value = 1;
-    if (_coupe && !coupe && TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context)) {
-      _revient.forward(from: 0);
-    }
-    _coupe = coupe;
-  }
-
-  @override
-  void dispose() {
-    _revient.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    image: true,
-    label: 'Shhgone, ${_coupe ? 'hors réseau' : 'en ligne'}',
-    child: SizedBox(
-      width: widget.large,
-      height: 44,
-      child: Center(
-        child: AnimatedBuilder(
-          animation: _revient,
-          builder: (context, _) {
-            final p = _point.transform(_revient.value);
-            return Logo(
-              taille: 27,
-              trait: 14,
-              rayon: 9.5 * (1 + .35 * sin(pi * p)),
-              part: _trait.transform(_revient.value),
-              couleur: Th.of(context).action,
-              point: _coupe ? _rouge : Color.lerp(_rouge, _vert, p)!,
-            );
-          },
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Color(i.couleur), width: 2),
         ),
+        child: Avatar(i.personne, taille: taille, rond: true, bouclier: false, jeton: false),
       ),
-    ),
+      if (nombre > 0)
+        Positioned(
+          right: -6,
+          top: -4,
+          child: Nombre(nombre, fond: fond, encre: fond == null ? null : const Color(0xFFFFFFFF)),
+        ),
+    ],
   );
 }
 
-/// Un bouton de la barre ; avec un nombre, une capsule teintée qui porte l'icône puis le nombre.
+/// Un geste de la capsule ; [point] : du nouveau, sans le compter.
 class BoutonBarre extends StatelessWidget {
-  const BoutonBarre(
-    this.icone, {
-    super.key,
-    required this.nom,
-    required this.onTap,
-    this.nombre = 0,
-    this.couleur,
-    this.gras = 0,
-  });
+  const BoutonBarre(this.icone, {super.key, required this.nom, required this.onTap, this.point = false});
   final String icone, nom;
   final VoidCallback onTap;
-  final int nombre;
-  final Color? couleur;
-  final double gras;
+  final bool point;
+
+  static double large(BuildContext x) => MediaQuery.sizeOf(x).width <= 350 ? 38 : 44;
 
   @override
   Widget build(BuildContext context) {
-    final c = Th.of(context), compte = nombre > 0;
-    final i = Ic(icone, taille: 29, couleur: compte ? c.action : couleur ?? c.gris, gras: gras);
+    final c = Th.of(context), l = large(context);
     return Touche(
       nom: nom,
       onTap: onTap,
       retrait: .92,
       child: SizedBox(
-        width: compte ? null : (MediaQuery.sizeOf(context).width <= 350 ? 36 : 44),
-        height: 44,
-        child: !compte
-            ? Center(child: i)
-            : Container(
-                margin: const EdgeInsets.all(2),
-                padding: const EdgeInsets.only(left: 8, right: 9),
-                decoration: BoxDecoration(
-                  color: c.action.withValues(alpha: .13),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [i, Nombre(nombre)]),
-              ),
+        width: l,
+        height: 46,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Ic(icone, taille: icone == 'x' ? 19 : 24, couleur: c.encre),
+            if (point) Positioned(right: l / 2 - 15, top: 8, child: const Point()),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Des filtres dans la barre ; trop larges, ils défilent.
+class Point extends StatelessWidget {
+  const Point({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 9,
+    height: 9,
+    decoration: BoxDecoration(color: Th.of(context).action, shape: BoxShape.circle),
+  );
+}
+
+/// Des filtres sous l'en-tête ; trop larges, ils défilent.
 class FiltresBarre extends StatelessWidget {
   const FiltresBarre(this.l, {super.key});
   final List<Widget> l;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(22),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    heightFactor: 1,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Row(children: l),
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(spacing: MediaQuery.sizeOf(context).width <= 350 ? 6 : 8, children: l),
     ),
   );
 }

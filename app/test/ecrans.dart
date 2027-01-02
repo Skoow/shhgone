@@ -87,8 +87,7 @@ final Map<String, Chemin> ecrans = {
   },
   'categories': (t) => touche(t, 'Tous. Toucher pour gérer les catégories'),
   'demandes': (t) async {
-    await onglet(t, 'Contacts');
-    await touche(t, 'Demandes de contact, 3');
+    await touche(t, find.text('3 demandes'));
   },
   'infos': (t) async {
     await ecrans['menu']!(t);
@@ -103,8 +102,7 @@ final Map<String, Chemin> ecrans = {
   'appels': (t) => onglet(t, 'Appels'),
   'appelschoix': (t) async {
     await ecrans['appels']!(t);
-    await t.longPress(find.bySemanticsLabel(RegExp('^Appels')).hitTestable().last);
-    await pose(t);
+    await choisis(t);
   },
   'menunote': (t) async {
     await ecrans['notes']!(t);
@@ -132,7 +130,7 @@ final Map<String, Chemin> ecrans = {
       ..coupeReseau(false);
     await pose(t);
   },
-  for (final o in const ['Contacts', 'Appels', 'Carte'])
+  for (final o in const ['Moments', 'Appels', 'Carte'])
     'sansreseau${o.toLowerCase()}': (t) async {
       source(t).coupeReseau(true);
       await onglet(t, o);
@@ -149,7 +147,14 @@ final Map<String, Chemin> ecrans = {
       ..coupeReseau(false);
     await pose(t);
   },
-  'contacts': (t) => onglet(t, 'Contacts'),
+  'moments': (t) => onglet(t, 'Moments'),
+  'moncompte': (t) => touche(t, find.bySemanticsLabel(RegExp('^Mon compte'))),
+  'cherche': (t) => cherche(t, 'no'),
+  'ajouter': ajouter,
+  'nouvelappel': (t) async {
+    await onglet(t, 'Appels');
+    await touche(t, 'Nouvel appel');
+  },
   'carte': (t) => onglet(t, 'Carte'),
   'cartegr': (t) async {
     await onglet(t, 'Carte');
@@ -205,7 +210,7 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Carte');
     await vers(t, find.text('Trajets enregistrés'));
   },
-  'reglages': (t) => onglet(t, 'Réglages'),
+  'reglages': parametres,
   'conversation': (t) => discussion(t, 'Lina'),
   'groupeconv': (t) => discussion(t, 'Famille'),
   'papaconv': (t) => discussion(t, 'Papa'),
@@ -343,8 +348,7 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Travail');
   },
   'choisir': (t) async {
-    await t.longPress(find.bySemanticsLabel('Discussions').last);
-    await pose(t);
+    await choisis(t);
     await touche(t, find.text('Lina'));
     await touche(t, find.text('Papa'));
   },
@@ -451,9 +455,7 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text("Demandes d'entrée"));
   },
   'rejoindre': (t) async {
-    await onglet(t, 'Contacts');
-    await t.enterText(find.byType(EditableText).first, 'https://${SourceEssai.lienConnu}');
-    await pose(t);
+    await ajouter(t, 'https://${SourceEssai.lienConnu}');
     await touche(t, 'Ouvrir ce groupe');
   },
   'horsrecue': (t) async {
@@ -497,8 +499,8 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.bySemanticsLabel('Signaler').last);
   },
   'identites': (t) async {
-    await t.longPress(find.bySemanticsLabel(RegExp('^Réglages')).last);
-    await pose(t);
+    await parametres(t);
+    await touche(t, find.text('Mes identités'));
   },
   'idouverte': (t) async {
     await ecrans['identites']!(t);
@@ -581,8 +583,7 @@ final Map<String, Chemin> ecrans = {
   },
   'themeconv': (t) async {
     await ecrans['themepropre']!(t);
-    await touche(t, 'Retour');
-    await onglet(t, 'Discussions');
+    await accueil(t);
     await ecrans['noeconv']!(t);
   },
   'voix': (t) async {
@@ -824,9 +825,7 @@ final Map<String, Chemin> ecrans = {
     s.cacheDiscussion('papa', true);
     s.verrouilleDiscussion('max');
     await pose(t);
-    await t.enterText(find.byType(EditableText), '4817');
-    await t.testTextInput.receiveAction(TextInputAction.search);
-    await pose(t);
+    await cherche(t, '4817');
   },
   'verrou': (t) => reglage(t, 'Verrouillage'),
   'codesecret': (t) async {
@@ -962,31 +961,27 @@ final Map<String, Chemin> ecrans = {
     await touche(t, find.text('Changer de téléphone'));
   },
   'profil': (t) async {
-    await onglet(t, 'Contacts');
+    await ajouter(t);
     await touche(t, 'Mon QR code');
   },
-  'ajoutnom': (t) async {
-    await onglet(t, 'Contacts');
-    await t.enterText(find.byType(EditableText), 'personne_ici');
-    await pose(t);
-  },
+  'ajoutnom': (t) => ajouter(t, 'personne_ici'),
   'monlien': (t) async {
     await ecrans['trouvable']!(t);
     await touche(t, find.text('Mon lien'));
   },
   'momlina': (t) async {
-    await onglet(t, 'Contacts');
+    await onglet(t, 'Moments');
     await touche(t, 'Moment de Lina, encore 2 jours');
   },
   'momfini': (t) async {
-    await onglet(t, 'Contacts');
+    await onglet(t, 'Moments');
     source(t).avance(const Duration(hours: 16));
     await t.pump(const Duration(seconds: 1));
     await t.pump(const Duration(milliseconds: 260));
   },
   'momneuf': (t) async {
-    await onglet(t, 'Contacts');
-    await touche(t, 'Ajouter un Moment');
+    await onglet(t, 'Moments');
+    await touche(t, 'Créer un Moment');
   },
   'momtexte': (t) async {
     await ecrans['momneuf']!(t);
@@ -1284,7 +1279,7 @@ Future<void> appel(WidgetTester t, String id) async {
 }
 
 Future<void> reglage(WidgetTester t, String nom) async {
-  await onglet(t, 'Réglages');
+  await parametres(t);
   await t.dragUntilVisible(find.text(nom).hitTestable(), find.byType(ListView).last, const Offset(0, -120));
   await pose(t);
   await touche(t, find.text(nom).hitTestable());

@@ -99,8 +99,6 @@ class _EcranHistoriqueState extends State<EcranHistorique> {
     String accord(int n, String mot) => '$n $mot${n > 1 ? 's' : ''}';
     return PageTitre(
       titre: 'Appels',
-      retour: true,
-      onglets: false,
       enfants: [
         EntetePersonne(
           d,

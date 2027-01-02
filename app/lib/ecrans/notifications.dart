@@ -16,8 +16,6 @@ class EcranNotifications extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageTitre(
     titre: 'Notifications',
-    retour: true,
-    onglets: false,
     enfants: [
       if (Donnees.of(context).reglages.strict)
         Groupe([

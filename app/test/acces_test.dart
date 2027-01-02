@@ -29,7 +29,17 @@ void main() {
     });
   }
 
-  for (final nom in ['contacts', 'lacconv', 'enrlit', 'grosintrouvable', 'clesperdues', 'guide2']) {
+  for (final nom in [
+    'moments',
+    'nouveau',
+    'ajouter',
+    'moncompte',
+    'lacconv',
+    'enrlit',
+    'grosintrouvable',
+    'clesperdues',
+    'guide2',
+  ]) {
     testWidgets('texte deux fois plus grand, écran étroit : $nom', (t) async {
       await ouvre(t, taille: etroit, texte: 2);
       await ecrans[nom]!(t);

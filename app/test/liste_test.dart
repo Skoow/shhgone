@@ -145,7 +145,7 @@ void main() {
     expect(find.text('Thème synchronisé'), findsOne);
   });
 
-  testWidgets('tenir l’onglet Discussions : en choisir plusieurs, les archiver, les supprimer ici', (t) async {
+  testWidgets('par le menu du compte : en choisir plusieurs, les archiver, les supprimer ici', (t) async {
     final s = await ouvre(t);
     await ecrans['choisir']!(t);
     expect(find.text('2 choisies'), findsOne);
@@ -155,8 +155,7 @@ void main() {
     await touche(t, find.text('Annuler'));
     expect(s.archivees, isEmpty);
 
-    await t.longPress(find.bySemanticsLabel('Discussions').last);
-    await pose(t);
+    await choisis(t);
     await touche(t, find.text('Max'));
     await touche(t, 'Supprimer');
     expect(find.text('Sur ce téléphone seulement'), findsOne);

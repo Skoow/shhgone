@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shhgone/commun/age.dart';
 import 'package:shhgone/commun/avatar.dart';
 import 'package:shhgone/commun/decompte.dart';
 import 'package:shhgone/commun/feuille.dart';
@@ -39,24 +38,11 @@ void main() {
     expect(ilYa(heure.subtract(const Duration(days: 2, hours: 3)), heure), 'il y a 2 jours');
   });
 
-  test("l'âge d'un compte compte les mois entiers", () {
-    expect(moisDepuis(DateTime(2024, 3), heure), 33);
-    expect(moisDepuis(DateTime(2026, 12, 25), heure), 0);
-    expect(moisDepuis(DateTime(2027), heure), 0);
-  });
-
-  testWidgets("l'âge n'est dans aucun écran tant que sa place n'est pas choisie", (t) async {
-    for (final ecran in ['fiche', 'profil', 'horscontacts']) {
-      await ouvre(t);
-      await ecrans[ecran]!(t);
-      expect(find.bySemanticsLabel(RegExp('^Sur Shhgone')), findsNothing, reason: ecran);
-    }
-  });
-
-  testWidgets('les demandes sont dans Contacts, et leur nombre suit sur l’onglet', (t) async {
+  testWidgets('les demandes : une ligne en tête des discussions et dans l’ajout, seulement s’il y en a', (t) async {
     final s = await ouvre(t);
-    expect(find.bySemanticsLabel(RegExp('^Demandes')), findsNothing);
-    expect(find.bySemanticsLabel('Contacts, 3 demandes'), findsOne);
+    await ajouter(t);
+    expect(find.text('3 demandes').hitTestable(), findsOne);
+    await touche(t, 'Fermer');
     await ecrans['demandes']!(t);
     expect(find.text('Des contacts'), findsOne);
     await touche(t, 'Accepter Karim');
@@ -64,21 +50,22 @@ void main() {
     await touche(t, 'Refuser Rando');
     expect(s.demandes, isEmpty);
     expect(find.text('Aucune demande'), findsOne);
+    await touche(t, 'Fermer');
+    expect(find.textContaining('demande'), findsNothing);
   });
 
   testWidgets("l'ordre des onglets", (t) async {
     await ouvre(t);
     double x(String n) => t.getCenter(find.bySemanticsLabel(RegExp('^$n')).hitTestable().last).dx;
     final l = [
-      for (final n in ['Appels', 'Carte', 'Contacts', 'Discussions', 'Réglages']) x(n),
+      for (final n in ['Appels', 'Moments', 'Carte', 'Discussions']) x(n),
     ];
     expect(l, [...l]..sort());
   });
 
   testWidgets('un message reçu ne défait pas la sélection', (t) async {
     final s = await ouvre(t);
-    await t.longPress(find.bySemanticsLabel('Discussions').hitTestable().last);
-    await pose(t);
+    await choisis(t);
     await touche(t, find.text('Lina').hitTestable());
     expect(find.text('1 choisie'), findsOne);
     s.arriveMessage('noe', const Texte('Coucou'));
@@ -121,7 +108,7 @@ void main() {
     expect((note.heure, note.fin, note.reactions.isEmpty, note.epingle), (m.heure, null, true, null));
     await s.bloque('lina');
     await pose(t);
-    await touche(t, 'Mes notes, pour moi seul, 1 nouvelle');
+    await touche(t, 'Mes notes, pour moi seul, du nouveau');
     expect(find.textContaining('Lina', findRichText: true).hitTestable(), findsNothing);
   });
 
@@ -425,21 +412,6 @@ void main() {
     await ecrans['grosintrouvable']!(t);
     expect(find.text('Plus sur ce téléphone'), findsOne);
     expect(find.text('Choisir le fichier'), findsNothing);
-  });
-
-  testWidgets('la poignée de la barre ne touche aucune pastille', (t) async {
-    for (final taille in [etroit, moyen]) {
-      final s = await ouvre(t, taille: taille);
-      await touche(t, 'Discussions');
-      expect(s.demandes, isNotEmpty);
-      final poignee = t.getRect(find.byWidgetPredicate((w) => w is Container && w.constraints?.maxWidth == 38));
-      final bas = find.byWidgetPredicate((w) => w is Nombre && w.haut == 17);
-      expect(bas, findsWidgets);
-      for (final n in bas.evaluate()) {
-        final r = t.getRect(find.byWidget(n.widget));
-        expect(r.top - poignee.bottom, greaterThanOrEqualTo(3), reason: '$poignee $r');
-      }
-    }
   });
 
   testWidgets("photo, nom et nom de compte restent centrés", (t) async {

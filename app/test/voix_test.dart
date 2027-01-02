@@ -20,7 +20,7 @@ void main() {
     await t.tapAt(const Offset(180, 20));
     await pose(t);
     expect(find.text('Changée : Robot'), findsOne);
-    await onglet(t, 'Discussions');
+    await accueil(t);
     await ecrans['sarahconv']!(t);
     expect(find.text('Voix modifiée'), findsOne);
   });

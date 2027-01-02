@@ -265,8 +265,9 @@ void main() {
   testWidgets("« Bloquer » ne se dit fait qu'une fois fait, même si le moteur ne répond jamais", (t) async {
     final (_, h) = await _ouvre(t);
     Future<void> bloque() async {
-      await onglet(t, 'Contacts');
-      await touche(t, find.text('paul').last);
+      await onglet(t, 'Discussions');
+      await touche(t, 'Nouvelle discussion');
+      await touche(t, 'Écrire à paul');
       await touche(t, find.bySemanticsLabel(RegExp('voir la fiche')));
       await vers(t, find.text('Bloquer'));
       await touche(t, find.text('Bloquer').last);
@@ -348,9 +349,10 @@ void main() {
       await retour();
       await retour();
     }
-    await onglet(t, 'Contacts');
-    await sain('contacts');
-    await touche(t, find.bySemanticsLabel(RegExp('^Demandes de contact')));
+    await onglet(t, 'Discussions');
+    await ajouter(t);
+    await sain('ajouter');
+    await touche(t, find.textContaining(RegExp(r'^\d+ demande')));
     await sain('demandes');
   });
 

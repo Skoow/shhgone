@@ -71,8 +71,6 @@ class EcranConfort extends StatelessWidget {
     return PageTitre(
       key: ValueKey(a == null),
       titre: 'Avantages',
-      retour: true,
-      onglets: false,
       enfants: a == null ? const [_Choix()] : [_MonOffre(a), const _Couleurs(), _Acces(a), _Gestion(a)],
     );
   }

@@ -23,8 +23,8 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.fiches: (ecrans['joindre']!, () => _nom('Contact')),
   Fonction.sondages: (ecrans['joindre']!, () => _nom('Sondage')),
   Fonction.rendezVous: (ecrans['joindre']!, () => _nom('Rendez-vous sûr')),
-  Fonction.groupes: (ecrans['nouveau']!, () => find.text('Tous écrivent')),
-  Fonction.canaux: (ecrans['nouveau']!, () => find.text('Vous publiez')),
+  Fonction.groupes: (ecrans['nouveau']!, () => _nom('Groupe')),
+  Fonction.canaux: (ecrans['nouveau']!, () => _nom('Canal')),
   Fonction.rangeNotes: (ecrans['notes']!, () => _nom('Nouvelle liste à cocher')),
   Fonction.lienGroupe: (ecrans['fichegroupe']!, () => find.text('Lien')),
   Fonction.groupeEphemere: (ecrans['nvgroupe']!, () => find.text('Durée du groupe')),
@@ -69,7 +69,7 @@ final _ou = <Fonction, (Chemin, Finder Function())>{
 Finder _nom(String n) => find.bySemanticsLabel(n);
 
 Future<void> _profil(WidgetTester t) async {
-  await onglet(t, 'Réglages');
+  await parametres(t);
   await touche(t, find.text('@hugom'));
 }
 
@@ -109,7 +109,16 @@ void main() {
   }
 
   for (final ecran in [
-    'discussions', 'menudisc', 'conversation', 'groupeconv', 'menu', 'fiche', 'fichegroupe', 'themed', 'contacts',
+    'discussions',
+    'menudisc',
+    'conversation',
+    'groupeconv',
+    'menu',
+    'fiche',
+    'fichegroupe',
+    'themed',
+    'moncompte',
+    'ajouter',
     'nouveau', 'reglages', 'trouvable', 'confid', 'confidbas', 'verrou', 'couleurs', 'donnees', 'apropos', //
   ]) {
     testWidgets("$ecran : rien de branché, l'écran tient", (t) async {

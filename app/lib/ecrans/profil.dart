@@ -111,8 +111,6 @@ class _EcranProfilState extends State<EcranProfil> {
       onPopInvokedWithResult: (_, _) => _foyer.unfocus(),
       child: PageTitre(
         titre: 'Mon profil',
-        retour: true,
-        onglets: false,
         enfants: [
           const SizedBox(height: 28),
           Stack(

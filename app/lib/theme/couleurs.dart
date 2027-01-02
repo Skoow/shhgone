@@ -227,6 +227,10 @@ class Couleurs {
           _ => oklch(.21, c * .55, h + 8),
         };
 
+  /// Les deux bouts du fond de la zone du haut.
+  (Color, Color) get zone =>
+      nuit ? (oklch(.29, .065, h), oklch(.24, .06, h + 45)) : (oklch(.86, .075, h), oklch(.9, .06, h + 45));
+
   /// Les deux lueurs du fond d'une page.
   List<({Color ton, double x, double y, double large, double haut})> get lueurs {
     final (l, k, t) = versOklch(action);

@@ -206,8 +206,6 @@ class EcranThemes extends StatelessWidget {
     final s = Donnees.of(context), r = s.reglages;
     return PageTitre(
       titre: 'Thème',
-      retour: true,
-      onglets: false,
       enfants: [
         const ApercuTheme(),
         _Vignettes(

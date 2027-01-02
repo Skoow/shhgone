@@ -23,8 +23,6 @@ class EcranConfidentialite extends StatelessWidget {
     final s = Donnees.of(context), n = s.bloques.length;
     return PageTitre(
       titre: 'Confidentialité',
-      retour: true,
-      onglets: false,
       enfants: [
         Groupe([
           Ligne(
@@ -144,8 +142,6 @@ class EcranBloques extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), l = s.bloques, n = l.length;
     return PageTitre(
       titre: 'Bloqués',
-      retour: true,
-      onglets: false,
       enfants: [
         if (n == 0)
           const EnTete('shield-check', 'Aucune personne bloquée', 'Une personne se bloque depuis sa fiche.')

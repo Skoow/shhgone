@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../commun/annonce.dart';
 import '../commun/barre.dart';
 import '../commun/categorie.dart';
-import '../commun/champ.dart';
+import '../commun/champ.dart' show nu;
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
@@ -13,22 +13,25 @@ import '../modele/source.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import 'ajouter.dart';
 import 'barre_choix.dart';
 import 'categories.dart';
 import 'clef.dart';
+import 'compte_fini.dart';
 import 'conversation.dart';
+import 'demandes.dart';
 import 'effacer.dart';
 import 'ligne_discussion.dart';
 import 'liste_discussions.dart';
+import 'mon_compte.dart';
 import 'nouveau.dart';
-import 'compte_fini.dart';
 
 class EcranDiscussions extends StatefulWidget {
-  const EcranDiscussions({super.key, this.choisit = false, required this.onFini});
+  const EcranDiscussions({super.key, this.choisit = false, required this.onChoisit, required this.onFini});
 
   /// Plusieurs discussions se choisissent, pour les archiver ou les supprimer ensemble.
   final bool choisit;
-  final VoidCallback onFini;
+  final VoidCallback onChoisit, onFini;
 
   @override
   State<EcranDiscussions> createState() => _EcranDiscussionsState();
@@ -110,45 +113,43 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
     ];
     final cachees = s.cachees, archivees = s.archivees;
     final choisit = widget.choisit, neuves = s.discussion(Discussion.idNotes)?.nonLus ?? 0;
-    final page = PageTitre(
+    final range = s.sait(Fonction.archives) || s.sait(Fonction.suppression);
+    final page = PageOnglet(
       titre: 'Discussions',
-      barre: Endormi(
-        choisit,
-        Recherche(
-          texte: _cherche,
-          indice: 'Rechercher',
-          fins: [
-            if (s.sait(Fonction.notes))
-              BoutonBarre(
-                'notebook',
-                nom: 'Mes notes, pour moi seul${neuves > 0 ? ', $neuves nouvelle${neuves > 1 ? 's' : ''}' : ''}',
-                nombre: neuves,
-                onTap: () => ouvreDiscussion(context, Discussion.idNotes),
-              ),
-          ],
-          onChanged: (_) => setState(() {}),
-          onValide: (t) async {
-            await s.montreCachees(t.trim());
-            if (mounted && s.cachees.isNotEmpty) setState(_cherche.clear);
-          },
-        ),
+      endormi: choisit,
+      onCompte: () => monCompte(
+        context,
+        choisir: range && s.discussions.isNotEmpty ? ('Sélectionner des conversations', widget.onChoisit) : null,
       ),
-      sous: Endormi(
-        choisit,
-        Column(
-          children: [
-            SessionFinie(reconnecte: () => _reconnecte(context)),
-            BarreCategories(
-              categories: cats,
-              choisie: _rang,
-              nonLus: [for (final k in cats) s.discussions.where(k.contient).fold(0, (n, d) => n + d.nonLus)],
-              onChoix: (i) => setState(() => _rang = i),
-            ),
-          ],
-        ),
+      cherche: (
+        texte: _cherche,
+        onChanged: (_) => setState(() {}),
+        onValide: (t) async {
+          await s.montreCachees(t.trim());
+          if (mounted && s.cachees.isNotEmpty) setState(_cherche.clear);
+        },
       ),
+      gestes: [
+        BoutonBarre('user-circle-plus', nom: 'Ajouter un contact', onTap: () => ajouteContact(context)),
+        if (s.sait(Fonction.notes))
+          BoutonBarre(
+            'notebook',
+            nom: 'Mes notes, pour moi seul${neuves > 0 ? ', du nouveau' : ''}',
+            point: neuves > 0,
+            onTap: () => ouvreDiscussion(context, Discussion.idNotes),
+          ),
+      ],
+      filtres: BarreCategories(
+        categories: cats,
+        choisie: _rang,
+        nonLus: [for (final k in cats) s.discussions.where(k.contient).fold(0, (n, d) => n + d.nonLus)],
+        onChoix: (i) => setState(() => _rang = i),
+      ),
+      sous: Endormi(choisit, SessionFinie(reconnecte: () => _reconnecte(context))),
       plus: choisit ? null : Plus('plus', nom: 'Nouvelle discussion', onTap: () => nouvelleDiscussion(context)),
       enfants: [
+        if (!choisit && _rang == 0 && mot.isEmpty)
+          LigneDemandes(onTap: () => mesDemandes(context), marge: const EdgeInsets.fromLTRB(16, 0, 16, 12)),
         if (cachees.isNotEmpty && !choisit) _Cachees(cachees, _ouverte),
         if (!choisit && _rang == 0 && mot.isEmpty && archivees.isNotEmpty) LigneArchivees(archivees),
         if (liste.isEmpty)
@@ -254,8 +255,8 @@ Future<void> _reconnecte(BuildContext context) async {
   }
 }
 
-/// Les catégories : un logo en couleur, la choisie en est remplie et garde son nom. Si la place manque, les autres se
-/// resserrent, puis la rangée défile. Toucher « Tous » déjà choisi ouvre leur gestion.
+/// Les catégories : une icône à sa couleur, la choisie en est remplie et dit son nom. Toucher « Tous » déjà choisi
+/// ouvre leur gestion.
 class BarreCategories extends StatefulWidget {
   const BarreCategories({
     super.key,
@@ -308,54 +309,36 @@ class _BarreCategoriesState extends State<BarreCategories> {
 
   @override
   Widget build(BuildContext context) {
-    final l = widget.categories, choisie = widget.choisie, nonLus = widget.nonLus;
-    return LayoutBuilder(
-      builder: (context, b) {
-        double large(String t, double corps) => (TextPainter(
-          text: TextSpan(text: t, style: DefaultTextStyle.of(context).style.merge(style(corps, 600))),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout()).width;
-        final petit = b.maxWidth <= 350;
-        var nombres = 0;
-        for (var i = 0; i < l.length; i++) {
-          if (i + 1 != choisie && nonLus[i] > 0) nombres++;
-        }
-        final pris = large('Tous', 15) + 39 + l.length * (40 + 6) + 25 * nombres + 10;
-        final serre = pris + (choisie == 0 ? 0 : large(l[choisie - 1].nom, 16) + 19) > b.maxWidth - 34;
-        return Align(
-          alignment: Alignment.centerLeft,
-          heightFactor: 1,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(20, 15, 14, 7),
-            clipBehavior: Clip.none,
-            child: Row(
-              spacing: serre ? 4 : 6,
-              children: [
-                for (var i = 0; i <= l.length; i++)
-                  KeyedSubtree(
-                    key: _puces[i] ??= GlobalKey(),
-                    child: _Puce(
-                      i == 0 ? null : l[i - 1],
-                      choisie: i == choisie,
-                      serre: serre,
-                      petit: petit,
-                      nonLus: i == 0 ? 0 : nonLus[i - 1],
-                      onTap: () async {
-                        if (i > 0 || choisie > 0) return widget.onChoix(i);
-                        final k = await choisisCategorie(context);
-                        if (k != null) widget.onChoix(k);
-                      },
-                      onPose: i == choisie ? _montre : null,
-                      onTient: i == 0 ? null : () => regleCategorie(context, i - 1),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+    final l = widget.categories, choisie = widget.choisie, etroit = MediaQuery.sizeOf(context).width <= 350;
+    return Align(
+      alignment: Alignment.centerLeft,
+      heightFactor: 1,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
+        clipBehavior: Clip.none,
+        child: Row(
+          spacing: etroit ? 9 : 11,
+          children: [
+            for (var i = 0; i <= l.length; i++)
+              KeyedSubtree(
+                key: _puces[i] ??= GlobalKey(),
+                child: _Puce(
+                  i == 0 ? null : l[i - 1],
+                  choisie: i == choisie,
+                  nonLus: i == 0 ? 0 : widget.nonLus[i - 1],
+                  onTap: () async {
+                    if (i > 0 || choisie > 0) return widget.onChoix(i);
+                    final k = await choisisCategorie(context);
+                    if (k != null) widget.onChoix(k);
+                  },
+                  onPose: i == choisie ? _montre : null,
+                  onTient: i == 0 ? null : () => regleCategorie(context, i - 1),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -365,15 +348,13 @@ class _Puce extends StatelessWidget {
   const _Puce(
     this.k, {
     required this.choisie,
-    required this.serre,
-    required this.petit,
     required this.nonLus,
     required this.onTap,
     required this.onTient,
     required this.onPose,
   });
   final Categorie? k;
-  final bool choisie, serre, petit;
+  final bool choisie;
   final int nonLus;
   final VoidCallback onTap;
   final VoidCallback? onTient, onPose;
@@ -382,9 +363,7 @@ class _Puce extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Th.of(context), nom = k?.nom ?? 'Tous';
     final t = k == null ? null : tonsCategorie(k!.teinte, nuit: c.nuit);
-    final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, seule = serre && k != null && !choisie;
-    final compte = nonLus > 0 && !choisie;
-    final tous = k == null, haut = tous ? 36.0 : (choisie ? 42.0 : (serre && petit ? 30.0 : 36.0));
+    final ton = t?.plein ?? c.action, sur = t?.sur ?? c.sur, mot = choisie || k == null;
     return Touche(
       nom: k == null && choisie
           ? 'Tous. Toucher pour gérer les catégories'
@@ -392,64 +371,43 @@ class _Puce extends StatelessWidget {
       choisi: choisie,
       onTap: onTap,
       onLongPress: onTient,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (!choisie)
-            Positioned.fill(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: (42 - haut) / 2),
-                child: const Verre(rayon: 21, glace: Glace.vitre, lisse: true, child: SizedBox.expand()),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (!choisie)
+              const Positioned.fill(
+                child: Verre(rayon: 18, glace: Glace.vitre, lisse: true, child: SizedBox.expand()),
+              ),
+            AnimatedContainer(
+              duration: t2,
+              curve: vite,
+              onEnd: onPose,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+              padding: EdgeInsets.symmetric(horizontal: mot ? 14 : 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: ton.withValues(alpha: choisie ? 1 : 0),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 7,
+                children: [
+                  if (k != null) Ic(k!.dessin, taille: 20, couleur: choisie ? sur : ton),
+                  if (mot) Text(nom, style: style(14.5, 600, choisie ? sur : c.encre).copyWith(height: 1.2)),
+                ],
               ),
             ),
-          AnimatedContainer(
-            duration: t2,
-            curve: vite,
-            onEnd: onPose,
-            height: haut,
-            constraints: BoxConstraints(minWidth: seule ? 30 : 40),
-            margin: EdgeInsets.symmetric(horizontal: choisie && !tous ? 5 : 0, vertical: (42 - haut) / 2),
-            padding: switch (k) {
-              _ when seule => EdgeInsets.symmetric(horizontal: petit ? 4 : 6),
-              null => const EdgeInsets.only(left: 13, right: 9),
-              _ => EdgeInsets.only(left: choisie ? 12 : 10, right: choisie ? 16 : (compte ? 8 : 10)),
-            },
-            decoration: BoxDecoration(
-              color: !choisie ? ton.withValues(alpha: 0) : (tous ? melange(ton, c.fond, .13) : ton),
-              borderRadius: BorderRadius.circular(21),
-              boxShadow: choisie
-                  ? [
-                      BoxShadow(color: melange(ton, c.fond, tous ? .55 : .62), spreadRadius: tous ? 3.5 : 4.5),
-                      BoxShadow(color: c.fond, spreadRadius: tous ? 2 : 2.5),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (k != null)
-                  Ic(k!.dessin, taille: choisie ? 23 : (serre && petit ? 18 : 20), couleur: choisie ? sur : ton),
-                if (choisie && k != null) const SizedBox(width: 8),
-                if (tous || choisie)
-                  Text(
-                    nom,
-                    style: style(tous ? 15 : 16, 600, tous ? (choisie ? ton : c.gris) : sur).copyWith(height: 1.2),
-                  ),
-                if (compte)
-                  Padding(
-                    padding: EdgeInsets.only(left: serre ? (petit ? 1 : 3) : 5),
-                    child: Nombre(nonLus, fond: ton, encre: sur),
-                  ),
-                if (tous)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 3),
-                    child: Ic('caret-down', taille: 14, couleur: choisie ? ton : c.gris),
-                  ),
-              ],
-            ),
-          ),
-        ],
+            if (nonLus > 0 && !choisie)
+              Positioned(
+                left: 29,
+                top: -6,
+                child: Nombre(nonLus, fond: ton, encre: sur, haut: 17, corps: 10.5),
+              ),
+          ],
+        ),
       ),
     );
   }

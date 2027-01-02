@@ -154,64 +154,10 @@ class Case extends StatelessWidget {
       decoration: BoxDecoration(color: fond ?? c.creux, borderRadius: BorderRadius.circular(26)),
       child: Row(
         children: [
-          if (icone != null) ...[
-            const SizedBox(width: 14),
-            Ic(icone!, taille: 20, couleur: c.gris),
-            const SizedBox(width: 10),
-          ],
+          if (icone != null) ...[Ic(icone!, taille: 20, couleur: c.gris), const SizedBox(width: 10)],
           Expanded(child: child),
         ],
       ),
-    );
-  }
-}
-
-/// Le champ de recherche d'une page, posé dans sa barre de verre.
-class Recherche extends StatelessWidget {
-  const Recherche({
-    super.key,
-    required this.texte,
-    required this.indice,
-    this.fins = const [],
-    this.onChanged,
-    this.onValide,
-  });
-  final TextEditingController texte;
-  final String indice;
-
-  /// À droite du champ.
-  final List<Widget> fins;
-  final ValueChanged<String>? onChanged, onValide;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Th.of(context);
-    return Row(
-      children: [
-        const SizedBox(width: 8),
-        Ic('magnifying-glass', taille: 20, couleur: c.gris),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Champ(texte: texte, indice: indice, onChanged: onChanged, onValide: onValide, suggestions: false),
-        ),
-        ValueListenableBuilder(
-          valueListenable: texte,
-          builder: (_, v, _) => v.text.isEmpty
-              ? const SizedBox(width: 8)
-              : Touche(
-                  nom: 'Effacer la recherche',
-                  onTap: () {
-                    texte.clear();
-                    onChanged?.call('');
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Ic('x', taille: 17, couleur: c.gris),
-                  ),
-                ),
-        ),
-        ...fins,
-      ],
     );
   }
 }

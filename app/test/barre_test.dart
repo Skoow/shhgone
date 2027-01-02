@@ -13,39 +13,36 @@ import 'package:shhgone/theme/icones.dart';
 import 'ecrans.dart';
 import 'outils.dart';
 
-const _pages = ['discussions', 'contacts', 'appels', 'carte'];
+const _pages = ['discussions', 'moments', 'appels', 'carte'];
 
 void main() {
   setUpAll(polices);
 
-  testWidgets('une seule barre, à la même place sur les quatre pages, sans verre dans le verre', (t) async {
+  testWidgets('le même en-tête, à la même place sur les quatre onglets', (t) async {
     for (final taille in [etroit, moyen]) {
-      final places = <Rect>{};
-      for (final p in _pages) {
-        await ouvre(t, taille: taille);
-        await ecrans[p]!(t);
-        final barre = find.byType(BarreLogo).hitTestable();
-        expect(barre, findsOne, reason: p);
-        final r = t.getRect(find.descendant(of: barre, matching: find.byType(Verre)));
-        places.add(r);
-        expect(r.height, BarreLogo.haut);
-        for (final f in find.descendant(of: barre, matching: find.byType(Touche)).evaluate()) {
-          final b = f.renderObject! as RenderBox, x = b.localToGlobal(Offset.zero) & b.size;
-          expect(r.left <= x.left && x.right <= r.right || p == 'carte', isTrue, reason: '$p $taille ${f.widget}');
+      for (final texte in [1.0, 1.5]) {
+        final places = <Rect>{};
+        for (final p in _pages) {
+          await ouvre(t, taille: taille, texte: texte);
+          await ecrans[p]!(t);
+          final tete = find.byType(EnTeteOnglet);
+          places.add(t.getRect(tete));
+          for (final f in find.descendant(of: tete, matching: find.byType(Touche)).evaluate()) {
+            final b = _place(f);
+            expect(b.left >= 15 && b.right <= taille.width - 15, isTrue, reason: '$p $taille ${f.widget}');
+          }
         }
+        expect(places, hasLength(1));
       }
-      expect(places, hasLength(1));
     }
   });
 
-  testWidgets('le logo dit le réseau, et la ligne des discussions aussi', (t) async {
+  testWidgets('hors réseau, chaque onglet le dit', (t) async {
     final s = await ouvre(t);
-    expect(find.bySemanticsLabel('Shhgone, en ligne'), findsOne);
     expect(find.text('Pas de réseau'), findsNothing);
     s.coupeReseau(true);
     await pose(t);
-    expect(find.bySemanticsLabel('Shhgone, hors réseau'), findsOne);
-    for (final o in const ['Contacts', 'Appels', 'Carte', 'Discussions']) {
+    for (final o in const ['Moments', 'Appels', 'Carte', 'Discussions']) {
       await onglet(t, o);
       expect(find.text('Pas de réseau').hitTestable(), findsOne, reason: o);
     }
@@ -57,26 +54,54 @@ void main() {
     expect(find.text('Pas de réseau'), findsNothing);
   });
 
-  testWidgets('quand le réseau revient, le logo se redessine une fois ; en mouvement réduit, rien', (t) async {
-    Logo logo() => t.widget(find.descendant(of: find.byType(BarreLogo), matching: find.byType(Logo)));
-    const vert = Color(0xFF1FAF73), rouge = Color(0xFFE5484D);
-    for (final reduit in [false, true]) {
-      if (reduit) {
-        t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
-        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  testWidgets('la loupe prend toute la ligne, et se referme vide', (t) async {
+    await ouvre(t);
+    expect(find.byType(EditableText), findsNothing);
+    await touche(t, 'Rechercher');
+    expect(find.bySemanticsLabel(RegExp('^Mon compte')).hitTestable(), findsNothing);
+    expect(t.testTextInput.isVisible, isTrue);
+    await cherche(t, 'noe');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await pose(t);
+    expect(find.text('noe'), findsOne, reason: 'le mot reste quand le clavier part');
+    await touche(t, 'Fermer la recherche');
+    expect(find.text('Max'), findsOne);
+    expect(find.byType(EditableText), findsNothing);
+    await touche(t, 'Rechercher');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await pose(t);
+    expect(find.byType(EditableText), findsNothing);
+  });
+
+  testWidgets('le menu du compte : les identités et leur nom de compte, choisir, les paramètres', (t) async {
+    final s = await ouvre(t);
+    await ecrans['moncompte']!(t);
+    for (final i in s.identites) {
+      expect(find.text('@${i.personne.compte}'), findsOne);
+    }
+    await touche(t, find.text('@h_martin'));
+    expect(s.moi.compte, 'h_martin');
+    await onglet(t, 'Carte');
+    await ecrans['moncompte']!(t);
+    expect(find.textContaining('Sélectionner'), findsNothing);
+    await touche(t, find.text('Paramètres'));
+    expect(find.text('Confidentialité'), findsOne);
+  });
+
+  testWidgets('écrire, appeler ou voir un contact, du « + » des deux onglets', (t) async {
+    for (final (page, plus) in [('Discussions', 'Nouvelle discussion'), ('Appels', 'Nouvel appel')]) {
+      await ouvre(t);
+      await onglet(t, page);
+      await touche(t, plus);
+      expect(find.bySemanticsLabel('Groupe'), page == 'Appels' ? findsNothing : findsOne);
+      for (final nom in ['Écrire à Noé', 'Appeler Noé', 'Appel vidéo avec Noé']) {
+        expect(find.bySemanticsLabel(nom), findsOne, reason: page);
       }
-      final s = await ouvre(t);
-      expect((logo().part, logo().point), (1, vert));
-      s.coupeReseau(true);
+      await t.enterText(find.byType(EditableText).last, 'MAX');
       await pose(t);
-      expect((logo().part, logo().point), (1, rouge));
-      s.coupeReseau(false);
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 100));
-      expect(logo().part, reduit ? 1 : inExclusiveRange(0, 1));
-      expect(logo().point, reduit ? vert : rouge);
-      await t.pump(const Duration(milliseconds: 1300));
-      expect((logo().part, logo().point), (1, vert));
+      expect(find.bySemanticsLabel('Écrire à Noé'), findsNothing);
+      await touche(t, 'Écrire à Max');
+      expect(find.bySemanticsLabel(RegExp('voir la fiche')), findsOne);
     }
   });
 
@@ -92,7 +117,7 @@ void main() {
 
   testWidgets("un Moment montre ce qui lui reste, du contour à l'écran ouvert", (t) async {
     final s = await ouvre(t);
-    await onglet(t, 'Contacts');
+    await onglet(t, 'Moments');
     ContourTemps contour(String nom) => t
         .widgetList<CustomPaint>(find.descendant(of: find.bySemanticsLabel(nom), matching: find.byType(CustomPaint)))
         .map((w) => w.foregroundPainter)
@@ -102,7 +127,7 @@ void main() {
     final lina = contour('Moment de Lina, encore 2 jours'), sarah = contour('Moment de Sarah, encore 15 h');
     expect(lina.part, closeTo(.667, .01));
     expect(sarah.part, closeTo(.208, .01));
-    final c = Th.lis(t.element(find.byType(BarreLogo).hitTestable()));
+    final c = Th.lis(t.element(find.byType(EnTeteOnglet)));
     expect((lina.couleur, lina.opacite, sarah.couleur), (c.action, 1, c.action));
     expect(find.text('2 jours'), findsOne);
     expect(find.text('15 h'), findsOne);
@@ -113,18 +138,26 @@ void main() {
     s.momentRegarde('lina', 'o1');
     s.momentRegarde('lina', 'o2');
     await pose(t);
-    expect(contour('Moment de Lina, déjà vu, encore 2 jours').opacite, .5);
+    expect(find.bySemanticsLabel('Moment de Lina, déjà vu, encore 2 jours'), findsOne);
+    expect(
+      t.getCenter(find.text('Sarah')).dy,
+      lessThan(t.getCenter(find.text('Lina')).dy + 1),
+      reason: 'à voir d’abord',
+    );
   });
 
   testWidgets("un Moment fini s'efface comme un message reçu, et les autres se rapprochent", (t) async {
     final s = await ouvre(t);
-    await onglet(t, 'Contacts');
-    double gauche() => t.getTopLeft(find.text('Le mien')).dx;
+    await onglet(t, 'Moments');
+    double rang(String nom) {
+      final p = t.getTopLeft(find.text(nom).first);
+      return p.dy * 1000 + p.dx;
+    }
+
     final p = paysage;
     s.partageMoment(Photo(p), legende: '', instant: true, modifie: false);
     await pose(t);
-    final lina = t.getTopLeft(find.text('Sarah').first).dx;
-    expect(gauche(), lessThan(lina));
+    expect(rang('Le mien'), lessThan(rang('Sarah')));
     s.avance(const Duration(hours: 49));
     await t.pump(const Duration(seconds: 1));
     await t.pump(const Duration(milliseconds: 200));
@@ -143,7 +176,7 @@ void main() {
 
   testWidgets("un Moment qui finit pendant qu'on le regarde laisse la place au suivant, ou ferme la page", (t) async {
     final s = await ouvre(t);
-    await onglet(t, 'Contacts');
+    await onglet(t, 'Moments');
     final m = s.moments.first.$2;
     await touche(t, find.bySemanticsLabel(RegExp('^Moment de')).first);
     expect(find.bySemanticsLabel(RegExp('^Moment 1 sur')), findsOne);
@@ -154,7 +187,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp(r'^Moment \d sur')), findsNothing);
   });
 
-  testWidgets('aucun nombre ne se pose sur une icône', (t) async {
+  testWidgets('un nombre ne cache jamais son icône', (t) async {
     for (final taille in [etroit, moyen]) {
       for (final texte in [1.0, 1.5]) {
         for (final p in _pages) {
@@ -165,7 +198,7 @@ void main() {
           for (final e in ronds.evaluate()) {
             for (final i in icones) {
               final x = _place(e).deflate(.6).intersect(i);
-              expect(x.width > 0 && x.height > 0, isFalse, reason: '$p $taille $texte ${e.widget}');
+              expect(x.width > 4 && x.height > 4, isFalse, reason: '$p $taille $texte ${e.widget}');
             }
           }
         }

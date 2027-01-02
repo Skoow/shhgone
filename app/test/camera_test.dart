@@ -72,7 +72,7 @@ void main() {
 
   testWidgets('la barre tirée assez haut ouvre la caméra, pas avant', (t) async {
     await ouvre(t);
-    final barre = find.text('Contacts');
+    final barre = find.text('Carte');
     await t.drag(barre, const Offset(0, -50));
     await pose(t);
     expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
@@ -83,7 +83,7 @@ void main() {
 
   testWidgets('sans Moments branchés, la barre ne se tire pas', (t) async {
     await ouvre(t, branchees: {...Fonction.values}..removeAll(const [Fonction.moments, Fonction.momentsPublics]));
-    await t.drag(find.text('Contacts'), const Offset(0, -130));
+    await t.drag(find.text('Carte'), const Offset(0, -130));
     await pose(t);
     expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
   });

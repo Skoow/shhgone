@@ -24,6 +24,7 @@ import '../theme/oklch.dart';
 import 'endroits.dart';
 import 'fiche.dart';
 import 'grande_carte.dart';
+import 'mon_compte.dart';
 import 'trajet.dart';
 
 const _rouge = Color(0xFFB3203A);
@@ -49,9 +50,9 @@ class _EcranCarteState extends State<EcranCarte> {
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context), cercles = s.cercles;
     if (cercles.isEmpty) {
-      return PageTitre(
+      return PageOnglet(
         titre: 'Carte',
-        barre: const SizedBox(),
+        onCompte: () => monCompte(context),
         enfants: [
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 48, 32, 20),
@@ -78,21 +79,20 @@ class _EcranCarteState extends State<EcranCarte> {
       for (final id in _vus(s, z))
         if (s.urgence(id) != Urgence.non) s.personne(id)!.nom,
     ];
-    return PageTitre(
+    return PageOnglet(
       titre: 'Carte',
-      barre: FiltresBarre([
+      onCompte: () => monCompte(context),
+      filtres: FiltresBarre([
         for (final x in cercles) Filtre(x.nom, choisi: x == z, onTap: () => setState(() => _choisi = x.id)),
         if (cercles.length < Cercle.max)
-          Touche(
-            nom: 'Nouveau groupe sur la carte',
+          Filtre(
+            'Nouveau groupe sur la carte',
+            icone: 'plus',
+            choisi: false,
             onTap: () async {
               final id = await _nouveau(context);
               if (id != null && mounted) setState(() => _choisi = id);
             },
-            child: SizedBox.square(
-              dimension: 44,
-              child: Center(child: Ic('plus', taille: 17, couleur: c.encre)),
-            ),
           ),
       ]),
       enfants: [

@@ -93,8 +93,6 @@ class _EcranGroupeState extends State<EcranGroupe> {
         Ligne(icone, nom, valeur: effet, coche: oui, tenue: !admin, onTap: admin ? f : null);
     return PageTitre(
       titre: d.canal ? 'Canal' : 'Groupe',
-      retour: true,
-      onglets: false,
       enfants: [
         Container(
           margin: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -241,8 +239,6 @@ class EcranEntrees extends StatelessWidget {
     final s = Donnees.of(context), c = Th.of(context), d = s.discussion(id), l = d?.entrees ?? const [];
     return PageTitre(
       titre: 'Demandes',
-      retour: true,
-      onglets: false,
       enfants: [
         if (d != null && l.isNotEmpty) ...[
           Padding(
@@ -897,9 +893,7 @@ class _EcranNouveauGroupeState extends State<EcranNouveauGroupe> {
       children: [
         PageTitre(
           titre: 'Nouveau $_quoi',
-          retour: true,
           fondu: false,
-          onglets: false,
           enfants: [
             Center(
               child: _Image([

@@ -125,8 +125,8 @@ void main() {
     expect(find.text('Discussions').hitTestable(), findsWidgets);
 
     // A demande B, qui accepte.
-    await onglet(t, 'Contacts');
     Future<void> ajoute(String texte, String bouton, String dit) async {
+      if (find.byType(EditableText).evaluate().isEmpty) await ajouter(t);
       await t.enterText(find.byType(EditableText), texte);
       await pose(t);
       await touche(t, find.text(bouton));

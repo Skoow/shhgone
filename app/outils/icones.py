@@ -3,6 +3,9 @@ import json, re, pathlib, subprocess
 R = pathlib.Path(__file__).resolve().parents[2]
 src = R / "docs/conception/maquettes/lagon/icones.js"
 D = json.loads(subprocess.check_output(["node", "-e", "global.window={};eval(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));console.log(JSON.stringify(window.ICONES))", str(src)]))
+# Celles que les pages ajoutent, dont un groupe donne son trait à ses formes.
+for nom, autre, svg in re.findall(r"^ICONES(?:\.(\w+)|\[\"([^\"]+)\"\]) = '(.*)';$", (src.parent / "pages.js").read_text(), re.M):
+    D[nom or autre] = re.sub(r"<g([^>]*)>(.*?)</g>", lambda m: re.sub(r"<(\w+)", rf"<\1{m[1]}", m[2]), svg)
 def cercle(a):
     x, y, r = (float(a[k]) for k in ("cx", "cy", "r"))
     return f"M{x-r:g},{y:g}a{r:g},{r:g},0,1,0,{2*r:g},0a{r:g},{r:g},0,1,0,{-2*r:g},0Z"

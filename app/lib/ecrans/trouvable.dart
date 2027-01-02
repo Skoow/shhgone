@@ -71,8 +71,6 @@ class _Trouvable extends State<EcranTrouvable> {
     final coupe = s.sait(Fonction.coupeLien), fin = s.lienFin;
     return PageTitre(
       titre: 'Suis-je trouvable ?',
-      retour: true,
-      onglets: false,
       enfants: [
         if (r.strict)
           Groupe([

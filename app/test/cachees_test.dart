@@ -5,12 +5,6 @@ import 'package:shhgone/modele/reglages.dart';
 import 'ecrans.dart';
 import 'outils.dart';
 
-Future<void> cherche(WidgetTester t, String mot) async {
-  await t.enterText(find.byType(EditableText), mot);
-  await t.testTextInput.receiveAction(TextInputAction.search);
-  await pose(t);
-}
-
 void main() {
   setUpAll(polices);
 
@@ -42,18 +36,21 @@ void main() {
     await touche(t, find.text('Cacher'));
     expect(find.text('Papa'), findsNothing);
     expect(s.discussions.fold(0, (n, d) => n + d.nonLus), lessThan(n));
+    // L'avis passe devant l'en-tête.
+    await t.pump(const Duration(seconds: 6));
+    await pose(t);
     await cherche(t, '4818');
     expect(find.text('Aucun résultat'), findsOne);
     expect(find.text('Discussions cachées'), findsNothing);
     await cherche(t, '4817');
     expect(find.text('Discussions cachées'), findsOne);
     expect(find.text('Papa'), findsOne);
-    await onglet(t, 'Contacts');
+    await onglet(t, 'Moments');
     await onglet(t, 'Discussions');
     expect(find.text('Discussions cachées'), findsNothing);
   });
 
-  testWidgets('cachée : la personne quitte aussi Contacts et Appels', (t) async {
+  testWidgets('cachée : la personne quitte aussi les Moments, les appels et les contacts', (t) async {
     final s = await ouvre(t);
     for (final a in s.appels) {
       if (!s.contacts.any((p) => p.id == a.avec)) continue;
@@ -65,7 +62,7 @@ void main() {
     ];
     expect(noms, isNotEmpty);
     await pose(t);
-    for (final o in ['Contacts', 'Appels']) {
+    for (final o in ['Moments', 'Appels']) {
       await onglet(t, o);
       for (final p in noms) {
         expect(find.text(p.nom), findsNothing, reason: '${p.nom}, $o');
@@ -78,9 +75,8 @@ void main() {
     await touche(t, 'Fermer');
 
     // Chercher son nom de compte ne dit pas qu'elle est là.
-    await onglet(t, 'Contacts');
-    await t.enterText(find.byType(EditableText), noms.first.compte);
-    await pose(t);
+    await onglet(t, 'Discussions');
+    await ajouter(t, noms.first.compte);
     expect(find.text('Ajouter @${noms.first.compte}'), findsOne);
   });
 

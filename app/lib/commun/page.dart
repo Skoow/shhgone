@@ -16,119 +16,167 @@ import 'composants.dart';
 import 'feuille.dart';
 
 /// Hauteur de la barre des onglets, sans la marge du système.
-const hautOnglets = 64.0;
+const hautOnglets = 62.0;
 
 /// Les marges du haut et du bas, sous les encoches ; sur iPhone, la barre d'accueil laisse un peu de sa place.
 double margeHaut(BuildContext x) => max(14, MediaQuery.paddingOf(x).top - 5);
 double margeBas(BuildContext x) =>
     max(14, MediaQuery.paddingOf(x).bottom - (defaultTargetPlatform == TargetPlatform.iOS ? 10 : 0));
 
-/// Une page à titre : l'en-tête, puis ce qui défile, fondu sous la barre du bas.
-class PageTitre extends StatelessWidget {
-  const PageTitre({
+/// Un onglet : sa zone du haut, puis ce qui défile, fondu sous la barre du bas.
+class PageOnglet extends StatelessWidget {
+  const PageOnglet({
     super.key,
     required this.titre,
+    required this.onCompte,
     required this.enfants,
-    this.muet = false,
-    this.barre,
-    this.retour = false,
-    this.onRetour,
-    this.droite,
+    this.cherche,
+    this.gestes = const [],
+    this.filtres,
     this.sous,
-    this.onglets = true,
-    this.fondu = true,
     this.plus,
+    this.endormi = false,
   });
   final String titre;
-
-  /// Un onglet : la barre du bas dit déjà où l'on est. Le titre reste pour le lecteur d'écran.
-  final bool muet;
-
-  /// Dans la barre du logo, qui tient lieu d'en-tête.
-  final Widget? barre;
-  final bool retour;
-
-  /// Sans rien, « Retour » quitte la page.
-  final VoidCallback? onRetour;
-  final Widget? droite;
-
-  /// Sous le titre, sans défiler : recherche, filtres.
-  final Widget? sous;
+  final VoidCallback onCompte;
+  final Cherche? cherche;
+  final List<BoutonBarre> gestes;
   final List<Widget> enfants;
 
-  /// La barre des onglets est dessous.
-  final bool onglets;
+  /// Dans la zone du haut, sous le titre.
+  final Widget? filtres;
 
-  /// Estompe le bas de ce qui défile ; pas sous un bouton fixe.
-  final bool fondu;
+  /// Sous la zone du haut, sans défiler.
+  final Widget? sous;
   final Widget? plus;
+
+  /// La zone du haut ne répond plus.
+  final bool endormi;
 
   @override
   Widget build(BuildContext context) {
-    final etroit = MediaQuery.sizeOf(context).width <= 350;
-    final c = Th.of(context), bas = margeBas(context) + (onglets ? hautOnglets : 0);
+    final bas = margeBas(context) + hautOnglets;
     return FondPage(
       child: Stack(
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (muet || barre != null)
-                Semantics(
-                  container: true,
-                  header: true,
-                  label: titre,
-                  child: SizedBox(height: margeHaut(context)),
-                )
-              else
-                Padding(
-                  padding: EdgeInsets.fromLTRB(retour ? 14 : 26, margeHaut(context), etroit ? 16 : 26, 4),
-                  child: Row(
+              ZoneHaut(
+                child: Endormi(
+                  endormi,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (retour)
-                        Padding(
-                          padding: EdgeInsets.only(right: etroit ? 8 : 12),
-                          child: Rond(
-                            'caret-left',
-                            nom: 'Retour',
-                            onTap: onRetour ?? () => Navigator.of(context).pop(),
-                          ),
-                        ),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              titre,
-                              style: style(retour ? 31 : 34, 600, c.encre, -.75).copyWith(height: 1.1),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (droite != null)
-                        Padding(
-                          padding: EdgeInsets.only(left: etroit ? 8 : 12),
-                          child: droite,
-                        ),
+                      SizedBox(height: margeHaut(context)),
+                      EnTeteOnglet(titre, onCompte: onCompte, cherche: cherche, gestes: gestes),
+                      ?filtres,
                     ],
                   ),
                 ),
-              if (barre case final b?) ...[BarreLogo(child: b), const HorsReseau()],
+              ),
+              const HorsReseau(),
               ?sous,
               Expanded(
                 child: Fondu(
-                  bas: fondu,
                   child: ListView(
-                    padding: EdgeInsets.only(top: 8, bottom: bas + (onglets ? 32 : 70)),
+                    padding: EdgeInsets.only(top: 14, bottom: bas + 32),
                     children: enfants,
                   ),
                 ),
               ),
             ],
           ),
-          if (plus != null) Positioned(right: 18, bottom: bas + 30, child: plus!),
+          if (plus != null) Positioned(right: 21, bottom: bas + 12, child: plus!),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ce qui reste à sa place, mais ne répond plus.
+class Endormi extends StatelessWidget {
+  const Endormi(this.oui, this.child, {super.key});
+  final bool oui;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: oui,
+    child: ExcludeSemantics(
+      excluding: oui,
+      child: AnimatedOpacity(duration: t2, opacity: oui ? .35 : 1, child: child),
+    ),
+  );
+}
+
+/// Une page à titre : l'en-tête, puis ce qui défile.
+class PageTitre extends StatelessWidget {
+  const PageTitre({
+    super.key,
+    required this.titre,
+    required this.enfants,
+    this.onRetour,
+    this.droite,
+    this.sous,
+    this.fondu = true,
+  });
+  final String titre;
+
+  /// Sans rien, « Retour » quitte la page.
+  final VoidCallback? onRetour;
+  final Widget? droite;
+
+  /// Sous le titre, sans défiler.
+  final Widget? sous;
+  final List<Widget> enfants;
+
+  /// Estompe le bas de ce qui défile ; pas sous un bouton fixe.
+  final bool fondu;
+
+  @override
+  Widget build(BuildContext context) {
+    final etroit = MediaQuery.sizeOf(context).width <= 350, c = Th.of(context);
+    return FondPage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, margeHaut(context), etroit ? 16 : 26, 4),
+            child: Row(
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(right: etroit ? 8 : 12),
+                  child: Rond('caret-left', nom: 'Retour', onTap: onRetour ?? () => Navigator.of(context).pop()),
+                ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(titre, style: style(27, 700, c.encre, -.54).copyWith(height: 1.2)),
+                    ),
+                  ),
+                ),
+                if (droite != null)
+                  Padding(
+                    padding: EdgeInsets.only(left: etroit ? 8 : 12),
+                    child: droite,
+                  ),
+              ],
+            ),
+          ),
+          ?sous,
+          Expanded(
+            child: Fondu(
+              bas: fondu,
+              child: ListView(
+                padding: EdgeInsets.only(top: 8, bottom: margeBas(context) + 70),
+                children: enfants,
+              ),
+            ),
+          ),
         ],
       ),
     );

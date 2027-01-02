@@ -24,8 +24,6 @@ class EcranVerrouillage extends StatelessWidget {
         jamais = i == Choix.delai.valeurs.length - 1;
     return PageTitre(
       titre: 'Verrouillage',
-      retour: true,
-      onglets: false,
       enfants: [
         EnTete(
           'lock-simple!',

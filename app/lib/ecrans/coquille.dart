@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
-import '../commun/avatar.dart';
+import '../commun/barre.dart';
 import '../commun/barre_systeme.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -13,24 +13,20 @@ import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'appels.dart';
 import 'carte.dart';
-import 'contacts.dart';
 import 'discussions.dart';
-import 'identites.dart';
 import 'moments.dart';
-import 'reglages.dart';
 
 enum Onglet {
   appels('phone', 'Appels'),
+  moments('moments', 'Moments'),
   carte('map-trifold', 'Carte'),
-  contacts('users', 'Contacts'),
-  discussions('chat-circle-dots', 'Discussions'),
-  reglages('gear-six', 'Réglages');
+  discussions('chat-circle-dots', 'Discussions');
 
   const Onglet(this.icone, this.nom);
   final String icone, nom;
 }
 
-/// Les onglets et leur barre. La carte et les appels n'ont le leur que s'ils marchent.
+/// Les onglets et leur barre. Seules les discussions ont toujours le leur.
 class Coquille extends StatefulWidget {
   const Coquille({super.key});
   @override
@@ -64,44 +60,25 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     if (!MediaQuery.disableAnimationsOf(context)) _arrive.forward(from: 0);
   }
 
-  /// Tenir un onglet : le geste rapide de sa page.
-  VoidCallback? _tient(Onglet o) {
-    final s = Donnees.of(context);
-    void choisis() {
-      _va(o);
-      setState(() => _choisit = true);
-    }
-
-    return switch (o) {
-      Onglet.reglages when s.sait(Fonction.identites) => () => mesIdentites(context),
-      Onglet.discussions when s.discussions.isNotEmpty && (s.sait(Fonction.archives) || s.sait(Fonction.suppression)) =>
-        choisis,
-      Onglet.appels when s.appels.any((a) => !s.cachee(a.avec)) => choisis,
-      _ => null,
-    };
-  }
-
+  void _choisis() => setState(() => _choisit = true);
   void _finit() => setState(() => _choisit = false);
 
   Widget _page(Onglet o) => switch (o) {
-    Onglet.appels => EcranAppels(choisit: _choisit && o == _ici, onFini: _finit),
-    Onglet.discussions => EcranDiscussions(choisit: _choisit && o == _ici, onFini: _finit),
-    Onglet.contacts => const EcranContacts(),
+    Onglet.appels => EcranAppels(choisit: _choisit && o == _ici, onChoisit: _choisis, onFini: _finit),
+    Onglet.moments => const EcranMoments(),
     Onglet.carte => const EcranCarte(),
-    Onglet.reglages => const EcranReglages(),
+    Onglet.discussions => EcranDiscussions(choisit: _choisit && o == _ici, onChoisit: _choisis, onFini: _finit),
   };
 
-  Widget _notre(Source s, List<Onglet> l) => Positioned(
-    left: 12,
-    right: 12,
-    bottom: margeBas(context),
-    child: momentsOuverts(s)
-        ? _Hisse(
-            onHisse: () => nouveauMoment(context),
-            child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient, poignee: true),
-          )
-        : _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
-  );
+  Widget _notre(Source s, List<Onglet> l) {
+    final barre = _Barre(l, ici: _ici, onVa: _va);
+    return Positioned(
+      left: 21,
+      right: 21,
+      bottom: margeBas(context),
+      child: momentsOuverts(s) ? _Hisse(onHisse: () => nouveauMoment(context), child: barre) : barre,
+    );
+  }
 
   Widget _systeme(Source s, List<Onglet> l) => Positioned(
     left: 0,
@@ -113,16 +90,21 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
         for (final o in l)
           (
             nom: o.nom,
-            dit: _annonce(s, o).$2,
+            dit: _annonce(s, o).dit,
             icone: o.icone,
             plein: o == Onglet.carte ? o.icone : '${o.icone}!',
-            nombre: o == _ici ? 0 : _annonce(s, o).$1,
+            nombre: o == _ici
+                ? null
+                : switch (_annonce(s, o)) {
+                    (point: true, nombre: _, dit: _) => '',
+                    (nombre: > 0 && final n, point: _, dit: _) => '${min(n, 99)}',
+                    _ => null,
+                  },
             alerte: o == Onglet.appels,
           ),
       ],
       ici: l.indexOf(_ici),
       onVa: (n) => _va(l[n]),
-      onTient: (n) => _tient(l[n])?.call(),
       onHisse: momentsOuverts(s) ? () => nouveauMoment(context) : null,
     ),
   );
@@ -134,8 +116,9 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
       for (final o in Onglet.values)
         if (switch (o) {
           Onglet.appels => s.sait(Fonction.appels),
+          Onglet.moments => momentsOuverts(s),
           Onglet.carte => s.sait(Fonction.carte),
-          _ => true,
+          Onglet.discussions => true,
         })
           o,
     ];
@@ -176,29 +159,21 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
   }
 }
 
-/// Ce qu'un onglet annonce : un nombre, et de quoi.
-(int, String) _annonce(Source s, Onglet o) {
+/// Ce qu'un onglet annonce : un nombre, ou un point.
+({int nombre, bool point, String dit}) _annonce(Source s, Onglet o) {
   switch (o) {
     case Onglet.appels:
       final n = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque && !s.cachee(a.avec)).length;
-      return (n, n > 0 ? 'Appels, $n manqué${n > 1 ? 's' : ''}' : o.nom);
-    case Onglet.contacts:
-      final n = s.demandes.length;
-      return (n, n > 0 ? 'Contacts, $n demande${n > 1 ? 's' : ''}' : o.nom);
-    case Onglet.reglages:
-      final n = _autres(s).fold(0, (n, i) => n + i.nonLus);
-      return (n, n > 0 ? 'Réglages, $n non lus sur les autres identités' : o.nom);
+      return (nombre: n, point: false, dit: n > 0 ? 'Appels, $n manqué${n > 1 ? 's' : ''}' : o.nom);
+    case Onglet.moments:
+      final neufs = s.moments.any((m) => !s.cachee(m.$1.id) && !s.momentsVus(m.$1.id));
+      return (nombre: 0, point: neufs, dit: neufs ? 'Moments, du nouveau' : o.nom);
     case _:
-      return (0, o.nom);
+      return (nombre: 0, point: false, dit: o.nom);
   }
 }
 
-List<Identite> _autres(Source s) => [
-  for (final i in s.identites)
-    if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
-];
-
-/// La barre tirée vers le haut par sa poignée, depuis n'importe quel onglet, ouvre l'appareil photo d'un Moment.
+/// La barre tirée vers le haut, depuis n'importe quel onglet, ouvre l'appareil photo d'un Moment.
 class _Hisse extends StatefulWidget {
   const _Hisse({required this.onHisse, required this.child});
   final VoidCallback onHisse;
@@ -280,76 +255,49 @@ class _HisseState extends State<_Hisse> with SingleTickerProviderStateMixin {
 }
 
 class _Barre extends StatelessWidget {
-  const _Barre(this.onglets, {required this.ici, required this.onVa, required this.onTient, this.poignee = false});
+  const _Barre(this.onglets, {required this.ici, required this.onVa});
   final List<Onglet> onglets;
-  final bool poignee;
   final Onglet ici;
   final ValueChanged<Onglet> onVa;
-  final VoidCallback? Function(Onglet) onTient;
 
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context);
-    final autres = _autres(s);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Verre(
-          rayon: 34,
+          rayon: hautOnglets / 2,
           child: SizedBox(
             height: hautOnglets,
             child: LayoutBuilder(
               builder: (_, b) {
-                final large = (b.maxWidth - 16) / onglets.length, rang = onglets.indexOf(ici);
+                final large = (b.maxWidth - 8) / onglets.length, rang = onglets.indexOf(ici);
                 return Stack(
                   children: [
-                    if (poignee)
-                      Positioned(
-                        top: 3,
-                        left: b.maxWidth / 2 - 19,
-                        child: Container(
-                          width: 38,
-                          height: 3.5,
-                          decoration: BoxDecoration(
-                            color: c.encre.withValues(alpha: .26),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
                     AnimatedPositioned(
                       duration: t3,
                       curve: vite,
                       left: 4 + large * rang,
                       top: 4,
-                      width: large + 8,
+                      width: large,
                       height: hautOnglets - 8,
-                      child: AnimatedOpacity(
-                        duration: t2,
-                        opacity: ici == Onglet.reglages ? 0 : 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(color: c.creuxGlace, borderRadius: BorderRadius.circular(30)),
-                        ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: c.creuxGlace, borderRadius: BorderRadius.circular(27)),
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final o in onglets)
                             Expanded(
                               child: Touche(
-                                nom: _annonce(s, o).$2,
+                                nom: _annonce(s, o).dit,
                                 choisi: o == ici,
                                 onTap: () => onVa(o),
-                                onLongPress: onTient(o),
-                                child: o == Onglet.reglages
-                                    ? _Moi(
-                                        s.identites.firstWhere((i) => i.personne.id == s.moi.id),
-                                        autres,
-                                        ici: o == ici,
-                                      )
-                                    : _Onglet(o, ici: o == ici, nombre: o == ici ? 0 : _annonce(s, o).$1),
+                                child: _Onglet(o, ici: o == ici),
                               ),
                             ),
                         ],
@@ -422,14 +370,14 @@ class _GesteState extends State<_Geste> with SingleTickerProviderStateMixin {
 }
 
 class _Onglet extends StatelessWidget {
-  const _Onglet(this.o, {required this.ici, required this.nombre});
+  const _Onglet(this.o, {required this.ici});
   final Onglet o;
   final bool ici;
-  final int nombre;
 
   @override
   Widget build(BuildContext context) {
     final c = Th.of(context), encre = ici ? c.action : c.encre;
+    final a = _annonce(Donnees.of(context), o), nombre = ici ? 0 : a.nombre;
     final plein = ici && o != Onglet.carte;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -442,10 +390,11 @@ class _Onglet extends StatelessWidget {
               ici: ici,
               child: Ic(plein ? '${o.icone}!' : o.icone, taille: 26, couleur: encre),
             ),
+            if (a.point && !ici) const Positioned(left: 24, top: -4, child: Point()),
             if (nombre > 0)
               Positioned(
-                left: 26,
-                top: -1,
+                left: 23,
+                top: -5,
                 child: Nombre(
                   nombre,
                   fond: o == Onglet.appels ? c.manque : null,
@@ -470,69 +419,4 @@ class _Onglet extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Ma photo, cerclée de la couleur de l'identité, et les non lus des autres identités.
-class _Moi extends StatelessWidget {
-  const _Moi(this.moi, this.autres, {required this.ici});
-  final Identite moi;
-  final List<Identite> autres;
-  final bool ici;
-
-  @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: const Alignment(0, -.35),
-    child: Row(
-      spacing: 5,
-      children: [
-        _Geste(
-          Onglet.reglages,
-          ici: ici,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                left: -5,
-                top: -5,
-                right: -5,
-                bottom: -5,
-                child: AnimatedScale(
-                  scale: ici ? 1 : 0,
-                  duration: t3,
-                  curve: vite,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: Th.of(context).creux),
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Color(moi.couleur), width: 2.5),
-                ),
-                child: Avatar(moi.personne, taille: 35, rond: true, bouclier: false),
-              ),
-            ],
-          ),
-        ),
-        if (autres.isNotEmpty)
-          Column(
-            spacing: 2,
-            children: [
-              for (final i in autres.take(2))
-                Nombre(
-                  i.nonLus,
-                  fond: Color(i.couleur),
-                  encre: const Color(0xFFFFFFFF),
-                  haut: 17,
-                  large: 22,
-                  corps: 11,
-                ),
-            ],
-          ),
-      ],
-    ),
-  );
 }

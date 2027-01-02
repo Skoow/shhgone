@@ -11,12 +11,12 @@ void main() {
   testWidgets('ajouter quelqu\'un par son nom de compte, et dire ce que ça donne', (t) async {
     final s = await ouvre(t);
     Future<void> ajoute(String nom) async {
+      if (find.byType(EditableText).evaluate().isEmpty) await ajouter(t);
       await t.enterText(find.byType(EditableText), nom);
       await pose(t);
       await touche(t, find.text('Ajouter @$nom'));
     }
 
-    await onglet(t, 'Contacts');
     await ajoute('personne_ici');
     expect(find.text('Aucun compte à ce nom'), findsOne);
     await t.pump(const Duration(seconds: 10));
@@ -30,6 +30,7 @@ void main() {
     await t.pump(const Duration(seconds: 10));
 
     // Un contact, ou un nom impossible : rien à ajouter.
+    await ajouter(t);
     for (final x in [s.contacts.first.compte, 'a b']) {
       await t.enterText(find.byType(EditableText), x);
       await pose(t);
@@ -45,10 +46,10 @@ void main() {
     expect(find.bySemanticsLabel('Copier le lien'), findsNothing);
     await t.tapAt(const Offset(180, 60));
     await pose(t);
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < 3; i++) {
       await touche(t, 'Retour');
     }
-    await onglet(t, 'Contacts');
+    await ajouter(t);
     await touche(t, 'Mon QR code');
     expect(find.text('Pas de réseau'), findsOne);
     s.refuse = false;

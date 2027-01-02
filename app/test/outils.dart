@@ -82,6 +82,39 @@ Future<void> gardeClef(WidgetTester t) async {
 
 Future<void> onglet(WidgetTester t, String nom) => touche(t, find.bySemanticsLabel(RegExp('^$nom')).hitTestable().last);
 
+/// La loupe d'un onglet, puis un mot.
+Future<void> cherche(WidgetTester t, String mot) async {
+  if (find.byType(EditableText).evaluate().isEmpty) await touche(t, 'Rechercher');
+  await t.enterText(find.byType(EditableText), mot);
+  await t.testTextInput.receiveAction(TextInputAction.search);
+  await pose(t);
+}
+
+/// Retour aux onglets, pages et feuilles fermées.
+Future<void> accueil(WidgetTester t) async {
+  t.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
+  await pose(t);
+}
+
+Future<void> parametres(WidgetTester t) async {
+  await touche(t, find.bySemanticsLabel(RegExp('^Mon compte')));
+  await touche(t, find.text('Paramètres'));
+}
+
+/// Plusieurs lignes de la page, par le menu du compte.
+Future<void> choisis(WidgetTester t) async {
+  await touche(t, find.bySemanticsLabel(RegExp('^Mon compte')));
+  await touche(t, find.textContaining('Sélectionner des'));
+}
+
+/// La feuille d'ajout, et ce qu'on y tape.
+Future<void> ajouter(WidgetTester t, [String? texte]) async {
+  await touche(t, 'Ajouter un contact');
+  if (texte == null) return;
+  await t.enterText(find.byType(EditableText).last, texte);
+  await pose(t);
+}
+
 /// Le milieu d'un mot à l'écran.
 Offset mot(WidgetTester t, String texte, String quoi) {
   final p = t.renderObject<RenderParagraph>(
