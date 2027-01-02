@@ -177,7 +177,8 @@ void main() {
     });
 
     // A écrit par l'écran ; B répond ; A le lit en regardant.
-    await touche(t, find.text('@bruno_y'));
+    await touche(t, 'Nouvelle discussion');
+    await touche(t, find.bySemanticsLabel(RegExp('^Écrire à ')));
     await attend(() => a.contacts.single.id == idB && find.byType(EditableText).evaluate().isNotEmpty, 'conversation');
     await t.enterText(find.byType(EditableText), 'Salut Bruno');
     await pose(t);
