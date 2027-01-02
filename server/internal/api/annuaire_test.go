@@ -253,7 +253,7 @@ func (e envCompte) jetonsAnnuaire(t testing.TB, session, sorte string, n int) []
 }
 
 // fenetre : une fenêtre de recherche ouverte avec un jeton du compte de session.
-func (e envCompte) fenetre(t *testing.T, session string) string {
+func (e envCompte) fenetre(t testing.TB, session string) string {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/directory/window", body: mustJSON(map[string]any{"jeton": e.jetonsAnnuaire(t, session, "recherche", 1)[0]})})
 	d := jsonOf(t, w)

@@ -127,7 +127,7 @@ func (e envCompte) publierMoment(t testing.TB, x gens) (m, octets []byte) {
 	return m, octets
 }
 
-func (e envCompte) lister(t *testing.T, x gens, fenetre string) []any {
+func (e envCompte) lister(t testing.TB, x gens, fenetre string) []any {
 	t.Helper()
 	w := e.poster("/api/moments/list", map[string]any{"fenetre": fenetre, "ik": enc.EncodeToString(x.ik())})
 	d := jsonOf(t, w)

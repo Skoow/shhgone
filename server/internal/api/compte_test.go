@@ -196,7 +196,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 }
 
 // recup : POST recup réussi ; rend le jeton de session.
-func (e envCompte) recup(t *testing.T, remote string, in inscrit) string {
+func (e envCompte) recup(t testing.TB, remote string, in inscrit) string {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote,
 		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR}))})

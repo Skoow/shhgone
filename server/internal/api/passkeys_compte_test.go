@@ -19,7 +19,7 @@ import (
 // compte par passkey §3.5, §6.4).
 
 // etapeOptions : { etape, options } d'une réponse.
-func etapeOptions(t *testing.T, body []byte) (string, json.RawMessage) {
+func etapeOptions(t testing.TB, body []byte) (string, json.RawMessage) {
 	t.Helper()
 	var d struct {
 		Etape   string          `json:"etape"`
@@ -33,7 +33,7 @@ func etapeOptions(t *testing.T, body []byte) (string, json.RawMessage) {
 
 // ajouter : passkeys/debut puis passkeys/fin avec un nouvel authentificateur ; rend le code et
 // l'authentificateur.
-func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webauthntest.Authentificateur, *webauthntest.Passkey) {
+func (e envCompte) ajouter(t testing.TB, s string, alg int) (int, string, *webauthntest.Authentificateur, *webauthntest.Passkey) {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(s), body: []byte(`{}`)})
 	if w.Code != 200 {
@@ -51,7 +51,7 @@ func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webau
 }
 
 // reauth : reauth/begin puis reauth/finish avec la passkey p de a.
-func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
+func (e envCompte) reauth(t testing.TB, s string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: []byte(`{"but":"compte"}`)})
 	expect(t, w, 200, "")
