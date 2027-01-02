@@ -1055,6 +1055,49 @@ func TestPurgeParLots(t *testing.T) {
 	}
 }
 
+// Le choix des boîtes échues parcourt la table hors de l'écriture ; celle-ci ne passe que par la clé.
+func TestPurgerBoitesSansParcours(t *testing.T) {
+	b := nouveauBanc(t)
+	rows, err := b.db.Query(`EXPLAIN QUERY PLAN DELETE FROM boites WHERE boite IN `+lotBoites, 0, 0, "[]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x int
+		var plan string
+		if err := rows.Scan(&x, &x, &x, &plan); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(plan, "SCAN boites") {
+			t.Error(plan)
+		}
+	}
+}
+
+// Seules partent les boîtes du lot encore échues au moment d'écrire : ni une boîte utilisée entre-temps, ni une boîte hors du lot.
+func TestPurgerBoiteRouverte(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	_, hors := b.boite(t, l)
+	e, _ := b.boite(t, l)
+	b.deposer(t, e, trames(1))
+	_, vide := b.boite(t, l)
+	b.clk.Add(JoursVide * 24 * time.Hour)
+	_, neuve := b.boite(t, l)
+	j := b.clk.Now().Unix() / jourS
+	_, utilisee := deriver(e)
+	if err := b.s.effacerBoites(j, [][16]byte{vide, neuve, utilisee}); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites WHERE boite IN (?,?,?)`, hors[:], neuve[:], utilisee[:]); n != 3 {
+		t.Fatal(n)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites`); n != 3 {
+		t.Fatal(n)
+	}
+}
+
 // La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : gardée au 429e jour après
 // lui, qu'il ait été écrit ou non ; un abonnement n'écrit que si le jour gardé a plus de 7 jours.
 func TestBoiteGardeeSiOuverte(t *testing.T) {

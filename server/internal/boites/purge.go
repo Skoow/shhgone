@@ -1,6 +1,9 @@
 package boites
 
 import (
+	"encoding/hex"
+	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -33,6 +36,12 @@ var crochetPurge func()
 // rang) : pour chaque boîte, ses plus petits rangs (le jour croît avec le rang).
 const lotEchues = `SELECT boite, rang FROM trames WHERE jour <= ?1 ORDER BY jour, boite, rang LIMIT ?2`
 
+// echue : condition d'une boîte à effacer.
+const echue = `(rang = 0 AND canal = 0 AND cree <= ?1 OR (rang > 0 OR canal = 1) AND dernier <= ?2)`
+
+// lotBoites : celles du lot ?3 (tableau JSON d'hexadécimaux) encore échues.
+const lotBoites = `(SELECT boite FROM boites WHERE boite IN (SELECT unhex(value) FROM json_each(?3)) AND ` + echue + `)`
+
 // Purger : trames d'au moins JoursTrames jours effacées par lots, le plus grand rang ainsi effacé gardé par boîte
 // (trou) dans la transaction du lot, et toute trame de rang inférieur avec lui (déposée avant, sous une horloge en
 // avance corrigée depuis) ; puis boîtes échues effacées par lots (JoursBoite, JoursVide), et morceaux des points
@@ -64,31 +73,14 @@ func (s *Service) Purger(maintenant time.Time) error {
 	if err := s.purgerCanaux(j); err != nil {
 		return err
 	}
-	for n := int64(PurgeLot); n == PurgeLot; {
-		var points, canaux int64
-		err := s.tx(func(tx *store.Tx) error {
-			const echues = `(SELECT boite FROM boites WHERE rang = 0 AND canal = 0 AND cree <= ?1 OR (rang > 0 OR canal = 1) AND dernier <= ?2
-				ORDER BY rowid LIMIT ?3)`
-			// Les morceaux de point partent avec leur boîte (ON DELETE CASCADE).
-			if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite IN `+echues,
-				j-JoursVide, j-JoursBoite, PurgeLot).Scan(&points); err != nil {
-				return err
-			}
-			var err error
-			if canaux, err = poidsCanaux(tx, `boite IN `+echues, j-JoursVide, j-JoursBoite, PurgeLot); err != nil {
-				return err
-			}
-			r, err := tx.Exec(`DELETE FROM boites WHERE boite IN `+echues, j-JoursVide, j-JoursBoite, PurgeLot)
-			if err != nil {
-				return err
-			}
-			n, err = r.RowsAffected()
-			return err
-		})
-		if err != nil {
+	ids, err := idsFichiers(s.lecture, `SELECT boite FROM boites WHERE `+echue, j-JoursVide, j-JoursBoite)
+	if err != nil {
+		return err
+	}
+	for lot := range slices.Chunk(ids, PurgeLot) {
+		if err := s.effacerBoites(j, lot); err != nil {
 			return err
 		}
-		s.octets.Add(-points*TaillePoint - canaux)
 	}
 	for n := int64(purgePoints); n == purgePoints; {
 		var points int64
@@ -113,5 +105,37 @@ func (s *Service) Purger(maintenant time.Time) error {
 		}
 		s.octets.Add(-points * TaillePoint)
 	}
+	return nil
+}
+
+// effacerBoites : boîtes du lot encore échues au moment d'écrire, effacées avec leurs lecteurs, trames et points
+// (cascade). Le lot se choisit hors de l'écriture : le parcours de la table entière retiendrait les dépôts.
+func (s *Service) effacerBoites(j int64, lot [][16]byte) error {
+	hexa := make([]string, len(lot))
+	for i, id := range lot {
+		hexa[i] = hex.EncodeToString(id[:])
+	}
+	l, err := json.Marshal(hexa)
+	if err != nil {
+		return err
+	}
+	liste := string(l)
+	var points, canaux int64
+	err = s.tx(func(tx *store.Tx) error {
+		if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite IN `+lotBoites,
+			j-JoursVide, j-JoursBoite, liste).Scan(&points); err != nil {
+			return err
+		}
+		var err error
+		if canaux, err = poidsCanaux(tx, `boite IN `+lotBoites, j-JoursVide, j-JoursBoite, liste); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM boites WHERE boite IN `+lotBoites, j-JoursVide, j-JoursBoite, liste)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.octets.Add(-points*TaillePoint - canaux)
 	return nil
 }
