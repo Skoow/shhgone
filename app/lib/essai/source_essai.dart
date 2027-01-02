@@ -2010,14 +2010,20 @@ class SourceEssai extends Source {
   Future<Uint8List?> image(Piece p) async => paysage;
 
   @override
-  void partageMoment(
+  Future<Publication> partageMoment(
     Photo p, {
     required String legende,
     required bool instant,
     required bool modifie,
     List<String> pour = const [],
     bool public = false,
-  }) {
+  }) async {
+    if (refuse) return Publication.refusee;
+    if (_coupe) {
+      _aReprendre = () =>
+          partageMoment(p, legende: legende, instant: instant, modifie: modifie, pour: pour, public: public);
+      return Publication.coupee;
+    }
     final n = maintenant,
         vu = {
           for (final k in _categories)
@@ -2043,6 +2049,63 @@ class SourceEssai extends Source {
       ),
     ];
     notifyListeners();
+    return Publication.faite;
+  }
+
+  Future<Publication> Function()? _aReprendre;
+  @override
+  Future<Publication> reprendsMoment() => _aReprendre!();
+
+  late final _publics = {
+    _zoe.id: [
+      for (final h in const [3, 1])
+        Moment(
+          id: 'p$h',
+          image: paysage,
+          instant: false,
+          heure: maintenant.subtract(Duration(hours: h)),
+          fin: maintenant.add(vieMoment - Duration(hours: h)),
+          public: true,
+        ),
+    ],
+  };
+  @override
+  List<Moment> momentsPublics(String personne) => _publics[personne] ?? const [];
+
+  @override
+  Future<bool> signaleMoment(String personne, String moment, int motif) async {
+    if (refuse) return false;
+    _signales++;
+    _publics[personne] = [..._publics[personne]!.where((m) => m.id != moment)];
+    notifyListeners();
+    return true;
+  }
+
+  /// Mon dernier Moment public a été signalé.
+  void masque(int motif, {Contestation contestation = Contestation.aucune}) {
+    final m = _miens.removeLast();
+    _miens = [
+      ..._miens,
+      Moment(
+        id: m.id,
+        image: m.image,
+        heure: m.heure,
+        fin: m.fin,
+        instant: m.instant,
+        public: true,
+        etat: EtatMoment.masque,
+        motif: motif,
+        contestation: contestation,
+      ),
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> contesteMoment(String moment, String texte) async {
+    if (refuse) return false;
+    masque(_miens.last.motif!, contestation: Contestation.attend);
+    return true;
   }
 
   /// Quelqu'un que je n'ai plus dans mes contacts a vu mon dernier Moment.

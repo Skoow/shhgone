@@ -16,29 +16,32 @@ import 'fiche.dart';
 /// recevoir.
 Future<void> signale(BuildContext context, Personne p) {
   final s = Donnees.lis(context);
-  if (s.peutSignaler) return feuille(context, titre: 'Signaler ${p.nom}', contenu: (_) => _Signalement(p));
-  return feuille(
-    context,
-    titre: 'Signalements en pause',
-    contenu: (f) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 18,
-      children: [
-        _aide(f, 'Limite de 3 signalements par jour atteinte.'),
-        Gros(
-          'Bloquer ${p.nom}',
-          genre: Genre.danger,
-          onTap: () {
-            final nav = Navigator.of(f)..popUntil((r) => r.isFirst);
-            bloqueDit(nav.context, s, p);
-          },
-        ),
-      ],
-    ),
-  );
+  return s.peutSignaler
+      ? feuille(context, titre: 'Signaler ${p.nom}', contenu: (_) => _Signalement(p))
+      : signalementsEnPause(context, p);
 }
 
-Widget _aide(BuildContext context, String t) =>
+Future<void> signalementsEnPause(BuildContext context, Personne p) => feuille(
+  context,
+  titre: 'Signalements en pause',
+  contenu: (f) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 18,
+    children: [
+      aide(f, 'Limite de 3 signalements par jour atteinte.'),
+      Gros(
+        'Bloquer ${p.nom}',
+        genre: Genre.danger,
+        onTap: () {
+          final s = Donnees.lis(f), nav = Navigator.of(f)..popUntil((r) => r.isFirst);
+          bloqueDit(nav.context, s, p);
+        },
+      ),
+    ],
+  ),
+);
+
+Widget aide(BuildContext context, String t) =>
     Text(t, style: style(15.5, 400, Th.of(context).gris).copyWith(height: 1.45));
 
 class _Signalement extends StatefulWidget {
@@ -102,21 +105,13 @@ class _SignalementState extends State<_Signalement> {
         ),
         const SizedBox(height: 6),
         for (final (i, m) in _motifs.indexed)
-          Touche(
+          LigneMotif(
+            m,
             choisi: i == _motif,
             onTap: () => setState(() {
               _motif = i;
               if (_sansPhoto.contains(i)) _photos = [];
             }),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                children: [
-                  Expanded(child: Text(m, style: style(16, 500, c.encre))),
-                  Rad(i == _motif),
-                ],
-              ),
-            ),
           ),
         const SizedBox(height: 8),
         Case(
@@ -154,45 +149,76 @@ class _SignalementState extends State<_Signalement> {
   }
 }
 
+class LigneMotif extends StatelessWidget {
+  const LigneMotif(this.motif, {super.key, required this.choisi, required this.onTap});
+  final String motif;
+  final bool choisi;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Touche(
+    choisi: choisi,
+    onTap: onTap,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(child: Text(motif, style: style(16, 500, Th.of(context).encre))),
+          Rad(choisi),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Ce qui est grave, et qui appeler.
+class Recours extends StatelessWidget {
+  const Recours(this.texte, this.numeros, {super.key});
+  final String texte;
+  final List<String> numeros;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: melange(c.danger, c.carte, .1), borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        spacing: 14,
+        children: [
+          Ic('warning-circle', taille: 22, couleur: c.danger),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(texte, style: style(15, 400, c.encre).copyWith(height: 1.4)),
+                for (final n in numeros) Text(n, style: style(15, 700, c.danger).copyWith(height: 1.4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 Future<void> _envoye(BuildContext context, {required bool enfant}) => feuille(
   context,
   titre: 'Signalement envoyé',
-  contenu: (f) {
-    final c = Th.of(f), gras = style(15, 700, c.danger).copyWith(height: 1.4);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _aide(f, "Demande reçue. Une personne de notre équipe l'examinera."),
-        Container(
-          margin: const EdgeInsets.symmetric(vertical: 16),
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(color: melange(c.danger, c.carte, .1), borderRadius: BorderRadius.circular(20)),
-          child: Row(
-            spacing: 14,
-            children: [
-              Ic('warning-circle', taille: 22, couleur: c.danger),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
-                  children: [
-                    Text(
-                      "Si c'est grave, une plainte peut aussi être déposée, à la police ou à la gendarmerie. Notre "
-                      'blocage ne remplace pas une plainte.',
-                      style: style(15, 400, c.encre).copyWith(height: 1.4),
-                    ),
-                    Text('En danger\u202F: appeler le 17', style: gras),
-                    if (enfant) Text('Pour un enfant\u202F: le 119', style: gras),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Gros("J'ai compris", onTap: () => Navigator.of(f).pop()),
-      ],
-    );
-  },
+  contenu: (f) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      aide(f, "Demande reçue. Une personne de notre équipe l'examinera."),
+      Recours(
+        "Si c'est grave, une plainte peut aussi être déposée, à la police ou à la gendarmerie. Notre blocage ne "
+        'remplace pas une plainte.',
+        ['En danger\u202F: appeler le 17', if (enfant) 'Pour un enfant\u202F: le 119'],
+      ),
+      Gros("J'ai compris", onTap: () => Navigator.of(f).pop()),
+    ],
+  ),
 );
 
 class _LignePhotos extends StatelessWidget {

@@ -52,7 +52,7 @@ typedef Lance = Future<Hote> Function({
 /// Le vrai compte, par le vrai moteur. Chaque vue du moteur remplace la précédente ; un geste est une
 /// demande, et l'écran ne change que quand le moteur l'a faite.
 class SourceMoteur extends SansMoteur {
-  SourceMoteur._(this._site, this._medias, this._essais, this._media);
+  SourceMoteur._(this._site, this._medias, this._essais, this._media, this._clePro);
   final Uri _site;
   final Medias _medias;
 
@@ -61,6 +61,9 @@ class SourceMoteur extends SansMoteur {
 
   /// Rien : pas d'appel sur ce téléphone, ni à l'écran ni au micro.
   final MediaAppel? _media;
+
+  /// Clé publique du propriétaire, qui seul lit une contestation. Rien : on ne conteste pas encore.
+  final Uint8List? _clePro;
 
   @override
   late final Set<Fonction> branchees = {
@@ -81,6 +84,8 @@ class SourceMoteur extends SansMoteur {
       Fonction.documents,
       Fonction.identites,
       if (_media != null) Fonction.appels,
+      Fonction.momentsPublics,
+      if (_clePro != null) Fonction.contesteMoment,
     ],
   };
 
@@ -91,10 +96,11 @@ class SourceMoteur extends SansMoteur {
     String? bibliotheque,
     Medias medias = const MediasNatifs(),
     MediaAppel? appels,
+    Uint8List? cleContestation,
     bool essais = false,
     @visibleForTesting Lance? lance,
   }) async {
-    final s = SourceMoteur._(site, medias, essais, essais ? appels : null);
+    final s = SourceMoteur._(site, medias, essais, essais ? appels : null, cleContestation);
     s._hote = await (lance ?? Hote.lance)(
       site: site,
       plateforme: plateforme,
@@ -321,6 +327,10 @@ class SourceMoteur extends SansMoteur {
     _premiersLus.clear();
     _messages.clear();
     _demandees.clear();
+    _moments.clear();
+    _cherches.clear();
+    _enPublication = null;
+    _oublieMoments();
   }
 
   @override
@@ -767,7 +777,9 @@ class SourceMoteur extends SansMoteur {
   static const _patience = Duration(minutes: 1);
 
   /// Attendent un geste de la personne, ou durent autant que le fichier ou l'historique.
-  static const _sansDelai = {'prouver', 'supprimer', 'joindre', 'nettoyer'};
+  static const _sansDelai = {
+    'prouver', 'supprimer', 'joindre', 'nettoyer', 'publier_moment', 'reprendre_moment', 'ouvrir_moment', //
+  };
 
   /// À l'identité montrée, sauf si [champs] en nomme une : un geste commencé sous l'une ne finit pas sous une autre.
   Future<Action> _envoie(String quoi, [Action champs = const {}, Uint8List? octets]) =>
@@ -1732,6 +1744,166 @@ class SourceMoteur extends SansMoteur {
     } on Refus {
       return null;
     }
+  }
+
+  // ------------------------------------------------------------ Moments publics
+
+  /// Par personne, les miens compris ; en mémoire seulement, jusqu'à leur fin.
+  final _moments = <String, List<Moment>>{};
+  final _cherches = <String, DateTime>{};
+  Timer? _finMoments;
+
+  void _oublieMoments() {
+    final n = maintenant;
+    for (final l in _moments.values) {
+      l.removeWhere((m) => !m.fin.isAfter(n));
+    }
+    final fins = [for (final l in _moments.values) ...l.map((m) => m.fin.difference(n))]..sort();
+    _finMoments?.cancel();
+    _finMoments = fins.isEmpty ? null : Timer(fins.first + const Duration(seconds: 1), _oublieMoments);
+  }
+
+  @override
+  List<Moment> get mesMoments => momentsPublics(moi.id);
+  @override
+  List<Moment> momentsPublics(String personne) => _moments[personne] ?? const [];
+
+  /// Lister ceux d'un autre coûte un jeton, compté : sa fiche rouverte peu après ne redemande rien.
+  @override
+  void chercheMoments(String personne) {
+    final n = maintenant, avant = _cherches[personne];
+    if (personne != moi.id && avant != null && n.difference(avant) < const Duration(minutes: 10)) return;
+    _cherches[personne] = n;
+    unawaited(_relisMoments(personne));
+  }
+
+  Future<void> _relisMoments(String ik) async {
+    final soi = _soi, mien = ik == moi.id;
+    bool ici() => _porte == Porte.ouverte && _soi == soi;
+    void pose(List<Moment> l) {
+      _moments[ik] = l..sort((a, b) => a.fin.compareTo(b.fin));
+      _oublieMoments();
+      notifyListeners();
+    }
+
+    try {
+      final l = _liste((await _demande(mien ? 'mes_moments' : 'moments', {'soi': soi, if (!mien) 'ik': ik}))['l']);
+      if (!ici()) return;
+      final images = {for (final m in momentsPublics(ik)) m.id: m.image};
+      // Aucun lecteur de vidéo encore.
+      final tous = [
+        for (final x in l)
+          if (x['sorte'] != 'video') _moment(x, images[x['m']]),
+      ];
+      pose([...tous.where((m) => mien || m.image != null)]);
+      final sans = [...tous.where((m) => m.image == null && m.etat == EtatMoment.visible)];
+      if (sans.isNotEmpty && mien) await _demande('moments', {'soi': soi, 'ik': ik});
+      for (final m in sans) {
+        final r = await _demande('ouvrir_moment', {'soi': soi, 'ik': ik, 'm': m.id}), o = r['octets']! as Uint8List;
+        if (!await montrable(o)) continue;
+        if (!ici()) return;
+        pose([...momentsPublics(ik).where((x) => x.id != m.id), m.avec(o)]);
+      }
+    } on Refus {
+      // Ceux qui manquent se cherchent à la prochaine ouverture.
+      _cherches.remove(ik);
+    }
+  }
+
+  Moment _moment(Action x, Uint8List? image) => Moment(
+    id: x['m']! as String,
+    image: image,
+    heure: _date(x['fin']! as int).subtract(vieMoment),
+    fin: _date(x['fin']! as int),
+    instant: false,
+    public: true,
+    etat: EtatMoment.values.byName(x['etat'] as String? ?? 'visible'),
+    motif: x['motif'] as int?,
+    contestation: Contestation.values.byName(x['contestation'] as String? ?? 'aucune'),
+  );
+
+  /// La photo en cours de publication, gardée tant qu'elle peut se reprendre.
+  Uint8List? _enPublication;
+
+  @override
+  Future<Publication> partageMoment(
+    Photo p, {
+    required String legende,
+    required bool instant,
+    required bool modifie,
+    List<String> pour = const [],
+    bool public = false,
+  }) async {
+    if (!public || p.film != null) return Publication.refusee;
+    final soi = _soi, o = _enPublication = await _sobre(p.image!);
+    return o == null ? Publication.refusee : _publie('publier_moment', {'soi': soi, 'sorte': 'photo'}, o);
+  }
+
+  @override
+  Future<Publication> reprendsMoment() => _publie('reprendre_moment', {'soi': _soi});
+
+  Future<Publication> _publie(String quoi, Action champs, [Uint8List? o]) async {
+    try {
+      final m = (await _demande(quoi, champs, o))['m']! as String;
+      if (_soi == champs['soi'] && _porte == Porte.ouverte) {
+        final fin = maintenant.add(vieMoment).millisecondsSinceEpoch;
+        (_moments[moi.id] ??= []).add(_moment({'m': m, 'fin': fin}, _enPublication));
+        notifyListeners();
+        unawaited(_relisMoments(moi.id));
+      }
+      _enPublication = null;
+      return Publication.faite;
+    } on Refus catch (r) {
+      return switch (r.mot) {
+        'reseau' => Publication.coupee,
+        'limite' => Publication.limite,
+        'plein' => Publication.plein,
+        _ => Publication.refusee,
+      };
+    }
+  }
+
+  @override
+  Future<bool> effaceMoment(String moment) async {
+    final ik = moi.id;
+    if (!await _attends('supprimer_moment', {'m': moment})) return false;
+    _oteMoment(ik, moment);
+    return true;
+  }
+
+  void _oteMoment(String ik, String moment) {
+    _moments[ik]?.removeWhere((m) => m.id == moment);
+    notifyListeners();
+  }
+
+  /// Le jour où le serveur n'a plus pris de signalement.
+  DateTime? _sansSignalement;
+  DateTime get _jour {
+    final n = maintenant.toUtc();
+    return DateTime.utc(n.year, n.month, n.day);
+  }
+
+  @override
+  bool get peutSignaler => _sansSignalement != _jour;
+
+  @override
+  Future<bool> signaleMoment(String personne, String moment, int motif) async {
+    try {
+      await _demande('signaler_moment', {'m': moment, 'motif': motif});
+      _oteMoment(personne, moment);
+      return true;
+    } on Refus catch (r) {
+      if (r.mot == 'limite') _sansSignalement = _jour;
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> contesteMoment(String moment, String texte) async {
+    final ik = moi.id;
+    if (!await _attends('contester_moment', {'m': moment, 'texte': texte}, _clePro)) return false;
+    await _relisMoments(ik);
+    return true;
   }
 
   // ------------------------------------------------------------ vocaux

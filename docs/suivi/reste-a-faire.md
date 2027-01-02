@@ -38,11 +38,13 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Tout fermer** (D42-267) : fait sur le serveur, le site, le panneau et le moteur (`maintenance.rs`). App : l'écran de maintenance.
 - **Mes listes, retouche des prises, carte par groupes** (D42-268) : maquette faite. Catégories : faites dans le moteur (D42-281). App : les montrer. Reste : carte par groupes après les groupes ; retouche avec l'interface.
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
-- **Moments publics** (D42-292) : serveur, panneau, moteur et pont faits, fermés (`SHH_MOMENTS_PUBLICS`). Reste (conception `2026-12-31-moments-publics-design.md` §9) : écrans, filtre demandé par Apple et Google, conservation et autorités avec l'avocat, registre et analyse d'impact.
+- **Moments publics** (D42-292) : serveur, panneau, moteur, pont et écrans faits, fermés (`SHH_MOMENTS_PUBLICS`, et l'app ne les montre qu'aux essais). Reste (conception `2026-12-31-moments-publics-design.md` §9) : filtre demandé par Apple et Google, conservation et autorités avec l'avocat, registre et analyse d'impact.
   Dépend du serveur :
   - **Durée selon l'offre** (7 et 15 jours) : il donne 3 jours à tous. Il lui faut un droit anonyme qui dise l'offre sans dire le compte ; ni format ni route aujourd'hui.
   - **« Vu par »** : ni format ni route aujourd'hui. L'app ne peut rien montrer pour un Moment public.
+  - **Motifs** : la maquette en a six, dont « Violence ou menaces » et « Photo de moi sans mon accord », que le serveur ne connaît pas ; l'app montre les quatre autres.
   - **Contester** : la clé publique du propriétaire n'est pas encore dans l'app, comme pour tout signalement.
+  Dépend du téléphone : appareil photo et vidéos, aucun code natif encore. D'ici là, un Moment s'écrit ou se dessine ; une vidéo reçue ne se montre pas.
 - **Moyen, photo choisie comme fichier** : elle part avec son lieu, son appareil et sa date ; rien ne le dit à la personne. Proposé : si le moteur y voit un lieu, l'app demande « Envoyer sans
   le lieu » (la photo, redessinée) ou « Envoyer tel quel ».
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
@@ -197,6 +199,8 @@ développement seulement : regarder avant d'effacer.
   messageries ont. Seulement ce qui est propre à l'app : effacement à l'heure choisie, « Tout effacer », photo « Prise à
   l'instant », message protégé, identités jetables. Au premier plan, avant ces
   fonctions : ni numéro ni e-mail, sécurité, code ouvert (AGPL-3.0), confidentialité.
+- **Avant l'ouverture, durée des Moments publics** : le tableau des avantages (`app/lib/ecrans/confort.dart`) annonce 3, 7 et 15 jours selon l'offre ; le serveur donne 3 jours à tous (§0, « Durée selon
+  l'offre »). Ne pas vendre Confort ni Premium avant que le serveur le fasse, ou que le tableau ne le dise plus.
 - Avant de publier la nouvelle page d'accueil : ce qu'elle montre doit exister dans le produit (journal, 23 décembre ;
   `docs/conception/specs/2026-12-16-accueil-design.md`).
 

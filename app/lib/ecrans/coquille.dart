@@ -133,7 +133,7 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
               left: 12,
               right: 12,
               bottom: margeBas(context),
-              child: s.sait(Fonction.moments)
+              child: momentsOuverts(s)
                   ? _Hisse(
                       onHisse: () => nouveauMoment(context),
                       child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient, poignee: true),

@@ -398,6 +398,7 @@ Future<SourceMoteur> ouvreEssai({
   String? bibliotheque,
   Medias medias = const MediasNatifs(),
   MediaAppel? appels,
+  Uint8List? cleContestation,
   bool essais = false,
 }) async {
   late final Hote h;
@@ -407,6 +408,7 @@ Future<SourceMoteur> ouvreEssai({
     bibliotheque: bibliotheque,
     medias: medias,
     appels: appels,
+    cleContestation: cleContestation,
     essais: essais,
     lance: ({required site, required plateforme, required vue, telecharge, lis, bibliotheque}) async =>
         h = await Hote.lance(

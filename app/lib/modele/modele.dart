@@ -896,7 +896,15 @@ class AppelDirect {
   );
 }
 
-/// Une photo à l'écran quelques secondes, effacée partout à sa fin. Toujours privée : tous mes contacts, ou une catégorie.
+/// [masque] : signalé, plus montré à personne ; [retire] : par décision, pour de bon.
+enum EtatMoment { visible, masque, retire }
+
+enum Contestation { aucune, attend, repondue }
+
+/// Ce que donne une publication ; [coupee] : le réseau a manqué, elle se reprend où elle en était.
+enum Publication { faite, coupee, limite, plein, refusee }
+
+/// Une photo à l'écran quelques secondes, effacée partout à sa fin. Privée : tous mes contacts, ou une catégorie.
 class Moment {
   const Moment({
     required this.id,
@@ -910,13 +918,20 @@ class Moment {
     this.pour = const [],
     this.public = false,
     this.vus = const [],
+    this.etat = EtatMoment.visible,
+    this.motif,
+    this.contestation = Contestation.aucune,
   });
   static const parJour = 10, filmMax = Duration(minutes: 3);
 
+  /// Pourquoi un Moment public se signale ; les numéros sont ceux du serveur.
+  static const motifs = {4: 'Contenu sexuel', 1: 'Haine ou harcèlement', enfant: 'Danger pour un enfant', 6: 'Autre'};
+  static const enfant = 5;
+
   final String id, legende;
 
-  /// La photo, ou la première image d'une vidéo de durée [film].
-  final Uint8List image;
+  /// La photo, ou la première image d'une vidéo de durée [film]. Rien : plus lisible, même pour moi.
+  final Uint8List? image;
   final Duration? film;
   final DateTime heure, fin;
   Duration get ecran => film ?? const Duration(seconds: 5);
@@ -928,6 +943,24 @@ class Moment {
   final bool public;
   final List<String> pour;
   final List<(Personne, DateTime)> vus;
+
+  /// Les miens publics ; [motif] : pourquoi il n'est plus visible.
+  final EtatMoment etat;
+  final int? motif;
+  final Contestation contestation;
+
+  /// L'image arrivée.
+  Moment avec(Uint8List image) => Moment(
+    id: id,
+    image: image,
+    heure: heure,
+    fin: fin,
+    instant: instant,
+    public: public,
+    etat: etat,
+    motif: motif,
+    contestation: contestation,
+  );
 
   Moment montreA(List<String> pour, {bool public = false}) => Moment(
     id: id,

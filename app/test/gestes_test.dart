@@ -450,7 +450,7 @@ void main() {
     final m = s.mesMoments.single;
     expect(m.pour, ['Amis']);
     expect((m.public, m.instant, m.ecran.inSeconds), (false, false, 5));
-    expect(m.image.length, greaterThan(1000));
+    expect(m.image!.length, greaterThan(1000));
     await touche(t, 'Mon Moment, encore 3 jours');
     await touche(t, 'Visible par Amis. Changer');
     await touche(t, 'Public');

@@ -28,7 +28,8 @@ class _Faux implements Hote {
   Future<Action> demande(String quoi, [Action champs = const {}, Uint8List? octets]) {
     demandes.add((quoi, champs));
     if (muettes.contains(quoi)) return (attendues[quoi] = Completer()).future;
-    return toutRefuse ? Future.error(const Refus('reseau')) : Future.value(const {});
+    if (toutRefuse) return Future.error(const Refus('reseau'));
+    return Future.value({if (quoi.endsWith('moments')) 'l': const <Action>[]});
   }
 
   @override

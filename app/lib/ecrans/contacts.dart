@@ -91,7 +91,7 @@ class _EcranContactsState extends State<EcranContacts> {
         onChanged: (_) => setState(() {}),
       ),
       enfants: [
-        if (mot.isEmpty && s.sait(Fonction.moments)) const RangeeMoments(),
+        if (mot.isEmpty && momentsOuverts(s)) const RangeeMoments(),
         if (favoris.isNotEmpty) ...[
           const Titre('Favoris', marge: EdgeInsets.fromLTRB(24, 10, 24, 6)),
           SizedBox(

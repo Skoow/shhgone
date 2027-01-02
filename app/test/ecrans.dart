@@ -7,6 +7,7 @@ import 'package:shhgone/commun/donnees.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
+import 'package:shhgone/modele/source.dart';
 
 import 'outils.dart';
 
@@ -1017,6 +1018,61 @@ final Map<String, Chemin> ecrans = {
   'mompublic': (t) async {
     await ecrans['momqui']!(t);
     await touche(t, 'Public');
+  },
+  // Ceux du vrai moteur : publics seulement, sans légende ni « Vu par ».
+  'mompartage': (t) async {
+    source(t).branchees.removeAll(const [Fonction.moments, Fonction.camera]);
+    await ecrans['momecrit']!(t);
+    await touche(t, 'OK');
+    await calcule(t);
+  },
+  'momcoupe': (t) async {
+    source(t).coupeReseau(true);
+    await ecrans['mompartage']!(t);
+    await touche(t, 'Publier pour tout le monde');
+  },
+  'mompublie': (t) async {
+    await ecrans['mompartage']!(t);
+    await touche(t, 'Publier pour tout le monde');
+    await t.pump(const Duration(seconds: 4));
+    await pose(t);
+    await touche(t, 'Mon Moment, encore 3 jours');
+  },
+  'mommasque': (t) async {
+    await ecrans['mompartage']!(t);
+    await touche(t, 'Publier pour tout le monde');
+    source(t).masque(Moment.enfant);
+    await t.pump(const Duration(seconds: 4));
+    await pose(t);
+    await touche(t, 'Mon Moment, Masqué, encore 3 jours');
+  },
+  'momconteste': (t) async {
+    await ecrans['mommasque']!(t);
+    await touche(t, 'Contester');
+  },
+  'mompublics': (t) async {
+    await ecrans['momqui']!(t);
+    await t.ensureVisible(find.text('Partager').last);
+    await touche(t, find.text('Partager').last);
+    source(t).vuPar(const Personne(id: 'zoe_m', nom: 'Zoé', compte: 'zoe_m', teinte: 40));
+    await t.pump(const Duration(seconds: 4));
+    await pose(t);
+    await touche(t, 'Mon Moment, encore 3 jours');
+    await touche(t, find.bySemanticsLabel(RegExp(r'^Vu par \d')));
+    await touche(t, find.bySemanticsLabel(RegExp('^Profil de Zoé')));
+  },
+  'momregarde': (t) async {
+    await ecrans['mompublics']!(t);
+    await touche(t, 'Moment 1');
+  },
+  'momsignale': (t) async {
+    await ecrans['momregarde']!(t);
+    await touche(t, 'Signaler ce Moment');
+  },
+  'momenfant': (t) async {
+    await ecrans['momsignale']!(t);
+    await touche(t, 'Danger pour un enfant');
+    await touche(t, 'Signaler');
   },
   'appareil': (t) async {
     await discussion(t, 'Lina');

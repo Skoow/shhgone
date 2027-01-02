@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('sans Moments branchés, la barre ne se tire pas ; sans permission, rien ne s’ouvre', (t) async {
-    await ouvre(t, branchees: {...Fonction.values}..remove(Fonction.moments));
+    await ouvre(t, branchees: {...Fonction.values}..removeAll(const [Fonction.moments, Fonction.momentsPublics]));
     await t.drag(find.text('Contacts'), const Offset(0, -130));
     await pose(t);
     expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);

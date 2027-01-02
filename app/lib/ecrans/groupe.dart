@@ -26,6 +26,7 @@ import '../theme/oklch.dart';
 import 'conversation.dart';
 import 'demande_mot.dart';
 import 'fiche.dart';
+import 'moments_publics.dart';
 import 'signalement.dart';
 import 'themes.dart';
 
@@ -391,6 +392,7 @@ Future<void> _membre(BuildContext context, String groupe, Personne p) {
           const SizedBox(height: 10),
           Text(p.nom, textAlign: TextAlign.center, style: style(24, 600, c.encre, -.3)),
           Text('@${p.compte}', textAlign: TextAlign.center, style: style(14.5, 400, c.gris)),
+          MomentsPublics(p),
           const SizedBox(height: 10),
           if (contact || s.sait(Fonction.horsContacts))
             Geste(

@@ -62,7 +62,13 @@ enum Fonction {
   appels,
   repondeur,
   enregistrement,
+
+  /// Ceux de mes contacts, et les miens pour eux.
   moments,
+
+  /// Ceux que tout le monde peut voir.
+  momentsPublics,
+  contesteMoment,
   carte,
   // le compte
   nom,
@@ -366,7 +372,7 @@ abstract class Source extends ChangeNotifier {
 
   /// Une photo prise ou choisie, sans l'envoyer. Rien : abandonné.
   Future<Uint8List?> image(Piece p);
-  void partageMoment(
+  Future<Publication> partageMoment(
     Photo p, {
     required String legende,
     required bool instant,
@@ -374,6 +380,21 @@ abstract class Source extends ChangeNotifier {
     List<String> pour = const [],
     bool public = false,
   });
+
+  /// Après [Publication.coupee] seulement, sans rien renvoyer de ce qui est déjà arrivé.
+  Future<Publication> reprendsMoment() async => Publication.refusee;
+
+  /// Relit les Moments publics de cette personne, ou les miens ; [momentsPublics] ou [mesMoments] suit.
+  void chercheMoments(String personne) {}
+
+  /// Ceux que n'importe qui peut voir, dont l'image est arrivée, du plus ancien au plus récent.
+  List<Moment> momentsPublics(String personne) => const [];
+
+  /// [motif] : clé de [Moment.motifs]. Faux : pas signalé, et [peutSignaler] dit s'il en reste aujourd'hui.
+  Future<bool> signaleMoment(String personne, String moment, int motif) async => false;
+
+  /// Une seule fois par Moment.
+  Future<bool> contesteMoment(String moment, String texte) async => false;
   void montreMoment(String moment, List<String> pour, {bool public = false});
 
   /// Combien de temps un Moment reste visible : le serveur le dit, selon l'offre.

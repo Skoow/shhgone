@@ -33,7 +33,7 @@ List<_Moyen> _reglables(Source s) => [
       "Un membre d'un même groupe peut m'écrire directement",
       "Il doit d'abord m'envoyer une demande",
     ),
-  if (s.sait(Fonction.moments))
+  if (s.sait(Fonction.moments) && s.sait(Fonction.momentsPublics))
     (Choix.moments, 'globe-simple', 'Nouveaux Moments', 1, 'Tout le monde peut les voir', 'Mes contacts uniquement'),
 ];
 

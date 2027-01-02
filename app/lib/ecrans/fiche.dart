@@ -24,6 +24,7 @@ import 'carte.dart' show montreMa, recue;
 import 'conversation.dart';
 import 'groupe.dart';
 import 'lieu.dart' show EcranLieu, MiniCarte;
+import 'moments_publics.dart';
 import 'signalement.dart';
 import 'theme_deux.dart';
 import 'themes.dart';
@@ -430,6 +431,7 @@ class _Fiche extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
         ],
+        MomentsPublics(p),
         if (s.sait(Fonction.carte))
           if (s.position(id) case final o?) _EnDirect(o, p),
         ChoixDuree(d),

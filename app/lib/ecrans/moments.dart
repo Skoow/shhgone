@@ -28,6 +28,7 @@ import 'camera.dart';
 import 'conversation.dart';
 import 'demande_mot.dart';
 import 'fiche.dart';
+import 'moments_publics.dart';
 import 'relecture.dart';
 import 'retouche.dart';
 import 'signalement.dart';
@@ -35,6 +36,9 @@ import 'signalement.dart';
 const _blanc = Color(0xFFFFFFFF);
 final _sous = style(13.5, 400, const Color(0xD9FFFFFF)).copyWith(height: 1.25);
 const _tous = 'Mes contacts';
+
+/// Privés ou publics, il y en a dans cette version.
+bool momentsOuverts(Source s) => s.sait(Fonction.moments) || s.sait(Fonction.momentsPublics);
 
 class RangeeMoments extends StatefulWidget {
   const RangeeMoments({super.key});
@@ -46,6 +50,18 @@ class _RangeeMomentsState extends State<RangeeMoments> {
   /// Les vignettes à l'écran : celles de la source, et celles qui finissent de s'effacer.
   var _vues = <_Vignette>[];
   final _partis = <String>{};
+
+  /// L'identité dont les Moments ont été relus.
+  String? _moi;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = Donnees.of(context);
+    if (!s.sait(Fonction.momentsPublics) || _moi == s.moi.id) return;
+    final moi = _moi = s.moi.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) => s.chercheMoments(moi));
+  }
 
   void _relit(Source s, DateTime n) {
     Moment? dernier(List<Moment> l) => l.where((m) => m.fin.isAfter(n)).lastOrNull;
@@ -208,7 +224,12 @@ class _Vignette extends StatelessWidget {
     final c = Th.of(context), reste = m.fin.difference(Donnees.lis(context).maintenant);
     final part = reste.inMilliseconds / m.fin.difference(m.heure).inMilliseconds;
     return Touche(
-      nom: '${nom == null ? 'Mon Moment' : 'Moment de $nom${vu ? ', déjà vu' : ''}'}, encore ${rebours(reste)}',
+      nom: [
+        nom == null ? 'Mon Moment' : 'Moment de $nom',
+        if (vu) 'déjà vu',
+        ?_cache(m),
+        'encore ${rebours(reste)}',
+      ].join(', '),
       onTap: onTap,
       child: Container(
         width: 94,
@@ -223,7 +244,7 @@ class _Vignette extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.memory(m.image, fit: BoxFit.cover, cacheHeight: 400),
+                  _Image(m, hauteur: 400),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -233,7 +254,7 @@ class _Vignette extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _Bas(nom ?? 'Le mien', _blanc, reste: rebours(reste)),
+                  _Bas(nom ?? 'Le mien', _blanc, reste: _cache(m) ?? rebours(reste)),
                 ],
               ),
             ),
@@ -242,6 +263,30 @@ class _Vignette extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pourquoi il n'est plus montré ; rien : il l'est.
+String? _cache(Moment m) => switch (m.etat) {
+  EtatMoment.visible => null,
+  EtatMoment.masque => 'Masqué',
+  EtatMoment.retire => 'Retiré',
+};
+
+/// Masqué, un Moment ne se relit plus : son image n'est là que si elle l'était déjà.
+class _Image extends StatelessWidget {
+  const _Image(this.m, {this.hauteur});
+  final Moment m;
+  final int? hauteur;
+
+  @override
+  Widget build(BuildContext context) => m.image == null
+      ? ColoredBox(
+          color: const Color(0xFF26332F),
+          child: Center(
+            child: Ic(_cache(m) == null ? 'image' : 'eye-slash', taille: 30, couleur: const Color(0x99FFFFFF)),
+          ),
+        )
+      : Image.memory(m.image!, fit: BoxFit.cover, gaplessPlayback: true, cacheHeight: hauteur);
 }
 
 /// Une page plein écran qui apparaît sur place.
@@ -382,12 +427,13 @@ class _Pour extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Segments(
-          const ['Privé', 'Public'],
-          fond: c.creux,
-          choisi: v.public ? 1 : 0,
-          onChoix: (i) => onChoix((public: i == 1, pour: const [])),
-        ),
+        if (s.sait(Fonction.moments) && s.sait(Fonction.momentsPublics))
+          Segments(
+            const ['Privé', 'Public'],
+            fond: c.creux,
+            choisi: v.public ? 1 : 0,
+            onChoix: (i) => onChoix((public: i == 1, pour: const [])),
+          ),
         if (v.public)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -433,7 +479,14 @@ class _Partage extends StatefulWidget {
 
 class _PartageState extends State<_Partage> {
   final _legende = TextEditingController();
-  late _Public _pour = (pour: const [], public: Donnees.lis(context).reglages.rang(Choix.moments) == 1);
+  late final Source _s = Donnees.lis(context);
+  late _Public _pour = (
+    pour: const [],
+    public: _s.sait(Fonction.momentsPublics) && (!_s.sait(Fonction.moments) || _s.reglages.rang(Choix.moments) == 1),
+  );
+
+  /// Coupée, la publication se reprend ; changer qui le voit la recommence.
+  var _part = false, _coupee = false;
 
   @override
   void dispose() {
@@ -441,18 +494,33 @@ class _PartageState extends State<_Partage> {
     super.dispose();
   }
 
-  void _part() {
-    final s = Donnees.lis(context);
-    s.partageMoment(
-      widget.p,
-      legende: _legende.text.trim(),
-      instant: widget.instant,
-      modifie: widget.modifie,
-      pour: _pour.pour,
-      public: _pour.public,
-    );
-    dit(context, 'Partagé pour ${rebours(s.vieMoment)} : ${_qui(_pour)}', icone: 'check');
-    Navigator.of(context).pop();
+  Future<void> _partage() async {
+    final nav = Navigator.of(context);
+    setState(() => _part = true);
+    final r = await (_coupee
+        ? _s.reprendsMoment()
+        : _s.partageMoment(
+            widget.p,
+            legende: _legende.text.trim(),
+            instant: widget.instant,
+            modifie: widget.modifie,
+            pour: _pour.pour,
+            public: _pour.public,
+          ));
+    if (!mounted) return;
+    setState(() {
+      _part = false;
+      _coupee = r == Publication.coupee;
+    });
+    final (texte, icone) = switch (r) {
+      Publication.faite => ('Partagé pour ${rebours(_s.vieMoment)} : ${_qui(_pour)}', 'check'),
+      Publication.coupee => ('Réseau coupé, Moment à reprendre', 'wifi-slash'),
+      Publication.limite => ('${Moment.parJour} Moments par jour au plus', 'info'),
+      Publication.plein => ('Plus de place, Moment non publié', 'x-circle'),
+      Publication.refusee => ('Moment non publié, à refaire', 'x-circle'),
+    };
+    dit(context, texte, icone: icone);
+    if (r == Publication.faite) nav.pop();
   }
 
   @override
@@ -474,32 +542,55 @@ class _PartageState extends State<_Partage> {
             ),
           ),
           Expanded(
-            child: widget.instant
+            child: widget.instant && _s.sait(Fonction.moments)
                 ? Case(
                     child: Champ(texte: _legende, indice: 'Ajouter une légende', nom: 'Légende', max: 80, taille: 16),
                   )
-                : Text('Moment écrit', style: style(16, 560, Th.of(context).encre)),
+                : Text(widget.instant ? 'Photo' : 'Moment écrit', style: style(16, 560, Th.of(context).encre)),
           ),
         ],
       ),
       const SizedBox(height: 18),
-      Text('Visible par', style: style(15.5, 600, Th.of(context).encre)),
-      const SizedBox(height: 10),
-      _Pour(_pour, (v) => setState(() => _pour = v)),
+      if (_s.sait(Fonction.moments)) ...[
+        Text('Visible par', style: style(15.5, 600, Th.of(context).encre)),
+        const SizedBox(height: 10),
+      ],
+      _Pour(
+        _pour,
+        (v) => setState(() {
+          _pour = v;
+          _coupee = false;
+        }),
+      ),
       const SizedBox(height: 18),
-      Gros(_pour.public ? 'Publier pour tout le monde' : 'Partager', onTap: _part),
+      Gros(
+        _part
+            ? 'Publication…'
+            : _coupee
+            ? 'Reprendre'
+            : _pour.public
+            ? 'Publier pour tout le monde'
+            : 'Partager',
+        onTap: _part ? null : _partage,
+      ),
     ],
   );
 }
 
 // --- en regarder un
 
+/// Les Moments publics [l] d'une personne, à partir du [debut]-ième.
+Future<void> regardePublics(BuildContext context, Personne p, List<Moment> l, int debut) =>
+    _ouvre(context, (_) => _Vue(p, moments: l, debut: debut, public: true));
+
 class _Vue extends StatefulWidget {
-  const _Vue(this.de, {this.moments = const []});
+  const _Vue(this.de, {this.moments = const [], this.debut = 0, this.public = false});
 
   /// Rien : les miens, relus à chaque changement.
   final Personne? de;
   final List<Moment> moments;
+  final int debut;
+  final bool public;
 
   @override
   State<_Vue> createState() => _VueState();
@@ -513,7 +604,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
     });
   final _champ = TextEditingController(), _foyer = FocusNode();
   late final Source _s = Donnees.lis(context);
-  late var _i = widget.de == null ? _s.mesMoments.length - 1 : 0;
+  late var _i = widget.de == null ? _s.mesMoments.length - 1 : widget.debut;
   DateTime? _pose;
   Moment? _vu;
   Timer? _fini;
@@ -589,6 +680,17 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
     ouvreDiscussion(nav.context, p.id);
   }
 
+  Future<void> _signale(Moment m) async {
+    final nav = Navigator.of(context), page = ModalRoute.of(context);
+    int? motif;
+    await _arrete(() async => motif = await signaleMoment(context, widget.de!, m));
+    if (motif == null || !mounted) return;
+    if (page?.isCurrent == true) nav.pop();
+    motif == Moment.enfant
+        ? await momentSignale(nav.context)
+        : dit(nav.context, 'Signalé, ce Moment ne vous sera plus montré', icone: 'flag');
+  }
+
   Future<void> _supprime(Moment m) async {
     final nav = Navigator.of(context), page = ModalRoute.of(context);
     final fait = await _s.effaceMoment(m.id);
@@ -624,7 +726,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
               },
               onTapUp: _leve,
               onTapCancel: _marche,
-              child: Image.memory(m.image, fit: BoxFit.cover, gaplessPlayback: true),
+              child: _Image(m),
             ),
           ),
           const IgnorePointer(
@@ -718,6 +820,16 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    if (widget.public) ...[
+                      Rond(
+                        'flag',
+                        nom: 'Signaler ce Moment',
+                        glace: Glace.photo,
+                        couleur: _blanc,
+                        onTap: () => _signale(m),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Rond(
                       'x',
                       nom: 'Fermer',
@@ -733,31 +845,37 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                     child: Wrap(
                       spacing: 8,
                       children: [
-                        _Puce(
-                          m.public ? 'globe-simple' : 'users',
-                          _qui((pour: m.pour, public: m.public)),
-                          nom: 'Visible par ${_qui((pour: m.pour, public: m.public))}. Changer',
-                          onTap: () => _arrete(
-                            () => feuille(
-                              context,
-                              titre: 'Visible par',
-                              contenu: (f) {
-                                final x = Donnees.of(f).mesMoments.where((x) => x.id == m.id).firstOrNull ?? m;
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  spacing: 18,
-                                  children: [
-                                    _Pour((
-                                      pour: x.pour,
-                                      public: x.public,
-                                    ), (v) => s.montreMoment(m.id, v.pour, public: v.public)),
-                                    Gros('Terminé', onTap: () => Navigator.of(f).pop()),
-                                  ],
-                                );
-                              },
-                            ),
+                        if (_cache(m) case final e?) _Puce('eye-slash', [e, ?Moment.motifs[m.motif]].join('\u202F: ')),
+                        if (m.contestation == Contestation.attend) const _Puce('clock', 'Contestation envoyée'),
+                        if (m.contestation == Contestation.repondue) const _Puce('scales', 'Contestation examinée'),
+                        if (m.etat == EtatMoment.visible)
+                          _Puce(
+                            m.public ? 'globe-simple' : 'users',
+                            _qui((pour: m.pour, public: m.public)),
+                            nom: 'Visible par ${_qui((pour: m.pour, public: m.public))}. Changer',
+                            onTap: !s.sait(Fonction.moments)
+                                ? null
+                                : () => _arrete(
+                                    () => feuille(
+                                      context,
+                                      titre: 'Visible par',
+                                      contenu: (f) {
+                                        final x = Donnees.of(f).mesMoments.where((x) => x.id == m.id).firstOrNull ?? m;
+                                        return Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          spacing: 18,
+                                          children: [
+                                            _Pour((
+                                              pour: x.pour,
+                                              public: x.public,
+                                            ), (v) => s.montreMoment(m.id, v.pour, public: v.public)),
+                                            Gros('Terminé', onTap: () => Navigator.of(f).pop()),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ),
                           ),
-                        ),
                         _Puce('hourglass-medium', _encore(m.fin.difference(s.maintenant))),
                       ],
                     ),
@@ -789,7 +907,24 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     spacing: 10,
                     children: [
-                      Flexible(flex: 5, child: _VuPar(m.vus, onTap: () => _arrete(() => _vus(context, m)))),
+                      if (s.sait(Fonction.contesteMoment) &&
+                          m.etat != EtatMoment.visible &&
+                          m.contestation == Contestation.aucune)
+                        Flexible(
+                          flex: 5,
+                          child: _BoutonBas(
+                            const Color(0x77000000),
+                            onTap: () => _arrete(() => conteste(context, m)),
+                            children: [
+                              const Ic('scales', taille: 20, couleur: _blanc),
+                              Flexible(child: Entier('Contester', style: style(15.5, 600, _blanc))),
+                            ],
+                          ),
+                        )
+                      else if (s.sait(Fonction.moments))
+                        Flexible(flex: 5, child: _VuPar(m.vus, onTap: () => _arrete(() => _vus(context, m))))
+                      else
+                        const SizedBox(),
                       Flexible(
                         flex: 4,
                         child: _BoutonBas(
@@ -808,6 +943,20 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                       ),
                     ],
                   )
+                : !s.contacts.any((x) => x.id == p.id)
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: _BoutonBas(
+                      const Color(0x77000000),
+                      onTap: s.demandee(p.id) ? null : () => _arrete(() async => demandeA(context, p)),
+                      children: [
+                        Ic(s.demandee(p.id) ? 'check' : 'plus', taille: 20, couleur: _blanc),
+                        Text(s.demandee(p.id) ? 'Demandé' : 'Ajouter', style: style(15.5, 600, _blanc)),
+                      ],
+                    ),
+                  )
+                : !s.sait(Fonction.moments)
+                ? const SizedBox()
                 : Verre(
                     rayon: 25,
                     glace: Glace.photo,
@@ -1097,6 +1246,7 @@ Future<void> _horsContacts(BuildContext context, Personne p, VoidCallback ajoute
               bouton('chat-circle-dots!', 'Écrire', () => ecrisDemande(f, p)),
             ],
           ),
+        MomentsPublics(p),
         const SizedBox(height: 6),
         if (Donnees.of(f).sait(Fonction.signalement))
           Geste(

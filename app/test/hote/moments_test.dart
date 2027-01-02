@@ -9,6 +9,7 @@ import 'package:shhgone/hote/moteur.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/hote/traces.dart';
 import 'package:shhgone/modele/modele.dart';
+import 'package:shhgone/modele/source.dart' show Fonction;
 
 import 'banc.dart';
 
@@ -18,12 +19,20 @@ Uint8List mp4(List<int> corps) => Uint8List.fromList([
   0, 0, 0, 0, ...ascii.encode('mdat'), ...corps,
 ]);
 
+/// Clé publique des vecteurs communs, à la place de celle du propriétaire.
+Uint8List _cleEssai() {
+  final vecteurs = jsonDecode(File('../engine/vectors/texte-scelle-v1.json').readAsStringSync()) as Action;
+  final hex = vecteurs['cle_publique']! as String;
+  return Uint8List.fromList([for (var i = 0; i < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)]);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
 
   Future<(Serveur, SourceMoteur, SourceMoteur)> deux([
     List<Medias> medias = const [MediasNatifs(), MediasNatifs()],
+    Uint8List? cle,
   ]) async {
     final srv = await Serveur.lance(moments: true);
     addTearDown(srv.ferme);
@@ -31,7 +40,14 @@ void main() {
     for (final (i, nom) in ['alice_z', 'bruno_z'].indexed) {
       final t = await TelephoneEssai.allume(srv);
       addTearDown(t.eteins);
-      final s = await ouvreEssai(site: srv.site, plateforme: t, medias: medias[i], bibliotheque: pont, essais: true);
+      final s = await ouvreEssai(
+        site: srv.site,
+        plateforme: t,
+        medias: medias[i],
+        bibliotheque: pont,
+        cleContestation: cle,
+        essais: true,
+      );
       expect(await s.compteLibre(nom), isTrue);
       await s.creeCompte(nom);
       await s.clefGardee();
@@ -91,11 +107,7 @@ void main() {
     await expectLater(b.auMoteur('ouvrir_moment', {'ik': ia, 'm': p}), refus('refuse'));
     Future<Action> mien() async => (await liste(a, 'mes_moments')).firstWhere((x) => x['m'] == p);
     expect(await mien(), containsPair('etat', 'masque'));
-    final vecteurs = jsonDecode(File('../engine/vectors/texte-scelle-v1.json').readAsStringSync()) as Action;
-    final hex = vecteurs['cle_publique']! as String;
-    final cle = Uint8List.fromList([
-      for (var i = 0; i < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16),
-    ]);
+    final cle = _cleEssai();
     const texte = 'Cette photo ne montre que mon chat.';
     await a.auMoteur('contester_moment', {'m': p, 'texte': texte}, cle);
     expect(await mien(), containsPair('contestation', 'attend'));
@@ -135,6 +147,56 @@ void main() {
         expect(contient(f.readAsBytesSync(), x), isFalse, reason: f.path);
       }
     }
+  });
+
+  test('Moments publics, par les écrans', skip: sauf, timeout: const Timeout(Duration(minutes: 3)), () async {
+    final ma = MediasEssai();
+    final (srv, a, b) = await deux([ma, MediasEssai()], _cleEssai());
+    final ia = a.moi.id, brute = photoSituee.readAsBytesSync();
+    expect(a.branchees, containsAll(const [Fonction.momentsPublics, Fonction.contesteMoment]));
+    expect(a.branchees, isNot(contains(Fonction.moments)));
+    Future<Publication> partage(Uint8List o, {bool public = true}) =>
+        a.partageMoment(Photo(o), legende: '', instant: false, modifie: false, public: public);
+
+    // Une photo qui dit son lieu part sans lui ; privé, rien ne part.
+    expect(await partage(brute, public: false), Publication.refusee);
+    expect(await partage(brute), Publication.faite);
+    await attend(() => a.mesMoments.length == 1, 'le mien');
+    expect(a.mesMoments.single.image, photoSobre(brute));
+
+    // La réponse du dernier envoi se perd : repris, il n'est publié qu'une fois.
+    srv.avale = ('/api/moments/segments', 1);
+    expect(await partage(brute), Publication.coupee);
+    srv.avale = null;
+    expect(await a.reprendsMoment(), Publication.faite);
+    expect(await a.reprendsMoment(), Publication.refusee);
+    await attend(() => a.mesMoments.length == 2, 'les miens');
+
+    b.chercheMoments(ia);
+    await attend(() => b.momentsPublics(ia).length == 2, 'reçus');
+    final [p, q] = b.momentsPublics(ia);
+    expect(p.image, photoSobre(brute));
+    expect(p.fin.difference(p.heure), b.vieMoment);
+
+    // Signalé, il quitte l'écran ; son auteur le voit masqué, et le conteste une fois.
+    expect(await b.signaleMoment(ia, p.id, Moment.enfant), isTrue);
+    expect(b.momentsPublics(ia).single.id, q.id);
+    a.chercheMoments(ia);
+    Moment mien() => a.mesMoments.firstWhere((m) => m.id == p.id);
+    await attend(() => mien().etat == EtatMoment.masque, 'masqué');
+    expect((mien().motif, mien().contestation), (Moment.enfant, Contestation.aucune));
+    expect(mien().image, isNotNull);
+    expect(await a.contesteMoment(p.id, 'Cette photo ne montre que mon chat.'), isTrue);
+    expect(mien().contestation, Contestation.attend);
+    expect(await a.contesteMoment(p.id, 'Encore.'), isFalse);
+
+    expect(await a.effaceMoment(q.id), isTrue);
+    expect(a.mesMoments.single.id, p.id);
+
+    // Une autre identité n'en montre aucun.
+    await a.auMoteur('creer_identite', {'nom': 'Ventes', 'jours': 0});
+    await attend(() => a.moi.id != ia, 'identité');
+    expect(a.mesMoments, isEmpty);
   });
 
   test(
