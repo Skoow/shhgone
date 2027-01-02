@@ -32,6 +32,19 @@ pub struct Vu<'a> {
 }
 
 impl<'a> Vu<'a> {
+    /// Photo de profil de cette identité.
+    pub fn photo(self) -> Option<&'a [u8]> {
+        let p = self.app.profil()?;
+        match self.soi {
+            None => p.photo.as_deref(),
+            Some(id) => p
+                .identites
+                .iter()
+                .find(|x| x.id == id)
+                .map(|x| &x.photo[..]),
+        }
+    }
+
     pub fn discussions(self) -> Option<&'a Discussions> {
         match self.soi {
             None => self.app.discussions(),
@@ -89,6 +102,11 @@ fn communs(groupes: &Groupes, ik: &Ik) -> Vec<String> {
     l.map(|(g, _)| b64u(g)).collect()
 }
 
+/// Change avec la photo : l'écran la redemande alors.
+fn empreinte(photo: &[u8]) -> String {
+    b64u(&sha256(photo))
+}
+
 /// `groupes` : vide, une demande ordinaire ; sinon elle se montre en discussion.
 pub fn demande(d: &DemandeRecue, groupes: &Groupes) -> Value {
     json!({ "n": d.n, "ik": b64u(&d.ik), "pseudo": d.pseudo, "message": d.message, "qr": d.qr,
@@ -105,6 +123,7 @@ pub fn compte(app: Vu, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64)
     let amis = connus.iter().map(|c| {
         let b = app.app.bouclier(app.soi, c.ik());
         json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(),
+            "photo": app.discussions().and_then(|d| d.vignette(c.ik())).map(empreinte),
             "reconnue": matches!(b, Some(Bouclier::Reconnue(_))), "a_revoir": b == Some(&Bouclier::Perdu),
             "depuis": c.mois().map(mois), "jetable": c.jetable(), "hors": c.hors(),
             "groupes": c.hors().then(|| communs(groupes, c.ik())), "ouverte": conv.is_some_and(|v| v.en_conversation(c.ik())) })
@@ -135,6 +154,7 @@ pub fn compte(app: Vu, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64)
         "depuis": jeu.and_then(|j| j.age).and_then(|a| a.first_chunk().map(|m| mois(u32::from_be_bytes(*m)))),
         "ik": conv.map(|c| b64u(c.identite().certificat().ik())),
         "pseudo": app.pseudo(),
+        "photo": app.photo().map(empreinte),
         "contacts": amis.collect::<Vec<_>>(),
         "notes": d.map(Discussions::notes_neuves),
         "attendues": attendues.map(|c| b64u(&c.ik)).collect::<Vec<_>>(),
@@ -211,7 +231,7 @@ fn groupe(app: Vu, ik: &Ik, (f, liens): &Groupe) -> Value {
         "membres_invitent": f.membres_invitent, "accord": f.accord,
         "liens": liens.collect::<Vec<_>>(),
         "demandes": demandes.map(demande).collect::<Vec<_>>(),
-        "photo": f.photo.as_ref().map(|o| b64u(&sha256(o))),
+        "photo": f.photo.as_deref().map(empreinte),
         "membres": membres.collect::<Vec<_>>(),
         "proposes": proposes.filter(|x| !la(x)).map(|x| b64u(x)).collect::<Vec<_>>(),
         "candidats": candidats.collect::<Vec<_>>(),
@@ -220,7 +240,7 @@ fn groupe(app: Vu, ik: &Ik, (f, liens): &Groupe) -> Value {
 
 /// Qui demande à entrer par un lien.
 fn arrivee(d: &DemandeCanal) -> Value {
-    let photo = d.vignette.map(|o| b64u(&sha256(o)));
+    let photo = d.vignette.map(empreinte);
     json!({ "qui": b64u(&d.l), "ik": b64u(&d.ik), "pseudo": d.pseudo, "photo": photo })
 }
 
@@ -229,7 +249,6 @@ fn canal(app: Vu, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
     let contacts = app.app.contacts()?;
     let c = app.conversations()?.canaux();
     let f = c.fiche(ik, maintenant)?;
-    let empreinte = |o: &[u8]| b64u(&sha256(o));
     let demandes = contacts.demandes_canal(app.soi, ik);
     let demandes = demandes.iter().map(arrivee);
     let liste = c.membres(ik).filter(|_| liste).map(|l| {
@@ -489,6 +508,7 @@ fn ligne(
         Corps::Enregistree { .. } => ("enregistree", "", None),
         Corps::Capture { .. } => ("capture", "", None),
         Corps::Retour => ("retour", "", None),
+        Corps::Manque => ("manque", "", None),
         Corps::Invitation { nom, .. } => ("invitation", nom.as_str(), None),
         Corps::Sondage(s) => ("sondage", s.question.as_str(), None),
         // « Dès lu » jamais vu : sa copie n'est pas gardée.
@@ -508,7 +528,6 @@ fn ligne(
     let en_canal = conv.map(Conversations::canaux).filter(|c| c.avec(ik));
     let (vu, fin) = match presents {
         // Aucun accusé : la durée part de la publication.
-        Corps::Manque => ("manque", "", None),
         None if en_canal.is_some() => (None, l.vu),
         Some(n) => {
             let vu =

@@ -241,6 +241,9 @@ Code natif sans bibliothèque (`Medias.kt`, `Medias.swift`, interface `lib/hote/
 - **Photo** : le sélecteur du système ne donne que celle qui est choisie ; aucune permission, aucun accès à la photothèque. Elle est
   redessinée en JPEG de 2 048 points au plus, qualité 85 : ni lieu, ni date, ni appareil. Sur Android, le sélecteur est une autre app :
   avec un verrou « Immédiat », la photo attend que la porte se rouvre, et ne part que du même compte.
+- **Photo de profil** : `photo_profil { taille }`, la photo (64 Kio au plus, 32 Kio pour une identité ajoutée) puis la même en petit (7 500 octets
+  au plus) dans les mêmes octets ; sans octets, elle est retirée. Le moteur vérifie les deux (`traces`, `plein`). `compte.photo` et
+  `contacts[].photo` sont des empreintes : l'écran demande `photo_de { ik }` (sans `ik` : la sienne) quand elles changent.
 - **Vocal** : AAC mono, 24 kHz, 32 kbit/s, en trames ADTS (aucun en-tête, donc ni date ni version du système). Une pause ferme vraiment le
   micro ; chaque reprise est un bout de plus, et deux bouts à la suite font un seul son. Quitter l'app met en pause. Sur Android, le son
   n'a jamais de nom sur le disque ; sur iPhone, un fichier temporaire protégé, effacé à la pause. Il s'écoute depuis la mémoire.

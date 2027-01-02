@@ -461,6 +461,16 @@ fn mot_contact(e: &contacts::Erreur) -> Mot {
     }
 }
 
+fn mot_profil(e: coffres::ErreurEcriture) -> Mot {
+    use coffres::{Erreur as F, ErreurEcriture as E};
+    match e {
+        E::Forme(F::Traces) => "traces",
+        E::Forme(F::PhotoTropGrande | F::Vignette) => "plein",
+        E::Forme(_) | E::Refusee => "refuse",
+        _ => "reseau",
+    }
+}
+
 /// Nom propre d'un lien ; vide : aucun. Rien : trop long ou illisible.
 fn nom_de_lien(x: &str) -> Option<String> {
     if x.trim().is_empty() {
@@ -1337,6 +1347,18 @@ impl Tete {
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
             }
+            "photo_de" => {
+                let app = self.vu()?;
+                let o = match r.mot("ik") {
+                    None => app.photo(),
+                    ik => app.discussions().and_then(|d| d.vignette(&octets(ik)?)),
+                };
+                match o.map(|o| Zeroizing::new(o.to_vec())) {
+                    Some(o) => self.rendre_octets(n, o),
+                    None => self.rater(n, "absent"),
+                }
+                return Some(Ok(()));
+            }
             "photo_de_groupe" => {
                 let ik = octets(r.mot("ik"))?;
                 let f = self.ici.groupes.get(&ik).and_then(|(f, _)| f.photo.clone());
@@ -1492,6 +1514,28 @@ impl Tete {
                     Niveau::Trouvable
                 };
                 contact(C::Inscrire { demande, niveau })
+            }
+            // `o` : photo de `taille` octets, puis la même en petit ; rien : retirée.
+            "photo_profil" => {
+                let photo = match joint.take() {
+                    None => None,
+                    Some(o) => {
+                        let (photo, vignette) =
+                            o.split_at_checked(r.entier("taille")?.try_into().ok()?)?;
+                        Some(profil::Photo {
+                            photo: photo.to_vec(),
+                            vignette: vignette.to_vec(),
+                        })
+                    }
+                };
+                let quoi = match self.soi {
+                    None => profil::Changement::Photo(photo),
+                    Some(id) => profil::Changement::PhotoAjoutee(id, photo),
+                };
+                Some(Evenement::Profil(profil::Evenement::Changer {
+                    demande,
+                    quoi,
+                }))
             }
             "verrou" => {
                 let verrou = Verrou {
@@ -2941,11 +2985,7 @@ impl Tete {
             Action::Reveiller { a } => self.reveil_app = Some(a),
             Action::Profil(K::Fait { demande, resultat }) => {
                 self.profil_lu();
-                let mot = |e| match e {
-                    ErreurEcriture::Refusee | ErreurEcriture::Forme(_) => "refuse",
-                    _ => "reseau",
-                };
-                self.rendu(demande, resultat.map_err(mot));
+                self.rendu(demande, resultat.map_err(mot_profil));
             }
             Action::Profil(a) => self.coffre(Sorte::Profil, a),
             Action::Contacts(contacts::Action::De { id, action }) => {
