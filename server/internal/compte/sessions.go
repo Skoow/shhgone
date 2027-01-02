@@ -79,14 +79,6 @@ func (a *activites) modifier(tv [32]byte, now time.Time, f func(*activite)) acti
 	return v
 }
 
-// credDe : passkey liée à la session tv en mémoire ; nil après un redémarrage ou un balayage
-// (sessions.cred la garde en base).
-func (a *activites) credDe(tv [32]byte) []byte {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.m[tv].cred
-}
-
 // fermer : la session tv n'existe plus, et dit pourquoi à qui la présente encore.
 func (a *activites) fermer(tv [32]byte, now time.Time, raison error) {
 	a.modifier(tv, now, func(x *activite) { *x = activite{vu: now, fermee: raison} })

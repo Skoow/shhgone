@@ -46,12 +46,10 @@ const Version = 2
 const jourS = 86400
 
 // Compteurs : totaux d'un jour UTC. Que des entiers ≥ 0. Le nom JSON est aussi le nom de la
-// colonne de stats.db. agg : comment un relevé s'ajoute au jour, et comment des jours se
-// cumulent sur une période :
-//   - somme : différence de deux relevés d'un compteur du processus, ajoutée ; somme sur une
-//     période ;
-//   - max : plus haut atteint dans la fenêtre du relevé (pics) ; plus haut de la période ;
-//   - dernier : valeur à l'instant du relevé (disque) ; sans objet sur une période (0).
+// colonne de stats.db. agg : comment un relevé s'ajoute au jour :
+//   - somme : différence de deux relevés d'un compteur du processus, ajoutée ;
+//   - max : plus haut atteint dans la fenêtre du relevé (pics) ;
+//   - dernier : valeur à l'instant du relevé (disque).
 type Compteurs struct {
 	// Fichiers chiffrés de la messagerie reçus et servis.
 	OctetsRecus  int64 `json:"octets_recus" agg:"somme"`
@@ -125,21 +123,6 @@ var champs = func() []champ {
 
 func (c *Compteurs) champ(i int) *int64 {
 	return reflect.ValueOf(c).Elem().Field(i).Addr().Interface().(*int64)
-}
-
-// cumuler : b (jour suivant ou même période) ajouté à a, selon l'agrégation sur une période.
-func cumuler(a *Compteurs, b Compteurs) {
-	for _, f := range champs {
-		pa, vb := a.champ(f.i), *b.champ(f.i)
-		switch f.agg {
-		case somme:
-			*pa += vb
-		case maxi:
-			*pa = max(*pa, vb)
-		case dernier:
-			*pa = 0
-		}
-	}
 }
 
 // Config de l'historique.

@@ -160,7 +160,7 @@ func failCompte(w http.ResponseWriter, err error) {
 	}
 }
 
-// lire : corps JSON strict (readJSONMax) et sans aucun `null`.
+// lire : corps JSON strict (lireOctets, decoderJSON) et sans aucun `null`.
 //
 // Les gros corps (max au-delà de maxPasskey : coffres, fin d'inscription) sont lus avant de pouvoir tout vérifier ;
 // sans borne, quelques centaines de connexions tiendraient chacune 1 Mio pendant l'échéance et feraient tuer le

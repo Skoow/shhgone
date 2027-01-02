@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -11,6 +12,15 @@ import (
 type voidBody struct {
 	Void [][2]int `json:"void"`
 	N    *int     `json:"n"`
+}
+
+// readJSON : lire, sans le refus des `null`.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	body, err := lireOctets(w, r, maxJSON)
+	if err != nil {
+		return err
+	}
+	return decoderJSON(body, v)
 }
 
 func decodeBody(body string) (voidBody, error) {

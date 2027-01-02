@@ -20,7 +20,7 @@ const (
 	JoursBoite = 430 + JoursOuverture
 	// JoursVide : boîte jamais utilisée effacée ce nombre de jours après sa création.
 	JoursVide = 30
-	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger, qui retient les dépôts (≈ 30 ms).
+	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger, qui retient les dépôts (≈ 0,1 s).
 	PurgeLot = 1000
 	// JoursInacheve : morceaux d'un point resté inachevé effacés ce nombre de jours après le premier (entre 24 et 48 h).
 	JoursInacheve = 2

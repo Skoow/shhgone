@@ -730,7 +730,7 @@ func fail(w http.ResponseWriter, err error) {
 
 var errBadRequest = errors.New("format invalide")
 
-// errInterne : erreur de programmation (readJSONMax sans pointeur) ; fail la traduit en 500 internal, sans détail.
+// errInterne : erreur de programmation (decoderJSON sans pointeur) ; fail la traduit en 500 internal, sans détail.
 var errInterne = errors.New("erreur interne")
 
 // secret décode strictement une valeur base64url sans bourrage de n octets : longueur exacte en
@@ -767,22 +767,6 @@ func bearer(r *http.Request) (string, error) {
 		return "", errBadRequest
 	}
 	return tok, nil
-}
-
-// readJSON : corps ≤ 4 Kio, un seul objet, aucun champ inconnu. encoding/json ignore la
-// casse des clés et garde le dernier doublon : les clés sont d'abord vérifiées
-// une à une (exactes, sensibles à la casse, sans doublon) par strictKeys.
-func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	return readJSONMax(w, r, v, maxJSON)
-}
-
-// readJSONMax : readJSON avec un plafond de corps choisi.
-func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error {
-	body, err := lireOctets(w, r, max)
-	if err != nil {
-		return err
-	}
-	return decoderJSON(body, v)
 }
 
 // lireOctets : le corps d'une requête JSON, max octets au plus.

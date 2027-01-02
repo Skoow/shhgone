@@ -15,10 +15,6 @@ func TestEcheanceDuCorpsLeveeApresLecture(t *testing.T) {
 	defer func(d time.Duration) { jsonReadTimeout = d }(jsonReadTimeout)
 	jsonReadTimeout = 50 * time.Millisecond
 	for nom, corps := range map[string]func(http.ResponseWriter, *http.Request) error{
-		"readJSONMax": func(w http.ResponseWriter, r *http.Request) error {
-			var v struct{}
-			return readJSONMax(w, r, &v, 16)
-		},
 		"lire": func(w http.ResponseWriter, r *http.Request) error {
 			var v struct{}
 			return lire(w, r, &v, 16)
