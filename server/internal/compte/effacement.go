@@ -80,58 +80,91 @@ const moisInactif = 14
 // ToleranceJours).
 const clePerimeeJours = 31
 
-const sqlClesPerimees = `UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE jour_cle<? AND canon IS NOT NULL`
+// effacerLot : lignes au plus par transaction d'Effacer, qui retient les autres écritures (≈ 50 ms avec 100 000 comptes).
+const effacerLot = 50
 
-// Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un bannissement depuis
-// BlocageJours jours pleins (leurs passkeys et sessions partent par cascade ; notés dans la file des comptes effacés
-// ; le pseudo d'un inactif est gardé PseudoGardeJours jours), identités ajoutées échues (avec KeyPackages et demandes
-// ; notées, pseudo gardé de même), pseudos libérés et sessions échus, demandes de contact de plus de DemandesJours
-// jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
+const sqlClesPerimees = `UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE id IN
+	(SELECT id FROM annuaire WHERE jour_cle<? AND canon IS NOT NULL LIMIT ?)`
+
+// crochetEffacer : tests seulement (après chaque transaction d'Effacer) ; nil en production.
+var crochetEffacer func()
+
+// Effacer : passe quotidienne (janitor), par lots : comptes sans usage depuis 13 mois ou bloqués par un bannissement
+// depuis BlocageJours jours pleins (leurs passkeys et sessions partent par cascade ; notés dans la file des comptes
+// effacés ; le pseudo d'un inactif est gardé PseudoGardeJours jours), identités ajoutées échues (avec KeyPackages et
+// demandes ; notées, pseudo gardé de même), pseudos libérés et sessions échus, demandes de contact de plus de
+// DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
 func (s *Service) Effacer(now time.Time) (int, error) {
+	defer s.vider()
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
-	var hs, ids [][16]byte
-	err := s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) SELECT p_exact, ? FROM comptes WHERE vu_mois<=?`,
-			finGarde(now), seuil); err != nil {
-			return err
+	j := jourDe(now)
+	const (
+		inactifs = ` FROM comptes WHERE vu_mois<=? ORDER BY vu_mois, rowid LIMIT ?`
+		echues   = ` FROM annuaire WHERE fin_jour<=? ORDER BY fin_jour, id LIMIT ?`
+	)
+	comptes := 0
+	for _, l := range []struct {
+		// garder : pseudos des lignes effacées ; vide : aucun.
+		garder, effacer string
+		avant           int64
+		compte          bool
+	}{
+		{`SELECT p_exact, ?` + inactifs, `DELETE FROM comptes WHERE rowid IN (SELECT rowid` + inactifs + `) RETURNING h`, seuil, true},
+		{"", `DELETE FROM comptes WHERE h IN (SELECT h FROM bannis WHERE ` + finBlocage + ` LIMIT ?) RETURNING h`, jourDebutEchu(now), true},
+		{`SELECT p_exact, ?` + echues, `DELETE FROM annuaire WHERE id IN (SELECT id` + echues + `) RETURNING id`, j, false},
+	} {
+		for n := effacerLot; n == effacerLot; {
+			var hs [][16]byte
+			err := s.tx(func(tx *sql.Tx) error {
+				if l.garder != "" {
+					if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) `+l.garder, finGarde(now), l.avant, effacerLot); err != nil {
+						return err
+					}
+				}
+				var err error
+				if hs, err = effacesTx(tx, l.effacer, l.avant, effacerLot); err != nil {
+					return err
+				}
+				return s.noter(hs)
+			})
+			if err != nil {
+				s.retirer(hs)
+				return comptes, err
+			}
+			if n = len(hs); l.compte {
+				comptes += n
+				s.cpt.tousEffaces.Add(int64(n))
+			}
+			if crochetEffacer != nil {
+				crochetEffacer()
+			}
 		}
-		var err error
-		if hs, err = effacesTx(tx, `DELETE FROM comptes WHERE vu_mois<=? OR h IN (SELECT h FROM bannis WHERE `+finBlocage+`) RETURNING h`,
-			seuil, jourDebutEchu(now)); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) SELECT p_exact, ? FROM annuaire WHERE fin_jour<=?`,
-			finGarde(now), jourDe(now)); err != nil {
-			return err
-		}
-		// Clé de demandes périmée : introuvable, donc plus suggérée ni en clair ; l'app qui revient republie tout.
-		if _, err = tx.Exec(sqlClesPerimees, jourDe(now)-clePerimeeJours*jourS); err != nil {
-			return err
-		}
-		if ids, err = effacesTx(tx, `DELETE FROM annuaire WHERE fin_jour<=? RETURNING id`, jourDe(now)); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM demandes WHERE jour<=?`, jourDe(now)-DemandesJours*jourS); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM pseudos_liberes WHERE fin_jour<=?`, jourDe(now)); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM bans_leves WHERE reste=0`); err != nil {
-			return err
-		}
-		return s.noter(append(ids, hs...))
-	})
-	if err != nil {
-		s.retirer(append(ids, hs...))
-		return 0, err
 	}
-	s.vider()
-	s.cpt.tousEffaces.Add(int64(len(hs)))
-	return len(hs), nil
+	for _, l := range []struct {
+		q     string
+		avant int64
+	}{
+		// Clé de demandes périmée : introuvable, donc plus suggérée ni en clair ; l'app qui revient republie tout.
+		{sqlClesPerimees, j - clePerimeeJours*jourS},
+		{`DELETE FROM sessions WHERE t_v IN (SELECT t_v FROM sessions WHERE expire_jour<=? LIMIT ?)`, now.Unix()},
+		{`DELETE FROM demandes WHERE (boite, jour, n) IN (SELECT boite, jour, n FROM demandes WHERE jour<=? LIMIT ?)`, j - DemandesJours*jourS},
+		{`DELETE FROM pseudos_liberes WHERE p_exact IN (SELECT p_exact FROM pseudos_liberes WHERE fin_jour<=? LIMIT ?)`, j},
+		{`DELETE FROM bans_leves WHERE id IN (SELECT id FROM bans_leves WHERE reste<=? LIMIT ?)`, 0},
+	} {
+		for n := int64(effacerLot); n == effacerLot; {
+			r, err := s.db.Exec(l.q, l.avant, effacerLot)
+			if err != nil {
+				return comptes, err
+			}
+			if n, err = r.RowsAffected(); err != nil {
+				return comptes, err
+			}
+			if crochetEffacer != nil {
+				crochetEffacer()
+			}
+		}
+	}
+	return comptes, nil
 }
 
 // effacesTx : identifiants (16 octets) rendus par la suppression q.

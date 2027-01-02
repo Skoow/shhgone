@@ -51,7 +51,7 @@ func (s *Service) EtatLien(boite [16]byte, sb [32]byte, couper bool) (fin int64,
 		_, err = s.db.Exec(`DELETE FROM annuaire_liens WHERE boite=?`, boite[:])
 		return 0, err
 	}
-	err = s.db.QueryRow(`SELECT coalesce(max(fin), 0) FROM annuaire_liens WHERE boite=? AND fin>?`, boite[:], s.now().Unix()).Scan(&fin)
+	err = s.lecture.QueryRow(`SELECT coalesce(max(fin), 0) FROM annuaire_liens WHERE boite=? AND fin>?`, boite[:], s.now().Unix()).Scan(&fin)
 	return fin, err
 }
 

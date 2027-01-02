@@ -406,12 +406,10 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 	}
 }
 
-// Base d'une autre version : refusée sans y toucher ; droits et contenu de la base du même schéma gardés à la
-// réouverture (store.Ouvrir). La passe quotidienne tient l'écriture de comptes.db : elle ne lit que les clés
-// périmées, jamais tous les comptes.
+// La passe quotidienne tient l'écriture de comptes.db : elle ne lit que les clés périmées, jamais tous les comptes.
 func TestClesPerimeesParIndex(t *testing.T) {
 	db, _ := ouvrir(t)
-	rows, err := db.Query("EXPLAIN QUERY PLAN "+sqlClesPerimees, 0)
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+sqlClesPerimees, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,6 +428,8 @@ func TestClesPerimeesParIndex(t *testing.T) {
 	}
 }
 
+// Base d'une autre version : refusée sans y toucher ; droits et contenu de la base du même schéma gardés à la
+// réouverture (store.Ouvrir).
 func TestBaseAutreVersion(t *testing.T) {
 	db, p := ouvrir(t)
 	if err := insCompte(db, h1, "", ""); err != nil {

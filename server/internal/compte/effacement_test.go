@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,36 @@ func TestInactifs13Mois(t *testing.T) {
 	b.exigerNote(t, h)
 	if notes := b.notes(t); len(notes) != 1 {
 		t.Fatal("file :", notes)
+	}
+}
+
+// Effacer avance par lots : jamais plus de effacerLot lignes par transaction, et chaque pseudo d'inactif reste pris.
+func TestEffacerParLots(t *testing.T) {
+	b := nouveauBanc(t)
+	const n = 2*effacerLot + 50
+	vieux := moisDe(b.clk.Now().AddDate(-2, 0, 0))
+	for range n {
+		if _, err := b.db.Exec(`INSERT INTO comptes(rowid, h, p_exact, v_r, env_r, blob_profil, gen_profil, blob_prive, gen_prive, cree_jour, vu_mois)
+			VALUES(random(), randomblob(16), randomblob(32), randomblob(32), zeroblob(60), zeroblob(4141), 1, zeroblob(4141), 1, ?1, ?1)`, vieux); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := b.db.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, site) SELECT randomblob(32), h, ?1, ?1, 0 FROM comptes LIMIT 1`, vieux); err != nil {
+		t.Fatal(err)
+	}
+	restes := []int{n}
+	crochetEffacer = func() { restes = append(restes, b.nComptes(t)) }
+	t.Cleanup(func() { crochetEffacer = nil })
+	if x, err := b.s.Effacer(b.clk.Now()); err != nil || x != n || b.nSessions(t) != 0 {
+		t.Fatal(x, err)
+	}
+	for i := range len(restes) - 1 {
+		if restes[i]-restes[i+1] > effacerLot {
+			t.Fatal(restes)
+		}
+	}
+	if len(restes) < 4 || restes[len(restes)-1] != 0 || lignes(t, b.db, `SELECT count(*) FROM pseudos_liberes`)[0] != strconv.Itoa(n) || len(b.notes(t)) != n {
+		t.Fatal(restes)
 	}
 }
 
