@@ -240,6 +240,35 @@ func TestGroupePrendreSaPlace(t *testing.T) {
 	}
 }
 
+// Une liste partie avant l'entrée d'un invité porte encore son jeton d'accès : il garde sa place, avec le rôle qu'elle
+// dit. Une liste sans lui l'écarte, et l'oublie.
+func TestGroupePlaceGardee(t *testing.T) {
+	g := nouveauGroupe(t)
+	acces, sien := alea32(), alea32()
+	lister := func(epoque uint64, l ...Membre) {
+		t.Helper()
+		if err := g.lister(g.chef, epoque, append(l, inscrit(g.chef, true))...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lister(3, inscrit(acces, false))
+	if err := g.b.s.PrendrePlace(g.au(acces), lecteur(sien)); err != nil {
+		t.Fatal(err)
+	}
+	lister(4, inscrit(acces, true))
+	if _, err := g.b.s.deposer(g.au(sien), depot(), trames(1), nil); err != nil {
+		t.Fatal("écarté :", err)
+	}
+	if n := g.b.compter(t, `SELECT sum(administre)*10 + count(*) FROM lecteurs`); n != 22 {
+		t.Fatal(n)
+	}
+	lister(5)
+	lister(6, inscrit(acces, false))
+	if _, err := g.b.s.deposer(g.au(sien), depot(), trames(1), nil); !errors.Is(err, ErrBoite) {
+		t.Fatal("retiré, encore là :", err)
+	}
+}
+
 // Une boîte à deux ne devient jamais un groupe, et ne connaît pas les demandes au nom d'un membre.
 func TestGroupeEtBoiteADeuxSeparees(t *testing.T) {
 	b := nouveauBanc(t)

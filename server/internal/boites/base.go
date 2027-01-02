@@ -17,7 +17,7 @@ import (
 // (0 : aucun ; Purger) ; fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ; ni
 // qui l'a fermée ni quand) ; groupe (0 : à deux ; sinon époque de la dernière liste des membres, plus un). rowid au
 // hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations. lecteurs : empreinte l (SHA-256(« …/lecteur » ‖
-// jeton)), curseur (dernier rang acquitté) et administre (1 : administrateur anonyme d'un groupe). Une invitation en
+// jeton)), curseur (dernier rang acquitté) et administre (1 : administrateur anonyme d'un groupe) ; acces (schemaAcces). Une invitation en
 // attente a la ligne d'un membre. trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la
 // dernière trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go). fichiers, attendus :
 // fichiers.go ; places : places.go. morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf
@@ -152,17 +152,22 @@ CREATE INDEX canaux_suspendus ON canaux(boite) WHERE suspendu=1;
 CREATE INDEX abonnes_marque ON abonnes(boite, marque);
 CREATE INDEX demandes_canal_jour ON demandes_canal(jour);`
 
+// schemaAcces : version 13. lecteurs.acces : empreinte du jeton d'accès échangé contre la place (PrendrePlace). Une
+// liste qui le porte encore est partie avant l'entrée.
+const schemaAcces = `
+ALTER TABLE lecteurs ADD COLUMN acces BLOB CHECK(acces IS NULL OR (typeof(acces)='blob' AND length(acces)=32));`
+
 // VersionBase : PRAGMA user_version de messagerie.db ; 4 : le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
-const VersionBase = 12
+const VersionBase = 13
 
 // ErrBaseVersion : messagerie.db d'une autre version, pas touchée ; message fixe, sans chemin.
 var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de Shhgone : refus d'ouvrir (réinstaller cette version)")
 
 // schemas : schéma de départ (version 4), puis une étape par version.
 var schemas = []string{schemaBoites + schemaFichiers + schemaBase, schemaGroupes, schemaPointAdministre, schemaCanaux,
-	schemaLienGroupe, schemaPlaces, schemaRendus, schemaPlacesMoments, schemaLiensPoses}
+	schemaLienGroupe, schemaPlaces, schemaRendus, schemaPlacesMoments, schemaLiensPoses, schemaAcces}
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {

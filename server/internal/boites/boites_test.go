@@ -817,7 +817,7 @@ func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
 		"boites":          {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee", "groupe", "point_administre", "canal"},
-		"lecteurs":        {"boite", "l", "curseur", "administre"},
+		"lecteurs":        {"boite", "l", "curseur", "administre", "acces"},
 		"trames":          {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":        {"fichier", "boite", "auteur", "morceaux", "jours", "fin", "masque"},
 		"attendus":        {"fichier", "l"},

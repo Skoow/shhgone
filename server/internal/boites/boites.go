@@ -352,6 +352,9 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 				id[:], moi[:]).Scan(&depart); err != nil {
 				return err
 			}
+			if err := entres(tx, id, roles); err != nil {
+				return err
+			}
 			if faibles, err = affaiblir(tx, x, roles); err != nil {
 				return err
 			}
@@ -381,6 +384,26 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 	s.efface(lus)
 	s.retirerFichiers(retires)
 	return id, nil
+}
+
+// entres : roles avec, à la place de chaque jeton d'accès déjà échangé, la place prise.
+func entres(tx *store.Tx, id [16]byte, roles map[[32]byte]bool) error {
+	rows, err := tx.Tx.Query(`SELECT acces, l FROM lecteurs WHERE boite=? AND acces IS NOT NULL`, id[:])
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var acces, l []byte
+		if err := rows.Scan(&acces, &l); err != nil {
+			return err
+		}
+		if administre, ok := roles[[32]byte(acces)]; ok {
+			delete(roles, [32]byte(acces))
+			roles[[32]byte(l)] = roles[[32]byte(l)] || administre
+		}
+	}
+	return rows.Err()
 }
 
 // affaiblir : un administrateur de la boîte x ne l'est plus dans roles. Le point gardé, peut-être le sien, ne
@@ -414,7 +437,7 @@ func affaiblir(tx *store.Tx, x etat, roles map[[32]byte]bool) (int64, error) {
 
 // PrendrePlace : l'invité au jeton d'accès a.Membre met à la place l'empreinte l du sien, depuis
 // l'invitation : une entrée concurrente, déjà rangée, lui dit que le point lu est dépassé. Ce que l'âge a effacé est passé,
-// sans trou pour lui. Le jeton d'accès ne vaut plus rien. Des fichiers de l'ancienne empreinte (aucun pour un
+// sans trou pour lui. Le jeton d'accès ne vaut plus rien, sauf à lui garder sa place (Lister). Des fichiers de l'ancienne empreinte (aucun pour un
 // invité) sont effacés : changer d'empreinte ne rend pas de place. Refus : ErrBoite, ErrFermee.
 func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 	if a.Membre == nil {
@@ -430,8 +453,8 @@ func (s *Service) PrendrePlace(a Acces, l [32]byte) error {
 			return err
 		}
 		id = x.id
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur, administre)
-			SELECT boite, ?, max(l.curseur, b.trou), l.administre FROM lecteurs l JOIN boites b USING(boite) WHERE boite=? AND l.l=?`,
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur, administre, acces)
+			SELECT boite, ?, max(l.curseur, b.trou), l.administre, l.l FROM lecteurs l JOIN boites b USING(boite) WHERE boite=? AND l.l=?`,
 			l[:], id[:], avant[:]); err != nil {
 			return err
 		}
