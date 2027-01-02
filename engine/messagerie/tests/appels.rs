@@ -3005,11 +3005,11 @@ fn sons_un_seul_a_la_fois_fin_jouee_une_fois_des_deux_cotes() {
     m.raccrocher(B, A);
     assert_eq!(m.bouts[A].sons, [retour, None, fin]);
     assert_eq!(m.bouts[B].sons, [sonnerie, None, fin]);
-    // Sans réponse : fin chez l'appelant, silence chez l'appelé.
+    // Sans réponse : indisponible chez l'appelant, silence chez l'appelé.
     let mut m = Monde::nouveau(2);
     assert_eq!(m.appeler(A, B, false), Ok(()));
     m.avancer(SONNERIE_MS);
-    assert_eq!(m.bouts[A].sons, [retour, fin]);
+    assert_eq!(m.bouts[A].sons, [retour, Some(Son::Indisponible)]);
     assert_eq!(m.bouts[B].sons, [sonnerie, None]);
     // Refusé : fin chez l'appelant ; raccroché avant la réponse : silence.
     for refuse in [true, false] {
@@ -3033,4 +3033,133 @@ fn sons_un_seul_a_la_fois_fin_jouee_une_fois_des_deux_cotes() {
         assert_eq!(m.bouts[i].sons.iter().filter(|s| **s == fin).count(), 1);
         assert!(!m.bouts[i].bail.is_some() && m.eteint(i));
     }
+}
+
+// ------------------------------------------------------------ contact caché
+
+fn taire(m: &mut Monde, i: usize, caches: &[usize]) {
+    let caches = caches.iter().map(|j| qui(*j).ik).collect();
+    m.ev(
+        i,
+        Evenement::Taire {
+            identite: None,
+            caches,
+        },
+    );
+}
+
+/// Tout ce que l'appelant voit, entend, envoie et reçoit, de l'appel à une minute après.
+fn cote_appelant(prepare: impl FnOnce(&mut Monde), video: bool) -> (Vec<String>, Monde) {
+    let mut m = Monde::nouveau(3);
+    prepare(&mut m);
+    m.envoyes.clear();
+    let debut = m.t;
+    assert_eq!(m.appeler(A, B, video), Ok(()));
+    let mut vu = Vec::new();
+    while m.t < debut + SONNERIE_MS + 60_000 {
+        vu.push(format!("{:?} {:?}", m.vue(A, B), m.bouts[A].sons));
+        m.avancer(500);
+    }
+    for (de, vers, x) in &m.envoyes {
+        if *de == A {
+            vu.push(sorte(x).to_owned());
+        } else if *vers == A {
+            vu.push(format!("reçu {}", sorte(x)));
+        }
+    }
+    (vu, m)
+}
+
+/// Caché, téléphone éteint ou sans réponse : l'appelant ne voit aucune différence, même pendant un autre appel.
+#[test]
+fn contact_cache_l_appelant_ne_voit_rien_de_plus() {
+    for video in [false, true] {
+        let (eteint, _) = cote_appelant(|m| m.bouts[A].muet = true, video);
+        let (sans_reponse, _) = cote_appelant(|_| (), video);
+        let (cache, m) = cote_appelant(|m| taire(m, B, &[A]), video);
+        assert_eq!(cache, eteint);
+        assert_eq!(cache, sans_reponse);
+        assert!(m.bouts[B].sons.is_empty() && m.bouts[B].m.de(&qui(A), m.t).is_none());
+        assert_eq!(m.bouts[B].manques, [(qui(A), video)]);
+        let (occupe, m) = cote_appelant(
+            |m| {
+                taire(m, B, &[A]);
+                assert_eq!(m.appeler(C, B, false), Ok(()));
+                m.decrocher(B, C);
+                m.bouts[A].sons.clear();
+            },
+            video,
+        );
+        assert_eq!(occupe, eteint);
+        assert_eq!(m.etat(B, C), Etat::Dans);
+        assert_eq!(m.bouts[B].manques, [(qui(A), video)]);
+    }
+}
+
+#[test]
+fn contact_cache_ne_gene_pas_les_autres_appels() {
+    let mut m = Monde::nouveau(3);
+    taire(&mut m, B, &[A]);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!(m.appeler(C, B, false), Ok(()));
+    assert_eq!(m.vue(B, C).sonnerie, Some(false));
+    m.raccrocher(A, B);
+    assert_eq!(m.bouts[B].manques, [(qui(A), false)]);
+    m.decrocher(B, C);
+    assert_eq!([m.etat(C, B), m.etat(B, C)], [Etat::Dans; 2]);
+}
+
+/// Le code tapé pendant la sonnerie : elle se montre jusqu'à son heure, et l'appel peut se faire.
+#[test]
+fn contact_montre_pendant_la_sonnerie() {
+    let mut m = Monde::nouveau(2);
+    taire(&mut m, B, &[A]);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    m.avancer(20_000);
+    assert!(m.bouts[B].sons.is_empty());
+    taire(&mut m, B, &[]);
+    assert_eq!(
+        (m.son(B), m.vue(B, A).sonnerie),
+        (Some(Son::Sonnerie), Some(true))
+    );
+    m.decrocher(B, A);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    assert!(m.bouts[B].manques.is_empty());
+
+    // Sans réponse, elle finit à 30 s de l'appel, et un seul manqué est dit.
+    let mut m = Monde::nouveau(2);
+    taire(&mut m, B, &[A]);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    m.avancer(20_000);
+    taire(&mut m, B, &[]);
+    m.avancer(10_000);
+    assert_eq!((m.son(B), m.vue(A, B).issue), (None, Some(Issue::Absent)));
+    assert_eq!(m.bouts[B].manques, [(qui(A), true)]);
+    m.avancer(60_000);
+    assert_eq!(m.bouts[B].manques.len(), 1);
+}
+
+/// Recaché pendant que ça sonne : plus rien ici, rien de dit à l'appelant. Dans l'appel, rien ne change.
+#[test]
+fn contact_recache_pendant_la_sonnerie_ou_l_appel() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.avancer(10_000);
+    let avant = m.envoyes.len();
+    taire(&mut m, B, &[A]);
+    assert_eq!((m.son(B), m.vue(B, A).sonnerie), (None, None));
+    assert!(m.bouts[B].manques.is_empty());
+    assert!(m.sortes(B, avant).is_empty());
+    m.avancer(20_000);
+    assert!(m.sortes(B, avant).is_empty());
+    assert_eq!(m.vue(A, B).issue, Some(Issue::Absent));
+    assert_eq!(m.bouts[B].manques, [(qui(A), false)]);
+
+    taire(&mut m, B, &[]);
+    m.a_deux();
+    taire(&mut m, B, &[A]);
+    m.avancer(1_000);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    m.raccrocher(A, B);
+    assert_eq!(m.etat(B, A), Etat::Aucun);
 }

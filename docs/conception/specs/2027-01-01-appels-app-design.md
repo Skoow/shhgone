@@ -32,7 +32,7 @@ Le pont donne des ordres `media`, faits un par un ; `quoi` :
 | `ouvrir_micro { essai, video }` | réponse `media { essai, camera }` ; sans `camera` : micro refusé |
 | `lacher { essai }` | rend le micro et la caméra |
 | `permis { jusqu_a }` | bail du micro et de la caméra, heure de l'horloge du téléphone ; passé, le média coupe seul ; rien : il lâche tout |
-| `son { son }` | `retour`, `sonnerie`, `occupe`, `fin` ; rien : silence |
+| `son { son }` | `retour`, `sonnerie`, `occupe`, `indisponible`, `fin` ; rien : silence |
 | `paire { ik, paire, essai, urls, nom, passe, cle, direct, offre }` | connexion neuve ; `direct` faux : relais seulement |
 | `distante { ik, paire, offre, sdp, cle }`, `candidat { … }`, `fermer` | pour cette connexion |
 | `copier { essai, faire }` | `commencer`, `garder`, `jeter` (§4) |
@@ -58,7 +58,20 @@ donc chiffrées et signées : elle se redit, une trame perdue se rattrape.
 
 `Fonction.enregistrement` reste fermée tant que le média n'écrit rien.
 
-## 5. Ce que peut faire une app modifiée
+## 5. Contact caché (décision du propriétaire, 2 janvier 2027)
+
+Le pont dit au moteur qui est caché en ce moment (`Evenement::Taire`) : à l'ouverture, en cachant, au code tapé, au verrou.
+
+- **Code tapé** : l'appel sonne comme les autres. **Sinon** : ni sonnerie, ni écran ; le manqué est noté, et ne se voit qu'une fois le code tapé.
+- **L'appelant** : 30 s de retour d'appel, puis `indisponible`, comme pour un téléphone éteint ou une sonnerie sans réponse. Rien ne part
+  d'ici, pas même « occupé » pendant un autre appel. Le serveur ne dit jamais à l'appelant si une trame volatile a été reçue.
+- **Code tapé pendant la sonnerie** : elle se montre jusqu'à la même heure. Recaché pendant qu'elle sonne : elle se tait. Un appel commencé continue.
+- **Ne pas déranger** : le moteur ne le connaît pas, l'appelant voit la même chose. « Occupé » et « refusé » arrivent tout de suite : ils
+  disent que le téléphone est allumé, pour un contact visible seulement.
+- **App fermée** : aucun appel n'arrive ni ne laisse de manqué, caché ou non, tant que les notifications n'existent pas. Elles ne devront rien
+  montrer pour un contact caché ; or un iPhone réveillé pour un appel (PushKit) doit afficher l'écran d'appel : à résoudre avant.
+
+## 6. Ce que peut faire une app modifiée
 
 | Attaque | Qui l'empêche |
 |---|---|
@@ -66,6 +79,7 @@ donc chiffrées et signées : elle se redit, une trame perdue se rattrape.
 | Ne pas passer par le relais pour voir mon adresse | mon app : relais seulement, et mes candidats directs ne partent jamais, sauf si les deux ont choisi la connexion directe |
 | Se servir du relais sans appeler | le serveur : identifiants de 4 h, donnés à un compte dans une conversation |
 | Me faire ouvrir le micro ou la caméra | mon app : jamais avant ma réponse ; la caméra, seulement si l'appel montré était en vidéo |
+| Savoir si l'autre me cache | mon app modifiée ne reçoit rien de plus : silence, comme d'un téléphone éteint (`contact_cache_l_appelant_ne_voit_rien_de_plus`) |
 | Faire sonner sans arrêt | rien ne limite les rappels (D42-219) ; une sonnerie dure 30 s, « Bloquer » l'arrête |
 | Affaiblir le chiffrement par une fausse offre | mon moteur : un son, une image, DTLS et une empreinte, sinon refusée |
 | Faire croire à mon accord, ou à une demande que je n'ai pas faite | mon app : un accord ne vaut que pour le numéro que j'ai donné, un refus reste jusqu'à la fin |

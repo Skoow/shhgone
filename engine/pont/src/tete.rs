@@ -743,6 +743,7 @@ impl Tete {
             x.ici.regardes.clear();
             x.ici.membres_voulus = None;
             x.ici.cachees.montrees = false;
+            x.taire();
         });
         self.vue = soi;
         self.tout_montrer();
@@ -764,7 +765,26 @@ impl Tete {
     }
 
     fn recacher(&mut self) {
-        self.a_chacune(|x| x.ici.cachees.montrees = false);
+        self.a_chacune(|x| {
+            x.ici.cachees.montrees = false;
+            x.taire();
+        });
+    }
+
+    /// Le moteur sait qui est caché en ce moment : leurs appels ne sonnent pas.
+    fn taire(&mut self) {
+        let c = &self.ici.cachees;
+        let caches = if c.montrees {
+            BTreeSet::new()
+        } else {
+            c.qui.clone()
+        };
+        self.pousser(Evenement::Appels(
+            shhdrop_messagerie::appels::Evenement::Taire {
+                identite: self.soi,
+                caches,
+            },
+        ));
     }
 
     /// Ce que l'appareil garde de l'identité ajoutée `id`, à donner au moteur.
@@ -1293,6 +1313,7 @@ impl Tete {
                     qui.remove(&ik);
                 }
                 self.ici.cachees.montrees = false;
+                self.taire();
                 self.garder_cachees(Pour::Rien);
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
@@ -1318,6 +1339,7 @@ impl Tete {
             }
             "recacher" => {
                 self.ici.cachees.montrees = false;
+                self.taire();
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
             }
@@ -3021,6 +3043,7 @@ impl Tete {
         let t = self.t();
         match r {
             Ok(()) => {
+                self.a_chacune(Self::taire);
                 self.rendre_retenus();
                 self.ouvrir_identites();
                 self.ouverte = true;
@@ -3518,6 +3541,7 @@ impl Tete {
             }
             Pour::Code(n, code) => {
                 if ok && self.ici.cachees.essayer(&code) {
+                    self.taire();
                     self.garder_cachees(Pour::Rien);
                 }
                 // Bon ou faux, la réponse est la même.

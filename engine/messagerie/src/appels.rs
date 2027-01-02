@@ -47,7 +47,7 @@ use serde_json::{Value, json};
 use shhdrop_salon::{
     Enregistrement, IdMessage, Message, SIGNAL_MAX, SIGNAL_MORCEAUX, SorteSignal, nouvel_id,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
 /// Clé des trames du son et de l'image, dans un sens, pour une connexion.
@@ -146,8 +146,10 @@ pub enum Son {
     Sonnerie,
     /// L'autre est occupé, une fois.
     Occupe,
-    /// Appel terminé (d'un côté ou de l'autre, coupure comprise), refusé ou resté sans réponse, une
-    /// fois. Rien pour qui raccroche avant la réponse ni pour qui refuse.
+    /// Resté sans réponse, une fois : téléphone éteint, personne ne décroche, ou contact caché.
+    Indisponible,
+    /// Appel terminé (d'un côté ou de l'autre, coupure comprise) ou refusé, une fois. Rien pour qui
+    /// raccroche avant la réponse ni pour qui refuse.
     Fin,
 }
 
@@ -286,6 +288,12 @@ pub enum Evenement {
     Recu { qui: Qui, message: Box<Message> },
     /// Sonnerie arrivée trop tard : elle ne sonne pas, l'appel manqué est dit.
     Tardif { qui: Qui, message: Box<Message> },
+    /// Contacts cachés de cette identité, tant que leur code n'est pas tapé. Leur appel ne sonne pas, ne se montre pas
+    /// et rien ne leur répond, pas même « occupé » : ils ne le distinguent pas d'un téléphone éteint.
+    Taire {
+        identite: Option<IdIdentite>,
+        caches: BTreeSet<Ik>,
+    },
     /// Réponse à [`Action::Relais`] ; `None` : pas d'identifiants.
     Relais { essai: u64, relais: Option<Relais> },
     /// Réponse à [`Action::Media`] : la caméra est allumée ou non ; `None` : micro refusé.
@@ -709,6 +717,8 @@ struct Appel {
     debut: Option<u64>,
     /// On nous appelle : appel vidéo, fin de la sonnerie.
     sonnerie: Option<(bool, u64)>,
+    /// Appel d'un contact caché qui sonne sans rien montrer : appel vidéo, fin de la sonnerie.
+    tu: Option<(IdMessage, bool, u64)>,
     /// Dernier appel qui a sonné ici : il ne ressonne pas.
     sonnee: Option<IdMessage>,
     /// Dernier appel fini pour nous : ce que l'autre en dit encore est ignoré.
@@ -764,6 +774,7 @@ impl Appel {
             fin_proche: false,
             debut: None,
             sonnerie: None,
+            tu: None,
             sonnee: None,
             fini: None,
             redite: None,
@@ -791,7 +802,10 @@ impl Appel {
 
     /// Plus rien à montrer, à attendre ni à envoyer.
     fn inerte(&self) -> bool {
-        let vide = self.id.is_none() && self.autre.is_none() && self.sonnerie.is_none();
+        let vide = self.id.is_none()
+            && self.autre.is_none()
+            && self.sonnerie.is_none()
+            && self.tu.is_none();
         let dit = self.file.is_empty() && self.en_vol.is_none();
         vide && dit && !self.occupe() && self.erreur.is_none() && self.issue.is_none()
     }
@@ -804,6 +818,7 @@ impl Appel {
     fn echeance(&self) -> Option<u64> {
         let l = [
             self.sonnerie.map(|s| s.1),
+            self.tu.map(|x| x.2),
             self.entree.as_ref().map(|e| e.fin),
             self.appele,
             self.fin_seul,
@@ -1151,6 +1166,7 @@ impl Appel {
         }
         (self.erreur, self.issue) = (None, None);
         let sonnerie = self.sonnerie;
+        self.tu = None;
         self.arreter_sonnerie();
         self.micro = true;
         self.masquer = masquer;
@@ -1272,6 +1288,7 @@ impl Appel {
         self.file.clear();
         self.bref = match self.issue {
             Some(Issue::Occupe) => Some(Son::Occupe),
+            Some(Issue::Absent) => Some(Son::Indisponible),
             Some(Issue::Refus) => Some(Son::Fin),
             _ => self.appele.is_none().then_some(Son::Fin),
         };
@@ -1301,6 +1318,47 @@ impl Appel {
             self.appele = None;
         }
         self.quitter(s);
+    }
+
+    // ---------------------------------------------------------- contact caché
+
+    /// Message d'un contact caché, hors d'un appel avec lui ; rendu : son appel manqué, en vidéo ou non.
+    fn recu_tu(&mut self, t: u64, m: &Message) -> Option<bool> {
+        match *m {
+            Message::AppelSonne {
+                appel,
+                video,
+                ref pour,
+            } if pour.contains(&self.moi) && self.sonnee != Some(appel) => {
+                self.sonnee = Some(appel);
+                let (_, video, fin) = self.tu.unwrap_or((appel, video, t + SONNERIE_MS));
+                self.tu = Some((appel, video, fin));
+                None
+            }
+            Message::AppelFin { appel, .. } => self.tu.take_if(|x| x.0 == appel).map(|x| x.1),
+            _ => None,
+        }
+    }
+
+    /// Caché pendant que ça sonne : plus rien ne se montre ni ne part.
+    fn taire(&mut self) {
+        if let (Some((video, fin)), Some(appel)) = (self.sonnerie, self.id) {
+            self.tu = Some((appel, video, fin));
+            self.arreter_sonnerie();
+            self.autre = None;
+            self.fin_si_vide();
+        }
+    }
+
+    /// Montré pendant que ça sonne : jusqu'à la même heure.
+    fn montrer(&mut self, t: u64) {
+        if let Some((appel, video, fin)) = self.tu.take() {
+            self.sonnerie = Some((video, fin));
+            self.ensemble = false;
+            self.id = Some(appel);
+            self.veiller(t);
+            self.change = true;
+        }
     }
 
     // ---------------------------------------------------------- messages de l'autre
@@ -1686,6 +1744,8 @@ pub struct Appels {
     /// Échéance du bail donné.
     bail: Option<u64>,
     reveil: Option<u64>,
+    /// Contacts cachés ([`Evenement::Taire`]).
+    caches: BTreeSet<Qui>,
     numero: u64,
     ferme: bool,
 }
@@ -1700,6 +1760,7 @@ impl Appels {
             son: None,
             bail: None,
             reveil: None,
+            caches: BTreeSet::new(),
             numero: 0,
             ferme: false,
         }
@@ -1863,6 +1924,11 @@ impl Appels {
                     .entry(qui)
                     .or_insert_with(|| Appel::nouveau(nous, qui, t));
                 match *message {
+                    m if self.caches.contains(&qui) && !a.occupe() => {
+                        let manque = a.recu_tu(t, &m);
+                        s.out
+                            .extend(manque.map(|video| Action::Manque { qui, video }));
+                    }
                     m if !pris => a.recu(&mut s, m),
                     m if a.deja_fini(&mut s, &m) => {}
                     // Occupé : l'autre le lit, et nous avons un appel manqué.
@@ -1892,6 +1958,25 @@ impl Appels {
                 {
                     a.sonnee = Some(appel);
                     s.out.push(Action::Manque { qui, video });
+                }
+            }
+            Evenement::Taire { identite, caches } => {
+                let caches = caches.into_iter().map(|ik| Qui { identite, ik });
+                let avant = std::mem::take(&mut self.caches);
+                let avant = avant.into_iter().filter(|q| q.identite != identite);
+                self.caches = avant.chain(caches).collect();
+                for (qui, a) in &mut self.appels {
+                    if self.caches.contains(qui) {
+                        self.sonne.take_if(|x| x.0 == *qui && a.sonnerie.is_some());
+                        a.taire();
+                    }
+                }
+                // Un autre appel tient déjà l'écran : il reste manqué, sans « occupé » après coup.
+                let libre = self.sonne.is_none() && !self.appels.values().any(Appel::occupe);
+                let montre =
+                    |(q, a): &(&Qui, &mut Appel)| a.tu.is_some() && !self.caches.contains(q);
+                if let Some((_, a)) = self.appels.iter_mut().find(montre).filter(|_| libre) {
+                    a.montrer(t);
                 }
             }
             Evenement::Relais { essai, relais } => {
@@ -1961,8 +2046,14 @@ impl Appels {
             }
             Evenement::Heure => {
                 self.reveil = None;
-                for a in self.appels.values_mut() {
+                for (qui, a) in &mut self.appels {
                     a.heure(&mut s);
+                    let manque = a.tu.take_if(|x| x.2 <= t);
+                    let manque = manque.map(|x| Action::Manque {
+                        qui: *qui,
+                        video: x.1,
+                    });
+                    s.out.extend(manque);
                 }
             }
             Evenement::Fermer => {

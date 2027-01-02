@@ -89,6 +89,7 @@ pub fn media(r: &mut Recu) -> Option<E> {
                     Some("retour") => Some(Son::Retour),
                     Some("sonnerie") => Some(Son::Sonnerie),
                     Some("occupe") => Some(Son::Occupe),
+                    Some("indisponible") => Some(Son::Indisponible),
                     Some("fin") => Some(Son::Fin),
                     Some(_) => return None,
                     None => None,
@@ -142,6 +143,7 @@ fn son(s: Son) -> &'static str {
         Son::Retour => "retour",
         Son::Sonnerie => "sonnerie",
         Son::Occupe => "occupe",
+        Son::Indisponible => "indisponible",
         Son::Fin => "fin",
     }
 }

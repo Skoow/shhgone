@@ -663,6 +663,7 @@ impl App {
                         | A::Enregistrer { .. }
                         | A::Accorder { .. }
                         | A::Media { .. }
+                        | A::Taire { .. }
                         | A::Decrit { .. }
                         | A::Candidat { .. }
                         | A::Lien { .. }

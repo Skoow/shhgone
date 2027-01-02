@@ -1323,7 +1323,11 @@ class SourceMoteur extends SansMoteur {
   @override
   double voix(String personne) => _voix;
   @override
-  List<Appel> get appels => _carnet.historique(maintenant);
+  List<Appel> get appels {
+    final l = _carnet.historique(maintenant);
+    return _cachees['montrees'] == true ? l : [...l.where((a) => !_estCachee(a.avec))];
+  }
+
   @override
   void appelsVus() {
     if (_carnet.lignes.every((l) => !l.neuf)) return;

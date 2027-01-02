@@ -170,6 +170,97 @@ void main() {
     },
   );
 
+  test(
+    'contact caché : rien ici, et l’appelant le croit éteint',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 5)),
+    () async {
+      final srv = await Serveur.lance();
+      addTearDown(srv.ferme);
+      final tels = [for (var i = 0; i < 2; i++) await TelephoneEssai.allume(srv)];
+      for (final t in tels) {
+        addTearDown(t.eteins);
+      }
+      final ma = MediaEssai('203.0.113.1'), mb = MediaEssai('203.0.113.2');
+      Future<SourceMoteur> ouvre(int i) =>
+          ouvreEssai(site: srv.site, plateforme: tels[i], bibliotheque: pont, appels: [ma, mb][i], essais: true);
+      final a = await ouvre(0);
+      var b = await ouvre(1);
+      addTearDown(a.ferme);
+      for (final (s, nom) in [(a, 'alice_k'), (b, 'bruno_k')]) {
+        expect(await s.compteLibre(nom), isTrue);
+        await s.creeCompte(nom);
+        await s.clefGardee();
+      }
+      await amis(a, b);
+      final ia = a.moi.id, ib = b.moi.id;
+      while (b.appel == null) {
+        if (a.appel == null) a.appelle(ib);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      a.raccroche();
+      await attend(() => b.appel == null && b.appels.length == 1, 'manqué, encore visible');
+      expect(await b.poseCodeSecret('4817'), isTrue);
+      b.cacheDiscussion(ia, true);
+      await attend(() => b.cachee(ia), 'caché');
+      expect(b.appels, isEmpty);
+
+      /// Ce qu'Alice voit et entend, et au bout de combien de secondes.
+      Future<(List<Object?>, int)> appelle() async {
+        final vus = <Object?>[], debut = DateTime.now();
+        ma.faits.clear();
+        a.appelle(ib);
+        await attend(() => a.appel != null, 'appelé');
+        while (a.appel?.etat != EtatDirect.sansReponse) {
+          expect(b.appel, isNull);
+          if (vus.lastOrNull != a.appel?.etat) vus.add(a.appel?.etat);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        final t = DateTime.now().difference(debut).inSeconds;
+        a.raccroche();
+        return (
+          [...vus, ...ma.faits.map((x) => (x['quoi'], x['son'])).where((x) => x.$1 == 'son' || x.$1 == 'lacher')],
+          t,
+        );
+      }
+
+      final son = mb.ordres('son').length;
+      final (cache, t) = await appelle();
+      expect(cache, contains(('lacher', null)));
+      expect(cache, contains(('son', 'indisponible')));
+      expect(mb.ordres('son').length, son);
+      expect(b.appels, isEmpty);
+      await b.montreCachees('4817');
+      await attend(() => b.appels.length == 2, 'manqué, une fois le code tapé');
+      expect(b.appels.map((x) => (x.avec, x.sens, x.neuf)), List.filled(2, (ia, SensAppel.manque, true)));
+
+      // Code tapé pendant la sonnerie : elle se montre, et l'appel se fait.
+      b.recache();
+      await attend(() => b.appels.isEmpty, 'recaché');
+      a.appelle(ib);
+      await Future<void>.delayed(const Duration(seconds: 4));
+      expect((a.appel?.etat, b.appel), (EtatDirect.sonne, null));
+      await b.montreCachees('4817');
+      await attend(() => b.appel?.etat == EtatDirect.entrant && mb.son == 'sonnerie', 'sonne');
+      b.decroche();
+      await attend(() => a.appel?.etat == EtatDirect.enCours, 'décroché');
+      a.raccroche();
+      await attend(() => a.appel == null && b.appel == null, 'raccroché');
+
+      // Relancée, elle se tait encore ; fermée, Alice ne voit pas de différence.
+      await b.ferme();
+      b = await ouvre(1);
+      await b.entre();
+      await attend(() => b.porte == Porte.ouverte && b.codeSecret == 4, 'relancée');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect((await appelle()).$1, cache);
+      await b.ferme();
+      final (eteint, t2) = await appelle();
+      expect(eteint, cache);
+      expect((t - t2).abs(), lessThanOrEqualTo(1));
+    },
+  );
+
   test("l'app ne se ferme pas à clé pendant un appel", skip: sauf, () async {
     final srv = await Serveur.lance();
     addTearDown(srv.ferme);
