@@ -16,7 +16,7 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 ## 2. À décider avec le propriétaire
 
-1. **Fond du haut des pages** : A nacre, B uni, C encre ou D trame (`data-zone` dans `pages.css` ; A par défaut).
+1. **Haut des pages** : nacre avec trame légère, flottant, par défaut ; nacre seul, trame ou bord à bord à comparer (`data-zone=nacre|trame`, `data-bande=bord`). Choix final attendu.
 2. **Vidéo à 7 personnes au plus**, vocal à 8 ? Conseil : oui.
 3. **Paramètres communs à toutes les identités** ? Conseil : oui ; propres à chacune : nom, photo, contacts, discussions, bloqués, Moments. Exception possible : « Suis-je trouvable ? ».
 4. **Réponses aux Moments** : privées, publiques ou au choix de l'auteur ? Conseil : privées.
@@ -41,11 +41,12 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 ## 3. Vraie app : suivre la maquette
 
-Dans l'ordre. Décisions D42-309 à D42-321.
-- **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages sur son propre fond, même hauteur partout : compte à gauche, titre, loupe, notes
-  (un point), ajout de contact (nombre des demandes). Menu du compte : nom de compte sous chaque identité, « Mon QR code » et « Scanner » sur l'identité ouverte, Paramètres.
-- **Feuilles** : « Nouvelle discussion » (Groupe et Canal en deux grandes touches, petits favoris en couleur, écrire, appeler et vidéo pour chacun), « Nouvel appel », « Ajouter un contact »
-  (recherche, Scanner, Mon QR code, demandes à accepter sur place).
+Dans l'ordre. Décisions D42-309 à D42-322.
+- **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages flottant, nacré, la liste passe dessous, même hauteur partout : compte à gauche, titre, loupe, notes
+  (un point), ajout de contact (nombre des demandes). Menu du compte : nom de compte sous chaque identité, Paramètres. Légère ombre sous chaque ligne ; cadre derrière les photos d'un groupe.
+- **Feuilles** : « Nouvelle discussion » (Groupe et Canal en deux grandes touches, cinq favoris en couleur sur une ligne, écrire, appeler et vidéo pour chacun), « Nouvel appel », « Ajouter un contact »
+  (recherche, Scanner, Mon QR code, demandes à accepter sur place, « Bloquer » dès la troisième demande de la même personne).
+- **Conversation** : toujours une marge entre le dernier message et la barre, clavier ouvert compris (28 px dans la maquette).
 - **Bouclier « vérifié » sur toutes les photos d'une personne, partout**, carte et favoris compris ; jamais sur les petites photos d'un groupe.
 - **Moments** : Tous, À voir, Les miens ; lecteur ; éteints : ni onglet, ni geste, ni publication, ni lecture.
 - **Fiche et Paramètres** en cartes, icônes sans couleur, « Nettoyer la discussion » en bas ; Aide avec journal de débogage, tous ses textes dans l'app, sans lien vers un site (conditions en entier).

@@ -2205,3 +2205,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   « Mon QR code » et « Scanner » sur la ligne de l'identité ouverte du menu ; Groupe, Canal, Scanner et Mon QR code en grandes touches ; favoris plus
   petits ; bouclier « vérifié » sur toutes les photos d'une personne, carte et favoris compris, sauf les petites photos d'un groupe ; bandeau du haut
   de même hauteur sur les quatre onglets (Moments : Tous, À voir, Les miens). Fond du bandeau : quatre propositions, choix attendu.
+- **D42-322** (2 janvier 2027), maquette faite : le haut des pages flotte à 8 px des bords, la liste passe dessous ; fond nacre un peu transparent avec une
+  trame de points légère (encre et uni abandonnés ; nacre seul, trame et bord à bord gardés à l'essai, `data-zone` et `data-bande`) ; légère ombre sous chaque
+  ligne ; cadre derrière les photos d'un groupe ; cinq favoris sur une ligne ; QR code et scanner retirés du menu du compte (remplace D42-321) ; « Bloquer »
+  dès la troisième demande de la même personne ; thème sombre : rien de clair dans le haut.

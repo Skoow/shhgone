@@ -225,8 +225,8 @@ const duo2 = (n) => `<i class="duo2" aria-hidden="true">${ic(n + "!")}${ic(n)}</
 // Nombre de demandes : sur l'onglet Contacts, puis sur le bouton qui les ouvre.
 let notesNeuves = 1;
 const nbNotes = () => notesNeuves ? `<b class="nb pt" role="img" aria-label="Nouvelle note"></b>` : "";
-// Une demande : accepter, refuser, bloquer. Même ligne dans la liste et en direct.
-const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`;
+// Une demande : accepter, refuser ; à partir de la troisième de la même personne, bloquer. Même ligne dans la liste et en direct.
+const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 2 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`;
 const choixDuree = (x) => `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Fonctionnement">i</button></p><div class="seg" style="--k:${x.durees[x.qui] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (x.durees[x.qui] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`;
 const communs = (q) => Object.keys(GROUPES).filter((k) => seVoient(GROUPES[k]).includes(q) && !partis.has(k) && rangees.some((l) => l[0] === k));
 let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 3]];
@@ -274,7 +274,7 @@ const FILS = {
 const muetEn = (k) => GROUPES[k]?.canal && !GROUPES[k].a.includes("moi");
 // Favoris : 5 au plus, sur une ligne en haut des contacts, dans l'ordre où on les a choisis ; rien si aucun.
 const FAVORIS_MAX = 6;
-const FAVORIS = new Set(["lina", "max", "sarah"]);
+const FAVORIS = new Set(["lina", "max", "sarah", "papa", "awa"]);
 const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !caches.has(k)); return l.length ? `<section class="favoris" aria-label="Favoris"><h3 class="titreg">Favoris</h3><div>${l.map((k) => `<button data-va="conversation" data-q="${k}" style="--t0:${TEINTE[k] ?? 212}">${av(k)}<span>${NOMS[k]}</span></button>`).join("")}</div></section>` : ""; };
 const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li ct" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${nomc(k, n)}${pastille(k)}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
 const sobre = (t) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9._]/g, "");
