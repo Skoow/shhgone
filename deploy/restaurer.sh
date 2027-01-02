@@ -176,6 +176,7 @@ installer)
 	shift 3
 	[ -d "$dir" ] && [ ! -L "$dir" ] || die "$dir : dossier de données absent"
 	w=$(mktemp -d "$dir/.restauration.XXXXXX")
+	export SQLITE_TMPDIR=$w # rien en clair hors du volume chiffré
 	trap 'rm -rf -- "$w"' EXIT
 	# Identité protégée par une phrase : déchiffrée une fois, en mémoire seulement.
 	if [ -f "$id" ] && [ "$(head -c 22 "$id")" = "age-encryption.org/v1" ]; then

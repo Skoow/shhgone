@@ -119,6 +119,9 @@ cible=$(findmnt -no TARGET -T "$root")
 [ "$(findmnt -no TARGET -T "$tmp")" = "$cible" ] && [ "$(stat -c %d "$tmp")" = "$(stat -c %d "$root")" ] ||
 	die "$tmp n'est pas sur le volume chiffré $root : refus (le clair n'en sort jamais)"
 
+# Fichiers temporaires de SQLite (VACUUM réécrit toute la copie) : sur le volume chiffré aussi.
+export SQLITE_TMPDIR=$tmp
+
 # Une seule sauvegarde à la fois ; restes d'un passage interrompu (clair compris) effacés.
 exec 9<"$tmp"
 # Une autre sauvegarde en cours : c'est elle qui notera son résultat (et videra la file).
@@ -133,19 +136,25 @@ sup=$root/comptes-supprimes
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
 rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi" "$sup/envoi.age"
-find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'stats-*' \) -exec rm -f -- {} + 2>/dev/null || true
+find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'stats-*' -o -name 'etilqs_*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
 
-# retirer_table <table> : vide la table de la copie, sans page libre qui garde ses octets
-# (secure_delete, VACUUM), et le vérifie.
-retirer_table() {
-	local n
-	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM $1; VACUUM;" >/dev/null ||
-		die "retrait de $1 de la copie impossible : rien n'est envoyé"
-	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM $1;") || n=
-	[ "$n" = 0 ] || die "$1 encore dans la copie : rien n'est envoyé"
+# retirer_tables <table…> : vide ces tables de la copie, sans page libre qui garde leurs octets
+# (secure_delete, VACUUM), et le vérifie. Tables absentes d'une base ancienne : sautées.
+retirer_tables() {
+	local t n q=
+	for t in "$@"; do
+		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
+			q+="DELETE FROM $t; "
+		fi
+	done
+	[ -n "$q" ] || return 0
+	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; $q VACUUM;" >/dev/null ||
+		die "retrait des tables de la copie impossible : rien n'est envoyé"
+	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "${q//DELETE/SELECT count(*)}" | sort -u) || n=
+	[ "$n" = 0 ] || die "lignes à retirer encore dans la copie : rien n'est envoyé"
 }
 trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"; noter_entretien' EXIT
 
@@ -171,10 +180,11 @@ sauver() {
 
 	clair=$tmp/$base-$stamp.db
 	chiffre=$clair.age
-	local nom=${chiffre##*/} integre tables n taille t
+	local nom=${chiffre##*/} integre tables n taille
 
-	# 1. Copie cohérente (API de sauvegarde de SQLite ; attend au plus 10 s une écriture en cours).
-	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
+	# 1. Copie cohérente (API de sauvegarde de SQLite). Lecture ouverte avant : sans elle, chaque écriture du
+	# serveur la ferait recommencer, et elle ne finirait jamais.
+	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" "BEGIN; SELECT count(*) FROM sqlite_schema;" ".backup '$clair'" >/dev/null ||
 		die "copie de $base.db impossible"
 
 	# 2. Intégrité et bonne base ; stats.db n'a que ses deux tables de nombres entiers (même contrôle
@@ -193,12 +203,7 @@ sauver() {
 	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volées, elles signeraient
 	# des jetons), demandes de contact (une demande effacée par l'appareil n'y survit pas), gestes
 	# demandés depuis le site, signalements, contestations et Moments publics. Les blocages restent.
-	# Tables absentes d'une base ancienne : sautées.
-	for t in annuaire_cles demandes attentes signalements contestations moments signalements_moments; do
-		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
-			retirer_table "$t"
-		fi
-	done
+	retirer_tables annuaire_cles demandes attentes signalements contestations moments signalements_moments
 
 	# 3. Chiffrement, puis effacement du clair.
 	age -r "$dest" -o "$chiffre" "$clair" || die "chiffrement par age impossible"

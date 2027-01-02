@@ -11,7 +11,7 @@
 #      fichiers, lien symbolique) ; aucun refus ne laisse de fichier ;
 #   3. sauvegarde serveur EN MARCHE : deux fichiers envoyés (comptes, totaux) ; celui des comptes commence par
 #      « age-encryption.org/v1 » et ne contient ni « h » du compte, ni pseudo, ni en-tête
-#      SQLite ; aucun clair laissé ;
+#      SQLite ; aucun clair laissé, ni écrit hors du volume ; des écritures sans arrêt ne l'empêchent pas de finir ;
 #   4. effacement de la base, puis : mauvaise identité et fichier tronqué refusés sans rien
 #      installer ; « verifier » ; « installer » (propriétaire 65532, 0600) ; réinstallation
 #      refusée sans --remplacer, et refusée base ouverte même avec --remplacer ;
@@ -241,6 +241,8 @@ check "aucun refus n'a rien envoyé ni laissé" vides "$depot" "$racine/sauvegar
 check "tableau de bord : refus noté (échec, jamais réussie)" \
 	jq -e '.sauvegarde | (.reussie | not) and .derniere_reussite == 0 and .tentative > 0' "$work/entretien/entretien.json"
 
+comme=(setpriv --reuid=65532 --regid=65532 --clear-groups --) # le compte du serveur
+
 # --- 3. Sauvegarde, serveur en marche -----------------------------------------------------------
 # Clé de jetons de l'annuaire (octets c4) et demande de contact (octets c6) : jamais dans une
 # copie (sqlite3 sans clés étrangères : la demande n'a pas besoin d'une entrée d'annuaire).
@@ -257,7 +259,15 @@ INSERT INTO signalements(lien, id, jour, motif, blocage, texte) SELECT zeroblob(
 INSERT INTO moments(m, id, sorte, morceaux, jour, empreinte, sig, fin, dossier, texte) SELECT zeroblob(16), h, 1, 1, 1, zeroblob(32), zeroblob(64), 9999999, 1, x'$signale' FROM comptes LIMIT 1;
 INSERT INTO signalements_moments(lien, m, motif, compte) VALUES(zeroblob(32), zeroblob(16), 5, 1);
 FIN
-check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
+# Espion : où SQLite met ses fichiers temporaires pendant la réécriture de la copie.
+mkdir -m 0755 "$work/espion"
+: >"$work/temporaires"
+chmod 0666 "$work/temporaires"
+# shellcheck disable=SC2016 # évalué par l'espion
+printf '#!/bin/sh\ncase $* in *VACUUM*) echo "$SQLITE_TMPDIR" >>"%s" ;; esac\nexec "%s" "$@"\n' "$work/temporaires" "$(command -v sqlite3)" >"$work/espion/sqlite3"
+chmod 0755 "$work/espion/sqlite3"
+PATH="$work/espion:$PATH" check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
+check "aucun fichier temporaire de SQLite hors du volume chiffré" test "$(sort -u "$work/temporaires")" = "$racine/sauvegarde"
 check "envoi bloqué : coupé au bout d'une minute" \
 	grep -qF -- '--connect-timeout 15 --speed-limit 1 --speed-time 60' "$here/sauvegarder.sh"
 # shellcheck disable=SC2016 # expression de jq ou du bash fils
@@ -534,6 +544,22 @@ rm -rf -- "$sup"
 restaurer_ancienne sans-liste.txt --sans-liste
 check "8 : --sans-liste : restaurée telle quelle (le compte revient), et c'est dit" \
 	test "$(grep -c '^comptes supprimés depuis la sauvegarde : sans liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"
+
+# Écritures sans arrêt dans une base de 60 Mo : SQLite recommence une copie que la base change en route.
+"${comme[@]}" sqlite3 -bail "$racine/data/comptes.db" ".timeout 10000" "CREATE TABLE lest(n INTEGER PRIMARY KEY, b BLOB);
+	WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 20000) INSERT INTO lest SELECT i, zeroblob(3000) FROM c;"
+"${comme[@]}" python3 -I - "$racine/data/comptes.db" <<'EOF' &
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10, isolation_level=None)
+while True:
+    c.execute("UPDATE lest SET b=randomblob(3000) WHERE n=abs(random())%20000")
+EOF
+ecrit=$!
+check "3 : sauvegarde de comptes.db finie malgré des écritures sans arrêt" \
+	env SHH_ENV_FILE="$work/env" SHH_SAUVEGARDE_OK="$work/sauvegarde-ok" timeout 60 "$here/sauvegarder.sh"
+kill "$ecrit" 2>/dev/null || true
+wait "$ecrit" 2>/dev/null || true
+"${comme[@]}" sqlite3 -bail "$racine/data/comptes.db" ".timeout 10000" "DROP TABLE lest; VACUUM;"
 
 # --- 9. Totaux du tableau de bord (stats.db) --------------------------------------------------------
 stats=$racine/data/stats.db
