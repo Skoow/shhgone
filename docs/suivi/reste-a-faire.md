@@ -36,14 +36,18 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 15. **Sauvegarde locale chiffrée** au choix (D42-314) : conception à écrire, puis à montrer.
 16. **Limites hors réseau** (conception §4) : créer un groupe, un canal, une identité ou un lien, et demander à entrer, exigent le réseau ; un Moment repris un autre jour est refusé ; les gestes en attente
     ne sont pas listés ; supprimer le compte redemande la passkey au retour du réseau. Conseil : accepter.
-17. Plus petites : message protégé scellé pour la clé du visage et verrou (DEC D42-193, D42-195) ; « Hors ligne » après 7 jours ; effacement à distance depuis le site ; appels tout sur le
+17. **Modifier un message** : le refus révèle qu'il est lu, même si l'autre cache « Vu » (règle : MSG l. 483 et 543). Conseil : garder, et l'écrire.
+18. **Message cité puis effacé** : montrer « Message effacé » dans la citation ? Conseil : oui.
+19. **Dossier « photo de moi »** : effacé après 30 jours sans décision du propriétaire (choix fait en codant, à valider).
+20. **iPhone, app fermée** : un appel réveille l'app par PushKit, qu'Apple oblige à afficher, même d'un contact caché. À résoudre avant les notifications.
+21. Plus petites : message protégé scellé pour la clé du visage et verrou (DEC D42-193, D42-195) ; « Hors ligne » après 7 jours ; effacement à distance depuis le site ; appels tout sur le
     port 443 ; couche post-quantique et débit constant des appels ; installer une version depuis le panneau, panneau sur téléphone ; idées (`2026-12-31-propositions.md`, `options-futures.md`).
 
 ## 3. Vraie app : suivre la maquette
 
 Dans l'ordre. Décisions D42-309 à D42-322. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
 retiré. Ordre conseillé ensuite : 1) dernière maquette du haut, des feuilles et du bouclier ; 2) lecteur des Moments ; 3) fiche en cartes ; 4) Paramètres et Aide ;
-5) plusieurs documents, compte bloqué ; 6) photo de profil (le pont l'a, écran à brancher).
+5) plusieurs documents, compte bloqué ; 6) photo de profil (pont : `photo_profil`, `photo_de` ; écran à brancher ; pas gardée hors réseau, `attente.rs`).
 - **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages flottant, nacré, la liste passe dessous, même hauteur partout : compte à gauche, titre, loupe, notes
   (un point), ajout de contact (nombre des demandes). Menu du compte : nom de compte sous chaque identité, Paramètres. Légère ombre sous chaque ligne ; cadre derrière les photos d'un groupe.
 - **Feuilles** : « Nouvelle discussion » (Groupe et Canal en deux grandes touches, cinq favoris en couleur sur une ligne, écrire, appeler et vidéo pour chacun), « Nouvel appel », « Ajouter un contact »
@@ -64,7 +68,8 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
   (`2026-12-31-blocages-design.md` §8). La même clé manque pour contester un Moment et signaler un canal.
 - Élevé, **passkeys et puce sécurisée** sur de vrais téléphones, avant toute version d'essai.
 - **Nous contacter** (`2027-01-02-nous-contacter-design.md`) : serveur et panneau faits ; reste moteur (`engine/vectors/dossier-v1.json`), pont, écrans. L'app demande s'il y a une réponse à l'ouverture.
-- **Appels** : le son et l'image (§2, 6), sonnerie app fermée, appels de groupe, chiffrement de chaque trame, TLS du relais. Un contact caché ne sonne que si les cachés sont montrés.
+- **Appels** : le son et l'image (§2, 6), sonnerie app fermée, appels de groupe, chiffrement de chaque trame, TLS du relais. Contact caché : le moteur ne sonne pas et l'appelant croit le téléphone éteint ; reste à l'écran :
+  « Indisponible » au lieu de « Pas de réponse » (`app/lib/ecrans/appel.dart:279`), retirer le filtre `cachee` d'`appels.dart:71` et `coquille.dart:79,183` (la source filtre déjà).
 - **Notifications** : vides, texte déchiffré sur le téléphone, réglage par personne (DEC D42-189, D42-191) ; « Ne pas déranger » ; ne jamais garder le même jeton en face de deux boîtes ; historique d'Android.
 - **Groupes** (fermés, `SourceMoteur.ouvre(groupes:)`) et **canaux** (fermés, `SHH_CANAUX`) : écrans des canaux, noms des administrateurs à cacher aux abonnés, photo de groupe, groupe à durée, messages
   protégés, premier message gardé, essai à 1 000 abonnés ; un blocage de niveau 3 doit refuser d'en créer.
@@ -109,6 +114,9 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - `flutter analyze` modifie `app/analysis_options.yaml` : à rétablir avant de committer. Dans les essais, `accueil(t)` ferme Paramètres avant de changer d'onglet ; `test/hote` a besoin de l'outil `semer`.
 - Pièges du serveur : toute nouvelle map se déclare en spécification §9.5 et dans `server/internal/stats_test.go` ; un push de code annule la CI en cours ; le nom de compte d'un dossier « Nous contacter » est
   déclaré par l'app, ne jamais agir sur un compte d'après lui ; son journal n'accepte qu'une écriture (JSON compact, ordre fixe).
+
+- Essai manquant : message cité, chez les deux, après relance ; une photo citée ne montre rien. Départ dit pendant que le seul administrateur est à part : le membre reste listé jusqu'à son retrait à la main.
+- Essais instables : `source_moteur_test` sous charge (délai de 3 s), `canaux_test.go:974` au hasard. Essai au hasard des groupes : `GRAINE=n` pour en rejouer un.
 
 ## 6. Mise en ligne
 
