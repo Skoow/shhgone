@@ -2071,6 +2071,12 @@ fn capture_sensible_bloquee_ou_reussie() {
     .map(|(quoi, fois)| Corps::Capture { quoi, fois });
     assert!(l.collect::<Vec<_>>() == voulu);
     assert_eq!(m.tels[A].suspects, 0, "le bouclier ne change pas");
+    // Une app modifiée ne fait pas disparaître ce que dit la mienne.
+    let ids: Vec<Id> = m.tels[A].m.fil(&ik(B)).map(|l| l.id).collect();
+    for (n, cible) in (200..).zip(ids) {
+        m.hostile(A, [n; 16], Message::Retrait { cible });
+    }
+    assert_eq!(m.tels[A].m.fil(&ik(B)).count(), voulu.len());
 }
 
 /// D42-169 : « Lina a fait une capture ». Ni accusée, ni comptée dans les non-lus ; celui qui

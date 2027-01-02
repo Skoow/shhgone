@@ -19,6 +19,8 @@ pub const JOURS_LIEN: [u16; 2] = [7, 30];
 const RELEVE: u64 = 10 * 60_000;
 /// Demandes lues d'un coup (serveur).
 const PAGE: usize = 5;
+/// Pages lues de suite : les 200 demandes qu'un groupe peut avoir (serveur). Un serveur menteur n'en finirait pas.
+const PAGES: usize = 200 / PAGE;
 
 pub enum Evenement {
     /// Lien de plus, d'un administrateur ; fin : [`Action::LienGroupe`]. `jours` : une de [`JOURS_LIEN`] ; `seul` :
@@ -116,6 +118,8 @@ enum Sur {
 #[derive(Default)]
 struct Recues {
     marque: u64,
+    /// Lues de suite.
+    pages: usize,
     /// Chacune avec le secret de son lien.
     l: BTreeMap<Jeton, (DemandeGroupe, Lien)>,
     prochaine: u64,
@@ -558,6 +562,7 @@ impl Conversations {
         }
         let r = self.liens.recues.entry(boite).or_default();
         r.prochaine = cx.t + RELEVE;
+        r.pages += 1;
         let (debut, apres) = (r.marque == 0, r.marque.to_be_bytes());
         let corps = [&[protocole::LIRE_DEMANDES][..], &apres].concat();
         let quoi = (SurCanal::Lire, &corps[..]);
@@ -614,6 +619,10 @@ impl Conversations {
                 _ => refusees.push(ligne),
             }
         }
+        let encore = blocs.len() == PAGE && r.pages < PAGES;
+        if !encore {
+            r.pages = 0;
+        }
         out.push(Action::Groupe { ik: *c.ik_autre() });
         for l in refusees {
             self.refuser(cx, boite, l, None, out);
@@ -622,7 +631,7 @@ impl Conversations {
         if !servis.is_empty() {
             self.ajouter(cx, boite, Sorte::Gerer(servis), Fin::Rien, out);
         }
-        if blocs.len() == PAGE {
+        if encore {
             self.relever_lien(cx, boite, out);
         }
     }

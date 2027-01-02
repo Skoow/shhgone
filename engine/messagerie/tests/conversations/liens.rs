@@ -24,6 +24,8 @@ pub struct Liens {
     marque: u64,
     /// Dernière demande reçue, pour la rejouer.
     derniere: Vec<u8>,
+    /// Serveur menteur : une page pleine de plus, toujours ; pages rendues.
+    sans_fin: Option<u32>,
 }
 
 impl Serveur {
@@ -86,6 +88,19 @@ impl Serveur {
             0x14 => {
                 assert_eq!((corps[0], corps.len()), (3, 9));
                 let apres = u64::from_be_bytes(corps[1..].try_into().unwrap());
+                if let Some(n) = &mut self.liens.sans_fin {
+                    *n += 1;
+                    assert!(*n < 1_000, "lecture sans fin");
+                    let une = |i: u64| {
+                        [
+                            &(apres + i).to_be_bytes()[..],
+                            &[7; 32],
+                            &[1; TAILLE_DEMANDE_GROUPE],
+                        ]
+                        .concat()
+                    };
+                    return Ok((1..=5).flat_map(une).collect());
+                }
                 let l = self.liens.demandes.iter().filter(|(_, d)| {
                     d.0 == boite && d.1 > apres && d.3.len() == TAILLE_DEMANDE_GROUPE
                 });
@@ -566,6 +581,16 @@ fn trop_de_demandes() {
     m.demander_entree(C, &lien).unwrap();
     m.devant(A);
     assert_eq!(m.attendent(A, g).len(), 1);
+}
+
+#[test]
+fn demandes_sans_fin() {
+    let (mut m, ..) = Monde::lie(3);
+    m.serveur.liens.sans_fin = Some(0);
+    m.devant(A);
+    m.avancer(60_000);
+    let n = m.serveur.liens.sans_fin.unwrap();
+    assert!((40..100).contains(&n), "{n}");
 }
 
 /// Invités compris, un groupe plein n'accepte plus ; une place rendue, si.

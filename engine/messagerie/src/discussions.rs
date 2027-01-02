@@ -1545,7 +1545,7 @@ impl Discussion {
             }
             Message::Retrait { cible } => {
                 if let Some(l) = self.fil.ligne(&cible) {
-                    if !ma_preuve(l) {
+                    if !ma_preuve(l) && !l.corps.systeme() {
                         self.retirer(&cible);
                     }
                 } else if !self.fil.passes.contains(&cible) {
@@ -3202,12 +3202,12 @@ impl Discussions {
         l.filter(|(_, l)| matches!(l.corps, Corps::Invitation { .. }))
     }
 
-    /// Premier message pas encore vu (D42-128).
     /// Notes nées d'une épingle, pas encore vues.
     pub fn notes_neuves(&self) -> usize {
         self.fil(&NOTES).filter(|l| l.non_lu).count()
     }
 
+    /// Premier message pas encore vu (D42-128).
     pub fn premier_non_lu(&self, ik: &Ik) -> Option<&Ligne> {
         self.fil(ik).find(|l| l.non_lu)
     }

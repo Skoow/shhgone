@@ -2629,6 +2629,30 @@ fn fermer_pendant_l_envoi_d_une_demande() {
     }
 }
 
+#[test]
+fn fermer_pendant_un_lien() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    a.envoyer(Evenement::CreerLien { demande: 900 });
+    a.envoyer(Evenement::EtatLien {
+        demande: 901,
+        couper: false,
+    });
+    let fin = a.envoyer(Evenement::Fermer);
+    let dits = fin.iter().filter_map(|x| match x {
+        Action::Lien {
+            demande,
+            resultat: Err(Erreur::Ferme),
+        } => Some(*demande),
+        Action::EtatLien {
+            demande,
+            resultat: Err(Erreur::Ferme),
+        } => Some(*demande),
+        _ => None,
+    });
+    assert_eq!(dits.collect::<Vec<_>>(), [900, 901]);
+}
+
 // ------------------------------------------------------------ réserve de jetons gardée
 
 /// Jetons de la réserve gardée, par sorte, en base64url.

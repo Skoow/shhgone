@@ -1024,6 +1024,14 @@ impl Identite {
     pub(super) fn fermer_demandes(&mut self, out: &mut Vec<Action>) {
         self.finir_qr(Err(Erreur::Ferme), out);
         let d = std::mem::take(&mut self.demandes);
+        if let Some((demande, ..)) = d.lien {
+            let resultat = Err(Erreur::Ferme);
+            out.push(Action::Lien { demande, resultat });
+        }
+        for demande in d.etats_lien.into_values() {
+            let resultat = Err(Erreur::Ferme);
+            out.push(Action::EtatLien { demande, resultat });
+        }
         if let Some(x) = d.releve {
             out.push(Action::Relevees {
                 demande: x.demande,
