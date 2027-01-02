@@ -138,14 +138,12 @@ Future<void> _lecteur(Uint8List film, int dure) async {
   _verifie((l.duree.inMilliseconds - dure).abs() < 400, 'film ouvert, ${l.duree.inMilliseconds} ms');
   runApp(Directionality(textDirection: TextDirection.ltr, child: l.vue));
   l.joue(true);
-  await Future<void>.delayed(Duration(milliseconds: dure ~/ 2));
-  final milieu = l.part.value;
-  _verifie(milieu > 0 && milieu < 1, 'il avance, $milieu');
+  await _jusqua(() => l.part.value > 0, 'il avance');
   l.joue(false);
   await Future<void>.delayed(const Duration(milliseconds: 300));
   final arret = l.part.value;
   await Future<void>.delayed(const Duration(milliseconds: 500));
-  _verifie(l.part.value == arret, 'arrêté');
+  _verifie(arret < 1 && l.part.value == arret, 'arrêté à $arret');
   l.joue(true);
   await _jusqua(() => l.part.value == 1, 'film fini');
   l.ferme();

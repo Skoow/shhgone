@@ -13,6 +13,12 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import kotlin.math.max
 
+/** Une surface jamais demandée fait échouer `release` avant Android 10. */
+internal fun TextureRegistry.SurfaceProducer.rend() {
+    surface
+    release()
+}
+
 /** Une vidéo lue depuis la mémoire, une seule à la fois (`lib/hote/lecteur.dart`). */
 class Lecteur(private val activite: Activity, private val textures: TextureRegistry) : MethodChannel.MethodCallHandler {
     private val fil = Executors.newSingleThreadExecutor()
@@ -45,7 +51,7 @@ class Lecteur(private val activite: Activity, private val textures: TextureRegis
     /** Sa texture part avec le moteur de l'écran. */
     fun quitte() = fermer {}
 
-    private fun fermer(rend: (TextureRegistry.SurfaceProducer) -> Unit = { it.release() }) {
+    private fun fermer(rend: (TextureRegistry.SurfaceProducer) -> Unit = { it.rend() }) {
         val v = vue ?: return
         vue = null
         fil.execute {
@@ -90,7 +96,8 @@ class Lecteur(private val activite: Activity, private val textures: TextureRegis
         check(largeur > 0 && hauteur > 0)
         v.setSize(largeur, hauteur)
         finie = false
-        ici = MediaPlayer().apply {
+        ici = MediaPlayer()
+        ici!!.apply {
             setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)

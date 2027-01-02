@@ -89,7 +89,8 @@ void main() {
         await attend(() => b.messages(ia).length > combien, 'message');
         Photo recu() => b.messages(ia).last.contenu as Photo;
         await attend(() => recu().image != null, 'première image');
-        expect((recu().film, recu().image), (const Duration(seconds: 42), premiere));
+        expect(recu().film, const Duration(seconds: 42));
+        expect(recu().image, premiere);
         final l = (await b.ouvreVideo(recu()))!;
         expect(l.duree, const Duration(milliseconds: 80));
         expect(listEquals(ouverts.removeLast(), film), isTrue);

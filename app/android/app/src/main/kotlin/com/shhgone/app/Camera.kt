@@ -109,7 +109,7 @@ class Camera(
         fil.execute { rappels.quitSafely() }
     }
 
-    private fun fermer(rend: (TextureRegistry.SurfaceProducer) -> Unit = { it.release() }) {
+    private fun fermer(rend: (TextureRegistry.SurfaceProducer) -> Unit = { it.rend() }) {
         val v = vue ?: return
         vue = null
         niveau.disable()
