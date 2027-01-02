@@ -18,7 +18,7 @@ const ic = (n) => `<svg class="ic" data-i="${n}" viewBox="0 0 256 256" aria-hidd
 const PERDU = new Set(), OSES = new Set(), JETABLES = new Set(["ines24", "marie_d"]), JET = `<i class="jett">Jetable</i>`,
   // Bouclier bleu coché : personne reconnue ; rouge « ! » : à reconfirmer ; rien : jamais confirmée. Au coin de la photo, sinon après le nom.
   bouclier = (q) => { const p = PERDU.has(q); return VERIF.has(q) || p ? `<i class="bcl ${p ? "perdu" : ""}" aria-label="${p ? "Identité à revérifier" : "Identité vérifiée"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.9-8.6-5.7-8.6-11.2V4.8z"/><path d="${p ? "M12 7v5.4M12 16.2v.1" : "m8 11.9 2.9 2.9 5.2-5.6"}"/></svg></i>` : ""; },
-  avs = (q) => `<span class="avs">${av(q)}${bouclier(q)}</span>`;
+  avs = (q) => `<span class="avs">${av(q)}</span>`;
 // Envoyé, reçu, vu, et « ouvert » (troisième coche verte) pour un message protégé seulement. À trois coches, dégradé du bleu au vert.
 const TRAIT = (x) => `<path d="m${x} 6.6 2.900 3.200 5.500-7.400"/>`;
 // Trois coches : les deux de « Vu » et une troisième plus claire.
@@ -49,8 +49,8 @@ const jeton = (p = 1, reste) => anneau(p) + `<i class="jl ${reste ? "jr" : ""}" 
 const directs = new Map([["sarah", 2], ["papa", 1]]); // position en direct : 1 = je partage la mienne, 2 = la personne partage la sienne, 3 = les deux
 // Dans un canal, un membre ne voit que les administrateurs (D42-256) ; le nombre de membres, lui, se voit.
 const seVoient = (g) => g.canal && !g.a.includes("moi") ? g.m.filter((k) => k === "moi" || g.a.includes(k)) : g.m;
-const av = (k, c = "") => GROUPES[k] ? `<span class="av grp ${GROUPES[k].fin ? "vie" : ""} ${c}">${GROUPES[k].fin ? anneau(Math.max(0, Math.min(1, (GROUPES[k].fin - Date.now()) / (VIES[GROUPES[k].vie][1] * 864e5)))) : ""}<span class="ens">${[...seVoient(GROUPES[k])].sort((a, b) => (a === "moi") - (b === "moi")).slice(0, 2).map((m) => av(m)).join("")}</span></span>`
-  : k === "notes" ? `<span class="av note ${c}">${ic("notebook")}</span>` : `<span class="av ${directs.get(k) & 2 ? "direct" : ""} ${JETABLES.has(k) ? "jet" : ""} ${c}"><img src="${k === "moi" && photoMoi || trameDe(k, TEINTE[k])}" alt="">${k === "moi" && photoMoi ? "" : `<b>${NOMS[k][0]}</b>`}${JETABLES.has(k) ? jeton() : ""}</span>`;
+const av = (k, c = "", b = 1) => GROUPES[k] ? `<span class="av grp ${GROUPES[k].fin ? "vie" : ""} ${c}">${GROUPES[k].fin ? anneau(Math.max(0, Math.min(1, (GROUPES[k].fin - Date.now()) / (VIES[GROUPES[k].vie][1] * 864e5)))) : ""}<span class="ens">${[...seVoient(GROUPES[k])].sort((a, b) => (a === "moi") - (b === "moi")).slice(0, 2).map((m) => av(m, "", 0)).join("")}</span></span>`
+  : k === "notes" ? `<span class="av note ${c}">${ic("notebook")}</span>` : `<span class="av ${directs.get(k) & 2 ? "direct" : ""} ${JETABLES.has(k) ? "jet" : ""} ${c}"><img src="${k === "moi" && photoMoi || trameDe(k, TEINTE[k])}" alt="">${k === "moi" && photoMoi ? "" : `<b>${NOMS[k][0]}</b>`}${JETABLES.has(k) ? jeton() : ""}${b ? bouclier(k) : ""}</span>`;
 // Ma photo, une fois cadrée.
 let photoMoi = "";
 const COMPTE = { lina: "lina", max: "max34", awa: "awa", noe: "noer", papa: "papa_h", sarah: "sarahb", moi: "hugom" };
@@ -279,7 +279,7 @@ const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !
 const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li ct" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${nomc(k, n)}${pastille(k)}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
 const sobre = (t) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9._]/g, "");
 const ECRANS = {
-  discussions: (x) => `<div class="ecran"><div class="nappe">${tetep("Discussions", "discus", `<button data-a="ajoutct" aria-label="Ajouter un contact">${ic("user-circle-plus")}</button><button class="notesr" data-a="mesnotes" aria-label="Mes notes, pour moi seul">${ic("notebook")}${nbNotes()}</button>`, barreFiltres())}${rienIci() ? "" : ligneDemandes()}
+  discussions: (x) => `<div class="ecran"><div class="nappe">${tetep("Discussions", "discus", `<button class="notesr" data-a="mesnotes" aria-label="Mes notes, pour moi seul">${ic("notebook")}${nbNotes()}</button>${boutonAjout()}`, barreFiltres())}
     <div class="defile"><div class="liste">${!rienIci() && revele && caches.size ? `<section class="cachees" aria-label="Discussions cachées"><header>${duo2("eye-slash")}<b>Discussions cachées</b><button data-a="refermec">Masquer</button></header>${listeDe(x, caches)}</section>` : ""}${!rienIci() && archives.size ? `<button class="arch" data-va="archives">${ic("archive")}<b>Archivées</b><span class="rangv">${[...archives].slice(0, 3).map((k) => av(k)).join("")}</span><small>${archives.size}</small>${ic("caret-right")}</button>` : ""}${(rienIci() ? [] : classees()).filter((l) => l[0] !== "notes" && !range(l[0]) && filtree(l)).map((l) => rangee(l, x)).join("") || (rienIci() ? vide("chat-circle-dots", "Aucune discussion", "Les discussions s'affichent ici, puis s'effacent.", "Nouvelle discussion", 'data-a="nouveau"') : `<p class="rien">${filtre ? "Cette catégorie est vide" : "Aucune discussion"}</p>`)}</div><div class="resul"></div></div></div></div>`,
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte"><div class="mapha"><label class="mapho" aria-label="Changer ma photo">${av("moi")}<i>${ic("camera")}</i><input type="file" accept="image/*" data-s="maphoto"></label></div><label><input value="${esc(nomMoi)}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done"></label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p><div class="qrv"><span>${codeQR()}</span><svg aria-hidden="true"><rect pathLength="1"/><rect pathLength="1"/></svg></div><p class="qrd">${ic("arrows-clockwise")}Nouveau QR code<b></b></p></div>
@@ -487,21 +487,20 @@ class App {
     })[a]?.();
     ACT[a]?.(this, b);
   }
-  demandes() { const lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3><div class="gr">${d.map((x) => ligneDem(x)).join("")}</div></div>` : "";
-        this.feuille(`<h2>Demandes</h2>${lot("Des contacts", demandes.filter((d) => d[4])) + lot("Hors contacts", demandes.filter((d) => !d[4])) || vide("demande", "Aucune demande", "Les demandes de contact arrivent ici.", "Scanner un code", 'data-a="scanner"')}`); }
+  demandes() { ACT.ajoutct(this); }
   repondDemande(b, oui) {
     const l = b.closest(".dem"), k = (l || b).dataset.k, n = demandes.find((d) => d[0] === k)[1]; demandes = demandes.filter((d) => d[0] !== k);
     if (!l) { this.ferme(); if (!oui && demandes.length) this.demandes(); }
-    else { l.inert = true; l.classList.add(oui ? "oui" : "non"); } if (l) this.plus(() => replie(l, () => { l.remove(); if (!demandes.length) this.ferme(); }), oui ? 520 : 0);
+    else { l.inert = true; l.classList.add(oui ? "oui" : "non"); } if (l) this.plus(() => replie(l, () => { l.remove(); if (!demandes.length) $(".demc", this.el)?.remove(); }), oui ? 520 : 0);
     if (oui && GROUPES[k]) { GROUPES[k].m.push("moi"); nouvelle(k, jour("Aujourd'hui") + evt("users-three", "Bienvenue dans le groupe")); }
     this.compte(); if (oui) this.dit(GROUPES[k] ? `Groupe « ${n} » rejoint` : `${n} a été ajouté aux contacts`);
   }
-  // La demande rangée file vers l'onglet Contacts ou son bouton.
+  // La demande rangée file vers le bouton « Ajouter un contact ».
   rangeDem() {
-    const e = $(".demd", this.el), p = $(".demr", this.el) || $(".onglets [data-va=discussions] .ic", this.el); if (!e) return; const r = e.getBoundingClientRect(), q = p?.getBoundingClientRect(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width, la = q?.width && !$(".feuille", this.el);
+    const e = $(".demd", this.el), p = $(".ajoutb", this.el) || $(".onglets [data-va=discussions] .ic", this.el); if (!e) return; const r = e.getBoundingClientRect(), q = p?.getBoundingClientRect(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width, la = q?.width && !$(".feuille", this.el);
     if (fige()) return e.remove(); e.animate([{ transform: e.style.transform || "none", opacity: 1 }, { transform: la ? `translate(${(q.left + q.width / 2 - r.left - r.width / 2) * k}px,${(q.top + q.height / 2 - r.top - r.height / 2) * k}px) scale(.2)` : "translateY(-110px)", opacity: la ? .3 : 0 }], { duration: T3, easing: VITE, fill: "forwards" }).onfinish = () => { e.remove(); if (la) p.animate([{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], { duration: T3 }); };
   }
-  compte() { const e = $(".ecran .demr", this.el); if (e) e.outerHTML = ligneDemandes(); else if (this.nom === "discussions" && !this.el.querySelector(".tridisc")) $(".barref", this.el)?.insertAdjacentHTML("afterend", ligneDemandes()); }
+  compte() { const e = $(".ajoutb", this.el); if (e) e.outerHTML = boutonAjout(); }
   coche(b) { $$("[role=radio]", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); }
   // Un petit mot prend la place du titre ou du nom, puis la lui rend. Le bouton touché répond par une coche à sa place.
   fait(b, mot, suite) { const h = b.innerHTML, fond = () => fige() || b.animate([{ opacity: .35 }, {}], { duration: T2 }); b.style.minWidth = b.offsetWidth + "px"; b.classList.add("faitb"); b.innerHTML = ic("check") + mot; fond(); setTimeout(() => { if (suite) return suite(); b.innerHTML = h; b.classList.remove("faitb"); b.style.minWidth = ""; fond(); }, 420); }

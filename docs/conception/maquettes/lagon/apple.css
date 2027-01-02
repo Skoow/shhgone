@@ -146,7 +146,7 @@
 :root{--sat:0px;--sab:0px;--haut:54px}@media(max-width:700px){:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--haut:max(12px,calc(var(--sat) + 4px))}.app .tete{padding-top:max(14px,calc(var(--sat) - 5px))}.app .appel{padding-top:max(26px,calc(var(--sat) + 14px))}.app .appel .reduit,.app .appel .cachec{top:max(16px,calc(var(--sat) + 4px))}.app .onglets{bottom:max(14px,calc(var(--sab) - 10px))}.app .appel .touches{margin-bottom:max(18px,calc(var(--sab) - 4px))}}
 .app[data-ecran=famille]:has(.onglets) .tete{padding-left:24px}
 /* Le bouclier est découpé dans la photo : rien n'est peint derrière lui, l'écran se voit entre les deux. */
-.avs:has(.bcl) .av{background:none}.avs:has(.bcl) .av>img{--b:21px;--bd:-5px;--bb:-4px;--dc:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 32 32'%3E%3Cpath d='M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.9-8.6-5.7-8.6-11.2V4.8z' stroke='%23000' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E");-webkit-mask:linear-gradient(#000 0 0),var(--dc) right calc(var(--bd) - var(--b)/6) bottom calc(var(--bb) - var(--b)/6)/calc(var(--b)*4/3) no-repeat;-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0),var(--dc) right calc(var(--bd) - var(--b)/6) bottom calc(var(--bb) - var(--b)/6)/calc(var(--b)*4/3) no-repeat;mask-composite:exclude}:is(.fiche,.sg) .avs:has(.bcl) .av>img{--b:26px}.voixrond .avs:has(.bcl) .av>img{--b:46px;--bd:4px;--bb:4px}
+.av:has(>.bcl){--b:max(12px,calc(var(--t)*.39));--bd:-5px;--bb:-4px;overflow:visible;background:none}.av:has(>.bcl)>img{border-radius:inherit;--dc:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 32 32'%3E%3Cpath d='M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.9-8.6-5.7-8.6-11.2V4.8z' stroke='%23000' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E");-webkit-mask:linear-gradient(#000 0 0),var(--dc) right calc(var(--bd) - var(--b)/6) bottom calc(var(--bb) - var(--b)/6)/calc(var(--b)*4/3) no-repeat;-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0),var(--dc) right calc(var(--bd) - var(--b)/6) bottom calc(var(--bb) - var(--b)/6)/calc(var(--b)*4/3) no-repeat;mask-composite:exclude}.voixrond .av:has(>.bcl){--bd:4px;--bb:4px}
 /* Raccrocher et Refuser : le même rouge. */
 .app .touches .fin.fin span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}.voixrond .av :is(b,.ic){will-change:transform}
 .peau{outline:2.5px solid transparent;outline-offset:2px}
@@ -306,7 +306,7 @@
 .refusenr,.app .chf.enr{background:#CF2B43!important;color:#fff!important}.feuille .gr:empty{display:none}
 .croixf::after{content:"";position:absolute;inset:-6px}
 /* Retouches. */
-.ficha .bcl{width:28px;height:28px;right:-6px;bottom:-5px;cursor:pointer}.ficha .avs:has(.bcl) .av>img{--b:28px;--bd:-6px;--bb:-5px}.cadrea{box-shadow:none!important;position:relative}.cadrea::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--action);pointer-events:none}.cadrea .avs{position:relative;z-index:1;display:block}
+.ficha .bcl{cursor:pointer}.ficha .cadrea .av:has(>.bcl){--b:28px}.cadrea{box-shadow:none!important;position:relative}.cadrea::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--action);pointer-events:none}.cadrea .avs{position:relative;z-index:1;display:block}
 .cadrea:has(.bcl)::before{-webkit-mask:radial-gradient(circle 19px at calc(100% - 17px) calc(100% - 18px),#0000 98%,#000);mask:radial-gradient(circle 19px at calc(100% - 17px) calc(100% - 18px),#0000 98%,#000)}
 .tpse{display:flex!important;align-items:center;gap:9px;margin-top:3px;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.tpse i{flex:1;max-width:120px;height:4px;border-radius:2px;background:linear-gradient(var(--action),var(--action)) 0/calc(100%*var(--p,0)) 100% no-repeat,color-mix(in srgb,var(--encre) 14%,transparent);transition:background-size 1s linear}.tpse em{font-style:normal;white-space:nowrap}.tpse.ici em{color:var(--action);font-weight:600}
 .gr>.enrl{align-items:center;padding-right:14px;display:flex}.enrl .tpse i{max-width:none}.enrl>button:first-child>span{flex:1}.app .enrl .lirenr .ic{color:inherit}.gr>.enrl>.lirenr{display:grid;min-height:0;padding:0;justify-content:center}.lirenr.lit{background:var(--action);color:var(--sur)}
@@ -325,7 +325,7 @@
 /* D42-273 */
 .app:not([data-ecran=conversation],[data-ecran=apparence],[data-ecran=montheme]) .fondec::after{display:none}
 .voixrond .bcl path:first-child{fill:var(--bcl,#1557C0)}
-.voixrond .bcl{width:42px;height:42px;right:8px;bottom:8px}.voixrond .avs:has(.bcl) .av>img{--b:42px;--bd:8px;--bb:8px}
+.voixrond .av:has(>.bcl){--b:42px;--bd:8px;--bb:8px}
 .app .sa.sa{display:block!important;font-size:14.5px;font-weight:450;color:var(--gris)!important}.app .sa.sa.manque{color:var(--danger)!important;font-weight:560}
 .app .rappel:is(.manque) {background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}.app .rappel .ic{width:23px;height:23px}
 .hist>i{flex:none;width:34px;height:34px;display:grid;place-items:center;color:var(--gris)}.app .hist>i .ic.ic{width:21px;height:21px;color:inherit;background:none;margin:0}.hist>i.manque{color:var(--danger)}
@@ -373,7 +373,7 @@
 .ltp{flex:none;font-size:13px;font-weight:500;color:var(--gris)}.app .ltp b{display:none;font-variant-numeric:tabular-nums;font-size:13px;font-weight:650;color:var(--action)}.ouvert .ltp b{display:inline}.ouvert .ltp b::after{content:" / ";font-weight:450;color:var(--gris)}
 .app .lec>div{gap:7px}.app .lec button{flex:1 1 0;min-width:0;padding:0 8px;height:36px}.app .lec .lnom{flex:1.7 1 0;color:var(--action)}.app .lec .d{color:var(--danger)}
 /* Photo encadrée : l'anneau reste entier, le bouclier tient dedans */
-.cadrea.cadrea.cadrea::before{-webkit-mask:none;mask:none}.ficha .bcl.bcl{right:1px;bottom:1px}.ficha .avs.avs:has(.bcl) .av>img{--bd:1px;--bb:1px}
+.cadrea.cadrea.cadrea::before{-webkit-mask:none;mask:none}.ficha .cadrea .av.av:has(>.bcl){--bd:1px;--bb:1px}
 /* Catégories */
 .app .barref .filtres.filtres{padding-left:8px}.app .barref.barref{gap:0;margin-left:16px}.barref .filtres+*{margin-left:0}
 .catl{display:grid;gap:2px;margin:0 -4px 14px}.catl>div{display:flex;align-items:center;border-radius:18px;transition:background var(--t2)}.catl>.ici{background:color-mix(in srgb,var(--action) 11%,transparent)}.catl [data-a=catva]{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:5px 12px 5px 8px;text-align:left}
