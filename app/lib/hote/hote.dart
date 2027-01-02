@@ -85,8 +85,14 @@ class Hote {
     _vers.send(null);
     await fini.first;
     _arrivees.close();
-    for (final c in _attendues.values) {
-      c.completeError(const Refus('absent'));
+    _refuse('absent');
+  }
+
+  void _refuse(String mot) {
+    final l = _attendues.values.toList();
+    _attendues.clear();
+    for (final c in l) {
+      c.completeError(Refus(mot));
     }
   }
 
@@ -101,6 +107,8 @@ class Hote {
             final c = _attendues.remove(a['n']);
             final e = a['erreur'] as String?;
             e == null ? c?.complete({...a['ok'] as Action, 'octets': ?o}) : c?.completeError(Refus(e));
+          case 'tombee':
+            _refuse('interne');
           case 'cles':
             _systeme(a, () async {
               Future<Uint8List?> lis(String nom) async {
@@ -304,6 +312,8 @@ class _Poste {
 
   void _tombe() {
     _pret = false;
+    // Les demandes que la tête perdue avait reçues.
+    _d.versMoi.send((const <String, Object?>{'a': 'tombee'}, null));
     Timer(Duration(seconds: ++_chutes), _relance);
   }
 

@@ -20,6 +20,8 @@ struct Poste {
     vue: Value,
     vues: usize,
     fins: BTreeMap<u64, Value>,
+    /// Numéros des actions qui attendent une réponse.
+    numeros: BTreeSet<u64>,
 }
 
 fn recu(v: &Value, o: &[Vec<u8>]) -> Recu {
@@ -93,7 +95,15 @@ impl Poste {
         disque: BTreeMap<String, Vec<u8>>,
         serveur: impl Fn(&str) -> Reponse + 'static,
     ) -> Self {
-        let v = json!({ "e": "demarrer", "t": 5, "hote": "localhost", "demarrage": "d", "puce": 0,
+        Self::demarrer_a(5, disque, serveur)
+    }
+
+    fn demarrer_a(
+        t: u64,
+        disque: BTreeMap<String, Vec<u8>>,
+        serveur: impl Fn(&str) -> Reponse + 'static,
+    ) -> Self {
+        let v = json!({ "e": "demarrer", "t": t, "hote": "localhost", "demarrage": "d", "puce": 0,
             "veille": 1, "contenu": 2 });
         let mut r = recu(&v, &[vec![4; 65], VEILLE_.to_vec(), CONTENU.to_vec()]);
         let gardes = disque
@@ -106,11 +116,12 @@ impl Poste {
             disque,
             serveur: Box::new(serveur),
             demandees: Vec::new(),
-            t: 5,
+            t,
             reveil: None,
             vue: Value::Null,
             vues: 0,
             fins: BTreeMap::new(),
+            numeros: BTreeSet::new(),
         };
         p.faire(&o);
         p
@@ -133,6 +144,9 @@ impl Poste {
         let (actions, morceaux) = lire(o);
         for a in actions {
             let n = &a["n"];
+            if a["a"] != "fin" {
+                self.numeros.extend(n.as_u64());
+            }
             match a["a"].as_str().unwrap() {
                 "ranger" => {
                     for e in a["vider"].as_array().unwrap() {
@@ -318,4 +332,53 @@ fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
         p.demander(3, "bloquer", json!({ "ik": b64u(&[5; 32]) }));
         assert_eq!(p.fins[&3]["erreur"], "absent");
     }
+}
+
+/// Une réponse à l'ancienne tête ne vaut rien pour la neuve.
+#[test]
+fn numeros_jamais_repris_par_une_tete_neuve() {
+    let avant = Poste::demarrer(disque(), coffres_seuls);
+    let apres = Poste::demarrer_a(6, disque(), coffres_seuls);
+    assert!(!avant.numeros.is_empty() && avant.numeros.is_disjoint(&apres.numeros));
+}
+
+#[test]
+fn rien_ne_reste_sans_reponse_quand_le_compte_se_ferme() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.tete
+        .demandes
+        .insert(50, Demande::Creer(1, BTreeSet::new()));
+    let code = Zeroizing::new("1234".to_owned());
+    p.tete.attendus.insert(51, Pour::Code(2, code));
+    p.tete.attendus.insert(52, Pour::Dit(3));
+    p.tete.lacher();
+    let dits: Vec<_> = p
+        .tete
+        .fins
+        .iter()
+        .map(|f| f["n"].as_u64().unwrap())
+        .collect();
+    assert_eq!(dits, [1, 2, 3]);
+}
+
+/// Ce qui finit en fond ne laisse pas passer une seconde cérémonie pendant la première.
+#[test]
+fn une_ceremonie_a_la_fois() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.tete.occupe = true;
+    p.tete.finir(Fini::Passkey(None, Err("reseau")));
+    p.tete.demandes.insert(1, Demande::Muette);
+    p.tete
+        .finir(Fini::Prouve(1, Zeroizing::new([0; 16]), Err("reseau")));
+    assert!(p.tete.occupe);
+    p.tete.finir(Fini::Passkey(Some(2), Err("reseau")));
+    assert!(!p.tete.occupe);
+}
+
+#[test]
+fn verrouillee_les_discussions_cachees_se_recachent() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.tete.cachees.montrees = true;
+    p.tete.verrouiller();
+    assert!(!p.tete.cachees.montrees);
 }

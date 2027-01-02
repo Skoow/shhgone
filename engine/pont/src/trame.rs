@@ -1,6 +1,7 @@
 //! Forme d'un message, la même dans les deux sens : longueur du JSON (`u32` petit-boutiste), JSON, puis
 //! des morceaux d'octets (`u32` longueur, octets), que le JSON désigne par leur rang.
 use serde_json::{Map, Value};
+use shhdrop_salon::effacer_json;
 use zeroize::Zeroizing;
 
 pub type Secret = Zeroizing<Vec<u8>>;
@@ -17,6 +18,13 @@ pub struct Recu {
 fn bloc(o: &[u8]) -> Option<(&[u8], &[u8])> {
     let (n, o) = o.split_first_chunk()?;
     o.split_at_checked(u32::from_le_bytes(*n) as usize)
+}
+
+/// Textes, clés et codes de la personne.
+impl Drop for Recu {
+    fn drop(&mut self) {
+        self.champs.values_mut().for_each(effacer_json);
+    }
 }
 
 impl Recu {
@@ -100,7 +108,9 @@ impl Sortie {
     }
 
     pub fn en_octets(self) -> Secret {
-        let json = Zeroizing::new(Value::Array(self.actions).to_string());
+        let mut actions = Value::Array(self.actions);
+        let json = Zeroizing::new(actions.to_string());
+        effacer_json(&mut actions);
         let taille: usize = self.morceaux.iter().map(|m| 4 + m.len()).sum();
         let mut o = Zeroizing::new(Vec::with_capacity(4 + json.len() + taille));
         let blocs = [json.as_bytes()];

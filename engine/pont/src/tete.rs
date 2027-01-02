@@ -422,7 +422,7 @@ impl Tete {
 
     /// Le compte que le disque et le trousseau connaissent.
     fn reprendre(&mut self, t: u64) {
-        self.lien.prendre().t = t;
+        self.lien.prendre().commencer(t);
         let lu = self.k_veille.as_ref().map(|k| Coffret::nouveau(k));
         let lire = |nom| {
             let c = lu.as_ref()?;
@@ -1494,6 +1494,8 @@ impl Tete {
                 | Fini::Copiee(..)
                 | Fini::Retrouve(..)
                 | Fini::Ouverte(..)
+                | Fini::Passkey(None, _)
+                | Fini::Prouve(..)
         ) {
             self.occupe = false;
         }
@@ -1775,6 +1777,7 @@ impl Tete {
 
     fn verrouiller(&mut self) {
         self.verrouille = true;
+        self.cachees.montrees = false;
         self.regardes.clear();
     }
 
@@ -1984,14 +1987,19 @@ impl Tete {
         self.ouverte = false;
         self.file.clear();
         self.retenus.clear();
-        self.attendus.clear();
         let l = std::mem::take(&mut self.demandes);
         for d in l.into_values() {
             if let Demande::Ecran(n)
             | Demande::Ajouter(n, ..)
+            | Demande::Creer(n, _)
             | Demande::Joindre(n, ..)
             | Demande::Lier(n, ..) = d
             {
+                self.rater(n, "absent");
+            }
+        }
+        for p in std::mem::take(&mut self.attendus).into_values() {
+            if let Pour::Code(n, _) | Pour::Dit(n) = p {
                 self.rater(n, "absent");
             }
         }

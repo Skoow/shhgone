@@ -59,6 +59,11 @@ pub struct Partage {
 }
 
 impl Partage {
+    /// `t` : ms depuis le démarrage du téléphone. Jamais un numéro d'une tête d'avant, dont une réponse peut encore arriver.
+    pub fn commencer(&mut self, t: u64) {
+        (self.t, self.numero) = (t, t.saturating_mul(1_000));
+    }
+
     pub fn numero(&mut self) -> u64 {
         self.numero += 1;
         self.numero
