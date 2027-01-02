@@ -170,7 +170,11 @@ class Reseau {
     _vu(true);
     ouverte();
     w.listen(
-      (m) => m is Uint8List && m.length <= _trameMax ? recu(m) : w.close(WebSocketStatus.unsupportedData),
+      (m) {
+        // Quittée : ses derniers messages ne sont plus pour personne.
+        if (!voulue()) return;
+        m is Uint8List && m.length <= _trameMax ? recu(m) : w.close(WebSocketStatus.unsupportedData);
+      },
       onError: (_) {},
       onDone: () => finie(w.closeCode ?? 1006),
     );

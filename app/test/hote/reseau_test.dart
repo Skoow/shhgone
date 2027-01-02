@@ -95,21 +95,28 @@ void main() {
 
   test('un numéro repris pendant que l\'ancienne connexion se ferme ne coupe pas la nouvelle', () async {
     var n = 0;
+    final partie = Completer<void>();
     s.listen((q) async {
-      n++;
-      (await WebSocketTransformer.upgrade(q)).listen((_) {});
+      final i = ++n, w = await WebSocketTransformer.upgrade(q);
+      w.listen((_) {});
+      // Encore un message quand l'app quitte la première.
+      await partie.future;
+      w.add(Uint8List.fromList([i]));
     });
-    final ouvertes = <int>[], fermees = <int>[];
-    Future<void> ouvre(int i) => r.ouvre(1, ouverte: () => ouvertes.add(i), recu: (_) {}, ferme: (_) => fermees.add(i));
+    final ouvertes = <int>[], recus = <int>[], fermees = <int>[];
+    Future<void> ouvre(int i) =>
+        r.ouvre(1, ouverte: () => ouvertes.add(i), recu: (o) => recus.addAll(o), ferme: (_) => fermees.add(i));
     await ouvre(1);
     r.quitte(1);
+    partie.complete();
     await ouvre(2);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(
-      [n, ouvertes, fermees],
+      [n, ouvertes, recus, fermees],
       [
         2,
         [1, 2],
+        [2],
         isEmpty,
       ],
     );
