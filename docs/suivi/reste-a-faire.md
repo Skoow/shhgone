@@ -34,7 +34,9 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
     limite plus basse que 5 Go dans les grands groupes ; dire que le serveur peut deviner des membres communs ?
 14. **Lien « Conditions »** sur la page d'un compte banni (`2027-01-02-compte-banni-disparu-design.md` §4).
 15. **Sauvegarde locale chiffrée** au choix (D42-314) : conception à écrire, puis à montrer.
-16. Plus petites : message protégé scellé pour la clé du visage et verrou (DEC D42-193, D42-195) ; « Hors ligne » après 7 jours ; effacement à distance depuis le site ; appels tout sur le
+16. **Limites hors réseau** (conception §4) : créer un groupe, un canal, une identité ou un lien, et demander à entrer, exigent le réseau ; un Moment repris un autre jour est refusé ; les gestes en attente
+    ne sont pas listés ; supprimer le compte redemande la passkey au retour du réseau. Conseil : accepter.
+17. Plus petites : message protégé scellé pour la clé du visage et verrou (DEC D42-193, D42-195) ; « Hors ligne » après 7 jours ; effacement à distance depuis le site ; appels tout sur le
     port 443 ; couche post-quantique et débit constant des appels ; installer une version depuis le panneau, panneau sur téléphone ; idées (`2026-12-31-propositions.md`, `options-futures.md`).
 
 ## 3. Vraie app : suivre la maquette
@@ -50,7 +52,7 @@ Dans l'ordre. Décisions D42-309 à D42-321.
 - **Envois** : plusieurs photos, vidéos et documents d'un coup ; accès du téléphone demandés à la création et revus à l'ouverture ; documents envoyés tels quels, sans le lieu si le réglage le dit.
 - **Compte banni ou effacé** : une page seule, motif seulement, aucun autre compte sur ce téléphone. Retirer `app/lib/commun/age.dart`.
 - **iPhone** : vraie barre de verre d'Apple, pas une imitation. Fluidité du verre à mesurer sur un Android modeste.
-- **Hors réseau** (D42-311, `2027-01-02-hors-reseau-design.md`) : tout geste gardé chiffré, envoyé au retour du réseau, même app fermée ; l'app dit ce qui attend.
+- **Hors réseau** (D42-311, `2027-01-02-hors-reseau-design.md`) : fait, essayé contre le vrai serveur (`app/test/hote/hors_reseau_test.dart`). Reste : signaler une personne n'est pas gardé ; essais sur de vrais téléphones.
 
 ## 4. Vraie app : fonctions à brancher
 
@@ -100,6 +102,7 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - Panneau : comptes robots, achats en pause, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins.
 - Conception à tenir à jour en codant : écarts DEC §14 dans MSG, MSG §7, format `demande-v1`.
 
+- Essais de l'app : reconstruire le pont et le serveur avant `test/hote` ; le serveur refuse de démarrer sous 2 Gio libres (`TMPDIR=/dev/shm/…`) ; `ecrans_test` dépasse 10 min, à lancer par moitiés (`--total-shards 2`).
 - Pièges du serveur : toute nouvelle map se déclare en spécification §9.5 et dans `server/internal/stats_test.go` ; un push de code annule la CI en cours ; le nom de compte d'un dossier « Nous contacter » est
   déclaré par l'app, ne jamais agir sur un compte d'après lui ; son journal n'accepte qu'une écriture (JSON compact, ordre fixe).
 
