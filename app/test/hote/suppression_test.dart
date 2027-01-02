@@ -64,10 +64,11 @@ void main() {
     }
     await effaces(1);
 
-    // La réponse du serveur se perd, l'app est tuée : il le redit, tout recommence.
+    // La réponse du serveur se perd : la demande se garde. L'app est tuée : il le redit, tout recommence.
     await l[2].prouve();
     srv.avale = ('account/delete', 1);
-    expect(await l[2].supprimeCompte(), isFalse);
+    expect(await l[2].supprimeCompte(), isTrue);
+    expect(l[2].porte, Porte.ouverte);
     await l[2].ferme();
     srv.avale = null;
     l[2] = await ouvre(tels[2]);

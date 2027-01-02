@@ -329,7 +329,8 @@ fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
             p = Poste::demarrer(p.disque, serveur);
         }
         p.demander(2, "debloquer", ami);
-        assert_eq!(p.fins[&2]["ok"], json!({}));
+        p.attendre(10_000);
+        assert!(p.fins[&2].get("erreur").is_none());
         assert_eq!(
             (p.contacts().len(), &p.vue["compte"]["bloques"]),
             (autres, &json!([]))
@@ -339,7 +340,6 @@ fn bloque_hors_reseau_des_le_geste_et_apres_un_arret() {
     }
 }
 
-/// Une réponse à l'ancienne tête ne vaut rien pour la neuve.
 /// Gestes gardés sur le disque de ce poste.
 fn gardes(p: &Poste) -> Vec<String> {
     let c = Coffret::nouveau(&CONTENU);
@@ -435,6 +435,7 @@ fn hors_reseau_la_suppression_du_compte_attend_la_passkey() {
     assert_eq!(gardes(&p), [""; 0]);
 }
 
+/// Une réponse à l'ancienne tête ne vaut rien pour la neuve.
 #[test]
 fn numeros_jamais_repris_par_une_tete_neuve() {
     let avant = Poste::demarrer(disque(), coffres_seuls);
@@ -450,7 +451,6 @@ fn rien_ne_reste_sans_reponse_quand_le_compte_se_ferme() {
         .insert(50, Demande::Creer(1, BTreeSet::new()));
     let code = Zeroizing::new("1234".to_owned());
     p.tete.attendre(51, Pour::Code(2, code));
-    p.tete.attendre(52, Pour::Dit(3));
     p.tete.lacher();
     let dits: Vec<_> = p
         .tete
@@ -458,7 +458,7 @@ fn rien_ne_reste_sans_reponse_quand_le_compte_se_ferme() {
         .iter()
         .map(|f| f["n"].as_u64().unwrap())
         .collect();
-    assert_eq!(dits, [1, 2, 3]);
+    assert_eq!(dits, [1, 2]);
 }
 
 /// Ce qui finit en fond ne laisse pas passer une seconde cérémonie pendant la première.

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/hote/moteur.dart' show Action;
 import 'package:shhgone/hote/source_moteur.dart';
@@ -146,6 +150,23 @@ void main() {
     }
 
     ici();
+    final disque = Uint8List.fromList([
+      for (final f in tels[a]!.dossier.listSync(recursive: true))
+        if (f is File) ...f.readAsBytesSync(),
+    ]);
+    for (final x in [
+      'personne_h',
+      'farid_h',
+      'Groupe renommé',
+      'sans réseau',
+      'renommer_groupe',
+      'signaler_moment',
+      ic,
+    ]) {
+      for (final o in aiguilles(x)) {
+        expect(contient(disque, o), isFalse, reason: '$x lisible : ${latin1.decode(o)}');
+      }
+    }
     a = await relance(a);
     addTearDown(() => a.ferme());
     await attend(() => a.discussions.any((x) => x.id == ib), 'relue');
@@ -168,17 +189,14 @@ void main() {
     await attend(() => dites.contains(Suite.refusee), 'compte introuvable : dit');
     await attend(() => a.bloques.length == 1 && a.bloques.single.$1.id == ic, 'bloqués');
     await attend(() => c.messages(ia).isEmpty, 'boîte fermée chez C');
-    // L'app ne redemande pas ceux d'un autre avant dix minutes.
-    List<Object?> vus;
-    do {
-      await Future<void>.delayed(const Duration(seconds: 1));
-      vus = [
-        for (final x in (await b.auMoteur('moments', {'ik': ia}))['l']! as List) (x as Action)['m'],
-      ];
-    } while (vus.length != 1 || vus.single == vieux);
+    // Devenue introuvable, elle ne montre plus ses Moments à personne : les siens se lisent chez elle.
+    final miens = (await a.auMoteur('mes_moments'))['l']! as List;
+    expect([for (final x in miens) (x as Action)['m']], [isNot(vieux)], reason: "un seul publié, l'ancien supprimé");
     b.chercheMoments(ib);
     await attend(() => b.mesMoments.singleOrNull?.etat == EtatMoment.masque, 'signalé');
     ici();
+    expect(textes(b, ia).where((x) => x == 'sans réseau'), hasLength(1), reason: 'parti une fois');
+    expect(f.demandes.where((x) => x.personne.id == ia), hasLength(1));
     expect(a.demandes, isEmpty);
     expect(e.contacts, isEmpty);
 

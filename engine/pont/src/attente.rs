@@ -35,8 +35,10 @@ pub struct Vol {
 pub struct Attente {
     gestes: BTreeMap<u64, Geste>,
     vols: BTreeMap<u64, Vol>,
-    /// Le réseau a manqué : plus rien ne part avant qu'il ait répondu.
-    pub arret: bool,
+    /// Le serveur a répondu depuis l'ouverture ou la dernière coupure : les gestes gardés peuvent partir.
+    pub repond: bool,
+    /// Dernier geste resté sans réponse : les autres passent avant qu'il se retente.
+    rate: u64,
 }
 
 pub enum Accueil {
@@ -44,8 +46,6 @@ pub enum Accueil {
     Libre(u64),
     /// Un geste de même cible attend déjà.
     Derriere(u64),
-    /// Il défait un geste qui n'était pas parti : ni l'un ni l'autre ne part.
-    Annule,
     Plein,
 }
 
@@ -60,7 +60,8 @@ fn place(quoi: &str, r: &Recu) -> Option<(String, Option<String>)> {
         ),
         "ajouter" => (mot("pseudo"), quoi.to_owned()),
         "ajouter_lien" => (mot("texte"), quoi.to_owned()),
-        "verrou" | "masquer_vu" | "introuvable" | "supprimer" => (String::new(), quoi.to_owned()),
+        "verrou" | "masquer_vu" | "introuvable" => (String::new(), quoi.to_owned()),
+        "supprimer" => (quoi.to_owned(), quoi.to_owned()),
         "hors_ligne" | "prolonger_identite" | "supprimer_identite" => {
             (mot("identite"), quoi.to_owned())
         }
@@ -127,15 +128,6 @@ fn sans_objet(quoi: &str, erreur: &str) -> bool {
         || erreur == "absent" && !matches!(quoi, "ajouter" | "ajouter_lien" | "ajouter_membre")
 }
 
-fn defait(avant: &str, apres: &str) -> bool {
-    matches!(
-        (avant, apres),
-        ("bloquer", "debloquer")
-            | ("debloquer", "bloquer")
-            | ("publier_moment", "supprimer_moment")
-    )
-}
-
 fn nom(cle: u64) -> String {
     format!("g/{cle:016x}")
 }
@@ -182,22 +174,19 @@ impl Attente {
             sujet.is_some() && g.sujet == sujet && g.cible == cible && !partis.contains(c)
         });
         let memes: Vec<u64> = memes.map(|(c, _)| *c).collect();
-        let annule = memes.iter().any(|c| defait(&self.gestes[c].quoi, quoi));
+        let restent = self.gestes.iter().filter(|(c, _)| !memes.contains(c));
+        let (nombre, pris) = restent.fold((0, 0), |(n, o), (_, g)| (n + 1, o + g.message.len()));
+        if nombre >= GESTES_MAX || pris + message.len() > OCTETS_MAX {
+            return (Accueil::Plein, Vec::new());
+        }
+        // Le contraire d'un geste resté sans réponse part aussi : le serveur a pu prendre le premier.
         let mut ecrits: Ecrits = memes.iter().map(|c| (nom(*c), None)).collect();
         for c in &memes {
             self.gestes.remove(c);
         }
-        if annule {
-            return (Accueil::Annule, ecrits);
-        }
-        let pris: usize = self.gestes.values().map(|g| g.message.len()).sum();
-        if self.gestes.len() >= GESTES_MAX || pris + message.len() > OCTETS_MAX {
-            return (Accueil::Plein, ecrits);
-        }
-        let derriere = self
-            .gestes
-            .iter()
-            .any(|(c, g)| g.cible == cible && !partis.contains(c));
+        // En route depuis peu, le précédent n'a rien d'un geste qui attend : le moteur les prend dans l'ordre.
+        let frais = |c| self.vols.values().any(|v| v.cle == c && v.fin.is_some());
+        let derriere = (self.gestes.iter()).any(|(c, g)| g.cible == cible && !frais(*c));
         let cle = self.gestes.last_key_value().map_or(1, |(c, _)| c + 1);
         ecrits.push((nom(cle), Some(message.clone())));
         let g = Geste {
@@ -243,6 +232,30 @@ impl Attente {
         };
         let m = (g.quoi == "publier_moment").then_some(&g.cible);
         json!({ "attend": true, "m": m })
+    }
+
+    pub fn est(&self, cle: u64, quoi: &str) -> bool {
+        self.gestes.get(&cle).is_some_and(|g| g.quoi == quoi)
+    }
+
+    /// Resté sans réponse : il se garde, et rien ne repart avant que le serveur réponde.
+    pub fn manquer(&mut self, cle: u64) {
+        (self.repond, self.rate) = (false, cle);
+    }
+
+    /// Fait ; un geste plus ancien de même sujet, resté sans réponse, ne doit plus le défaire.
+    pub fn faire(&mut self, cle: u64) -> Ecrits {
+        let Some(g) = self.gestes.remove(&cle) else {
+            return Vec::new();
+        };
+        let avant = self
+            .gestes
+            .range(..cle)
+            .filter(|(_, x)| g.sujet.is_some() && x.sujet == g.sujet && x.cible == g.cible);
+        let mut partis: Vec<u64> = avant.map(|(c, _)| *c).collect();
+        self.gestes.retain(|c, _| !partis.contains(c));
+        partis.push(cle);
+        partis.into_iter().map(|c| (nom(c), None)).collect()
     }
 
     /// Retire un geste ; rend ce qu'il était.
@@ -294,14 +307,18 @@ impl Attente {
         (dits, ecrits, self.vols.values().filter_map(|v| v.fin).min())
     }
 
-    /// Le plus ancien geste à refaire, un à la fois ; trop vieux : rendu sans message.
+    /// Le geste à refaire, un à la fois, dans l'ordre pour une même cible ; trop vieux : rendu sans message.
     pub fn prochain(&self, maintenant: u64) -> Option<(u64, Option<&Secret>)> {
-        if self.arret || self.vols.values().any(|v| v.fin.is_some()) {
+        if !self.repond || self.vols.values().any(|v| v.fin.is_some()) {
             return None;
         }
-        let parti = |c: &u64| self.vols.values().any(|v| v.cle == *c);
-        let l = self.gestes.iter();
-        let (cle, g) = { l }.find(|(c, g)| !parti(c) && g.quoi != "supprimer")?;
+        let pret = |(c, g): &(&u64, &Geste)| {
+            let parti = self.vols.values().any(|v| v.cle == **c);
+            let mut avant = self.gestes.range(..**c);
+            !parti && g.quoi != "supprimer" && !avant.any(|(_, x)| x.cible == g.cible)
+        };
+        let apres = self.gestes.range(self.rate + 1..).find(pret);
+        let (cle, g) = apres.or_else(|| self.gestes.iter().find(pret))?;
         let vivant = maintenant.saturating_sub(g.quand) < VIE_MS;
         Some((*cle, vivant.then_some(&g.message)))
     }
@@ -368,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn le_dernier_vaut_seul_et_le_contraire_annule() {
+    fn le_dernier_vaut_seul_et_son_contraire_part() {
         let mut a = Attente::default();
         for oui in [true, false] {
             pose(&mut a, json!({ "e": "masquer_vu", "oui": oui }));
@@ -376,8 +393,9 @@ mod tests {
         assert_eq!(a.reglages(), [("vu_masque", json!(false))]);
         pose(&mut a, json!({ "e": "bloquer", "ik": "x" }));
         let (r, ecrits) = pose(&mut a, json!({ "e": "debloquer", "ik": "x" }));
-        assert!(matches!(r, Accueil::Annule) && ecrits.len() == 1 && ecrits[0].1.is_none());
-        assert_eq!(a.gestes.len(), 1);
+        assert!(matches!(r, Accueil::Libre(_)) && ecrits.len() == 2 && ecrits[0].1.is_none());
+        assert!(a.bloques().is_empty());
+        assert_eq!(a.gestes.len(), 2);
     }
 
     #[test]
@@ -392,10 +410,37 @@ mod tests {
         a.partir(9, 1, true, 0);
         pose(&mut a, nom("g"));
         assert_eq!(a.gestes.len(), 4);
+        assert!(a.prochain(1).is_none(), "rien avant une réponse du serveur");
+        a.repond = true;
         assert!(a.prochain(1).is_none(), "un à la fois");
         a.arriver(9);
         assert_eq!(a.prochain(1).map(|x| x.0), Some(1));
         assert!(a.prochain(VIE_MS + 1).unwrap().1.is_none(), "trop vieux");
+    }
+
+    #[test]
+    fn sans_reponse_un_geste_ne_bloque_que_sa_cible_et_ne_defait_pas_le_suivant() {
+        let mut a = Attente::default();
+        pose(&mut a, json!({ "e": "bloquer", "ik": "x" }));
+        a.partir(7, 1, true, 0);
+        // Envoyé aussitôt derrière : le moteur les prend dans l'ordre.
+        let (r, _) = pose(&mut a, json!({ "e": "debloquer", "ik": "x" }));
+        assert!(matches!(r, Accueil::Libre(2)));
+        pose(&mut a, json!({ "e": "bloquer", "ik": "y" }));
+        a.arriver(7);
+        a.manquer(1);
+        a.repond = true;
+        assert_eq!(a.prochain(1).map(|x| x.0), Some(3), "l'autre cible d'abord");
+        assert_eq!(a.faire(2).len(), 2, "débloqué : le blocage ne revient pas");
+        assert_eq!(a.faire(3).len(), 1);
+        assert!(a.prochain(1).is_none());
+
+        pose(&mut a, json!({ "e": "bloquer", "ik": "z" }));
+        a.partir(8, 1, true, 0);
+        a.patienter(PATIENCE, true);
+        let (r, _) = pose(&mut a, json!({ "e": "debloquer", "ik": "z" }));
+        assert!(matches!(r, Accueil::Derriere(2)), "le premier tarde");
+        assert!(a.prochain(1).is_none(), "jamais avant lui");
     }
 
     #[test]

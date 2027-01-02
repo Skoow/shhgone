@@ -172,8 +172,8 @@ void main() {
     const texte = 'Cette photo ne montre que mon chat.';
     await a.auMoteur('contester_moment', {'m': p, 'texte': texte}, cle);
     expect(await mien(), containsPair('contestation', 'attend'));
-    await expectLater(a.auMoteur('contester_moment', {'m': p, 'texte': texte}, cle), refus('refuse'));
-    await expectLater(b.auMoteur('supprimer_moment', {'m': v}), refus('refuse'));
+    await expectLater(a.auMoteur('contester_moment', {'m': p, 'texte': texte}, cle), refus('deja'));
+    await expectLater(b.auMoteur('supprimer_moment', {'m': v}), refus('absent'));
     await a.auMoteur('supprimer_moment', {'m': v});
     expect(
       {

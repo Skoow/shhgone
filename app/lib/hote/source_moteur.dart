@@ -856,8 +856,7 @@ class SourceMoteur extends SansMoteur {
   /// Ne lève rien ; qui appelle dit l'échec.
   Future<bool> _fais(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) async {
     try {
-      final r = await _demande(quoi, champs, octets, tard);
-      if (r['attend'] == true) _dis(Suite.gardee);
+      _ditGarde(await _demande(quoi, champs, octets, tard));
       return true;
     } on Refus {
       return false;
@@ -866,6 +865,13 @@ class SourceMoteur extends SansMoteur {
 
   Suite? _dite;
   void _dis(Suite x) => suite?.call(_dite = x);
+
+  /// Après ce que l'écran dit de son geste : « supprimé partout » n'est vrai qu'une fois le serveur d'accord.
+  void _ditGarde(Action r) {
+    if (r['attend'] != true) return;
+    _dite = Suite.gardee;
+    Timer.run(() => _dis(Suite.gardee));
+  }
 
   /// Un geste dont l'écran dit l'échec : ce qui tarde se dit en haut, jusqu'à la réponse.
   Future<bool> _attends(String quoi, [Action champs = const {}, Uint8List? octets]) =>
@@ -2021,7 +2027,7 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<bool> signaleMoment(String personne, String moment, int motif) async {
     try {
-      await _demande('signaler_moment', {'m': moment, 'motif': motif});
+      _ditGarde(await _demande('signaler_moment', {'m': moment, 'motif': motif}));
       _oteMoment(personne, moment);
       return true;
     } on Refus catch (r) {
@@ -2034,7 +2040,8 @@ class SourceMoteur extends SansMoteur {
   Future<bool> contesteMoment(String moment, String texte) async {
     final ik = moi.id;
     if (!await _attends('contester_moment', {'m': moment, 'texte': texte}, _clePro)) return false;
-    await _relisMoments(ik);
+    final relus = _relisMoments(ik);
+    if (!horsReseau) await relus;
     return true;
   }
 

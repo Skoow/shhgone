@@ -17,7 +17,7 @@ use shhdrop_core::cles::{self, Enveloppe, ouvrir_contenu, sceller_contenu};
 use shhdrop_core::compte::{cle_prive, cle_profil};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
-use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
+use shhdrop_messagerie::annuaire::{self, Corps as CorpsHttp, Methode, Niveau, Requete};
 use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture, Soi};
 use shhdrop_messagerie::appels as appels_moteur;
 use shhdrop_messagerie::canaux::{Evenement as K, Geste};
@@ -135,8 +135,6 @@ enum Pour {
     MomentHttp(u64),
     /// Code des discussions cachées, compté avant d'être essayé.
     Code(u64, Zeroizing<String>),
-    /// Geste gardé ici, à dire une fois sur le disque.
-    Dit(u64),
     Geste(u64),
     /// Rangement que personne n'attend.
     Rien,
@@ -448,10 +446,14 @@ fn mot_contact(e: &contacts::Erreur) -> Mot {
     match e {
         E::Coffre(ErreurEcriture::Refusee) => "refuse",
         E::Reseau | E::Coffre(_) => "reseau",
+        E::Annuaire(annuaire::Erreur::Serveur { code, .. }) if code == "rate" => "reseau",
+        E::Annuaire(annuaire::Erreur::Serveur { code, .. }) if code == "not_found" => "absent",
+        E::Annuaire(annuaire::Erreur::Serveur { code, .. }) if code == "deja_contestee" => "deja",
         E::Annuaire(e) => porte::mot(e),
         E::Rangement => "stockage",
         E::Absent | E::DemandeInconnue => "absent",
-        E::DejaDemande | E::DejaRecue { .. } | E::EnCours => "deja",
+        E::DejaDemande | E::DejaRecue { .. } => "deja",
+        E::EnCours => "occupe",
         E::SansJeton => "limite",
         E::Traces => "traces",
         E::Conversations(conversations::Erreur::FichierPlein) => "plein",
@@ -895,7 +897,6 @@ impl Tete {
         }
     }
 
-    /// Les bloqués sans réseau, enfin dits au serveur.
     /// Nom d'un enregistrement de cette identité.
     fn nom(&self, x: &str) -> String {
         depart::prefixe(self.soi) + x
@@ -1129,7 +1130,6 @@ impl Tete {
             let (accueil, ecrits) = self.ici.gestes.accueillir(quoi, r, quand);
             let pour = match accueil {
                 Accueil::Libre(cle) | Accueil::Derriere(cle) => Pour::Geste(cle),
-                Accueil::Annule => Pour::Dit(n),
                 Accueil::Plein => Pour::Rien,
             };
             if !ecrits.is_empty() {
@@ -1141,7 +1141,6 @@ impl Tete {
                     let v = self.ici.gestes.attend(cle);
                     return self.reussir(n, v);
                 }
-                Accueil::Annule => return,
                 Accueil::Plein => return self.rater(n, "limite"),
             }
         }
@@ -1200,33 +1199,36 @@ impl Tete {
         let Some(v) = self.ici.gestes.arriver(n) else {
             return Some(r.map(|()| None));
         };
+        // Le coffre refuse de débloquer qui ne l'est pas : c'est déjà fait.
+        let fait = r == Err("refuse") && self.ici.gestes.est(v.cle, "debloquer");
+        let r = if fait { Ok(()) } else { r };
         let dit = match r {
-            Err("reseau") => {
-                self.ici.gestes.arret = true;
+            Err(e @ ("reseau" | "occupe")) => {
+                self.ici.gestes.manquer(v.cle);
                 let dit = self.ici.gestes.attend(v.cle);
                 // Le disque n'en a pas voulu : rien ne l'attend.
-                if dit.is_null() {
-                    Err("reseau")
-                } else {
-                    Ok(Some(dit))
-                }
+                if dit.is_null() { Err(e) } else { Ok(Some(dit)) }
             }
             Err(e) if !v.ecran => {
                 self.oter_geste(v.cle, e);
                 Err(e)
             }
-            r => {
+            Err(e) => {
                 if let Some((_, nom)) = self.ici.gestes.oter(v.cle) {
                     self.garder(vec![(nom, None)], Pour::Rien);
                 }
-                r.map(|()| None)
+                Err(e)
+            }
+            Ok(()) => {
+                let l = self.ici.gestes.faire(v.cle);
+                if !l.is_empty() {
+                    self.garder(l, Pour::Rien);
+                }
+                Ok(None)
             }
         };
-        if !v.ecran {
-            self.rejouer();
-            return None;
-        }
-        Some(dit)
+        self.rejouer();
+        v.ecran.then_some(dit)
     }
 
     fn demander_au_moteur(&mut self, n: u64, quoi: &str, r: &mut Recu) -> Option<Result<(), Mot>> {
@@ -2657,7 +2659,7 @@ impl Tete {
             }
         }
         for p in std::mem::take(&mut self.attendus).into_values() {
-            if let (_, Pour::Code(n, _) | Pour::Dit(n)) = p {
+            if let (_, Pour::Code(n, _)) = p {
                 self.rater(n, "absent");
             }
         }
@@ -3154,7 +3156,7 @@ impl Tete {
                 let d = self.demandes.remove(&demande);
                 let r = resultat.map(|l| self.ici.recues = l);
                 if r.is_ok() {
-                    self.ici.gestes.arret = false;
+                    self.ici.gestes.repond = true;
                     if self.soi.is_none() && self.ici.gestes.a_supprimer() && !self.verrouille {
                         self.dire(json!({ "a": "confirmer_suppression" }));
                     }
@@ -3474,8 +3476,6 @@ impl Tete {
                 self.ici.gestes.oter(cle);
                 return;
             }
-            Pour::Dit(n) if ok => return self.reussir(n, json!({})),
-            Pour::Dit(n) => return self.rater(n, "stockage"),
             Pour::Code(n, code) => {
                 if ok && self.ici.cachees.essayer(&code) {
                     self.garder_cachees(Pour::Rien);
