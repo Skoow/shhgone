@@ -338,6 +338,13 @@ développement seulement : regarder avant d'effacer.
 - **D42-319** (2 janvier 2027), maquette : compte en haut à gauche avec son menu, contacts dans le « + », fiche et Paramètres en
   cartes aux icônes sans couleur, Aide avec journal de débogage, accès du téléphone à la création et à l'ouverture,
   plusieurs photos en un message, appel vidéo à six images et vignettes, compte bloqué sans recours dans l'app.
+- **D42-320** (2 janvier 2027), retours sur la maquette, faits : onglets Appels, Moments, Carte, Discussions ; « Tous » revient
+  au texte (remplace D42-317) et les nombres sont sur le coin, sans découpe ; zone du haut sur son propre fond ; notes : un point ; bouton
+  « Ajouter un contact » ; nom de compte sous chaque identité ; « + » : groupe, canal, favoris, et pour chacun écrire,
+  appeler, vidéo, pareil dans Appels ; plusieurs documents d'un coup ; Moments éteints : ni vus, ni publiés, ni geste ;
+  « Nettoyer la discussion » en bas ; compte bloqué : aucun autre compte sur ce téléphone (D42-208, à activer avec la clé d'Apple).
+- **À trancher** : place du QR code dans le menu du compte (trois propositions) ; 7 personnes au plus en vidéo ; réglages communs
+  à toutes les identités. Textes de l'Aide à mettre en entier dans l'app, sans renvoi vers le site.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;

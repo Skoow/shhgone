@@ -43,3 +43,11 @@ Object.assign(ACT, {
   essainoir(x) { x.el.insertAdjacentHTML("beforeend", `<button class="capnoire" data-a="finnoir" aria-label="Capture interdite. Fermer">${LOGO}</button>`); },
   finnoir(x) { $(".capnoire", x.el).remove(); },
 });
+
+// Plusieurs documents d'un coup : un seul, il s'ouvre avant l'envoi ; plusieurs partent dans un message.
+const DOCS = [["Programme.pdf", "820 Ko"], ["Devis.pdf", "1,2 Mo"], ["Budget.xlsx", "96 Ko"], ["Plan du lac.png", "3,4 Mo"], ["Contrat.docx", "210 Ko"]];
+Object.assign(ACT, {
+  envoiedoc(x) { x.feuille(`<h2>Documents</h2><div class="gr docsg">${DOCS.map(([n, t], i) => `<button role="checkbox" aria-checked="false" data-a="choixdoc" data-i="${i}">${fichier(n)}<span>${n}<small>${t}</small></span><b>${ic("check")}</b></button>`).join("")}</div>${gros("Choisir", "envoiedocs", "", "disabled")}`); },
+  choixdoc(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); const n = $$(".docsg [aria-checked=true]", x.el).length, g = $("[data-a=envoiedocs]", x.el); g.disabled = !n; g.textContent = n > 1 ? `Envoyer ${n}` : n ? "Suivant" : "Choisir"; },
+  envoiedocs(x) { const l = $$(".docsg [aria-checked=true]", x.el).map((b) => DOCS[b.dataset.i]); if (l.length === 1) return ACT.undoc(x); x.ferme(); x.ajoute(`<div class="docsm">${l.map(([n, t]) => docu(n, t)).join("")}</div>`, "fic"); },
+});

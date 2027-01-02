@@ -64,7 +64,7 @@ Object.assign(ACT, {
   etape1: (x) => { choisi = ""; passe(x, "creer"); }, dejacompte: (x) => passe(x, connu ? "connexion" : "choix"), comptes: (x) => passe(x, "choix"),
   suivant: (x) => { choisi = $("[data-s=nomcpt]", x.el).value; passe(x, "valider"); }, passkey: (x) => { COMPTE.moi = choisi; connu = true; ACT.cle(x); },
   cretour: (x) => { const t = $(".entree", x.el).dataset.temps; passe(x, t === "valider" ? "creer" : t === "choix" && connu ? "connexion" : "accueil"); },
-  conditions: (x) => x.feuille(`<h2>Conditions</h2><dl><dt>Âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais les messages, appels ou fichiers.</dd></dl>`),
+  conditions: (x) => x.feuille(`<h2>Conditions d'utilisation</h2><dl><dt>Âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais les messages, appels ou fichiers.</dd></dl>`),
   deconnecte: (x) => x.sur("Se déconnecter ?", "Les messages restent sur ce téléphone, chiffrés. Ils reviennent à la reconnexion, avec Face ID ou la clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
   // Reconnu : le trait fait le tour de la photo, puis la photo va se ranger dans l'app.
   ouvrir(x, b, vu) {

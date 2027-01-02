@@ -100,7 +100,7 @@ Object.assign(ACT, {
   vuajoute(x, b) { const k = b.dataset.k; if (CONTACTS.includes(k)) return ACT.vuecrit(x, b); const s = $(`.vuq[data-k="${k}"] .vup small`, x.el), r = b.matches?.("button") && b; if (s) s.textContent = "Demande envoyée"; if (r) { r.disabled = true; $(".ic", r).outerHTML = ic("check"); r.lastChild.data = "Demandé"; } x.dit(`Demande envoyée à ${NOMS[k]}`, 0, 0, "demande"); },
   // La fiche d'une personne hors contacts : l'âge de son identité, ses Moments publics en cours, et l'ajouter, la signaler ou la bloquer.
   vuprofil(x, b) {
-    const k = b.dataset.k; if (CONTACTS.includes(k)) { ACT.fermemoment(x); x.qui = k; return x.lafiche(); } const l = momentsDe(k);
+    const k = b.dataset.k; if (CONTACTS.includes(k)) { ACT.fermemoment(x); x.qui = k; return x.lafiche(); } const l = momentsOn ? momentsDe(k) : [];
     x.feuille(`${hautFiche(k, { actes: [["user-circle-plus", "Ajouter", `data-a="vuajoute" data-k="${k}"`]] })}${l.length ? `<h3 class="titreg">Moments publics</h3><div class="mprofil n${Math.min(3, l.length)}">${l.map((m, i) => `<button data-a="momentde" data-k="${k}" data-i="${i}" aria-label="Moment ${i + 1}">${imageM(m)}<span>${m[1] ? `<b>${m[1]}</b>` : ""}${m[2]}</span></button>`).join("")}</div>` : ""}${gesteRouge(k, "vubloque")}`);
   },
   vubloque(x, b) { x.vise = b.dataset.k; x.sur(`Bloquer ${NOMS[x.vise]} ?`, "Cette personne ne peut plus écrire, avec aucune de ses identités, et ses Moments ne s'affichent plus.", "Bloquer", "vubloqueoui", "ferme"); },
@@ -115,7 +115,7 @@ const flouteVisage = (src) => new Promise((ok) => { const i = new Image(); i.onl
 
 // Depuis n'importe quel onglet : tirer la poignée de la barre du bas vers le haut ouvre l'appareil photo d'un Moment.
 addEventListener("pointerdown", (e) => {
-  const n = e.target.closest?.(".onglets"), x = n && apps.find((a) => a.el.contains(n)); if (!x || $(".prisevue,.feuille", x.el)) return;
+  const n = e.target.closest?.(".onglets"), x = n && apps.find((a) => a.el.contains(n)); if (!x || !momentsOn || $(".prisevue,.feuille", x.el)) return;
   const k = x.el.offsetWidth / x.el.getBoundingClientRect().width; let d = 0, r;
   suis(e, (f) => {
     const dy = (e.clientY - f.clientY) * k; if (!r && (dy < 10 || Math.abs(f.clientX - e.clientX) * k > dy)) return;
