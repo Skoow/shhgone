@@ -9,6 +9,7 @@ import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/appels.dart' show MediaAppel;
 import 'package:shhgone/hote/hote.dart';
 import 'package:shhgone/hote/medias.dart';
+import 'package:shhgone/hote/mp4.dart';
 import 'package:shhgone/hote/moteur.dart';
 import 'package:shhgone/hote/pieces.dart';
 import 'package:flutter_test/flutter_test.dart' show Matcher, fail, isA, throwsA;
@@ -294,6 +295,18 @@ List<List<int>> aiguilles(String s) {
       for (final c in [base64, base64Url])
         ascii.encode(c.encode([...List.filled(d, 0), ...o, 0, 0]).substring(4, 4 + (o.length ~/ 3 - 1) * 4)),
   ];
+}
+
+/// Un film comme l'app les fait, de [n] octets au moins.
+Uint8List filmEssai(int n) {
+  Uint8List u(List<int> l) => Uint8List.fromList([0, 0, 0, 1, ...l]);
+  return (Mp4()
+        ..image(u([0x67, 0x42, 0xC0, 0x1E, 0, 0, 1, 0x68, 0xCE, 0x3C, 0x80]), largeur: 1280, hauteur: 720, droit: 90)
+        ..son(Uint8List.fromList([0x12, 0x08]), 44100)
+        ..ajoute(Uint8List(n + 6)..setAll(0, const [0, 0, 1, 0x65, 9]), 0, son: false, cle: true)
+        ..ajoute(Uint8List.fromList(const [1, 2, 3]), 20000, son: true)
+        ..ajoute(u([0x41, 9]), 40000, son: false))
+      .finis();
 }
 
 /// Photos, micro et Téléchargements, sans le système.

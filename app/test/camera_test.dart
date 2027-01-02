@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/ecrans/film.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/source.dart';
 
@@ -89,9 +91,101 @@ void main() {
     final s = await ouvre(t);
     s.refuse = true;
     await ecrans['appareil']!(t);
-    expect(find.text('Caméra non permise : réglages du téléphone'), findsOne);
+    expect(find.text('Caméra non permise'), findsOne);
+    final demandes = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('shhgone/systeme'), (a) async {
+      demandes.add(a.method);
+      return null;
+    });
+    await touche(t, find.text('Réglages'));
+    expect(demandes, ['reglages']);
     expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('la caméra se coupe hors de l’app et derrière la porte, et se rallume une fois la porte ouverte', (
+    t,
+  ) async {
+    final s = await ouvre(t);
+    await ecrans['appareil']!(t);
+    final c = s.appareil!;
+    expect(c.enVeille, false);
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    expect(c.enVeille, true);
+    s.voile(true);
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(c.enVeille, true, reason: "l'app est encore voilée");
+    s.voile(false);
+    await t.pump();
+    expect(c.enVeille, false);
+  });
+
+  testWidgets('aucune caméra : dit, sans écran noir', (t) async {
+    final s = await ouvre(t);
+    s.sansCamera = true;
+    await ecrans['appareil']!(t);
+    expect(find.text('Aucune caméra ne répond'), findsOne);
+    expect(find.bySemanticsLabel('Prendre la photo'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('une caméra sans lampe ne montre pas son bouton', (t) async {
+    final s = await ouvre(t);
+    await ecrans['appareil']!(t);
+    expect(find.bySemanticsLabel('Lampe').hitTestable(), findsOne);
+    s.appareil!.lampe.value = false;
+    await t.pump();
+    expect(find.bySemanticsLabel('Lampe').hitTestable(), findsNothing);
+  });
+
+  testWidgets('une vidéo part d’elle-même, se touche pour s’arrêter, et reprend au début une fois finie', (t) async {
+    await ouvre(t);
+    await ecrans['filmlu']!(t);
+    double part() => t.widget<FractionallySizedBox>(find.byType(FractionallySizedBox).last).widthFactor!;
+    final avant = part();
+    expect(avant, closeTo(12 / 42, .05));
+    await touche(t, find.byType(LitFilm));
+    final arret = part();
+    await t.pump(const Duration(seconds: 5));
+    expect(part(), arret);
+    await touche(t, find.byType(LitFilm));
+    await t.pump(const Duration(seconds: 42));
+    expect(part(), 1);
+    await touche(t, find.byType(LitFilm));
+    await t.pump(const Duration(seconds: 2));
+    expect(part(), lessThan(.2));
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    final quitte = part();
+    await t.pump(const Duration(seconds: 5));
+    expect(part(), quitte, reason: "l'app quittée l'arrête");
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await touche(t, 'Fermer');
+  });
+
+  testWidgets('filmée sans micro, une vidéo le dit', (t) async {
+    await ouvre(t);
+    await ecrans['muet']!(t);
+    expect(find.text('0:42, sans son'), findsOne);
+  });
+
+  testWidgets('une vidéo regardée dans un Moment dure son temps', (t) async {
+    await ouvre(t);
+    await ecrans['momvideo']!(t);
+    expect(find.bySemanticsLabel('Moment 1 sur 1'), findsOne);
+    await t.pump(const Duration(seconds: 15));
+    await pose(t);
+    expect(find.bySemanticsLabel('Moment 1 sur 1'), findsNothing);
   });
 
   testWidgets('un Moment est privé au départ, et prend plusieurs catégories', (t) async {

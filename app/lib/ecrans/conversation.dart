@@ -439,7 +439,8 @@ class _ConversationState extends State<_Conversation> {
 
   /// Ce qu'on peut joindre ici ; rien : pas de bouton.
   List<(String, String, VoidCallback)> _jointes(Discussion d) => [
-    if (_s.sait(Fonction.photos)) ('image', _s.sait(Fonction.videos) ? 'Photo, vidéo' : 'Photo', () => _galerie(d)),
+    if (_s.sait(Fonction.photos))
+      ('image', _s.sait(Fonction.galerieVideo) ? 'Photo, vidéo' : 'Photo', () => _galerie(d)),
     if (_s.sait(Fonction.documents)) ('file-pdf', 'Document', () => envoieDocument(context, d)),
     if (_s.sait(Fonction.lieux)) ('map-pin', 'Position', () => envoieLieu(context, d)),
     if (_s.sait(Fonction.fiches)) ('user-circle-plus', 'Contact', () => _contact(d)),

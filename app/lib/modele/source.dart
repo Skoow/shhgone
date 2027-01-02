@@ -21,7 +21,15 @@ enum Fonction {
   /// Un mot sous la photo.
   motPhoto,
   telechargePhoto,
+
+  /// Dire à l'autre qu'une photo ou une vidéo est prise à l'instant.
+  instant,
+
+  /// Filmer et regarder.
   videos,
+
+  /// Choisir une vidéo dans la galerie.
+  galerieVideo,
   camera,
   vocaux,
   vueUnique,
@@ -172,8 +180,17 @@ abstract class Source extends ChangeNotifier {
   /// Choisie dans la galerie, elle se revoit avant de partir par [envoiePhoto]. Rien : abandonné.
   Future<Photo?> choisisPhoto() async => null;
 
-  /// Rien : la personne n'a pas permis la caméra.
-  Future<Camera?> ouvreCamera() async => null;
+  /// Faux : la personne n'a pas permis la caméra.
+  Future<bool> permetCamera() async => true;
+
+  /// Rien : aucune caméra ne répond. [max] : durée de la plus longue vidéo.
+  Future<Camera?> ouvreCamera(Duration max) async => null;
+
+  /// La vidéo de [p] ; rien : elle n'est plus là, ou ne se lit pas.
+  Future<Lecteur?> ouvreVideo(Photo p) async => null;
+
+  /// Celle d'un Moment de cette [personne], déjà listé.
+  Future<Lecteur?> ouvreMoment(String personne, Moment m) async => null;
 
   /// Le micro n'est ouvert que de [prendsVocal] à la pause, à l'envoi ou à l'abandon.
   ValueListenable<Prise?> get prise => _sansPrise;

@@ -72,14 +72,14 @@ class _Tuile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Touche(
-    nom: 'Moment $rang',
+    nom: '${m.film == null ? 'Moment' : 'Moment en vidéo'} $rang',
     onTap: onTap,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.memory(m.image!, fit: BoxFit.cover, cacheHeight: 660, excludeFromSemantics: true),
+          ImageMoment(m, hauteur: 660),
           Align(
             alignment: Alignment.bottomCenter,
             child: Container(

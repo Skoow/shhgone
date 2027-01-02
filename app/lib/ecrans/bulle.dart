@@ -114,7 +114,7 @@ class Bulle extends StatelessWidget {
                 bottomLeft: Radius.circular(moi ? 18 : 4),
                 bottomRight: Radius.circular(moi ? 4 : 18),
               ),
-              child: x.image == null || !actif
+              child: x.image == null && x.film == null || !actif
                   ? ImagePhoto(x)
                   : Touche(
                       nom: 'Ouvrir la ${x.film == null ? 'photo' : 'vidéo'}',
@@ -473,7 +473,7 @@ class ImagePhoto extends StatelessWidget {
                 gaplessPlayback: true,
                 excludeFromSemantics: true,
               ),
-            if (p.film case final d?) Film(d),
+            if (p.film case final d?) Film(d, muet: p.muet),
           ],
         ),
       ),
@@ -483,8 +483,9 @@ class ImagePhoto extends StatelessWidget {
 
 /// Par-dessus la première image d'une vidéo : lire, et sa durée.
 class Film extends StatelessWidget {
-  const Film(this.duree, {super.key});
+  const Film(this.duree, {super.key, this.muet = false});
   final Duration duree;
+  final bool muet;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -504,7 +505,7 @@ class Film extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(color: const Color(0x8C0B1D2A), borderRadius: BorderRadius.circular(11)),
-          child: Text(chrono(duree), style: style(12.5, 600, _blanc)),
+          child: Text('${chrono(duree)}${muet ? ', sans son' : ''}', style: style(12.5, 600, _blanc)),
         ),
       ),
     ],

@@ -98,7 +98,7 @@ jobs:
             image="system-images;android-$api;google_apis;x86_64"
             "$outils/sdkmanager" --install "$image" > /dev/null
             echo no | "$outils/avdmanager" create avd --force -n "essai$api" -k "$image" -d pixel_6
-            "$ANDROID_HOME/emulator/emulator" -avd "essai$api" -no-window -no-audio -no-snapshot -no-boot-anim \
+            "$ANDROID_HOME/emulator/emulator" -avd "essai$api" -no-window -no-audio -camera-back emulated -camera-front emulated -no-snapshot -no-boot-anim \
               -gpu swiftshader_indirect > "$RUNNER_TEMP/emulateur.log" 2>&1 &
             emulateur=$!
             timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 2; done" \

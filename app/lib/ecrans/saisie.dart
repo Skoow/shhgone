@@ -5,6 +5,7 @@ import '../commun/annonce.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/emoji.dart';
+import '../commun/systeme.dart';
 import '../commun/textes.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -98,7 +99,7 @@ class _SaisieState extends State<Saisie> {
     widget.foyer.unfocus();
     setState(() => _emojis = false);
     if (await _s.prendsVocal(widget.d.id) || !mounted) return;
-    dit(context, 'Micro non permis : réglages du téléphone', icone: 'microphone');
+    dit(context, 'Micro non permis', icone: 'microphone', bouton: 'Réglages', annule: reglagesTelephone);
   }
 
   void _ajoute(String e) {

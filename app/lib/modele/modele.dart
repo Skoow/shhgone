@@ -112,6 +112,9 @@ class Photo extends Contenu {
     this.vueUnique = false,
     this.mot = '',
     this.film,
+    this.muet = false,
+    this.video,
+    this.ref = '',
     this.gardee = false,
   });
 
@@ -120,6 +123,13 @@ class Photo extends Contenu {
   /// La photo, ou la première image d'une vidéo de durée [film].
   final Uint8List? image;
   final Duration? film;
+
+  /// Filmée sans le micro.
+  final bool muet;
+
+  /// La vidéo qui vient d'être filmée ; envoyée ou reçue, [ref] la retrouve.
+  final Uint8List? video;
+  final String ref;
   final double largeur, hauteur;
   final bool vueUnique;
   final String mot;
@@ -132,6 +142,9 @@ class Photo extends Contenu {
     largeur: largeur,
     hauteur: hauteur,
     film: film,
+    muet: muet,
+    video: video,
+    ref: ref,
     vueUnique: vueUnique ?? this.vueUnique,
     mot: mot ?? this.mot,
     gardee: gardee ?? this.gardee,
@@ -948,8 +961,10 @@ class Moment {
 
   final String id, legende;
 
-  /// La photo, ou la première image d'une vidéo de durée [film]. Rien : plus lisible, même pour moi.
+  /// La photo, ou la première image d'une vidéo. Rien : plus lisible, même pour moi, ou vidéo pas encore ouverte.
   final Uint8List? image;
+
+  /// Durée d'une vidéo ; nulle tant qu'elle n'est pas ouverte.
   final Duration? film;
   final DateTime heure, fin;
   Duration get ecran => film ?? const Duration(seconds: 5);
@@ -973,6 +988,7 @@ class Moment {
     image: image,
     heure: heure,
     fin: fin,
+    film: film,
     instant: instant,
     public: public,
     etat: etat,

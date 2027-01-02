@@ -1246,6 +1246,14 @@ class SourceEssai extends Source {
   Personne? _connu;
   @override
   Porte get porte => _porte;
+  var _voilee = false;
+  @override
+  bool get voilee => _voilee;
+  void voile(bool oui) {
+    _voilee = oui;
+    notifyListeners();
+  }
+
   @override
   Personne? get connu => _porte == Porte.ouverte ? _moi : _connu;
 
@@ -1549,11 +1557,24 @@ class SourceEssai extends Source {
   @override
   Future<Photo?> choisisPhoto() async => Photo(paysage);
 
-  /// Sans caméra : toujours le même paysage.
   /// Le temps que met la caméra à commencer.
   Future<void>? cameraPrete;
+
+  /// La caméra ne répond pas.
+  var sansCamera = false, sansMicro = false;
   @override
-  Future<Camera?> ouvreCamera() async => refuse ? null : _CameraEssai(cameraPrete);
+  Future<bool> permetCamera() async => !refuse;
+
+  /// Sans caméra : toujours le même paysage.
+  @override
+  Future<Camera?> ouvreCamera(Duration max) async =>
+      sansCamera ? null : appareil = CameraEssai(cameraPrete, muet: sansMicro);
+  CameraEssai? appareil;
+
+  @override
+  Future<Lecteur?> ouvreVideo(Photo p) async => refuse ? null : LecteurEssai(p.film!);
+  @override
+  Future<Lecteur?> ouvreMoment(String personne, Moment m) async => refuse ? null : LecteurEssai(m.film!);
 
   final _prise = ValueNotifier<Prise?>(null);
   Prise? _jetee;
@@ -2293,10 +2314,13 @@ class SourceEssai extends Source {
   }
 }
 
-class _CameraEssai implements Camera {
-  _CameraEssai(this.prete);
+class CameraEssai implements Camera {
+  CameraEssai(this.prete, {this.muet = false});
+  final bool muet;
+  var enVeille = false;
   final Future<void>? prete;
-  final _temps = Stopwatch(), _face = ValueNotifier(false);
+  final _face = ValueNotifier(false);
+  Timer? _temps;
   @override
   Widget get vue => ValueListenableBuilder(
     valueListenable: _face,
@@ -2312,12 +2336,52 @@ class _CameraEssai implements Camera {
   @override
   Future<bool> filme() async {
     await prete;
-    _temps.start();
+    _temps = Timer.periodic(const Duration(seconds: 1), (_) {});
     return true;
   }
 
   @override
-  Future<Photo?> arrete() async => Photo(paysage, film: _temps.elapsed);
+  Future<Photo?> arrete() async => Photo(
+    paysage,
+    film: Duration(seconds: max(1, _temps!.tick)),
+    muet: muet,
+  );
   @override
-  void ferme() => _face.dispose();
+  final ValueNotifier<bool> lampe = ValueNotifier(true);
+  @override
+  void veille(bool oui) => enVeille = oui;
+  @override
+  void ferme() {
+    _temps?.cancel();
+    _face.dispose();
+    lampe.dispose();
+  }
+}
+
+/// Le paysage, le temps de la vidéo.
+class LecteurEssai implements Lecteur {
+  LecteurEssai(this.duree);
+  @override
+  final Duration duree;
+  @override
+  final ValueNotifier<double> part = ValueNotifier(0);
+  Timer? _temps;
+  @override
+  Widget get vue => Image.memory(paysage, fit: BoxFit.contain, gaplessPlayback: true, excludeFromSemantics: true);
+  @override
+  void joue(bool oui) {
+    _temps?.cancel();
+    if (!oui) return;
+    if (part.value == 1) part.value = 0;
+    _temps = Timer.periodic(const Duration(milliseconds: 100), (t) {
+      part.value = min(1, part.value + 100 / duree.inMilliseconds);
+      if (part.value == 1) t.cancel();
+    });
+  }
+
+  @override
+  void ferme() {
+    _temps?.cancel();
+    part.dispose();
+  }
 }

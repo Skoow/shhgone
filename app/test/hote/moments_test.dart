@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show decodeImageFromList;
 import 'package:shhgone/hote/medias.dart';
@@ -63,6 +64,58 @@ void main() {
     addTearDown(() => d.deleteSync(recursive: true));
     return (File('${d.path}/film')..writeAsBytesSync(o)).path;
   }
+
+  test(
+    'un film passe dans une conversation et en Moment',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final (_, a, b) = await deux();
+      final ia = a.moi.id, ib = b.moi.id, ouverts = <Uint8List>[];
+      final premiere = jpeg(const [1]);
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('shhgone/lecteur'),
+        (x) async {
+          if (x.method == 'apercu') return premiere;
+          if (x.method != 'ouvre') return null;
+          ouverts.add(x.arguments as Uint8List);
+          return {'texture': 1, 'largeur': 1280, 'hauteur': 720, 'tours': 1, 'duree': 80};
+        },
+      );
+      // Plus lourd que ce que le moteur ouvre d'un coup.
+      for (final n in [5000, 33 << 20]) {
+        final film = filmEssai(n), combien = b.messages(ia).length;
+        expect(await a.envoiePhoto(ib, Photo(premiere, film: const Duration(seconds: 42), video: film)), isTrue);
+        await attend(() => b.messages(ia).length > combien, 'message');
+        Photo recu() => b.messages(ia).last.contenu as Photo;
+        await attend(() => recu().image != null, 'première image');
+        expect((recu().film, recu().image), (const Duration(seconds: 42), premiere));
+        final l = (await b.ouvreVideo(recu()))!;
+        expect(l.duree, const Duration(milliseconds: 80));
+        expect(listEquals(ouverts.removeLast(), film), isTrue);
+      }
+
+      final film = filmEssai(9000);
+      Future<Publication> publie(Uint8List o) => a.partageMoment(
+        Photo(premiere, film: const Duration(seconds: 3), video: o),
+        legende: '',
+        instant: true,
+        modifie: false,
+        public: true,
+      );
+      expect(await publie(videoSituee.readAsBytesSync()), Publication.refusee, reason: 'elle porte un lieu');
+      expect(await publie(film), Publication.faite);
+      b.chercheMoments(ia);
+      await attend(() => b.momentsPublics(ia).isNotEmpty, 'Moment');
+      final m = b.momentsPublics(ia).single;
+      expect((m.film, m.image), (Duration.zero, null), reason: 'une vidéo n’arrive que regardée');
+      expect(ouverts, isEmpty);
+      for (final (s, x) in [(b, m), (a, a.mesMoments.single)]) {
+        expect(await s.ouvreMoment(ia, x), isNotNull);
+        expect(listEquals(ouverts.removeLast(), film), isTrue);
+      }
+    },
+  );
 
   test('Moments publics, d’un téléphone à l’autre', skip: sauf, timeout: const Timeout(Duration(minutes: 3)), () async {
     final (srv, a, b) = await deux();

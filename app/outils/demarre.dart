@@ -4,9 +4,13 @@ import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shhgone/hote/camera.dart';
+import 'package:shhgone/hote/lecteur.dart';
 import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/main.dart' as app;
+
+import 'film_essai.dart';
 
 /// La vraie app sur un vrai système : le code natif répond, puis le premier écran se montre
 /// (`outils/essai_android.sh`, `outils/essai_iphone.sh`).
@@ -17,6 +21,8 @@ Future<void> main() async {
     await _photo(const MediasNatifs());
     await _vocal(const MediasNatifs());
     await _document(const MediasNatifs());
+    await _lecteur(filmEssai, 1000);
+    await _camera();
     if (Platform.isAndroid) await _passkey(const PlateformeNative());
     if (Platform.isAndroid) await _tuee(const MediasNatifs());
     await app.main();
@@ -123,6 +129,64 @@ Future<void> _document(Medias m) async {
   }
 }
 
+/// [dure] : en millisecondes.
+Future<void> _lecteur(Uint8List film, int dure) async {
+  final a = await LecteurNatif.apercu(film), image = await decodeImageFromList(a);
+  _verifie(a[0] == 0xff && a[1] == 0xd8, 'première image, ${image.width} x ${image.height}');
+  _verifie(image.height > image.width, 'première image debout, comme le film');
+  final l = (await LecteurNatif.ouvre(film))!;
+  _verifie((l.duree.inMilliseconds - dure).abs() < 400, 'film ouvert, ${l.duree.inMilliseconds} ms');
+  runApp(Directionality(textDirection: TextDirection.ltr, child: l.vue));
+  l.joue(true);
+  await Future<void>.delayed(Duration(milliseconds: dure ~/ 2));
+  final milieu = l.part.value;
+  _verifie(milieu > 0 && milieu < 1, 'il avance, $milieu');
+  l.joue(false);
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  final arret = l.part.value;
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  _verifie(l.part.value == arret, 'arrêté');
+  l.joue(true);
+  await _jusqua(() => l.part.value == 1, 'film fini');
+  l.ferme();
+  _verifie(await LecteurNatif.ouvre(Uint8List(5000)) == null, 'un faux film refusé');
+}
+
+/// Le téléphone d'essai est tenu debout.
+Future<void> _camera() async {
+  _verifie(await CameraNative.permet(), 'caméra permise');
+  final c = await CameraNative.ouvre(const Duration(minutes: 3));
+  if (c == null) return _dit('aucune caméra');
+  Widget vue() => Directionality(textDirection: TextDirection.ltr, child: c.vue);
+  runApp(vue());
+  Future<void> rallumee(String quoi) => _jusqua(() => _montre<Texture>(), quoi);
+  await rallumee('visée');
+  await Future<void>.delayed(const Duration(seconds: 1));
+  for (final ou in ['dos', 'devant']) {
+    final o = (await c.photo())!.image!, i = await decodeImageFromList(o);
+    _verifie(!String.fromCharCodes(o.take(2000)).contains('Exif'), 'photo de $ou, ${i.width} x ${i.height}, sans Exif');
+    _verifie(i.height > i.width, 'photo debout');
+    c.retourne();
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+  _verifie(await c.filme(), 'ça tourne');
+  await Future<void>.delayed(const Duration(seconds: 4));
+  final f = (await c.arrete())!;
+  _dit('film de ${f.film!.inMilliseconds} ms, ${f.video!.length} octets, ${f.muet ? 'sans son' : 'avec son'}');
+  _verifie((f.film!.inMilliseconds - 4000).abs() < 1500, 'durée du film');
+  // Éteinte pendant la veille, puis rallumée.
+  c.veille(true);
+  await Future<void>.delayed(const Duration(seconds: 1));
+  _verifie(await c.photo() == null && !_montre<Texture>(), 'caméra coupée');
+  c.veille(false);
+  await rallumee('caméra rallumée');
+  _verifie((await c.photo()) != null, 'photo après la veille');
+  runApp(const SizedBox());
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  c.ferme();
+  await _lecteur(f.video!, f.film!.inMilliseconds);
+}
+
 /// Aucune passkey ici : le gestionnaire répond, sans erreur, et la personne peut renoncer.
 Future<void> _passkey(Plateforme p) async {
   const options =
@@ -153,20 +217,25 @@ Future<bool> _refuse(Future<void> Function() f) async {
   }
 }
 
-Future<void> _attend(String texte) async {
-  for (var i = 0; i < 300; i++) {
-    var la = false;
-    void visite(Element e) {
-      la |= switch (e.widget) {
-        RichText(:final text) => text.toPlainText() == texte,
-        _ => false,
-      };
-      e.visitChildren(visite);
-    }
+bool _montre<T extends Widget>([bool Function(T)? oui]) {
+  var la = false;
+  void visite(Element e) {
+    final w = e.widget;
+    la |= w is T && (oui == null || oui(w));
+    e.visitChildren(visite);
+  }
 
-    WidgetsBinding.instance.rootElement!.visitChildren(visite);
-    if (la) return;
+  WidgetsBinding.instance.rootElement!.visitChildren(visite);
+  return la;
+}
+
+Future<void> _attend(String texte) =>
+    _jusqua(() => _montre<RichText>((t) => t.text.toPlainText() == texte), '« $texte »');
+
+Future<void> _jusqua(bool Function() oui, String quoi) async {
+  for (var i = 0; i < 300; i++) {
+    if (oui()) return _dit(quoi);
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
-  throw StateError('« $texte » absent');
+  throw StateError('$quoi : rien en 30 s');
 }

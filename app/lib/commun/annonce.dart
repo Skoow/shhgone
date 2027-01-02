@@ -9,9 +9,16 @@ import 'composants.dart';
 
 OverlayEntry? _ici;
 
-/// Un mot en haut de l'écran, qui repart seul. [annule] : un bouton pour revenir en arrière. [reste] : jusqu'au
-/// mot suivant, pour un geste en attente.
-void dit(BuildContext context, String texte, {required String icone, VoidCallback? annule, bool reste = false}) {
+/// Un mot en haut de l'écran, qui repart seul. [annule] : un bouton pour revenir en arrière ; [bouton] : son autre nom.
+/// [reste] : jusqu'au mot suivant, pour un geste en attente.
+void dit(
+  BuildContext context,
+  String texte, {
+  required String icone,
+  VoidCallback? annule,
+  String bouton = 'Annuler',
+  bool reste = false,
+}) {
   final th = context.getInheritedWidgetOfExactType<Th>()!, m = MediaQuery.of(context);
   _ici?.remove();
   late final OverlayEntry e;
@@ -25,7 +32,15 @@ void dit(BuildContext context, String texte, {required String icone, VoidCallbac
     builder: (_) => Th(
       c: th.c,
       police: th.police,
-      child: _Annonce(texte, icone: icone, annule: annule, reste: reste, haut: m.padding.top, fini: ote),
+      child: _Annonce(
+        texte,
+        icone: icone,
+        annule: annule,
+        bouton: bouton,
+        reste: reste,
+        haut: m.padding.top,
+        fini: ote,
+      ),
     ),
   );
   (Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context).overlay!).insert(e);
@@ -37,11 +52,12 @@ class _Annonce extends StatefulWidget {
     this.texte, {
     required this.icone,
     required this.annule,
+    required this.bouton,
     required this.reste,
     required this.haut,
     required this.fini,
   });
-  final String texte, icone;
+  final String texte, icone, bouton;
   final double haut;
   final bool reste;
   final VoidCallback? annule;
@@ -106,7 +122,7 @@ class _AnnonceState extends State<_Annonce> with SingleTickerProviderStateMixin 
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: Text('Annuler', style: style(15, 700, c.action).copyWith(height: 1.2)),
+                          child: Text(widget.bouton, style: style(15, 700, c.action).copyWith(height: 1.2)),
                         ),
                       ),
                   ],

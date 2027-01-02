@@ -153,12 +153,12 @@ class PhotoAOuvrir extends StatelessWidget {
             child: Stack(
               children: [
                 Image.memory(p.image!, fit: BoxFit.contain, gaplessPlayback: true, excludeFromSemantics: true),
-                if (p.film case final d?) Positioned.fill(child: Film(d)),
+                if (p.film case final d?) Positioned.fill(child: Film(d, muet: p.muet)),
               ],
             ),
           ),
         ),
-        if (instant)
+        if (instant && Donnees.lis(context).sait(Fonction.instant))
           Container(
             margin: const EdgeInsets.only(top: 12),
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),

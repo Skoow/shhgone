@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/ecrans/clef.dart';
 import 'package:shhgone/commun/page.dart';
 import 'package:shhgone/commun/donnees.dart';
+import 'package:shhgone/ecrans/film.dart';
 import 'package:shhgone/essai/source_essai.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
@@ -1087,6 +1088,38 @@ final Map<String, Chemin> ecrans = {
     await touche(t, 'Vidéo');
     await touche(t, 'Filmer');
     await t.pump(const Duration(seconds: 42));
+  },
+  'filmlu': (t) async {
+    await ecrans['filme']!(t);
+    await touche(t, 'Arrêter');
+    await touche(t, 'Envoyer');
+    await touche(t, find.bySemanticsLabel('Ouvrir la vidéo').last);
+    await t.pump(const Duration(seconds: 12));
+  },
+  'filmarrete': (t) async {
+    await ecrans['filmlu']!(t);
+    await touche(t, find.byType(LitFilm));
+  },
+  'muet': (t) async {
+    source(t).sansMicro = true;
+    await ecrans['filme']!(t);
+    await touche(t, 'Arrêter');
+  },
+  'camerarefusee': (t) async {
+    source(t).refuse = true;
+    await ecrans['appareil']!(t);
+  },
+  'momvideo': (t) async {
+    await ecrans['momneuf']!(t);
+    await touche(t, 'Vidéo');
+    await touche(t, 'Filmer');
+    await t.pump(const Duration(seconds: 20));
+    await touche(t, 'Arrêter');
+    await touche(t, 'Choisir qui le voit');
+    await t.ensureVisible(find.text('Partager').last);
+    await touche(t, find.text('Partager').last);
+    await touche(t, 'Mon Moment, encore 3 jours');
+    await t.pump(const Duration(seconds: 8));
   },
   'prise': (t) async {
     await ecrans['appareil']!(t);

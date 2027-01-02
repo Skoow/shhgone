@@ -18,6 +18,7 @@ import '../commun/page.dart';
 import '../commun/segments.dart';
 import '../commun/temps.dart';
 import '../commun/tirer.dart';
+import '../modele/camera.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart';
@@ -244,7 +245,7 @@ class _Vignette extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _Image(m, hauteur: 400),
+                  ImageMoment(m, hauteur: 400),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -272,9 +273,9 @@ String? _cache(Moment m) => switch (m.etat) {
   EtatMoment.retire => 'Retiré',
 };
 
-/// Masqué, un Moment ne se relit plus : son image n'est là que si elle l'était déjà.
-class _Image extends StatelessWidget {
-  const _Image(this.m, {this.hauteur});
+/// Masqué, un Moment ne se relit plus : son image n'est là que si elle l'était déjà. Une vidéo n'en a pas avant d'être vue.
+class ImageMoment extends StatelessWidget {
+  const ImageMoment(this.m, {super.key, this.hauteur});
   final Moment m;
   final int? hauteur;
 
@@ -283,10 +284,24 @@ class _Image extends StatelessWidget {
       ? ColoredBox(
           color: const Color(0xFF26332F),
           child: Center(
-            child: Ic(_cache(m) == null ? 'image' : 'eye-slash', taille: 30, couleur: const Color(0x99FFFFFF)),
+            child: Ic(
+              _cache(m) != null
+                  ? 'eye-slash'
+                  : m.film == null
+                  ? 'image'
+                  : 'play!',
+              taille: 30,
+              couleur: const Color(0x99FFFFFF),
+            ),
           ),
         )
-      : Image.memory(m.image!, fit: BoxFit.cover, gaplessPlayback: true, cacheHeight: hauteur);
+      : Image.memory(
+          m.image!,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          cacheHeight: hauteur,
+          excludeFromSemantics: true,
+        );
 }
 
 /// Une page plein écran qui apparaît sur place.
@@ -513,7 +528,7 @@ class _PartageState extends State<_Partage> {
       _coupee = r == Publication.coupee;
     });
     final (texte, icone) = switch (r) {
-      Publication.faite => ('Partagé pour ${rebours(_s.vieMoment)} : ${_qui(_pour)}', 'check'),
+      Publication.faite => ('Partagé pour ${rebours(_s.vieMoment)}\u202F: ${_qui(_pour)}', 'check'),
       Publication.coupee => ('Réseau coupé, Moment à reprendre', 'wifi-slash'),
       Publication.limite => ('${Moment.parJour} Moments par jour au plus', 'info'),
       Publication.plein => ('Plus de place, Moment non publié', 'x-circle'),
@@ -609,18 +624,26 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
   Moment? _vu;
   Timer? _fini;
 
+  /// La vidéo de celui qu'on regarde ; [_attend] : elle arrive, le temps ne passe pas.
+  Lecteur? _film;
+  var _attend = false;
+  late final _vie = AppLifecycleListener(onHide: _tiens, onShow: _marche);
+
   List<Moment> get _l => widget.de == null ? _s.mesMoments : widget.moments;
 
   @override
   void initState() {
     super.initState();
-    _foyer.addListener(() => _foyer.hasFocus ? _temps.stop() : _marche());
+    _vie;
+    _foyer.addListener(() => _foyer.hasFocus ? _tiens() : _marche());
     WidgetsBinding.instance.addPostFrameCallback((_) => _montre());
   }
 
   @override
   void dispose() {
     _fini?.cancel();
+    _vie.dispose();
+    _film?.ferme();
     _temps.dispose();
     _champ.dispose();
     _foyer.dispose();
@@ -629,10 +652,29 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
 
   /// Un lecteur d'écran avance à son rythme.
   void _marche() {
-    if (!mounted) return;
+    if (!mounted || _attend) return;
     // Fini pendant qu'on y répondait.
     if (_vu case final m? when !m.fin.isAfter(_s.maintenant)) return _va(_i + 1);
+    _film?.joue(true);
     if (!MediaQuery.accessibleNavigationOf(context)) _temps.forward();
+  }
+
+  void _tiens() {
+    _temps.stop();
+    _film?.joue(false);
+  }
+
+  Future<void> _ouvreFilm(Moment m) async {
+    final l = await _s.ouvreMoment(widget.de?.id ?? _s.moi.id, m);
+    if (!mounted || _vu?.id != m.id || !_attend) return l?.ferme();
+    setState(() {
+      _attend = false;
+      _film = l;
+    });
+    if (l != null && l.duree > Duration.zero) _temps.duration = l.duree;
+    if (_foyer.hasFocus || ModalRoute.isCurrentOf(context) != true) return;
+    if (l == null) dit(context, 'Cette vidéo ne se lit pas', icone: 'warning');
+    _marche();
   }
 
   void _montre() {
@@ -646,7 +688,13 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
     _temps
       ..duration = m.ecran
       ..value = 0;
-    _marche();
+    _film?.ferme();
+    setState(() {
+      _vu = m;
+      _film = null;
+      _attend = m.film != null && m.etat == EtatMoment.visible && _s.sait(Fonction.videos);
+    });
+    _attend ? _ouvreFilm(m) : _marche();
   }
 
   void _va(int i) {
@@ -661,7 +709,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
   }
 
   Future<void> _arrete(Future<void> Function() f) async {
-    _temps.stop();
+    _tiens();
     await f();
     _marche();
   }
@@ -722,11 +770,13 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
               excludeFromSemantics: true,
               onTapDown: (_) {
                 _pose = DateTime.now();
-                _temps.stop();
+                _tiens();
               },
               onTapUp: _leve,
               onTapCancel: _marche,
-              child: _Image(m),
+              child: _film == null || _vu?.id != m.id
+                  ? ImageMoment(m)
+                  : ColoredBox(color: const Color(0xFF000000), child: _film!.vue),
             ),
           ),
           const IgnorePointer(

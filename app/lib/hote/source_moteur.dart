@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' show ImageDescriptor, ImmutableBuffer;
 
 import 'package:flutter/foundation.dart';
@@ -9,14 +10,17 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' hide Action;
 
 import '../commun/qr.dart';
+import '../modele/camera.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
 import '../modele/source.dart' show Bannissement, Fonction, Suite;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'appels.dart';
+import 'camera.dart';
 import 'hote.dart';
 import 'local.dart';
+import 'lecteur.dart';
 import 'medias.dart';
 import 'moteur.dart' show Action, horloge;
 import 'plateforme.dart';
@@ -81,6 +85,8 @@ class SourceMoteur extends SansMoteur {
       Fonction.horsContacts,
       Fonction.sondages,
       Fonction.photos,
+      Fonction.camera,
+      Fonction.videos,
       Fonction.vocaux,
       Fonction.documents,
       Fonction.identites,
@@ -633,9 +639,13 @@ class SourceMoteur extends SansMoteur {
     _photos.removeWhere((id, _) => !la.contains(id));
   }
 
-  /// Téléchargée sans rien demander : une photo ou un vocal. Plus lourds, ils attendent comme un document.
-  static bool _seule(Action? p) =>
-      (p?['sorte'] == 'image' || p?['sorte'] == 'vocal') && (p!['taille']! as int) <= 32 << 20;
+  /// Téléchargés sans rien demander : photo, vocal, et vidéo que l'app sait filmer. Plus lourds, ils attendent comme un
+  /// document.
+  static bool _seule(Action? p) => switch (p?['sorte']) {
+    'image' || 'vocal' => (p!['taille']! as int) <= _entierMax,
+    'video' => (p!['taille']! as int) <= _petitMax,
+    _ => false,
+  };
 
   /// La photo d'un message à l'écran. Comme un vocal, elle est demandée au serveur si elle n'est pas encore là.
   Uint8List? _photo(String ik, Action l) {
@@ -643,9 +653,11 @@ class SourceMoteur extends SansMoteur {
     if (!_seule(p)) return null;
     if (p!['etat'] == 'propose') {
       _fais('telecharger', {'ik': ik, 'id': id, 'oui': true});
-    } else if (p['sorte'] == 'image' && p['etat'] == 'ici' && !_photos.containsKey(id)) {
+    } else if (p['sorte'] != 'vocal' && p['etat'] == 'ici' && !_photos.containsKey(id)) {
       _photos[id] = null;
-      _ouvrePhoto('piece', {'ik': ik, 'id': id}, _photos, id);
+      unawaited(
+        p['sorte'] == 'video' ? _ouvreApercu('$ik/$id') : _ouvrePhoto('piece', {'ik': ik, 'id': id}, _photos, id),
+      );
     }
     return _photos[id];
   }
@@ -662,11 +674,30 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
+  Future<void> _ouvreApercu(String ref) async {
+    final o = await _piece(ref), id = ref.split('/').last;
+    if (o == null) return;
+    try {
+      final i = await LecteurNatif.apercu(o);
+      if (!_photos.containsKey(id)) return;
+      _photos[id] = i;
+      _range();
+      notifyListeners();
+    } on PlatformException {
+      // Illisible : la bulle reste vide.
+    }
+  }
+
   Contenu _contenu(String ik, Action l, [Uint8List? photo]) {
     final texte = l['texte']! as String, seule = _seule(l['piece'] as Action?);
     return switch (l['sorte']) {
       'texte' => Texte(texte),
       'fichier' when seule && (l['piece']! as Action)['sorte'] == 'image' => Photo(photo),
+      'fichier' when seule && (l['piece']! as Action)['sorte'] == 'video' => Photo(
+        photo,
+        film: _duree(l),
+        ref: '$ik/${l['id']}',
+      ),
       'fichier' when seule => _vocal(ik, l),
       'fichier' when _essais => _document(l),
       'fichier' => Avis('image', 'Fichier', texte),
@@ -680,12 +711,10 @@ class SourceMoteur extends SansMoteur {
     };
   }
 
+  static Duration _duree(Action l) => Duration(milliseconds: (l['piece']! as Action)['duree'] as int? ?? 0);
+
   /// L'onde ne voyage pas dans le message : toutes ses barres ont la même hauteur.
-  Vocal _vocal(String ik, Action l) => Vocal(
-    Duration(milliseconds: (l['piece']! as Action)['duree'] as int? ?? 0),
-    List.filled(_barres, .4),
-    ref: '$ik/${l['id']}',
-  );
+  Vocal _vocal(String ik, Action l) => Vocal(_duree(l), List.filled(_barres, .4), ref: '$ik/${l['id']}');
 
   Document _document(Action l) {
     final p = l['piece']! as Action, gros = p['gros'] as String?;
@@ -1597,6 +1626,10 @@ class SourceMoteur extends SansMoteur {
 
   @override
   Future<bool> envoiePhoto(String discussion, Photo p) async {
+    if (p.film case final d?) {
+      final v = p.video ?? await _piece(p.ref);
+      return v != null && await _montre(_joint(discussion, v, 'video.mp4', 'video/mp4', 'video', duree: d));
+    }
     final o = await _sobre(p.image!);
     return o != null && await _montre(_joint(discussion, o, 'photo.jpg', 'image/jpeg', 'image'));
   }
@@ -1774,6 +1807,23 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
+  @override
+  Future<bool> permetCamera() => CameraNative.permet();
+
+  @override
+  Future<Camera?> ouvreCamera(Duration max) {
+    arreteVocal();
+    return CameraNative.ouvre(max);
+  }
+
+  @override
+  Future<Lecteur?> ouvreVideo(Photo p) async => _lecteur(p.video ?? await _piece(p.ref));
+
+  Future<Lecteur?> _lecteur(Uint8List? o) async {
+    arreteVocal();
+    return o == null ? null : LecteurNatif.ouvre(o);
+  }
+
   Future<void> _ouverte() {
     final c = Completer<void>();
     void vois() {
@@ -1787,11 +1837,20 @@ class SourceMoteur extends SansMoteur {
     return c.future;
   }
 
-  /// Le son d'un message : « discussion/message ».
+  /// `PIECE_MAX` du moteur : au-delà, une pièce se lit bout par bout.
+  static const _entierMax = 32 << 20;
+
+  /// Le son ou la vidéo d'un message : « discussion/message ».
   Future<Uint8List?> _piece(String ref) async {
     final [ik, id] = ref.split('/');
+    final taille = (_lignes[ik]?[id]?['piece'] as Action?)?['taille'] as int? ?? 0;
     try {
-      return (await _envoie('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
+      if (taille <= _entierMax) return (await _envoie('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
+      final o = BytesBuilder(copy: false);
+      for (var n = 0; o.length < taille; n++) {
+        o.add((await _envoie('piece', {'ik': ik, 'id': id, 'segment': n}))['octets']! as Uint8List);
+      }
+      return o.takeBytes();
     } on Refus {
       return null;
     }
@@ -1841,13 +1900,10 @@ class SourceMoteur extends SansMoteur {
       final l = _liste((await _demande(mien ? 'mes_moments' : 'moments', {'soi': soi, if (!mien) 'ik': ik}))['l']);
       if (!ici()) return;
       final images = {for (final m in momentsPublics(ik)) m.id: m.image};
-      // Aucun lecteur de vidéo encore.
-      final tous = [
-        for (final x in l)
-          if (x['sorte'] != 'video') _moment(x, images[x['m']]),
-      ];
-      pose([...tous.where((m) => mien || m.image != null)]);
-      final sans = [...tous.where((m) => m.image == null && m.etat == EtatMoment.visible)];
+      final tous = [for (final x in l) _moment(x, images[x['m']])];
+      pose([...tous.where((m) => mien || m.image != null || m.film != null)]);
+      // Une vidéo, plus lourde, n'arrive que regardée.
+      final sans = [...tous.where((m) => m.image == null && m.film == null && m.etat == EtatMoment.visible)];
       if (sans.isNotEmpty && mien) await _demande('moments', {'soi': soi, 'ik': ik});
       for (final m in sans) {
         final r = await _demande('ouvrir_moment', {'soi': soi, 'ik': ik, 'm': m.id}), o = r['octets']! as Uint8List;
@@ -1861,9 +1917,22 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
+  @override
+  Future<Lecteur?> ouvreMoment(String personne, Moment m) async {
+    final qui = {'soi': _soi, 'ik': personne};
+    try {
+      // Les miens n'ont pas encore leur droit de lecture.
+      if (personne == moi.id) await _demande('moments', qui);
+      return await _lecteur((await _demande('ouvrir_moment', {...qui, 'm': m.id}))['octets']! as Uint8List);
+    } on Refus {
+      return null;
+    }
+  }
+
   Moment _moment(Action x, Uint8List? image) => Moment(
     id: x['m']! as String,
     image: image,
+    film: x['sorte'] == 'video' ? Duration.zero : null,
     heure: _date(x['fin']! as int).subtract(vieMoment),
     fin: _date(x['fin']! as int),
     instant: false,
@@ -1873,8 +1942,8 @@ class SourceMoteur extends SansMoteur {
     contestation: Contestation.values.byName(x['contestation'] as String? ?? 'aucune'),
   );
 
-  /// La photo en cours de publication, gardée tant qu'elle peut se reprendre.
-  Uint8List? _enPublication;
+  /// Ce qui se publie, à l'écran : la photo, ou la première image de la vidéo ; gardée tant qu'elle peut se reprendre.
+  ({String sorte, Uint8List? image})? _enPublication;
 
   @override
   Future<Publication> partageMoment(
@@ -1885,9 +1954,10 @@ class SourceMoteur extends SansMoteur {
     List<String> pour = const [],
     bool public = false,
   }) async {
-    if (!public || p.film != null) return Publication.refusee;
-    final soi = _soi, o = _enPublication = await _sobre(p.image!);
-    return o == null ? Publication.refusee : _publie('publier_moment', {'soi': soi, 'sorte': 'photo'}, o);
+    if (!public) return Publication.refusee;
+    final soi = _soi, video = p.film != null, o = video ? p.video : await _sobre(p.image!);
+    _enPublication = (sorte: video ? 'video' : 'photo', image: video ? p.image : o);
+    return o == null ? Publication.refusee : _publie('publier_moment', {'soi': soi, 'sorte': _enPublication!.sorte}, o);
   }
 
   @override
@@ -1898,7 +1968,9 @@ class SourceMoteur extends SansMoteur {
       final m = (await _demande(quoi, champs, o))['m']! as String;
       if (_soi == champs['soi'] && _porte == Porte.ouverte) {
         final fin = maintenant.add(vieMoment).millisecondsSinceEpoch;
-        (_moments[moi.id] ??= []).add(_moment({'m': m, 'fin': fin}, _enPublication));
+        (_moments[moi.id] ??= []).add(
+          _moment({'m': m, 'fin': fin, 'sorte': _enPublication?.sorte}, _enPublication?.image),
+        );
         notifyListeners();
         unawaited(_relisMoments(moi.id));
       }

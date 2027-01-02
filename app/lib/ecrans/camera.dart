@@ -7,6 +7,7 @@ import '../commun/annonce.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
+import '../commun/systeme.dart';
 import '../commun/temps.dart';
 import '../modele/camera.dart';
 import '../modele/modele.dart';
@@ -25,13 +26,20 @@ Future<({Photo? photo})?> ouvreCamera(
   bool texte = false,
   VoidCallback? galerie,
 }) async {
-  final s = Donnees.lis(context), camera = await s.ouvreCamera();
+  final s = Donnees.lis(context);
+  if (!await s.permetCamera()) {
+    if (context.mounted) {
+      dit(context, 'Caméra non permise', icone: 'camera', bouton: 'Réglages', annule: reglagesTelephone);
+    }
+    return null;
+  }
+  final camera = await s.ouvreCamera(max);
   if (!context.mounted) {
     camera?.ferme();
     return null;
   }
   if (camera == null) {
-    dit(context, 'Caméra non permise : réglages du téléphone', icone: 'camera');
+    dit(context, 'Aucune caméra ne répond', icone: 'warning');
     return null;
   }
   return Navigator.of(context).push(
@@ -66,7 +74,7 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
     duration: widget.max,
     animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener((e) => e == AnimationStatus.completed ? _arrete() : null);
-  var _mode = _Mode.photo, _lampe = false, _eclair = false, _occupe = false, _derriere = false;
+  var _mode = _Mode.photo, _lampe = false, _eclair = false, _occupe = false, _derriere = false, _veille = false;
   var _retard = 0, _reste = 0;
   Timer? _compte;
 
@@ -87,13 +95,27 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
     super.dispose();
   }
 
-  /// La caméra ne filme pas derrière un autre écran.
+  /// La caméra ne voit rien derrière un autre écran, ni tant que l'app est verrouillée.
   @override
   void didChangeAppLifecycleState(AppLifecycleState e) {
     _derriere = e == AppLifecycleState.paused;
-    if (!_derriere) return;
-    _annule();
-    if (_filme) _arrete();
+    if (_derriere) {
+      _annule();
+      if (_filme) _arrete();
+    }
+    _regle();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _regle();
+  }
+
+  void _regle() {
+    final s = Donnees.of(context), veille = _derriere || s.voilee || s.porte != Porte.ouverte;
+    if (veille == _veille) return;
+    widget.camera.veille(_veille = veille);
   }
 
   void _annule() {
@@ -234,10 +256,16 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 rond('x', 'Fermer', () => Navigator.of(context).pop()),
-                rond(_lampe ? 'flashlight!' : 'flashlight', 'Lampe${_lampe ? ', allumée' : ''}', () {
-                  setState(() => _lampe = !_lampe);
-                  widget.camera.eclaire(_lampe);
-                }, fort: _lampe),
+                ValueListenableBuilder(
+                  valueListenable: widget.camera.lampe,
+                  builder: (_, oui, _) => cache(
+                    !oui,
+                    rond(_lampe ? 'flashlight!' : 'flashlight', 'Lampe${_lampe ? ', allumée' : ''}', () {
+                      setState(() => _lampe = !_lampe);
+                      widget.camera.eclaire(_lampe);
+                    }, fort: _lampe),
+                  ),
+                ),
               ],
             ),
           ),
@@ -288,7 +316,7 @@ class _EcranCameraState extends State<_EcranCamera> with SingleTickerProviderSta
                         ),
                       ),
                     ),
-                    rond('camera-rotate', 'Retourner la caméra', widget.camera.retourne),
+                    cache(_filme, rond('camera-rotate', 'Retourner la caméra', widget.camera.retourne)),
                   ],
                 ),
                 SizedBox(

@@ -507,7 +507,7 @@ class _Photos extends StatelessWidget {
             for (final p in l)
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: Image.memory(p.image!, fit: BoxFit.cover, semanticLabel: 'Photo'),
+                child: Image.memory(p.image!, fit: BoxFit.cover, semanticLabel: p.film == null ? 'Photo' : 'Vidéo'),
               ),
           ],
         );

@@ -11,6 +11,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/trace.dart';
+import 'film.dart';
 
 const _blanc = Color(0xFFFFFFFF);
 
@@ -28,7 +29,7 @@ Future<void> voisDocument(
   return mot == null ? l : Abri(child: l);
 });
 
-/// Une photo, ou la première image d'une vidéo, entière. [onTelecharge] : elle ne va sur le téléphone que par lui.
+/// Une photo entière, ou une vidéo qui se lit. [onTelecharge] : elle ne va sur le téléphone que par lui.
 Future<void> voisPhoto(
   BuildContext context,
   Photo p, {
@@ -45,7 +46,7 @@ Future<void> voisPhoto(
       children: [
         InteractiveViewer(
           maxScale: 4,
-          child: Image.memory(p.image!, fit: BoxFit.contain, semanticLabel: p.film == null ? 'Photo' : 'Vidéo'),
+          child: p.film == null ? Image.memory(p.image!, fit: BoxFit.contain, semanticLabel: 'Photo') : LitFilm(p),
         ),
         _Sortie(avant: avant),
         if (onTelecharge != null)

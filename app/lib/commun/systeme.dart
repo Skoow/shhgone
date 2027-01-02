@@ -16,6 +16,9 @@ Future<bool> partage(String texte) async {
   }
 }
 
+/// Les réglages de l'app dans le téléphone : les permissions s'y redonnent.
+void reglagesTelephone() => _canal.invokeMethod<void>('reglages').ignore();
+
 /// Trois notes et une vibration : une demande vient de s'afficher. Ne coupe ni le micro ni l'appel.
 Future<void> sonneDemande() async {
   HapticFeedback.mediumImpact();
