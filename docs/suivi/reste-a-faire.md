@@ -305,6 +305,21 @@ développement seulement : regarder avant d'effacer.
 - **D42-308** (1er janvier 2027) : pour le son des appels, libwebrtc compilée par webrtc-sdk, appelée par notre Kotlin et notre Swift, sans greffon Flutter. Revue faite,
   **pas installée** (`docs/conception/revues/2027-01-01-revue-webrtc.md`) : basée sur Chromium 150, elle ne semble pas reprendre des failles de WebRTC corrigées dans Chrome depuis.
   À trancher : s'en servir pour coder sans ouvrir les appels (recommandé), la compiler nous-mêmes, ou attendre.
+  Remplacé comme piste par le moteur de Signal, à étudier (D42-309).
+- **D42-309** (2 janvier 2027), pages et navigation. Plus d'onglet Contacts : ils sont dans le « + » de Discussions et celui d'Appels, avec les demandes et le QR code.
+  Identité et réglages sortent de la barre du bas ; un onglet Moments, désactivable dans les réglages : créer, voir ceux de ses contacts, passer au
+  suivant vers le haut, accélérer en restant appuyé, fermer sur le côté. Sur iPhone, la barre et les éléments flottants sont ceux d'Apple, pas une
+  imitation. Recherche repliée derrière une loupe. Choix attendus : haut des pages, bouton « Tous », nombre des catégories, signe unique d'ancienneté et d'activité.
+- **D42-310** (2 janvier 2027), appels. Moteur de Signal à étudier avant webrtc-sdk. Un contact caché ne sonne que si les cachés sont montrés ; sinon l'appelant
+  entend une indisponibilité, et l'appel apparaît comme manqué une fois le code tapé. Disposition des appels vidéo à plusieurs : modèle attendu du propriétaire.
+- **D42-311** (2 janvier 2027), hors réseau. Tout ce qui est fait sans réseau est gardé chiffré sur l'appareil et part au retour du réseau, même après la
+  fermeture de l'app. L'app dit qu'un geste attend le réseau.
+- **D42-312** (2 janvier 2027), compte fini. Banni ou effacé : une page seule, plus aucune donnée visible. Banni : motif seulement, ni recours, ni adresse, ni numéro dans
+  l'app. « Nous écrire » remplace l'adresse e-mail : un message et une capture, le numéro joint seul, réponse en 2 semaines à 1 mois sans engagement.
+- **D42-313** (2 janvier 2027), identités. Le serveur tient lui-même le nombre d'identités ; il peut les relier au compte si aucune voie sans lien ne tient.
+- **D42-314** (2 janvier 2027), sauvegarde. Sauvegarde locale chiffrée, au choix à la place de celle du serveur. Liste proposée au propriétaire.
+- **D42-315** (2 janvier 2027), Moments et envois. Nombre de vues pour l'auteur ; une capture dans « Contester » ; documents envoyés tels quels par défaut, sans leur lieu si
+  le réglage le dit, plus de question à l'envoi ; autorisations du téléphone demandées à la création du compte et revérifiées à chaque ouverture.
 6. Fichiers jusqu'à 2 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). L'espace de 5 Go par compte est fait. Condition pour ouvrir :
    le permis « un seul gros fichier » (`2027-01-01-gros-fichiers-et-espace-design.md` §2) ; avant l'ouverture aussi, attestation de l'app obligatoire et places du relais d'appel
    (`docs/conception/etudes/2027-01-01-durees-et-place.md` §4) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
