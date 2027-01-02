@@ -2218,3 +2218,6 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   Pareil pour un contact en sourdine : le serveur ne sait pas lequel des deux. L'appelant voit un téléphone éteint, comme aujourd'hui.
 - **D42-325** (2 janvier 2027), messages : ne plus pouvoir modifier un message lu est accepté, même si cela révèle la lecture ; l'écrire dans l'aide. Une citation reste
   dans la réponse quand le message cité s'efface ; elle part avec la réponse. À trancher : message cité supprimé exprès par son auteur.
+- **D42-326** (2 janvier 2027), maquette faite : haut réduit, les gestes ont leur propre fond ; identité ouverte cerclée et teintée de sa couleur, coche blanche sur
+  rond plein ; temps d'une jetable à côté de son nom, à toucher ; un seul trait de temps, toujours de la même longueur, qui se vide deux fois moins vite une fois
+  prolongé (remplace les deux traits) ; favoris plus larges, même hauteur.

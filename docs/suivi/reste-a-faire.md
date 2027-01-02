@@ -45,7 +45,7 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 ## 3. Vraie app : suivre la maquette
 
-Dans l'ordre. Décisions D42-309 à D42-325. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
+Dans l'ordre. Décisions D42-309 à D42-326. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
 retiré. Ordre conseillé ensuite : 1) dernière maquette du haut, des feuilles et du bouclier ; 2) lecteur des Moments ; 3) fiche en cartes ; 4) Paramètres et Aide ;
 5) plusieurs documents, compte bloqué ; 6) photo de profil (pont : `photo_profil`, `photo_de` ; écran à brancher ; pas gardée hors réseau, `attente.rs`).
 - **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages flottant, nacré, la liste passe dessous, même hauteur partout : compte à gauche, titre, loupe, notes
